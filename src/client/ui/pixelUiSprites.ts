@@ -15,7 +15,9 @@ export type HudIconKind =
   | 'lobby'
   | 'overlayPower'
   | 'overlayBuild'
-  | 'overlayO2';
+  | 'overlayO2'
+  | 'shield'
+  | 'nest';
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
@@ -533,6 +535,54 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
       p(ctx, 6, 7, 4, 2, '#ffe066');
       p(ctx, 7, 6, 2, 1, '#fff8c4');
       break;
+    case ItemId.NestCrystal:
+      p(ctx, 6, 2, 4, 3, '#ff8fe8');
+      p(ctx, 4, 5, 8, 6, '#e63bb8');
+      p(ctx, 5, 11, 6, 3, '#9c1f7e');
+      p(ctx, 6, 5, 2, 3, '#ffd9f7');
+      p(ctx, 9, 8, 2, 2, '#ff7be0');
+      break;
+    case ItemId.RareOre:
+      p(ctx, 4, 5, 8, 7, '#5a3a7a');
+      p(ctx, 5, 4, 6, 2, '#7d4fad');
+      p(ctx, 5, 6, 3, 3, '#c87eff');
+      p(ctx, 9, 8, 2, 2, '#f0c4ff');
+      p(ctx, 7, 10, 2, 1, '#b06cff');
+      break;
+    case ItemId.RareIngot:
+      p(ctx, 3, 7, 10, 5, '#8a4ad1');
+      p(ctx, 4, 5, 8, 3, '#c480ff');
+      p(ctx, 5, 6, 5, 1, '#f5d9ff');
+      p(ctx, 4, 10, 8, 2, '#5a2891');
+      break;
+    case ItemId.GeothermalGeneratorItem:
+      p(ctx, 3, 8, 10, 5, '#594842');
+      p(ctx, 4, 3, 3, 5, '#8c99ab');
+      p(ctx, 9, 3, 3, 5, '#8c99ab');
+      p(ctx, 5, 9, 6, 3, '#ff6a1f');
+      p(ctx, 6, 10, 4, 1, '#ffe46b');
+      break;
+    case ItemId.ScannerModuleItem:
+      p(ctx, 3, 4, 10, 8, '#1f4c66');
+      p(ctx, 4, 5, 8, 6, '#142a3d');
+      p(ctx, 5, 6, 6, 4, '#2dcce8');
+      p(ctx, 7, 7, 2, 2, '#e6fcff');
+      p(ctx, 7, 2, 2, 2, '#7cf2ff');
+      break;
+    case ItemId.BarrierModuleItem:
+      p(ctx, 3, 4, 10, 8, '#284a75');
+      p(ctx, 5, 3, 6, 2, '#68b8ff');
+      p(ctx, 5, 5, 6, 6, '#4c9cff');
+      p(ctx, 6, 6, 4, 3, '#c4e6ff');
+      break;
+    case ItemId.RepairDroneModuleItem:
+      p(ctx, 3, 4, 10, 8, '#24523d');
+      p(ctx, 5, 5, 6, 5, '#4ee08e');
+      p(ctx, 7, 6, 2, 3, '#e6fff0');
+      p(ctx, 6, 7, 4, 1, '#e6fff0');
+      p(ctx, 2, 7, 2, 2, '#4be8ff');
+      p(ctx, 12, 7, 2, 2, '#4be8ff');
+      break;
     default:
       p(ctx, 5, 5, 6, 6, '#485666');
       break;
@@ -638,6 +688,19 @@ function drawHudIconSprite(kind: HudIconKind): HTMLCanvasElement {
       p(ctx, 2, 4, 8, 4, '#2cd4eb');
       p(ctx, 3, 8, 6, 2, '#1ea8c7');
       p(ctx, 4, 4, 2, 1, '#e6fdff');
+      break;
+    case 'shield':
+      p(ctx, 3, 2, 6, 2, '#66d6ff');
+      p(ctx, 2, 4, 8, 3, '#389ee6');
+      p(ctx, 3, 7, 6, 2, '#2875b8');
+      p(ctx, 5, 9, 2, 1, '#1d5285');
+      p(ctx, 4, 4, 2, 2, '#d4f6ff');
+      break;
+    case 'nest':
+      p(ctx, 4, 2, 4, 2, '#ff6be0');
+      p(ctx, 2, 4, 8, 4, '#b82e8a');
+      p(ctx, 3, 8, 6, 2, '#69194e');
+      p(ctx, 5, 4, 2, 2, '#ffd6f6');
       break;
   }
   return outlineCanvas(c, '#070b12');

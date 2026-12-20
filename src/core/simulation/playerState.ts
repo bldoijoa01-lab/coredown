@@ -85,6 +85,7 @@ export class PlayerState {
 
   public openChestCoord: TileCoord | null = null;
   public openFurnaceCoord: TileCoord | null = null;
+  public openCoreConsole = false;
 
   public readonly inventory: Inventory;
   public respawnCoord: TileCoord = { x: 0, y: 0, layer: 0 };

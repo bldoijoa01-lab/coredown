@@ -131,7 +131,8 @@ export class ObjectLayer {
           tile.object === TileObjectType.Relay ||
           tile.object === TileObjectType.Generator ||
           tile.object === TileObjectType.SolarPanel ||
-          tile.object === TileObjectType.OxygenGenerator
+          tile.object === TileObjectType.OxygenGenerator ||
+          tile.object === TileObjectType.GeothermalGenerator
         ) {
           entry.sprite.texture = tex;
         }
@@ -209,6 +210,26 @@ export class ObjectLayer {
             bloomHex: 0x3be3ff,
             intensity: 0.85,
             flickerSeed: wx * 19 + wy * 13,
+          });
+        } else if (tile.object === TileObjectType.GeothermalGenerator) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.45,
+            radiusTiles: 5.2,
+            colorHex: '#ff9038',
+            bloomHex: 0xff7b29,
+            intensity: 0.94,
+            flickerSeed: wx * 37 + wy * 11,
+          });
+        } else if (tile.object === TileObjectType.RareOreWall) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.45,
+            radiusTiles: 2.4,
+            colorHex: '#c682ff',
+            bloomHex: 0xb06cff,
+            intensity: 0.65,
+            flickerSeed: wx * 13 + wy * 29,
           });
         }
       }

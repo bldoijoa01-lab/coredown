@@ -283,6 +283,32 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
     refundItem: ItemId.OxygenGeneratorItem,
     regrowSeconds: 0,
   },
+  [TileObjectType.GeothermalGenerator]: {
+    type: TileObjectType.GeothermalGenerator,
+    displayName: '지열 발전기',
+    maxHp: 120,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.GeothermalGeneratorItem,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.RareOreWall]: {
+    type: TileObjectType.RareOreWall,
+    displayName: '희귀 광맥',
+    maxHp: 130,
+    requiredToolTier: ToolTier.Iron,
+    primaryDrop: ItemId.RareOre,
+    primaryDropCount: 2,
+    secondaryDrop: ItemId.Stone,
+    secondaryDropCount: 1,
+    isPlayerBuilt: false,
+    refundItem: ItemId.None,
+    regrowSeconds: 0,
+  },
 };
 
 export function getObjectDefinition(type: TileObjectType): TileObjectDefinition {
@@ -457,13 +483,19 @@ export class ConcentricWorldGenerator {
       if (lavaNoise > 0.78 && dist > 110) {
         return createTileWithObject(GroundType.Lava, BiomeType.VolcanicZone, TileObjectType.None);
       }
-      if (lavaNoise > 0.73 && vh > 0.96) {
+      if (lavaNoise > 0.68 && vh > 0.93) {
         return createTileWithObject(GroundType.GeothermalVent, BiomeType.VolcanicZone, TileObjectType.None);
       }
 
       let obj = TileObjectType.None;
       if (vNoise > 0.64) {
-        obj = vh > 0.8 ? TileObjectType.IronOreWall : TileObjectType.StoneWall;
+        if (vh > 0.92) {
+          obj = TileObjectType.RareOreWall;
+        } else if (vh > 0.78) {
+          obj = TileObjectType.IronOreWall;
+        } else {
+          obj = TileObjectType.StoneWall;
+        }
       }
       return createTileWithObject(GroundType.VolcanicFloor, BiomeType.VolcanicZone, obj);
     }
@@ -472,9 +504,11 @@ export class ConcentricWorldGenerator {
     const dh = hash01(x, y, layer, this.seed + 823);
     let obj = TileObjectType.None;
     if (dNoise > 0.58) {
-      if (dh > 0.82) {
+      if (dh > 0.92) {
+        obj = TileObjectType.RareOreWall;
+      } else if (dh > 0.80) {
         obj = TileObjectType.IronOreWall;
-      } else if (dh > 0.75) {
+      } else if (dh > 0.74) {
         obj = TileObjectType.CopperOreWall;
       } else {
         obj = TileObjectType.StoneWall;

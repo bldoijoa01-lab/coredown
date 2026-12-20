@@ -108,6 +108,48 @@ export const BALANCE = {
   ATTRACTED_DRAIN_WATTS: 25,
   ATTRACTED_ATTACH_RANGE: 1.5,
 
+  // Stage 5: Core Levels, Modules, Emergency Shield, Geothermal & Nests (v0.6 §5-2, §6-1, §8-1)
+  CORE_EMERGENCY_SHIELD_COOLDOWN: 480,
+  CORE_EMERGENCY_SHIELD_DURATION: 10,
+  CORE_EMERGENCY_SHIELD_RADIUS: 8,
+  CORE_EMERGENCY_SHIELD_DAMAGE: 150,
+  CORE_EMERGENCY_SHIELD_KNOCKBACK: 10,
+
+  POWER_MODULE_SCANNER_WATTS: 25,
+  SCANNER_MODULE_RADIUS: 120,
+  SCANNER_WAVE_WARNING_SECONDS: 60,
+
+  POWER_MODULE_BARRIER_WATTS: 80,
+  BARRIER_MODULE_RADIUS: 12,
+  BARRIER_MAX_SHIELD: 400,
+  BARRIER_REGEN_DELAY: 15,
+  BARRIER_REGEN_PER_SEC: 20,
+
+  POWER_MODULE_REPAIR_DRONE_WATTS: 40,
+  REPAIR_DRONE_RADIUS: 22,
+  REPAIR_DRONE_COUNT: 2,
+  REPAIR_DRONE_HP_PER_SEC: 15,
+
+  THREAT_PER_100W_PER_MINUTE: 0.3,
+
+  GEOTHERMAL_MAX_HP: 120,
+  POWER_GEOTHERMAL_WATTS: 250,
+
+  NEST_INITIAL_COUNT: 6,
+  NEST_MAX_COUNT: 16,
+  NEST_SAFE_RADIUS_FROM_CORE: 30,
+  NEST_WAVES_TO_GROW: 3,
+  NEST_BREED_MIN_THREAT: 60,
+  NEST_BREED_INTERVAL_SECONDS: 180,
+  NEST_OUTER_RESPAWN_INTERVAL_SECONDS: 240,
+  NEST_PATROL_ACTIVATE_RADIUS: 18,
+  NEST_REGEN_DELAY_SECONDS: 6,
+  NEST_MOD_NOCTURNAL_MULT: 1.25,
+  NEST_MOD_ARMORED_DAMAGE_MULT: 0.75,
+  NEST_MOD_REGEN_PCT_PER_SEC: 0.02,
+  NEST_MOD_SWARM_COUNT_MULT: 1.4,
+  NEST_MOD_SWARM_HP_MULT: 0.8,
+
   // Fog of War
   FOG_CELL_SIZE: 4,
   FOG_REVEAL_RADIUS_TILES: 16,
@@ -124,6 +166,44 @@ export const BALANCE = {
   AUTOSAVE_INTERVAL_SECONDS: 300,
   MAX_SAFE_BACKUPS: 3,
 } as const;
+
+export type CoreLevel = 1 | 2 | 3;
+
+export interface CoreLevelConfig {
+  readonly level: CoreLevel;
+  readonly maxHp: number;
+  readonly buildRadius: number;
+  readonly moduleSlots: number;
+  readonly auxWatts: number;
+  readonly threatBonusPerMin: number;
+}
+
+export const CORE_LEVELS: Record<CoreLevel, CoreLevelConfig> = {
+  1: {
+    level: 1,
+    maxHp: 500,
+    buildRadius: 18,
+    moduleSlots: 1,
+    auxWatts: 40,
+    threatBonusPerMin: 0,
+  },
+  2: {
+    level: 2,
+    maxHp: 1200,
+    buildRadius: 26,
+    moduleSlots: 2,
+    auxWatts: 80,
+    threatBonusPerMin: 0.5,
+  },
+  3: {
+    level: 3,
+    maxHp: 2500,
+    buildRadius: 36,
+    moduleSlots: 3,
+    auxWatts: 120,
+    threatBonusPerMin: 1.2,
+  },
+};
 
 /** 태양광 효율 (0~1): 밤(0.22 미만, 0.80 이상) 0, 일출/일몰 각 0.05(30초) 선형 감쇠. */
 export function getSolarEfficiency(timeOfDay: number): number {

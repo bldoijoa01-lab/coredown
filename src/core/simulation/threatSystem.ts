@@ -1,4 +1,6 @@
-import { BALANCE, DIFFICULTY_MODIFIERS, type Difficulty } from '../config/balance';
+import { BALANCE, CORE_LEVELS, DIFFICULTY_MODIFIERS, type CoreLevel, type Difficulty } from '../config/balance';
+import type { TileCoord } from '../world/coords';
+import type { NestModifierId } from './nestCatalog';
 
 export const INITIAL_WAVE_INTERVAL = BALANCE.WAVE_INTERVALS[0]; // 300s (5 min)
 export const MIN_WAVE_INTERVAL = BALANCE.MIN_WAVE_INTERVAL;     // 120s (2 min floor)
@@ -37,11 +39,16 @@ export class ThreatSystem {
 
   public playerCount = 1;
   public difficulty: Difficulty = 'normal';
+  public coreLevel: CoreLevel = 1;
+  public gridDemandWatts = 0;
+  public warningSeconds: number = BALANCE.WAVE_WARNING_SECONDS;
 
   public isWarningActive = false;
   public upcomingDirectionRad = 0;
   public upcomingDirectionLabel = '동쪽';
   public upcomingEnemyCount: number = BALANCE.FIRST_WAVE_CHARGER_COUNT;
+  public upcomingNestId: number | null = null;
+  public upcomingNestModifiers: NestModifierId[] = [];
 
   private readonly seedOffset: number;
 
@@ -117,6 +124,32 @@ export class ThreatSystem {
     this.upcomingDirectionRad = angle;
     this.upcomingDirectionLabel = directionLabel(angle);
     this.upcomingEnemyCount = this.getEnemyCountForWave(waveNumber);
+    this.upcomingNestId = null;
+    this.upcomingNestModifiers = [];
+  }
+
+  public setUpcomingFromNest(
+    nest: { id: number; x: number; y: number; modifiers: readonly NestModifierId[] },
+    coreCoord: TileCoord,
+    waveNumber: number,
+  ): void {
+    const angle = Math.atan2(nest.y - (coreCoord.y + 0.5), nest.x - (coreCoord.x + 0.5));
+    this.upcomingDirectionRad = angle;
+    this.upcomingDirectionLabel = directionLabel(angle);
+    this.upcomingEnemyCount = this.getEnemyCountForWave(waveNumber);
+    this.upcomingNestId = nest.id;
+    this.upcomingNestModifiers = [...nest.modifiers];
+  }
+
+  public applyNestDestroyed(threatReductionPct: number, waveDelaySeconds: number): void {
+    const pct = Math.max(0, Math.min(0.9, threatReductionPct));
+    this.threatLevel = Math.max(0, this.threatLevel * (1 - pct));
+    if (waveDelaySeconds > 0 && this.isActive) {
+      this.timeUntilNextWave += waveDelaySeconds;
+      if (this.isWarningActive && this.timeUntilNextWave > this.warningSeconds) {
+        this.isWarningActive = false;
+      }
+    }
   }
 
   /** Helper for QA/playtesting to pull the upcoming wave to ~3 seconds out. */
@@ -140,12 +173,15 @@ export class ThreatSystem {
     this.elapsedActiveTime += dt;
     const nightMult = isNight ? BALANCE.NIGHT_THREAT_MULTIPLIER : 1.0;
     const scaleMult = this.getThreatRateMultiplier();
-    const basePerSec = (BALANCE.BASE_THREAT_PER_MINUTE / 60) * nightMult * scaleMult;
+    const powerBonusPerMin = (this.gridDemandWatts / 100) * BALANCE.THREAT_PER_100W_PER_MINUTE;
+    const coreBonusPerMin = CORE_LEVELS[this.coreLevel]?.threatBonusPerMin ?? 0;
+    const basePerSec =
+      ((BALANCE.BASE_THREAT_PER_MINUTE + powerBonusPerMin + coreBonusPerMin) / 60) * nightMult * scaleMult;
     this.threatLevel += dt * (basePerSec + this.activityScore * 0.002 * nightMult * scaleMult);
 
     this.timeUntilNextWave -= dt;
     let warningStarted = false;
-    if (!this.isWarningActive && this.timeUntilNextWave <= BALANCE.WAVE_WARNING_SECONDS && this.timeUntilNextWave > 0) {
+    if (!this.isWarningActive && this.timeUntilNextWave <= this.warningSeconds && this.timeUntilNextWave > 0) {
       this.isWarningActive = true;
       warningStarted = true;
     }

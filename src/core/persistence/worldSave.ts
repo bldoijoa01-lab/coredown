@@ -8,8 +8,10 @@ import type {
   FurnaceState,
   GameStats,
   GeneratorState,
+  NestEntity,
   TurretState,
 } from '../simulation/entities';
+import type { NestModifierId } from '../simulation/nestCatalog';
 import type { PowerSnapshot } from '../simulation/powerSystem';
 import { CHEST_INVENTORY_SLOTS, GamePhase, GameSimulation } from '../simulation/gameSimulation';
 import { PlayerState, type PlayerLifeState } from '../simulation/playerState';
@@ -58,6 +60,9 @@ export interface SerializedThreatState {
   readonly upcomingDirectionRad: number;
   readonly upcomingDirectionLabel: string;
   readonly upcomingEnemyCount: number;
+  readonly coreLevel?: 1 | 2 | 3;
+  readonly upcomingNestId?: number | null;
+  readonly upcomingNestModifiers?: readonly NestModifierId[];
 }
 
 export interface WorldSaveSnapshot {
@@ -73,6 +78,7 @@ export interface WorldSaveSnapshot {
   readonly phase: GamePhase;
   readonly coreCoord: TileCoord | null;
   readonly coreState: CoreState | null;
+  readonly coreBuildRadius?: number;
   readonly coreProposal: CoreProposalState | null;
   readonly threat: SerializedThreatState;
   readonly stats: GameStats;
@@ -85,6 +91,8 @@ export interface WorldSaveSnapshot {
   readonly generators?: readonly GeneratorState[];
   readonly solarPanels?: readonly TileCoord[];
   readonly oxygenGenerators?: readonly TileCoord[];
+  readonly geothermalGenerators?: readonly TileCoord[];
+  readonly nests?: readonly NestEntity[];
   readonly timeOfDay?: number;
   readonly power?: PowerSnapshot;
   readonly dropBags: readonly DeathDropBag[];
@@ -161,8 +169,15 @@ export function serializeSimulation(
       ? {
           ...sim.coreState,
           coord: { ...sim.coreState.coord },
+          modules: [...(sim.coreState.modules ?? [])],
+          repairDrones: sim.coreState.repairDrones?.map((d) => ({
+            x: d.x,
+            y: d.y,
+            targetCoord: d.targetCoord ? { ...d.targetCoord } : null,
+          })),
         }
       : null,
+    coreBuildRadius: sim.coreBuildRadius,
     coreProposal: sim.coreProposal
       ? {
           ...sim.coreProposal,
@@ -181,6 +196,9 @@ export function serializeSimulation(
       upcomingDirectionRad: sim.threat.upcomingDirectionRad,
       upcomingDirectionLabel: sim.threat.upcomingDirectionLabel,
       upcomingEnemyCount: sim.threat.upcomingEnemyCount,
+      coreLevel: sim.threat.coreLevel,
+      upcomingNestId: sim.threat.upcomingNestId,
+      upcomingNestModifiers: [...sim.threat.upcomingNestModifiers],
     },
     stats: { ...sim.stats },
     modifiedTiles: sim.world.getModifiedTiles(),
@@ -192,6 +210,12 @@ export function serializeSimulation(
     generators: Array.from(sim.generators.values()).map((g) => ({ ...g, coord: { ...g.coord } })),
     solarPanels: Array.from(sim.solarPanels.values()).map((c) => ({ ...c })),
     oxygenGenerators: Array.from(sim.oxygenGenerators.values()).map((c) => ({ ...c })),
+    geothermalGenerators: Array.from(sim.geothermalGenerators.values()).map((c) => ({ ...c })),
+    nests: sim.nests.map((n) => ({
+      ...n,
+      coord: { ...n.coord },
+      modifiers: [...n.modifiers],
+    })),
     power: sim.power.exportSnapshot(),
     dropBags: sim.dropBags.map((b) => ({
       ...b,
@@ -223,8 +247,28 @@ export function deserializeSimulation(
   sim.phase = snapshot.phase;
   sim.coreCoord = snapshot.coreCoord ? { ...snapshot.coreCoord } : null;
   sim.coreState = snapshot.coreState
-    ? { ...snapshot.coreState, coord: { ...snapshot.coreState.coord } }
+    ? {
+        ...snapshot.coreState,
+        coord: { ...snapshot.coreState.coord },
+        level: snapshot.coreState.level ?? 1,
+        modules: [...(snapshot.coreState.modules ?? [])],
+        barrierHp: snapshot.coreState.barrierHp ?? 0,
+        barrierMaxHp: snapshot.coreState.barrierMaxHp ?? 0,
+        barrierRegenDelayTimer: snapshot.coreState.barrierRegenDelayTimer ?? 0,
+        emergencyShieldCooldown: snapshot.coreState.emergencyShieldCooldown ?? 0,
+        emergencyShieldActiveTimer: snapshot.coreState.emergencyShieldActiveTimer ?? 0,
+        repairDrones: snapshot.coreState.repairDrones?.map((d) => ({
+          x: d.x,
+          y: d.y,
+          targetCoord: d.targetCoord ? { ...d.targetCoord } : null,
+        })),
+      }
     : null;
+  if (snapshot.coreBuildRadius !== undefined) {
+    sim.coreBuildRadius = snapshot.coreBuildRadius;
+  } else if (sim.coreState) {
+    sim.coreBuildRadius = sim.coreState.level === 3 ? 36 : sim.coreState.level === 2 ? 26 : 18;
+  }
   sim.coreProposal = snapshot.coreProposal
     ? {
         ...snapshot.coreProposal,
@@ -243,11 +287,17 @@ export function deserializeSimulation(
   sim.threat.upcomingDirectionRad = snapshot.threat.upcomingDirectionRad;
   sim.threat.upcomingDirectionLabel = snapshot.threat.upcomingDirectionLabel;
   sim.threat.upcomingEnemyCount = snapshot.threat.upcomingEnemyCount;
+  sim.threat.coreLevel = snapshot.threat.coreLevel ?? sim.coreState?.level ?? 1;
+  sim.threat.upcomingNestId = snapshot.threat.upcomingNestId ?? null;
+  sim.threat.upcomingNestModifiers = snapshot.threat.upcomingNestModifiers
+    ? [...snapshot.threat.upcomingNestModifiers]
+    : [];
 
   sim.stats.survivedSeconds = snapshot.stats.survivedSeconds;
   sim.stats.enemiesKilled = snapshot.stats.enemiesKilled;
   sim.stats.wavesCleared = snapshot.stats.wavesCleared;
   sim.stats.structuresBuilt = snapshot.stats.structuresBuilt;
+  sim.stats.nestsDestroyed = snapshot.stats.nestsDestroyed ?? 0;
 
   sim.chests.clear();
   for (const ch of snapshot.chests) {
@@ -278,6 +328,15 @@ export function deserializeSimulation(
   sim.oxygenGenerators.clear();
   for (const c of snapshot.oxygenGenerators ?? []) {
     sim.oxygenGenerators.set(tileKey(c), { ...c });
+  }
+  sim.geothermalGenerators.clear();
+  for (const c of snapshot.geothermalGenerators ?? []) {
+    sim.geothermalGenerators.set(tileKey(c), { ...c });
+  }
+  sim.nests.length = 0;
+  for (const n of snapshot.nests ?? []) {
+    sim.nests.push({ ...n, coord: { ...n.coord }, modifiers: [...n.modifiers] });
+    sim.ensureNextEntityIdAbove(n.id);
   }
   if (snapshot.power) {
     sim.power.importSnapshot(snapshot.power);

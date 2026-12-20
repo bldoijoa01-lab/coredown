@@ -1,6 +1,7 @@
 import type { Difficulty } from '../config/balance';
 import type { ItemId, ItemStack } from '../items/itemTypes';
 import type {
+  CoreModuleId,
   CoreProposalState,
   CoreState,
   DeathDropBag,
@@ -10,6 +11,7 @@ import type {
   GameStats,
   GeneratorState,
   GrenadeEntity,
+  NestEntity,
   PingEvent,
   PlayerDamagedEvent,
   PlayerRevivedEvent,
@@ -17,6 +19,7 @@ import type {
   StructureRepairedEvent,
   TurretState,
 } from '../simulation/entities';
+import type { NestModifierId } from '../simulation/nestCatalog';
 import type { PowerSnapshot } from '../simulation/powerSystem';
 import type {
   CorePulseEvent,
@@ -60,7 +63,11 @@ export type PlayerAction =
   | { type: 'close_modals' }
   | { type: 'approve_core_proposal' }
   | { type: 'reject_core_proposal' }
-  | { type: 'ping'; x: number; y: number };
+  | { type: 'ping'; x: number; y: number }
+  | { type: 'upgrade_core' }
+  | { type: 'install_core_module'; moduleId: CoreModuleId }
+  | { type: 'uninstall_core_module'; moduleId: CoreModuleId }
+  | { type: 'activate_emergency_shield' };
 
 export type SimEventPacket =
   | { type: 'toast'; message: string; targetPlayerId?: string }
@@ -106,6 +113,7 @@ export interface SerializedPlayerLiveState {
   readonly respawnCoord: TileCoord;
   readonly openChestCoord: TileCoord | null;
   readonly openFurnaceCoord: TileCoord | null;
+  readonly openCoreConsole?: boolean;
   readonly inventorySlots?: readonly ItemStack[];
 }
 
@@ -122,6 +130,9 @@ export interface ThreatPacket {
   readonly upcomingDirectionRad: number;
   readonly upcomingDirectionLabel: string;
   readonly upcomingEnemyCount: number;
+  readonly upcomingNestId?: number | null;
+  readonly upcomingNestModifiers?: readonly NestModifierId[];
+  readonly warningSeconds?: number;
 }
 
 export interface StatePacket {
@@ -130,11 +141,13 @@ export interface StatePacket {
   readonly hardcore: boolean;
   readonly coreCoord: TileCoord | null;
   readonly coreState: CoreState | null;
+  readonly coreBuildRadius?: number;
   readonly coreProposal: CoreProposalState | null;
   readonly threat: ThreatPacket;
   readonly stats: GameStats;
   readonly players: readonly SerializedPlayerLiveState[];
   readonly enemies: readonly EnemyEntity[];
+  readonly nests?: readonly NestEntity[];
   readonly projectiles: readonly ProjectileEntity[];
   readonly grenades: readonly GrenadeEntity[];
   readonly dropBags: readonly DeathDropBag[];
@@ -143,6 +156,7 @@ export interface StatePacket {
   readonly generators: readonly GeneratorState[];
   readonly solarPanels?: readonly TileCoord[];
   readonly oxygenGenerators?: readonly TileCoord[];
+  readonly geothermalGenerators?: readonly TileCoord[];
   readonly timeOfDay: number;
   readonly power: PowerSnapshot;
   readonly openChestSlots?: readonly ItemStack[] | null;

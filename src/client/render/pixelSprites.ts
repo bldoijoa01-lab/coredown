@@ -640,6 +640,75 @@ function buildAttractedCanvas(frame: number): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#150821'), 8, 14, 5, 2, 0.32);
 }
 
+function buildGeothermalGeneratorCanvas(frame: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 20);
+  const pulse = frame & 1;
+  px(ctx, 2, 13, 12, 5, '#3b3330');
+  px(ctx, 3, 12, 10, 2, '#5c4e48');
+  // Turbine casing
+  px(ctx, 3, 6, 10, 7, '#6b5c54');
+  px(ctx, 4, 7, 8, 5, '#473c36');
+  // Glowing lava core chamber
+  px(ctx, 5, 8, 6, 3, pulse ? '#ff8f2e' : '#ff5e1f');
+  px(ctx, 6, 9, 4, 1, pulse ? '#fff099' : '#ffbe4f');
+  // Twin steam exhaust pipes
+  px(ctx, 4, 2, 3, 5, '#7e8999');
+  px(ctx, 9, 2, 3, 5, '#7e8999');
+  px(ctx, 4, 1, 3, 1, pulse ? '#ffc970' : '#ff9447');
+  px(ctx, 9, 1, 3, 1, pulse ? '#ff9447' : '#ffc970');
+  // Copper coils
+  px(ctx, 2, 9, 1, 3, '#d9823c');
+  px(ctx, 13, 9, 1, 3, '#d9823c');
+  return addGroundShadow(addOutline(c, '#170d0a'), 8, 18, 6, 2, 0.4);
+}
+
+function buildNestCanvas(sizeTier: 'small' | 'medium' | 'large', frame: number): HTMLCanvasElement {
+  const dim = sizeTier === 'large' ? 32 : sizeTier === 'medium' ? 24 : 18;
+  const [c, ctx] = makeCanvas(dim, dim);
+  const cx = dim / 2;
+  const cy = dim / 2 + 1;
+  const pulse = frame & 1;
+
+  // Base organic mound
+  const baseR = Math.floor(dim * 0.36);
+  for (let y = 0; y < dim; y++) {
+    for (let x = 0; x < dim; x++) {
+      const dx = x - cx + 0.5;
+      const dy = (y - cy + 0.5) * 1.18;
+      const d = Math.hypot(dx, dy);
+      if (d <= baseR) {
+        ctx.fillStyle = d < baseR * 0.55 ? '#592038' : d < baseR * 0.8 ? '#7a2c44' : '#401828';
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  // Pulsing spore sacs / core
+  const sac = pulse ? '#ff5ed6' : '#c9349f';
+  px(ctx, cx - 2, cy - 3, 4, 3, sac);
+  px(ctx, cx - 1, cy - 2, 2, 1, '#ffd4f6');
+  if (sizeTier !== 'small') {
+    px(ctx, cx - baseR + 2, cy - 1, 2, 2, '#ff7a90');
+    px(ctx, cx + baseR - 4, cy, 2, 2, '#ff7a90');
+  }
+  if (sizeTier === 'large') {
+    px(ctx, cx - 4, cy + 2, 3, 2, pulse ? '#ffb3f0' : '#ff5cd6');
+    px(ctx, cx + 2, cy - 5, 3, 2, pulse ? '#ff5cd6' : '#ffb3f0');
+    px(ctx, cx - 6, cy - 4, 2, 2, '#ff7a90');
+  }
+  return addGroundShadow(addOutline(c, '#170712'), cx, dim - 2, baseR, 3, 0.42);
+}
+
+function buildRepairDroneCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(12, 12);
+  px(ctx, 3, 4, 6, 4, '#5ec48a');
+  px(ctx, 4, 3, 4, 2, '#9bf5be');
+  px(ctx, 5, 5, 2, 2, '#ffffff');
+  px(ctx, 1, 5, 2, 1, '#4be8ff');
+  px(ctx, 9, 5, 2, 1, '#4be8ff');
+  px(ctx, 5, 8, 2, 2, '#2d5c46');
+  return addOutline(c, '#07140d');
+}
+
 export class PixelSpriteAtlas {
   public readonly groundVariants = new Map<GroundType, HTMLCanvasElement[]>();
   public readonly ventCanvas: HTMLCanvasElement;
@@ -649,6 +718,7 @@ export class PixelSpriteAtlas {
   public readonly stoneWallTexture: Texture;
   public readonly copperWallTexture: Texture;
   public readonly ironWallTexture: Texture;
+  public readonly rareOreWallTexture: Texture;
   public readonly woodWallTexture: Texture;
   public readonly stoneWallBuiltTexture: Texture;
   public readonly alienGrassTexture: Texture;
@@ -663,11 +733,14 @@ export class PixelSpriteAtlas {
   public readonly batteryTexture: Texture;
   public readonly solarPanelTextures: readonly Texture[];
   public readonly oxygenGeneratorTextures: readonly Texture[];
+  public readonly geothermalGeneratorTextures: readonly Texture[];
   public readonly turretBarrelTexture: Texture;
   public readonly chargerTextures: readonly Texture[];
   public readonly burrowerTextures: readonly Texture[];
   public readonly burrowerMoundTextures: readonly Texture[];
   public readonly attractedTextures: readonly Texture[];
+  public readonly nestTextures: Record<'small' | 'medium' | 'large', readonly Texture[]>;
+  public readonly repairDroneTexture: Texture;
   public readonly dropBagTexture: Texture;
   public readonly playerTexture: Texture;
 
@@ -714,6 +787,7 @@ export class PixelSpriteAtlas {
     this.stoneWallTexture = toNearestTexture(buildRockWallCanvas());
     this.copperWallTexture = toNearestTexture(buildRockWallCanvas('#f28b3d', '#ffd4a3'));
     this.ironWallTexture = toNearestTexture(buildRockWallCanvas('#b8cde8', '#ffffff'));
+    this.rareOreWallTexture = toNearestTexture(buildRockWallCanvas('#b06cff', '#f0c4ff'));
     this.woodWallTexture = toNearestTexture(buildWoodWallCanvas());
     this.stoneWallBuiltTexture = toNearestTexture(buildStoneWallBuiltCanvas());
     this.alienGrassTexture = toNearestTexture(buildAlienGrassCanvas());
@@ -749,6 +823,10 @@ export class PixelSpriteAtlas {
       toNearestTexture(buildOxygenGeneratorCanvas(false)),
       toNearestTexture(buildOxygenGeneratorCanvas(true)),
     ];
+    this.geothermalGeneratorTextures = [
+      toNearestTexture(buildGeothermalGeneratorCanvas(0)),
+      toNearestTexture(buildGeothermalGeneratorCanvas(1)),
+    ];
     this.turretBarrelTexture = toNearestTexture(buildTurretBarrelCanvas());
     this.chargerTextures = [
       toNearestTexture(buildChargerCanvas(0)),
@@ -766,6 +844,21 @@ export class PixelSpriteAtlas {
       toNearestTexture(buildAttractedCanvas(0)),
       toNearestTexture(buildAttractedCanvas(1)),
     ];
+    this.nestTextures = {
+      small: [
+        toNearestTexture(buildNestCanvas('small', 0)),
+        toNearestTexture(buildNestCanvas('small', 1)),
+      ],
+      medium: [
+        toNearestTexture(buildNestCanvas('medium', 0)),
+        toNearestTexture(buildNestCanvas('medium', 1)),
+      ],
+      large: [
+        toNearestTexture(buildNestCanvas('large', 0)),
+        toNearestTexture(buildNestCanvas('large', 1)),
+      ],
+    };
+    this.repairDroneTexture = toNearestTexture(buildRepairDroneCanvas());
     this.dropBagTexture = toNearestTexture(buildDeathDropBagCanvas());
     this.playerTexture = toNearestTexture(buildPlayerCanvas());
   }
@@ -795,6 +888,8 @@ export class PixelSpriteAtlas {
         return this.copperWallTexture;
       case TileObjectType.IronOreWall:
         return this.ironWallTexture;
+      case TileObjectType.RareOreWall:
+        return this.rareOreWallTexture;
       case TileObjectType.WoodWall:
         return this.woodWallTexture;
       case TileObjectType.StoneWallBuilt:
@@ -823,6 +918,8 @@ export class PixelSpriteAtlas {
         return this.solarPanelTextures[animFrame & 1];
       case TileObjectType.OxygenGenerator:
         return this.oxygenGeneratorTextures[animFrame & 1];
+      case TileObjectType.GeothermalGenerator:
+        return this.geothermalGeneratorTextures[animFrame & 1];
       default:
         return null;
     }
@@ -844,6 +941,7 @@ export class PixelSpriteAtlas {
     this.stoneWallTexture.destroy(true);
     this.copperWallTexture.destroy(true);
     this.ironWallTexture.destroy(true);
+    this.rareOreWallTexture.destroy(true);
     this.woodWallTexture.destroy(true);
     this.stoneWallBuiltTexture.destroy(true);
     this.alienGrassTexture.destroy(true);
@@ -858,11 +956,16 @@ export class PixelSpriteAtlas {
     this.batteryTexture.destroy(true);
     for (const t of this.solarPanelTextures) t.destroy(true);
     for (const t of this.oxygenGeneratorTextures) t.destroy(true);
+    for (const t of this.geothermalGeneratorTextures) t.destroy(true);
     this.turretBarrelTexture.destroy(true);
     for (const t of this.chargerTextures) t.destroy(true);
     for (const t of this.burrowerTextures) t.destroy(true);
     for (const t of this.burrowerMoundTextures) t.destroy(true);
     for (const t of this.attractedTextures) t.destroy(true);
+    for (const arr of Object.values(this.nestTextures)) {
+      for (const t of arr) t.destroy(true);
+    }
+    this.repairDroneTexture.destroy(true);
     this.dropBagTexture.destroy(true);
     this.playerTexture.destroy(true);
   }

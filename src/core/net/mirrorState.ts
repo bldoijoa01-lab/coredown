@@ -39,6 +39,7 @@ export function buildStatePacket(
       respawnCoord: { ...p.respawnCoord },
       openChestCoord: p.openChestCoord ? { ...p.openChestCoord } : null,
       openFurnaceCoord: p.openFurnaceCoord ? { ...p.openFurnaceCoord } : null,
+      openCoreConsole: p.openCoreConsole,
     };
     if (p.id === recipientPlayerId) {
       players.push({ ...base, inventorySlots: p.inventory.getSlotsSnapshot() });
@@ -56,7 +57,19 @@ export function buildStatePacket(
     phase: sim.phase,
     hardcore: sim.hardcore,
     coreCoord: sim.coreCoord ? { ...sim.coreCoord } : null,
-    coreState: sim.coreState ? { ...sim.coreState, coord: { ...sim.coreState.coord } } : null,
+    coreState: sim.coreState
+      ? {
+          ...sim.coreState,
+          coord: { ...sim.coreState.coord },
+          modules: [...(sim.coreState.modules ?? [])],
+          repairDrones: sim.coreState.repairDrones?.map((d) => ({
+            x: d.x,
+            y: d.y,
+            targetCoord: d.targetCoord ? { ...d.targetCoord } : null,
+          })),
+        }
+      : null,
+    coreBuildRadius: sim.coreBuildRadius,
     coreProposal: sim.coreProposal
       ? {
           ...sim.coreProposal,
@@ -77,10 +90,21 @@ export function buildStatePacket(
       upcomingDirectionRad: sim.threat.upcomingDirectionRad,
       upcomingDirectionLabel: sim.threat.upcomingDirectionLabel,
       upcomingEnemyCount: sim.threat.upcomingEnemyCount,
+      upcomingNestId: sim.threat.upcomingNestId,
+      upcomingNestModifiers: [...sim.threat.upcomingNestModifiers],
+      warningSeconds: sim.threat.warningSeconds,
     },
     stats: { ...sim.stats },
     players,
-    enemies: sim.enemies.map((e) => ({ ...e })),
+    enemies: sim.enemies.map((e) => ({
+      ...e,
+      modifiers: e.modifiers ? [...e.modifiers] : undefined,
+    })),
+    nests: sim.nests.map((n) => ({
+      ...n,
+      coord: { ...n.coord },
+      modifiers: [...n.modifiers],
+    })),
     projectiles: sim.projectiles.map((p) => ({ ...p })),
     grenades: sim.grenades.map((g) => ({ ...g })),
     dropBags: sim.dropBags.map((b) => ({ ...b, items: b.items.map((it) => ({ ...it })) })),
@@ -90,6 +114,7 @@ export function buildStatePacket(
     generators: Array.from(sim.generators.values()).map((g) => ({ ...g, coord: { ...g.coord } })),
     solarPanels: Array.from(sim.solarPanels.values()).map((c) => ({ ...c })),
     oxygenGenerators: Array.from(sim.oxygenGenerators.values()).map((c) => ({ ...c })),
+    geothermalGenerators: Array.from(sim.geothermalGenerators.values()).map((c) => ({ ...c })),
     power: sim.power.exportSnapshot(),
     openChestCoord,
     openChestSlots: openChestInv ? openChestInv.getSlotsSnapshot() : null,
@@ -101,8 +126,26 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   mirrorSim.hardcore = packet.hardcore;
   mirrorSim.coreCoord = packet.coreCoord ? { ...packet.coreCoord } : null;
   mirrorSim.coreState = packet.coreState
-    ? { ...packet.coreState, coord: { ...packet.coreState.coord } }
+    ? {
+        ...packet.coreState,
+        coord: { ...packet.coreState.coord },
+        level: packet.coreState.level ?? 1,
+        modules: [...(packet.coreState.modules ?? [])],
+        barrierHp: packet.coreState.barrierHp ?? 0,
+        barrierMaxHp: packet.coreState.barrierMaxHp ?? 0,
+        barrierRegenDelayTimer: packet.coreState.barrierRegenDelayTimer ?? 0,
+        emergencyShieldCooldown: packet.coreState.emergencyShieldCooldown ?? 0,
+        emergencyShieldActiveTimer: packet.coreState.emergencyShieldActiveTimer ?? 0,
+        repairDrones: packet.coreState.repairDrones?.map((d) => ({
+          x: d.x,
+          y: d.y,
+          targetCoord: d.targetCoord ? { ...d.targetCoord } : null,
+        })),
+      }
     : null;
+  if (packet.coreBuildRadius !== undefined) {
+    mirrorSim.coreBuildRadius = packet.coreBuildRadius;
+  }
   mirrorSim.coreProposal = packet.coreProposal
     ? {
         ...packet.coreProposal,
@@ -124,11 +167,17 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   mirrorSim.threat.upcomingDirectionRad = th.upcomingDirectionRad;
   mirrorSim.threat.upcomingDirectionLabel = th.upcomingDirectionLabel;
   mirrorSim.threat.upcomingEnemyCount = th.upcomingEnemyCount;
+  mirrorSim.threat.upcomingNestId = th.upcomingNestId ?? null;
+  mirrorSim.threat.upcomingNestModifiers = th.upcomingNestModifiers ? [...th.upcomingNestModifiers] : [];
+  if (th.warningSeconds !== undefined) {
+    mirrorSim.threat.warningSeconds = th.warningSeconds;
+  }
 
   mirrorSim.stats.survivedSeconds = packet.stats.survivedSeconds;
   mirrorSim.stats.enemiesKilled = packet.stats.enemiesKilled;
   mirrorSim.stats.wavesCleared = packet.stats.wavesCleared;
   mirrorSim.stats.structuresBuilt = packet.stats.structuresBuilt;
+  mirrorSim.stats.nestsDestroyed = packet.stats.nestsDestroyed ?? 0;
 
   const seenPlayerIds = new Set<string>();
   for (const sp of packet.players) {
@@ -164,6 +213,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.respawnCoord = { ...sp.respawnCoord };
     p.openChestCoord = sp.openChestCoord ? { ...sp.openChestCoord } : null;
     p.openFurnaceCoord = sp.openFurnaceCoord ? { ...sp.openFurnaceCoord } : null;
+    p.openCoreConsole = sp.openCoreConsole ?? false;
     if (sp.inventorySlots) {
       p.inventory.replaceAllSlots(sp.inventorySlots);
     }
@@ -176,7 +226,12 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
 
   mirrorSim.enemies.length = 0;
   for (const e of packet.enemies) {
-    mirrorSim.enemies.push({ ...e });
+    mirrorSim.enemies.push({ ...e, modifiers: e.modifiers ? [...e.modifiers] : undefined });
+  }
+
+  mirrorSim.nests.length = 0;
+  for (const n of packet.nests ?? []) {
+    mirrorSim.nests.push({ ...n, coord: { ...n.coord }, modifiers: [...n.modifiers] });
   }
 
   mirrorSim.projectiles.length = 0;
@@ -216,6 +271,10 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   mirrorSim.oxygenGenerators.clear();
   for (const c of packet.oxygenGenerators ?? []) {
     mirrorSim.oxygenGenerators.set(tileKey(c), { ...c });
+  }
+  mirrorSim.geothermalGenerators.clear();
+  for (const c of packet.geothermalGenerators ?? []) {
+    mirrorSim.geothermalGenerators.set(tileKey(c), { ...c });
   }
   mirrorSim.power.importSnapshot(packet.power);
 
@@ -289,6 +348,18 @@ export function applyClientAction(
       break;
     case 'ping':
       sim.emitPing(action.x, action.y, playerId);
+      break;
+    case 'upgrade_core':
+      sim.tryUpgradeCore(playerId);
+      break;
+    case 'install_core_module':
+      sim.tryInstallCoreModule(action.moduleId, playerId);
+      break;
+    case 'uninstall_core_module':
+      sim.tryUninstallCoreModule(action.moduleId, playerId);
+      break;
+    case 'activate_emergency_shield':
+      sim.tryActivateEmergencyShield(playerId);
       break;
   }
 }

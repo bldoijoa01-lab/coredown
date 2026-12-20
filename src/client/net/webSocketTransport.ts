@@ -319,6 +319,22 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'ping', x, y });
   }
 
+  public requestUpgradeCore(): void {
+    this.sendAction({ type: 'upgrade_core' });
+  }
+
+  public requestInstallCoreModule(moduleId: 'scanner' | 'barrier' | 'repair_drone'): void {
+    this.sendAction({ type: 'install_core_module', moduleId });
+  }
+
+  public requestUninstallCoreModule(moduleId: 'scanner' | 'barrier' | 'repair_drone'): void {
+    this.sendAction({ type: 'uninstall_core_module', moduleId });
+  }
+
+  public requestActivateEmergencyShield(): void {
+    this.sendAction({ type: 'activate_emergency_shield' });
+  }
+
   public getSimulation(): GameSimulation {
     return this.sim;
   }

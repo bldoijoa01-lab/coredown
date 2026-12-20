@@ -3,6 +3,7 @@ import { CraftResult } from '../items/craftingSystem';
 import type { ItemId } from '../items/itemTypes';
 import { deserializeSimulation, type WorldSaveSnapshot } from '../persistence/worldSave';
 import { GameSimulation, type GameSimulationOptions } from '../simulation/gameSimulation';
+import type { CoreModuleId } from '../simulation/entities';
 import { createEmptyInput, type PlayerInputState } from '../simulation/playerState';
 
 export type TransportMode = 'local' | 'webrtc' | 'websocket';
@@ -32,6 +33,10 @@ export interface IGameTransport {
   requestApproveCoreProposal(): void;
   requestRejectCoreProposal(): void;
   requestPing(x: number, y: number): void;
+  requestUpgradeCore(): void;
+  requestInstallCoreModule(moduleId: CoreModuleId): void;
+  requestUninstallCoreModule(moduleId: CoreModuleId): void;
+  requestActivateEmergencyShield(): void;
   tick(dt: number, isNight?: boolean): void;
   getSimulation(): GameSimulation;
   resetSeed(seed: number, options?: GameSimulationOptions): GameSimulation;
@@ -129,6 +134,22 @@ export class LocalTransport implements IGameTransport {
 
   public requestPing(x: number, y: number): void {
     this.sim.emitPing(x, y);
+  }
+
+  public requestUpgradeCore(): void {
+    this.sim.tryUpgradeCore();
+  }
+
+  public requestInstallCoreModule(moduleId: CoreModuleId): void {
+    this.sim.tryInstallCoreModule(moduleId);
+  }
+
+  public requestUninstallCoreModule(moduleId: CoreModuleId): void {
+    this.sim.tryUninstallCoreModule(moduleId);
+  }
+
+  public requestActivateEmergencyShield(): void {
+    this.sim.tryActivateEmergencyShield();
   }
 
   public tick(dt: number, isNight = false): void {

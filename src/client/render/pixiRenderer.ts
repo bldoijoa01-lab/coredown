@@ -3,6 +3,8 @@ import {
   BALANCE,
   ItemCategory,
   ItemId,
+  NEST_ARCHETYPES,
+  NEST_MODIFIERS,
   TileObjectType,
   ToolKind,
   getItemDefinition,
@@ -107,6 +109,8 @@ export class PixiRenderer {
   private readonly turretBarrelSprites = new Map<string, Sprite>();
   private readonly turretRecoilTimers = new Map<string, number>();
   private readonly dropBagSprites = new Map<number, Sprite>();
+  private readonly nestSprites = new Map<number, Sprite>();
+  private readonly repairDroneSprites: Sprite[] = [];
 
   private sim: GameSimulation | null = null;
   private unsubscribers: Array<() => void> = [];
@@ -306,9 +310,11 @@ export class PixiRenderer {
     this.syncPlayerVisual(sim, dt);
     this.syncRemotePlayers(sim, dt);
     this.syncEnemies(sim, dt);
+    this.syncNests(sim);
     this.syncTurretBarrels(sim, dt);
     this.syncDropBags(sim);
     this.drawProjectilesAndGrenades(sim);
+    this.syncCoreModulesAndShieldVfx(sim);
 
     this.drawAimAndPreviews(sim, aimWorldX, aimWorldY, hovered, inReach, heldDef);
     this.drawBuildAreaAndLinks(sim, hovered, inReach, heldDef);
@@ -547,6 +553,28 @@ export class PixiRenderer {
       }
     }
 
+    for (const n of sim.nests) {
+      const topY = n.y * TILE_PX - (n.sizeTier === 'large' ? 20 : n.sizeTier === 'medium' ? 16 : 13);
+      if (n.hp < n.maxHp) {
+        const w = n.sizeTier === 'large' ? 26 : 20;
+        const ratio = Math.max(0, Math.min(1, n.hp / Math.max(1, n.maxHp)));
+        const bx = n.x * TILE_PX - w * 0.5;
+        this.hpBarGraphics.rect(bx, topY, w, 3).fill({ color: 0x000000, alpha: 0.82 });
+        this.hpBarGraphics.rect(bx + 0.5, topY + 0.5, (w - 1) * ratio, 2).fill({ color: 0xff5cd6, alpha: 1 });
+      }
+      if (n.modifiers.length > 0) {
+        const pipStartX = n.x * TILE_PX - (n.modifiers.length * 4 - 1) * 0.5;
+        const pipY = topY - 4;
+        for (let i = 0; i < n.modifiers.length; i++) {
+          const col = parseInt(NEST_MODIFIERS[n.modifiers[i]].color.slice(1), 16);
+          this.hpBarGraphics
+            .rect(pipStartX + i * 4, pipY, 3, 3)
+            .fill({ color: col, alpha: 0.95 })
+            .stroke({ width: 0.6, color: 0x0b1018, alpha: 0.9 });
+        }
+      }
+    }
+
     // Turret ammo bar under placed turrets
     const blinkEmpty = (Math.floor(this.animTime * 4) & 1) === 0;
     for (const t of sim.turrets.values()) {
@@ -745,6 +773,7 @@ export class PixiRenderer {
       heldDef.id === ItemId.RelayItem ||
       heldDef.id === ItemId.GeneratorItem ||
       heldDef.id === ItemId.SolarPanelItem ||
+      heldDef.id === ItemId.GeothermalGeneratorItem ||
       heldDef.id === ItemId.BatteryItem ||
       heldDef.id === ItemId.TurretItem ||
       heldDef.id === ItemId.OxygenGeneratorItem ||
@@ -853,6 +882,88 @@ export class PixiRenderer {
         this.objectLayer.container.removeChild(vis.sprite);
         vis.sprite.destroy();
         this.enemyVisuals.delete(id);
+      }
+    }
+  }
+
+  private syncNests(sim: GameSimulation): void {
+    const frame = Math.floor(this.animTime * 3) & 1;
+    const seen = new Set<number>();
+    for (const n of sim.nests) {
+      seen.add(n.id);
+      const tex = this.atlas.nestTextures[n.sizeTier][frame];
+      let sp = this.nestSprites.get(n.id);
+      if (!sp) {
+        sp = new Sprite(tex);
+        sp.anchor.set(0.5, 0.72);
+        this.objectLayer.container.addChild(sp);
+        this.nestSprites.set(n.id, sp);
+      }
+      sp.texture = tex;
+      sp.x = n.x * TILE_PX;
+      sp.y = (n.y + 0.2) * TILE_PX;
+      sp.zIndex = (n.y + 0.1) * 100;
+      const archTint = parseInt(NEST_ARCHETYPES[n.archetypeId].accentColor.slice(1), 16);
+      sp.tint = n.hurtFlashTimer > 0 ? 0xffb3b3 : n.archetypeId === 'plains_nest' ? 0xffffff : archTint;
+      sp.alpha = n.modifiers.includes('cloaked') ? 0.5 : 1.0;
+    }
+    for (const [id, sp] of this.nestSprites) {
+      if (!seen.has(id)) {
+        this.objectLayer.container.removeChild(sp);
+        sp.destroy();
+        this.nestSprites.delete(id);
+      }
+    }
+  }
+
+  private syncCoreModulesAndShieldVfx(sim: GameSimulation): void {
+    const core = sim.coreState;
+    const coreCoord = sim.coreCoord;
+    const drones = core?.repairDrones ?? [];
+    while (this.repairDroneSprites.length < drones.length) {
+      const sp = new Sprite(this.atlas.repairDroneTexture);
+      sp.anchor.set(0.5, 0.5);
+      this.objectLayer.container.addChild(sp);
+      this.repairDroneSprites.push(sp);
+    }
+    while (this.repairDroneSprites.length > drones.length) {
+      const sp = this.repairDroneSprites.pop()!;
+      this.objectLayer.container.removeChild(sp);
+      sp.destroy();
+    }
+
+    if (!core || !coreCoord) return;
+    const cx = (coreCoord.x + 0.5) * TILE_PX;
+    const cy = (coreCoord.y + 0.5) * TILE_PX;
+
+    if (sim.hasPoweredModule('barrier') && core.barrierHp > 0) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 2.5);
+      this.entityFxGraphics
+        .circle(cx, cy, BALANCE.BARRIER_MODULE_RADIUS * TILE_PX)
+        .fill({ color: 0x45caff, alpha: 0.04 + pulse * 0.025 })
+        .stroke({ width: 1.8, color: 0x68d4ff, alpha: 0.45 + pulse * 0.25 });
+    }
+
+    if (core.emergencyShieldActiveTimer > 0) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 10);
+      this.entityFxGraphics
+        .circle(cx, cy, BALANCE.CORE_EMERGENCY_SHIELD_RADIUS * TILE_PX)
+        .fill({ color: 0xffe066, alpha: 0.1 + pulse * 0.06 })
+        .stroke({ width: 2.6, color: pulse > 0.5 ? 0xffe875 : 0x5ef2ff, alpha: 0.92 });
+    }
+
+    for (let i = 0; i < drones.length; i++) {
+      const d = drones[i];
+      const sp = this.repairDroneSprites[i];
+      const bob = Math.sin(this.animTime * 5 + i * 2) * 1.6;
+      sp.x = d.x * TILE_PX;
+      sp.y = d.y * TILE_PX - 6 + bob;
+      sp.zIndex = (d.y + 1.2) * 100;
+      if (d.targetCoord) {
+        this.entityFxGraphics
+          .moveTo(sp.x, sp.y)
+          .lineTo((d.targetCoord.x + 0.5) * TILE_PX, (d.targetCoord.y + 0.5) * TILE_PX)
+          .stroke({ width: 1.4, color: 0x6ef59a, alpha: 0.85 });
       }
     }
   }
@@ -1368,6 +1479,16 @@ export class PixiRenderer {
       sp.destroy();
     }
     this.dropBagSprites.clear();
+    for (const sp of this.nestSprites.values()) {
+      this.objectLayer.container.removeChild(sp);
+      sp.destroy();
+    }
+    this.nestSprites.clear();
+    for (const sp of this.repairDroneSprites) {
+      this.objectLayer.container.removeChild(sp);
+      sp.destroy();
+    }
+    this.repairDroneSprites.length = 0;
   }
 
   public dispose(): void {

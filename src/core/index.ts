@@ -9,6 +9,7 @@ export * from './items/inventory';
 export * from './items/craftingSystem';
 export * from './combat/weaponCatalog';
 export * from './simulation/entities';
+export * from './simulation/nestCatalog';
 export * from './simulation/playerState';
 export * from './simulation/threatSystem';
 export * from './simulation/powerSystem';

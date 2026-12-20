@@ -332,7 +332,75 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
       { id: ItemId.Stone, count: 4 },
     ],
   },
+  // Stage 5: 지열 발전기 & 코어 모듈 3종 (v0.6 §4-5, §5-2, §8-1)
+  {
+    id: 'geothermal_generator',
+    displayName: '지열 발전기',
+    outputId: ItemId.GeothermalGeneratorItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.IronIngot, count: 12 },
+      { id: ItemId.CopperIngot, count: 8 },
+      { id: ItemId.RareIngot, count: 4 },
+    ],
+  },
+  {
+    id: 'scanner_module',
+    displayName: '스캐너 모듈',
+    outputId: ItemId.ScannerModuleItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.IronIngot, count: 10 },
+      { id: ItemId.CopperIngot, count: 8 },
+      { id: ItemId.NestCrystal, count: 2 },
+    ],
+  },
+  {
+    id: 'barrier_module',
+    displayName: '방벽 필드 모듈',
+    outputId: ItemId.BarrierModuleItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.IronIngot, count: 12 },
+      { id: ItemId.CopperIngot, count: 8 },
+      { id: ItemId.NestCrystal, count: 3 },
+    ],
+  },
+  {
+    id: 'repair_drone_module',
+    displayName: '수리 드론 모듈',
+    outputId: ItemId.RepairDroneModuleItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.IronIngot, count: 12 },
+      { id: ItemId.CopperIngot, count: 6 },
+      { id: ItemId.NestCrystal, count: 2 },
+    ],
+  },
 ];
+
+export const CORE_UPGRADE_COSTS: Record<2 | 3, readonly RecipeIngredient[]> = {
+  2: [
+    { id: ItemId.CopperIngot, count: 20 },
+    { id: ItemId.IronIngot, count: 15 },
+    { id: ItemId.NestCrystal, count: 3 },
+  ],
+  3: [
+    { id: ItemId.IronIngot, count: 40 },
+    { id: ItemId.RareIngot, count: 20 },
+    { id: ItemId.NestCrystal, count: 8 },
+  ],
+};
+
+export const CORE_MODULE_ITEMS: Record<'scanner' | 'barrier' | 'repair_drone', ItemId> = {
+  scanner: ItemId.ScannerModuleItem,
+  barrier: ItemId.BarrierModuleItem,
+  repair_drone: ItemId.RepairDroneModuleItem,
+};
 
 export class CraftingSystem {
   public readonly recipes: readonly CraftingRecipe[];

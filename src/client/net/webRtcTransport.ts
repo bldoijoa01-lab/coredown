@@ -455,6 +455,18 @@ export class WebRtcHostTransport implements IGameTransport {
   public requestPing(x: number, y: number): void {
     this.sim.emitPing(x, y);
   }
+  public requestUpgradeCore(): void {
+    this.sim.tryUpgradeCore();
+  }
+  public requestInstallCoreModule(moduleId: 'scanner' | 'barrier' | 'repair_drone'): void {
+    this.sim.tryInstallCoreModule(moduleId);
+  }
+  public requestUninstallCoreModule(moduleId: 'scanner' | 'barrier' | 'repair_drone'): void {
+    this.sim.tryUninstallCoreModule(moduleId);
+  }
+  public requestActivateEmergencyShield(): void {
+    this.sim.tryActivateEmergencyShield();
+  }
   public getSimulation(): GameSimulation {
     return this.sim;
   }
@@ -761,6 +773,18 @@ export class WebRtcClientTransport implements IGameTransport {
   }
   public requestPing(x: number, y: number): void {
     this.sendAction({ type: 'ping', x, y });
+  }
+  public requestUpgradeCore(): void {
+    this.sendAction({ type: 'upgrade_core' });
+  }
+  public requestInstallCoreModule(moduleId: 'scanner' | 'barrier' | 'repair_drone'): void {
+    this.sendAction({ type: 'install_core_module', moduleId });
+  }
+  public requestUninstallCoreModule(moduleId: 'scanner' | 'barrier' | 'repair_drone'): void {
+    this.sendAction({ type: 'uninstall_core_module', moduleId });
+  }
+  public requestActivateEmergencyShield(): void {
+    this.sendAction({ type: 'activate_emergency_shield' });
   }
   public getSimulation(): GameSimulation {
     return this.sim;

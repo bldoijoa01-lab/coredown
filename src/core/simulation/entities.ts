@@ -1,7 +1,39 @@
+import type { CoreLevel } from '../config/balance';
 import type { ItemId, ItemStack } from '../items/itemTypes';
 import type { TileCoord } from '../world/coords';
+import type { NestArchetypeId, NestModifierId, NestSizeTier } from './nestCatalog';
 
 export type EnemyKind = 'charger' | 'burrower' | 'attracted';
+
+export type CoreModuleId = 'scanner' | 'barrier' | 'repair_drone';
+
+export interface RepairDroneVisual {
+  x: number;
+  y: number;
+  targetCoord: TileCoord | null;
+}
+
+export interface NestEntity {
+  readonly id: number;
+  archetypeId: NestArchetypeId;
+  sizeTier: NestSizeTier;
+  readonly coord: TileCoord;
+  x: number;
+  y: number;
+  layer: number;
+  hp: number;
+  maxHp: number;
+  radius: number;
+  modifiers: NestModifierId[];
+  wavesDispatched: number;
+  breedTimer: number;
+  alarmWavesTriggered: number;
+  alarmCooldownTimer: number;
+  patrolSpawned: boolean;
+  discovered: boolean;
+  lastDamagedTimer: number;
+  hurtFlashTimer: number;
+}
 
 export interface EnemyEntity {
   readonly id: number;
@@ -22,6 +54,10 @@ export interface EnemyEntity {
   facingX: number;
   burrowed?: boolean;
   drainingNodeId?: string | null;
+  modifiers?: NestModifierId[];
+  lastDamagedTimer?: number;
+  homeNestId?: number | null;
+  isNestGuard?: boolean;
 }
 
 export interface ProjectileEntity {
@@ -36,6 +72,7 @@ export interface ProjectileEntity {
   knockback: number;
   remainingDistance: number;
   color: string;
+  ownerPlayerId?: string;
 }
 
 export interface GrenadeEntity {
@@ -52,6 +89,7 @@ export interface GrenadeEntity {
   damage: number;
   blastRadius: number;
   knockback: number;
+  ownerPlayerId?: string;
 }
 
 export interface TurretState {
@@ -94,6 +132,14 @@ export interface CoreState {
   pulseTimer: number;
   pulseInterval: number;
   lastDamagedTimer: number;
+  level: CoreLevel;
+  modules: CoreModuleId[];
+  barrierHp: number;
+  barrierMaxHp: number;
+  barrierRegenDelayTimer: number;
+  emergencyShieldCooldown: number;
+  emergencyShieldActiveTimer: number;
+  repairDrones?: RepairDroneVisual[];
 }
 
 export interface GameStats {
@@ -101,6 +147,7 @@ export interface GameStats {
   enemiesKilled: number;
   wavesCleared: number;
   structuresBuilt: number;
+  nestsDestroyed?: number;
 }
 
 export interface CoreProposalState {

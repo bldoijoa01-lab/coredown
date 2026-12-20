@@ -2,13 +2,18 @@ import {
   BALANCE,
   BIOME_MINIMAP_COLORS,
   BIOME_NAMES,
+  CORE_LEVELS,
+  CORE_MODULE_ITEMS,
+  CORE_UPGRADE_COSTS,
   CraftResult,
   DIFFICULTY_MODIFIERS,
   GamePhase,
   HOTBAR_SLOT_COUNT,
   ItemId,
+  NEST_MODIFIERS,
   getItemDefinition,
   isStackEmpty,
+  type CoreModuleId,
   type GameSimulation,
   type IGameTransport,
 } from '../../core';
@@ -131,7 +136,8 @@ export class Stage1Hud {
       '<span style="color:#ffe066">○ 후보/가방</span>' +
       '<span style="color:#5ee0ff">● 팀원</span>' +
       '<span style="color:#62f58a">■ 포탑/용광로</span>' +
-      '<span style="color:#ff5252">● 적</span>';
+      '<span style="color:#ff5252">● 적</span>' +
+      '<span style="color:#ff5cd6">◆ 둥지</span>';
     this.fullMapModalEl.append(fmHeader, this.fullMapCanvas, fmLegend);
 
     this.integratedModalEl = this.createEl('div', 'integrated-modal');
@@ -540,14 +546,19 @@ export class Stage1Hud {
       const sec = Math.ceil(Math.max(0, sim.threat.timeUntilNextWave));
       const mm = String(Math.floor(sec / 60)).padStart(2, '0');
       const ss = String(sec % 60).padStart(2, '0');
-      const sig = `warn|${sim.threat.waveNumber}|${mm}:${ss}|${sim.threat.upcomingDirectionLabel}|${sim.threat.upcomingEnemyCount}`;
+      const scannerMods =
+        sim.hasPoweredModule('scanner') && sim.threat.upcomingNestModifiers.length > 0
+          ? sim.threat.upcomingNestModifiers.map((m) => NEST_MODIFIERS[m].displayName).join('·')
+          : '';
+      const sig = `warn|${sim.threat.waveNumber}|${mm}:${ss}|${sim.threat.upcomingDirectionLabel}|${sim.threat.upcomingEnemyCount}|${scannerMods}`;
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner warning';
       const kindDesc = sim.threat.waveNumber >= 3 ? '혼합 군단' : sim.threat.waveNumber === 2 ? '돌격·굴착형' : '돌격형';
+      const modTag = scannerMods ? ` [${scannerMods}]` : '';
       this.bannerEl.innerHTML =
         `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('warn')}" alt="" />웨이브 ${sim.threat.waveNumber} 예고 — ${mm}:${ss}</div>` +
-        `<div class="threat-sub">${sim.threat.upcomingDirectionLabel} 방향 · ${kindDesc} ×${sim.threat.upcomingEnemyCount}</div>`;
+        `<div class="threat-sub">${sim.threat.upcomingDirectionLabel} 방향 · ${kindDesc}${modTag} ×${sim.threat.upcomingEnemyCount}</div>`;
       return;
     }
 
@@ -589,7 +600,7 @@ export class Stage1Hud {
     body.innerHTML = [
       '<b>WASD/방향키</b> 이동 · <b>Space</b> 구르기(무적)',
       '<b>좌클릭</b> 채굴/설치/수리(렌치)/무기 공격',
-      '<b>우클릭/E</b> 상자·용광로·발전기·퓨즈·포탑',
+      '<b>우클릭/E</b> 코어 콘솔·상자·용광로·발전기·퓨즈·포탑',
       '<b>E 길게(3초)</b> 쓰러진 팀원 구조',
       '<b>1~0/휠</b> 핫바 10칸 · <b>Q</b> 작업↔전투 세트',
       '<b>F1/F2/F3</b> 전력 / 건설 영역 / 산소 오버레이',
@@ -623,10 +634,23 @@ export class Stage1Hud {
     this.bottomMetaEl.appendChild(swapBtn);
 
     if (sim.coreState) {
+      const core = sim.coreState;
       const pill = document.createElement('div');
       pill.className = 'core-pill';
-      const pct = (sim.coreState.hp / sim.coreState.maxHp) * 100;
-      pill.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('core')}" alt="" /><span>코어</span><div class="bar-track" style="height:10px"><div class="bar-fill-core" style="width:${pct}%"></div></div><span>${sim.coreState.hp}/${sim.coreState.maxHp}</span>`;
+      pill.style.cursor = 'pointer';
+      pill.title = '코어 근처 E키로 코어 콘솔 열기';
+      const pct = (core.hp / Math.max(1, core.maxHp)) * 100;
+      const barrierTag =
+        core.barrierMaxHp > 0
+          ? `<span style="color:#68d0ff;font-size:10px;margin-left:3px">방벽 ${Math.round(core.barrierHp)}</span>`
+          : '';
+      const shieldReady =
+        core.emergencyShieldActiveTimer > 0
+          ? `<span style="color:#ffe066;font-size:10px;margin-left:3px">무적</span>`
+          : core.emergencyShieldCooldown <= 0
+            ? `<img class="hud-px-icon-sm" src="${getHudIconUrl('shield')}" alt="방어막 준비" title="비상 방어막 준비" />`
+            : '';
+      pill.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('core')}" alt="" /><span>Lv.${core.level}</span><div class="bar-track" style="height:10px"><div class="bar-fill-core" style="width:${pct}%"></div></div><span>${Math.round(core.hp)}/${core.maxHp}</span>${barrierTag}${shieldReady}`;
       this.bottomMetaEl.appendChild(pill);
     }
 
@@ -771,13 +795,14 @@ export class Stage1Hud {
   private renderSideModal(sim: GameSimulation): void {
     const chest = sim.getOpenChestInventory();
     const furnace = sim.getOpenFurnaceState();
-    if (!chest && !furnace) {
+    const coreOpen = sim.player.openCoreConsole && sim.coreState !== null;
+    if (!chest && !furnace && !coreOpen) {
       this.sideModalEl.innerHTML = '';
       this.lastSideSig = '';
       return;
     }
 
-    let sig = chest ? 'C|' : 'F|';
+    let sig = chest ? 'C|' : furnace ? 'F|' : 'K|';
     if (chest) {
       for (let i = 0; i < chest.slotCount; i++) {
         const s = chest.getSlot(i);
@@ -790,10 +815,180 @@ export class Stage1Hud {
       }
     } else if (furnace) {
       sig += `${furnace.fuel}|${furnace.inputOre}:${furnace.inputCount}|${furnace.outputIngot}:${furnace.outputCount}|${furnace.progress.toFixed(1)}`;
+    } else if (coreOpen && sim.coreState) {
+      const c = sim.coreState;
+      const pw = sim.getCorePowerStats();
+      sig += `${c.level}|${Math.round(c.hp)}/${c.maxHp}|${Math.round(c.barrierHp)}/${c.barrierMaxHp}|${Math.ceil(c.emergencyShieldCooldown)}|${Math.ceil(c.emergencyShieldActiveTimer)}|${c.modules.join(',')}|${pw ? Math.round(pw.satisfaction * 100) : 0}|`;
+      for (const reqId of [
+        ItemId.CopperIngot,
+        ItemId.IronIngot,
+        ItemId.RareIngot,
+        ItemId.NestCrystal,
+        ItemId.ScannerModuleItem,
+        ItemId.BarrierModuleItem,
+        ItemId.RepairDroneModuleItem,
+      ]) {
+        sig += `${sim.player.inventory.countOf(reqId)},`;
+      }
     }
     if (sig === this.lastSideSig) return;
     this.lastSideSig = sig;
     this.sideModalEl.innerHTML = '';
+
+    if (coreOpen && sim.coreState) {
+      const core = sim.coreState;
+      const cfg = CORE_LEVELS[core.level];
+      const panel = document.createElement('div');
+      panel.className = 'panel';
+      panel.style.minWidth = '290px';
+
+      const header = document.createElement('div');
+      header.className = 'panel-header';
+      header.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px"><img class="hud-px-icon-sm" src="${getHudIconUrl('core')}" alt="" />기지 코어 콘솔 (Lv.${core.level})</span>`;
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'btn';
+      closeBtn.textContent = 'X';
+      closeBtn.addEventListener('click', () => {
+        this.transport.requestCloseModals();
+        this.forceRefresh();
+      });
+      header.appendChild(closeBtn);
+      panel.appendChild(header);
+
+      const statsDiv = document.createElement('div');
+      statsDiv.style.marginBottom = '6px';
+      statsDiv.innerHTML =
+        `<div class="status-row"><span>코어 체력</span><strong>${Math.round(core.hp)} / ${core.maxHp}</strong></div>` +
+        `<div class="status-row"><span>건설 반경 / 보조 발전</span><strong>${sim.coreBuildRadius}타일 · ${cfg.auxWatts}W</strong></div>`;
+      if (core.barrierMaxHp > 0) {
+        const bpct = Math.min(100, (core.barrierHp / core.barrierMaxHp) * 100);
+        statsDiv.innerHTML +=
+          `<div class="bar-wrap" style="margin:4px 0"><span class="bar-label" style="color:#68d0ff">방벽</span><div class="bar-track"><div class="bar-fill-dash" style="width:${bpct}%"></div></div><span style="width:62px;text-align:right">${Math.round(core.barrierHp)}/${core.barrierMaxHp}</span></div>`;
+      }
+      panel.appendChild(statsDiv);
+
+      // Emergency Shield button
+      const shieldBtn = document.createElement('button');
+      if (core.emergencyShieldActiveTimer > 0) {
+        shieldBtn.className = 'btn btn-active';
+        shieldBtn.disabled = true;
+        shieldBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('shield')}" alt="" />무적 가동 중 ${Math.ceil(core.emergencyShieldActiveTimer)}초`;
+      } else if (core.emergencyShieldCooldown > 0) {
+        const cd = Math.ceil(core.emergencyShieldCooldown);
+        const mm = String(Math.floor(cd / 60)).padStart(2, '0');
+        const ss = String(cd % 60).padStart(2, '0');
+        shieldBtn.className = 'btn btn-disabled';
+        shieldBtn.disabled = true;
+        shieldBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('shield')}" alt="" />비상 방어막 충전 ${mm}:${ss}`;
+      } else {
+        shieldBtn.className = 'btn btn-primary';
+        shieldBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('shield')}" alt="" />비상 방어막 발동 (10초 무적)`;
+        shieldBtn.addEventListener('click', () => {
+          this.transport.requestActivateEmergencyShield();
+          this.forceRefresh();
+        });
+      }
+      shieldBtn.style.width = '100%';
+      shieldBtn.style.marginBottom = '6px';
+      panel.appendChild(shieldBtn);
+
+      // Upgrade section
+      const upLabel = document.createElement('div');
+      upLabel.className = 'inv-section-label';
+      upLabel.textContent = core.level < 3 ? `등급 업그레이드 (Lv.${core.level} → Lv.${core.level + 1})` : '등급 업그레이드';
+      panel.appendChild(upLabel);
+
+      if (core.level < 3) {
+        const nextLevel = (core.level + 1) as 2 | 3;
+        const cost = CORE_UPGRADE_COSTS[nextLevel];
+        const canUp = cost.every((req) => sim.player.inventory.countOf(req.id) >= req.count);
+        const costRow = document.createElement('div');
+        costRow.className = 'recipe-ings';
+        costRow.style.marginBottom = '4px';
+        costRow.innerHTML = cost
+          .map((req) => {
+            const owned = sim.player.inventory.countOf(req.id);
+            const cls = owned >= req.count ? 'ing-ok' : 'ing-missing';
+            return `<span class="${cls}">${getItemDefinition(req.id).displayName} ${owned}/${req.count}</span>`;
+          })
+          .join(' · ');
+        const upBtn = document.createElement('button');
+        upBtn.className = `btn ${canUp ? 'btn-primary' : 'btn-disabled'}`;
+        upBtn.style.width = '100%';
+        upBtn.textContent = `Lv.${nextLevel} 업그레이드`;
+        upBtn.addEventListener('click', () => {
+          this.transport.requestUpgradeCore();
+          this.forceRefresh();
+        });
+        panel.append(costRow, upBtn);
+      } else {
+        const maxMsg = document.createElement('div');
+        maxMsg.className = 'muted';
+        maxMsg.textContent = '최고 등급 도달 (Lv.3)';
+        panel.appendChild(maxMsg);
+      }
+
+      // Modules section
+      const modLabel = document.createElement('div');
+      modLabel.className = 'inv-section-label';
+      modLabel.style.marginTop = '8px';
+      modLabel.textContent = `코어 모듈 슬롯 (${core.modules.length}/${cfg.moduleSlots})`;
+      panel.appendChild(modLabel);
+
+      const moduleSpecs: Array<{ id: CoreModuleId; name: string; desc: string; watts: number }> = [
+        { id: 'scanner', name: '스캐너', desc: '120타일 은폐 둥지 탐지 · 예고 60초', watts: BALANCE.POWER_MODULE_SCANNER_WATTS },
+        { id: 'barrier', name: '방벽 필드', desc: '반경 12타일 400 보호막', watts: BALANCE.POWER_MODULE_BARRIER_WATTS },
+        { id: 'repair_drone', name: '수리 드론', desc: '반경 22타일 2대 자동 수리', watts: BALANCE.POWER_MODULE_REPAIR_DRONE_WATTS },
+      ];
+      for (const spec of moduleSpecs) {
+        const installed = core.modules.includes(spec.id);
+        const powered = installed && sim.hasPoweredModule(spec.id);
+        const itemId = CORE_MODULE_ITEMS[spec.id];
+        const owned = sim.player.inventory.countOf(itemId) > 0;
+        const row = document.createElement('div');
+        row.className = 'recipe-row';
+
+        const left = document.createElement('div');
+        left.className = 'recipe-left';
+        const icon = document.createElement('img');
+        icon.className = 'recipe-icon';
+        icon.src = getItemIconUrl(itemId);
+        icon.alt = '';
+        const info = document.createElement('div');
+        const tag = installed
+          ? powered
+            ? ' <span class="ing-ok">[가동]</span>'
+            : ' <span class="ing-missing">[전력부족]</span>'
+          : '';
+        info.innerHTML =
+          `<div class="recipe-name">${spec.name} · ${spec.watts}W${tag}</div>` +
+          `<div class="recipe-ings">${spec.desc}</div>`;
+        left.append(icon, info);
+
+        const btn = document.createElement('button');
+        if (installed) {
+          btn.className = 'btn btn-danger';
+          btn.textContent = '해제';
+          btn.addEventListener('click', () => {
+            this.transport.requestUninstallCoreModule(spec.id);
+            this.forceRefresh();
+          });
+        } else {
+          const canEquip = owned && core.modules.length < cfg.moduleSlots;
+          btn.className = `btn ${canEquip ? 'btn-primary' : 'btn-disabled'}`;
+          btn.textContent = '장착';
+          btn.addEventListener('click', () => {
+            this.transport.requestInstallCoreModule(spec.id);
+            this.forceRefresh();
+          });
+        }
+        row.append(left, btn);
+        panel.appendChild(row);
+      }
+
+      this.sideModalEl.appendChild(panel);
+      return;
+    }
 
     if (furnace) {
       const panel = document.createElement('div');
@@ -841,7 +1036,14 @@ export class Stage1Hud {
         this.transport.requestLoadFurnaceOre(ItemId.IronOre, 1);
         this.forceRefresh();
       });
-      row.append(fuelBtn, cuBtn, feBtn);
+      const rareBtn = document.createElement('button');
+      rareBtn.className = 'btn';
+      rareBtn.textContent = '희귀 광석';
+      rareBtn.addEventListener('click', () => {
+        this.transport.requestLoadFurnaceOre(ItemId.RareOre, 1);
+        this.forceRefresh();
+      });
+      row.append(fuelBtn, cuBtn, feBtn, rareBtn);
 
       const takeBtn = document.createElement('button');
       takeBtn.className = `btn ${furnace.outputCount > 0 ? 'btn-primary' : 'btn-disabled'}`;
@@ -1069,12 +1271,40 @@ export class Stage1Hud {
       ctx.stroke();
     }
 
+    // Scanner 120-tile radar ring on full map
+    if (size >= 120 && sim.coreCoord && sim.hasPoweredModule('scanner')) {
+      const cx = half + (sim.coreCoord.x - center.x) / step;
+      const cy = half + (sim.coreCoord.y - center.y) / step;
+      ctx.strokeStyle = 'rgba(75, 232, 255, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, BALANCE.SCANNER_MODULE_RADIUS / step, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Core beacon
     if (sim.coreCoord) {
       const cx = half + (sim.coreCoord.x - center.x) / step;
       const cy = half + (sim.coreCoord.y - center.y) / step;
       ctx.fillStyle = '#38e8ff';
       ctx.fillRect(cx - 2, cy - 2, 4, 4);
+    }
+
+    // Visible nests (diamond markers; violet tint if cloaked/scanned)
+    for (const n of sim.nests) {
+      if (!sim.isNestVisibleOnMap(n)) continue;
+      const nx = half + (n.coord.x - center.x) / step;
+      const ny = half + (n.coord.y - center.y) / step;
+      if (nx < -4 || nx > size + 4 || ny < -4 || ny > size + 4) continue;
+      const r = n.sizeTier === 'large' ? 3.5 : n.sizeTier === 'medium' ? 2.8 : 2.1;
+      ctx.fillStyle = n.modifiers.includes('cloaked') ? '#d470ff' : '#ff5cd6';
+      ctx.beginPath();
+      ctx.moveTo(nx, ny - r);
+      ctx.lineTo(nx + r, ny);
+      ctx.lineTo(nx, ny + r);
+      ctx.lineTo(nx - r, ny);
+      ctx.closePath();
+      ctx.fill();
     }
 
     // Turrets & Furnaces on full map
