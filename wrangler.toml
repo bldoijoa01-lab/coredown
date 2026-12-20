@@ -1,0 +1,14 @@
+name = "coredown"
+main = "src/worker/index.ts"
+compatibility_date = "2025-09-01"
+
+[build]
+command = "npm run build && node scripts/embed-assets.mjs"
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "CoredownHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CoredownHub"]
