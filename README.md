@@ -19,7 +19,16 @@ npx wrangler login
 npm run deploy:worker
 ```
 
-### GitHub Actions 자동 배포
+### Cloudflare 대시보드 Git 직접 연동 (추천 · 토큰 불필요)
+
+1. Cloudflare **Workers & Pages → `coredown` → Settings → Build → Connect**에서 GitHub 저장소 `bldoijoa01-lab/coredown`(`main` 브랜치)를 연결합니다.
+2. 빌드 설정은 아래와 같이 둡니다 (Node 22는 `.nvmrc`에 고정되어 있으며, `wrangler.toml`의 `[build]` 명령이 `npm run build && node scripts/embed-assets.mjs`를 자동 실행합니다):
+   - **Build command**: *(비워 두기 — `wrangler.toml`이 실행)*
+   - **Deploy command**: `npx wrangler deploy`
+   - **Root directory**: `/`
+3. 저장 후 `main`에 푸시될 때마다 자동 빌드·배포됩니다.
+
+### GitHub Actions 자동 배포 (선택)
 
 `main` 브랜치에 푸시하면 [.github/workflows/deploy-worker.yml](.github/workflows/deploy-worker.yml)이 타입체크·테스트·빌드·에셋 번들링 후 Cloudflare Workers에 자동 배포합니다.
 
