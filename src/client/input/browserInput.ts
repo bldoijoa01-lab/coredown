@@ -11,6 +11,8 @@ export class BrowserInput {
   private readonly keysDown = new Set<string>();
   private dashQueued = false;
   private interactQueued = false;
+  private toggleSetQueued = false;
+  private skipBleedoutQueued = false;
   private primaryHeld = false;
   private primaryPressedQueued = false;
   private selectedSlot = 0;
@@ -29,25 +31,29 @@ export class BrowserInput {
   private readonly canvas: HTMLCanvasElement;
   private readonly onZoom: (delta: number) => void;
   private readonly onSelectHotbar: (slot: number) => void;
+  private readonly onUserGesture?: () => void;
   private readonly cleanupFns: Array<() => void> = [];
 
   constructor(
     canvas: HTMLCanvasElement,
     onZoom: (delta: number) => void,
     onSelectHotbar: (slot: number) => void,
+    onUserGesture?: () => void,
   ) {
     this.canvas = canvas;
     this.onZoom = onZoom;
     this.onSelectHotbar = onSelectHotbar;
+    this.onUserGesture = onUserGesture;
     this.bindEvents();
   }
 
   public syncHotbarSlot(slot: number): void {
-    this.selectedSlot = slot;
+    this.selectedSlot = ((slot % HOTBAR_SLOT_COUNT) + HOTBAR_SLOT_COUNT) % HOTBAR_SLOT_COUNT;
   }
 
   private bindEvents(): void {
     const onKeyDown = (e: KeyboardEvent): void => {
+      if (this.onUserGesture) this.onUserGesture();
       const code = e.code;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(code)) {
         e.preventDefault();
@@ -57,6 +63,10 @@ export class BrowserInput {
           this.dashQueued = true;
         } else if (code === 'KeyE') {
           this.interactQueued = true;
+        } else if (code === 'KeyQ') {
+          this.toggleSetQueued = true;
+        } else if (code === 'KeyR') {
+          this.skipBleedoutQueued = true;
         } else if (code === 'KeyC') {
           this.hotkeys.toggleCrafting = true;
         } else if (code === 'KeyI' || code === 'Tab') {
@@ -67,9 +77,12 @@ export class BrowserInput {
           this.hotkeys.escape = true;
         } else if (code.startsWith('Digit')) {
           const digit = Number(code.slice(5));
-          if (digit >= 1 && digit <= HOTBAR_SLOT_COUNT) {
+          if (digit >= 1 && digit <= 9) {
             this.selectedSlot = digit - 1;
             this.onSelectHotbar(this.selectedSlot);
+          } else if (digit === 0) {
+            this.selectedSlot = 9;
+            this.onSelectHotbar(9);
           }
         }
       }
@@ -92,6 +105,7 @@ export class BrowserInput {
     };
 
     const onPointerDown = (e: PointerEvent): void => {
+      if (this.onUserGesture) this.onUserGesture();
       this.pointerClientX = e.clientX;
       this.pointerClientY = e.clientY;
       this.hasPointer = true;
@@ -179,11 +193,15 @@ export class BrowserInput {
       primaryPressed: this.primaryPressedQueued,
       interactPressed: this.interactQueued,
       selectedHotbarSlot: this.selectedSlot,
+      toggleHotbarSetPressed: this.toggleSetQueued,
+      skipBleedoutPressed: this.skipBleedoutQueued,
     };
 
     this.dashQueued = false;
     this.primaryPressedQueued = false;
     this.interactQueued = false;
+    this.toggleSetQueued = false;
+    this.skipBleedoutQueued = false;
 
     const hotkeys: HudHotkeys = { ...this.hotkeys };
     this.hotkeys.toggleCrafting = false;

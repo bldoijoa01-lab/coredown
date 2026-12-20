@@ -1,4 +1,5 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { BALANCE } from '../../core';
 import type { VisibleLight } from './objectLayer';
 import { TILE_PX } from './pixelSprites';
 
@@ -6,7 +7,7 @@ export type TimeMode = 'auto' | 'day' | 'golden' | 'night';
 
 const LIGHTMAP_W = 320;
 const LIGHTMAP_H = 180;
-const CYCLE_SECONDS = 240;
+const CYCLE_SECONDS = BALANCE.DAY_CYCLE_SECONDS;
 
 interface AmbientParticle {
   x: number; // normalized viewport 0..1
@@ -162,6 +163,11 @@ export class AtmosphereLayer {
     if (t < 0.54) return '낮';
     if (t < 0.72) return '노을';
     return '황혼';
+  }
+
+  public isNight(): boolean {
+    const t = this.getEffectiveTime();
+    return t < 0.22 || t >= 0.80;
   }
 
   public getEffectiveTime(): number {

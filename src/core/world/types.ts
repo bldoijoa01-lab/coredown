@@ -49,6 +49,8 @@ export enum TileObjectType {
   Chest = 11,
   Core = 12,
   Torch = 13,
+  Furnace = 14,
+  Turret = 15,
 }
 
 export interface TileObjectDefinition {

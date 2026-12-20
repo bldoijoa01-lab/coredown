@@ -308,7 +308,7 @@ describe('Coredown Core', () => {
     sim.player.inventory.addItem(ItemId.Wood, 20);
     sim.player.inventory.addItem(ItemId.Fiber, 5);
     sim.player.inventory.addItem(ItemId.Stone, 6);
-    sim.player.inventory.addItem(ItemId.CopperOre, 4);
+    sim.player.inventory.addItem(ItemId.CopperIngot, 4);
 
     expect(sim.tryCraft('stone_pickaxe')).toBe(CraftResult.Success);
     expect(sim.tryCraft('wood_wall')).toBe(CraftResult.Success);
@@ -415,7 +415,7 @@ describe('Coredown Core', () => {
     expect(waveReached).toBe(1);
     expect(sim.threat.waveNumber).toBe(2);
     expect(sim.threat.threatLevel).toBeGreaterThan(0);
-    expect(sim.threat.timeUntilNextWave).toBeCloseTo(274, 1);
+    expect(sim.threat.timeUntilNextWave).toBeCloseTo(254, 1);
 
     const fresh = transport.resetSeed(999);
     expect(fresh.world.seed).toBe(999);

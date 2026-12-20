@@ -44,6 +44,7 @@ export class ObjectLayer {
     halfTilesX: number,
     halfTilesY: number,
     effectsEnabled: boolean,
+    isFurnaceLit?: (wx: number, wy: number) => boolean,
   ): void {
     this.animTime += dt;
     const animFrame = Math.floor(this.animTime * 5) & 1;
@@ -94,7 +95,11 @@ export class ObjectLayer {
         seen.add(key);
 
         let entry = this.sprites.get(key);
-        const tex = this.atlas.getObjectTexture(tile.object, wx, wy, animFrame);
+        const objFrame =
+          tile.object === TileObjectType.Furnace
+            ? (isFurnaceLit && isFurnaceLit(wx, wy) ? 1 : 0)
+            : animFrame;
+        const tex = this.atlas.getObjectTexture(tile.object, wx, wy, objFrame);
         if (!tex) {
           continue;
         }
@@ -110,7 +115,11 @@ export class ObjectLayer {
           this.configureSpritePlacement(entry.sprite, tile.object, wx, wy);
           entry = { sprite: entry.sprite, wx, wy, type: tile.object };
           this.sprites.set(key, entry);
-        } else if (tile.object === TileObjectType.Torch || tile.object === TileObjectType.Core) {
+        } else if (
+          tile.object === TileObjectType.Torch ||
+          tile.object === TileObjectType.Core ||
+          tile.object === TileObjectType.Furnace
+        ) {
           entry.sprite.texture = tex;
         }
 
@@ -137,6 +146,16 @@ export class ObjectLayer {
             bloomHex: 0xffa63d,
             intensity: 0.96,
             flickerSeed: wx * 31 + wy * 19,
+          });
+        } else if (tile.object === TileObjectType.Furnace && objFrame === 1) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.45,
+            radiusTiles: 4.2,
+            colorHex: '#ff8a38',
+            bloomHex: 0xff7b29,
+            intensity: 0.9,
+            flickerSeed: wx * 23 + wy * 41,
           });
         } else if (tile.object === TileObjectType.Core) {
           this.lights.push({

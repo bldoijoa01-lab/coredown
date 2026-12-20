@@ -1,4 +1,5 @@
 import { CraftResult } from '../items/craftingSystem';
+import type { ItemId } from '../items/itemTypes';
 import { GameSimulation } from '../simulation/gameSimulation';
 import type { PlayerInputState } from '../simulation/playerState';
 
@@ -12,8 +13,16 @@ export interface IGameTransport {
   requestTransferToPlayer(chestSlotIndex: number): number;
   requestSwapSlots(indexA: number, indexB: number): void;
   requestSelectHotbar(slotIndex: number): void;
+  requestToggleHotbarSet(): void;
+  requestSkipBleedout(): void;
+  requestTriggerWaveSoon(): void;
+  requestRecoverFromGameOver(): void;
+  requestLoadFurnaceFuel(woodCount?: number): boolean;
+  requestLoadFurnaceOre(oreId: ItemId, count?: number): boolean;
+  requestCollectFurnaceOutput(): number;
   requestCloseChest(): void;
-  tick(dt: number): void;
+  requestCloseModals(): void;
+  tick(dt: number, isNight?: boolean): void;
   getSimulation(): GameSimulation;
   resetSeed(seed: number): GameSimulation;
 }
@@ -58,20 +67,53 @@ export class LocalTransport implements IGameTransport {
   }
 
   public requestSelectHotbar(slotIndex: number): void {
-    this.sim.player.selectedHotbarSlot = slotIndex;
+    this.sim.player.selectedHotbarIndex = slotIndex;
     this.latestInput.selectedHotbarSlot = slotIndex;
+  }
+
+  public requestToggleHotbarSet(): void {
+    this.sim.player.toggleHotbarSet();
+  }
+
+  public requestSkipBleedout(): void {
+    this.sim.skipBleedout();
+  }
+
+  public requestTriggerWaveSoon(): void {
+    this.sim.threat.triggerWaveSoon(3);
+  }
+
+  public requestRecoverFromGameOver(): void {
+    this.sim.recoverFromGameOver();
+  }
+
+  public requestLoadFurnaceFuel(woodCount = 1): boolean {
+    return this.sim.tryLoadFurnaceFuel(woodCount);
+  }
+
+  public requestLoadFurnaceOre(oreId: ItemId, count = 1): boolean {
+    return this.sim.tryLoadFurnaceOre(oreId, count);
+  }
+
+  public requestCollectFurnaceOutput(): number {
+    return this.sim.tryCollectFurnaceOutput();
   }
 
   public requestCloseChest(): void {
     this.sim.closeChest();
   }
 
-  public tick(dt: number): void {
-    this.sim.tick(dt, this.latestInput);
-    // Clear edge-triggered flags after each simulation tick.
+  public requestCloseModals(): void {
+    this.sim.closeModals();
+  }
+
+  public tick(dt: number, isNight = false): void {
+    this.sim.tick(dt, this.latestInput, isNight);
     this.latestInput.dashPressed = false;
     this.latestInput.primaryPressed = false;
     this.latestInput.interactPressed = false;
+    this.latestInput.toggleHotbarSetPressed = false;
+    this.latestInput.skipBleedoutPressed = false;
   }
 
   public getSimulation(): GameSimulation {

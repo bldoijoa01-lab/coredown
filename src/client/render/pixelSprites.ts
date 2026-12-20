@@ -458,6 +458,78 @@ function buildPlayerCanvas(): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#171d29'), 8, 18, 4.8, 1.9, 0.34);
 }
 
+function buildFurnaceCanvas(lit: boolean): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 20);
+  // Chimney + stone body
+  px(ctx, 5, 1, 6, 5, '#585f6e');
+  px(ctx, 6, 1, 2, 4, '#798294');
+  px(ctx, 2, 5, 12, 13, '#677080');
+  px(ctx, 2, 5, 12, 3, '#9aa4b5');
+  px(ctx, 2, 15, 12, 3, '#464d59');
+  // Firebox opening
+  px(ctx, 5, 11, 6, 5, lit ? '#ff6a1a' : '#241b1b');
+  if (lit) {
+    px(ctx, 6, 12, 4, 4, '#ffbe3d');
+    px(ctx, 7, 13, 2, 2, '#fff7bd');
+  }
+  return addGroundShadow(addOutline(c, '#191d26'), 8, 18, 6.5, 2.0, 0.32);
+}
+
+function buildTurretBaseCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 20);
+  // Metallic tripod legs
+  px(ctx, 2, 13, 3, 5, '#3b4859');
+  px(ctx, 11, 13, 3, 5, '#3b4859');
+  px(ctx, 6, 14, 4, 4, '#4c5c70');
+  // Central turret housing ring
+  px(ctx, 4, 8, 8, 7, '#5c728a');
+  px(ctx, 5, 8, 6, 2, '#8faac4');
+  px(ctx, 6, 10, 4, 3, '#2d9cb5');
+  px(ctx, 7, 11, 2, 1, '#9ef7ff');
+  return addGroundShadow(addOutline(c, '#141b26'), 8, 17, 6.2, 2.1, 0.32);
+}
+
+function buildTurretBarrelCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(18, 10);
+  px(ctx, 3, 2, 6, 6, '#50647a');
+  px(ctx, 4, 3, 4, 2, '#82a0bf');
+  px(ctx, 8, 3, 8, 4, '#92a5b8');
+  px(ctx, 9, 3, 6, 1, '#dce8f5');
+  px(ctx, 15, 4, 2, 2, '#ffd659');
+  return addOutline(c, '#131a24');
+}
+
+function buildChargerCanvas(frame: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 18);
+  const legOff = frame === 0 ? 0 : 1;
+  // Skittering chitin legs
+  px(ctx, 2, 11 + legOff, 2, 4, '#3a1b2b');
+  px(ctx, 12, 12 - legOff, 2, 4, '#3a1b2b');
+  px(ctx, 4, 13 - legOff, 2, 3, '#4f2238');
+  px(ctx, 10, 13 + legOff, 2, 3, '#4f2238');
+  // Chitinous armored shell
+  px(ctx, 3, 5, 10, 8, '#7d2945');
+  px(ctx, 4, 4, 8, 4, '#a63858');
+  px(ctx, 5, 5, 4, 2, '#cf5976');
+  // Mandibles & glowing crimson eyes
+  px(ctx, 5, 11, 2, 2, '#e6b89c');
+  px(ctx, 9, 11, 2, 2, '#e6b89c');
+  px(ctx, 5, 8, 2, 2, '#ff4d4d');
+  px(ctx, 9, 8, 2, 2, '#ff4d4d');
+  px(ctx, 6, 8, 1, 1, '#fff0b3');
+  px(ctx, 10, 8, 1, 1, '#fff0b3');
+  return addGroundShadow(addOutline(c, '#1f0d16'), 8, 15, 5.2, 1.9, 0.34);
+}
+
+function buildDeathDropBagCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(14, 14);
+  px(ctx, 3, 4, 8, 7, '#a86b32');
+  px(ctx, 4, 3, 6, 3, '#cf8a42');
+  px(ctx, 6, 5, 2, 4, '#ffe066');
+  px(ctx, 3, 8, 8, 1, '#5c3718');
+  return addGroundShadow(addOutline(c, '#21140b'), 7, 11, 4.5, 1.6, 0.32);
+}
+
 export class PixelSpriteAtlas {
   public readonly groundVariants = new Map<GroundType, HTMLCanvasElement[]>();
   public readonly ventCanvas: HTMLCanvasElement;
@@ -474,6 +546,11 @@ export class PixelSpriteAtlas {
   public readonly chestTexture: Texture;
   public readonly coreTextures: readonly Texture[];
   public readonly torchTextures: readonly Texture[];
+  public readonly furnaceTextures: readonly Texture[];
+  public readonly turretBaseTexture: Texture;
+  public readonly turretBarrelTexture: Texture;
+  public readonly chargerTextures: readonly Texture[];
+  public readonly dropBagTexture: Texture;
   public readonly playerTexture: Texture;
 
   constructor() {
@@ -532,6 +609,17 @@ export class PixelSpriteAtlas {
       toNearestTexture(buildTorchCanvas(0)),
       toNearestTexture(buildTorchCanvas(1)),
     ];
+    this.furnaceTextures = [
+      toNearestTexture(buildFurnaceCanvas(false)),
+      toNearestTexture(buildFurnaceCanvas(true)),
+    ];
+    this.turretBaseTexture = toNearestTexture(buildTurretBaseCanvas());
+    this.turretBarrelTexture = toNearestTexture(buildTurretBarrelCanvas());
+    this.chargerTextures = [
+      toNearestTexture(buildChargerCanvas(0)),
+      toNearestTexture(buildChargerCanvas(1)),
+    ];
+    this.dropBagTexture = toNearestTexture(buildDeathDropBagCanvas());
     this.playerTexture = toNearestTexture(buildPlayerCanvas());
   }
 
@@ -574,6 +662,10 @@ export class PixelSpriteAtlas {
         return this.coreTextures[animFrame & 1];
       case TileObjectType.Torch:
         return this.torchTextures[animFrame & 1];
+      case TileObjectType.Furnace:
+        return this.furnaceTextures[animFrame & 1];
+      case TileObjectType.Turret:
+        return this.turretBaseTexture;
       default:
         return null;
     }
@@ -602,6 +694,11 @@ export class PixelSpriteAtlas {
     this.chestTexture.destroy(true);
     for (const t of this.coreTextures) t.destroy(true);
     for (const t of this.torchTextures) t.destroy(true);
+    for (const t of this.furnaceTextures) t.destroy(true);
+    this.turretBaseTexture.destroy(true);
+    this.turretBarrelTexture.destroy(true);
+    for (const t of this.chargerTextures) t.destroy(true);
+    this.dropBagTexture.destroy(true);
     this.playerTexture.destroy(true);
   }
 }

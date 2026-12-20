@@ -1,5 +1,6 @@
 import './ui/styles.css';
 import { LocalTransport, type GameSimulation } from '../core';
+import { SoundFx } from './audio/soundFx';
 import { BrowserInput } from './input/browserInput';
 import { PixiRenderer } from './render/pixiRenderer';
 import { Stage1Hud } from './ui/hud';
@@ -14,16 +15,22 @@ async function bootstrap(): Promise<void> {
   let currentSeed = (Date.now() & 0x7fffffff) || 2026;
   const transport = new LocalTransport(currentSeed, 256);
   const renderer = new PixiRenderer();
+  const sfx = new SoundFx();
   await renderer.init(gameRoot, transport.getSimulation());
 
-  let toastUnsub: (() => void) | null = null;
+  let simUnsubs: Array<() => void> = [];
   let hud: Stage1Hud;
 
   const wireSimEvents = (sim: GameSimulation): void => {
-    if (toastUnsub) {
-      toastUnsub();
-    }
-    toastUnsub = sim.onToast((msg) => hud.showToast(msg));
+    for (const unsub of simUnsubs) unsub();
+    simUnsubs = [
+      sim.onToast((msg) => hud.showToast(msg)),
+      sim.onWaveWarningStarted(() => sfx.playWarningSiren()),
+      sim.onMeleeSwing(() => sfx.playMelee()),
+      sim.onShot((ev) => sfx.playShot(ev.source === 'turret')),
+      sim.onExplosion(() => sfx.playExplosion()),
+      sim.onCorePulse(() => sfx.playCorePulse()),
+    ];
   };
 
   hud = new Stage1Hud(
@@ -44,6 +51,7 @@ async function bootstrap(): Promise<void> {
         renderer.atmosphere.effectsEnabled = !renderer.atmosphere.effectsEnabled;
       },
       getTimeModeLabel: () => renderer.atmosphere.getTimeModeLabel(),
+      getTimeShortLabel: () => renderer.atmosphere.getTimeLabel(),
       cycleTimeMode: () => {
         renderer.atmosphere.cycleTimeMode();
       },
@@ -58,10 +66,11 @@ async function bootstrap(): Promise<void> {
     renderer.canvas,
     (delta) => renderer.adjustZoom(delta),
     (slot) => transport.requestSelectHotbar(slot),
+    () => sfx.unlock(),
   );
 
   wireSimEvents(transport.getSimulation());
-  hud.showToast(`행성 시드 ${currentSeed} 착륙! [기지 코어 키트]를 설치하거나 먼저 주변을 탐색하세요.`, 3.5);
+  hud.showToast(`행성 시드 ${currentSeed} 착륙! 기지 위치를 정하고 코어를 설치하세요.`, 3.5);
 
   let lastTime = performance.now();
   const loop = (now: number): void => {
@@ -76,13 +85,12 @@ async function bootstrap(): Promise<void> {
       sim.player.y,
     );
 
-    if (hotkeys.toggleCrafting) hud.toggleCrafting();
-    if (hotkeys.toggleInventory) hud.toggleInventory();
+    if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
     if (hotkeys.toggleHelp) hud.toggleHelp();
     if (hotkeys.escape) hud.closePanels();
 
     transport.sendInput(frameInput);
-    transport.tick(dt);
+    transport.tick(dt, renderer.atmosphere.isNight());
 
     renderer.render(dt, frameInput.aimWorldX, frameInput.aimWorldY);
     hud.update(dt);

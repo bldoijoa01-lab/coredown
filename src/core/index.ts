@@ -1,3 +1,4 @@
+export * from './config/balance';
 export * from './world/coords';
 export * from './world/types';
 export * from './world/worldChunk';
@@ -6,6 +7,8 @@ export * from './world/worldMap';
 export * from './items/itemTypes';
 export * from './items/inventory';
 export * from './items/craftingSystem';
+export * from './combat/weaponCatalog';
+export * from './simulation/entities';
 export * from './simulation/playerState';
 export * from './simulation/threatSystem';
 export * from './simulation/gameSimulation';

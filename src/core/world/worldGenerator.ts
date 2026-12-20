@@ -192,6 +192,32 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
     refundItem: ItemId.TorchItem,
     regrowSeconds: 0,
   },
+  [TileObjectType.Furnace]: {
+    type: TileObjectType.Furnace,
+    displayName: '용광로',
+    maxHp: 80,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.FurnaceItem,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.Turret]: {
+    type: TileObjectType.Turret,
+    displayName: '기본 포탑',
+    maxHp: 120,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.TurretItem,
+    regrowSeconds: 0,
+  },
 };
 
 export function getObjectDefinition(type: TileObjectType): TileObjectDefinition {

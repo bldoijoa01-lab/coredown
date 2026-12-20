@@ -1,6 +1,31 @@
-export const INITIAL_WAVE_INTERVAL = 300; // 첫 습격 5분 (확정)
-export const MIN_WAVE_INTERVAL = 150;     // 하한선 2.5분
-export const WAVE_INTERVAL_STEP = 25;
+import { BALANCE } from '../config/balance';
+
+export const INITIAL_WAVE_INTERVAL = BALANCE.WAVE_INTERVALS[0]; // 300s (5 min)
+export const MIN_WAVE_INTERVAL = BALANCE.MIN_WAVE_INTERVAL;     // 120s (2 min floor)
+
+function directionLabel(angleRad: number): string {
+  // PixiJS screen coords: +X right (동), +Y down (남)
+  const norm = ((angleRad % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  const octant = Math.round(norm / (Math.PI / 4)) % 8;
+  switch (octant) {
+    case 0:
+      return '동쪽';
+    case 1:
+      return '남동쪽';
+    case 2:
+      return '남쪽';
+    case 3:
+      return '남서쪽';
+    case 4:
+      return '서쪽';
+    case 5:
+      return '북서쪽';
+    case 6:
+      return '북쪽';
+    default:
+      return '북동쪽';
+  }
+}
 
 export class ThreatSystem {
   public isActive = false;
@@ -10,6 +35,18 @@ export class ThreatSystem {
   public waveNumber = 1;
   public activityScore = 0;
 
+  public isWarningActive = false;
+  public upcomingDirectionRad = 0;
+  public upcomingDirectionLabel = '동쪽';
+  public upcomingEnemyCount: number = BALANCE.FIRST_WAVE_CHARGER_COUNT;
+
+  private readonly seedOffset: number;
+
+  constructor(seed = 1) {
+    this.seedOffset = Math.abs(seed | 0) % 8;
+    this.prepareUpcomingWave(1);
+  }
+
   public activate(): void {
     if (this.isActive) {
       return;
@@ -17,6 +54,8 @@ export class ThreatSystem {
     this.isActive = true;
     this.timeUntilNextWave = INITIAL_WAVE_INTERVAL;
     this.waveNumber = 1;
+    this.isWarningActive = false;
+    this.prepareUpcomingWave(1);
   }
 
   public addActivity(amount: number): void {
@@ -26,18 +65,53 @@ export class ThreatSystem {
   }
 
   public getIntervalForWave(waveNumber: number): number {
-    const steps = Math.max(0, waveNumber - 1);
-    return Math.max(MIN_WAVE_INTERVAL, INITIAL_WAVE_INTERVAL - steps * WAVE_INTERVAL_STEP);
+    const idx = Math.max(0, waveNumber - 1);
+    if (idx < BALANCE.WAVE_INTERVALS.length) {
+      return BALANCE.WAVE_INTERVALS[idx];
+    }
+    return MIN_WAVE_INTERVAL;
   }
 
-  public tick(dt: number): boolean {
+  public getEnemyCountForWave(waveNumber: number): number {
+    return BALANCE.FIRST_WAVE_CHARGER_COUNT + Math.max(0, waveNumber - 1) * BALANCE.CHARGER_COUNT_PER_WAVE_STEP;
+  }
+
+  public prepareUpcomingWave(waveNumber: number): void {
+    const angle = ((waveNumber * 2.39996 + this.seedOffset * 0.7854) % (Math.PI * 2));
+    this.upcomingDirectionRad = angle;
+    this.upcomingDirectionLabel = directionLabel(angle);
+    this.upcomingEnemyCount = this.getEnemyCountForWave(waveNumber);
+  }
+
+  /** Helper for QA/playtesting to pull the upcoming wave to ~3 seconds out. */
+  public triggerWaveSoon(seconds = 3): void {
+    if (!this.isActive) {
+      return;
+    }
+    if (this.timeUntilNextWave > seconds) {
+      this.timeUntilNextWave = seconds;
+    }
+  }
+
+  public tick(
+    dt: number,
+    isNight = false,
+  ): { warningStarted: boolean; waveTriggered: boolean } {
     if (!this.isActive || dt <= 0) {
-      return false;
+      return { warningStarted: false, waveTriggered: false };
     }
 
     this.elapsedActiveTime += dt;
-    this.threatLevel += dt * (0.08 + this.activityScore * 0.002);
+    const nightMult = isNight ? BALANCE.NIGHT_THREAT_MULTIPLIER : 1.0;
+    const basePerSec = (BALANCE.BASE_THREAT_PER_MINUTE / 60) * nightMult;
+    this.threatLevel += dt * (basePerSec + this.activityScore * 0.002 * nightMult);
+
     this.timeUntilNextWave -= dt;
+    let warningStarted = false;
+    if (!this.isWarningActive && this.timeUntilNextWave <= BALANCE.WAVE_WARNING_SECONDS && this.timeUntilNextWave > 0) {
+      this.isWarningActive = true;
+      warningStarted = true;
+    }
 
     if (this.timeUntilNextWave <= 0) {
       this.waveNumber += 1;
@@ -45,8 +119,10 @@ export class ThreatSystem {
       if (this.timeUntilNextWave < 0) {
         this.timeUntilNextWave = this.getIntervalForWave(this.waveNumber);
       }
-      return true;
+      this.isWarningActive = false;
+      return { warningStarted, waveTriggered: true };
     }
-    return false;
+
+    return { warningStarted, waveTriggered: false };
   }
 }

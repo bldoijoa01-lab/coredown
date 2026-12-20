@@ -24,16 +24,74 @@ export enum CraftResult {
 }
 
 const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
-  // 기초 건축까지 맨손 제작 (확정)
+  // 0단계: 맨손 제작 (도구 4종 + 초반 무기 창 + 횃불 + 기초 건축)
   {
     id: 'stone_pickaxe',
-    displayName: '원시/돌 곡괭이',
+    displayName: '돌 곡괭이',
     outputId: ItemId.StonePickaxe,
     outputCount: 1,
     requiresWorkbench: false,
     ingredients: [
       { id: ItemId.Wood, count: 3 },
       { id: ItemId.Fiber, count: 2 },
+    ],
+  },
+  {
+    id: 'stone_axe',
+    displayName: '돌 도끼',
+    outputId: ItemId.StoneAxe,
+    outputCount: 1,
+    requiresWorkbench: false,
+    ingredients: [
+      { id: ItemId.Wood, count: 3 },
+      { id: ItemId.Fiber, count: 2 },
+    ],
+  },
+  {
+    id: 'stone_shovel',
+    displayName: '돌 삽',
+    outputId: ItemId.StoneShovel,
+    outputCount: 1,
+    requiresWorkbench: false,
+    ingredients: [
+      { id: ItemId.Wood, count: 2 },
+      { id: ItemId.Stone, count: 2 },
+      { id: ItemId.Fiber, count: 1 },
+    ],
+  },
+  {
+    id: 'stone_wrench',
+    displayName: '돌 렌치',
+    outputId: ItemId.StoneWrench,
+    outputCount: 1,
+    requiresWorkbench: false,
+    ingredients: [
+      { id: ItemId.Wood, count: 2 },
+      { id: ItemId.Stone, count: 3 },
+      { id: ItemId.Fiber, count: 1 },
+    ],
+  },
+  {
+    id: 'wood_spear',
+    displayName: '목재/돌 창',
+    outputId: ItemId.WoodSpear,
+    outputCount: 1,
+    requiresWorkbench: false,
+    ingredients: [
+      { id: ItemId.Wood, count: 4 },
+      { id: ItemId.Stone, count: 2 },
+      { id: ItemId.Fiber, count: 2 },
+    ],
+  },
+  {
+    id: 'torch',
+    displayName: '횃불',
+    outputId: ItemId.TorchItem,
+    outputCount: 3,
+    requiresWorkbench: false,
+    ingredients: [
+      { id: ItemId.Wood, count: 1 },
+      { id: ItemId.Fiber, count: 1 },
     ],
   },
   {
@@ -65,24 +123,36 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
   },
   {
     id: 'chest',
-    displayName: '상자',
+    displayName: '보관·보급 상자',
     outputId: ItemId.ChestItem,
     outputCount: 1,
     requiresWorkbench: false,
     ingredients: [{ id: ItemId.Wood, count: 5 }],
   },
+
+  // 1단계: 기본 작업대 필요 레시피 (v0.5 §4-5)
   {
-    id: 'torch',
-    displayName: '횃불',
-    outputId: ItemId.TorchItem,
-    outputCount: 3,
-    requiresWorkbench: false,
+    id: 'furnace',
+    displayName: '용광로',
+    outputId: ItemId.FurnaceItem,
+    outputCount: 1,
+    requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.Wood, count: 1 },
-      { id: ItemId.Fiber, count: 1 },
+      { id: ItemId.Stone, count: 10 },
+      { id: ItemId.Wood, count: 4 },
     ],
   },
-  // 작업대 필요 레시피
+  {
+    id: 'basic_ammo',
+    displayName: '기본 탄약',
+    outputId: ItemId.BasicAmmo,
+    outputCount: 10,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 1 },
+      { id: ItemId.Stone, count: 1 },
+    ],
+  },
   {
     id: 'copper_pickaxe',
     displayName: '구리 곡괭이',
@@ -90,8 +160,76 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
+      { id: ItemId.CopperIngot, count: 3 },
       { id: ItemId.Wood, count: 2 },
-      { id: ItemId.CopperOre, count: 4 },
+    ],
+  },
+  {
+    id: 'copper_axe',
+    displayName: '구리 도끼',
+    outputId: ItemId.CopperAxe,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 3 },
+      { id: ItemId.Wood, count: 2 },
+    ],
+  },
+  {
+    id: 'copper_wrench',
+    displayName: '구리 렌치',
+    outputId: ItemId.CopperWrench,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 3 },
+      { id: ItemId.Wood, count: 2 },
+    ],
+  },
+  {
+    id: 'copper_sword',
+    displayName: '구리 전투검',
+    outputId: ItemId.CopperSword,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 4 },
+      { id: ItemId.Wood, count: 2 },
+    ],
+  },
+  {
+    id: 'bolt_rifle',
+    displayName: '볼트 소총',
+    outputId: ItemId.BoltRifle,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 5 },
+      { id: ItemId.Wood, count: 3 },
+      { id: ItemId.Fiber, count: 2 },
+    ],
+  },
+  {
+    id: 'frag_grenade',
+    displayName: '파편 수류탄',
+    outputId: ItemId.FragGrenade,
+    outputCount: 2,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 2 },
+      { id: ItemId.Stone, count: 2 },
+    ],
+  },
+  {
+    id: 'turret',
+    displayName: '기본 포탑',
+    outputId: ItemId.TurretItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 6 },
+      { id: ItemId.Stone, count: 5 },
+      { id: ItemId.Wood, count: 3 },
     ],
   },
   {
@@ -101,8 +239,8 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
+      { id: ItemId.IronIngot, count: 4 },
       { id: ItemId.Wood, count: 2 },
-      { id: ItemId.IronOre, count: 5 },
     ],
   },
   {
