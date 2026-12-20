@@ -62,6 +62,11 @@ export enum ItemId {
   RelayItem = 33,
   GeneratorItem = 34,
   BatteryItem = 35,
+  // Stage 4c additions (v0.5 §6-3, §8-1)
+  SolarPanelItem = 36,
+  OxygenTank = 37,
+  OxygenGeneratorItem = 38,
+  FuseItem = 39,
 }
 
 export interface ItemDefinition {
@@ -486,6 +491,50 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     miningPower: 10,
     placesObject: TileObjectType.Battery,
     color: '#9be564',
+  },
+  [ItemId.SolarPanelItem]: {
+    id: ItemId.SolarPanelItem,
+    displayName: '태양광 패널',
+    category: ItemCategory.Placeable,
+    maxStack: 10,
+    toolTier: ToolTier.Hand,
+    toolKind: ToolKind.None,
+    miningPower: 10,
+    placesObject: TileObjectType.SolarPanel,
+    color: '#3a7bd5',
+  },
+  [ItemId.OxygenTank]: {
+    id: ItemId.OxygenTank,
+    displayName: '산소 탱크',
+    category: ItemCategory.Tool,
+    maxStack: 1,
+    toolTier: ToolTier.Hand,
+    toolKind: ToolKind.None,
+    miningPower: 10,
+    placesObject: TileObjectType.None,
+    color: '#4de4ff',
+  },
+  [ItemId.OxygenGeneratorItem]: {
+    id: ItemId.OxygenGeneratorItem,
+    displayName: '산소 발생기',
+    category: ItemCategory.Placeable,
+    maxStack: 5,
+    toolTier: ToolTier.Hand,
+    toolKind: ToolKind.None,
+    miningPower: 10,
+    placesObject: TileObjectType.OxygenGenerator,
+    color: '#5ef2ff',
+  },
+  [ItemId.FuseItem]: {
+    id: ItemId.FuseItem,
+    displayName: '퓨즈',
+    category: ItemCategory.Resource,
+    maxStack: 20,
+    toolTier: ToolTier.Hand,
+    toolKind: ToolKind.None,
+    miningPower: 10,
+    placesObject: TileObjectType.None,
+    color: '#ffd54a',
   },
 };
 

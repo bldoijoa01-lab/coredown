@@ -5,6 +5,9 @@ export interface HudHotkeys {
   toggleInventory: boolean;
   toggleHelp: boolean;
   toggleFullMap: boolean;
+  togglePowerOverlay: boolean;
+  toggleBuildOverlay: boolean;
+  toggleOxygenOverlay: boolean;
   escape: boolean;
 }
 
@@ -27,6 +30,9 @@ export class BrowserInput {
     toggleInventory: false,
     toggleHelp: false,
     toggleFullMap: false,
+    togglePowerOverlay: false,
+    toggleBuildOverlay: false,
+    toggleOxygenOverlay: false,
     escape: false,
   };
 
@@ -75,7 +81,7 @@ export class BrowserInput {
         return;
       }
 
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(code)) {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'F1', 'F2', 'F3'].includes(code)) {
         e.preventDefault();
       }
       if (!e.repeat) {
@@ -95,6 +101,12 @@ export class BrowserInput {
           this.hotkeys.toggleFullMap = true;
         } else if (code === 'KeyH') {
           this.hotkeys.toggleHelp = true;
+        } else if (code === 'F1') {
+          this.hotkeys.togglePowerOverlay = true;
+        } else if (code === 'F2') {
+          this.hotkeys.toggleBuildOverlay = true;
+        } else if (code === 'F3') {
+          this.hotkeys.toggleOxygenOverlay = true;
         } else if (code === 'Escape') {
           this.hotkeys.escape = true;
         } else if (code.startsWith('Digit')) {
@@ -231,6 +243,9 @@ export class BrowserInput {
     this.hotkeys.toggleInventory = false;
     this.hotkeys.toggleHelp = false;
     this.hotkeys.toggleFullMap = false;
+    this.hotkeys.togglePowerOverlay = false;
+    this.hotkeys.toggleBuildOverlay = false;
+    this.hotkeys.toggleOxygenOverlay = false;
     this.hotkeys.escape = false;
 
     return { input, hotkeys };

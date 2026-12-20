@@ -563,6 +563,83 @@ function buildDeathDropBagCanvas(): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#21140b'), 7, 11, 4.5, 1.6, 0.32);
 }
 
+function buildSolarPanelCanvas(daylit: boolean): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 18);
+  px(ctx, 5, 12, 6, 4, '#475566');
+  px(ctx, 3, 14, 10, 2, '#2d3742');
+  px(ctx, 1, 3, 14, 10, '#364454');
+  px(ctx, 2, 4, 12, 8, daylit ? '#2466bf' : '#142a47');
+  if (daylit) {
+    px(ctx, 2, 4, 12, 2, '#69b0ff');
+    px(ctx, 4, 5, 2, 6, '#5096eb');
+    px(ctx, 8, 4, 2, 3, '#9bd0ff');
+  }
+  px(ctx, 5, 4, 1, 8, daylit ? '#85beff' : '#2a4160');
+  px(ctx, 9, 4, 1, 8, daylit ? '#85beff' : '#2a4160');
+  px(ctx, 2, 8, 12, 1, daylit ? '#85beff' : '#2a4160');
+  return addGroundShadow(addOutline(c, '#0c121b'), 8, 16, 6, 2, 0.34);
+}
+
+function buildOxygenGeneratorCanvas(powered: boolean): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 20);
+  px(ctx, 2, 12, 12, 6, '#394c5e');
+  px(ctx, 2, 11, 12, 2, '#5c7891');
+  px(ctx, 4, 14, 8, 2, powered ? '#5ef2ff' : '#1d3640');
+  px(ctx, 4, 4, 8, 8, powered ? '#26bdd4' : '#213a42');
+  px(ctx, 5, 3, 6, 2, powered ? '#7ef7ff' : '#3a5963');
+  if (powered) {
+    px(ctx, 5, 5, 2, 3, '#d9fcff');
+    px(ctx, 8, 8, 2, 2, '#9efbff');
+  }
+  px(ctx, 3, 12, 2, 4, '#24323f');
+  px(ctx, 11, 12, 2, 4, '#24323f');
+  return addGroundShadow(addOutline(c, '#0b131a'), 8, 18, 6, 2, 0.36);
+}
+
+function buildBurrowerMoundCanvas(frame: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 12);
+  px(ctx, 2 + (frame & 1), 6, 11, 4, '#5e4128');
+  px(ctx, 4, 4 + (frame & 1), 8, 3, '#825c39');
+  px(ctx, 6, 5, 4, 2, '#3d2817');
+  px(ctx, 3, 8, 2, 2, '#a3774c');
+  px(ctx, 11, 7, 2, 2, '#a3774c');
+  if (frame & 1) px(ctx, 7, 2, 2, 2, '#c29361');
+  return addOutline(c, '#21150b');
+}
+
+function buildBurrowerCanvas(frame: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 16);
+  const bob = frame & 1;
+  px(ctx, 3, 8 + bob, 10, 5, '#6e4326');
+  px(ctx, 4, 4 + bob, 8, 5, '#995c33');
+  px(ctx, 5, 3 + bob, 6, 2, '#bf7d4b');
+  // Mandibles
+  px(ctx, 11, 5 + bob, 3, 2, '#e6d8c3');
+  px(ctx, 12, 8 + bob, 2, 2, '#e6d8c3');
+  // Glowing amber eye
+  px(ctx, 9, 5 + bob, 2, 2, '#ffae38');
+  // Claws
+  px(ctx, 3, 12, 2, 2 - bob, '#452815');
+  px(ctx, 7, 12, 2, 2 + bob, '#452815');
+  px(ctx, 10, 12, 2, 2 - bob, '#452815');
+  return addGroundShadow(addOutline(c, '#1c0f08'), 8, 14, 5.5, 2, 0.36);
+}
+
+function buildAttractedCanvas(frame: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 16);
+  const bob = frame & 1;
+  px(ctx, 4, 4 + bob, 8, 8, '#5b2d8c');
+  px(ctx, 5, 3 + bob, 6, 2, '#8e4fd1');
+  px(ctx, 5, 6 + bob, 6, 4, '#b866ff');
+  px(ctx, 6, 7 + bob, 4, 2, '#f0d9ff');
+  // Tentacles / arcs
+  px(ctx, 2, 6 + (1 - bob), 2, 4, '#7cf2ff');
+  px(ctx, 12, 6 + bob, 2, 4, '#7cf2ff');
+  px(ctx, 5, 12, 2, 2, '#42e8ff');
+  px(ctx, 9, 12, 2, 2, '#42e8ff');
+  return addGroundShadow(addOutline(c, '#150821'), 8, 14, 5, 2, 0.32);
+}
+
 export class PixelSpriteAtlas {
   public readonly groundVariants = new Map<GroundType, HTMLCanvasElement[]>();
   public readonly ventCanvas: HTMLCanvasElement;
@@ -584,8 +661,13 @@ export class PixelSpriteAtlas {
   public readonly relayTextures: readonly Texture[];
   public readonly generatorTextures: readonly Texture[];
   public readonly batteryTexture: Texture;
+  public readonly solarPanelTextures: readonly Texture[];
+  public readonly oxygenGeneratorTextures: readonly Texture[];
   public readonly turretBarrelTexture: Texture;
   public readonly chargerTextures: readonly Texture[];
+  public readonly burrowerTextures: readonly Texture[];
+  public readonly burrowerMoundTextures: readonly Texture[];
+  public readonly attractedTextures: readonly Texture[];
   public readonly dropBagTexture: Texture;
   public readonly playerTexture: Texture;
 
@@ -659,10 +741,30 @@ export class PixelSpriteAtlas {
       toNearestTexture(buildGeneratorCanvas(true)),
     ];
     this.batteryTexture = toNearestTexture(buildBatteryCanvas());
+    this.solarPanelTextures = [
+      toNearestTexture(buildSolarPanelCanvas(false)),
+      toNearestTexture(buildSolarPanelCanvas(true)),
+    ];
+    this.oxygenGeneratorTextures = [
+      toNearestTexture(buildOxygenGeneratorCanvas(false)),
+      toNearestTexture(buildOxygenGeneratorCanvas(true)),
+    ];
     this.turretBarrelTexture = toNearestTexture(buildTurretBarrelCanvas());
     this.chargerTextures = [
       toNearestTexture(buildChargerCanvas(0)),
       toNearestTexture(buildChargerCanvas(1)),
+    ];
+    this.burrowerTextures = [
+      toNearestTexture(buildBurrowerCanvas(0)),
+      toNearestTexture(buildBurrowerCanvas(1)),
+    ];
+    this.burrowerMoundTextures = [
+      toNearestTexture(buildBurrowerMoundCanvas(0)),
+      toNearestTexture(buildBurrowerMoundCanvas(1)),
+    ];
+    this.attractedTextures = [
+      toNearestTexture(buildAttractedCanvas(0)),
+      toNearestTexture(buildAttractedCanvas(1)),
     ];
     this.dropBagTexture = toNearestTexture(buildDeathDropBagCanvas());
     this.playerTexture = toNearestTexture(buildPlayerCanvas());
@@ -717,6 +819,10 @@ export class PixelSpriteAtlas {
         return this.generatorTextures[animFrame & 1];
       case TileObjectType.Battery:
         return this.batteryTexture;
+      case TileObjectType.SolarPanel:
+        return this.solarPanelTextures[animFrame & 1];
+      case TileObjectType.OxygenGenerator:
+        return this.oxygenGeneratorTextures[animFrame & 1];
       default:
         return null;
     }
@@ -750,8 +856,13 @@ export class PixelSpriteAtlas {
     for (const t of this.relayTextures) t.destroy(true);
     for (const t of this.generatorTextures) t.destroy(true);
     this.batteryTexture.destroy(true);
+    for (const t of this.solarPanelTextures) t.destroy(true);
+    for (const t of this.oxygenGeneratorTextures) t.destroy(true);
     this.turretBarrelTexture.destroy(true);
     for (const t of this.chargerTextures) t.destroy(true);
+    for (const t of this.burrowerTextures) t.destroy(true);
+    for (const t of this.burrowerMoundTextures) t.destroy(true);
+    for (const t of this.attractedTextures) t.destroy(true);
     this.dropBagTexture.destroy(true);
     this.playerTexture.destroy(true);
   }

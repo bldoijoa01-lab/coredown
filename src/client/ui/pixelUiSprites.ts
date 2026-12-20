@@ -1,0 +1,667 @@
+import { ItemId } from '../../core';
+
+export type HudIconKind =
+  | 'hp'
+  | 'dash'
+  | 'o2'
+  | 'power'
+  | 'sun'
+  | 'moon'
+  | 'core'
+  | 'warn'
+  | 'work'
+  | 'combat'
+  | 'bag'
+  | 'lobby'
+  | 'overlayPower'
+  | 'overlayBuild'
+  | 'overlayO2';
+
+function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  return [c, ctx];
+}
+
+function p(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
+}
+
+function outlineCanvas(src: HTMLCanvasElement, color = '#090e17'): HTMLCanvasElement {
+  const w = src.width;
+  const h = src.height;
+  const sctx = src.getContext('2d')!;
+  const data = sctx.getImageData(0, 0, w, h).data;
+  const [out, octx] = makeCanvas(w, h);
+  octx.fillStyle = color;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] > 20) continue;
+      const up = y > 0 && data[((y - 1) * w + x) * 4 + 3] > 180;
+      const dn = y < h - 1 && data[((y + 1) * w + x) * 4 + 3] > 180;
+      const lf = x > 0 && data[(y * w + (x - 1)) * 4 + 3] > 180;
+      const rt = x < w - 1 && data[(y * w + (x + 1)) * 4 + 3] > 180;
+      if (up || dn || lf || rt) octx.fillRect(x, y, 1, 1);
+    }
+  }
+  octx.drawImage(src, 0, 0);
+  return out;
+}
+
+/** Draw a 24x24 pixel-art 9-slice frame (8px corner slice) with beveled edges and optional rivets. */
+function makeNineSliceFrame(opts: {
+  bg: string;
+  outer: string;
+  bevelLight: string;
+  bevelDark: string;
+  innerBorder?: string;
+  rivet?: string;
+  brackets?: string;
+  recessed?: boolean;
+}): string {
+  const [c, ctx] = makeCanvas(24, 24);
+  const { bg, outer, bevelLight, bevelDark, innerBorder, rivet, brackets, recessed } = opts;
+
+  // Transparent pixel notch on 4 extreme corners for chunky retro silhouette
+  p(ctx, 1, 0, 22, 24, outer);
+  p(ctx, 0, 1, 24, 22, outer);
+
+  // Fill center
+  p(ctx, 2, 2, 20, 20, bg);
+
+  // Bevel edges
+  const top = recessed ? bevelDark : bevelLight;
+  const bot = recessed ? bevelLight : bevelDark;
+  p(ctx, 2, 1, 20, 1, top);
+  p(ctx, 1, 2, 1, 20, top);
+  p(ctx, 2, 22, 20, 1, bot);
+  p(ctx, 22, 2, 1, 20, bot);
+
+  // Secondary bevel thickness
+  p(ctx, 2, 2, 20, 1, top);
+  p(ctx, 2, 2, 1, 20, top);
+  p(ctx, 2, 21, 20, 1, bot);
+  p(ctx, 21, 2, 1, 20, bot);
+
+  if (innerBorder) {
+    p(ctx, 3, 3, 18, 1, innerBorder);
+    p(ctx, 3, 20, 18, 1, innerBorder);
+    p(ctx, 3, 3, 1, 18, innerBorder);
+    p(ctx, 20, 3, 1, 18, innerBorder);
+  }
+
+  // Subtle scanline/pixel texture inside fill
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  for (let y = 5; y < 19; y += 4) ctx.fillRect(4, y, 16, 1);
+
+  if (rivet) {
+    p(ctx, 4, 4, 2, 2, rivet);
+    p(ctx, 4, 4, 1, 1, '#e6f4ff');
+    p(ctx, 18, 4, 2, 2, rivet);
+    p(ctx, 18, 4, 1, 1, '#e6f4ff');
+    p(ctx, 4, 18, 2, 2, rivet);
+    p(ctx, 4, 18, 1, 1, '#e6f4ff');
+    p(ctx, 18, 18, 2, 2, rivet);
+    p(ctx, 18, 18, 1, 1, '#e6f4ff');
+  }
+
+  if (brackets) {
+    p(ctx, 0, 0, 4, 1, brackets);
+    p(ctx, 0, 0, 1, 4, brackets);
+    p(ctx, 20, 0, 4, 1, brackets);
+    p(ctx, 23, 0, 1, 4, brackets);
+    p(ctx, 0, 23, 4, 1, brackets);
+    p(ctx, 0, 20, 1, 4, brackets);
+    p(ctx, 20, 23, 4, 1, brackets);
+    p(ctx, 23, 20, 1, 4, brackets);
+  }
+
+  return c.toDataURL('image/png');
+}
+
+function makeBarTrackSlice(): string {
+  const [c, ctx] = makeCanvas(12, 12);
+  p(ctx, 0, 0, 12, 12, '#060a12');
+  p(ctx, 1, 1, 10, 10, '#101824');
+  p(ctx, 1, 1, 10, 1, '#080c14');
+  p(ctx, 1, 10, 10, 1, '#31425a');
+  return c.toDataURL('image/png');
+}
+
+let themeInstalled = false;
+
+export function installPixelUiTheme(): void {
+  if (themeInstalled || typeof document === 'undefined') return;
+  themeInstalled = true;
+
+  const vars: Record<string, string> = {
+    '--px-panel': makeNineSliceFrame({
+      bg: '#101926',
+      outer: '#070b12',
+      bevelLight: '#4c6d91',
+      bevelDark: '#1b2b3d',
+      innerBorder: '#24384e',
+      rivet: '#35506d',
+    }),
+    '--px-panel-warn': makeNineSliceFrame({
+      bg: '#2b1014',
+      outer: '#0b0405',
+      bevelLight: '#d9584f',
+      bevelDark: '#4f181c',
+      innerBorder: '#7d282c',
+      rivet: '#ff9085',
+    }),
+    '--px-panel-gold': makeNineSliceFrame({
+      bg: '#1f1b10',
+      outer: '#0a0804',
+      bevelLight: '#ffd966',
+      bevelDark: '#59471a',
+      innerBorder: '#917327',
+      rivet: '#fff0a6',
+    }),
+    '--px-core-pill': makeNineSliceFrame({
+      bg: '#0c1d2b',
+      outer: '#050b12',
+      bevelLight: '#49d8ff',
+      bevelDark: '#19455e',
+      innerBorder: '#26688a',
+    }),
+    '--px-row': makeNineSliceFrame({
+      bg: '#142030',
+      outer: '#0a1019',
+      bevelLight: '#2f4560',
+      bevelDark: '#0e1621',
+    }),
+    '--px-slot': makeNineSliceFrame({
+      bg: '#151e2b',
+      outer: '#080c13',
+      bevelLight: '#364a66',
+      bevelDark: '#0d141d',
+      recessed: true,
+    }),
+    '--px-slot-sel': makeNineSliceFrame({
+      bg: '#23261b',
+      outer: '#1f1505',
+      bevelLight: '#ffe678',
+      bevelDark: '#b8821c',
+      innerBorder: '#ffcf48',
+      brackets: '#fff6b8',
+    }),
+    '--px-btn': makeNineSliceFrame({
+      bg: '#2a415c',
+      outer: '#0a111a',
+      bevelLight: '#6b94bf',
+      bevelDark: '#162536',
+    }),
+    '--px-btn-hover': makeNineSliceFrame({
+      bg: '#39587a',
+      outer: '#0a111a',
+      bevelLight: '#9bc2e8',
+      bevelDark: '#1d3247',
+    }),
+    '--px-btn-primary': makeNineSliceFrame({
+      bg: '#227a45',
+      outer: '#061a0e',
+      bevelLight: '#7af0a6',
+      bevelDark: '#104525',
+    }),
+    '--px-btn-danger': makeNineSliceFrame({
+      bg: '#9e2e29',
+      outer: '#1f0807',
+      bevelLight: '#ff8a80',
+      bevelDark: '#571512',
+    }),
+    '--px-btn-active': makeNineSliceFrame({
+      bg: '#8a6219',
+      outer: '#1c1204',
+      bevelLight: '#ffe378',
+      bevelDark: '#4d350a',
+    }),
+    '--px-btn-disabled': makeNineSliceFrame({
+      bg: '#28303b',
+      outer: '#0d1117',
+      bevelLight: '#495463',
+      bevelDark: '#181e26',
+    }),
+    '--px-input': makeNineSliceFrame({
+      bg: '#0c131d',
+      outer: '#060a10',
+      bevelLight: '#3c5675',
+      bevelDark: '#070b12',
+      recessed: true,
+    }),
+    '--px-bar-track': makeBarTrackSlice(),
+  };
+
+  const root = document.documentElement;
+  for (const [k, url] of Object.entries(vars)) {
+    root.style.setProperty(k, `url("${url}")`);
+  }
+}
+
+function drawPickaxe(ctx: CanvasRenderingContext2D, head: string, hi: string, dark: string): void {
+  p(ctx, 4, 11, 2, 2, '#694222');
+  p(ctx, 6, 9, 2, 2, '#80532c');
+  p(ctx, 8, 7, 2, 2, '#996436');
+  p(ctx, 3, 4, 8, 2, head);
+  p(ctx, 5, 3, 5, 1, hi);
+  p(ctx, 9, 5, 3, 2, head);
+  p(ctx, 11, 7, 2, 4, dark);
+  p(ctx, 10, 6, 1, 2, hi);
+  p(ctx, 2, 5, 2, 2, dark);
+}
+
+function drawAxe(ctx: CanvasRenderingContext2D, head: string, hi: string, dark: string): void {
+  p(ctx, 5, 11, 2, 3, '#694222');
+  p(ctx, 6, 8, 2, 3, '#80532c');
+  p(ctx, 7, 4, 2, 4, '#996436');
+  p(ctx, 8, 3, 5, 5, head);
+  p(ctx, 9, 3, 4, 1, hi);
+  p(ctx, 12, 4, 2, 4, hi);
+  p(ctx, 8, 7, 4, 2, dark);
+  p(ctx, 6, 4, 2, 2, dark);
+}
+
+function drawShovel(ctx: CanvasRenderingContext2D, head: string, hi: string, dark: string): void {
+  p(ctx, 4, 11, 2, 2, '#694222');
+  p(ctx, 6, 9, 2, 2, '#80532c');
+  p(ctx, 8, 7, 2, 2, '#996436');
+  p(ctx, 9, 3, 4, 5, head);
+  p(ctx, 10, 2, 2, 1, hi);
+  p(ctx, 9, 3, 1, 4, hi);
+  p(ctx, 12, 4, 1, 4, dark);
+  p(ctx, 3, 12, 2, 2, '#523218');
+}
+
+function drawWrench(ctx: CanvasRenderingContext2D, head: string, hi: string, dark: string): void {
+  p(ctx, 4, 11, 2, 2, dark);
+  p(ctx, 5, 9, 2, 2, head);
+  p(ctx, 7, 7, 2, 2, head);
+  p(ctx, 8, 5, 2, 2, hi);
+  p(ctx, 9, 2, 4, 2, head);
+  p(ctx, 11, 4, 2, 3, head);
+  p(ctx, 9, 5, 2, 1, dark);
+  p(ctx, 10, 2, 2, 1, hi);
+  p(ctx, 3, 10, 2, 3, dark);
+  p(ctx, 2, 12, 2, 2, head);
+}
+
+function drawIngot(ctx: CanvasRenderingContext2D, main: string, hi: string, dark: string): void {
+  p(ctx, 3, 7, 10, 5, main);
+  p(ctx, 4, 5, 8, 2, hi);
+  p(ctx, 5, 6, 6, 1, main);
+  p(ctx, 3, 10, 10, 2, dark);
+  p(ctx, 4, 7, 2, 2, '#ffffff');
+}
+
+function drawOre(ctx: CanvasRenderingContext2D, speck: string, hi: string): void {
+  p(ctx, 3, 5, 10, 7, '#586270');
+  p(ctx, 4, 4, 8, 2, '#738092');
+  p(ctx, 3, 10, 10, 2, '#3a424d');
+  p(ctx, 5, 6, 2, 2, speck);
+  p(ctx, 9, 7, 2, 2, speck);
+  p(ctx, 6, 9, 2, 1, speck);
+  p(ctx, 5, 6, 1, 1, hi);
+  p(ctx, 9, 7, 1, 1, hi);
+}
+
+function drawLog(ctx: CanvasRenderingContext2D, bark: string, hi: string, ring: string): void {
+  p(ctx, 3, 6, 10, 6, bark);
+  p(ctx, 3, 6, 10, 2, hi);
+  p(ctx, 11, 6, 3, 6, ring);
+  p(ctx, 12, 8, 1, 2, bark);
+  p(ctx, 2, 7, 1, 4, bark);
+  p(ctx, 5, 9, 3, 1, '#00000044');
+}
+
+function drawItemSprite(id: ItemId): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 16);
+  switch (id) {
+    case ItemId.Wood:
+      drawLog(ctx, '#7d4e27', '#ab723f', '#d9b17b');
+      break;
+    case ItemId.GlowWood:
+      drawLog(ctx, '#1e6e6b', '#47d9cc', '#a6fff4');
+      p(ctx, 5, 7, 2, 1, '#b8fff7');
+      p(ctx, 8, 9, 2, 1, '#7cf7ec');
+      break;
+    case ItemId.CrystalWood:
+      drawLog(ctx, '#6d3091', '#b669eb', '#f0c4ff');
+      p(ctx, 6, 7, 2, 2, '#ffebff');
+      break;
+    case ItemId.Fiber:
+      p(ctx, 4, 8, 2, 5, '#3b8c3b');
+      p(ctx, 7, 4, 2, 9, '#5ec252');
+      p(ctx, 10, 6, 2, 7, '#4aa848');
+      p(ctx, 6, 5, 1, 2, '#9cf587');
+      p(ctx, 9, 7, 1, 2, '#9cf587');
+      break;
+    case ItemId.Stone:
+      p(ctx, 3, 6, 10, 6, '#7b8591');
+      p(ctx, 4, 4, 8, 2, '#9ea9b5');
+      p(ctx, 5, 5, 3, 1, '#c8d2de');
+      p(ctx, 3, 10, 10, 2, '#4f5761');
+      break;
+    case ItemId.CopperOre:
+      drawOre(ctx, '#e67e3e', '#ffc085');
+      break;
+    case ItemId.IronOre:
+      drawOre(ctx, '#b7c7d9', '#f2f7fc');
+      break;
+    case ItemId.CopperIngot:
+      drawIngot(ctx, '#d97236', '#ffb470', '#8f441b');
+      break;
+    case ItemId.IronIngot:
+      drawIngot(ctx, '#a6b6c7', '#e6f0fa', '#647282');
+      break;
+    case ItemId.BasicAmmo:
+      p(ctx, 5, 6, 2, 7, '#d9a441');
+      p(ctx, 5, 4, 2, 2, '#ffcf66');
+      p(ctx, 9, 6, 2, 7, '#d9a441');
+      p(ctx, 9, 4, 2, 2, '#ffcf66');
+      p(ctx, 7, 8, 2, 5, '#996d1f');
+      break;
+    case ItemId.StonePickaxe:
+      drawPickaxe(ctx, '#8c96a3', '#c8d1db', '#525b66');
+      break;
+    case ItemId.CopperPickaxe:
+      drawPickaxe(ctx, '#d97236', '#ffb470', '#8a4018');
+      break;
+    case ItemId.IronPickaxe:
+      drawPickaxe(ctx, '#b0c0d1', '#edf5fc', '#667585');
+      break;
+    case ItemId.StoneAxe:
+      drawAxe(ctx, '#8c96a3', '#c8d1db', '#525b66');
+      break;
+    case ItemId.CopperAxe:
+      drawAxe(ctx, '#d97236', '#ffb470', '#8a4018');
+      break;
+    case ItemId.IronAxe:
+      drawAxe(ctx, '#b0c0d1', '#edf5fc', '#667585');
+      break;
+    case ItemId.StoneShovel:
+      drawShovel(ctx, '#8c96a3', '#c8d1db', '#525b66');
+      break;
+    case ItemId.CopperShovel:
+      drawShovel(ctx, '#d97236', '#ffb470', '#8a4018');
+      break;
+    case ItemId.StoneWrench:
+      drawWrench(ctx, '#8c96a3', '#c8d1db', '#525b66');
+      break;
+    case ItemId.CopperWrench:
+      drawWrench(ctx, '#d97236', '#ffb470', '#8a4018');
+      break;
+    case ItemId.WoodSpear:
+      p(ctx, 3, 12, 2, 2, '#694222');
+      p(ctx, 5, 10, 2, 2, '#87562e');
+      p(ctx, 7, 8, 2, 2, '#a36b3c');
+      p(ctx, 9, 5, 2, 3, '#b8c4d0');
+      p(ctx, 11, 2, 2, 4, '#edf5fc');
+      p(ctx, 10, 3, 1, 2, '#99a8b8');
+      break;
+    case ItemId.CopperSword:
+      p(ctx, 3, 12, 2, 2, '#5c3718');
+      p(ctx, 4, 10, 3, 2, '#996436');
+      p(ctx, 5, 8, 5, 2, '#d9a441');
+      p(ctx, 7, 6, 3, 3, '#d97236');
+      p(ctx, 9, 4, 3, 3, '#ff9f5a');
+      p(ctx, 11, 2, 2, 3, '#ffe2b8');
+      break;
+    case ItemId.BoltRifle:
+      p(ctx, 2, 9, 4, 3, '#7d4f28');
+      p(ctx, 5, 7, 8, 3, '#4e5f73');
+      p(ctx, 6, 7, 6, 1, '#9ab2cc');
+      p(ctx, 11, 7, 3, 2, '#d8e4f0');
+      p(ctx, 7, 10, 2, 2, '#2d3742');
+      p(ctx, 8, 8, 2, 1, '#4be8ff');
+      break;
+    case ItemId.FragGrenade:
+      p(ctx, 5, 5, 6, 7, '#4f6e3f');
+      p(ctx, 6, 6, 4, 2, '#78a35d');
+      p(ctx, 5, 8, 6, 1, '#2b3d22');
+      p(ctx, 6, 3, 4, 2, '#9aa8b5');
+      p(ctx, 10, 3, 2, 2, '#ff6859');
+      break;
+    case ItemId.WoodWallItem:
+      p(ctx, 2, 3, 12, 10, '#85532b');
+      p(ctx, 2, 3, 12, 3, '#b57b45');
+      p(ctx, 5, 3, 1, 10, '#4f2f16');
+      p(ctx, 9, 3, 1, 10, '#4f2f16');
+      p(ctx, 2, 6, 12, 1, '#5e381a');
+      break;
+    case ItemId.StoneWallItem:
+      p(ctx, 2, 3, 12, 10, '#6a7482');
+      p(ctx, 2, 3, 12, 3, '#9aa6b5');
+      p(ctx, 2, 6, 12, 1, '#404854');
+      p(ctx, 7, 3, 1, 3, '#404854');
+      p(ctx, 5, 7, 1, 6, '#404854');
+      p(ctx, 10, 7, 1, 6, '#404854');
+      break;
+    case ItemId.WorkbenchItem:
+      p(ctx, 2, 5, 12, 3, '#b87d44');
+      p(ctx, 2, 4, 12, 1, '#e0a767');
+      p(ctx, 3, 8, 2, 5, '#6e4520');
+      p(ctx, 11, 8, 2, 5, '#6e4520');
+      p(ctx, 5, 5, 3, 2, '#9eb0c4');
+      p(ctx, 9, 6, 3, 1, '#ffcf59');
+      break;
+    case ItemId.ChestItem:
+      p(ctx, 3, 5, 10, 8, '#8c582b');
+      p(ctx, 3, 5, 10, 3, '#b87c42');
+      p(ctx, 3, 8, 10, 1, '#3b2410');
+      p(ctx, 7, 7, 2, 3, '#ffd54a');
+      p(ctx, 3, 5, 1, 8, '#543316');
+      p(ctx, 12, 5, 1, 8, '#543316');
+      break;
+    case ItemId.CoreKit:
+      p(ctx, 3, 4, 10, 9, '#314459');
+      p(ctx, 4, 3, 8, 1, '#6f92b5');
+      p(ctx, 5, 5, 6, 6, '#143f54');
+      p(ctx, 6, 6, 4, 4, '#4be8ff');
+      p(ctx, 7, 7, 2, 2, '#e3fbff');
+      p(ctx, 3, 11, 10, 2, '#1f2c3b');
+      break;
+    case ItemId.TorchItem:
+      p(ctx, 7, 7, 2, 6, '#87562e');
+      p(ctx, 6, 4, 4, 4, '#ff8b2e');
+      p(ctx, 7, 2, 2, 4, '#ffd94a');
+      p(ctx, 7, 4, 2, 2, '#fff7b8');
+      break;
+    case ItemId.FurnaceItem:
+      p(ctx, 3, 4, 10, 9, '#5e6670');
+      p(ctx, 4, 3, 8, 1, '#8c96a3');
+      p(ctx, 5, 8, 6, 4, '#1a0c0a');
+      p(ctx, 6, 9, 4, 3, '#ff6d29');
+      p(ctx, 7, 10, 2, 2, '#ffe26a');
+      break;
+    case ItemId.TurretItem:
+      p(ctx, 4, 9, 8, 4, '#4b5a69');
+      p(ctx, 5, 5, 6, 5, '#47b0a0');
+      p(ctx, 10, 6, 4, 2, '#c8d8e6');
+      p(ctx, 6, 6, 2, 2, '#a6fff0');
+      break;
+    case ItemId.RelayItem:
+      p(ctx, 6, 7, 4, 6, '#43586e');
+      p(ctx, 7, 3, 2, 5, '#89b8d9');
+      p(ctx, 5, 2, 6, 2, '#4be8ff');
+      p(ctx, 7, 1, 2, 1, '#d6f8ff');
+      p(ctx, 4, 12, 8, 1, '#263442');
+      break;
+    case ItemId.GeneratorItem:
+      p(ctx, 2, 5, 12, 8, '#735329');
+      p(ctx, 3, 4, 10, 1, '#a87d40');
+      p(ctx, 4, 7, 4, 4, '#ffae38');
+      p(ctx, 5, 8, 2, 2, '#fff099');
+      p(ctx, 9, 7, 3, 4, '#36414f');
+      break;
+    case ItemId.BatteryItem:
+      p(ctx, 4, 4, 8, 9, '#2f4533');
+      p(ctx, 6, 2, 4, 2, '#a6b6c7');
+      p(ctx, 5, 6, 6, 6, '#4fd165');
+      p(ctx, 6, 7, 4, 1, '#b8ffbd');
+      p(ctx, 5, 9, 6, 1, '#2c7a3a');
+      break;
+    case ItemId.SolarPanelItem:
+      p(ctx, 6, 10, 4, 3, '#4f5d6e');
+      p(ctx, 2, 4, 12, 6, '#1f4f9c');
+      p(ctx, 2, 4, 12, 1, '#78b4ff');
+      p(ctx, 6, 4, 1, 6, '#64a2f5');
+      p(ctx, 10, 4, 1, 6, '#64a2f5');
+      p(ctx, 2, 7, 12, 1, '#64a2f5');
+      break;
+    case ItemId.OxygenTank:
+      p(ctx, 5, 4, 6, 9, '#1ea8c7');
+      p(ctx, 6, 5, 2, 6, '#96f6ff');
+      p(ctx, 6, 2, 4, 2, '#c8d6e3');
+      p(ctx, 5, 9, 6, 1, '#105c70');
+      p(ctx, 9, 6, 2, 1, '#e6fcff');
+      break;
+    case ItemId.OxygenGeneratorItem:
+      p(ctx, 3, 8, 10, 5, '#3b5063');
+      p(ctx, 4, 3, 8, 6, '#2cd4eb');
+      p(ctx, 5, 4, 3, 2, '#d4fbff');
+      p(ctx, 5, 10, 6, 2, '#59efff');
+      break;
+    case ItemId.FuseItem:
+      p(ctx, 3, 6, 3, 4, '#d9a441');
+      p(ctx, 10, 6, 3, 4, '#d9a441');
+      p(ctx, 6, 6, 4, 4, '#47596b');
+      p(ctx, 6, 7, 4, 2, '#ffe066');
+      p(ctx, 7, 6, 2, 1, '#fff8c4');
+      break;
+    default:
+      p(ctx, 5, 5, 6, 6, '#485666');
+      break;
+  }
+  return outlineCanvas(c, '#090e17');
+}
+
+function drawHudIconSprite(kind: HudIconKind): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(12, 12);
+  switch (kind) {
+    case 'hp':
+      p(ctx, 2, 3, 3, 3, '#ff4f4f');
+      p(ctx, 7, 3, 3, 3, '#ff4f4f');
+      p(ctx, 3, 5, 6, 3, '#e63535');
+      p(ctx, 4, 8, 4, 1, '#c72626');
+      p(ctx, 5, 9, 2, 1, '#a61c1c');
+      p(ctx, 3, 3, 1, 1, '#ffc2c2');
+      break;
+    case 'dash':
+      p(ctx, 2, 4, 5, 1, '#7cf2ff');
+      p(ctx, 3, 6, 7, 2, '#45cfff');
+      p(ctx, 7, 3, 2, 2, '#c4fbff');
+      p(ctx, 7, 8, 2, 1, '#45cfff');
+      p(ctx, 9, 5, 2, 3, '#e6fdff');
+      break;
+    case 'o2':
+      p(ctx, 3, 2, 6, 8, '#38e1ff');
+      p(ctx, 2, 4, 8, 4, '#38e1ff');
+      p(ctx, 4, 3, 2, 2, '#d9fcff');
+      p(ctx, 6, 7, 2, 1, '#1089a3');
+      break;
+    case 'power':
+    case 'overlayPower':
+      p(ctx, 6, 1, 3, 3, '#ffe266');
+      p(ctx, 4, 4, 6, 2, '#ffd038');
+      p(ctx, 5, 6, 3, 2, '#ffe266');
+      p(ctx, 3, 8, 3, 3, '#ffa826');
+      break;
+    case 'sun':
+      p(ctx, 4, 4, 4, 4, '#ffd94a');
+      p(ctx, 5, 1, 2, 2, '#ffe985');
+      p(ctx, 5, 9, 2, 2, '#ffe985');
+      p(ctx, 1, 5, 2, 2, '#ffe985');
+      p(ctx, 9, 5, 2, 2, '#ffe985');
+      p(ctx, 2, 2, 1, 1, '#ffbb38');
+      p(ctx, 9, 2, 1, 1, '#ffbb38');
+      p(ctx, 2, 9, 1, 1, '#ffbb38');
+      p(ctx, 9, 9, 1, 1, '#ffbb38');
+      break;
+    case 'moon':
+      p(ctx, 3, 2, 6, 8, '#a6bfff');
+      p(ctx, 2, 4, 7, 4, '#a6bfff');
+      p(ctx, 6, 3, 4, 6, '#00000000');
+      ctx.clearRect(6, 3, 4, 6);
+      ctx.clearRect(5, 4, 2, 4);
+      p(ctx, 8, 2, 1, 1, '#fff4b8');
+      p(ctx, 9, 5, 1, 1, '#fff4b8');
+      break;
+    case 'core':
+      p(ctx, 4, 2, 4, 8, '#4be8ff');
+      p(ctx, 2, 4, 8, 4, '#4be8ff');
+      p(ctx, 5, 4, 2, 4, '#dcfbff');
+      break;
+    case 'warn':
+      p(ctx, 5, 2, 2, 2, '#ff6859');
+      p(ctx, 4, 4, 4, 2, '#ff6859');
+      p(ctx, 2, 6, 8, 3, '#ff4d3d');
+      p(ctx, 5, 4, 2, 3, '#fff0a6');
+      p(ctx, 5, 8, 2, 1, '#fff0a6');
+      break;
+    case 'work':
+      p(ctx, 2, 8, 3, 2, '#87562e');
+      p(ctx, 4, 6, 3, 2, '#87562e');
+      p(ctx, 5, 2, 5, 2, '#b0c0d1');
+      p(ctx, 8, 4, 2, 4, '#7d8c9c');
+      break;
+    case 'combat':
+      p(ctx, 2, 9, 2, 1, '#694222');
+      p(ctx, 3, 7, 3, 2, '#d9a441');
+      p(ctx, 5, 5, 3, 3, '#e6edf5');
+      p(ctx, 7, 3, 3, 3, '#ff8578');
+      break;
+    case 'bag':
+      p(ctx, 2, 4, 8, 6, '#9c6838');
+      p(ctx, 4, 2, 4, 2, '#694222');
+      p(ctx, 5, 6, 2, 2, '#ffd54a');
+      break;
+    case 'lobby':
+      p(ctx, 3, 2, 6, 4, '#59e0ff');
+      p(ctx, 2, 7, 8, 3, '#3b99b8');
+      p(ctx, 4, 3, 1, 1, '#091624');
+      p(ctx, 7, 3, 1, 1, '#091624');
+      break;
+    case 'overlayBuild':
+      p(ctx, 2, 2, 8, 1, '#58e6ff');
+      p(ctx, 2, 9, 8, 1, '#58e6ff');
+      p(ctx, 2, 2, 1, 8, '#58e6ff');
+      p(ctx, 9, 2, 1, 8, '#58e6ff');
+      p(ctx, 5, 5, 2, 2, '#ffe066');
+      break;
+    case 'overlayO2':
+      p(ctx, 3, 2, 6, 2, '#5ef2ff');
+      p(ctx, 2, 4, 8, 4, '#2cd4eb');
+      p(ctx, 3, 8, 6, 2, '#1ea8c7');
+      p(ctx, 4, 4, 2, 1, '#e6fdff');
+      break;
+  }
+  return outlineCanvas(c, '#070b12');
+}
+
+const itemIconCache = new Map<ItemId, string>();
+const hudIconCache = new Map<HudIconKind, string>();
+
+export function getItemIconUrl(id: ItemId): string {
+  if (typeof document === 'undefined') return '';
+  let cached = itemIconCache.get(id);
+  if (!cached) {
+    cached = drawItemSprite(id).toDataURL('image/png');
+    itemIconCache.set(id, cached);
+  }
+  return cached;
+}
+
+export function getHudIconUrl(kind: HudIconKind): string {
+  if (typeof document === 'undefined') return '';
+  let cached = hudIconCache.get(kind);
+  if (!cached) {
+    cached = drawHudIconSprite(kind).toDataURL('image/png');
+    hudIconCache.set(kind, cached);
+  }
+  return cached;
+}

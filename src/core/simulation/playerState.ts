@@ -61,6 +61,10 @@ export class PlayerState {
 
   public hp: number = BALANCE.PLAYER_MAX_HP;
   public maxHp: number = BALANCE.PLAYER_MAX_HP;
+  public oxygen: number = BALANCE.OXYGEN_MAX;
+  public maxOxygen: number = BALANCE.OXYGEN_MAX;
+  public inLowOxygenZone = false;
+  public oxygenDamageTimer = 0;
   public lifeState: PlayerLifeState = 'alive';
   public downedTimer = 0;
   public respawnTimer = 0;

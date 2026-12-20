@@ -21,8 +21,10 @@ import {
 } from './storage/indexedDbStore';
 import { Stage1Hud } from './ui/hud';
 import { LobbyModal, type StartMode } from './ui/lobbyModal';
+import { installPixelUiTheme } from './ui/pixelUiSprites';
 
 async function bootstrap(): Promise<void> {
+  installPixelUiTheme();
   const gameRoot = document.getElementById('game-root');
   const hudRoot = document.getElementById('hud-root');
   if (!gameRoot || !hudRoot) {
@@ -252,6 +254,18 @@ async function bootstrap(): Promise<void> {
       toggleRain: () => {
         renderer.atmosphere.rainEnabled = !renderer.atmosphere.rainEnabled;
       },
+      isPowerOverlayEnabled: () => renderer.showPowerOverlay,
+      togglePowerOverlay: () => {
+        renderer.showPowerOverlay = !renderer.showPowerOverlay;
+      },
+      isBuildOverlayEnabled: () => renderer.showBuildOverlay,
+      toggleBuildOverlay: () => {
+        renderer.showBuildOverlay = !renderer.showBuildOverlay;
+      },
+      isOxygenOverlayEnabled: () => renderer.showOxygenOverlay,
+      toggleOxygenOverlay: () => {
+        renderer.showOxygenOverlay = !renderer.showOxygenOverlay;
+      },
     },
   );
 
@@ -391,6 +405,18 @@ async function bootstrap(): Promise<void> {
       if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
       if (hotkeys.toggleFullMap) hud.toggleFullMap();
       if (hotkeys.toggleHelp) hud.toggleHelp();
+      if (hotkeys.togglePowerOverlay) {
+        renderer.showPowerOverlay = !renderer.showPowerOverlay;
+        hud.forceRefresh();
+      }
+      if (hotkeys.toggleBuildOverlay) {
+        renderer.showBuildOverlay = !renderer.showBuildOverlay;
+        hud.forceRefresh();
+      }
+      if (hotkeys.toggleOxygenOverlay) {
+        renderer.showOxygenOverlay = !renderer.showOxygenOverlay;
+        hud.forceRefresh();
+      }
     }
 
     if (!lobby.isOpen) {

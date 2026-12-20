@@ -4,6 +4,7 @@ import {
   ItemCategory,
   ItemId,
   TileObjectType,
+  ToolKind,
   getItemDefinition,
   getObjectDefinition,
   getWeaponByItemId,
@@ -72,12 +73,16 @@ interface EnemyVisual {
   readonly sprite: Sprite;
   x: number;
   y: number;
+  wasBurrowed?: boolean;
 }
 
 export class PixiRenderer {
   public app!: Application;
   public canvas!: HTMLCanvasElement;
   public readonly atmosphere = new AtmosphereLayer();
+  public showPowerOverlay = false;
+  public showBuildOverlay = false;
+  public showOxygenOverlay = false;
 
   private readonly worldContainer = new Container();
   private readonly buildAreaGraphics = new Graphics();
@@ -264,6 +269,11 @@ export class PixiRenderer {
 
     const halfTilesX = viewW / (2 * TILE_PX * this.zoom);
     const halfTilesY = viewH / (2 * TILE_PX * this.zoom);
+    const hovered = sim.getAimedTile(aimWorldX, aimWorldY);
+    const inReach = sim.isWithinReach(hovered);
+    const held = sim.player.inventory.getSlot(sim.player.selectedHotbarSlot);
+    const heldDef = getItemDefinition(held.id);
+
     this.objectLayer.update(
       dt,
       sim.world,
@@ -281,8 +291,13 @@ export class PixiRenderer {
         const g = sim.generators.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
         return Boolean(g && g.fuelSeconds > 0);
       },
+      () => !sim.isNight(),
+      (wx, wy) => {
+        const k = tileKey({ x: wx, y: wy, layer: sim.player.layer });
+        return sim.power.satisfactionOf(k) >= BALANCE.POWER_MIN_OPERATING_SATISFACTION;
+      },
     );
-    this.drawPowerLinks(sim);
+    this.drawPowerLinks(sim, heldDef);
 
     if (this.atmosphere.effectsEnabled) {
       this.spawnFurnaceParticles(sim, dt);
@@ -294,11 +309,6 @@ export class PixiRenderer {
     this.syncTurretBarrels(sim, dt);
     this.syncDropBags(sim);
     this.drawProjectilesAndGrenades(sim);
-
-    const hovered = sim.getAimedTile(aimWorldX, aimWorldY);
-    const inReach = sim.isWithinReach(hovered);
-    const held = sim.player.inventory.getSlot(sim.player.selectedHotbarSlot);
-    const heldDef = getItemDefinition(held.id);
 
     this.drawAimAndPreviews(sim, aimWorldX, aimWorldY, hovered, inReach, heldDef);
     this.drawBuildAreaAndLinks(sim, hovered, inReach, heldDef);
@@ -406,13 +416,62 @@ export class PixiRenderer {
   ): void {
     this.buildAreaGraphics.clear();
 
-    if (sim.coreCoord) {
-      const cx = (sim.coreCoord.x + 0.5) * TILE_PX;
-      const cy = (sim.coreCoord.y + 0.5) * TILE_PX;
-      this.buildAreaGraphics
-        .circle(cx, cy, sim.coreBuildRadius * TILE_PX)
-        .stroke({ width: 1.4, color: 0x4be0ff, alpha: 0.42 });
-    } else if (sim.coreProposal) {
+    const buildOverlayOn =
+      this.showBuildOverlay ||
+      heldDef.id === ItemId.CoreKit ||
+      heldDef.id === ItemId.RelayItem ||
+      heldDef.category === ItemCategory.Placeable ||
+      sim.coreProposal !== null;
+
+    const oxygenOverlayOn =
+      this.showOxygenOverlay ||
+      heldDef.id === ItemId.OxygenGeneratorItem ||
+      heldDef.id === ItemId.OxygenTank ||
+      sim.player.inLowOxygenZone;
+
+    if (buildOverlayOn) {
+      if (sim.coreCoord) {
+        const cx = (sim.coreCoord.x + 0.5) * TILE_PX;
+        const cy = (sim.coreCoord.y + 0.5) * TILE_PX;
+        this.buildAreaGraphics
+          .circle(cx, cy, sim.coreBuildRadius * TILE_PX)
+          .fill({ color: 0x4be0ff, alpha: this.showBuildOverlay ? 0.05 : 0.02 })
+          .stroke({ width: 1.5, color: 0x4be0ff, alpha: this.showBuildOverlay ? 0.65 : 0.42 });
+      }
+      const coreNodeId = sim.coreCoord ? tileKey(sim.coreCoord) : null;
+      for (const n of sim.power.nodes.values()) {
+        if (n.kind !== 'relay') continue;
+        const connectedToCore = coreNodeId ? sim.power.isConnected(n.id, coreNodeId) : false;
+        const col = connectedToCore ? 0x58e6ff : 0xff6859;
+        this.buildAreaGraphics
+          .circle(n.x * TILE_PX, n.y * TILE_PX, BALANCE.RELAY_BUILD_RADIUS * TILE_PX)
+          .fill({ color: col, alpha: this.showBuildOverlay ? 0.04 : 0.02 })
+          .stroke({ width: 1.2, color: col, alpha: this.showBuildOverlay ? 0.62 : 0.35 });
+      }
+      if (heldDef.id === ItemId.RelayItem && inReach) {
+        this.buildAreaGraphics
+          .circle((hovered.x + 0.5) * TILE_PX, (hovered.y + 0.5) * TILE_PX, BALANCE.RELAY_BUILD_RADIUS * TILE_PX)
+          .stroke({ width: 1.2, color: 0x7fd1ff, alpha: 0.45 });
+      }
+    }
+
+    if (oxygenOverlayOn) {
+      for (const [key, coord] of sim.oxygenGenerators) {
+        const powered = sim.power.satisfactionOf(key) >= BALANCE.POWER_MIN_OPERATING_SATISFACTION;
+        const col = powered ? 0x4df0ff : 0xff6b59;
+        this.buildAreaGraphics
+          .circle((coord.x + 0.5) * TILE_PX, (coord.y + 0.5) * TILE_PX, BALANCE.OXYGEN_GENERATOR_RADIUS * TILE_PX)
+          .fill({ color: col, alpha: powered ? 0.08 : 0.04 })
+          .stroke({ width: 1.6, color: col, alpha: powered ? 0.72 : 0.5 });
+      }
+      if (heldDef.id === ItemId.OxygenGeneratorItem && inReach) {
+        this.buildAreaGraphics
+          .circle((hovered.x + 0.5) * TILE_PX, (hovered.y + 0.5) * TILE_PX, BALANCE.OXYGEN_GENERATOR_RADIUS * TILE_PX)
+          .stroke({ width: 1.4, color: 0x5ef2ff, alpha: 0.5 });
+      }
+    }
+
+    if (!sim.coreCoord && sim.coreProposal) {
       const px = (sim.coreProposal.coord.x + 0.5) * TILE_PX;
       const py = (sim.coreProposal.coord.y + 0.5) * TILE_PX;
       const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 4);
@@ -432,7 +491,7 @@ export class PixiRenderer {
       this.buildAreaGraphics
         .poly([px, py - 14, px + 8, py - 11, px, py - 8])
         .fill({ color: 0x45e8ff, alpha: 0.95 });
-    } else if (heldDef.id === ItemId.CoreKit && inReach) {
+    } else if (!sim.coreCoord && heldDef.id === ItemId.CoreKit && inReach) {
       const px = (hovered.x + 0.5) * TILE_PX;
       const py = (hovered.y + 0.5) * TILE_PX;
       this.buildAreaGraphics
@@ -674,9 +733,23 @@ export class PixiRenderer {
     }
   }
 
-  private drawPowerLinks(sim: GameSimulation): void {
+  private drawPowerLinks(
+    sim: GameSimulation,
+    heldDef: ReturnType<typeof getItemDefinition>,
+  ): void {
     const g = this.powerGraphics;
     g.clear();
+    const powerOverlayOn =
+      this.showPowerOverlay ||
+      heldDef.toolKind === ToolKind.Wrench ||
+      heldDef.id === ItemId.RelayItem ||
+      heldDef.id === ItemId.GeneratorItem ||
+      heldDef.id === ItemId.SolarPanelItem ||
+      heldDef.id === ItemId.BatteryItem ||
+      heldDef.id === ItemId.TurretItem ||
+      heldDef.id === ItemId.OxygenGeneratorItem ||
+      heldDef.id === ItemId.FuseItem;
+
     for (const link of sim.power.links.values()) {
       const a = sim.power.nodes.get(link.a);
       const b = sim.power.nodes.get(link.b);
@@ -684,13 +757,49 @@ export class PixiRenderer {
       const cap = wireCapacityWatts(link.tier);
       const load = cap > 0 ? Math.min(1.5, Math.abs(link.flowWatts) / cap) : 0;
       const base = link.tier === 'iron' ? 0xb8c4d0 : 0xd98a4a;
-      const color = load > 0.9 ? 0xff4d4d : load > 0.01 ? 0xffe27a : base;
+      const color = powerOverlayOn
+        ? load > 0.9
+          ? 0xff4d4d
+          : load > 0.6
+            ? 0xffe27a
+            : 0x5ef282
+        : load > 0.9
+          ? 0xff4d4d
+          : load > 0.01
+            ? 0xffe27a
+            : base;
       g.moveTo(a.x * TILE_PX, a.y * TILE_PX)
         .lineTo(b.x * TILE_PX, b.y * TILE_PX)
-        .stroke({ width: link.tier === 'iron' ? 2 : 1.5, color, alpha: 0.85 });
+        .stroke({
+          width: powerOverlayOn ? (link.tier === 'iron' ? 3 : 2.2) : link.tier === 'iron' ? 2 : 1.5,
+          color,
+          alpha: powerOverlayOn ? 0.95 : 0.78,
+        });
       if (link.fuse) {
-        g.circle(((a.x + b.x) / 2) * TILE_PX, ((a.y + b.y) / 2) * TILE_PX, 2).fill(0xffffff);
+        const mx = ((a.x + b.x) / 2) * TILE_PX;
+        const my = ((a.y + b.y) / 2) * TILE_PX;
+        g.rect(mx - 2.5, my - 2.5, 5, 5)
+          .fill(0xffe066)
+          .stroke({ width: 1, color: 0x101822, alpha: 1 });
       }
+    }
+
+    // Violet energy siphon beams from attached 'attracted' enemies
+    for (const e of sim.enemies) {
+      if (e.kind !== 'attracted' || !e.drainingNodeId) continue;
+      const node = sim.power.nodes.get(e.drainingNodeId);
+      if (!node) continue;
+      const jitter = Math.sin(this.animTime * 28 + e.id) * 2.2;
+      const mx = ((e.x + node.x) * 0.5) * TILE_PX + jitter;
+      const my = ((e.y + node.y) * 0.5) * TILE_PX - jitter;
+      g.moveTo(node.x * TILE_PX, node.y * TILE_PX)
+        .lineTo(mx, my)
+        .lineTo(e.x * TILE_PX, e.y * TILE_PX)
+        .stroke({ width: 2.2, color: 0xc96eff, alpha: 0.92 });
+      g.moveTo(node.x * TILE_PX, node.y * TILE_PX)
+        .lineTo(mx, my)
+        .lineTo(e.x * TILE_PX, e.y * TILE_PX)
+        .stroke({ width: 0.9, color: 0x7cf7ff, alpha: 0.95 });
     }
   }
 
@@ -701,12 +810,21 @@ export class PixiRenderer {
 
     for (const e of sim.enemies) {
       seen.add(e.id);
+      const tex =
+        e.kind === 'burrower'
+          ? e.burrowed
+            ? this.atlas.burrowerMoundTextures[frame]
+            : this.atlas.burrowerTextures[frame]
+          : e.kind === 'attracted'
+            ? this.atlas.attractedTextures[frame]
+            : this.atlas.chargerTextures[frame];
+
       let vis = this.enemyVisuals.get(e.id);
       if (!vis) {
-        const sp = new Sprite(this.atlas.chargerTextures[frame]);
+        const sp = new Sprite(tex);
         sp.anchor.set(0.5, 0.82);
         this.objectLayer.container.addChild(sp);
-        vis = { sprite: sp, x: e.x, y: e.y };
+        vis = { sprite: sp, x: e.x, y: e.y, wasBurrowed: Boolean(e.burrowed) };
         this.enemyVisuals.set(e.id, vis);
       }
       if (Math.hypot(e.x - vis.x, e.y - vis.y) > 4) {
@@ -716,11 +834,17 @@ export class PixiRenderer {
         vis.x += (e.x - vis.x) * lerp;
         vis.y += (e.y - vis.y) * lerp;
       }
-      vis.sprite.texture = this.atlas.chargerTextures[frame];
+      if (vis.wasBurrowed && !e.burrowed) {
+        this.spawnFootstepDust(vis.x, vis.y, true);
+        this.spawnFootstepDust(vis.x + 0.2, vis.y - 0.1, true);
+      }
+      vis.wasBurrowed = Boolean(e.burrowed);
+
+      vis.sprite.texture = tex;
       vis.sprite.x = vis.x * TILE_PX;
       vis.sprite.y = (vis.y + 0.18) * TILE_PX;
       vis.sprite.scale.x = e.facingX >= 0 ? 1 : -1;
-      vis.sprite.zIndex = (vis.y + 0.18) * 100;
+      vis.sprite.zIndex = e.burrowed ? (vis.y - 0.2) * 100 : (vis.y + 0.18) * 100;
       vis.sprite.tint = e.hurtFlashTimer > 0 ? 0xffb3b3 : 0xffffff;
     }
 

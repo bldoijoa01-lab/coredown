@@ -21,6 +21,9 @@ export function buildStatePacket(
       layer: p.layer,
       hp: p.hp,
       maxHp: p.maxHp,
+      oxygen: p.oxygen,
+      maxOxygen: p.maxOxygen,
+      inLowOxygenZone: p.inLowOxygenZone,
       lifeState: p.lifeState,
       downedTimer: p.downedTimer,
       respawnTimer: p.respawnTimer,
@@ -85,6 +88,8 @@ export function buildStatePacket(
     turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
     timeOfDay: sim.timeOfDay,
     generators: Array.from(sim.generators.values()).map((g) => ({ ...g, coord: { ...g.coord } })),
+    solarPanels: Array.from(sim.solarPanels.values()).map((c) => ({ ...c })),
+    oxygenGenerators: Array.from(sim.oxygenGenerators.values()).map((c) => ({ ...c })),
     power: sim.power.exportSnapshot(),
     openChestCoord,
     openChestSlots: openChestInv ? openChestInv.getSlotsSnapshot() : null,
@@ -141,6 +146,9 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.layer = sp.layer;
     p.hp = sp.hp;
     p.maxHp = sp.maxHp;
+    p.oxygen = sp.oxygen ?? p.maxOxygen;
+    p.maxOxygen = sp.maxOxygen ?? p.maxOxygen;
+    p.inLowOxygenZone = sp.inLowOxygenZone ?? false;
     p.lifeState = sp.lifeState;
     p.downedTimer = sp.downedTimer;
     p.respawnTimer = sp.respawnTimer;
@@ -200,6 +208,14 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   mirrorSim.generators.clear();
   for (const g of packet.generators) {
     mirrorSim.generators.set(tileKey(g.coord), { ...g, coord: { ...g.coord } });
+  }
+  mirrorSim.solarPanels.clear();
+  for (const c of packet.solarPanels ?? []) {
+    mirrorSim.solarPanels.set(tileKey(c), { ...c });
+  }
+  mirrorSim.oxygenGenerators.clear();
+  for (const c of packet.oxygenGenerators ?? []) {
+    mirrorSim.oxygenGenerators.set(tileKey(c), { ...c });
   }
   mirrorSim.power.importSnapshot(packet.power);
 

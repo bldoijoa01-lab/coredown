@@ -30,6 +30,9 @@ export interface SerializedPlayerState {
   readonly layer: number;
   readonly hp: number;
   readonly maxHp: number;
+  readonly oxygen?: number;
+  readonly maxOxygen?: number;
+  readonly inLowOxygenZone?: boolean;
   readonly lifeState: PlayerLifeState;
   readonly downedTimer: number;
   readonly respawnTimer: number;
@@ -80,6 +83,8 @@ export interface WorldSaveSnapshot {
   readonly turrets: readonly TurretState[];
   /** 4단계에서 추가. 이전 세이브에는 없을 수 있다. */
   readonly generators?: readonly GeneratorState[];
+  readonly solarPanels?: readonly TileCoord[];
+  readonly oxygenGenerators?: readonly TileCoord[];
   readonly timeOfDay?: number;
   readonly power?: PowerSnapshot;
   readonly dropBags: readonly DeathDropBag[];
@@ -127,6 +132,9 @@ export function serializeSimulation(
       layer: p.layer,
       hp: p.hp,
       maxHp: p.maxHp,
+      oxygen: p.oxygen,
+      maxOxygen: p.maxOxygen,
+      inLowOxygenZone: p.inLowOxygenZone,
       lifeState: p.lifeState,
       downedTimer: p.downedTimer,
       respawnTimer: p.respawnTimer,
@@ -182,6 +190,8 @@ export function serializeSimulation(
     turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
     timeOfDay: sim.timeOfDay,
     generators: Array.from(sim.generators.values()).map((g) => ({ ...g, coord: { ...g.coord } })),
+    solarPanels: Array.from(sim.solarPanels.values()).map((c) => ({ ...c })),
+    oxygenGenerators: Array.from(sim.oxygenGenerators.values()).map((c) => ({ ...c })),
     power: sim.power.exportSnapshot(),
     dropBags: sim.dropBags.map((b) => ({
       ...b,
@@ -261,6 +271,14 @@ export function deserializeSimulation(
   for (const g of snapshot.generators ?? []) {
     sim.generators.set(tileKey(g.coord), { ...g, coord: { ...g.coord } });
   }
+  sim.solarPanels.clear();
+  for (const c of snapshot.solarPanels ?? []) {
+    sim.solarPanels.set(tileKey(c), { ...c });
+  }
+  sim.oxygenGenerators.clear();
+  for (const c of snapshot.oxygenGenerators ?? []) {
+    sim.oxygenGenerators.set(tileKey(c), { ...c });
+  }
   if (snapshot.power) {
     sim.power.importSnapshot(snapshot.power);
   } else {
@@ -284,6 +302,9 @@ export function deserializeSimulation(
     p.layer = sp.layer;
     p.hp = sp.hp;
     p.maxHp = sp.maxHp;
+    p.oxygen = sp.oxygen ?? p.maxOxygen;
+    p.maxOxygen = sp.maxOxygen ?? p.maxOxygen;
+    p.inLowOxygenZone = sp.inLowOxygenZone ?? false;
     p.lifeState = sp.lifeState;
     p.downedTimer = sp.downedTimer;
     p.respawnTimer = sp.respawnTimer;

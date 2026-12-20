@@ -257,6 +257,32 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
     refundItem: ItemId.BatteryItem,
     regrowSeconds: 0,
   },
+  [TileObjectType.SolarPanel]: {
+    type: TileObjectType.SolarPanel,
+    displayName: '태양광 패널',
+    maxHp: 80,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.SolarPanelItem,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.OxygenGenerator]: {
+    type: TileObjectType.OxygenGenerator,
+    displayName: '산소 발생기',
+    maxHp: 90,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.OxygenGeneratorItem,
+    regrowSeconds: 0,
+  },
 };
 
 export function getObjectDefinition(type: TileObjectType): TileObjectDefinition {

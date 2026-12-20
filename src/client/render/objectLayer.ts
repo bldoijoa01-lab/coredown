@@ -46,6 +46,8 @@ export class ObjectLayer {
     effectsEnabled: boolean,
     isFurnaceLit?: (wx: number, wy: number) => boolean,
     isGeneratorLit?: (wx: number, wy: number) => boolean,
+    isSolarLit?: (wx: number, wy: number) => boolean,
+    isOxygenLit?: (wx: number, wy: number) => boolean,
   ): void {
     this.animTime += dt;
     const animFrame = Math.floor(this.animTime * 5) & 1;
@@ -101,7 +103,11 @@ export class ObjectLayer {
             ? (isFurnaceLit && isFurnaceLit(wx, wy) ? 1 : 0)
             : tile.object === TileObjectType.Generator
               ? (isGeneratorLit && isGeneratorLit(wx, wy) ? 1 : 0)
-              : animFrame;
+              : tile.object === TileObjectType.SolarPanel
+                ? (isSolarLit && isSolarLit(wx, wy) ? 1 : 0)
+                : tile.object === TileObjectType.OxygenGenerator
+                  ? (isOxygenLit && isOxygenLit(wx, wy) ? 1 : 0)
+                  : animFrame;
         const tex = this.atlas.getObjectTexture(tile.object, wx, wy, objFrame);
         if (!tex) {
           continue;
@@ -123,7 +129,9 @@ export class ObjectLayer {
           tile.object === TileObjectType.Core ||
           tile.object === TileObjectType.Furnace ||
           tile.object === TileObjectType.Relay ||
-          tile.object === TileObjectType.Generator
+          tile.object === TileObjectType.Generator ||
+          tile.object === TileObjectType.SolarPanel ||
+          tile.object === TileObjectType.OxygenGenerator
         ) {
           entry.sprite.texture = tex;
         }
@@ -191,6 +199,16 @@ export class ObjectLayer {
             bloomHex: 0xffc864,
             intensity: 0.62,
             flickerSeed: wx * 5 + wy * 29,
+          });
+        } else if (tile.object === TileObjectType.OxygenGenerator && objFrame === 1) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.4,
+            radiusTiles: 4.5,
+            colorHex: '#5ef2ff',
+            bloomHex: 0x3be3ff,
+            intensity: 0.85,
+            flickerSeed: wx * 19 + wy * 13,
           });
         }
       }

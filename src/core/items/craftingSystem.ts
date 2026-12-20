@@ -285,6 +285,53 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     requiresWorkbench: true,
     ingredients: [{ id: ItemId.Stone, count: 4 }],
   },
+  // Stage 4c: 퓨즈, 태양광 패널, 산소 장비 (v0.5 §4-5, §8-1)
+  {
+    id: 'fuse',
+    displayName: '퓨즈',
+    outputId: ItemId.FuseItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 2 },
+      { id: ItemId.Stone, count: 2 },
+    ],
+  },
+  {
+    id: 'solar_panel',
+    displayName: '태양광 패널',
+    outputId: ItemId.SolarPanelItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.IronIngot, count: 4 },
+      { id: ItemId.CopperIngot, count: 4 },
+      { id: ItemId.Stone, count: 4 },
+    ],
+  },
+  {
+    id: 'oxygen_tank',
+    displayName: '산소 탱크',
+    outputId: ItemId.OxygenTank,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.IronIngot, count: 4 },
+      { id: ItemId.CopperIngot, count: 3 },
+    ],
+  },
+  {
+    id: 'oxygen_generator',
+    displayName: '산소 발생기',
+    outputId: ItemId.OxygenGeneratorItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.IronIngot, count: 6 },
+      { id: ItemId.CopperIngot, count: 4 },
+      { id: ItemId.Stone, count: 4 },
+    ],
+  },
 ];
 
 export class CraftingSystem {

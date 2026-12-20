@@ -77,6 +77,37 @@ export const BALANCE = {
   POWER_MIN_OPERATING_SATISFACTION: 0.25,
   RELAY_BUILD_RADIUS: 14,
 
+  // Stage 4c: Solar Panel, Oxygen, Burrower & Attracted Enemies (v0.5 §8-1)
+  SOLAR_PANEL_MAX_HP: 80,
+  POWER_SOLAR_DAY_WATTS: 80,
+
+  OXYGEN_MAX: 100,
+  OXYGEN_RECOVERY_PER_SEC: 20,
+  OXYGEN_LOW_ZONE_DRAIN_PER_SEC: 2.5,
+  OXYGEN_TANK_DRAIN_PER_SEC: 0.8,
+  OXYGEN_GENERATOR_RADIUS: 12,
+  OXYGEN_GENERATOR_MAX_HP: 90,
+  POWER_OXYGEN_GENERATOR_WATTS: 40,
+  OXYGEN_ZERO_SPEED_MULT: 0.7,
+  OXYGEN_ZERO_DAMAGE_PER_TICK: 5,
+  OXYGEN_ZERO_DAMAGE_INTERVAL: 1.0,
+
+  BURROWER_MAX_HP: 75,
+  BURROWER_RADIUS: 0.36,
+  BURROWER_SPEED: 2.8,
+  BURROWER_UNDERGROUND_SPEED: 3.6,
+  BURROWER_DAMAGE: 14,
+  BURROWER_ATTACK_COOLDOWN: 1.1,
+  BURROWER_EMERGE_RANGE: 2.6,
+
+  ATTRACTED_MAX_HP: 90,
+  ATTRACTED_RADIUS: 0.38,
+  ATTRACTED_SPEED: 3.0,
+  ATTRACTED_DAMAGE: 8,
+  ATTRACTED_ATTACK_COOLDOWN: 1.1,
+  ATTRACTED_DRAIN_WATTS: 25,
+  ATTRACTED_ATTACH_RANGE: 1.5,
+
   // Fog of War
   FOG_CELL_SIZE: 4,
   FOG_REVEAL_RADIUS_TILES: 16,
@@ -93,6 +124,15 @@ export const BALANCE = {
   AUTOSAVE_INTERVAL_SECONDS: 300,
   MAX_SAFE_BACKUPS: 3,
 } as const;
+
+/** 태양광 효율 (0~1): 밤(0.22 미만, 0.80 이상) 0, 일출/일몰 각 0.05(30초) 선형 감쇠. */
+export function getSolarEfficiency(timeOfDay: number): number {
+  const t = ((timeOfDay % 1) + 1) % 1;
+  if (t < 0.22 || t >= 0.8) return 0;
+  if (t < 0.27) return (t - 0.22) / 0.05;
+  if (t <= 0.75) return 1;
+  return (0.8 - t) / 0.05;
+}
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 

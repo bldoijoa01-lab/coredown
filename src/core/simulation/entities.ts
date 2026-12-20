@@ -1,7 +1,7 @@
 import type { ItemId, ItemStack } from '../items/itemTypes';
 import type { TileCoord } from '../world/coords';
 
-export type EnemyKind = 'charger';
+export type EnemyKind = 'charger' | 'burrower' | 'attracted';
 
 export interface EnemyEntity {
   readonly id: number;
@@ -20,6 +20,8 @@ export interface EnemyEntity {
   attackTimer: number;
   hurtFlashTimer: number;
   facingX: number;
+  burrowed?: boolean;
+  drainingNodeId?: string | null;
 }
 
 export interface ProjectileEntity {

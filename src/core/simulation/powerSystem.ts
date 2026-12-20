@@ -196,6 +196,14 @@ export class PowerGrid {
     return true;
   }
 
+  public setLinkFuse(id: string, fuse: boolean): boolean {
+    const link = this.links.get(id);
+    if (!link) return false;
+    link.fuse = fuse;
+    link.overloadSeconds = 0;
+    return true;
+  }
+
   public damageLink(id: string, amount: number): PowerEvent | null {
     const link = this.links.get(id);
     if (!link) return null;

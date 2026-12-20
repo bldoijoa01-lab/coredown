@@ -88,6 +88,9 @@ export interface SerializedPlayerLiveState {
   readonly layer: number;
   readonly hp: number;
   readonly maxHp: number;
+  readonly oxygen?: number;
+  readonly maxOxygen?: number;
+  readonly inLowOxygenZone?: boolean;
   readonly lifeState: PlayerLifeState;
   readonly downedTimer: number;
   readonly respawnTimer: number;
@@ -138,6 +141,8 @@ export interface StatePacket {
   readonly furnaces: readonly FurnaceState[];
   readonly turrets: readonly TurretState[];
   readonly generators: readonly GeneratorState[];
+  readonly solarPanels?: readonly TileCoord[];
+  readonly oxygenGenerators?: readonly TileCoord[];
   readonly timeOfDay: number;
   readonly power: PowerSnapshot;
   readonly openChestSlots?: readonly ItemStack[] | null;
