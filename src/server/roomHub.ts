@@ -374,6 +374,9 @@ export class RoomHub {
     room.sim.onStructureRepaired((event) => emitEvent({ type: 'structure_repaired', event }));
     room.sim.onPlayerRevived((event) => emitEvent({ type: 'player_revived', event }));
     room.sim.onPing((event) => emitEvent({ type: 'ping', event }));
+    room.sim.onPowerEvent((event) => emitEvent({ type: 'power_event', event }));
+    room.sim.onRocketEvent((event) => emitEvent({ type: 'rocket_event', event }));
+    room.sim.onCoreDamaged((event) => emitEvent({ type: 'core_damaged', event }));
     room.sim.onCorePlaced(() => {
       void this.persistRoom(room, 'auto', true);
     });

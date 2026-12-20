@@ -5,6 +5,7 @@ import {
   CORE_UPGRADE_COSTS,
   CraftingSystem,
   CraftResult,
+  ROCKET_STAGE_SPECS,
 } from '../items/craftingSystem';
 import { Inventory } from '../items/inventory';
 import {
@@ -31,6 +32,7 @@ import { createTileWithObject, getObjectDefinition } from '../world/worldGenerat
 import { PowerGrid, type PowerComponentStats, type PowerNodeKind } from './powerSystem';
 import { WorldMap } from '../world/worldMap';
 import type {
+  CoreDamagedEvent,
   CoreModuleId,
   CoreProposalState,
   CoreState,
@@ -38,6 +40,7 @@ import type {
   EnemyDamagedEvent,
   EnemyEntity,
   EnemyKind,
+  EscapeRocketState,
   FurnaceState,
   GeneratorState,
   GameStats,
@@ -46,9 +49,12 @@ import type {
   PingEvent,
   PlayerDamagedEvent,
   PlayerRevivedEvent,
+  PowerAlertEvent,
   ProjectileEntity,
+  RocketEvent,
   StructureRepairedEvent,
   TurretState,
+  VictorySummary,
 } from './entities';
 import {
   ALL_NEST_MODIFIER_IDS,
@@ -76,6 +82,7 @@ export enum GamePhase {
   BaseSelection = 0,
   ActiveDefense = 1,
   GameOver = 2,
+  Victory = 3,
 }
 
 export interface GameSimulationOptions {
@@ -148,6 +155,7 @@ function isPlayerBuiltStructure(obj: TileObjectType): boolean {
     case TileObjectType.SolarPanel:
     case TileObjectType.OxygenGenerator:
     case TileObjectType.GeothermalGenerator:
+    case TileObjectType.RocketPad:
     case TileObjectType.Core:
       return true;
     default:
@@ -205,6 +213,9 @@ export class GameSimulation {
   public coreState: CoreState | null = null;
   public coreProposal: CoreProposalState | null = null;
   public coreBuildRadius: number = BALANCE.CORE_LV1_BUILD_RADIUS;
+  public rocketState: EscapeRocketState | null = null;
+  public victorySummary: VictorySummary | null = null;
+  private lastRocketCountdownSec = -1;
 
   private nextEntityId = 1;
   private activeWaveInProgress = false;
@@ -227,6 +238,9 @@ export class GameSimulation {
   private readonly structureRepairedListeners = new Set<(event: StructureRepairedEvent) => void>();
   private readonly playerRevivedListeners = new Set<(event: PlayerRevivedEvent) => void>();
   private readonly pingListeners = new Set<(event: PingEvent) => void>();
+  private readonly powerEventListeners = new Set<(event: PowerAlertEvent) => void>();
+  private readonly rocketEventListeners = new Set<(event: RocketEvent) => void>();
+  private readonly coreDamagedListeners = new Set<(event: CoreDamagedEvent) => void>();
 
   constructor(seed: number, worldRadius = 256, options: GameSimulationOptions = {}) {
     this.world = new WorldMap(seed, worldRadius);
@@ -369,7 +383,11 @@ export class GameSimulation {
     p.openChestCoord = null;
     p.openFurnaceCoord = null;
     p.openCoreConsole = false;
+    p.openRocketConsole = false;
     p.reviveProgress = 0;
+    if (this.rocketState) {
+      this.rocketState.boardedPlayerIds = this.rocketState.boardedPlayerIds.filter((bid) => bid !== id);
+    }
 
     const remaining = this.getConnectedPlayers();
     this.threat.setScaling(Math.max(1, remaining.length), this.difficulty);
@@ -457,6 +475,18 @@ export class GameSimulation {
     this.pingListeners.add(listener);
     return () => this.pingListeners.delete(listener);
   }
+  public onPowerEvent(listener: (event: PowerAlertEvent) => void): () => void {
+    this.powerEventListeners.add(listener);
+    return () => this.powerEventListeners.delete(listener);
+  }
+  public onRocketEvent(listener: (event: RocketEvent) => void): () => void {
+    this.rocketEventListeners.add(listener);
+    return () => this.rocketEventListeners.delete(listener);
+  }
+  public onCoreDamaged(listener: (event: CoreDamagedEvent) => void): () => void {
+    this.coreDamagedListeners.add(listener);
+    return () => this.coreDamagedListeners.delete(listener);
+  }
 
   public dispatchRemoteEvent(ev: SimEventPacket): void {
     switch (ev.type) {
@@ -503,6 +533,15 @@ export class GameSimulation {
         break;
       case 'wave_cleared':
         for (const l of this.waveClearedListeners) l(ev.waveNumber);
+        break;
+      case 'power_event':
+        for (const l of this.powerEventListeners) l(ev.event);
+        break;
+      case 'rocket_event':
+        for (const l of this.rocketEventListeners) l(ev.event);
+        break;
+      case 'core_damaged':
+        for (const l of this.coreDamagedListeners) l(ev.event);
         break;
     }
   }
@@ -561,7 +600,7 @@ export class GameSimulation {
     isNight = false,
   ): void {
     const safeDt = dt < 0 ? 0 : dt;
-    if (this.phase === GamePhase.GameOver) {
+    if (this.phase === GamePhase.GameOver || this.phase === GamePhase.Victory) {
       return;
     }
     this.timeOfDay = (this.timeOfDay + safeDt / BALANCE.DAY_CYCLE_SECONDS) % 1;
@@ -638,6 +677,10 @@ export class GameSimulation {
         p.openChestCoord = null;
         p.openFurnaceCoord = null;
         p.openCoreConsole = false;
+        p.openRocketConsole = false;
+        if (this.rocketState) {
+          this.rocketState.boardedPlayerIds = this.rocketState.boardedPlayerIds.filter((bid) => bid !== p.id);
+        }
       }
     }
 
@@ -652,10 +695,18 @@ export class GameSimulation {
         p.openChestCoord = null;
         p.openFurnaceCoord = null;
         p.openCoreConsole = false;
+        p.openRocketConsole = false;
+        if (this.rocketState) {
+          this.rocketState.boardedPlayerIds = this.rocketState.boardedPlayerIds.filter((bid) => bid !== p.id);
+        }
       }
     }
     this.tickTurrets(safeDt);
     this.tickCore(safeDt);
+    this.tickRocket(safeDt);
+    if ((this.phase as GamePhase) === GamePhase.Victory) {
+      return;
+    }
     this.tickProjectiles(safeDt);
     this.tickGrenades(safeDt);
     this.tickEnemies(safeDt);
@@ -986,6 +1037,17 @@ export class GameSimulation {
         }
       }
     }
+    if (p.openRocketConsole) {
+      if (!this.rocketState) {
+        p.openRocketConsole = false;
+      } else {
+        const dx = this.rocketState.coord.x + 0.5 - p.x;
+        const dy = this.rocketState.coord.y + 0.5 - p.y;
+        if (dx * dx + dy * dy > BALANCE.ROCKET_BOARD_RADIUS * BALANCE.ROCKET_BOARD_RADIUS) {
+          p.openRocketConsole = false;
+        }
+      }
+    }
   }
 
   public getAimedTile(aimWorldX: number, aimWorldY: number, playerId = this.localPlayerId): TileCoord {
@@ -1187,6 +1249,9 @@ export class GameSimulation {
     const next = Math.min(tile.objectMaxHp, tile.objectHp + amount);
     const gained = next - tile.objectHp;
     tile.objectHp = next;
+    if (tile.object === TileObjectType.RocketPad && this.rocketState) {
+      this.rocketState.hp = next;
+    }
     this.world.setTile(target, tile);
     this.emitTileDamaged({ coord: target, hp: tile.objectHp, maxHp: tile.objectMaxHp });
     const ev: StructureRepairedEvent = {
@@ -1358,6 +1423,16 @@ export class GameSimulation {
       this.emitToast('코어 건설 가능 영역 밖입니다.', p.id);
       return false;
     }
+    if (objType === TileObjectType.RocketPad) {
+      if (!this.coreState || this.coreState.level < 3) {
+        this.emitToast('탈출 로켓은 코어 Lv.3 달성 후 건설할 수 있습니다.', p.id);
+        return false;
+      }
+      if (this.rocketState) {
+        this.emitToast('탈출 로켓은 월드당 1기만 건설할 수 있습니다.', p.id);
+        return false;
+      }
+    }
     if (!this.canPlaceObjectAt(target, objType, p.id)) {
       this.emitToast('캐릭터 위치나 설치 불가 지점입니다.', p.id);
       return false;
@@ -1477,6 +1552,29 @@ export class GameSimulation {
         linked ? `지열 발전기 설치 완료! (상시 ${BALANCE.POWER_GEOTHERMAL_WATTS}W 발전)` : '지열 발전기 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.',
         p.id,
       );
+    } else if (objType === TileObjectType.RocketPad) {
+      this.rocketState = {
+        coord: { ...target },
+        hp: BALANCE.ROCKET_MAX_HP,
+        maxHp: BALANCE.ROCKET_MAX_HP,
+        stage: 0,
+        status: 'assembling',
+        chargeSeconds: 0,
+        chargeTargetSeconds: BALANCE.ROCKET_CHARGE_SECONDS,
+        chargeWaveTimer: BALANCE.ROCKET_CHARGE_WAVE_INTERVAL,
+        launchCountdown: BALANCE.ROCKET_LAUNCH_COUNTDOWN_SECONDS,
+        boardedPlayerIds: [],
+        powerPaused: false,
+      };
+      this.addPowerNodeFor(target, 'consumer', 0);
+      const linked = this.power.autoLink(tileKey(target)) !== null;
+      this.threat.addActivity(6);
+      this.emitToast(
+        linked
+          ? '🚀 탈출 로켓 발사대 설치 완료! (E로 로켓 콘솔 열기 · 5단계 조립 후 300W 철선 충전)'
+          : '🚀 탈출 로켓 발사대 설치 완료! 전력망 연결이 필요합니다 (중계기/코어 16타일 내 배치 후 E)',
+        p.id,
+      );
     } else {
       this.threat.addActivity(0.25);
     }
@@ -1586,6 +1684,14 @@ export class GameSimulation {
       this.emitToast('기지 코어는 철거할 수 없습니다.', p.id);
       return false;
     }
+    if (
+      tile.object === TileObjectType.RocketPad &&
+      this.rocketState &&
+      (this.rocketState.stage > 0 || this.rocketState.status !== 'assembling')
+    ) {
+      this.emitToast('조립이 시작된 탈출 로켓은 철거할 수 없습니다.', p.id);
+      return false;
+    }
 
     const def = getObjectDefinition(tile.object);
     if (toolTier < def.requiredToolTier) {
@@ -1686,6 +1792,13 @@ export class GameSimulation {
       this.turrets.delete(key);
     }
 
+    if (broken === TileObjectType.RocketPad) {
+      this.rocketState = null;
+      for (const pl of this.players.values()) {
+        pl.openRocketConsole = false;
+      }
+    }
+
     if (
       broken === TileObjectType.Turret ||
       broken === TileObjectType.Relay ||
@@ -1693,7 +1806,8 @@ export class GameSimulation {
       broken === TileObjectType.Battery ||
       broken === TileObjectType.SolarPanel ||
       broken === TileObjectType.OxygenGenerator ||
-      broken === TileObjectType.GeothermalGenerator
+      broken === TileObjectType.GeothermalGenerator ||
+      broken === TileObjectType.RocketPad
     ) {
       this.generators.delete(key);
       this.solarPanels.delete(key);
@@ -1749,6 +1863,14 @@ export class GameSimulation {
             return;
           }
         }
+        if (
+          tile.object === TileObjectType.RocketPad &&
+          this.rocketState &&
+          (this.rocketState.stage > 0 || this.rocketState.status !== 'assembling')
+        ) {
+          this.emitToast('조립이 시작된 탈출 로켓은 철거할 수 없습니다.', p.id);
+          return;
+        }
         this.destroyTileObject(aimed, p);
         return;
       }
@@ -1759,18 +1881,45 @@ export class GameSimulation {
       if (aimedObj === TileObjectType.Core) {
         p.openChestCoord = null;
         p.openFurnaceCoord = null;
+        p.openRocketConsole = false;
         p.openCoreConsole = !p.openCoreConsole;
+        return;
+      }
+      if (aimedObj === TileObjectType.RocketPad) {
+        const id = tileKey(aimed);
+        if (held.id === ItemId.FuseItem && held.count > 0) {
+          for (const l of this.power.links.values()) {
+            if ((l.a === id || l.b === id) && !l.fuse) {
+              p.inventory.removeAt(p.selectedHotbarSlot, 1);
+              this.power.setLinkFuse(l.id, true);
+              this.emitToast('⚡ 로켓 전선에 퓨즈(0.5초 차단)를 장착했습니다.', p.id);
+              return;
+            }
+          }
+        }
+        if (held.id === ItemId.IronIngot && held.count >= 2) {
+          if (this.tryUpgradeRocketWire(p.id)) {
+            return;
+          }
+        }
+        this.tryRelinkPowerNode(aimed, p);
+        p.openChestCoord = null;
+        p.openFurnaceCoord = null;
+        p.openCoreConsole = false;
+        p.openRocketConsole = !p.openRocketConsole;
         return;
       }
       if (aimedObj === TileObjectType.Chest) {
         p.openFurnaceCoord = null;
         p.openCoreConsole = false;
+        p.openRocketConsole = false;
         this.toggleChestFor(p, aimed);
         return;
       }
       if (aimedObj === TileObjectType.Furnace) {
         p.openChestCoord = null;
         p.openCoreConsole = false;
+        p.openRocketConsole = false;
         this.toggleFurnaceFor(p, aimed);
         return;
       }
@@ -1821,27 +1970,37 @@ export class GameSimulation {
     if (bestFurnace && (!bestChest || bestFurnaceSq < bestChestSq)) {
       p.openChestCoord = null;
       p.openCoreConsole = false;
+      p.openRocketConsole = false;
       this.toggleFurnaceFor(p, bestFurnace);
     } else if (bestChest) {
       p.openFurnaceCoord = null;
       p.openCoreConsole = false;
+      p.openRocketConsole = false;
       this.toggleChestFor(p, bestChest);
+    } else if (this.rocketState && Math.hypot(this.rocketState.coord.x + 0.5 - p.x, this.rocketState.coord.y + 0.5 - p.y) <= 3.0) {
+      p.openChestCoord = null;
+      p.openFurnaceCoord = null;
+      p.openCoreConsole = false;
+      p.openRocketConsole = !p.openRocketConsole;
     } else if (this.coreCoord) {
       const cdx = this.coreCoord.x + 0.5 - p.x;
       const cdy = this.coreCoord.y + 0.5 - p.y;
       if (cdx * cdx + cdy * cdy <= 3.0 * 3.0) {
         p.openChestCoord = null;
         p.openFurnaceCoord = null;
+        p.openRocketConsole = false;
         p.openCoreConsole = !p.openCoreConsole;
       } else {
         p.openChestCoord = null;
         p.openFurnaceCoord = null;
         p.openCoreConsole = false;
+        p.openRocketConsole = false;
       }
     } else {
       p.openChestCoord = null;
       p.openFurnaceCoord = null;
       p.openCoreConsole = false;
+      p.openRocketConsole = false;
     }
   }
 
@@ -2146,14 +2305,17 @@ export class GameSimulation {
     }
 
     this.syncCorePowerNode();
+    this.syncRocketPowerNode();
     this.syncAttractedPowerDrain();
 
     const events = this.power.tick(dt);
     for (const ev of events) {
       if (ev.reason === 'overload') {
         this.emitToast('⚡ 전선이 과부하로 끊어졌습니다! 설비에서 E로 다시 연결하세요.');
+        for (const l of this.powerEventListeners) l({ kind: 'overload', linkId: ev.linkId });
       } else if (ev.reason === 'fuse') {
         this.emitToast('⚡ 퓨즈가 차단되었습니다! 설비에서 E로 다시 연결하세요.');
+        for (const l of this.powerEventListeners) l({ kind: 'fuse', linkId: ev.linkId });
       }
     }
 
@@ -2260,9 +2422,12 @@ export class GameSimulation {
         this.addPowerNodeFor(delta.coord, 'relay', BALANCE.POWER_RELAY_WATTS);
       } else if (obj === TileObjectType.Battery && !this.power.nodes.has(key)) {
         this.addPowerNodeFor(delta.coord, 'battery', 0);
+      } else if (obj === TileObjectType.RocketPad && !this.power.nodes.has(key)) {
+        this.addPowerNodeFor(delta.coord, 'consumer', 0);
       }
     }
     this.syncCorePowerNode();
+    this.syncRocketPowerNode();
     this.relinkOrphanPowerNodes();
   }
 
@@ -2350,6 +2515,7 @@ export class GameSimulation {
       p.openChestCoord = null;
       p.openFurnaceCoord = null;
       p.openCoreConsole = false;
+      p.openRocketConsole = false;
     }
   }
 
@@ -2627,6 +2793,9 @@ export class GameSimulation {
               if (isPlayerBuiltStructure(liveTile.object) && liveTile.objectHp < liveTile.objectMaxHp) {
                 const prevInt = Math.floor(liveTile.objectHp);
                 liveTile.objectHp = Math.min(liveTile.objectMaxHp, liveTile.objectHp + healStep);
+                if (liveTile.object === TileObjectType.RocketPad && this.rocketState) {
+                  this.rocketState.hp = liveTile.objectHp;
+                }
                 if (Math.floor(liveTile.objectHp) !== prevInt || liveTile.objectHp >= liveTile.objectMaxHp) {
                   this.world.setTile(target.coord, liveTile);
                   this.emitTileDamaged({
@@ -2679,6 +2848,370 @@ export class GameSimulation {
         }
       } else {
         core.pulseTimer = core.pulseInterval;
+      }
+    }
+  }
+
+  // ───────────── Stage 6: 탈출 로켓 엔딩 ─────────────
+
+  private emitRocketEvent(ev: RocketEvent): void {
+    for (const l of this.rocketEventListeners) {
+      l(ev);
+    }
+  }
+
+  private syncRocketPowerNode(): void {
+    if (!this.rocketState) return;
+    const key = tileKey(this.rocketState.coord);
+    if (!this.power.nodes.has(key)) return;
+    const baseDemand = this.rocketState.status === 'charging' ? BALANCE.ROCKET_CHARGE_WATTS : 0;
+    const drain = this.nodeDrainMap.get(key) ?? 0;
+    this.power.setDemand(key, baseDemand + drain);
+  }
+
+  public getRocketWireStatus(): 'unlinked' | 'copper' | 'iron' {
+    if (!this.rocketState) return 'unlinked';
+    const id = tileKey(this.rocketState.coord);
+    let foundCopper = false;
+    for (const l of this.power.links.values()) {
+      if (l.a === id || l.b === id) {
+        if (l.tier === 'iron') return 'iron';
+        foundCopper = true;
+      }
+    }
+    return foundCopper ? 'copper' : 'unlinked';
+  }
+
+  public tryUpgradeRocketWire(playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    const rocket = this.rocketState;
+    if (!p || !rocket || !p.isAlive) return false;
+    const dist = Math.hypot(rocket.coord.x + 0.5 - p.x, rocket.coord.y + 0.5 - p.y);
+    if (dist > BALANCE.ROCKET_BOARD_RADIUS) {
+      this.emitToast('로켓 발사대 근처에서만 전선을 정비할 수 있습니다.', playerId);
+      return false;
+    }
+    const id = tileKey(rocket.coord);
+    const hasLink = Array.from(this.power.links.values()).some((l) => l.a === id || l.b === id);
+    if (!hasLink) {
+      this.tryRelinkPowerNode(rocket.coord, p);
+    }
+    let upgraded = false;
+    for (const l of this.power.links.values()) {
+      if ((l.a === id || l.b === id) && l.tier === 'copper') {
+        if (p.inventory.countOf(ItemId.IronIngot) < 2) {
+          this.emitToast('철선(300W) 업그레이드에는 철 주괴 2개가 필요합니다.', playerId);
+          return false;
+        }
+        p.inventory.removeItem(ItemId.IronIngot, 2);
+        this.power.upgradeLink(l.id, 'iron');
+        upgraded = true;
+      }
+    }
+    if (upgraded) {
+      this.emitToast('⚡ 로켓 전력선을 철선(300W)으로 업그레이드했습니다.', playerId);
+      return true;
+    }
+    return false;
+  }
+
+  public tryAdvanceRocketStage(playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    const rocket = this.rocketState;
+    if (!p || !rocket || !p.isAlive) return false;
+    if (rocket.status !== 'assembling') {
+      this.emitToast('현재 조립 단계가 아닙니다.', playerId);
+      return false;
+    }
+    if (rocket.stage >= BALANCE.ROCKET_MAX_STAGE) {
+      this.emitToast('이미 모든 부품 조립이 완료되었습니다! 충전을 시작하세요.', playerId);
+      return false;
+    }
+    const dist = Math.hypot(rocket.coord.x + 0.5 - p.x, rocket.coord.y + 0.5 - p.y);
+    if (dist > BALANCE.ROCKET_BOARD_RADIUS) {
+      this.emitToast('로켓 발사대 근처에서만 조립할 수 있습니다.', playerId);
+      return false;
+    }
+    const spec = ROCKET_STAGE_SPECS[rocket.stage];
+    if (!spec) return false;
+    for (const ing of spec.ingredients) {
+      if (p.inventory.countOf(ing.id) < ing.count) {
+        this.emitToast(`${spec.displayName} 조립 재료가 부족합니다.`, playerId);
+        return false;
+      }
+    }
+    for (const ing of spec.ingredients) {
+      p.inventory.removeItem(ing.id, ing.count);
+    }
+    rocket.stage = spec.stage;
+    this.threat.addActivity(6);
+    this.emitRocketEvent({ kind: 'stage_complete', stage: rocket.stage });
+    if (spec.raidKind !== 'none') {
+      this.spawnRocketStageRaid(spec.raidKind);
+      this.emitToast(`🚀 로켓 ${rocket.stage}/5 [${spec.displayName}] 조립 완료! (${spec.raidSummary})`);
+    } else {
+      this.emitToast(`🚀 로켓 5/5 [${spec.displayName}] 조립 완료! 이제 300W 전력을 연결하고 5분 충전을 시작하세요!`);
+    }
+    return true;
+  }
+
+  public tryStartRocketCharging(playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    const rocket = this.rocketState;
+    if (!p || !rocket || !p.isAlive) return false;
+    if (rocket.status !== 'assembling' || rocket.stage < BALANCE.ROCKET_MAX_STAGE) {
+      this.emitToast('5단계 조립을 모두 완료한 뒤 충전을 시작할 수 있습니다.', playerId);
+      return false;
+    }
+    const dist = Math.hypot(rocket.coord.x + 0.5 - p.x, rocket.coord.y + 0.5 - p.y);
+    if (dist > BALANCE.ROCKET_BOARD_RADIUS) {
+      this.emitToast('로켓 발사대 근처에서만 충전을 시작할 수 있습니다.', playerId);
+      return false;
+    }
+    rocket.status = 'charging';
+    rocket.chargeWaveTimer = BALANCE.ROCKET_CHARGE_WAVE_INTERVAL;
+    rocket.powerPaused = false;
+    this.syncRocketPowerNode();
+    this.emitRocketEvent({ kind: 'charge_start', stage: rocket.stage });
+    this.emitToast('⚡ 탈출 로켓 충전 시작! 5분간 300W 전력을 유지하며 방어하세요!');
+    return true;
+  }
+
+  public tryToggleBoardRocket(playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    const rocket = this.rocketState;
+    if (!p || !rocket || !p.isAlive) return false;
+    if (rocket.status !== 'ready_to_launch' && rocket.status !== 'launching') {
+      this.emitToast('충전 완료 후에만 탑승할 수 있습니다.', playerId);
+      return false;
+    }
+    const dist = Math.hypot(rocket.coord.x + 0.5 - p.x, rocket.coord.y + 0.5 - p.y);
+    if (dist > BALANCE.ROCKET_BOARD_RADIUS) {
+      this.emitToast('로켓 발사대 근처에서만 탑승할 수 있습니다.', playerId);
+      return false;
+    }
+    const idx = rocket.boardedPlayerIds.indexOf(playerId);
+    if (idx >= 0) {
+      rocket.boardedPlayerIds.splice(idx, 1);
+      this.emitToast(`${p.name}님이 로켓에서 하차했습니다.`);
+    } else {
+      rocket.boardedPlayerIds.push(playerId);
+      this.emitToast(`${p.name}님이 탈출 로켓에 탑승했습니다! (${rocket.boardedPlayerIds.length}명 탑승)`);
+    }
+    return true;
+  }
+
+  public tryStartRocketLaunch(playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    const rocket = this.rocketState;
+    if (!p || !rocket || !p.isAlive) return false;
+    if (rocket.status !== 'ready_to_launch') {
+      this.emitToast('충전이 완료된 뒤 발사할 수 있습니다.', playerId);
+      return false;
+    }
+    const dist = Math.hypot(rocket.coord.x + 0.5 - p.x, rocket.coord.y + 0.5 - p.y);
+    if (dist > BALANCE.ROCKET_BOARD_RADIUS) {
+      this.emitToast('로켓 발사대 근처에서만 발사를 시작할 수 있습니다.', playerId);
+      return false;
+    }
+    rocket.status = 'launching';
+    rocket.launchCountdown = BALANCE.ROCKET_LAUNCH_COUNTDOWN_SECONDS;
+    this.lastRocketCountdownSec = BALANCE.ROCKET_LAUNCH_COUNTDOWN_SECONDS;
+    if (!rocket.boardedPlayerIds.includes(playerId)) {
+      rocket.boardedPlayerIds.push(playerId);
+    }
+    this.emitRocketEvent({ kind: 'launch_start', countdownSec: BALANCE.ROCKET_LAUNCH_COUNTDOWN_SECONDS });
+    this.emitToast(`🚀 발사 카운트다운 시작! ${BALANCE.ROCKET_LAUNCH_COUNTDOWN_SECONDS}초 후 이륙합니다! 발사대로 집결하세요!`);
+    return true;
+  }
+
+  private spawnRocketStageRaid(
+    raidKind: 'mini_charger' | 'mini_attracted' | 'medium_burrower' | 'medium_mixed',
+  ): void {
+    const rocket = this.rocketState;
+    if (!rocket) return;
+    const kinds: EnemyKind[] =
+      raidKind === 'mini_charger'
+        ? ['charger', 'charger', 'charger', 'charger']
+        : raidKind === 'mini_attracted'
+          ? ['charger', 'charger', 'charger', 'attracted', 'attracted']
+          : raidKind === 'medium_burrower'
+            ? ['charger', 'charger', 'charger', 'charger', 'charger', 'burrower', 'burrower']
+            : ['charger', 'charger', 'charger', 'charger', 'charger', 'burrower', 'burrower', 'attracted', 'attracted'];
+
+    const cx = rocket.coord.x + 0.5;
+    const cy = rocket.coord.y + 0.5;
+    const baseAngle = this.nestRand(rocket.stage, this.threat.waveNumber + 17) * Math.PI * 2;
+    const dist = 20;
+    for (let i = 0; i < kinds.length; i++) {
+      const spread = (i - (kinds.length - 1) * 0.5) * 0.16;
+      const ang = baseAngle + spread;
+      let sx = cx + Math.cos(ang) * dist;
+      let sy = cy + Math.sin(ang) * dist;
+      const kind = kinds[i];
+      if (kind !== 'burrower') {
+        for (let step = 0; step < 8; step++) {
+          const tc = { x: Math.floor(sx), y: Math.floor(sy), layer: rocket.coord.layer };
+          if (!this.world.isSolid(tc)) break;
+          sx -= Math.cos(ang) * 1.1;
+          sy -= Math.sin(ang) * 1.1;
+        }
+      }
+      this.spawnEnemy(kind, sx, sy, rocket.coord.layer, { isNestGuard: false });
+    }
+    const ev: WaveWarningEvent = {
+      waveNumber: this.threat.waveNumber,
+      directionRad: baseAngle,
+      directionLabel: '로켓 조립 습격',
+      enemyCount: kinds.length,
+    };
+    for (const l of this.waveWarningListeners) l(ev);
+  }
+
+  private spawnRocketChargingWave(): void {
+    const rocket = this.rocketState;
+    if (!rocket) return;
+    const cx = rocket.coord.x + 0.5;
+    const cy = rocket.coord.y + 0.5;
+    const activeNests = this.nests.filter((n) => n.layer === rocket.coord.layer);
+    const maxTotal = 24;
+    let spawned = 0;
+
+    if (activeNests.length > 0) {
+      const perNest = Math.max(1, Math.min(3, Math.floor(maxTotal / activeNests.length)));
+      for (const nest of activeNests) {
+        if (spawned >= maxTotal) break;
+        const ang = Math.atan2(nest.y - cy, nest.x - cx);
+        const pool = NEST_ARCHETYPES[nest.archetypeId].enemyPool;
+        for (let i = 0; i < perNest && spawned < maxTotal; i++) {
+          const spread = (i - (perNest - 1) * 0.5) * 0.2;
+          const a = ang + spread;
+          let sx = cx + Math.cos(a) * 24;
+          let sy = cy + Math.sin(a) * 24;
+          const kind: EnemyKind = pool[(spawned + i) % pool.length];
+          if (kind !== 'burrower') {
+            for (let step = 0; step < 8; step++) {
+              const tc = { x: Math.floor(sx), y: Math.floor(sy), layer: rocket.coord.layer };
+              if (!this.world.isSolid(tc)) break;
+              sx -= Math.cos(a) * 1.1;
+              sy -= Math.sin(a) * 1.1;
+            }
+          }
+          this.spawnEnemy(kind, sx, sy, rocket.coord.layer, {
+            modifiers: nest.modifiers,
+            homeNestId: nest.id,
+            isNestGuard: false,
+          });
+          spawned += 1;
+        }
+      }
+      const ev: WaveWarningEvent = {
+        waveNumber: this.threat.waveNumber,
+        directionRad: Math.atan2(activeNests[0].y - cy, activeNests[0].x - cx),
+        directionLabel: '전 방향 동시 습격',
+        enemyCount: spawned,
+      };
+      for (const l of this.waveWarningListeners) l(ev);
+      this.emitToast(`⚠ 로켓 충전 방어전! ${activeNests.length}개 둥지에서 동시 습격 (적 ×${spawned})`);
+    } else {
+      const a0 = this.nestRand(Math.floor(rocket.chargeSeconds), 91) * Math.PI * 2;
+      this.spawnWave(4, a0, 3, null);
+      this.spawnWave(4, a0 + Math.PI, 3, null);
+      const ev: WaveWarningEvent = {
+        waveNumber: this.threat.waveNumber,
+        directionRad: a0,
+        directionLabel: '양방향 습격',
+        enemyCount: 8,
+      };
+      for (const l of this.waveWarningListeners) l(ev);
+      this.emitToast('⚠ 로켓 충전 방어전! 잔여 세력이 양방향에서 접근합니다!');
+    }
+  }
+
+  private tickRocket(dt: number): void {
+    const rocket = this.rocketState;
+    if (!rocket || rocket.status === 'launched') return;
+
+    if (rocket.status === 'charging') {
+      const sat = this.power.satisfactionOf(tileKey(rocket.coord));
+      if (sat >= BALANCE.ROCKET_MIN_POWER_SATISFACTION) {
+        if (rocket.powerPaused) {
+          rocket.powerPaused = false;
+          this.emitToast('⚡ 로켓 전력 공급 재개 — 충전이 다시 진행됩니다.');
+        }
+        rocket.chargeSeconds = Math.min(rocket.chargeTargetSeconds, rocket.chargeSeconds + dt);
+      } else if (!rocket.powerPaused) {
+        rocket.powerPaused = true;
+        this.emitToast('⚡ 전력 부족(300W 필요) — 로켓 충전이 일시 정지되었습니다! (진행도 보존)');
+      }
+
+      rocket.chargeWaveTimer -= dt;
+      if (rocket.chargeWaveTimer <= 0) {
+        rocket.chargeWaveTimer += BALANCE.ROCKET_CHARGE_WAVE_INTERVAL;
+        this.spawnRocketChargingWave();
+      }
+
+      if (rocket.chargeSeconds >= rocket.chargeTargetSeconds) {
+        rocket.status = 'ready_to_launch';
+        rocket.powerPaused = false;
+        this.syncRocketPowerNode();
+        this.emitRocketEvent({ kind: 'charge_complete', stage: rocket.stage });
+        this.emitToast('🚀 탈출 로켓 충전 100% 완료! 탑승 후 15초 발사 카운트다운을 시작하세요!');
+      }
+    }
+
+    if (rocket.status === 'ready_to_launch' || rocket.status === 'launching') {
+      const maxR = BALANCE.ROCKET_BOARD_RADIUS + 1.0;
+      const maxRSq = maxR * maxR;
+      rocket.boardedPlayerIds = rocket.boardedPlayerIds.filter((pid) => {
+        const pl = this.players.get(pid);
+        if (!pl || !pl.connected || !pl.isAlive || pl.layer !== rocket.coord.layer) return false;
+        const dx = rocket.coord.x + 0.5 - pl.x;
+        const dy = rocket.coord.y + 0.5 - pl.y;
+        return dx * dx + dy * dy <= maxRSq;
+      });
+    }
+
+    if (rocket.status === 'launching') {
+      rocket.launchCountdown = Math.max(0, rocket.launchCountdown - dt);
+      const sec = Math.ceil(rocket.launchCountdown);
+      if (sec !== this.lastRocketCountdownSec && sec > 0) {
+        this.lastRocketCountdownSec = sec;
+        this.emitRocketEvent({ kind: 'countdown_tick', countdownSec: sec });
+      }
+      if (rocket.launchCountdown <= 0) {
+        if (rocket.boardedPlayerIds.length >= 1) {
+          rocket.status = 'launched';
+          const connected = this.getConnectedPlayers();
+          const escaped = connected.filter((pl) => rocket.boardedPlayerIds.includes(pl.id));
+          const leftBehind = connected.filter((pl) => !rocket.boardedPlayerIds.includes(pl.id));
+          this.victorySummary = {
+            escapedPlayerIds: escaped.map((pl) => pl.id),
+            escapedPlayerNames: escaped.map((pl) => pl.name),
+            leftBehindPlayerIds: leftBehind.map((pl) => pl.id),
+            leftBehindPlayerNames: leftBehind.map((pl) => pl.name),
+            survivedSeconds: this.stats.survivedSeconds,
+            enemiesKilled: this.stats.enemiesKilled,
+            wavesCleared: this.stats.wavesCleared,
+            structuresBuilt: this.stats.structuresBuilt,
+            nestsDestroyed: this.stats.nestsDestroyed ?? 0,
+            hardcore: this.hardcore,
+          };
+          for (const pl of this.players.values()) {
+            pl.openChestCoord = null;
+            pl.openFurnaceCoord = null;
+            pl.openCoreConsole = false;
+            pl.openRocketConsole = false;
+          }
+          this.phase = GamePhase.Victory;
+          this.emitRocketEvent({ kind: 'launched' });
+          this.emitToast('🎉 탈출 로켓 이륙 성공! 행성 탈출에 성공했습니다!');
+        } else {
+          rocket.status = 'ready_to_launch';
+          rocket.launchCountdown = BALANCE.ROCKET_LAUNCH_COUNTDOWN_SECONDS;
+          this.lastRocketCountdownSec = -1;
+          this.emitToast('탑승한 인원이 없어 발사가 취소되었습니다! 탑승 후 다시 시도하세요.');
+        }
       }
     }
   }
@@ -2978,6 +3511,7 @@ export class GameSimulation {
     for (const c of this.oxygenGenerators.values()) consider(c);
     for (const t of this.turrets.values()) consider(t.coord);
     for (const f of this.furnaces.values()) consider(f.coord);
+    if (this.rocketState) consider(this.rocketState.coord);
     for (const n of this.power.nodes.values()) {
       if (n.kind === 'relay' || n.kind === 'battery') {
         const tc = { x: Math.floor(n.x), y: Math.floor(n.y), layer: 0 };
@@ -3495,18 +4029,29 @@ export class GameSimulation {
         e.drainingNodeId = null;
       }
 
+      const targetRocket =
+        e.kind === 'charger' &&
+        this.rocketState &&
+        (this.rocketState.status === 'charging' || this.rocketState.status === 'launching') &&
+        e.id % 2 === 0
+          ? this.rocketState.coord
+          : null;
       let tx =
         e.kind === 'burrower'
           ? (this.findNearestInfraTarget(e.x, e.y, e.layer)?.x ?? (this.coreCoord?.x ?? Math.floor(this.player.x))) + 0.5
-          : this.coreCoord
-            ? this.coreCoord.x + 0.5
-            : this.player.x;
+          : targetRocket
+            ? targetRocket.x + 0.5
+            : this.coreCoord
+              ? this.coreCoord.x + 0.5
+              : this.player.x;
       let ty =
         e.kind === 'burrower'
           ? (this.findNearestInfraTarget(e.x, e.y, e.layer)?.y ?? (this.coreCoord?.y ?? Math.floor(this.player.y))) + 0.5
-          : this.coreCoord
-            ? this.coreCoord.y + 0.5
-            : this.player.y;
+          : targetRocket
+            ? targetRocket.y + 0.5
+            : this.coreCoord
+              ? this.coreCoord.y + 0.5
+              : this.player.y;
       let targetPlayer: PlayerState | null = null;
       if (e.kind === 'charger' || e.kind === 'attracted') {
         let bestAggroSq = BALANCE.CHARGER_PLAYER_AGGRO_RANGE * BALANCE.CHARGER_PLAYER_AGGRO_RANGE;
@@ -3575,6 +4120,9 @@ export class GameSimulation {
     // Core Emergency Shield makes the Core completely invulnerable for 10s
     if (tile.object === TileObjectType.Core && core && core.emergencyShieldActiveTimer > 0) {
       core.lastDamagedTimer = 0.4;
+      for (const l of this.coreDamagedListeners) {
+        l({ coord, remainingHp: core.hp, maxHp: core.maxHp, shielded: true });
+      }
       return;
     }
 
@@ -3596,6 +4144,9 @@ export class GameSimulation {
     if (tile.object === TileObjectType.Core && core) {
       core.hp = Math.max(0, core.hp - remainingDamage);
       core.lastDamagedTimer = 1.0;
+      for (const l of this.coreDamagedListeners) {
+        l({ coord, remainingHp: core.hp, maxHp: core.maxHp, shielded: false });
+      }
       if (core.hp <= 0) {
         this.phase = GamePhase.GameOver;
         this.emitToast(
@@ -3603,6 +4154,33 @@ export class GameSimulation {
             ? '기지 코어가 파괴되었습니다! (하드코어 영구 종료)'
             : '기지 코어가 파괴되었습니다! (게임 오버)',
         );
+      }
+      return;
+    }
+
+    if (tile.object === TileObjectType.RocketPad && this.rocketState) {
+      this.rocketState.hp = Math.max(0, this.rocketState.hp - remainingDamage);
+      tile.objectHp = this.rocketState.hp;
+      if (this.rocketState.hp <= 0) {
+        // Rocket destruction regresses 1–2 stages instead of Game Over (v0.6 §6-1)
+        const drop = this.rocketState.stage >= 3 ? 2 : Math.min(1, this.rocketState.stage);
+        this.rocketState.stage = Math.max(0, this.rocketState.stage - drop);
+        this.rocketState.status = 'assembling';
+        this.rocketState.chargeSeconds = 0;
+        this.rocketState.chargeWaveTimer = BALANCE.ROCKET_CHARGE_WAVE_INTERVAL;
+        this.rocketState.launchCountdown = BALANCE.ROCKET_LAUNCH_COUNTDOWN_SECONDS;
+        this.rocketState.boardedPlayerIds = [];
+        this.rocketState.powerPaused = false;
+        this.rocketState.hp = this.rocketState.maxHp;
+        tile.objectHp = this.rocketState.maxHp;
+        this.world.setTile(coord, tile);
+        this.syncRocketPowerNode();
+        this.emitTileDamaged({ coord, hp: tile.objectHp, maxHp: tile.objectMaxHp });
+        this.emitRocketEvent({ kind: 'regressed', stage: this.rocketState.stage });
+        this.emitToast(`⚠ 탈출 로켓 파손! 조립 ${this.rocketState.stage}/5 단계로 후퇴했습니다. (게임 오버 아님)`);
+      } else {
+        this.world.setTile(coord, tile);
+        this.emitTileDamaged({ coord, hp: tile.objectHp, maxHp: tile.objectMaxHp });
       }
       return;
     }
@@ -3628,6 +4206,13 @@ export class GameSimulation {
     if (this.hasPoweredModule('barrier')) {
       this.coreState.barrierHp = this.coreState.barrierMaxHp;
       this.coreState.barrierRegenDelayTimer = 0;
+    }
+    if (this.rocketState && (this.rocketState.status === 'charging' || this.rocketState.status === 'launching')) {
+      this.rocketState.status = 'assembling';
+      this.rocketState.powerPaused = false;
+      this.rocketState.boardedPlayerIds = [];
+      this.rocketState.launchCountdown = BALANCE.ROCKET_LAUNCH_COUNTDOWN_SECONDS;
+      this.syncRocketPowerNode();
     }
     this.enemies.length = 0;
     this.projectiles.length = 0;

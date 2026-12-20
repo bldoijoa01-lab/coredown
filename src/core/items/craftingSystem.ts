@@ -381,6 +381,96 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
       { id: ItemId.NestCrystal, count: 2 },
     ],
   },
+  // Stage 6: Escape Rocket (v0.6 §6-1)
+  {
+    id: 'mechanical_part',
+    displayName: '기계 부품',
+    outputId: ItemId.MechanicalPart,
+    outputCount: 2,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 1 },
+      { id: ItemId.IronIngot, count: 1 },
+    ],
+  },
+  {
+    id: 'rocket_pad',
+    displayName: '탈출 로켓 발사대',
+    outputId: ItemId.RocketPadItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.IronIngot, count: 30 },
+      { id: ItemId.Stone, count: 40 },
+      { id: ItemId.MechanicalPart, count: 10 },
+    ],
+  },
+];
+
+export interface RocketStageSpec {
+  readonly stage: number;
+  readonly displayName: string;
+  readonly ingredients: readonly RecipeIngredient[];
+  readonly raidKind: 'mini_charger' | 'mini_attracted' | 'medium_burrower' | 'medium_mixed' | 'none';
+  readonly raidSummary: string;
+}
+
+export const ROCKET_STAGE_SPECS: readonly RocketStageSpec[] = [
+  {
+    stage: 1,
+    displayName: '하부 추진체',
+    ingredients: [
+      { id: ItemId.IronIngot, count: 25 },
+      { id: ItemId.CopperIngot, count: 20 },
+      { id: ItemId.MechanicalPart, count: 10 },
+    ],
+    raidKind: 'mini_charger',
+    raidSummary: '소형 습격 (돌격형 4)',
+  },
+  {
+    stage: 2,
+    displayName: '연료 탱크',
+    ingredients: [
+      { id: ItemId.IronIngot, count: 25 },
+      { id: ItemId.RareIngot, count: 10 },
+      { id: ItemId.NestCrystal, count: 3 },
+    ],
+    raidKind: 'mini_attracted',
+    raidSummary: '소형 습격 (돌격 3 + 끌림 2)',
+  },
+  {
+    stage: 3,
+    displayName: '로켓 선체',
+    ingredients: [
+      { id: ItemId.IronIngot, count: 35 },
+      { id: ItemId.RareIngot, count: 12 },
+      { id: ItemId.MechanicalPart, count: 12 },
+    ],
+    raidKind: 'medium_burrower',
+    raidSummary: '중형 습격 (돌격 5 + 굴착 2)',
+  },
+  {
+    stage: 4,
+    displayName: '생명유지장치',
+    ingredients: [
+      { id: ItemId.IronIngot, count: 20 },
+      { id: ItemId.MechanicalPart, count: 10 },
+      { id: ItemId.NestCrystal, count: 4 },
+    ],
+    raidKind: 'medium_mixed',
+    raidSummary: '중형 습격 (돌격 5 + 굴착 2 + 끌림 2)',
+  },
+  {
+    stage: 5,
+    displayName: '항법·제어 모듈',
+    ingredients: [
+      { id: ItemId.RareIngot, count: 18 },
+      { id: ItemId.MechanicalPart, count: 15 },
+      { id: ItemId.NestCrystal, count: 6 },
+    ],
+    raidKind: 'none',
+    raidSummary: '5분(300W) 충전 방어전 해금',
+  },
 ];
 
 export const CORE_UPGRADE_COSTS: Record<2 | 3, readonly RecipeIngredient[]> = {

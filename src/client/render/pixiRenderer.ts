@@ -300,6 +300,13 @@ export class PixiRenderer {
         const k = tileKey({ x: wx, y: wy, layer: sim.player.layer });
         return sim.power.satisfactionOf(k) >= BALANCE.POWER_MIN_OPERATING_SATISFACTION;
       },
+      (wx, wy) => {
+        const r = sim.rocketState;
+        if (!r || r.coord.x !== wx || r.coord.y !== wy || r.coord.layer !== sim.player.layer) return 0;
+        if (r.status === 'launching' || r.status === 'launched') return 7;
+        if (r.status === 'charging') return r.powerPaused ? Math.min(5, r.stage) : 6;
+        return Math.max(0, Math.min(5, r.stage));
+      },
     );
     this.drawPowerLinks(sim, heldDef);
 
@@ -572,6 +579,25 @@ export class PixiRenderer {
             .fill({ color: col, alpha: 0.95 })
             .stroke({ width: 0.6, color: 0x0b1018, alpha: 0.9 });
         }
+      }
+    }
+
+    // Escape Rocket HP & Charging progress bars
+    if (sim.rocketState && sim.rocketState.coord.layer === sim.player.layer) {
+      const r = sim.rocketState;
+      const w = 28;
+      const bx = (r.coord.x + 0.5) * TILE_PX - w * 0.5;
+      const by = (r.coord.y - 1.35) * TILE_PX;
+      const hpRatio = Math.max(0, Math.min(1, r.hp / Math.max(1, r.maxHp)));
+      this.hpBarGraphics.rect(bx, by, w, 3.2).fill({ color: 0x000000, alpha: 0.82 });
+      this.hpBarGraphics.rect(bx + 0.5, by + 0.5, (w - 1) * hpRatio, 2.2).fill({ color: 0xffd447, alpha: 0.96 });
+      if (r.status === 'charging' || r.status === 'ready_to_launch' || r.status === 'launching') {
+        const cRatio = Math.max(0, Math.min(1, r.chargeSeconds / Math.max(1, r.chargeTargetSeconds)));
+        const cy = by + 4;
+        this.hpBarGraphics.rect(bx, cy, w, 2.6).fill({ color: 0x000000, alpha: 0.82 });
+        this.hpBarGraphics
+          .rect(bx + 0.5, cy + 0.5, (w - 1) * cRatio, 1.6)
+          .fill({ color: r.powerPaused ? 0xff9f43 : 0x4be8ff, alpha: 0.96 });
       }
     }
 
@@ -964,6 +990,33 @@ export class PixiRenderer {
           .moveTo(sp.x, sp.y)
           .lineTo((d.targetCoord.x + 0.5) * TILE_PX, (d.targetCoord.y + 0.5) * TILE_PX)
           .stroke({ width: 1.4, color: 0x6ef59a, alpha: 0.85 });
+      }
+    }
+
+    if (sim.rocketState && sim.rocketState.coord.layer === sim.player.layer) {
+      const r = sim.rocketState;
+      const rx = (r.coord.x + 0.5) * TILE_PX;
+      const ry = (r.coord.y + 0.5) * TILE_PX;
+      if (r.status === 'charging') {
+        const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 6);
+        this.entityFxGraphics
+          .circle(rx, ry, (r.powerPaused ? 1.4 : 2.1 + pulse * 0.35) * TILE_PX)
+          .fill({ color: r.powerPaused ? 0xff9f43 : 0x4be8ff, alpha: r.powerPaused ? 0.04 : 0.06 + pulse * 0.04 })
+          .stroke({ width: 1.6, color: r.powerPaused ? 0xff9f43 : 0x6ef0ff, alpha: 0.5 + pulse * 0.35 });
+      } else if (r.status === 'ready_to_launch') {
+        const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 4);
+        this.entityFxGraphics
+          .circle(rx, ry, 2.2 * TILE_PX)
+          .stroke({ width: 1.4, color: 0xffe066, alpha: 0.35 + pulse * 0.3 });
+      } else if (r.status === 'launching' || r.status === 'launched') {
+        const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 18);
+        this.entityFxGraphics
+          .circle(rx, ry + 4, (2.2 + pulse * 0.65) * TILE_PX)
+          .fill({ color: 0xff8b24, alpha: 0.14 + pulse * 0.08 })
+          .stroke({ width: 2.2, color: 0xffd447, alpha: 0.8 });
+        if (r.status === 'launching') {
+          this.shakeIntensity = Math.max(this.shakeIntensity, r.launchCountdown <= 5 ? 2.4 : 1.1);
+        }
       }
     }
   }

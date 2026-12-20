@@ -709,6 +709,69 @@ function buildRepairDroneCanvas(): HTMLCanvasElement {
   return addOutline(c, '#07140d');
 }
 
+function buildRocketPadCanvas(frame: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(24, 40);
+  // Launch pad deck & hazard stripes (always present)
+  px(ctx, 2, 31, 20, 7, '#414a57');
+  px(ctx, 3, 30, 18, 2, '#6c7785');
+  px(ctx, 3, 36, 18, 2, '#292f38');
+  for (let x = 3; x < 21; x += 4) {
+    px(ctx, x, 34, 2, 2, '#f5c542');
+    px(ctx, x + 2, 34, 2, 2, '#1c2129');
+  }
+  px(ctx, 2, 22, 2, 9, '#5e6b7c');
+  px(ctx, 20, 22, 2, 9, '#5e6b7c');
+
+  const stage = Math.min(5, frame);
+  if (stage >= 1) {
+    px(ctx, 7, 29, 3, 3, '#3b424d');
+    px(ctx, 14, 29, 3, 3, '#3b424d');
+    px(ctx, 10, 28, 4, 4, '#505a69');
+    px(ctx, 7, 25, 10, 4, '#7d8a99');
+    px(ctx, 8, 26, 8, 2, '#a7b5c4');
+  }
+  if (stage >= 2) {
+    px(ctx, 7, 17, 10, 9, '#d6dee6');
+    px(ctx, 8, 17, 3, 9, '#f2f6fa');
+    px(ctx, 14, 17, 3, 9, '#9aa8b8');
+    px(ctx, 7, 20, 10, 2, '#e87838');
+  }
+  if (stage >= 3) {
+    px(ctx, 4, 24, 3, 5, '#c74838');
+    px(ctx, 17, 24, 3, 5, '#c74838');
+    px(ctx, 3, 27, 2, 3, '#ff6d4d');
+    px(ctx, 19, 27, 2, 3, '#ff6d4d');
+    px(ctx, 7, 11, 10, 7, '#cfd8e3');
+    px(ctx, 8, 11, 3, 7, '#edf3f8');
+    px(ctx, 14, 11, 3, 7, '#8e9dad');
+  }
+  if (stage >= 4) {
+    px(ctx, 8, 7, 8, 5, '#dbe4ed');
+    px(ctx, 10, 8, 4, 3, '#32a8cc');
+    px(ctx, 11, 8, 2, 2, '#b8f4ff');
+  }
+  if (stage >= 5) {
+    px(ctx, 9, 4, 6, 3, '#d9483b');
+    px(ctx, 10, 2, 4, 2, '#ff6b52');
+    px(ctx, 11, 0, 2, 2, '#ffe066');
+  }
+  if (frame === 6) {
+    px(ctx, 6, 12, 1, 16, '#4be8ff');
+    px(ctx, 17, 12, 1, 16, '#4be8ff');
+    px(ctx, 9, 18, 6, 2, '#7cf2ff');
+    px(ctx, 10, 14, 4, 2, '#b8fbff');
+    px(ctx, 8, 30, 8, 2, '#4be8ff');
+  }
+  if (frame === 7) {
+    px(ctx, 7, 30, 10, 4, '#ff7d26');
+    px(ctx, 9, 32, 6, 5, '#ffd447');
+    px(ctx, 10, 33, 4, 5, '#fff6bd');
+    px(ctx, 5, 33, 3, 4, '#ff591f');
+    px(ctx, 16, 33, 3, 4, '#ff591f');
+  }
+  return addGroundShadow(addOutline(c, '#0b0e14'), 12, 37, 10, 3, 0.45);
+}
+
 export class PixelSpriteAtlas {
   public readonly groundVariants = new Map<GroundType, HTMLCanvasElement[]>();
   public readonly ventCanvas: HTMLCanvasElement;
@@ -734,6 +797,7 @@ export class PixelSpriteAtlas {
   public readonly solarPanelTextures: readonly Texture[];
   public readonly oxygenGeneratorTextures: readonly Texture[];
   public readonly geothermalGeneratorTextures: readonly Texture[];
+  public readonly rocketPadTextures: readonly Texture[];
   public readonly turretBarrelTexture: Texture;
   public readonly chargerTextures: readonly Texture[];
   public readonly burrowerTextures: readonly Texture[];
@@ -827,6 +891,9 @@ export class PixelSpriteAtlas {
       toNearestTexture(buildGeothermalGeneratorCanvas(0)),
       toNearestTexture(buildGeothermalGeneratorCanvas(1)),
     ];
+    this.rocketPadTextures = Array.from({ length: 8 }, (_, i) =>
+      toNearestTexture(buildRocketPadCanvas(i)),
+    );
     this.turretBarrelTexture = toNearestTexture(buildTurretBarrelCanvas());
     this.chargerTextures = [
       toNearestTexture(buildChargerCanvas(0)),
@@ -920,6 +987,10 @@ export class PixelSpriteAtlas {
         return this.oxygenGeneratorTextures[animFrame & 1];
       case TileObjectType.GeothermalGenerator:
         return this.geothermalGeneratorTextures[animFrame & 1];
+      case TileObjectType.RocketPad: {
+        const idx = Math.max(0, Math.min(this.rocketPadTextures.length - 1, Math.floor(animFrame)));
+        return this.rocketPadTextures[idx];
+      }
       default:
         return null;
     }
@@ -957,6 +1028,7 @@ export class PixelSpriteAtlas {
     for (const t of this.solarPanelTextures) t.destroy(true);
     for (const t of this.oxygenGeneratorTextures) t.destroy(true);
     for (const t of this.geothermalGeneratorTextures) t.destroy(true);
+    for (const t of this.rocketPadTextures) t.destroy(true);
     this.turretBarrelTexture.destroy(true);
     for (const t of this.chargerTextures) t.destroy(true);
     for (const t of this.burrowerTextures) t.destroy(true);

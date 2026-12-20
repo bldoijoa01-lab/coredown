@@ -37,6 +37,11 @@ export interface IGameTransport {
   requestInstallCoreModule(moduleId: CoreModuleId): void;
   requestUninstallCoreModule(moduleId: CoreModuleId): void;
   requestActivateEmergencyShield(): void;
+  requestAdvanceRocketStage(): void;
+  requestStartRocketCharging(): void;
+  requestStartRocketLaunch(): void;
+  requestToggleBoardRocket(): void;
+  requestUpgradeRocketWire(): void;
   tick(dt: number, isNight?: boolean): void;
   getSimulation(): GameSimulation;
   resetSeed(seed: number, options?: GameSimulationOptions): GameSimulation;
@@ -150,6 +155,26 @@ export class LocalTransport implements IGameTransport {
 
   public requestActivateEmergencyShield(): void {
     this.sim.tryActivateEmergencyShield();
+  }
+
+  public requestAdvanceRocketStage(): void {
+    this.sim.tryAdvanceRocketStage();
+  }
+
+  public requestStartRocketCharging(): void {
+    this.sim.tryStartRocketCharging();
+  }
+
+  public requestStartRocketLaunch(): void {
+    this.sim.tryStartRocketLaunch();
+  }
+
+  public requestToggleBoardRocket(): void {
+    this.sim.tryToggleBoardRocket();
+  }
+
+  public requestUpgradeRocketWire(): void {
+    this.sim.tryUpgradeRocketWire();
   }
 
   public tick(dt: number, isNight = false): void {

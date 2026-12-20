@@ -335,6 +335,26 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'activate_emergency_shield' });
   }
 
+  public requestAdvanceRocketStage(): void {
+    this.sendAction({ type: 'advance_rocket_stage' });
+  }
+
+  public requestStartRocketCharging(): void {
+    this.sendAction({ type: 'start_rocket_charging' });
+  }
+
+  public requestStartRocketLaunch(): void {
+    this.sendAction({ type: 'start_rocket_launch' });
+  }
+
+  public requestToggleBoardRocket(): void {
+    this.sendAction({ type: 'toggle_board_rocket' });
+  }
+
+  public requestUpgradeRocketWire(): void {
+    this.sendAction({ type: 'upgrade_rocket_wire' });
+  }
+
   public getSimulation(): GameSimulation {
     return this.sim;
   }

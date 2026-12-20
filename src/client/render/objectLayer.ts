@@ -48,6 +48,7 @@ export class ObjectLayer {
     isGeneratorLit?: (wx: number, wy: number) => boolean,
     isSolarLit?: (wx: number, wy: number) => boolean,
     isOxygenLit?: (wx: number, wy: number) => boolean,
+    getRocketFrame?: (wx: number, wy: number) => number,
   ): void {
     this.animTime += dt;
     const animFrame = Math.floor(this.animTime * 5) & 1;
@@ -107,7 +108,9 @@ export class ObjectLayer {
                 ? (isSolarLit && isSolarLit(wx, wy) ? 1 : 0)
                 : tile.object === TileObjectType.OxygenGenerator
                   ? (isOxygenLit && isOxygenLit(wx, wy) ? 1 : 0)
-                  : animFrame;
+                  : tile.object === TileObjectType.RocketPad
+                    ? (getRocketFrame ? getRocketFrame(wx, wy) : 0)
+                    : animFrame;
         const tex = this.atlas.getObjectTexture(tile.object, wx, wy, objFrame);
         if (!tex) {
           continue;
@@ -132,7 +135,8 @@ export class ObjectLayer {
           tile.object === TileObjectType.Generator ||
           tile.object === TileObjectType.SolarPanel ||
           tile.object === TileObjectType.OxygenGenerator ||
-          tile.object === TileObjectType.GeothermalGenerator
+          tile.object === TileObjectType.GeothermalGenerator ||
+          tile.object === TileObjectType.RocketPad
         ) {
           entry.sprite.texture = tex;
         }
@@ -231,6 +235,17 @@ export class ObjectLayer {
             intensity: 0.65,
             flickerSeed: wx * 13 + wy * 29,
           });
+        } else if (tile.object === TileObjectType.RocketPad && objFrame >= 6) {
+          const isLaunching = objFrame === 7;
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.2,
+            radiusTiles: isLaunching ? 9.0 : 6.4,
+            colorHex: isLaunching ? '#ffaa38' : '#4be8ff',
+            bloomHex: isLaunching ? 0xff8b24 : 0x38d9ff,
+            intensity: isLaunching ? 1.0 : 0.88,
+            flickerSeed: wx * 7 + wy * 17,
+          });
         }
       }
     }
@@ -271,6 +286,11 @@ export class ObjectLayer {
       sp.x = (wx + 0.5) * TILE_PX;
       sp.y = (wy + 0.9) * TILE_PX;
       sp.zIndex = (wy + 0.85) * 100;
+    } else if (type === TileObjectType.RocketPad) {
+      sp.anchor.set(0.5, 0.92);
+      sp.x = (wx + 0.5) * TILE_PX;
+      sp.y = (wy + 0.98) * TILE_PX;
+      sp.zIndex = (wy + 0.95) * 100;
     } else {
       // Overhanging 3/4 walls, workbench, chest, core
       sp.anchor.set(0.5, 0.82);

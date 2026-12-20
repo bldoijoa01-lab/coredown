@@ -1,7 +1,9 @@
 import './ui/styles.css';
 import {
   BALANCE,
+  GamePhase,
   LocalTransport,
+  TileObjectType,
   serializeSimulation,
   type Difficulty,
   type GameSimulation,
@@ -9,7 +11,7 @@ import {
   type SaveReason,
   type WorldSaveSnapshot,
 } from '../core';
-import { SoundFx } from './audio/soundFx';
+import { SoundFx, type BgmMode } from './audio/soundFx';
 import { BrowserInput } from './input/browserInput';
 import { WebRtcClientTransport, WebRtcHostTransport } from './net/webRtcTransport';
 import { WebSocketTransport } from './net/webSocketTransport';
@@ -110,7 +112,55 @@ async function bootstrap(): Promise<void> {
       sim.onMeleeSwing(() => sfx.playMelee()),
       sim.onShot((ev) => sfx.playShot(ev.source === 'turret')),
       sim.onExplosion(() => sfx.playExplosion()),
-      sim.onCorePulse(() => sfx.playCorePulse()),
+      sim.onCorePulse((ev) => {
+        if (ev.radius >= BALANCE.CORE_EMERGENCY_SHIELD_RADIUS) {
+          sfx.playEmergencyShield();
+        } else {
+          sfx.playCorePulse();
+        }
+      }),
+      sim.onCoreDamaged((ev) => sfx.playCoreHit(ev.shielded)),
+      sim.onPowerEvent((ev) => sfx.playPowerSpark(ev.kind === 'fuse')),
+      sim.onTileDamaged((ev) => {
+        const t = sim.world.getTile(ev.coord).object;
+        const isWood =
+          t === TileObjectType.AlienTree ||
+          t === TileObjectType.GlowTree ||
+          t === TileObjectType.CrystalTree ||
+          t === TileObjectType.AlienGrass ||
+          t === TileObjectType.WoodWall;
+        if (ev.hp > 0) sfx.playMineHit(isWood);
+      }),
+      sim.onTileBroken((ev) => {
+        const t = ev.objectType;
+        const isWood =
+          t === TileObjectType.AlienTree ||
+          t === TileObjectType.GlowTree ||
+          t === TileObjectType.CrystalTree ||
+          t === TileObjectType.AlienGrass ||
+          t === TileObjectType.WoodWall;
+        sfx.playTileBreak(isWood);
+      }),
+      sim.onRocketEvent((ev) => {
+        if (ev.kind === 'stage_complete') {
+          sfx.playRocketStage(ev.stage ?? 1);
+          void saveCurrentWorld('auto', true);
+        } else if (ev.kind === 'charge_start') {
+          sfx.playWarningSiren();
+        } else if (ev.kind === 'charge_complete') {
+          sfx.playRocketStage(6);
+        } else if (ev.kind === 'launch_start') {
+          sfx.playWarningSiren();
+        } else if (ev.kind === 'countdown_tick') {
+          sfx.playRocketCountdown(ev.countdownSec ?? 10);
+        } else if (ev.kind === 'launched') {
+          sfx.playRocketLaunch();
+          setTimeout(() => sfx.playVictoryFanfare(), 450);
+          void saveCurrentWorld('manual', true);
+        } else if (ev.kind === 'regressed') {
+          sfx.playExplosion();
+        }
+      }),
       sim.onEnemyDamaged((ev) => {
         if (ev.killed) sfx.playKill();
         else sfx.playHit();
@@ -265,6 +315,15 @@ async function bootstrap(): Promise<void> {
       isOxygenOverlayEnabled: () => renderer.showOxygenOverlay,
       toggleOxygenOverlay: () => {
         renderer.showOxygenOverlay = !renderer.showOxygenOverlay;
+      },
+      isSfxEnabled: () => sfx.sfxEnabled,
+      toggleSfx: () => {
+        sfx.sfxEnabled = !sfx.sfxEnabled;
+      },
+      isBgmEnabled: () => sfx.bgmEnabled,
+      toggleBgm: () => {
+        sfx.unlock();
+        sfx.bgmEnabled = !sfx.bgmEnabled;
       },
     },
   );
@@ -431,6 +490,18 @@ async function bootstrap(): Promise<void> {
         void saveCurrentWorld('auto', false);
       }
     }
+
+    const bgmMode: BgmMode =
+      lobby.isOpen || sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory
+        ? 'silent'
+        : sim.rocketState && (sim.rocketState.status === 'charging' || sim.rocketState.status === 'launching')
+          ? 'rocket'
+          : sim.threat.isWarningActive || sim.enemies.some((e) => !e.isNestGuard)
+            ? 'combat'
+            : renderer.atmosphere.isNight()
+              ? 'night'
+              : 'day';
+    sfx.updateBgm(dt, bgmMode);
 
     renderer.render(dt, frameInput.aimWorldX, frameInput.aimWorldY);
     hud.update(dt);

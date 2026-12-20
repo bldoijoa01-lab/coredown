@@ -1,3 +1,4 @@
+import { BALANCE } from '../config/balance';
 import { ItemId, ToolTier } from '../items/itemTypes';
 import { CHUNK_SIZE, type ChunkCoord } from './coords';
 import {
@@ -307,6 +308,19 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
     secondaryDropCount: 1,
     isPlayerBuilt: false,
     refundItem: ItemId.None,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.RocketPad]: {
+    type: TileObjectType.RocketPad,
+    displayName: '탈출 로켓 발사대',
+    maxHp: BALANCE.ROCKET_MAX_HP,
+    requiredToolTier: ToolTier.Iron,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.RocketPadItem,
     regrowSeconds: 0,
   },
 };

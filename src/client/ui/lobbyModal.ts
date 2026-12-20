@@ -363,9 +363,11 @@ export class LobbyModal {
       const phaseTxt =
         meta.phase === GamePhase.BaseSelection
           ? '기지 선정'
-          : meta.phase === GamePhase.GameOver
-            ? '게임 오버'
-            : `웨이브 ${meta.waveNumber}`;
+          : meta.phase === GamePhase.Victory
+            ? '탈출 성공'
+            : meta.phase === GamePhase.GameOver
+              ? '게임 오버'
+              : `웨이브 ${meta.waveNumber}`;
       const timeStr = meta.updatedAt ? new Date(meta.updatedAt).toLocaleString('ko-KR') : '';
       info.innerHTML =
         `<div class="recipe-name">${meta.worldName}${meta.hardcore ? ' <span class="ing-missing">[하드코어]</span>' : ''}</div>` +

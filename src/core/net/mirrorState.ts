@@ -40,6 +40,7 @@ export function buildStatePacket(
       openChestCoord: p.openChestCoord ? { ...p.openChestCoord } : null,
       openFurnaceCoord: p.openFurnaceCoord ? { ...p.openFurnaceCoord } : null,
       openCoreConsole: p.openCoreConsole,
+      openRocketConsole: p.openRocketConsole,
     };
     if (p.id === recipientPlayerId) {
       players.push({ ...base, inventorySlots: p.inventory.getSlotsSnapshot() });
@@ -75,6 +76,22 @@ export function buildStatePacket(
           ...sim.coreProposal,
           coord: { ...sim.coreProposal.coord },
           approvals: [...sim.coreProposal.approvals],
+        }
+      : null,
+    rocketState: sim.rocketState
+      ? {
+          ...sim.rocketState,
+          coord: { ...sim.rocketState.coord },
+          boardedPlayerIds: [...sim.rocketState.boardedPlayerIds],
+        }
+      : null,
+    victorySummary: sim.victorySummary
+      ? {
+          ...sim.victorySummary,
+          escapedPlayerIds: [...sim.victorySummary.escapedPlayerIds],
+          escapedPlayerNames: [...sim.victorySummary.escapedPlayerNames],
+          leftBehindPlayerIds: [...sim.victorySummary.leftBehindPlayerIds],
+          leftBehindPlayerNames: [...sim.victorySummary.leftBehindPlayerNames],
         }
       : null,
     threat: {
@@ -214,6 +231,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.openChestCoord = sp.openChestCoord ? { ...sp.openChestCoord } : null;
     p.openFurnaceCoord = sp.openFurnaceCoord ? { ...sp.openFurnaceCoord } : null;
     p.openCoreConsole = sp.openCoreConsole ?? false;
+    p.openRocketConsole = sp.openRocketConsole ?? false;
     if (sp.inventorySlots) {
       p.inventory.replaceAllSlots(sp.inventorySlots);
     }
@@ -223,6 +241,23 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
       mirrorSim.players.delete(id);
     }
   }
+
+  mirrorSim.rocketState = packet.rocketState
+    ? {
+        ...packet.rocketState,
+        coord: { ...packet.rocketState.coord },
+        boardedPlayerIds: [...packet.rocketState.boardedPlayerIds],
+      }
+    : null;
+  mirrorSim.victorySummary = packet.victorySummary
+    ? {
+        ...packet.victorySummary,
+        escapedPlayerIds: [...packet.victorySummary.escapedPlayerIds],
+        escapedPlayerNames: [...packet.victorySummary.escapedPlayerNames],
+        leftBehindPlayerIds: [...packet.victorySummary.leftBehindPlayerIds],
+        leftBehindPlayerNames: [...packet.victorySummary.leftBehindPlayerNames],
+      }
+    : null;
 
   mirrorSim.enemies.length = 0;
   for (const e of packet.enemies) {
@@ -360,6 +395,21 @@ export function applyClientAction(
       break;
     case 'activate_emergency_shield':
       sim.tryActivateEmergencyShield(playerId);
+      break;
+    case 'advance_rocket_stage':
+      sim.tryAdvanceRocketStage(playerId);
+      break;
+    case 'start_rocket_charging':
+      sim.tryStartRocketCharging(playerId);
+      break;
+    case 'start_rocket_launch':
+      sim.tryStartRocketLaunch(playerId);
+      break;
+    case 'toggle_board_rocket':
+      sim.tryToggleBoardRocket(playerId);
+      break;
+    case 'upgrade_rocket_wire':
+      sim.tryUpgradeRocketWire(playerId);
       break;
   }
 }

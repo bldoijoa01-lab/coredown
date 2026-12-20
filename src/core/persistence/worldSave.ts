@@ -5,11 +5,13 @@ import type {
   CoreProposalState,
   CoreState,
   DeathDropBag,
+  EscapeRocketState,
   FurnaceState,
   GameStats,
   GeneratorState,
   NestEntity,
   TurretState,
+  VictorySummary,
 } from '../simulation/entities';
 import type { NestModifierId } from '../simulation/nestCatalog';
 import type { PowerSnapshot } from '../simulation/powerSystem';
@@ -80,6 +82,8 @@ export interface WorldSaveSnapshot {
   readonly coreState: CoreState | null;
   readonly coreBuildRadius?: number;
   readonly coreProposal: CoreProposalState | null;
+  readonly rocketState?: EscapeRocketState | null;
+  readonly victorySummary?: VictorySummary | null;
   readonly threat: SerializedThreatState;
   readonly stats: GameStats;
   readonly modifiedTiles: readonly TileDelta[];
@@ -216,6 +220,22 @@ export function serializeSimulation(
       coord: { ...n.coord },
       modifiers: [...n.modifiers],
     })),
+    rocketState: sim.rocketState
+      ? {
+          ...sim.rocketState,
+          coord: { ...sim.rocketState.coord },
+          boardedPlayerIds: [...sim.rocketState.boardedPlayerIds],
+        }
+      : null,
+    victorySummary: sim.victorySummary
+      ? {
+          ...sim.victorySummary,
+          escapedPlayerIds: [...sim.victorySummary.escapedPlayerIds],
+          escapedPlayerNames: [...sim.victorySummary.escapedPlayerNames],
+          leftBehindPlayerIds: [...sim.victorySummary.leftBehindPlayerIds],
+          leftBehindPlayerNames: [...sim.victorySummary.leftBehindPlayerNames],
+        }
+      : null,
     power: sim.power.exportSnapshot(),
     dropBags: sim.dropBags.map((b) => ({
       ...b,
@@ -274,6 +294,30 @@ export function deserializeSimulation(
         ...snapshot.coreProposal,
         coord: { ...snapshot.coreProposal.coord },
         approvals: [...snapshot.coreProposal.approvals],
+      }
+    : null;
+  sim.rocketState = snapshot.rocketState
+    ? {
+        ...snapshot.rocketState,
+        coord: { ...snapshot.rocketState.coord },
+        boardedPlayerIds: [...(snapshot.rocketState.boardedPlayerIds ?? [])],
+      }
+    : null;
+  if (sim.rocketState) {
+    const rt = sim.world.getTile(sim.rocketState.coord);
+    if (rt.object !== 0) {
+      rt.objectHp = sim.rocketState.hp;
+      rt.objectMaxHp = sim.rocketState.maxHp;
+      sim.world.setTile(sim.rocketState.coord, rt);
+    }
+  }
+  sim.victorySummary = snapshot.victorySummary
+    ? {
+        ...snapshot.victorySummary,
+        escapedPlayerIds: [...(snapshot.victorySummary.escapedPlayerIds ?? [])],
+        escapedPlayerNames: [...(snapshot.victorySummary.escapedPlayerNames ?? [])],
+        leftBehindPlayerIds: [...(snapshot.victorySummary.leftBehindPlayerIds ?? [])],
+        leftBehindPlayerNames: [...(snapshot.victorySummary.leftBehindPlayerNames ?? [])],
       }
     : null;
 

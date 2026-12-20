@@ -75,6 +75,9 @@ export enum ItemId {
   ScannerModuleItem = 44,
   BarrierModuleItem = 45,
   RepairDroneModuleItem = 46,
+  // Stage 6 additions (v0.6 §6-1)
+  MechanicalPart = 47,
+  RocketPadItem = 48,
 }
 
 export interface ItemDefinition {
@@ -620,6 +623,28 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     miningPower: 10,
     placesObject: TileObjectType.None,
     color: '#6ef59a',
+  },
+  [ItemId.MechanicalPart]: {
+    id: ItemId.MechanicalPart,
+    displayName: '기계 부품',
+    category: ItemCategory.Resource,
+    maxStack: 99,
+    toolTier: ToolTier.Hand,
+    toolKind: ToolKind.None,
+    miningPower: 10,
+    placesObject: TileObjectType.None,
+    color: '#d4b46c',
+  },
+  [ItemId.RocketPadItem]: {
+    id: ItemId.RocketPadItem,
+    displayName: '탈출 로켓 발사대',
+    category: ItemCategory.Placeable,
+    maxStack: 1,
+    toolTier: ToolTier.Hand,
+    toolKind: ToolKind.None,
+    miningPower: 10,
+    placesObject: TileObjectType.RocketPad,
+    color: '#ffce54',
   },
 };
 

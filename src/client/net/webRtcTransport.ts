@@ -206,6 +206,9 @@ export class WebRtcHostTransport implements IGameTransport {
       this.sim.onStructureRepaired((event) => broadcastEv({ type: 'structure_repaired', event })),
       this.sim.onPlayerRevived((event) => broadcastEv({ type: 'player_revived', event })),
       this.sim.onPing((event) => broadcastEv({ type: 'ping', event })),
+      this.sim.onPowerEvent((event) => broadcastEv({ type: 'power_event', event })),
+      this.sim.onRocketEvent((event) => broadcastEv({ type: 'rocket_event', event })),
+      this.sim.onCoreDamaged((event) => broadcastEv({ type: 'core_damaged', event })),
     ];
   }
 
@@ -466,6 +469,21 @@ export class WebRtcHostTransport implements IGameTransport {
   }
   public requestActivateEmergencyShield(): void {
     this.sim.tryActivateEmergencyShield();
+  }
+  public requestAdvanceRocketStage(): void {
+    this.sim.tryAdvanceRocketStage();
+  }
+  public requestStartRocketCharging(): void {
+    this.sim.tryStartRocketCharging();
+  }
+  public requestStartRocketLaunch(): void {
+    this.sim.tryStartRocketLaunch();
+  }
+  public requestToggleBoardRocket(): void {
+    this.sim.tryToggleBoardRocket();
+  }
+  public requestUpgradeRocketWire(): void {
+    this.sim.tryUpgradeRocketWire();
   }
   public getSimulation(): GameSimulation {
     return this.sim;
@@ -785,6 +803,21 @@ export class WebRtcClientTransport implements IGameTransport {
   }
   public requestActivateEmergencyShield(): void {
     this.sendAction({ type: 'activate_emergency_shield' });
+  }
+  public requestAdvanceRocketStage(): void {
+    this.sendAction({ type: 'advance_rocket_stage' });
+  }
+  public requestStartRocketCharging(): void {
+    this.sendAction({ type: 'start_rocket_charging' });
+  }
+  public requestStartRocketLaunch(): void {
+    this.sendAction({ type: 'start_rocket_launch' });
+  }
+  public requestToggleBoardRocket(): void {
+    this.sendAction({ type: 'toggle_board_rocket' });
+  }
+  public requestUpgradeRocketWire(): void {
+    this.sendAction({ type: 'upgrade_rocket_wire' });
   }
   public getSimulation(): GameSimulation {
     return this.sim;

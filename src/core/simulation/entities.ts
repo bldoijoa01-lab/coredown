@@ -193,3 +193,57 @@ export interface PingEvent {
   readonly y: number;
   readonly color: string;
 }
+
+export type RocketStatus = 'assembling' | 'charging' | 'ready_to_launch' | 'launching' | 'launched';
+
+export interface EscapeRocketState {
+  readonly coord: TileCoord;
+  hp: number;
+  maxHp: number;
+  stage: number;
+  status: RocketStatus;
+  chargeSeconds: number;
+  chargeTargetSeconds: number;
+  chargeWaveTimer: number;
+  launchCountdown: number;
+  boardedPlayerIds: string[];
+  powerPaused: boolean;
+}
+
+export interface VictorySummary {
+  readonly escapedPlayerIds: readonly string[];
+  readonly escapedPlayerNames: readonly string[];
+  readonly leftBehindPlayerIds: readonly string[];
+  readonly leftBehindPlayerNames: readonly string[];
+  readonly survivedSeconds: number;
+  readonly enemiesKilled: number;
+  readonly wavesCleared: number;
+  readonly structuresBuilt: number;
+  readonly nestsDestroyed: number;
+  readonly hardcore: boolean;
+}
+
+export interface PowerAlertEvent {
+  readonly kind: 'overload' | 'fuse';
+  readonly linkId: string;
+}
+
+export interface RocketEvent {
+  readonly kind:
+    | 'stage_complete'
+    | 'charge_start'
+    | 'charge_complete'
+    | 'countdown_tick'
+    | 'launch_start'
+    | 'launched'
+    | 'regressed';
+  readonly stage?: number;
+  readonly countdownSec?: number;
+}
+
+export interface CoreDamagedEvent {
+  readonly coord: TileCoord;
+  readonly remainingHp: number;
+  readonly maxHp: number;
+  readonly shielded: boolean;
+}

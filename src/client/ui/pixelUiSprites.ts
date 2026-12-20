@@ -17,7 +17,9 @@ export type HudIconKind =
   | 'overlayBuild'
   | 'overlayO2'
   | 'shield'
-  | 'nest';
+  | 'nest'
+  | 'rocket'
+  | 'audio';
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
@@ -583,6 +585,22 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
       p(ctx, 2, 7, 2, 2, '#4be8ff');
       p(ctx, 12, 7, 2, 2, '#4be8ff');
       break;
+    case ItemId.MechanicalPart:
+      p(ctx, 6, 2, 4, 12, '#d4b46c');
+      p(ctx, 2, 6, 12, 4, '#d4b46c');
+      p(ctx, 4, 4, 8, 8, '#f0d58c');
+      p(ctx, 6, 6, 4, 4, '#2d3748');
+      break;
+    case ItemId.RocketPadItem:
+      p(ctx, 2, 11, 12, 3, '#525f70');
+      p(ctx, 3, 12, 2, 1, '#f5c542');
+      p(ctx, 7, 12, 2, 1, '#f5c542');
+      p(ctx, 11, 12, 2, 1, '#f5c542');
+      p(ctx, 6, 4, 4, 7, '#dce5ee');
+      p(ctx, 7, 2, 2, 2, '#ff6b52');
+      p(ctx, 4, 9, 2, 2, '#c74838');
+      p(ctx, 10, 9, 2, 2, '#c74838');
+      break;
     default:
       p(ctx, 5, 5, 6, 6, '#485666');
       break;
@@ -701,6 +719,20 @@ function drawHudIconSprite(kind: HudIconKind): HTMLCanvasElement {
       p(ctx, 2, 4, 8, 4, '#b82e8a');
       p(ctx, 3, 8, 6, 2, '#69194e');
       p(ctx, 5, 4, 2, 2, '#ffd6f6');
+      break;
+    case 'rocket':
+      p(ctx, 5, 1, 2, 2, '#ff6b52');
+      p(ctx, 4, 3, 4, 5, '#e8f1fa');
+      p(ctx, 2, 6, 2, 2, '#d9483b');
+      p(ctx, 8, 6, 2, 2, '#d9483b');
+      p(ctx, 5, 4, 2, 2, '#4be8ff');
+      p(ctx, 5, 8, 2, 2, '#ffd447');
+      break;
+    case 'audio':
+      p(ctx, 2, 4, 2, 4, '#d9e6f2');
+      p(ctx, 4, 3, 2, 6, '#9cb4cc');
+      p(ctx, 7, 4, 1, 4, '#5ee0ff');
+      p(ctx, 9, 3, 1, 6, '#5ee0ff');
       break;
   }
   return outlineCanvas(c, '#070b12');

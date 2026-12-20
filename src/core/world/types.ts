@@ -58,6 +58,7 @@ export enum TileObjectType {
   OxygenGenerator = 20,
   GeothermalGenerator = 21,
   RareOreWall = 22,
+  RocketPad = 23,
 }
 
 export interface TileObjectDefinition {

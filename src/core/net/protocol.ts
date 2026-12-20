@@ -1,12 +1,14 @@
 import type { Difficulty } from '../config/balance';
 import type { ItemId, ItemStack } from '../items/itemTypes';
 import type {
+  CoreDamagedEvent,
   CoreModuleId,
   CoreProposalState,
   CoreState,
   DeathDropBag,
   EnemyDamagedEvent,
   EnemyEntity,
+  EscapeRocketState,
   FurnaceState,
   GameStats,
   GeneratorState,
@@ -15,9 +17,12 @@ import type {
   PingEvent,
   PlayerDamagedEvent,
   PlayerRevivedEvent,
+  PowerAlertEvent,
   ProjectileEntity,
+  RocketEvent,
   StructureRepairedEvent,
   TurretState,
+  VictorySummary,
 } from '../simulation/entities';
 import type { NestModifierId } from '../simulation/nestCatalog';
 import type { PowerSnapshot } from '../simulation/powerSystem';
@@ -67,7 +72,12 @@ export type PlayerAction =
   | { type: 'upgrade_core' }
   | { type: 'install_core_module'; moduleId: CoreModuleId }
   | { type: 'uninstall_core_module'; moduleId: CoreModuleId }
-  | { type: 'activate_emergency_shield' };
+  | { type: 'activate_emergency_shield' }
+  | { type: 'advance_rocket_stage' }
+  | { type: 'start_rocket_charging' }
+  | { type: 'start_rocket_launch' }
+  | { type: 'toggle_board_rocket' }
+  | { type: 'upgrade_rocket_wire' };
 
 export type SimEventPacket =
   | { type: 'toast'; message: string; targetPlayerId?: string }
@@ -83,7 +93,10 @@ export type SimEventPacket =
   | { type: 'structure_repaired'; event: StructureRepairedEvent }
   | { type: 'player_revived'; event: PlayerRevivedEvent }
   | { type: 'ping'; event: PingEvent }
-  | { type: 'wave_cleared'; waveNumber: number };
+  | { type: 'wave_cleared'; waveNumber: number }
+  | { type: 'power_event'; event: PowerAlertEvent }
+  | { type: 'rocket_event'; event: RocketEvent }
+  | { type: 'core_damaged'; event: CoreDamagedEvent };
 
 export interface SerializedPlayerLiveState {
   readonly id: string;
@@ -114,6 +127,7 @@ export interface SerializedPlayerLiveState {
   readonly openChestCoord: TileCoord | null;
   readonly openFurnaceCoord: TileCoord | null;
   readonly openCoreConsole?: boolean;
+  readonly openRocketConsole?: boolean;
   readonly inventorySlots?: readonly ItemStack[];
 }
 
@@ -143,6 +157,8 @@ export interface StatePacket {
   readonly coreState: CoreState | null;
   readonly coreBuildRadius?: number;
   readonly coreProposal: CoreProposalState | null;
+  readonly rocketState?: EscapeRocketState | null;
+  readonly victorySummary?: VictorySummary | null;
   readonly threat: ThreatPacket;
   readonly stats: GameStats;
   readonly players: readonly SerializedPlayerLiveState[];

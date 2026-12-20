@@ -11,6 +11,7 @@ import {
   HOTBAR_SLOT_COUNT,
   ItemId,
   NEST_MODIFIERS,
+  ROCKET_STAGE_SPECS,
   getItemDefinition,
   isStackEmpty,
   type CoreModuleId,
@@ -33,6 +34,10 @@ export interface HudVisualControls {
   toggleBuildOverlay(): void;
   isOxygenOverlayEnabled(): boolean;
   toggleOxygenOverlay(): void;
+  isSfxEnabled?(): boolean;
+  toggleSfx?(): void;
+  isBgmEnabled?(): boolean;
+  toggleBgm?(): void;
 }
 
 export interface HudActions {
@@ -137,7 +142,8 @@ export class Stage1Hud {
       '<span style="color:#5ee0ff">● 팀원</span>' +
       '<span style="color:#62f58a">■ 포탑/용광로</span>' +
       '<span style="color:#ff5252">● 적</span>' +
-      '<span style="color:#ff5cd6">◆ 둥지</span>';
+      '<span style="color:#ff5cd6">◆ 둥지</span>' +
+      '<span style="color:#ffd84d">▲ 로켓</span>';
     this.fullMapModalEl.append(fmHeader, this.fullMapCanvas, fmLegend);
 
     this.integratedModalEl = this.createEl('div', 'integrated-modal');
@@ -272,7 +278,7 @@ export class Stage1Hud {
       .join(',');
     const vc = this.visualControls;
     const visualSig = vc
-      ? `${vc.isEffectsEnabled() ? 1 : 0}|${vc.getTimeModeLabel()}|${vc.isRainEnabled() ? 1 : 0}|${vc.isPowerOverlayEnabled() ? 1 : 0}${vc.isBuildOverlayEnabled() ? 1 : 0}${vc.isOxygenOverlayEnabled() ? 1 : 0}`
+      ? `${vc.isEffectsEnabled() ? 1 : 0}|${vc.getTimeModeLabel()}|${vc.isRainEnabled() ? 1 : 0}|${vc.isPowerOverlayEnabled() ? 1 : 0}${vc.isBuildOverlayEnabled() ? 1 : 0}${vc.isOxygenOverlayEnabled() ? 1 : 0}|${vc.isSfxEnabled ? (vc.isSfxEnabled() ? 1 : 0) : '-'}${vc.isBgmEnabled ? (vc.isBgmEnabled() ? 1 : 0) : '-'}`
       : '';
 
     const pw = sim.getCorePowerStats();
@@ -293,8 +299,14 @@ export class Stage1Hud {
       this.transport.mode === 'websocket' ? 'WS' : this.transport.mode === 'webrtc' ? 'P2P' : 'LOCAL';
     title.textContent = `COREDOWN [${modeTag}]`;
     const badge = document.createElement('span');
-    badge.className = `status-badge ${isSafe ? 'badge-safe' : 'badge-active'}`;
-    badge.textContent = isSafe ? '안전 탐색' : sim.phase === GamePhase.GameOver ? '게임 오버' : '방어전';
+    badge.className = `status-badge ${isSafe || sim.phase === GamePhase.Victory ? 'badge-safe' : 'badge-active'}`;
+    badge.textContent = isSafe
+      ? '안전 탐색'
+      : sim.phase === GamePhase.Victory
+        ? '탈출 성공'
+        : sim.phase === GamePhase.GameOver
+          ? '게임 오버'
+          : '방어전';
     header.append(title, badge);
     this.statusEl.appendChild(header);
 
@@ -458,11 +470,70 @@ export class Stage1Hud {
 
       visualRow.append(fxBtn, timeBtn, rainBtn);
       this.statusEl.appendChild(visualRow);
+
+      if (vc.isSfxEnabled && vc.toggleSfx && vc.isBgmEnabled && vc.toggleBgm) {
+        const audioRow = document.createElement('div');
+        audioRow.className = 'visual-row';
+        const sfxOn = vc.isSfxEnabled();
+        const bgmOn = vc.isBgmEnabled();
+
+        const sfxBtn = document.createElement('button');
+        sfxBtn.className = `btn ${sfxOn ? 'btn-active' : ''}`;
+        sfxBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('audio')}" alt="" />효과음 ${sfxOn ? 'ON' : 'OFF'}`;
+        sfxBtn.addEventListener('click', () => {
+          vc.toggleSfx!();
+          this.forceRefresh();
+        });
+
+        const bgmBtn = document.createElement('button');
+        bgmBtn.className = `btn ${bgmOn ? 'btn-active' : ''}`;
+        bgmBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('audio')}" alt="" />BGM ${bgmOn ? 'ON' : 'OFF'}`;
+        bgmBtn.addEventListener('click', () => {
+          vc.toggleBgm!();
+          this.forceRefresh();
+        });
+
+        audioRow.append(sfxBtn, bgmBtn);
+        this.statusEl.appendChild(audioRow);
+      }
     }
   }
 
   private renderThreatBanner(sim: GameSimulation): void {
     const timeLabel = this.visualControls ? this.visualControls.getTimeShortLabel() : '';
+
+    // Stage 6 Escape Rocket Priority Banner
+    if (sim.rocketState && sim.phase !== GamePhase.Victory) {
+      const r = sim.rocketState;
+      if (r.status === 'launching') {
+        const sec = Math.ceil(Math.max(0, r.launchCountdown));
+        const sig = `rk-launch|${sec}|${r.boardedPlayerIds.length}|${Math.ceil(r.hp)}`;
+        if (sig === this.lastBannerSig) return;
+        this.lastBannerSig = sig;
+        this.bannerEl.className = 'panel threat-banner warning';
+        this.bannerEl.innerHTML =
+          `<div class="threat-title" style="color:#ffd84d"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" alt="" />이륙 ${sec}초! 발사대 탑승 (${r.boardedPlayerIds.length}명)</div>` +
+          `<div class="threat-sub">로켓 HP ${Math.round(r.hp)}/${r.maxHp} · ${timeLabel}</div>`;
+        return;
+      }
+      if (r.status === 'charging') {
+        const cur = Math.floor(r.chargeSeconds);
+        const tgt = Math.floor(r.chargeTargetSeconds);
+        const mm = String(Math.floor(cur / 60)).padStart(2, '0');
+        const ss = String(cur % 60).padStart(2, '0');
+        const tmm = String(Math.floor(tgt / 60)).padStart(2, '0');
+        const tss = String(tgt % 60).padStart(2, '0');
+        const waveSec = Math.ceil(Math.max(0, r.chargeWaveTimer));
+        const sig = `rk-charge|${cur}|${r.powerPaused ? 1 : 0}|${waveSec}|${Math.ceil(r.hp)}`;
+        if (sig === this.lastBannerSig) return;
+        this.lastBannerSig = sig;
+        this.bannerEl.className = `panel threat-banner ${r.powerPaused ? 'warning' : 'proposal'}`;
+        this.bannerEl.innerHTML =
+          `<div class="threat-title" style="color:${r.powerPaused ? '#ff9f43' : '#5ef2ff'}"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" alt="" />로켓 충전 ${mm}:${ss} / ${tmm}:${tss} · ${BALANCE.ROCKET_CHARGE_WATTS}W${r.powerPaused ? ' (정지!)' : ''}</div>` +
+          `<div class="threat-sub">로켓 HP ${Math.round(r.hp)}/${r.maxHp} · 동시 습격 ${waveSec}초 · ${timeLabel}</div>`;
+        return;
+      }
+    }
 
     // Co-op Core Proposal Consensus Banner (v0.5 §4-1)
     if (sim.phase === GamePhase.BaseSelection && sim.coreProposal) {
@@ -796,13 +867,14 @@ export class Stage1Hud {
     const chest = sim.getOpenChestInventory();
     const furnace = sim.getOpenFurnaceState();
     const coreOpen = sim.player.openCoreConsole && sim.coreState !== null;
-    if (!chest && !furnace && !coreOpen) {
+    const rocketOpen = sim.player.openRocketConsole && sim.rocketState !== null;
+    if (!chest && !furnace && !coreOpen && !rocketOpen) {
       this.sideModalEl.innerHTML = '';
       this.lastSideSig = '';
       return;
     }
 
-    let sig = chest ? 'C|' : furnace ? 'F|' : 'K|';
+    let sig = chest ? 'C|' : furnace ? 'F|' : rocketOpen ? 'R|' : 'K|';
     if (chest) {
       for (let i = 0; i < chest.slotCount; i++) {
         const s = chest.getSlot(i);
@@ -815,6 +887,19 @@ export class Stage1Hud {
       }
     } else if (furnace) {
       sig += `${furnace.fuel}|${furnace.inputOre}:${furnace.inputCount}|${furnace.outputIngot}:${furnace.outputCount}|${furnace.progress.toFixed(1)}`;
+    } else if (rocketOpen && sim.rocketState) {
+      const r = sim.rocketState;
+      const wire = sim.getRocketWireStatus();
+      sig += `${r.stage}|${r.status}|${Math.round(r.hp)}|${Math.floor(r.chargeSeconds)}|${r.powerPaused ? 1 : 0}|${Math.ceil(r.launchCountdown)}|${Math.ceil(r.chargeWaveTimer)}|${r.boardedPlayerIds.join(',')}|${wire}|`;
+      for (const reqId of [
+        ItemId.IronIngot,
+        ItemId.CopperIngot,
+        ItemId.RareIngot,
+        ItemId.MechanicalPart,
+        ItemId.NestCrystal,
+      ]) {
+        sig += `${sim.player.inventory.countOf(reqId)},`;
+      }
     } else if (coreOpen && sim.coreState) {
       const c = sim.coreState;
       const pw = sim.getCorePowerStats();
@@ -834,6 +919,151 @@ export class Stage1Hud {
     if (sig === this.lastSideSig) return;
     this.lastSideSig = sig;
     this.sideModalEl.innerHTML = '';
+
+    if (rocketOpen && sim.rocketState) {
+      const r = sim.rocketState;
+      const wireStatus = sim.getRocketWireStatus();
+      const panel = document.createElement('div');
+      panel.className = 'panel';
+      panel.style.minWidth = '300px';
+
+      const header = document.createElement('div');
+      header.className = 'panel-header';
+      header.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" alt="" />탈출 로켓 콘솔 (${r.stage}/${BALANCE.ROCKET_MAX_STAGE})</span>`;
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'btn';
+      closeBtn.textContent = 'X';
+      closeBtn.addEventListener('click', () => {
+        this.transport.requestCloseModals();
+        this.forceRefresh();
+      });
+      header.appendChild(closeBtn);
+      panel.appendChild(header);
+
+      const wireLabel =
+        wireStatus === 'iron'
+          ? '<span style="color:#9be564">철선(300W ✓)</span>'
+          : wireStatus === 'copper'
+            ? '<span style="color:#ff9f43">구리선(100W — 300W 과부하 주의!)</span>'
+            : '<span class="ing-missing">미연결</span>';
+
+      const statsDiv = document.createElement('div');
+      statsDiv.style.marginBottom = '6px';
+      statsDiv.style.fontSize = '11px';
+      statsDiv.innerHTML =
+        `<div>조립 단계: <strong>${r.stage}/${BALANCE.ROCKET_MAX_STAGE}</strong> · 내구도: <strong style="color:#ffd447">${Math.round(r.hp)}/${r.maxHp}</strong></div>` +
+        `<div>전선 상태: ${wireLabel}</div>`;
+      panel.appendChild(statsDiv);
+
+      if (wireStatus !== 'iron') {
+        const wireBtn = document.createElement('button');
+        wireBtn.className = 'btn';
+        wireBtn.style.width = '100%';
+        wireBtn.style.marginBottom = '6px';
+        wireBtn.textContent = '전선 연결/철선(300W) 업그레이드 (철 주괴 ×2)';
+        wireBtn.addEventListener('click', () => {
+          this.transport.requestUpgradeRocketWire();
+          this.forceRefresh();
+        });
+        panel.appendChild(wireBtn);
+      }
+
+      if (r.status === 'assembling' && r.stage < BALANCE.ROCKET_MAX_STAGE) {
+        const spec = ROCKET_STAGE_SPECS[r.stage];
+        if (spec) {
+          const box = document.createElement('div');
+          box.style.padding = '5px';
+          box.style.border = '1px solid rgba(255,212,71,0.35)';
+          box.style.marginBottom = '6px';
+          const ingHtml = spec.ingredients
+            .map((ing) => {
+              const have = sim.player.inventory.countOf(ing.id);
+              const cls = have >= ing.count ? 'ing-ok' : 'ing-missing';
+              return `<span class="${cls}">${getItemDefinition(ing.id).displayName} ${have}/${ing.count}</span>`;
+            })
+            .join(' · ');
+          box.innerHTML =
+            `<div class="recipe-name">${spec.stage}단계: ${spec.displayName}</div>` +
+            `<div class="muted" style="font-size:10px;margin:2px 0">조립 시: ${spec.raidSummary}</div>` +
+            `<div class="recipe-ings">${ingHtml}</div>`;
+          const assembleBtn = document.createElement('button');
+          assembleBtn.className = 'btn btn-primary';
+          assembleBtn.style.width = '100%';
+          assembleBtn.style.marginTop = '5px';
+          assembleBtn.textContent = `${spec.stage}단계 조립`;
+          assembleBtn.addEventListener('click', () => {
+            this.transport.requestAdvanceRocketStage();
+            this.forceRefresh();
+          });
+          box.appendChild(assembleBtn);
+          panel.appendChild(box);
+        }
+      } else if (r.status === 'assembling' && r.stage >= BALANCE.ROCKET_MAX_STAGE) {
+        const chargeBtn = document.createElement('button');
+        chargeBtn.className = 'btn btn-primary';
+        chargeBtn.style.width = '100%';
+        chargeBtn.textContent = '5분(300W) 충전 방어전 시작';
+        chargeBtn.addEventListener('click', () => {
+          this.transport.requestStartRocketCharging();
+          this.forceRefresh();
+        });
+        panel.appendChild(chargeBtn);
+      } else if (r.status === 'charging') {
+        const cur = Math.floor(r.chargeSeconds);
+        const tgt = Math.floor(r.chargeTargetSeconds);
+        const pct = Math.min(100, Math.round((r.chargeSeconds / Math.max(1, r.chargeTargetSeconds)) * 100));
+        const mm = String(Math.floor(cur / 60)).padStart(2, '0');
+        const ss = String(cur % 60).padStart(2, '0');
+        const tmm = String(Math.floor(tgt / 60)).padStart(2, '0');
+        const tss = String(tgt % 60).padStart(2, '0');
+        const box = document.createElement('div');
+        box.innerHTML =
+          `<div class="bar-wrap"><span class="bar-label" style="color:${r.powerPaused ? '#ff9f43' : '#5ef2ff'}">충전</span><div class="bar-track"><div class="bar-fill-o2" style="width:${pct}%"></div></div><span>${mm}:${ss}/${tmm}:${tss}</span></div>` +
+          `<div class="muted" style="font-size:10px;margin-top:4px">${r.powerPaused ? '<span class="ing-missing">⚠ 전력 부족(300W 필요) — 일시 정지 (진행도 보존)</span>' : '⚡ 300W 전력 정상 공급 중'} · 다음 동시 습격 ${Math.ceil(r.chargeWaveTimer)}초</div>`;
+        panel.appendChild(box);
+      } else if (r.status === 'ready_to_launch' || r.status === 'launching') {
+        const connected = sim.getConnectedPlayers();
+        const isBoarded = r.boardedPlayerIds.includes(sim.localPlayerId);
+        const boardedNames = r.boardedPlayerIds
+          .map((pid) => sim.players.get(pid)?.name ?? pid)
+          .join(', ');
+        const info = document.createElement('div');
+        info.style.fontSize = '11px';
+        info.style.marginBottom = '6px';
+        info.innerHTML =
+          `<div>탑승 인원: <strong>${r.boardedPlayerIds.length}/${connected.length}명</strong>${boardedNames ? ` (${boardedNames})` : ''}</div>` +
+          (r.status === 'launching'
+            ? `<div style="color:#ffd84d;font-weight:bold;margin-top:3px">이륙 카운트다운: ${Math.ceil(r.launchCountdown)}초</div>`
+            : '<div class="muted" style="font-size:10px">전원 탑승 또는 1명 이상 탑승 후 발사 가능</div>');
+        panel.appendChild(info);
+
+        const boardBtn = document.createElement('button');
+        boardBtn.className = `btn ${isBoarded ? '' : 'btn-primary'}`;
+        boardBtn.style.width = '100%';
+        boardBtn.style.marginBottom = '5px';
+        boardBtn.textContent = isBoarded ? '로켓 하차' : '로켓 탑승';
+        boardBtn.addEventListener('click', () => {
+          this.transport.requestToggleBoardRocket();
+          this.forceRefresh();
+        });
+        panel.appendChild(boardBtn);
+
+        if (r.status === 'ready_to_launch') {
+          const launchBtn = document.createElement('button');
+          launchBtn.className = 'btn btn-danger';
+          launchBtn.style.width = '100%';
+          launchBtn.textContent = '15초 발사 카운트다운 시작';
+          launchBtn.addEventListener('click', () => {
+            this.transport.requestStartRocketLaunch();
+            this.forceRefresh();
+          });
+          panel.appendChild(launchBtn);
+        }
+      }
+
+      this.sideModalEl.appendChild(panel);
+      return;
+    }
 
     if (coreOpen && sim.coreState) {
       const core = sim.coreState;
@@ -1111,6 +1341,54 @@ export class Stage1Hud {
   }
 
   private renderCenterBanner(sim: GameSimulation): void {
+    if (sim.phase === GamePhase.Victory) {
+      const vs = sim.victorySummary;
+      const sig = `victory|${vs ? vs.escapedPlayerIds.join(',') : ''}|${vs ? vs.leftBehindPlayerIds.join(',') : ''}|${sim.stats.enemiesKilled}|${sim.stats.wavesCleared}`;
+      if (sig === this.lastCenterSig) return;
+      this.lastCenterSig = sig;
+      this.centerBannerEl.style.display = 'block';
+      this.centerBannerEl.innerHTML = '';
+
+      const title = document.createElement('div');
+      title.className = 'threat-title';
+      title.style.color = '#ffd84d';
+      title.style.fontSize = '20px';
+      title.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" alt="" />🚀 행성 탈출 성공!${vs?.hardcore ? ' [하드코어]' : ''}</span>`;
+
+      const crew = document.createElement('div');
+      crew.className = 'threat-sub';
+      crew.style.margin = '8px 0 4px';
+      crew.style.color = '#e6f7ff';
+      const escapedTxt = vs && vs.escapedPlayerNames.length > 0 ? vs.escapedPlayerNames.join(', ') : sim.player.name;
+      const leftTxt = vs && vs.leftBehindPlayerNames.length > 0 ? ` · 잔류: ${vs.leftBehindPlayerNames.join(', ')}` : '';
+      crew.textContent = `탈출 성공: ${escapedTxt}${leftTxt}`;
+
+      const stats = document.createElement('div');
+      stats.className = 'threat-sub';
+      stats.style.margin = '4px 0 12px';
+      const survived = Math.floor(vs?.survivedSeconds ?? sim.stats.survivedSeconds);
+      const kills = vs?.enemiesKilled ?? sim.stats.enemiesKilled;
+      const waves = vs?.wavesCleared ?? sim.stats.wavesCleared;
+      const nests = vs?.nestsDestroyed ?? (sim.stats.nestsDestroyed ?? 0);
+      const built = vs?.structuresBuilt ?? sim.stats.structuresBuilt;
+      stats.textContent = `생존 ${survived}초 · 처치 ${kills} · 방어 성공 ${waves}회 · 둥지 파괴 ${nests} · 건설 ${built}`;
+
+      const row = document.createElement('div');
+      row.className = 'visual-row';
+      const lobbyBtn = document.createElement('button');
+      lobbyBtn.className = 'btn btn-primary';
+      lobbyBtn.textContent = '로비 / 새 월드';
+      lobbyBtn.addEventListener('click', () => this.actions.onOpenLobby());
+      const newSeedBtn = document.createElement('button');
+      newSeedBtn.className = 'btn';
+      newSeedBtn.textContent = '새 시드 착륙';
+      newSeedBtn.addEventListener('click', () => this.actions.onNewSeed());
+      row.append(lobbyBtn, newSeedBtn);
+
+      this.centerBannerEl.append(title, crew, stats, row);
+      return;
+    }
+
     if (sim.phase === GamePhase.GameOver) {
       const sig = `gameover|${sim.hardcore ? 1 : 0}|${sim.stats.enemiesKilled}|${sim.stats.wavesCleared}`;
       if (sig === this.lastCenterSig) return;
@@ -1288,6 +1566,20 @@ export class Stage1Hud {
       const cy = half + (sim.coreCoord.y - center.y) / step;
       ctx.fillStyle = '#38e8ff';
       ctx.fillRect(cx - 2, cy - 2, 4, 4);
+    }
+
+    // Escape Rocket gold triangle beacon
+    if (sim.rocketState && sim.rocketState.coord.layer === center.layer) {
+      const rx = half + (sim.rocketState.coord.x - center.x) / step;
+      const ry = half + (sim.rocketState.coord.y - center.y) / step;
+      const rr = size >= 120 ? 3.8 : 3.0;
+      ctx.fillStyle = '#ffd84d';
+      ctx.beginPath();
+      ctx.moveTo(rx, ry - rr);
+      ctx.lineTo(rx + rr, ry + rr);
+      ctx.lineTo(rx - rr, ry + rr);
+      ctx.closePath();
+      ctx.fill();
     }
 
     // Visible nests (diamond markers; violet tint if cloaked/scanned)
