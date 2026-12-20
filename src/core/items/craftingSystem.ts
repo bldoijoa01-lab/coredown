@@ -1,0 +1,153 @@
+import { Inventory } from './inventory';
+import { ItemId } from './itemTypes';
+
+export interface RecipeIngredient {
+  readonly id: ItemId;
+  readonly count: number;
+}
+
+export interface CraftingRecipe {
+  readonly id: string;
+  readonly displayName: string;
+  readonly outputId: ItemId;
+  readonly outputCount: number;
+  readonly requiresWorkbench: boolean;
+  readonly ingredients: readonly RecipeIngredient[];
+}
+
+export enum CraftResult {
+  Success = 0,
+  UnknownRecipe = 1,
+  RequiresWorkbench = 2,
+  MissingIngredients = 3,
+  InventoryFull = 4,
+}
+
+const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
+  // 기초 건축까지 맨손 제작 (확정)
+  {
+    id: 'stone_pickaxe',
+    displayName: '원시/돌 곡괭이',
+    outputId: ItemId.StonePickaxe,
+    outputCount: 1,
+    requiresWorkbench: false,
+    ingredients: [
+      { id: ItemId.Wood, count: 3 },
+      { id: ItemId.Fiber, count: 2 },
+    ],
+  },
+  {
+    id: 'wood_wall',
+    displayName: '나무 벽',
+    outputId: ItemId.WoodWallItem,
+    outputCount: 2,
+    requiresWorkbench: false,
+    ingredients: [{ id: ItemId.Wood, count: 2 }],
+  },
+  {
+    id: 'stone_wall',
+    displayName: '돌 벽',
+    outputId: ItemId.StoneWallItem,
+    outputCount: 2,
+    requiresWorkbench: false,
+    ingredients: [{ id: ItemId.Stone, count: 2 }],
+  },
+  {
+    id: 'workbench',
+    displayName: '작업대',
+    outputId: ItemId.WorkbenchItem,
+    outputCount: 1,
+    requiresWorkbench: false,
+    ingredients: [
+      { id: ItemId.Wood, count: 4 },
+      { id: ItemId.Stone, count: 2 },
+    ],
+  },
+  {
+    id: 'chest',
+    displayName: '상자',
+    outputId: ItemId.ChestItem,
+    outputCount: 1,
+    requiresWorkbench: false,
+    ingredients: [{ id: ItemId.Wood, count: 5 }],
+  },
+  // 작업대 필요 레시피
+  {
+    id: 'copper_pickaxe',
+    displayName: '구리 곡괭이',
+    outputId: ItemId.CopperPickaxe,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.Wood, count: 2 },
+      { id: ItemId.CopperOre, count: 4 },
+    ],
+  },
+  {
+    id: 'iron_pickaxe',
+    displayName: '철 곡괭이',
+    outputId: ItemId.IronPickaxe,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.Wood, count: 2 },
+      { id: ItemId.IronOre, count: 5 },
+    ],
+  },
+  {
+    id: 'stone_wall_bulk',
+    displayName: '돌 벽 묶음',
+    outputId: ItemId.StoneWallItem,
+    outputCount: 5,
+    requiresWorkbench: true,
+    ingredients: [{ id: ItemId.Stone, count: 4 }],
+  },
+];
+
+export class CraftingSystem {
+  public readonly recipes: readonly CraftingRecipe[];
+  private readonly recipeById = new Map<string, CraftingRecipe>();
+
+  constructor(recipes: readonly CraftingRecipe[] = DEFAULT_RECIPES) {
+    this.recipes = recipes;
+    for (const recipe of recipes) {
+      this.recipeById.set(recipe.id, recipe);
+    }
+  }
+
+  public getRecipe(recipeId: string): CraftingRecipe | undefined {
+    return this.recipeById.get(recipeId);
+  }
+
+  public canCraft(recipeId: string, inventory: Inventory, nearWorkbench: boolean): CraftResult {
+    const recipe = this.recipeById.get(recipeId);
+    if (!recipe) {
+      return CraftResult.UnknownRecipe;
+    }
+    if (recipe.requiresWorkbench && !nearWorkbench) {
+      return CraftResult.RequiresWorkbench;
+    }
+    for (const ing of recipe.ingredients) {
+      if (inventory.countOf(ing.id) < ing.count) {
+        return CraftResult.MissingIngredients;
+      }
+    }
+    if (!inventory.canFit(recipe.outputId, recipe.outputCount)) {
+      return CraftResult.InventoryFull;
+    }
+    return CraftResult.Success;
+  }
+
+  public tryCraft(recipeId: string, inventory: Inventory, nearWorkbench: boolean): CraftResult {
+    const check = this.canCraft(recipeId, inventory, nearWorkbench);
+    if (check !== CraftResult.Success) {
+      return check;
+    }
+    const recipe = this.recipeById.get(recipeId)!;
+    for (const ing of recipe.ingredients) {
+      inventory.removeItem(ing.id, ing.count);
+    }
+    inventory.addItem(recipe.outputId, recipe.outputCount);
+    return CraftResult.Success;
+  }
+}

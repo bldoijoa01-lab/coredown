@@ -1,0 +1,203 @@
+import { HOTBAR_SLOT_COUNT, type PlayerInputState } from '../../core';
+
+export interface HudHotkeys {
+  toggleCrafting: boolean;
+  toggleInventory: boolean;
+  toggleHelp: boolean;
+  escape: boolean;
+}
+
+export class BrowserInput {
+  private readonly keysDown = new Set<string>();
+  private dashQueued = false;
+  private interactQueued = false;
+  private primaryHeld = false;
+  private primaryPressedQueued = false;
+  private selectedSlot = 0;
+
+  private pointerClientX = 0;
+  private pointerClientY = 0;
+  private hasPointer = false;
+
+  private readonly hotkeys: HudHotkeys = {
+    toggleCrafting: false,
+    toggleInventory: false,
+    toggleHelp: false,
+    escape: false,
+  };
+
+  private readonly canvas: HTMLCanvasElement;
+  private readonly onZoom: (delta: number) => void;
+  private readonly onSelectHotbar: (slot: number) => void;
+  private readonly cleanupFns: Array<() => void> = [];
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    onZoom: (delta: number) => void,
+    onSelectHotbar: (slot: number) => void,
+  ) {
+    this.canvas = canvas;
+    this.onZoom = onZoom;
+    this.onSelectHotbar = onSelectHotbar;
+    this.bindEvents();
+  }
+
+  public syncHotbarSlot(slot: number): void {
+    this.selectedSlot = slot;
+  }
+
+  private bindEvents(): void {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      const code = e.code;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(code)) {
+        e.preventDefault();
+      }
+      if (!e.repeat) {
+        if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') {
+          this.dashQueued = true;
+        } else if (code === 'KeyE') {
+          this.interactQueued = true;
+        } else if (code === 'KeyC') {
+          this.hotkeys.toggleCrafting = true;
+        } else if (code === 'KeyI' || code === 'Tab') {
+          this.hotkeys.toggleInventory = true;
+        } else if (code === 'KeyH') {
+          this.hotkeys.toggleHelp = true;
+        } else if (code === 'Escape') {
+          this.hotkeys.escape = true;
+        } else if (code.startsWith('Digit')) {
+          const digit = Number(code.slice(5));
+          if (digit >= 1 && digit <= HOTBAR_SLOT_COUNT) {
+            this.selectedSlot = digit - 1;
+            this.onSelectHotbar(this.selectedSlot);
+          }
+        }
+      }
+      this.keysDown.add(code);
+    };
+
+    const onKeyUp = (e: KeyboardEvent): void => {
+      this.keysDown.delete(e.code);
+    };
+
+    const onBlur = (): void => {
+      this.keysDown.clear();
+      this.primaryHeld = false;
+    };
+
+    const onPointerMove = (e: PointerEvent): void => {
+      this.pointerClientX = e.clientX;
+      this.pointerClientY = e.clientY;
+      this.hasPointer = true;
+    };
+
+    const onPointerDown = (e: PointerEvent): void => {
+      this.pointerClientX = e.clientX;
+      this.pointerClientY = e.clientY;
+      this.hasPointer = true;
+      if (e.button === 0) {
+        this.primaryHeld = true;
+        this.primaryPressedQueued = true;
+      } else if (e.button === 2) {
+        this.interactQueued = true;
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent): void => {
+      if (e.button === 0) {
+        this.primaryHeld = false;
+      }
+    };
+
+    const onContextMenu = (e: MouseEvent): void => {
+      e.preventDefault();
+    };
+
+    const onWheel = (e: WheelEvent): void => {
+      e.preventDefault();
+      if (e.ctrlKey || e.shiftKey) {
+        this.onZoom(e.deltaY < 0 ? 0.3 : -0.3);
+        return;
+      }
+      const dir = e.deltaY > 0 ? 1 : -1;
+      this.selectedSlot = (this.selectedSlot + dir + HOTBAR_SLOT_COUNT) % HOTBAR_SLOT_COUNT;
+      this.onSelectHotbar(this.selectedSlot);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    this.canvas.addEventListener('pointermove', onPointerMove);
+    this.canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointerup', onPointerUp);
+    this.canvas.addEventListener('contextmenu', onContextMenu);
+    this.canvas.addEventListener('wheel', onWheel, { passive: false });
+
+    this.cleanupFns.push(
+      () => window.removeEventListener('keydown', onKeyDown),
+      () => window.removeEventListener('keyup', onKeyUp),
+      () => window.removeEventListener('blur', onBlur),
+      () => this.canvas.removeEventListener('pointermove', onPointerMove),
+      () => this.canvas.removeEventListener('pointerdown', onPointerDown),
+      () => window.removeEventListener('pointerup', onPointerUp),
+      () => this.canvas.removeEventListener('contextmenu', onContextMenu),
+      () => this.canvas.removeEventListener('wheel', onWheel),
+    );
+  }
+
+  public poll(
+    dt: number,
+    screenToWorld: (clientX: number, clientY: number) => { x: number; y: number },
+    fallbackAimX: number,
+    fallbackAimY: number,
+  ): { input: PlayerInputState; hotkeys: HudHotkeys } {
+    let moveX = 0;
+    let moveY = 0;
+    if (this.keysDown.has('KeyA') || this.keysDown.has('ArrowLeft')) moveX -= 1;
+    if (this.keysDown.has('KeyD') || this.keysDown.has('ArrowRight')) moveX += 1;
+    if (this.keysDown.has('KeyW') || this.keysDown.has('ArrowUp')) moveY -= 1;
+    if (this.keysDown.has('KeyS') || this.keysDown.has('ArrowDown')) moveY += 1;
+
+    if (this.keysDown.has('BracketLeft') || this.keysDown.has('PageUp')) {
+      this.onZoom(-2.0 * dt);
+    }
+    if (this.keysDown.has('BracketRight') || this.keysDown.has('PageDown')) {
+      this.onZoom(2.0 * dt);
+    }
+
+    const aim = this.hasPointer
+      ? screenToWorld(this.pointerClientX, this.pointerClientY)
+      : { x: fallbackAimX, y: fallbackAimY };
+
+    const input: PlayerInputState = {
+      moveX,
+      moveY,
+      aimWorldX: aim.x,
+      aimWorldY: aim.y,
+      dashPressed: this.dashQueued,
+      primaryHeld: this.primaryHeld,
+      primaryPressed: this.primaryPressedQueued,
+      interactPressed: this.interactQueued,
+      selectedHotbarSlot: this.selectedSlot,
+    };
+
+    this.dashQueued = false;
+    this.primaryPressedQueued = false;
+    this.interactQueued = false;
+
+    const hotkeys: HudHotkeys = { ...this.hotkeys };
+    this.hotkeys.toggleCrafting = false;
+    this.hotkeys.toggleInventory = false;
+    this.hotkeys.toggleHelp = false;
+    this.hotkeys.escape = false;
+
+    return { input, hotkeys };
+  }
+
+  public dispose(): void {
+    for (const fn of this.cleanupFns) {
+      fn();
+    }
+    this.cleanupFns.length = 0;
+  }
+}
