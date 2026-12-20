@@ -1,0 +1,170 @@
+import type { Difficulty } from '../config/balance';
+import { CraftResult } from '../items/craftingSystem';
+import type { ItemId } from '../items/itemTypes';
+import { deserializeSimulation, type WorldSaveSnapshot } from '../persistence/worldSave';
+import { GameSimulation, type GameSimulationOptions } from '../simulation/gameSimulation';
+import { createEmptyInput, type PlayerInputState } from '../simulation/playerState';
+
+export type TransportMode = 'local' | 'webrtc' | 'websocket';
+export type ConnectionState = 'connected' | 'connecting' | 'disconnected';
+
+export interface IGameTransport {
+  readonly mode: TransportMode;
+  readonly roomCode: string | null;
+  readonly localPlayerId: string;
+  readonly connectionState: ConnectionState;
+  getPlayerCount(): number;
+  sendInput(input: PlayerInputState): void;
+  requestCraft(recipeId: string): CraftResult;
+  requestTransferToChest(playerSlotIndex: number): number;
+  requestTransferToPlayer(chestSlotIndex: number): number;
+  requestSwapSlots(indexA: number, indexB: number): void;
+  requestSelectHotbar(slotIndex: number): void;
+  requestToggleHotbarSet(): void;
+  requestSkipBleedout(): void;
+  requestTriggerWaveSoon(): void;
+  requestRecoverFromGameOver(): void;
+  requestLoadFurnaceFuel(woodCount?: number): boolean;
+  requestLoadFurnaceOre(oreId: ItemId, count?: number): boolean;
+  requestCollectFurnaceOutput(): number;
+  requestCloseChest(): void;
+  requestCloseModals(): void;
+  requestApproveCoreProposal(): void;
+  requestRejectCoreProposal(): void;
+  requestPing(x: number, y: number): void;
+  tick(dt: number, isNight?: boolean): void;
+  getSimulation(): GameSimulation;
+  resetSeed(seed: number, options?: GameSimulationOptions): GameSimulation;
+  loadSnapshot(snapshot: WorldSaveSnapshot): GameSimulation;
+  dispose(): void;
+}
+
+export class LocalTransport implements IGameTransport {
+  public readonly mode: TransportMode = 'local';
+  public readonly roomCode: string | null = null;
+  public readonly connectionState: ConnectionState = 'connected';
+  private sim: GameSimulation;
+  private latestInput: PlayerInputState = createEmptyInput(0);
+
+  constructor(seed: number, worldRadius = 256, options: GameSimulationOptions = {}) {
+    this.sim = new GameSimulation(seed, worldRadius, options);
+  }
+
+  public get localPlayerId(): string {
+    return this.sim.localPlayerId;
+  }
+
+  public getPlayerCount(): number {
+    return this.sim.getConnectedPlayers().length;
+  }
+
+  public sendInput(input: PlayerInputState): void {
+    this.latestInput = { ...input };
+  }
+
+  public requestCraft(recipeId: string): CraftResult {
+    return this.sim.tryCraft(recipeId);
+  }
+
+  public requestTransferToChest(playerSlotIndex: number): number {
+    return this.sim.tryTransferPlayerToChest(playerSlotIndex);
+  }
+
+  public requestTransferToPlayer(chestSlotIndex: number): number {
+    return this.sim.tryTransferChestToPlayer(chestSlotIndex);
+  }
+
+  public requestSwapSlots(indexA: number, indexB: number): void {
+    this.sim.player.inventory.swapSlots(indexA, indexB);
+  }
+
+  public requestSelectHotbar(slotIndex: number): void {
+    this.sim.player.selectedHotbarIndex = slotIndex;
+    this.latestInput.selectedHotbarSlot = slotIndex;
+  }
+
+  public requestToggleHotbarSet(): void {
+    this.sim.player.toggleHotbarSet();
+  }
+
+  public requestSkipBleedout(): void {
+    this.sim.skipBleedout();
+  }
+
+  public requestTriggerWaveSoon(): void {
+    this.sim.threat.triggerWaveSoon(3);
+  }
+
+  public requestRecoverFromGameOver(): void {
+    this.sim.recoverFromGameOver();
+  }
+
+  public requestLoadFurnaceFuel(woodCount = 1): boolean {
+    return this.sim.tryLoadFurnaceFuel(woodCount);
+  }
+
+  public requestLoadFurnaceOre(oreId: ItemId, count = 1): boolean {
+    return this.sim.tryLoadFurnaceOre(oreId, count);
+  }
+
+  public requestCollectFurnaceOutput(): number {
+    return this.sim.tryCollectFurnaceOutput();
+  }
+
+  public requestCloseChest(): void {
+    this.sim.closeChest();
+  }
+
+  public requestCloseModals(): void {
+    this.sim.closeModals();
+  }
+
+  public requestApproveCoreProposal(): void {
+    this.sim.approveCoreProposal();
+  }
+
+  public requestRejectCoreProposal(): void {
+    this.sim.rejectCoreProposal();
+  }
+
+  public requestPing(x: number, y: number): void {
+    this.sim.emitPing(x, y);
+  }
+
+  public tick(dt: number, isNight = false): void {
+    this.sim.tick(dt, this.latestInput, isNight);
+    this.latestInput.dashPressed = false;
+    this.latestInput.primaryPressed = false;
+    this.latestInput.interactPressed = false;
+    this.latestInput.toggleHotbarSetPressed = false;
+    this.latestInput.skipBleedoutPressed = false;
+  }
+
+  public getSimulation(): GameSimulation {
+    return this.sim;
+  }
+
+  public resetSeed(
+    seed: number,
+    options?: { difficulty?: Difficulty; hardcore?: boolean; localPlayerId?: string; localPlayerName?: string },
+  ): GameSimulation {
+    this.sim = new GameSimulation(seed, this.sim.world.worldRadius, {
+      difficulty: options?.difficulty ?? this.sim.difficulty,
+      hardcore: options?.hardcore ?? this.sim.hardcore,
+      localPlayerId: options?.localPlayerId ?? this.sim.localPlayerId,
+      localPlayerName: options?.localPlayerName ?? this.sim.player.name,
+    });
+    this.latestInput.selectedHotbarSlot = 0;
+    return this.sim;
+  }
+
+  public loadSnapshot(snapshot: WorldSaveSnapshot): GameSimulation {
+    this.sim = deserializeSimulation(snapshot, this.sim.localPlayerId, this.sim.player.name);
+    this.latestInput.selectedHotbarSlot = this.sim.player.selectedHotbarIndex;
+    return this.sim;
+  }
+
+  public dispose(): void {
+    // Nothing to clean up in local mode.
+  }
+}

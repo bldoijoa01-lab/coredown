@@ -1,0 +1,107 @@
+import type { ItemId, ToolTier } from '../items/itemTypes';
+import type { TileCoord } from './coords';
+
+export enum BiomeType {
+  LandingPlains = 0,
+  ShallowRocks = 1,
+  GlowingForest = 2,
+  VolcanicZone = 3,
+  DeepRocks = 4,
+}
+
+export const BIOME_NAMES: Record<BiomeType, string> = {
+  [BiomeType.LandingPlains]: '착륙 평원',
+  [BiomeType.ShallowRocks]: '얕은 암석 지대',
+  [BiomeType.GlowingForest]: '발광 숲',
+  [BiomeType.VolcanicZone]: '화산 지대',
+  [BiomeType.DeepRocks]: '깊은 암석 지대',
+};
+
+export const BIOME_MINIMAP_COLORS: Record<BiomeType, string> = {
+  [BiomeType.LandingPlains]: '#468c4c',
+  [BiomeType.ShallowRocks]: '#6b707a',
+  [BiomeType.GlowingForest]: '#2d9e9b',
+  [BiomeType.VolcanicZone]: '#8f3f2c',
+  [BiomeType.DeepRocks]: '#464d5e',
+};
+
+export enum GroundType {
+  Grass = 0,
+  Dirt = 1,
+  RockFloor = 2,
+  VolcanicFloor = 3,
+  Lava = 4,
+  GeothermalVent = 5,
+}
+
+export enum TileObjectType {
+  None = 0,
+  AlienGrass = 1,
+  AlienTree = 2,
+  GlowTree = 3,
+  CrystalTree = 4,
+  StoneWall = 5,
+  CopperOreWall = 6,
+  IronOreWall = 7,
+  WoodWall = 8,
+  StoneWallBuilt = 9,
+  Workbench = 10,
+  Chest = 11,
+  Core = 12,
+  Torch = 13,
+  Furnace = 14,
+  Turret = 15,
+}
+
+export interface TileObjectDefinition {
+  readonly type: TileObjectType;
+  readonly displayName: string;
+  readonly maxHp: number;
+  readonly requiredToolTier: ToolTier;
+  readonly primaryDrop: ItemId;
+  readonly primaryDropCount: number;
+  readonly secondaryDrop: ItemId;
+  readonly secondaryDropCount: number;
+  readonly isPlayerBuilt: boolean;
+  readonly refundItem: ItemId;
+  readonly regrowSeconds: number;
+}
+
+export interface TileData {
+  ground: GroundType;
+  biome: BiomeType;
+  object: TileObjectType;
+  objectHp: number;
+  objectMaxHp: number;
+  regrowTimer: number;
+  regrowObject: TileObjectType;
+}
+
+export interface TileDelta {
+  readonly coord: TileCoord;
+  readonly newTile: TileData;
+}
+
+export function isObjectSolid(obj: TileObjectType): boolean {
+  return (
+    obj !== TileObjectType.None &&
+    obj !== TileObjectType.AlienGrass &&
+    obj !== TileObjectType.Torch
+  );
+}
+
+export function isTileSolid(tile: TileData): boolean {
+  return tile.ground === GroundType.Lava || isObjectSolid(tile.object);
+}
+
+export function cloneTile(tile: TileData): TileData {
+  return {
+    ground: tile.ground,
+    biome: tile.biome,
+    object: tile.object,
+    objectHp: tile.objectHp,
+    objectMaxHp: tile.objectMaxHp,
+    regrowTimer: tile.regrowTimer,
+    regrowObject: tile.regrowObject,
+  };
+}

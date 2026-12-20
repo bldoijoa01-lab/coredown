@@ -1,0 +1,474 @@
+import { ItemId, ToolTier } from '../items/itemTypes';
+import { CHUNK_SIZE, type ChunkCoord } from './coords';
+import {
+  BiomeType,
+  GroundType,
+  TileObjectType,
+  type TileData,
+  type TileObjectDefinition,
+} from './types';
+import { WorldChunk } from './worldChunk';
+
+const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
+  [TileObjectType.None]: {
+    type: TileObjectType.None,
+    displayName: '없음',
+    maxHp: 0,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: false,
+    refundItem: ItemId.None,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.AlienGrass]: {
+    type: TileObjectType.AlienGrass,
+    displayName: '외계 풀',
+    maxHp: 10,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.Fiber,
+    primaryDropCount: 2,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: false,
+    refundItem: ItemId.None,
+    regrowSeconds: 45,
+  },
+  [TileObjectType.AlienTree]: {
+    type: TileObjectType.AlienTree,
+    displayName: '외계 나무',
+    maxHp: 30,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.Wood,
+    primaryDropCount: 3,
+    secondaryDrop: ItemId.Fiber,
+    secondaryDropCount: 1,
+    isPlayerBuilt: false,
+    refundItem: ItemId.None,
+    regrowSeconds: 60,
+  },
+  [TileObjectType.GlowTree]: {
+    type: TileObjectType.GlowTree,
+    displayName: '발광수',
+    maxHp: 45,
+    requiredToolTier: ToolTier.Stone,
+    primaryDrop: ItemId.GlowWood,
+    primaryDropCount: 3,
+    secondaryDrop: ItemId.Wood,
+    secondaryDropCount: 1,
+    isPlayerBuilt: false,
+    refundItem: ItemId.None,
+    regrowSeconds: 75,
+  },
+  [TileObjectType.CrystalTree]: {
+    type: TileObjectType.CrystalTree,
+    displayName: '결정수',
+    maxHp: 75,
+    requiredToolTier: ToolTier.Copper,
+    primaryDrop: ItemId.CrystalWood,
+    primaryDropCount: 2,
+    secondaryDrop: ItemId.Stone,
+    secondaryDropCount: 1,
+    isPlayerBuilt: false,
+    refundItem: ItemId.None,
+    regrowSeconds: 90,
+  },
+  [TileObjectType.StoneWall]: {
+    type: TileObjectType.StoneWall,
+    displayName: '암석 벽',
+    maxHp: 40,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.Stone,
+    primaryDropCount: 2,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: false,
+    refundItem: ItemId.None,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.CopperOreWall]: {
+    type: TileObjectType.CopperOreWall,
+    displayName: '구리 광맥',
+    maxHp: 60,
+    requiredToolTier: ToolTier.Stone,
+    primaryDrop: ItemId.CopperOre,
+    primaryDropCount: 2,
+    secondaryDrop: ItemId.Stone,
+    secondaryDropCount: 1,
+    isPlayerBuilt: false,
+    refundItem: ItemId.None,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.IronOreWall]: {
+    type: TileObjectType.IronOreWall,
+    displayName: '철 광맥',
+    maxHp: 90,
+    requiredToolTier: ToolTier.Copper,
+    primaryDrop: ItemId.IronOre,
+    primaryDropCount: 2,
+    secondaryDrop: ItemId.Stone,
+    secondaryDropCount: 1,
+    isPlayerBuilt: false,
+    refundItem: ItemId.None,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.WoodWall]: {
+    type: TileObjectType.WoodWall,
+    displayName: '나무 벽',
+    maxHp: 35,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.WoodWallItem,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.StoneWallBuilt]: {
+    type: TileObjectType.StoneWallBuilt,
+    displayName: '돌 벽',
+    maxHp: 70,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.StoneWallItem,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.Workbench]: {
+    type: TileObjectType.Workbench,
+    displayName: '작업대',
+    maxHp: 40,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.WorkbenchItem,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.Chest]: {
+    type: TileObjectType.Chest,
+    displayName: '상자',
+    maxHp: 40,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.ChestItem,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.Core]: {
+    type: TileObjectType.Core,
+    displayName: '기지 코어',
+    maxHp: 500,
+    requiredToolTier: ToolTier.Iron,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.None,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.Torch]: {
+    type: TileObjectType.Torch,
+    displayName: '횃불',
+    maxHp: 15,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.TorchItem,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.Furnace]: {
+    type: TileObjectType.Furnace,
+    displayName: '용광로',
+    maxHp: 80,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.FurnaceItem,
+    regrowSeconds: 0,
+  },
+  [TileObjectType.Turret]: {
+    type: TileObjectType.Turret,
+    displayName: '기본 포탑',
+    maxHp: 120,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.TurretItem,
+    regrowSeconds: 0,
+  },
+};
+
+export function getObjectDefinition(type: TileObjectType): TileObjectDefinition {
+  return OBJECT_DEFINITIONS[type] ?? OBJECT_DEFINITIONS[TileObjectType.None];
+}
+
+export function createTileWithObject(
+  ground: GroundType,
+  biome: BiomeType,
+  obj: TileObjectType,
+): TileData {
+  const def = getObjectDefinition(obj);
+  return {
+    ground,
+    biome,
+    object: obj,
+    objectHp: def.maxHp,
+    objectMaxHp: def.maxHp,
+    regrowTimer: 0,
+    regrowObject: TileObjectType.None,
+  };
+}
+
+function hash01(x: number, y: number, layer: number, seed: number): number {
+  let h = seed >>> 0;
+  h ^= Math.imul(x, 374761393);
+  h = ((h << 13) | (h >>> 19)) >>> 0;
+  h ^= Math.imul(y, 668265263);
+  h = ((h << 17) | (h >>> 15)) >>> 0;
+  h ^= Math.imul(layer, 2147483647);
+  h = Math.imul(h, 1274126177) >>> 0;
+  h ^= h >>> 16;
+  return (h & 0x00ffffff) / 16777215;
+}
+
+function valueNoise(x: number, y: number, layer: number, frequency: number, seed: number): number {
+  const sx = x * frequency;
+  const sy = y * frequency;
+  const x0 = Math.floor(sx);
+  const y0 = Math.floor(sy);
+  const tx = sx - x0;
+  const ty = sy - y0;
+  const ux = tx * tx * (3 - 2 * tx);
+  const uy = ty * ty * (3 - 2 * ty);
+
+  const v00 = hash01(x0, y0, layer, seed);
+  const v10 = hash01(x0 + 1, y0, layer, seed);
+  const v01 = hash01(x0, y0 + 1, layer, seed);
+  const v11 = hash01(x0 + 1, y0 + 1, layer, seed);
+
+  const nx0 = v00 + (v10 - v00) * ux;
+  const nx1 = v01 + (v11 - v01) * ux;
+  return nx0 + (nx1 - nx0) * uy;
+}
+
+export class ConcentricWorldGenerator {
+  public readonly seed: number;
+  public readonly worldRadius: number;
+
+  constructor(seed: number, worldRadius = 256) {
+    this.seed = seed | 0;
+    this.worldRadius = worldRadius;
+  }
+
+  public generateChunk(coord: ChunkCoord): WorldChunk {
+    const chunk = new WorldChunk(coord);
+    const baseX = coord.chunkX * CHUNK_SIZE;
+    const baseY = coord.chunkY * CHUNK_SIZE;
+
+    for (let ly = 0; ly < CHUNK_SIZE; ly++) {
+      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+        chunk.setLocal(lx, ly, this.generateTile(baseX + lx, baseY + ly, coord.layer));
+      }
+    }
+    return chunk;
+  }
+
+  public generateTile(x: number, y: number, layer: number): TileData {
+    // Multi-layer expansion stub: layer < 0 creates underground rock strata.
+    if (layer < 0) {
+      const caveNoise = valueNoise(x, y, layer, 0.14, this.seed + 911);
+      let caveObj = caveNoise > 0.42 ? TileObjectType.StoneWall : TileObjectType.None;
+      if (caveObj === TileObjectType.StoneWall && hash01(x, y, layer, this.seed + 977) > 0.88) {
+        caveObj = TileObjectType.IronOreWall;
+      }
+      return createTileWithObject(GroundType.RockFloor, BiomeType.DeepRocks, caveObj);
+    }
+
+    const dist = Math.sqrt(x * x + y * y);
+    const warp = (valueNoise(x, y, layer, 0.045, this.seed + 17) - 0.5) * 14;
+    const r = dist + warp;
+
+    // Guaranteed open spawn clearing around (0, 0) with two landing flares/torches.
+    if (dist <= 7.0) {
+      if ((x === 4 && y === 2) || (x === -4 && y === -2)) {
+        return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.Torch);
+      }
+      return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.None);
+    }
+
+    // Guaranteed starter ring resources right outside the spawn clearing.
+    if (dist <= 18.0) {
+      return this.generateStarterRingTile(x, y, layer);
+    }
+
+    // Central biome: Landing Plains
+    if (r <= 45) {
+      const patch = valueNoise(x, y, layer, 0.08, this.seed + 101);
+      const ground = patch > 0.66 ? GroundType.Dirt : GroundType.Grass;
+      const rockNoise = valueNoise(x, y, layer, 0.14, this.seed + 211);
+      const h = hash01(x, y, layer, this.seed + 307);
+
+      let obj = TileObjectType.None;
+      if (rockNoise > 0.78) {
+        obj = h > 0.9 ? TileObjectType.CopperOreWall : TileObjectType.StoneWall;
+      } else if (h < 0.075) {
+        obj = TileObjectType.AlienTree;
+      } else if (h < 0.14) {
+        obj = TileObjectType.AlienGrass;
+      }
+      return createTileWithObject(ground, BiomeType.LandingPlains, obj);
+    }
+
+    // Middle ring: Shallow Rocks + Glowing Forest pockets
+    if (r <= 95) {
+      const forestBand = valueNoise(x, y, layer, 0.035, this.seed + 401);
+      if (forestBand > 0.66) {
+        const gNoise = valueNoise(x, y, layer, 0.12, this.seed + 419);
+        const gh = hash01(x, y, layer, this.seed + 433);
+        let fObj = TileObjectType.None;
+        if (gNoise > 0.8) {
+          fObj = gh > 0.85 ? TileObjectType.CopperOreWall : TileObjectType.StoneWall;
+        } else if (gh < 0.09) {
+          fObj = TileObjectType.GlowTree;
+        } else if (gh < 0.16) {
+          fObj = TileObjectType.AlienGrass;
+        }
+        return createTileWithObject(GroundType.Grass, BiomeType.GlowingForest, fObj);
+      }
+
+      const wallNoise = valueNoise(x, y, layer, 0.13, this.seed + 503);
+      const rh = hash01(x, y, layer, this.seed + 521);
+      const ground = wallNoise > 0.35 ? GroundType.RockFloor : GroundType.Dirt;
+      let obj = TileObjectType.None;
+
+      if (wallNoise > 0.6) {
+        if (rh > 0.89) {
+          obj = TileObjectType.CopperOreWall;
+        } else if (r > 70 && rh > 0.84) {
+          obj = TileObjectType.IronOreWall;
+        } else {
+          obj = TileObjectType.StoneWall;
+        }
+      } else if (rh < 0.03) {
+        obj = TileObjectType.GlowTree;
+      } else if (rh < 0.06) {
+        obj = TileObjectType.AlienGrass;
+      }
+      return createTileWithObject(ground, BiomeType.ShallowRocks, obj);
+    }
+
+    // Outer ring: Angular sectors split Volcanic Zone and Deep Rocks
+    const angle = Math.atan2(y, x);
+    const sectorOffset = (valueNoise(x, y, layer, 0.02, this.seed + 601) - 0.5) * 0.45;
+    const isVolcanic = Math.sin(angle * 2 + sectorOffset + (this.seed % 7)) > 0;
+
+    if (isVolcanic) {
+      const vNoise = valueNoise(x, y, layer, 0.11, this.seed + 701);
+      const lavaNoise = valueNoise(x, y, layer, 0.09, this.seed + 719);
+      const vh = hash01(x, y, layer, this.seed + 733);
+
+      if (lavaNoise > 0.78 && dist > 110) {
+        return createTileWithObject(GroundType.Lava, BiomeType.VolcanicZone, TileObjectType.None);
+      }
+      if (lavaNoise > 0.73 && vh > 0.96) {
+        return createTileWithObject(GroundType.GeothermalVent, BiomeType.VolcanicZone, TileObjectType.None);
+      }
+
+      let obj = TileObjectType.None;
+      if (vNoise > 0.64) {
+        obj = vh > 0.8 ? TileObjectType.IronOreWall : TileObjectType.StoneWall;
+      }
+      return createTileWithObject(GroundType.VolcanicFloor, BiomeType.VolcanicZone, obj);
+    }
+
+    const dNoise = valueNoise(x, y, layer, 0.12, this.seed + 809);
+    const dh = hash01(x, y, layer, this.seed + 823);
+    let obj = TileObjectType.None;
+    if (dNoise > 0.58) {
+      if (dh > 0.82) {
+        obj = TileObjectType.IronOreWall;
+      } else if (dh > 0.75) {
+        obj = TileObjectType.CopperOreWall;
+      } else {
+        obj = TileObjectType.StoneWall;
+      }
+    } else if (dh < 0.045) {
+      obj = TileObjectType.CrystalTree;
+    } else if (dh < 0.07) {
+      obj = TileObjectType.GlowTree;
+    }
+    return createTileWithObject(GroundType.RockFloor, BiomeType.DeepRocks, obj);
+  }
+
+  private generateStarterRingTile(x: number, y: number, layer: number): TileData {
+    // Deterministic guaranteed landmarks visible on spawn screen
+    if (
+      (x === 8 && y === 1) ||
+      (x === 9 && y === -2) ||
+      (x === -8 && y === 2) ||
+      (x === -7 && y === -4) ||
+      (x === 3 && y === 8)
+    ) {
+      return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.AlienTree);
+    }
+
+    if (
+      (x === 7 && y === -2) ||
+      (x === 6 && y === 4) ||
+      (x === -7 && y === 0) ||
+      (x === -4 && y === 8) ||
+      (x === 1 && y === -8)
+    ) {
+      return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.AlienGrass);
+    }
+
+    if (
+      (x === 10 && y === 4) ||
+      (x === 11 && y === 4) ||
+      (x === 10 && y === 5) ||
+      (x === -10 && y === -3) ||
+      (x === -11 && y === -3) ||
+      (x === -10 && y === -4)
+    ) {
+      return createTileWithObject(GroundType.Dirt, BiomeType.LandingPlains, TileObjectType.StoneWall);
+    }
+
+    if ((x === 12 && y === -6) || (x === 13 && y === -6)) {
+      return createTileWithObject(GroundType.Dirt, BiomeType.LandingPlains, TileObjectType.CopperOreWall);
+    }
+
+    const h = hash01(x, y, layer, this.seed + 53);
+    if (h < 0.065) {
+      return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.AlienTree);
+    }
+    if (h < 0.135) {
+      return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.AlienGrass);
+    }
+    if (h > 0.94) {
+      return createTileWithObject(GroundType.Dirt, BiomeType.LandingPlains, TileObjectType.StoneWall);
+    }
+    return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.None);
+  }
+}

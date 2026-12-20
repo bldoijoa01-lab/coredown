@@ -1,0 +1,226 @@
+import { ItemId, emptyStack, getItemDefinition, isStackEmpty, type ItemStack } from './itemTypes';
+
+export class Inventory {
+  private readonly slots: ItemStack[];
+  private readonly listeners = new Set<() => void>();
+
+  constructor(slotCount: number) {
+    if (slotCount <= 0) {
+      throw new RangeError('slotCount must be positive');
+    }
+    this.slots = new Array<ItemStack>(slotCount);
+    for (let i = 0; i < slotCount; i++) {
+      this.slots[i] = emptyStack();
+    }
+  }
+
+  public get slotCount(): number {
+    return this.slots.length;
+  }
+
+  public get isEmpty(): boolean {
+    for (let i = 0; i < this.slots.length; i++) {
+      if (!isStackEmpty(this.slots[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  public onChanged(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  public getSlot(index: number): ItemStack {
+    if (index < 0 || index >= this.slots.length) {
+      return emptyStack();
+    }
+    const s = this.slots[index];
+    return { id: s.id, count: s.count };
+  }
+
+  public getSlotsSnapshot(): ItemStack[] {
+    return this.slots.map((s) => ({ id: s.id, count: s.count }));
+  }
+
+  public setSlot(index: number, stack: ItemStack): void {
+    if (index < 0 || index >= this.slots.length) {
+      return;
+    }
+    const next = stack.id === ItemId.None || stack.count <= 0
+      ? emptyStack()
+      : { id: stack.id, count: stack.count };
+    this.slots[index] = next;
+    this.notifyChanged();
+  }
+
+  public replaceAllSlots(nextSlots: readonly ItemStack[]): void {
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = nextSlots[i];
+      this.slots[i] =
+        s && s.id !== ItemId.None && s.count > 0 ? { id: s.id, count: s.count } : emptyStack();
+    }
+    this.notifyChanged();
+  }
+
+  public countOf(id: ItemId): number {
+    if (id === ItemId.None) {
+      return 0;
+    }
+    let total = 0;
+    for (let i = 0; i < this.slots.length; i++) {
+      if (this.slots[i].id === id && this.slots[i].count > 0) {
+        total += this.slots[i].count;
+      }
+    }
+    return total;
+  }
+
+  public canFit(id: ItemId, count: number): boolean {
+    if (id === ItemId.None || count <= 0) {
+      return true;
+    }
+    const maxStack = getItemDefinition(id).maxStack;
+    if (maxStack <= 0) {
+      return false;
+    }
+    let capacity = 0;
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[i];
+      if (isStackEmpty(s)) {
+        capacity += maxStack;
+      } else if (s.id === id && s.count < maxStack) {
+        capacity += maxStack - s.count;
+      }
+      if (capacity >= count) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public addItem(id: ItemId, count: number): number {
+    if (id === ItemId.None || count <= 0) {
+      return 0;
+    }
+    const maxStack = getItemDefinition(id).maxStack;
+    if (maxStack <= 0) {
+      return count;
+    }
+
+    let remaining = count;
+    let changed = false;
+
+    for (let i = 0; i < this.slots.length && remaining > 0; i++) {
+      const s = this.slots[i];
+      if (s.id === id && s.count > 0 && s.count < maxStack) {
+        const space = maxStack - s.count;
+        const add = Math.min(remaining, space);
+        s.count += add;
+        remaining -= add;
+        changed = true;
+      }
+    }
+
+    for (let i = 0; i < this.slots.length && remaining > 0; i++) {
+      if (isStackEmpty(this.slots[i])) {
+        const add = Math.min(remaining, maxStack);
+        this.slots[i] = { id, count: add };
+        remaining -= add;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      this.notifyChanged();
+    }
+    return remaining;
+  }
+
+  public removeItem(id: ItemId, count: number): boolean {
+    if (count <= 0) {
+      return true;
+    }
+    if (id === ItemId.None || this.countOf(id) < count) {
+      return false;
+    }
+    let remaining = count;
+    for (let i = this.slots.length - 1; i >= 0 && remaining > 0; i--) {
+      const s = this.slots[i];
+      if (s.id === id && s.count > 0) {
+        const take = Math.min(remaining, s.count);
+        s.count -= take;
+        remaining -= take;
+        if (s.count <= 0) {
+          this.slots[i] = emptyStack();
+        }
+      }
+    }
+    this.notifyChanged();
+    return true;
+  }
+
+  public removeAt(slotIndex: number, count: number): number {
+    if (
+      slotIndex < 0 ||
+      slotIndex >= this.slots.length ||
+      count <= 0 ||
+      isStackEmpty(this.slots[slotIndex])
+    ) {
+      return 0;
+    }
+    const take = Math.min(count, this.slots[slotIndex].count);
+    this.slots[slotIndex].count -= take;
+    if (this.slots[slotIndex].count <= 0) {
+      this.slots[slotIndex] = emptyStack();
+    }
+    this.notifyChanged();
+    return take;
+  }
+
+  public transferSlotTo(slotIndex: number, destination: Inventory): number {
+    if (slotIndex < 0 || slotIndex >= this.slots.length) {
+      return 0;
+    }
+    const s = this.slots[slotIndex];
+    if (isStackEmpty(s)) {
+      return 0;
+    }
+    const leftover = destination.addItem(s.id, s.count);
+    const moved = s.count - leftover;
+    if (moved > 0) {
+      if (leftover <= 0) {
+        this.slots[slotIndex] = emptyStack();
+      } else {
+        this.slots[slotIndex] = { id: s.id, count: leftover };
+      }
+      this.notifyChanged();
+    }
+    return moved;
+  }
+
+  public swapSlots(indexA: number, indexB: number): void {
+    if (
+      indexA < 0 ||
+      indexA >= this.slots.length ||
+      indexB < 0 ||
+      indexB >= this.slots.length ||
+      indexA === indexB
+    ) {
+      return;
+    }
+    const tmp = this.slots[indexA];
+    this.slots[indexA] = this.slots[indexB];
+    this.slots[indexB] = tmp;
+    this.notifyChanged();
+  }
+
+  private notifyChanged(): void {
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+}

@@ -1,0 +1,1064 @@
+import {
+  BALANCE,
+  BIOME_MINIMAP_COLORS,
+  BIOME_NAMES,
+  CraftResult,
+  DIFFICULTY_MODIFIERS,
+  GamePhase,
+  HOTBAR_SLOT_COUNT,
+  ItemId,
+  getItemDefinition,
+  isStackEmpty,
+  type GameSimulation,
+  type IGameTransport,
+} from '../../core';
+
+export interface HudVisualControls {
+  isEffectsEnabled(): boolean;
+  toggleEffects(): void;
+  getTimeModeLabel(): string;
+  getTimeShortLabel(): string;
+  cycleTimeMode(): void;
+  isRainEnabled(): boolean;
+  toggleRain(): void;
+}
+
+export interface HudActions {
+  onOpenLobby(): void;
+  onCopyInviteLink(): void;
+  onRecoverFromBackup(): void;
+  onNewSeed(): void;
+}
+
+export class Stage1Hud {
+  private readonly root: HTMLElement;
+  private transport: IGameTransport;
+  private readonly actions: HudActions;
+  private readonly visualControls?: HudVisualControls;
+
+  private readonly statusEl: HTMLElement;
+  private readonly bannerEl: HTMLElement;
+  private readonly minimapCanvas: HTMLCanvasElement;
+  private readonly minimapCtx: CanvasRenderingContext2D;
+  private readonly fullMapModalEl: HTMLElement;
+  private readonly fullMapCanvas: HTMLCanvasElement;
+  private readonly fullMapCtx: CanvasRenderingContext2D;
+  private readonly helpPanelEl: HTMLElement;
+  private readonly bottomDockEl: HTMLElement;
+  private readonly bottomMetaEl: HTMLElement;
+  private readonly hotbarEl: HTMLElement;
+  private readonly integratedModalEl: HTMLElement;
+  private readonly sideModalEl: HTMLElement;
+  private readonly centerBannerEl: HTMLElement;
+  private readonly toastEl: HTMLElement;
+
+  public showMenu = false; // Integrated inventory + crafting (v0.5 §7-1)
+  public showHelp = false; // Minimal HUD default: collapsed
+  public showFullMap = false; // Full Fog of War map (M key)
+
+  private toastTimer = 0;
+  private lastUiSync = 0;
+  private minimapTimer = 0;
+
+  private lastStatusSig = '';
+  private lastBannerSig = '';
+  private lastHotbarSig = '';
+  private lastMenuSig = '';
+  private lastSideSig = '';
+  private lastCenterSig = '';
+
+  constructor(
+    root: HTMLElement,
+    transport: IGameTransport,
+    actions: HudActions,
+    visualControls?: HudVisualControls,
+  ) {
+    this.root = root;
+    this.transport = transport;
+    this.actions = actions;
+    this.visualControls = visualControls;
+
+    this.statusEl = this.createEl('div', 'panel status-panel');
+    this.bannerEl = this.createEl('div', 'panel threat-banner safe');
+
+    const topRight = this.createEl('div', 'top-right-stack');
+    const minimapPanel = document.createElement('div');
+    minimapPanel.className = 'panel minimap-wrap';
+    minimapPanel.title = '클릭 또는 M키로 전체 지도 열기';
+    minimapPanel.addEventListener('click', () => this.toggleFullMap());
+    const mmTitle = document.createElement('div');
+    mmTitle.className = 'muted';
+    mmTitle.textContent = '주변 지도 (M)';
+    this.minimapCanvas = document.createElement('canvas');
+    this.minimapCanvas.className = 'minimap-canvas';
+    this.minimapCanvas.width = 68;
+    this.minimapCanvas.height = 68;
+    this.minimapCtx = this.minimapCanvas.getContext('2d')!;
+    minimapPanel.append(mmTitle, this.minimapCanvas);
+
+    this.helpPanelEl = document.createElement('div');
+    this.helpPanelEl.className = 'panel help-panel';
+    topRight.append(minimapPanel, this.helpPanelEl);
+
+    // Full Map Modal
+    this.fullMapModalEl = this.createEl('div', 'panel fullmap-modal');
+    this.fullMapModalEl.style.display = 'none';
+    const fmHeader = document.createElement('div');
+    fmHeader.className = 'panel-header';
+    fmHeader.style.width = '100%';
+    fmHeader.innerHTML = '<span>행성 탐사 지도 (전장의 안개)</span>';
+    const fmClose = document.createElement('button');
+    fmClose.className = 'btn';
+    fmClose.textContent = '닫기 (M)';
+    fmClose.addEventListener('click', () => this.toggleFullMap());
+    fmHeader.appendChild(fmClose);
+    this.fullMapCanvas = document.createElement('canvas');
+    this.fullMapCanvas.className = 'fullmap-canvas';
+    this.fullMapCanvas.width = 140;
+    this.fullMapCanvas.height = 140;
+    this.fullMapCtx = this.fullMapCanvas.getContext('2d')!;
+    const fmLegend = document.createElement('div');
+    fmLegend.className = 'fullmap-legend';
+    fmLegend.innerHTML =
+      '<span style="color:#38e8ff">■ 코어</span>' +
+      '<span style="color:#ffe066">○ 후보/가방</span>' +
+      '<span style="color:#5ee0ff">● 팀원</span>' +
+      '<span style="color:#62f58a">■ 포탑/용광로</span>' +
+      '<span style="color:#ff5252">● 적</span>';
+    this.fullMapModalEl.append(fmHeader, this.fullMapCanvas, fmLegend);
+
+    this.integratedModalEl = this.createEl('div', 'integrated-modal');
+    this.integratedModalEl.style.display = 'none';
+
+    this.sideModalEl = this.createEl('div', 'side-modal');
+
+    this.bottomDockEl = this.createEl('div', 'bottom-dock');
+    this.bottomMetaEl = document.createElement('div');
+    this.bottomMetaEl.className = 'bottom-meta';
+    this.hotbarEl = document.createElement('div');
+    this.hotbarEl.className = 'panel hotbar-panel';
+    this.bottomDockEl.append(this.bottomMetaEl, this.hotbarEl);
+
+    this.centerBannerEl = this.createEl('div', 'panel center-banner');
+    this.centerBannerEl.style.display = 'none';
+
+    this.toastEl = this.createEl('div', 'toast-bar');
+    this.toastEl.style.opacity = '0';
+
+    this.renderHelp();
+    this.forceRefresh();
+  }
+
+  public setTransport(transport: IGameTransport): void {
+    this.transport = transport;
+    this.forceRefresh();
+  }
+
+  private createEl(tag: string, className: string): HTMLElement {
+    const el = document.createElement(tag);
+    el.className = className;
+    this.root.appendChild(el);
+    return el;
+  }
+
+  public showToast(message: string, duration = 2.8): void {
+    this.toastEl.textContent = message;
+    this.toastEl.style.opacity = '1';
+    this.toastTimer = duration;
+  }
+
+  public forceRefresh(): void {
+    this.lastStatusSig = '';
+    this.lastBannerSig = '';
+    this.lastHotbarSig = '';
+    this.lastMenuSig = '';
+    this.lastSideSig = '';
+    this.lastCenterSig = '';
+    this.minimapTimer = 999;
+    this.renderHelp();
+    this.update(0.016, true);
+  }
+
+  public toggleMenu(): void {
+    this.showMenu = !this.showMenu;
+    this.lastMenuSig = '';
+    this.update(0, true);
+  }
+
+  public toggleFullMap(): void {
+    this.showFullMap = !this.showFullMap;
+    this.fullMapModalEl.style.display = this.showFullMap ? 'flex' : 'none';
+    if (this.showFullMap) {
+      this.renderFullMap(this.transport.getSimulation());
+    }
+  }
+
+  public toggleHelp(): void {
+    this.showHelp = !this.showHelp;
+    this.renderHelp();
+  }
+
+  public closePanels(): void {
+    this.showMenu = false;
+    this.showFullMap = false;
+    this.fullMapModalEl.style.display = 'none';
+    this.transport.requestCloseModals();
+    this.lastMenuSig = '';
+    this.lastSideSig = '';
+    this.update(0, true);
+  }
+
+  public update(dt: number, force = false): void {
+    if (this.toastTimer > 0) {
+      this.toastTimer = Math.max(0, this.toastTimer - dt);
+      if (this.toastTimer <= 0) {
+        this.toastEl.style.opacity = '0';
+      }
+    }
+
+    const now = performance.now();
+    if (!force && now - this.lastUiSync < 80) {
+      return;
+    }
+    this.lastUiSync = now;
+
+    const sim = this.transport.getSimulation();
+    this.renderStatus(sim);
+    this.renderThreatBanner(sim);
+    this.renderBottomDock(sim);
+    this.renderIntegratedModal(sim);
+    this.renderSideModal(sim);
+    this.renderCenterBanner(sim);
+
+    this.minimapTimer += Math.max(dt, 0.08);
+    if (this.minimapTimer >= 0.25 || force) {
+      this.minimapTimer = 0;
+      this.renderMinimap(sim);
+      if (this.showFullMap) {
+        this.renderFullMap(sim);
+      }
+    }
+  }
+
+  private renderStatus(sim: GameSimulation): void {
+    const tc = sim.player.currentTileCoord;
+    const tile = sim.world.getTile(tc);
+    const isSafe = sim.phase === GamePhase.BaseSelection;
+    const hp = Math.ceil(sim.player.hp);
+    const maxHp = sim.player.maxHp;
+    const dashPct = Math.round(
+      100 * (1 - Math.min(1, sim.player.dashCooldownTimer / Math.max(0.1, sim.player.dashCooldown))),
+    );
+    const connected = sim.getConnectedPlayers();
+    const teamSig = connected
+      .map((p) => `${p.id}:${Math.ceil(p.hp)}:${p.lifeState}:${Math.ceil(p.downedTimer)}`)
+      .join(',');
+    const vc = this.visualControls;
+    const visualSig = vc
+      ? `${vc.isEffectsEnabled() ? 1 : 0}|${vc.getTimeModeLabel()}|${vc.isRainEnabled() ? 1 : 0}`
+      : '';
+
+    const sig = `${this.transport.mode}|${this.transport.roomCode ?? ''}|${sim.difficulty}|${sim.hardcore ? 1 : 0}|${sim.phase}|${hp}/${maxHp}|${dashPct}|${tile.biome}|${tc.x},${tc.y},${tc.layer}|${teamSig}|${this.showMenu ? 1 : 0}|${visualSig}`;
+    if (sig === this.lastStatusSig) {
+      return;
+    }
+    this.lastStatusSig = sig;
+    this.statusEl.innerHTML = '';
+
+    const header = document.createElement('div');
+    header.className = 'panel-header';
+    const title = document.createElement('span');
+    const modeTag =
+      this.transport.mode === 'websocket' ? 'WS' : this.transport.mode === 'webrtc' ? 'P2P' : 'LOCAL';
+    title.textContent = `Coredown (${modeTag})`;
+    const badge = document.createElement('span');
+    badge.className = `status-badge ${isSafe ? 'badge-safe' : 'badge-active'}`;
+    badge.textContent = isSafe ? '안전 탐색' : sim.phase === GamePhase.GameOver ? '게임 오버' : '방어전';
+    header.append(title, badge);
+    this.statusEl.appendChild(header);
+
+    if (this.transport.roomCode) {
+      const roomRow = document.createElement('div');
+      roomRow.className = 'room-row';
+      const codeSpan = document.createElement('span');
+      codeSpan.innerHTML = `방 코드 <span class="room-code-pill">${this.transport.roomCode}</span>`;
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'btn';
+      copyBtn.style.padding = '2px 6px';
+      copyBtn.style.fontSize = '10px';
+      copyBtn.textContent = '초대 복사';
+      copyBtn.addEventListener('click', () => this.actions.onCopyInviteLink());
+      roomRow.append(codeSpan, copyBtn);
+      this.statusEl.appendChild(roomRow);
+    }
+
+    const hpBar = document.createElement('div');
+    hpBar.className = 'bar-wrap';
+    hpBar.innerHTML = `<span style="width:28px;color:#ff9e94;font-weight:700">HP</span><div class="bar-track"><div class="bar-fill-hp" style="width:${(hp / maxHp) * 100}%"></div></div><span style="width:42px;text-align:right">${hp}/${maxHp}</span>`;
+
+    const dashBar = document.createElement('div');
+    dashBar.className = 'bar-wrap';
+    dashBar.innerHTML = `<span style="width:28px;color:#8ee8ff;font-weight:700">대시</span><div class="bar-track"><div class="bar-fill-dash" style="width:${dashPct}%"></div></div><span style="width:42px;text-align:right">${dashPct === 100 ? '준비' : `${dashPct}%`}</span>`;
+
+    const diffLabel = DIFFICULTY_MODIFIERS[sim.difficulty].label;
+    const hcTag = sim.hardcore ? ' · <span class="ing-missing">하드코어</span>' : '';
+    const rowInfo = document.createElement('div');
+    rowInfo.className = 'status-row';
+    rowInfo.innerHTML = `<strong>${BIOME_NAMES[tile.biome]}</strong><span class="muted">${diffLabel}${hcTag} (${tc.x},${tc.y})</span>`;
+
+    const rowActions = document.createElement('div');
+    rowActions.className = 'status-row';
+    rowActions.style.marginTop = '5px';
+    rowActions.style.gap = '4px';
+
+    const menuBtn = document.createElement('button');
+    menuBtn.className = `btn ${this.showMenu ? 'btn-active' : ''}`;
+    menuBtn.style.flex = '1';
+    menuBtn.textContent = '가방·제작 (I/C)';
+    menuBtn.addEventListener('click', () => this.toggleMenu());
+
+    const lobbyBtn = document.createElement('button');
+    lobbyBtn.className = 'btn btn-active';
+    lobbyBtn.textContent = '로비·멀티·저장';
+    lobbyBtn.addEventListener('click', () => this.actions.onOpenLobby());
+    rowActions.append(menuBtn, lobbyBtn);
+
+    this.statusEl.append(hpBar, dashBar, rowInfo, rowActions);
+
+    // Compact teammate list when 2+ players connected
+    if (connected.length >= 2) {
+      const teamList = document.createElement('div');
+      teamList.className = 'team-list';
+      for (const p of connected) {
+        if (p.id === sim.localPlayerId) continue;
+        const tr = document.createElement('div');
+        tr.className = 'team-row';
+        const stateTxt =
+          p.lifeState === 'downed'
+            ? `<span class="ing-missing">쓰러짐! ${Math.ceil(p.downedTimer)}s (E구조)</span>`
+            : p.lifeState === 'respawning'
+              ? `<span style="color:#8ee8ff">부활 ${Math.ceil(p.respawnTimer)}s</span>`
+              : `<span class="muted">${Math.ceil(p.hp)}/${p.maxHp}</span>`;
+        tr.innerHTML = `<span class="team-dot" style="background:${p.color}"></span><span style="flex:1">${p.name}</span>${stateTxt}`;
+        teamList.appendChild(tr);
+      }
+      this.statusEl.appendChild(teamList);
+    }
+
+    if (sim.phase === GamePhase.ActiveDefense) {
+      const waveBtn = document.createElement('button');
+      waveBtn.className = 'btn btn-danger';
+      waveBtn.style.width = '100%';
+      waveBtn.style.marginTop = '5px';
+      waveBtn.textContent = '⚠ 습격 즉시 테스트 (3초 뒤)';
+      waveBtn.addEventListener('click', () => {
+        this.transport.requestTriggerWaveSoon();
+        this.forceRefresh();
+      });
+      this.statusEl.appendChild(waveBtn);
+    }
+
+    if (vc) {
+      const visualRow = document.createElement('div');
+      visualRow.className = 'visual-row';
+
+      const fxBtn = document.createElement('button');
+      fxBtn.className = `btn ${vc.isEffectsEnabled() ? 'btn-active' : ''}`;
+      fxBtn.textContent = vc.isEffectsEnabled() ? '효과 ON' : '효과 OFF';
+      fxBtn.addEventListener('click', () => {
+        vc.toggleEffects();
+        this.forceRefresh();
+      });
+
+      const timeBtn = document.createElement('button');
+      timeBtn.className = 'btn';
+      timeBtn.textContent = vc.getTimeModeLabel();
+      timeBtn.addEventListener('click', () => {
+        vc.cycleTimeMode();
+        this.forceRefresh();
+      });
+
+      const rainBtn = document.createElement('button');
+      rainBtn.className = `btn ${vc.isRainEnabled() ? 'btn-active' : ''}`;
+      rainBtn.textContent = vc.isRainEnabled() ? '비 ON' : '비 OFF';
+      rainBtn.addEventListener('click', () => {
+        vc.toggleRain();
+        this.forceRefresh();
+      });
+
+      visualRow.append(fxBtn, timeBtn, rainBtn);
+      this.statusEl.appendChild(visualRow);
+    }
+  }
+
+  private renderThreatBanner(sim: GameSimulation): void {
+    const timeLabel = this.visualControls ? this.visualControls.getTimeShortLabel() : '';
+
+    // Co-op Core Proposal Consensus Banner (v0.5 §4-1)
+    if (sim.phase === GamePhase.BaseSelection && sim.coreProposal) {
+      const prop = sim.coreProposal;
+      const connected = sim.getConnectedPlayers();
+      const dist = Math.hypot(
+        prop.coord.x + 0.5 - sim.player.x,
+        prop.coord.y + 0.5 - sim.player.y,
+      );
+      const inRange = dist <= prop.okRadius;
+      const alreadyOk = prop.approvals.includes(sim.localPlayerId);
+      const sig = `prop|${prop.coord.x},${prop.coord.y}|${prop.approvals.join(',')}|${connected.length}|${inRange ? 1 : 0}|${Math.ceil(dist)}`;
+      if (sig === this.lastBannerSig) return;
+      this.lastBannerSig = sig;
+      this.bannerEl.className = 'panel threat-banner proposal';
+      this.bannerEl.innerHTML = '';
+
+      const title = document.createElement('div');
+      title.className = 'threat-title';
+      title.textContent = `기지 후보 (${prop.coord.x}, ${prop.coord.y}) · 동의 ${prop.approvals.length}/${connected.length}`;
+
+      const sub = document.createElement('div');
+      sub.className = 'threat-sub';
+      sub.textContent = inRange
+        ? `반경 ${prop.okRadius}타일 이내 (현재 ${dist.toFixed(1)}타일) — 전원 OK 시 코어 설치`
+        : `OK하려면 후보 반경 ${prop.okRadius}타일 안으로 이동하세요 (남은 ${Math.ceil(dist - prop.okRadius)}타일)`;
+
+      const row = document.createElement('div');
+      row.className = 'visual-row';
+      row.style.marginTop = '5px';
+
+      const okBtn = document.createElement('button');
+      okBtn.className = `btn ${inRange && !alreadyOk ? 'btn-primary' : 'btn-disabled'}`;
+      okBtn.textContent = alreadyOk ? 'OK 완료' : inRange ? 'OK 동의' : `거리 ${Math.ceil(dist)}타일`;
+      okBtn.disabled = !inRange || alreadyOk;
+      okBtn.addEventListener('click', () => {
+        this.transport.requestApproveCoreProposal();
+        this.forceRefresh();
+      });
+
+      const rejectBtn = document.createElement('button');
+      rejectBtn.className = 'btn';
+      rejectBtn.textContent = '다른 곳 보자';
+      rejectBtn.addEventListener('click', () => {
+        this.transport.requestRejectCoreProposal();
+        this.forceRefresh();
+      });
+
+      row.append(okBtn, rejectBtn);
+      this.bannerEl.append(title, sub, row);
+      return;
+    }
+
+    if (sim.phase === GamePhase.BaseSelection) {
+      const sig = `base|${timeLabel}|${sim.getConnectedPlayers().length}`;
+      if (sig === this.lastBannerSig) return;
+      this.lastBannerSig = sig;
+      this.bannerEl.className = 'panel threat-banner safe';
+      const subText =
+        sim.getConnectedPlayers().length >= 2
+          ? '슬롯 1 <b>기지 코어 키트</b>로 후보 제안 → 전원 반경 10타일 내 OK'
+          : '슬롯 1 <b>기지 코어 키트</b>를 설치하면 본 게임 시작';
+      this.bannerEl.innerHTML =
+        `<div class="threat-title">기지 선정 단계 (${timeLabel})</div>` +
+        `<div class="threat-sub">${subText}</div>`;
+      return;
+    }
+
+    if (sim.enemies.length > 0) {
+      const sig = `combat|${sim.enemies.length}|${timeLabel}`;
+      if (sig === this.lastBannerSig) return;
+      this.lastBannerSig = sig;
+      this.bannerEl.className = 'panel threat-banner warning';
+      this.bannerEl.innerHTML =
+        `<div class="threat-title">⚔ 습격 교전 중 — 남은 적 ${sim.enemies.length}마리</div>` +
+        `<div class="threat-sub">${timeLabel} · 위협도 ${sim.threat.threatLevel.toFixed(1)} · 처치 ${sim.stats.enemiesKilled}</div>`;
+      return;
+    }
+
+    if (sim.threat.isWarningActive) {
+      const sec = Math.ceil(Math.max(0, sim.threat.timeUntilNextWave));
+      const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+      const ss = String(sec % 60).padStart(2, '0');
+      const sig = `warn|${sim.threat.waveNumber}|${mm}:${ss}|${sim.threat.upcomingDirectionLabel}|${sim.threat.upcomingEnemyCount}`;
+      if (sig === this.lastBannerSig) return;
+      this.lastBannerSig = sig;
+      this.bannerEl.className = 'panel threat-banner warning';
+      this.bannerEl.innerHTML =
+        `<div class="threat-title">⚠ 웨이브 ${sim.threat.waveNumber} 예고 — ${mm}:${ss}</div>` +
+        `<div class="threat-sub">${sim.threat.upcomingDirectionLabel} 방향 · 돌격형 ×${sim.threat.upcomingEnemyCount}</div>`;
+      return;
+    }
+
+    const totalSec = Math.ceil(Math.max(0, sim.threat.timeUntilNextWave));
+    const min = String(Math.floor(totalSec / 60)).padStart(2, '0');
+    const sec = String(totalSec % 60).padStart(2, '0');
+    const sig = `min|${timeLabel}|${sim.threat.waveNumber}|${min}:${sec}|${sim.threat.threatLevel.toFixed(1)}`;
+    if (sig === this.lastBannerSig) return;
+    this.lastBannerSig = sig;
+    this.bannerEl.className = 'panel threat-banner minimal';
+    this.bannerEl.innerHTML =
+      `<div class="threat-title">${timeLabel} · 위협 ${sim.threat.threatLevel.toFixed(1)}</div>` +
+      `<div class="threat-sub">다음 웨이브 ${sim.threat.waveNumber} · ${min}:${sec}</div>`;
+  }
+
+  private renderHelp(): void {
+    this.helpPanelEl.innerHTML = '';
+    if (!this.showHelp) {
+      const btn = document.createElement('button');
+      btn.className = 'btn';
+      btn.textContent = '조작 (H)';
+      btn.addEventListener('click', () => this.toggleHelp());
+      this.helpPanelEl.appendChild(btn);
+      return;
+    }
+
+    const header = document.createElement('div');
+    header.className = 'panel-header';
+    const title = document.createElement('span');
+    title.textContent = '조작 안내';
+    const hideBtn = document.createElement('button');
+    hideBtn.className = 'btn';
+    hideBtn.textContent = '숨김';
+    hideBtn.addEventListener('click', () => this.toggleHelp());
+    header.append(title, hideBtn);
+
+    const body = document.createElement('div');
+    body.innerHTML = [
+      '<b>WASD/방향키</b> 이동 · <b>Space</b> 구르기(무적)',
+      '<b>좌클릭</b> 채굴/설치/수리(렌치)/무기 공격',
+      '<b>우클릭/E</b> 상자·용광로·포탑 장전(렌치: 회수)',
+      '<b>E 길게(3초)</b> 쓰러진 팀원 구조',
+      '<b>1~0/휠</b> 핫바 10칸 · <b>Q</b> 작업↔전투 세트',
+      '<b>I/C/Tab</b> 통합 가방·제작 · <b>M</b> 전체 지도',
+      '<b>R</b> 솔로 코어 부활 · <b>[ ]</b> 줌 · <b>Esc</b> 닫기',
+    ].join('<br>');
+    this.helpPanelEl.append(header, body);
+  }
+
+  private renderBottomDock(sim: GameSimulation): void {
+    const baseOffset = sim.player.activeHotbarSet * HOTBAR_SLOT_COUNT;
+    let sig = `${sim.player.activeHotbarSet}|${sim.player.selectedHotbarIndex}|${sim.coreState ? `${sim.coreState.hp}/${sim.coreState.maxHp}` : 'nocore'}|`;
+    for (let i = 0; i < HOTBAR_SLOT_COUNT; i++) {
+      const s = sim.player.inventory.getSlot(baseOffset + i);
+      sig += `${s.id}:${s.count},`;
+    }
+    if (sig === this.lastHotbarSig) return;
+    this.lastHotbarSig = sig;
+
+    this.bottomMetaEl.innerHTML = '';
+    const swapBtn = document.createElement('button');
+    swapBtn.className = `btn ${sim.player.activeHotbarSet === 1 ? 'btn-danger' : 'btn-active'}`;
+    swapBtn.textContent = sim.player.activeHotbarSet === 0 ? '세트 1: 작업 (Q)' : '세트 2: 전투 (Q)';
+    swapBtn.addEventListener('click', () => {
+      this.transport.requestToggleHotbarSet();
+      this.forceRefresh();
+    });
+    this.bottomMetaEl.appendChild(swapBtn);
+
+    if (sim.coreState) {
+      const pill = document.createElement('div');
+      pill.className = 'core-pill';
+      const pct = (sim.coreState.hp / sim.coreState.maxHp) * 100;
+      pill.innerHTML = `<span>코어</span><div class="bar-track" style="height:6px"><div class="bar-fill-core" style="width:${pct}%"></div></div><span>${sim.coreState.hp}/${sim.coreState.maxHp}</span>`;
+      this.bottomMetaEl.appendChild(pill);
+    }
+
+    this.hotbarEl.innerHTML = '';
+    for (let i = 0; i < HOTBAR_SLOT_COUNT; i++) {
+      const keyLabel = i === 9 ? '0' : String(i + 1);
+      const stack = sim.player.inventory.getSlot(baseOffset + i);
+      const btn = this.makeSlotButton(
+        stack.id,
+        stack.count,
+        sim.player.selectedHotbarIndex === i,
+        keyLabel,
+        () => {
+          this.transport.requestSelectHotbar(i);
+          this.lastHotbarSig = '';
+          this.update(0, true);
+        },
+      );
+      this.hotbarEl.appendChild(btn);
+    }
+  }
+
+  private renderIntegratedModal(sim: GameSimulation): void {
+    if (!this.showMenu) {
+      this.integratedModalEl.style.display = 'none';
+      return;
+    }
+    this.integratedModalEl.style.display = 'flex';
+
+    const nearWb = sim.isNearWorkbench();
+    let sig = `${nearWb ? 1 : 0}|${sim.player.selectedHotbarSlot}|`;
+    for (let i = 0; i < sim.player.inventory.slotCount; i++) {
+      const s = sim.player.inventory.getSlot(i);
+      sig += `${s.id}:${s.count},`;
+    }
+    if (sig === this.lastMenuSig) return;
+    this.lastMenuSig = sig;
+    this.integratedModalEl.innerHTML = '';
+
+    const invPanel = document.createElement('div');
+    invPanel.className = 'panel';
+    const invHeader = document.createElement('div');
+    invHeader.className = 'panel-header';
+    invHeader.innerHTML = '<span>통합 인벤토리 (클릭→현재 핫바 교체)</span>';
+    invPanel.appendChild(invHeader);
+
+    const sections: Array<[string, number, number]> = [
+      ['작업 핫바 (세트 1 · 1~0)', 0, 10],
+      ['전투 핫바 (세트 2 · 1~0)', 10, 20],
+      ['가방', 20, sim.player.inventory.slotCount],
+    ];
+    for (const [label, start, end] of sections) {
+      const lbl = document.createElement('div');
+      lbl.className = 'inv-section-label';
+      lbl.textContent = label;
+      const grid = document.createElement('div');
+      grid.className = 'grid-5';
+      for (let i = start; i < end; i++) {
+        const stack = sim.player.inventory.getSlot(i);
+        grid.appendChild(
+          this.makeSlotButton(
+            stack.id,
+            stack.count,
+            i === sim.player.selectedHotbarSlot,
+            i < 20 ? String(((i % 10) + 1) % 10) : '',
+            () => {
+              this.transport.requestSwapSlots(i, sim.player.selectedHotbarSlot);
+              this.forceRefresh();
+            },
+          ),
+        );
+      }
+      invPanel.append(lbl, grid);
+    }
+
+    const craftPanel = document.createElement('div');
+    craftPanel.className = 'panel craft-col';
+    const cHeader = document.createElement('div');
+    cHeader.className = 'panel-header';
+    const cTitle = document.createElement('span');
+    cTitle.textContent = nearWb ? '제작 (맨손 + 작업대)' : '제작 (맨손 기초)';
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'btn';
+    closeBtn.textContent = 'X';
+    closeBtn.addEventListener('click', () => {
+      this.showMenu = false;
+      this.integratedModalEl.style.display = 'none';
+    });
+    cHeader.append(cTitle, closeBtn);
+    craftPanel.appendChild(cHeader);
+
+    const renderGroup = (title: string, needsWb: boolean): void => {
+      const t = document.createElement('div');
+      t.className = 'inv-section-label';
+      t.textContent = title;
+      craftPanel.appendChild(t);
+
+      for (const r of sim.crafting.recipes) {
+        if (r.requiresWorkbench !== needsWb) continue;
+        const status = sim.crafting.canCraft(r.id, sim.player.inventory, nearWb);
+        const row = document.createElement('div');
+        row.className = 'recipe-row';
+
+        const info = document.createElement('div');
+        info.innerHTML =
+          `<div class="recipe-name">${r.displayName} ×${r.outputCount}</div>` +
+          `<div class="recipe-ings">${r.ingredients
+            .map((ing) => {
+              const owned = sim.player.inventory.countOf(ing.id);
+              const cls = owned >= ing.count ? 'ing-ok' : 'ing-missing';
+              return `<span class="${cls}">${getItemDefinition(ing.id).displayName} ${owned}/${ing.count}</span>`;
+            })
+            .join(' · ')}</div>`;
+
+        const btn = document.createElement('button');
+        btn.className = `btn ${status === CraftResult.Success ? 'btn-primary' : 'btn-disabled'}`;
+        btn.textContent = status === CraftResult.RequiresWorkbench ? '작업대' : '제작';
+        btn.addEventListener('click', () => {
+          this.transport.requestCraft(r.id);
+          this.forceRefresh();
+        });
+        row.append(info, btn);
+        craftPanel.appendChild(row);
+      }
+    };
+
+    renderGroup('0단계: 맨손 제작', false);
+    renderGroup('1단계: 기본 작업대 필요', true);
+
+    this.integratedModalEl.append(invPanel, craftPanel);
+  }
+
+  private renderSideModal(sim: GameSimulation): void {
+    const chest = sim.getOpenChestInventory();
+    const furnace = sim.getOpenFurnaceState();
+    if (!chest && !furnace) {
+      this.sideModalEl.innerHTML = '';
+      this.lastSideSig = '';
+      return;
+    }
+
+    let sig = chest ? 'C|' : 'F|';
+    if (chest) {
+      for (let i = 0; i < chest.slotCount; i++) {
+        const s = chest.getSlot(i);
+        sig += `${s.id}:${s.count},`;
+      }
+      sig += '|';
+      for (let i = 0; i < sim.player.inventory.slotCount; i++) {
+        const s = sim.player.inventory.getSlot(i);
+        sig += `${s.id}:${s.count},`;
+      }
+    } else if (furnace) {
+      sig += `${furnace.fuel}|${furnace.inputOre}:${furnace.inputCount}|${furnace.outputIngot}:${furnace.outputCount}|${furnace.progress.toFixed(1)}`;
+    }
+    if (sig === this.lastSideSig) return;
+    this.lastSideSig = sig;
+    this.sideModalEl.innerHTML = '';
+
+    if (furnace) {
+      const panel = document.createElement('div');
+      panel.className = 'panel';
+      const header = document.createElement('div');
+      header.className = 'panel-header';
+      header.innerHTML = '<span>용광로 (자동 제련)</span>';
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'btn';
+      closeBtn.textContent = 'X';
+      closeBtn.addEventListener('click', () => {
+        this.transport.requestCloseModals();
+        this.forceRefresh();
+      });
+      header.appendChild(closeBtn);
+
+      const pct = Math.min(100, (furnace.progress / BALANCE.FURNACE_SMELT_SECONDS) * 100);
+      const info = document.createElement('div');
+      info.innerHTML =
+        `<div class="status-row"><span>연료 (목재 1=2회)</span><strong>${furnace.fuel}회</strong></div>` +
+        `<div class="status-row"><span>투입 광석</span><strong>${getItemDefinition(furnace.inputOre).displayName} ×${furnace.inputCount}</strong></div>` +
+        `<div class="bar-wrap" style="margin:6px 0"><div class="bar-track"><div class="bar-fill-furnace" style="width:${pct}%"></div></div></div>` +
+        `<div class="status-row"><span>완성 주괴</span><strong>${getItemDefinition(furnace.outputIngot).displayName} ×${furnace.outputCount}</strong></div>`;
+
+      const row = document.createElement('div');
+      row.className = 'visual-row';
+      const fuelBtn = document.createElement('button');
+      fuelBtn.className = 'btn';
+      fuelBtn.textContent = '목재 투입';
+      fuelBtn.addEventListener('click', () => {
+        this.transport.requestLoadFurnaceFuel(1);
+        this.forceRefresh();
+      });
+      const cuBtn = document.createElement('button');
+      cuBtn.className = 'btn';
+      cuBtn.textContent = '구리 광석';
+      cuBtn.addEventListener('click', () => {
+        this.transport.requestLoadFurnaceOre(ItemId.CopperOre, 1);
+        this.forceRefresh();
+      });
+      const feBtn = document.createElement('button');
+      feBtn.className = 'btn';
+      feBtn.textContent = '철 광석';
+      feBtn.addEventListener('click', () => {
+        this.transport.requestLoadFurnaceOre(ItemId.IronOre, 1);
+        this.forceRefresh();
+      });
+      row.append(fuelBtn, cuBtn, feBtn);
+
+      const takeBtn = document.createElement('button');
+      takeBtn.className = `btn ${furnace.outputCount > 0 ? 'btn-primary' : 'btn-disabled'}`;
+      takeBtn.style.width = '100%';
+      takeBtn.style.marginTop = '5px';
+      takeBtn.textContent = `완성 주괴 수령 (×${furnace.outputCount})`;
+      takeBtn.addEventListener('click', () => {
+        this.transport.requestCollectFurnaceOutput();
+        this.forceRefresh();
+      });
+
+      panel.append(header, info, row, takeBtn);
+      this.sideModalEl.appendChild(panel);
+      return;
+    }
+
+    if (chest) {
+      const chestPanel = document.createElement('div');
+      chestPanel.className = 'panel';
+      const header = document.createElement('div');
+      header.className = 'panel-header';
+      header.innerHTML = '<span>보급 상자 (클릭→가방)</span>';
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'btn';
+      closeBtn.textContent = 'X';
+      closeBtn.addEventListener('click', () => {
+        this.transport.requestCloseChest();
+        this.forceRefresh();
+      });
+      header.appendChild(closeBtn);
+      const grid = document.createElement('div');
+      grid.className = 'grid-4';
+      for (let i = 0; i < chest.slotCount; i++) {
+        const s = chest.getSlot(i);
+        grid.appendChild(
+          this.makeSlotButton(s.id, s.count, false, '', () => {
+            if (!isStackEmpty(s)) {
+              this.transport.requestTransferToPlayer(i);
+              this.forceRefresh();
+            }
+          }),
+        );
+      }
+      chestPanel.append(header, grid);
+
+      const invPanel = document.createElement('div');
+      invPanel.className = 'panel';
+      invPanel.innerHTML = '<div class="panel-header"><span>내 가방 (클릭→상자)</span></div>';
+      const pGrid = document.createElement('div');
+      pGrid.className = 'grid-5';
+      for (let i = 0; i < sim.player.inventory.slotCount; i++) {
+        const s = sim.player.inventory.getSlot(i);
+        pGrid.appendChild(
+          this.makeSlotButton(s.id, s.count, false, '', () => {
+            if (!isStackEmpty(s)) {
+              this.transport.requestTransferToChest(i);
+              this.forceRefresh();
+            }
+          }),
+        );
+      }
+      invPanel.appendChild(pGrid);
+      this.sideModalEl.append(chestPanel, invPanel);
+    }
+  }
+
+  private renderCenterBanner(sim: GameSimulation): void {
+    if (sim.phase === GamePhase.GameOver) {
+      const sig = `gameover|${sim.hardcore ? 1 : 0}|${sim.stats.enemiesKilled}|${sim.stats.wavesCleared}`;
+      if (sig === this.lastCenterSig) return;
+      this.lastCenterSig = sig;
+      this.centerBannerEl.style.display = 'block';
+      this.centerBannerEl.innerHTML = '';
+
+      const title = document.createElement('div');
+      title.className = 'threat-title';
+      title.style.color = '#ff8a80';
+      title.style.fontSize = '18px';
+      title.textContent = sim.hardcore
+        ? '기지 코어 파괴 — 하드코어 영구 종료'
+        : '기지 코어 파괴 — 게임 오버';
+
+      const stats = document.createElement('div');
+      stats.className = 'threat-sub';
+      stats.style.margin = '8px 0 12px';
+      stats.textContent = `생존 ${Math.floor(sim.stats.survivedSeconds)}초 · 처치 ${sim.stats.enemiesKilled} · 방어 성공 ${sim.stats.wavesCleared}회 · 건설 ${sim.stats.structuresBuilt}`;
+
+      const row = document.createElement('div');
+      row.className = 'visual-row';
+      if (!sim.hardcore) {
+        const recoverBtn = document.createElement('button');
+        recoverBtn.className = 'btn btn-primary';
+        recoverBtn.textContent = '직전 안전 백업 복구';
+        recoverBtn.addEventListener('click', () => {
+          this.actions.onRecoverFromBackup();
+          this.forceRefresh();
+        });
+        row.appendChild(recoverBtn);
+      }
+      const lobbyBtn = document.createElement('button');
+      lobbyBtn.className = 'btn';
+      lobbyBtn.textContent = '로비 / 새 월드';
+      lobbyBtn.addEventListener('click', () => this.actions.onOpenLobby());
+      row.appendChild(lobbyBtn);
+
+      this.centerBannerEl.append(title, stats, row);
+      return;
+    }
+
+    if (sim.player.lifeState === 'downed') {
+      const sec = Math.ceil(Math.max(0, sim.player.downedTimer));
+      const revPct = Math.round((sim.player.reviveProgress / BALANCE.REVIVE_HOLD_SECONDS) * 100);
+      const sig = `downed|${sec}|${revPct}`;
+      if (sig === this.lastCenterSig) return;
+      this.lastCenterSig = sig;
+      this.centerBannerEl.style.display = 'block';
+      this.centerBannerEl.innerHTML =
+        `<div class="threat-title" style="color:#ff9e94">쓰러짐! 구조 제한 ${sec}초</div>` +
+        `<div class="threat-sub" style="margin:6px 0">${revPct > 0 ? `팀원 구조 중... ${revPct}%` : '장착 도구·무기는 100% 보존, 자원 50% 드롭'}</div>`;
+      const skipBtn = document.createElement('button');
+      skipBtn.className = 'btn btn-danger';
+      skipBtn.textContent = '즉시 코어 부활 대기 (R)';
+      skipBtn.addEventListener('click', () => {
+        this.transport.requestSkipBleedout();
+        this.forceRefresh();
+      });
+      this.centerBannerEl.appendChild(skipBtn);
+      return;
+    }
+
+    if (sim.player.lifeState === 'respawning') {
+      const sec = Math.ceil(Math.max(0, sim.player.respawnTimer));
+      const sig = `respawn|${sec}`;
+      if (sig === this.lastCenterSig) return;
+      this.lastCenterSig = sig;
+      this.centerBannerEl.style.display = 'block';
+      this.centerBannerEl.innerHTML =
+        `<div class="threat-title" style="color:#8ee8ff">코어 부활 대기 중 (${sec}초)</div>`;
+      const nowBtn = document.createElement('button');
+      nowBtn.className = 'btn btn-primary';
+      nowBtn.style.marginTop = '8px';
+      nowBtn.textContent = '즉시 부활';
+      nowBtn.addEventListener('click', () => {
+        this.transport.requestSkipBleedout();
+        this.forceRefresh();
+      });
+      this.centerBannerEl.appendChild(nowBtn);
+      return;
+    }
+
+    this.lastCenterSig = '';
+    this.centerBannerEl.style.display = 'none';
+  }
+
+  private makeSlotButton(
+    id: number,
+    count: number,
+    selected: boolean,
+    keyLabel: string,
+    onClick: () => void,
+  ): HTMLButtonElement {
+    const def = getItemDefinition(id);
+    const btn = document.createElement('button');
+    btn.className = `slot-btn${selected ? ' selected' : ''}`;
+    if (keyLabel) {
+      btn.innerHTML = `<span class="slot-key">${keyLabel}</span>`;
+    }
+    if (id !== 0 && count > 0) {
+      const swatch = document.createElement('div');
+      swatch.className = 'slot-swatch';
+      swatch.style.background = def.color;
+      const name = document.createElement('div');
+      name.className = 'slot-name';
+      name.textContent = def.displayName;
+      const c = document.createElement('span');
+      c.className = 'slot-count';
+      c.textContent = `${count}`;
+      btn.append(swatch, name, c);
+    } else {
+      const empty = document.createElement('span');
+      empty.className = 'muted';
+      empty.style.margin = 'auto';
+      empty.textContent = '-';
+      btn.append(empty);
+    }
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  private drawMapCanvas(
+    ctx: CanvasRenderingContext2D,
+    size: number,
+    step: number,
+    sim: GameSimulation,
+  ): void {
+    const half = size / 2;
+    const center = sim.player.currentTileCoord;
+
+    ctx.fillStyle = '#080d14';
+    ctx.fillRect(0, 0, size, size);
+
+    for (let py = 0; py < size; py++) {
+      for (let px = 0; px < size; px++) {
+        const wx = center.x + (px - half) * step;
+        const wy = center.y + (py - half) * step;
+        if (!sim.world.isInBounds({ x: wx, y: wy, layer: center.layer })) continue;
+        if (!sim.isWorldExplored(wx, wy, center.layer)) continue;
+        const tile = sim.world.getTile({ x: wx, y: wy, layer: center.layer });
+        ctx.fillStyle = BIOME_MINIMAP_COLORS[tile.biome];
+        ctx.fillRect(px, py, 1, 1);
+      }
+    }
+
+    // Core Proposal 10-tile ring
+    if (sim.coreProposal) {
+      const px = half + (sim.coreProposal.coord.x - center.x) / step;
+      const py = half + (sim.coreProposal.coord.y - center.y) / step;
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(px, py, sim.coreProposal.okRadius / step, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Core beacon
+    if (sim.coreCoord) {
+      const cx = half + (sim.coreCoord.x - center.x) / step;
+      const cy = half + (sim.coreCoord.y - center.y) / step;
+      ctx.fillStyle = '#38e8ff';
+      ctx.fillRect(cx - 2, cy - 2, 4, 4);
+    }
+
+    // Turrets & Furnaces on full map
+    if (size >= 120) {
+      ctx.fillStyle = '#62f58a';
+      for (const t of sim.turrets.values()) {
+        const tx = half + (t.coord.x - center.x) / step;
+        const ty = half + (t.coord.y - center.y) / step;
+        ctx.fillRect(tx - 1, ty - 1, 2.5, 2.5);
+      }
+      ctx.fillStyle = '#ffa63d';
+      for (const f of sim.furnaces.values()) {
+        const fx = half + (f.coord.x - center.x) / step;
+        const fy = half + (f.coord.y - center.y) / step;
+        ctx.fillRect(fx - 1, fy - 1, 2.5, 2.5);
+      }
+    }
+
+    // Death drop bags (yellow)
+    ctx.fillStyle = '#ffe066';
+    for (const bag of sim.dropBags) {
+      const bx = half + (bag.x - center.x) / step;
+      const by = half + (bag.y - center.y) / step;
+      ctx.fillRect(bx - 1.5, by - 1.5, 3, 3);
+    }
+
+    // Enemies (red)
+    ctx.fillStyle = '#ff5252';
+    for (const e of sim.enemies) {
+      const ex = half + (e.x - center.x) / step;
+      const ey = half + (e.y - center.y) / step;
+      ctx.fillRect(ex - 1.5, ey - 1.5, 3, 3);
+    }
+
+    // Remote teammates (their colors)
+    for (const p of sim.getConnectedPlayers()) {
+      if (p.id === sim.localPlayerId) continue;
+      const tx = half + (p.x - center.x) / step;
+      const ty = half + (p.y - center.y) / step;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(tx - 1.8, ty - 1.8, 3.6, 3.6);
+    }
+
+    // Wave warning red direction ping
+    if (sim.threat.isWarningActive) {
+      const wx = half + Math.cos(sim.threat.upcomingDirectionRad) * (half - 4);
+      const wy = half + Math.sin(sim.threat.upcomingDirectionRad) * (half - 4);
+      ctx.fillStyle = '#ff4d42';
+      ctx.beginPath();
+      ctx.arc(wx, wy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Local player beacon
+    ctx.fillStyle = sim.player.color;
+    ctx.fillRect(half - 1.5, half - 1.5, 3, 3);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(half - 2, half - 2, 4, 4);
+  }
+
+  private renderMinimap(sim: GameSimulation): void {
+    this.drawMapCanvas(this.minimapCtx, this.minimapCanvas.width, 3, sim);
+  }
+
+  private renderFullMap(sim: GameSimulation): void {
+    this.drawMapCanvas(this.fullMapCtx, this.fullMapCanvas.width, 2, sim);
+  }
+}

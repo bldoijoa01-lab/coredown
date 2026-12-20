@@ -1,0 +1,2173 @@
+import { getWeaponByItemId, type WeaponDefinition } from '../combat/weaponCatalog';
+import { BALANCE, type Difficulty } from '../config/balance';
+import { CraftingSystem, CraftResult } from '../items/craftingSystem';
+import { Inventory } from '../items/inventory';
+import {
+  ItemCategory,
+  ItemId,
+  ToolKind,
+  ToolTier,
+  getItemDefinition,
+  getTierDisplayName,
+  isPreservedOnDeath,
+  isStackEmpty,
+  type ItemStack,
+} from '../items/itemTypes';
+import type { SimEventPacket } from '../net/protocol';
+import {
+  offsetTile,
+  tileDistanceSq,
+  tileEquals,
+  tileKey,
+  type TileCoord,
+} from '../world/coords';
+import { GroundType, TileObjectType, isObjectSolid } from '../world/types';
+import { createTileWithObject, getObjectDefinition } from '../world/worldGenerator';
+import { WorldMap } from '../world/worldMap';
+import type {
+  CoreProposalState,
+  CoreState,
+  DeathDropBag,
+  EnemyDamagedEvent,
+  EnemyEntity,
+  FurnaceState,
+  GameStats,
+  GrenadeEntity,
+  PingEvent,
+  PlayerDamagedEvent,
+  PlayerRevivedEvent,
+  ProjectileEntity,
+  StructureRepairedEvent,
+  TurretState,
+} from './entities';
+import {
+  HOTBAR_SLOT_COUNT,
+  PLAYER_COLORS,
+  PlayerState,
+  createEmptyInput,
+  type PlayerInputState,
+} from './playerState';
+import { ThreatSystem } from './threatSystem';
+
+export const CHEST_INVENTORY_SLOTS = 16;
+
+export enum GamePhase {
+  BaseSelection = 0,
+  ActiveDefense = 1,
+  GameOver = 2,
+}
+
+export interface GameSimulationOptions {
+  difficulty?: Difficulty;
+  hardcore?: boolean;
+  localPlayerId?: string;
+  localPlayerName?: string;
+}
+
+export interface TileBrokenEvent {
+  readonly coord: TileCoord;
+  readonly objectType: TileObjectType;
+  readonly drops: ReadonlyArray<{ readonly id: ItemId; readonly count: number }>;
+}
+
+export interface TileDamagedEvent {
+  readonly coord: TileCoord;
+  readonly hp: number;
+  readonly maxHp: number;
+}
+
+export interface MeleeSwingEvent {
+  readonly x: number;
+  readonly y: number;
+  readonly angleRad: number;
+  readonly range: number;
+  readonly arcRad: number;
+  readonly kind: 'thrust' | 'arc';
+  readonly color: string;
+}
+
+export interface ExplosionEvent {
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+}
+
+export interface CorePulseEvent {
+  readonly coord: TileCoord;
+  readonly radius: number;
+}
+
+export interface WaveWarningEvent {
+  readonly waveNumber: number;
+  readonly directionRad: number;
+  readonly directionLabel: string;
+  readonly enemyCount: number;
+}
+
+export interface ShotEvent {
+  readonly source: 'player' | 'turret';
+  readonly x: number;
+  readonly y: number;
+  readonly angleRad: number;
+  readonly turretCoord?: TileCoord;
+}
+
+function isPlayerBuiltStructure(obj: TileObjectType): boolean {
+  switch (obj) {
+    case TileObjectType.WoodWall:
+    case TileObjectType.StoneWallBuilt:
+    case TileObjectType.Workbench:
+    case TileObjectType.Chest:
+    case TileObjectType.Torch:
+    case TileObjectType.Furnace:
+    case TileObjectType.Turret:
+    case TileObjectType.Core:
+      return true;
+    default:
+      return false;
+  }
+}
+
+function angleDiff(a: number, b: number): number {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+export class GameSimulation {
+  public readonly world: WorldMap;
+  public readonly players = new Map<string, PlayerState>();
+  public localPlayerId: string;
+  public difficulty: Difficulty;
+  public hardcore: boolean;
+
+  public readonly threat: ThreatSystem;
+  public readonly crafting: CraftingSystem;
+  public readonly chests = new Map<string, Inventory>();
+  public readonly furnaces = new Map<string, FurnaceState>();
+  public readonly turrets = new Map<string, TurretState>();
+
+  public readonly enemies: EnemyEntity[] = [];
+  public readonly projectiles: ProjectileEntity[] = [];
+  public readonly grenades: GrenadeEntity[] = [];
+  public readonly dropBags: DeathDropBag[] = [];
+
+  public readonly exploredCells = new Set<string>();
+  public readonly stats: GameStats = {
+    survivedSeconds: 0,
+    enemiesKilled: 0,
+    wavesCleared: 0,
+    structuresBuilt: 0,
+  };
+
+  public phase = GamePhase.BaseSelection;
+  public coreCoord: TileCoord | null = null;
+  public coreState: CoreState | null = null;
+  public coreProposal: CoreProposalState | null = null;
+  public coreBuildRadius = BALANCE.CORE_LV1_BUILD_RADIUS;
+
+  private nextEntityId = 1;
+  private activeWaveInProgress = false;
+  private readonly lastFogByPlayer = new Map<string, string>();
+  private readonly pendingExploredCells: string[] = [];
+
+  private readonly toastListeners = new Set<(message: string, targetPlayerId?: string) => void>();
+  private readonly tileDamagedListeners = new Set<(event: TileDamagedEvent) => void>();
+  private readonly tileBrokenListeners = new Set<(event: TileBrokenEvent) => void>();
+  private readonly corePlacedListeners = new Set<(coord: TileCoord) => void>();
+  private readonly waveReachedListeners = new Set<(waveNumber: number) => void>();
+  private readonly waveWarningListeners = new Set<(event: WaveWarningEvent) => void>();
+  private readonly waveClearedListeners = new Set<(waveNumber: number) => void>();
+  private readonly meleeSwingListeners = new Set<(event: MeleeSwingEvent) => void>();
+  private readonly explosionListeners = new Set<(event: ExplosionEvent) => void>();
+  private readonly corePulseListeners = new Set<(event: CorePulseEvent) => void>();
+  private readonly shotListeners = new Set<(event: ShotEvent) => void>();
+  private readonly enemyDamagedListeners = new Set<(event: EnemyDamagedEvent) => void>();
+  private readonly playerDamagedListeners = new Set<(event: PlayerDamagedEvent) => void>();
+  private readonly structureRepairedListeners = new Set<(event: StructureRepairedEvent) => void>();
+  private readonly playerRevivedListeners = new Set<(event: PlayerRevivedEvent) => void>();
+  private readonly pingListeners = new Set<(event: PingEvent) => void>();
+
+  constructor(seed: number, worldRadius = 256, options: GameSimulationOptions = {}) {
+    this.world = new WorldMap(seed, worldRadius);
+    this.difficulty = options.difficulty ?? 'normal';
+    this.hardcore = options.hardcore ?? false;
+    this.localPlayerId = options.localPlayerId ?? 'player-1';
+
+    const localPlayer = new PlayerState(
+      this.localPlayerId,
+      options.localPlayerName ?? '개척자 1',
+      PLAYER_COLORS[0],
+      true,
+    );
+    this.players.set(localPlayer.id, localPlayer);
+
+    this.threat = new ThreatSystem(seed, this.difficulty);
+    this.threat.setScaling(1, this.difficulty);
+    this.crafting = new CraftingSystem();
+    this.world.ensureChunksAround(localPlayer.currentTileCoord, 2);
+    this.revealFogAround(localPlayer.x, localPlayer.y, localPlayer.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
+  }
+
+  public get player(): PlayerState {
+    const existing = this.players.get(this.localPlayerId);
+    if (existing) return existing;
+    const first = this.players.values().next().value;
+    if (first) return first;
+    const fallback = new PlayerState(this.localPlayerId, '개척자 1', PLAYER_COLORS[0], this.coreCoord === null);
+    this.players.set(fallback.id, fallback);
+    return fallback;
+  }
+
+  public get openChestCoord(): TileCoord | null {
+    return this.player.openChestCoord;
+  }
+  public set openChestCoord(v: TileCoord | null) {
+    this.player.openChestCoord = v;
+  }
+
+  public get openFurnaceCoord(): TileCoord | null {
+    return this.player.openFurnaceCoord;
+  }
+  public set openFurnaceCoord(v: TileCoord | null) {
+    this.player.openFurnaceCoord = v;
+  }
+
+  public get isWaveInProgress(): boolean {
+    return this.activeWaveInProgress;
+  }
+
+  public ensureNextEntityIdAbove(id: number): void {
+    if (id >= this.nextEntityId) {
+      this.nextEntityId = id + 1;
+    }
+  }
+
+  public consumeNewExploredCells(): string[] {
+    if (this.pendingExploredCells.length === 0) return [];
+    const batch = this.pendingExploredCells.slice();
+    this.pendingExploredCells.length = 0;
+    return batch;
+  }
+
+  public applyExploredCells(cells: readonly string[]): void {
+    for (const c of cells) {
+      this.exploredCells.add(c);
+    }
+  }
+
+  public getPlayer(playerId?: string): PlayerState | undefined {
+    return this.players.get(playerId ?? this.localPlayerId);
+  }
+
+  public getConnectedPlayers(): PlayerState[] {
+    const list: PlayerState[] = [];
+    for (const p of this.players.values()) {
+      if (p.connected) list.push(p);
+    }
+    return list;
+  }
+
+  public addOrReconnectPlayer(id: string, name?: string): PlayerState | null {
+    const existing = this.players.get(id);
+    if (existing) {
+      if (!existing.connected && this.getConnectedPlayers().length >= BALANCE.MAX_PLAYERS) {
+        return null;
+      }
+      existing.connected = true;
+      if (name && name.trim()) {
+        existing.name = name.trim().slice(0, 20);
+      }
+      this.revealFogAround(existing.x, existing.y, existing.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
+      this.threat.setScaling(this.getConnectedPlayers().length, this.difficulty);
+      this.emitToast(`${existing.name} 재참가! (인원 ${this.getConnectedPlayers().length}/${BALANCE.MAX_PLAYERS})`);
+      return existing;
+    }
+
+    if (this.getConnectedPlayers().length >= BALANCE.MAX_PLAYERS) {
+      return null;
+    }
+
+    const idx = this.players.size + 1;
+    let anyHasCoreKit = false;
+    for (const p of this.players.values()) {
+      if (p.inventory.countOf(ItemId.CoreKit) > 0) {
+        anyHasCoreKit = true;
+        break;
+      }
+    }
+    const giveCoreKit = this.coreCoord === null && !anyHasCoreKit;
+    const displayName = name && name.trim() ? name.trim().slice(0, 20) : `개척자 ${idx}`;
+    const color = PLAYER_COLORS[(idx - 1) % PLAYER_COLORS.length];
+    const p = new PlayerState(id, displayName, color, giveCoreKit);
+
+    if (this.coreCoord) {
+      const spawn = offsetTile(this.coreCoord, 0, 1);
+      p.x = spawn.x + 0.5;
+      p.y = spawn.y + 0.5;
+      p.layer = spawn.layer;
+      p.respawnCoord = spawn;
+    } else {
+      const offset = (this.players.size % 4) * 0.7;
+      p.x = 0.5 + Math.cos(offset) * 1.1;
+      p.y = 0.5 + Math.sin(offset) * 1.1;
+    }
+
+    this.players.set(id, p);
+    this.world.ensureChunksAround(p.currentTileCoord, 1);
+    this.revealFogAround(p.x, p.y, p.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
+    this.threat.setScaling(this.getConnectedPlayers().length, this.difficulty);
+    this.emitToast(`${p.name} 합류! (인원 ${this.getConnectedPlayers().length}/${BALANCE.MAX_PLAYERS})`);
+    return p;
+  }
+
+  public disconnectPlayer(id: string): void {
+    const p = this.players.get(id);
+    if (!p || !p.connected) return;
+    p.connected = false;
+    p.isMoving = false;
+    p.openChestCoord = null;
+    p.openFurnaceCoord = null;
+    p.reviveProgress = 0;
+
+    const remaining = this.getConnectedPlayers();
+    this.threat.setScaling(Math.max(1, remaining.length), this.difficulty);
+
+    if (this.coreProposal) {
+      this.coreProposal.approvals = this.coreProposal.approvals.filter((aid) => aid !== id);
+      if (this.coreProposal.proposerId === id && remaining.length === 0) {
+        this.coreProposal = null;
+      } else if (
+        this.coreProposal.proposerId !== id &&
+        remaining.length > 0 &&
+        remaining.every((r) => this.coreProposal!.approvals.includes(r.id))
+      ) {
+        this.commitCorePlacement(this.coreProposal.coord);
+      } else if (this.coreProposal.proposerId === id) {
+        this.coreProposal = null;
+      }
+    }
+
+    this.emitToast(`${p.name} 퇴장 (캐릭터·소지품 보존)`);
+  }
+
+  // Event subscriptions
+  public onToast(listener: (message: string, targetPlayerId?: string) => void): () => void {
+    this.toastListeners.add(listener);
+    return () => this.toastListeners.delete(listener);
+  }
+  public onTileDamaged(listener: (event: TileDamagedEvent) => void): () => void {
+    this.tileDamagedListeners.add(listener);
+    return () => this.tileDamagedListeners.delete(listener);
+  }
+  public onTileBroken(listener: (event: TileBrokenEvent) => void): () => void {
+    this.tileBrokenListeners.add(listener);
+    return () => this.tileBrokenListeners.delete(listener);
+  }
+  public onCorePlaced(listener: (coord: TileCoord) => void): () => void {
+    this.corePlacedListeners.add(listener);
+    return () => this.corePlacedListeners.delete(listener);
+  }
+  public onWaveTimerReached(listener: (waveNumber: number) => void): () => void {
+    this.waveReachedListeners.add(listener);
+    return () => this.waveReachedListeners.delete(listener);
+  }
+  public onWaveWarningStarted(listener: (event: WaveWarningEvent) => void): () => void {
+    this.waveWarningListeners.add(listener);
+    return () => this.waveWarningListeners.delete(listener);
+  }
+  public onWaveCleared(listener: (waveNumber: number) => void): () => void {
+    this.waveClearedListeners.add(listener);
+    return () => this.waveClearedListeners.delete(listener);
+  }
+  public onMeleeSwing(listener: (event: MeleeSwingEvent) => void): () => void {
+    this.meleeSwingListeners.add(listener);
+    return () => this.meleeSwingListeners.delete(listener);
+  }
+  public onExplosion(listener: (event: ExplosionEvent) => void): () => void {
+    this.explosionListeners.add(listener);
+    return () => this.explosionListeners.delete(listener);
+  }
+  public onCorePulse(listener: (event: CorePulseEvent) => void): () => void {
+    this.corePulseListeners.add(listener);
+    return () => this.corePulseListeners.delete(listener);
+  }
+  public onShot(listener: (event: ShotEvent) => void): () => void {
+    this.shotListeners.add(listener);
+    return () => this.shotListeners.delete(listener);
+  }
+  public onEnemyDamaged(listener: (event: EnemyDamagedEvent) => void): () => void {
+    this.enemyDamagedListeners.add(listener);
+    return () => this.enemyDamagedListeners.delete(listener);
+  }
+  public onPlayerDamaged(listener: (event: PlayerDamagedEvent) => void): () => void {
+    this.playerDamagedListeners.add(listener);
+    return () => this.playerDamagedListeners.delete(listener);
+  }
+  public onStructureRepaired(listener: (event: StructureRepairedEvent) => void): () => void {
+    this.structureRepairedListeners.add(listener);
+    return () => this.structureRepairedListeners.delete(listener);
+  }
+  public onPlayerRevived(listener: (event: PlayerRevivedEvent) => void): () => void {
+    this.playerRevivedListeners.add(listener);
+    return () => this.playerRevivedListeners.delete(listener);
+  }
+  public onPing(listener: (event: PingEvent) => void): () => void {
+    this.pingListeners.add(listener);
+    return () => this.pingListeners.delete(listener);
+  }
+
+  public dispatchRemoteEvent(ev: SimEventPacket): void {
+    switch (ev.type) {
+      case 'toast':
+        if (!ev.targetPlayerId || ev.targetPlayerId === this.localPlayerId) {
+          this.emitToast(ev.message);
+        }
+        break;
+      case 'tile_damaged':
+        this.emitTileDamaged(ev.event);
+        break;
+      case 'tile_broken':
+        for (const l of this.tileBrokenListeners) l(ev.event);
+        break;
+      case 'melee_swing':
+        for (const l of this.meleeSwingListeners) l(ev.event);
+        break;
+      case 'shot':
+        for (const l of this.shotListeners) l(ev.event);
+        break;
+      case 'explosion':
+        for (const l of this.explosionListeners) l(ev.event);
+        break;
+      case 'core_pulse':
+        for (const l of this.corePulseListeners) l(ev.event);
+        break;
+      case 'wave_warning':
+        for (const l of this.waveWarningListeners) l(ev.event);
+        break;
+      case 'enemy_damaged':
+        for (const l of this.enemyDamagedListeners) l(ev.event);
+        break;
+      case 'player_damaged':
+        for (const l of this.playerDamagedListeners) l(ev.event);
+        break;
+      case 'structure_repaired':
+        for (const l of this.structureRepairedListeners) l(ev.event);
+        break;
+      case 'player_revived':
+        for (const l of this.playerRevivedListeners) l(ev.event);
+        break;
+      case 'ping':
+        for (const l of this.pingListeners) l(ev.event);
+        break;
+      case 'wave_cleared':
+        for (const l of this.waveClearedListeners) l(ev.waveNumber);
+        break;
+    }
+  }
+
+  public emitPing(x: number, y: number, playerId = this.localPlayerId): void {
+    const p = this.players.get(playerId);
+    const ev: PingEvent = {
+      playerId,
+      x,
+      y,
+      color: p?.color ?? '#ffe066',
+    };
+    for (const l of this.pingListeners) l(ev);
+  }
+
+  public isWorldExplored(wx: number, wy: number, layer = 0): boolean {
+    const cx = Math.floor(wx / BALANCE.FOG_CELL_SIZE);
+    const cy = Math.floor(wy / BALANCE.FOG_CELL_SIZE);
+    return this.exploredCells.has(`${cx},${cy},${layer}`);
+  }
+
+  public revealFogAround(worldX: number, worldY: number, layer: number, radiusTiles: number): void {
+    const cellSize = BALANCE.FOG_CELL_SIZE;
+    const minCx = Math.floor((worldX - radiusTiles) / cellSize);
+    const maxCx = Math.floor((worldX + radiusTiles) / cellSize);
+    const minCy = Math.floor((worldY - radiusTiles) / cellSize);
+    const maxCy = Math.floor((worldY + radiusTiles) / cellSize);
+    const rSq = radiusTiles * radiusTiles;
+
+    for (let cy = minCy; cy <= maxCy; cy++) {
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        const centerX = (cx + 0.5) * cellSize;
+        const centerY = (cy + 0.5) * cellSize;
+        const dx = centerX - worldX;
+        const dy = centerY - worldY;
+        if (dx * dx + dy * dy <= rSq) {
+          const key = `${cx},${cy},${layer}`;
+          if (!this.exploredCells.has(key)) {
+            this.exploredCells.add(key);
+            this.pendingExploredCells.push(key);
+          }
+        }
+      }
+    }
+  }
+
+  public tick(dt: number, input: PlayerInputState, isNight = false): void {
+    const inputs = new Map<string, PlayerInputState>();
+    inputs.set(this.localPlayerId, input);
+    this.tickMultiplayer(dt, inputs, isNight);
+  }
+
+  public tickMultiplayer(
+    dt: number,
+    inputs: ReadonlyMap<string, PlayerInputState>,
+    isNight = false,
+  ): void {
+    const safeDt = dt < 0 ? 0 : dt;
+    if (this.phase === GamePhase.GameOver) {
+      return;
+    }
+
+    if (this.phase === GamePhase.ActiveDefense) {
+      this.stats.survivedSeconds += safeDt;
+    }
+
+    const connected = this.getConnectedPlayers();
+    const beingRevivedBy = new Map<string, PlayerState>();
+
+    // Co-op revive pass: alive player holding E/interact within REVIVE_RADIUS pauses bleedout & revives
+    for (const reviver of connected) {
+      if (!reviver.isAlive) continue;
+      const inp = inputs.get(reviver.id);
+      if (!inp?.interactHeld) continue;
+      for (const target of connected) {
+        if (target.id === reviver.id || target.lifeState !== 'downed' || target.layer !== reviver.layer) {
+          continue;
+        }
+        const dx = target.x - reviver.x;
+        const dy = target.y - reviver.y;
+        if (dx * dx + dy * dy <= BALANCE.REVIVE_RADIUS * BALANCE.REVIVE_RADIUS) {
+          if (!beingRevivedBy.has(target.id)) {
+            beingRevivedBy.set(target.id, reviver);
+          }
+        }
+      }
+    }
+
+    for (const p of connected) {
+      const inp = inputs.get(p.id) ?? createEmptyInput(p.selectedHotbarIndex);
+      if (inp.toggleHotbarSetPressed) {
+        p.toggleHotbarSet();
+      } else if (inp.selectedHotbarSlot >= 0 && inp.selectedHotbarSlot < HOTBAR_SLOT_COUNT) {
+        p.selectedHotbarIndex = inp.selectedHotbarSlot;
+      }
+
+      if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - safeDt);
+      if (p.hurtFlashTimer > 0) p.hurtFlashTimer = Math.max(0, p.hurtFlashTimer - safeDt);
+      if (p.swingCooldownTimer > 0) p.swingCooldownTimer = Math.max(0, p.swingCooldownTimer - safeDt);
+      if (p.attackCooldownTimer > 0) p.attackCooldownTimer = Math.max(0, p.attackCooldownTimer - safeDt);
+
+      const reviver = beingRevivedBy.get(p.id);
+      this.updatePlayerLifecycleFor(p, safeDt, inp, reviver);
+
+      if (p.isAlive) {
+        const aimDx = inp.aimWorldX - p.x;
+        const aimDy = inp.aimWorldY - p.y;
+        if (aimDx * aimDx + aimDy * aimDy > 0.0001) {
+          p.aimAngleRad = Math.atan2(aimDy, aimDx);
+        }
+
+        this.updateMovementAndDashFor(p, safeDt, inp);
+        const curKey = tileKey(p.currentTileCoord);
+        if (curKey !== this.lastFogByPlayer.get(p.id)) {
+          this.lastFogByPlayer.set(p.id, curKey);
+          this.revealFogAround(p.x, p.y, p.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
+        }
+
+        this.tryPickupDropBagsFor(p);
+        this.validateOpenModalsFor(p);
+
+        if (inp.interactPressed) {
+          this.handleInteractFor(p, inp.aimWorldX, inp.aimWorldY);
+        }
+
+        if (inp.primaryHeld || inp.primaryPressed) {
+          this.handlePrimaryActionFor(p, inp);
+        }
+      } else {
+        p.isMoving = false;
+        p.openChestCoord = null;
+        p.openFurnaceCoord = null;
+      }
+    }
+
+    this.world.tickRegrowth(safeDt);
+    this.tickFurnaces(safeDt);
+    this.tickTurrets(safeDt);
+    this.tickCore(safeDt);
+    this.tickProjectiles(safeDt);
+    this.tickGrenades(safeDt);
+    this.tickEnemies(safeDt);
+
+    const threatTick = this.threat.tick(safeDt, isNight);
+    if (threatTick.warningStarted) {
+      const ev: WaveWarningEvent = {
+        waveNumber: this.threat.waveNumber,
+        directionRad: this.threat.upcomingDirectionRad,
+        directionLabel: this.threat.upcomingDirectionLabel,
+        enemyCount: this.threat.upcomingEnemyCount,
+      };
+      this.emitToast(`⚠ 웨이브 ${ev.waveNumber} 예고! ${ev.directionLabel}에서 돌격형 ${ev.enemyCount}마리 접근`);
+      for (const listener of this.waveWarningListeners) {
+        listener(ev);
+      }
+    }
+
+    if (threatTick.waveTriggered) {
+      const triggeredWave = this.threat.waveNumber - 1;
+      const count = this.threat.upcomingEnemyCount;
+      const dir = this.threat.upcomingDirectionRad;
+      const label = this.threat.upcomingDirectionLabel;
+      this.spawnWave(count, dir);
+      this.activeWaveInProgress = true;
+      this.threat.prepareUpcomingWave(this.threat.waveNumber);
+      this.emitToast(`웨이브 ${triggeredWave} 습격 시작! (${label} 돌격형 ×${count})`);
+      for (const listener of this.waveReachedListeners) {
+        listener(triggeredWave);
+      }
+    }
+
+    if (this.activeWaveInProgress && this.enemies.length === 0) {
+      this.activeWaveInProgress = false;
+      this.stats.wavesCleared += 1;
+      this.emitToast('웨이브 방어 성공! 다음 습격까지 거점을 정비하세요.');
+      const clearedWave = Math.max(1, this.threat.waveNumber - 1);
+      for (const listener of this.waveClearedListeners) {
+        listener(clearedWave);
+      }
+    }
+  }
+
+  private updatePlayerLifecycleFor(
+    p: PlayerState,
+    dt: number,
+    input: PlayerInputState,
+    reviver?: PlayerState,
+  ): void {
+    if (p.lifeState === 'downed') {
+      if (reviver) {
+        p.reviveProgress += dt;
+        if (p.reviveProgress >= BALANCE.REVIVE_HOLD_SECONDS) {
+          p.lifeState = 'alive';
+          p.hp = Math.max(1, Math.round(p.maxHp * BALANCE.REVIVE_HP_RATIO));
+          p.downedTimer = 0;
+          p.reviveProgress = 0;
+          p.invulnTimer = 1.5;
+          this.emitToast(`${reviver.name}님이 ${p.name}님을 구조했습니다!`);
+          const ev: PlayerRevivedEvent = {
+            targetId: p.id,
+            reviverId: reviver.id,
+            x: p.x,
+            y: p.y,
+          };
+          for (const l of this.playerRevivedListeners) l(ev);
+        }
+        return;
+      }
+
+      p.reviveProgress = Math.max(0, p.reviveProgress - dt * 2);
+      p.downedTimer -= dt;
+      if (p.downedTimer <= 0 || input.skipBleedoutPressed) {
+        this.dropPartialInventoryFor(p);
+        p.lifeState = 'respawning';
+        p.respawnTimer = BALANCE.RESPAWN_WAIT_SECONDS;
+        p.reviveProgress = 0;
+        this.emitToast('쓰러짐 만료 — 소지품 일부를 떨어뜨렸습니다. 코어에서 부활 대기 중...', p.id);
+      }
+    } else if (p.lifeState === 'respawning') {
+      p.respawnTimer -= dt;
+      if (p.respawnTimer <= 0) {
+        this.respawnPlayerAtCore(p);
+      }
+    }
+  }
+
+  private dropPartialInventoryFor(p: PlayerState): void {
+    const dropped: ItemStack[] = [];
+    for (let i = 0; i < p.inventory.slotCount; i++) {
+      const s = p.inventory.getSlot(i);
+      if (isStackEmpty(s) || isPreservedOnDeath(s.id)) {
+        continue;
+      }
+      const dropCount = Math.floor(s.count * BALANCE.DEATH_RESOURCE_DROP_RATIO);
+      if (dropCount > 0) {
+        p.inventory.removeAt(i, dropCount);
+        dropped.push({ id: s.id, count: dropCount });
+      }
+    }
+    if (dropped.length > 0) {
+      this.dropBags.push({
+        id: this.nextEntityId++,
+        x: p.x,
+        y: p.y,
+        layer: p.layer,
+        items: dropped,
+      });
+    }
+  }
+
+  public skipBleedout(playerId = this.localPlayerId): void {
+    const p = this.players.get(playerId);
+    if (!p) return;
+    if (p.lifeState === 'downed') {
+      this.dropPartialInventoryFor(p);
+      p.lifeState = 'respawning';
+      p.respawnTimer = BALANCE.RESPAWN_WAIT_SECONDS;
+      p.reviveProgress = 0;
+      this.emitToast('코어 부활 대기 시작 (15초)...', p.id);
+    } else if (p.lifeState === 'respawning') {
+      this.respawnPlayerAtCore(p);
+    }
+  }
+
+  private respawnPlayerAtCore(p: PlayerState): void {
+    const r = p.respawnCoord;
+    p.x = r.x + 0.5;
+    p.y = r.y + 0.5;
+    p.layer = r.layer;
+    p.hp = p.maxHp;
+    p.lifeState = 'alive';
+    p.downedTimer = 0;
+    p.respawnTimer = 0;
+    p.reviveProgress = 0;
+    p.invulnTimer = 1.5;
+    this.emitToast('코어에서 부활했습니다! 떨어진 가방을 회수하세요.', p.id);
+  }
+
+  private tryPickupDropBagsFor(p: PlayerState): void {
+    for (let i = this.dropBags.length - 1; i >= 0; i--) {
+      const bag = this.dropBags[i];
+      if (bag.layer !== p.layer) continue;
+      const dx = bag.x - p.x;
+      const dy = bag.y - p.y;
+      if (dx * dx + dy * dy <= 1.2 * 1.2) {
+        const remaining: ItemStack[] = [];
+        let recovered = 0;
+        for (const item of bag.items) {
+          const left = p.inventory.addItem(item.id, item.count);
+          recovered += item.count - left;
+          if (left > 0) {
+            remaining.push({ id: item.id, count: left });
+          }
+        }
+        if (remaining.length === 0) {
+          this.dropBags.splice(i, 1);
+          this.emitToast('떨어진 소지품을 모두 회수했습니다!', p.id);
+        } else {
+          bag.items = remaining;
+          if (recovered > 0) {
+            this.emitToast('인벤토리가 부족해 일부 소지품만 회수했습니다.', p.id);
+          }
+        }
+      }
+    }
+  }
+
+  public damagePlayer(amount: number, playerId = this.localPlayerId): void {
+    const p = this.players.get(playerId);
+    if (!p || !p.isAlive || p.invulnTimer > 0 || amount <= 0) {
+      return;
+    }
+    p.hp = Math.max(0, p.hp - amount);
+    p.hurtFlashTimer = 0.2;
+    p.invulnTimer = BALANCE.PLAYER_HURT_INVULN_DURATION;
+
+    const dmgEvent: PlayerDamagedEvent = {
+      playerId: p.id,
+      x: p.x,
+      y: p.y,
+      damage: amount,
+    };
+    for (const l of this.playerDamagedListeners) l(dmgEvent);
+
+    if (p.hp <= 0) {
+      p.lifeState = 'downed';
+      p.downedTimer = BALANCE.DOWNED_BLEEDOUT_SECONDS;
+      p.reviveProgress = 0;
+      const others = this.getConnectedPlayers().filter((o) => o.id !== p.id).length;
+      if (others > 0) {
+        this.emitToast(`${p.name}님이 쓰러졌습니다! 근처에서 E키를 3초간 눌러 구조하세요.`);
+      } else {
+        this.emitToast('쓰러졌습니다! (구조 제한 30초 · 솔로는 R키로 코어 부활)', p.id);
+      }
+    }
+  }
+
+  private updateMovementAndDashFor(p: PlayerState, dt: number, input: PlayerInputState): void {
+    if (p.dashCooldownTimer > 0) {
+      p.dashCooldownTimer = Math.max(0, p.dashCooldownTimer - dt);
+    }
+
+    let mx = input.moveX;
+    let my = input.moveY;
+    const lenSq = mx * mx + my * my;
+    if (lenSq > 0.0001) {
+      const len = Math.sqrt(lenSq);
+      mx /= len;
+      my /= len;
+      p.isMoving = true;
+    } else {
+      mx = 0;
+      my = 0;
+      p.isMoving = false;
+    }
+
+    if (input.dashPressed && !p.isDashing && p.dashCooldownTimer <= 0) {
+      if (mx === 0 && my === 0) {
+        p.dashDirX = Math.cos(p.aimAngleRad);
+        p.dashDirY = Math.sin(p.aimAngleRad);
+      } else {
+        p.dashDirX = mx;
+        p.dashDirY = my;
+      }
+      p.dashTimer = p.dashDuration;
+      p.dashCooldownTimer = p.dashCooldown;
+      p.invulnTimer = Math.max(p.invulnTimer, BALANCE.PLAYER_DASH_INVULN_DURATION);
+    }
+
+    let vx: number;
+    let vy: number;
+    if (p.isDashing) {
+      vx = p.dashDirX * p.dashSpeed;
+      vy = p.dashDirY * p.dashSpeed;
+      p.dashTimer = Math.max(0, p.dashTimer - dt);
+      p.isMoving = true;
+    } else {
+      vx = mx * p.moveSpeed;
+      vy = my * p.moveSpeed;
+    }
+
+    this.movePlayerWithCollision(p, vx * dt, vy * dt);
+  }
+
+  private movePlayerWithCollision(p: PlayerState, dx: number, dy: number): void {
+    if (dx !== 0) {
+      const nextX = p.x + dx;
+      if (!this.overlapsSolid(nextX, p.y, p.radius, p.layer)) {
+        p.x = nextX;
+      }
+    }
+    if (dy !== 0) {
+      const nextY = p.y + dy;
+      if (!this.overlapsSolid(p.x, nextY, p.radius, p.layer)) {
+        p.y = nextY;
+      }
+    }
+  }
+
+  private overlapsSolid(centerX: number, centerY: number, radius: number, layer: number): boolean {
+    const eps = 0.001;
+    const minX = Math.floor(centerX - radius + eps);
+    const maxX = Math.floor(centerX + radius - eps);
+    const minY = Math.floor(centerY - radius + eps);
+    const maxY = Math.floor(centerY + radius - eps);
+
+    for (let ty = minY; ty <= maxY; ty++) {
+      for (let tx = minX; tx <= maxX; tx++) {
+        if (this.world.isSolid({ x: tx, y: ty, layer })) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private validateOpenModalsFor(p: PlayerState): void {
+    if (p.openChestCoord) {
+      const c = p.openChestCoord;
+      const dx = c.x + 0.5 - p.x;
+      const dy = c.y + 0.5 - p.y;
+      if (dx * dx + dy * dy > 3.5 * 3.5 || this.world.getTile(c).object !== TileObjectType.Chest) {
+        p.openChestCoord = null;
+      }
+    }
+    if (p.openFurnaceCoord) {
+      const f = p.openFurnaceCoord;
+      const dx = f.x + 0.5 - p.x;
+      const dy = f.y + 0.5 - p.y;
+      if (dx * dx + dy * dy > 3.5 * 3.5 || this.world.getTile(f).object !== TileObjectType.Furnace) {
+        p.openFurnaceCoord = null;
+      }
+    }
+  }
+
+  public getAimedTile(aimWorldX: number, aimWorldY: number, playerId = this.localPlayerId): TileCoord {
+    const p = this.players.get(playerId) ?? this.player;
+    return {
+      x: Math.floor(aimWorldX),
+      y: Math.floor(aimWorldY),
+      layer: p.layer,
+    };
+  }
+
+  public isWithinReach(target: TileCoord, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    if (!p || target.layer !== p.layer) {
+      return false;
+    }
+    const dx = target.x + 0.5 - p.x;
+    const dy = target.y + 0.5 - p.y;
+    return dx * dx + dy * dy <= p.reach * p.reach;
+  }
+
+  public isInBuildArea(target: TileCoord): boolean {
+    if (!this.coreCoord) {
+      return true;
+    }
+    if (target.layer !== this.coreCoord.layer) {
+      return false;
+    }
+    return tileDistanceSq(this.coreCoord, target) <= this.coreBuildRadius * this.coreBuildRadius;
+  }
+
+  public isNearWorkbench(radius = 3.5, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    if (!p) return false;
+    const r = Math.ceil(radius);
+    const center = p.currentTileCoord;
+    const rSq = radius * radius;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const tc = offsetTile(center, dx, dy);
+        if (this.world.getTile(tc).object === TileObjectType.Workbench) {
+          const ddx = tc.x + 0.5 - p.x;
+          const ddy = tc.y + 0.5 - p.y;
+          if (ddx * ddx + ddy * ddy <= rSq) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  public canPlaceObjectAt(target: TileCoord, objType: TileObjectType, playerId = this.localPlayerId): boolean {
+    if (!this.world.isInBounds(target)) {
+      return false;
+    }
+    const existing = this.world.getTile(target);
+    if (existing.ground === GroundType.Lava) {
+      return false;
+    }
+    if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass) {
+      return false;
+    }
+    if (objType !== TileObjectType.Core && !this.isInBuildArea(target)) {
+      return false;
+    }
+    if (objType === TileObjectType.Core && this.coreCoord !== null) {
+      return false;
+    }
+    if (isObjectSolid(objType)) {
+      const checkPlayers = this.getConnectedPlayers();
+      const targets = checkPlayers.length > 0 ? checkPlayers : [this.players.get(playerId) ?? this.player];
+      for (const pl of targets) {
+        const minX = pl.x - pl.radius;
+        const maxX = pl.x + pl.radius;
+        const minY = pl.y - pl.radius;
+        const maxY = pl.y + pl.radius;
+        if (maxX > target.x && minX < target.x + 1 && maxY > target.y && minY < target.y + 1) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  private handlePrimaryActionFor(p: PlayerState, input: PlayerInputState): void {
+    const held = p.inventory.getSlot(p.selectedHotbarSlot);
+    const heldDef = getItemDefinition(held.id);
+
+    if (!isStackEmpty(held) && heldDef.category === ItemCategory.Weapon) {
+      const weapon = getWeaponByItemId(held.id);
+      if (weapon && (weapon.kind === 'thrown_explosive' ? input.primaryPressed : true)) {
+        this.useWeaponFor(p, weapon, input.aimWorldX, input.aimWorldY);
+      }
+      return;
+    }
+
+    const target = this.getAimedTile(input.aimWorldX, input.aimWorldY, p.id);
+    if (!this.isWithinReach(target, p.id)) {
+      return;
+    }
+
+    if (
+      !isStackEmpty(held) &&
+      heldDef.category === ItemCategory.Placeable &&
+      heldDef.placesObject !== TileObjectType.None
+    ) {
+      if (input.primaryPressed) {
+        this.tryPlaceItemFor(p, target, heldDef.placesObject);
+      }
+      return;
+    }
+
+    if (p.swingCooldownTimer > 0) {
+      return;
+    }
+
+    let tier = ToolTier.Hand;
+    let power = 10;
+    let toolKind = ToolKind.None;
+    let repairPower = 0;
+
+    if (!isStackEmpty(held) && heldDef.category === ItemCategory.Tool) {
+      tier = heldDef.toolTier;
+      power = heldDef.miningPower;
+      toolKind = heldDef.toolKind;
+      repairPower = heldDef.repairPower ?? 0;
+    }
+
+    if (toolKind === ToolKind.Wrench) {
+      if (this.tryRepairStructure(target, repairPower || 25, p.id)) {
+        p.swingCooldownTimer = p.swingInterval;
+        return;
+      }
+    }
+
+    if (toolKind === ToolKind.Shovel) {
+      const tile = this.world.getTile(target);
+      if (tile.object === TileObjectType.None) {
+        if (tile.ground === GroundType.Grass) {
+          tile.ground = GroundType.Dirt;
+          this.world.setTile(target, tile);
+          p.swingCooldownTimer = p.swingInterval;
+          return;
+        }
+        if (tile.ground === GroundType.Dirt) {
+          tile.ground = GroundType.Grass;
+          this.world.setTile(target, tile);
+          p.swingCooldownTimer = p.swingInterval;
+          return;
+        }
+      }
+    }
+
+    this.tryMineTileFor(p, target, tier, power, toolKind);
+    p.swingCooldownTimer = p.swingInterval;
+  }
+
+  private tryRepairStructure(target: TileCoord, amount: number, playerId: string): boolean {
+    const tile = this.world.getTile(target);
+    if (!isPlayerBuiltStructure(tile.object)) {
+      return false;
+    }
+    if (tile.object === TileObjectType.Core && this.coreState) {
+      if (this.coreState.hp >= this.coreState.maxHp) {
+        return false;
+      }
+      const next = Math.min(this.coreState.maxHp, this.coreState.hp + amount);
+      const gained = next - this.coreState.hp;
+      this.coreState.hp = next;
+      const ev: StructureRepairedEvent = {
+        coord: target,
+        amount: gained,
+        hp: this.coreState.hp,
+        maxHp: this.coreState.maxHp,
+      };
+      for (const l of this.structureRepairedListeners) l(ev);
+      this.emitToast(`기지 코어 수리 +${gained} (${this.coreState.hp}/${this.coreState.maxHp})`, playerId);
+      return true;
+    }
+    if (tile.objectHp >= tile.objectMaxHp) {
+      return false;
+    }
+    const next = Math.min(tile.objectMaxHp, tile.objectHp + amount);
+    const gained = next - tile.objectHp;
+    tile.objectHp = next;
+    this.world.setTile(target, tile);
+    this.emitTileDamaged({ coord: target, hp: tile.objectHp, maxHp: tile.objectMaxHp });
+    const ev: StructureRepairedEvent = {
+      coord: target,
+      amount: gained,
+      hp: tile.objectHp,
+      maxHp: tile.objectMaxHp,
+    };
+    for (const l of this.structureRepairedListeners) l(ev);
+    this.emitToast(`${getObjectDefinition(tile.object).displayName} 수리 +${gained}`, playerId);
+    return true;
+  }
+
+  private useWeaponFor(p: PlayerState, weapon: WeaponDefinition, aimWorldX: number, aimWorldY: number): void {
+    if (p.attackCooldownTimer > 0) {
+      return;
+    }
+
+    const angle = p.aimAngleRad;
+    if (weapon.kind === 'melee_thrust' || weapon.kind === 'melee_arc') {
+      p.attackCooldownTimer = weapon.cooldown;
+      const swingEvent: MeleeSwingEvent = {
+        x: p.x,
+        y: p.y,
+        angleRad: angle,
+        range: weapon.range,
+        arcRad: weapon.arcRad,
+        kind: weapon.kind === 'melee_thrust' ? 'thrust' : 'arc',
+        color: weapon.color,
+      };
+      for (const listener of this.meleeSwingListeners) {
+        listener(swingEvent);
+      }
+
+      const halfArc = weapon.arcRad * 0.5;
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        const dx = e.x - p.x;
+        const dy = e.y - p.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= weapon.range + e.radius) {
+          const toEnemy = Math.atan2(dy, dx);
+          if (Math.abs(angleDiff(toEnemy, angle)) <= halfArc) {
+            this.damageEnemy(e, weapon.damage, Math.cos(toEnemy) * weapon.knockback, Math.sin(toEnemy) * weapon.knockback);
+          }
+        }
+      }
+      return;
+    }
+
+    if (weapon.kind === 'ranged') {
+      if (weapon.ammoId !== ItemId.None && !p.inventory.removeItem(weapon.ammoId, 1)) {
+        this.emitToast('탄약이 부족합니다! (작업대에서 기본 탄약 제작)', p.id);
+        p.attackCooldownTimer = 0.35;
+        return;
+      }
+      p.attackCooldownTimer = weapon.cooldown;
+      this.spawnProjectile(
+        'player',
+        p.x,
+        p.y,
+        p.layer,
+        angle,
+        weapon.projectileSpeed,
+        weapon.damage,
+        weapon.knockback,
+        weapon.range,
+        weapon.color,
+      );
+      return;
+    }
+
+    if (weapon.kind === 'thrown_explosive') {
+      if (weapon.consumable) {
+        p.inventory.removeAt(p.selectedHotbarSlot, 1);
+      }
+      p.attackCooldownTimer = weapon.cooldown;
+      const dx = aimWorldX - p.x;
+      const dy = aimWorldY - p.y;
+      const dist = Math.min(weapon.range, Math.hypot(dx, dy));
+      const tx = p.x + Math.cos(angle) * dist;
+      const ty = p.y + Math.sin(angle) * dist;
+      this.grenades.push({
+        id: this.nextEntityId++,
+        x: p.x,
+        y: p.y,
+        layer: p.layer,
+        startX: p.x,
+        startY: p.y,
+        targetX: tx,
+        targetY: ty,
+        fuseTimer: weapon.fuseSeconds,
+        maxFuse: weapon.fuseSeconds,
+        damage: weapon.damage,
+        blastRadius: weapon.blastRadius,
+        knockback: weapon.knockback,
+      });
+    }
+  }
+
+  private spawnProjectile(
+    source: 'player' | 'turret',
+    x: number,
+    y: number,
+    layer: number,
+    angleRad: number,
+    speed: number,
+    damage: number,
+    knockback: number,
+    range: number,
+    color: string,
+    turretCoord?: TileCoord,
+  ): void {
+    this.projectiles.push({
+      id: this.nextEntityId++,
+      source,
+      x: x + Math.cos(angleRad) * 0.45,
+      y: y + Math.sin(angleRad) * 0.45,
+      layer,
+      vx: Math.cos(angleRad) * speed,
+      vy: Math.sin(angleRad) * speed,
+      damage,
+      knockback,
+      remainingDistance: range,
+      color,
+    });
+    const ev: ShotEvent = turretCoord
+      ? { source, x, y, angleRad, turretCoord }
+      : { source, x, y, angleRad };
+    for (const listener of this.shotListeners) {
+      listener(ev);
+    }
+  }
+
+  private tryPlaceItemFor(p: PlayerState, target: TileCoord, objType: TileObjectType): boolean {
+    const existing = this.world.getTile(target);
+    if (existing.ground === GroundType.Lava) {
+      this.emitToast('용암 위에는 설치할 수 없습니다.', p.id);
+      return false;
+    }
+    if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass) {
+      this.emitToast('빈 타일에만 설치할 수 있습니다.', p.id);
+      return false;
+    }
+    if (objType !== TileObjectType.Core && !this.isInBuildArea(target)) {
+      this.emitToast('코어 건설 가능 영역 밖입니다.', p.id);
+      return false;
+    }
+    if (!this.canPlaceObjectAt(target, objType, p.id)) {
+      this.emitToast('캐릭터 위치나 설치 불가 지점입니다.', p.id);
+      return false;
+    }
+
+    // Co-op consensus rule (v0.5 §4-1): with 2+ connected players, placing Core proposes a candidate
+    if (objType === TileObjectType.Core && this.getConnectedPlayers().length >= 2) {
+      this.coreProposal = {
+        coord: { ...target },
+        proposerId: p.id,
+        approvals: [p.id],
+        okRadius: BALANCE.CORE_PROPOSAL_OK_RADIUS,
+      };
+      this.emitToast(
+        `${p.name}님이 기지 후보 (${target.x}, ${target.y})를 제안했습니다! 전원 반경 ${BALANCE.CORE_PROPOSAL_OK_RADIUS}타일 내 OK 필요`,
+      );
+      return true;
+    }
+
+    if (objType === TileObjectType.Core) {
+      p.inventory.removeAt(p.selectedHotbarSlot, 1);
+      this.commitCorePlacement(target);
+      return true;
+    }
+
+    const placed = createTileWithObject(existing.ground, existing.biome, objType);
+    this.world.setTile(target, placed);
+    p.inventory.removeAt(p.selectedHotbarSlot, 1);
+    this.stats.structuresBuilt += 1;
+
+    if (objType === TileObjectType.Chest) {
+      this.chests.set(tileKey(target), new Inventory(CHEST_INVENTORY_SLOTS));
+      this.emitToast('보관·보급 상자를 설치했습니다. (포탑 옆에 두면 탄약 자동 공급)', p.id);
+    } else if (objType === TileObjectType.Workbench) {
+      this.threat.addActivity(2);
+      this.emitToast('작업대를 설치했습니다. 근처에서 용광로·무기·포탑을 제작하세요.', p.id);
+    } else if (objType === TileObjectType.Furnace) {
+      this.furnaces.set(tileKey(target), {
+        coord: { ...target },
+        fuel: 0,
+        inputOre: ItemId.None,
+        inputCount: 0,
+        outputIngot: ItemId.None,
+        outputCount: 0,
+        progress: 0,
+      });
+      this.threat.addActivity(2.5);
+      this.emitToast('용광로를 설치했습니다. (우클릭 / E로 연료와 광석 투입)', p.id);
+    } else if (objType === TileObjectType.Turret) {
+      this.turrets.set(tileKey(target), {
+        coord: { ...target },
+        ammo: 0,
+        maxAmmo: BALANCE.TURRET_MAX_AMMO,
+        fireTimer: 0,
+        aimAngleRad: 0,
+        targetEnemyId: null,
+      });
+      this.threat.addActivity(4);
+      this.emitToast('기본 포탑 설치 완료! (인접 상자에서 탄약 자동 보급 / E 수동 장전)', p.id);
+    } else {
+      this.threat.addActivity(0.25);
+    }
+
+    return true;
+  }
+
+  private commitCorePlacement(target: TileCoord): void {
+    const existing = this.world.getTile(target);
+    const placed = createTileWithObject(existing.ground, existing.biome, TileObjectType.Core);
+    this.world.setTile(target, placed);
+    this.stats.structuresBuilt += 1;
+
+    // Remove CoreKit from whichever player still holds it (in case consensus committed it)
+    for (const pl of this.players.values()) {
+      if (pl.inventory.countOf(ItemId.CoreKit) > 0) {
+        pl.inventory.removeItem(ItemId.CoreKit, 1);
+        break;
+      }
+    }
+
+    this.coreCoord = { ...target };
+    this.coreProposal = null;
+    this.coreState = {
+      coord: { ...target },
+      hp: BALANCE.CORE_LV1_MAX_HP,
+      maxHp: BALANCE.CORE_LV1_MAX_HP,
+      pulseTimer: 0,
+      pulseInterval: BALANCE.CORE_PULSE_INTERVAL,
+      lastDamagedTimer: 0,
+    };
+    this.phase = GamePhase.ActiveDefense;
+    const respawn = offsetTile(target, 0, 1);
+    for (const pl of this.players.values()) {
+      pl.respawnCoord = respawn;
+    }
+    this.revealFogAround(target.x + 0.5, target.y + 0.5, target.layer, BALANCE.CORE_FOG_REVEAL_RADIUS_TILES);
+    this.threat.setScaling(this.getConnectedPlayers().length, this.difficulty);
+    this.threat.activate();
+    const mm = String(Math.floor(this.threat.timeUntilNextWave / 60)).padStart(2, '0');
+    const ss = String(Math.floor(this.threat.timeUntilNextWave % 60)).padStart(2, '0');
+    this.emitToast(`기지 코어 설치 완료! 본 게임 시작 — 첫 습격까지 ${mm}:${ss}`);
+    for (const listener of this.corePlacedListeners) {
+      listener(target);
+    }
+  }
+
+  public approveCoreProposal(playerId = this.localPlayerId): { ok: boolean; reason?: string } {
+    if (this.phase !== GamePhase.BaseSelection || !this.coreProposal) {
+      return { ok: false, reason: 'no_proposal' };
+    }
+    const p = this.players.get(playerId);
+    if (!p || !p.connected) {
+      return { ok: false, reason: 'not_connected' };
+    }
+    const dx = p.x - (this.coreProposal.coord.x + 0.5);
+    const dy = p.y - (this.coreProposal.coord.y + 0.5);
+    if (dx * dx + dy * dy > this.coreProposal.okRadius * this.coreProposal.okRadius) {
+      this.emitToast(`후보 위치 반경 ${this.coreProposal.okRadius}타일 안으로 이동해야 OK할 수 있습니다!`, playerId);
+      return { ok: false, reason: 'too_far' };
+    }
+    if (!this.coreProposal.approvals.includes(playerId)) {
+      this.coreProposal.approvals.push(playerId);
+    }
+    const connected = this.getConnectedPlayers();
+    if (connected.every((cp) => this.coreProposal!.approvals.includes(cp.id))) {
+      this.commitCorePlacement(this.coreProposal.coord);
+    } else {
+      this.emitToast(`${p.name}님 OK! (${this.coreProposal.approvals.length}/${connected.length})`);
+    }
+    return { ok: true };
+  }
+
+  public rejectCoreProposal(playerId = this.localPlayerId): void {
+    if (!this.coreProposal) return;
+    const p = this.players.get(playerId);
+    this.coreProposal = null;
+    this.emitToast(`${p?.name ?? '팀원'}님이 다른 위치를 보자고 제안했습니다. 후보 초기화`);
+  }
+
+  private tryMineTileFor(
+    p: PlayerState,
+    target: TileCoord,
+    toolTier: ToolTier,
+    basePower: number,
+    toolKind: ToolKind,
+  ): boolean {
+    const tile = this.world.getTile(target);
+    if (tile.object === TileObjectType.None) {
+      return false;
+    }
+    if (tile.object === TileObjectType.Core) {
+      this.emitToast('기지 코어는 철거할 수 없습니다.', p.id);
+      return false;
+    }
+
+    const def = getObjectDefinition(tile.object);
+    if (toolTier < def.requiredToolTier) {
+      this.emitToast(
+        `${def.displayName} 채굴에는 더 좋은 도구가 필요합니다! (${getTierDisplayName(def.requiredToolTier)} 이상)`,
+        p.id,
+      );
+      return false;
+    }
+
+    if (tile.object === TileObjectType.Chest) {
+      const chestInv = this.chests.get(tileKey(target));
+      if (chestInv && !chestInv.isEmpty) {
+        this.emitToast('비어 있지 않은 상자는 철거할 수 없습니다.', p.id);
+        return false;
+      }
+    }
+
+    let power = basePower;
+    const isWoodLike =
+      tile.object === TileObjectType.AlienTree ||
+      tile.object === TileObjectType.GlowTree ||
+      tile.object === TileObjectType.CrystalTree ||
+      tile.object === TileObjectType.AlienGrass ||
+      tile.object === TileObjectType.WoodWall;
+    const isStoneLike =
+      tile.object === TileObjectType.StoneWall ||
+      tile.object === TileObjectType.CopperOreWall ||
+      tile.object === TileObjectType.IronOreWall ||
+      tile.object === TileObjectType.StoneWallBuilt;
+
+    if (toolKind === ToolKind.Axe) {
+      power = isWoodLike ? Math.round(basePower * 1.5) : Math.max(8, Math.round(basePower * 0.5));
+    } else if (toolKind === ToolKind.Pickaxe) {
+      power = isStoneLike ? basePower : Math.max(10, Math.round(basePower * 0.5));
+    } else if (toolKind === ToolKind.Shovel && tile.object === TileObjectType.AlienGrass) {
+      power = Math.round(basePower * 1.5);
+    }
+
+    tile.objectHp -= power;
+    if (tile.objectHp > 0) {
+      this.world.setTile(target, tile);
+      this.emitTileDamaged({ coord: target, hp: tile.objectHp, maxHp: tile.objectMaxHp });
+      return true;
+    }
+
+    this.destroyTileObject(target, p);
+    return true;
+  }
+
+  private destroyTileObject(target: TileCoord, byPlayer: PlayerState | null): void {
+    const tile = this.world.getTile(target);
+    const broken = tile.object;
+    if (broken === TileObjectType.None || broken === TileObjectType.Core) {
+      return;
+    }
+    const def = getObjectDefinition(broken);
+    const key = tileKey(target);
+
+    tile.object = TileObjectType.None;
+    tile.objectHp = 0;
+    tile.objectMaxHp = 0;
+    if (def.regrowSeconds > 0) {
+      tile.regrowObject = broken;
+      tile.regrowTimer = def.regrowSeconds;
+    }
+    this.world.setTile(target, tile);
+
+    if (broken === TileObjectType.Chest) {
+      this.chests.delete(key);
+      for (const pl of this.players.values()) {
+        if (pl.openChestCoord && tileEquals(pl.openChestCoord, target)) {
+          pl.openChestCoord = null;
+        }
+      }
+    } else if (broken === TileObjectType.Furnace) {
+      const f = this.furnaces.get(key);
+      if (f && byPlayer) {
+        if (f.inputOre !== ItemId.None && f.inputCount > 0) byPlayer.inventory.addItem(f.inputOre, f.inputCount);
+        if (f.outputIngot !== ItemId.None && f.outputCount > 0) byPlayer.inventory.addItem(f.outputIngot, f.outputCount);
+      }
+      this.furnaces.delete(key);
+      for (const pl of this.players.values()) {
+        if (pl.openFurnaceCoord && tileEquals(pl.openFurnaceCoord, target)) {
+          pl.openFurnaceCoord = null;
+        }
+      }
+    } else if (broken === TileObjectType.Turret) {
+      const t = this.turrets.get(key);
+      if (t && byPlayer && t.ammo > 0) {
+        byPlayer.inventory.addItem(ItemId.BasicAmmo, t.ammo);
+      }
+      this.turrets.delete(key);
+    }
+
+    const drops: Array<{ readonly id: ItemId; readonly count: number }> = [];
+    if (byPlayer) {
+      if (def.isPlayerBuilt) {
+        if (def.refundItem !== ItemId.None) {
+          byPlayer.inventory.addItem(def.refundItem, 1);
+          drops.push({ id: def.refundItem, count: 1 });
+          this.emitToast(`${def.displayName} 회수 완료`, byPlayer.id);
+        }
+      } else {
+        if (def.primaryDrop !== ItemId.None && def.primaryDropCount > 0) {
+          const left = byPlayer.inventory.addItem(def.primaryDrop, def.primaryDropCount);
+          const gained = def.primaryDropCount - left;
+          if (gained > 0) drops.push({ id: def.primaryDrop, count: gained });
+          if (left > 0) this.emitToast('인벤토리가 가득 차 일부 아이템을 놓쳤습니다!', byPlayer.id);
+        }
+        if (def.secondaryDrop !== ItemId.None && def.secondaryDropCount > 0) {
+          const left = byPlayer.inventory.addItem(def.secondaryDrop, def.secondaryDropCount);
+          const gained = def.secondaryDropCount - left;
+          if (gained > 0) drops.push({ id: def.secondaryDrop, count: gained });
+        }
+        this.threat.addActivity(0.15);
+      }
+    }
+
+    this.emitTileDamaged({ coord: target, hp: 0, maxHp: def.maxHp });
+    for (const listener of this.tileBrokenListeners) {
+      listener({ coord: target, objectType: broken, drops });
+    }
+  }
+
+  private handleInteractFor(p: PlayerState, aimWorldX: number, aimWorldY: number): void {
+    const held = p.inventory.getSlot(p.selectedHotbarSlot);
+    const heldDef = getItemDefinition(held.id);
+    const aimed = this.getAimedTile(aimWorldX, aimWorldY, p.id);
+
+    if (heldDef.category === ItemCategory.Tool && heldDef.toolKind === ToolKind.Wrench && this.isWithinReach(aimed, p.id)) {
+      const tile = this.world.getTile(aimed);
+      if (isPlayerBuiltStructure(tile.object) && tile.object !== TileObjectType.Core) {
+        if (tile.object === TileObjectType.Chest) {
+          const c = this.chests.get(tileKey(aimed));
+          if (c && !c.isEmpty) {
+            this.emitToast('비어 있지 않은 상자는 회수할 수 없습니다.', p.id);
+            return;
+          }
+        }
+        this.destroyTileObject(aimed, p);
+        return;
+      }
+    }
+
+    if (this.isWithinReach(aimed, p.id)) {
+      const aimedObj = this.world.getTile(aimed).object;
+      if (aimedObj === TileObjectType.Chest) {
+        p.openFurnaceCoord = null;
+        this.toggleChestFor(p, aimed);
+        return;
+      }
+      if (aimedObj === TileObjectType.Furnace) {
+        p.openChestCoord = null;
+        this.toggleFurnaceFor(p, aimed);
+        return;
+      }
+      if (aimedObj === TileObjectType.Turret) {
+        this.manualLoadTurretFor(p, aimed);
+        return;
+      }
+    }
+
+    const center = p.currentTileCoord;
+    let bestChest: TileCoord | null = null;
+    let bestFurnace: TileCoord | null = null;
+    let bestChestSq = 2.5 * 2.5;
+    let bestFurnaceSq = 2.5 * 2.5;
+
+    for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        const tc = offsetTile(center, dx, dy);
+        const obj = this.world.getTile(tc).object;
+        const ddx = tc.x + 0.5 - p.x;
+        const ddy = tc.y + 0.5 - p.y;
+        const dSq = ddx * ddx + ddy * ddy;
+        if (obj === TileObjectType.Chest && dSq <= bestChestSq) {
+          bestChestSq = dSq;
+          bestChest = tc;
+        } else if (obj === TileObjectType.Furnace && dSq <= bestFurnaceSq) {
+          bestFurnaceSq = dSq;
+          bestFurnace = tc;
+        }
+      }
+    }
+
+    if (bestFurnace && (!bestChest || bestFurnaceSq < bestChestSq)) {
+      p.openChestCoord = null;
+      this.toggleFurnaceFor(p, bestFurnace);
+    } else if (bestChest) {
+      p.openFurnaceCoord = null;
+      this.toggleChestFor(p, bestChest);
+    } else {
+      p.openChestCoord = null;
+      p.openFurnaceCoord = null;
+    }
+  }
+
+  private manualLoadTurretFor(p: PlayerState, coord: TileCoord): void {
+    const turret = this.turrets.get(tileKey(coord));
+    if (!turret) return;
+    const space = turret.maxAmmo - turret.ammo;
+    if (space <= 0) {
+      this.emitToast(`포탑 탄약이 가득 찼습니다 (${turret.ammo}/${turret.maxAmmo}).`, p.id);
+      return;
+    }
+    const owned = p.inventory.countOf(ItemId.BasicAmmo);
+    if (owned <= 0) {
+      this.emitToast('장전할 기본 탄약이 없습니다.', p.id);
+      return;
+    }
+    const load = Math.min(space, owned, BALANCE.TURRET_MANUAL_LOAD_AMOUNT);
+    p.inventory.removeItem(ItemId.BasicAmmo, load);
+    turret.ammo += load;
+    this.emitToast(`포탑에 탄약 ${load}발 장전 (${turret.ammo}/${turret.maxAmmo})`, p.id);
+  }
+
+  private toggleChestFor(p: PlayerState, coord: TileCoord): void {
+    if (p.openChestCoord && tileEquals(p.openChestCoord, coord)) {
+      p.openChestCoord = null;
+      return;
+    }
+    const key = tileKey(coord);
+    if (!this.chests.has(key)) {
+      this.chests.set(key, new Inventory(CHEST_INVENTORY_SLOTS));
+    }
+    p.openChestCoord = { ...coord };
+  }
+
+  private toggleFurnaceFor(p: PlayerState, coord: TileCoord): void {
+    if (p.openFurnaceCoord && tileEquals(p.openFurnaceCoord, coord)) {
+      p.openFurnaceCoord = null;
+      return;
+    }
+    const key = tileKey(coord);
+    if (!this.furnaces.has(key)) {
+      this.furnaces.set(key, {
+        coord: { ...coord },
+        fuel: 0,
+        inputOre: ItemId.None,
+        inputCount: 0,
+        outputIngot: ItemId.None,
+        outputCount: 0,
+        progress: 0,
+      });
+    }
+    p.openFurnaceCoord = { ...coord };
+  }
+
+  public getOpenChestInventory(playerId = this.localPlayerId): Inventory | null {
+    const p = this.players.get(playerId);
+    if (!p?.openChestCoord) return null;
+    return this.chests.get(tileKey(p.openChestCoord)) ?? null;
+  }
+
+  public getOpenFurnaceState(playerId = this.localPlayerId): FurnaceState | null {
+    const p = this.players.get(playerId);
+    if (!p?.openFurnaceCoord) return null;
+    return this.furnaces.get(tileKey(p.openFurnaceCoord)) ?? null;
+  }
+
+  public closeChest(playerId = this.localPlayerId): void {
+    const p = this.players.get(playerId);
+    if (p) p.openChestCoord = null;
+  }
+
+  public closeModals(playerId = this.localPlayerId): void {
+    const p = this.players.get(playerId);
+    if (p) {
+      p.openChestCoord = null;
+      p.openFurnaceCoord = null;
+    }
+  }
+
+  public tryLoadFurnaceFuel(woodCount = 1, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    const f = this.getOpenFurnaceState(playerId);
+    if (!p || !f || !p.inventory.removeItem(ItemId.Wood, woodCount)) {
+      this.emitToast('연료로 넣을 목재가 부족합니다.', playerId);
+      return false;
+    }
+    f.fuel += woodCount * BALANCE.FURNACE_WOOD_FUEL_SMELTS;
+    this.emitToast(`용광로 연료 투입 (+${woodCount * BALANCE.FURNACE_WOOD_FUEL_SMELTS}회 제련)`, playerId);
+    return true;
+  }
+
+  public tryLoadFurnaceOre(oreId: ItemId, count = 1, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    const f = this.getOpenFurnaceState(playerId);
+    if (!p || !f) return false;
+    if (oreId !== ItemId.CopperOre && oreId !== ItemId.IronOre) return false;
+    const expectedOut = oreId === ItemId.CopperOre ? ItemId.CopperIngot : ItemId.IronIngot;
+    if (
+      (f.inputOre !== ItemId.None && f.inputOre !== oreId && f.inputCount > 0) ||
+      (f.outputIngot !== ItemId.None && f.outputIngot !== expectedOut && f.outputCount > 0)
+    ) {
+      this.emitToast('다른 광석을 제련하려면 먼저 기존 광석/주괴를 회수하세요.', playerId);
+      return false;
+    }
+    const available = Math.min(count, p.inventory.countOf(oreId));
+    if (available <= 0) {
+      this.emitToast(`${getItemDefinition(oreId).displayName}이 부족합니다.`, playerId);
+      return false;
+    }
+    p.inventory.removeItem(oreId, available);
+    f.inputOre = oreId;
+    f.inputCount += available;
+    return true;
+  }
+
+  public tryCollectFurnaceOutput(playerId = this.localPlayerId): number {
+    const p = this.players.get(playerId);
+    const f = this.getOpenFurnaceState(playerId);
+    if (!p || !f || f.outputIngot === ItemId.None || f.outputCount <= 0) {
+      return 0;
+    }
+    const left = p.inventory.addItem(f.outputIngot, f.outputCount);
+    const taken = f.outputCount - left;
+    if (taken > 0) {
+      this.emitToast(`${getItemDefinition(f.outputIngot).displayName} ×${taken} 수령!`, playerId);
+    }
+    f.outputCount = left;
+    if (f.outputCount <= 0) {
+      f.outputIngot = ItemId.None;
+    }
+    return taken;
+  }
+
+  private tickFurnaces(dt: number): void {
+    for (const f of this.furnaces.values()) {
+      if (f.fuel > 0 && f.inputOre !== ItemId.None && f.inputCount > 0) {
+        f.progress += dt;
+        if (f.progress >= BALANCE.FURNACE_SMELT_SECONDS) {
+          f.progress -= BALANCE.FURNACE_SMELT_SECONDS;
+          const ingot = f.inputOre === ItemId.CopperOre ? ItemId.CopperIngot : ItemId.IronIngot;
+          f.inputCount -= 1;
+          f.fuel -= 1;
+          f.outputIngot = ingot;
+          f.outputCount += 1;
+          if (f.inputCount <= 0) {
+            f.inputOre = ItemId.None;
+            f.progress = 0;
+          }
+        }
+      } else {
+        f.progress = 0;
+      }
+    }
+  }
+
+  private tickTurrets(dt: number): void {
+    const supplyR = BALANCE.TURRET_SUPPLY_RADIUS;
+    const rangeSq = BALANCE.TURRET_RANGE * BALANCE.TURRET_RANGE;
+
+    for (const t of this.turrets.values()) {
+      if (t.ammo < t.maxAmmo) {
+        for (let dy = -supplyR; dy <= supplyR && t.ammo < t.maxAmmo; dy++) {
+          for (let dx = -supplyR; dx <= supplyR && t.ammo < t.maxAmmo; dx++) {
+            const chest = this.chests.get(tileKey(offsetTile(t.coord, dx, dy)));
+            if (!chest) continue;
+            const avail = chest.countOf(ItemId.BasicAmmo);
+            if (avail > 0) {
+              const pull = Math.min(avail, t.maxAmmo - t.ammo);
+              chest.removeItem(ItemId.BasicAmmo, pull);
+              t.ammo += pull;
+            }
+          }
+        }
+      }
+
+      if (t.fireTimer > 0) {
+        t.fireTimer = Math.max(0, t.fireTimer - dt);
+      }
+
+      const tx = t.coord.x + 0.5;
+      const ty = t.coord.y + 0.5;
+      let target: EnemyEntity | null = null;
+      let bestDistSq = rangeSq;
+      for (const e of this.enemies) {
+        if (e.layer !== t.coord.layer) continue;
+        const dx = e.x - tx;
+        const dy = e.y - ty;
+        const dSq = dx * dx + dy * dy;
+        if (dSq <= bestDistSq) {
+          bestDistSq = dSq;
+          target = e;
+        }
+      }
+
+      if (target) {
+        t.targetEnemyId = target.id;
+        t.aimAngleRad = Math.atan2(target.y - ty, target.x - tx);
+        if (t.ammo > 0 && t.fireTimer <= 0) {
+          t.ammo -= 1;
+          t.fireTimer = BALANCE.TURRET_FIRE_INTERVAL;
+          this.spawnProjectile(
+            'turret',
+            tx,
+            ty,
+            t.coord.layer,
+            t.aimAngleRad,
+            BALANCE.TURRET_PROJECTILE_SPEED,
+            BALANCE.TURRET_DAMAGE,
+            1.4,
+            BALANCE.TURRET_RANGE + 1.5,
+            '#ffe37a',
+            t.coord,
+          );
+        }
+      } else {
+        t.targetEnemyId = null;
+      }
+    }
+  }
+
+  private tickCore(dt: number): void {
+    const core = this.coreState;
+    if (!core) return;
+
+    if (core.lastDamagedTimer > 0) {
+      core.lastDamagedTimer = Math.max(0, core.lastDamagedTimer - dt);
+    }
+
+    core.pulseTimer += dt;
+    if (core.pulseTimer >= core.pulseInterval) {
+      const cx = core.coord.x + 0.5;
+      const cy = core.coord.y + 0.5;
+      const rSq = BALANCE.CORE_PULSE_RADIUS * BALANCE.CORE_PULSE_RADIUS;
+      let hitAny = false;
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        const dx = e.x - cx;
+        const dy = e.y - cy;
+        if (dx * dx + dy * dy <= rSq) {
+          hitAny = true;
+          const dist = Math.max(0.01, Math.hypot(dx, dy));
+          this.damageEnemy(
+            e,
+            BALANCE.CORE_PULSE_DAMAGE,
+            (dx / dist) * BALANCE.CORE_PULSE_KNOCKBACK,
+            (dy / dist) * BALANCE.CORE_PULSE_KNOCKBACK,
+          );
+        }
+      }
+      if (hitAny) {
+        core.pulseTimer = 0;
+        const ev: CorePulseEvent = { coord: core.coord, radius: BALANCE.CORE_PULSE_RADIUS };
+        for (const listener of this.corePulseListeners) {
+          listener(ev);
+        }
+      } else {
+        core.pulseTimer = core.pulseInterval;
+      }
+    }
+  }
+
+  private spawnWave(count: number, directionRad: number): void {
+    if (!this.coreCoord) return;
+    const cx = this.coreCoord.x + 0.5;
+    const cy = this.coreCoord.y + 0.5;
+    const baseDist = 22;
+    const maxHp = Math.max(10, Math.round(BALANCE.CHARGER_MAX_HP * this.threat.getEnemyHpMultiplier()));
+    const attackDamage = Math.max(1, Math.round(BALANCE.CHARGER_DAMAGE * this.threat.getEnemyDamageMultiplier()));
+
+    for (let i = 0; i < count; i++) {
+      const spread = (i - (count - 1) * 0.5) * 0.14;
+      const ang = directionRad + spread;
+      let sx = cx + Math.cos(ang) * baseDist;
+      let sy = cy + Math.sin(ang) * baseDist;
+
+      for (let step = 0; step < 8; step++) {
+        const tc = { x: Math.floor(sx), y: Math.floor(sy), layer: this.coreCoord.layer };
+        if (!this.world.isSolid(tc)) break;
+        sx -= Math.cos(ang) * 1.1;
+        sy -= Math.sin(ang) * 1.1;
+      }
+
+      this.enemies.push({
+        id: this.nextEntityId++,
+        kind: 'charger',
+        x: sx,
+        y: sy,
+        layer: this.coreCoord.layer,
+        vx: 0,
+        vy: 0,
+        hp: maxHp,
+        maxHp,
+        radius: BALANCE.CHARGER_RADIUS,
+        speed: BALANCE.CHARGER_SPEED,
+        attackDamage,
+        attackCooldown: BALANCE.CHARGER_ATTACK_COOLDOWN,
+        attackTimer: 0,
+        hurtFlashTimer: 0,
+        facingX: Math.cos(ang) > 0 ? -1 : 1,
+      });
+    }
+  }
+
+  private tickProjectiles(dt: number): void {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      const stepX = p.vx * dt;
+      const stepY = p.vy * dt;
+      p.x += stepX;
+      p.y += stepY;
+      p.remainingDistance -= Math.hypot(stepX, stepY);
+
+      if (p.remainingDistance <= 0) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+
+      const tc = { x: Math.floor(p.x), y: Math.floor(p.y), layer: p.layer };
+      const tile = this.world.getTile(tc);
+      if (
+        tile.object !== TileObjectType.None &&
+        tile.object !== TileObjectType.AlienGrass &&
+        tile.object !== TileObjectType.Torch &&
+        !isPlayerBuiltStructure(tile.object)
+      ) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+
+      let hit = false;
+      for (let j = this.enemies.length - 1; j >= 0; j--) {
+        const e = this.enemies[j];
+        const dx = e.x - p.x;
+        const dy = e.y - p.y;
+        const r = e.radius + 0.22;
+        if (dx * dx + dy * dy <= r * r) {
+          const speed = Math.max(0.01, Math.hypot(p.vx, p.vy));
+          this.damageEnemy(e, p.damage, (p.vx / speed) * p.knockback, (p.vy / speed) * p.knockback);
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  private tickGrenades(dt: number): void {
+    for (let i = this.grenades.length - 1; i >= 0; i--) {
+      const g = this.grenades[i];
+      g.fuseTimer -= dt;
+      const progress = Math.min(1, 1 - g.fuseTimer / g.maxFuse);
+      g.x = g.startX + (g.targetX - g.startX) * progress;
+      g.y = g.startY + (g.targetY - g.startY) * progress;
+
+      if (g.fuseTimer <= 0) {
+        this.detonateGrenade(g);
+        this.grenades.splice(i, 1);
+      }
+    }
+  }
+
+  private detonateGrenade(g: GrenadeEntity): void {
+    const rSq = g.blastRadius * g.blastRadius;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      const dx = e.x - g.targetX;
+      const dy = e.y - g.targetY;
+      const dSq = dx * dx + dy * dy;
+      if (dSq <= rSq) {
+        const dist = Math.max(0.01, Math.sqrt(dSq));
+        this.damageEnemy(e, g.damage, (dx / dist) * g.knockback, (dy / dist) * g.knockback);
+      }
+    }
+
+    // v0.5 §4-4: Explosives inflict friendly/environmental damage on ALL connected players inside blast
+    const friendlyDmg = Math.round(g.damage * 0.45);
+    for (const pl of this.getConnectedPlayers()) {
+      if (!pl.isAlive || pl.layer !== g.layer) continue;
+      const pdx = pl.x - g.targetX;
+      const pdy = pl.y - g.targetY;
+      if (pdx * pdx + pdy * pdy <= rSq) {
+        this.damagePlayer(friendlyDmg, pl.id);
+      }
+    }
+
+    const ev: ExplosionEvent = { x: g.targetX, y: g.targetY, radius: g.blastRadius };
+    for (const listener of this.explosionListeners) {
+      listener(ev);
+    }
+  }
+
+  private damageEnemy(enemy: EnemyEntity, damage: number, kx: number, ky: number): void {
+    enemy.hp -= damage;
+    enemy.hurtFlashTimer = 0.16;
+    enemy.vx += kx;
+    enemy.vy += ky;
+    let killed = false;
+    if (enemy.hp <= 0) {
+      const idx = this.enemies.indexOf(enemy);
+      if (idx !== -1) {
+        this.enemies.splice(idx, 1);
+        this.stats.enemiesKilled += 1;
+        this.threat.addActivity(0.1);
+        killed = true;
+      }
+    }
+    const ev: EnemyDamagedEvent = {
+      enemyId: enemy.id,
+      x: enemy.x,
+      y: enemy.y,
+      damage,
+      killed,
+      remainingHp: Math.max(0, enemy.hp),
+    };
+    for (const l of this.enemyDamagedListeners) l(ev);
+  }
+
+  private tickEnemies(dt: number): void {
+    const alivePlayers = this.getConnectedPlayers().filter((pl) => pl.isAlive);
+
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.hurtFlashTimer > 0) e.hurtFlashTimer = Math.max(0, e.hurtFlashTimer - dt);
+      if (e.attackTimer > 0) e.attackTimer = Math.max(0, e.attackTimer - dt);
+
+      if (Math.abs(e.vx) > 0.01 || Math.abs(e.vy) > 0.01) {
+        const kx = e.vx * dt;
+        const ky = e.vy * dt;
+        if (!this.overlapsSolid(e.x + kx, e.y, e.radius, e.layer)) e.x += kx;
+        if (!this.overlapsSolid(e.x, e.y + ky, e.radius, e.layer)) e.y += ky;
+        const damp = Math.exp(-8 * dt);
+        e.vx *= damp;
+        e.vy *= damp;
+      }
+
+      let tx = this.coreCoord ? this.coreCoord.x + 0.5 : this.player.x;
+      let ty = this.coreCoord ? this.coreCoord.y + 0.5 : this.player.y;
+      let targetPlayer: PlayerState | null = null;
+      let bestAggroSq = BALANCE.CHARGER_PLAYER_AGGRO_RANGE * BALANCE.CHARGER_PLAYER_AGGRO_RANGE;
+
+      for (const pl of alivePlayers) {
+        if (pl.layer !== e.layer) continue;
+        const pdx = pl.x - e.x;
+        const pdy = pl.y - e.y;
+        const pDistSq = pdx * pdx + pdy * pdy;
+        if (pDistSq <= bestAggroSq) {
+          bestAggroSq = pDistSq;
+          targetPlayer = pl;
+          tx = pl.x;
+          ty = pl.y;
+        }
+      }
+
+      const dx = tx - e.x;
+      const dy = ty - e.y;
+      const dist = Math.hypot(dx, dy);
+      if (dx !== 0) e.facingX = dx > 0 ? 1 : -1;
+
+      if (targetPlayer && dist <= BALANCE.CHARGER_ATTACK_RANGE) {
+        if (e.attackTimer <= 0) {
+          e.attackTimer = e.attackCooldown;
+          this.damagePlayer(e.attackDamage, targetPlayer.id);
+        }
+        continue;
+      }
+
+      if (dist > 0.05) {
+        const stepX = (dx / dist) * e.speed * dt;
+        const stepY = (dy / dist) * e.speed * dt;
+        const canX = !this.overlapsSolid(e.x + stepX, e.y, e.radius, e.layer);
+        const canY = !this.overlapsSolid(e.x, e.y + stepY, e.radius, e.layer);
+
+        if (canX) e.x += stepX;
+        if (canY) e.y += stepY;
+
+        if (!canX || !canY) {
+          const probeX = e.x + (dx / dist) * (e.radius + 0.35);
+          const probeY = e.y + (dy / dist) * (e.radius + 0.35);
+          const blockCoord = { x: Math.floor(probeX), y: Math.floor(probeY), layer: e.layer };
+          const blockTile = this.world.getTile(blockCoord);
+
+          if (isPlayerBuiltStructure(blockTile.object) && e.attackTimer <= 0) {
+            e.attackTimer = e.attackCooldown;
+            this.enemyAttackStructure(blockCoord, e.attackDamage);
+          } else if (!canX && !canY) {
+            const sideX = (-dy / dist) * e.speed * dt * 0.7;
+            const sideY = (dx / dist) * e.speed * dt * 0.7;
+            if (!this.overlapsSolid(e.x + sideX, e.y + sideY, e.radius, e.layer)) {
+              e.x += sideX;
+              e.y += sideY;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private enemyAttackStructure(coord: TileCoord, damage: number): void {
+    const tile = this.world.getTile(coord);
+    if (tile.object === TileObjectType.Core && this.coreState) {
+      this.coreState.hp = Math.max(0, this.coreState.hp - damage);
+      this.coreState.lastDamagedTimer = 1.0;
+      if (this.coreState.hp <= 0) {
+        this.phase = GamePhase.GameOver;
+        this.emitToast(
+          this.hardcore
+            ? '기지 코어가 파괴되었습니다! (하드코어 영구 종료)'
+            : '기지 코어가 파괴되었습니다! (게임 오버)',
+        );
+      }
+      return;
+    }
+
+    tile.objectHp -= damage;
+    if (tile.objectHp <= 0) {
+      this.destroyTileObject(coord, null);
+    } else {
+      this.world.setTile(coord, tile);
+      this.emitTileDamaged({ coord, hp: tile.objectHp, maxHp: tile.objectMaxHp });
+    }
+  }
+
+  public recoverFromGameOver(): boolean {
+    if (this.hardcore) {
+      this.emitToast('하드코어 모드에서는 복구할 수 없습니다.');
+      return false;
+    }
+    if (!this.coreState) return false;
+    this.coreState.hp = this.coreState.maxHp;
+    this.coreState.pulseTimer = 0;
+    this.enemies.length = 0;
+    this.projectiles.length = 0;
+    this.grenades.length = 0;
+    this.activeWaveInProgress = false;
+    this.threat.isWarningActive = false;
+    this.threat.timeUntilNextWave = this.threat.getIntervalForWave(this.threat.waveNumber);
+    for (const pl of this.players.values()) {
+      this.respawnPlayerAtCore(pl);
+    }
+    this.phase = GamePhase.ActiveDefense;
+    this.emitToast('직전 안전 백업으로 복구했습니다!');
+    return true;
+  }
+
+  public tryCraft(recipeId: string, playerId = this.localPlayerId): CraftResult {
+    const p = this.players.get(playerId);
+    if (!p) return CraftResult.UnknownRecipe;
+    const nearWb = this.isNearWorkbench(3.5, playerId);
+    const result = this.crafting.tryCraft(recipeId, p.inventory, nearWb);
+    const recipe = this.crafting.getRecipe(recipeId);
+
+    if (result === CraftResult.Success && recipe) {
+      this.emitToast(`${recipe.displayName} x${recipe.outputCount} 제작 완료!`, playerId);
+      this.threat.addActivity(0.5);
+    } else if (result === CraftResult.RequiresWorkbench) {
+      this.emitToast('작업대 근처에서만 제작할 수 있습니다.', playerId);
+    } else if (result === CraftResult.MissingIngredients) {
+      this.emitToast('재료가 부족합니다.', playerId);
+    } else if (result === CraftResult.InventoryFull) {
+      this.emitToast('인벤토리 공간이 부족합니다.', playerId);
+    }
+    return result;
+  }
+
+  public tryTransferPlayerToChest(playerSlotIndex: number, playerId = this.localPlayerId): number {
+    const p = this.players.get(playerId);
+    const chest = this.getOpenChestInventory(playerId);
+    if (!p || !chest) return 0;
+    return p.inventory.transferSlotTo(playerSlotIndex, chest);
+  }
+
+  public tryTransferChestToPlayer(chestSlotIndex: number, playerId = this.localPlayerId): number {
+    const p = this.players.get(playerId);
+    const chest = this.getOpenChestInventory(playerId);
+    if (!p || !chest) return 0;
+    return chest.transferSlotTo(chestSlotIndex, p.inventory);
+  }
+
+  private emitToast(message: string, targetPlayerId?: string): void {
+    for (const listener of this.toastListeners) {
+      listener(message, targetPlayerId);
+    }
+  }
+
+  private emitTileDamaged(event: TileDamagedEvent): void {
+    for (const listener of this.tileDamagedListeners) {
+      listener(event);
+    }
+  }
+}

@@ -1,0 +1,252 @@
+import { Container, Sprite } from 'pixi.js';
+import { GroundType, TileObjectType, type WorldMap } from '../../core';
+import { PixelSpriteAtlas, TILE_PX } from './pixelSprites';
+
+export interface VisibleLight {
+  readonly worldX: number;
+  readonly worldY: number;
+  readonly radiusTiles: number;
+  readonly colorHex: string;
+  readonly bloomHex: number;
+  readonly intensity: number;
+  readonly flickerSeed: number;
+}
+
+interface ActiveObjectSprite {
+  readonly sprite: Sprite;
+  readonly wx: number;
+  readonly wy: number;
+  readonly type: TileObjectType;
+}
+
+export class ObjectLayer {
+  public readonly container = new Container();
+  private readonly atlas: PixelSpriteAtlas;
+  private readonly sprites = new Map<string, ActiveObjectSprite>();
+  private readonly lights: VisibleLight[] = [];
+  private animTime = 0;
+
+  constructor(atlas: PixelSpriteAtlas) {
+    this.atlas = atlas;
+    this.container.sortableChildren = true;
+  }
+
+  public get visibleLights(): readonly VisibleLight[] {
+    return this.lights;
+  }
+
+  public update(
+    dt: number,
+    world: WorldMap,
+    camX: number,
+    camY: number,
+    layer: number,
+    halfTilesX: number,
+    halfTilesY: number,
+    effectsEnabled: boolean,
+    isFurnaceLit?: (wx: number, wy: number) => boolean,
+  ): void {
+    this.animTime += dt;
+    const animFrame = Math.floor(this.animTime * 5) & 1;
+
+    const minX = Math.floor(camX - halfTilesX) - 2;
+    const maxX = Math.ceil(camX + halfTilesX) + 2;
+    const minY = Math.floor(camY - halfTilesY) - 2;
+    const maxY = Math.ceil(camY + halfTilesY) + 3;
+
+    const seen = new Set<string>();
+    this.lights.length = 0;
+
+    for (let wy = minY; wy <= maxY; wy++) {
+      for (let wx = minX; wx <= maxX; wx++) {
+        if (!world.isInBounds({ x: wx, y: wy, layer })) {
+          continue;
+        }
+        const tile = world.getTile({ x: wx, y: wy, layer });
+
+        // Collect ground-level thermal lights (lava & geothermal vents)
+        if (tile.ground === GroundType.Lava) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.5,
+            radiusTiles: 2.6,
+            colorHex: '#ff5e1f',
+            bloomHex: 0xff6b24,
+            intensity: 0.72,
+            flickerSeed: wx * 13 + wy * 7,
+          });
+        } else if (tile.ground === GroundType.GeothermalVent) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.5,
+            radiusTiles: 3.4,
+            colorHex: '#ff8a2b',
+            bloomHex: 0xff9b38,
+            intensity: 0.85,
+            flickerSeed: wx * 17 + wy * 11,
+          });
+        }
+
+        if (tile.object === TileObjectType.None) {
+          continue;
+        }
+
+        const key = `${wx},${wy}`;
+        seen.add(key);
+
+        let entry = this.sprites.get(key);
+        const objFrame =
+          tile.object === TileObjectType.Furnace
+            ? (isFurnaceLit && isFurnaceLit(wx, wy) ? 1 : 0)
+            : animFrame;
+        const tex = this.atlas.getObjectTexture(tile.object, wx, wy, objFrame);
+        if (!tex) {
+          continue;
+        }
+
+        if (!entry) {
+          const sp = new Sprite(tex);
+          this.configureSpritePlacement(sp, tile.object, wx, wy);
+          this.container.addChild(sp);
+          entry = { sprite: sp, wx, wy, type: tile.object };
+          this.sprites.set(key, entry);
+        } else if (entry.type !== tile.object) {
+          entry.sprite.texture = tex;
+          this.configureSpritePlacement(entry.sprite, tile.object, wx, wy);
+          entry = { sprite: entry.sprite, wx, wy, type: tile.object };
+          this.sprites.set(key, entry);
+        } else if (
+          tile.object === TileObjectType.Torch ||
+          tile.object === TileObjectType.Core ||
+          tile.object === TileObjectType.Furnace
+        ) {
+          entry.sprite.texture = tex;
+        }
+
+        // Organic gentle breeze sway on trees and wildflower grass tufts
+        if (
+          effectsEnabled &&
+          (tile.object === TileObjectType.AlienTree ||
+            tile.object === TileObjectType.GlowTree ||
+            tile.object === TileObjectType.AlienGrass)
+        ) {
+          const amp = tile.object === TileObjectType.AlienGrass ? 0.08 : 0.032;
+          entry.sprite.skew.x = Math.sin(this.animTime * 1.9 + wx * 0.65 + wy * 0.35) * amp;
+        } else {
+          entry.sprite.skew.x = 0;
+        }
+
+        // Collect object lights
+        if (tile.object === TileObjectType.Torch) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.25,
+            radiusTiles: 4.8,
+            colorHex: '#ffaa44',
+            bloomHex: 0xffa63d,
+            intensity: 0.96,
+            flickerSeed: wx * 31 + wy * 19,
+          });
+        } else if (tile.object === TileObjectType.Furnace && objFrame === 1) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.45,
+            radiusTiles: 4.2,
+            colorHex: '#ff8a38',
+            bloomHex: 0xff7b29,
+            intensity: 0.9,
+            flickerSeed: wx * 23 + wy * 41,
+          });
+        } else if (tile.object === TileObjectType.Core) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.35,
+            radiusTiles: 7.4,
+            colorHex: '#4be8ff',
+            bloomHex: 0x38d9ff,
+            intensity: 1.0,
+            flickerSeed: 0,
+          });
+        } else if (tile.object === TileObjectType.GlowTree) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.2,
+            radiusTiles: 3.6,
+            colorHex: '#40f2e4',
+            bloomHex: 0x45f5e8,
+            intensity: 0.72,
+            flickerSeed: wx * 11 + wy * 23,
+          });
+        } else if (tile.object === TileObjectType.Workbench) {
+          this.lights.push({
+            worldX: wx + 0.75,
+            worldY: wy + 0.35,
+            radiusTiles: 2.6,
+            colorHex: '#ffca6b',
+            bloomHex: 0xffc864,
+            intensity: 0.62,
+            flickerSeed: wx * 5 + wy * 29,
+          });
+        }
+      }
+    }
+
+    for (const [key, entry] of this.sprites) {
+      if (!seen.has(key)) {
+        this.container.removeChild(entry.sprite);
+        entry.sprite.destroy();
+        this.sprites.delete(key);
+      }
+    }
+  }
+
+  private configureSpritePlacement(
+    sp: Sprite,
+    type: TileObjectType,
+    wx: number,
+    wy: number,
+  ): void {
+    const isTree =
+      type === TileObjectType.AlienTree ||
+      type === TileObjectType.GlowTree ||
+      type === TileObjectType.CrystalTree;
+    const isGroundProp = type === TileObjectType.AlienGrass;
+
+    if (isTree) {
+      sp.anchor.set(0.5, 0.9);
+      sp.x = (wx + 0.5) * TILE_PX;
+      sp.y = (wy + 0.95) * TILE_PX;
+      sp.zIndex = (wy + 0.92) * 100;
+    } else if (isGroundProp) {
+      sp.anchor.set(0.5, 0.92);
+      sp.x = (wx + 0.5) * TILE_PX;
+      sp.y = (wy + 0.92) * TILE_PX;
+      sp.zIndex = (wy + 0.25) * 100;
+    } else if (type === TileObjectType.Torch) {
+      sp.anchor.set(0.5, 0.9);
+      sp.x = (wx + 0.5) * TILE_PX;
+      sp.y = (wy + 0.9) * TILE_PX;
+      sp.zIndex = (wy + 0.85) * 100;
+    } else {
+      // Overhanging 3/4 walls, workbench, chest, core
+      sp.anchor.set(0.5, 0.82);
+      sp.x = (wx + 0.5) * TILE_PX;
+      sp.y = (wy + 1.0) * TILE_PX;
+      sp.zIndex = (wy + 0.82) * 100;
+    }
+  }
+
+  public clear(): void {
+    for (const entry of this.sprites.values()) {
+      this.container.removeChild(entry.sprite);
+      entry.sprite.destroy();
+    }
+    this.sprites.clear();
+    this.lights.length = 0;
+  }
+
+  public dispose(): void {
+    this.clear();
+    this.container.destroy({ children: true });
+  }
+}

@@ -1,0 +1,704 @@
+import { Texture } from 'pixi.js';
+import { GroundType, TileObjectType } from '../../core';
+
+export const TILE_PX = 16;
+
+function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  return [canvas, ctx];
+}
+
+function px(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
+}
+
+function hash2D(x: number, y: number, salt: number): number {
+  let h = (Math.imul(x + salt * 17, 374761393) ^ Math.imul(y + salt * 31, 668265263)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function addOutline(canvas: HTMLCanvasElement, color: string, skipBottomY?: number): HTMLCanvasElement {
+  const w = canvas.width;
+  const h = canvas.height;
+  const srcCtx = canvas.getContext('2d')!;
+  const src = srcCtx.getImageData(0, 0, w, h).data;
+  const [out, outCtx] = makeCanvas(w, h);
+
+  outCtx.fillStyle = color;
+  const maxY = skipBottomY !== undefined ? skipBottomY : h;
+  for (let y = 0; y < maxY; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4 + 3;
+      if (src[idx] > 20) continue;
+      const up = y > 0 && src[((y - 1) * w + x) * 4 + 3] > 180;
+      const dn = y < h - 1 && src[((y + 1) * w + x) * 4 + 3] > 180;
+      const lf = x > 0 && src[(y * w + (x - 1)) * 4 + 3] > 180;
+      const rt = x < w - 1 && src[(y * w + (x + 1)) * 4 + 3] > 180;
+      if (up || dn || lf || rt) {
+        outCtx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  outCtx.drawImage(canvas, 0, 0);
+  return out;
+}
+
+function addGroundShadow(
+  canvas: HTMLCanvasElement,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  alpha = 0.28,
+): HTMLCanvasElement {
+  const [out, outCtx] = makeCanvas(canvas.width, canvas.height);
+  outCtx.fillStyle = `rgba(10, 22, 16, ${alpha})`;
+  outCtx.beginPath();
+  outCtx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  outCtx.fill();
+  outCtx.drawImage(canvas, 0, 0);
+  return out;
+}
+
+function toNearestTexture(canvas: HTMLCanvasElement): Texture {
+  const tex = Texture.from(canvas);
+  tex.source.scaleMode = 'nearest';
+  return tex;
+}
+
+function buildGroundVariant(
+  base: string,
+  light: string,
+  midLight: string,
+  dark: string,
+  detail: string,
+  salt: number,
+  style: 'grass' | 'dirt' | 'rock' | 'volcanic' | 'lava',
+): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(TILE_PX, TILE_PX);
+  px(ctx, 0, 0, TILE_PX, TILE_PX, base);
+  for (let y = 0; y < TILE_PX; y++) {
+    for (let x = 0; x < TILE_PX; x++) {
+      const v = hash2D(x, y, salt) & 31;
+      if (v === 0) px(ctx, x, y, 1, 1, light);
+      else if (v === 1 || v === 2) px(ctx, x, y, 1, 1, midLight);
+      else if (v === 30 || v === 31) px(ctx, x, y, 1, 1, dark);
+    }
+  }
+
+  if (style === 'grass') {
+    // Organic tiny grass blade flecks
+    const count = 2 + (salt & 1);
+    for (let i = 0; i < count; i++) {
+      const h = hash2D(i * 7, salt * 13, 19);
+      const bx = 2 + (h % 11);
+      const by = 3 + ((h >>> 4) % 11);
+      px(ctx, bx, by, 1, 2, dark);
+      px(ctx, bx, by - 1, 1, 1, light);
+      if ((h & 256) !== 0 && bx + 1 < 15) {
+        px(ctx, bx + 1, by, 1, 1, detail);
+      }
+    }
+  } else if (style === 'dirt') {
+    const h = hash2D(salt, 41, 7);
+    const bx = 3 + (h % 10);
+    const by = 3 + ((h >>> 4) % 10);
+    px(ctx, bx, by, 2, 1, light);
+    px(ctx, bx, by + 1, 2, 1, dark);
+  } else if (style === 'rock') {
+    const h = hash2D(salt, 53, 11);
+    const bx = 2 + (h % 9);
+    const by = 2 + ((h >>> 4) % 9);
+    px(ctx, bx, by, 3, 1, detail);
+    px(ctx, bx + 1, by + 1, 2, 1, dark);
+  } else if (style === 'volcanic') {
+    const h = hash2D(salt, 73, 13);
+    const bx = 2 + (h % 10);
+    const by = 2 + ((h >>> 4) % 10);
+    px(ctx, bx, by, 3, 1, dark);
+    if ((salt & 1) === 0) px(ctx, bx + 1, by, 1, 1, detail);
+  } else if (style === 'lava') {
+    for (let y = 0; y < TILE_PX; y++) {
+      for (let x = 0; x < TILE_PX; x++) {
+        const v = hash2D(x, y, salt + 9) & 15;
+        if (v === 0 || v === 1) px(ctx, x, y, 2, 1, detail);
+        else if (v === 2) px(ctx, x, y, 1, 2, light);
+      }
+    }
+  }
+  return c;
+}
+
+function buildVentCanvas(): HTMLCanvasElement {
+  const c = buildGroundVariant('#3b2b29', '#573d37', '#483430', '#241a18', '#e86825', 99, 'volcanic');
+  const ctx = c.getContext('2d')!;
+  for (let y = 3; y <= 12; y++) {
+    for (let x = 3; x <= 12; x++) {
+      const d = Math.abs(x - 7.5) + Math.abs(y - 7.5);
+      if (d <= 2.1) px(ctx, x, y, 1, 1, '#fff29c');
+      else if (d <= 3.6) px(ctx, x, y, 1, 1, '#ff982b');
+      else if (d <= 4.7) px(ctx, x, y, 1, 1, '#a83619');
+    }
+  }
+  return c;
+}
+
+function buildPineTreeCanvas(): HTMLCanvasElement {
+  // 24x28 crisp outlined layered evergreen pine tree (reference style)
+  const [c, ctx] = makeCanvas(24, 28);
+  const darkLeaf = '#1f5e42';
+  const midLeaf = '#2f7f4f';
+  const lightLeaf = '#65b357';
+  const sunRim = '#a8d968';
+  const trunk = '#6b4326';
+  const trunkDark = '#4a2d18';
+
+  // Trunk
+  px(ctx, 10, 20, 4, 6, trunk);
+  px(ctx, 12, 20, 2, 6, trunkDark);
+  px(ctx, 10, 21, 1, 4, '#8a5832');
+
+  // 3 layered jagged pine tiers (bottom -> top)
+  const tiers: Array<{ topY: number; h: number; halfBase: number }> = [
+    { topY: 11, h: 10, halfBase: 9.5 },
+    { topY: 6, h: 9, halfBase: 7.5 },
+    { topY: 2, h: 8, halfBase: 5.2 },
+  ];
+
+  for (const tier of tiers) {
+    for (let dy = 0; dy < tier.h; dy++) {
+      const y = tier.topY + dy;
+      const t = dy / (tier.h - 1);
+      const span = Math.round(1 + t * tier.halfBase);
+      for (let x = 12 - span; x <= 11 + span; x++) {
+        // Subtle ragged tip silhouette
+        const edgeDist = Math.min(x - (12 - span), (11 + span) - x);
+        let col = midLeaf;
+        if (dy >= tier.h - 2) col = darkLeaf;
+        else if (x <= 11 && dy <= 2) col = sunRim;
+        else if (x <= 12 && edgeDist <= 2 && dy <= 4) col = lightLeaf;
+        else if (x >= 13) col = dy >= tier.h - 3 ? '#184a34' : '#266d46';
+        px(ctx, x, y, 1, 1, col);
+      }
+    }
+  }
+  return addGroundShadow(addOutline(c, '#12261e'), 12, 25, 7, 2.5, 0.32);
+}
+
+function buildBroadleafTreeCanvas(): HTMLCanvasElement {
+  // 24x28 lush rounded alien broadleaf tree with sunlit crown clusters
+  const [c, ctx] = makeCanvas(24, 28);
+  px(ctx, 10, 18, 4, 8, '#6e4527');
+  px(ctx, 12, 18, 2, 8, '#4d2e18');
+  px(ctx, 10, 19, 1, 6, '#946138');
+  px(ctx, 9, 24, 2, 2, '#5c381f');
+  px(ctx, 13, 24, 2, 2, '#4a2b17');
+
+  const blobs: Array<[number, number, number, string]> = [
+    [12, 13, 7.2, '#1f593b'],
+    [7.5, 11.5, 4.8, '#286f44'],
+    [16.5, 12, 4.6, '#1c4f35'],
+    [12, 8.8, 6.4, '#368d4b'],
+    [8.8, 8.2, 4.6, '#4da851'],
+    [15.2, 9.2, 4.3, '#2e7c44'],
+    [11, 6.2, 4.0, '#78c259'],
+    [9.2, 5.8, 2.5, '#b2de6f'],
+  ];
+
+  for (const [bx, by, r, col] of blobs) {
+    const rSq = r * r;
+    for (let y = Math.floor(by - r); y <= Math.ceil(by + r); y++) {
+      for (let x = Math.floor(bx - r); x <= Math.ceil(bx + r); x++) {
+        if ((x - bx) * (x - bx) + (y - by) * (y - by) <= rSq) {
+          px(ctx, x, y, 1, 1, col);
+        }
+      }
+    }
+  }
+  // Tiny warm berry/blossom dots
+  px(ctx, 7, 10, 1, 1, '#ffcf61');
+  px(ctx, 15, 8, 1, 1, '#ffcf61');
+  px(ctx, 12, 12, 1, 1, '#ff8f73');
+  return addGroundShadow(addOutline(c, '#12261e'), 12, 25, 7.5, 2.5, 0.32);
+}
+
+function buildGlowTreeCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(24, 28);
+  px(ctx, 10, 18, 4, 8, '#2d4e59');
+  px(ctx, 12, 18, 2, 8, '#1e363f');
+
+  const blobs: Array<[number, number, number, string]> = [
+    [12, 13, 6.8, '#166a78'],
+    [8, 11, 4.5, '#1d8a96'],
+    [16, 11, 4.5, '#14616e'],
+    [12, 8.5, 6.0, '#2bb3bd'],
+    [9.5, 7.5, 4.0, '#5ce6e6'],
+    [11, 6, 2.4, '#b8fffb'],
+  ];
+  for (const [bx, by, r, col] of blobs) {
+    const rSq = r * r;
+    for (let y = Math.floor(by - r); y <= Math.ceil(by + r); y++) {
+      for (let x = Math.floor(bx - r); x <= Math.ceil(bx + r); x++) {
+        if ((x - bx) * (x - bx) + (y - by) * (y - by) <= rSq) {
+          px(ctx, x, y, 1, 1, col);
+        }
+      }
+    }
+  }
+  // Bioluminescent hanging spores
+  px(ctx, 6, 15, 1, 2, '#7efcf5');
+  px(ctx, 17, 14, 1, 2, '#7efcf5');
+  px(ctx, 14, 16, 1, 1, '#d9fffe');
+  px(ctx, 9, 14, 1, 1, '#d9fffe');
+  return addGroundShadow(addOutline(c, '#0e1f2b'), 12, 25, 7, 2.5, 0.30);
+}
+
+function buildCrystalTreeCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(22, 28);
+  // Central & side crystal spires
+  const spires: Array<[number, number, number, number, string, string]> = [
+    [3, 13, 5, 13, '#6e3db8', '#a972f5'],
+    [14, 12, 5, 14, '#5a3099', '#945ce3'],
+    [8, 3, 6, 23, '#7b45cc', '#c99cff'],
+  ];
+  for (const [sx, sy, sw, sh, base, hi] of spires) {
+    px(ctx, sx, sy + 3, sw, sh - 3, base);
+    px(ctx, sx + 1, sy + 1, sw - 2, 2, hi);
+    px(ctx, sx + 2, sy, Math.max(1, sw - 4), 1, '#f2e0ff');
+    px(ctx, sx, sy + 4, 2, sh - 6, hi);
+    px(ctx, sx + 1, sy + 5, 1, 5, '#ffffff');
+  }
+  px(ctx, 7, 23, 8, 3, '#432d63');
+  return addGroundShadow(addOutline(c, '#1c102e'), 11, 25, 6.5, 2.5, 0.30);
+}
+
+function buildRockWallCanvas(oreCol?: string, oreHi?: string): HTMLCanvasElement {
+  // 16x20 outlined 3/4 boulder wall with moss/bevel overhang
+  const [c, ctx] = makeCanvas(16, 20);
+  px(ctx, 1, 3, 14, 11, '#7e8694');
+  px(ctx, 2, 2, 12, 2, '#9fa8b8');
+  px(ctx, 1, 12, 14, 7, '#4c5361');
+  px(ctx, 2, 11, 12, 1, '#b5bfd0');
+  // Rock cracks & mossy top accents
+  px(ctx, 3, 5, 3, 1, '#636b78');
+  px(ctx, 9, 8, 4, 1, '#5d6573');
+  px(ctx, 4, 15, 3, 1, '#393e4a');
+  px(ctx, 10, 14, 3, 2, '#393e4a');
+  px(ctx, 2, 3, 3, 2, '#5a944a');
+  px(ctx, 11, 3, 2, 1, '#68a653');
+
+  if (oreCol && oreHi) {
+    const spots: Array<[number, number, number, number]> = [
+      [3, 7, 3, 2],
+      [9, 5, 3, 2],
+      [6, 13, 3, 3],
+      [11, 14, 2, 2],
+    ];
+    for (const [ox, oy, ow, oh] of spots) {
+      px(ctx, ox, oy, ow, oh, oreCol);
+      px(ctx, ox, oy, 1, 1, oreHi);
+    }
+  }
+  return addOutline(c, '#1b202b');
+}
+
+function buildWoodWallCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 20);
+  // Outlined vertical timber palisade stakes
+  const stakes = [1, 5, 9, 12];
+  for (let i = 0; i < stakes.length; i++) {
+    const sx = stakes[i];
+    const sw = i === 3 ? 3 : 4;
+    px(ctx, sx, 3, sw, 16, '#87572c');
+    px(ctx, sx, 2, sw, 3, '#c48d4f');
+    px(ctx, sx, 5, 1, 13, '#a8703b');
+    px(ctx, sx + sw - 1, 5, 1, 13, '#5c391b');
+  }
+  // Horizontal reinforcement rail
+  px(ctx, 1, 11, 14, 2, '#573619');
+  px(ctx, 1, 11, 14, 1, '#9e6b38');
+  return addOutline(c, '#24160b');
+}
+
+function buildStoneWallBuiltCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 20);
+  px(ctx, 1, 2, 14, 11, '#9ea8b8');
+  px(ctx, 1, 2, 14, 2, '#d1dae6');
+  px(ctx, 1, 13, 14, 6, '#5f697a');
+  px(ctx, 1, 12, 14, 1, '#c2ccd9');
+  // Dressed masonry courses
+  px(ctx, 1, 7, 14, 1, '#717b8c');
+  px(ctx, 7, 2, 1, 5, '#717b8c');
+  px(ctx, 4, 8, 1, 4, '#717b8c');
+  px(ctx, 11, 8, 1, 4, '#717b8c');
+  px(ctx, 7, 13, 1, 6, '#434b59');
+  return addOutline(c, '#1c212b');
+}
+
+function buildAlienGrassCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 18);
+  const blades: Array<[number, number, string]> = [
+    [3, 8, '#3f9c4e'],
+    [6, 11, '#4db554'],
+    [9, 9, '#398f46'],
+    [12, 7, '#58c25c'],
+  ];
+  for (const [bx, h, col] of blades) {
+    px(ctx, bx, 16 - h, 2, h, col);
+    px(ctx, bx, 16 - h, 1, 2, '#99e06c');
+  }
+  // Vivid wildflower buds
+  px(ctx, 4, 8, 2, 2, '#ffe066');
+  px(ctx, 10, 7, 2, 2, '#ff8066');
+  px(ctx, 7, 5, 2, 2, '#fff5d6');
+  return addOutline(c, '#152e1e');
+}
+
+function buildWorkbenchCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 20);
+  // Legs
+  px(ctx, 2, 12, 2, 6, '#573619');
+  px(ctx, 12, 12, 2, 6, '#573619');
+  px(ctx, 2, 11, 12, 4, '#7a4d26');
+  // Tabletop
+  px(ctx, 1, 5, 14, 7, '#c48138');
+  px(ctx, 1, 5, 14, 2, '#e6ab5c');
+  // Blueprint + iron anvil/hammer + tiny warm lantern!
+  px(ctx, 2, 7, 4, 3, '#cde8ff');
+  px(ctx, 3, 8, 2, 1, '#3b73b5');
+  px(ctx, 7, 7, 3, 2, '#8fa0b3');
+  px(ctx, 11, 6, 3, 4, '#47301e');
+  px(ctx, 12, 7, 1, 2, '#ffd866');
+  return addGroundShadow(addOutline(c, '#21150c'), 8, 17, 6.5, 2.0, 0.30);
+}
+
+function buildChestCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 18);
+  px(ctx, 2, 9, 12, 7, '#8f5822');
+  px(ctx, 2, 4, 12, 5, '#c78932');
+  px(ctx, 2, 4, 12, 1, '#f0be67');
+  // Iron bands
+  px(ctx, 4, 4, 1, 12, '#475161');
+  px(ctx, 11, 4, 1, 12, '#475161');
+  px(ctx, 2, 8, 12, 1, '#3b2411');
+  // Brass lock
+  px(ctx, 7, 7, 2, 4, '#ffd954');
+  px(ctx, 7, 7, 1, 1, '#fff6bd');
+  return addGroundShadow(addOutline(c, '#21160d'), 8, 16, 6.0, 2.0, 0.30);
+}
+
+function buildCoreCanvas(frame: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(20, 24);
+  // Metallic sci-fi octagonal pedestal
+  px(ctx, 2, 14, 16, 8, '#283447');
+  px(ctx, 3, 12, 14, 6, '#435570');
+  px(ctx, 4, 12, 12, 2, '#738dad');
+  px(ctx, 3, 19, 14, 2, '#1a2330');
+  // Glowing corner vents
+  px(ctx, 4, 16, 2, 2, '#4be6ff');
+  px(ctx, 14, 16, 2, 2, '#4be6ff');
+  // Floating animated cyan crystal core
+  const bob = frame === 0 ? 0 : -1;
+  px(ctx, 6, 3 + bob, 8, 9, '#1997d6');
+  px(ctx, 7, 2 + bob, 6, 11, '#4ce3ff');
+  px(ctx, 8, 4 + bob, 4, 6, '#d9fcff');
+  px(ctx, 9, 5 + bob, 2, 2, '#ffffff');
+  return addGroundShadow(addOutline(c, '#121926'), 10, 21, 8.0, 2.5, 0.34);
+}
+
+function buildTorchCanvas(frame: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 20);
+  // Iron base & wooden stake
+  px(ctx, 6, 16, 4, 2, '#4a5361');
+  px(ctx, 7, 9, 2, 8, '#7a4d24');
+  px(ctx, 6, 8, 4, 2, '#4f5866');
+  // Animated pixel flame
+  if (frame === 0) {
+    px(ctx, 6, 4, 4, 4, '#ff731a');
+    px(ctx, 7, 2, 2, 2, '#ff9924');
+    px(ctx, 7, 4, 2, 3, '#ffe052');
+    px(ctx, 7, 5, 2, 1, '#fffde0');
+  } else {
+    px(ctx, 6, 5, 4, 3, '#ff6e14');
+    px(ctx, 6, 3, 3, 2, '#ff9c2a');
+    px(ctx, 8, 2, 1, 2, '#ffbf3b');
+    px(ctx, 7, 5, 2, 2, '#ffe863');
+    px(ctx, 8, 6, 1, 1, '#fffef0');
+  }
+  return addGroundShadow(addOutline(c, '#24150e'), 8, 17, 4.0, 1.6, 0.28);
+}
+
+function buildPlayerCanvas(): HTMLCanvasElement {
+  // 16x20 charming outlined orange explorer with cyan visor & backpack
+  const [c, ctx] = makeCanvas(16, 20);
+  // Backpack peeking slightly behind shoulders
+  px(ctx, 3, 9, 2, 5, '#b85c24');
+  px(ctx, 11, 9, 2, 5, '#b85c24');
+  // Boots
+  px(ctx, 5, 15, 2, 3, '#2c3648');
+  px(ctx, 9, 15, 2, 3, '#2c3648');
+  // Suit torso
+  px(ctx, 4, 9, 8, 6, '#e37024');
+  px(ctx, 5, 10, 6, 3, '#ffab47');
+  px(ctx, 6, 13, 4, 2, '#c95c1a');
+  // Helmet
+  px(ctx, 4, 2, 8, 7, '#f0f4f8');
+  px(ctx, 5, 1, 6, 2, '#ffffff');
+  // Visor
+  px(ctx, 5, 4, 6, 4, '#24c4f0');
+  px(ctx, 6, 4, 2, 2, '#b8f7ff');
+  // Tiny antenna nub
+  px(ctx, 11, 1, 1, 2, '#ffd859');
+  return addGroundShadow(addOutline(c, '#171d29'), 8, 18, 4.8, 1.9, 0.34);
+}
+
+function buildFurnaceCanvas(lit: boolean): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 20);
+  // Chimney + stone body
+  px(ctx, 5, 1, 6, 5, '#585f6e');
+  px(ctx, 6, 1, 2, 4, '#798294');
+  px(ctx, 2, 5, 12, 13, '#677080');
+  px(ctx, 2, 5, 12, 3, '#9aa4b5');
+  px(ctx, 2, 15, 12, 3, '#464d59');
+  // Firebox opening
+  px(ctx, 5, 11, 6, 5, lit ? '#ff6a1a' : '#241b1b');
+  if (lit) {
+    px(ctx, 6, 12, 4, 4, '#ffbe3d');
+    px(ctx, 7, 13, 2, 2, '#fff7bd');
+  }
+  return addGroundShadow(addOutline(c, '#191d26'), 8, 18, 6.5, 2.0, 0.32);
+}
+
+function buildTurretBaseCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 20);
+  // Metallic tripod legs
+  px(ctx, 2, 13, 3, 5, '#3b4859');
+  px(ctx, 11, 13, 3, 5, '#3b4859');
+  px(ctx, 6, 14, 4, 4, '#4c5c70');
+  // Central turret housing ring
+  px(ctx, 4, 8, 8, 7, '#5c728a');
+  px(ctx, 5, 8, 6, 2, '#8faac4');
+  px(ctx, 6, 10, 4, 3, '#2d9cb5');
+  px(ctx, 7, 11, 2, 1, '#9ef7ff');
+  return addGroundShadow(addOutline(c, '#141b26'), 8, 17, 6.2, 2.1, 0.32);
+}
+
+function buildTurretBarrelCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(18, 10);
+  px(ctx, 3, 2, 6, 6, '#50647a');
+  px(ctx, 4, 3, 4, 2, '#82a0bf');
+  px(ctx, 8, 3, 8, 4, '#92a5b8');
+  px(ctx, 9, 3, 6, 1, '#dce8f5');
+  px(ctx, 15, 4, 2, 2, '#ffd659');
+  return addOutline(c, '#131a24');
+}
+
+function buildChargerCanvas(frame: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 18);
+  const legOff = frame === 0 ? 0 : 1;
+  // Skittering chitin legs
+  px(ctx, 2, 11 + legOff, 2, 4, '#3a1b2b');
+  px(ctx, 12, 12 - legOff, 2, 4, '#3a1b2b');
+  px(ctx, 4, 13 - legOff, 2, 3, '#4f2238');
+  px(ctx, 10, 13 + legOff, 2, 3, '#4f2238');
+  // Chitinous armored shell
+  px(ctx, 3, 5, 10, 8, '#7d2945');
+  px(ctx, 4, 4, 8, 4, '#a63858');
+  px(ctx, 5, 5, 4, 2, '#cf5976');
+  // Mandibles & glowing crimson eyes
+  px(ctx, 5, 11, 2, 2, '#e6b89c');
+  px(ctx, 9, 11, 2, 2, '#e6b89c');
+  px(ctx, 5, 8, 2, 2, '#ff4d4d');
+  px(ctx, 9, 8, 2, 2, '#ff4d4d');
+  px(ctx, 6, 8, 1, 1, '#fff0b3');
+  px(ctx, 10, 8, 1, 1, '#fff0b3');
+  return addGroundShadow(addOutline(c, '#1f0d16'), 8, 15, 5.2, 1.9, 0.34);
+}
+
+function buildDeathDropBagCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(14, 14);
+  px(ctx, 3, 4, 8, 7, '#a86b32');
+  px(ctx, 4, 3, 6, 3, '#cf8a42');
+  px(ctx, 6, 5, 2, 4, '#ffe066');
+  px(ctx, 3, 8, 8, 1, '#5c3718');
+  return addGroundShadow(addOutline(c, '#21140b'), 7, 11, 4.5, 1.6, 0.32);
+}
+
+export class PixelSpriteAtlas {
+  public readonly groundVariants = new Map<GroundType, HTMLCanvasElement[]>();
+  public readonly ventCanvas: HTMLCanvasElement;
+  public readonly treeTextures: readonly Texture[];
+  public readonly glowTreeTexture: Texture;
+  public readonly crystalTreeTexture: Texture;
+  public readonly stoneWallTexture: Texture;
+  public readonly copperWallTexture: Texture;
+  public readonly ironWallTexture: Texture;
+  public readonly woodWallTexture: Texture;
+  public readonly stoneWallBuiltTexture: Texture;
+  public readonly alienGrassTexture: Texture;
+  public readonly workbenchTexture: Texture;
+  public readonly chestTexture: Texture;
+  public readonly coreTextures: readonly Texture[];
+  public readonly torchTextures: readonly Texture[];
+  public readonly furnaceTextures: readonly Texture[];
+  public readonly turretBaseTexture: Texture;
+  public readonly turretBarrelTexture: Texture;
+  public readonly chargerTextures: readonly Texture[];
+  public readonly dropBagTexture: Texture;
+  public readonly playerTexture: Texture;
+
+  constructor() {
+    this.groundVariants.set(GroundType.Grass, [
+      buildGroundVariant('#2f6e3a', '#4d994d', '#3a7d42', '#24582e', '#63b359', 1, 'grass'),
+      buildGroundVariant('#31723c', '#52a150', '#3d8244', '#265c30', '#6dbf5f', 2, 'grass'),
+      buildGroundVariant('#2d6938', '#4a944a', '#387840', '#23522c', '#5ca854', 3, 'grass'),
+      buildGroundVariant('#30703b', '#4e9c4e', '#3b8042', '#24572d', '#68b85c', 4, 'grass'),
+    ]);
+    this.groundVariants.set(GroundType.Dirt, [
+      buildGroundVariant('#6b4d31', '#8a6642', '#785738', '#523923', '#a37b50', 11, 'dirt'),
+      buildGroundVariant('#6e5033', '#8c6945', '#7b5a3a', '#553b25', '#a67f54', 12, 'dirt'),
+      buildGroundVariant('#66492e', '#85623f', '#735335', '#4e3521', '#9c754b', 13, 'dirt'),
+      buildGroundVariant('#6c4e32', '#876441', '#775637', '#533923', '#a1794e', 14, 'dirt'),
+    ]);
+    this.groundVariants.set(GroundType.RockFloor, [
+      buildGroundVariant('#474f5e', '#636d80', '#525b6c', '#363c48', '#788499', 21, 'rock'),
+      buildGroundVariant('#4a5261', '#677185', '#555e70', '#383f4c', '#7c889e', 22, 'rock'),
+      buildGroundVariant('#444c59', '#5e687a', '#4e5766', '#333945', '#727e91', 23, 'rock'),
+      buildGroundVariant('#48505f', '#646e82', '#535c6e', '#373d4a', '#7a869b', 24, 'rock'),
+    ]);
+    this.groundVariants.set(GroundType.VolcanicFloor, [
+      buildGroundVariant('#332424', '#4d3531', '#3f2b29', '#221717', '#b34724', 31, 'volcanic'),
+      buildGroundVariant('#362625', '#523834', '#422d2b', '#241818', '#c45227', 32, 'volcanic'),
+      buildGroundVariant('#302122', '#4a322f', '#3c2927', '#1f1515', '#a13f20', 33, 'volcanic'),
+      buildGroundVariant('#342524', '#4f3632', '#402c2a', '#231717', '#bd4c26', 34, 'volcanic'),
+    ]);
+    this.groundVariants.set(GroundType.Lava, [
+      buildGroundVariant('#eb4a15', '#ff9f24', '#f5691c', '#b3240b', '#ffe673', 41, 'lava'),
+      buildGroundVariant('#e64714', '#ffa82e', '#f2651b', '#ad220a', '#fff08a', 42, 'lava'),
+      buildGroundVariant('#ed4e18', '#ff981e', '#f76e1f', '#b5270c', '#ffe266', 43, 'lava'),
+      buildGroundVariant('#e84915', '#ffa329', '#f4671c', '#b0240b', '#ffea7a', 44, 'lava'),
+    ]);
+    this.ventCanvas = buildVentCanvas();
+    this.groundVariants.set(GroundType.GeothermalVent, [this.ventCanvas]);
+
+    this.treeTextures = [
+      toNearestTexture(buildPineTreeCanvas()),
+      toNearestTexture(buildBroadleafTreeCanvas()),
+    ];
+    this.glowTreeTexture = toNearestTexture(buildGlowTreeCanvas());
+    this.crystalTreeTexture = toNearestTexture(buildCrystalTreeCanvas());
+    this.stoneWallTexture = toNearestTexture(buildRockWallCanvas());
+    this.copperWallTexture = toNearestTexture(buildRockWallCanvas('#f28b3d', '#ffd4a3'));
+    this.ironWallTexture = toNearestTexture(buildRockWallCanvas('#b8cde8', '#ffffff'));
+    this.woodWallTexture = toNearestTexture(buildWoodWallCanvas());
+    this.stoneWallBuiltTexture = toNearestTexture(buildStoneWallBuiltCanvas());
+    this.alienGrassTexture = toNearestTexture(buildAlienGrassCanvas());
+    this.workbenchTexture = toNearestTexture(buildWorkbenchCanvas());
+    this.chestTexture = toNearestTexture(buildChestCanvas());
+    this.coreTextures = [
+      toNearestTexture(buildCoreCanvas(0)),
+      toNearestTexture(buildCoreCanvas(1)),
+    ];
+    this.torchTextures = [
+      toNearestTexture(buildTorchCanvas(0)),
+      toNearestTexture(buildTorchCanvas(1)),
+    ];
+    this.furnaceTextures = [
+      toNearestTexture(buildFurnaceCanvas(false)),
+      toNearestTexture(buildFurnaceCanvas(true)),
+    ];
+    this.turretBaseTexture = toNearestTexture(buildTurretBaseCanvas());
+    this.turretBarrelTexture = toNearestTexture(buildTurretBarrelCanvas());
+    this.chargerTextures = [
+      toNearestTexture(buildChargerCanvas(0)),
+      toNearestTexture(buildChargerCanvas(1)),
+    ];
+    this.dropBagTexture = toNearestTexture(buildDeathDropBagCanvas());
+    this.playerTexture = toNearestTexture(buildPlayerCanvas());
+  }
+
+  public getGroundCanvas(ground: GroundType, wx: number, wy: number): HTMLCanvasElement {
+    const arr = this.groundVariants.get(ground) ?? this.groundVariants.get(GroundType.Grass)!;
+    if (arr.length === 1) return arr[0];
+    return arr[hash2D(wx, wy, 97) % arr.length];
+  }
+
+  public getObjectTexture(
+    obj: TileObjectType,
+    wx: number,
+    wy: number,
+    animFrame: number,
+  ): Texture | null {
+    switch (obj) {
+      case TileObjectType.AlienTree:
+        return this.treeTextures[hash2D(wx, wy, 131) & 1];
+      case TileObjectType.GlowTree:
+        return this.glowTreeTexture;
+      case TileObjectType.CrystalTree:
+        return this.crystalTreeTexture;
+      case TileObjectType.StoneWall:
+        return this.stoneWallTexture;
+      case TileObjectType.CopperOreWall:
+        return this.copperWallTexture;
+      case TileObjectType.IronOreWall:
+        return this.ironWallTexture;
+      case TileObjectType.WoodWall:
+        return this.woodWallTexture;
+      case TileObjectType.StoneWallBuilt:
+        return this.stoneWallBuiltTexture;
+      case TileObjectType.AlienGrass:
+        return this.alienGrassTexture;
+      case TileObjectType.Workbench:
+        return this.workbenchTexture;
+      case TileObjectType.Chest:
+        return this.chestTexture;
+      case TileObjectType.Core:
+        return this.coreTextures[animFrame & 1];
+      case TileObjectType.Torch:
+        return this.torchTextures[animFrame & 1];
+      case TileObjectType.Furnace:
+        return this.furnaceTextures[animFrame & 1];
+      case TileObjectType.Turret:
+        return this.turretBaseTexture;
+      default:
+        return null;
+    }
+  }
+
+  public static isWildflowerTile(wx: number, wy: number): number {
+    // Returns 0 (none) or 1..3 (golden/coral/white blossom cluster)
+    const h = hash2D(wx, wy, 251) % 37;
+    if (h === 0) return 1;
+    if (h === 1) return 2;
+    if (h === 2) return 3;
+    return 0;
+  }
+
+  public dispose(): void {
+    for (const t of this.treeTextures) t.destroy(true);
+    this.glowTreeTexture.destroy(true);
+    this.crystalTreeTexture.destroy(true);
+    this.stoneWallTexture.destroy(true);
+    this.copperWallTexture.destroy(true);
+    this.ironWallTexture.destroy(true);
+    this.woodWallTexture.destroy(true);
+    this.stoneWallBuiltTexture.destroy(true);
+    this.alienGrassTexture.destroy(true);
+    this.workbenchTexture.destroy(true);
+    this.chestTexture.destroy(true);
+    for (const t of this.coreTextures) t.destroy(true);
+    for (const t of this.torchTextures) t.destroy(true);
+    for (const t of this.furnaceTextures) t.destroy(true);
+    this.turretBaseTexture.destroy(true);
+    this.turretBarrelTexture.destroy(true);
+    for (const t of this.chargerTextures) t.destroy(true);
+    this.dropBagTexture.destroy(true);
+    this.playerTexture.destroy(true);
+  }
+}

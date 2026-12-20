@@ -1,0 +1,268 @@
+import { Inventory } from '../items/inventory';
+import { CHEST_INVENTORY_SLOTS, type GameSimulation } from '../simulation/gameSimulation';
+import { PlayerState } from '../simulation/playerState';
+import { tileKey } from '../world/coords';
+import type { PlayerAction, SerializedPlayerLiveState, StatePacket } from './protocol';
+
+export function buildStatePacket(
+  sim: GameSimulation,
+  tick: number,
+  recipientPlayerId: string,
+): StatePacket {
+  const players: SerializedPlayerLiveState[] = [];
+  for (const p of sim.players.values()) {
+    const base: SerializedPlayerLiveState = {
+      id: p.id,
+      name: p.name,
+      color: p.color,
+      connected: p.connected,
+      x: p.x,
+      y: p.y,
+      layer: p.layer,
+      hp: p.hp,
+      maxHp: p.maxHp,
+      lifeState: p.lifeState,
+      downedTimer: p.downedTimer,
+      respawnTimer: p.respawnTimer,
+      reviveProgress: p.reviveProgress,
+      invulnTimer: p.invulnTimer,
+      hurtFlashTimer: p.hurtFlashTimer,
+      dashTimer: p.dashTimer,
+      dashCooldownTimer: p.dashCooldownTimer,
+      aimAngleRad: p.aimAngleRad,
+      activeHotbarSet: p.activeHotbarSet,
+      selectedHotbarIndex: p.selectedHotbarIndex,
+      isMoving: p.isMoving,
+      respawnCoord: { ...p.respawnCoord },
+      openChestCoord: p.openChestCoord ? { ...p.openChestCoord } : null,
+      openFurnaceCoord: p.openFurnaceCoord ? { ...p.openFurnaceCoord } : null,
+    };
+    if (p.id === recipientPlayerId) {
+      players.push({ ...base, inventorySlots: p.inventory.getSlotsSnapshot() });
+    } else {
+      players.push(base);
+    }
+  }
+
+  const recipient = sim.players.get(recipientPlayerId);
+  const openChestCoord = recipient?.openChestCoord ? { ...recipient.openChestCoord } : null;
+  const openChestInv = openChestCoord ? sim.chests.get(tileKey(openChestCoord)) : undefined;
+
+  return {
+    tick,
+    phase: sim.phase,
+    hardcore: sim.hardcore,
+    coreCoord: sim.coreCoord ? { ...sim.coreCoord } : null,
+    coreState: sim.coreState ? { ...sim.coreState, coord: { ...sim.coreState.coord } } : null,
+    coreProposal: sim.coreProposal
+      ? {
+          ...sim.coreProposal,
+          coord: { ...sim.coreProposal.coord },
+          approvals: [...sim.coreProposal.approvals],
+        }
+      : null,
+    threat: {
+      isActive: sim.threat.isActive,
+      threatLevel: sim.threat.threatLevel,
+      elapsedActiveTime: sim.threat.elapsedActiveTime,
+      timeUntilNextWave: sim.threat.timeUntilNextWave,
+      waveNumber: sim.threat.waveNumber,
+      activityScore: sim.threat.activityScore,
+      playerCount: sim.threat.playerCount,
+      difficulty: sim.threat.difficulty,
+      isWarningActive: sim.threat.isWarningActive,
+      upcomingDirectionRad: sim.threat.upcomingDirectionRad,
+      upcomingDirectionLabel: sim.threat.upcomingDirectionLabel,
+      upcomingEnemyCount: sim.threat.upcomingEnemyCount,
+    },
+    stats: { ...sim.stats },
+    players,
+    enemies: sim.enemies.map((e) => ({ ...e })),
+    projectiles: sim.projectiles.map((p) => ({ ...p })),
+    grenades: sim.grenades.map((g) => ({ ...g })),
+    dropBags: sim.dropBags.map((b) => ({ ...b, items: b.items.map((it) => ({ ...it })) })),
+    furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
+    turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
+    openChestCoord,
+    openChestSlots: openChestInv ? openChestInv.getSlotsSnapshot() : null,
+  };
+}
+
+export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket): void {
+  mirrorSim.phase = packet.phase;
+  mirrorSim.hardcore = packet.hardcore;
+  mirrorSim.coreCoord = packet.coreCoord ? { ...packet.coreCoord } : null;
+  mirrorSim.coreState = packet.coreState
+    ? { ...packet.coreState, coord: { ...packet.coreState.coord } }
+    : null;
+  mirrorSim.coreProposal = packet.coreProposal
+    ? {
+        ...packet.coreProposal,
+        coord: { ...packet.coreProposal.coord },
+        approvals: [...packet.coreProposal.approvals],
+      }
+    : null;
+
+  const th = packet.threat;
+  mirrorSim.threat.isActive = th.isActive;
+  mirrorSim.threat.threatLevel = th.threatLevel;
+  mirrorSim.threat.elapsedActiveTime = th.elapsedActiveTime;
+  mirrorSim.threat.timeUntilNextWave = th.timeUntilNextWave;
+  mirrorSim.threat.waveNumber = th.waveNumber;
+  mirrorSim.threat.activityScore = th.activityScore;
+  mirrorSim.threat.playerCount = th.playerCount;
+  mirrorSim.threat.difficulty = th.difficulty;
+  mirrorSim.threat.isWarningActive = th.isWarningActive;
+  mirrorSim.threat.upcomingDirectionRad = th.upcomingDirectionRad;
+  mirrorSim.threat.upcomingDirectionLabel = th.upcomingDirectionLabel;
+  mirrorSim.threat.upcomingEnemyCount = th.upcomingEnemyCount;
+
+  mirrorSim.stats.survivedSeconds = packet.stats.survivedSeconds;
+  mirrorSim.stats.enemiesKilled = packet.stats.enemiesKilled;
+  mirrorSim.stats.wavesCleared = packet.stats.wavesCleared;
+  mirrorSim.stats.structuresBuilt = packet.stats.structuresBuilt;
+
+  const seenPlayerIds = new Set<string>();
+  for (const sp of packet.players) {
+    seenPlayerIds.add(sp.id);
+    let p = mirrorSim.players.get(sp.id);
+    if (!p) {
+      p = new PlayerState(sp.id, sp.name, sp.color, false);
+      mirrorSim.players.set(sp.id, p);
+    }
+    p.name = sp.name;
+    p.color = sp.color;
+    p.connected = sp.connected;
+    p.x = sp.x;
+    p.y = sp.y;
+    p.layer = sp.layer;
+    p.hp = sp.hp;
+    p.maxHp = sp.maxHp;
+    p.lifeState = sp.lifeState;
+    p.downedTimer = sp.downedTimer;
+    p.respawnTimer = sp.respawnTimer;
+    p.reviveProgress = sp.reviveProgress;
+    p.invulnTimer = sp.invulnTimer;
+    p.hurtFlashTimer = sp.hurtFlashTimer;
+    p.dashTimer = sp.dashTimer;
+    p.dashCooldownTimer = sp.dashCooldownTimer;
+    p.aimAngleRad = sp.aimAngleRad;
+    p.activeHotbarSet = sp.activeHotbarSet;
+    p.selectedHotbarIndex = sp.selectedHotbarIndex;
+    p.isMoving = sp.isMoving;
+    p.respawnCoord = { ...sp.respawnCoord };
+    p.openChestCoord = sp.openChestCoord ? { ...sp.openChestCoord } : null;
+    p.openFurnaceCoord = sp.openFurnaceCoord ? { ...sp.openFurnaceCoord } : null;
+    if (sp.inventorySlots) {
+      p.inventory.replaceAllSlots(sp.inventorySlots);
+    }
+  }
+  for (const id of Array.from(mirrorSim.players.keys())) {
+    if (!seenPlayerIds.has(id) && id !== mirrorSim.localPlayerId) {
+      mirrorSim.players.delete(id);
+    }
+  }
+
+  mirrorSim.enemies.length = 0;
+  for (const e of packet.enemies) {
+    mirrorSim.enemies.push({ ...e });
+  }
+
+  mirrorSim.projectiles.length = 0;
+  for (const p of packet.projectiles) {
+    mirrorSim.projectiles.push({ ...p });
+  }
+
+  mirrorSim.grenades.length = 0;
+  for (const g of packet.grenades) {
+    mirrorSim.grenades.push({ ...g });
+  }
+
+  mirrorSim.dropBags.length = 0;
+  for (const b of packet.dropBags) {
+    mirrorSim.dropBags.push({ ...b, items: b.items.map((it) => ({ ...it })) });
+  }
+
+  mirrorSim.furnaces.clear();
+  for (const f of packet.furnaces) {
+    mirrorSim.furnaces.set(tileKey(f.coord), { ...f, coord: { ...f.coord } });
+  }
+
+  mirrorSim.turrets.clear();
+  for (const t of packet.turrets) {
+    mirrorSim.turrets.set(tileKey(t.coord), { ...t, coord: { ...t.coord } });
+  }
+
+  if (packet.openChestCoord && packet.openChestSlots) {
+    const key = tileKey(packet.openChestCoord);
+    let inv = mirrorSim.chests.get(key);
+    if (!inv) {
+      inv = new Inventory(CHEST_INVENTORY_SLOTS);
+      mirrorSim.chests.set(key, inv);
+    }
+    inv.replaceAllSlots(packet.openChestSlots);
+  }
+}
+
+export function applyClientAction(
+  sim: GameSimulation,
+  playerId: string,
+  action: PlayerAction,
+): void {
+  const player = sim.players.get(playerId);
+  if (!player) return;
+
+  switch (action.type) {
+    case 'craft':
+      sim.tryCraft(action.recipeId, playerId);
+      break;
+    case 'transfer_to_chest':
+      sim.tryTransferPlayerToChest(action.playerSlotIndex, playerId);
+      break;
+    case 'transfer_to_player':
+      sim.tryTransferChestToPlayer(action.chestSlotIndex, playerId);
+      break;
+    case 'swap_slots':
+      player.inventory.swapSlots(action.indexA, action.indexB);
+      break;
+    case 'select_hotbar':
+      player.selectedHotbarIndex = action.slotIndex;
+      break;
+    case 'toggle_hotbar_set':
+      player.toggleHotbarSet();
+      break;
+    case 'skip_bleedout':
+      sim.skipBleedout(playerId);
+      break;
+    case 'trigger_wave_soon':
+      sim.threat.triggerWaveSoon(3);
+      break;
+    case 'recover_game_over':
+      sim.recoverFromGameOver();
+      break;
+    case 'load_furnace_fuel':
+      sim.tryLoadFurnaceFuel(action.woodCount, playerId);
+      break;
+    case 'load_furnace_ore':
+      sim.tryLoadFurnaceOre(action.oreId, action.count, playerId);
+      break;
+    case 'collect_furnace_output':
+      sim.tryCollectFurnaceOutput(playerId);
+      break;
+    case 'close_chest':
+      sim.closeChest(playerId);
+      break;
+    case 'close_modals':
+      sim.closeModals(playerId);
+      break;
+    case 'approve_core_proposal':
+      sim.approveCoreProposal(playerId);
+      break;
+    case 'reject_core_proposal':
+      sim.rejectCoreProposal(playerId);
+      break;
+    case 'ping':
+      sim.emitPing(action.x, action.y, playerId);
+      break;
+  }
+}

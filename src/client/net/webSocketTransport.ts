@@ -1,0 +1,346 @@
+import {
+  CraftResult,
+  GameSimulation,
+  applyStatePacket,
+  deserializeSimulation,
+  type ClientToHostMessage,
+  type ConnectionState,
+  type Difficulty,
+  type GameSimulationOptions,
+  type HostToClientMessage,
+  type IGameTransport,
+  type ItemId,
+  type PlayerAction,
+  type PlayerInputState,
+  type SignalMessage,
+  type TransportMode,
+  type WorldSaveSnapshot,
+} from '../../core';
+
+export function defaultWsUrl(): string {
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}/ws`;
+}
+
+export interface WsCreateOptions {
+  wsUrl?: string;
+  playerId: string;
+  playerName: string;
+  worldName?: string;
+  seed?: number;
+  difficulty?: Difficulty;
+  hardcore?: boolean;
+  initialSnapshot?: WorldSaveSnapshot;
+}
+
+export interface WsJoinOptions {
+  wsUrl?: string;
+  roomCode: string;
+  playerId: string;
+  playerName: string;
+}
+
+export class WebSocketTransport implements IGameTransport {
+  public readonly mode: TransportMode = 'websocket';
+  public readonly roomCode: string;
+  public readonly localPlayerId: string;
+  public connectionState: ConnectionState = 'connected';
+
+  private readonly socket: WebSocket;
+  private sim: GameSimulation;
+  private sendAccumulator = 0;
+  private pendingDiscrete = false;
+  private latestInput: PlayerInputState | null = null;
+  private onDisconnectCb?: (reason: string) => void;
+
+  private constructor(
+    socket: WebSocket,
+    roomCode: string,
+    localPlayerId: string,
+    sim: GameSimulation,
+  ) {
+    this.socket = socket;
+    this.roomCode = roomCode;
+    this.localPlayerId = localPlayerId;
+    this.sim = sim;
+
+    socket.addEventListener('message', (ev) => this.handleServerMessage(String(ev.data)));
+    socket.addEventListener('close', () => {
+      if (this.connectionState !== 'disconnected') {
+        this.connectionState = 'disconnected';
+        this.sim.dispatchRemoteEvent({
+          type: 'toast',
+          message: '서버 연결이 종료되었습니다.',
+        });
+        this.onDisconnectCb?.('closed');
+      }
+    });
+    socket.addEventListener('error', () => {
+      this.connectionState = 'disconnected';
+    });
+  }
+
+  public onDisconnected(cb: (reason: string) => void): void {
+    this.onDisconnectCb = cb;
+  }
+
+  public static async createRoom(opts: WsCreateOptions): Promise<WebSocketTransport> {
+    const url = (opts.wsUrl && opts.wsUrl.trim()) || defaultWsUrl();
+    const createMsg: SignalMessage = {
+      type: 'ws_create',
+      playerId: opts.playerId,
+      playerName: opts.playerName,
+      worldName: opts.worldName,
+      seed: opts.seed,
+      difficulty: opts.difficulty,
+      hardcore: opts.hardcore,
+      initialSnapshot: opts.initialSnapshot,
+    };
+    return await WebSocketTransport.connectAndAwaitWelcome(url, createMsg, opts.playerId, opts.playerName);
+  }
+
+  public static async joinRoom(opts: WsJoinOptions): Promise<WebSocketTransport> {
+    const url = (opts.wsUrl && opts.wsUrl.trim()) || defaultWsUrl();
+    const joinMsg: SignalMessage = {
+      type: 'ws_join',
+      roomCode: opts.roomCode.trim().toUpperCase(),
+      playerId: opts.playerId,
+      playerName: opts.playerName,
+    };
+    return await WebSocketTransport.connectAndAwaitWelcome(url, joinMsg, opts.playerId, opts.playerName);
+  }
+
+  private static connectAndAwaitWelcome(
+    wsUrl: string,
+    handshake: SignalMessage,
+    playerId: string,
+    playerName: string,
+  ): Promise<WebSocketTransport> {
+    return new Promise<WebSocketTransport>((resolve, reject) => {
+      let settled = false;
+      const socket = new WebSocket(wsUrl);
+
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          try {
+            socket.close();
+          } catch {
+            // ignore
+          }
+          reject(new Error('WebSocket 서버 응답 시간이 초과되었습니다.'));
+        }
+      }, 6000);
+
+      socket.addEventListener('open', () => {
+        socket.send(JSON.stringify(handshake));
+      });
+
+      const onInitialMessage = (ev: MessageEvent): void => {
+        if (settled) return;
+        let msg: HostToClientMessage;
+        try {
+          msg = JSON.parse(String(ev.data)) as HostToClientMessage;
+        } catch {
+          return;
+        }
+        if (msg.type === 'welcome') {
+          settled = true;
+          clearTimeout(timer);
+          socket.removeEventListener('message', onInitialMessage);
+          const sim = deserializeSimulation(msg.snapshot, playerId, playerName);
+          resolve(new WebSocketTransport(socket, msg.roomCode, playerId, sim));
+        } else if (msg.type === 'error') {
+          settled = true;
+          clearTimeout(timer);
+          socket.removeEventListener('message', onInitialMessage);
+          socket.close();
+          reject(new Error(msg.message));
+        }
+      };
+
+      socket.addEventListener('message', onInitialMessage);
+      socket.addEventListener('error', () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(new Error(`WebSocket 서버(${wsUrl})에 연결할 수 없습니다.`));
+        }
+      });
+    });
+  }
+
+  private handleServerMessage(raw: string): void {
+    let msg: HostToClientMessage;
+    try {
+      msg = JSON.parse(raw) as HostToClientMessage;
+    } catch {
+      return;
+    }
+
+    switch (msg.type) {
+      case 'state':
+        applyStatePacket(this.sim, msg.packet);
+        break;
+      case 'tile_deltas':
+        this.sim.world.applyModifiedTiles(msg.deltas, true);
+        break;
+      case 'explored_cells':
+        this.sim.applyExploredCells(msg.cells);
+        break;
+      case 'event':
+        this.sim.dispatchRemoteEvent(msg.event);
+        break;
+      case 'error':
+        this.sim.dispatchRemoteEvent({ type: 'toast', message: msg.message });
+        break;
+      default:
+        break;
+    }
+  }
+
+  private sendClientMsg(msg: ClientToHostMessage): void {
+    if (this.socket.readyState !== WebSocket.OPEN) return;
+    this.socket.send(JSON.stringify(msg));
+  }
+
+  private sendAction(action: PlayerAction): void {
+    this.sendClientMsg({ type: 'action', action });
+  }
+
+  public getPlayerCount(): number {
+    return this.sim.getConnectedPlayers().length;
+  }
+
+  public sendInput(input: PlayerInputState): void {
+    this.latestInput = { ...input };
+    if (
+      input.dashPressed ||
+      input.primaryPressed ||
+      input.interactPressed ||
+      input.toggleHotbarSetPressed ||
+      input.skipBleedoutPressed
+    ) {
+      this.pendingDiscrete = true;
+    }
+  }
+
+  public tick(dt: number, _isNight = false): void {
+    if (!this.latestInput || this.connectionState !== 'connected') return;
+    this.sendAccumulator += dt;
+    if (this.pendingDiscrete || this.sendAccumulator >= 0.05) {
+      this.sendAccumulator = 0;
+      this.pendingDiscrete = false;
+      this.sendClientMsg({ type: 'input', input: this.latestInput });
+      this.latestInput.dashPressed = false;
+      this.latestInput.primaryPressed = false;
+      this.latestInput.interactPressed = false;
+      this.latestInput.toggleHotbarSetPressed = false;
+      this.latestInput.skipBleedoutPressed = false;
+    }
+  }
+
+  public requestCraft(recipeId: string): CraftResult {
+    this.sendAction({ type: 'craft', recipeId });
+    return CraftResult.Success;
+  }
+
+  public requestTransferToChest(playerSlotIndex: number): number {
+    this.sendAction({ type: 'transfer_to_chest', playerSlotIndex });
+    return 0;
+  }
+
+  public requestTransferToPlayer(chestSlotIndex: number): number {
+    this.sendAction({ type: 'transfer_to_player', chestSlotIndex });
+    return 0;
+  }
+
+  public requestSwapSlots(indexA: number, indexB: number): void {
+    this.sim.player.inventory.swapSlots(indexA, indexB);
+    this.sendAction({ type: 'swap_slots', indexA, indexB });
+  }
+
+  public requestSelectHotbar(slotIndex: number): void {
+    this.sim.player.selectedHotbarIndex = slotIndex;
+    this.sendAction({ type: 'select_hotbar', slotIndex });
+  }
+
+  public requestToggleHotbarSet(): void {
+    this.sim.player.toggleHotbarSet();
+    this.sendAction({ type: 'toggle_hotbar_set' });
+  }
+
+  public requestSkipBleedout(): void {
+    this.sendAction({ type: 'skip_bleedout' });
+  }
+
+  public requestTriggerWaveSoon(): void {
+    this.sendAction({ type: 'trigger_wave_soon' });
+  }
+
+  public requestRecoverFromGameOver(): void {
+    this.sendAction({ type: 'recover_game_over' });
+  }
+
+  public requestLoadFurnaceFuel(woodCount = 1): boolean {
+    this.sendAction({ type: 'load_furnace_fuel', woodCount });
+    return true;
+  }
+
+  public requestLoadFurnaceOre(oreId: ItemId, count = 1): boolean {
+    this.sendAction({ type: 'load_furnace_ore', oreId, count });
+    return true;
+  }
+
+  public requestCollectFurnaceOutput(): number {
+    this.sendAction({ type: 'collect_furnace_output' });
+    return 0;
+  }
+
+  public requestCloseChest(): void {
+    this.sim.closeChest();
+    this.sendAction({ type: 'close_chest' });
+  }
+
+  public requestCloseModals(): void {
+    this.sim.closeModals();
+    this.sendAction({ type: 'close_modals' });
+  }
+
+  public requestApproveCoreProposal(): void {
+    this.sendAction({ type: 'approve_core_proposal' });
+  }
+
+  public requestRejectCoreProposal(): void {
+    this.sendAction({ type: 'reject_core_proposal' });
+  }
+
+  public requestPing(x: number, y: number): void {
+    this.sendAction({ type: 'ping', x, y });
+  }
+
+  public getSimulation(): GameSimulation {
+    return this.sim;
+  }
+
+  public resetSeed(_seed: number, _options?: GameSimulationOptions): GameSimulation {
+    this.sim.dispatchRemoteEvent({
+      type: 'toast',
+      message: '멀티플레이 방에서는 로비에서 새 방을 생성해 주세요.',
+    });
+    return this.sim;
+  }
+
+  public loadSnapshot(_snapshot: WorldSaveSnapshot): GameSimulation {
+    return this.sim;
+  }
+
+  public dispose(): void {
+    this.connectionState = 'disconnected';
+    try {
+      this.socket.close();
+    } catch {
+      // ignore
+    }
+  }
+}

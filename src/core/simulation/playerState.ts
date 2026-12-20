@@ -1,0 +1,136 @@
+import { BALANCE } from '../config/balance';
+import { Inventory } from '../items/inventory';
+import { ItemId } from '../items/itemTypes';
+import type { TileCoord } from '../world/coords';
+
+export const HOTBAR_SLOT_COUNT = 10;
+export const HOTBAR_SET_COUNT = 2;
+export const DEFAULT_INVENTORY_SLOTS = 30; // 0..9 work set, 10..19 combat set, 20..29 backpack
+
+export const PLAYER_COLORS = ['#ff9933', '#5ee0ff', '#7cf27c', '#f285e8'] as const;
+
+export type PlayerLifeState = 'alive' | 'downed' | 'respawning';
+
+export interface PlayerInputState {
+  moveX: number;
+  moveY: number;
+  aimWorldX: number;
+  aimWorldY: number;
+  dashPressed: boolean;
+  primaryHeld: boolean;
+  primaryPressed: boolean;
+  interactPressed: boolean;
+  interactHeld?: boolean;
+  selectedHotbarSlot: number; // 0..9 index within active hotbar set
+  toggleHotbarSetPressed?: boolean;
+  skipBleedoutPressed?: boolean;
+}
+
+export function createEmptyInput(selectedHotbarSlot = 0): PlayerInputState {
+  return {
+    moveX: 0,
+    moveY: 0,
+    aimWorldX: 1,
+    aimWorldY: 0.5,
+    dashPressed: false,
+    primaryHeld: false,
+    primaryPressed: false,
+    interactPressed: false,
+    interactHeld: false,
+    selectedHotbarSlot,
+  };
+}
+
+export class PlayerState {
+  public readonly id: string;
+  public name: string;
+  public color: string;
+  public connected = true;
+
+  public x = 0.5;
+  public y = 0.5;
+  public layer = 0;
+
+  public radius = 0.32;
+  public moveSpeed: number = BALANCE.PLAYER_MOVE_SPEED;
+  public dashSpeed: number = BALANCE.PLAYER_DASH_SPEED;
+  public dashDuration: number = BALANCE.PLAYER_DASH_DURATION;
+  public dashCooldown: number = BALANCE.PLAYER_DASH_COOLDOWN;
+  public reach = 3.5;
+  public swingInterval = 0.28;
+
+  public hp: number = BALANCE.PLAYER_MAX_HP;
+  public maxHp: number = BALANCE.PLAYER_MAX_HP;
+  public lifeState: PlayerLifeState = 'alive';
+  public downedTimer = 0;
+  public respawnTimer = 0;
+  public reviveProgress = 0;
+  public invulnTimer = 0;
+  public hurtFlashTimer = 0;
+
+  public dashTimer = 0;
+  public dashCooldownTimer = 0;
+  public dashDirX = 1;
+  public dashDirY = 0;
+  public aimAngleRad = 0;
+  public swingCooldownTimer = 0;
+  public attackCooldownTimer = 0;
+  public activeHotbarSet: 0 | 1 = 0;
+  public selectedHotbarIndex = 0;
+  public isMoving = false;
+
+  public openChestCoord: TileCoord | null = null;
+  public openFurnaceCoord: TileCoord | null = null;
+
+  public readonly inventory: Inventory;
+  public respawnCoord: TileCoord = { x: 0, y: 0, layer: 0 };
+
+  constructor(
+    id = 'player-1',
+    name = '개척자 1',
+    color: string = PLAYER_COLORS[0],
+    giveCoreKit = true,
+  ) {
+    this.id = id;
+    this.name = name;
+    this.color = color;
+    this.inventory = new Inventory(DEFAULT_INVENTORY_SLOTS);
+    if (giveCoreKit) {
+      this.inventory.addItem(ItemId.CoreKit, 1);
+    }
+  }
+
+  /** Effective inventory slot index (0..19) matching active set + hotbar index. */
+  public get selectedHotbarSlot(): number {
+    return this.activeHotbarSet * HOTBAR_SLOT_COUNT + this.selectedHotbarIndex;
+  }
+
+  public set selectedHotbarSlot(slot: number) {
+    if (slot >= 0 && slot < HOTBAR_SLOT_COUNT) {
+      this.selectedHotbarIndex = slot;
+    } else if (slot >= HOTBAR_SLOT_COUNT && slot < HOTBAR_SLOT_COUNT * HOTBAR_SET_COUNT) {
+      this.activeHotbarSet = Math.floor(slot / HOTBAR_SLOT_COUNT) as 0 | 1;
+      this.selectedHotbarIndex = slot % HOTBAR_SLOT_COUNT;
+    }
+  }
+
+  public toggleHotbarSet(): void {
+    this.activeHotbarSet = this.activeHotbarSet === 0 ? 1 : 0;
+  }
+
+  public get isDashing(): boolean {
+    return this.dashTimer > 0;
+  }
+
+  public get isAlive(): boolean {
+    return this.lifeState === 'alive';
+  }
+
+  public get currentTileCoord(): TileCoord {
+    return {
+      x: Math.floor(this.x),
+      y: Math.floor(this.y),
+      layer: this.layer,
+    };
+  }
+}
