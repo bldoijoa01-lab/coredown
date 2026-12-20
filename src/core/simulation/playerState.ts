@@ -7,6 +7,8 @@ export const HOTBAR_SLOT_COUNT = 10;
 export const HOTBAR_SET_COUNT = 2;
 export const DEFAULT_INVENTORY_SLOTS = 30; // 0..9 work set, 10..19 combat set, 20..29 backpack
 
+export const PLAYER_COLORS = ['#ff9933', '#5ee0ff', '#7cf27c', '#f285e8'] as const;
+
 export type PlayerLifeState = 'alive' | 'downed' | 'respawning';
 
 export interface PlayerInputState {
@@ -18,6 +20,7 @@ export interface PlayerInputState {
   primaryHeld: boolean;
   primaryPressed: boolean;
   interactPressed: boolean;
+  interactHeld?: boolean;
   selectedHotbarSlot: number; // 0..9 index within active hotbar set
   toggleHotbarSetPressed?: boolean;
   skipBleedoutPressed?: boolean;
@@ -33,20 +36,26 @@ export function createEmptyInput(selectedHotbarSlot = 0): PlayerInputState {
     primaryHeld: false,
     primaryPressed: false,
     interactPressed: false,
+    interactHeld: false,
     selectedHotbarSlot,
   };
 }
 
 export class PlayerState {
+  public readonly id: string;
+  public name: string;
+  public color: string;
+  public connected = true;
+
   public x = 0.5;
   public y = 0.5;
   public layer = 0;
 
   public radius = 0.32;
-  public moveSpeed = BALANCE.PLAYER_MOVE_SPEED;
-  public dashSpeed = BALANCE.PLAYER_DASH_SPEED;
-  public dashDuration = BALANCE.PLAYER_DASH_DURATION;
-  public dashCooldown = BALANCE.PLAYER_DASH_COOLDOWN;
+  public moveSpeed: number = BALANCE.PLAYER_MOVE_SPEED;
+  public dashSpeed: number = BALANCE.PLAYER_DASH_SPEED;
+  public dashDuration: number = BALANCE.PLAYER_DASH_DURATION;
+  public dashCooldown: number = BALANCE.PLAYER_DASH_COOLDOWN;
   public reach = 3.5;
   public swingInterval = 0.28;
 
@@ -55,6 +64,7 @@ export class PlayerState {
   public lifeState: PlayerLifeState = 'alive';
   public downedTimer = 0;
   public respawnTimer = 0;
+  public reviveProgress = 0;
   public invulnTimer = 0;
   public hurtFlashTimer = 0;
 
@@ -69,12 +79,25 @@ export class PlayerState {
   public selectedHotbarIndex = 0;
   public isMoving = false;
 
+  public openChestCoord: TileCoord | null = null;
+  public openFurnaceCoord: TileCoord | null = null;
+
   public readonly inventory: Inventory;
   public respawnCoord: TileCoord = { x: 0, y: 0, layer: 0 };
 
-  constructor() {
+  constructor(
+    id = 'player-1',
+    name = '개척자 1',
+    color: string = PLAYER_COLORS[0],
+    giveCoreKit = true,
+  ) {
+    this.id = id;
+    this.name = name;
+    this.color = color;
     this.inventory = new Inventory(DEFAULT_INVENTORY_SLOTS);
-    this.inventory.addItem(ItemId.CoreKit, 1);
+    if (giveCoreKit) {
+      this.inventory.addItem(ItemId.CoreKit, 1);
+    }
   }
 
   /** Effective inventory slot index (0..19) matching active set + hotbar index. */

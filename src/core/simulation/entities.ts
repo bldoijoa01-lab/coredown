@@ -94,3 +94,47 @@ export interface GameStats {
   wavesCleared: number;
   structuresBuilt: number;
 }
+
+export interface CoreProposalState {
+  readonly coord: TileCoord;
+  readonly proposerId: string;
+  approvals: string[];
+  readonly okRadius: number;
+}
+
+export interface EnemyDamagedEvent {
+  readonly enemyId: number;
+  readonly x: number;
+  readonly y: number;
+  readonly damage: number;
+  readonly killed: boolean;
+  readonly remainingHp: number;
+}
+
+export interface PlayerDamagedEvent {
+  readonly playerId: string;
+  readonly x: number;
+  readonly y: number;
+  readonly damage: number;
+}
+
+export interface StructureRepairedEvent {
+  readonly coord: TileCoord;
+  readonly amount: number;
+  readonly hp: number;
+  readonly maxHp: number;
+}
+
+export interface PlayerRevivedEvent {
+  readonly targetId: string;
+  readonly reviverId: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface PingEvent {
+  readonly playerId: string;
+  readonly x: number;
+  readonly y: number;
+  readonly color: string;
+}

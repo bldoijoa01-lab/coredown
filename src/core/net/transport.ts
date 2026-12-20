@@ -1,12 +1,19 @@
+import type { Difficulty } from '../config/balance';
 import { CraftResult } from '../items/craftingSystem';
 import type { ItemId } from '../items/itemTypes';
-import { GameSimulation } from '../simulation/gameSimulation';
-import type { PlayerInputState } from '../simulation/playerState';
+import { deserializeSimulation, type WorldSaveSnapshot } from '../persistence/worldSave';
+import { GameSimulation, type GameSimulationOptions } from '../simulation/gameSimulation';
+import { createEmptyInput, type PlayerInputState } from '../simulation/playerState';
 
 export type TransportMode = 'local' | 'webrtc' | 'websocket';
+export type ConnectionState = 'connected' | 'connecting' | 'disconnected';
 
 export interface IGameTransport {
   readonly mode: TransportMode;
+  readonly roomCode: string | null;
+  readonly localPlayerId: string;
+  readonly connectionState: ConnectionState;
+  getPlayerCount(): number;
   sendInput(input: PlayerInputState): void;
   requestCraft(recipeId: string): CraftResult;
   requestTransferToChest(playerSlotIndex: number): number;
@@ -22,28 +29,33 @@ export interface IGameTransport {
   requestCollectFurnaceOutput(): number;
   requestCloseChest(): void;
   requestCloseModals(): void;
+  requestApproveCoreProposal(): void;
+  requestRejectCoreProposal(): void;
+  requestPing(x: number, y: number): void;
   tick(dt: number, isNight?: boolean): void;
   getSimulation(): GameSimulation;
-  resetSeed(seed: number): GameSimulation;
+  resetSeed(seed: number, options?: GameSimulationOptions): GameSimulation;
+  loadSnapshot(snapshot: WorldSaveSnapshot): GameSimulation;
+  dispose(): void;
 }
 
 export class LocalTransport implements IGameTransport {
   public readonly mode: TransportMode = 'local';
+  public readonly roomCode: string | null = null;
+  public readonly connectionState: ConnectionState = 'connected';
   private sim: GameSimulation;
-  private latestInput: PlayerInputState = {
-    moveX: 0,
-    moveY: 0,
-    aimWorldX: 1,
-    aimWorldY: 0.5,
-    dashPressed: false,
-    primaryHeld: false,
-    primaryPressed: false,
-    interactPressed: false,
-    selectedHotbarSlot: 0,
-  };
+  private latestInput: PlayerInputState = createEmptyInput(0);
 
-  constructor(seed: number, worldRadius = 256) {
-    this.sim = new GameSimulation(seed, worldRadius);
+  constructor(seed: number, worldRadius = 256, options: GameSimulationOptions = {}) {
+    this.sim = new GameSimulation(seed, worldRadius, options);
+  }
+
+  public get localPlayerId(): string {
+    return this.sim.localPlayerId;
+  }
+
+  public getPlayerCount(): number {
+    return this.sim.getConnectedPlayers().length;
   }
 
   public sendInput(input: PlayerInputState): void {
@@ -107,6 +119,18 @@ export class LocalTransport implements IGameTransport {
     this.sim.closeModals();
   }
 
+  public requestApproveCoreProposal(): void {
+    this.sim.approveCoreProposal();
+  }
+
+  public requestRejectCoreProposal(): void {
+    this.sim.rejectCoreProposal();
+  }
+
+  public requestPing(x: number, y: number): void {
+    this.sim.emitPing(x, y);
+  }
+
   public tick(dt: number, isNight = false): void {
     this.sim.tick(dt, this.latestInput, isNight);
     this.latestInput.dashPressed = false;
@@ -120,9 +144,27 @@ export class LocalTransport implements IGameTransport {
     return this.sim;
   }
 
-  public resetSeed(seed: number): GameSimulation {
-    this.sim = new GameSimulation(seed, this.sim.world.worldRadius);
+  public resetSeed(
+    seed: number,
+    options?: { difficulty?: Difficulty; hardcore?: boolean; localPlayerId?: string; localPlayerName?: string },
+  ): GameSimulation {
+    this.sim = new GameSimulation(seed, this.sim.world.worldRadius, {
+      difficulty: options?.difficulty ?? this.sim.difficulty,
+      hardcore: options?.hardcore ?? this.sim.hardcore,
+      localPlayerId: options?.localPlayerId ?? this.sim.localPlayerId,
+      localPlayerName: options?.localPlayerName ?? this.sim.player.name,
+    });
     this.latestInput.selectedHotbarSlot = 0;
     return this.sim;
+  }
+
+  public loadSnapshot(snapshot: WorldSaveSnapshot): GameSimulation {
+    this.sim = deserializeSimulation(snapshot, this.sim.localPlayerId, this.sim.player.name);
+    this.latestInput.selectedHotbarSlot = this.sim.player.selectedHotbarIndex;
+    return this.sim;
+  }
+
+  public dispose(): void {
+    // Nothing to clean up in local mode.
   }
 }

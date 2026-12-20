@@ -1,15 +1,25 @@
 import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
+  BALANCE,
   ItemCategory,
   ItemId,
+  TileObjectType,
   getItemDefinition,
   getObjectDefinition,
+  getWeaponByItemId,
   isStackEmpty,
+  offsetTile,
   tileKey,
   type CorePulseEvent,
+  type EnemyDamagedEvent,
   type ExplosionEvent,
   type GameSimulation,
   type MeleeSwingEvent,
+  type PingEvent,
+  type PlayerDamagedEvent,
+  type PlayerRevivedEvent,
+  type ShotEvent,
+  type StructureRepairedEvent,
   type TileBrokenEvent,
   type TileCoord,
   type TileDamagedEvent,
@@ -50,6 +60,19 @@ interface MeleeVfx {
   maxLife: number;
 }
 
+interface RemotePlayerVisual {
+  readonly sprite: Sprite;
+  readonly label: Text;
+  x: number;
+  y: number;
+}
+
+interface EnemyVisual {
+  readonly sprite: Sprite;
+  x: number;
+  y: number;
+}
+
 export class PixiRenderer {
   public app!: Application;
   public canvas!: HTMLCanvasElement;
@@ -64,14 +87,18 @@ export class PixiRenderer {
   private readonly aimGraphics = new Graphics();
   private readonly fxContainer = new Container();
   private readonly screenOverlayGraphics = new Graphics();
+  private readonly overlayLabelContainer = new Container();
 
   private atlas!: PixelSpriteAtlas;
   private chunkLayer!: ChunkLayer;
   private objectLayer!: ObjectLayer;
   private playerSprite!: Sprite;
+  private proposalBannerText!: Text;
 
-  private readonly enemySprites = new Map<number, Sprite>();
+  private readonly remotePlayerVisuals = new Map<string, RemotePlayerVisual>();
+  private readonly enemyVisuals = new Map<number, EnemyVisual>();
   private readonly turretBarrelSprites = new Map<string, Sprite>();
+  private readonly turretRecoilTimers = new Map<string, number>();
   private readonly dropBagSprites = new Map<number, Sprite>();
 
   private sim: GameSimulation | null = null;
@@ -84,6 +111,8 @@ export class PixiRenderer {
   private walkAnimTime = 0;
   private animTime = 0;
   private footstepTimer = 0;
+  private furnaceParticleTimer = 0;
+  private shakeIntensity = 0;
 
   private damagedTile: TileCoord | null = null;
   private damagedHp = 0;
@@ -120,6 +149,20 @@ export class PixiRenderer {
     this.playerSprite.anchor.set(0.5, 0.88);
     this.objectLayer.container.addChild(this.playerSprite);
 
+    this.proposalBannerText = new Text({
+      text: '',
+      style: {
+        fontFamily: '"Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif',
+        fontSize: 12,
+        fontWeight: 'bold',
+        fill: '#ffe99c',
+        stroke: { color: 0x0b1018, width: 3 },
+      },
+    });
+    this.proposalBannerText.anchor.set(0.5);
+    this.proposalBannerText.visible = false;
+    this.overlayLabelContainer.addChild(this.proposalBannerText);
+
     this.worldContainer.addChild(this.chunkLayer.container);
     this.worldContainer.addChild(this.buildAreaGraphics);
     this.worldContainer.addChild(this.radarGraphics);
@@ -134,6 +177,7 @@ export class PixiRenderer {
     this.app.stage.addChild(this.worldContainer);
     this.app.stage.addChild(this.atmosphere.screenFxContainer);
     this.app.stage.addChild(this.screenOverlayGraphics);
+    this.app.stage.addChild(this.overlayLabelContainer);
     this.bindSimulation(sim);
   }
 
@@ -149,6 +193,7 @@ export class PixiRenderer {
     this.camY = sim.player.y;
     this.damagedTile = null;
     this.damagedTimer = 0;
+    this.shakeIntensity = 0;
 
     this.chunkLayer.setWorld(sim.world);
     this.objectLayer.clear();
@@ -161,8 +206,14 @@ export class PixiRenderer {
       sim.onTileDamaged((ev) => this.handleTileDamaged(ev)),
       sim.onTileBroken((ev) => this.handleTileBroken(ev)),
       sim.onMeleeSwing((ev) => this.handleMeleeSwing(ev)),
+      sim.onShot((ev) => this.handleShot(ev)),
       sim.onExplosion((ev) => this.handleExplosion(ev)),
       sim.onCorePulse((ev) => this.handleCorePulse(ev)),
+      sim.onEnemyDamaged((ev) => this.handleEnemyDamaged(ev)),
+      sim.onPlayerDamaged((ev) => this.handlePlayerDamaged(ev)),
+      sim.onStructureRepaired((ev) => this.handleStructureRepaired(ev)),
+      sim.onPlayerRevived((ev) => this.handlePlayerRevived(ev)),
+      sim.onPing((ev) => this.handlePing(ev)),
     );
   }
 
@@ -190,11 +241,21 @@ export class PixiRenderer {
     this.camX += (sim.player.x - this.camX) * lerpFactor;
     this.camY += (sim.player.y - this.camY) * lerpFactor;
 
+    let shakeX = 0;
+    let shakeY = 0;
+    if (this.shakeIntensity > 0.05) {
+      shakeX = (Math.random() - 0.5) * this.shakeIntensity * 2;
+      shakeY = (Math.random() - 0.5) * this.shakeIntensity * 2;
+      this.shakeIntensity *= Math.exp(-12 * dt);
+    } else {
+      this.shakeIntensity = 0;
+    }
+
     const viewW = this.app.screen.width;
     const viewH = this.app.screen.height;
     this.worldContainer.scale.set(this.zoom);
-    this.worldContainer.x = Math.round(viewW * 0.5 - this.camX * TILE_PX * this.zoom);
-    this.worldContainer.y = Math.round(viewH * 0.5 - this.camY * TILE_PX * this.zoom);
+    this.worldContainer.x = Math.round(viewW * 0.5 - this.camX * TILE_PX * this.zoom + shakeX);
+    this.worldContainer.y = Math.round(viewH * 0.5 - this.camY * TILE_PX * this.zoom + shakeY);
 
     this.chunkLayer.updateAround(sim.player.currentTileCoord);
 
@@ -215,45 +276,27 @@ export class PixiRenderer {
       },
     );
 
-    this.syncPlayerVisual(sim, dt);
-    this.syncEnemies(sim);
-    this.syncTurretBarrels(sim);
-    this.syncDropBags(sim);
-    this.drawProjectilesAndGrenades(sim);
-    this.drawRadarAndEdgeArrow(sim, viewW, viewH);
-
-    // 360-degree aim dot
-    const aimDist = 0.85 * TILE_PX;
-    const ax = sim.player.x * TILE_PX + Math.cos(sim.player.aimAngleRad) * aimDist;
-    const ay = sim.player.y * TILE_PX + Math.sin(sim.player.aimAngleRad) * aimDist;
-    this.aimGraphics.clear();
-    if (sim.player.isAlive) {
-      this.aimGraphics.circle(ax, ay, 2.2).fill({ color: 0xffe86e, alpha: 0.9 });
-      this.aimGraphics.circle(ax, ay, 1.0).fill({ color: 0xffffff, alpha: 1.0 });
+    if (this.atmosphere.effectsEnabled) {
+      this.spawnFurnaceParticles(sim, dt);
     }
 
-    // Core build area ring
-    this.buildAreaGraphics.clear();
+    this.syncPlayerVisual(sim, dt);
+    this.syncRemotePlayers(sim, dt);
+    this.syncEnemies(sim, dt);
+    this.syncTurretBarrels(sim, dt);
+    this.syncDropBags(sim);
+    this.drawProjectilesAndGrenades(sim);
+
     const hovered = sim.getAimedTile(aimWorldX, aimWorldY);
     const inReach = sim.isWithinReach(hovered);
     const held = sim.player.inventory.getSlot(sim.player.selectedHotbarSlot);
     const heldDef = getItemDefinition(held.id);
 
-    if (sim.coreCoord) {
-      const cx = (sim.coreCoord.x + 0.5) * TILE_PX;
-      const cy = (sim.coreCoord.y + 0.5) * TILE_PX;
-      this.buildAreaGraphics
-        .circle(cx, cy, sim.coreBuildRadius * TILE_PX)
-        .stroke({ width: 1.4, color: 0x4be0ff, alpha: 0.42 });
-    } else if (!isStackEmpty(held) && heldDef.id === ItemId.CoreKit && inReach) {
-      const px = (hovered.x + 0.5) * TILE_PX;
-      const py = (hovered.y + 0.5) * TILE_PX;
-      this.buildAreaGraphics
-        .circle(px, py, sim.coreBuildRadius * TILE_PX)
-        .stroke({ width: 1.2, color: 0x58e6ff, alpha: 0.32 });
-    }
+    this.drawAimAndPreviews(sim, aimWorldX, aimWorldY, hovered, inReach, heldDef);
+    this.drawBuildAreaAndLinks(sim, hovered, inReach, heldDef);
+    this.drawRadarAndEdgeIndicators(sim, viewW, viewH);
 
-    // Hover tile highlight (hidden for non-placeable weapons)
+    // Hover tile highlight
     this.hoverGraphics.clear();
     if (sim.player.isAlive && (isStackEmpty(held) || heldDef.category !== ItemCategory.Weapon)) {
       let boxColor = inReach ? 0xffeb57 : 0x8b95a6;
@@ -268,32 +311,7 @@ export class PixiRenderer {
         .stroke({ width: 1, color: boxColor, alpha: boxAlpha });
     }
 
-    // Mining HP bar & enemy HP bars
-    this.hpBarGraphics.clear();
-    if (this.damagedTimer > 0 && this.damagedTile && this.damagedMaxHp > 0) {
-      this.damagedTimer -= dt;
-      const ratio = Math.max(0, Math.min(1, this.damagedHp / this.damagedMaxHp));
-      const bx = this.damagedTile.x * TILE_PX + 1;
-      const by = this.damagedTile.y * TILE_PX - 7;
-      this.hpBarGraphics.rect(bx, by, TILE_PX - 2, 3).fill({ color: 0x000000, alpha: 0.8 });
-      this.hpBarGraphics.rect(bx + 1, by + 1, (TILE_PX - 4) * ratio, 1.4).fill({ color: 0xf7c948, alpha: 1 });
-    }
-    for (const e of sim.enemies) {
-      if (e.hp < e.maxHp) {
-        const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp));
-        const bx = e.x * TILE_PX - 7;
-        const by = e.y * TILE_PX - 14;
-        this.hpBarGraphics.rect(bx, by, 14, 2.5).fill({ color: 0x000000, alpha: 0.78 });
-        this.hpBarGraphics.rect(bx + 0.5, by + 0.5, 13 * ratio, 1.5).fill({ color: 0xff5252, alpha: 1 });
-      }
-    }
-    if (sim.coreState && (sim.coreState.hp < sim.coreState.maxHp || sim.coreState.lastDamagedTimer > 0)) {
-      const ratio = Math.max(0, Math.min(1, sim.coreState.hp / sim.coreState.maxHp));
-      const bx = sim.coreState.coord.x * TILE_PX - 2;
-      const by = sim.coreState.coord.y * TILE_PX - 10;
-      this.hpBarGraphics.rect(bx, by, 20, 3.5).fill({ color: 0x000000, alpha: 0.82 });
-      this.hpBarGraphics.rect(bx + 1, by + 1, 18 * ratio, 1.6).fill({ color: 0x45dcff, alpha: 1 });
-    }
+    this.drawBarsAndReviveArcs(sim, dt);
 
     this.atmosphere.update(
       dt,
@@ -308,6 +326,241 @@ export class PixiRenderer {
     );
 
     this.updateFx(dt);
+  }
+
+  private drawAimAndPreviews(
+    sim: GameSimulation,
+    aimWorldX: number,
+    aimWorldY: number,
+    _hovered: TileCoord,
+    _inReach: boolean,
+    heldDef: ReturnType<typeof getItemDefinition>,
+  ): void {
+    this.aimGraphics.clear();
+    if (!sim.player.isAlive) return;
+
+    const aimDist = 0.85 * TILE_PX;
+    const ax = sim.player.x * TILE_PX + Math.cos(sim.player.aimAngleRad) * aimDist;
+    const ay = sim.player.y * TILE_PX + Math.sin(sim.player.aimAngleRad) * aimDist;
+
+    // Subtle held item / weapon indicator next to player rotated along aim
+    const swingKick =
+      sim.player.swingCooldownTimer > 0
+        ? Math.sin((sim.player.swingCooldownTimer / Math.max(0.1, sim.player.swingInterval)) * Math.PI) * 0.45
+        : sim.player.attackCooldownTimer > 0
+          ? 0.2
+          : 0;
+    const hAngle = sim.player.aimAngleRad + swingKick;
+    const hx = sim.player.x * TILE_PX + Math.cos(hAngle) * 7.5;
+    const hy = (sim.player.y - 0.1) * TILE_PX + Math.sin(hAngle) * 7.5;
+    if (heldDef.id !== ItemId.None) {
+      const col = parseInt(heldDef.color.slice(1), 16);
+      this.aimGraphics.circle(hx, hy, 2.8).fill({ color: 0x0a1018, alpha: 0.78 });
+      this.aimGraphics.circle(hx, hy, 1.9).fill({ color: col, alpha: 0.96 });
+    }
+
+    // BoltRifle sightline / FragGrenade blast zone preview
+    if (heldDef.category === ItemCategory.Weapon) {
+      const weapon = getWeaponByItemId(heldDef.id);
+      if (weapon?.kind === 'ranged') {
+        const endX = sim.player.x * TILE_PX + Math.cos(sim.player.aimAngleRad) * Math.min(weapon.range, 9) * TILE_PX;
+        const endY = sim.player.y * TILE_PX + Math.sin(sim.player.aimAngleRad) * Math.min(weapon.range, 9) * TILE_PX;
+        this.aimGraphics
+          .moveTo(ax, ay)
+          .lineTo(endX, endY)
+          .stroke({ width: 0.8, color: 0x8ee6ff, alpha: 0.28 });
+      } else if (weapon?.kind === 'thrown_explosive') {
+        const dx = aimWorldX - sim.player.x;
+        const dy = aimWorldY - sim.player.y;
+        const dist = Math.min(weapon.range, Math.hypot(dx, dy));
+        const tx = (sim.player.x + Math.cos(sim.player.aimAngleRad) * dist) * TILE_PX;
+        const ty = (sim.player.y + Math.sin(sim.player.aimAngleRad) * dist) * TILE_PX;
+        this.aimGraphics
+          .moveTo(sim.player.x * TILE_PX, sim.player.y * TILE_PX)
+          .lineTo(tx, ty)
+          .stroke({ width: 0.8, color: 0xffa666, alpha: 0.35 });
+        this.aimGraphics
+          .circle(tx, ty, weapon.blastRadius * TILE_PX)
+          .stroke({ width: 1.0, color: 0xff7059, alpha: 0.45 });
+      }
+    }
+
+    this.aimGraphics.circle(ax, ay, 2.2).fill({ color: 0xffe86e, alpha: 0.9 });
+    this.aimGraphics.circle(ax, ay, 1.0).fill({ color: 0xffffff, alpha: 1.0 });
+  }
+
+  private drawBuildAreaAndLinks(
+    sim: GameSimulation,
+    hovered: TileCoord,
+    inReach: boolean,
+    heldDef: ReturnType<typeof getItemDefinition>,
+  ): void {
+    this.buildAreaGraphics.clear();
+
+    if (sim.coreCoord) {
+      const cx = (sim.coreCoord.x + 0.5) * TILE_PX;
+      const cy = (sim.coreCoord.y + 0.5) * TILE_PX;
+      this.buildAreaGraphics
+        .circle(cx, cy, sim.coreBuildRadius * TILE_PX)
+        .stroke({ width: 1.4, color: 0x4be0ff, alpha: 0.42 });
+    } else if (sim.coreProposal) {
+      const px = (sim.coreProposal.coord.x + 0.5) * TILE_PX;
+      const py = (sim.coreProposal.coord.y + 0.5) * TILE_PX;
+      const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 4);
+      this.buildAreaGraphics
+        .circle(px, py, sim.coreProposal.okRadius * TILE_PX)
+        .fill({ color: 0xffe066, alpha: 0.05 + pulse * 0.03 })
+        .stroke({ width: 1.8, color: 0xffe066, alpha: 0.65 + pulse * 0.25 });
+      // Candidate beacon flag marker
+      this.buildAreaGraphics
+        .circle(px, py, 5)
+        .fill({ color: 0xffe066, alpha: 0.92 })
+        .stroke({ width: 1.5, color: 0x101822, alpha: 1 });
+      this.buildAreaGraphics
+        .moveTo(px, py - 2)
+        .lineTo(px, py - 14)
+        .stroke({ width: 1.8, color: 0xffffff, alpha: 0.95 });
+      this.buildAreaGraphics
+        .poly([px, py - 14, px + 8, py - 11, px, py - 8])
+        .fill({ color: 0x45e8ff, alpha: 0.95 });
+    } else if (heldDef.id === ItemId.CoreKit && inReach) {
+      const px = (hovered.x + 0.5) * TILE_PX;
+      const py = (hovered.y + 0.5) * TILE_PX;
+      this.buildAreaGraphics
+        .circle(px, py, sim.coreBuildRadius * TILE_PX)
+        .stroke({ width: 1.2, color: 0x58e6ff, alpha: 0.32 });
+    }
+
+    // Turret range & chest supply link preview (when placing Turret or hovering existing Turret)
+    const hoveringTurret = sim.turrets.has(tileKey(hovered));
+    const placingTurret = heldDef.id === ItemId.TurretItem && inReach;
+    if (placingTurret || hoveringTurret) {
+      const tx = (hovered.x + 0.5) * TILE_PX;
+      const ty = (hovered.y + 0.5) * TILE_PX;
+      this.buildAreaGraphics
+        .circle(tx, ty, BALANCE.TURRET_RANGE * TILE_PX)
+        .fill({ color: 0x45e8ff, alpha: 0.05 })
+        .stroke({ width: 1.2, color: 0x45e8ff, alpha: 0.45 });
+
+      const sr = BALANCE.TURRET_SUPPLY_RADIUS;
+      for (let dy = -sr; dy <= sr; dy++) {
+        for (let dx = -sr; dx <= sr; dx++) {
+          const nc = offsetTile(hovered, dx, dy);
+          if (sim.world.getTile(nc).object === TileObjectType.Chest) {
+            this.buildAreaGraphics
+              .moveTo(tx, ty)
+              .lineTo((nc.x + 0.5) * TILE_PX, (nc.y + 0.5) * TILE_PX)
+              .stroke({ width: 1.6, color: 0x62f58a, alpha: 0.85 });
+          }
+        }
+      }
+    }
+  }
+
+  private drawBarsAndReviveArcs(sim: GameSimulation, dt: number): void {
+    this.hpBarGraphics.clear();
+
+    if (this.damagedTimer > 0 && this.damagedTile && this.damagedMaxHp > 0) {
+      this.damagedTimer -= dt;
+      const ratio = Math.max(0, Math.min(1, this.damagedHp / this.damagedMaxHp));
+      const bx = this.damagedTile.x * TILE_PX + 1;
+      const by = this.damagedTile.y * TILE_PX - 7;
+      this.hpBarGraphics.rect(bx, by, TILE_PX - 2, 3).fill({ color: 0x000000, alpha: 0.8 });
+      this.hpBarGraphics.rect(bx + 1, by + 1, (TILE_PX - 4) * ratio, 1.4).fill({ color: 0xf7c948, alpha: 1 });
+    }
+
+    for (const e of sim.enemies) {
+      if (e.hp < e.maxHp) {
+        const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp));
+        const bx = e.x * TILE_PX - 7;
+        const by = e.y * TILE_PX - 14;
+        this.hpBarGraphics.rect(bx, by, 14, 2.5).fill({ color: 0x000000, alpha: 0.78 });
+        this.hpBarGraphics.rect(bx + 0.5, by + 0.5, 13 * ratio, 1.5).fill({ color: 0xff5252, alpha: 1 });
+      }
+    }
+
+    // Turret ammo bar under placed turrets
+    const blinkEmpty = (Math.floor(this.animTime * 4) & 1) === 0;
+    for (const t of sim.turrets.values()) {
+      const ratio = Math.max(0, Math.min(1, t.ammo / Math.max(1, t.maxAmmo)));
+      const bx = t.coord.x * TILE_PX + 2;
+      const by = t.coord.y * TILE_PX + TILE_PX - 2;
+      this.hpBarGraphics.rect(bx, by, TILE_PX - 4, 2.6).fill({ color: 0x000000, alpha: 0.78 });
+      if (t.ammo > 0) {
+        this.hpBarGraphics
+          .rect(bx + 0.5, by + 0.5, (TILE_PX - 5) * ratio, 1.6)
+          .fill({ color: 0x5be8ff, alpha: 0.95 });
+      } else if (blinkEmpty) {
+        this.hpBarGraphics
+          .rect(bx + 0.5, by + 0.5, TILE_PX - 5, 1.6)
+          .fill({ color: 0xff4d42, alpha: 0.95 });
+      }
+    }
+
+    // Remote teammate mini HP bars & downed revive progress arc
+    for (const p of sim.getConnectedPlayers()) {
+      if (p.id !== sim.localPlayerId && p.lifeState !== 'respawning') {
+        const bx = p.x * TILE_PX - 7;
+        const by = p.y * TILE_PX - 19;
+        const ratio = Math.max(0, Math.min(1, p.hp / Math.max(1, p.maxHp)));
+        this.hpBarGraphics.rect(bx, by, 14, 2.6).fill({ color: 0x000000, alpha: 0.75 });
+        this.hpBarGraphics
+          .rect(bx + 0.5, by + 0.5, 13 * ratio, 1.6)
+          .fill({ color: parseInt(p.color.slice(1), 16), alpha: 1 });
+      }
+
+      if (p.lifeState === 'downed') {
+        const px = p.x * TILE_PX;
+        const py = p.y * TILE_PX;
+        const pulse = 0.55 + 0.45 * Math.sin(this.animTime * 6);
+        this.hpBarGraphics
+          .circle(px, py, 10)
+          .stroke({ width: 1.4, color: 0xff6b63, alpha: pulse });
+        if (p.reviveProgress > 0) {
+          const pct = Math.min(1, p.reviveProgress / BALANCE.REVIVE_HOLD_SECONDS);
+          this.hpBarGraphics
+            .arc(px, py, 12, -Math.PI * 0.5, -Math.PI * 0.5 + pct * Math.PI * 2)
+            .stroke({ width: 2.2, color: 0x62f58a, alpha: 1 });
+        }
+      }
+    }
+
+    if (sim.coreState && (sim.coreState.hp < sim.coreState.maxHp || sim.coreState.lastDamagedTimer > 0)) {
+      const ratio = Math.max(0, Math.min(1, sim.coreState.hp / sim.coreState.maxHp));
+      const bx = sim.coreState.coord.x * TILE_PX - 2;
+      const by = sim.coreState.coord.y * TILE_PX - 10;
+      this.hpBarGraphics.rect(bx, by, 20, 3.5).fill({ color: 0x000000, alpha: 0.82 });
+      this.hpBarGraphics.rect(bx + 1, by + 1, 18 * ratio, 1.6).fill({ color: 0x45dcff, alpha: 1 });
+    }
+  }
+
+  private spawnFurnaceParticles(sim: GameSimulation, dt: number): void {
+    this.furnaceParticleTimer -= dt;
+    if (this.furnaceParticleTimer > 0) return;
+    this.furnaceParticleTimer = 0.22;
+
+    for (const f of sim.furnaces.values()) {
+      if (f.fuel > 0 && f.inputCount > 0) {
+        const g = new Graphics();
+        const isEmber = Math.random() < 0.55;
+        const sz = isEmber ? 1.4 : 2.2;
+        g.rect(-sz * 0.5, -sz * 0.5, sz, sz).fill({
+          color: isEmber ? 0xffa63d : 0xc8d0da,
+          alpha: isEmber ? 0.9 : 0.42,
+        });
+        g.x = (f.coord.x + 0.5 + (Math.random() - 0.5) * 0.35) * TILE_PX;
+        g.y = (f.coord.y + 0.15) * TILE_PX;
+        this.fxContainer.addChild(g);
+        this.particles.push({
+          graphic: g,
+          vx: (Math.random() - 0.5) * 6,
+          vy: isEmber ? -16 - Math.random() * 10 : -11 - Math.random() * 6,
+          life: isEmber ? 0.48 : 0.72,
+          maxLife: isEmber ? 0.48 : 0.72,
+          gravity: -4,
+        });
+      }
+    }
   }
 
   private syncPlayerVisual(sim: GameSimulation, dt: number): void {
@@ -344,36 +597,114 @@ export class PixiRenderer {
     this.playerSprite.alpha = sim.player.isDashing ? 0.8 : 1.0;
   }
 
-  private syncEnemies(sim: GameSimulation): void {
-    const frame = Math.floor(this.animTime * 7) & 1;
-    const seen = new Set<number>();
-    for (const e of sim.enemies) {
-      seen.add(e.id);
-      let sp = this.enemySprites.get(e.id);
-      if (!sp) {
-        sp = new Sprite(this.atlas.chargerTextures[frame]);
-        sp.anchor.set(0.5, 0.82);
+  private syncRemotePlayers(sim: GameSimulation, dt: number): void {
+    const seen = new Set<string>();
+    const lerp = 1 - Math.exp(-14 * dt);
+
+    for (const p of sim.getConnectedPlayers()) {
+      if (p.id === sim.localPlayerId) continue;
+      seen.add(p.id);
+      let vis = this.remotePlayerVisuals.get(p.id);
+      if (!vis) {
+        const sp = new Sprite(this.atlas.playerTexture);
+        sp.anchor.set(0.5, 0.88);
+        const label = new Text({
+          text: p.name,
+          style: {
+            fontFamily: '"Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif',
+            fontSize: 7,
+            fontWeight: 'bold',
+            fill: p.color,
+            stroke: { color: 0x0a1018, width: 2 },
+          },
+        });
+        label.anchor.set(0.5, 1);
         this.objectLayer.container.addChild(sp);
-        this.enemySprites.set(e.id, sp);
+        this.objectLayer.container.addChild(label);
+        vis = { sprite: sp, label, x: p.x, y: p.y };
+        this.remotePlayerVisuals.set(p.id, vis);
       }
-      sp.texture = this.atlas.chargerTextures[frame];
-      sp.x = e.x * TILE_PX;
-      sp.y = (e.y + 0.18) * TILE_PX;
-      sp.scale.x = e.facingX >= 0 ? 1 : -1;
-      sp.zIndex = (e.y + 0.18) * 100;
-      sp.tint = e.hurtFlashTimer > 0 ? 0xffb3b3 : 0xffffff;
+
+      if (Math.hypot(p.x - vis.x, p.y - vis.y) > 4) {
+        vis.x = p.x;
+        vis.y = p.y;
+      } else {
+        vis.x += (p.x - vis.x) * lerp;
+        vis.y += (p.y - vis.y) * lerp;
+      }
+
+      const visible = p.lifeState !== 'respawning';
+      vis.sprite.visible = visible;
+      vis.label.visible = visible;
+      vis.sprite.x = vis.x * TILE_PX;
+      vis.sprite.y = (vis.y + 0.15) * TILE_PX;
+      vis.sprite.zIndex = (vis.y + 0.15) * 100;
+      vis.sprite.rotation = p.lifeState === 'downed' ? Math.PI * 0.45 : 0;
+      vis.sprite.tint =
+        p.hurtFlashTimer > 0
+          ? 0xff7070
+          : p.lifeState === 'downed'
+            ? 0x999999
+            : parseInt(p.color.slice(1), 16);
+      vis.sprite.alpha = p.isDashing ? 0.78 : 1.0;
+
+      vis.label.text = p.lifeState === 'downed' ? `${p.name} (구조!)` : p.name;
+      vis.label.x = vis.x * TILE_PX;
+      vis.label.y = vis.y * TILE_PX - 21;
+      vis.label.zIndex = (vis.y + 0.5) * 100 + 20;
     }
 
-    for (const [id, sp] of this.enemySprites) {
+    for (const [id, vis] of this.remotePlayerVisuals) {
       if (!seen.has(id)) {
-        this.objectLayer.container.removeChild(sp);
-        sp.destroy();
-        this.enemySprites.delete(id);
+        this.objectLayer.container.removeChild(vis.sprite);
+        this.objectLayer.container.removeChild(vis.label);
+        vis.sprite.destroy();
+        vis.label.destroy();
+        this.remotePlayerVisuals.delete(id);
       }
     }
   }
 
-  private syncTurretBarrels(sim: GameSimulation): void {
+  private syncEnemies(sim: GameSimulation, dt: number): void {
+    const frame = Math.floor(this.animTime * 7) & 1;
+    const seen = new Set<number>();
+    const lerp = 1 - Math.exp(-16 * dt);
+
+    for (const e of sim.enemies) {
+      seen.add(e.id);
+      let vis = this.enemyVisuals.get(e.id);
+      if (!vis) {
+        const sp = new Sprite(this.atlas.chargerTextures[frame]);
+        sp.anchor.set(0.5, 0.82);
+        this.objectLayer.container.addChild(sp);
+        vis = { sprite: sp, x: e.x, y: e.y };
+        this.enemyVisuals.set(e.id, vis);
+      }
+      if (Math.hypot(e.x - vis.x, e.y - vis.y) > 4) {
+        vis.x = e.x;
+        vis.y = e.y;
+      } else {
+        vis.x += (e.x - vis.x) * lerp;
+        vis.y += (e.y - vis.y) * lerp;
+      }
+      vis.sprite.texture = this.atlas.chargerTextures[frame];
+      vis.sprite.x = vis.x * TILE_PX;
+      vis.sprite.y = (vis.y + 0.18) * TILE_PX;
+      vis.sprite.scale.x = e.facingX >= 0 ? 1 : -1;
+      vis.sprite.zIndex = (vis.y + 0.18) * 100;
+      vis.sprite.tint = e.hurtFlashTimer > 0 ? 0xffb3b3 : 0xffffff;
+    }
+
+    for (const [id, vis] of this.enemyVisuals) {
+      if (!seen.has(id)) {
+        this.objectLayer.container.removeChild(vis.sprite);
+        vis.sprite.destroy();
+        this.enemyVisuals.delete(id);
+      }
+    }
+  }
+
+  private syncTurretBarrels(sim: GameSimulation, dt: number): void {
     const seen = new Set<string>();
     for (const [key, t] of sim.turrets) {
       seen.add(key);
@@ -384,8 +715,13 @@ export class PixiRenderer {
         this.objectLayer.container.addChild(sp);
         this.turretBarrelSprites.set(key, sp);
       }
-      sp.x = (t.coord.x + 0.5) * TILE_PX;
-      sp.y = (t.coord.y + 0.42) * TILE_PX;
+      const recoil = Math.max(0, (this.turretRecoilTimers.get(key) ?? 0) - dt);
+      if (recoil > 0) this.turretRecoilTimers.set(key, recoil);
+      else this.turretRecoilTimers.delete(key);
+
+      const kickPx = (recoil / 0.12) * 2.5;
+      sp.x = (t.coord.x + 0.5) * TILE_PX - Math.cos(t.aimAngleRad) * kickPx;
+      sp.y = (t.coord.y + 0.42) * TILE_PX - Math.sin(t.aimAngleRad) * kickPx;
       sp.rotation = t.aimAngleRad;
       sp.zIndex = (t.coord.y + 0.96) * 100;
     }
@@ -395,6 +731,7 @@ export class PixiRenderer {
         this.objectLayer.container.removeChild(sp);
         sp.destroy();
         this.turretBarrelSprites.delete(key);
+        this.turretRecoilTimers.delete(key);
       }
     }
   }
@@ -427,7 +764,6 @@ export class PixiRenderer {
   private drawProjectilesAndGrenades(sim: GameSimulation): void {
     this.entityFxGraphics.clear();
 
-    // Recovery rings under death drop bags
     for (const bag of sim.dropBags) {
       const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 5);
       this.entityFxGraphics
@@ -435,7 +771,6 @@ export class PixiRenderer {
         .stroke({ width: 1, color: 0xffe066, alpha: 0.75 });
     }
 
-    // Glowing bolts
     for (const p of sim.projectiles) {
       const col = parseInt(p.color.slice(1), 16);
       const px = p.x * TILE_PX;
@@ -444,7 +779,6 @@ export class PixiRenderer {
       this.entityFxGraphics.circle(px, py, 1.4).fill({ color: 0xffffff, alpha: 1 });
     }
 
-    // Arcing grenades + blinking blast zone warning ring
     for (const g of sim.grenades) {
       const t = 1 - Math.max(0, g.fuseTimer / g.maxFuse);
       const arcH = Math.sin(t * Math.PI) * 18;
@@ -462,29 +796,13 @@ export class PixiRenderer {
     }
   }
 
-  private drawRadarAndEdgeArrow(sim: GameSimulation, viewW: number, viewH: number): void {
-    this.radarGraphics.clear();
-    this.screenOverlayGraphics.clear();
-
-    const showWarning = sim.threat.isWarningActive || sim.enemies.length > 0;
-    if (!showWarning) return;
-
-    // Floor radar pulse ring around player (v0.5 §7-1)
-    if (sim.threat.isWarningActive) {
-      const phase = (this.animTime * 1.1) % 1;
-      const r = (1.5 + phase * 6.5) * TILE_PX;
-      this.radarGraphics
-        .circle(sim.player.x * TILE_PX, sim.player.y * TILE_PX, r)
-        .stroke({ width: 1.5, color: 0xff574a, alpha: (1 - phase) * 0.6 });
-    }
-
-    // Screen-edge directional arrow toward upcoming wave or closest enemy
-    let targetAngle = sim.threat.upcomingDirectionRad;
-    if (sim.enemies.length > 0 && sim.coreCoord) {
-      const e = sim.enemies[0];
-      targetAngle = Math.atan2(e.y - sim.player.y, e.x - sim.player.x);
-    }
-
+  private drawEdgeArrow(
+    viewW: number,
+    viewH: number,
+    targetAngle: number,
+    fillColor: number,
+    strokeColor: number,
+  ): { cx: number; cy: number } {
     const radiusX = Math.max(80, viewW * 0.5 - 64);
     const radiusY = Math.max(80, viewH * 0.5 - 92);
     const cx = viewW * 0.5 + Math.cos(targetAngle) * Math.min(radiusX, 340);
@@ -495,12 +813,64 @@ export class PixiRenderer {
     const leftY = cy + Math.sin(targetAngle + 2.4) * 11;
     const rightX = cx + Math.cos(targetAngle - 2.4) * 11;
     const rightY = cy + Math.sin(targetAngle - 2.4) * 11;
-
     const pulse = 0.65 + 0.35 * Math.sin(this.animTime * 8);
     this.screenOverlayGraphics
       .poly([tipX, tipY, leftX, leftY, rightX, rightY])
-      .fill({ color: 0xff574a, alpha: pulse })
-      .stroke({ width: 2, color: 0xffe0b2, alpha: pulse });
+      .fill({ color: fillColor, alpha: pulse })
+      .stroke({ width: 2, color: strokeColor, alpha: pulse });
+    return { cx, cy };
+  }
+
+  private drawRadarAndEdgeIndicators(sim: GameSimulation, viewW: number, viewH: number): void {
+    this.radarGraphics.clear();
+    this.screenOverlayGraphics.clear();
+    this.proposalBannerText.visible = false;
+
+    // Co-op Core Proposal direction arrow if outside OK radius
+    if (sim.coreProposal) {
+      const dx = sim.coreProposal.coord.x + 0.5 - sim.player.x;
+      const dy = sim.coreProposal.coord.y + 0.5 - sim.player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > sim.coreProposal.okRadius) {
+        const ang = Math.atan2(dy, dx);
+        const pos = this.drawEdgeArrow(viewW, viewH, ang, 0xffe066, 0x101822);
+        this.proposalBannerText.visible = true;
+        this.proposalBannerText.text = `후보 ${Math.ceil(dist)}타일`;
+        this.proposalBannerText.x = pos.cx;
+        this.proposalBannerText.y = pos.cy - 20;
+      }
+    }
+
+    // Off-screen downed teammate rescue arrow
+    for (const p of sim.getConnectedPlayers()) {
+      if (p.id !== sim.localPlayerId && p.lifeState === 'downed') {
+        const dx = p.x - sim.player.x;
+        const dy = p.y - sim.player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 6) {
+          this.drawEdgeArrow(viewW, viewH, Math.atan2(dy, dx), 0x62f58a, 0x0b1018);
+        }
+      }
+    }
+
+    // Wave warning pulse & enemy direction arrow
+    const showWarning = sim.threat.isWarningActive || sim.enemies.length > 0;
+    if (!showWarning) return;
+
+    if (sim.threat.isWarningActive) {
+      const phase = (this.animTime * 1.1) % 1;
+      const r = (1.5 + phase * 6.5) * TILE_PX;
+      this.radarGraphics
+        .circle(sim.player.x * TILE_PX, sim.player.y * TILE_PX, r)
+        .stroke({ width: 1.5, color: 0xff574a, alpha: (1 - phase) * 0.6 });
+    }
+
+    let targetAngle = sim.threat.upcomingDirectionRad;
+    if (sim.enemies.length > 0) {
+      const e = sim.enemies[0];
+      targetAngle = Math.atan2(e.y - sim.player.y, e.x - sim.player.x);
+    }
+    this.drawEdgeArrow(viewW, viewH, targetAngle, 0xff574a, 0xffe0b2);
   }
 
   private handleMeleeSwing(ev: MeleeSwingEvent): void {
@@ -526,7 +896,115 @@ export class PixiRenderer {
     this.meleeVfx.push({ graphic: g, life: 0.16, maxLife: 0.16 });
   }
 
+  private handleShot(ev: ShotEvent): void {
+    if (ev.source === 'turret' && ev.turretCoord) {
+      this.turretRecoilTimers.set(tileKey(ev.turretCoord), 0.12);
+    }
+    this.shakeIntensity = Math.max(this.shakeIntensity, ev.source === 'turret' ? 0.5 : 0.9);
+    const mx = (ev.x + Math.cos(ev.angleRad) * 0.45) * TILE_PX;
+    const my = (ev.y + Math.sin(ev.angleRad) * 0.45) * TILE_PX;
+    for (let i = 0; i < 4; i++) {
+      const g = new Graphics();
+      g.rect(-1.2, -1.2, 2.4, 2.4).fill({ color: ev.source === 'turret' ? 0xffe37a : 0x9ef0ff });
+      g.x = mx;
+      g.y = my;
+      this.fxContainer.addChild(g);
+      const ang = ev.angleRad + (Math.random() - 0.5) * 0.8;
+      const spd = 24 + Math.random() * 28;
+      this.particles.push({
+        graphic: g,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 0.14,
+        maxLife: 0.14,
+        gravity: 0,
+      });
+    }
+  }
+
+  private handleEnemyDamaged(ev: EnemyDamagedEvent): void {
+    this.spawnFloatingText(ev.x * TILE_PX, ev.y * TILE_PX - 12, `-${ev.damage}`, '#ffb366', 0.65);
+    if (ev.killed) {
+      this.spawnFloatingText(ev.x * TILE_PX, ev.y * TILE_PX - 21, '처치!', '#ffe066', 0.85);
+      for (let i = 0; i < 10; i++) {
+        const g = new Graphics();
+        g.rect(-1.5, -1.5, 3, 3).fill({ color: i % 2 === 0 ? 0xff4d6d : 0x9d4edd });
+        g.x = ev.x * TILE_PX;
+        g.y = ev.y * TILE_PX;
+        this.fxContainer.addChild(g);
+        const ang = (Math.PI * 2 * i) / 10 + Math.random() * 0.3;
+        const spd = 22 + Math.random() * 34;
+        this.particles.push({
+          graphic: g,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 6,
+          life: 0.38,
+          maxLife: 0.38,
+          gravity: 55,
+        });
+      }
+    }
+  }
+
+  private handlePlayerDamaged(ev: PlayerDamagedEvent): void {
+    if (this.sim && ev.playerId === this.sim.localPlayerId) {
+      this.shakeIntensity = Math.max(this.shakeIntensity, 2.8);
+    }
+    this.spawnFloatingText(ev.x * TILE_PX, ev.y * TILE_PX - 16, `-${ev.damage}`, '#ff5c5c', 0.8);
+  }
+
+  private handleStructureRepaired(ev: StructureRepairedEvent): void {
+    const cx = (ev.coord.x + 0.5) * TILE_PX;
+    const cy = (ev.coord.y + 0.3) * TILE_PX;
+    this.spawnFloatingText(cx, cy - 8, `+${ev.amount}`, '#62f58a', 0.85);
+    for (let i = 0; i < 6; i++) {
+      const g = new Graphics();
+      g.rect(-1.2, -1.2, 2.4, 2.4).fill({ color: 0x62f58a });
+      g.x = cx + (Math.random() - 0.5) * 8;
+      g.y = cy;
+      this.fxContainer.addChild(g);
+      this.particles.push({
+        graphic: g,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -16 - Math.random() * 14,
+        life: 0.35,
+        maxLife: 0.35,
+        gravity: 0,
+      });
+    }
+  }
+
+  private handlePlayerRevived(ev: PlayerRevivedEvent): void {
+    const g = new Graphics();
+    this.fxContainer.addChild(g);
+    this.ringWaves.push({
+      graphic: g,
+      x: ev.x * TILE_PX,
+      y: ev.y * TILE_PX,
+      maxRadius: 2.5 * TILE_PX,
+      color: 0x62f58a,
+      life: 0.45,
+      maxLife: 0.45,
+    });
+    this.spawnFloatingText(ev.x * TILE_PX, ev.y * TILE_PX - 18, '구조 완료!', '#62f58a', 1.1);
+  }
+
+  private handlePing(ev: PingEvent): void {
+    const g = new Graphics();
+    this.fxContainer.addChild(g);
+    this.ringWaves.push({
+      graphic: g,
+      x: ev.x * TILE_PX,
+      y: ev.y * TILE_PX,
+      maxRadius: 2.4 * TILE_PX,
+      color: parseInt(ev.color.slice(1), 16),
+      life: 0.8,
+      maxLife: 0.8,
+    });
+  }
+
   private handleExplosion(ev: ExplosionEvent): void {
+    this.shakeIntensity = Math.max(this.shakeIntensity, 6.2);
     const g = new Graphics();
     this.fxContainer.addChild(g);
     this.ringWaves.push({
@@ -559,6 +1037,7 @@ export class PixiRenderer {
   }
 
   private handleCorePulse(ev: CorePulseEvent): void {
+    this.shakeIntensity = Math.max(this.shakeIntensity, 3.8);
     const g = new Graphics();
     this.fxContainer.addChild(g);
     this.ringWaves.push({
@@ -570,6 +1049,24 @@ export class PixiRenderer {
       life: 0.45,
       maxLife: 0.45,
     });
+  }
+
+  private spawnFloatingText(x: number, y: number, label: string, color: string, duration = 0.85): void {
+    const t = new Text({
+      text: label,
+      style: {
+        fontFamily: '"Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif',
+        fontSize: 8,
+        fontWeight: 'bold',
+        fill: color,
+        stroke: { color: 0x0b1018, width: 2 },
+      },
+    });
+    t.anchor.set(0.5);
+    t.x = x;
+    t.y = y;
+    this.fxContainer.addChild(t);
+    this.popups.push({ text: t, life: duration, maxLife: duration });
   }
 
   private spawnFootstepDust(worldX: number, worldY: number, isDashing: boolean): void {
@@ -631,21 +1128,7 @@ export class PixiRenderer {
 
     ev.drops.forEach((drop, idx) => {
       const itemDef = getItemDefinition(drop.id);
-      const t = new Text({
-        text: `+${drop.count} ${itemDef.displayName}`,
-        style: {
-          fontFamily: '"Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif',
-          fontSize: 8,
-          fontWeight: 'bold',
-          fill: itemDef.color,
-          stroke: { color: 0x0b1018, width: 2 },
-        },
-      });
-      t.anchor.set(0.5);
-      t.x = cx;
-      t.y = cy - 6 - idx * 8;
-      this.fxContainer.addChild(t);
-      this.popups.push({ text: t, life: 0.9, maxLife: 0.9 });
+      this.spawnFloatingText(cx, cy - 6 - idx * 8, `+${drop.count} ${itemDef.displayName}`, itemDef.color, 0.9);
     });
   }
 
@@ -709,16 +1192,24 @@ export class PixiRenderer {
   }
 
   private clearDynamicSprites(): void {
-    for (const sp of this.enemySprites.values()) {
-      this.objectLayer.container.removeChild(sp);
-      sp.destroy();
+    for (const vis of this.remotePlayerVisuals.values()) {
+      this.objectLayer.container.removeChild(vis.sprite);
+      this.objectLayer.container.removeChild(vis.label);
+      vis.sprite.destroy();
+      vis.label.destroy();
     }
-    this.enemySprites.clear();
+    this.remotePlayerVisuals.clear();
+    for (const vis of this.enemyVisuals.values()) {
+      this.objectLayer.container.removeChild(vis.sprite);
+      vis.sprite.destroy();
+    }
+    this.enemyVisuals.clear();
     for (const sp of this.turretBarrelSprites.values()) {
       this.objectLayer.container.removeChild(sp);
       sp.destroy();
     }
     this.turretBarrelSprites.clear();
+    this.turretRecoilTimers.clear();
     for (const sp of this.dropBagSprites.values()) {
       this.objectLayer.container.removeChild(sp);
       sp.destroy();

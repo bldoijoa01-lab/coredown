@@ -3,6 +3,7 @@ import {
   BIOME_MINIMAP_COLORS,
   BIOME_NAMES,
   CraftResult,
+  DIFFICULTY_MODIFIERS,
   GamePhase,
   HOTBAR_SLOT_COUNT,
   ItemId,
@@ -22,16 +23,26 @@ export interface HudVisualControls {
   toggleRain(): void;
 }
 
+export interface HudActions {
+  onOpenLobby(): void;
+  onCopyInviteLink(): void;
+  onRecoverFromBackup(): void;
+  onNewSeed(): void;
+}
+
 export class Stage1Hud {
   private readonly root: HTMLElement;
-  private readonly transport: IGameTransport;
-  private readonly onNewSeed: () => void;
+  private transport: IGameTransport;
+  private readonly actions: HudActions;
   private readonly visualControls?: HudVisualControls;
 
   private readonly statusEl: HTMLElement;
   private readonly bannerEl: HTMLElement;
   private readonly minimapCanvas: HTMLCanvasElement;
   private readonly minimapCtx: CanvasRenderingContext2D;
+  private readonly fullMapModalEl: HTMLElement;
+  private readonly fullMapCanvas: HTMLCanvasElement;
+  private readonly fullMapCtx: CanvasRenderingContext2D;
   private readonly helpPanelEl: HTMLElement;
   private readonly bottomDockEl: HTMLElement;
   private readonly bottomMetaEl: HTMLElement;
@@ -43,6 +54,7 @@ export class Stage1Hud {
 
   public showMenu = false; // Integrated inventory + crafting (v0.5 §7-1)
   public showHelp = false; // Minimal HUD default: collapsed
+  public showFullMap = false; // Full Fog of War map (M key)
 
   private toastTimer = 0;
   private lastUiSync = 0;
@@ -58,12 +70,12 @@ export class Stage1Hud {
   constructor(
     root: HTMLElement,
     transport: IGameTransport,
-    onNewSeed: () => void,
+    actions: HudActions,
     visualControls?: HudVisualControls,
   ) {
     this.root = root;
     this.transport = transport;
-    this.onNewSeed = onNewSeed;
+    this.actions = actions;
     this.visualControls = visualControls;
 
     this.statusEl = this.createEl('div', 'panel status-panel');
@@ -72,9 +84,11 @@ export class Stage1Hud {
     const topRight = this.createEl('div', 'top-right-stack');
     const minimapPanel = document.createElement('div');
     minimapPanel.className = 'panel minimap-wrap';
+    minimapPanel.title = '클릭 또는 M키로 전체 지도 열기';
+    minimapPanel.addEventListener('click', () => this.toggleFullMap());
     const mmTitle = document.createElement('div');
     mmTitle.className = 'muted';
-    mmTitle.textContent = '주변 지도 (안개)';
+    mmTitle.textContent = '주변 지도 (M)';
     this.minimapCanvas = document.createElement('canvas');
     this.minimapCanvas.className = 'minimap-canvas';
     this.minimapCanvas.width = 68;
@@ -85,6 +99,33 @@ export class Stage1Hud {
     this.helpPanelEl = document.createElement('div');
     this.helpPanelEl.className = 'panel help-panel';
     topRight.append(minimapPanel, this.helpPanelEl);
+
+    // Full Map Modal
+    this.fullMapModalEl = this.createEl('div', 'panel fullmap-modal');
+    this.fullMapModalEl.style.display = 'none';
+    const fmHeader = document.createElement('div');
+    fmHeader.className = 'panel-header';
+    fmHeader.style.width = '100%';
+    fmHeader.innerHTML = '<span>행성 탐사 지도 (전장의 안개)</span>';
+    const fmClose = document.createElement('button');
+    fmClose.className = 'btn';
+    fmClose.textContent = '닫기 (M)';
+    fmClose.addEventListener('click', () => this.toggleFullMap());
+    fmHeader.appendChild(fmClose);
+    this.fullMapCanvas = document.createElement('canvas');
+    this.fullMapCanvas.className = 'fullmap-canvas';
+    this.fullMapCanvas.width = 140;
+    this.fullMapCanvas.height = 140;
+    this.fullMapCtx = this.fullMapCanvas.getContext('2d')!;
+    const fmLegend = document.createElement('div');
+    fmLegend.className = 'fullmap-legend';
+    fmLegend.innerHTML =
+      '<span style="color:#38e8ff">■ 코어</span>' +
+      '<span style="color:#ffe066">○ 후보/가방</span>' +
+      '<span style="color:#5ee0ff">● 팀원</span>' +
+      '<span style="color:#62f58a">■ 포탑/용광로</span>' +
+      '<span style="color:#ff5252">● 적</span>';
+    this.fullMapModalEl.append(fmHeader, this.fullMapCanvas, fmLegend);
 
     this.integratedModalEl = this.createEl('div', 'integrated-modal');
     this.integratedModalEl.style.display = 'none';
@@ -105,6 +146,11 @@ export class Stage1Hud {
     this.toastEl.style.opacity = '0';
 
     this.renderHelp();
+    this.forceRefresh();
+  }
+
+  public setTransport(transport: IGameTransport): void {
+    this.transport = transport;
     this.forceRefresh();
   }
 
@@ -139,6 +185,14 @@ export class Stage1Hud {
     this.update(0, true);
   }
 
+  public toggleFullMap(): void {
+    this.showFullMap = !this.showFullMap;
+    this.fullMapModalEl.style.display = this.showFullMap ? 'flex' : 'none';
+    if (this.showFullMap) {
+      this.renderFullMap(this.transport.getSimulation());
+    }
+  }
+
   public toggleHelp(): void {
     this.showHelp = !this.showHelp;
     this.renderHelp();
@@ -146,6 +200,8 @@ export class Stage1Hud {
 
   public closePanels(): void {
     this.showMenu = false;
+    this.showFullMap = false;
+    this.fullMapModalEl.style.display = 'none';
     this.transport.requestCloseModals();
     this.lastMenuSig = '';
     this.lastSideSig = '';
@@ -178,6 +234,9 @@ export class Stage1Hud {
     if (this.minimapTimer >= 0.25 || force) {
       this.minimapTimer = 0;
       this.renderMinimap(sim);
+      if (this.showFullMap) {
+        this.renderFullMap(sim);
+      }
     }
   }
 
@@ -190,12 +249,16 @@ export class Stage1Hud {
     const dashPct = Math.round(
       100 * (1 - Math.min(1, sim.player.dashCooldownTimer / Math.max(0.1, sim.player.dashCooldown))),
     );
+    const connected = sim.getConnectedPlayers();
+    const teamSig = connected
+      .map((p) => `${p.id}:${Math.ceil(p.hp)}:${p.lifeState}:${Math.ceil(p.downedTimer)}`)
+      .join(',');
     const vc = this.visualControls;
     const visualSig = vc
       ? `${vc.isEffectsEnabled() ? 1 : 0}|${vc.getTimeModeLabel()}|${vc.isRainEnabled() ? 1 : 0}`
       : '';
 
-    const sig = `${sim.phase}|${hp}/${maxHp}|${dashPct}|${tile.biome}|${tc.x},${tc.y},${tc.layer}|${sim.world.seed}|${visualSig}`;
+    const sig = `${this.transport.mode}|${this.transport.roomCode ?? ''}|${sim.difficulty}|${sim.hardcore ? 1 : 0}|${sim.phase}|${hp}/${maxHp}|${dashPct}|${tile.biome}|${tc.x},${tc.y},${tc.layer}|${teamSig}|${this.showMenu ? 1 : 0}|${visualSig}`;
     if (sig === this.lastStatusSig) {
       return;
     }
@@ -205,11 +268,29 @@ export class Stage1Hud {
     const header = document.createElement('div');
     header.className = 'panel-header';
     const title = document.createElement('span');
-    title.textContent = `Coredown (${this.transport.mode.toUpperCase()})`;
+    const modeTag =
+      this.transport.mode === 'websocket' ? 'WS' : this.transport.mode === 'webrtc' ? 'P2P' : 'LOCAL';
+    title.textContent = `Coredown (${modeTag})`;
     const badge = document.createElement('span');
     badge.className = `status-badge ${isSafe ? 'badge-safe' : 'badge-active'}`;
     badge.textContent = isSafe ? '안전 탐색' : sim.phase === GamePhase.GameOver ? '게임 오버' : '방어전';
     header.append(title, badge);
+    this.statusEl.appendChild(header);
+
+    if (this.transport.roomCode) {
+      const roomRow = document.createElement('div');
+      roomRow.className = 'room-row';
+      const codeSpan = document.createElement('span');
+      codeSpan.innerHTML = `방 코드 <span class="room-code-pill">${this.transport.roomCode}</span>`;
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'btn';
+      copyBtn.style.padding = '2px 6px';
+      copyBtn.style.fontSize = '10px';
+      copyBtn.textContent = '초대 복사';
+      copyBtn.addEventListener('click', () => this.actions.onCopyInviteLink());
+      roomRow.append(codeSpan, copyBtn);
+      this.statusEl.appendChild(roomRow);
+    }
 
     const hpBar = document.createElement('div');
     hpBar.className = 'bar-wrap';
@@ -219,9 +300,11 @@ export class Stage1Hud {
     dashBar.className = 'bar-wrap';
     dashBar.innerHTML = `<span style="width:28px;color:#8ee8ff;font-weight:700">대시</span><div class="bar-track"><div class="bar-fill-dash" style="width:${dashPct}%"></div></div><span style="width:42px;text-align:right">${dashPct === 100 ? '준비' : `${dashPct}%`}</span>`;
 
+    const diffLabel = DIFFICULTY_MODIFIERS[sim.difficulty].label;
+    const hcTag = sim.hardcore ? ' · <span class="ing-missing">하드코어</span>' : '';
     const rowInfo = document.createElement('div');
     rowInfo.className = 'status-row';
-    rowInfo.innerHTML = `<strong>${BIOME_NAMES[tile.biome]}</strong><span class="muted">(${tc.x},${tc.y},L${tc.layer})</span>`;
+    rowInfo.innerHTML = `<strong>${BIOME_NAMES[tile.biome]}</strong><span class="muted">${diffLabel}${hcTag} (${tc.x},${tc.y})</span>`;
 
     const rowActions = document.createElement('div');
     rowActions.className = 'status-row';
@@ -234,13 +317,33 @@ export class Stage1Hud {
     menuBtn.textContent = '가방·제작 (I/C)';
     menuBtn.addEventListener('click', () => this.toggleMenu());
 
-    const seedBtn = document.createElement('button');
-    seedBtn.className = 'btn';
-    seedBtn.textContent = '새 시드';
-    seedBtn.addEventListener('click', () => this.onNewSeed());
-    rowActions.append(menuBtn, seedBtn);
+    const lobbyBtn = document.createElement('button');
+    lobbyBtn.className = 'btn btn-active';
+    lobbyBtn.textContent = '로비·멀티·저장';
+    lobbyBtn.addEventListener('click', () => this.actions.onOpenLobby());
+    rowActions.append(menuBtn, lobbyBtn);
 
-    this.statusEl.append(header, hpBar, dashBar, rowInfo, rowActions);
+    this.statusEl.append(hpBar, dashBar, rowInfo, rowActions);
+
+    // Compact teammate list when 2+ players connected
+    if (connected.length >= 2) {
+      const teamList = document.createElement('div');
+      teamList.className = 'team-list';
+      for (const p of connected) {
+        if (p.id === sim.localPlayerId) continue;
+        const tr = document.createElement('div');
+        tr.className = 'team-row';
+        const stateTxt =
+          p.lifeState === 'downed'
+            ? `<span class="ing-missing">쓰러짐! ${Math.ceil(p.downedTimer)}s (E구조)</span>`
+            : p.lifeState === 'respawning'
+              ? `<span style="color:#8ee8ff">부활 ${Math.ceil(p.respawnTimer)}s</span>`
+              : `<span class="muted">${Math.ceil(p.hp)}/${p.maxHp}</span>`;
+        tr.innerHTML = `<span class="team-dot" style="background:${p.color}"></span><span style="flex:1">${p.name}</span>${stateTxt}`;
+        teamList.appendChild(tr);
+      }
+      this.statusEl.appendChild(teamList);
+    }
 
     if (sim.phase === GamePhase.ActiveDefense) {
       const waveBtn = document.createElement('button');
@@ -291,14 +394,70 @@ export class Stage1Hud {
   private renderThreatBanner(sim: GameSimulation): void {
     const timeLabel = this.visualControls ? this.visualControls.getTimeShortLabel() : '';
 
+    // Co-op Core Proposal Consensus Banner (v0.5 §4-1)
+    if (sim.phase === GamePhase.BaseSelection && sim.coreProposal) {
+      const prop = sim.coreProposal;
+      const connected = sim.getConnectedPlayers();
+      const dist = Math.hypot(
+        prop.coord.x + 0.5 - sim.player.x,
+        prop.coord.y + 0.5 - sim.player.y,
+      );
+      const inRange = dist <= prop.okRadius;
+      const alreadyOk = prop.approvals.includes(sim.localPlayerId);
+      const sig = `prop|${prop.coord.x},${prop.coord.y}|${prop.approvals.join(',')}|${connected.length}|${inRange ? 1 : 0}|${Math.ceil(dist)}`;
+      if (sig === this.lastBannerSig) return;
+      this.lastBannerSig = sig;
+      this.bannerEl.className = 'panel threat-banner proposal';
+      this.bannerEl.innerHTML = '';
+
+      const title = document.createElement('div');
+      title.className = 'threat-title';
+      title.textContent = `기지 후보 (${prop.coord.x}, ${prop.coord.y}) · 동의 ${prop.approvals.length}/${connected.length}`;
+
+      const sub = document.createElement('div');
+      sub.className = 'threat-sub';
+      sub.textContent = inRange
+        ? `반경 ${prop.okRadius}타일 이내 (현재 ${dist.toFixed(1)}타일) — 전원 OK 시 코어 설치`
+        : `OK하려면 후보 반경 ${prop.okRadius}타일 안으로 이동하세요 (남은 ${Math.ceil(dist - prop.okRadius)}타일)`;
+
+      const row = document.createElement('div');
+      row.className = 'visual-row';
+      row.style.marginTop = '5px';
+
+      const okBtn = document.createElement('button');
+      okBtn.className = `btn ${inRange && !alreadyOk ? 'btn-primary' : 'btn-disabled'}`;
+      okBtn.textContent = alreadyOk ? 'OK 완료' : inRange ? 'OK 동의' : `거리 ${Math.ceil(dist)}타일`;
+      okBtn.disabled = !inRange || alreadyOk;
+      okBtn.addEventListener('click', () => {
+        this.transport.requestApproveCoreProposal();
+        this.forceRefresh();
+      });
+
+      const rejectBtn = document.createElement('button');
+      rejectBtn.className = 'btn';
+      rejectBtn.textContent = '다른 곳 보자';
+      rejectBtn.addEventListener('click', () => {
+        this.transport.requestRejectCoreProposal();
+        this.forceRefresh();
+      });
+
+      row.append(okBtn, rejectBtn);
+      this.bannerEl.append(title, sub, row);
+      return;
+    }
+
     if (sim.phase === GamePhase.BaseSelection) {
-      const sig = `base|${timeLabel}`;
+      const sig = `base|${timeLabel}|${sim.getConnectedPlayers().length}`;
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner safe';
+      const subText =
+        sim.getConnectedPlayers().length >= 2
+          ? '슬롯 1 <b>기지 코어 키트</b>로 후보 제안 → 전원 반경 10타일 내 OK'
+          : '슬롯 1 <b>기지 코어 키트</b>를 설치하면 본 게임 시작';
       this.bannerEl.innerHTML =
         `<div class="threat-title">기지 선정 단계 (${timeLabel})</div>` +
-        `<div class="threat-sub">슬롯 1 <b>기지 코어 키트</b>를 설치하면 본 게임 시작</div>`;
+        `<div class="threat-sub">${subText}</div>`;
       return;
     }
 
@@ -327,7 +486,6 @@ export class Stage1Hud {
       return;
     }
 
-    // Minimal peace-time pill (v0.5 §7-1)
     const totalSec = Math.ceil(Math.max(0, sim.threat.timeUntilNextWave));
     const min = String(Math.floor(totalSec / 60)).padStart(2, '0');
     const sec = String(totalSec % 60).padStart(2, '0');
@@ -366,9 +524,10 @@ export class Stage1Hud {
       '<b>WASD/방향키</b> 이동 · <b>Space</b> 구르기(무적)',
       '<b>좌클릭</b> 채굴/설치/수리(렌치)/무기 공격',
       '<b>우클릭/E</b> 상자·용광로·포탑 장전(렌치: 회수)',
+      '<b>E 길게(3초)</b> 쓰러진 팀원 구조',
       '<b>1~0/휠</b> 핫바 10칸 · <b>Q</b> 작업↔전투 세트',
-      '<b>I/C/Tab</b> 통합 가방·제작 · <b>R</b> 코어 부활',
-      '<b>[ ]</b> 줌 · <b>Esc</b> 닫기',
+      '<b>I/C/Tab</b> 통합 가방·제작 · <b>M</b> 전체 지도',
+      '<b>R</b> 솔로 코어 부활 · <b>[ ]</b> 줌 · <b>Esc</b> 닫기',
     ].join('<br>');
     this.helpPanelEl.append(header, body);
   }
@@ -383,7 +542,6 @@ export class Stage1Hud {
     if (sig === this.lastHotbarSig) return;
     this.lastHotbarSig = sig;
 
-    // Meta row: 2-set hotbar swap pill + Core HP indicator
     this.bottomMetaEl.innerHTML = '';
     const swapBtn = document.createElement('button');
     swapBtn.className = `btn ${sim.player.activeHotbarSet === 1 ? 'btn-danger' : 'btn-active'}`;
@@ -402,7 +560,6 @@ export class Stage1Hud {
       this.bottomMetaEl.appendChild(pill);
     }
 
-    // 10-slot hotbar
     this.hotbarEl.innerHTML = '';
     for (let i = 0; i < HOTBAR_SLOT_COUNT; i++) {
       const keyLabel = i === 9 ? '0' : String(i + 1);
@@ -439,7 +596,6 @@ export class Stage1Hud {
     this.lastMenuSig = sig;
     this.integratedModalEl.innerHTML = '';
 
-    // Left: 30-slot integrated inventory
     const invPanel = document.createElement('div');
     invPanel.className = 'panel';
     const invHeader = document.createElement('div');
@@ -476,7 +632,6 @@ export class Stage1Hud {
       invPanel.append(lbl, grid);
     }
 
-    // Right: Craftable list
     const craftPanel = document.createElement('div');
     craftPanel.className = 'panel craft-col';
     const cHeader = document.createElement('div');
@@ -676,7 +831,7 @@ export class Stage1Hud {
 
   private renderCenterBanner(sim: GameSimulation): void {
     if (sim.phase === GamePhase.GameOver) {
-      const sig = `gameover|${sim.stats.enemiesKilled}|${sim.stats.wavesCleared}`;
+      const sig = `gameover|${sim.hardcore ? 1 : 0}|${sim.stats.enemiesKilled}|${sim.stats.wavesCleared}`;
       if (sig === this.lastCenterSig) return;
       this.lastCenterSig = sig;
       this.centerBannerEl.style.display = 'block';
@@ -686,7 +841,9 @@ export class Stage1Hud {
       title.className = 'threat-title';
       title.style.color = '#ff8a80';
       title.style.fontSize = '18px';
-      title.textContent = '기지 코어 파괴 — 게임 오버';
+      title.textContent = sim.hardcore
+        ? '기지 코어 파괴 — 하드코어 영구 종료'
+        : '기지 코어 파괴 — 게임 오버';
 
       const stats = document.createElement('div');
       stats.className = 'threat-sub';
@@ -695,18 +852,21 @@ export class Stage1Hud {
 
       const row = document.createElement('div');
       row.className = 'visual-row';
-      const recoverBtn = document.createElement('button');
-      recoverBtn.className = 'btn btn-primary';
-      recoverBtn.textContent = '직전 시점 복구';
-      recoverBtn.addEventListener('click', () => {
-        this.transport.requestRecoverFromGameOver();
-        this.forceRefresh();
-      });
-      const restartBtn = document.createElement('button');
-      restartBtn.className = 'btn';
-      restartBtn.textContent = '새 월드 시작';
-      restartBtn.addEventListener('click', () => this.onNewSeed());
-      row.append(recoverBtn, restartBtn);
+      if (!sim.hardcore) {
+        const recoverBtn = document.createElement('button');
+        recoverBtn.className = 'btn btn-primary';
+        recoverBtn.textContent = '직전 안전 백업 복구';
+        recoverBtn.addEventListener('click', () => {
+          this.actions.onRecoverFromBackup();
+          this.forceRefresh();
+        });
+        row.appendChild(recoverBtn);
+      }
+      const lobbyBtn = document.createElement('button');
+      lobbyBtn.className = 'btn';
+      lobbyBtn.textContent = '로비 / 새 월드';
+      lobbyBtn.addEventListener('click', () => this.actions.onOpenLobby());
+      row.appendChild(lobbyBtn);
 
       this.centerBannerEl.append(title, stats, row);
       return;
@@ -714,14 +874,14 @@ export class Stage1Hud {
 
     if (sim.player.lifeState === 'downed') {
       const sec = Math.ceil(Math.max(0, sim.player.downedTimer));
-      const sig = `downed|${sec}`;
+      const revPct = Math.round((sim.player.reviveProgress / BALANCE.REVIVE_HOLD_SECONDS) * 100);
+      const sig = `downed|${sec}|${revPct}`;
       if (sig === this.lastCenterSig) return;
       this.lastCenterSig = sig;
       this.centerBannerEl.style.display = 'block';
-      this.centerBannerEl.innerHTML = '';
       this.centerBannerEl.innerHTML =
         `<div class="threat-title" style="color:#ff9e94">쓰러짐! 구조 제한 ${sec}초</div>` +
-        `<div class="threat-sub" style="margin:6px 0">장착 도구·무기는 100% 보존, 자원 50% 드롭</div>`;
+        `<div class="threat-sub" style="margin:6px 0">${revPct > 0 ? `팀원 구조 중... ${revPct}%` : '장착 도구·무기는 100% 보존, 자원 50% 드롭'}</div>`;
       const skipBtn = document.createElement('button');
       skipBtn.className = 'btn btn-danger';
       skipBtn.textContent = '즉시 코어 부활 대기 (R)';
@@ -792,29 +952,39 @@ export class Stage1Hud {
     return btn;
   }
 
-  private renderMinimap(sim: GameSimulation): void {
-    const ctx = this.minimapCtx;
-    const size = this.minimapCanvas.width;
+  private drawMapCanvas(
+    ctx: CanvasRenderingContext2D,
+    size: number,
+    step: number,
+    sim: GameSimulation,
+  ): void {
     const half = size / 2;
-    const step = 3;
     const center = sim.player.currentTileCoord;
 
     ctx.fillStyle = '#080d14';
     ctx.fillRect(0, 0, size, size);
 
-    // Fog of War minimap (v0.5 §7-1)
     for (let py = 0; py < size; py++) {
       for (let px = 0; px < size; px++) {
         const wx = center.x + (px - half) * step;
         const wy = center.y + (py - half) * step;
         if (!sim.world.isInBounds({ x: wx, y: wy, layer: center.layer })) continue;
-        if (!sim.isWorldExplored(wx, wy, center.layer)) {
-          continue;
-        }
+        if (!sim.isWorldExplored(wx, wy, center.layer)) continue;
         const tile = sim.world.getTile({ x: wx, y: wy, layer: center.layer });
         ctx.fillStyle = BIOME_MINIMAP_COLORS[tile.biome];
         ctx.fillRect(px, py, 1, 1);
       }
+    }
+
+    // Core Proposal 10-tile ring
+    if (sim.coreProposal) {
+      const px = half + (sim.coreProposal.coord.x - center.x) / step;
+      const py = half + (sim.coreProposal.coord.y - center.y) / step;
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(px, py, sim.coreProposal.okRadius / step, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     // Core beacon
@@ -825,6 +995,22 @@ export class Stage1Hud {
       ctx.fillRect(cx - 2, cy - 2, 4, 4);
     }
 
+    // Turrets & Furnaces on full map
+    if (size >= 120) {
+      ctx.fillStyle = '#62f58a';
+      for (const t of sim.turrets.values()) {
+        const tx = half + (t.coord.x - center.x) / step;
+        const ty = half + (t.coord.y - center.y) / step;
+        ctx.fillRect(tx - 1, ty - 1, 2.5, 2.5);
+      }
+      ctx.fillStyle = '#ffa63d';
+      for (const f of sim.furnaces.values()) {
+        const fx = half + (f.coord.x - center.x) / step;
+        const fy = half + (f.coord.y - center.y) / step;
+        ctx.fillRect(fx - 1, fy - 1, 2.5, 2.5);
+      }
+    }
+
     // Death drop bags (yellow)
     ctx.fillStyle = '#ffe066';
     for (const bag of sim.dropBags) {
@@ -833,7 +1019,7 @@ export class Stage1Hud {
       ctx.fillRect(bx - 1.5, by - 1.5, 3, 3);
     }
 
-    // Visible enemies (red dots)
+    // Enemies (red)
     ctx.fillStyle = '#ff5252';
     for (const e of sim.enemies) {
       const ex = half + (e.x - center.x) / step;
@@ -841,7 +1027,16 @@ export class Stage1Hud {
       ctx.fillRect(ex - 1.5, ey - 1.5, 3, 3);
     }
 
-    // Wave warning red direction ping on minimap edge
+    // Remote teammates (their colors)
+    for (const p of sim.getConnectedPlayers()) {
+      if (p.id === sim.localPlayerId) continue;
+      const tx = half + (p.x - center.x) / step;
+      const ty = half + (p.y - center.y) / step;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(tx - 1.8, ty - 1.8, 3.6, 3.6);
+    }
+
+    // Wave warning red direction ping
     if (sim.threat.isWarningActive) {
       const wx = half + Math.cos(sim.threat.upcomingDirectionRad) * (half - 4);
       const wy = half + Math.sin(sim.threat.upcomingDirectionRad) * (half - 4);
@@ -851,11 +1046,19 @@ export class Stage1Hud {
       ctx.fill();
     }
 
-    // Player beacon
-    ctx.fillStyle = '#ff9933';
+    // Local player beacon
+    ctx.fillStyle = sim.player.color;
     ctx.fillRect(half - 1.5, half - 1.5, 3, 3);
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 0.7;
     ctx.strokeRect(half - 2, half - 2, 4, 4);
+  }
+
+  private renderMinimap(sim: GameSimulation): void {
+    this.drawMapCanvas(this.minimapCtx, this.minimapCanvas.width, 3, sim);
+  }
+
+  private renderFullMap(sim: GameSimulation): void {
+    this.drawMapCanvas(this.fullMapCtx, this.fullMapCanvas.width, 2, sim);
   }
 }

@@ -1,4 +1,4 @@
-import { BALANCE } from '../config/balance';
+import { BALANCE, DIFFICULTY_MODIFIERS, type Difficulty } from '../config/balance';
 
 export const INITIAL_WAVE_INTERVAL = BALANCE.WAVE_INTERVALS[0]; // 300s (5 min)
 export const MIN_WAVE_INTERVAL = BALANCE.MIN_WAVE_INTERVAL;     // 120s (2 min floor)
@@ -35,6 +35,9 @@ export class ThreatSystem {
   public waveNumber = 1;
   public activityScore = 0;
 
+  public playerCount = 1;
+  public difficulty: Difficulty = 'normal';
+
   public isWarningActive = false;
   public upcomingDirectionRad = 0;
   public upcomingDirectionLabel = '동쪽';
@@ -42,9 +45,42 @@ export class ThreatSystem {
 
   private readonly seedOffset: number;
 
-  constructor(seed = 1) {
+  constructor(seed = 1, difficulty: Difficulty = 'normal') {
     this.seedOffset = Math.abs(seed | 0) % 8;
+    this.difficulty = difficulty;
     this.prepareUpcomingWave(1);
+  }
+
+  public setScaling(playerCount: number, difficulty?: Difficulty): void {
+    this.playerCount = Math.max(1, Math.min(BALANCE.MAX_PLAYERS, Math.round(playerCount)));
+    if (difficulty) {
+      this.difficulty = difficulty;
+    }
+    if (!this.isWarningActive) {
+      this.upcomingEnemyCount = this.getEnemyCountForWave(this.waveNumber);
+    }
+  }
+
+  public getEnemyScaleMultiplier(): number {
+    const playerMult = 1 + (this.playerCount - 1) * BALANCE.PLAYER_SCALING_ENEMY_PER_EXTRA;
+    return playerMult * DIFFICULTY_MODIFIERS[this.difficulty].enemyScale;
+  }
+
+  public getEnemyCountMultiplier(): number {
+    return this.getEnemyScaleMultiplier();
+  }
+
+  public getEnemyHpMultiplier(): number {
+    return DIFFICULTY_MODIFIERS[this.difficulty].enemyScale;
+  }
+
+  public getEnemyDamageMultiplier(): number {
+    return DIFFICULTY_MODIFIERS[this.difficulty].damageScale;
+  }
+
+  public getThreatRateMultiplier(): number {
+    const playerMult = 1 + (this.playerCount - 1) * BALANCE.PLAYER_SCALING_THREAT_PER_EXTRA;
+    return playerMult * DIFFICULTY_MODIFIERS[this.difficulty].threatScale;
   }
 
   public activate(): void {
@@ -52,7 +88,7 @@ export class ThreatSystem {
       return;
     }
     this.isActive = true;
-    this.timeUntilNextWave = INITIAL_WAVE_INTERVAL;
+    this.timeUntilNextWave = this.getIntervalForWave(1);
     this.waveNumber = 1;
     this.isWarningActive = false;
     this.prepareUpcomingWave(1);
@@ -66,18 +102,18 @@ export class ThreatSystem {
 
   public getIntervalForWave(waveNumber: number): number {
     const idx = Math.max(0, waveNumber - 1);
-    if (idx < BALANCE.WAVE_INTERVALS.length) {
-      return BALANCE.WAVE_INTERVALS[idx];
-    }
-    return MIN_WAVE_INTERVAL;
+    const base = idx < BALANCE.WAVE_INTERVALS.length ? BALANCE.WAVE_INTERVALS[idx] : MIN_WAVE_INTERVAL;
+    return Math.round(base * DIFFICULTY_MODIFIERS[this.difficulty].waveIntervalScale);
   }
 
   public getEnemyCountForWave(waveNumber: number): number {
-    return BALANCE.FIRST_WAVE_CHARGER_COUNT + Math.max(0, waveNumber - 1) * BALANCE.CHARGER_COUNT_PER_WAVE_STEP;
+    const base =
+      BALANCE.FIRST_WAVE_CHARGER_COUNT + Math.max(0, waveNumber - 1) * BALANCE.CHARGER_COUNT_PER_WAVE_STEP;
+    return Math.max(1, Math.round(base * this.getEnemyScaleMultiplier()));
   }
 
   public prepareUpcomingWave(waveNumber: number): void {
-    const angle = ((waveNumber * 2.39996 + this.seedOffset * 0.7854) % (Math.PI * 2));
+    const angle = (waveNumber * 2.39996 + this.seedOffset * 0.7854) % (Math.PI * 2);
     this.upcomingDirectionRad = angle;
     this.upcomingDirectionLabel = directionLabel(angle);
     this.upcomingEnemyCount = this.getEnemyCountForWave(waveNumber);
@@ -103,8 +139,9 @@ export class ThreatSystem {
 
     this.elapsedActiveTime += dt;
     const nightMult = isNight ? BALANCE.NIGHT_THREAT_MULTIPLIER : 1.0;
-    const basePerSec = (BALANCE.BASE_THREAT_PER_MINUTE / 60) * nightMult;
-    this.threatLevel += dt * (basePerSec + this.activityScore * 0.002 * nightMult);
+    const scaleMult = this.getThreatRateMultiplier();
+    const basePerSec = (BALANCE.BASE_THREAT_PER_MINUTE / 60) * nightMult * scaleMult;
+    this.threatLevel += dt * (basePerSec + this.activityScore * 0.002 * nightMult * scaleMult);
 
     this.timeUntilNextWave -= dt;
     let warningStarted = false;

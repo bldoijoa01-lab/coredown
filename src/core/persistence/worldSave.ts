@@ -1,0 +1,337 @@
+import { BALANCE, type Difficulty } from '../config/balance';
+import { Inventory } from '../items/inventory';
+import type { ItemStack } from '../items/itemTypes';
+import type {
+  CoreProposalState,
+  CoreState,
+  DeathDropBag,
+  FurnaceState,
+  GameStats,
+  TurretState,
+} from '../simulation/entities';
+import { CHEST_INVENTORY_SLOTS, GamePhase, GameSimulation } from '../simulation/gameSimulation';
+import { PlayerState, type PlayerLifeState } from '../simulation/playerState';
+import type { TileCoord } from '../world/coords';
+import { tileKey } from '../world/coords';
+import type { TileDelta } from '../world/types';
+
+export const SAVE_FORMAT_VERSION = 1;
+
+export type SaveReason = 'auto' | 'wave_clear' | 'pre_wave' | 'manual' | 'exit';
+
+export interface SerializedPlayerState {
+  readonly id: string;
+  readonly name: string;
+  readonly color: string;
+  readonly x: number;
+  readonly y: number;
+  readonly layer: number;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly lifeState: PlayerLifeState;
+  readonly downedTimer: number;
+  readonly respawnTimer: number;
+  readonly activeHotbarSet: 0 | 1;
+  readonly selectedHotbarIndex: number;
+  readonly respawnCoord: TileCoord;
+  readonly inventorySlots: readonly ItemStack[];
+}
+
+export interface SerializedChest {
+  readonly key: string;
+  readonly slots: readonly ItemStack[];
+}
+
+export interface SerializedThreatState {
+  readonly isActive: boolean;
+  readonly threatLevel: number;
+  readonly elapsedActiveTime: number;
+  readonly timeUntilNextWave: number;
+  readonly waveNumber: number;
+  readonly activityScore: number;
+  readonly isWarningActive: boolean;
+  readonly upcomingDirectionRad: number;
+  readonly upcomingDirectionLabel: string;
+  readonly upcomingEnemyCount: number;
+}
+
+export interface WorldSaveSnapshot {
+  readonly version: number;
+  readonly worldId: string;
+  readonly worldName: string;
+  readonly savedAt: string;
+  readonly reason: SaveReason;
+  readonly seed: number;
+  readonly worldRadius: number;
+  readonly difficulty: Difficulty;
+  readonly hardcore: boolean;
+  readonly phase: GamePhase;
+  readonly coreCoord: TileCoord | null;
+  readonly coreState: CoreState | null;
+  readonly coreProposal: CoreProposalState | null;
+  readonly threat: SerializedThreatState;
+  readonly stats: GameStats;
+  readonly modifiedTiles: readonly TileDelta[];
+  readonly exploredCells: readonly string[];
+  readonly chests: readonly SerializedChest[];
+  readonly furnaces: readonly FurnaceState[];
+  readonly turrets: readonly TurretState[];
+  readonly dropBags: readonly DeathDropBag[];
+  readonly players: readonly SerializedPlayerState[];
+}
+
+export interface WorldSlotRecord {
+  readonly worldId: string;
+  readonly worldName: string;
+  readonly updatedAt: string;
+  readonly latest: WorldSaveSnapshot;
+  readonly backups: readonly WorldSaveSnapshot[];
+}
+
+export interface WorldSlotMeta {
+  readonly worldId: string;
+  readonly worldName: string;
+  readonly seed: number;
+  readonly difficulty: Difficulty;
+  readonly hardcore: boolean;
+  readonly waveNumber: number;
+  readonly phase: GamePhase;
+  readonly updatedAt: string;
+  readonly backupCount: number;
+  readonly modifiedTileCount: number;
+}
+
+export function serializeSimulation(
+  sim: GameSimulation,
+  meta: { worldId: string; worldName: string; reason: SaveReason },
+): WorldSaveSnapshot {
+  const chests: SerializedChest[] = [];
+  for (const [key, inv] of sim.chests.entries()) {
+    chests.push({ key, slots: inv.getSlotsSnapshot() });
+  }
+
+  const players: SerializedPlayerState[] = [];
+  for (const p of sim.players.values()) {
+    players.push({
+      id: p.id,
+      name: p.name,
+      color: p.color,
+      x: p.x,
+      y: p.y,
+      layer: p.layer,
+      hp: p.hp,
+      maxHp: p.maxHp,
+      lifeState: p.lifeState,
+      downedTimer: p.downedTimer,
+      respawnTimer: p.respawnTimer,
+      activeHotbarSet: p.activeHotbarSet,
+      selectedHotbarIndex: p.selectedHotbarIndex,
+      respawnCoord: { ...p.respawnCoord },
+      inventorySlots: p.inventory.getSlotsSnapshot(),
+    });
+  }
+
+  return {
+    version: SAVE_FORMAT_VERSION,
+    worldId: meta.worldId,
+    worldName: meta.worldName,
+    savedAt: new Date().toISOString(),
+    reason: meta.reason,
+    seed: sim.world.seed,
+    worldRadius: sim.world.worldRadius,
+    difficulty: sim.difficulty,
+    hardcore: sim.hardcore,
+    phase: sim.phase,
+    coreCoord: sim.coreCoord ? { ...sim.coreCoord } : null,
+    coreState: sim.coreState
+      ? {
+          ...sim.coreState,
+          coord: { ...sim.coreState.coord },
+        }
+      : null,
+    coreProposal: sim.coreProposal
+      ? {
+          ...sim.coreProposal,
+          coord: { ...sim.coreProposal.coord },
+          approvals: [...sim.coreProposal.approvals],
+        }
+      : null,
+    threat: {
+      isActive: sim.threat.isActive,
+      threatLevel: sim.threat.threatLevel,
+      elapsedActiveTime: sim.threat.elapsedActiveTime,
+      timeUntilNextWave: sim.threat.timeUntilNextWave,
+      waveNumber: sim.threat.waveNumber,
+      activityScore: sim.threat.activityScore,
+      isWarningActive: sim.threat.isWarningActive,
+      upcomingDirectionRad: sim.threat.upcomingDirectionRad,
+      upcomingDirectionLabel: sim.threat.upcomingDirectionLabel,
+      upcomingEnemyCount: sim.threat.upcomingEnemyCount,
+    },
+    stats: { ...sim.stats },
+    modifiedTiles: sim.world.getModifiedTiles(),
+    exploredCells: Array.from(sim.exploredCells),
+    chests,
+    furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
+    turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
+    dropBags: sim.dropBags.map((b) => ({
+      ...b,
+      items: b.items.map((it) => ({ ...it })),
+    })),
+    players,
+  };
+}
+
+export function deserializeSimulation(
+  snapshot: WorldSaveSnapshot,
+  localPlayerId?: string,
+  localPlayerName?: string,
+): GameSimulation {
+  const targetLocalId =
+    localPlayerId ?? snapshot.players[0]?.id ?? 'player-1';
+
+  const sim = new GameSimulation(snapshot.seed, snapshot.worldRadius, {
+    difficulty: snapshot.difficulty,
+    hardcore: snapshot.hardcore,
+    localPlayerId: targetLocalId,
+    localPlayerName: localPlayerName ?? snapshot.players.find((p) => p.id === targetLocalId)?.name,
+  });
+
+  sim.world.applyModifiedTiles(snapshot.modifiedTiles, false);
+  sim.exploredCells.clear();
+  sim.applyExploredCells(snapshot.exploredCells);
+
+  sim.phase = snapshot.phase;
+  sim.coreCoord = snapshot.coreCoord ? { ...snapshot.coreCoord } : null;
+  sim.coreState = snapshot.coreState
+    ? { ...snapshot.coreState, coord: { ...snapshot.coreState.coord } }
+    : null;
+  sim.coreProposal = snapshot.coreProposal
+    ? {
+        ...snapshot.coreProposal,
+        coord: { ...snapshot.coreProposal.coord },
+        approvals: [...snapshot.coreProposal.approvals],
+      }
+    : null;
+
+  sim.threat.isActive = snapshot.threat.isActive;
+  sim.threat.threatLevel = snapshot.threat.threatLevel;
+  sim.threat.elapsedActiveTime = snapshot.threat.elapsedActiveTime;
+  sim.threat.timeUntilNextWave = snapshot.threat.timeUntilNextWave;
+  sim.threat.waveNumber = snapshot.threat.waveNumber;
+  sim.threat.activityScore = snapshot.threat.activityScore;
+  sim.threat.isWarningActive = snapshot.threat.isWarningActive;
+  sim.threat.upcomingDirectionRad = snapshot.threat.upcomingDirectionRad;
+  sim.threat.upcomingDirectionLabel = snapshot.threat.upcomingDirectionLabel;
+  sim.threat.upcomingEnemyCount = snapshot.threat.upcomingEnemyCount;
+
+  sim.stats.survivedSeconds = snapshot.stats.survivedSeconds;
+  sim.stats.enemiesKilled = snapshot.stats.enemiesKilled;
+  sim.stats.wavesCleared = snapshot.stats.wavesCleared;
+  sim.stats.structuresBuilt = snapshot.stats.structuresBuilt;
+
+  sim.chests.clear();
+  for (const ch of snapshot.chests) {
+    const inv = new Inventory(CHEST_INVENTORY_SLOTS);
+    inv.replaceAllSlots(ch.slots);
+    sim.chests.set(ch.key, inv);
+  }
+
+  sim.furnaces.clear();
+  for (const f of snapshot.furnaces) {
+    sim.furnaces.set(tileKey(f.coord), { ...f, coord: { ...f.coord } });
+  }
+
+  sim.turrets.clear();
+  for (const t of snapshot.turrets) {
+    sim.turrets.set(tileKey(t.coord), { ...t, coord: { ...t.coord } });
+  }
+
+  sim.dropBags.length = 0;
+  for (const bag of snapshot.dropBags) {
+    sim.dropBags.push({
+      ...bag,
+      items: bag.items.map((it) => ({ ...it })),
+    });
+    sim.ensureNextEntityIdAbove(bag.id);
+  }
+
+  sim.players.clear();
+  for (const sp of snapshot.players) {
+    const p = new PlayerState(sp.id, sp.name, sp.color, false);
+    p.x = sp.x;
+    p.y = sp.y;
+    p.layer = sp.layer;
+    p.hp = sp.hp;
+    p.maxHp = sp.maxHp;
+    p.lifeState = sp.lifeState;
+    p.downedTimer = sp.downedTimer;
+    p.respawnTimer = sp.respawnTimer;
+    p.activeHotbarSet = sp.activeHotbarSet;
+    p.selectedHotbarIndex = sp.selectedHotbarIndex;
+    p.respawnCoord = { ...sp.respawnCoord };
+    p.inventory.replaceAllSlots(sp.inventorySlots);
+    p.connected = sp.id === targetLocalId;
+    sim.players.set(p.id, p);
+  }
+
+  if (!sim.players.has(targetLocalId)) {
+    sim.addOrReconnectPlayer(targetLocalId, localPlayerName);
+  }
+  const local = sim.players.get(targetLocalId)!;
+  local.connected = true;
+  sim.world.ensureChunksAround(local.currentTileCoord, 2);
+  sim.threat.setScaling(sim.getConnectedPlayers().length, sim.difficulty);
+
+  return sim;
+}
+
+export function pushSafeBackup(record: WorldSlotRecord, snapshot: WorldSaveSnapshot): WorldSlotRecord {
+  const backups = [snapshot, ...record.backups].slice(0, BALANCE.MAX_SAFE_BACKUPS);
+  return {
+    ...record,
+    worldName: snapshot.worldName,
+    updatedAt: snapshot.savedAt,
+    latest: snapshot,
+    backups,
+  };
+}
+
+export function toWorldSlotMeta(record: WorldSlotRecord): WorldSlotMeta {
+  return {
+    worldId: record.worldId,
+    worldName: record.worldName,
+    seed: record.latest.seed,
+    difficulty: record.latest.difficulty,
+    hardcore: record.latest.hardcore,
+    waveNumber: record.latest.threat.waveNumber,
+    phase: record.latest.phase,
+    updatedAt: record.updatedAt,
+    backupCount: record.backups.length,
+    modifiedTileCount: record.latest.modifiedTiles.length,
+  };
+}
+
+export function encodeSaveFile(snapshot: WorldSaveSnapshot): string {
+  return JSON.stringify(snapshot);
+}
+
+export function decodeSaveFile(raw: string): WorldSaveSnapshot {
+  const parsed = JSON.parse(raw) as Partial<WorldSaveSnapshot>;
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('올바른 세이브 파일(JSON)이 아닙니다.');
+  }
+  if (parsed.version !== SAVE_FORMAT_VERSION) {
+    throw new Error(`지원하지 않는 세이브 버전입니다: ${String(parsed.version)}`);
+  }
+  if (typeof parsed.seed !== 'number' || !Number.isFinite(parsed.seed)) {
+    throw new Error('세이브 파일에 유효한 시드가 없습니다.');
+  }
+  if (!Array.isArray(parsed.players) || !Array.isArray(parsed.modifiedTiles)) {
+    throw new Error('세이브 파일의 플레이어/월드 델타 데이터가 손상되었습니다.');
+  }
+  if (typeof parsed.worldId !== 'string' || typeof parsed.worldName !== 'string') {
+    throw new Error('세이브 파일의 월드 메타데이터가 누락되었습니다.');
+  }
+  return parsed as WorldSaveSnapshot;
+}

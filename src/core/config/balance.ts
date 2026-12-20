@@ -62,4 +62,49 @@ export const BALANCE = {
   FOG_CELL_SIZE: 4,
   FOG_REVEAL_RADIUS_TILES: 16,
   CORE_FOG_REVEAL_RADIUS_TILES: 22,
+
+  // Stage 3 Multiplayer, Co-op & Persistence (v0.5 §4-1, §4-4, §8-1, §9-1)
+  MAX_PLAYERS: 4,
+  CORE_PROPOSAL_OK_RADIUS: 10,
+  REVIVE_HOLD_SECONDS: 3.0,
+  REVIVE_RADIUS: 2.0,
+  REVIVE_HP_RATIO: 0.4,
+  PLAYER_SCALING_ENEMY_PER_EXTRA: 0.45,
+  PLAYER_SCALING_THREAT_PER_EXTRA: 0.25,
+  AUTOSAVE_INTERVAL_SECONDS: 300,
+  MAX_SAFE_BACKUPS: 3,
 } as const;
+
+export type Difficulty = 'easy' | 'normal' | 'hard';
+
+export interface DifficultyModifiers {
+  readonly label: string;
+  readonly enemyScale: number;
+  readonly damageScale: number;
+  readonly threatScale: number;
+  readonly waveIntervalScale: number;
+}
+
+export const DIFFICULTY_MODIFIERS: Record<Difficulty, DifficultyModifiers> = {
+  easy: {
+    label: '쉬움',
+    enemyScale: 0.70,
+    damageScale: 0.70,
+    threatScale: 0.75,
+    waveIntervalScale: 1.25,
+  },
+  normal: {
+    label: '보통',
+    enemyScale: 1.00,
+    damageScale: 1.00,
+    threatScale: 1.00,
+    waveIntervalScale: 1.00,
+  },
+  hard: {
+    label: '어려움',
+    enemyScale: 1.35,
+    damageScale: 1.35,
+    threatScale: 1.30,
+    waveIntervalScale: 0.85,
+  },
+};

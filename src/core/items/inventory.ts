@@ -42,6 +42,30 @@ export class Inventory {
     return { id: s.id, count: s.count };
   }
 
+  public getSlotsSnapshot(): ItemStack[] {
+    return this.slots.map((s) => ({ id: s.id, count: s.count }));
+  }
+
+  public setSlot(index: number, stack: ItemStack): void {
+    if (index < 0 || index >= this.slots.length) {
+      return;
+    }
+    const next = stack.id === ItemId.None || stack.count <= 0
+      ? emptyStack()
+      : { id: stack.id, count: stack.count };
+    this.slots[index] = next;
+    this.notifyChanged();
+  }
+
+  public replaceAllSlots(nextSlots: readonly ItemStack[]): void {
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = nextSlots[i];
+      this.slots[i] =
+        s && s.id !== ItemId.None && s.count > 0 ? { id: s.id, count: s.count } : emptyStack();
+    }
+    this.notifyChanged();
+  }
+
   public countOf(id: ItemId): number {
     if (id === ItemId.None) {
       return 0;

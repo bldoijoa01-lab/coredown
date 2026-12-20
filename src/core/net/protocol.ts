@@ -1,0 +1,174 @@
+import type { Difficulty } from '../config/balance';
+import type { ItemId, ItemStack } from '../items/itemTypes';
+import type {
+  CoreProposalState,
+  CoreState,
+  DeathDropBag,
+  EnemyDamagedEvent,
+  EnemyEntity,
+  FurnaceState,
+  GameStats,
+  GrenadeEntity,
+  PingEvent,
+  PlayerDamagedEvent,
+  PlayerRevivedEvent,
+  ProjectileEntity,
+  StructureRepairedEvent,
+  TurretState,
+} from '../simulation/entities';
+import type {
+  CorePulseEvent,
+  ExplosionEvent,
+  GamePhase,
+  MeleeSwingEvent,
+  ShotEvent,
+  TileBrokenEvent,
+  TileDamagedEvent,
+  WaveWarningEvent,
+} from '../simulation/gameSimulation';
+import type { PlayerInputState, PlayerLifeState } from '../simulation/playerState';
+import type { WorldSaveSnapshot } from '../persistence/worldSave';
+import type { TileCoord } from '../world/coords';
+import type { TileDelta } from '../world/types';
+
+const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function generateRoomCode(length = 6): string {
+  let code = '';
+  for (let i = 0; i < length; i++) {
+    code += ROOM_ALPHABET[Math.floor(Math.random() * ROOM_ALPHABET.length)];
+  }
+  return code;
+}
+
+export type PlayerAction =
+  | { type: 'craft'; recipeId: string }
+  | { type: 'transfer_to_chest'; playerSlotIndex: number }
+  | { type: 'transfer_to_player'; chestSlotIndex: number }
+  | { type: 'swap_slots'; indexA: number; indexB: number }
+  | { type: 'select_hotbar'; slotIndex: number }
+  | { type: 'toggle_hotbar_set' }
+  | { type: 'skip_bleedout' }
+  | { type: 'trigger_wave_soon' }
+  | { type: 'recover_game_over' }
+  | { type: 'load_furnace_fuel'; woodCount: number }
+  | { type: 'load_furnace_ore'; oreId: ItemId; count: number }
+  | { type: 'collect_furnace_output' }
+  | { type: 'close_chest' }
+  | { type: 'close_modals' }
+  | { type: 'approve_core_proposal' }
+  | { type: 'reject_core_proposal' }
+  | { type: 'ping'; x: number; y: number };
+
+export type SimEventPacket =
+  | { type: 'toast'; message: string; targetPlayerId?: string }
+  | { type: 'tile_damaged'; event: TileDamagedEvent }
+  | { type: 'tile_broken'; event: TileBrokenEvent }
+  | { type: 'melee_swing'; event: MeleeSwingEvent }
+  | { type: 'shot'; event: ShotEvent }
+  | { type: 'explosion'; event: ExplosionEvent }
+  | { type: 'core_pulse'; event: CorePulseEvent }
+  | { type: 'wave_warning'; event: WaveWarningEvent }
+  | { type: 'enemy_damaged'; event: EnemyDamagedEvent }
+  | { type: 'player_damaged'; event: PlayerDamagedEvent }
+  | { type: 'structure_repaired'; event: StructureRepairedEvent }
+  | { type: 'player_revived'; event: PlayerRevivedEvent }
+  | { type: 'ping'; event: PingEvent }
+  | { type: 'wave_cleared'; waveNumber: number };
+
+export interface SerializedPlayerLiveState {
+  readonly id: string;
+  readonly name: string;
+  readonly color: string;
+  readonly connected: boolean;
+  readonly x: number;
+  readonly y: number;
+  readonly layer: number;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly lifeState: PlayerLifeState;
+  readonly downedTimer: number;
+  readonly respawnTimer: number;
+  readonly reviveProgress: number;
+  readonly invulnTimer: number;
+  readonly hurtFlashTimer: number;
+  readonly dashTimer: number;
+  readonly dashCooldownTimer: number;
+  readonly aimAngleRad: number;
+  readonly activeHotbarSet: 0 | 1;
+  readonly selectedHotbarIndex: number;
+  readonly isMoving: boolean;
+  readonly respawnCoord: TileCoord;
+  readonly openChestCoord: TileCoord | null;
+  readonly openFurnaceCoord: TileCoord | null;
+  readonly inventorySlots?: readonly ItemStack[];
+}
+
+export interface ThreatPacket {
+  readonly isActive: boolean;
+  readonly threatLevel: number;
+  readonly elapsedActiveTime: number;
+  readonly timeUntilNextWave: number;
+  readonly waveNumber: number;
+  readonly activityScore: number;
+  readonly playerCount: number;
+  readonly difficulty: Difficulty;
+  readonly isWarningActive: boolean;
+  readonly upcomingDirectionRad: number;
+  readonly upcomingDirectionLabel: string;
+  readonly upcomingEnemyCount: number;
+}
+
+export interface StatePacket {
+  readonly tick: number;
+  readonly phase: GamePhase;
+  readonly hardcore: boolean;
+  readonly coreCoord: TileCoord | null;
+  readonly coreState: CoreState | null;
+  readonly coreProposal: CoreProposalState | null;
+  readonly threat: ThreatPacket;
+  readonly stats: GameStats;
+  readonly players: readonly SerializedPlayerLiveState[];
+  readonly enemies: readonly EnemyEntity[];
+  readonly projectiles: readonly ProjectileEntity[];
+  readonly grenades: readonly GrenadeEntity[];
+  readonly dropBags: readonly DeathDropBag[];
+  readonly furnaces: readonly FurnaceState[];
+  readonly turrets: readonly TurretState[];
+  readonly openChestSlots?: readonly ItemStack[] | null;
+  readonly openChestCoord?: TileCoord | null;
+}
+
+export type ClientToHostMessage =
+  | { type: 'join'; playerId: string; playerName: string }
+  | { type: 'input'; input: PlayerInputState }
+  | { type: 'action'; action: PlayerAction };
+
+export type HostToClientMessage =
+  | { type: 'welcome'; roomCode: string; playerId: string; snapshot: WorldSaveSnapshot; serverTick: number }
+  | { type: 'state'; packet: StatePacket }
+  | { type: 'tile_deltas'; deltas: readonly TileDelta[] }
+  | { type: 'explored_cells'; cells: readonly string[] }
+  | { type: 'event'; event: SimEventPacket }
+  | { type: 'error'; message: string };
+
+export type SignalMessage =
+  | {
+      type: 'ws_create';
+      playerId: string;
+      playerName: string;
+      worldName?: string;
+      seed?: number;
+      difficulty?: Difficulty;
+      hardcore?: boolean;
+      initialSnapshot?: WorldSaveSnapshot;
+    }
+  | { type: 'ws_join'; roomCode: string; playerId: string; playerName: string }
+  | { type: 'signal_host'; roomCode: string; playerId: string }
+  | { type: 'signal_hosted'; roomCode: string }
+  | { type: 'signal_join'; roomCode: string; peerId: string; peerName: string }
+  | { type: 'signal_offer'; roomCode: string; fromId: string; toId: string; sdp: unknown }
+  | { type: 'signal_answer'; roomCode: string; fromId: string; toId: string; sdp: unknown }
+  | { type: 'signal_ice'; roomCode: string; fromId: string; toId: string; candidate: unknown }
+  | { type: 'signal_peer_left'; roomCode: string; peerId: string }
+  | { type: 'signal_error'; message: string };

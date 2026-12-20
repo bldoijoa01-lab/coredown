@@ -4,6 +4,7 @@ export interface HudHotkeys {
   toggleCrafting: boolean;
   toggleInventory: boolean;
   toggleHelp: boolean;
+  toggleFullMap: boolean;
   escape: boolean;
 }
 
@@ -25,6 +26,7 @@ export class BrowserInput {
     toggleCrafting: false,
     toggleInventory: false,
     toggleHelp: false,
+    toggleFullMap: false,
     escape: false,
   };
 
@@ -51,10 +53,28 @@ export class BrowserInput {
     this.selectedSlot = ((slot % HOTBAR_SLOT_COUNT) + HOTBAR_SLOT_COUNT) % HOTBAR_SLOT_COUNT;
   }
 
+  private isTypingTarget(target: EventTarget | null): boolean {
+    if (!target || !(target instanceof HTMLElement)) return false;
+    return (
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      target.isContentEditable
+    );
+  }
+
   private bindEvents(): void {
     const onKeyDown = (e: KeyboardEvent): void => {
       if (this.onUserGesture) this.onUserGesture();
       const code = e.code;
+
+      if (this.isTypingTarget(e.target)) {
+        if (code === 'Escape' && !e.repeat) {
+          this.hotkeys.escape = true;
+        }
+        return;
+      }
+
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(code)) {
         e.preventDefault();
       }
@@ -71,6 +91,8 @@ export class BrowserInput {
           this.hotkeys.toggleCrafting = true;
         } else if (code === 'KeyI' || code === 'Tab') {
           this.hotkeys.toggleInventory = true;
+        } else if (code === 'KeyM') {
+          this.hotkeys.toggleFullMap = true;
         } else if (code === 'KeyH') {
           this.hotkeys.toggleHelp = true;
         } else if (code === 'Escape') {
@@ -192,6 +214,7 @@ export class BrowserInput {
       primaryHeld: this.primaryHeld,
       primaryPressed: this.primaryPressedQueued,
       interactPressed: this.interactQueued,
+      interactHeld: this.keysDown.has('KeyE'),
       selectedHotbarSlot: this.selectedSlot,
       toggleHotbarSetPressed: this.toggleSetQueued,
       skipBleedoutPressed: this.skipBleedoutQueued,
@@ -207,6 +230,7 @@ export class BrowserInput {
     this.hotkeys.toggleCrafting = false;
     this.hotkeys.toggleInventory = false;
     this.hotkeys.toggleHelp = false;
+    this.hotkeys.toggleFullMap = false;
     this.hotkeys.escape = false;
 
     return { input, hotkeys };

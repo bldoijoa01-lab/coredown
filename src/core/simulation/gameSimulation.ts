@@ -1,5 +1,5 @@
 import { getWeaponByItemId, type WeaponDefinition } from '../combat/weaponCatalog';
-import { BALANCE } from '../config/balance';
+import { BALANCE, type Difficulty } from '../config/balance';
 import { CraftingSystem, CraftResult } from '../items/craftingSystem';
 import { Inventory } from '../items/inventory';
 import {
@@ -13,6 +13,7 @@ import {
   isStackEmpty,
   type ItemStack,
 } from '../items/itemTypes';
+import type { SimEventPacket } from '../net/protocol';
 import {
   offsetTile,
   tileDistanceSq,
@@ -24,16 +25,28 @@ import { GroundType, TileObjectType, isObjectSolid } from '../world/types';
 import { createTileWithObject, getObjectDefinition } from '../world/worldGenerator';
 import { WorldMap } from '../world/worldMap';
 import type {
+  CoreProposalState,
   CoreState,
   DeathDropBag,
+  EnemyDamagedEvent,
   EnemyEntity,
   FurnaceState,
   GameStats,
   GrenadeEntity,
+  PingEvent,
+  PlayerDamagedEvent,
+  PlayerRevivedEvent,
   ProjectileEntity,
+  StructureRepairedEvent,
   TurretState,
 } from './entities';
-import { HOTBAR_SLOT_COUNT, PlayerState, type PlayerInputState } from './playerState';
+import {
+  HOTBAR_SLOT_COUNT,
+  PLAYER_COLORS,
+  PlayerState,
+  createEmptyInput,
+  type PlayerInputState,
+} from './playerState';
 import { ThreatSystem } from './threatSystem';
 
 export const CHEST_INVENTORY_SLOTS = 16;
@@ -42,6 +55,13 @@ export enum GamePhase {
   BaseSelection = 0,
   ActiveDefense = 1,
   GameOver = 2,
+}
+
+export interface GameSimulationOptions {
+  difficulty?: Difficulty;
+  hardcore?: boolean;
+  localPlayerId?: string;
+  localPlayerName?: string;
 }
 
 export interface TileBrokenEvent {
@@ -89,6 +109,7 @@ export interface ShotEvent {
   readonly x: number;
   readonly y: number;
   readonly angleRad: number;
+  readonly turretCoord?: TileCoord;
 }
 
 function isPlayerBuiltStructure(obj: TileObjectType): boolean {
@@ -116,7 +137,11 @@ function angleDiff(a: number, b: number): number {
 
 export class GameSimulation {
   public readonly world: WorldMap;
-  public readonly player: PlayerState;
+  public readonly players = new Map<string, PlayerState>();
+  public localPlayerId: string;
+  public difficulty: Difficulty;
+  public hardcore: boolean;
+
   public readonly threat: ThreatSystem;
   public readonly crafting: CraftingSystem;
   public readonly chests = new Map<string, Inventory>();
@@ -139,35 +164,196 @@ export class GameSimulation {
   public phase = GamePhase.BaseSelection;
   public coreCoord: TileCoord | null = null;
   public coreState: CoreState | null = null;
-  public openChestCoord: TileCoord | null = null;
-  public openFurnaceCoord: TileCoord | null = null;
+  public coreProposal: CoreProposalState | null = null;
   public coreBuildRadius = BALANCE.CORE_LV1_BUILD_RADIUS;
 
   private nextEntityId = 1;
   private activeWaveInProgress = false;
-  private lastFogTileKey = '';
+  private readonly lastFogByPlayer = new Map<string, string>();
+  private readonly pendingExploredCells: string[] = [];
 
-  private readonly toastListeners = new Set<(message: string) => void>();
+  private readonly toastListeners = new Set<(message: string, targetPlayerId?: string) => void>();
   private readonly tileDamagedListeners = new Set<(event: TileDamagedEvent) => void>();
   private readonly tileBrokenListeners = new Set<(event: TileBrokenEvent) => void>();
   private readonly corePlacedListeners = new Set<(coord: TileCoord) => void>();
   private readonly waveReachedListeners = new Set<(waveNumber: number) => void>();
   private readonly waveWarningListeners = new Set<(event: WaveWarningEvent) => void>();
+  private readonly waveClearedListeners = new Set<(waveNumber: number) => void>();
   private readonly meleeSwingListeners = new Set<(event: MeleeSwingEvent) => void>();
   private readonly explosionListeners = new Set<(event: ExplosionEvent) => void>();
   private readonly corePulseListeners = new Set<(event: CorePulseEvent) => void>();
   private readonly shotListeners = new Set<(event: ShotEvent) => void>();
+  private readonly enemyDamagedListeners = new Set<(event: EnemyDamagedEvent) => void>();
+  private readonly playerDamagedListeners = new Set<(event: PlayerDamagedEvent) => void>();
+  private readonly structureRepairedListeners = new Set<(event: StructureRepairedEvent) => void>();
+  private readonly playerRevivedListeners = new Set<(event: PlayerRevivedEvent) => void>();
+  private readonly pingListeners = new Set<(event: PingEvent) => void>();
 
-  constructor(seed: number, worldRadius = 256) {
+  constructor(seed: number, worldRadius = 256, options: GameSimulationOptions = {}) {
     this.world = new WorldMap(seed, worldRadius);
-    this.player = new PlayerState();
-    this.threat = new ThreatSystem(seed);
+    this.difficulty = options.difficulty ?? 'normal';
+    this.hardcore = options.hardcore ?? false;
+    this.localPlayerId = options.localPlayerId ?? 'player-1';
+
+    const localPlayer = new PlayerState(
+      this.localPlayerId,
+      options.localPlayerName ?? '개척자 1',
+      PLAYER_COLORS[0],
+      true,
+    );
+    this.players.set(localPlayer.id, localPlayer);
+
+    this.threat = new ThreatSystem(seed, this.difficulty);
+    this.threat.setScaling(1, this.difficulty);
     this.crafting = new CraftingSystem();
-    this.world.ensureChunksAround(this.player.currentTileCoord, 2);
-    this.revealFogAround(this.player.x, this.player.y, this.player.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
+    this.world.ensureChunksAround(localPlayer.currentTileCoord, 2);
+    this.revealFogAround(localPlayer.x, localPlayer.y, localPlayer.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
   }
 
-  public onToast(listener: (message: string) => void): () => void {
+  public get player(): PlayerState {
+    const existing = this.players.get(this.localPlayerId);
+    if (existing) return existing;
+    const first = this.players.values().next().value;
+    if (first) return first;
+    const fallback = new PlayerState(this.localPlayerId, '개척자 1', PLAYER_COLORS[0], this.coreCoord === null);
+    this.players.set(fallback.id, fallback);
+    return fallback;
+  }
+
+  public get openChestCoord(): TileCoord | null {
+    return this.player.openChestCoord;
+  }
+  public set openChestCoord(v: TileCoord | null) {
+    this.player.openChestCoord = v;
+  }
+
+  public get openFurnaceCoord(): TileCoord | null {
+    return this.player.openFurnaceCoord;
+  }
+  public set openFurnaceCoord(v: TileCoord | null) {
+    this.player.openFurnaceCoord = v;
+  }
+
+  public get isWaveInProgress(): boolean {
+    return this.activeWaveInProgress;
+  }
+
+  public ensureNextEntityIdAbove(id: number): void {
+    if (id >= this.nextEntityId) {
+      this.nextEntityId = id + 1;
+    }
+  }
+
+  public consumeNewExploredCells(): string[] {
+    if (this.pendingExploredCells.length === 0) return [];
+    const batch = this.pendingExploredCells.slice();
+    this.pendingExploredCells.length = 0;
+    return batch;
+  }
+
+  public applyExploredCells(cells: readonly string[]): void {
+    for (const c of cells) {
+      this.exploredCells.add(c);
+    }
+  }
+
+  public getPlayer(playerId?: string): PlayerState | undefined {
+    return this.players.get(playerId ?? this.localPlayerId);
+  }
+
+  public getConnectedPlayers(): PlayerState[] {
+    const list: PlayerState[] = [];
+    for (const p of this.players.values()) {
+      if (p.connected) list.push(p);
+    }
+    return list;
+  }
+
+  public addOrReconnectPlayer(id: string, name?: string): PlayerState | null {
+    const existing = this.players.get(id);
+    if (existing) {
+      if (!existing.connected && this.getConnectedPlayers().length >= BALANCE.MAX_PLAYERS) {
+        return null;
+      }
+      existing.connected = true;
+      if (name && name.trim()) {
+        existing.name = name.trim().slice(0, 20);
+      }
+      this.revealFogAround(existing.x, existing.y, existing.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
+      this.threat.setScaling(this.getConnectedPlayers().length, this.difficulty);
+      this.emitToast(`${existing.name} 재참가! (인원 ${this.getConnectedPlayers().length}/${BALANCE.MAX_PLAYERS})`);
+      return existing;
+    }
+
+    if (this.getConnectedPlayers().length >= BALANCE.MAX_PLAYERS) {
+      return null;
+    }
+
+    const idx = this.players.size + 1;
+    let anyHasCoreKit = false;
+    for (const p of this.players.values()) {
+      if (p.inventory.countOf(ItemId.CoreKit) > 0) {
+        anyHasCoreKit = true;
+        break;
+      }
+    }
+    const giveCoreKit = this.coreCoord === null && !anyHasCoreKit;
+    const displayName = name && name.trim() ? name.trim().slice(0, 20) : `개척자 ${idx}`;
+    const color = PLAYER_COLORS[(idx - 1) % PLAYER_COLORS.length];
+    const p = new PlayerState(id, displayName, color, giveCoreKit);
+
+    if (this.coreCoord) {
+      const spawn = offsetTile(this.coreCoord, 0, 1);
+      p.x = spawn.x + 0.5;
+      p.y = spawn.y + 0.5;
+      p.layer = spawn.layer;
+      p.respawnCoord = spawn;
+    } else {
+      const offset = (this.players.size % 4) * 0.7;
+      p.x = 0.5 + Math.cos(offset) * 1.1;
+      p.y = 0.5 + Math.sin(offset) * 1.1;
+    }
+
+    this.players.set(id, p);
+    this.world.ensureChunksAround(p.currentTileCoord, 1);
+    this.revealFogAround(p.x, p.y, p.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
+    this.threat.setScaling(this.getConnectedPlayers().length, this.difficulty);
+    this.emitToast(`${p.name} 합류! (인원 ${this.getConnectedPlayers().length}/${BALANCE.MAX_PLAYERS})`);
+    return p;
+  }
+
+  public disconnectPlayer(id: string): void {
+    const p = this.players.get(id);
+    if (!p || !p.connected) return;
+    p.connected = false;
+    p.isMoving = false;
+    p.openChestCoord = null;
+    p.openFurnaceCoord = null;
+    p.reviveProgress = 0;
+
+    const remaining = this.getConnectedPlayers();
+    this.threat.setScaling(Math.max(1, remaining.length), this.difficulty);
+
+    if (this.coreProposal) {
+      this.coreProposal.approvals = this.coreProposal.approvals.filter((aid) => aid !== id);
+      if (this.coreProposal.proposerId === id && remaining.length === 0) {
+        this.coreProposal = null;
+      } else if (
+        this.coreProposal.proposerId !== id &&
+        remaining.length > 0 &&
+        remaining.every((r) => this.coreProposal!.approvals.includes(r.id))
+      ) {
+        this.commitCorePlacement(this.coreProposal.coord);
+      } else if (this.coreProposal.proposerId === id) {
+        this.coreProposal = null;
+      }
+    }
+
+    this.emitToast(`${p.name} 퇴장 (캐릭터·소지품 보존)`);
+  }
+
+  // Event subscriptions
+  public onToast(listener: (message: string, targetPlayerId?: string) => void): () => void {
     this.toastListeners.add(listener);
     return () => this.toastListeners.delete(listener);
   }
@@ -191,6 +377,10 @@ export class GameSimulation {
     this.waveWarningListeners.add(listener);
     return () => this.waveWarningListeners.delete(listener);
   }
+  public onWaveCleared(listener: (waveNumber: number) => void): () => void {
+    this.waveClearedListeners.add(listener);
+    return () => this.waveClearedListeners.delete(listener);
+  }
   public onMeleeSwing(listener: (event: MeleeSwingEvent) => void): () => void {
     this.meleeSwingListeners.add(listener);
     return () => this.meleeSwingListeners.delete(listener);
@@ -206,6 +396,86 @@ export class GameSimulation {
   public onShot(listener: (event: ShotEvent) => void): () => void {
     this.shotListeners.add(listener);
     return () => this.shotListeners.delete(listener);
+  }
+  public onEnemyDamaged(listener: (event: EnemyDamagedEvent) => void): () => void {
+    this.enemyDamagedListeners.add(listener);
+    return () => this.enemyDamagedListeners.delete(listener);
+  }
+  public onPlayerDamaged(listener: (event: PlayerDamagedEvent) => void): () => void {
+    this.playerDamagedListeners.add(listener);
+    return () => this.playerDamagedListeners.delete(listener);
+  }
+  public onStructureRepaired(listener: (event: StructureRepairedEvent) => void): () => void {
+    this.structureRepairedListeners.add(listener);
+    return () => this.structureRepairedListeners.delete(listener);
+  }
+  public onPlayerRevived(listener: (event: PlayerRevivedEvent) => void): () => void {
+    this.playerRevivedListeners.add(listener);
+    return () => this.playerRevivedListeners.delete(listener);
+  }
+  public onPing(listener: (event: PingEvent) => void): () => void {
+    this.pingListeners.add(listener);
+    return () => this.pingListeners.delete(listener);
+  }
+
+  public dispatchRemoteEvent(ev: SimEventPacket): void {
+    switch (ev.type) {
+      case 'toast':
+        if (!ev.targetPlayerId || ev.targetPlayerId === this.localPlayerId) {
+          this.emitToast(ev.message);
+        }
+        break;
+      case 'tile_damaged':
+        this.emitTileDamaged(ev.event);
+        break;
+      case 'tile_broken':
+        for (const l of this.tileBrokenListeners) l(ev.event);
+        break;
+      case 'melee_swing':
+        for (const l of this.meleeSwingListeners) l(ev.event);
+        break;
+      case 'shot':
+        for (const l of this.shotListeners) l(ev.event);
+        break;
+      case 'explosion':
+        for (const l of this.explosionListeners) l(ev.event);
+        break;
+      case 'core_pulse':
+        for (const l of this.corePulseListeners) l(ev.event);
+        break;
+      case 'wave_warning':
+        for (const l of this.waveWarningListeners) l(ev.event);
+        break;
+      case 'enemy_damaged':
+        for (const l of this.enemyDamagedListeners) l(ev.event);
+        break;
+      case 'player_damaged':
+        for (const l of this.playerDamagedListeners) l(ev.event);
+        break;
+      case 'structure_repaired':
+        for (const l of this.structureRepairedListeners) l(ev.event);
+        break;
+      case 'player_revived':
+        for (const l of this.playerRevivedListeners) l(ev.event);
+        break;
+      case 'ping':
+        for (const l of this.pingListeners) l(ev.event);
+        break;
+      case 'wave_cleared':
+        for (const l of this.waveClearedListeners) l(ev.waveNumber);
+        break;
+    }
+  }
+
+  public emitPing(x: number, y: number, playerId = this.localPlayerId): void {
+    const p = this.players.get(playerId);
+    const ev: PingEvent = {
+      playerId,
+      x,
+      y,
+      color: p?.color ?? '#ffe066',
+    };
+    for (const l of this.pingListeners) l(ev);
   }
 
   public isWorldExplored(wx: number, wy: number, layer = 0): boolean {
@@ -229,13 +499,27 @@ export class GameSimulation {
         const dx = centerX - worldX;
         const dy = centerY - worldY;
         if (dx * dx + dy * dy <= rSq) {
-          this.exploredCells.add(`${cx},${cy},${layer}`);
+          const key = `${cx},${cy},${layer}`;
+          if (!this.exploredCells.has(key)) {
+            this.exploredCells.add(key);
+            this.pendingExploredCells.push(key);
+          }
         }
       }
     }
   }
 
   public tick(dt: number, input: PlayerInputState, isNight = false): void {
+    const inputs = new Map<string, PlayerInputState>();
+    inputs.set(this.localPlayerId, input);
+    this.tickMultiplayer(dt, inputs, isNight);
+  }
+
+  public tickMultiplayer(
+    dt: number,
+    inputs: ReadonlyMap<string, PlayerInputState>,
+    isNight = false,
+  ): void {
     const safeDt = dt < 0 ? 0 : dt;
     if (this.phase === GamePhase.GameOver) {
       return;
@@ -245,55 +529,73 @@ export class GameSimulation {
       this.stats.survivedSeconds += safeDt;
     }
 
-    if (input.toggleHotbarSetPressed) {
-      this.player.toggleHotbarSet();
-    } else if (input.selectedHotbarSlot >= 0 && input.selectedHotbarSlot < HOTBAR_SLOT_COUNT) {
-      this.player.selectedHotbarIndex = input.selectedHotbarSlot;
+    const connected = this.getConnectedPlayers();
+    const beingRevivedBy = new Map<string, PlayerState>();
+
+    // Co-op revive pass: alive player holding E/interact within REVIVE_RADIUS pauses bleedout & revives
+    for (const reviver of connected) {
+      if (!reviver.isAlive) continue;
+      const inp = inputs.get(reviver.id);
+      if (!inp?.interactHeld) continue;
+      for (const target of connected) {
+        if (target.id === reviver.id || target.lifeState !== 'downed' || target.layer !== reviver.layer) {
+          continue;
+        }
+        const dx = target.x - reviver.x;
+        const dy = target.y - reviver.y;
+        if (dx * dx + dy * dy <= BALANCE.REVIVE_RADIUS * BALANCE.REVIVE_RADIUS) {
+          if (!beingRevivedBy.has(target.id)) {
+            beingRevivedBy.set(target.id, reviver);
+          }
+        }
+      }
     }
 
-    if (this.player.invulnTimer > 0) {
-      this.player.invulnTimer = Math.max(0, this.player.invulnTimer - safeDt);
-    }
-    if (this.player.hurtFlashTimer > 0) {
-      this.player.hurtFlashTimer = Math.max(0, this.player.hurtFlashTimer - safeDt);
-    }
-    if (this.player.swingCooldownTimer > 0) {
-      this.player.swingCooldownTimer = Math.max(0, this.player.swingCooldownTimer - safeDt);
-    }
-    if (this.player.attackCooldownTimer > 0) {
-      this.player.attackCooldownTimer = Math.max(0, this.player.attackCooldownTimer - safeDt);
-    }
-
-    this.updatePlayerLifecycle(safeDt, input);
-
-    if (this.player.isAlive) {
-      const aimDx = input.aimWorldX - this.player.x;
-      const aimDy = input.aimWorldY - this.player.y;
-      if (aimDx * aimDx + aimDy * aimDy > 0.0001) {
-        this.player.aimAngleRad = Math.atan2(aimDy, aimDx);
+    for (const p of connected) {
+      const inp = inputs.get(p.id) ?? createEmptyInput(p.selectedHotbarIndex);
+      if (inp.toggleHotbarSetPressed) {
+        p.toggleHotbarSet();
+      } else if (inp.selectedHotbarSlot >= 0 && inp.selectedHotbarSlot < HOTBAR_SLOT_COUNT) {
+        p.selectedHotbarIndex = inp.selectedHotbarSlot;
       }
 
-      this.updateMovementAndDash(safeDt, input);
-      const curKey = tileKey(this.player.currentTileCoord);
-      if (curKey !== this.lastFogTileKey) {
-        this.lastFogTileKey = curKey;
-        this.revealFogAround(this.player.x, this.player.y, this.player.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
-      }
+      if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - safeDt);
+      if (p.hurtFlashTimer > 0) p.hurtFlashTimer = Math.max(0, p.hurtFlashTimer - safeDt);
+      if (p.swingCooldownTimer > 0) p.swingCooldownTimer = Math.max(0, p.swingCooldownTimer - safeDt);
+      if (p.attackCooldownTimer > 0) p.attackCooldownTimer = Math.max(0, p.attackCooldownTimer - safeDt);
 
-      this.tryPickupDropBags();
-      this.validateOpenModals();
+      const reviver = beingRevivedBy.get(p.id);
+      this.updatePlayerLifecycleFor(p, safeDt, inp, reviver);
 
-      if (input.interactPressed) {
-        this.handleInteract(input.aimWorldX, input.aimWorldY);
-      }
+      if (p.isAlive) {
+        const aimDx = inp.aimWorldX - p.x;
+        const aimDy = inp.aimWorldY - p.y;
+        if (aimDx * aimDx + aimDy * aimDy > 0.0001) {
+          p.aimAngleRad = Math.atan2(aimDy, aimDx);
+        }
 
-      if (input.primaryHeld || input.primaryPressed) {
-        this.handlePrimaryAction(input);
+        this.updateMovementAndDashFor(p, safeDt, inp);
+        const curKey = tileKey(p.currentTileCoord);
+        if (curKey !== this.lastFogByPlayer.get(p.id)) {
+          this.lastFogByPlayer.set(p.id, curKey);
+          this.revealFogAround(p.x, p.y, p.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
+        }
+
+        this.tryPickupDropBagsFor(p);
+        this.validateOpenModalsFor(p);
+
+        if (inp.interactPressed) {
+          this.handleInteractFor(p, inp.aimWorldX, inp.aimWorldY);
+        }
+
+        if (inp.primaryHeld || inp.primaryPressed) {
+          this.handlePrimaryActionFor(p, inp);
+        }
+      } else {
+        p.isMoving = false;
+        p.openChestCoord = null;
+        p.openFurnaceCoord = null;
       }
-    } else {
-      this.player.isMoving = false;
-      this.openChestCoord = null;
-      this.openFurnaceCoord = null;
     }
 
     this.world.tickRegrowth(safeDt);
@@ -312,9 +614,7 @@ export class GameSimulation {
         directionLabel: this.threat.upcomingDirectionLabel,
         enemyCount: this.threat.upcomingEnemyCount,
       };
-      this.emitToast(
-        `⚠ 웨이브 ${ev.waveNumber} 예고! ${ev.directionLabel}에서 돌격형 ${ev.enemyCount}마리 접근`,
-      );
+      this.emitToast(`⚠ 웨이브 ${ev.waveNumber} 예고! ${ev.directionLabel}에서 돌격형 ${ev.enemyCount}마리 접근`);
       for (const listener of this.waveWarningListeners) {
         listener(ev);
       }
@@ -337,86 +637,121 @@ export class GameSimulation {
     if (this.activeWaveInProgress && this.enemies.length === 0) {
       this.activeWaveInProgress = false;
       this.stats.wavesCleared += 1;
-      this.emitToast(`웨이브 방어 성공! 다음 습격까지 거점을 정비하세요.`);
-    }
-  }
-
-  private updatePlayerLifecycle(dt: number, input: PlayerInputState): void {
-    if (this.player.lifeState === 'downed') {
-      this.player.downedTimer -= dt;
-      if (this.player.downedTimer <= 0 || input.skipBleedoutPressed) {
-        this.dropPartialInventory();
-        this.player.lifeState = 'respawning';
-        this.player.respawnTimer = BALANCE.RESPAWN_WAIT_SECONDS;
-        this.emitToast('쓰러짐 만료 — 소지품 일부를 떨어뜨렸습니다. 코어에서 부활 대기 중...');
-      }
-    } else if (this.player.lifeState === 'respawning') {
-      this.player.respawnTimer -= dt;
-      if (this.player.respawnTimer <= 0) {
-        this.respawnPlayerAtCore();
+      this.emitToast('웨이브 방어 성공! 다음 습격까지 거점을 정비하세요.');
+      const clearedWave = Math.max(1, this.threat.waveNumber - 1);
+      for (const listener of this.waveClearedListeners) {
+        listener(clearedWave);
       }
     }
   }
 
-  private dropPartialInventory(): void {
+  private updatePlayerLifecycleFor(
+    p: PlayerState,
+    dt: number,
+    input: PlayerInputState,
+    reviver?: PlayerState,
+  ): void {
+    if (p.lifeState === 'downed') {
+      if (reviver) {
+        p.reviveProgress += dt;
+        if (p.reviveProgress >= BALANCE.REVIVE_HOLD_SECONDS) {
+          p.lifeState = 'alive';
+          p.hp = Math.max(1, Math.round(p.maxHp * BALANCE.REVIVE_HP_RATIO));
+          p.downedTimer = 0;
+          p.reviveProgress = 0;
+          p.invulnTimer = 1.5;
+          this.emitToast(`${reviver.name}님이 ${p.name}님을 구조했습니다!`);
+          const ev: PlayerRevivedEvent = {
+            targetId: p.id,
+            reviverId: reviver.id,
+            x: p.x,
+            y: p.y,
+          };
+          for (const l of this.playerRevivedListeners) l(ev);
+        }
+        return;
+      }
+
+      p.reviveProgress = Math.max(0, p.reviveProgress - dt * 2);
+      p.downedTimer -= dt;
+      if (p.downedTimer <= 0 || input.skipBleedoutPressed) {
+        this.dropPartialInventoryFor(p);
+        p.lifeState = 'respawning';
+        p.respawnTimer = BALANCE.RESPAWN_WAIT_SECONDS;
+        p.reviveProgress = 0;
+        this.emitToast('쓰러짐 만료 — 소지품 일부를 떨어뜨렸습니다. 코어에서 부활 대기 중...', p.id);
+      }
+    } else if (p.lifeState === 'respawning') {
+      p.respawnTimer -= dt;
+      if (p.respawnTimer <= 0) {
+        this.respawnPlayerAtCore(p);
+      }
+    }
+  }
+
+  private dropPartialInventoryFor(p: PlayerState): void {
     const dropped: ItemStack[] = [];
-    for (let i = 0; i < this.player.inventory.slotCount; i++) {
-      const s = this.player.inventory.getSlot(i);
+    for (let i = 0; i < p.inventory.slotCount; i++) {
+      const s = p.inventory.getSlot(i);
       if (isStackEmpty(s) || isPreservedOnDeath(s.id)) {
         continue;
       }
       const dropCount = Math.floor(s.count * BALANCE.DEATH_RESOURCE_DROP_RATIO);
       if (dropCount > 0) {
-        this.player.inventory.removeAt(i, dropCount);
+        p.inventory.removeAt(i, dropCount);
         dropped.push({ id: s.id, count: dropCount });
       }
     }
     if (dropped.length > 0) {
       this.dropBags.push({
         id: this.nextEntityId++,
-        x: this.player.x,
-        y: this.player.y,
-        layer: this.player.layer,
+        x: p.x,
+        y: p.y,
+        layer: p.layer,
         items: dropped,
       });
     }
   }
 
-  public skipBleedout(): void {
-    if (this.player.lifeState === 'downed') {
-      this.dropPartialInventory();
-      this.player.lifeState = 'respawning';
-      this.player.respawnTimer = BALANCE.RESPAWN_WAIT_SECONDS;
-      this.emitToast('코어 부활 대기 시작 (15초)...');
-    } else if (this.player.lifeState === 'respawning') {
-      this.respawnPlayerAtCore();
+  public skipBleedout(playerId = this.localPlayerId): void {
+    const p = this.players.get(playerId);
+    if (!p) return;
+    if (p.lifeState === 'downed') {
+      this.dropPartialInventoryFor(p);
+      p.lifeState = 'respawning';
+      p.respawnTimer = BALANCE.RESPAWN_WAIT_SECONDS;
+      p.reviveProgress = 0;
+      this.emitToast('코어 부활 대기 시작 (15초)...', p.id);
+    } else if (p.lifeState === 'respawning') {
+      this.respawnPlayerAtCore(p);
     }
   }
 
-  private respawnPlayerAtCore(): void {
-    const r = this.player.respawnCoord;
-    this.player.x = r.x + 0.5;
-    this.player.y = r.y + 0.5;
-    this.player.layer = r.layer;
-    this.player.hp = this.player.maxHp;
-    this.player.lifeState = 'alive';
-    this.player.downedTimer = 0;
-    this.player.respawnTimer = 0;
-    this.player.invulnTimer = 1.5;
-    this.emitToast('코어에서 부활했습니다! 떨어진 가방을 회수하세요.');
+  private respawnPlayerAtCore(p: PlayerState): void {
+    const r = p.respawnCoord;
+    p.x = r.x + 0.5;
+    p.y = r.y + 0.5;
+    p.layer = r.layer;
+    p.hp = p.maxHp;
+    p.lifeState = 'alive';
+    p.downedTimer = 0;
+    p.respawnTimer = 0;
+    p.reviveProgress = 0;
+    p.invulnTimer = 1.5;
+    this.emitToast('코어에서 부활했습니다! 떨어진 가방을 회수하세요.', p.id);
   }
 
-  private tryPickupDropBags(): void {
+  private tryPickupDropBagsFor(p: PlayerState): void {
     for (let i = this.dropBags.length - 1; i >= 0; i--) {
       const bag = this.dropBags[i];
-      if (bag.layer !== this.player.layer) continue;
-      const dx = bag.x - this.player.x;
-      const dy = bag.y - this.player.y;
+      if (bag.layer !== p.layer) continue;
+      const dx = bag.x - p.x;
+      const dy = bag.y - p.y;
       if (dx * dx + dy * dy <= 1.2 * 1.2) {
         const remaining: ItemStack[] = [];
         let recovered = 0;
         for (const item of bag.items) {
-          const left = this.player.inventory.addItem(item.id, item.count);
+          const left = p.inventory.addItem(item.id, item.count);
           recovered += item.count - left;
           if (left > 0) {
             remaining.push({ id: item.id, count: left });
@@ -424,35 +759,50 @@ export class GameSimulation {
         }
         if (remaining.length === 0) {
           this.dropBags.splice(i, 1);
-          this.emitToast('떨어진 소지품을 모두 회수했습니다!');
+          this.emitToast('떨어진 소지품을 모두 회수했습니다!', p.id);
         } else {
           bag.items = remaining;
           if (recovered > 0) {
-            this.emitToast('인벤토리가 부족해 일부 소지품만 회수했습니다.');
+            this.emitToast('인벤토리가 부족해 일부 소지품만 회수했습니다.', p.id);
           }
         }
       }
     }
   }
 
-  public damagePlayer(amount: number): void {
-    if (!this.player.isAlive || this.player.invulnTimer > 0 || amount <= 0) {
+  public damagePlayer(amount: number, playerId = this.localPlayerId): void {
+    const p = this.players.get(playerId);
+    if (!p || !p.isAlive || p.invulnTimer > 0 || amount <= 0) {
       return;
     }
-    this.player.hp = Math.max(0, this.player.hp - amount);
-    this.player.hurtFlashTimer = 0.2;
-    this.player.invulnTimer = BALANCE.PLAYER_HURT_INVULN_DURATION;
+    p.hp = Math.max(0, p.hp - amount);
+    p.hurtFlashTimer = 0.2;
+    p.invulnTimer = BALANCE.PLAYER_HURT_INVULN_DURATION;
 
-    if (this.player.hp <= 0) {
-      this.player.lifeState = 'downed';
-      this.player.downedTimer = BALANCE.DOWNED_BLEEDOUT_SECONDS;
-      this.emitToast('쓰러졌습니다! (구조 제한 30초 · 솔로는 R키로 코어 부활)');
+    const dmgEvent: PlayerDamagedEvent = {
+      playerId: p.id,
+      x: p.x,
+      y: p.y,
+      damage: amount,
+    };
+    for (const l of this.playerDamagedListeners) l(dmgEvent);
+
+    if (p.hp <= 0) {
+      p.lifeState = 'downed';
+      p.downedTimer = BALANCE.DOWNED_BLEEDOUT_SECONDS;
+      p.reviveProgress = 0;
+      const others = this.getConnectedPlayers().filter((o) => o.id !== p.id).length;
+      if (others > 0) {
+        this.emitToast(`${p.name}님이 쓰러졌습니다! 근처에서 E키를 3초간 눌러 구조하세요.`);
+      } else {
+        this.emitToast('쓰러졌습니다! (구조 제한 30초 · 솔로는 R키로 코어 부활)', p.id);
+      }
     }
   }
 
-  private updateMovementAndDash(dt: number, input: PlayerInputState): void {
-    if (this.player.dashCooldownTimer > 0) {
-      this.player.dashCooldownTimer = Math.max(0, this.player.dashCooldownTimer - dt);
+  private updateMovementAndDashFor(p: PlayerState, dt: number, input: PlayerInputState): void {
+    if (p.dashCooldownTimer > 0) {
+      p.dashCooldownTimer = Math.max(0, p.dashCooldownTimer - dt);
     }
 
     let mx = input.moveX;
@@ -462,52 +812,52 @@ export class GameSimulation {
       const len = Math.sqrt(lenSq);
       mx /= len;
       my /= len;
-      this.player.isMoving = true;
+      p.isMoving = true;
     } else {
       mx = 0;
       my = 0;
-      this.player.isMoving = false;
+      p.isMoving = false;
     }
 
-    if (input.dashPressed && !this.player.isDashing && this.player.dashCooldownTimer <= 0) {
+    if (input.dashPressed && !p.isDashing && p.dashCooldownTimer <= 0) {
       if (mx === 0 && my === 0) {
-        this.player.dashDirX = Math.cos(this.player.aimAngleRad);
-        this.player.dashDirY = Math.sin(this.player.aimAngleRad);
+        p.dashDirX = Math.cos(p.aimAngleRad);
+        p.dashDirY = Math.sin(p.aimAngleRad);
       } else {
-        this.player.dashDirX = mx;
-        this.player.dashDirY = my;
+        p.dashDirX = mx;
+        p.dashDirY = my;
       }
-      this.player.dashTimer = this.player.dashDuration;
-      this.player.dashCooldownTimer = this.player.dashCooldown;
-      this.player.invulnTimer = Math.max(this.player.invulnTimer, BALANCE.PLAYER_DASH_INVULN_DURATION);
+      p.dashTimer = p.dashDuration;
+      p.dashCooldownTimer = p.dashCooldown;
+      p.invulnTimer = Math.max(p.invulnTimer, BALANCE.PLAYER_DASH_INVULN_DURATION);
     }
 
     let vx: number;
     let vy: number;
-    if (this.player.isDashing) {
-      vx = this.player.dashDirX * this.player.dashSpeed;
-      vy = this.player.dashDirY * this.player.dashSpeed;
-      this.player.dashTimer = Math.max(0, this.player.dashTimer - dt);
-      this.player.isMoving = true;
+    if (p.isDashing) {
+      vx = p.dashDirX * p.dashSpeed;
+      vy = p.dashDirY * p.dashSpeed;
+      p.dashTimer = Math.max(0, p.dashTimer - dt);
+      p.isMoving = true;
     } else {
-      vx = mx * this.player.moveSpeed;
-      vy = my * this.player.moveSpeed;
+      vx = mx * p.moveSpeed;
+      vy = my * p.moveSpeed;
     }
 
-    this.movePlayerWithCollision(vx * dt, vy * dt);
+    this.movePlayerWithCollision(p, vx * dt, vy * dt);
   }
 
-  private movePlayerWithCollision(dx: number, dy: number): void {
+  private movePlayerWithCollision(p: PlayerState, dx: number, dy: number): void {
     if (dx !== 0) {
-      const nextX = this.player.x + dx;
-      if (!this.overlapsSolid(nextX, this.player.y, this.player.radius, this.player.layer)) {
-        this.player.x = nextX;
+      const nextX = p.x + dx;
+      if (!this.overlapsSolid(nextX, p.y, p.radius, p.layer)) {
+        p.x = nextX;
       }
     }
     if (dy !== 0) {
-      const nextY = this.player.y + dy;
-      if (!this.overlapsSolid(this.player.x, nextY, this.player.radius, this.player.layer)) {
-        this.player.y = nextY;
+      const nextY = p.y + dy;
+      if (!this.overlapsSolid(p.x, nextY, p.radius, p.layer)) {
+        p.y = nextY;
       }
     }
   }
@@ -529,40 +879,42 @@ export class GameSimulation {
     return false;
   }
 
-  private validateOpenModals(): void {
-    if (this.openChestCoord) {
-      const c = this.openChestCoord;
-      const dx = c.x + 0.5 - this.player.x;
-      const dy = c.y + 0.5 - this.player.y;
+  private validateOpenModalsFor(p: PlayerState): void {
+    if (p.openChestCoord) {
+      const c = p.openChestCoord;
+      const dx = c.x + 0.5 - p.x;
+      const dy = c.y + 0.5 - p.y;
       if (dx * dx + dy * dy > 3.5 * 3.5 || this.world.getTile(c).object !== TileObjectType.Chest) {
-        this.openChestCoord = null;
+        p.openChestCoord = null;
       }
     }
-    if (this.openFurnaceCoord) {
-      const f = this.openFurnaceCoord;
-      const dx = f.x + 0.5 - this.player.x;
-      const dy = f.y + 0.5 - this.player.y;
+    if (p.openFurnaceCoord) {
+      const f = p.openFurnaceCoord;
+      const dx = f.x + 0.5 - p.x;
+      const dy = f.y + 0.5 - p.y;
       if (dx * dx + dy * dy > 3.5 * 3.5 || this.world.getTile(f).object !== TileObjectType.Furnace) {
-        this.openFurnaceCoord = null;
+        p.openFurnaceCoord = null;
       }
     }
   }
 
-  public getAimedTile(aimWorldX: number, aimWorldY: number): TileCoord {
+  public getAimedTile(aimWorldX: number, aimWorldY: number, playerId = this.localPlayerId): TileCoord {
+    const p = this.players.get(playerId) ?? this.player;
     return {
       x: Math.floor(aimWorldX),
       y: Math.floor(aimWorldY),
-      layer: this.player.layer,
+      layer: p.layer,
     };
   }
 
-  public isWithinReach(target: TileCoord): boolean {
-    if (target.layer !== this.player.layer) {
+  public isWithinReach(target: TileCoord, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    if (!p || target.layer !== p.layer) {
       return false;
     }
-    const dx = target.x + 0.5 - this.player.x;
-    const dy = target.y + 0.5 - this.player.y;
-    return dx * dx + dy * dy <= this.player.reach * this.player.reach;
+    const dx = target.x + 0.5 - p.x;
+    const dy = target.y + 0.5 - p.y;
+    return dx * dx + dy * dy <= p.reach * p.reach;
   }
 
   public isInBuildArea(target: TileCoord): boolean {
@@ -575,16 +927,18 @@ export class GameSimulation {
     return tileDistanceSq(this.coreCoord, target) <= this.coreBuildRadius * this.coreBuildRadius;
   }
 
-  public isNearWorkbench(radius = 3.5): boolean {
+  public isNearWorkbench(radius = 3.5, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    if (!p) return false;
     const r = Math.ceil(radius);
-    const center = this.player.currentTileCoord;
+    const center = p.currentTileCoord;
     const rSq = radius * radius;
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         const tc = offsetTile(center, dx, dy);
         if (this.world.getTile(tc).object === TileObjectType.Workbench) {
-          const ddx = tc.x + 0.5 - this.player.x;
-          const ddy = tc.y + 0.5 - this.player.y;
+          const ddx = tc.x + 0.5 - p.x;
+          const ddy = tc.y + 0.5 - p.y;
           if (ddx * ddx + ddy * ddy <= rSq) {
             return true;
           }
@@ -594,7 +948,7 @@ export class GameSimulation {
     return false;
   }
 
-  public canPlaceObjectAt(target: TileCoord, objType: TileObjectType): boolean {
+  public canPlaceObjectAt(target: TileCoord, objType: TileObjectType, playerId = this.localPlayerId): boolean {
     if (!this.world.isInBounds(target)) {
       return false;
     }
@@ -612,32 +966,35 @@ export class GameSimulation {
       return false;
     }
     if (isObjectSolid(objType)) {
-      const minX = this.player.x - this.player.radius;
-      const maxX = this.player.x + this.player.radius;
-      const minY = this.player.y - this.player.radius;
-      const maxY = this.player.y + this.player.radius;
-      if (maxX > target.x && minX < target.x + 1 && maxY > target.y && minY < target.y + 1) {
-        return false;
+      const checkPlayers = this.getConnectedPlayers();
+      const targets = checkPlayers.length > 0 ? checkPlayers : [this.players.get(playerId) ?? this.player];
+      for (const pl of targets) {
+        const minX = pl.x - pl.radius;
+        const maxX = pl.x + pl.radius;
+        const minY = pl.y - pl.radius;
+        const maxY = pl.y + pl.radius;
+        if (maxX > target.x && minX < target.x + 1 && maxY > target.y && minY < target.y + 1) {
+          return false;
+        }
       }
     }
     return true;
   }
 
-  private handlePrimaryAction(input: PlayerInputState): void {
-    const held = this.player.inventory.getSlot(this.player.selectedHotbarSlot);
+  private handlePrimaryActionFor(p: PlayerState, input: PlayerInputState): void {
+    const held = p.inventory.getSlot(p.selectedHotbarSlot);
     const heldDef = getItemDefinition(held.id);
 
-    // Weapons act toward 360 aim anywhere (not restricted to mining reach)
     if (!isStackEmpty(held) && heldDef.category === ItemCategory.Weapon) {
       const weapon = getWeaponByItemId(held.id);
       if (weapon && (weapon.kind === 'thrown_explosive' ? input.primaryPressed : true)) {
-        this.useWeapon(weapon, input.aimWorldX, input.aimWorldY);
+        this.useWeaponFor(p, weapon, input.aimWorldX, input.aimWorldY);
       }
       return;
     }
 
-    const target = this.getAimedTile(input.aimWorldX, input.aimWorldY);
-    if (!this.isWithinReach(target)) {
+    const target = this.getAimedTile(input.aimWorldX, input.aimWorldY, p.id);
+    if (!this.isWithinReach(target, p.id)) {
       return;
     }
 
@@ -647,12 +1004,12 @@ export class GameSimulation {
       heldDef.placesObject !== TileObjectType.None
     ) {
       if (input.primaryPressed) {
-        this.tryPlaceItem(target, heldDef.placesObject);
+        this.tryPlaceItemFor(p, target, heldDef.placesObject);
       }
       return;
     }
 
-    if (this.player.swingCooldownTimer > 0) {
+    if (p.swingCooldownTimer > 0) {
       return;
     }
 
@@ -668,38 +1025,36 @@ export class GameSimulation {
       repairPower = heldDef.repairPower ?? 0;
     }
 
-    // Wrench repairs damaged player structures on left click
     if (toolKind === ToolKind.Wrench) {
-      if (this.tryRepairStructure(target, repairPower || 25)) {
-        this.player.swingCooldownTimer = this.player.swingInterval;
+      if (this.tryRepairStructure(target, repairPower || 25, p.id)) {
+        p.swingCooldownTimer = p.swingInterval;
         return;
       }
     }
 
-    // Shovel levels Grass <-> Dirt on empty ground tiles
     if (toolKind === ToolKind.Shovel) {
       const tile = this.world.getTile(target);
       if (tile.object === TileObjectType.None) {
         if (tile.ground === GroundType.Grass) {
           tile.ground = GroundType.Dirt;
           this.world.setTile(target, tile);
-          this.player.swingCooldownTimer = this.player.swingInterval;
+          p.swingCooldownTimer = p.swingInterval;
           return;
         }
         if (tile.ground === GroundType.Dirt) {
           tile.ground = GroundType.Grass;
           this.world.setTile(target, tile);
-          this.player.swingCooldownTimer = this.player.swingInterval;
+          p.swingCooldownTimer = p.swingInterval;
           return;
         }
       }
     }
 
-    this.tryMineTile(target, tier, power, toolKind);
-    this.player.swingCooldownTimer = this.player.swingInterval;
+    this.tryMineTileFor(p, target, tier, power, toolKind);
+    p.swingCooldownTimer = p.swingInterval;
   }
 
-  private tryRepairStructure(target: TileCoord, amount: number): boolean {
+  private tryRepairStructure(target: TileCoord, amount: number, playerId: string): boolean {
     const tile = this.world.getTile(target);
     if (!isPlayerBuiltStructure(tile.object)) {
       return false;
@@ -708,31 +1063,49 @@ export class GameSimulation {
       if (this.coreState.hp >= this.coreState.maxHp) {
         return false;
       }
-      this.coreState.hp = Math.min(this.coreState.maxHp, this.coreState.hp + amount);
-      this.emitToast(`기지 코어 수리 +${amount} (${this.coreState.hp}/${this.coreState.maxHp})`);
+      const next = Math.min(this.coreState.maxHp, this.coreState.hp + amount);
+      const gained = next - this.coreState.hp;
+      this.coreState.hp = next;
+      const ev: StructureRepairedEvent = {
+        coord: target,
+        amount: gained,
+        hp: this.coreState.hp,
+        maxHp: this.coreState.maxHp,
+      };
+      for (const l of this.structureRepairedListeners) l(ev);
+      this.emitToast(`기지 코어 수리 +${gained} (${this.coreState.hp}/${this.coreState.maxHp})`, playerId);
       return true;
     }
     if (tile.objectHp >= tile.objectMaxHp) {
       return false;
     }
-    tile.objectHp = Math.min(tile.objectMaxHp, tile.objectHp + amount);
+    const next = Math.min(tile.objectMaxHp, tile.objectHp + amount);
+    const gained = next - tile.objectHp;
+    tile.objectHp = next;
     this.world.setTile(target, tile);
     this.emitTileDamaged({ coord: target, hp: tile.objectHp, maxHp: tile.objectMaxHp });
-    this.emitToast(`${getObjectDefinition(tile.object).displayName} 수리 +${amount}`);
+    const ev: StructureRepairedEvent = {
+      coord: target,
+      amount: gained,
+      hp: tile.objectHp,
+      maxHp: tile.objectMaxHp,
+    };
+    for (const l of this.structureRepairedListeners) l(ev);
+    this.emitToast(`${getObjectDefinition(tile.object).displayName} 수리 +${gained}`, playerId);
     return true;
   }
 
-  private useWeapon(weapon: WeaponDefinition, aimWorldX: number, aimWorldY: number): void {
-    if (this.player.attackCooldownTimer > 0) {
+  private useWeaponFor(p: PlayerState, weapon: WeaponDefinition, aimWorldX: number, aimWorldY: number): void {
+    if (p.attackCooldownTimer > 0) {
       return;
     }
 
-    const angle = this.player.aimAngleRad;
+    const angle = p.aimAngleRad;
     if (weapon.kind === 'melee_thrust' || weapon.kind === 'melee_arc') {
-      this.player.attackCooldownTimer = weapon.cooldown;
+      p.attackCooldownTimer = weapon.cooldown;
       const swingEvent: MeleeSwingEvent = {
-        x: this.player.x,
-        y: this.player.y,
+        x: p.x,
+        y: p.y,
         angleRad: angle,
         range: weapon.range,
         arcRad: weapon.arcRad,
@@ -746,8 +1119,8 @@ export class GameSimulation {
       const halfArc = weapon.arcRad * 0.5;
       for (let i = this.enemies.length - 1; i >= 0; i--) {
         const e = this.enemies[i];
-        const dx = e.x - this.player.x;
-        const dy = e.y - this.player.y;
+        const dx = e.x - p.x;
+        const dy = e.y - p.y;
         const dist = Math.hypot(dx, dy);
         if (dist <= weapon.range + e.radius) {
           const toEnemy = Math.atan2(dy, dx);
@@ -760,33 +1133,44 @@ export class GameSimulation {
     }
 
     if (weapon.kind === 'ranged') {
-      if (weapon.ammoId !== ItemId.None && !this.player.inventory.removeItem(weapon.ammoId, 1)) {
-        this.emitToast('탄약이 부족합니다! (작업대에서 기본 탄약 제작)');
-        this.player.attackCooldownTimer = 0.35;
+      if (weapon.ammoId !== ItemId.None && !p.inventory.removeItem(weapon.ammoId, 1)) {
+        this.emitToast('탄약이 부족합니다! (작업대에서 기본 탄약 제작)', p.id);
+        p.attackCooldownTimer = 0.35;
         return;
       }
-      this.player.attackCooldownTimer = weapon.cooldown;
-      this.spawnProjectile('player', this.player.x, this.player.y, angle, weapon.projectileSpeed, weapon.damage, weapon.knockback, weapon.range, weapon.color);
+      p.attackCooldownTimer = weapon.cooldown;
+      this.spawnProjectile(
+        'player',
+        p.x,
+        p.y,
+        p.layer,
+        angle,
+        weapon.projectileSpeed,
+        weapon.damage,
+        weapon.knockback,
+        weapon.range,
+        weapon.color,
+      );
       return;
     }
 
     if (weapon.kind === 'thrown_explosive') {
       if (weapon.consumable) {
-        this.player.inventory.removeAt(this.player.selectedHotbarSlot, 1);
+        p.inventory.removeAt(p.selectedHotbarSlot, 1);
       }
-      this.player.attackCooldownTimer = weapon.cooldown;
-      const dx = aimWorldX - this.player.x;
-      const dy = aimWorldY - this.player.y;
+      p.attackCooldownTimer = weapon.cooldown;
+      const dx = aimWorldX - p.x;
+      const dy = aimWorldY - p.y;
       const dist = Math.min(weapon.range, Math.hypot(dx, dy));
-      const tx = this.player.x + Math.cos(angle) * dist;
-      const ty = this.player.y + Math.sin(angle) * dist;
+      const tx = p.x + Math.cos(angle) * dist;
+      const ty = p.y + Math.sin(angle) * dist;
       this.grenades.push({
         id: this.nextEntityId++,
-        x: this.player.x,
-        y: this.player.y,
-        layer: this.player.layer,
-        startX: this.player.x,
-        startY: this.player.y,
+        x: p.x,
+        y: p.y,
+        layer: p.layer,
+        startX: p.x,
+        startY: p.y,
         targetX: tx,
         targetY: ty,
         fuseTimer: weapon.fuseSeconds,
@@ -802,19 +1186,21 @@ export class GameSimulation {
     source: 'player' | 'turret',
     x: number,
     y: number,
+    layer: number,
     angleRad: number,
     speed: number,
     damage: number,
     knockback: number,
     range: number,
     color: string,
+    turretCoord?: TileCoord,
   ): void {
     this.projectiles.push({
       id: this.nextEntityId++,
       source,
       x: x + Math.cos(angleRad) * 0.45,
       y: y + Math.sin(angleRad) * 0.45,
-      layer: this.player.layer,
+      layer,
       vx: Math.cos(angleRad) * speed,
       vy: Math.sin(angleRad) * speed,
       damage,
@@ -822,44 +1208,67 @@ export class GameSimulation {
       remainingDistance: range,
       color,
     });
+    const ev: ShotEvent = turretCoord
+      ? { source, x, y, angleRad, turretCoord }
+      : { source, x, y, angleRad };
     for (const listener of this.shotListeners) {
-      listener({ source, x, y, angleRad });
+      listener(ev);
     }
   }
 
-  private tryPlaceItem(target: TileCoord, objType: TileObjectType): boolean {
+  private tryPlaceItemFor(p: PlayerState, target: TileCoord, objType: TileObjectType): boolean {
     const existing = this.world.getTile(target);
     if (existing.ground === GroundType.Lava) {
-      this.emitToast('용암 위에는 설치할 수 없습니다.');
+      this.emitToast('용암 위에는 설치할 수 없습니다.', p.id);
       return false;
     }
     if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass) {
-      this.emitToast('빈 타일에만 설치할 수 있습니다.');
+      this.emitToast('빈 타일에만 설치할 수 있습니다.', p.id);
       return false;
     }
     if (objType !== TileObjectType.Core && !this.isInBuildArea(target)) {
-      this.emitToast('코어 건설 가능 영역 밖입니다.');
+      this.emitToast('코어 건설 가능 영역 밖입니다.', p.id);
       return false;
     }
-    if (!this.canPlaceObjectAt(target, objType)) {
-      this.emitToast('캐릭터 위치나 설치 불가 지점입니다.');
+    if (!this.canPlaceObjectAt(target, objType, p.id)) {
+      this.emitToast('캐릭터 위치나 설치 불가 지점입니다.', p.id);
       return false;
+    }
+
+    // Co-op consensus rule (v0.5 §4-1): with 2+ connected players, placing Core proposes a candidate
+    if (objType === TileObjectType.Core && this.getConnectedPlayers().length >= 2) {
+      this.coreProposal = {
+        coord: { ...target },
+        proposerId: p.id,
+        approvals: [p.id],
+        okRadius: BALANCE.CORE_PROPOSAL_OK_RADIUS,
+      };
+      this.emitToast(
+        `${p.name}님이 기지 후보 (${target.x}, ${target.y})를 제안했습니다! 전원 반경 ${BALANCE.CORE_PROPOSAL_OK_RADIUS}타일 내 OK 필요`,
+      );
+      return true;
+    }
+
+    if (objType === TileObjectType.Core) {
+      p.inventory.removeAt(p.selectedHotbarSlot, 1);
+      this.commitCorePlacement(target);
+      return true;
     }
 
     const placed = createTileWithObject(existing.ground, existing.biome, objType);
     this.world.setTile(target, placed);
-    this.player.inventory.removeAt(this.player.selectedHotbarSlot, 1);
+    p.inventory.removeAt(p.selectedHotbarSlot, 1);
     this.stats.structuresBuilt += 1;
 
     if (objType === TileObjectType.Chest) {
       this.chests.set(tileKey(target), new Inventory(CHEST_INVENTORY_SLOTS));
-      this.emitToast('보관·보급 상자를 설치했습니다. (포탑 옆에 두면 탄약 자동 공급)');
+      this.emitToast('보관·보급 상자를 설치했습니다. (포탑 옆에 두면 탄약 자동 공급)', p.id);
     } else if (objType === TileObjectType.Workbench) {
       this.threat.addActivity(2);
-      this.emitToast('작업대를 설치했습니다. 근처에서 용광로·무기·포탑을 제작하세요.');
+      this.emitToast('작업대를 설치했습니다. 근처에서 용광로·무기·포탑을 제작하세요.', p.id);
     } else if (objType === TileObjectType.Furnace) {
       this.furnaces.set(tileKey(target), {
-        coord: target,
+        coord: { ...target },
         fuel: 0,
         inputOre: ItemId.None,
         inputCount: 0,
@@ -868,10 +1277,10 @@ export class GameSimulation {
         progress: 0,
       });
       this.threat.addActivity(2.5);
-      this.emitToast('용광로를 설치했습니다. (우클릭 / E로 연료와 광석 투입)');
+      this.emitToast('용광로를 설치했습니다. (우클릭 / E로 연료와 광석 투입)', p.id);
     } else if (objType === TileObjectType.Turret) {
       this.turrets.set(tileKey(target), {
-        coord: target,
+        coord: { ...target },
         ammo: 0,
         maxAmmo: BALANCE.TURRET_MAX_AMMO,
         fireTimer: 0,
@@ -879,25 +1288,7 @@ export class GameSimulation {
         targetEnemyId: null,
       });
       this.threat.addActivity(4);
-      this.emitToast('기본 포탑 설치 완료! (인접 상자에서 탄약 자동 보급 / E 수동 장전)');
-    } else if (objType === TileObjectType.Core) {
-      this.coreCoord = target;
-      this.coreState = {
-        coord: target,
-        hp: BALANCE.CORE_LV1_MAX_HP,
-        maxHp: BALANCE.CORE_LV1_MAX_HP,
-        pulseTimer: 0,
-        pulseInterval: BALANCE.CORE_PULSE_INTERVAL,
-        lastDamagedTimer: 0,
-      };
-      this.phase = GamePhase.ActiveDefense;
-      this.player.respawnCoord = offsetTile(target, 0, 1);
-      this.revealFogAround(target.x + 0.5, target.y + 0.5, target.layer, BALANCE.CORE_FOG_REVEAL_RADIUS_TILES);
-      this.threat.activate();
-      this.emitToast('기지 코어 설치 완료! 본 게임 시작 — 첫 습격까지 05:00');
-      for (const listener of this.corePlacedListeners) {
-        listener(target);
-      }
+      this.emitToast('기본 포탑 설치 완료! (인접 상자에서 탄약 자동 보급 / E 수동 장전)', p.id);
     } else {
       this.threat.addActivity(0.25);
     }
@@ -905,13 +1296,92 @@ export class GameSimulation {
     return true;
   }
 
-  private tryMineTile(target: TileCoord, toolTier: ToolTier, basePower: number, toolKind: ToolKind): boolean {
+  private commitCorePlacement(target: TileCoord): void {
+    const existing = this.world.getTile(target);
+    const placed = createTileWithObject(existing.ground, existing.biome, TileObjectType.Core);
+    this.world.setTile(target, placed);
+    this.stats.structuresBuilt += 1;
+
+    // Remove CoreKit from whichever player still holds it (in case consensus committed it)
+    for (const pl of this.players.values()) {
+      if (pl.inventory.countOf(ItemId.CoreKit) > 0) {
+        pl.inventory.removeItem(ItemId.CoreKit, 1);
+        break;
+      }
+    }
+
+    this.coreCoord = { ...target };
+    this.coreProposal = null;
+    this.coreState = {
+      coord: { ...target },
+      hp: BALANCE.CORE_LV1_MAX_HP,
+      maxHp: BALANCE.CORE_LV1_MAX_HP,
+      pulseTimer: 0,
+      pulseInterval: BALANCE.CORE_PULSE_INTERVAL,
+      lastDamagedTimer: 0,
+    };
+    this.phase = GamePhase.ActiveDefense;
+    const respawn = offsetTile(target, 0, 1);
+    for (const pl of this.players.values()) {
+      pl.respawnCoord = respawn;
+    }
+    this.revealFogAround(target.x + 0.5, target.y + 0.5, target.layer, BALANCE.CORE_FOG_REVEAL_RADIUS_TILES);
+    this.threat.setScaling(this.getConnectedPlayers().length, this.difficulty);
+    this.threat.activate();
+    const mm = String(Math.floor(this.threat.timeUntilNextWave / 60)).padStart(2, '0');
+    const ss = String(Math.floor(this.threat.timeUntilNextWave % 60)).padStart(2, '0');
+    this.emitToast(`기지 코어 설치 완료! 본 게임 시작 — 첫 습격까지 ${mm}:${ss}`);
+    for (const listener of this.corePlacedListeners) {
+      listener(target);
+    }
+  }
+
+  public approveCoreProposal(playerId = this.localPlayerId): { ok: boolean; reason?: string } {
+    if (this.phase !== GamePhase.BaseSelection || !this.coreProposal) {
+      return { ok: false, reason: 'no_proposal' };
+    }
+    const p = this.players.get(playerId);
+    if (!p || !p.connected) {
+      return { ok: false, reason: 'not_connected' };
+    }
+    const dx = p.x - (this.coreProposal.coord.x + 0.5);
+    const dy = p.y - (this.coreProposal.coord.y + 0.5);
+    if (dx * dx + dy * dy > this.coreProposal.okRadius * this.coreProposal.okRadius) {
+      this.emitToast(`후보 위치 반경 ${this.coreProposal.okRadius}타일 안으로 이동해야 OK할 수 있습니다!`, playerId);
+      return { ok: false, reason: 'too_far' };
+    }
+    if (!this.coreProposal.approvals.includes(playerId)) {
+      this.coreProposal.approvals.push(playerId);
+    }
+    const connected = this.getConnectedPlayers();
+    if (connected.every((cp) => this.coreProposal!.approvals.includes(cp.id))) {
+      this.commitCorePlacement(this.coreProposal.coord);
+    } else {
+      this.emitToast(`${p.name}님 OK! (${this.coreProposal.approvals.length}/${connected.length})`);
+    }
+    return { ok: true };
+  }
+
+  public rejectCoreProposal(playerId = this.localPlayerId): void {
+    if (!this.coreProposal) return;
+    const p = this.players.get(playerId);
+    this.coreProposal = null;
+    this.emitToast(`${p?.name ?? '팀원'}님이 다른 위치를 보자고 제안했습니다. 후보 초기화`);
+  }
+
+  private tryMineTileFor(
+    p: PlayerState,
+    target: TileCoord,
+    toolTier: ToolTier,
+    basePower: number,
+    toolKind: ToolKind,
+  ): boolean {
     const tile = this.world.getTile(target);
     if (tile.object === TileObjectType.None) {
       return false;
     }
     if (tile.object === TileObjectType.Core) {
-      this.emitToast('기지 코어는 철거할 수 없습니다.');
+      this.emitToast('기지 코어는 철거할 수 없습니다.', p.id);
       return false;
     }
 
@@ -919,6 +1389,7 @@ export class GameSimulation {
     if (toolTier < def.requiredToolTier) {
       this.emitToast(
         `${def.displayName} 채굴에는 더 좋은 도구가 필요합니다! (${getTierDisplayName(def.requiredToolTier)} 이상)`,
+        p.id,
       );
       return false;
     }
@@ -926,7 +1397,7 @@ export class GameSimulation {
     if (tile.object === TileObjectType.Chest) {
       const chestInv = this.chests.get(tileKey(target));
       if (chestInv && !chestInv.isEmpty) {
-        this.emitToast('비어 있지 않은 상자는 철거할 수 없습니다.');
+        this.emitToast('비어 있지 않은 상자는 철거할 수 없습니다.', p.id);
         return false;
       }
     }
@@ -959,11 +1430,11 @@ export class GameSimulation {
       return true;
     }
 
-    this.destroyTileObject(target, true);
+    this.destroyTileObject(target, p);
     return true;
   }
 
-  private destroyTileObject(target: TileCoord, byPlayer: boolean): void {
+  private destroyTileObject(target: TileCoord, byPlayer: PlayerState | null): void {
     const tile = this.world.getTile(target);
     const broken = tile.object;
     if (broken === TileObjectType.None || broken === TileObjectType.Core) {
@@ -983,23 +1454,27 @@ export class GameSimulation {
 
     if (broken === TileObjectType.Chest) {
       this.chests.delete(key);
-      if (this.openChestCoord && tileEquals(this.openChestCoord, target)) {
-        this.openChestCoord = null;
+      for (const pl of this.players.values()) {
+        if (pl.openChestCoord && tileEquals(pl.openChestCoord, target)) {
+          pl.openChestCoord = null;
+        }
       }
     } else if (broken === TileObjectType.Furnace) {
       const f = this.furnaces.get(key);
       if (f && byPlayer) {
-        if (f.inputOre !== ItemId.None && f.inputCount > 0) this.player.inventory.addItem(f.inputOre, f.inputCount);
-        if (f.outputIngot !== ItemId.None && f.outputCount > 0) this.player.inventory.addItem(f.outputIngot, f.outputCount);
+        if (f.inputOre !== ItemId.None && f.inputCount > 0) byPlayer.inventory.addItem(f.inputOre, f.inputCount);
+        if (f.outputIngot !== ItemId.None && f.outputCount > 0) byPlayer.inventory.addItem(f.outputIngot, f.outputCount);
       }
       this.furnaces.delete(key);
-      if (this.openFurnaceCoord && tileEquals(this.openFurnaceCoord, target)) {
-        this.openFurnaceCoord = null;
+      for (const pl of this.players.values()) {
+        if (pl.openFurnaceCoord && tileEquals(pl.openFurnaceCoord, target)) {
+          pl.openFurnaceCoord = null;
+        }
       }
     } else if (broken === TileObjectType.Turret) {
       const t = this.turrets.get(key);
       if (t && byPlayer && t.ammo > 0) {
-        this.player.inventory.addItem(ItemId.BasicAmmo, t.ammo);
+        byPlayer.inventory.addItem(ItemId.BasicAmmo, t.ammo);
       }
       this.turrets.delete(key);
     }
@@ -1008,19 +1483,19 @@ export class GameSimulation {
     if (byPlayer) {
       if (def.isPlayerBuilt) {
         if (def.refundItem !== ItemId.None) {
-          this.player.inventory.addItem(def.refundItem, 1);
+          byPlayer.inventory.addItem(def.refundItem, 1);
           drops.push({ id: def.refundItem, count: 1 });
-          this.emitToast(`${def.displayName} 회수 완료`);
+          this.emitToast(`${def.displayName} 회수 완료`, byPlayer.id);
         }
       } else {
         if (def.primaryDrop !== ItemId.None && def.primaryDropCount > 0) {
-          const left = this.player.inventory.addItem(def.primaryDrop, def.primaryDropCount);
+          const left = byPlayer.inventory.addItem(def.primaryDrop, def.primaryDropCount);
           const gained = def.primaryDropCount - left;
           if (gained > 0) drops.push({ id: def.primaryDrop, count: gained });
-          if (left > 0) this.emitToast('인벤토리가 가득 차 일부 아이템을 놓쳤습니다!');
+          if (left > 0) this.emitToast('인벤토리가 가득 차 일부 아이템을 놓쳤습니다!', byPlayer.id);
         }
         if (def.secondaryDrop !== ItemId.None && def.secondaryDropCount > 0) {
-          const left = this.player.inventory.addItem(def.secondaryDrop, def.secondaryDropCount);
+          const left = byPlayer.inventory.addItem(def.secondaryDrop, def.secondaryDropCount);
           const gained = def.secondaryDropCount - left;
           if (gained > 0) drops.push({ id: def.secondaryDrop, count: gained });
         }
@@ -1034,47 +1509,45 @@ export class GameSimulation {
     }
   }
 
-  private handleInteract(aimWorldX: number, aimWorldY: number): void {
-    const held = this.player.inventory.getSlot(this.player.selectedHotbarSlot);
+  private handleInteractFor(p: PlayerState, aimWorldX: number, aimWorldY: number): void {
+    const held = p.inventory.getSlot(p.selectedHotbarSlot);
     const heldDef = getItemDefinition(held.id);
-    const aimed = this.getAimedTile(aimWorldX, aimWorldY);
+    const aimed = this.getAimedTile(aimWorldX, aimWorldY, p.id);
 
-    // Wrench right-click/E cleanly reclaims any non-Core player-built structure
-    if (heldDef.category === ItemCategory.Tool && heldDef.toolKind === ToolKind.Wrench && this.isWithinReach(aimed)) {
+    if (heldDef.category === ItemCategory.Tool && heldDef.toolKind === ToolKind.Wrench && this.isWithinReach(aimed, p.id)) {
       const tile = this.world.getTile(aimed);
       if (isPlayerBuiltStructure(tile.object) && tile.object !== TileObjectType.Core) {
         if (tile.object === TileObjectType.Chest) {
           const c = this.chests.get(tileKey(aimed));
           if (c && !c.isEmpty) {
-            this.emitToast('비어 있지 않은 상자는 회수할 수 없습니다.');
+            this.emitToast('비어 있지 않은 상자는 회수할 수 없습니다.', p.id);
             return;
           }
         }
-        this.destroyTileObject(aimed, true);
+        this.destroyTileObject(aimed, p);
         return;
       }
     }
 
-    if (this.isWithinReach(aimed)) {
+    if (this.isWithinReach(aimed, p.id)) {
       const aimedObj = this.world.getTile(aimed).object;
       if (aimedObj === TileObjectType.Chest) {
-        this.openFurnaceCoord = null;
-        this.toggleChest(aimed);
+        p.openFurnaceCoord = null;
+        this.toggleChestFor(p, aimed);
         return;
       }
       if (aimedObj === TileObjectType.Furnace) {
-        this.openChestCoord = null;
-        this.toggleFurnace(aimed);
+        p.openChestCoord = null;
+        this.toggleFurnaceFor(p, aimed);
         return;
       }
       if (aimedObj === TileObjectType.Turret) {
-        this.manualLoadTurret(aimed);
+        this.manualLoadTurretFor(p, aimed);
         return;
       }
     }
 
-    // Fallback: toggle nearest chest or furnace within 2.5 tiles
-    const center = this.player.currentTileCoord;
+    const center = p.currentTileCoord;
     let bestChest: TileCoord | null = null;
     let bestFurnace: TileCoord | null = null;
     let bestChestSq = 2.5 * 2.5;
@@ -1084,8 +1557,8 @@ export class GameSimulation {
       for (let dx = -3; dx <= 3; dx++) {
         const tc = offsetTile(center, dx, dy);
         const obj = this.world.getTile(tc).object;
-        const ddx = tc.x + 0.5 - this.player.x;
-        const ddy = tc.y + 0.5 - this.player.y;
+        const ddx = tc.x + 0.5 - p.x;
+        const ddy = tc.y + 0.5 - p.y;
         const dSq = ddx * ddx + ddy * ddy;
         if (obj === TileObjectType.Chest && dSq <= bestChestSq) {
           bestChestSq = dSq;
@@ -1098,57 +1571,57 @@ export class GameSimulation {
     }
 
     if (bestFurnace && (!bestChest || bestFurnaceSq < bestChestSq)) {
-      this.openChestCoord = null;
-      this.toggleFurnace(bestFurnace);
+      p.openChestCoord = null;
+      this.toggleFurnaceFor(p, bestFurnace);
     } else if (bestChest) {
-      this.openFurnaceCoord = null;
-      this.toggleChest(bestChest);
+      p.openFurnaceCoord = null;
+      this.toggleChestFor(p, bestChest);
     } else {
-      this.openChestCoord = null;
-      this.openFurnaceCoord = null;
+      p.openChestCoord = null;
+      p.openFurnaceCoord = null;
     }
   }
 
-  private manualLoadTurret(coord: TileCoord): void {
+  private manualLoadTurretFor(p: PlayerState, coord: TileCoord): void {
     const turret = this.turrets.get(tileKey(coord));
     if (!turret) return;
     const space = turret.maxAmmo - turret.ammo;
     if (space <= 0) {
-      this.emitToast(`포탑 탄약이 가득 찼습니다 (${turret.ammo}/${turret.maxAmmo}).`);
+      this.emitToast(`포탑 탄약이 가득 찼습니다 (${turret.ammo}/${turret.maxAmmo}).`, p.id);
       return;
     }
-    const owned = this.player.inventory.countOf(ItemId.BasicAmmo);
+    const owned = p.inventory.countOf(ItemId.BasicAmmo);
     if (owned <= 0) {
-      this.emitToast('장전할 기본 탄약이 없습니다.');
+      this.emitToast('장전할 기본 탄약이 없습니다.', p.id);
       return;
     }
     const load = Math.min(space, owned, BALANCE.TURRET_MANUAL_LOAD_AMOUNT);
-    this.player.inventory.removeItem(ItemId.BasicAmmo, load);
+    p.inventory.removeItem(ItemId.BasicAmmo, load);
     turret.ammo += load;
-    this.emitToast(`포탑에 탄약 ${load}발 장전 (${turret.ammo}/${turret.maxAmmo})`);
+    this.emitToast(`포탑에 탄약 ${load}발 장전 (${turret.ammo}/${turret.maxAmmo})`, p.id);
   }
 
-  private toggleChest(coord: TileCoord): void {
-    if (this.openChestCoord && tileEquals(this.openChestCoord, coord)) {
-      this.openChestCoord = null;
+  private toggleChestFor(p: PlayerState, coord: TileCoord): void {
+    if (p.openChestCoord && tileEquals(p.openChestCoord, coord)) {
+      p.openChestCoord = null;
       return;
     }
     const key = tileKey(coord);
     if (!this.chests.has(key)) {
       this.chests.set(key, new Inventory(CHEST_INVENTORY_SLOTS));
     }
-    this.openChestCoord = coord;
+    p.openChestCoord = { ...coord };
   }
 
-  private toggleFurnace(coord: TileCoord): void {
-    if (this.openFurnaceCoord && tileEquals(this.openFurnaceCoord, coord)) {
-      this.openFurnaceCoord = null;
+  private toggleFurnaceFor(p: PlayerState, coord: TileCoord): void {
+    if (p.openFurnaceCoord && tileEquals(p.openFurnaceCoord, coord)) {
+      p.openFurnaceCoord = null;
       return;
     }
     const key = tileKey(coord);
     if (!this.furnaces.has(key)) {
       this.furnaces.set(key, {
-        coord,
+        coord: { ...coord },
         fuel: 0,
         inputOre: ItemId.None,
         inputCount: 0,
@@ -1157,69 +1630,80 @@ export class GameSimulation {
         progress: 0,
       });
     }
-    this.openFurnaceCoord = coord;
+    p.openFurnaceCoord = { ...coord };
   }
 
-  public getOpenChestInventory(): Inventory | null {
-    if (!this.openChestCoord) return null;
-    return this.chests.get(tileKey(this.openChestCoord)) ?? null;
+  public getOpenChestInventory(playerId = this.localPlayerId): Inventory | null {
+    const p = this.players.get(playerId);
+    if (!p?.openChestCoord) return null;
+    return this.chests.get(tileKey(p.openChestCoord)) ?? null;
   }
 
-  public getOpenFurnaceState(): FurnaceState | null {
-    if (!this.openFurnaceCoord) return null;
-    return this.furnaces.get(tileKey(this.openFurnaceCoord)) ?? null;
+  public getOpenFurnaceState(playerId = this.localPlayerId): FurnaceState | null {
+    const p = this.players.get(playerId);
+    if (!p?.openFurnaceCoord) return null;
+    return this.furnaces.get(tileKey(p.openFurnaceCoord)) ?? null;
   }
 
-  public closeChest(): void {
-    this.openChestCoord = null;
+  public closeChest(playerId = this.localPlayerId): void {
+    const p = this.players.get(playerId);
+    if (p) p.openChestCoord = null;
   }
 
-  public closeModals(): void {
-    this.openChestCoord = null;
-    this.openFurnaceCoord = null;
+  public closeModals(playerId = this.localPlayerId): void {
+    const p = this.players.get(playerId);
+    if (p) {
+      p.openChestCoord = null;
+      p.openFurnaceCoord = null;
+    }
   }
 
-  public tryLoadFurnaceFuel(woodCount = 1): boolean {
-    const f = this.getOpenFurnaceState();
-    if (!f || !this.player.inventory.removeItem(ItemId.Wood, woodCount)) {
-      this.emitToast('연료로 넣을 목재가 부족합니다.');
+  public tryLoadFurnaceFuel(woodCount = 1, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    const f = this.getOpenFurnaceState(playerId);
+    if (!p || !f || !p.inventory.removeItem(ItemId.Wood, woodCount)) {
+      this.emitToast('연료로 넣을 목재가 부족합니다.', playerId);
       return false;
     }
     f.fuel += woodCount * BALANCE.FURNACE_WOOD_FUEL_SMELTS;
-    this.emitToast(`용광로 연료 투입 (+${woodCount * BALANCE.FURNACE_WOOD_FUEL_SMELTS}회 제련)`);
+    this.emitToast(`용광로 연료 투입 (+${woodCount * BALANCE.FURNACE_WOOD_FUEL_SMELTS}회 제련)`, playerId);
     return true;
   }
 
-  public tryLoadFurnaceOre(oreId: ItemId, count = 1): boolean {
-    const f = this.getOpenFurnaceState();
-    if (!f) return false;
+  public tryLoadFurnaceOre(oreId: ItemId, count = 1, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    const f = this.getOpenFurnaceState(playerId);
+    if (!p || !f) return false;
     if (oreId !== ItemId.CopperOre && oreId !== ItemId.IronOre) return false;
     const expectedOut = oreId === ItemId.CopperOre ? ItemId.CopperIngot : ItemId.IronIngot;
-    if ((f.inputOre !== ItemId.None && f.inputOre !== oreId && f.inputCount > 0) ||
-        (f.outputIngot !== ItemId.None && f.outputIngot !== expectedOut && f.outputCount > 0)) {
-      this.emitToast('다른 광석을 제련하려면 먼저 기존 광석/주괴를 회수하세요.');
+    if (
+      (f.inputOre !== ItemId.None && f.inputOre !== oreId && f.inputCount > 0) ||
+      (f.outputIngot !== ItemId.None && f.outputIngot !== expectedOut && f.outputCount > 0)
+    ) {
+      this.emitToast('다른 광석을 제련하려면 먼저 기존 광석/주괴를 회수하세요.', playerId);
       return false;
     }
-    const available = Math.min(count, this.player.inventory.countOf(oreId));
+    const available = Math.min(count, p.inventory.countOf(oreId));
     if (available <= 0) {
-      this.emitToast(`${getItemDefinition(oreId).displayName}이 부족합니다.`);
+      this.emitToast(`${getItemDefinition(oreId).displayName}이 부족합니다.`, playerId);
       return false;
     }
-    this.player.inventory.removeItem(oreId, available);
+    p.inventory.removeItem(oreId, available);
     f.inputOre = oreId;
     f.inputCount += available;
     return true;
   }
 
-  public tryCollectFurnaceOutput(): number {
-    const f = this.getOpenFurnaceState();
-    if (!f || f.outputIngot === ItemId.None || f.outputCount <= 0) {
+  public tryCollectFurnaceOutput(playerId = this.localPlayerId): number {
+    const p = this.players.get(playerId);
+    const f = this.getOpenFurnaceState(playerId);
+    if (!p || !f || f.outputIngot === ItemId.None || f.outputCount <= 0) {
       return 0;
     }
-    const left = this.player.inventory.addItem(f.outputIngot, f.outputCount);
+    const left = p.inventory.addItem(f.outputIngot, f.outputCount);
     const taken = f.outputCount - left;
     if (taken > 0) {
-      this.emitToast(`${getItemDefinition(f.outputIngot).displayName} ×${taken} 수령!`);
+      this.emitToast(`${getItemDefinition(f.outputIngot).displayName} ×${taken} 수령!`, playerId);
     }
     f.outputCount = left;
     if (f.outputCount <= 0) {
@@ -1255,7 +1739,6 @@ export class GameSimulation {
     const rangeSq = BALANCE.TURRET_RANGE * BALANCE.TURRET_RANGE;
 
     for (const t of this.turrets.values()) {
-      // v0.5 §4-5: Auto-pull ammo from any adjacent supply Chest (radius 1~2 tiles)
       if (t.ammo < t.maxAmmo) {
         for (let dy = -supplyR; dy <= supplyR && t.ammo < t.maxAmmo; dy++) {
           for (let dx = -supplyR; dx <= supplyR && t.ammo < t.maxAmmo; dx++) {
@@ -1300,12 +1783,14 @@ export class GameSimulation {
             'turret',
             tx,
             ty,
+            t.coord.layer,
             t.aimAngleRad,
             BALANCE.TURRET_PROJECTILE_SPEED,
             BALANCE.TURRET_DAMAGE,
             1.4,
             BALANCE.TURRET_RANGE + 1.5,
             '#ffe37a',
+            t.coord,
           );
         }
       } else {
@@ -1350,7 +1835,6 @@ export class GameSimulation {
           listener(ev);
         }
       } else {
-        // Keep charged and ready to fire immediately once an enemy enters radius
         core.pulseTimer = core.pulseInterval;
       }
     }
@@ -1361,6 +1845,8 @@ export class GameSimulation {
     const cx = this.coreCoord.x + 0.5;
     const cy = this.coreCoord.y + 0.5;
     const baseDist = 22;
+    const maxHp = Math.max(10, Math.round(BALANCE.CHARGER_MAX_HP * this.threat.getEnemyHpMultiplier()));
+    const attackDamage = Math.max(1, Math.round(BALANCE.CHARGER_DAMAGE * this.threat.getEnemyDamageMultiplier()));
 
     for (let i = 0; i < count; i++) {
       const spread = (i - (count - 1) * 0.5) * 0.14;
@@ -1368,7 +1854,6 @@ export class GameSimulation {
       let sx = cx + Math.cos(ang) * baseDist;
       let sy = cy + Math.sin(ang) * baseDist;
 
-      // Step inward slightly if the chosen spawn tile is solid/lava
       for (let step = 0; step < 8; step++) {
         const tc = { x: Math.floor(sx), y: Math.floor(sy), layer: this.coreCoord.layer };
         if (!this.world.isSolid(tc)) break;
@@ -1384,11 +1869,11 @@ export class GameSimulation {
         layer: this.coreCoord.layer,
         vx: 0,
         vy: 0,
-        hp: BALANCE.CHARGER_MAX_HP,
-        maxHp: BALANCE.CHARGER_MAX_HP,
+        hp: maxHp,
+        maxHp,
         radius: BALANCE.CHARGER_RADIUS,
         speed: BALANCE.CHARGER_SPEED,
-        attackDamage: BALANCE.CHARGER_DAMAGE,
+        attackDamage,
         attackCooldown: BALANCE.CHARGER_ATTACK_COOLDOWN,
         attackTimer: 0,
         hurtFlashTimer: 0,
@@ -1413,7 +1898,12 @@ export class GameSimulation {
 
       const tc = { x: Math.floor(p.x), y: Math.floor(p.y), layer: p.layer };
       const tile = this.world.getTile(tc);
-      if (tile.object !== TileObjectType.None && tile.object !== TileObjectType.AlienGrass && tile.object !== TileObjectType.Torch && !isPlayerBuiltStructure(tile.object)) {
+      if (
+        tile.object !== TileObjectType.None &&
+        tile.object !== TileObjectType.AlienGrass &&
+        tile.object !== TileObjectType.Torch &&
+        !isPlayerBuiltStructure(tile.object)
+      ) {
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -1465,11 +1955,15 @@ export class GameSimulation {
       }
     }
 
-    // v0.5 §4-4: Explosives inflict friendly/environmental damage on player too!
-    const pdx = this.player.x - g.targetX;
-    const pdy = this.player.y - g.targetY;
-    if (pdx * pdx + pdy * pdy <= rSq) {
-      this.damagePlayer(Math.round(g.damage * 0.45));
+    // v0.5 §4-4: Explosives inflict friendly/environmental damage on ALL connected players inside blast
+    const friendlyDmg = Math.round(g.damage * 0.45);
+    for (const pl of this.getConnectedPlayers()) {
+      if (!pl.isAlive || pl.layer !== g.layer) continue;
+      const pdx = pl.x - g.targetX;
+      const pdy = pl.y - g.targetY;
+      if (pdx * pdx + pdy * pdy <= rSq) {
+        this.damagePlayer(friendlyDmg, pl.id);
+      }
     }
 
     const ev: ExplosionEvent = { x: g.targetX, y: g.targetY, radius: g.blastRadius };
@@ -1483,23 +1977,35 @@ export class GameSimulation {
     enemy.hurtFlashTimer = 0.16;
     enemy.vx += kx;
     enemy.vy += ky;
+    let killed = false;
     if (enemy.hp <= 0) {
       const idx = this.enemies.indexOf(enemy);
       if (idx !== -1) {
         this.enemies.splice(idx, 1);
         this.stats.enemiesKilled += 1;
         this.threat.addActivity(0.1);
+        killed = true;
       }
     }
+    const ev: EnemyDamagedEvent = {
+      enemyId: enemy.id,
+      x: enemy.x,
+      y: enemy.y,
+      damage,
+      killed,
+      remainingHp: Math.max(0, enemy.hp),
+    };
+    for (const l of this.enemyDamagedListeners) l(ev);
   }
 
   private tickEnemies(dt: number): void {
+    const alivePlayers = this.getConnectedPlayers().filter((pl) => pl.isAlive);
+
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (e.hurtFlashTimer > 0) e.hurtFlashTimer = Math.max(0, e.hurtFlashTimer - dt);
       if (e.attackTimer > 0) e.attackTimer = Math.max(0, e.attackTimer - dt);
 
-      // Decay knockback velocity smoothly
       if (Math.abs(e.vx) > 0.01 || Math.abs(e.vy) > 0.01) {
         const kx = e.vx * dt;
         const ky = e.vy * dt;
@@ -1510,19 +2016,21 @@ export class GameSimulation {
         e.vy *= damp;
       }
 
-      // Target alive player if close, otherwise Core
       let tx = this.coreCoord ? this.coreCoord.x + 0.5 : this.player.x;
       let ty = this.coreCoord ? this.coreCoord.y + 0.5 : this.player.y;
-      let targetingPlayer = false;
+      let targetPlayer: PlayerState | null = null;
+      let bestAggroSq = BALANCE.CHARGER_PLAYER_AGGRO_RANGE * BALANCE.CHARGER_PLAYER_AGGRO_RANGE;
 
-      if (this.player.isAlive) {
-        const pdx = this.player.x - e.x;
-        const pdy = this.player.y - e.y;
+      for (const pl of alivePlayers) {
+        if (pl.layer !== e.layer) continue;
+        const pdx = pl.x - e.x;
+        const pdy = pl.y - e.y;
         const pDistSq = pdx * pdx + pdy * pdy;
-        if (pDistSq <= BALANCE.CHARGER_PLAYER_AGGRO_RANGE * BALANCE.CHARGER_PLAYER_AGGRO_RANGE) {
-          tx = this.player.x;
-          ty = this.player.y;
-          targetingPlayer = true;
+        if (pDistSq <= bestAggroSq) {
+          bestAggroSq = pDistSq;
+          targetPlayer = pl;
+          tx = pl.x;
+          ty = pl.y;
         }
       }
 
@@ -1531,10 +2039,10 @@ export class GameSimulation {
       const dist = Math.hypot(dx, dy);
       if (dx !== 0) e.facingX = dx > 0 ? 1 : -1;
 
-      if (targetingPlayer && dist <= BALANCE.CHARGER_ATTACK_RANGE) {
+      if (targetPlayer && dist <= BALANCE.CHARGER_ATTACK_RANGE) {
         if (e.attackTimer <= 0) {
           e.attackTimer = e.attackCooldown;
-          this.damagePlayer(e.attackDamage);
+          this.damagePlayer(e.attackDamage, targetPlayer.id);
         }
         continue;
       }
@@ -1549,7 +2057,6 @@ export class GameSimulation {
         if (canY) e.y += stepY;
 
         if (!canX || !canY) {
-          // Check if blocked by a player-built structure (including Core) -> attack it!
           const probeX = e.x + (dx / dist) * (e.radius + 0.35);
           const probeY = e.y + (dy / dist) * (e.radius + 0.35);
           const blockCoord = { x: Math.floor(probeX), y: Math.floor(probeY), layer: e.layer };
@@ -1559,7 +2066,6 @@ export class GameSimulation {
             e.attackTimer = e.attackCooldown;
             this.enemyAttackStructure(blockCoord, e.attackDamage);
           } else if (!canX && !canY) {
-            // Simple obstacle slide steering for natural rocks/trees
             const sideX = (-dy / dist) * e.speed * dt * 0.7;
             const sideY = (dx / dist) * e.speed * dt * 0.7;
             if (!this.overlapsSolid(e.x + sideX, e.y + sideY, e.radius, e.layer)) {
@@ -1579,22 +2085,30 @@ export class GameSimulation {
       this.coreState.lastDamagedTimer = 1.0;
       if (this.coreState.hp <= 0) {
         this.phase = GamePhase.GameOver;
-        this.emitToast('기지 코어가 파괴되었습니다! (게임 오버)');
+        this.emitToast(
+          this.hardcore
+            ? '기지 코어가 파괴되었습니다! (하드코어 영구 종료)'
+            : '기지 코어가 파괴되었습니다! (게임 오버)',
+        );
       }
       return;
     }
 
     tile.objectHp -= damage;
     if (tile.objectHp <= 0) {
-      this.destroyTileObject(coord, false);
+      this.destroyTileObject(coord, null);
     } else {
       this.world.setTile(coord, tile);
       this.emitTileDamaged({ coord, hp: tile.objectHp, maxHp: tile.objectMaxHp });
     }
   }
 
-  public recoverFromGameOver(): void {
-    if (!this.coreState) return;
+  public recoverFromGameOver(): boolean {
+    if (this.hardcore) {
+      this.emitToast('하드코어 모드에서는 복구할 수 없습니다.');
+      return false;
+    }
+    if (!this.coreState) return false;
     this.coreState.hp = this.coreState.maxHp;
     this.coreState.pulseTimer = 0;
     this.enemies.length = 0;
@@ -1603,44 +2117,51 @@ export class GameSimulation {
     this.activeWaveInProgress = false;
     this.threat.isWarningActive = false;
     this.threat.timeUntilNextWave = this.threat.getIntervalForWave(this.threat.waveNumber);
-    this.respawnPlayerAtCore();
+    for (const pl of this.players.values()) {
+      this.respawnPlayerAtCore(pl);
+    }
     this.phase = GamePhase.ActiveDefense;
     this.emitToast('직전 안전 백업으로 복구했습니다!');
+    return true;
   }
 
-  public tryCraft(recipeId: string): CraftResult {
-    const nearWb = this.isNearWorkbench();
-    const result = this.crafting.tryCraft(recipeId, this.player.inventory, nearWb);
+  public tryCraft(recipeId: string, playerId = this.localPlayerId): CraftResult {
+    const p = this.players.get(playerId);
+    if (!p) return CraftResult.UnknownRecipe;
+    const nearWb = this.isNearWorkbench(3.5, playerId);
+    const result = this.crafting.tryCraft(recipeId, p.inventory, nearWb);
     const recipe = this.crafting.getRecipe(recipeId);
 
     if (result === CraftResult.Success && recipe) {
-      this.emitToast(`${recipe.displayName} x${recipe.outputCount} 제작 완료!`);
+      this.emitToast(`${recipe.displayName} x${recipe.outputCount} 제작 완료!`, playerId);
       this.threat.addActivity(0.5);
     } else if (result === CraftResult.RequiresWorkbench) {
-      this.emitToast('작업대 근처에서만 제작할 수 있습니다.');
+      this.emitToast('작업대 근처에서만 제작할 수 있습니다.', playerId);
     } else if (result === CraftResult.MissingIngredients) {
-      this.emitToast('재료가 부족합니다.');
+      this.emitToast('재료가 부족합니다.', playerId);
     } else if (result === CraftResult.InventoryFull) {
-      this.emitToast('인벤토리 공간이 부족합니다.');
+      this.emitToast('인벤토리 공간이 부족합니다.', playerId);
     }
     return result;
   }
 
-  public tryTransferPlayerToChest(playerSlotIndex: number): number {
-    const chest = this.getOpenChestInventory();
-    if (!chest) return 0;
-    return this.player.inventory.transferSlotTo(playerSlotIndex, chest);
+  public tryTransferPlayerToChest(playerSlotIndex: number, playerId = this.localPlayerId): number {
+    const p = this.players.get(playerId);
+    const chest = this.getOpenChestInventory(playerId);
+    if (!p || !chest) return 0;
+    return p.inventory.transferSlotTo(playerSlotIndex, chest);
   }
 
-  public tryTransferChestToPlayer(chestSlotIndex: number): number {
-    const chest = this.getOpenChestInventory();
-    if (!chest) return 0;
-    return chest.transferSlotTo(chestSlotIndex, this.player.inventory);
+  public tryTransferChestToPlayer(chestSlotIndex: number, playerId = this.localPlayerId): number {
+    const p = this.players.get(playerId);
+    const chest = this.getOpenChestInventory(playerId);
+    if (!p || !chest) return 0;
+    return chest.transferSlotTo(chestSlotIndex, p.inventory);
   }
 
-  private emitToast(message: string): void {
+  private emitToast(message: string, targetPlayerId?: string): void {
     for (const listener of this.toastListeners) {
-      listener(message);
+      listener(message, targetPlayerId);
     }
   }
 

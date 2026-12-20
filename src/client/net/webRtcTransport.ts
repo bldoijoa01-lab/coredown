@@ -1,0 +1,785 @@
+import {
+  CraftResult,
+  GameSimulation,
+  applyClientAction,
+  applyStatePacket,
+  buildStatePacket,
+  createEmptyInput,
+  deserializeSimulation,
+  generateRoomCode,
+  serializeSimulation,
+  type ClientToHostMessage,
+  type ConnectionState,
+  type GameSimulationOptions,
+  type HostToClientMessage,
+  type IGameTransport,
+  type ItemId,
+  type PlayerAction,
+  type PlayerInputState,
+  type SignalMessage,
+  type SimEventPacket,
+  type TileDelta,
+  type TransportMode,
+  type WorldSaveSnapshot,
+} from '../../core';
+import { defaultWsUrl } from './webSocketTransport';
+
+const RTC_CONFIG: RTCConfiguration = {
+  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+};
+
+/**
+ * Dual signaling adapter: uses WebSocket /ws when available AND same-origin BroadcastChannel
+ * fallback so two browser tabs can connect via WebRTC P2P even without a relay server.
+ */
+class SignalingChannel {
+  private ws: WebSocket | null = null;
+  private bc: BroadcastChannel | null = null;
+  private readonly roomCode: string;
+  private readonly onMsg: (msg: SignalMessage) => void;
+  private readonly pendingWs: string[] = [];
+
+  constructor(roomCode: string, wsUrl: string | undefined, onMsg: (msg: SignalMessage) => void) {
+    this.roomCode = roomCode.trim().toUpperCase();
+    this.onMsg = onMsg;
+
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        this.bc = new BroadcastChannel(`coredown-rtc-${this.roomCode}`);
+        this.bc.onmessage = (ev) => {
+          if (ev.data && typeof ev.data === 'object') {
+            this.onMsg(ev.data as SignalMessage);
+          }
+        };
+      } catch {
+        this.bc = null;
+      }
+    }
+
+    const url = (wsUrl && wsUrl.trim()) || defaultWsUrl();
+    try {
+      const ws = new WebSocket(url);
+      this.ws = ws;
+      ws.addEventListener('open', () => {
+        for (const raw of this.pendingWs.splice(0, this.pendingWs.length)) {
+          ws.send(raw);
+        }
+      });
+      ws.addEventListener('message', (ev) => {
+        try {
+          const msg = JSON.parse(String(ev.data)) as SignalMessage;
+          if (msg.type.startsWith('signal_')) {
+            this.onMsg(msg);
+          }
+        } catch {
+          // ignore
+        }
+      });
+      ws.addEventListener('error', () => {
+        // Silently fall back to BroadcastChannel when no signaling server exists.
+      });
+    } catch {
+      this.ws = null;
+    }
+  }
+
+  public send(msg: SignalMessage): void {
+    const raw = JSON.stringify(msg);
+    if (this.ws) {
+      if (this.ws.readyState === WebSocket.OPEN) {
+        this.ws.send(raw);
+      } else if (this.ws.readyState === WebSocket.CONNECTING) {
+        this.pendingWs.push(raw);
+      }
+    }
+    if (this.bc) {
+      try {
+        this.bc.postMessage(msg);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  public close(): void {
+    if (this.ws) {
+      try {
+        this.ws.close();
+      } catch {
+        // ignore
+      }
+      this.ws = null;
+    }
+    if (this.bc) {
+      this.bc.close();
+      this.bc = null;
+    }
+  }
+}
+
+interface HostPeer {
+  readonly peerId: string;
+  readonly peerName: string;
+  readonly pc: RTCPeerConnection;
+  dc: RTCDataChannel | null;
+  latestInput: PlayerInputState;
+}
+
+export interface WebRtcHostOptions {
+  seed: number;
+  worldId: string;
+  worldName: string;
+  roomCode?: string;
+  wsUrl?: string;
+  playerId: string;
+  playerName: string;
+  simOptions?: GameSimulationOptions;
+  initialSnapshot?: WorldSaveSnapshot;
+  onFinalSave?: (snapshot: WorldSaveSnapshot) => void;
+}
+
+export class WebRtcHostTransport implements IGameTransport {
+  public readonly mode: TransportMode = 'webrtc';
+  public readonly roomCode: string;
+  public readonly localPlayerId: string;
+  public connectionState: ConnectionState = 'connected';
+
+  private readonly worldId: string;
+  private readonly worldName: string;
+  private readonly signaling: SignalingChannel;
+  private readonly peers = new Map<string, HostPeer>();
+  private readonly pendingDeltas: TileDelta[] = [];
+  private readonly onFinalSave?: (snapshot: WorldSaveSnapshot) => void;
+
+  private sim: GameSimulation;
+  private simUnsubs: Array<() => void> = [];
+  private localInput: PlayerInputState = createEmptyInput(0);
+  private tickCount = 0;
+  private syncTimer = 0;
+
+  constructor(opts: WebRtcHostOptions) {
+    this.roomCode = (opts.roomCode || generateRoomCode()).trim().toUpperCase();
+    this.worldId = opts.worldId;
+    this.worldName = opts.worldName;
+    this.localPlayerId = opts.playerId;
+    this.onFinalSave = opts.onFinalSave;
+
+    if (opts.initialSnapshot) {
+      this.sim = deserializeSimulation(opts.initialSnapshot, opts.playerId, opts.playerName);
+    } else {
+      this.sim = new GameSimulation(opts.seed, 256, {
+        ...opts.simOptions,
+        localPlayerId: opts.playerId,
+        localPlayerName: opts.playerName,
+      });
+    }
+    this.bindSimEvents();
+
+    this.signaling = new SignalingChannel(this.roomCode, opts.wsUrl, (msg) => {
+      void this.handleSignal(msg);
+    });
+    this.signaling.send({
+      type: 'signal_host',
+      roomCode: this.roomCode,
+      playerId: this.localPlayerId,
+    });
+  }
+
+  private bindSimEvents(): void {
+    for (const u of this.simUnsubs) u();
+    const broadcastEv = (event: SimEventPacket): void => {
+      this.broadcastMsg({ type: 'event', event });
+    };
+    this.simUnsubs = [
+      this.sim.world.onTileChanged((delta) => this.pendingDeltas.push(delta)),
+      this.sim.onToast((message, targetPlayerId) => broadcastEv({ type: 'toast', message, targetPlayerId })),
+      this.sim.onTileDamaged((event) => broadcastEv({ type: 'tile_damaged', event })),
+      this.sim.onTileBroken((event) => broadcastEv({ type: 'tile_broken', event })),
+      this.sim.onMeleeSwing((event) => broadcastEv({ type: 'melee_swing', event })),
+      this.sim.onShot((event) => broadcastEv({ type: 'shot', event })),
+      this.sim.onExplosion((event) => broadcastEv({ type: 'explosion', event })),
+      this.sim.onCorePulse((event) => broadcastEv({ type: 'core_pulse', event })),
+      this.sim.onWaveWarningStarted((event) => broadcastEv({ type: 'wave_warning', event })),
+      this.sim.onWaveCleared((waveNumber) => broadcastEv({ type: 'wave_cleared', waveNumber })),
+      this.sim.onEnemyDamaged((event) => broadcastEv({ type: 'enemy_damaged', event })),
+      this.sim.onPlayerDamaged((event) => broadcastEv({ type: 'player_damaged', event })),
+      this.sim.onStructureRepaired((event) => broadcastEv({ type: 'structure_repaired', event })),
+      this.sim.onPlayerRevived((event) => broadcastEv({ type: 'player_revived', event })),
+      this.sim.onPing((event) => broadcastEv({ type: 'ping', event })),
+    ];
+  }
+
+  private async handleSignal(msg: SignalMessage): Promise<void> {
+    if (msg.type === 'signal_join') {
+      if (msg.peerId === this.localPlayerId) return;
+      await this.acceptPeer(msg.peerId, msg.peerName);
+    } else if (msg.type === 'signal_answer' && msg.toId === this.localPlayerId) {
+      const peer = this.peers.get(msg.fromId);
+      if (peer) {
+        try {
+          await peer.pc.setRemoteDescription(msg.sdp as RTCSessionDescriptionInit);
+        } catch {
+          // ignore duplicate answer
+        }
+      }
+    } else if (msg.type === 'signal_ice' && msg.toId === this.localPlayerId) {
+      const peer = this.peers.get(msg.fromId);
+      if (peer && msg.candidate) {
+        try {
+          await peer.pc.addIceCandidate(msg.candidate as RTCIceCandidateInit);
+        } catch {
+          // ignore ICE candidate timing errors
+        }
+      }
+    } else if (msg.type === 'signal_peer_left') {
+      this.removePeer(msg.peerId);
+    }
+  }
+
+  private async acceptPeer(peerId: string, peerName: string): Promise<void> {
+    this.removePeer(peerId);
+    const joined = this.sim.addOrReconnectPlayer(peerId, peerName);
+    if (!joined) return;
+
+    const pc = new RTCPeerConnection(RTC_CONFIG);
+    const dc = pc.createDataChannel('coredown', { ordered: true });
+    const peer: HostPeer = {
+      peerId,
+      peerName,
+      pc,
+      dc,
+      latestInput: createEmptyInput(joined.selectedHotbarIndex),
+    };
+    this.peers.set(peerId, peer);
+
+    dc.onopen = () => {
+      const snapshot = serializeSimulation(this.sim, {
+        worldId: this.worldId,
+        worldName: this.worldName,
+        reason: 'auto',
+      });
+      this.sendToPeer(peer, {
+        type: 'welcome',
+        roomCode: this.roomCode,
+        playerId: peerId,
+        snapshot,
+        serverTick: this.tickCount,
+      });
+    };
+    dc.onmessage = (ev) => this.handlePeerMessage(peer, String(ev.data));
+    dc.onclose = () => this.removePeer(peerId);
+
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate) {
+        this.signaling.send({
+          type: 'signal_ice',
+          roomCode: this.roomCode,
+          fromId: this.localPlayerId,
+          toId: peerId,
+          candidate: ev.candidate.toJSON(),
+        });
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed' || pc.connectionState === 'closed' || pc.connectionState === 'disconnected') {
+        this.removePeer(peerId);
+      }
+    };
+
+    try {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      this.signaling.send({
+        type: 'signal_offer',
+        roomCode: this.roomCode,
+        fromId: this.localPlayerId,
+        toId: peerId,
+        sdp: offer,
+      });
+    } catch {
+      this.removePeer(peerId);
+    }
+  }
+
+  private handlePeerMessage(peer: HostPeer, raw: string): void {
+    let msg: ClientToHostMessage;
+    try {
+      msg = JSON.parse(raw) as ClientToHostMessage;
+    } catch {
+      return;
+    }
+    if (msg.type === 'input') {
+      peer.latestInput = {
+        ...msg.input,
+        dashPressed: peer.latestInput.dashPressed || msg.input.dashPressed,
+        primaryPressed: peer.latestInput.primaryPressed || msg.input.primaryPressed,
+        interactPressed: peer.latestInput.interactPressed || msg.input.interactPressed,
+        toggleHotbarSetPressed:
+          Boolean(peer.latestInput.toggleHotbarSetPressed || msg.input.toggleHotbarSetPressed),
+        skipBleedoutPressed:
+          Boolean(peer.latestInput.skipBleedoutPressed || msg.input.skipBleedoutPressed),
+      };
+    } else if (msg.type === 'action') {
+      applyClientAction(this.sim, peer.peerId, msg.action);
+    }
+  }
+
+  private removePeer(peerId: string): void {
+    const peer = this.peers.get(peerId);
+    if (!peer) return;
+    this.peers.delete(peerId);
+    try {
+      peer.dc?.close();
+      peer.pc.close();
+    } catch {
+      // ignore
+    }
+    this.sim.disconnectPlayer(peerId);
+  }
+
+  private sendToPeer(peer: HostPeer, msg: HostToClientMessage): void {
+    if (peer.dc && peer.dc.readyState === 'open') {
+      peer.dc.send(JSON.stringify(msg));
+    }
+  }
+
+  private broadcastMsg(msg: HostToClientMessage): void {
+    if (this.peers.size === 0) return;
+    const raw = JSON.stringify(msg);
+    for (const peer of this.peers.values()) {
+      if (peer.dc && peer.dc.readyState === 'open') {
+        peer.dc.send(raw);
+      }
+    }
+  }
+
+  public getPlayerCount(): number {
+    return this.sim.getConnectedPlayers().length;
+  }
+
+  public sendInput(input: PlayerInputState): void {
+    this.localInput = { ...input };
+  }
+
+  public tick(dt: number, isNight = false): void {
+    const inputs = new Map<string, PlayerInputState>();
+    inputs.set(this.localPlayerId, { ...this.localInput });
+    this.localInput.dashPressed = false;
+    this.localInput.primaryPressed = false;
+    this.localInput.interactPressed = false;
+    this.localInput.toggleHotbarSetPressed = false;
+    this.localInput.skipBleedoutPressed = false;
+
+    for (const peer of this.peers.values()) {
+      inputs.set(peer.peerId, { ...peer.latestInput });
+      peer.latestInput.dashPressed = false;
+      peer.latestInput.primaryPressed = false;
+      peer.latestInput.interactPressed = false;
+      peer.latestInput.toggleHotbarSetPressed = false;
+      peer.latestInput.skipBleedoutPressed = false;
+    }
+
+    this.sim.tickMultiplayer(dt, inputs, isNight);
+    this.tickCount += 1;
+
+    if (this.pendingDeltas.length > 0) {
+      const batch = this.pendingDeltas.splice(0, this.pendingDeltas.length);
+      this.broadcastMsg({ type: 'tile_deltas', deltas: batch });
+    }
+    const newCells = this.sim.consumeNewExploredCells();
+    if (newCells.length > 0) {
+      this.broadcastMsg({ type: 'explored_cells', cells: newCells });
+    }
+
+    this.syncTimer += dt;
+    if (this.syncTimer >= 0.05 && this.peers.size > 0) {
+      this.syncTimer = 0;
+      for (const peer of this.peers.values()) {
+        this.sendToPeer(peer, {
+          type: 'state',
+          packet: buildStatePacket(this.sim, this.tickCount, peer.peerId),
+        });
+      }
+    }
+  }
+
+  public requestCraft(recipeId: string): CraftResult {
+    return this.sim.tryCraft(recipeId);
+  }
+  public requestTransferToChest(playerSlotIndex: number): number {
+    return this.sim.tryTransferPlayerToChest(playerSlotIndex);
+  }
+  public requestTransferToPlayer(chestSlotIndex: number): number {
+    return this.sim.tryTransferChestToPlayer(chestSlotIndex);
+  }
+  public requestSwapSlots(indexA: number, indexB: number): void {
+    this.sim.player.inventory.swapSlots(indexA, indexB);
+  }
+  public requestSelectHotbar(slotIndex: number): void {
+    this.sim.player.selectedHotbarIndex = slotIndex;
+    this.localInput.selectedHotbarSlot = slotIndex;
+  }
+  public requestToggleHotbarSet(): void {
+    this.sim.player.toggleHotbarSet();
+  }
+  public requestSkipBleedout(): void {
+    this.sim.skipBleedout();
+  }
+  public requestTriggerWaveSoon(): void {
+    this.sim.threat.triggerWaveSoon(3);
+  }
+  public requestRecoverFromGameOver(): void {
+    this.sim.recoverFromGameOver();
+  }
+  public requestLoadFurnaceFuel(woodCount = 1): boolean {
+    return this.sim.tryLoadFurnaceFuel(woodCount);
+  }
+  public requestLoadFurnaceOre(oreId: ItemId, count = 1): boolean {
+    return this.sim.tryLoadFurnaceOre(oreId, count);
+  }
+  public requestCollectFurnaceOutput(): number {
+    return this.sim.tryCollectFurnaceOutput();
+  }
+  public requestCloseChest(): void {
+    this.sim.closeChest();
+  }
+  public requestCloseModals(): void {
+    this.sim.closeModals();
+  }
+  public requestApproveCoreProposal(): void {
+    this.sim.approveCoreProposal();
+  }
+  public requestRejectCoreProposal(): void {
+    this.sim.rejectCoreProposal();
+  }
+  public requestPing(x: number, y: number): void {
+    this.sim.emitPing(x, y);
+  }
+  public getSimulation(): GameSimulation {
+    return this.sim;
+  }
+  public resetSeed(seed: number, options?: GameSimulationOptions): GameSimulation {
+    this.sim = new GameSimulation(seed, this.sim.world.worldRadius, {
+      ...options,
+      localPlayerId: this.localPlayerId,
+      localPlayerName: this.sim.player.name,
+    });
+    this.bindSimEvents();
+    return this.sim;
+  }
+  public loadSnapshot(snapshot: WorldSaveSnapshot): GameSimulation {
+    this.sim = deserializeSimulation(snapshot, this.localPlayerId, this.sim.player.name);
+    this.bindSimEvents();
+    return this.sim;
+  }
+
+  public dispose(): void {
+    this.connectionState = 'disconnected';
+    if (this.onFinalSave) {
+      this.onFinalSave(
+        serializeSimulation(this.sim, {
+          worldId: this.worldId,
+          worldName: this.worldName,
+          reason: 'exit',
+        }),
+      );
+    }
+    for (const u of this.simUnsubs) u();
+    this.simUnsubs = [];
+    for (const peerId of Array.from(this.peers.keys())) {
+      this.removePeer(peerId);
+    }
+    this.signaling.close();
+  }
+}
+
+export interface WebRtcJoinOptions {
+  roomCode: string;
+  wsUrl?: string;
+  playerId: string;
+  playerName: string;
+}
+
+export class WebRtcClientTransport implements IGameTransport {
+  public readonly mode: TransportMode = 'webrtc';
+  public readonly roomCode: string;
+  public readonly localPlayerId: string;
+  public connectionState: ConnectionState = 'connected';
+
+  private readonly signaling: SignalingChannel;
+  private readonly pc: RTCPeerConnection;
+  private dc: RTCDataChannel | null = null;
+  private sim: GameSimulation;
+  private latestInput: PlayerInputState | null = null;
+  private sendAccumulator = 0;
+  private pendingDiscrete = false;
+
+  private constructor(
+    roomCode: string,
+    localPlayerId: string,
+    signaling: SignalingChannel,
+    pc: RTCPeerConnection,
+    dc: RTCDataChannel,
+    sim: GameSimulation,
+  ) {
+    this.roomCode = roomCode;
+    this.localPlayerId = localPlayerId;
+    this.signaling = signaling;
+    this.pc = pc;
+    this.dc = dc;
+    this.sim = sim;
+
+    dc.onmessage = (ev) => this.handleHostMessage(String(ev.data));
+    dc.onclose = () => {
+      this.connectionState = 'disconnected';
+      this.sim.dispatchRemoteEvent({ type: 'toast', message: 'WebRTC 방장 연결이 종료되었습니다.' });
+    };
+  }
+
+  public static joinRoom(opts: WebRtcJoinOptions): Promise<WebRtcClientTransport> {
+    const roomCode = opts.roomCode.trim().toUpperCase();
+    return new Promise<WebRtcClientTransport>((resolve, reject) => {
+      let settled = false;
+      let hostId = '';
+      const pc = new RTCPeerConnection(RTC_CONFIG);
+
+      const signaling = new SignalingChannel(roomCode, opts.wsUrl, (msg) => {
+        if (settled && msg.type === 'signal_ice' && msg.toId === opts.playerId && msg.candidate) {
+          void pc.addIceCandidate(msg.candidate as RTCIceCandidateInit).catch(() => {});
+          return;
+        }
+        if (settled) return;
+
+        if (msg.type === 'signal_error') {
+          settled = true;
+          clearTimeout(timer);
+          signaling.close();
+          pc.close();
+          reject(new Error(msg.message));
+        } else if (msg.type === 'signal_offer' && msg.toId === opts.playerId) {
+          hostId = msg.fromId;
+          void (async () => {
+            try {
+              await pc.setRemoteDescription(msg.sdp as RTCSessionDescriptionInit);
+              const answer = await pc.createAnswer();
+              await pc.setLocalDescription(answer);
+              signaling.send({
+                type: 'signal_answer',
+                roomCode,
+                fromId: opts.playerId,
+                toId: hostId,
+                sdp: answer,
+              });
+            } catch (err) {
+              if (!settled) {
+                settled = true;
+                clearTimeout(timer);
+                reject(err instanceof Error ? err : new Error('WebRTC 협상 실패'));
+              }
+            }
+          })();
+        } else if (msg.type === 'signal_ice' && msg.toId === opts.playerId && msg.candidate) {
+          void pc.addIceCandidate(msg.candidate as RTCIceCandidateInit).catch(() => {});
+        }
+      });
+
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          signaling.close();
+          pc.close();
+          reject(new Error(`WebRTC 방 '${roomCode}' 연결 시간이 초과되었습니다.`));
+        }
+      }, 8000);
+
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate && hostId) {
+          signaling.send({
+            type: 'signal_ice',
+            roomCode,
+            fromId: opts.playerId,
+            toId: hostId,
+            candidate: ev.candidate.toJSON(),
+          });
+        }
+      };
+
+      pc.ondatachannel = (ev) => {
+        const dc = ev.channel;
+        dc.onmessage = (msgEv) => {
+          if (settled) return;
+          let msg: HostToClientMessage;
+          try {
+            msg = JSON.parse(String(msgEv.data)) as HostToClientMessage;
+          } catch {
+            return;
+          }
+          if (msg.type === 'welcome') {
+            settled = true;
+            clearTimeout(timer);
+            const sim = deserializeSimulation(msg.snapshot, opts.playerId, opts.playerName);
+            resolve(new WebRtcClientTransport(roomCode, opts.playerId, signaling, pc, dc, sim));
+          }
+        };
+      };
+
+      // Slight delay so WS signaling connects before sending signal_join
+      setTimeout(() => {
+        if (!settled) {
+          signaling.send({
+            type: 'signal_join',
+            roomCode,
+            peerId: opts.playerId,
+            peerName: opts.playerName,
+          });
+        }
+      }, 150);
+    });
+  }
+
+  private handleHostMessage(raw: string): void {
+    let msg: HostToClientMessage;
+    try {
+      msg = JSON.parse(raw) as HostToClientMessage;
+    } catch {
+      return;
+    }
+    switch (msg.type) {
+      case 'state':
+        applyStatePacket(this.sim, msg.packet);
+        break;
+      case 'tile_deltas':
+        this.sim.world.applyModifiedTiles(msg.deltas, true);
+        break;
+      case 'explored_cells':
+        this.sim.applyExploredCells(msg.cells);
+        break;
+      case 'event':
+        this.sim.dispatchRemoteEvent(msg.event);
+        break;
+      default:
+        break;
+    }
+  }
+
+  private sendAction(action: PlayerAction): void {
+    if (this.dc && this.dc.readyState === 'open') {
+      this.dc.send(JSON.stringify({ type: 'action', action } satisfies ClientToHostMessage));
+    }
+  }
+
+  public getPlayerCount(): number {
+    return this.sim.getConnectedPlayers().length;
+  }
+
+  public sendInput(input: PlayerInputState): void {
+    this.latestInput = { ...input };
+    if (
+      input.dashPressed ||
+      input.primaryPressed ||
+      input.interactPressed ||
+      input.toggleHotbarSetPressed ||
+      input.skipBleedoutPressed
+    ) {
+      this.pendingDiscrete = true;
+    }
+  }
+
+  public tick(dt: number, _isNight = false): void {
+    if (!this.latestInput || !this.dc || this.dc.readyState !== 'open') return;
+    this.sendAccumulator += dt;
+    if (this.pendingDiscrete || this.sendAccumulator >= 0.05) {
+      this.sendAccumulator = 0;
+      this.pendingDiscrete = false;
+      this.dc.send(JSON.stringify({ type: 'input', input: this.latestInput } satisfies ClientToHostMessage));
+      this.latestInput.dashPressed = false;
+      this.latestInput.primaryPressed = false;
+      this.latestInput.interactPressed = false;
+      this.latestInput.toggleHotbarSetPressed = false;
+      this.latestInput.skipBleedoutPressed = false;
+    }
+  }
+
+  public requestCraft(recipeId: string): CraftResult {
+    this.sendAction({ type: 'craft', recipeId });
+    return CraftResult.Success;
+  }
+  public requestTransferToChest(playerSlotIndex: number): number {
+    this.sendAction({ type: 'transfer_to_chest', playerSlotIndex });
+    return 0;
+  }
+  public requestTransferToPlayer(chestSlotIndex: number): number {
+    this.sendAction({ type: 'transfer_to_player', chestSlotIndex });
+    return 0;
+  }
+  public requestSwapSlots(indexA: number, indexB: number): void {
+    this.sim.player.inventory.swapSlots(indexA, indexB);
+    this.sendAction({ type: 'swap_slots', indexA, indexB });
+  }
+  public requestSelectHotbar(slotIndex: number): void {
+    this.sim.player.selectedHotbarIndex = slotIndex;
+    this.sendAction({ type: 'select_hotbar', slotIndex });
+  }
+  public requestToggleHotbarSet(): void {
+    this.sim.player.toggleHotbarSet();
+    this.sendAction({ type: 'toggle_hotbar_set' });
+  }
+  public requestSkipBleedout(): void {
+    this.sendAction({ type: 'skip_bleedout' });
+  }
+  public requestTriggerWaveSoon(): void {
+    this.sendAction({ type: 'trigger_wave_soon' });
+  }
+  public requestRecoverFromGameOver(): void {
+    this.sendAction({ type: 'recover_game_over' });
+  }
+  public requestLoadFurnaceFuel(woodCount = 1): boolean {
+    this.sendAction({ type: 'load_furnace_fuel', woodCount });
+    return true;
+  }
+  public requestLoadFurnaceOre(oreId: ItemId, count = 1): boolean {
+    this.sendAction({ type: 'load_furnace_ore', oreId, count });
+    return true;
+  }
+  public requestCollectFurnaceOutput(): number {
+    this.sendAction({ type: 'collect_furnace_output' });
+    return 0;
+  }
+  public requestCloseChest(): void {
+    this.sim.closeChest();
+    this.sendAction({ type: 'close_chest' });
+  }
+  public requestCloseModals(): void {
+    this.sim.closeModals();
+    this.sendAction({ type: 'close_modals' });
+  }
+  public requestApproveCoreProposal(): void {
+    this.sendAction({ type: 'approve_core_proposal' });
+  }
+  public requestRejectCoreProposal(): void {
+    this.sendAction({ type: 'reject_core_proposal' });
+  }
+  public requestPing(x: number, y: number): void {
+    this.sendAction({ type: 'ping', x, y });
+  }
+  public getSimulation(): GameSimulation {
+    return this.sim;
+  }
+  public resetSeed(_seed: number, _options?: GameSimulationOptions): GameSimulation {
+    this.sim.dispatchRemoteEvent({ type: 'toast', message: '참가 중에는 방장이 월드를 관리합니다.' });
+    return this.sim;
+  }
+  public loadSnapshot(_snapshot: WorldSaveSnapshot): GameSimulation {
+    return this.sim;
+  }
+  public dispose(): void {
+    this.connectionState = 'disconnected';
+    try {
+      this.dc?.close();
+      this.pc.close();
+    } catch {
+      // ignore
+    }
+    this.signaling.close();
+  }
+}

@@ -29,6 +29,7 @@ export class WorldMap {
   public readonly generator: ConcentricWorldGenerator;
   private readonly chunks = new Map<string, WorldChunk>();
   private readonly regrowingTiles = new Map<string, TileCoord>();
+  private readonly modifiedTiles = new Map<string, TileDelta>();
   private readonly listeners = new Set<TileChangeListener>();
 
   constructor(seed: number, worldRadius = 256) {
@@ -102,9 +103,46 @@ export class WorldMap {
       this.regrowingTiles.delete(tk);
     }
 
-    const delta: TileDelta = { coord, newTile: cloneTile(stored) };
+    const delta: TileDelta = { coord: { ...coord }, newTile: cloneTile(stored) };
+    this.modifiedTiles.set(tk, { coord: { ...coord }, newTile: cloneTile(stored) });
     for (const listener of this.listeners) {
       listener(delta);
+    }
+  }
+
+  public getModifiedTiles(): TileDelta[] {
+    const out: TileDelta[] = [];
+    for (const delta of this.modifiedTiles.values()) {
+      out.push({ coord: { ...delta.coord }, newTile: cloneTile(delta.newTile) });
+    }
+    return out;
+  }
+
+  public applyModifiedTiles(deltas: readonly TileDelta[], notify = false): void {
+    for (const delta of deltas) {
+      const coord = delta.coord;
+      if (!this.isInBounds(coord)) continue;
+      const cc = tileToChunk(coord, CHUNK_SIZE);
+      const chunk = this.getOrCreateChunk(cc);
+      const lx = floorMod(coord.x, CHUNK_SIZE);
+      const ly = floorMod(coord.y, CHUNK_SIZE);
+      const stored = cloneTile(delta.newTile);
+      chunk.setLocal(lx, ly, stored);
+
+      const tk = tileKey(coord);
+      if (stored.regrowTimer > 0 && stored.regrowObject !== TileObjectType.None) {
+        this.regrowingTiles.set(tk, { ...coord });
+      } else {
+        this.regrowingTiles.delete(tk);
+      }
+
+      const clonedDelta: TileDelta = { coord: { ...coord }, newTile: cloneTile(stored) };
+      this.modifiedTiles.set(tk, clonedDelta);
+      if (notify) {
+        for (const listener of this.listeners) {
+          listener({ coord: { ...coord }, newTile: cloneTile(stored) });
+        }
+      }
     }
   }
 

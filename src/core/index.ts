@@ -12,4 +12,7 @@ export * from './simulation/entities';
 export * from './simulation/playerState';
 export * from './simulation/threatSystem';
 export * from './simulation/gameSimulation';
+export * from './persistence/worldSave';
+export * from './net/protocol';
+export * from './net/mirrorState';
 export * from './net/transport';

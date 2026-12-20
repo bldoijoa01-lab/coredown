@@ -68,4 +68,26 @@ export class SoundFx {
     this.tone(440, 660, 0.28, 'sawtooth', 0.08);
     setTimeout(() => this.tone(660, 440, 0.28, 'sawtooth', 0.08), 320);
   }
+
+  public playHit(): void {
+    this.tone(240, 95, 0.06, 'square', 0.045);
+  }
+
+  public playKill(): void {
+    this.tone(360, 580, 0.08, 'triangle', 0.08);
+    setTimeout(() => this.tone(580, 820, 0.11, 'sine', 0.07), 55);
+  }
+
+  public playRepair(): void {
+    this.tone(480, 740, 0.09, 'triangle', 0.06);
+  }
+
+  public playRevive(): void {
+    this.tone(392, 523, 0.12, 'sine', 0.09);
+    setTimeout(() => this.tone(523, 784, 0.22, 'sine', 0.1), 110);
+  }
+
+  public playPing(): void {
+    this.tone(880, 660, 0.14, 'sine', 0.07);
+  }
 }
