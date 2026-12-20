@@ -127,7 +127,7 @@ export class LobbyModal {
     const titleWrap = document.createElement('div');
     titleWrap.innerHTML =
       `<span class="lobby-title">Coredown</span>` +
-      `<span class="muted" style="margin-left:8px">멀티 로비 · 월드 저장 (v0.5)</span>`;
+      `<span class="muted" style="margin-left:8px">멀티 로비 · 월드 저장</span>`;
     const closeBtn = document.createElement('button');
     closeBtn.className = 'btn btn-primary';
     closeBtn.textContent = '계속 플레이 (Esc)';

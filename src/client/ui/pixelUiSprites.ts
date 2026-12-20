@@ -56,83 +56,295 @@ function outlineCanvas(src: HTMLCanvasElement, color = '#090e17'): HTMLCanvasEle
   return out;
 }
 
-/** Draw a 24x24 pixel-art 9-slice frame (8px corner slice) with beveled edges and optional rivets. */
-function makeNineSliceFrame(opts: {
+/**
+ * Draws a single logical pixel as a crisp `scale x scale` CSS pixel block.
+ */
+function sp(
+  ctx: CanvasRenderingContext2D,
+  scale: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: string,
+): void {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.floor(x) * scale, Math.floor(y) * scale, Math.floor(w) * scale, Math.floor(h) * scale);
+}
+
+/**
+ * Chunky 18x18 logical (36x36 px @2x) panel frame.
+ * Corner slice = 6 logical = 12 CSS px. Center (6..11) stays transparent (no `fill`).
+ */
+function makePanelSlice(opts: {
   bg: string;
   outer: string;
+  frameMid: string;
   bevelLight: string;
   bevelDark: string;
-  innerBorder?: string;
+  innerBorder: string;
   rivet?: string;
+  rivetHi?: string;
   brackets?: string;
-  recessed?: boolean;
 }): string {
-  const [c, ctx] = makeCanvas(24, 24);
-  const { bg, outer, bevelLight, bevelDark, innerBorder, rivet, brackets, recessed } = opts;
+  const S = 2;
+  const N = 18;
+  const [c, ctx] = makeCanvas(N * S, N * S);
+  const { bg, outer, frameMid, bevelLight, bevelDark, innerBorder, rivet, rivetHi, brackets } = opts;
 
-  // Transparent pixel notch on 4 extreme corners for chunky retro silhouette
-  p(ctx, 1, 0, 22, 24, outer);
-  p(ctx, 0, 1, 24, 22, outer);
+  // Fill chamfered outer silhouette (2-step pixel corners cut transparent)
+  sp(ctx, S, 2, 0, N - 4, N, outer);
+  sp(ctx, S, 0, 2, N, N - 4, outer);
+  sp(ctx, S, 1, 1, N - 2, N - 2, outer);
 
-  // Fill center
-  p(ctx, 2, 2, 20, 20, bg);
+  // Mid metallic frame fill inside outline (chamfered corners remain `outer`)
+  sp(ctx, S, 2, 1, N - 4, N - 2, frameMid);
+  sp(ctx, S, 1, 2, N - 2, N - 4, frameMid);
 
-  // Bevel edges
-  const top = recessed ? bevelDark : bevelLight;
-  const bot = recessed ? bevelLight : bevelDark;
-  p(ctx, 2, 1, 20, 1, top);
-  p(ctx, 1, 2, 1, 20, top);
-  p(ctx, 2, 22, 20, 1, bot);
-  p(ctx, 22, 2, 1, 20, bot);
+  // Crisp 1-logical-px (2px) outer bevel highlight (top/left) & shadow (bottom/right)
+  sp(ctx, S, 2, 1, N - 4, 1, bevelLight);
+  sp(ctx, S, 1, 2, 1, N - 4, bevelLight);
+  sp(ctx, S, 2, N - 2, N - 4, 1, bevelDark);
+  sp(ctx, S, N - 2, 2, 1, N - 4, bevelDark);
+  // Subtle diagonal transition at bottom-left & top-right corners
+  sp(ctx, S, 1, N - 3, 1, 1, frameMid);
+  sp(ctx, S, N - 3, 1, 1, 1, frameMid);
 
-  // Secondary bevel thickness
-  p(ctx, 2, 2, 20, 1, top);
-  p(ctx, 2, 2, 1, 20, top);
-  p(ctx, 2, 21, 20, 1, bot);
-  p(ctx, 21, 2, 1, 20, bot);
+  // Subtle metallic edge seam dots along mid band
+  sp(ctx, S, 6, 3, 6, 1, bevelLight);
+  sp(ctx, S, 3, 6, 1, 6, bevelLight);
+  sp(ctx, S, 6, N - 4, 6, 1, bevelDark);
+  sp(ctx, S, N - 4, 6, 1, 6, bevelDark);
 
-  if (innerBorder) {
-    p(ctx, 3, 3, 18, 1, innerBorder);
-    p(ctx, 3, 20, 18, 1, innerBorder);
-    p(ctx, 3, 3, 1, 18, innerBorder);
-    p(ctx, 20, 3, 1, 18, innerBorder);
-  }
+  // Inner dark recessed groove at logical 4 & matching outer edge backing at logical 5
+  sp(ctx, S, 4, 4, N - 8, N - 8, innerBorder);
+  sp(ctx, S, 5, 5, N - 10, N - 10, bg);
 
-  // Subtle scanline/pixel texture inside fill
-  ctx.fillStyle = 'rgba(255,255,255,0.03)';
-  for (let y = 5; y < 19; y += 4) ctx.fillRect(4, y, 16, 1);
+  // Transparent center (6..11 logical = 12..23 px) so CSS background-color + dither shows cleanly
+  ctx.clearRect(6 * S, 6 * S, 6 * S, 6 * S);
 
+  // Chunky 2x2 logical steel corner rivets with bright specular dot
   if (rivet) {
-    p(ctx, 4, 4, 2, 2, rivet);
-    p(ctx, 4, 4, 1, 1, '#e6f4ff');
-    p(ctx, 18, 4, 2, 2, rivet);
-    p(ctx, 18, 4, 1, 1, '#e6f4ff');
-    p(ctx, 4, 18, 2, 2, rivet);
-    p(ctx, 4, 18, 1, 1, '#e6f4ff');
-    p(ctx, 18, 18, 2, 2, rivet);
-    p(ctx, 18, 18, 1, 1, '#e6f4ff');
+    const hi = rivetHi ?? '#eef7ff';
+    const corners: Array<[number, number]> = [
+      [2, 2],
+      [N - 4, 2],
+      [2, N - 4],
+      [N - 4, N - 4],
+    ];
+    for (const [rx, ry] of corners) {
+      sp(ctx, S, rx, ry, 2, 2, rivet);
+      sp(ctx, S, rx, ry, 1, 1, hi);
+      sp(ctx, S, rx + 1, ry + 1, 1, 1, outer);
+    }
   }
 
+  // Optional glowing L-shaped corner brackets hugging the chamfered corners
   if (brackets) {
-    p(ctx, 0, 0, 4, 1, brackets);
-    p(ctx, 0, 0, 1, 4, brackets);
-    p(ctx, 20, 0, 4, 1, brackets);
-    p(ctx, 23, 0, 1, 4, brackets);
-    p(ctx, 0, 23, 4, 1, brackets);
-    p(ctx, 0, 20, 1, 4, brackets);
-    p(ctx, 20, 23, 4, 1, brackets);
-    p(ctx, 23, 20, 1, 4, brackets);
+    sp(ctx, S, 2, 0, 3, 1, brackets);
+    sp(ctx, S, 1, 1, 1, 1, brackets);
+    sp(ctx, S, 0, 2, 1, 3, brackets);
+
+    sp(ctx, S, N - 5, 0, 3, 1, brackets);
+    sp(ctx, S, N - 2, 1, 1, 1, brackets);
+    sp(ctx, S, N - 1, 2, 1, 3, brackets);
+
+    sp(ctx, S, 2, N - 1, 3, 1, brackets);
+    sp(ctx, S, 1, N - 2, 1, 1, brackets);
+    sp(ctx, S, 0, N - 5, 1, 3, brackets);
+
+    sp(ctx, S, N - 5, N - 1, 3, 1, brackets);
+    sp(ctx, S, N - 2, N - 2, 1, 1, brackets);
+    sp(ctx, S, N - 1, N - 5, 1, 3, brackets);
   }
 
   return c.toDataURL('image/png');
 }
 
+/**
+ * Chunky 14x14 logical (28x28 px @2x) arcade button frame.
+ * Corner slice = 4 logical = 8 CSS px. Center (4..9) stays transparent.
+ */
+function makeButtonSlice(opts: {
+  bg: string;
+  outer: string;
+  bevelLight: string;
+  bevelDark: string;
+  specular?: string;
+  pressed?: boolean;
+}): string {
+  const S = 2;
+  const N = 14;
+  const [c, ctx] = makeCanvas(N * S, N * S);
+  const { bg, outer, bevelLight, bevelDark, specular, pressed } = opts;
+
+  // 1-logical-px stepped corner notch silhouette
+  sp(ctx, S, 1, 0, N - 2, N, outer);
+  sp(ctx, S, 0, 1, N, N - 2, outer);
+
+  // Body border fill
+  sp(ctx, S, 2, 1, N - 4, N - 2, bg);
+  sp(ctx, S, 1, 2, N - 2, N - 4, bg);
+  // Keep inner corners stepped nicely against outer outline
+  sp(ctx, S, 1, 1, 1, 1, outer);
+  sp(ctx, S, N - 2, 1, 1, 1, outer);
+  sp(ctx, S, 1, N - 2, 1, 1, outer);
+  sp(ctx, S, N - 2, N - 2, 1, 1, outer);
+
+  if (pressed) {
+    // Sunken pressed state: dark top/left shadow lip, subtle bottom rim
+    sp(ctx, S, 2, 1, N - 4, 2, bevelDark);
+    sp(ctx, S, 1, 2, 1, N - 4, bevelDark);
+    sp(ctx, S, 2, N - 2, N - 4, 1, bevelLight);
+    sp(ctx, S, N - 2, 2, 1, N - 4, bevelLight);
+  } else {
+    // Raised arcade button: crisp top/left highlight, chunky 2-logical-px bottom lip
+    sp(ctx, S, 2, 1, N - 4, 1, bevelLight);
+    sp(ctx, S, 1, 2, 1, N - 4, bevelLight);
+    sp(ctx, S, 2, N - 3, N - 4, 2, bevelDark);
+    sp(ctx, S, N - 2, 2, 1, N - 3, bevelDark);
+    if (specular) {
+      sp(ctx, S, 2, 2, 1, 1, specular);
+      sp(ctx, S, N - 3, 2, 1, 1, bevelLight);
+    }
+  }
+
+  // Clear padding-box center (4..9)
+  ctx.clearRect(4 * S, 4 * S, 6 * S, 6 * S);
+  return c.toDataURL('image/png');
+}
+
+/**
+ * Chunky 14x14 logical (28x28 px @2x) recessed inventory slot socket.
+ * Corner slice = 4 logical = 8 CSS px. Center (4..9) stays transparent.
+ */
+function makeSlotSlice(opts: {
+  bg: string;
+  outer: string;
+  bevelLight: string;
+  bevelDark: string;
+  innerBorder?: string;
+  brackets?: string;
+  bracketTip?: string;
+}): string {
+  const S = 2;
+  const N = 14;
+  const [c, ctx] = makeCanvas(N * S, N * S);
+  const { bg, outer, bevelLight, bevelDark, innerBorder, brackets, bracketTip } = opts;
+
+  sp(ctx, S, 1, 0, N - 2, N, outer);
+  sp(ctx, S, 0, 1, N, N - 2, outer);
+
+  sp(ctx, S, 2, 1, N - 4, N - 2, bg);
+  sp(ctx, S, 1, 2, N - 2, N - 4, bg);
+  sp(ctx, S, 1, 1, 1, 1, outer);
+  sp(ctx, S, N - 2, 1, 1, 1, outer);
+  sp(ctx, S, 1, N - 2, 1, 1, outer);
+  sp(ctx, S, N - 2, N - 2, 1, 1, outer);
+
+  // Recessed socket bevel: dark top/left, faint light bottom/right
+  sp(ctx, S, 2, 1, N - 4, 1, bevelDark);
+  sp(ctx, S, 1, 2, 1, N - 4, bevelDark);
+  sp(ctx, S, 2, N - 2, N - 4, 1, bevelLight);
+  sp(ctx, S, N - 2, 2, 1, N - 4, bevelLight);
+
+  if (innerBorder) {
+    sp(ctx, S, 2, 2, N - 4, 1, innerBorder);
+    sp(ctx, S, 2, N - 3, N - 4, 1, innerBorder);
+    sp(ctx, S, 2, 2, 1, N - 4, innerBorder);
+    sp(ctx, S, N - 3, 2, 1, N - 4, innerBorder);
+  }
+
+  ctx.clearRect(4 * S, 4 * S, 6 * S, 6 * S);
+
+  if (brackets) {
+    const tip = bracketTip ?? '#fff9cc';
+    // Top-left
+    sp(ctx, S, 1, 0, 3, 1, brackets);
+    sp(ctx, S, 0, 1, 1, 3, brackets);
+    sp(ctx, S, 1, 1, 1, 1, tip);
+    // Top-right
+    sp(ctx, S, N - 4, 0, 3, 1, brackets);
+    sp(ctx, S, N - 1, 1, 1, 3, brackets);
+    sp(ctx, S, N - 2, 1, 1, 1, tip);
+    // Bottom-left
+    sp(ctx, S, 1, N - 1, 3, 1, brackets);
+    sp(ctx, S, 0, N - 4, 1, 3, brackets);
+    sp(ctx, S, 1, N - 2, 1, 1, tip);
+    // Bottom-right
+    sp(ctx, S, N - 4, N - 1, 3, 1, brackets);
+    sp(ctx, S, N - 1, N - 4, 1, 3, brackets);
+    sp(ctx, S, N - 2, N - 2, 1, 1, tip);
+  }
+
+  return c.toDataURL('image/png');
+}
+
+/**
+ * Chunky 12x12 logical (24x24 px @2x) row/input/pill frame.
+ * Corner slice = 3 logical = 6 CSS px. Center (3..8) stays transparent.
+ */
+function makeRowSlice(opts: {
+  bg: string;
+  outer: string;
+  bevelLight: string;
+  bevelDark: string;
+  recessed?: boolean;
+}): string {
+  const S = 2;
+  const N = 12;
+  const [c, ctx] = makeCanvas(N * S, N * S);
+  const { bg, outer, bevelLight, bevelDark, recessed } = opts;
+
+  sp(ctx, S, 1, 0, N - 2, N, outer);
+  sp(ctx, S, 0, 1, N, N - 2, outer);
+  sp(ctx, S, 1, 1, N - 2, N - 2, bg);
+
+  const top = recessed ? bevelDark : bevelLight;
+  const bot = recessed ? bevelLight : bevelDark;
+  sp(ctx, S, 1, 1, N - 2, 1, top);
+  sp(ctx, S, 1, 1, 1, N - 2, top);
+  sp(ctx, S, 1, N - 2, N - 2, 1, bot);
+  sp(ctx, S, N - 2, 1, 1, N - 2, bot);
+
+  sp(ctx, S, 1, 1, 1, 1, outer);
+  sp(ctx, S, N - 2, 1, 1, 1, outer);
+  sp(ctx, S, 1, N - 2, 1, 1, outer);
+  sp(ctx, S, N - 2, N - 2, 1, 1, outer);
+
+  ctx.clearRect(3 * S, 3 * S, 6 * S, 6 * S);
+  return c.toDataURL('image/png');
+}
+
+/**
+ * Chunky 10x10 logical (20x20 px @2x) recessed bar track.
+ * Corner slice = 2 logical = 4 CSS px. Center (2..7) stays transparent.
+ */
 function makeBarTrackSlice(): string {
-  const [c, ctx] = makeCanvas(12, 12);
-  p(ctx, 0, 0, 12, 12, '#060a12');
-  p(ctx, 1, 1, 10, 10, '#101824');
-  p(ctx, 1, 1, 10, 1, '#080c14');
-  p(ctx, 1, 10, 10, 1, '#31425a');
+  const S = 2;
+  const N = 10;
+  const [c, ctx] = makeCanvas(N * S, N * S);
+  sp(ctx, S, 0, 0, N, N, '#05080f');
+  sp(ctx, S, 1, 1, N - 2, 1, '#0b111c');
+  sp(ctx, S, 1, 1, 1, N - 2, '#0b111c');
+  sp(ctx, S, 1, N - 2, N - 2, 1, '#465f7f');
+  sp(ctx, S, N - 2, 1, 1, N - 2, '#3a506e');
+  ctx.clearRect(2 * S, 2 * S, 6 * S, 6 * S);
+  return c.toDataURL('image/png');
+}
+
+/**
+ * Subtle 8x8 px crisp micro-dither texture for retro pixel panel interiors.
+ */
+function makeDitherTile(): string {
+  const [c, ctx] = makeCanvas(8, 8);
+  ctx.clearRect(0, 0, 8, 8);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+  ctx.fillRect(0, 0, 2, 2);
+  ctx.fillRect(4, 4, 2, 2);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+  ctx.fillRect(4, 0, 2, 2);
+  ctx.fillRect(0, 4, 2, 2);
   return c.toDataURL('image/png');
 }
 
@@ -143,102 +355,130 @@ export function installPixelUiTheme(): void {
   themeInstalled = true;
 
   const vars: Record<string, string> = {
-    '--px-panel': makeNineSliceFrame({
+    '--px-panel': makePanelSlice({
       bg: '#101926',
-      outer: '#070b12',
-      bevelLight: '#4c6d91',
-      bevelDark: '#1b2b3d',
-      innerBorder: '#24384e',
-      rivet: '#35506d',
+      outer: '#05080f',
+      frameMid: '#2a3f57',
+      bevelLight: '#6b94bf',
+      bevelDark: '#162436',
+      innerBorder: '#0a111a',
+      rivet: '#476585',
+      rivetHi: '#cfe7ff',
     }),
-    '--px-panel-warn': makeNineSliceFrame({
+    '--px-panel-warn': makePanelSlice({
       bg: '#2b1014',
-      outer: '#0b0405',
-      bevelLight: '#d9584f',
-      bevelDark: '#4f181c',
-      innerBorder: '#7d282c',
-      rivet: '#ff9085',
+      outer: '#080203',
+      frameMid: '#7d282c',
+      bevelLight: '#ff7d75',
+      bevelDark: '#3f1215',
+      innerBorder: '#1a0708',
+      rivet: '#b8423f',
+      rivetHi: '#ffd1cc',
+      brackets: '#ff9e94',
     }),
-    '--px-panel-gold': makeNineSliceFrame({
+    '--px-panel-gold': makePanelSlice({
       bg: '#1f1b10',
-      outer: '#0a0804',
-      bevelLight: '#ffd966',
-      bevelDark: '#59471a',
-      innerBorder: '#917327',
-      rivet: '#fff0a6',
+      outer: '#080602',
+      frameMid: '#8a6820',
+      bevelLight: '#ffe678',
+      bevelDark: '#47340d',
+      innerBorder: '#1c1406',
+      rivet: '#bd922c',
+      rivetHi: '#fff7cc',
+      brackets: '#ffd966',
     }),
-    '--px-core-pill': makeNineSliceFrame({
+    '--px-core-pill': makeRowSlice({
       bg: '#0c1d2b',
-      outer: '#050b12',
-      bevelLight: '#49d8ff',
-      bevelDark: '#19455e',
-      innerBorder: '#26688a',
+      outer: '#040a12',
+      bevelLight: '#59e0ff',
+      bevelDark: '#174863',
     }),
-    '--px-row': makeNineSliceFrame({
+    '--px-row': makeRowSlice({
       bg: '#142030',
-      outer: '#0a1019',
-      bevelLight: '#2f4560',
-      bevelDark: '#0e1621',
+      outer: '#070b12',
+      bevelLight: '#3c5775',
+      bevelDark: '#0b121c',
     }),
-    '--px-slot': makeNineSliceFrame({
+    '--px-slot': makeSlotSlice({
       bg: '#151e2b',
-      outer: '#080c13',
-      bevelLight: '#364a66',
-      bevelDark: '#0d141d',
+      outer: '#060910',
+      bevelLight: '#3e5573',
+      bevelDark: '#0b111a',
+      innerBorder: '#1f2e42',
+    }),
+    '--px-slot-sel': makeSlotSlice({
+      bg: '#272919',
+      outer: '#1a1103',
+      bevelLight: '#ffea80',
+      bevelDark: '#9e6f16',
+      innerBorder: '#d9a42e',
+      brackets: '#ffe266',
+      bracketTip: '#fffbe0',
+    }),
+    '--px-btn': makeButtonSlice({
+      bg: '#2a415c',
+      outer: '#060a12',
+      bevelLight: '#79a4d1',
+      bevelDark: '#132133',
+      specular: '#c4def7',
+    }),
+    '--px-btn-hover': makeButtonSlice({
+      bg: '#38577a',
+      outer: '#060a12',
+      bevelLight: '#a6cbf0',
+      bevelDark: '#1b2f45',
+      specular: '#e3f1ff',
+    }),
+    '--px-btn-pressed': makeButtonSlice({
+      bg: '#21344a',
+      outer: '#060a12',
+      bevelLight: '#587da3',
+      bevelDark: '#0f1a29',
+      pressed: true,
+    }),
+    '--px-btn-primary': makeButtonSlice({
+      bg: '#227a45',
+      outer: '#04120a',
+      bevelLight: '#7af0a6',
+      bevelDark: '#0e3d21',
+      specular: '#d6ffe6',
+    }),
+    '--px-btn-danger': makeButtonSlice({
+      bg: '#9e2e29',
+      outer: '#140504',
+      bevelLight: '#ff8a80',
+      bevelDark: '#4f1210',
+      specular: '#ffd6d1',
+    }),
+    '--px-btn-active': makeButtonSlice({
+      bg: '#8a6219',
+      outer: '#140d02',
+      bevelLight: '#ffe378',
+      bevelDark: '#422d08',
+      specular: '#fff7cc',
+    }),
+    '--px-btn-disabled': makeButtonSlice({
+      bg: '#28303b',
+      outer: '#090c12',
+      bevelLight: '#525f70',
+      bevelDark: '#141921',
+    }),
+    '--px-input': makeRowSlice({
+      bg: '#0c131d',
+      outer: '#05080f',
+      bevelLight: '#425e80',
+      bevelDark: '#060910',
       recessed: true,
     }),
-    '--px-slot-sel': makeNineSliceFrame({
-      bg: '#23261b',
-      outer: '#1f1505',
-      bevelLight: '#ffe678',
-      bevelDark: '#b8821c',
-      innerBorder: '#ffcf48',
-      brackets: '#fff6b8',
-    }),
-    '--px-btn': makeNineSliceFrame({
-      bg: '#2a415c',
-      outer: '#0a111a',
-      bevelLight: '#6b94bf',
-      bevelDark: '#162536',
-    }),
-    '--px-btn-hover': makeNineSliceFrame({
-      bg: '#39587a',
-      outer: '#0a111a',
-      bevelLight: '#9bc2e8',
-      bevelDark: '#1d3247',
-    }),
-    '--px-btn-primary': makeNineSliceFrame({
-      bg: '#227a45',
-      outer: '#061a0e',
-      bevelLight: '#7af0a6',
-      bevelDark: '#104525',
-    }),
-    '--px-btn-danger': makeNineSliceFrame({
-      bg: '#9e2e29',
-      outer: '#1f0807',
-      bevelLight: '#ff8a80',
-      bevelDark: '#571512',
-    }),
-    '--px-btn-active': makeNineSliceFrame({
-      bg: '#8a6219',
-      outer: '#1c1204',
-      bevelLight: '#ffe378',
-      bevelDark: '#4d350a',
-    }),
-    '--px-btn-disabled': makeNineSliceFrame({
-      bg: '#28303b',
-      outer: '#0d1117',
-      bevelLight: '#495463',
-      bevelDark: '#181e26',
-    }),
-    '--px-input': makeNineSliceFrame({
-      bg: '#0c131d',
-      outer: '#060a10',
-      bevelLight: '#3c5675',
-      bevelDark: '#070b12',
+    '--px-input-focus': makeRowSlice({
+      bg: '#101b29',
+      outer: '#1a1103',
+      bevelLight: '#ffe266',
+      bevelDark: '#8c6514',
       recessed: true,
     }),
     '--px-bar-track': makeBarTrackSlice(),
+    '--px-bg-dither': makeDitherTile(),
   };
 
   const root = document.documentElement;
