@@ -30,6 +30,7 @@ export enum ItemId {
   WorkbenchItem = 13,
   ChestItem = 14,
   CoreKit = 15,
+  TorchItem = 16,
 }
 
 export interface ItemDefinition {
@@ -208,6 +209,16 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     miningPower: 10,
     placesObject: TileObjectType.Core,
     color: '#3dd1ff',
+  },
+  [ItemId.TorchItem]: {
+    id: ItemId.TorchItem,
+    displayName: '횃불',
+    category: ItemCategory.Placeable,
+    maxStack: 99,
+    toolTier: ToolTier.Hand,
+    miningPower: 10,
+    placesObject: TileObjectType.Torch,
+    color: '#ff9d3b',
   },
 };
 

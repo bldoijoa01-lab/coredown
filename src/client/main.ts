@@ -26,15 +26,33 @@ async function bootstrap(): Promise<void> {
     toastUnsub = sim.onToast((msg) => hud.showToast(msg));
   };
 
-  hud = new Stage1Hud(hudRoot, transport, () => {
-    currentSeed = (currentSeed + 1337) & 0x7fffffff;
-    const nextSim = transport.resetSeed(currentSeed);
-    renderer.bindSimulation(nextSim);
-    input.syncHotbarSlot(0);
-    wireSimEvents(nextSim);
-    hud.forceRefresh();
-    hud.showToast(`새 행성 시드 ${currentSeed} 착륙! [기지 코어 키트]를 원하는 위치에 설치하세요.`, 3.2);
-  });
+  hud = new Stage1Hud(
+    hudRoot,
+    transport,
+    () => {
+      currentSeed = (currentSeed + 1337) & 0x7fffffff;
+      const nextSim = transport.resetSeed(currentSeed);
+      renderer.bindSimulation(nextSim);
+      input.syncHotbarSlot(0);
+      wireSimEvents(nextSim);
+      hud.forceRefresh();
+      hud.showToast(`새 행성 시드 ${currentSeed} 착륙! [기지 코어 키트]를 원하는 위치에 설치하세요.`, 3.2);
+    },
+    {
+      isEffectsEnabled: () => renderer.atmosphere.effectsEnabled,
+      toggleEffects: () => {
+        renderer.atmosphere.effectsEnabled = !renderer.atmosphere.effectsEnabled;
+      },
+      getTimeModeLabel: () => renderer.atmosphere.getTimeModeLabel(),
+      cycleTimeMode: () => {
+        renderer.atmosphere.cycleTimeMode();
+      },
+      isRainEnabled: () => renderer.atmosphere.rainEnabled,
+      toggleRain: () => {
+        renderer.atmosphere.rainEnabled = !renderer.atmosphere.rainEnabled;
+      },
+    },
+  );
 
   const input = new BrowserInput(
     renderer.canvas,

@@ -1,8 +1,11 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import {
   CHUNK_SIZE,
+  GroundType,
+  TileObjectType,
   chunkKey,
   floorMod,
+  isObjectSolid,
   tileToChunk,
   type TileCoord,
   type TileDelta,
@@ -91,13 +94,15 @@ export class ChunkLayer {
 
     for (let ly = 0; ly < CHUNK_SIZE; ly++) {
       for (let lx = 0; lx < CHUNK_SIZE; lx++) {
-        const tile = chunk.getLocal(lx, ly);
-        if (!this.world.isInBounds({ x: baseX + lx, y: baseY + ly, layer })) {
+        const wx = baseX + lx;
+        const wy = baseY + ly;
+        if (!this.world.isInBounds({ x: wx, y: wy, layer })) {
           ctx.fillStyle = '#080c14';
           ctx.fillRect(lx * TILE_PX, ly * TILE_PX, TILE_PX, TILE_PX);
           continue;
         }
-        this.drawTile(ctx, lx, ly, tile.ground, tile.object);
+        const tile = chunk.getLocal(lx, ly);
+        this.drawGroundTile(ctx, lx, ly, wx, wy, layer, tile.ground, tile.object);
       }
     }
 
@@ -112,34 +117,107 @@ export class ChunkLayer {
     this.baked.set(key, { key, chunkX, chunkY, layer, canvas, ctx, texture, sprite });
   }
 
-  private drawTile(
+  private drawGroundTile(
     ctx: CanvasRenderingContext2D,
     lx: number,
     ly: number,
-    ground: number,
-    obj: number,
+    wx: number,
+    wy: number,
+    layer: number,
+    ground: GroundType,
+    obj: TileObjectType,
   ): void {
     const dx = lx * TILE_PX;
     const dy = ly * TILE_PX;
-    const gCanvas = this.atlas.groundCanvases.get(ground);
-    if (gCanvas) {
-      ctx.drawImage(gCanvas, dx, dy);
+    const gCanvas = this.atlas.getGroundCanvas(ground, wx, wy);
+    ctx.drawImage(gCanvas, dx, dy);
+
+    // Subtle pixel edge transitions where non-grass borders grass or lava borders rock
+    if (ground === GroundType.Dirt || ground === GroundType.RockFloor || ground === GroundType.VolcanicFloor) {
+      const grassEdge = 'rgba(42, 92, 48, 0.55)';
+      if (this.world.getTile({ x: wx, y: wy - 1, layer }).ground === GroundType.Grass) {
+        ctx.fillStyle = grassEdge;
+        ctx.fillRect(dx, dy, TILE_PX, 2);
+      }
+      if (this.world.getTile({ x: wx, y: wy + 1, layer }).ground === GroundType.Grass) {
+        ctx.fillStyle = grassEdge;
+        ctx.fillRect(dx, dy + TILE_PX - 2, TILE_PX, 2);
+      }
+      if (this.world.getTile({ x: wx - 1, y: wy, layer }).ground === GroundType.Grass) {
+        ctx.fillStyle = grassEdge;
+        ctx.fillRect(dx, dy, 2, TILE_PX);
+      }
+      if (this.world.getTile({ x: wx + 1, y: wy, layer }).ground === GroundType.Grass) {
+        ctx.fillStyle = grassEdge;
+        ctx.fillRect(dx + TILE_PX - 2, dy, 2, TILE_PX);
+      }
     }
-    const oCanvas = this.atlas.objectCanvases.get(obj);
-    if (oCanvas) {
-      ctx.drawImage(oCanvas, dx, dy);
+
+    // Cozy micro wildflower patches on open grass tiles (reference style)
+    if (ground === GroundType.Grass && obj === TileObjectType.None) {
+      const flower = PixelSpriteAtlas.isWildflowerTile(wx, wy);
+      if (flower > 0) {
+        const petal = flower === 1 ? '#ffe26a' : flower === 2 ? '#ff8b78' : '#f2f7ff';
+        const centerCol = flower === 1 ? '#fffad1' : '#ffe066';
+        const stem = '#22592e';
+        const ox = dx + 4 + (Math.abs(wx * 5 + wy * 3) % 5);
+        const oy = dy + 5 + (Math.abs(wx * 3 + wy * 7) % 5);
+        // Flower 1 (cute 3x3 cross blossom)
+        ctx.fillStyle = stem;
+        ctx.fillRect(ox, oy + 2, 1, 2);
+        ctx.fillStyle = petal;
+        ctx.fillRect(ox, oy - 1, 1, 3);
+        ctx.fillRect(ox - 1, oy, 3, 1);
+        ctx.fillStyle = centerCol;
+        ctx.fillRect(ox, oy, 1, 1);
+        // Flower 2 (companion tiny bud)
+        const ox2 = ox + 4;
+        const oy2 = oy + 2;
+        if (ox2 < dx + 14 && oy2 < dy + 14) {
+          ctx.fillStyle = stem;
+          ctx.fillRect(ox2, oy2 + 1, 1, 2);
+          ctx.fillStyle = petal;
+          ctx.fillRect(ox2, oy2, 1, 1);
+          ctx.fillRect(ox2 + 1, oy2 - 1, 1, 1);
+        }
+      }
+    }
+
+    // Grounded ambient occlusion shadow immediately south of solid walls/trees
+    if (!isObjectSolid(obj)) {
+      const north = this.world.getTile({ x: wx, y: wy - 1, layer }).object;
+      if (
+        north === TileObjectType.StoneWall ||
+        north === TileObjectType.CopperOreWall ||
+        north === TileObjectType.IronOreWall ||
+        north === TileObjectType.WoodWall ||
+        north === TileObjectType.StoneWallBuilt ||
+        north === TileObjectType.Core
+      ) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+        ctx.fillRect(dx, dy, TILE_PX, 4);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+        ctx.fillRect(dx, dy + 4, TILE_PX, 2);
+      }
     }
   }
 
   private onTileChanged(delta: TileDelta): void {
-    const cc = tileToChunk(delta.coord, CHUNK_SIZE);
+    this.redrawTileAndShadow(delta.coord.x, delta.coord.y, delta.coord.layer);
+    // Also refresh southern neighbor so AO wall shadow appears/disappears cleanly
+    this.redrawTileAndShadow(delta.coord.x, delta.coord.y + 1, delta.coord.layer);
+  }
+
+  private redrawTileAndShadow(wx: number, wy: number, layer: number): void {
+    const cc = tileToChunk({ x: wx, y: wy, layer }, CHUNK_SIZE);
     const entry = this.baked.get(chunkKey(cc));
     if (!entry) {
       return;
     }
-    const lx = floorMod(delta.coord.x, CHUNK_SIZE);
-    const ly = floorMod(delta.coord.y, CHUNK_SIZE);
-    this.drawTile(entry.ctx, lx, ly, delta.newTile.ground, delta.newTile.object);
+    const lx = floorMod(wx, CHUNK_SIZE);
+    const ly = floorMod(wy, CHUNK_SIZE);
+    const tile = this.world.getTile({ x: wx, y: wy, layer });
+    this.drawGroundTile(entry.ctx, lx, ly, wx, wy, layer, tile.ground, tile.object);
     entry.texture.source.update();
   }
 

@@ -179,6 +179,19 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
     refundItem: ItemId.None,
     regrowSeconds: 0,
   },
+  [TileObjectType.Torch]: {
+    type: TileObjectType.Torch,
+    displayName: '횃불',
+    maxHp: 15,
+    requiredToolTier: ToolTier.Hand,
+    primaryDrop: ItemId.None,
+    primaryDropCount: 0,
+    secondaryDrop: ItemId.None,
+    secondaryDropCount: 0,
+    isPlayerBuilt: true,
+    refundItem: ItemId.TorchItem,
+    regrowSeconds: 0,
+  },
 };
 
 export function getObjectDefinition(type: TileObjectType): TileObjectDefinition {
@@ -271,8 +284,11 @@ export class ConcentricWorldGenerator {
     const warp = (valueNoise(x, y, layer, 0.045, this.seed + 17) - 0.5) * 14;
     const r = dist + warp;
 
-    // Guaranteed open spawn clearing around (0, 0).
+    // Guaranteed open spawn clearing around (0, 0) with two landing flares/torches.
     if (dist <= 7.0) {
+      if ((x === 4 && y === 2) || (x === -4 && y === -2)) {
+        return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.Torch);
+      }
       return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.None);
     }
 

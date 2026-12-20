@@ -10,10 +10,20 @@ import {
   type IGameTransport,
 } from '../../core';
 
+export interface HudVisualControls {
+  isEffectsEnabled(): boolean;
+  toggleEffects(): void;
+  getTimeModeLabel(): string;
+  cycleTimeMode(): void;
+  isRainEnabled(): boolean;
+  toggleRain(): void;
+}
+
 export class Stage1Hud {
   private readonly root: HTMLElement;
   private readonly transport: IGameTransport;
   private readonly onNewSeed: () => void;
+  private readonly visualControls?: HudVisualControls;
 
   private readonly statusEl: HTMLElement;
   private readonly bannerEl: HTMLElement;
@@ -38,10 +48,16 @@ export class Stage1Hud {
   private lastStatusSig = '';
   private lastBannerSig = '';
 
-  constructor(root: HTMLElement, transport: IGameTransport, onNewSeed: () => void) {
+  constructor(
+    root: HTMLElement,
+    transport: IGameTransport,
+    onNewSeed: () => void,
+    visualControls?: HudVisualControls,
+  ) {
     this.root = root;
     this.transport = transport;
     this.onNewSeed = onNewSeed;
+    this.visualControls = visualControls;
 
     this.statusEl = this.createEl('div', 'panel status-panel');
     this.bannerEl = this.createEl('div', 'panel threat-banner safe');
@@ -65,6 +81,7 @@ export class Stage1Hud {
 
     this.craftingEl = this.createEl('div', 'panel crafting-panel');
     this.craftingEl.style.display = 'none';
+    this.craftingEl.style.top = visualControls ? '204px' : '162px';
 
     this.invDockEl = this.createEl('div', 'inv-dock');
     this.hotbarEl = this.createEl('div', 'panel hotbar-panel');
@@ -159,8 +176,12 @@ export class Stage1Hud {
     const tile = sim.world.getTile(tc);
     const isSafe = sim.phase === GamePhase.BaseSelection;
     const modeLabel = this.transport.mode.toUpperCase();
+    const vc = this.visualControls;
+    const visualSig = vc
+      ? `${vc.isEffectsEnabled() ? 1 : 0}|${vc.getTimeModeLabel()}|${vc.isRainEnabled() ? 1 : 0}`
+      : '';
 
-    const sig = `${modeLabel}|${isSafe ? 1 : 0}|${tile.biome}|${tc.x},${tc.y},${tc.layer}|${sim.world.seed}`;
+    const sig = `${modeLabel}|${isSafe ? 1 : 0}|${tile.biome}|${tc.x},${tc.y},${tc.layer}|${sim.world.seed}|${visualSig}`;
     if (sig === this.lastStatusSig) {
       return;
     }
@@ -209,6 +230,38 @@ export class Stage1Hud {
     rowQuick.append(craftBtn, invBtn);
 
     this.statusEl.append(header, rowBiome, rowCoord, rowSeed, rowQuick);
+
+    if (vc) {
+      const visualRow = document.createElement('div');
+      visualRow.className = 'visual-row';
+
+      const fxBtn = document.createElement('button');
+      fxBtn.className = `btn ${vc.isEffectsEnabled() ? 'btn-active' : ''}`;
+      fxBtn.textContent = vc.isEffectsEnabled() ? '효과 ON' : '효과 OFF';
+      fxBtn.addEventListener('click', () => {
+        vc.toggleEffects();
+        this.forceRefresh();
+      });
+
+      const timeBtn = document.createElement('button');
+      timeBtn.className = 'btn';
+      timeBtn.textContent = vc.getTimeModeLabel();
+      timeBtn.addEventListener('click', () => {
+        vc.cycleTimeMode();
+        this.forceRefresh();
+      });
+
+      const rainBtn = document.createElement('button');
+      rainBtn.className = `btn ${vc.isRainEnabled() ? 'btn-active' : ''}`;
+      rainBtn.textContent = vc.isRainEnabled() ? '비 ON' : '비 OFF';
+      rainBtn.addEventListener('click', () => {
+        vc.toggleRain();
+        this.forceRefresh();
+      });
+
+      visualRow.append(fxBtn, timeBtn, rainBtn);
+      this.statusEl.appendChild(visualRow);
+    }
   }
 
   private renderThreatBanner(sim: GameSimulation): void {

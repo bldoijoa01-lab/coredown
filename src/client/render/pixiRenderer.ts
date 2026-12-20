@@ -10,7 +10,9 @@ import {
   type TileCoord,
   type TileDamagedEvent,
 } from '../../core';
+import { AtmosphereLayer } from './atmosphereLayer';
 import { ChunkLayer } from './chunkLayer';
+import { ObjectLayer } from './objectLayer';
 import { PixelSpriteAtlas, TILE_PX } from './pixelSprites';
 
 interface BurstParticle {
@@ -19,6 +21,7 @@ interface BurstParticle {
   vy: number;
   life: number;
   maxLife: number;
+  gravity: number;
 }
 
 interface FloatingPopup {
@@ -30,9 +33,9 @@ interface FloatingPopup {
 export class PixiRenderer {
   public app!: Application;
   public canvas!: HTMLCanvasElement;
+  public readonly atmosphere = new AtmosphereLayer();
 
   private readonly worldContainer = new Container();
-  private readonly glowGraphics = new Graphics();
   private readonly buildAreaGraphics = new Graphics();
   private readonly hoverGraphics = new Graphics();
   private readonly hpBarGraphics = new Graphics();
@@ -41,6 +44,7 @@ export class PixiRenderer {
 
   private atlas!: PixelSpriteAtlas;
   private chunkLayer!: ChunkLayer;
+  private objectLayer!: ObjectLayer;
   private playerSprite!: Sprite;
 
   private sim: GameSimulation | null = null;
@@ -51,6 +55,7 @@ export class PixiRenderer {
   private camX = 0.5;
   private camY = 0.5;
   private walkAnimTime = 0;
+  private footstepTimer = 0;
 
   private damagedTile: TileCoord | null = null;
   private damagedHp = 0;
@@ -79,22 +84,24 @@ export class PixiRenderer {
 
     this.atlas = new PixelSpriteAtlas();
     this.chunkLayer = new ChunkLayer(sim.world, this.atlas);
+    this.objectLayer = new ObjectLayer(this.atlas);
 
-    this.glowGraphics.blendMode = 'add';
-
+    // Put the player sprite inside ObjectLayer so it Y-sorts cleanly behind/in front of tall trees!
     this.playerSprite = new Sprite(this.atlas.playerTexture);
-    this.playerSprite.anchor.set(0.5, 0.72);
+    this.playerSprite.anchor.set(0.5, 0.88);
+    this.objectLayer.container.addChild(this.playerSprite);
 
     this.worldContainer.addChild(this.chunkLayer.container);
-    this.worldContainer.addChild(this.glowGraphics);
     this.worldContainer.addChild(this.buildAreaGraphics);
     this.worldContainer.addChild(this.hoverGraphics);
-    this.worldContainer.addChild(this.playerSprite);
+    this.worldContainer.addChild(this.objectLayer.container);
+    this.worldContainer.addChild(this.atmosphere.worldFxContainer);
     this.worldContainer.addChild(this.aimGraphics);
     this.worldContainer.addChild(this.hpBarGraphics);
     this.worldContainer.addChild(this.fxContainer);
 
     this.app.stage.addChild(this.worldContainer);
+    this.app.stage.addChild(this.atmosphere.screenFxContainer);
     this.bindSimulation(sim);
   }
 
@@ -110,6 +117,11 @@ export class PixiRenderer {
     this.damagedTimer = 0;
 
     this.chunkLayer.setWorld(sim.world);
+    this.objectLayer.clear();
+    // Re-attach player sprite since clear() only destroys object sprites in map
+    if (this.playerSprite.parent !== this.objectLayer.container) {
+      this.objectLayer.container.addChild(this.playerSprite);
+    }
     this.chunkLayer.updateAround(sim.player.currentTileCoord);
 
     this.unsubscribers.push(
@@ -150,17 +162,40 @@ export class PixiRenderer {
 
     this.chunkLayer.updateAround(sim.player.currentTileCoord);
 
-    // Player visual + subtle walk bob + dash tint
+    const halfTilesX = viewW / (2 * TILE_PX * this.zoom);
+    const halfTilesY = viewH / (2 * TILE_PX * this.zoom);
+    this.objectLayer.update(
+      dt,
+      sim.world,
+      this.camX,
+      this.camY,
+      sim.player.layer,
+      halfTilesX,
+      halfTilesY,
+      this.atmosphere.effectsEnabled,
+    );
+
+    // Player visual + subtle walk bob + Y-sort zIndex + dash tint + footstep dust
     if (sim.player.isMoving) {
       this.walkAnimTime += dt * (sim.player.isDashing ? 22 : 12);
+      if (this.atmosphere.effectsEnabled) {
+        this.footstepTimer -= dt;
+        if (this.footstepTimer <= 0) {
+          this.spawnFootstepDust(sim.player.x, sim.player.y, sim.player.isDashing);
+          this.footstepTimer = sim.player.isDashing ? 0.045 : 0.16;
+        }
+      }
     } else {
       this.walkAnimTime = 0;
+      this.footstepTimer = 0.05;
     }
-    const bob = sim.player.isMoving ? Math.sin(this.walkAnimTime) * 1.1 : 0;
+
+    const bob = sim.player.isMoving ? Math.sin(this.walkAnimTime) * 1.15 : 0;
     this.playerSprite.x = sim.player.x * TILE_PX;
-    this.playerSprite.y = sim.player.y * TILE_PX + 2 + bob;
+    this.playerSprite.y = (sim.player.y + 0.15) * TILE_PX + bob;
+    this.playerSprite.zIndex = (sim.player.y + 0.15) * 100;
     this.playerSprite.tint = sim.player.isDashing ? 0x8cf2ff : 0xffffff;
-    this.playerSprite.alpha = sim.player.isDashing ? 0.8 : 1.0;
+    this.playerSprite.alpha = sim.player.isDashing ? 0.82 : 1.0;
 
     // 360-degree aim dot
     const aimDist = 0.85 * TILE_PX;
@@ -170,8 +205,7 @@ export class PixiRenderer {
     this.aimGraphics.circle(ax, ay, 2.2).fill({ color: 0xffe86e, alpha: 0.9 });
     this.aimGraphics.circle(ax, ay, 1.0).fill({ color: 0xffffff, alpha: 1.0 });
 
-    // Core glow + build area ring
-    this.glowGraphics.clear();
+    // Core build area ring
     this.buildAreaGraphics.clear();
     const hovered = sim.getAimedTile(aimWorldX, aimWorldY);
     const inReach = sim.isWithinReach(hovered);
@@ -181,32 +215,24 @@ export class PixiRenderer {
     if (sim.coreCoord) {
       const cx = (sim.coreCoord.x + 0.5) * TILE_PX;
       const cy = (sim.coreCoord.y + 0.5) * TILE_PX;
-      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.004);
-      this.glowGraphics
-        .circle(cx, cy, (2.2 + pulse * 0.4) * TILE_PX)
-        .fill({ color: 0x38d9ff, alpha: 0.14 });
-      this.glowGraphics
-        .circle(cx, cy, (1.1 + pulse * 0.2) * TILE_PX)
-        .fill({ color: 0x7ef2ff, alpha: 0.22 });
       this.buildAreaGraphics
         .circle(cx, cy, sim.coreBuildRadius * TILE_PX)
-        .stroke({ width: 1.5, color: 0x45dcff, alpha: 0.45 });
+        .stroke({ width: 1.4, color: 0x4be0ff, alpha: 0.42 });
     } else if (!isStackEmpty(held) && heldDef.id === ItemId.CoreKit && inReach) {
-      // Preview Core build radius when hovering with CoreKit before placement
       const px = (hovered.x + 0.5) * TILE_PX;
       const py = (hovered.y + 0.5) * TILE_PX;
       this.buildAreaGraphics
         .circle(px, py, sim.coreBuildRadius * TILE_PX)
-        .stroke({ width: 1.2, color: 0x58e6ff, alpha: 0.3 });
+        .stroke({ width: 1.2, color: 0x58e6ff, alpha: 0.32 });
     }
 
     // Hover tile highlight
     let boxColor = inReach ? 0xffeb57 : 0x8b95a6;
-    let boxAlpha = inReach ? 0.9 : 0.4;
+    let boxAlpha = inReach ? 0.85 : 0.36;
     if (!isStackEmpty(held) && heldDef.category === ItemCategory.Placeable && inReach) {
       const valid = sim.canPlaceObjectAt(hovered, heldDef.placesObject);
       boxColor = valid ? 0x52f273 : 0xf24d47;
-      boxAlpha = 0.95;
+      boxAlpha = 0.92;
     }
     this.hoverGraphics.clear();
     this.hoverGraphics
@@ -219,12 +245,43 @@ export class PixiRenderer {
       this.damagedTimer -= dt;
       const ratio = Math.max(0, Math.min(1, this.damagedHp / this.damagedMaxHp));
       const bx = this.damagedTile.x * TILE_PX + 1;
-      const by = this.damagedTile.y * TILE_PX - 4;
-      this.hpBarGraphics.rect(bx, by, TILE_PX - 2, 3).fill({ color: 0x000000, alpha: 0.78 });
+      const by = this.damagedTile.y * TILE_PX - 7;
+      this.hpBarGraphics.rect(bx, by, TILE_PX - 2, 3).fill({ color: 0x000000, alpha: 0.8 });
       this.hpBarGraphics.rect(bx + 1, by + 1, (TILE_PX - 4) * ratio, 1.4).fill({ color: 0xf7c948, alpha: 1 });
     }
 
+    // Update atmospheric lighting, god rays, bloom, fireflies, rain, and vignette
+    this.atmosphere.update(
+      dt,
+      viewW,
+      viewH,
+      this.camX,
+      this.camY,
+      this.zoom,
+      sim.player.x,
+      sim.player.y,
+      this.objectLayer.visibleLights,
+    );
+
     this.updateFx(dt);
+  }
+
+  private spawnFootstepDust(worldX: number, worldY: number, isDashing: boolean): void {
+    const g = new Graphics();
+    const color = isDashing ? 0x99f0ff : 0xd9e8c8;
+    const sz = isDashing ? 2.4 : 1.7;
+    g.rect(-sz * 0.5, -sz * 0.5, sz, sz).fill({ color, alpha: isDashing ? 0.72 : 0.48 });
+    g.x = worldX * TILE_PX + (Math.random() - 0.5) * 4;
+    g.y = (worldY + 0.16) * TILE_PX + (Math.random() - 0.5) * 2;
+    this.fxContainer.addChild(g);
+    this.particles.push({
+      graphic: g,
+      vx: (Math.random() - 0.5) * 10,
+      vy: -6 - Math.random() * 8,
+      life: isDashing ? 0.28 : 0.22,
+      maxLife: isDashing ? 0.28 : 0.22,
+      gravity: 0,
+    });
   }
 
   private handleTileDamaged(ev: TileDamagedEvent): void {
@@ -262,6 +319,7 @@ export class PixiRenderer {
         vy: Math.sin(angle) * speed - 8,
         life: 0.35 + Math.random() * 0.15,
         maxLife: 0.5,
+        gravity: 65,
       });
     }
 
@@ -296,7 +354,7 @@ export class PixiRenderer {
       } else {
         p.graphic.x += p.vx * dt;
         p.graphic.y += p.vy * dt;
-        p.vy += 65 * dt;
+        p.vy += p.gravity * dt;
         p.graphic.alpha = p.life / p.maxLife;
       }
     }
@@ -321,6 +379,8 @@ export class PixiRenderer {
     }
     this.unsubscribers = [];
     this.chunkLayer.dispose();
+    this.objectLayer.dispose();
+    this.atmosphere.dispose();
     this.atlas.dispose();
     this.app.destroy(true, { children: true });
   }

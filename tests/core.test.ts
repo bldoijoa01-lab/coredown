@@ -59,7 +59,12 @@ describe('Coredown Core', () => {
       for (let x = -6; x <= 6; x++) {
         if (x * x + y * y <= 49) {
           const spawnTile = w1.getTile({ x, y, layer: 0 });
-          expect(spawnTile.object).toBe(TileObjectType.None);
+          if ((x === 4 && y === 2) || (x === -4 && y === -2)) {
+            expect(spawnTile.object).toBe(TileObjectType.Torch);
+            expect(w1.isSolid({ x, y, layer: 0 })).toBe(false);
+          } else {
+            expect(spawnTile.object).toBe(TileObjectType.None);
+          }
           expect(spawnTile.ground).toBe(GroundType.Grass);
         }
       }
@@ -415,5 +420,41 @@ describe('Coredown Core', () => {
     const fresh = transport.resetSeed(999);
     expect(fresh.world.seed).toBe(999);
     expect(fresh.phase).toBe(GamePhase.BaseSelection);
+  });
+
+  it('allows hand-crafting, placing (non-solid), and dismantling Torch for refund', () => {
+    const sim = new GameSimulation(42);
+    sim.player.inventory.addItem(ItemId.Wood, 1);
+    sim.player.inventory.addItem(ItemId.Fiber, 1);
+
+    expect(sim.tryCraft('torch')).toBe(CraftResult.Success);
+    expect(sim.player.inventory.countOf(ItemId.TorchItem)).toBe(3);
+
+    const torchSlot = findSlot(sim.player.inventory, ItemId.TorchItem);
+    sim.tick(0.02, {
+      ...createEmptyInput(torchSlot),
+      aimWorldX: 2.5,
+      aimWorldY: 0.5,
+      primaryPressed: true,
+    });
+    const tc = { x: 2, y: 0, layer: 0 };
+    expect(sim.world.getTile(tc).object).toBe(TileObjectType.Torch);
+    expect(sim.world.isSolid(tc)).toBe(false);
+
+    // Player walks freely right across the Torch tile
+    sim.player.x = 1.5;
+    sim.player.y = 0.5;
+    for (let i = 0; i < 12; i++) {
+      sim.tick(0.05, { ...createEmptyInput(7), moveX: 1 });
+    }
+    expect(sim.player.x).toBeGreaterThan(2.5);
+
+    // Dismantle torch barehanded refunds 1 TorchItem
+    sim.player.x = 0.5;
+    for (let i = 0; i < 3; i++) {
+      sim.tick(0.35, { ...createEmptyInput(7), aimWorldX: 2.5, aimWorldY: 0.5, primaryHeld: true });
+    }
+    expect(sim.world.getTile(tc).object).toBe(TileObjectType.None);
+    expect(sim.player.inventory.countOf(ItemId.TorchItem)).toBe(3);
   });
 });

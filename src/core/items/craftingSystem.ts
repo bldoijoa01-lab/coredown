@@ -71,6 +71,17 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     requiresWorkbench: false,
     ingredients: [{ id: ItemId.Wood, count: 5 }],
   },
+  {
+    id: 'torch',
+    displayName: '횃불',
+    outputId: ItemId.TorchItem,
+    outputCount: 3,
+    requiresWorkbench: false,
+    ingredients: [
+      { id: ItemId.Wood, count: 1 },
+      { id: ItemId.Fiber, count: 1 },
+    ],
+  },
   // 작업대 필요 레시피
   {
     id: 'copper_pickaxe',

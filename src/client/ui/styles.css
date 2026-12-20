@@ -93,6 +93,31 @@ body {
   width: 264px;
 }
 
+.visual-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(130, 170, 210, 0.2);
+}
+
+.visual-row .btn {
+  flex: 1;
+  padding: 3px 5px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.btn-active {
+  background: rgba(235, 168, 52, 0.34);
+  border-color: rgba(255, 213, 74, 0.7);
+  color: #ffe99c;
+}
+
+.btn-active:hover {
+  background: rgba(235, 168, 52, 0.48);
+}
+
 .status-row {
   display: flex;
   justify-content: space-between;

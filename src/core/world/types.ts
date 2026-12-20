@@ -48,6 +48,7 @@ export enum TileObjectType {
   Workbench = 10,
   Chest = 11,
   Core = 12,
+  Torch = 13,
 }
 
 export interface TileObjectDefinition {
@@ -80,7 +81,11 @@ export interface TileDelta {
 }
 
 export function isObjectSolid(obj: TileObjectType): boolean {
-  return obj !== TileObjectType.None && obj !== TileObjectType.AlienGrass;
+  return (
+    obj !== TileObjectType.None &&
+    obj !== TileObjectType.AlienGrass &&
+    obj !== TileObjectType.Torch
+  );
 }
 
 export function isTileSolid(tile: TileData): boolean {
