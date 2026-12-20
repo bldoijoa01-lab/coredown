@@ -61,6 +61,12 @@ export interface TurretState {
   targetEnemyId: number | null;
 }
 
+export interface GeneratorState {
+  readonly coord: TileCoord;
+  /** 남은 연료 시간(초). 나무 1개 = 20초. */
+  fuelSeconds: number;
+}
+
 export interface FurnaceState {
   readonly coord: TileCoord;
   fuel: number; // remaining smelts (1 Wood = 2 smelts)

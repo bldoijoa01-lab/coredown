@@ -7,8 +7,10 @@ import type {
   DeathDropBag,
   FurnaceState,
   GameStats,
+  GeneratorState,
   TurretState,
 } from '../simulation/entities';
+import type { PowerSnapshot } from '../simulation/powerSystem';
 import { CHEST_INVENTORY_SLOTS, GamePhase, GameSimulation } from '../simulation/gameSimulation';
 import { PlayerState, type PlayerLifeState } from '../simulation/playerState';
 import type { TileCoord } from '../world/coords';
@@ -76,6 +78,9 @@ export interface WorldSaveSnapshot {
   readonly chests: readonly SerializedChest[];
   readonly furnaces: readonly FurnaceState[];
   readonly turrets: readonly TurretState[];
+  /** 4단계에서 추가. 이전 세이브에는 없을 수 있다. */
+  readonly generators?: readonly GeneratorState[];
+  readonly power?: PowerSnapshot;
   readonly dropBags: readonly DeathDropBag[];
   readonly players: readonly SerializedPlayerState[];
 }
@@ -174,6 +179,8 @@ export function serializeSimulation(
     chests,
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
     turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
+    generators: Array.from(sim.generators.values()).map((g) => ({ ...g, coord: { ...g.coord } })),
+    power: sim.power.exportSnapshot(),
     dropBags: sim.dropBags.map((b) => ({
       ...b,
       items: b.items.map((it) => ({ ...it })),
@@ -245,6 +252,16 @@ export function deserializeSimulation(
   sim.turrets.clear();
   for (const t of snapshot.turrets) {
     sim.turrets.set(tileKey(t.coord), { ...t, coord: { ...t.coord } });
+  }
+
+  sim.generators.clear();
+  for (const g of snapshot.generators ?? []) {
+    sim.generators.set(tileKey(g.coord), { ...g, coord: { ...g.coord } });
+  }
+  if (snapshot.power) {
+    sim.power.importSnapshot(snapshot.power);
+  } else {
+    sim.rebuildPowerNodesFromWorld(); // 4단계 이전 세이브
   }
 
   sim.dropBags.length = 0;

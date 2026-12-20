@@ -58,6 +58,10 @@ export enum ItemId {
   FragGrenade = 30,
   FurnaceItem = 31,
   TurretItem = 32,
+  // Stage 4a additions (v0.5 §6-3)
+  RelayItem = 33,
+  GeneratorItem = 34,
+  BatteryItem = 35,
 }
 
 export interface ItemDefinition {
@@ -449,6 +453,39 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     miningPower: 10,
     placesObject: TileObjectType.Turret,
     color: '#5ec9b8',
+  },
+  [ItemId.RelayItem]: {
+    id: ItemId.RelayItem,
+    displayName: '중계기(파일런)',
+    category: ItemCategory.Placeable,
+    maxStack: 20,
+    toolTier: ToolTier.Hand,
+    toolKind: ToolKind.None,
+    miningPower: 10,
+    placesObject: TileObjectType.Relay,
+    color: '#7fd1ff',
+  },
+  [ItemId.GeneratorItem]: {
+    id: ItemId.GeneratorItem,
+    displayName: '연료 발전기',
+    category: ItemCategory.Placeable,
+    maxStack: 10,
+    toolTier: ToolTier.Hand,
+    toolKind: ToolKind.None,
+    miningPower: 10,
+    placesObject: TileObjectType.Generator,
+    color: '#ffb347',
+  },
+  [ItemId.BatteryItem]: {
+    id: ItemId.BatteryItem,
+    displayName: '배터리',
+    category: ItemCategory.Placeable,
+    maxStack: 10,
+    toolTier: ToolTier.Hand,
+    toolKind: ToolKind.None,
+    miningPower: 10,
+    placesObject: TileObjectType.Battery,
+    color: '#9be564',
   },
 };
 

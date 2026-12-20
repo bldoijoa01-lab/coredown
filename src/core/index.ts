@@ -11,6 +11,7 @@ export * from './combat/weaponCatalog';
 export * from './simulation/entities';
 export * from './simulation/playerState';
 export * from './simulation/threatSystem';
+export * from './simulation/powerSystem';
 export * from './simulation/gameSimulation';
 export * from './persistence/worldSave';
 export * from './net/protocol';

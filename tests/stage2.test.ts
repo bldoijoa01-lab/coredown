@@ -312,6 +312,8 @@ describe('Coredown Stage 2 (v0.5)', () => {
 
   it('auto-supplies Turret from adjacent Chest and supports manual E reload & firing', () => {
     const sim = new GameSimulation(42);
+    // 4단계부터 포탑은 전력이 필요하다: 테스트용 전력원(코어 보조 발전)을 둔다.
+    sim.power.addNode({ id: 'test-core', kind: 'core', x: 0.5, y: 0.5, supplyWatts: 40 });
     sim.player.inventory.addItem(ItemId.TurretItem, 1);
     sim.player.inventory.addItem(ItemId.ChestItem, 1);
     sim.player.inventory.addItem(ItemId.BasicAmmo, 5);

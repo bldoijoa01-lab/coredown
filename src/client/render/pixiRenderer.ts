@@ -28,6 +28,7 @@ import { AtmosphereLayer } from './atmosphereLayer';
 import { ChunkLayer } from './chunkLayer';
 import { ObjectLayer } from './objectLayer';
 import { PixelSpriteAtlas, TILE_PX } from './pixelSprites';
+import { wireCapacityWatts } from '../../core/simulation/powerSystem';
 
 interface BurstParticle {
   readonly graphic: Graphics;
@@ -82,6 +83,7 @@ export class PixiRenderer {
   private readonly buildAreaGraphics = new Graphics();
   private readonly radarGraphics = new Graphics();
   private readonly hoverGraphics = new Graphics();
+  private readonly powerGraphics = new Graphics();
   private readonly entityFxGraphics = new Graphics();
   private readonly hpBarGraphics = new Graphics();
   private readonly aimGraphics = new Graphics();
@@ -167,6 +169,7 @@ export class PixiRenderer {
     this.worldContainer.addChild(this.buildAreaGraphics);
     this.worldContainer.addChild(this.radarGraphics);
     this.worldContainer.addChild(this.hoverGraphics);
+    this.worldContainer.addChild(this.powerGraphics);
     this.worldContainer.addChild(this.objectLayer.container);
     this.worldContainer.addChild(this.atmosphere.worldFxContainer);
     this.worldContainer.addChild(this.entityFxGraphics);
@@ -274,7 +277,12 @@ export class PixiRenderer {
         const f = sim.furnaces.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
         return Boolean(f && f.fuel > 0 && f.inputCount > 0);
       },
+      (wx, wy) => {
+        const g = sim.generators.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
+        return Boolean(g && g.fuelSeconds > 0);
+      },
     );
+    this.drawPowerLinks(sim);
 
     if (this.atmosphere.effectsEnabled) {
       this.spawnFurnaceParticles(sim, dt);
@@ -661,6 +669,26 @@ export class PixiRenderer {
         vis.sprite.destroy();
         vis.label.destroy();
         this.remotePlayerVisuals.delete(id);
+      }
+    }
+  }
+
+  private drawPowerLinks(sim: GameSimulation): void {
+    const g = this.powerGraphics;
+    g.clear();
+    for (const link of sim.power.links.values()) {
+      const a = sim.power.nodes.get(link.a);
+      const b = sim.power.nodes.get(link.b);
+      if (!a || !b) continue;
+      const cap = wireCapacityWatts(link.tier);
+      const load = cap > 0 ? Math.min(1.5, Math.abs(link.flowWatts) / cap) : 0;
+      const base = link.tier === 'iron' ? 0xb8c4d0 : 0xd98a4a;
+      const color = load > 0.9 ? 0xff4d4d : load > 0.01 ? 0xffe27a : base;
+      g.moveTo(a.x * TILE_PX, a.y * TILE_PX)
+        .lineTo(b.x * TILE_PX, b.y * TILE_PX)
+        .stroke({ width: link.tier === 'iron' ? 2 : 1.5, color, alpha: 0.85 });
+      if (link.fuse) {
+        g.circle(((a.x + b.x) / 2) * TILE_PX, ((a.y + b.y) / 2) * TILE_PX, 2).fill(0xffffff);
       }
     }
   }

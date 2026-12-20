@@ -45,6 +45,7 @@ export class ObjectLayer {
     halfTilesY: number,
     effectsEnabled: boolean,
     isFurnaceLit?: (wx: number, wy: number) => boolean,
+    isGeneratorLit?: (wx: number, wy: number) => boolean,
   ): void {
     this.animTime += dt;
     const animFrame = Math.floor(this.animTime * 5) & 1;
@@ -98,7 +99,9 @@ export class ObjectLayer {
         const objFrame =
           tile.object === TileObjectType.Furnace
             ? (isFurnaceLit && isFurnaceLit(wx, wy) ? 1 : 0)
-            : animFrame;
+            : tile.object === TileObjectType.Generator
+              ? (isGeneratorLit && isGeneratorLit(wx, wy) ? 1 : 0)
+              : animFrame;
         const tex = this.atlas.getObjectTexture(tile.object, wx, wy, objFrame);
         if (!tex) {
           continue;
@@ -118,7 +121,9 @@ export class ObjectLayer {
         } else if (
           tile.object === TileObjectType.Torch ||
           tile.object === TileObjectType.Core ||
-          tile.object === TileObjectType.Furnace
+          tile.object === TileObjectType.Furnace ||
+          tile.object === TileObjectType.Relay ||
+          tile.object === TileObjectType.Generator
         ) {
           entry.sprite.texture = tex;
         }

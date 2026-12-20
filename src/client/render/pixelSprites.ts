@@ -489,6 +489,39 @@ function buildTurretBaseCanvas(): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#141b26'), 8, 17, 6.2, 2.1, 0.32);
 }
 
+function buildRelayCanvas(frame: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 20);
+  px(ctx, 6, 12, 4, 5, '#4c5c70');
+  px(ctx, 4, 16, 8, 2, '#3b4859');
+  px(ctx, 7, 4, 2, 9, '#8faac4');
+  px(ctx, 5, 7, 6, 1, '#7fd1ff');
+  px(ctx, 6, 9, 4, 1, '#7fd1ff');
+  px(ctx, 6, 2, 4, 3, frame === 0 ? '#e8fbff' : '#2d9cb5');
+  return addGroundShadow(addOutline(c, '#141b26'), 8, 17, 6, 2, 0.3);
+}
+
+function buildGeneratorCanvas(lit: boolean): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 16);
+  px(ctx, 1, 5, 14, 9, '#8a5a24');
+  px(ctx, 2, 5, 12, 2, '#d9944a');
+  px(ctx, 3, 8, 6, 4, lit ? '#ffb347' : '#3a2a18');
+  px(ctx, 4, 9, 4, 2, lit ? '#fff0a0' : '#241a10');
+  px(ctx, 10, 8, 3, 4, '#5c728a');
+  px(ctx, 11, 1, 2, 5, '#4c5c70');
+  return addGroundShadow(addOutline(c, '#1f1408'), 8, 14, 7, 2, 0.3);
+}
+
+function buildBatteryCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 16);
+  px(ctx, 3, 3, 10, 11, '#4a6f2e');
+  px(ctx, 4, 3, 8, 2, '#9be564');
+  px(ctx, 6, 1, 4, 2, '#c9d4de');
+  px(ctx, 5, 7, 6, 1, '#d8ffb0');
+  px(ctx, 5, 9, 6, 1, '#d8ffb0');
+  px(ctx, 5, 11, 6, 1, '#d8ffb0');
+  return addGroundShadow(addOutline(c, '#12200a'), 8, 14, 6, 2, 0.3);
+}
+
 function buildTurretBarrelCanvas(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(18, 10);
   px(ctx, 3, 2, 6, 6, '#50647a');
@@ -548,6 +581,9 @@ export class PixelSpriteAtlas {
   public readonly torchTextures: readonly Texture[];
   public readonly furnaceTextures: readonly Texture[];
   public readonly turretBaseTexture: Texture;
+  public readonly relayTextures: readonly Texture[];
+  public readonly generatorTextures: readonly Texture[];
+  public readonly batteryTexture: Texture;
   public readonly turretBarrelTexture: Texture;
   public readonly chargerTextures: readonly Texture[];
   public readonly dropBagTexture: Texture;
@@ -614,6 +650,15 @@ export class PixelSpriteAtlas {
       toNearestTexture(buildFurnaceCanvas(true)),
     ];
     this.turretBaseTexture = toNearestTexture(buildTurretBaseCanvas());
+    this.relayTextures = [
+      toNearestTexture(buildRelayCanvas(0)),
+      toNearestTexture(buildRelayCanvas(1)),
+    ];
+    this.generatorTextures = [
+      toNearestTexture(buildGeneratorCanvas(false)),
+      toNearestTexture(buildGeneratorCanvas(true)),
+    ];
+    this.batteryTexture = toNearestTexture(buildBatteryCanvas());
     this.turretBarrelTexture = toNearestTexture(buildTurretBarrelCanvas());
     this.chargerTextures = [
       toNearestTexture(buildChargerCanvas(0)),
@@ -666,6 +711,12 @@ export class PixelSpriteAtlas {
         return this.furnaceTextures[animFrame & 1];
       case TileObjectType.Turret:
         return this.turretBaseTexture;
+      case TileObjectType.Relay:
+        return this.relayTextures[animFrame & 1];
+      case TileObjectType.Generator:
+        return this.generatorTextures[animFrame & 1];
+      case TileObjectType.Battery:
+        return this.batteryTexture;
       default:
         return null;
     }
@@ -696,6 +747,9 @@ export class PixelSpriteAtlas {
     for (const t of this.torchTextures) t.destroy(true);
     for (const t of this.furnaceTextures) t.destroy(true);
     this.turretBaseTexture.destroy(true);
+    for (const t of this.relayTextures) t.destroy(true);
+    for (const t of this.generatorTextures) t.destroy(true);
+    this.batteryTexture.destroy(true);
     this.turretBarrelTexture.destroy(true);
     for (const t of this.chargerTextures) t.destroy(true);
     this.dropBagTexture.destroy(true);

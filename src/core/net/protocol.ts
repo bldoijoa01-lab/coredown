@@ -8,6 +8,7 @@ import type {
   EnemyEntity,
   FurnaceState,
   GameStats,
+  GeneratorState,
   GrenadeEntity,
   PingEvent,
   PlayerDamagedEvent,
@@ -16,6 +17,7 @@ import type {
   StructureRepairedEvent,
   TurretState,
 } from '../simulation/entities';
+import type { PowerSnapshot } from '../simulation/powerSystem';
 import type {
   CorePulseEvent,
   ExplosionEvent,
@@ -135,6 +137,8 @@ export interface StatePacket {
   readonly dropBags: readonly DeathDropBag[];
   readonly furnaces: readonly FurnaceState[];
   readonly turrets: readonly TurretState[];
+  readonly generators: readonly GeneratorState[];
+  readonly power: PowerSnapshot;
   readonly openChestSlots?: readonly ItemStack[] | null;
   readonly openChestCoord?: TileCoord | null;
 }

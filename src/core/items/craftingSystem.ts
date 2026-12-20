@@ -233,6 +233,40 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     ],
   },
   {
+    id: 'relay',
+    displayName: '중계기(파일런)',
+    outputId: ItemId.RelayItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 3 },
+      { id: ItemId.Stone, count: 2 },
+    ],
+  },
+  {
+    id: 'generator',
+    displayName: '연료 발전기',
+    outputId: ItemId.GeneratorItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 5 },
+      { id: ItemId.Stone, count: 6 },
+      { id: ItemId.Wood, count: 2 },
+    ],
+  },
+  {
+    id: 'battery',
+    displayName: '배터리',
+    outputId: ItemId.BatteryItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 6 },
+      { id: ItemId.IronIngot, count: 3 },
+    ],
+  },
+  {
     id: 'iron_pickaxe',
     displayName: '철 곡괭이',
     outputId: ItemId.IronPickaxe,

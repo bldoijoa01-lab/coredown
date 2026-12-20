@@ -258,7 +258,11 @@ export class Stage1Hud {
       ? `${vc.isEffectsEnabled() ? 1 : 0}|${vc.getTimeModeLabel()}|${vc.isRainEnabled() ? 1 : 0}`
       : '';
 
-    const sig = `${this.transport.mode}|${this.transport.roomCode ?? ''}|${sim.difficulty}|${sim.hardcore ? 1 : 0}|${sim.phase}|${hp}/${maxHp}|${dashPct}|${tile.biome}|${tc.x},${tc.y},${tc.layer}|${teamSig}|${this.showMenu ? 1 : 0}|${visualSig}`;
+    const pw = sim.getCorePowerStats();
+    const powerSig = pw
+      ? `${Math.round(pw.supplyWatts)}/${Math.round(pw.demandWatts)}/${Math.round(pw.storedWs / 60)}/${Math.round(pw.satisfaction * 100)}`
+      : '-';
+    const sig = `${powerSig}|${this.transport.mode}|${this.transport.roomCode ?? ''}|${sim.difficulty}|${sim.hardcore ? 1 : 0}|${sim.phase}|${hp}/${maxHp}|${dashPct}|${tile.biome}|${tc.x},${tc.y},${tc.layer}|${teamSig}|${this.showMenu ? 1 : 0}|${visualSig}`;
     if (sig === this.lastStatusSig) {
       return;
     }
@@ -323,7 +327,17 @@ export class Stage1Hud {
     lobbyBtn.addEventListener('click', () => this.actions.onOpenLobby());
     rowActions.append(menuBtn, lobbyBtn);
 
-    this.statusEl.append(hpBar, dashBar, rowInfo, rowActions);
+    const rowPower = document.createElement('div');
+    rowPower.className = 'status-row';
+    if (pw) {
+      const sat = Math.round(pw.satisfaction * 100);
+      const color = sat >= 100 ? '#9be564' : sat >= 50 ? '#ffe27a' : '#ff7a6e';
+      const batt = pw.capacityWs > 0 ? ` · 배터리 ${Math.round(pw.storedWs)}/${pw.capacityWs}Ws` : '';
+      rowPower.innerHTML = `<strong style="color:${color}">⚡ 전력 ${Math.round(pw.supplyWatts)}W / ${Math.round(pw.demandWatts)}W</strong><span class="muted">${sat}%${batt}</span>`;
+    }
+    this.statusEl.append(hpBar, dashBar, rowInfo);
+    if (pw) this.statusEl.append(rowPower);
+    this.statusEl.append(rowActions);
 
     // Compact teammate list when 2+ players connected
     if (connected.length >= 2) {

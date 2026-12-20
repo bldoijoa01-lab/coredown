@@ -23,6 +23,7 @@ import {
 } from '../world/coords';
 import { GroundType, TileObjectType, isObjectSolid } from '../world/types';
 import { createTileWithObject, getObjectDefinition } from '../world/worldGenerator';
+import { PowerGrid, type PowerComponentStats, type PowerNodeKind } from './powerSystem';
 import { WorldMap } from '../world/worldMap';
 import type {
   CoreProposalState,
@@ -31,6 +32,7 @@ import type {
   EnemyDamagedEvent,
   EnemyEntity,
   FurnaceState,
+  GeneratorState,
   GameStats,
   GrenadeEntity,
   PingEvent,
@@ -121,6 +123,9 @@ function isPlayerBuiltStructure(obj: TileObjectType): boolean {
     case TileObjectType.Torch:
     case TileObjectType.Furnace:
     case TileObjectType.Turret:
+    case TileObjectType.Relay:
+    case TileObjectType.Generator:
+    case TileObjectType.Battery:
     case TileObjectType.Core:
       return true;
     default:
@@ -147,6 +152,8 @@ export class GameSimulation {
   public readonly chests = new Map<string, Inventory>();
   public readonly furnaces = new Map<string, FurnaceState>();
   public readonly turrets = new Map<string, TurretState>();
+  public readonly generators = new Map<string, GeneratorState>();
+  public readonly power = new PowerGrid();
 
   public readonly enemies: EnemyEntity[] = [];
   public readonly projectiles: ProjectileEntity[] = [];
@@ -600,6 +607,7 @@ export class GameSimulation {
 
     this.world.tickRegrowth(safeDt);
     this.tickFurnaces(safeDt);
+    this.tickPower(safeDt);
     this.tickTurrets(safeDt);
     this.tickCore(safeDt);
     this.tickProjectiles(safeDt);
@@ -924,7 +932,19 @@ export class GameSimulation {
     if (target.layer !== this.coreCoord.layer) {
       return false;
     }
-    return tileDistanceSq(this.coreCoord, target) <= this.coreBuildRadius * this.coreBuildRadius;
+    if (tileDistanceSq(this.coreCoord, target) <= this.coreBuildRadius * this.coreBuildRadius) {
+      return true;
+    }
+    // 코어 전력망에 연결된 중계기는 건설 가능 영역을 넓힌다 (v0.5 §6-3)
+    const coreId = tileKey(this.coreCoord);
+    const r = BALANCE.RELAY_BUILD_RADIUS;
+    for (const n of this.power.nodes.values()) {
+      if (n.kind !== 'relay') continue;
+      const dx = n.x - (target.x + 0.5);
+      const dy = n.y - (target.y + 0.5);
+      if (dx * dx + dy * dy <= r * r && this.power.isConnected(coreId, n.id)) return true;
+    }
+    return false;
   }
 
   public isNearWorkbench(radius = 3.5, playerId = this.localPlayerId): boolean {
@@ -1288,7 +1308,39 @@ export class GameSimulation {
         targetEnemyId: null,
       });
       this.threat.addActivity(4);
-      this.emitToast('기본 포탑 설치 완료! (인접 상자에서 탄약 자동 보급 / E 수동 장전)', p.id);
+      this.addPowerNodeFor(target, 'consumer', BALANCE.POWER_TURRET_WATTS);
+      const linked = this.power.autoLink(tileKey(target)) !== null;
+      this.emitToast(
+        linked
+          ? '기본 포탑 설치 완료! (인접 상자에서 탄약 자동 보급 / E 수동 장전)'
+          : '포탑 설치 완료. 단, 전력 연결이 없습니다 — 코어나 중계기 16타일 안에 설치하세요 (E로 재연결)',
+        p.id,
+      );
+    } else if (objType === TileObjectType.Relay) {
+      this.addPowerNodeFor(target, 'relay', BALANCE.POWER_RELAY_WATTS);
+      const linked = this.power.autoLink(tileKey(target)) !== null;
+      this.threat.addActivity(1);
+      this.emitToast(
+        linked ? '중계기 설치 완료! 전력망과 건설 영역이 넓어집니다.' : '중계기 설치 완료. 코어나 다른 중계기 16타일 안에 두어야 연결됩니다.',
+        p.id,
+      );
+    } else if (objType === TileObjectType.Generator) {
+      this.generators.set(tileKey(target), { coord: { ...target }, fuelSeconds: 0 });
+      this.addPowerNodeFor(target, 'generator', 0);
+      const linked = this.power.autoLink(tileKey(target)) !== null;
+      this.threat.addActivity(3);
+      this.emitToast(
+        linked ? '연료 발전기 설치 완료! (E로 나무 투입 · 나무 1개 = 20초 · 60W)' : '발전기 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.',
+        p.id,
+      );
+    } else if (objType === TileObjectType.Battery) {
+      this.addPowerNodeFor(target, 'battery', 0);
+      const linked = this.power.autoLink(tileKey(target)) !== null;
+      this.threat.addActivity(1.5);
+      this.emitToast(
+        linked ? '배터리 설치 완료! 남는 전력을 저장합니다.' : '배터리 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.',
+        p.id,
+      );
     } else {
       this.threat.addActivity(0.25);
     }
@@ -1321,6 +1373,8 @@ export class GameSimulation {
       lastDamagedTimer: 0,
     };
     this.phase = GamePhase.ActiveDefense;
+    this.addPowerNodeFor(target, 'core', 0);
+    this.relinkOrphanPowerNodes();
     const respawn = offsetTile(target, 0, 1);
     for (const pl of this.players.values()) {
       pl.respawnCoord = respawn;
@@ -1479,6 +1533,17 @@ export class GameSimulation {
       this.turrets.delete(key);
     }
 
+    if (
+      broken === TileObjectType.Turret ||
+      broken === TileObjectType.Relay ||
+      broken === TileObjectType.Generator ||
+      broken === TileObjectType.Battery
+    ) {
+      this.generators.delete(key);
+      this.power.removeNode(key);
+      this.relinkOrphanPowerNodes();
+    }
+
     const drops: Array<{ readonly id: ItemId; readonly count: number }> = [];
     if (byPlayer) {
       if (def.isPlayerBuilt) {
@@ -1542,7 +1607,16 @@ export class GameSimulation {
         return;
       }
       if (aimedObj === TileObjectType.Turret) {
+        this.tryRelinkPowerNode(aimed, p);
         this.manualLoadTurretFor(p, aimed);
+        return;
+      }
+      if (aimedObj === TileObjectType.Generator) {
+        this.interactGeneratorFor(p, aimed);
+        return;
+      }
+      if (aimedObj === TileObjectType.Relay || aimedObj === TileObjectType.Battery) {
+        this.interactPowerNodeFor(p, aimed);
         return;
       }
     }
@@ -1580,6 +1654,120 @@ export class GameSimulation {
       p.openChestCoord = null;
       p.openFurnaceCoord = null;
     }
+  }
+
+  // ───────────── Stage 4a: 전력망 ─────────────
+
+  private addPowerNodeFor(coord: TileCoord, kind: PowerNodeKind, demandWatts: number): void {
+    this.power.addNode({
+      id: tileKey(coord),
+      kind,
+      x: coord.x + 0.5,
+      y: coord.y + 0.5,
+      demandWatts,
+      supplyWatts: kind === 'core' ? BALANCE.POWER_CORE_AUX_WATTS_LV1 : 0,
+    });
+  }
+
+  /** 아직 전선이 없는 설비를 가까운 허브에 다시 연결한다. 연결되면 true. */
+  private tryRelinkPowerNode(coord: TileCoord, p: PlayerState | null): boolean {
+    const id = tileKey(coord);
+    if (!this.power.nodes.has(id)) return false;
+    for (const l of this.power.links.values()) {
+      if (l.a === id || l.b === id) return false;
+    }
+    const link = this.power.autoLink(id);
+    if (link) {
+      this.emitToast('전선을 다시 연결했습니다.', p?.id);
+      return true;
+    }
+    this.emitToast('연결할 중계기/코어가 16타일 안에 없습니다.', p?.id);
+    return false;
+  }
+
+  /** 전선이 하나도 없는 노드를 가능한 곳에 자동 연결한다 (중계기 → 나머지 순서). */
+  private relinkOrphanPowerNodes(): void {
+    const hasLink = new Set<string>();
+    for (const l of this.power.links.values()) {
+      hasLink.add(l.a);
+      hasLink.add(l.b);
+    }
+    const orphans = Array.from(this.power.nodes.values()).filter((n) => n.kind !== 'core' && !hasLink.has(n.id));
+    orphans.sort((a, b) => (a.kind === 'relay' ? 0 : 1) - (b.kind === 'relay' ? 0 : 1));
+    for (const n of orphans) {
+      if (!this.power.nodes.has(n.id)) continue;
+      this.power.autoLink(n.id);
+    }
+  }
+
+  private interactGeneratorFor(p: PlayerState, coord: TileCoord): void {
+    const key = tileKey(coord);
+    const gen = this.generators.get(key);
+    if (!gen) return;
+    this.tryRelinkPowerNode(coord, p);
+    const room = BALANCE.POWER_GENERATOR_MAX_FUEL_SECONDS - gen.fuelSeconds;
+    if (room < BALANCE.POWER_GENERATOR_SECONDS_PER_WOOD) {
+      this.emitToast(`발전기 연료가 가득 찼습니다 (${Math.ceil(gen.fuelSeconds)}초).`, p.id);
+      return;
+    }
+    if (p.inventory.countOf(ItemId.Wood) <= 0) {
+      this.emitToast(`발전기 연료 ${Math.ceil(gen.fuelSeconds)}초 남음 — 나무를 들고 E를 누르면 투입합니다.`, p.id);
+      return;
+    }
+    p.inventory.removeItem(ItemId.Wood, 1);
+    gen.fuelSeconds += BALANCE.POWER_GENERATOR_SECONDS_PER_WOOD;
+    this.emitToast(`발전기에 나무 1개 투입 (연료 ${Math.ceil(gen.fuelSeconds)}초)`, p.id);
+  }
+
+  private interactPowerNodeFor(p: PlayerState, coord: TileCoord): void {
+    if (this.tryRelinkPowerNode(coord, p)) return;
+    // 이미 연결된 설비에서 철 주괴 2개를 들고 있으면 연결선을 철선(300W)으로 업그레이드
+    const id = tileKey(coord);
+    for (const l of this.power.links.values()) {
+      if ((l.a === id || l.b === id) && l.tier === 'copper' && p.inventory.countOf(ItemId.IronIngot) >= 2) {
+        p.inventory.removeItem(ItemId.IronIngot, 2);
+        this.power.upgradeLink(l.id, 'iron');
+        this.emitToast('전선을 철선(300W)으로 업그레이드했습니다.', p.id);
+        return;
+      }
+    }
+    const comp = this.power.componentOf(id);
+    if (comp) {
+      this.emitToast(`전력망 ${Math.round(comp.supplyWatts)}W 공급 / ${Math.round(comp.demandWatts)}W 사용`, p.id);
+    }
+  }
+
+  private tickPower(dt: number): void {
+    for (const [key, gen] of this.generators) {
+      if (gen.fuelSeconds > 0) gen.fuelSeconds = Math.max(0, gen.fuelSeconds - dt);
+      this.power.setSupply(key, gen.fuelSeconds > 0 ? BALANCE.POWER_GENERATOR_WATTS : 0);
+    }
+    const events = this.power.tick(dt);
+    for (const ev of events) {
+      if (ev.reason === 'overload') {
+        this.emitToast('⚡ 전선이 과부하로 끊어졌습니다! 설비에서 E로 다시 연결하세요.');
+      } else if (ev.reason === 'fuse') {
+        this.emitToast('⚡ 퓨즈가 차단되었습니다! 설비에서 E로 다시 연결하세요.');
+      }
+    }
+  }
+
+  /** 전력 정보가 없는 이전 세이브를 불러올 때, 월드에 있는 설비로 전력 노드를 다시 만든다. */
+  public rebuildPowerNodesFromWorld(): void {
+    if (this.coreCoord) this.addPowerNodeFor(this.coreCoord, 'core', 0);
+    for (const t of this.turrets.values()) {
+      this.addPowerNodeFor(t.coord, 'consumer', BALANCE.POWER_TURRET_WATTS);
+    }
+    for (const g of this.generators.values()) {
+      this.addPowerNodeFor(g.coord, 'generator', 0);
+    }
+    this.relinkOrphanPowerNodes();
+  }
+
+  /** HUD용: 코어 전력망의 공급/사용/저장량. 코어가 없으면 null. */
+  public getCorePowerStats(): PowerComponentStats | null {
+    if (!this.coreCoord) return null;
+    return this.power.componentOf(tileKey(this.coreCoord));
   }
 
   private manualLoadTurretFor(p: PlayerState, coord: TileCoord): void {
@@ -1758,6 +1946,13 @@ export class GameSimulation {
         t.fireTimer = Math.max(0, t.fireTimer - dt);
       }
 
+      const powerSat = this.power.satisfactionOf(tileKey(t.coord));
+      if (powerSat < BALANCE.POWER_MIN_OPERATING_SATISFACTION) {
+        // 전력이 없으면 조준도 사격도 하지 않는다 (v0.5 §4-5: 포탑은 전력 + 탄약)
+        t.targetEnemyId = null;
+        continue;
+      }
+
       const tx = t.coord.x + 0.5;
       const ty = t.coord.y + 0.5;
       let target: EnemyEntity | null = null;
@@ -1778,7 +1973,7 @@ export class GameSimulation {
         t.aimAngleRad = Math.atan2(target.y - ty, target.x - tx);
         if (t.ammo > 0 && t.fireTimer <= 0) {
           t.ammo -= 1;
-          t.fireTimer = BALANCE.TURRET_FIRE_INTERVAL;
+          t.fireTimer = BALANCE.TURRET_FIRE_INTERVAL / Math.min(1, powerSat);
           this.spawnProjectile(
             'turret',
             tx,
