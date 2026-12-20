@@ -80,6 +80,7 @@ export interface WorldSaveSnapshot {
   readonly turrets: readonly TurretState[];
   /** 4단계에서 추가. 이전 세이브에는 없을 수 있다. */
   readonly generators?: readonly GeneratorState[];
+  readonly timeOfDay?: number;
   readonly power?: PowerSnapshot;
   readonly dropBags: readonly DeathDropBag[];
   readonly players: readonly SerializedPlayerState[];
@@ -179,6 +180,7 @@ export function serializeSimulation(
     chests,
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
     turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
+    timeOfDay: sim.timeOfDay,
     generators: Array.from(sim.generators.values()).map((g) => ({ ...g, coord: { ...g.coord } })),
     power: sim.power.exportSnapshot(),
     dropBags: sim.dropBags.map((b) => ({
@@ -254,6 +256,7 @@ export function deserializeSimulation(
     sim.turrets.set(tileKey(t.coord), { ...t, coord: { ...t.coord } });
   }
 
+  sim.timeOfDay = snapshot.timeOfDay ?? 0.3;
   sim.generators.clear();
   for (const g of snapshot.generators ?? []) {
     sim.generators.set(tileKey(g.coord), { ...g, coord: { ...g.coord } });

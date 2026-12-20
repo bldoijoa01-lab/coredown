@@ -138,6 +138,7 @@ export interface StatePacket {
   readonly furnaces: readonly FurnaceState[];
   readonly turrets: readonly TurretState[];
   readonly generators: readonly GeneratorState[];
+  readonly timeOfDay: number;
   readonly power: PowerSnapshot;
   readonly openChestSlots?: readonly ItemStack[] | null;
   readonly openChestCoord?: TileCoord | null;

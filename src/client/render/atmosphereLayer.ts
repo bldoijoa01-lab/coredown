@@ -1,5 +1,4 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { BALANCE } from '../../core';
 import type { VisibleLight } from './objectLayer';
 import { TILE_PX } from './pixelSprites';
 
@@ -7,7 +6,6 @@ export type TimeMode = 'auto' | 'day' | 'golden' | 'night';
 
 const LIGHTMAP_W = 320;
 const LIGHTMAP_H = 180;
-const CYCLE_SECONDS = BALANCE.DAY_CYCLE_SECONDS;
 
 interface AmbientParticle {
   x: number; // normalized viewport 0..1
@@ -210,9 +208,6 @@ export class AtmosphereLayer {
     lights: readonly VisibleLight[],
   ): void {
     this.elapsed += dt;
-    if (this.timeMode === 'auto') {
-      this.timeOfDay = (this.timeOfDay + dt / CYCLE_SECONDS) % 1;
-    }
 
     this.worldFxContainer.visible = this.effectsEnabled;
     this.screenFxContainer.visible = this.effectsEnabled;

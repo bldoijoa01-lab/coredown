@@ -83,6 +83,7 @@ export function buildStatePacket(
     dropBags: sim.dropBags.map((b) => ({ ...b, items: b.items.map((it) => ({ ...it })) })),
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
     turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
+    timeOfDay: sim.timeOfDay,
     generators: Array.from(sim.generators.values()).map((g) => ({ ...g, coord: { ...g.coord } })),
     power: sim.power.exportSnapshot(),
     openChestCoord,
@@ -195,6 +196,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     mirrorSim.turrets.set(tileKey(t.coord), { ...t, coord: { ...t.coord } });
   }
 
+  mirrorSim.timeOfDay = packet.timeOfDay ?? mirrorSim.timeOfDay;
   mirrorSim.generators.clear();
   for (const g of packet.generators) {
     mirrorSim.generators.set(tileKey(g.coord), { ...g, coord: { ...g.coord } });

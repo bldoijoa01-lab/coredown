@@ -153,6 +153,8 @@ export class GameSimulation {
   public readonly furnaces = new Map<string, FurnaceState>();
   public readonly turrets = new Map<string, TurretState>();
   public readonly generators = new Map<string, GeneratorState>();
+  /** 0~1 하루 시각. 0.22~0.80 낮, 그 외 밤. 시뮬레이션이 시계의 주인이다. */
+  public timeOfDay = 0.3;
   public readonly power = new PowerGrid();
 
   public readonly enemies: EnemyEntity[] = [];
@@ -531,6 +533,8 @@ export class GameSimulation {
     if (this.phase === GamePhase.GameOver) {
       return;
     }
+    this.timeOfDay = (this.timeOfDay + safeDt / BALANCE.DAY_CYCLE_SECONDS) % 1;
+    isNight = this.isNight();
 
     if (this.phase === GamePhase.ActiveDefense) {
       this.stats.survivedSeconds += safeDt;
@@ -1765,6 +1769,10 @@ export class GameSimulation {
   }
 
   /** HUD용: 코어 전력망의 공급/사용/저장량. 코어가 없으면 null. */
+  public isNight(): boolean {
+    return this.timeOfDay < 0.22 || this.timeOfDay >= 0.8;
+  }
+
   public getCorePowerStats(): PowerComponentStats | null {
     if (!this.coreCoord) return null;
     return this.power.componentOf(tileKey(this.coreCoord));
