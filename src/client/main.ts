@@ -14,6 +14,7 @@ import {
   type WorldSaveSnapshot,
 } from '../core';
 import { SoundFx, type BgmMode } from './audio/soundFx';
+import { playIntroCutscene } from './ui/introCutscene';
 import { BrowserInput } from './input/browserInput';
 import { WebRtcClientTransport, WebRtcHostTransport } from './net/webRtcTransport';
 import { WebSocketTransport } from './net/webSocketTransport';
@@ -496,22 +497,21 @@ async function bootstrap(): Promise<void> {
   wireSimEvents(transport.getSimulation());
 
   const playLanding = () => {
-    const [wreckX, wreckY] = transport.getSimulation().world.generator.scoutRoute.wreck;
-    const wreckDirection = directionLabel(Math.atan2(wreckY, wreckX));
-    cinematic = true;
-    const card = document.createElement('section'); card.className = 'flight-crash';
-    const heading = document.createElement('h2'); heading.textContent = '함체 손상 · 비상 착륙';
-    const skip = document.createElement('button'); skip.className = 'btn'; skip.textContent = '건너뛰기 (Space)';
-    const scene = title.root.querySelector('.flight-land')!.cloneNode(true) as HTMLElement;
-    if (!profile.shake) card.classList.add('steady');
-    card.append(scene, heading, skip); hudRoot.append(card); skip.focus();
-    const key = (event: KeyboardEvent) => { if (event.code === 'Space') { event.preventDefault(); event.stopImmediatePropagation(); finish(); } };
-    const finish = () => {
-      clearTimeout(timer); window.removeEventListener('keydown', key, true); card.remove(); cinematic = false;
-      hud.showToast(`착륙 완료 · 착륙지 ${wreckDirection}에서 함선 잔해 신호가 잡혀요.`, 4);
+    const route = transport.getSimulation().world.generator.scoutRoute;
+    const info = {
+      wreckDirection: directionLabel(Math.atan2(route.wreck[1], route.wreck[0])),
+      copperDirection: directionLabel(Math.atan2(route.copper[1], route.copper[0])),
     };
-    const timer = window.setTimeout(finish, 3500);
-    skip.addEventListener('click', finish, { once: true }); window.addEventListener('keydown', key, true);
+    cinematic = true;
+    const scene = title.root.querySelector('.flight-land')!.cloneNode(true) as HTMLElement;
+    sfx.unlock();
+    playIntroCutscene(hudRoot, scene, info, !profile.shake, {
+      onBeat: (id) => sfx.playIntroBeat(id),
+      onFinish: () => {
+        cinematic = false;
+        hud.showToast(`착륙 완료 · 착륙지 ${info.wreckDirection}에서 함선 잔해 신호가 잡혀요.`, 4);
+      },
+    });
   };
   const refreshRecent = async () => {
     const [recent] = await store.listWorlds();
