@@ -11,6 +11,7 @@ export type JournalChange =
   | { kind: 'outpost_started'; coord: TileCoord }
   | { kind: 'outpost_step'; coord: TileCoord; step: OutpostStep }
   | { kind: 'supply_closed'; coord: TileCoord; item: ItemId; quantity: number }
+  | { kind: 'idle_production'; seconds: number; ingots: number; batteries: number; chargedWs: number }
   | { kind: 'raid_damage' | 'wire_down' | 'ammo_empty'; coord: TileCoord };
 
 export type RoomJournalEntry = JournalChange & { readonly id: number; readonly at: number };
@@ -19,4 +20,5 @@ export interface RoomJournalWelcome {
   readonly entries: readonly RoomJournalEntry[];
   /** null denotes the first known visit on this room. */
   readonly after: number | null;
+  readonly settlementId?: number;
 }
