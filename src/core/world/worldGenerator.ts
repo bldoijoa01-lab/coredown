@@ -469,11 +469,36 @@ function valueNoise(x: number, y: number, layer: number, frequency: number, seed
   return nx0 + (nx1 - nx0) * uy;
 }
 
-export function getLandmarkSites(seed: number) {
+// Keep the terrain and reward rules for each saved layout stable.
+export type WorldLayout = 'legacy' | 'seeded_scout';
+
+const SCOUT_ROUTES = [
+  { wreck: [-12, -6], copper: [26, -15], iron: [49, -23] },
+  { wreck: [-11, 1], copper: [32, 0], iron: [54, 1] },
+  { wreck: [-10, 8], copper: [28, 15], iron: [49, 22] },
+  { wreck: [-14, 4], copper: [33, -9], iron: [53, 12] },
+] as const;
+const SCOUT_BONUSES = [ItemId.PowerSwitchItem, ItemId.BasicAmmo, ItemId.FuseItem] as const;
+
+function pickScoutVariant<T>(variants: readonly T[], roll: number): T {
+  return variants[Math.min(variants.length - 1, Math.floor(roll * variants.length))]!;
+}
+
+export function getEarlyScoutRoute(seed: number, layout: WorldLayout) {
   const sign = (seed & 1) === 0 ? 1 : -1;
+  const route = layout === 'legacy'
+    ? { wreck: [-10, 5 * sign], copper: [29, -6], iron: [52, -5] } as const
+    : pickScoutVariant(SCOUT_ROUTES, hash01(3, 17, 0, Math.imul(seed, 0x9e3779b1)));
+  const id = layout === 'legacy' ? ItemId.PowerSwitchItem
+    : pickScoutVariant(SCOUT_BONUSES, hash01(21, -4, 0, Math.imul(seed, 0x85ebca6b)));
+  return { ...route, bonus: { id, count: id === ItemId.BasicAmmo ? 10 : 1 } };
+}
+
+export function getLandmarkSites(seed: number, layout: WorldLayout = 'seeded_scout') {
   const offset = Math.abs(seed % 9) - 4;
+  const [wreckX, wreckY] = getEarlyScoutRoute(seed, layout).wreck;
   return [
-    { kind: 'wreck', x: -10, y: 5 * sign, label: '불시착 함선 잔해' },
+    { kind: 'wreck', x: wreckX, y: wreckY, label: '불시착 함선 잔해' },
     { kind: 'ore', x: 63, y: 12 + offset, label: '고밀도 철 광맥' },
     { kind: 'grove', x: -57, y: -27 + offset, label: '발광수 군락' },
     { kind: 'vent', x: 108, y: 22 + offset, label: '지열 간헐천' },
@@ -485,11 +510,13 @@ export class ConcentricWorldGenerator {
   public readonly seed: number;
   public readonly worldRadius: number;
   private readonly landmarks: ReturnType<typeof getLandmarkSites>;
+  public readonly scoutRoute: ReturnType<typeof getEarlyScoutRoute>;
 
-  constructor(seed: number, worldRadius = 256) {
+  constructor(seed: number, worldRadius = 256, public readonly layout: WorldLayout = 'seeded_scout') {
     this.seed = seed | 0;
     this.worldRadius = worldRadius;
-    this.landmarks = getLandmarkSites(this.seed);
+    this.landmarks = getLandmarkSites(this.seed, layout);
+    this.scoutRoute = getEarlyScoutRoute(this.seed, layout);
   }
 
   public generateChunk(coord: ChunkCoord): WorldChunk {
@@ -554,11 +581,13 @@ export class ConcentricWorldGenerator {
       return this.generateStarterRingTile(x, y, layer);
     }
 
-    // An eastward prospecting route: reserve copper before the first iron seam.
-    if (layer === 0 && x >= 29 && x <= 32 && y >= -6 && y <= -5) {
+    // The first copper patch stays fixed. Only the two follow-up veins move.
+    const [copperX, copperY] = this.scoutRoute.copper;
+    if (layer === 0 && x >= copperX && x < copperX + 4 && y >= copperY && y < copperY + 2) {
       return createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, TileObjectType.CopperOreWall);
     }
-    if (layer === 0 && x >= 52 && x <= 54 && y >= -5 && y <= -4) {
+    const [ironX, ironY] = this.scoutRoute.iron;
+    if (layer === 0 && x >= ironX && x < ironX + 3 && y >= ironY && y < ironY + 2) {
       return createTileWithObject(GroundType.RockFloor, BiomeType.ShallowRocks, TileObjectType.IronOreWall);
     }
 

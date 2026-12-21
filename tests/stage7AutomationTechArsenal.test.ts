@@ -84,13 +84,14 @@ describe('Stage 7: Automation, Research Tech Tree, Arsenal & Defense Facilities'
     craft('copper_pickaxe');
 
     // Position the player at the exposed face; movement/pathfinding is not under test.
-    for (const y of [-4, -5]) {
-      for (let x = 52; x <= 54; x++) {
+    const [ironX, ironY] = sim.world.generator.scoutRoute.iron;
+    for (const y of [ironY + 1, ironY]) {
+      for (let x = ironX; x < ironX + 3; x++) {
         const tile = { x, y, layer: 0 };
         expect(sim.world.getTile(tile).object).toBe(TileObjectType.IronOreWall);
         sim.player.x = x + 0.5;
         sim.player.y = y + 1.5;
-        if (x === 52 && y === -4) {
+        if (x === ironX && y === ironY + 1) {
           use(x, y, ItemId.None);
           expect(sim.world.getTile(tile).objectHp).toBe(sim.world.getTile(tile).objectMaxHp);
         }

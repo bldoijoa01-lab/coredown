@@ -1,4 +1,3 @@
-import type { Difficulty } from '../config/balance';
 import { CraftResult } from '../items/craftingSystem';
 import type { ItemId } from '../items/itemTypes';
 import type { TechId } from '../items/researchCatalog';
@@ -208,9 +207,10 @@ export class LocalTransport implements IGameTransport {
 
   public resetSeed(
     seed: number,
-    options?: { difficulty?: Difficulty; hardcore?: boolean; localPlayerId?: string; localPlayerName?: string },
+    options?: GameSimulationOptions,
   ): GameSimulation {
     this.sim = new GameSimulation(seed, this.sim.world.worldRadius, {
+      worldLayout: options?.worldLayout,
       difficulty: options?.difficulty ?? this.sim.difficulty,
       hardcore: options?.hardcore ?? this.sim.hardcore,
       localPlayerId: options?.localPlayerId ?? this.sim.localPlayerId,

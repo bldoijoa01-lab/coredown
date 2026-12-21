@@ -1398,6 +1398,7 @@ body {
   .threat-banner:is(.minimal,.safe,.warning,.proposal) { top:130px; bottom:auto; max-width:calc(100vw - 22px); }
   .threat-banner:is(.safe,.minimal) { top:108px; left:10px; transform:none; max-width:calc(100vw - 125px); text-align:left; padding:6px; }
   .status-panel:has(.team-list,.low-power,.bar-fill-o2) ~ .threat-banner:is(.safe,.minimal), .status-panel.expanded ~ .threat-banner:is(.safe,.minimal) { display:none; }
+  #hud-root:has(.flight-guide[open]) > .threat-banner:is(.safe,.minimal) { display:none; }
   .top-right-stack:has(details[open],.help-panel:not(.compact)) { z-index:10; }
   .hotbar-panel .slot-btn { height:40px; }
   .hotbar-panel .slot-key { font-size:9px; left:1px; top:1px; }

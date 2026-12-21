@@ -21,6 +21,7 @@ import {
   ConcentricWorldGenerator,
   createTileWithObject,
   getObjectDefinition,
+  type WorldLayout,
 } from './worldGenerator';
 
 export type TileChangeListener = (delta: TileDelta) => void;
@@ -32,8 +33,8 @@ export class WorldMap {
   private readonly modifiedTiles = new Map<string, TileDelta>();
   private readonly listeners = new Set<TileChangeListener>();
 
-  constructor(seed: number, worldRadius = 256) {
-    this.generator = new ConcentricWorldGenerator(seed, worldRadius);
+  constructor(seed: number, worldRadius = 256, layout?: WorldLayout) {
+    this.generator = new ConcentricWorldGenerator(seed, worldRadius, layout);
   }
 
   public get seed(): number {
