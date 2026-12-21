@@ -4,6 +4,9 @@ import {
   createEmptyInput,
   directionLabel,
   GamePhase,
+  MILESTONE_MESSAGES,
+  PlaytestRecorder,
+  type PlayLog,
   LocalTransport,
   TileObjectType,
   serializeSimulation,
@@ -121,6 +124,24 @@ async function bootstrap(): Promise<void> {
     } catch {
       hud.showToast(`방 코드: ${transport.roomCode ?? '-'}`, 3.2);
       return false;
+    }
+  };
+
+  // 플레이테스트 기록은 이 브라우저에만 남는다(월드 시드별).
+  let recorder: PlaytestRecorder | null = null;
+  let recorderSeed: number | null = null;
+  const playLogKey = () => `coredown.playlog.${recorderSeed}`;
+  const recordPlaytest = (sim: GameSimulation, dt: number): void => {
+    if (recorderSeed !== sim.world.seed || !recorder) {
+      recorderSeed = sim.world.seed;
+      let saved: PlayLog | undefined;
+      try { saved = JSON.parse(localStorage.getItem(playLogKey()) ?? 'null') ?? undefined; } catch { saved = undefined; }
+      recorder = new PlaytestRecorder(saved);
+    }
+    const events = recorder.observe(sim, dt);
+    for (const e of events) if (e.type === 'milestone') hud.showToast(MILESTONE_MESSAGES[e.id], 4);
+    if (events.length) {
+      try { localStorage.setItem(playLogKey(), JSON.stringify(recorder.log)); } catch { /* 저장 공간 부족 시 메모리에만 유지 */ }
     }
   };
 
@@ -555,6 +576,17 @@ async function bootstrap(): Promise<void> {
     if (!transport.roomCode) { sessionStatus.textContent = '솔로 월드에는 초대 링크가 없어요.'; return; }
     void copyInviteLink().then((ok) => { sessionStatus.textContent = ok ? '초대 링크를 복사했어요.' : `방 코드: ${transport.roomCode}`; });
   });
+  sessionAction('연습 습격 (약한 적 2마리)', () => { session.close(); transport.requestPracticeRaid(); });
+  sessionAction('플레이 기록 내려받기', () => {
+    if (!recorder) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(recorder.log, null, 2)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `coredown-playlog-${recorderSeed}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    sessionStatus.textContent = '플레이 기록을 내려받았어요.';
+  });
   sessionAction('설정', () => { session.close(); title.settings(); });
   const exit = sessionAction('메인 화면으로', () => {
     exit.disabled = true;
@@ -640,6 +672,8 @@ async function bootstrap(): Promise<void> {
       if (sim.unlockedTechs.size > lastTechCount) sfx.playResearchUnlock();
       lastTechCount = sim.unlockedTechs.size;
     }
+
+    if (inSession && !blocked) recordPlaytest(sim, dt);
 
     if (inSession && shouldPersistLocally()) {
       autosaveTimer += dt;

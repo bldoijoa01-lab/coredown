@@ -24,6 +24,7 @@ export interface IGameTransport {
   requestToggleHotbarSet(): void;
   requestSkipBleedout(): void;
   requestTriggerWaveSoon(): void;
+  requestPracticeRaid(): void;
   requestRecoverFromGameOver(): void;
   requestLoadFurnaceFuel(woodCount?: number): boolean;
   requestLoadFurnaceOre(oreId: ItemId, count?: number): boolean;
@@ -106,6 +107,10 @@ export class LocalTransport implements IGameTransport {
 
   public requestTriggerWaveSoon(): void {
     this.sim.threat.triggerWaveSoon(3);
+  }
+
+  public requestPracticeRaid(): void {
+    this.sim.startPracticeRaid();
   }
 
   public requestRecoverFromGameOver(): void {

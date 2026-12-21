@@ -342,6 +342,10 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'trigger_wave_soon' });
   }
 
+  public requestPracticeRaid(): void {
+    this.sendAction({ type: 'practice_raid' });
+  }
+
   public requestRecoverFromGameOver(): void {
     this.sendAction({ type: 'recover_game_over' });
   }

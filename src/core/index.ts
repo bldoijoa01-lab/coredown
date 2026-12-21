@@ -14,6 +14,7 @@ export * from './simulation/nestCatalog';
 export * from './simulation/playerState';
 export * from './simulation/threatSystem';
 export * from './simulation/powerSystem';
+export * from './playtest/playtestRecorder';
 export * from './simulation/gameSimulation';
 export * from './persistence/worldSave';
 export * from './net/protocol';

@@ -44,6 +44,8 @@ export interface EnemyEntity {
   shockStun?: boolean;
   raidTarget?: TileCoord;
   nightRoamer?: boolean;
+  /** 연습 습격 개체. */
+  practice?: boolean;
   readonly id: number;
   readonly kind: EnemyKind;
   x: number;

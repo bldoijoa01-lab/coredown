@@ -431,6 +431,10 @@ export class WebRtcHostTransport implements IGameTransport {
   public requestTriggerWaveSoon(): void {
     this.sim.threat.triggerWaveSoon(3);
   }
+
+  public requestPracticeRaid(): void {
+    this.sim.startPracticeRaid();
+  }
   public requestRecoverFromGameOver(): void {
     this.sim.recoverFromGameOver();
   }
@@ -768,6 +772,10 @@ export class WebRtcClientTransport implements IGameTransport {
   }
   public requestTriggerWaveSoon(): void {
     this.sendAction({ type: 'trigger_wave_soon' });
+  }
+
+  public requestPracticeRaid(): void {
+    this.sendAction({ type: 'practice_raid' });
   }
   public requestRecoverFromGameOver(): void {
     this.sendAction({ type: 'recover_game_over' });

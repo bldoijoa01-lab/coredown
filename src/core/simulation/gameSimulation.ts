@@ -4118,6 +4118,32 @@ export class GameSimulation {
     return enemy;
   }
 
+  /** 둥지·웨이브 수에 영향을 주지 않는 약한 돌격형 2마리. 시작하지 못하면 false. */
+  public startPracticeRaid(playerId?: string): boolean {
+    const core = this.coreCoord;
+    if (!core || this.phase !== GamePhase.ActiveDefense) {
+      this.emitToast('연습 습격은 코어를 설치한 뒤에 할 수 있어요.', playerId);
+      return false;
+    }
+    if (this.threat.isWarningActive || this.enemies.some((e) => !e.isNestGuard && !e.nightRoamer)) {
+      this.emitToast('지금은 적이 있거나 습격 예고 중이에요.', playerId);
+      return false;
+    }
+    const angle = this.timeOfDay * Math.PI * 2;
+    for (let i = 0; i < 2; i++) {
+      const a = angle + i * 0.2;
+      let dist = 14;
+      while (dist > 4 && this.world.isSolid({ x: Math.floor(core.x + .5 + Math.cos(a) * dist), y: Math.floor(core.y + .5 + Math.sin(a) * dist), layer: core.layer })) dist -= 1;
+      const enemy = this.spawnEnemy('charger', core.x + .5 + Math.cos(a) * dist, core.y + .5 + Math.sin(a) * dist, core.layer, {
+        modifiers: [], homeNestId: null, isNestGuard: false,
+      });
+      enemy.practice = true;
+      enemy.hp = Math.ceil(enemy.hp / 2);
+    }
+    this.emitToast('연습 습격 시작! 약한 돌격형 2마리가 옵니다.');
+    return true;
+  }
+
   private spawnWave(
     count: number,
     directionRad: number,
