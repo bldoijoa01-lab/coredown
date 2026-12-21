@@ -29,7 +29,7 @@ import {
 } from './storage/indexedDbStore';
 import { Stage1Hud } from './ui/hud';
 import { LobbyModal, type StartMode } from './ui/lobbyModal';
-import { readFlightProfile, TitleScreen } from './ui/titleScreen';
+import { QUALITY_LABELS, readFlightProfile, TitleScreen } from './ui/titleScreen';
 import { defaultWsUrl } from './net/webSocketTransport';
 import { installPixelUiTheme } from './ui/pixelUiSprites';
 
@@ -76,8 +76,7 @@ async function bootstrap(): Promise<void> {
   };
   const profile = readFlightProfile();
   const applySettings = () => {
-    renderer.atmosphere.effectsEnabled = profile.lights;
-    renderer.atmosphere.rainEnabled = profile.weather;
+    renderer.atmosphere.quality = profile.graphics;
     renderer.shakeEnabled = profile.shake;
     sfx.masterVolume = profile.mute ? 0 : profile.master;
     sfx.effectVolume = profile.sfx;
@@ -373,18 +372,10 @@ async function bootstrap(): Promise<void> {
       onCraftFeedback: () => sfx.playCraft(),
     },
     {
-      isEffectsEnabled: () => renderer.atmosphere.effectsEnabled,
-      toggleEffects: () => {
-        renderer.atmosphere.effectsEnabled = !renderer.atmosphere.effectsEnabled;
-      },
-      getTimeModeLabel: () => renderer.atmosphere.getTimeModeLabel(),
-      getTimeShortLabel: () => renderer.atmosphere.getTimeLabel(),
-      cycleTimeMode: () => {
-        renderer.atmosphere.cycleTimeMode();
-      },
-      isRainEnabled: () => renderer.atmosphere.rainEnabled,
-      toggleRain: () => {
-        renderer.atmosphere.rainEnabled = !renderer.atmosphere.rainEnabled;
+      getQualityLabel: () => QUALITY_LABELS[profile.graphics],
+      cycleQuality: () => {
+        profile.graphics = profile.graphics === 'high' ? 'medium' : profile.graphics === 'medium' ? 'low' : 'high';
+        title.save();
       },
       isPowerOverlayEnabled: () => renderer.showPowerOverlay,
       togglePowerOverlay: () => {
@@ -661,7 +652,7 @@ async function bootstrap(): Promise<void> {
     if (inSession && !blocked && !hud.showFullMap) transport.sendInput({ ...frameInput, suitColor: profile.suit, visorColor: profile.visor });
     else if (inSession && !blocked && hud.showFullMap) transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
     else if (inSession && transport.mode !== 'local') transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
-    if (inSession && (!blocked || transport.mode !== 'local')) transport.tick(dt, renderer.atmosphere.isNight());
+    if (inSession && (!blocked || transport.mode !== 'local')) transport.tick(dt, sim.isNight());
     if (inSession && !blocked) {
       if (!wasDashing && sim.player.isDashing) sfx.playDash();
       wasDashing = sim.player.isDashing;
@@ -690,7 +681,7 @@ async function bootstrap(): Promise<void> {
           ? 'rocket'
           : sim.threat.isWarningActive || sim.enemies.some((e) => !e.isNestGuard)
             ? 'combat'
-            : renderer.atmosphere.isNight()
+            : sim.isNight()
               ? 'night'
               : 'day';
     sfx.updateBgm(dt, bgmMode);

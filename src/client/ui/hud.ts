@@ -29,6 +29,8 @@ import {
   type TileCoord,
   tileEquals,
   TileObjectType,
+  WEATHER_LABELS,
+  timeLabel as timeLabelFor,
 } from '../../core';
 import { getHudIconUrl, getItemIconUrl } from './pixelUiSprites';
 import { formatSignalRadius, SIGNAL_CHANNELS } from './signalPresentation';
@@ -42,13 +44,8 @@ const FURNACE_ORES = [
 ] as const;
 
 export interface HudVisualControls {
-  isEffectsEnabled(): boolean;
-  toggleEffects(): void;
-  getTimeModeLabel(): string;
-  getTimeShortLabel(): string;
-  cycleTimeMode(): void;
-  isRainEnabled(): boolean;
-  toggleRain(): void;
+  getQualityLabel(): string;
+  cycleQuality(): void;
   isPowerOverlayEnabled(): boolean;
   togglePowerOverlay(): void;
   isBuildOverlayEnabled(): boolean;
@@ -116,6 +113,7 @@ export class Stage1Hud {
   private readonly dockActions = document.createElement('div');
   private readonly bagButton = document.createElement('button');
   private readonly mapCaption = document.createElement('div');
+  private readonly skyCaption = document.createElement('div');
   private lastSettingsSig = '';
   private lastSelection = '';
   private slotPeekUntil = 0;
@@ -166,7 +164,8 @@ export class Stage1Hud {
     this.minimapCanvas.width = 68;
     this.minimapCanvas.height = 68;
     this.minimapCtx = this.minimapCanvas.getContext('2d')!;
-    minimapPanel.append(mmTitle, this.minimapCanvas);
+    this.skyCaption.className = 'sky-caption';
+    minimapPanel.append(this.skyCaption, mmTitle, this.minimapCanvas);
 
     this.helpPanelEl = document.createElement('div');
     this.helpPanelEl.className = 'panel help-panel';
@@ -534,7 +533,7 @@ export class Stage1Hud {
       .join(',');
     const vc = this.visualControls;
     const visualSig = vc
-      ? `${vc.isEffectsEnabled() ? 1 : 0}|${vc.getTimeModeLabel()}|${vc.isRainEnabled() ? 1 : 0}|${vc.isPowerOverlayEnabled() ? 1 : 0}${vc.isBuildOverlayEnabled() ? 1 : 0}${vc.isOxygenOverlayEnabled() ? 1 : 0}|${vc.isSfxEnabled ? (vc.isSfxEnabled() ? 1 : 0) : '-'}${vc.isBgmEnabled ? (vc.isBgmEnabled() ? 1 : 0) : '-'}`
+      ? `${vc.getQualityLabel()}|${vc.isPowerOverlayEnabled() ? 1 : 0}${vc.isBuildOverlayEnabled() ? 1 : 0}${vc.isOxygenOverlayEnabled() ? 1 : 0}|${vc.isSfxEnabled ? (vc.isSfxEnabled() ? 1 : 0) : '-'}${vc.isBgmEnabled ? (vc.isBgmEnabled() ? 1 : 0) : '-'}`
       : '';
 
     const pw = sim.getCorePowerStats();
@@ -542,6 +541,8 @@ export class Stage1Hud {
       ? `${Math.round(pw.supplyWatts)}/${Math.round(pw.demandWatts)}/${Math.round(pw.storedWs / 60)}/${Math.round(pw.satisfaction * 100)}`
       : '-';
     this.bagButton.classList.toggle('btn-active', this.showMenu);
+    const sky = `${sim.day}일차 · ${timeLabelFor(sim.timeOfDay)} · ${WEATHER_LABELS[sim.weather]}`;
+    if (this.skyCaption.textContent !== sky) this.skyCaption.textContent = sky;
     const caption = `${BIOME_NAMES[tile.biome]} · M`;
     if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
     this.renderSettings(sim, visualSig);
@@ -655,31 +656,15 @@ export class Stage1Hud {
       const visualRow = document.createElement('div');
       visualRow.className = 'visual-row';
 
-      const fxBtn = document.createElement('button');
-      fxBtn.className = `btn ${vc.isEffectsEnabled() ? 'btn-active' : ''}`;
-      fxBtn.textContent = vc.isEffectsEnabled() ? '효과 ON' : '효과 OFF';
-      fxBtn.addEventListener('click', () => {
-        vc.toggleEffects();
+      const qualityBtn = document.createElement('button');
+      qualityBtn.className = 'btn';
+      qualityBtn.textContent = `그래픽 품질: ${vc.getQualityLabel()}`;
+      qualityBtn.addEventListener('click', () => {
+        vc.cycleQuality();
         this.forceRefresh();
       });
 
-      const timeBtn = document.createElement('button');
-      timeBtn.className = 'btn';
-      timeBtn.textContent = vc.getTimeModeLabel();
-      timeBtn.addEventListener('click', () => {
-        vc.cycleTimeMode();
-        this.forceRefresh();
-      });
-
-      const rainBtn = document.createElement('button');
-      rainBtn.className = `btn ${vc.isRainEnabled() ? 'btn-active' : ''}`;
-      rainBtn.textContent = vc.isRainEnabled() ? '비 ON' : '비 OFF';
-      rainBtn.addEventListener('click', () => {
-        vc.toggleRain();
-        this.forceRefresh();
-      });
-
-      visualRow.append(fxBtn, timeBtn, rainBtn);
+      visualRow.append(qualityBtn);
       box.appendChild(visualRow);
 
       if (vc.isSfxEnabled && vc.toggleSfx && vc.isBgmEnabled && vc.toggleBgm) {
@@ -716,7 +701,7 @@ export class Stage1Hud {
       this.lastBannerSig = '';
       return;
     }
-    const timeLabel = this.visualControls ? this.visualControls.getTimeShortLabel() : '';
+    const timeLabel = timeLabelFor(sim.timeOfDay);
 
     if (sim.rocketState) {
       const r = sim.rocketState;

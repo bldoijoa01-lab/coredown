@@ -1,12 +1,19 @@
 import { DIFFICULTY_MODIFIERS, type WorldSlotMeta } from '../../core';
 import type { LobbyTab } from './lobbyModal';
+import type { GraphicsQuality } from '../render/atmosphereLayer';
 
 export const SUITS = ['#e8eef6', '#e39965', '#e96f79', '#dfc66e', '#77bb94', '#78bcd7', '#a797d8', '#9ba6ba'];
 export const VISORS = ['#8af7ed', '#f8dd82', '#f79bc4', '#9aafff', '#aff784', '#ffffff'];
-export interface FlightProfile { suit: string; visor: string; master: number; sfx: number; ambient: number; mute: boolean; lights: boolean; weather: boolean; shake: boolean }
+export interface FlightProfile { suit: string; visor: string; master: number; sfx: number; ambient: number; mute: boolean; graphics: GraphicsQuality; shake: boolean }
+export const QUALITY_LABELS: Record<GraphicsQuality, string> = { low: '낮음', medium: '보통', high: '높음' };
 export function readFlightProfile(): FlightProfile {
-  const defaults = { suit: SUITS[0]!, visor: VISORS[0]!, master: 1, sfx: 1, ambient: 1, mute: false, lights: true, weather: false, shake: true };
-  try { return { ...defaults, ...JSON.parse(localStorage.getItem('coredown-flight') ?? '{}') }; } catch { return defaults; }
+  const defaults = { suit: SUITS[0]!, visor: VISORS[0]!, master: 1, sfx: 1, ambient: 1, mute: false, graphics: 'high' as GraphicsQuality, shake: true };
+  try {
+    const saved = JSON.parse(localStorage.getItem('coredown-flight') ?? '{}');
+    // 예전 설정에서 동적 조명을 끈 사람은 낮음으로 옮긴다.
+    if (!saved.graphics && saved.lights === false) saved.graphics = 'low';
+    return { ...defaults, ...saved };
+  } catch { return defaults; }
 }
 
 function button(text: string, click: () => void, css = 'btn'): HTMLButtonElement {
@@ -69,7 +76,7 @@ export class TitleScreen {
     this.avatar.style.setProperty('--suit', this.profile.suit);
     this.avatar.style.setProperty('--visor', this.profile.visor);
   }
-  private save(): void { localStorage.setItem('coredown-flight', JSON.stringify(this.profile)); this.callbacks.apply(); this.sync(); }
+  save(): void { localStorage.setItem('coredown-flight', JSON.stringify(this.profile)); this.callbacks.apply(); this.sync(); }
   private open(label: string): void {
     const heading = document.createElement('h2'); heading.id = 'flight-dialog-title'; heading.textContent = label;
     this.panel.setAttribute('aria-labelledby', heading.id);
@@ -101,10 +108,16 @@ export class TitleScreen {
       const control = document.createElement('input'); control.type = 'range'; control.min = '0'; control.max = '1'; control.step = '.05'; control.value = String(this.profile[key]);
       control.addEventListener('input', () => { this.profile[key] = Number(control.value); this.save(); }); label.append(control); this.panel.append(label);
     }
-    for (const [key, name] of [['mute', '음소거'], ['lights', '동적 조명'], ['weather', '날씨 효과'], ['shake', '화면 흔들림']] as const) {
+    for (const [key, name] of [['mute', '음소거'], ['shake', '화면 흔들림']] as const) {
       const label = document.createElement('label'); const control = document.createElement('input'); control.type = 'checkbox'; control.checked = this.profile[key];
       control.addEventListener('change', () => { this.profile[key] = control.checked; this.save(); }); label.append(control, name); this.panel.append(label);
     }
+    const quality = document.createElement('label'); quality.textContent = '그래픽 품질';
+    const select = document.createElement('select');
+    for (const [value, text] of Object.entries(QUALITY_LABELS)) select.add(new Option(text, value));
+    select.value = this.profile.graphics;
+    select.addEventListener('change', () => { this.profile.graphics = select.value as GraphicsQuality; this.save(); });
+    quality.append(select); this.panel.append(quality);
     const help = document.createElement('p'); help.textContent = '이동 WASD · 구르기 Shift · 상호작용 E · 가방 I · 지도 M · 오버레이 F1~F4 · 메뉴 Esc'; this.panel.append(help);
   }
 }

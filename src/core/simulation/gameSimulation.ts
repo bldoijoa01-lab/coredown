@@ -1,4 +1,5 @@
 import { getWeaponByItemId, type WeaponDefinition } from '../combat/weaponCatalog';
+import { weatherAt, type Weather } from './weather';
 import { BALANCE, CORE_LEVELS, getSolarEfficiency, type Difficulty } from '../config/balance';
 import {
   CORE_MODULE_ITEMS,
@@ -228,6 +229,8 @@ export class GameSimulation {
   private repairDroneTickAccum = 0;
   /** 0~1 하루 시각. 0.22~0.80 낮, 그 외 밤. 시뮬레이션이 시계의 주인이다. */
   public timeOfDay = 0.3;
+  /** 착륙 후 며칠째인지(1부터). */
+  public day = 1;
   public readonly power = new PowerGrid();
 
   public readonly enemies: EnemyEntity[] = [];
@@ -657,7 +660,9 @@ export class GameSimulation {
     if (this.phase === GamePhase.GameOver || this.phase === GamePhase.Victory) {
       return;
     }
-    this.timeOfDay = (this.timeOfDay + safeDt / BALANCE.DAY_CYCLE_SECONDS) % 1;
+    const nextTime = this.timeOfDay + safeDt / BALANCE.DAY_CYCLE_SECONDS;
+    this.day += Math.floor(nextTime);
+    this.timeOfDay = nextTime % 1;
     isNight = this.isNight();
 
     if (this.phase === GamePhase.ActiveDefense) {
@@ -3079,6 +3084,10 @@ export class GameSimulation {
   }
 
   /** HUD용: 코어 전력망의 공급/사용/저장량. 코어가 없으면 null. */
+  public get weather(): Weather {
+    return weatherAt(this.world.seed, this.day, this.timeOfDay);
+  }
+
   public isNight(): boolean {
     return this.timeOfDay < 0.2 || this.timeOfDay >= 0.8;
   }

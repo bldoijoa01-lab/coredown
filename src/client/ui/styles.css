@@ -1417,6 +1417,7 @@ body {
 .team-row { overflow-wrap:anywhere; }
 .top-right-stack { gap:5px; }
 .top-right-stack .minimap-wrap { position:relative; padding:4px; font:inherit; color:inherit; }
+.minimap-wrap .sky-caption { font-size:10px; color:#d5f3ec; padding:1px 0 3px; white-space:nowrap; text-align:center; }
 .minimap-wrap .muted { position:absolute; bottom:5px; right:5px; font-size:10px; color:#c0e1df; padding:2px 4px; background:#081521d6; }
 .minimap-canvas { width:clamp(90px,11vw,122px); height:auto; aspect-ratio:1; outline:0; border:1px solid #699e99; }
 .top-right-stack :is(.help-panel.compact,.flight-guide:not([open])) { width:clamp(100px,calc(11vw + 10px),132px); padding:0; }
