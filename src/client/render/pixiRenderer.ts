@@ -31,6 +31,7 @@ import {
 } from '../../core';
 import { AtmosphereLayer } from './atmosphereLayer';
 import { ChunkLayer } from './chunkLayer';
+import { HeldEquipment, hasHeldEquipmentArt } from './heldEquipment';
 import { ObjectLayer } from './objectLayer';
 import { PixelSpriteAtlas, TILE_PX } from './pixelSprites';
 import { wireCapacityWatts } from '../../core/simulation/powerSystem';
@@ -105,6 +106,7 @@ export class PixiRenderer {
   private chunkLayer!: ChunkLayer;
   private objectLayer!: ObjectLayer;
   private playerSprite!: Sprite;
+  private heldEquipment!: HeldEquipment;
   private placementGhostSprite!: Sprite;
   private proposalBannerText!: Text;
 
@@ -163,7 +165,8 @@ export class PixiRenderer {
 
     this.playerSprite = new Sprite(this.atlas.playerTexture);
     this.playerSprite.anchor.set(0.5, 0.88);
-    this.objectLayer.container.addChild(this.playerSprite);
+    this.heldEquipment = new HeldEquipment();
+    this.objectLayer.container.addChild(this.playerSprite, this.heldEquipment.sprite);
 
     this.proposalBannerText = new Text({
       text: '',
@@ -220,6 +223,7 @@ export class PixiRenderer {
 
     this.chunkLayer.setWorld(sim.world);
     this.objectLayer.clear();
+    this.heldEquipment.reset();
     if (this.playerSprite.parent !== this.objectLayer.container) {
       this.objectLayer.container.addChild(this.playerSprite);
     }
@@ -330,6 +334,7 @@ export class PixiRenderer {
     }
 
     this.syncPlayerVisual(sim, dt);
+    this.heldEquipment.update(isStackEmpty(held) ? ItemId.None : held.id, sim.player, this.playerSprite, dt);
     this.syncRemotePlayers(sim, dt);
     this.syncEnemies(sim, dt);
     this.syncNests(sim);
@@ -411,7 +416,8 @@ export class PixiRenderer {
     this.aimGraphics.clear();
     if (!sim.player.isAlive) return;
 
-    const aimDist = 0.85 * TILE_PX;
+    const hasEquipmentArt = hasHeldEquipmentArt(heldDef.id);
+    const aimDist = (hasEquipmentArt ? 1.55 : 0.85) * TILE_PX;
     const ax = sim.player.x * TILE_PX + Math.cos(sim.player.aimAngleRad) * aimDist;
     const ay = sim.player.y * TILE_PX + Math.sin(sim.player.aimAngleRad) * aimDist;
 
@@ -425,7 +431,7 @@ export class PixiRenderer {
     const hAngle = sim.player.aimAngleRad + swingKick;
     const hx = sim.player.x * TILE_PX + Math.cos(hAngle) * 7.5;
     const hy = (sim.player.y - 0.1) * TILE_PX + Math.sin(hAngle) * 7.5;
-    if (heldDef.id !== ItemId.None) {
+    if (heldDef.id !== ItemId.None && !hasEquipmentArt) {
       const col = parseInt(heldDef.color.slice(1), 16);
       this.aimGraphics.circle(hx, hy, 2.8).fill({ color: 0x0a1018, alpha: 0.78 });
       this.aimGraphics.circle(hx, hy, 1.9).fill({ color: col, alpha: 0.96 });
@@ -1486,6 +1492,10 @@ export class PixiRenderer {
   }
 
   private handleShot(ev: ShotEvent): void {
+    const player = this.sim?.player;
+    if (ev.source === 'player' && player && Math.hypot(ev.x - player.x, ev.y - player.y) < 0.01) {
+      this.heldEquipment.kickRifle();
+    }
     if (ev.source === 'turret' && ev.turretCoord) {
       this.turretRecoilTimers.set(tileKey(ev.turretCoord), 0.12);
     }
@@ -1830,6 +1840,7 @@ export class PixiRenderer {
     this.unsubscribers = [];
     this.clearDynamicSprites();
     this.chunkLayer.dispose();
+    this.heldEquipment.dispose();
     this.objectLayer.dispose();
     this.atmosphere.dispose();
     this.atlas.dispose();

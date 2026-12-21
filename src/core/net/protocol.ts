@@ -34,6 +34,7 @@ import type {
   ExplosionEvent,
   GamePhase,
   MeleeSwingEvent,
+  RaidReport,
   ShotEvent,
   TileBrokenEvent,
   TileDamagedEvent,
@@ -160,6 +161,7 @@ export interface ThreatPacket {
 }
 
 export interface StatePacket {
+  readonly latestRaidReport?: RaidReport | null;
   readonly guideFlags?: readonly string[];
   readonly tick: number;
   readonly phase: GamePhase;

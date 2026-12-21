@@ -17,6 +17,44 @@ function interact(sim: GameSimulation, x: number, y = 0) {
 }
 
 describe('v0.7 flight and defense', () => {
+  it('reports raid damage on clear, mirrors it for a late join, and leaves it out of saves', () => {
+    const sim = new GameSimulation(707);
+    place(sim, ItemId.CoreKit, 1);
+    place(sim, ItemId.PowerSwitchItem, 2);
+    place(sim, ItemId.TurretItem, 2, 1);
+    expect(sim.power.links.size).toBeGreaterThan(0);
+    sim.nests[0]!.signalWarning = 0;
+    sim.tick(0, createEmptyInput());
+    expect(sim.isWaveInProgress).toBe(true);
+    expect(sim.latestRaidReport).toBeNull();
+    sim['enemyAttackStructure'](point(2), 10_000);
+    expect(sim.latestRaidReport).toBeNull();
+    sim.enemies.length = 0;
+    sim.tick(0, createEmptyInput());
+    const report = sim.latestRaidReport;
+    expect(report?.wave).toBe(1);
+    expect(report?.entries).toEqual(expect.arrayContaining([
+      { kind: 'structure', coord: point(2), object: TileObjectType.PowerSwitch },
+      expect.objectContaining({ kind: 'wire', reason: 'destroyed' }),
+      { kind: 'ammo', coord: point(2, 1) },
+    ]));
+    sim.addOrReconnectPlayer('late-teammate');
+    const mirror = new GameSimulation(707, 256, { localPlayerId: 'late-teammate' });
+    applyStatePacket(mirror, JSON.parse(JSON.stringify(buildStatePacket(sim, 7, 'late-teammate'))));
+    expect(mirror.latestRaidReport).toEqual(report);
+    expect(deserializeSimulation(save(sim)).latestRaidReport).toBeNull();
+  });
+
+  it('publishes an empty report when no structures need attention', () => {
+    const sim = new GameSimulation(707);
+    place(sim, ItemId.CoreKit, 1);
+    sim.nests[0]!.signalWarning = 0;
+    sim.tick(0, createEmptyInput());
+    sim.enemies.length = 0;
+    sim.tick(0, createEmptyInput());
+    expect(sim.latestRaidReport).toEqual({ wave: 1, entries: [] });
+  });
+
   it('reopens a legacy world without guide flags and replaces its old raid timer', () => {
     const sim = new GameSimulation(707);
     sim.timeOfDay = .5;
