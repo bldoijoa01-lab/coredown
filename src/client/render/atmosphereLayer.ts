@@ -5,6 +5,7 @@ import { TILE_PX } from './pixelSprites';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
+const FOG_RADIUS_TILES = 30;
 const LIGHTMAP_W = 320;
 const LIGHTMAP_H = 180;
 
@@ -57,7 +58,8 @@ export class AtmosphereLayer {
   private readonly godRayGraphics = new Graphics();
   private readonly particleGraphics = new Graphics();
   private readonly rainGraphics = new Graphics();
-  private readonly fogGraphics = new Graphics();
+  private readonly fogSprite: Sprite;
+  private readonly fogTexture: Texture;
   private readonly vignetteSprite: Sprite;
   private readonly vignetteTexture: Texture;
 
@@ -107,10 +109,26 @@ export class AtmosphereLayer {
     this.vignetteTexture = Texture.from(vigCanvas);
     this.vignetteSprite = new Sprite(this.vignetteTexture);
 
+    // 안개: 캐릭터 주변만 또렷하고 멀수록 짙어진다. 반지름 30타일 기준.
+    const fogCanvas = document.createElement('canvas');
+    fogCanvas.width = 512;
+    fogCanvas.height = 512;
+    const fctx = fogCanvas.getContext('2d')!;
+    const fog = fctx.createRadialGradient(256, 256, 0, 256, 256, 256);
+    fog.addColorStop(0, 'rgba(176,192,200,0.08)');
+    fog.addColorStop(4 / FOG_RADIUS_TILES, 'rgba(176,192,200,0.14)');
+    fog.addColorStop(10 / FOG_RADIUS_TILES, 'rgba(176,192,200,0.92)');
+    fog.addColorStop(1, 'rgba(176,192,200,0.97)');
+    fctx.fillStyle = fog;
+    fctx.fillRect(0, 0, 512, 512);
+    this.fogTexture = Texture.from(fogCanvas);
+    this.fogSprite = new Sprite(this.fogTexture);
+    this.fogSprite.anchor.set(0.5);
+
     this.screenFxContainer.addChild(
       this.lightmapSprite,
       this.godRayGraphics,
-      this.fogGraphics,
+      this.fogSprite,
       this.vignetteSprite,
     );
     this.worldFxContainer.addChild(this.particleGraphics, this.rainGraphics);
@@ -269,10 +287,12 @@ export class AtmosphereLayer {
       this.rainGraphics.alpha = this.rainAmount;
       this.drawRain(left, top, right, bottom);
     }
-    this.fogGraphics.clear();
-    if (this.fogAmount > 0.01) {
-      this.fogGraphics.rect(0, 0, viewW, viewH).fill({ color: 0xbfd0d8, alpha: 0.22 * this.fogAmount * (1 - nightWeight * 0.6) });
-    }
+    // 안개는 게임 효과(시야)라서 품질과 상관없이 보인다.
+    this.fogSprite.visible = this.fogAmount > 0.01;
+    this.fogSprite.x = viewW * 0.5 + (playerX - camX) * TILE_PX * zoom;
+    this.fogSprite.y = viewH * 0.5 + (playerY - camY) * TILE_PX * zoom;
+    this.fogSprite.width = this.fogSprite.height = FOG_RADIUS_TILES * 2 * TILE_PX * zoom;
+    this.fogSprite.alpha = this.fogAmount * (1 - nightWeight * 0.5);
 
     // 6. Edge Vignette
     this.vignetteSprite.width = viewW;
@@ -393,6 +413,7 @@ export class AtmosphereLayer {
     this.bloomTexture.destroy(true);
     this.lightmapTexture.destroy(true);
     this.vignetteTexture.destroy(true);
+    this.fogTexture.destroy(true);
     this.worldFxContainer.destroy({ children: true });
     this.screenFxContainer.destroy({ children: true });
   }

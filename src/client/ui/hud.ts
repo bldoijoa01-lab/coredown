@@ -30,6 +30,8 @@ import {
   tileEquals,
   TileObjectType,
   WEATHER_LABELS,
+  WEATHER_NOTICES,
+  type Weather,
   timeLabel as timeLabelFor,
 } from '../../core';
 import { getHudIconUrl, getItemIconUrl } from './pixelUiSprites';
@@ -129,6 +131,7 @@ export class Stage1Hud {
   private minimapTimer = 0;
 
   private lastStatusSig = '';
+  private lastWeather: { sim: GameSimulation; weather: Weather } | null = null;
   private lastBannerSig = '';
   private lastHotbarSig = '';
   private lastMenuSig = '';
@@ -543,6 +546,10 @@ export class Stage1Hud {
     this.bagButton.classList.toggle('btn-active', this.showMenu);
     const sky = `${sim.day}일차 · ${timeLabelFor(sim.timeOfDay)} · ${WEATHER_LABELS[sim.weather]}`;
     if (this.skyCaption.textContent !== sky) this.skyCaption.textContent = sky;
+    // 새로 연 월드의 첫 날씨는 맑음이 아닐 때만 알린다.
+    const known = this.lastWeather?.sim === sim ? this.lastWeather.weather : 'clear';
+    if (known !== sim.weather) this.showToast(`함선 AI · ${WEATHER_NOTICES[sim.weather]}`, 4);
+    this.lastWeather = { sim, weather: sim.weather };
     const caption = `${BIOME_NAMES[tile.biome]} · M`;
     if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
     this.renderSettings(sim, visualSig);

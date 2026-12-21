@@ -1032,7 +1032,7 @@ export class GameSimulation {
         depth = overlap; target = { x: Math.floor(circle.x), y: Math.floor(circle.y), layer: circle.layer };
       }
       n.agitation = Math.max(0, Math.min(100, (n.agitation ?? 0) + dt * (target
-        ? BALANCE.SIGNAL_NEST_GAIN * (1 + depth) * t.getThreatRateMultiplier()
+        ? BALANCE.SIGNAL_NEST_GAIN * (1 + depth) * t.getThreatRateMultiplier() * (this.weather === 'rain' ? BALANCE.WEATHER_RAIN_NEST_GAIN_MULTIPLIER : 1)
         : -BALANCE.SIGNAL_NEST_DECAY)));
       if (n.agitation >= 100 && target) {
         n.signalTarget = target; n.signalWarning = t.warningSeconds;
@@ -2699,7 +2699,7 @@ export class GameSimulation {
     }
     const obj = this.world.getTile(coord).object;
     if (obj === TileObjectType.SolarPanel) {
-      const solarW = Math.round(BALANCE.POWER_SOLAR_DAY_WATTS * getSolarEfficiency(this.timeOfDay));
+      const solarW = this.solarOutputWatts();
       this.emitToast(`태양광 패널 출력: ${solarW}W / ${BALANCE.POWER_SOLAR_DAY_WATTS}W`, p.id);
       return;
     }
@@ -2918,7 +2918,7 @@ export class GameSimulation {
       if (gen.fuelSeconds > 0) gen.fuelSeconds = Math.max(0, gen.fuelSeconds - dt);
       this.power.setSupply(key, gen.fuelSeconds > 0 ? BALANCE.POWER_GENERATOR_WATTS : 0);
     }
-    const solarWatts = Math.round(BALANCE.POWER_SOLAR_DAY_WATTS * getSolarEfficiency(this.timeOfDay));
+    const solarWatts = this.solarOutputWatts();
     for (const key of this.solarPanels.keys()) {
       this.power.setSupply(key, solarWatts);
     }
@@ -3084,6 +3084,12 @@ export class GameSimulation {
   }
 
   /** HUD용: 코어 전력망의 공급/사용/저장량. 코어가 없으면 null. */
+  /** 태양광 패널 1개의 현재 출력(W). 비가 오면 줄어든다. */
+  public solarOutputWatts(): number {
+    const rain = this.weather === 'rain' ? BALANCE.WEATHER_RAIN_SOLAR_MULTIPLIER : 1;
+    return Math.round(BALANCE.POWER_SOLAR_DAY_WATTS * getSolarEfficiency(this.timeOfDay) * rain);
+  }
+
   public get weather(): Weather {
     return weatherAt(this.world.seed, this.day, this.timeOfDay);
   }
