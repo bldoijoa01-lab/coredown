@@ -22,7 +22,7 @@ import { CHEST_INVENTORY_SLOTS, GamePhase, GameSimulation } from '../simulation/
 import { PlayerState, type PlayerLifeState } from '../simulation/playerState';
 import type { TileCoord } from '../world/coords';
 import { tileKey } from '../world/coords';
-import type { TileDelta } from '../world/types';
+import { TileObjectType, type TileDelta } from '../world/types';
 import type { WorldLayout } from '../world/worldGenerator';
 
 export const SAVE_FORMAT_VERSION = 1;
@@ -141,7 +141,7 @@ export interface WorldSlotMeta {
 
 export function serializeSimulation(
   sim: GameSimulation,
-  meta: { worldId: string; worldName: string; reason: SaveReason },
+  meta: { worldId: string; worldName: string; reason: SaveReason; includeLockerFixtures?: boolean },
 ): WorldSaveSnapshot {
   const chests: SerializedChest[] = [];
   for (const [key, inv] of sim.chests.entries()) {
@@ -223,7 +223,7 @@ export function serializeSimulation(
     },
     stats: { ...sim.stats },
     guideFlags: [...sim.guideFlags],
-    modifiedTiles: sim.world.getModifiedTiles(),
+    modifiedTiles: portableTiles(sim.world.getModifiedTiles(), meta.includeLockerFixtures),
     exploredCells: Array.from(sim.exploredCells),
     chests,
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
@@ -270,10 +270,17 @@ export function serializeSimulation(
   };
 }
 
+function portableTiles(tiles: readonly TileDelta[], includeLockerFixtures?: boolean): readonly TileDelta[] {
+  return includeLockerFixtures ? tiles : tiles.map(delta => delta.newTile.object !== TileObjectType.PersonalLocker ? delta : {
+    ...delta, newTile: { ...delta.newTile, object: TileObjectType.None, objectHp: 0, objectMaxHp: 0 },
+  });
+}
+
 export function deserializeSimulation(
   snapshot: WorldSaveSnapshot,
   localPlayerId?: string,
   localPlayerName?: string,
+  includeLockerFixtures = false,
 ): GameSimulation {
   const targetLocalId =
     localPlayerId ?? snapshot.players[0]?.id ?? 'player-1';
@@ -286,7 +293,7 @@ export function deserializeSimulation(
     localPlayerName: localPlayerName ?? snapshot.players.find((p) => p.id === targetLocalId)?.name,
   });
 
-  sim.world.applyModifiedTiles(snapshot.modifiedTiles, false);
+  sim.world.applyModifiedTiles(portableTiles(snapshot.modifiedTiles, includeLockerFixtures), false);
   sim.exploredCells.clear();
   sim.applyExploredCells(snapshot.exploredCells);
 

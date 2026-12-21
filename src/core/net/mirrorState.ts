@@ -38,7 +38,7 @@ export function buildStatePacket(
       selectedHotbarIndex: p.selectedHotbarIndex,
       isMoving: p.isMoving,
       respawnCoord: { ...p.respawnCoord },
-      openChestCoord: p.openChestCoord ? { ...p.openChestCoord } : null,
+      openChestCoord: p.id === recipientPlayerId && p.openChestCoord ? { ...p.openChestCoord } : null,
       openFurnaceCoord: p.openFurnaceCoord ? { ...p.openFurnaceCoord } : null,
       openCoreConsole: p.openCoreConsole,
       openRocketConsole: p.openRocketConsole,
@@ -54,7 +54,7 @@ export function buildStatePacket(
 
   const recipient = sim.players.get(recipientPlayerId);
   const openChestCoord = recipient?.openChestCoord ? { ...recipient.openChestCoord } : null;
-  const openChestInv = openChestCoord ? sim.chests.get(tileKey(openChestCoord)) : undefined;
+  const openChestInv = sim.getOpenChestInventory(recipientPlayerId);
 
   return {
     tick,
@@ -149,6 +149,7 @@ export function buildStatePacket(
     power: sim.power.exportSnapshot(),
     openChestCoord,
     openChestSlots: openChestInv ? openChestInv.getSlotsSnapshot() : null,
+    openPersonalLocker: !!openChestInv && sim.isOpenPersonalLocker(recipientPlayerId),
   };
 }
 
@@ -370,8 +371,16 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   }
   mirrorSim.power.importSnapshot(packet.power);
 
+  const existingLocker = mirrorSim.mirroredLocker;
+  mirrorSim.mirroredLocker = null;
   if (packet.openChestCoord && packet.openChestSlots) {
     const key = tileKey(packet.openChestCoord);
+    if (packet.openPersonalLocker) {
+      const inventory = existingLocker?.key === key ? existingLocker.inventory : new Inventory(CHEST_INVENTORY_SLOTS);
+      inventory.replaceAllSlots(packet.openChestSlots);
+      mirrorSim.mirroredLocker = { key, inventory };
+      return;
+    }
     let inv = mirrorSim.chests.get(key);
     if (!inv) {
       inv = new Inventory(CHEST_INVENTORY_SLOTS);

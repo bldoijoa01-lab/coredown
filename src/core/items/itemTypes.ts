@@ -94,6 +94,7 @@ export enum ItemId {
   PowerSwitchItem = 61,
   ElectricFenceItem = 62,
   DischargeCoilItem = 63,
+  PersonalLockerItem = 64,
 }
 
 export interface ItemDefinition {
@@ -430,6 +431,17 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     miningPower: 10,
     placesObject: TileObjectType.Workbench,
     color: '#c78538',
+  },
+  [ItemId.PersonalLockerItem]: {
+    id: ItemId.PersonalLockerItem,
+    displayName: '개인 락커',
+    category: ItemCategory.Placeable,
+    maxStack: 10,
+    toolTier: ToolTier.Hand,
+    toolKind: ToolKind.None,
+    miningPower: 0,
+    placesObject: TileObjectType.PersonalLocker,
+    color: '#8be2d2',
   },
   [ItemId.ChestItem]: {
     id: ItemId.ChestItem,

@@ -24,6 +24,22 @@ export function defaultWsUrl(): string {
   return `${proto}//${window.location.host}/ws`;
 }
 
+// The public player ID is visible to teammates. This separate browser key is not.
+function getPlayerKey(url: string, playerId: string): string | undefined {
+  try {
+    const endpoint = new URL(url, window.location.href);
+    const storageKey = `coredown:room-player:${endpoint.host}${endpoint.pathname}:${playerId}`;
+    const stored = localStorage.getItem(storageKey);
+    if (stored && /^[0-9a-f]{64}$/.test(stored)) return stored;
+    const key = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem(storageKey, key);
+    return key;
+  } catch {
+    // Do not create an identity that cannot be resumed after the tab closes.
+    return undefined;
+  }
+}
+
 export interface WsCreateOptions {
   wsUrl?: string;
   accessCode?: string;
@@ -118,6 +134,7 @@ export class WebSocketTransport implements IGameTransport {
     const createMsg: SignalMessage = {
       type: 'ws_create',
       accessCode: opts.accessCode,
+      playerKey: getPlayerKey(url, opts.playerId),
       playerId: opts.playerId,
       playerName: opts.playerName,
       worldName: opts.worldName,
@@ -134,6 +151,7 @@ export class WebSocketTransport implements IGameTransport {
     const joinMsg: SignalMessage = {
       type: 'ws_join',
       accessCode: opts.accessCode,
+      playerKey: getPlayerKey(url, opts.playerId),
       roomCode: opts.roomCode.trim().toUpperCase(),
       playerId: opts.playerId,
       playerName: opts.playerName,
@@ -183,7 +201,8 @@ export class WebSocketTransport implements IGameTransport {
           settled = true;
           clearTimeout(timer);
           socket.removeEventListener('message', onInitialMessage);
-          const sim = deserializeSimulation(msg.snapshot, playerId, playerName);
+          const sim = deserializeSimulation(msg.snapshot, playerId, playerName, true);
+          if (msg.personalLockerEnabled) sim.lockerPlayers.add(playerId);
           resolve(new WebSocketTransport(socket, msg.roomCode, playerId, sim, msg.journal && {
             after: msg.journal.after, settlementId: msg.journal.settlementId, entries: msg.journal.entries.slice(-ROOM_JOURNAL_LIMIT),
           }, msg.board));
