@@ -5,6 +5,15 @@ import type { NestModifierId } from './nestCatalog';
 export const INITIAL_WAVE_INTERVAL = BALANCE.WAVE_INTERVALS[0]; // 300s (5 min)
 export const MIN_WAVE_INTERVAL = BALANCE.MIN_WAVE_INTERVAL;     // 120s (2 min floor)
 
+/** Effective additions to an anchor's radius, in tiles after night and noise limits. */
+export interface SignalSource {
+  readonly coord: TileCoord;
+  readonly anchor: TileCoord;
+  readonly power: number;
+  readonly machinery: number;
+  readonly noise: number;
+}
+
 export function directionLabel(angleRad: number): string {
   // PixiJS screen coords: +X right (동), +Y down (남)
   const norm = ((angleRad % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
@@ -32,6 +41,7 @@ export function directionLabel(angleRad: number): string {
 export class ThreatSystem {
   public debugWaveDelay: number | null = null;
   public signalCircles: Array<{ x: number; y: number; layer: number; radius: number }> = [];
+  public signalSources: readonly SignalSource[] = [];
   public isActive = false;
   public threatLevel = 0;
   public elapsedActiveTime = 0;

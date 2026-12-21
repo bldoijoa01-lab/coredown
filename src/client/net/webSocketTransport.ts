@@ -16,6 +16,7 @@ import {
   type TransportMode,
   type WorldSaveSnapshot,
 } from '../../core';
+import { ROOM_JOURNAL_LIMIT, type RoomJournalEntry, type RoomJournalWelcome } from '../../core/net/roomJournal';
 
 export function defaultWsUrl(): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -24,6 +25,7 @@ export function defaultWsUrl(): string {
 
 export interface WsCreateOptions {
   wsUrl?: string;
+  accessCode?: string;
   playerId: string;
   playerName: string;
   worldName?: string;
@@ -35,10 +37,13 @@ export interface WsCreateOptions {
 
 export interface WsJoinOptions {
   wsUrl?: string;
+  accessCode?: string;
   roomCode: string;
   playerId: string;
   playerName: string;
 }
+
+export class RoomAccessError extends Error {}
 
 export class WebSocketTransport implements IGameTransport {
   public readonly mode: TransportMode = 'websocket';
@@ -52,12 +57,14 @@ export class WebSocketTransport implements IGameTransport {
   private pendingDiscrete = false;
   private latestInput: PlayerInputState | null = null;
   private onDisconnectCb?: (reason: string) => void;
+  private onJournalEntry?: (entry: RoomJournalEntry) => void;
 
   private constructor(
     socket: WebSocket,
     roomCode: string,
     localPlayerId: string,
     sim: GameSimulation,
+    public readonly journal?: RoomJournalWelcome,
   ) {
     this.socket = socket;
     this.roomCode = roomCode;
@@ -84,10 +91,15 @@ export class WebSocketTransport implements IGameTransport {
     this.onDisconnectCb = cb;
   }
 
+  public subscribeJournal(callback: (entry: RoomJournalEntry) => void): void {
+    this.onJournalEntry = callback;
+  }
+
   public static async createRoom(opts: WsCreateOptions): Promise<WebSocketTransport> {
     const url = (opts.wsUrl && opts.wsUrl.trim()) || defaultWsUrl();
     const createMsg: SignalMessage = {
       type: 'ws_create',
+      accessCode: opts.accessCode,
       playerId: opts.playerId,
       playerName: opts.playerName,
       worldName: opts.worldName,
@@ -103,6 +115,7 @@ export class WebSocketTransport implements IGameTransport {
     const url = (opts.wsUrl && opts.wsUrl.trim()) || defaultWsUrl();
     const joinMsg: SignalMessage = {
       type: 'ws_join',
+      accessCode: opts.accessCode,
       roomCode: opts.roomCode.trim().toUpperCase(),
       playerId: opts.playerId,
       playerName: opts.playerName,
@@ -116,6 +129,10 @@ export class WebSocketTransport implements IGameTransport {
     playerId: string,
     playerName: string,
   ): Promise<WebSocketTransport> {
+    const url = new URL(wsUrl);
+    if (url.protocol !== 'wss:' && (url.protocol !== 'ws:' || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
+      return Promise.reject(new RoomAccessError('공용 접속 코드를 보내려면 wss:// 주소로 연결해 주세요.'));
+    }
     return new Promise<WebSocketTransport>((resolve, reject) => {
       let settled = false;
       const socket = new WebSocket(wsUrl);
@@ -149,13 +166,15 @@ export class WebSocketTransport implements IGameTransport {
           clearTimeout(timer);
           socket.removeEventListener('message', onInitialMessage);
           const sim = deserializeSimulation(msg.snapshot, playerId, playerName);
-          resolve(new WebSocketTransport(socket, msg.roomCode, playerId, sim));
+          resolve(new WebSocketTransport(socket, msg.roomCode, playerId, sim, msg.journal && {
+            after: msg.journal.after, entries: msg.journal.entries.slice(-ROOM_JOURNAL_LIMIT),
+          }));
         } else if (msg.type === 'error') {
           settled = true;
           clearTimeout(timer);
           socket.removeEventListener('message', onInitialMessage);
           socket.close();
-          reject(new Error(msg.message));
+          reject(msg.code === 'room_access' ? new RoomAccessError(msg.message) : new Error(msg.message));
         }
       };
 
@@ -179,6 +198,9 @@ export class WebSocketTransport implements IGameTransport {
     }
 
     switch (msg.type) {
+      case 'room_journal':
+        this.onJournalEntry?.(msg.entry);
+        break;
       case 'state':
         applyStatePacket(this.sim, msg.packet);
         break;

@@ -81,16 +81,16 @@ describe('early scout layouts', () => {
     };
     const send = async (hub: RoomHub, message: SignalMessage & { playerId: string }) => {
       const received: HostToClientMessage[] = [];
-      await hub.handleMessage({ id: message.playerId, send: raw => received.push(JSON.parse(raw)), close: () => {} }, JSON.stringify(message));
+      await hub.handleMessage({ id: message.playerId, send: raw => received.push(JSON.parse(raw)), close: () => {} }, JSON.stringify({ ...message, accessCode: '0713' }));
       const welcome = received.find(packet => packet.type === 'welcome');
       expect(welcome).toBeDefined();
       return welcome!;
     };
-    const opened = await send(new RoomHub({ store }), {
+    const opened = await send(new RoomHub({ store, accessCode: '0713' }), {
       type: 'ws_create', seed, playerId: 'host', playerName: '방장',
       initialSnapshot: layout === 'legacy' ? withoutLayout(save(solo)) : undefined,
     });
-    const joined = await send(new RoomHub({ store }), {
+    const joined = await send(new RoomHub({ store, accessCode: '0713' }), {
       type: 'ws_join', roomCode: opened.roomCode, playerId: 'peer', playerName: '팀원',
     });
     for (const welcome of [opened, joined]) {

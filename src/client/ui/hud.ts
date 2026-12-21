@@ -27,8 +27,12 @@ import {
   type IGameTransport,
   type RaidReportEntry,
   type TileCoord,
+  tileEquals,
+  TileObjectType,
 } from '../../core';
 import { getHudIconUrl, getItemIconUrl } from './pixelUiSprites';
+import { formatSignalRadius, SIGNAL_CHANNELS } from './signalPresentation';
+import { RoomJournalPanel } from './roomJournal';
 
 const FURNACE_ORES = [
   [ItemId.CopperOre, ItemId.CopperIngot],
@@ -86,6 +90,7 @@ export class Stage1Hud {
   private readonly mapReset = document.createElement('button');
   private mapFocus: { coord: TileCoord; label: string } | null = null;
   private readonly reportButton = document.createElement('button');
+  public readonly journal: RoomJournalPanel;
   private readonly reportPanel: HTMLElement;
   private readonly reportBody = document.createElement('div');
   private renderedReportWave: number | null = null;
@@ -97,6 +102,9 @@ export class Stage1Hud {
   private readonly sideModalEl: HTMLElement;
   private readonly centerBannerEl: HTMLElement;
   private readonly toastEl: HTMLElement;
+  private readonly signalPanel: HTMLElement;
+  private readonly signalCaption = document.createElement('p');
+  private readonly signalValues = SIGNAL_CHANNELS.map(() => document.createElement('span'));
   private readonly guideList = document.createElement('ol');
   private readonly missionHint = document.createElement('div');
   private readonly guideSummary = document.createElement('summary');
@@ -165,6 +173,13 @@ export class Stage1Hud {
     this.missionHint.className = 'mission-hint';
     guide.append(guideSummary, this.missionHint, this.guideList);
     topRight.append(minimapPanel, guide, this.helpPanelEl);
+    this.journal = new RoomJournalPanel(this.root, (coord, title) => {
+      if (!this.showFullMap) this.toggleFullMap();
+      this.mapFocus = { coord, label: `${title} · (${coord.x}, ${coord.y})` };
+      this.renderFullMap(this.transport.getSimulation());
+      this.mapReset.focus();
+    }, coord => this.transport.getSimulation().isWorldExplored(coord.x, coord.y, coord.layer));
+    topRight.insertBefore(this.journal.button, this.helpPanelEl);
     this.reportButton.className = 'panel hud-control raid-report-button';
     this.reportButton.textContent = '피해 보고';
     this.reportButton.hidden = true;
@@ -262,6 +277,19 @@ export class Stage1Hud {
     this.toastEl = this.createEl('div', 'toast-bar');
     this.toastEl.setAttribute('role', 'status');
     this.toastEl.style.opacity = '0';
+    this.signalPanel = this.createEl('section', 'signal-inspector');
+    this.signalPanel.setAttribute('aria-label', '활동 신호 원인');
+    this.signalPanel.hidden = true;
+    const signalTitle = document.createElement('strong');
+    signalTitle.textContent = '활동 신호 원인';
+    const signalLegend = document.createElement('ul');
+    for (const [i, { label, color }] of SIGNAL_CHANNELS.entries()) {
+      const item = document.createElement('li');
+      item.style.setProperty('--signal-color', color);
+      item.append(label, this.signalValues[i]!);
+      signalLegend.append(item);
+    }
+    this.signalPanel.append(signalTitle, this.signalCaption, signalLegend);
 
     this.renderHelp();
     this.forceRefresh();
@@ -269,6 +297,7 @@ export class Stage1Hud {
 
   public setTransport(transport: IGameTransport): void {
     this.transport = transport;
+    this.journal.reset();
     this.renderedReportWave = null;
     this.hideRaidReport();
     this.forceRefresh();
@@ -374,7 +403,7 @@ export class Stage1Hud {
     this.update(0, true);
   }
 
-  public update(dt: number, force = false): void {
+  public update(dt: number, force = false, signalTarget?: TileCoord): void {
     if (this.toastTimer > 0) {
       this.toastTimer = Math.max(0, this.toastTimer - dt);
       if (this.toastTimer <= 0) {
@@ -395,6 +424,7 @@ export class Stage1Hud {
     const sim = this.transport.getSimulation();
     this.renderStatus(sim);
     this.renderThreatBanner(sim);
+    this.renderSignalInspector(sim, signalTarget);
     this.renderRaidReport(sim);
     const hint = this.bannerEl.querySelector('.starter-hint')?.innerHTML ?? '';
     if (this.missionHint.innerHTML !== hint) this.missionHint.innerHTML = hint;
@@ -412,6 +442,27 @@ export class Stage1Hud {
       if (this.showFullMap) {
         this.renderFullMap(sim);
       }
+    }
+  }
+
+  private renderSignalInspector(sim: GameSimulation, target?: TileCoord): void {
+    this.signalPanel.hidden = !target || this.showFullMap || this.showMenu || this.hasOpenFacility() ||
+      !this.reportPanel.hidden || sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory;
+    if (this.signalPanel.hidden || !target) return;
+    const source = sim.isWorldExplored(target.x, target.y, target.layer)
+      ? sim.threat.signalSources.find(s => tileEquals(s.coord, target)) : undefined;
+    let caption = sim.coreCoord ? '색이 표시된 타일을 가리켜 보세요.' : '코어를 설치하면 활동 신호를 볼 수 있어요.';
+    if (source) {
+      const object = sim.world.getTile(source.coord).object;
+      const name = object === TileObjectType.None ? '작업 지점' : getObjectDefinition(object).displayName;
+      const anchor = sim.coreCoord && tileEquals(source.anchor, sim.coreCoord) ? '코어' : '전초기지';
+      caption = `${name} (${source.coord.x}, ${source.coord.y}) · ${anchor} 반경 증가`;
+    }
+    if (this.signalCaption.textContent !== caption) this.signalCaption.textContent = caption;
+    for (const [i, { key }] of SIGNAL_CHANNELS.entries()) {
+      const value = source?.[key] ?? 0;
+      const text = !source ? '' : value === 0 ? ' —' : value < .05 ? ' 0.1타일 미만' : ` +${formatSignalRadius.format(value)}타일`;
+      if (this.signalValues[i]!.textContent !== text) this.signalValues[i]!.textContent = text;
     }
   }
 

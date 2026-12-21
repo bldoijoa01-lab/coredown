@@ -7,6 +7,8 @@ import {
   generateRoomCode,
   pushSafeBackup,
   serializeSimulation,
+  tileKey,
+  TileObjectType,
   type ClientToHostMessage,
   type Difficulty,
   type HostToClientMessage,
@@ -18,10 +20,19 @@ import {
   type WorldSaveSnapshot,
   type WorldSlotRecord,
 } from '../core';
+import { RoomAccess } from './roomAccess';
+import { RoomJournal, type SavedRoomJournal } from './roomJournal';
+import type { JournalChange } from '../core/net/roomJournal';
+
+const journalStructures = new Set([
+  TileObjectType.Core, TileObjectType.Relay, TileObjectType.Turret, TileObjectType.Generator,
+  TileObjectType.SolarPanel, TileObjectType.GeothermalGenerator, TileObjectType.RocketPad,
+]);
 
 /** 서버가 클라이언트 연결 하나를 다루기 위해 필요한 최소 인터페이스 (Node 소켓, Cloudflare WebSocket 공통). */
 export interface HubClient {
   readonly id: string;
+  readonly connectionAddress?: string;
   send(text: string): void;
   close(code?: number, reason?: string): void;
 }
@@ -47,6 +58,7 @@ interface GameRoom {
   tickCount: number;
   autosaveTimer: number;
   pendingDeltas: TileDelta[];
+  readonly journal: RoomJournal;
 }
 
 interface ClientBinding {
@@ -65,11 +77,13 @@ interface RtcRoom {
 export interface RoomHubOptions {
   store: SaveStore;
   tickRateHz?: number;
+  accessCode?: string;
 }
 
 /** 방, 시뮬레이션, WebRTC 신호 중계를 담당하는 전송 방식 독립 서버 로직. */
 export class RoomHub {
   private readonly store: SaveStore;
+  private readonly access: RoomAccess;
   private readonly tickIntervalMs: number;
   private readonly rooms = new Map<string, GameRoom>();
   private readonly rtcRooms = new Map<string, RtcRoom>();
@@ -80,6 +94,7 @@ export class RoomHub {
 
   constructor(options: RoomHubOptions) {
     this.store = options.store;
+    this.access = new RoomAccess(options.accessCode);
     const hz = options.tickRateHz ?? 20;
     this.tickIntervalMs = Math.max(16, Math.round(1000 / hz));
   }
@@ -165,6 +180,15 @@ export class RoomHub {
     } catch {
       this.sendJson(client, { type: 'error', message: '잘못된 JSON 메시지입니다.' });
       return;
+    }
+    if (!msg || typeof msg !== 'object') return;
+
+    if (msg.type === 'ws_create' || msg.type === 'ws_join') {
+      const message = this.access.check(msg.accessCode, client.connectionAddress);
+      if (message) {
+        this.sendJson(client, { type: 'error', code: 'room_access', message });
+        return;
+      }
     }
 
     switch (msg.type) {
@@ -263,6 +287,7 @@ export class RoomHub {
       tickCount: 0,
       autosaveTimer: 0,
       pendingDeltas: [],
+      journal: new RoomJournal(),
     };
     this.wireRoomEvents(room);
     this.rooms.set(roomCode, room);
@@ -349,6 +374,7 @@ export class RoomHub {
       playerId,
       snapshot,
       serverTick: room.tickCount,
+      journal: room.journal.visit(playerId),
     });
   }
 
@@ -356,9 +382,20 @@ export class RoomHub {
     const emitEvent = (ev: SimEventPacket): void => {
       this.broadcastRoom(room, { type: 'event', event: ev });
     };
+    const structures = new Map<string, TileObjectType>();
+    for (const { coord, newTile } of room.sim.world.getModifiedTiles()) {
+      if (journalStructures.has(newTile.object)) structures.set(tileKey(coord), newTile.object);
+    }
+    const log = (change: JournalChange) => this.broadcastRoom(room, { type: 'room_journal', entry: room.journal.append(change) });
 
     room.sim.world.onTileChanged((delta) => {
       room.pendingDeltas.push(delta);
+      const key = tileKey(delta.coord);
+      const object = delta.newTile.object;
+      if (journalStructures.has(object)) {
+        if (structures.get(key) !== object) log({ kind: 'built', coord: delta.coord, object });
+        structures.set(key, object);
+      } else structures.delete(key);
     });
     room.sim.onToast((message, targetPlayerId) => {
       emitEvent({ type: 'toast', message, targetPlayerId });
@@ -387,6 +424,10 @@ export class RoomHub {
     });
     room.sim.onWaveCleared((waveNumber) => {
       emitEvent({ type: 'wave_cleared', waveNumber });
+      for (const entry of room.sim.latestRaidReport?.entries.slice(0, 8) ?? []) {
+        log({ kind: entry.kind === 'ammo' ? 'ammo_empty' : entry.kind === 'wire' ? 'wire_down' : 'raid_damage', coord: entry.coord });
+      }
+      log({ kind: 'raid_cleared', wave: waveNumber });
       void this.persistRoom(room, 'wave_clear', true);
     });
   }
@@ -449,6 +490,7 @@ export class RoomHub {
       const member = room.members.get(bind.playerId);
       if (member && member.socket.id === client.id) {
         room.members.delete(bind.playerId);
+        room.journal.markPresent(bind.playerId);
         room.sim.disconnectPlayer(bind.playerId);
         void this.persistRoom(room, room.members.size === 0 ? 'exit' : 'auto', false);
       }
@@ -510,7 +552,7 @@ export class RoomHub {
           latest: snap,
         };
       }
-      await this.store.write(room.roomCode, JSON.stringify(room.record));
+      await this.store.write(room.roomCode, JSON.stringify({ ...room.record, roomJournal: room.journal.save() }));
     } catch {
       // 일시적인 저장 오류로 서버 루프가 죽지 않게 한다.
     }
@@ -520,7 +562,7 @@ export class RoomHub {
     try {
       const text = await this.store.read(roomCode);
       if (!text) return null;
-      const record = JSON.parse(text) as WorldSlotRecord;
+      const { roomJournal, ...record } = JSON.parse(text) as WorldSlotRecord & { roomJournal?: SavedRoomJournal };
       if (!record?.latest) return null;
       const sim = deserializeSimulation(record.latest);
       for (const p of sim.players.values()) {
@@ -535,6 +577,7 @@ export class RoomHub {
         tickCount: 0,
         autosaveTimer: 0,
         pendingDeltas: [],
+        journal: new RoomJournal(roomJournal),
       };
       this.wireRoomEvents(room);
       return room;

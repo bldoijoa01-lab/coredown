@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
   BALANCE,
+  GamePhase,
   GroundType,
   ItemCategory,
   ItemId,
@@ -35,6 +36,7 @@ import { HeldEquipment, hasHeldEquipmentArt } from './heldEquipment';
 import { ObjectLayer } from './objectLayer';
 import { PixelSpriteAtlas, TILE_PX } from './pixelSprites';
 import { wireCapacityWatts } from '../../core/simulation/powerSystem';
+import { SIGNAL_CHANNELS } from '../ui/signalPresentation';
 
 interface BurstParticle {
   readonly graphic: Graphics;
@@ -94,6 +96,7 @@ export class PixiRenderer {
   private readonly buildAreaGraphics = new Graphics();
   private readonly radarGraphics = new Graphics();
   private readonly hoverGraphics = new Graphics();
+  private readonly signalGraphics = new Graphics();
   private readonly powerGraphics = new Graphics();
   private readonly entityFxGraphics = new Graphics();
   private readonly hpBarGraphics = new Graphics();
@@ -188,6 +191,7 @@ export class PixiRenderer {
     this.worldContainer.addChild(this.hoverGraphics);
     this.worldContainer.addChild(this.powerGraphics);
     this.worldContainer.addChild(this.objectLayer.container);
+    this.worldContainer.addChild(this.signalGraphics);
     this.placementGhostSprite = new Sprite();
     this.placementGhostSprite.visible = false;
     this.worldContainer.addChild(this.placementGhostSprite);
@@ -345,6 +349,7 @@ export class PixiRenderer {
 
     this.drawAimAndPreviews(sim, aimWorldX, aimWorldY, hovered, inReach, heldDef);
     this.drawBuildAreaAndLinks(sim, hovered, inReach, heldDef);
+    this.drawSignalSources(sim, hovered, halfTilesX, halfTilesY);
     this.drawRadarAndEdgeIndicators(sim, viewW, viewH);
 
     // Hover tile highlight & translucent placement ghost sprite
@@ -506,6 +511,25 @@ export class PixiRenderer {
 
     this.aimGraphics.circle(ax, ay, 2.2).fill({ color: 0xffe86e, alpha: 0.9 });
     this.aimGraphics.circle(ax, ay, 1.0).fill({ color: 0xffffff, alpha: 1.0 });
+  }
+
+  private drawSignalSources(sim: GameSimulation, hovered: TileCoord, halfX: number, halfY: number): void {
+    const gfx = this.signalGraphics;
+    gfx.clear();
+    if (!this.showSignalOverlay || sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory) return;
+    for (const source of sim.threat.signalSources) {
+      const { x, y, layer } = source.coord;
+      if (layer !== hovered.layer || Math.abs(this.camX - x) > halfX + 1 || Math.abs(this.camY - y) > halfY + 1 ||
+          !sim.isWorldExplored(x, y, layer)) continue;
+      const px = x * TILE_PX, py = y * TILE_PX;
+      if (x === hovered.x && y === hovered.y) {
+        gfx.rect(px + 1, py + 1, TILE_PX - 2, TILE_PX - 2).stroke({ color: '#ffedbf', width: 1 });
+      }
+      gfx.rect(px + 1, py + TILE_PX - 5, TILE_PX - 2, 5).fill({ color: '#101b26', alpha: .92 });
+      for (const [i, { key, color }] of SIGNAL_CHANNELS.entries()) {
+        if (source[key] > 0) gfx.rect(px + 2 + i * 4, py + TILE_PX - 4, 4, 2).fill(color);
+      }
+    }
   }
 
   private drawBuildAreaAndLinks(

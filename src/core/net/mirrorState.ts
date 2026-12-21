@@ -99,6 +99,7 @@ export function buildStatePacket(
       : null,
     threat: {
       signalCircles: sim.threat.signalCircles,
+      signalSources: sim.threat.signalSources,
       isActive: sim.threat.isActive,
       threatLevel: sim.threat.threatLevel,
       elapsedActiveTime: sim.threat.elapsedActiveTime,
@@ -187,6 +188,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   const th = packet.threat;
   mirrorSim.threat.isActive = th.isActive;
   mirrorSim.threat.signalCircles = th.signalCircles ? [...th.signalCircles] : [];
+  mirrorSim.threat.signalSources = th.signalSources ?? [];
   mirrorSim.threat.threatLevel = th.threatLevel;
   mirrorSim.threat.elapsedActiveTime = th.elapsedActiveTime;
   mirrorSim.threat.timeUntilNextWave = th.timeUntilNextWave;

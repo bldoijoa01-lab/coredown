@@ -966,6 +966,20 @@ body {
 .raid-report,.fullmap-modal { overscroll-behavior:contain; }
 .raid-report button,.raid-report-button,.fullmap-modal button { touch-action:manipulation; }
 .raid-report li { content-visibility:auto; contain-intrinsic-size:auto 33px; }
+.journal-button[hidden], .journal-dialog [hidden] { display:none; }
+.top-right-stack .journal-button { min-height:34px; width:clamp(100px,calc(11vw + 10px),132px); color:#c4eadf; }
+.journal-dialog { box-sizing:border-box; inset:0; margin:auto; width:min(414px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto; overscroll-behavior:contain; padding:16px; border:1px solid #65887a; border-top:3px solid #8ed4bd; border-image:none; background:#0a1a23; color:#dceee7; word-break:keep-all; }
+.journal-dialog::backdrop { background:#040c12a8; }
+.journal-dialog header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.journal-dialog h2 { margin:0; font-size:19px; text-wrap:balance; }
+.journal-dialog p { margin:9px 0; font-size:13px; line-height:1.75; color:#b8d8d1; }
+.journal-dialog ol { list-style:none; margin:0; padding:0; }
+.journal-dialog li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:12px; padding:8px 0; border-top:1px solid #2f4d4d; font-size:13px; }
+.journal-dialog time { grid-column:1 / -1; color:#acd1c8; font-size:11px; margin-bottom:2px; font-variant-numeric:tabular-nums; }
+.journal-dialog button { min-height:40px; min-width:44px; touch-action:manipulation; }
+.journal-dialog button:hover, .journal-button:hover { background:#254848; }
+.journal-dialog > button { margin-top:8px; }
+.journal-dialog button:focus-visible, .journal-button:focus-visible { outline:2px solid #ffcf7b; outline-offset:2px; }
 
 /* Lobby Modal */
 .lobby-backdrop {
@@ -1069,6 +1083,9 @@ body {
   flex-direction: column;
   gap: 2px;
 }
+.lobby-access-field { max-width:320px; margin-bottom:8px; }
+.lobby-access-field small { color:#b8d5d0; line-height:1.7; word-break:keep-all; }
+.lobby-access-field input[aria-invalid='true'] + small { color:#ffada5; }
 
 .lobby-inline {
   display: flex;
@@ -1388,6 +1405,12 @@ body {
 .hotbar-panel .slot-count { top:auto; bottom:1px; right:3px; font-size:12px; }
 .hotbar-panel :is(.slot-name,.muted) { display:none; }
 .toast-bar { bottom:100px; width:max-content; max-width:calc(100vw - 28px); padding:6px 12px; color:#ffe9b1; border-color:#e7c47c66; white-space:normal; word-break:keep-all; font-weight:400; line-height:1.55; text-align:center; }
+.signal-inspector { position:fixed; left:10px; bottom:150px; z-index:5; box-sizing:border-box; width:min(240px,calc(100vw - 20px)); padding:8px 10px; background:#091720f5; border:1px solid #668b94; border-left:3px solid #ffcc79; color:#e0eee9; font-size:12px; line-height:1.7; word-break:keep-all; pointer-events:none; }
+.signal-inspector strong { color:#ffdb9c; }
+.signal-inspector p { margin:2px 0 4px; }
+.signal-inspector ul { list-style:none; margin:0; padding:0; }
+.signal-inspector li::before { content:''; display:inline-block; vertical-align:middle; width:7px; height:3px; margin-right:6px; background:var(--signal-color); }
+.signal-inspector li span { float:right; color:var(--signal-color); font-variant-numeric:tabular-nums; }
 .focus-play > .top-right-stack, .focus-play:not(.show-dock) > .bottom-dock,
 .focus-play > .threat-banner:is(.safe,.minimal), .focus-play .status-panel .hud-actions { display:none; }
 .focus-play .status-panel { background:#05121d9c; border-color:transparent; padding:6px; box-shadow:none; }
