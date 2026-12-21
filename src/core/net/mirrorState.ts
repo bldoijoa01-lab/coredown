@@ -41,6 +41,8 @@ export function buildStatePacket(
       openFurnaceCoord: p.openFurnaceCoord ? { ...p.openFurnaceCoord } : null,
       openCoreConsole: p.openCoreConsole,
       openRocketConsole: p.openRocketConsole,
+      openAssemblerCoord: p.openAssemblerCoord ? { ...p.openAssemblerCoord } : null,
+      openResearchCoord: p.openResearchCoord ? { ...p.openResearchCoord } : null,
     };
     if (p.id === recipientPlayerId) {
       players.push({ ...base, inventorySlots: p.inventory.getSlotsSnapshot() });
@@ -124,8 +126,15 @@ export function buildStatePacket(
     })),
     projectiles: sim.projectiles.map((p) => ({ ...p })),
     grenades: sim.grenades.map((g) => ({ ...g })),
+    mines: sim.mines.map((m) => ({ ...m })),
     dropBags: sim.dropBags.map((b) => ({ ...b, items: b.items.map((it) => ({ ...it })) })),
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
+    assemblers: Array.from(sim.assemblers.values()).map((a) => ({ ...a, coord: { ...a.coord } })),
+    researchStations: Array.from(sim.researchStations.values()).map((c) => ({ ...c })),
+    electricLamps: Array.from(sim.electricLamps.values()).map((c) => ({ ...c })),
+    vibrationSensors: Array.from(sim.vibrationSensors.values()).map((c) => ({ ...c })),
+    decoyBeacons: Array.from(sim.decoyBeacons.values()).map((c) => ({ ...c })),
+    unlockedTechs: Array.from(sim.unlockedTechs),
     turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
     timeOfDay: sim.timeOfDay,
     generators: Array.from(sim.generators.values()).map((g) => ({ ...g, coord: { ...g.coord } })),
@@ -232,6 +241,8 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.openFurnaceCoord = sp.openFurnaceCoord ? { ...sp.openFurnaceCoord } : null;
     p.openCoreConsole = sp.openCoreConsole ?? false;
     p.openRocketConsole = sp.openRocketConsole ?? false;
+    p.openAssemblerCoord = sp.openAssemblerCoord ? { ...sp.openAssemblerCoord } : null;
+    p.openResearchCoord = sp.openResearchCoord ? { ...sp.openResearchCoord } : null;
     if (sp.inventorySlots) {
       p.inventory.replaceAllSlots(sp.inventorySlots);
     }
@@ -279,6 +290,11 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     mirrorSim.grenades.push({ ...g });
   }
 
+  mirrorSim.mines.length = 0;
+  for (const m of packet.mines ?? []) {
+    mirrorSim.mines.push({ ...m });
+  }
+
   mirrorSim.dropBags.length = 0;
   for (const b of packet.dropBags) {
     mirrorSim.dropBags.push({ ...b, items: b.items.map((it) => ({ ...it })) });
@@ -287,6 +303,36 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   mirrorSim.furnaces.clear();
   for (const f of packet.furnaces) {
     mirrorSim.furnaces.set(tileKey(f.coord), { ...f, coord: { ...f.coord } });
+  }
+
+  mirrorSim.assemblers.clear();
+  for (const a of packet.assemblers ?? []) {
+    mirrorSim.assemblers.set(tileKey(a.coord), { ...a, coord: { ...a.coord } });
+  }
+
+  mirrorSim.researchStations.clear();
+  for (const c of packet.researchStations ?? []) {
+    mirrorSim.researchStations.set(tileKey(c), { ...c });
+  }
+
+  mirrorSim.electricLamps.clear();
+  for (const c of packet.electricLamps ?? []) {
+    mirrorSim.electricLamps.set(tileKey(c), { ...c });
+  }
+
+  mirrorSim.vibrationSensors.clear();
+  for (const c of packet.vibrationSensors ?? []) {
+    mirrorSim.vibrationSensors.set(tileKey(c), { ...c });
+  }
+
+  mirrorSim.decoyBeacons.clear();
+  for (const c of packet.decoyBeacons ?? []) {
+    mirrorSim.decoyBeacons.set(tileKey(c), { ...c });
+  }
+
+  mirrorSim.unlockedTechs.clear();
+  for (const t of packet.unlockedTechs ?? []) {
+    mirrorSim.unlockedTechs.add(t);
   }
 
   mirrorSim.turrets.clear();
@@ -410,6 +456,15 @@ export function applyClientAction(
       break;
     case 'upgrade_rocket_wire':
       sim.tryUpgradeRocketWire(playerId);
+      break;
+    case 'set_assembler_recipe':
+      sim.trySetAssemblerRecipe(action.recipeId, playerId);
+      break;
+    case 'collect_assembler_output':
+      sim.tryCollectAssemblerOutput(playerId);
+      break;
+    case 'unlock_tech':
+      sim.tryUnlockTech(action.techId, playerId);
       break;
   }
 }

@@ -772,6 +772,147 @@ function buildRocketPadCanvas(frame: number): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#0b0e14'), 12, 37, 10, 3, 0.45);
 }
 
+function buildAssemblerCanvas(active: boolean): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(20, 24);
+  // Base steel chassis
+  px(ctx, 2, 10, 16, 12, '#3c4857');
+  px(ctx, 3, 11, 14, 10, '#556578');
+  px(ctx, 3, 11, 14, 2, '#7d91a8');
+  // Top press hood
+  px(ctx, 4, 4, 12, 7, '#2d3745');
+  px(ctx, 5, 5, 10, 5, '#465466');
+  px(ctx, 5, 5, 10, 1, '#92a7bf');
+  // Exhaust pipe
+  px(ctx, 13, 1, 3, 4, '#6e7e91');
+  px(ctx, 13, 1, 3, 1, '#b8c9dc');
+  // Orange industrial gear / piston band
+  px(ctx, 5, 7, 10, 3, active ? '#ffb038' : '#a86b24');
+  if (active) {
+    px(ctx, 6, 8, 3, 1, '#fff0a6');
+    px(ctx, 11, 8, 3, 1, '#fff0a6');
+  }
+  // Conveyor output slot
+  px(ctx, 5, 15, 10, 5, '#1b222c');
+  px(ctx, 6, 16, 8, 3, active ? '#4be8ff' : '#2c4252');
+  if (active) {
+    px(ctx, 7, 17, 6, 1, '#dcfbff');
+  }
+  // Bolts
+  px(ctx, 3, 19, 1, 1, '#b8c9dc');
+  px(ctx, 16, 19, 1, 1, '#b8c9dc');
+  return addGroundShadow(addOutline(c, '#0b0e14'), 10, 22, 8, 2.5, 0.36);
+}
+
+function buildResearchStationCanvas(powered: boolean): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(20, 24);
+  // Desk legs & base
+  px(ctx, 2, 13, 16, 9, '#243a4f');
+  px(ctx, 3, 12, 14, 4, '#365878');
+  px(ctx, 3, 12, 14, 1, '#6895bd');
+  // Front terminal screen & LEDs
+  px(ctx, 4, 16, 7, 4, '#0f1c29');
+  px(ctx, 5, 17, 5, 2, powered ? '#4be8ff' : '#244559');
+  px(ctx, 13, 17, 2, 2, powered ? '#62f58a' : '#3a4a59');
+  px(ctx, 15, 17, 1, 1, powered ? '#ffe066' : '#3a4a59');
+  // Holographic projector cradle
+  px(ctx, 6, 10, 8, 3, '#4c6d8a');
+  px(ctx, 7, 10, 6, 1, '#8fb8db');
+  // Floating crystal orb
+  if (powered) {
+    px(ctx, 7, 3, 6, 6, '#28b8db');
+    px(ctx, 8, 2, 4, 8, '#4be8ff');
+    px(ctx, 8, 4, 3, 3, '#e0fcff');
+    px(ctx, 5, 5, 1, 1, '#9cf5ff');
+    px(ctx, 14, 6, 1, 1, '#9cf5ff');
+  } else {
+    px(ctx, 8, 5, 4, 4, '#2a4c61');
+    px(ctx, 9, 6, 2, 2, '#477694');
+  }
+  return addGroundShadow(addOutline(c, '#0b0e14'), 10, 22, 8, 2.5, 0.35);
+}
+
+function buildReinforcedWallCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 22);
+  // Top face (beveled steel slab)
+  px(ctx, 0, 2, 16, 7, '#58697d');
+  px(ctx, 1, 3, 14, 5, '#6e8299');
+  px(ctx, 1, 2, 14, 1, '#9fb6cf');
+  // Front face (heavy bastion plate)
+  px(ctx, 0, 9, 16, 12, '#344152');
+  px(ctx, 1, 10, 14, 10, '#455569');
+  // Recessed cross-brace
+  px(ctx, 3, 12, 10, 6, '#2b3645');
+  px(ctx, 4, 13, 8, 4, '#3a495c');
+  px(ctx, 7, 12, 2, 6, '#5c7087');
+  // Corner rivets
+  px(ctx, 1, 10, 2, 2, '#99aec4');
+  px(ctx, 13, 10, 2, 2, '#99aec4');
+  px(ctx, 1, 18, 2, 2, '#8297ad');
+  px(ctx, 13, 18, 2, 2, '#8297ad');
+  // Bottom trim shadow
+  px(ctx, 0, 20, 16, 2, '#1f2833');
+  return addOutline(c, '#0b0e14');
+}
+
+function buildElectricLampCanvas(lit: boolean): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(12, 22);
+  // Base plate
+  px(ctx, 3, 18, 6, 3, '#3c4a59');
+  px(ctx, 4, 18, 4, 1, '#788fa6');
+  // Steel pole
+  px(ctx, 5, 8, 2, 11, '#586a7d');
+  px(ctx, 5, 8, 1, 10, '#8ba2ba');
+  // Lamp housing & glowing head
+  px(ctx, 2, 2, 8, 6, '#394859');
+  px(ctx, 3, 3, 6, 4, lit ? '#b8f0ff' : '#2c3d4f');
+  if (lit) {
+    px(ctx, 4, 4, 4, 2, '#ffffff');
+    px(ctx, 3, 1, 6, 1, '#7cf2ff');
+  }
+  return addGroundShadow(addOutline(c, '#0b0e14'), 6, 20, 4, 1.8, 0.3);
+}
+
+function buildVibrationSensorCanvas(active: boolean): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 18);
+  // Tripod legs
+  px(ctx, 2, 12, 3, 5, '#465261');
+  px(ctx, 11, 12, 3, 5, '#465261');
+  px(ctx, 7, 13, 2, 4, '#36404d');
+  // Seismic dish body
+  px(ctx, 3, 8, 10, 5, '#596778');
+  px(ctx, 4, 7, 8, 2, '#8b9cb0');
+  // Dome beacon
+  px(ctx, 5, 4, 6, 4, active ? '#ffd54a' : '#4a5666');
+  if (active) {
+    px(ctx, 6, 5, 4, 2, '#fff5ad');
+    px(ctx, 7, 1, 2, 3, '#ffe066');
+  } else {
+    px(ctx, 7, 2, 2, 2, '#5c6b7a');
+  }
+  return addGroundShadow(addOutline(c, '#0b0e14'), 8, 16, 6, 2.2, 0.34);
+}
+
+function buildDecoyBeaconCanvas(active: boolean): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 24);
+  // Base pad
+  px(ctx, 2, 17, 12, 5, '#3b304a');
+  px(ctx, 3, 17, 10, 2, '#624f7a');
+  // Pylon tower & coils
+  px(ctx, 5, 8, 6, 10, '#4f3a66');
+  px(ctx, 4, 10, 8, 2, active ? '#c852ff' : '#433852');
+  px(ctx, 4, 14, 8, 2, active ? '#c852ff' : '#433852');
+  // Top lure crystal
+  px(ctx, 5, 2, 6, 6, active ? '#e066ff' : '#493c57');
+  if (active) {
+    px(ctx, 6, 3, 4, 4, '#f7b8ff');
+    px(ctx, 7, 4, 2, 2, '#ffffff');
+    px(ctx, 7, 0, 2, 2, '#f08cff');
+  } else {
+    px(ctx, 7, 4, 2, 2, '#69577d');
+  }
+  return addGroundShadow(addOutline(c, '#0b0e14'), 8, 21, 6, 2.4, 0.38);
+}
+
 export class PixelSpriteAtlas {
   public readonly groundVariants = new Map<GroundType, HTMLCanvasElement[]>();
   public readonly ventCanvas: HTMLCanvasElement;
@@ -798,6 +939,12 @@ export class PixelSpriteAtlas {
   public readonly oxygenGeneratorTextures: readonly Texture[];
   public readonly geothermalGeneratorTextures: readonly Texture[];
   public readonly rocketPadTextures: readonly Texture[];
+  public readonly assemblerTextures: readonly Texture[];
+  public readonly researchStationTextures: readonly Texture[];
+  public readonly reinforcedWallTexture: Texture;
+  public readonly electricLampTextures: readonly Texture[];
+  public readonly vibrationSensorTextures: readonly Texture[];
+  public readonly decoyBeaconTextures: readonly Texture[];
   public readonly turretBarrelTexture: Texture;
   public readonly chargerTextures: readonly Texture[];
   public readonly burrowerTextures: readonly Texture[];
@@ -894,6 +1041,27 @@ export class PixelSpriteAtlas {
     this.rocketPadTextures = Array.from({ length: 8 }, (_, i) =>
       toNearestTexture(buildRocketPadCanvas(i)),
     );
+    this.assemblerTextures = [
+      toNearestTexture(buildAssemblerCanvas(false)),
+      toNearestTexture(buildAssemblerCanvas(true)),
+    ];
+    this.researchStationTextures = [
+      toNearestTexture(buildResearchStationCanvas(false)),
+      toNearestTexture(buildResearchStationCanvas(true)),
+    ];
+    this.reinforcedWallTexture = toNearestTexture(buildReinforcedWallCanvas());
+    this.electricLampTextures = [
+      toNearestTexture(buildElectricLampCanvas(false)),
+      toNearestTexture(buildElectricLampCanvas(true)),
+    ];
+    this.vibrationSensorTextures = [
+      toNearestTexture(buildVibrationSensorCanvas(false)),
+      toNearestTexture(buildVibrationSensorCanvas(true)),
+    ];
+    this.decoyBeaconTextures = [
+      toNearestTexture(buildDecoyBeaconCanvas(false)),
+      toNearestTexture(buildDecoyBeaconCanvas(true)),
+    ];
     this.turretBarrelTexture = toNearestTexture(buildTurretBarrelCanvas());
     this.chargerTextures = [
       toNearestTexture(buildChargerCanvas(0)),
@@ -991,6 +1159,18 @@ export class PixelSpriteAtlas {
         const idx = Math.max(0, Math.min(this.rocketPadTextures.length - 1, Math.floor(animFrame)));
         return this.rocketPadTextures[idx];
       }
+      case TileObjectType.Assembler:
+        return this.assemblerTextures[animFrame & 1];
+      case TileObjectType.ResearchStation:
+        return this.researchStationTextures[animFrame & 1];
+      case TileObjectType.ReinforcedWall:
+        return this.reinforcedWallTexture;
+      case TileObjectType.ElectricLamp:
+        return this.electricLampTextures[animFrame & 1];
+      case TileObjectType.VibrationSensor:
+        return this.vibrationSensorTextures[animFrame & 1];
+      case TileObjectType.DecoyBeacon:
+        return this.decoyBeaconTextures[animFrame & 1];
       default:
         return null;
     }
@@ -1029,6 +1209,12 @@ export class PixelSpriteAtlas {
     for (const t of this.oxygenGeneratorTextures) t.destroy(true);
     for (const t of this.geothermalGeneratorTextures) t.destroy(true);
     for (const t of this.rocketPadTextures) t.destroy(true);
+    for (const t of this.assemblerTextures) t.destroy(true);
+    for (const t of this.researchStationTextures) t.destroy(true);
+    this.reinforcedWallTexture.destroy(true);
+    for (const t of this.electricLampTextures) t.destroy(true);
+    for (const t of this.vibrationSensorTextures) t.destroy(true);
+    for (const t of this.decoyBeaconTextures) t.destroy(true);
     this.turretBarrelTexture.destroy(true);
     for (const t of this.chargerTextures) t.destroy(true);
     for (const t of this.burrowerTextures) t.destroy(true);

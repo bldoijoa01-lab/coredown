@@ -307,6 +307,10 @@ export class PixiRenderer {
         if (r.status === 'charging') return r.powerPaused ? Math.min(5, r.stage) : 6;
         return Math.max(0, Math.min(5, r.stage));
       },
+      (wx, wy) => {
+        const a = sim.assemblers.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
+        return Boolean(a && a.status === 'working');
+      },
     );
     this.drawPowerLinks(sim, heldDef);
 
@@ -803,7 +807,12 @@ export class PixiRenderer {
       heldDef.id === ItemId.BatteryItem ||
       heldDef.id === ItemId.TurretItem ||
       heldDef.id === ItemId.OxygenGeneratorItem ||
-      heldDef.id === ItemId.FuseItem;
+      heldDef.id === ItemId.FuseItem ||
+      heldDef.id === ItemId.AssemblerItem ||
+      heldDef.id === ItemId.ResearchStationItem ||
+      heldDef.id === ItemId.ElectricLampItem ||
+      heldDef.id === ItemId.VibrationSensorItem ||
+      heldDef.id === ItemId.DecoyBeaconItem;
 
     for (const link of sim.power.links.values()) {
       const a = sim.power.nodes.get(link.a);
@@ -1110,6 +1119,56 @@ export class PixiRenderer {
       this.entityFxGraphics
         .circle(g.x * TILE_PX, g.y * TILE_PX - arcH, 1.4)
         .fill({ color: blink ? 0xffe066 : 0xff5240 });
+    }
+
+    // Stage 7: Shock Mines
+    for (const m of sim.mines) {
+      if (m.layer !== sim.player.layer) continue;
+      const mx = m.x * TILE_PX;
+      const my = m.y * TILE_PX;
+      const blink = Math.floor(this.animTime * (m.armed ? 6 : 12)) & 1;
+      if (m.armed) {
+        this.entityFxGraphics
+          .circle(mx, my, m.triggerRadius * TILE_PX)
+          .stroke({ width: 0.9, color: 0xff804d, alpha: 0.25 + blink * 0.15 });
+      }
+      this.entityFxGraphics.circle(mx, my, 3.6).fill({ color: 0x2b3440 }).stroke({ width: 1, color: 0x0b0e14 });
+      this.entityFxGraphics.circle(mx, my, 1.5).fill({ color: m.armed ? (blink ? 0xff4d3d : 0x802020) : 0xffe066 });
+    }
+
+    // Stage 7: Powered Vibration Sensor seismic pulse & detected burrower brackets
+    for (const [key, sc] of sim.vibrationSensors) {
+      if (sc.layer !== sim.player.layer) continue;
+      if (sim.power.satisfactionOf(key) < BALANCE.POWER_MIN_OPERATING_SATISFACTION) continue;
+      const phase = (this.animTime * 0.7 + (sc.x * 0.13 + sc.y * 0.17)) % 1;
+      const r = (1.0 + phase * (BALANCE.VIBRATION_SENSOR_RADIUS - 1.0)) * TILE_PX;
+      this.entityFxGraphics
+        .circle((sc.x + 0.5) * TILE_PX, (sc.y + 0.5) * TILE_PX, r)
+        .stroke({ width: 1.2, color: 0xffd54a, alpha: (1 - phase) * 0.34 });
+    }
+    for (const e of sim.enemies) {
+      if (!e.detectedBySensor || e.layer !== sim.player.layer) continue;
+      const ex = e.x * TILE_PX;
+      const ey = e.y * TILE_PX;
+      const d = 6;
+      const b = 2.5;
+      this.entityFxGraphics
+        .moveTo(ex - d, ey - d + b).lineTo(ex - d, ey - d).lineTo(ex - d + b, ey - d)
+        .moveTo(ex + d - b, ey - d).lineTo(ex + d, ey - d).lineTo(ex + d, ey - d + b)
+        .moveTo(ex - d, ey + d - b).lineTo(ex - d, ey + d).lineTo(ex - d + b, ey + d)
+        .moveTo(ex + d - b, ey + d).lineTo(ex + d, ey + d).lineTo(ex + d, ey + d - b)
+        .stroke({ width: 1.2, color: 0xffd54a, alpha: 0.92 });
+    }
+
+    // Stage 7: Powered Decoy Beacon lure wave
+    for (const [key, dc] of sim.decoyBeacons) {
+      if (dc.layer !== sim.player.layer) continue;
+      if (sim.power.satisfactionOf(key) < BALANCE.POWER_MIN_OPERATING_SATISFACTION) continue;
+      const phase = (this.animTime * 0.85 + (dc.x * 0.19 + dc.y * 0.11)) % 1;
+      const r = (1.2 + phase * 4.5) * TILE_PX;
+      this.entityFxGraphics
+        .circle((dc.x + 0.5) * TILE_PX, (dc.y + 0.5) * TILE_PX, r)
+        .stroke({ width: 1.3, color: 0xe066ff, alpha: (1 - phase) * 0.42 });
     }
   }
 

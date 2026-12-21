@@ -49,6 +49,7 @@ export class ObjectLayer {
     isSolarLit?: (wx: number, wy: number) => boolean,
     isOxygenLit?: (wx: number, wy: number) => boolean,
     getRocketFrame?: (wx: number, wy: number) => number,
+    isAssemblerLit?: (wx: number, wy: number) => boolean,
   ): void {
     this.animTime += dt;
     const animFrame = Math.floor(this.animTime * 5) & 1;
@@ -106,11 +107,17 @@ export class ObjectLayer {
               ? (isGeneratorLit && isGeneratorLit(wx, wy) ? 1 : 0)
               : tile.object === TileObjectType.SolarPanel
                 ? (isSolarLit && isSolarLit(wx, wy) ? 1 : 0)
-                : tile.object === TileObjectType.OxygenGenerator
+                : tile.object === TileObjectType.OxygenGenerator ||
+                    tile.object === TileObjectType.ResearchStation ||
+                    tile.object === TileObjectType.ElectricLamp ||
+                    tile.object === TileObjectType.VibrationSensor ||
+                    tile.object === TileObjectType.DecoyBeacon
                   ? (isOxygenLit && isOxygenLit(wx, wy) ? 1 : 0)
-                  : tile.object === TileObjectType.RocketPad
-                    ? (getRocketFrame ? getRocketFrame(wx, wy) : 0)
-                    : animFrame;
+                  : tile.object === TileObjectType.Assembler
+                    ? (isAssemblerLit && isAssemblerLit(wx, wy) ? 1 : 0)
+                    : tile.object === TileObjectType.RocketPad
+                      ? (getRocketFrame ? getRocketFrame(wx, wy) : 0)
+                      : animFrame;
         const tex = this.atlas.getObjectTexture(tile.object, wx, wy, objFrame);
         if (!tex) {
           continue;
@@ -136,7 +143,12 @@ export class ObjectLayer {
           tile.object === TileObjectType.SolarPanel ||
           tile.object === TileObjectType.OxygenGenerator ||
           tile.object === TileObjectType.GeothermalGenerator ||
-          tile.object === TileObjectType.RocketPad
+          tile.object === TileObjectType.RocketPad ||
+          tile.object === TileObjectType.Assembler ||
+          tile.object === TileObjectType.ResearchStation ||
+          tile.object === TileObjectType.ElectricLamp ||
+          tile.object === TileObjectType.VibrationSensor ||
+          tile.object === TileObjectType.DecoyBeacon
         ) {
           entry.sprite.texture = tex;
         }
@@ -215,6 +227,56 @@ export class ObjectLayer {
             intensity: 0.85,
             flickerSeed: wx * 19 + wy * 13,
           });
+        } else if (tile.object === TileObjectType.ElectricLamp && objFrame === 1) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.25,
+            radiusTiles: 10.0,
+            colorHex: '#eef8ff',
+            bloomHex: 0xcbeeff,
+            intensity: 1.0,
+            flickerSeed: 0,
+          });
+        } else if (tile.object === TileObjectType.ResearchStation && objFrame === 1) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.3,
+            radiusTiles: 3.8,
+            colorHex: '#5ef2ff',
+            bloomHex: 0x3be3ff,
+            intensity: 0.78,
+            flickerSeed: wx * 7 + wy * 31,
+          });
+        } else if (tile.object === TileObjectType.Assembler && objFrame === 1) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.4,
+            radiusTiles: 3.2,
+            colorHex: '#ffbe55',
+            bloomHex: 0xffa63d,
+            intensity: 0.72,
+            flickerSeed: wx * 11 + wy * 19,
+          });
+        } else if (tile.object === TileObjectType.VibrationSensor && objFrame === 1) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.4,
+            radiusTiles: 3.0,
+            colorHex: '#ffd54a',
+            bloomHex: 0xffc83d,
+            intensity: 0.65,
+            flickerSeed: wx * 29 + wy * 7,
+          });
+        } else if (tile.object === TileObjectType.DecoyBeacon && objFrame === 1) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.3,
+            radiusTiles: 4.6,
+            colorHex: '#e066ff',
+            bloomHex: 0xc952ff,
+            intensity: 0.88,
+            flickerSeed: wx * 17 + wy * 23,
+          });
         } else if (tile.object === TileObjectType.GeothermalGenerator) {
           this.lights.push({
             worldX: wx + 0.5,
@@ -281,7 +343,7 @@ export class ObjectLayer {
       sp.x = (wx + 0.5) * TILE_PX;
       sp.y = (wy + 0.92) * TILE_PX;
       sp.zIndex = (wy + 0.25) * 100;
-    } else if (type === TileObjectType.Torch) {
+    } else if (type === TileObjectType.Torch || type === TileObjectType.ElectricLamp) {
       sp.anchor.set(0.5, 0.9);
       sp.x = (wx + 0.5) * TILE_PX;
       sp.y = (wy + 0.9) * TILE_PX;

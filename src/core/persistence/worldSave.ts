@@ -1,7 +1,9 @@
 import { BALANCE, type Difficulty } from '../config/balance';
 import { Inventory } from '../items/inventory';
 import type { ItemStack } from '../items/itemTypes';
+import type { TechId } from '../items/researchCatalog';
 import type {
+  AssemblerState,
   CoreProposalState,
   CoreState,
   DeathDropBag,
@@ -9,6 +11,7 @@ import type {
   FurnaceState,
   GameStats,
   GeneratorState,
+  MineEntity,
   NestEntity,
   TurretState,
   VictorySummary,
@@ -90,6 +93,13 @@ export interface WorldSaveSnapshot {
   readonly exploredCells: readonly string[];
   readonly chests: readonly SerializedChest[];
   readonly furnaces: readonly FurnaceState[];
+  readonly assemblers?: readonly AssemblerState[];
+  readonly researchStations?: readonly TileCoord[];
+  readonly electricLamps?: readonly TileCoord[];
+  readonly vibrationSensors?: readonly TileCoord[];
+  readonly decoyBeacons?: readonly TileCoord[];
+  readonly unlockedTechs?: readonly TechId[];
+  readonly mines?: readonly MineEntity[];
   readonly turrets: readonly TurretState[];
   /** 4단계에서 추가. 이전 세이브에는 없을 수 있다. */
   readonly generators?: readonly GeneratorState[];
@@ -209,6 +219,13 @@ export function serializeSimulation(
     exploredCells: Array.from(sim.exploredCells),
     chests,
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
+    assemblers: Array.from(sim.assemblers.values()).map((a) => ({ ...a, coord: { ...a.coord } })),
+    researchStations: Array.from(sim.researchStations.values()).map((c) => ({ ...c })),
+    electricLamps: Array.from(sim.electricLamps.values()).map((c) => ({ ...c })),
+    vibrationSensors: Array.from(sim.vibrationSensors.values()).map((c) => ({ ...c })),
+    decoyBeacons: Array.from(sim.decoyBeacons.values()).map((c) => ({ ...c })),
+    unlockedTechs: Array.from(sim.unlockedTechs),
+    mines: sim.mines.map((m) => ({ ...m })),
     turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
     timeOfDay: sim.timeOfDay,
     generators: Array.from(sim.generators.values()).map((g) => ({ ...g, coord: { ...g.coord } })),
@@ -353,6 +370,42 @@ export function deserializeSimulation(
   sim.furnaces.clear();
   for (const f of snapshot.furnaces) {
     sim.furnaces.set(tileKey(f.coord), { ...f, coord: { ...f.coord } });
+  }
+
+  sim.assemblers.clear();
+  for (const a of snapshot.assemblers ?? []) {
+    sim.assemblers.set(tileKey(a.coord), { ...a, coord: { ...a.coord } });
+  }
+
+  sim.researchStations.clear();
+  for (const c of snapshot.researchStations ?? []) {
+    sim.researchStations.set(tileKey(c), { ...c });
+  }
+
+  sim.electricLamps.clear();
+  for (const c of snapshot.electricLamps ?? []) {
+    sim.electricLamps.set(tileKey(c), { ...c });
+  }
+
+  sim.vibrationSensors.clear();
+  for (const c of snapshot.vibrationSensors ?? []) {
+    sim.vibrationSensors.set(tileKey(c), { ...c });
+  }
+
+  sim.decoyBeacons.clear();
+  for (const c of snapshot.decoyBeacons ?? []) {
+    sim.decoyBeacons.set(tileKey(c), { ...c });
+  }
+
+  sim.unlockedTechs.clear();
+  for (const t of snapshot.unlockedTechs ?? []) {
+    sim.unlockedTechs.add(t);
+  }
+
+  sim.mines.length = 0;
+  for (const m of snapshot.mines ?? []) {
+    sim.mines.push({ ...m });
+    sim.ensureNextEntityIdAbove(m.id);
   }
 
   sim.turrets.clear();

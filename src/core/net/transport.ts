@@ -1,6 +1,7 @@
 import type { Difficulty } from '../config/balance';
 import { CraftResult } from '../items/craftingSystem';
 import type { ItemId } from '../items/itemTypes';
+import type { TechId } from '../items/researchCatalog';
 import { deserializeSimulation, type WorldSaveSnapshot } from '../persistence/worldSave';
 import { GameSimulation, type GameSimulationOptions } from '../simulation/gameSimulation';
 import type { CoreModuleId } from '../simulation/entities';
@@ -42,6 +43,9 @@ export interface IGameTransport {
   requestStartRocketLaunch(): void;
   requestToggleBoardRocket(): void;
   requestUpgradeRocketWire(): void;
+  requestSetAssemblerRecipe(recipeId: string | null): void;
+  requestCollectAssemblerOutput(): number;
+  requestUnlockTech(techId: TechId): void;
   tick(dt: number, isNight?: boolean): void;
   getSimulation(): GameSimulation;
   resetSeed(seed: number, options?: GameSimulationOptions): GameSimulation;
@@ -175,6 +179,18 @@ export class LocalTransport implements IGameTransport {
 
   public requestUpgradeRocketWire(): void {
     this.sim.tryUpgradeRocketWire();
+  }
+
+  public requestSetAssemblerRecipe(recipeId: string | null): void {
+    this.sim.trySetAssemblerRecipe(recipeId);
+  }
+
+  public requestCollectAssemblerOutput(): number {
+    return this.sim.tryCollectAssemblerOutput();
+  }
+
+  public requestUnlockTech(techId: TechId): void {
+    this.sim.tryUnlockTech(techId);
   }
 
   public tick(dt: number, isNight = false): void {

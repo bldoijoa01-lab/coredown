@@ -58,6 +58,34 @@ export interface EnemyEntity {
   lastDamagedTimer?: number;
   homeNestId?: number | null;
   isNestGuard?: boolean;
+  detectedBySensor?: boolean;
+}
+
+export interface MineEntity {
+  readonly id: number;
+  x: number;
+  y: number;
+  layer: number;
+  armTimer: number;
+  armed: boolean;
+  triggerRadius: number;
+  blastRadius: number;
+  damage: number;
+  knockback: number;
+  ownerPlayerId?: string;
+}
+
+export type AssemblerStatus = 'idle' | 'no_power' | 'waiting_input' | 'output_full' | 'working';
+
+export interface AssemblerState {
+  readonly coord: TileCoord;
+  recipeId: string | null;
+  progress: number;
+  craftSeconds: number;
+  outputId: ItemId;
+  outputCount: number;
+  outputMaxStack: number;
+  status: AssemblerStatus;
 }
 
 export interface ProjectileEntity {

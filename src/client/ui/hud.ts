@@ -1,4 +1,5 @@
 import {
+  ASSEMBLER_RECIPES,
   BALANCE,
   BIOME_MINIMAP_COLORS,
   BIOME_NAMES,
@@ -11,8 +12,10 @@ import {
   HOTBAR_SLOT_COUNT,
   ItemId,
   NEST_MODIFIERS,
+  RESEARCH_CATALOG,
   ROCKET_STAGE_SPECS,
   getItemDefinition,
+  getTechDefinition,
   isStackEmpty,
   type CoreModuleId,
   type GameSimulation,
@@ -752,7 +755,8 @@ export class Stage1Hud {
     this.integratedModalEl.style.display = 'flex';
 
     const nearWb = sim.isNearWorkbench();
-    let sig = `${nearWb ? 1 : 0}|${sim.player.selectedHotbarSlot}|`;
+    const techSig = Array.from(sim.unlockedTechs).sort().join(',');
+    let sig = `${nearWb ? 1 : 0}|${sim.player.selectedHotbarSlot}|${techSig}|`;
     for (let i = 0; i < sim.player.inventory.slotCount; i++) {
       const s = sim.player.inventory.getSlot(i);
       sig += `${s.id}:${s.count},`;
@@ -813,15 +817,18 @@ export class Stage1Hud {
     cHeader.append(cTitle, closeBtn);
     craftPanel.appendChild(cHeader);
 
-    const renderGroup = (title: string, needsWb: boolean): void => {
+    const renderGroup = (
+      title: string,
+      predicate: (r: (typeof sim.crafting.recipes)[number]) => boolean,
+    ): void => {
       const t = document.createElement('div');
       t.className = 'inv-section-label';
       t.textContent = title;
       craftPanel.appendChild(t);
 
       for (const r of sim.crafting.recipes) {
-        if (r.requiresWorkbench !== needsWb) continue;
-        const status = sim.crafting.canCraft(r.id, sim.player.inventory, nearWb);
+        if (!predicate(r)) continue;
+        const status = sim.crafting.canCraft(r.id, sim.player.inventory, nearWb, sim.unlockedTechs);
         const row = document.createElement('div');
         row.className = 'recipe-row';
 
@@ -833,9 +840,13 @@ export class Stage1Hud {
         icon.alt = '';
         icon.draggable = false;
 
+        const lockTag =
+          status === CraftResult.TechLocked && r.requiredTech
+            ? ` <span class="ing-missing">[연구 필요: ${getTechDefinition(r.requiredTech)?.displayName ?? r.requiredTech}]</span>`
+            : '';
         const info = document.createElement('div');
         info.innerHTML =
-          `<div class="recipe-name">${r.displayName} ×${r.outputCount}</div>` +
+          `<div class="recipe-name">${r.displayName} ×${r.outputCount}${lockTag}</div>` +
           `<div class="recipe-ings">${r.ingredients
             .map((ing) => {
               const owned = sim.player.inventory.countOf(ing.id);
@@ -847,7 +858,12 @@ export class Stage1Hud {
 
         const btn = document.createElement('button');
         btn.className = `btn ${status === CraftResult.Success ? 'btn-primary' : 'btn-disabled'}`;
-        btn.textContent = status === CraftResult.RequiresWorkbench ? '작업대' : '제작';
+        btn.textContent =
+          status === CraftResult.TechLocked
+            ? '연구 필요'
+            : status === CraftResult.RequiresWorkbench
+              ? '작업대'
+              : '제작';
         btn.addEventListener('click', () => {
           this.transport.requestCraft(r.id);
           this.forceRefresh();
@@ -857,8 +873,9 @@ export class Stage1Hud {
       }
     };
 
-    renderGroup('0단계: 맨손 제작', false);
-    renderGroup('1단계: 기본 작업대 필요', true);
+    renderGroup('0단계: 맨손 제작', (r) => !r.requiresWorkbench);
+    renderGroup('1단계: 기본 작업대', (r) => r.requiresWorkbench && !r.requiredTech);
+    renderGroup('2단계: 연구 해금 (작업대)', (r) => Boolean(r.requiredTech));
 
     this.integratedModalEl.append(invPanel, craftPanel);
   }
@@ -866,15 +883,27 @@ export class Stage1Hud {
   private renderSideModal(sim: GameSimulation): void {
     const chest = sim.getOpenChestInventory();
     const furnace = sim.getOpenFurnaceState();
+    const assembler = sim.getOpenAssemblerState();
+    const researchCoord = sim.getOpenResearchCoord();
     const coreOpen = sim.player.openCoreConsole && sim.coreState !== null;
     const rocketOpen = sim.player.openRocketConsole && sim.rocketState !== null;
-    if (!chest && !furnace && !coreOpen && !rocketOpen) {
+    if (!chest && !furnace && !assembler && !researchCoord && !coreOpen && !rocketOpen) {
       this.sideModalEl.innerHTML = '';
       this.lastSideSig = '';
       return;
     }
 
-    let sig = chest ? 'C|' : furnace ? 'F|' : rocketOpen ? 'R|' : 'K|';
+    let sig = chest
+      ? 'C|'
+      : furnace
+        ? 'F|'
+        : assembler
+          ? 'A|'
+          : researchCoord
+            ? 'T|'
+            : rocketOpen
+              ? 'R|'
+              : 'K|';
     if (chest) {
       for (let i = 0; i < chest.slotCount; i++) {
         const s = chest.getSlot(i);
@@ -887,6 +916,19 @@ export class Stage1Hud {
       }
     } else if (furnace) {
       sig += `${furnace.fuel}|${furnace.inputOre}:${furnace.inputCount}|${furnace.outputIngot}:${furnace.outputCount}|${furnace.progress.toFixed(1)}`;
+    } else if (assembler) {
+      const key = `${assembler.coord.x},${assembler.coord.y},${assembler.coord.layer}`;
+      const sat = Math.round(sim.power.satisfactionOf(key) * 100);
+      sig += `${key}|${assembler.recipeId ?? ''}|${assembler.status}|${assembler.progress.toFixed(1)}|${assembler.outputId}:${assembler.outputCount}|${sat}|${Array.from(sim.unlockedTechs).sort().join(',')}`;
+    } else if (researchCoord) {
+      const key = `${researchCoord.x},${researchCoord.y},${researchCoord.layer}`;
+      const sat = Math.round(sim.power.satisfactionOf(key) * 100);
+      sig += `${key}|${sat}|${Array.from(sim.unlockedTechs).sort().join(',')}|`;
+      for (const tech of RESEARCH_CATALOG) {
+        for (const c of tech.cost) {
+          sig += `${sim.player.inventory.countOf(c.id)},`;
+        }
+      }
     } else if (rocketOpen && sim.rocketState) {
       const r = sim.rocketState;
       const wire = sim.getRocketWireStatus();
@@ -919,6 +961,177 @@ export class Stage1Hud {
     if (sig === this.lastSideSig) return;
     this.lastSideSig = sig;
     this.sideModalEl.innerHTML = '';
+
+    if (assembler) {
+      const key = `${assembler.coord.x},${assembler.coord.y},${assembler.coord.layer}`;
+      const sat = Math.round(sim.power.satisfactionOf(key) * 100);
+      const statusLabels: Record<typeof assembler.status, string> = {
+        idle: '레시피 선택 대기',
+        no_power: '전력 부족 (일시 정지)',
+        waiting_input: '인접 상자 재료 대기',
+        output_full: '출력 공간 가득',
+        working: '자동 생산 중',
+      };
+      const panel = document.createElement('div');
+      panel.className = 'panel';
+      panel.style.minWidth = '310px';
+
+      const header = document.createElement('div');
+      header.className = 'panel-header';
+      header.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px"><img class="hud-px-icon-sm" src="${getHudIconUrl('assembler')}" alt="" />조립기 콘솔 (자동 생산)</span>`;
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'btn';
+      closeBtn.textContent = 'X';
+      closeBtn.addEventListener('click', () => {
+        this.transport.requestCloseModals();
+        this.forceRefresh();
+      });
+      header.appendChild(closeBtn);
+      panel.appendChild(header);
+
+      const pct = assembler.craftSeconds > 0 ? Math.min(100, (assembler.progress / assembler.craftSeconds) * 100) : 0;
+      const statusEl = document.createElement('div');
+      statusEl.innerHTML =
+        `<div class="status-row"><span>전력 (${BALANCE.POWER_ASSEMBLER_WATTS}W)</span><strong style="color:${sat >= 25 ? '#62f58a' : '#ff7b72'}">${sat}%</strong></div>` +
+        `<div class="status-row"><span>상태</span><strong>${statusLabels[assembler.status]}</strong></div>` +
+        `<div class="bar-wrap" style="margin:6px 0"><div class="bar-track"><div class="bar-fill-furnace" style="width:${pct}%"></div></div></div>` +
+        `<div class="muted" style="font-size:11px;margin-bottom:6px">반경 ${BALANCE.ASSEMBLER_IO_RADIUS}타일 인접 상자에서 재료를 자동 투입하고 완성품을 배출합니다.</div>`;
+      panel.appendChild(statusEl);
+
+      const recTitle = document.createElement('div');
+      recTitle.className = 'inv-section-label';
+      recTitle.textContent = '자동 생산 레시피';
+      panel.appendChild(recTitle);
+
+      for (const spec of ASSEMBLER_RECIPES) {
+        const locked = Boolean(spec.requiredTech && !sim.unlockedTechs.has(spec.requiredTech));
+        const active = assembler.recipeId === spec.id;
+        const row = document.createElement('div');
+        row.className = 'recipe-row';
+        const left = document.createElement('div');
+        left.className = 'recipe-left';
+        const icon = document.createElement('img');
+        icon.className = 'recipe-icon';
+        icon.src = getItemIconUrl(spec.outputId);
+        icon.alt = '';
+        icon.draggable = false;
+        const info = document.createElement('div');
+        const ings = spec.ingredients
+          .map((ing) => `${getItemDefinition(ing.id).displayName} ${ing.count}`)
+          .join(' · ');
+        const lockNote = locked && spec.requiredTech
+          ? ` <span class="ing-missing">[${getTechDefinition(spec.requiredTech)?.displayName ?? spec.requiredTech}]</span>`
+          : '';
+        info.innerHTML =
+          `<div class="recipe-name">${spec.displayName} ×${spec.outputCount}${lockNote}</div>` +
+          `<div class="recipe-ings">${ings} (${spec.craftSeconds.toFixed(1)}초)</div>`;
+        left.append(icon, info);
+
+        const btn = document.createElement('button');
+        btn.className = `btn ${locked ? 'btn-disabled' : active ? 'btn-active' : 'btn-primary'}`;
+        btn.textContent = locked ? '연구 필요' : active ? '선택됨' : '선택';
+        btn.addEventListener('click', () => {
+          this.transport.requestSetAssemblerRecipe(spec.id);
+          this.forceRefresh();
+        });
+        row.append(left, btn);
+        panel.appendChild(row);
+      }
+
+      const stopRow = document.createElement('div');
+      stopRow.className = 'visual-row';
+      stopRow.style.marginTop = '6px';
+      const stopBtn = document.createElement('button');
+      stopBtn.className = 'btn';
+      stopBtn.textContent = '생산 중지';
+      stopBtn.addEventListener('click', () => {
+        this.transport.requestSetAssemblerRecipe(null);
+        this.forceRefresh();
+      });
+      const collectBtn = document.createElement('button');
+      collectBtn.className = `btn ${assembler.outputCount > 0 ? 'btn-primary' : 'btn-disabled'}`;
+      collectBtn.textContent =
+        assembler.outputCount > 0
+          ? `버퍼 수령 (${getItemDefinition(assembler.outputId).displayName} ×${assembler.outputCount})`
+          : '버퍼 비어 있음';
+      collectBtn.addEventListener('click', () => {
+        this.transport.requestCollectAssemblerOutput();
+        this.forceRefresh();
+      });
+      stopRow.append(stopBtn, collectBtn);
+      panel.appendChild(stopRow);
+
+      this.sideModalEl.appendChild(panel);
+      return;
+    }
+
+    if (researchCoord) {
+      const key = `${researchCoord.x},${researchCoord.y},${researchCoord.layer}`;
+      const sat = Math.round(sim.power.satisfactionOf(key) * 100);
+      const powered = sat >= Math.round(BALANCE.POWER_MIN_OPERATING_SATISFACTION * 100);
+
+      const panel = document.createElement('div');
+      panel.className = 'panel';
+      panel.style.minWidth = '320px';
+
+      const header = document.createElement('div');
+      header.className = 'panel-header';
+      header.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px"><img class="hud-px-icon-sm" src="${getHudIconUrl('research')}" alt="" />연구대 콘솔 (기술 해금)</span>`;
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'btn';
+      closeBtn.textContent = 'X';
+      closeBtn.addEventListener('click', () => {
+        this.transport.requestCloseModals();
+        this.forceRefresh();
+      });
+      header.appendChild(closeBtn);
+      panel.appendChild(header);
+
+      const pwrInfo = document.createElement('div');
+      pwrInfo.className = 'status-row';
+      pwrInfo.innerHTML = `<span>전력 (${BALANCE.POWER_RESEARCH_STATION_WATTS}W)</span><strong style="color:${powered ? '#62f58a' : '#ff7b72'}">${sat}%${powered ? '' : ' (전력 필요!)'}</strong>`;
+      panel.appendChild(pwrInfo);
+
+      for (const tech of RESEARCH_CATALOG) {
+        const unlocked = sim.unlockedTechs.has(tech.id);
+        const canAfford = tech.cost.every((c) => sim.player.inventory.countOf(c.id) >= c.count);
+        const card = document.createElement('div');
+        card.className = 'recipe-row';
+        card.style.flexDirection = 'column';
+        card.style.alignItems = 'stretch';
+        card.style.gap = '4px';
+
+        const costHtml = tech.cost
+          .map((c) => {
+            const owned = sim.player.inventory.countOf(c.id);
+            const cls = owned >= c.count ? 'ing-ok' : 'ing-missing';
+            return `<span class="${cls}">${getItemDefinition(c.id).displayName} ${owned}/${c.count}</span>`;
+          })
+          .join(' · ');
+
+        const top = document.createElement('div');
+        top.innerHTML =
+          `<div class="recipe-name">${tech.displayName} ${unlocked ? '<span class="ing-ok">[완료]</span>' : ''}</div>` +
+          `<div class="muted" style="font-size:11px">해금: ${tech.unlocks.join(', ')}</div>` +
+          `<div class="recipe-ings">${unlocked ? '연구 완료 — 작업대·조립기에서 제작 가능' : costHtml}</div>`;
+        card.appendChild(top);
+
+        if (!unlocked) {
+          const btn = document.createElement('button');
+          btn.className = `btn ${powered && canAfford ? 'btn-primary' : 'btn-disabled'}`;
+          btn.textContent = powered ? (canAfford ? '연구 시작' : '재료 부족') : '전력 부족';
+          btn.addEventListener('click', () => {
+            this.transport.requestUnlockTech(tech.id);
+            this.forceRefresh();
+          });
+          card.appendChild(btn);
+        }
+        panel.appendChild(card);
+      }
+
+      this.sideModalEl.appendChild(panel);
+      return;
+    }
 
     if (rocketOpen && sim.rocketState) {
       const r = sim.rocketState;
@@ -1612,6 +1825,30 @@ export class Stage1Hud {
         const fx = half + (f.coord.x - center.x) / step;
         const fy = half + (f.coord.y - center.y) / step;
         ctx.fillRect(fx - 1, fy - 1, 2.5, 2.5);
+      }
+      ctx.fillStyle = '#ffce54';
+      for (const a of sim.assemblers.values()) {
+        const ax = half + (a.coord.x - center.x) / step;
+        const ay = half + (a.coord.y - center.y) / step;
+        ctx.fillRect(ax - 1, ay - 1, 2.5, 2.5);
+      }
+      ctx.fillStyle = '#5ef2ff';
+      for (const rc of sim.researchStations.values()) {
+        const rx = half + (rc.x - center.x) / step;
+        const ry = half + (rc.y - center.y) / step;
+        ctx.fillRect(rx - 1, ry - 1, 2.5, 2.5);
+      }
+      ctx.fillStyle = '#ffe066';
+      for (const sc of sim.vibrationSensors.values()) {
+        const sx = half + (sc.x - center.x) / step;
+        const sy = half + (sc.y - center.y) / step;
+        ctx.fillRect(sx - 1, sy - 1, 2, 2);
+      }
+      ctx.fillStyle = '#e066ff';
+      for (const dc of sim.decoyBeacons.values()) {
+        const dx = half + (dc.x - center.x) / step;
+        const dy = half + (dc.y - center.y) / step;
+        ctx.fillRect(dx - 1, dy - 1, 2, 2);
       }
     }
 

@@ -485,6 +485,15 @@ export class WebRtcHostTransport implements IGameTransport {
   public requestUpgradeRocketWire(): void {
     this.sim.tryUpgradeRocketWire();
   }
+  public requestSetAssemblerRecipe(recipeId: string | null): void {
+    this.sim.trySetAssemblerRecipe(recipeId);
+  }
+  public requestCollectAssemblerOutput(): number {
+    return this.sim.tryCollectAssemblerOutput();
+  }
+  public requestUnlockTech(techId: 'heavy_ballistics' | 'fortified_defense' | 'industrial_tools'): void {
+    this.sim.tryUnlockTech(techId);
+  }
   public getSimulation(): GameSimulation {
     return this.sim;
   }
@@ -818,6 +827,16 @@ export class WebRtcClientTransport implements IGameTransport {
   }
   public requestUpgradeRocketWire(): void {
     this.sendAction({ type: 'upgrade_rocket_wire' });
+  }
+  public requestSetAssemblerRecipe(recipeId: string | null): void {
+    this.sendAction({ type: 'set_assembler_recipe', recipeId });
+  }
+  public requestCollectAssemblerOutput(): number {
+    this.sendAction({ type: 'collect_assembler_output' });
+    return 0;
+  }
+  public requestUnlockTech(techId: 'heavy_ballistics' | 'fortified_defense' | 'industrial_tools'): void {
+    this.sendAction({ type: 'unlock_tech', techId });
   }
   public getSimulation(): GameSimulation {
     return this.sim;

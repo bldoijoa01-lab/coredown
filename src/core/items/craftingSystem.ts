@@ -1,5 +1,6 @@
 import { Inventory } from './inventory';
 import { ItemId } from './itemTypes';
+import type { TechId } from './researchCatalog';
 
 export interface RecipeIngredient {
   readonly id: ItemId;
@@ -12,6 +13,7 @@ export interface CraftingRecipe {
   readonly outputId: ItemId;
   readonly outputCount: number;
   readonly requiresWorkbench: boolean;
+  readonly requiredTech?: TechId;
   readonly ingredients: readonly RecipeIngredient[];
 }
 
@@ -21,6 +23,7 @@ export enum CraftResult {
   RequiresWorkbench = 2,
   MissingIngredients = 3,
   InventoryFull = 4,
+  TechLocked = 5,
 }
 
 const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
@@ -405,6 +408,177 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
       { id: ItemId.MechanicalPart, count: 10 },
     ],
   },
+  // Stage 7: Workbench basics (no tech lock)
+  {
+    id: 'copper_shovel',
+    displayName: '구리 삽',
+    outputId: ItemId.CopperShovel,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 3 },
+      { id: ItemId.Wood, count: 2 },
+    ],
+  },
+  {
+    id: 'assembler',
+    displayName: '조립기',
+    outputId: ItemId.AssemblerItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 10 },
+      { id: ItemId.IronIngot, count: 4 },
+      { id: ItemId.Stone, count: 8 },
+    ],
+  },
+  {
+    id: 'research_station',
+    displayName: '연구대',
+    outputId: ItemId.ResearchStationItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 8 },
+      { id: ItemId.Wood, count: 6 },
+      { id: ItemId.Stone, count: 6 },
+    ],
+  },
+  // Stage 7: Tech-gated (Research Station) Workbench recipes
+  {
+    id: 'shotgun',
+    displayName: '산탄총',
+    outputId: ItemId.Shotgun,
+    outputCount: 1,
+    requiresWorkbench: true,
+    requiredTech: 'heavy_ballistics',
+    ingredients: [
+      { id: ItemId.IronIngot, count: 8 },
+      { id: ItemId.MechanicalPart, count: 3 },
+      { id: ItemId.Wood, count: 4 },
+    ],
+  },
+  {
+    id: 'shotgun_ammo',
+    displayName: '산탄 탄약',
+    outputId: ItemId.ShotgunAmmo,
+    outputCount: 8,
+    requiresWorkbench: true,
+    requiredTech: 'heavy_ballistics',
+    ingredients: [
+      { id: ItemId.IronIngot, count: 1 },
+      { id: ItemId.CopperIngot, count: 1 },
+    ],
+  },
+  {
+    id: 'shock_mine',
+    displayName: '충격 지뢰',
+    outputId: ItemId.ShockMine,
+    outputCount: 2,
+    requiresWorkbench: true,
+    requiredTech: 'heavy_ballistics',
+    ingredients: [
+      { id: ItemId.IronIngot, count: 2 },
+      { id: ItemId.MechanicalPart, count: 1 },
+    ],
+  },
+  {
+    id: 'iron_sword',
+    displayName: '철 전투검',
+    outputId: ItemId.IronSword,
+    outputCount: 1,
+    requiresWorkbench: true,
+    requiredTech: 'heavy_ballistics',
+    ingredients: [
+      { id: ItemId.IronIngot, count: 6 },
+      { id: ItemId.MechanicalPart, count: 2 },
+    ],
+  },
+  {
+    id: 'reinforced_wall',
+    displayName: '강화 벽',
+    outputId: ItemId.ReinforcedWallItem,
+    outputCount: 2,
+    requiresWorkbench: true,
+    requiredTech: 'fortified_defense',
+    ingredients: [
+      { id: ItemId.IronIngot, count: 3 },
+      { id: ItemId.Stone, count: 4 },
+    ],
+  },
+  {
+    id: 'vibration_sensor',
+    displayName: '진동 센서',
+    outputId: ItemId.VibrationSensorItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    requiredTech: 'fortified_defense',
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 4 },
+      { id: ItemId.MechanicalPart, count: 2 },
+    ],
+  },
+  {
+    id: 'decoy_beacon',
+    displayName: '미끼 설비',
+    outputId: ItemId.DecoyBeaconItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    requiredTech: 'fortified_defense',
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 6 },
+      { id: ItemId.GlowWood, count: 4 },
+      { id: ItemId.MechanicalPart, count: 2 },
+    ],
+  },
+  {
+    id: 'electric_lamp',
+    displayName: '전기 조명',
+    outputId: ItemId.ElectricLampItem,
+    outputCount: 2,
+    requiresWorkbench: true,
+    requiredTech: 'industrial_tools',
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 3 },
+      { id: ItemId.GlowWood, count: 1 },
+    ],
+  },
+  {
+    id: 'iron_axe',
+    displayName: '철 도끼',
+    outputId: ItemId.IronAxe,
+    outputCount: 1,
+    requiresWorkbench: true,
+    requiredTech: 'industrial_tools',
+    ingredients: [
+      { id: ItemId.IronIngot, count: 6 },
+      { id: ItemId.MechanicalPart, count: 2 },
+    ],
+  },
+  {
+    id: 'iron_shovel',
+    displayName: '철 삽',
+    outputId: ItemId.IronShovel,
+    outputCount: 1,
+    requiresWorkbench: true,
+    requiredTech: 'industrial_tools',
+    ingredients: [
+      { id: ItemId.IronIngot, count: 5 },
+      { id: ItemId.MechanicalPart, count: 2 },
+    ],
+  },
+  {
+    id: 'iron_wrench',
+    displayName: '철 렌치',
+    outputId: ItemId.IronWrench,
+    outputCount: 1,
+    requiresWorkbench: true,
+    requiredTech: 'industrial_tools',
+    ingredients: [
+      { id: ItemId.IronIngot, count: 6 },
+      { id: ItemId.MechanicalPart, count: 2 },
+    ],
+  },
 ];
 
 export interface RocketStageSpec {
@@ -492,6 +666,96 @@ export const CORE_MODULE_ITEMS: Record<'scanner' | 'barrier' | 'repair_drone', I
   repair_drone: ItemId.RepairDroneModuleItem,
 };
 
+export interface AssemblerRecipeSpec {
+  readonly id: string;
+  readonly displayName: string;
+  readonly outputId: ItemId;
+  readonly outputCount: number;
+  readonly craftSeconds: number;
+  readonly requiredTech?: TechId;
+  readonly ingredients: readonly RecipeIngredient[];
+}
+
+export const ASSEMBLER_RECIPES: readonly AssemblerRecipeSpec[] = [
+  {
+    id: 'mechanical_part',
+    displayName: '기계 부품',
+    outputId: ItemId.MechanicalPart,
+    outputCount: 2,
+    craftSeconds: 3.5,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 1 },
+      { id: ItemId.IronIngot, count: 1 },
+    ],
+  },
+  {
+    id: 'basic_ammo',
+    displayName: '기본 탄약',
+    outputId: ItemId.BasicAmmo,
+    outputCount: 10,
+    craftSeconds: 3.0,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 1 },
+      { id: ItemId.Stone, count: 1 },
+    ],
+  },
+  {
+    id: 'shotgun_ammo',
+    displayName: '산탄 탄약',
+    outputId: ItemId.ShotgunAmmo,
+    outputCount: 8,
+    craftSeconds: 3.5,
+    requiredTech: 'heavy_ballistics',
+    ingredients: [
+      { id: ItemId.IronIngot, count: 1 },
+      { id: ItemId.CopperIngot, count: 1 },
+    ],
+  },
+  {
+    id: 'frag_grenade',
+    displayName: '파편 수류탄',
+    outputId: ItemId.FragGrenade,
+    outputCount: 2,
+    craftSeconds: 4.5,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 2 },
+      { id: ItemId.Stone, count: 2 },
+    ],
+  },
+  {
+    id: 'shock_mine',
+    displayName: '충격 지뢰',
+    outputId: ItemId.ShockMine,
+    outputCount: 2,
+    craftSeconds: 4.5,
+    requiredTech: 'heavy_ballistics',
+    ingredients: [
+      { id: ItemId.IronIngot, count: 2 },
+      { id: ItemId.MechanicalPart, count: 1 },
+    ],
+  },
+  {
+    id: 'fuse',
+    displayName: '퓨즈',
+    outputId: ItemId.FuseItem,
+    outputCount: 1,
+    craftSeconds: 3.0,
+    ingredients: [
+      { id: ItemId.CopperIngot, count: 2 },
+      { id: ItemId.Stone, count: 2 },
+    ],
+  },
+];
+
+const ASSEMBLER_RECIPE_BY_ID = new Map<string, AssemblerRecipeSpec>();
+for (const r of ASSEMBLER_RECIPES) {
+  ASSEMBLER_RECIPE_BY_ID.set(r.id, r);
+}
+
+export function getAssemblerRecipe(id: string): AssemblerRecipeSpec | undefined {
+  return ASSEMBLER_RECIPE_BY_ID.get(id);
+}
+
 export class CraftingSystem {
   public readonly recipes: readonly CraftingRecipe[];
   private readonly recipeById = new Map<string, CraftingRecipe>();
@@ -507,10 +771,18 @@ export class CraftingSystem {
     return this.recipeById.get(recipeId);
   }
 
-  public canCraft(recipeId: string, inventory: Inventory, nearWorkbench: boolean): CraftResult {
+  public canCraft(
+    recipeId: string,
+    inventory: Inventory,
+    nearWorkbench: boolean,
+    unlockedTechs?: ReadonlySet<TechId>,
+  ): CraftResult {
     const recipe = this.recipeById.get(recipeId);
     if (!recipe) {
       return CraftResult.UnknownRecipe;
+    }
+    if (recipe.requiredTech && (!unlockedTechs || !unlockedTechs.has(recipe.requiredTech))) {
+      return CraftResult.TechLocked;
     }
     if (recipe.requiresWorkbench && !nearWorkbench) {
       return CraftResult.RequiresWorkbench;
@@ -526,8 +798,13 @@ export class CraftingSystem {
     return CraftResult.Success;
   }
 
-  public tryCraft(recipeId: string, inventory: Inventory, nearWorkbench: boolean): CraftResult {
-    const check = this.canCraft(recipeId, inventory, nearWorkbench);
+  public tryCraft(
+    recipeId: string,
+    inventory: Inventory,
+    nearWorkbench: boolean,
+    unlockedTechs?: ReadonlySet<TechId>,
+  ): CraftResult {
+    const check = this.canCraft(recipeId, inventory, nearWorkbench, unlockedTechs);
     if (check !== CraftResult.Success) {
       return check;
     }

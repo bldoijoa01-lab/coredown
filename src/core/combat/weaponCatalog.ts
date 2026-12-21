@@ -1,6 +1,7 @@
+import { BALANCE } from '../config/balance';
 import { ItemId } from '../items/itemTypes';
 
-export type WeaponKind = 'melee_thrust' | 'melee_arc' | 'ranged' | 'thrown_explosive';
+export type WeaponKind = 'melee_thrust' | 'melee_arc' | 'ranged' | 'thrown_explosive' | 'place_mine';
 
 export interface WeaponDefinition {
   readonly id: string;
@@ -14,6 +15,8 @@ export interface WeaponDefinition {
   readonly knockback: number;
   readonly projectileSpeed: number;
   readonly ammoId: ItemId;
+  readonly pelletCount?: number;
+  readonly spreadRad?: number;
   readonly consumable: boolean;
   readonly fuseSeconds: number;
   readonly blastRadius: number;
@@ -63,6 +66,24 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
     color: '#ffb55e',
   },
   {
+    id: 'iron_sword',
+    itemId: ItemId.IronSword,
+    displayName: '철 전투검',
+    kind: 'melee_arc',
+    damage: 38,
+    cooldown: 0.38,
+    range: 2.15,
+    arcRad: 2.1,
+    knockback: 3.8,
+    projectileSpeed: 0,
+    ammoId: ItemId.None,
+    consumable: false,
+    fuseSeconds: 0,
+    blastRadius: 0,
+    friendlyFire: false,
+    color: '#9ee0ff',
+  },
+  {
     id: 'bolt_rifle',
     itemId: ItemId.BoltRifle,
     displayName: '볼트 소총',
@@ -81,6 +102,26 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
     color: '#8ee6ff',
   },
   {
+    id: 'shotgun',
+    itemId: ItemId.Shotgun,
+    displayName: '산탄총',
+    kind: 'ranged',
+    damage: 14,
+    cooldown: 0.72,
+    range: 7.5,
+    arcRad: 0,
+    knockback: 3.4,
+    projectileSpeed: 21,
+    ammoId: ItemId.ShotgunAmmo,
+    pelletCount: 5,
+    spreadRad: 0.42,
+    consumable: false,
+    fuseSeconds: 0,
+    blastRadius: 0,
+    friendlyFire: false,
+    color: '#ffba5c',
+  },
+  {
     id: 'frag_grenade',
     itemId: ItemId.FragGrenade,
     displayName: '파편 수류탄',
@@ -97,6 +138,24 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
     blastRadius: 2.8,
     friendlyFire: true, // v0.5 §4-4: explosive environmental damage affects teammates too
     color: '#ff7059',
+  },
+  {
+    id: 'shock_mine',
+    itemId: ItemId.ShockMine,
+    displayName: '충격 지뢰',
+    kind: 'place_mine',
+    damage: BALANCE.SHOCK_MINE_DAMAGE,
+    cooldown: 0.55,
+    range: 3.5,
+    arcRad: 0,
+    knockback: BALANCE.SHOCK_MINE_KNOCKBACK,
+    projectileSpeed: 0,
+    ammoId: ItemId.None,
+    consumable: true,
+    fuseSeconds: BALANCE.SHOCK_MINE_ARM_SECONDS,
+    blastRadius: BALANCE.SHOCK_MINE_BLAST_RADIUS,
+    friendlyFire: true, // v0.5 §4-4: trap explosion affects teammates too
+    color: '#ff944d',
   },
 ];
 

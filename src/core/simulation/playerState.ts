@@ -87,6 +87,8 @@ export class PlayerState {
   public openFurnaceCoord: TileCoord | null = null;
   public openCoreConsole = false;
   public openRocketConsole = false;
+  public openAssemblerCoord: TileCoord | null = null;
+  public openResearchCoord: TileCoord | null = null;
 
   public readonly inventory: Inventory;
   public respawnCoord: TileCoord = { x: 0, y: 0, layer: 0 };

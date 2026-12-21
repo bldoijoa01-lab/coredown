@@ -6,6 +6,7 @@ export * from './world/worldGenerator';
 export * from './world/worldMap';
 export * from './items/itemTypes';
 export * from './items/inventory';
+export * from './items/researchCatalog';
 export * from './items/craftingSystem';
 export * from './combat/weaponCatalog';
 export * from './simulation/entities';

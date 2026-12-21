@@ -59,6 +59,12 @@ export enum TileObjectType {
   GeothermalGenerator = 21,
   RareOreWall = 22,
   RocketPad = 23,
+  Assembler = 24,
+  ResearchStation = 25,
+  ReinforcedWall = 26,
+  ElectricLamp = 27,
+  VibrationSensor = 28,
+  DecoyBeacon = 29,
 }
 
 export interface TileObjectDefinition {
@@ -94,7 +100,8 @@ export function isObjectSolid(obj: TileObjectType): boolean {
   return (
     obj !== TileObjectType.None &&
     obj !== TileObjectType.AlienGrass &&
-    obj !== TileObjectType.Torch
+    obj !== TileObjectType.Torch &&
+    obj !== TileObjectType.ElectricLamp
   );
 }
 

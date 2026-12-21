@@ -355,6 +355,19 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'upgrade_rocket_wire' });
   }
 
+  public requestSetAssemblerRecipe(recipeId: string | null): void {
+    this.sendAction({ type: 'set_assembler_recipe', recipeId });
+  }
+
+  public requestCollectAssemblerOutput(): number {
+    this.sendAction({ type: 'collect_assembler_output' });
+    return 0;
+  }
+
+  public requestUnlockTech(techId: 'heavy_ballistics' | 'fortified_defense' | 'industrial_tools'): void {
+    this.sendAction({ type: 'unlock_tech', techId });
+  }
+
   public getSimulation(): GameSimulation {
     return this.sim;
   }

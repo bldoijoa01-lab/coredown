@@ -19,7 +19,9 @@ export type HudIconKind =
   | 'shield'
   | 'nest'
   | 'rocket'
-  | 'audio';
+  | 'audio'
+  | 'assembler'
+  | 'research';
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
@@ -841,6 +843,91 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
       p(ctx, 4, 9, 2, 2, '#c74838');
       p(ctx, 10, 9, 2, 2, '#c74838');
       break;
+    case ItemId.AssemblerItem:
+      p(ctx, 2, 7, 12, 7, '#58677a');
+      p(ctx, 3, 4, 10, 4, '#3c4857');
+      p(ctx, 5, 5, 6, 3, '#f0a63a');
+      p(ctx, 6, 9, 4, 3, '#1e2630');
+      p(ctx, 7, 10, 2, 2, '#5ef2ff');
+      p(ctx, 11, 3, 2, 3, '#c8d6e5');
+      break;
+    case ItemId.ResearchStationItem:
+      p(ctx, 2, 9, 12, 5, '#2b4760');
+      p(ctx, 3, 7, 10, 3, '#41698c');
+      p(ctx, 6, 2, 4, 5, '#4be8ff');
+      p(ctx, 7, 3, 2, 3, '#e0fcff');
+      p(ctx, 3, 10, 3, 2, '#5ef282');
+      break;
+    case ItemId.ReinforcedWallItem:
+      p(ctx, 2, 3, 12, 11, '#3b4859');
+      p(ctx, 2, 3, 12, 3, '#5d7087');
+      p(ctx, 3, 4, 10, 1, '#8ea4bf');
+      p(ctx, 3, 7, 2, 2, '#a3b8cc');
+      p(ctx, 11, 7, 2, 2, '#a3b8cc');
+      p(ctx, 3, 11, 2, 2, '#a3b8cc');
+      p(ctx, 11, 11, 2, 2, '#a3b8cc');
+      p(ctx, 6, 7, 4, 6, '#2b3644');
+      break;
+    case ItemId.ElectricLampItem:
+      p(ctx, 6, 11, 4, 3, '#4a5a6e');
+      p(ctx, 7, 6, 2, 5, '#7e93ab');
+      p(ctx, 5, 2, 6, 4, '#ccf4ff');
+      p(ctx, 6, 3, 4, 2, '#ffffff');
+      break;
+    case ItemId.VibrationSensorItem:
+      p(ctx, 3, 11, 3, 3, '#485463');
+      p(ctx, 10, 11, 3, 3, '#485463');
+      p(ctx, 4, 7, 8, 4, '#6a788a');
+      p(ctx, 5, 4, 6, 3, '#ffd54a');
+      p(ctx, 7, 2, 2, 2, '#fff5a6');
+      break;
+    case ItemId.DecoyBeaconItem:
+      p(ctx, 4, 11, 8, 3, '#483b59');
+      p(ctx, 6, 5, 4, 6, '#7a4b9e');
+      p(ctx, 5, 2, 6, 3, '#e066ff');
+      p(ctx, 7, 3, 2, 1, '#fce6ff');
+      p(ctx, 3, 7, 2, 2, '#c850f2');
+      p(ctx, 11, 7, 2, 2, '#c850f2');
+      break;
+    case ItemId.Shotgun:
+      p(ctx, 2, 9, 5, 3, '#7a4c28');
+      p(ctx, 6, 7, 7, 3, '#586675');
+      p(ctx, 8, 6, 6, 2, '#a3b3c4');
+      p(ctx, 11, 7, 3, 1, '#ff9d3b');
+      break;
+    case ItemId.ShotgunAmmo:
+      p(ctx, 3, 5, 4, 8, '#d94532');
+      p(ctx, 3, 10, 4, 3, '#e6b83e');
+      p(ctx, 8, 4, 4, 8, '#e8523d');
+      p(ctx, 8, 9, 4, 3, '#f2c94c');
+      break;
+    case ItemId.ShockMine:
+      p(ctx, 2, 7, 12, 6, '#434d59');
+      p(ctx, 4, 5, 8, 3, '#637182');
+      p(ctx, 6, 6, 4, 2, '#ff6a3d');
+      p(ctx, 7, 6, 2, 1, '#ffe066');
+      p(ctx, 3, 11, 2, 1, '#ff944d');
+      p(ctx, 11, 11, 2, 1, '#ff944d');
+      break;
+    case ItemId.IronSword:
+      p(ctx, 2, 11, 3, 3, '#5e442c');
+      p(ctx, 4, 9, 4, 2, '#8fa3b8');
+      p(ctx, 6, 6, 4, 4, '#c7e5ff');
+      p(ctx, 9, 3, 4, 4, '#eef8ff');
+      p(ctx, 12, 2, 2, 2, '#ffffff');
+      break;
+    case ItemId.IronShovel:
+      p(ctx, 3, 10, 3, 3, '#6e492a');
+      p(ctx, 5, 7, 3, 3, '#8f6239');
+      p(ctx, 7, 3, 6, 5, '#c7ddf2');
+      p(ctx, 9, 4, 3, 2, '#eef7ff');
+      break;
+    case ItemId.IronWrench:
+      p(ctx, 3, 10, 3, 3, '#7d92a8');
+      p(ctx, 5, 7, 4, 4, '#a6bcd1');
+      p(ctx, 8, 3, 5, 5, '#c9e0f5');
+      p(ctx, 10, 3, 2, 2, '#090e17');
+      break;
     default:
       p(ctx, 5, 5, 6, 6, '#485666');
       break;
@@ -973,6 +1060,18 @@ function drawHudIconSprite(kind: HudIconKind): HTMLCanvasElement {
       p(ctx, 4, 3, 2, 6, '#9cb4cc');
       p(ctx, 7, 4, 1, 4, '#5ee0ff');
       p(ctx, 9, 3, 1, 6, '#5ee0ff');
+      break;
+    case 'assembler':
+      p(ctx, 2, 4, 8, 6, '#f0a63a');
+      p(ctx, 4, 2, 4, 2, '#8fa3b8');
+      p(ctx, 4, 6, 4, 2, '#1f2937');
+      p(ctx, 5, 6, 2, 2, '#5ef2ff');
+      break;
+    case 'research':
+      p(ctx, 4, 2, 4, 4, '#4be8ff');
+      p(ctx, 5, 3, 2, 2, '#e0fcff');
+      p(ctx, 2, 6, 8, 4, '#365a7a');
+      p(ctx, 3, 7, 2, 2, '#62f58a');
       break;
   }
   return outlineCanvas(c, '#070b12');

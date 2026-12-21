@@ -1,6 +1,8 @@
 import type { Difficulty } from '../config/balance';
 import type { ItemId, ItemStack } from '../items/itemTypes';
+import type { TechId } from '../items/researchCatalog';
 import type {
+  AssemblerState,
   CoreDamagedEvent,
   CoreModuleId,
   CoreProposalState,
@@ -13,6 +15,7 @@ import type {
   GameStats,
   GeneratorState,
   GrenadeEntity,
+  MineEntity,
   NestEntity,
   PingEvent,
   PlayerDamagedEvent,
@@ -77,7 +80,10 @@ export type PlayerAction =
   | { type: 'start_rocket_charging' }
   | { type: 'start_rocket_launch' }
   | { type: 'toggle_board_rocket' }
-  | { type: 'upgrade_rocket_wire' };
+  | { type: 'upgrade_rocket_wire' }
+  | { type: 'set_assembler_recipe'; recipeId: string | null }
+  | { type: 'collect_assembler_output' }
+  | { type: 'unlock_tech'; techId: TechId };
 
 export type SimEventPacket =
   | { type: 'toast'; message: string; targetPlayerId?: string }
@@ -128,6 +134,8 @@ export interface SerializedPlayerLiveState {
   readonly openFurnaceCoord: TileCoord | null;
   readonly openCoreConsole?: boolean;
   readonly openRocketConsole?: boolean;
+  readonly openAssemblerCoord?: TileCoord | null;
+  readonly openResearchCoord?: TileCoord | null;
   readonly inventorySlots?: readonly ItemStack[];
 }
 
@@ -166,8 +174,15 @@ export interface StatePacket {
   readonly nests?: readonly NestEntity[];
   readonly projectiles: readonly ProjectileEntity[];
   readonly grenades: readonly GrenadeEntity[];
+  readonly mines?: readonly MineEntity[];
   readonly dropBags: readonly DeathDropBag[];
   readonly furnaces: readonly FurnaceState[];
+  readonly assemblers?: readonly AssemblerState[];
+  readonly researchStations?: readonly TileCoord[];
+  readonly electricLamps?: readonly TileCoord[];
+  readonly vibrationSensors?: readonly TileCoord[];
+  readonly decoyBeacons?: readonly TileCoord[];
+  readonly unlockedTechs?: readonly TechId[];
   readonly turrets: readonly TurretState[];
   readonly generators: readonly GeneratorState[];
   readonly solarPanels?: readonly TileCoord[];
