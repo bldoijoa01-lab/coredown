@@ -118,6 +118,7 @@ export interface WorldSaveSnapshot {
   readonly geothermalGenerators?: readonly TileCoord[];
   readonly nests?: readonly NestEntity[];
   readonly timeOfDay?: number;
+  readonly day?: number;
   readonly power?: PowerSnapshot;
   readonly dropBags: readonly DeathDropBag[];
   readonly players: readonly SerializedPlayerState[];
@@ -241,6 +242,7 @@ export function serializeSimulation(
     mines: sim.mines.map((m) => ({ ...m })),
     turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
     timeOfDay: sim.timeOfDay,
+    day: sim.day,
     generators: Array.from(sim.generators.values()).map((g) => ({ ...g, coord: { ...g.coord } })),
     solarPanels: Array.from(sim.solarPanels.values()).map((c) => ({ ...c })),
     oxygenGenerators: Array.from(sim.oxygenGenerators.values()).map((c) => ({ ...c })),
@@ -440,6 +442,7 @@ export function deserializeSimulation(
   }
 
   sim.timeOfDay = snapshot.timeOfDay ?? 0.3;
+  sim.day = snapshot.day ?? 1;
   sim.generators.clear();
   for (const g of snapshot.generators ?? []) {
     sim.generators.set(tileKey(g.coord), { ...g, coord: { ...g.coord } });

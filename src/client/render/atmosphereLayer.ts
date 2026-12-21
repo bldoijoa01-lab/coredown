@@ -1,8 +1,9 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import type { Weather } from '../../core/simulation/weather';
 import type { VisibleLight } from './objectLayer';
 import { TILE_PX } from './pixelSprites';
 
-export type TimeMode = 'auto' | 'day' | 'golden' | 'night';
+export type GraphicsQuality = 'low' | 'medium' | 'high';
 
 const LIGHTMAP_W = 320;
 const LIGHTMAP_H = 180;
@@ -39,9 +40,11 @@ export class AtmosphereLayer {
   public readonly worldFxContainer = new Container();
   public readonly screenFxContainer = new Container();
 
-  public effectsEnabled = true;
-  public timeMode: TimeMode = 'auto';
-  public rainEnabled = false;
+  public quality: GraphicsQuality = 'high';
+  /** 시뮬레이션이 정한 날씨. 렌더러가 매 프레임 넣는다. */
+  public weather: Weather = 'clear';
+  private rainAmount = 0;
+  private fogAmount = 0;
   // Start right in Golden Hour (0.60) so the first frame showcases sunbeams + torch glow!
   public timeOfDay = 0.60;
 
@@ -54,6 +57,7 @@ export class AtmosphereLayer {
   private readonly godRayGraphics = new Graphics();
   private readonly particleGraphics = new Graphics();
   private readonly rainGraphics = new Graphics();
+  private readonly fogGraphics = new Graphics();
   private readonly vignetteSprite: Sprite;
   private readonly vignetteTexture: Texture;
 
@@ -106,51 +110,15 @@ export class AtmosphereLayer {
     this.screenFxContainer.addChild(
       this.lightmapSprite,
       this.godRayGraphics,
+      this.fogGraphics,
       this.vignetteSprite,
     );
     this.worldFxContainer.addChild(this.particleGraphics, this.rainGraphics);
   }
 
-  public getTimeLabel(): string {
-    const t = this.getEffectiveTime();
-    if (t < 0.20 || t >= 0.84) return '밤';
-    if (t < 0.30) return '새벽';
-    if (t < 0.54) return '낮';
-    if (t < 0.72) return '노을';
-    return '황혼';
-  }
-
-  public isNight(): boolean {
-    const t = this.getEffectiveTime();
-    return t < 0.22 || t >= 0.80;
-  }
-
-  public getEffectiveTime(): number {
-    if (this.timeMode === 'day') return 0.42;
-    if (this.timeMode === 'golden') return 0.62;
-    if (this.timeMode === 'night') return 0.94;
-    return this.timeOfDay;
-  }
-
-  public cycleTimeMode(): TimeMode {
-    if (this.timeMode === 'auto') this.timeMode = 'golden';
-    else if (this.timeMode === 'golden') this.timeMode = 'night';
-    else if (this.timeMode === 'night') this.timeMode = 'day';
-    else this.timeMode = 'auto';
-    return this.timeMode;
-  }
-
-  public getTimeModeLabel(): string {
-    switch (this.timeMode) {
-      case 'golden':
-        return '고정: 노을';
-      case 'night':
-        return '고정: 밤';
-      case 'day':
-        return '고정: 낮';
-      default:
-        return `자동 (${this.getTimeLabel()})`;
-    }
+  /** 낮음에서는 흔들림·먼지·입자를 끈다. 밤의 어둠은 모든 품질에서 유지한다. */
+  public get effectsEnabled(): boolean {
+    return this.quality !== 'low';
   }
 
   public update(
@@ -166,13 +134,12 @@ export class AtmosphereLayer {
   ): void {
     this.elapsed += dt;
 
-    this.worldFxContainer.visible = this.effectsEnabled;
-    this.screenFxContainer.visible = this.effectsEnabled;
-    if (!this.effectsEnabled) {
-      return;
-    }
+    // 날씨는 몇 초에 걸쳐 서서히 바뀐다.
+    const ease = Math.min(1, dt * 0.5);
+    this.rainAmount += ((this.weather === 'rain' ? 1 : 0) - this.rainAmount) * ease;
+    this.fogAmount += ((this.weather === 'fog' ? 1 : 0) - this.fogAmount) * ease;
 
-    const t = this.getEffectiveTime();
+    const t = this.timeOfDay;
     const ambient = this.computeAmbientColor(t);
     const nightWeight = this.computeNightWeight(t);
     const goldenWeight = this.computeGoldenWeight(t);
@@ -187,7 +154,7 @@ export class AtmosphereLayer {
     }
     for (let i = 0; i < this.bloomSprites.length; i++) {
       const sp = this.bloomSprites[i];
-      if (i >= lights.length) {
+      if (i >= lights.length || !this.effectsEnabled) {
         sp.visible = false;
         continue;
       }
@@ -212,8 +179,8 @@ export class AtmosphereLayer {
     ctx.fillStyle = `rgb(${ambient[0]}, ${ambient[1]}, ${ambient[2]})`;
     ctx.fillRect(0, 0, LIGHTMAP_W, LIGHTMAP_H);
 
-    if (this.rainEnabled) {
-      ctx.fillStyle = 'rgba(42, 62, 92, 0.32)';
+    if (this.rainAmount > 0.01) {
+      ctx.fillStyle = `rgba(42, 62, 92, ${0.32 * this.rainAmount})`;
       ctx.fillRect(0, 0, LIGHTMAP_W, LIGHTMAP_H);
     }
 
@@ -251,7 +218,7 @@ export class AtmosphereLayer {
     // 3. Diagonal Golden-Hour Volumetric God Rays
     this.godRayGraphics.clear();
     const rayStrength = goldenWeight * 1.0 + (1 - nightWeight) * 0.14;
-    if (rayStrength > 0.02 && !this.rainEnabled) {
+    if (this.quality === 'high' && rayStrength > 0.02 && this.rainAmount + this.fogAmount < 0.3) {
       const rayColor = goldenWeight > 0.3 ? 0xffd584 : 0xfff3cf;
       const slant = viewH * 0.56;
       const beamSpecs: Array<[number, number, number]> = [
@@ -295,8 +262,17 @@ export class AtmosphereLayer {
     const top = camY * TILE_PX - viewH / (2 * zoom);
     const right = left + viewW / zoom;
     const bottom = top + viewH / zoom;
-    this.drawMotes(left, top, right, bottom, nightWeight > 0.35, goldenWeight);
-    this.drawRain(left, top, right, bottom);
+    this.particleGraphics.clear();
+    if (this.quality === 'high') this.drawMotes(left, top, right, bottom, nightWeight > 0.35, goldenWeight);
+    this.rainGraphics.clear();
+    if (this.effectsEnabled && this.rainAmount > 0.01) {
+      this.rainGraphics.alpha = this.rainAmount;
+      this.drawRain(left, top, right, bottom);
+    }
+    this.fogGraphics.clear();
+    if (this.fogAmount > 0.01) {
+      this.fogGraphics.rect(0, 0, viewW, viewH).fill({ color: 0xbfd0d8, alpha: 0.22 * this.fogAmount * (1 - nightWeight * 0.6) });
+    }
 
     // 6. Edge Vignette
     this.vignetteSprite.width = viewW;
@@ -327,8 +303,7 @@ export class AtmosphereLayer {
   }
 
   private drawRain(left: number, top: number, right: number, bottom: number): void {
-    const g = this.rainGraphics.clear();
-    if (!this.rainEnabled) return;
+    const g = this.rainGraphics;
     const cell = 25;
     const wind = 0.23;
     const maxFall = 72;

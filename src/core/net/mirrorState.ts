@@ -142,6 +142,7 @@ export function buildStatePacket(
     unlockedTechs: Array.from(sim.unlockedTechs),
     turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
     timeOfDay: sim.timeOfDay,
+    day: sim.day,
     generators: Array.from(sim.generators.values()).map((g) => ({ ...g, coord: { ...g.coord } })),
     solarPanels: Array.from(sim.solarPanels.values()).map((c) => ({ ...c })),
     oxygenGenerators: Array.from(sim.oxygenGenerators.values()).map((c) => ({ ...c })),
@@ -352,6 +353,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   }
 
   mirrorSim.timeOfDay = packet.timeOfDay ?? mirrorSim.timeOfDay;
+  mirrorSim.day = packet.day ?? mirrorSim.day;
   mirrorSim.generators.clear();
   for (const g of packet.generators) {
     mirrorSim.generators.set(tileKey(g.coord), { ...g, coord: { ...g.coord } });

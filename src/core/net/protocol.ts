@@ -199,6 +199,7 @@ export interface StatePacket {
   readonly oxygenGenerators?: readonly TileCoord[];
   readonly geothermalGenerators?: readonly TileCoord[];
   readonly timeOfDay: number;
+  readonly day?: number;
   readonly power: PowerSnapshot;
   readonly openChestSlots?: readonly ItemStack[] | null;
   readonly openChestCoord?: TileCoord | null;

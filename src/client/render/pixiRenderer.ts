@@ -395,6 +395,7 @@ export class PixiRenderer {
     this.drawBarsAndReviveArcs(sim, dt);
 
     this.atmosphere.timeOfDay = sim.timeOfDay;
+    this.atmosphere.weather = sim.weather;
     this.atmosphere.update(
       dt,
       viewW,

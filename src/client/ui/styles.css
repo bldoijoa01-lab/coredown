@@ -1388,30 +1388,36 @@ body {
 
 /* Field HUD: keep the terrain visible through the instruments. */
 #hud-root { --glass: #091720db; --rim: #a1e3dc5e; --ice: #acebdc; }
-#hud-root:has(.flight-title:not([hidden])) > :is(.panel,.top-right-stack,.bottom-dock,.toast-bar,.side-modal,.integrated-modal) { visibility: hidden; }
+#hud-root:has(.flight-title:not([hidden])) > :is(.dock-actions,.panel,.top-right-stack,.bottom-dock,.toast-bar,.side-modal,.integrated-modal) { visibility: hidden; }
 #game-root::after { content:''; position:absolute; inset:0; pointer-events:none; background:radial-gradient(ellipse at center, transparent 52%, #02111738 100%); }
 .status-panel, .top-right-stack > .panel, .bottom-meta > *, .toast-bar, .threat-banner:is(.safe,.minimal) {
   background:var(--glass); border:1px solid var(--rim); border-image:none;
   box-shadow:0 2px 0 #03101577; filter:none; padding:7px 9px;
 }
-.status-panel { width:198px; padding:9px 9px 6px; border-left:2px solid #76cec2; }
-.status-panel:not(.expanded) > :is(.panel-header,.room-row,.status-row:not(.hud-actions,.low-power),.visual-row,.overlay-row,.focus-toggle) { display:none; }
-.status-panel.expanded { width:min(256px,calc(100vw - 22px)); max-height:calc(100dvh - 110px); overflow:auto; z-index:8; background:#091720f5; }
+.status-panel { width:188px; padding:6px 14px 6px 4px; border:0; box-shadow:none; background:linear-gradient(90deg,#04101acc 55%,#04101a00); max-height:calc(100dvh - 160px); overflow:auto; }
 .status-panel .bar-track, .core-pill .bar-track { height:9px; border:1px solid #0008; background:#021015; }
 .status-panel .bar-wrap { margin-bottom:5px; }
-.status-panel .bar-label { width:41px; }
-.hud-control, .hud-actions .btn, .help-panel.compact .btn, .bottom-meta .btn {
+.status-panel .bar-label { width:16px; }
+.status-panel .bar-wrap, .status-panel .status-row, .status-panel .team-row { text-shadow:0 1px 2px #000; }
+.status-panel .power-readout { justify-content:flex-start; gap:8px; margin:0; }
+.hud-control, .help-panel.compact .btn, .bottom-meta .btn {
   font:inherit; font-size:12px; cursor:pointer; color:#e2f3f1; border:0; border-image:none;
   min-height:25px; padding:3px 7px; background:#83bcca1f; box-shadow:none; filter:none; white-space:nowrap;
 }
-.hud-actions > * { flex:1; }
-.hud-actions .hud-control, .focus-toggle { color:var(--ice); }
-.focus-toggle { width:100%; margin-top:6px; }
-.hud-control:hover,.hud-actions .btn:hover,.help-panel.compact .btn:hover,.bottom-meta .btn:hover,.flight-guide summary:hover { background:#43766d; color:white; }
+.dock-actions { position:fixed; right:10px; bottom:12px; z-index:4; display:flex; gap:4px; pointer-events:auto; }
+.dock-actions .hud-control { background:#081721ac; border:1px solid #bacfd348; padding:6px 10px; }
+.dock-actions .btn-active { border-color:#ffdb75; color:#ffe48d; }
+.session-menu .hud-settings { margin-top:12px; border-top:1px solid #426360; padding-top:6px; }
+.session-menu .hud-settings p { margin:4px 0; }
+.hud-settings :is(.overlay-row,.visual-row) { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+.session-menu .hud-settings .btn { flex:1; width:auto; min-height:32px; margin:0; white-space:nowrap; color:#def3ef; background:#19373b; }
+.session-menu .hud-settings .btn-active { background:#2f6158; border-color:#a1fbce; }
+.hud-control:hover,.help-panel.compact .btn:hover,.bottom-meta .btn:hover,.flight-guide summary:hover { background:#43766d; color:white; }
 #hud-root :is(button,summary):focus-visible { outline:2px solid #f6dc83; outline-offset:2px; }
 .team-row { overflow-wrap:anywhere; }
 .top-right-stack { gap:5px; }
 .top-right-stack .minimap-wrap { position:relative; padding:4px; font:inherit; color:inherit; }
+.minimap-wrap .sky-caption { font-size:10px; color:#d5f3ec; padding:1px 0 3px; white-space:nowrap; text-align:center; }
 .minimap-wrap .muted { position:absolute; bottom:5px; right:5px; font-size:10px; color:#c0e1df; padding:2px 4px; background:#081521d6; }
 .minimap-canvas { width:clamp(90px,11vw,122px); height:auto; aspect-ratio:1; outline:0; border:1px solid #699e99; }
 .top-right-stack :is(.help-panel.compact,.flight-guide:not([open])) { width:clamp(100px,calc(11vw + 10px),132px); padding:0; }
@@ -1449,15 +1455,14 @@ body {
 .signal-inspector li::before { content:''; display:inline-block; vertical-align:middle; width:7px; height:3px; margin-right:6px; background:var(--signal-color); }
 .signal-inspector li span { float:right; color:var(--signal-color); font-variant-numeric:tabular-nums; }
 .focus-play > .top-right-stack, .focus-play:not(.show-dock) > .bottom-dock,
-.focus-play > .threat-banner:is(.safe,.minimal), .focus-play .status-panel .hud-actions { display:none; }
-.focus-play .status-panel { background:#05121d9c; border-color:transparent; padding:6px; box-shadow:none; }
+.focus-play > .threat-banner:is(.safe,.minimal), .focus-play > .dock-actions { display:none; }
 @media (max-width:720px) {
-  .status-panel:not(.expanded) { width:min(185px,calc(100vw - 125px)); padding:7px 6px 4px; }
-  .status-panel .bar-label { width:42px; white-space:nowrap; }
-  .hud-actions .btn,.hud-control { padding:4px; }
+  .status-panel { width:min(175px,calc(100vw - 125px)); }
+  .hud-control { padding:4px; }
+  .dock-actions { bottom:96px; right:6px; }
   .threat-banner:is(.minimal,.safe,.warning,.proposal) { top:130px; bottom:auto; max-width:calc(100vw - 22px); }
   .threat-banner:is(.safe,.minimal) { top:108px; left:10px; transform:none; max-width:calc(100vw - 125px); text-align:left; padding:6px; }
-  .status-panel:has(.team-list,.low-power,.bar-fill-o2) ~ .threat-banner:is(.safe,.minimal), .status-panel.expanded ~ .threat-banner:is(.safe,.minimal) { display:none; }
+  .status-panel:has(.team-list,.low-power,.bar-fill-o2) ~ .threat-banner:is(.safe,.minimal) { display:none; }
   #hud-root:has(.flight-guide[open]) > .threat-banner:is(.safe,.minimal) { display:none; }
   .top-right-stack:has(details[open],.help-panel:not(.compact)) { z-index:10; }
   .hotbar-panel .slot-btn { height:40px; }
