@@ -10,12 +10,15 @@ import {
   DIFFICULTY_MODIFIERS,
   GamePhase,
   HOTBAR_SLOT_COUNT,
+  ItemCategory,
   ItemId,
   NEST_MODIFIERS,
   RESEARCH_CATALOG,
   ROCKET_STAGE_SPECS,
+  ToolKind,
   getItemDefinition,
   getTechDefinition,
+  getWeaponByItemId,
   isStackEmpty,
   type CoreModuleId,
   type GameSimulation,
@@ -56,7 +59,10 @@ export interface HudActions {
   onCopyInviteLink(): void;
   onRecoverFromBackup(): void;
   onNewSeed(): Promise<void>;
+  onCraftFeedback?(): void;
 }
+
+type CraftFilter = 'all' | 'craftable' | 'gear' | 'defense' | 'industry';
 
 export class Stage1Hud {
   private readonly root: HTMLElement;
@@ -85,6 +91,7 @@ export class Stage1Hud {
   public showMenu = false; // Integrated inventory + crafting (v0.5 §7-1)
   public showHelp = false; // Minimal HUD default: collapsed
   public showFullMap = false; // Full Fog of War map (M key)
+  private craftFilter: CraftFilter = 'all';
 
   private toastTimer = 0;
   private lastUiSync = 0;
@@ -159,6 +166,10 @@ export class Stage1Hud {
       '<span style="color:#ffe066">○ 후보/가방</span>' +
       '<span style="color:#5ee0ff">● 팀원</span>' +
       '<span style="color:#62f58a">■ 포탑/용광로</span>' +
+      '<span style="color:#ffce54">■ 조립기</span>' +
+      '<span style="color:#5ef2ff">■ 연구대</span>' +
+      '<span style="color:#ffe066">▪ 센서</span>' +
+      '<span style="color:#e066ff">▪ 미끼</span>' +
       '<span style="color:#ff5252">● 적</span>' +
       '<span style="color:#ff5cd6">◆ 둥지</span>' +
       '<span style="color:#ffd84d">▲ 로켓</span><span style="color:#a5f8dc">■ 탐사 지점</span><span style="color:#ffcd81">○ 활동 신호</span>';
@@ -236,7 +247,17 @@ export class Stage1Hud {
     this.renderHelp();
   }
 
-  public closePanels(): void {
+  public closePanels(): boolean {
+    const p = this.transport.getSimulation().player;
+    const hadOpen =
+      this.showMenu ||
+      this.showFullMap ||
+      p.openChestCoord !== null ||
+      p.openFurnaceCoord !== null ||
+      p.openAssemblerCoord !== null ||
+      p.openResearchCoord !== null ||
+      p.openCoreConsole ||
+      p.openRocketConsole;
     this.showMenu = false;
     this.showFullMap = false;
     this.fullMapModalEl.style.display = 'none';
@@ -244,6 +265,7 @@ export class Stage1Hud {
     this.lastMenuSig = '';
     this.lastSideSig = '';
     this.update(0, true);
+    return hadOpen;
   }
 
   public update(dt: number, force = false): void {
@@ -824,21 +846,105 @@ export class Stage1Hud {
 
     const body = document.createElement('div');
     body.innerHTML = [
-      '<b>WASD/방향키</b> 이동 · <b>Space</b> 구르기(무적)',
-      '<b>좌클릭</b> 채굴/설치/수리(렌치)/무기 공격',
-      '<b>우클릭/E</b> 코어 콘솔·상자·용광로·발전기·퓨즈·포탑',
-      '<b>E 길게(3초)</b> 쓰러진 팀원 구조',
-      '<b>1~0/휠</b> 핫바 10칸 · <b>Q</b> 작업↔전투 세트',
-      '<b>F1/F2/F3</b> 전력 / 건설 영역 / 산소 오버레이',
-      '<b>I/C/Tab</b> 통합 가방·제작 · <b>M</b> 전체 지도',
-      '<b>R</b> 솔로 코어 부활 · <b>[ ]</b> 줌 · <b>Esc</b> 닫기',
+      '<b>WASD/방향키</b> 이동 · <b>Space/Shift</b> 구르기',
+      '<b>좌클릭</b> 채굴·설치·수리/철거(렌치)·공격',
+      '<b>우클릭/E</b> 설비·스위치 · 전선 강화(철/희귀×2)',
+      '<b>E 길게(3초)</b> 팀원 구조 · <b>P/휠클릭</b> 협동 핑',
+      '<b>1~0/휠</b> 핫바 · <b>Q</b> 작업↔전투 · <b>[ ]</b> 줌',
+      '<b>F1~F4</b> 전력·영역·산소·신호 오버레이',
+      '<b>I/C/Tab</b> 가방·제작 · <b>M</b> 지도 · <b>R</b> 부활 · <b>Esc</b> 메뉴',
     ].join('<br>');
     this.helpPanelEl.append(header, body);
   }
 
+  private describeItemShort(id: number, sim?: GameSimulation): string {
+    if (id === 0) return '';
+    const itemId = id as ItemId;
+    const def = getItemDefinition(itemId);
+    const weapon = getWeaponByItemId(itemId);
+    if (weapon) {
+      if (weapon.kind === 'ranged') {
+        const ammoCount =
+          weapon.ammoId !== ItemId.None && sim ? sim.player.inventory.countOf(weapon.ammoId) : 0;
+        const dmgTxt =
+          (weapon.pelletCount ?? 1) > 1
+            ? `피해 ${weapon.damage}×${weapon.pelletCount}`
+            : `피해 ${weapon.damage}`;
+        return weapon.ammoId !== ItemId.None ? `${dmgTxt} · 탄약 ${ammoCount}` : dmgTxt;
+      }
+      if (weapon.kind === 'melee_arc' || weapon.kind === 'melee_thrust') {
+        return `근접 피해 ${weapon.damage} · 사거리 ${weapon.range}`;
+      }
+      if (weapon.kind === 'thrown_explosive') {
+        return `폭발 ${weapon.damage} · 반경 ${weapon.blastRadius}`;
+      }
+      if (weapon.kind === 'place_mine') {
+        return `지뢰 ${weapon.damage} · 반경 ${weapon.blastRadius}`;
+      }
+    }
+    if (def.toolKind === ToolKind.Pickaxe) return `채굴력 ${def.miningPower}`;
+    if (def.toolKind === ToolKind.Axe) return `벌목력 ${def.miningPower}`;
+    if (def.toolKind === ToolKind.Shovel) return `굴착력 ${def.miningPower}`;
+    if (def.toolKind === ToolKind.Wrench) return `수리 ${def.miningPower} · 철거`;
+
+    switch (itemId) {
+      case ItemId.AssemblerItem:
+        return `소비 ${BALANCE.POWER_ASSEMBLER_WATTS}W · 반경 ${BALANCE.ASSEMBLER_IO_RADIUS} 자동생산`;
+      case ItemId.ResearchStationItem:
+        return `소비 ${BALANCE.POWER_RESEARCH_STATION_WATTS}W · 연구 해금`;
+      case ItemId.TurretItem:
+        return `소비 ${BALANCE.POWER_TURRET_WATTS}W · 사거리 ${BALANCE.TURRET_RANGE}`;
+      case ItemId.GeneratorItem:
+        return `발전 ${BALANCE.POWER_GENERATOR_WATTS}W (나무)`;
+      case ItemId.SolarPanelItem:
+        return `낮 발전 ${BALANCE.POWER_SOLAR_DAY_WATTS}W`;
+      case ItemId.GeothermalGeneratorItem:
+        return `상시 ${BALANCE.POWER_GEOTHERMAL_WATTS}W (분출구)`;
+      case ItemId.BatteryItem:
+        return `저장 ${BALANCE.POWER_BATTERY_CAPACITY_WS}Ws`;
+      case ItemId.RelayItem:
+        return `소비 ${BALANCE.POWER_RELAY_WATTS}W · 반경 ${BALANCE.RELAY_BUILD_RADIUS}`;
+      case ItemId.PowerSwitchItem:
+        return '소비 0W · E로 하위 차단';
+      case ItemId.ElectricFenceItem:
+        return `소비 ${BALANCE.POWER_FENCE_WATTS}W · 접촉 감전`;
+      case ItemId.DischargeCoilItem:
+        return `소비 ${BALANCE.POWER_COIL_WATTS}W · 반경 ${BALANCE.COIL_SHOCK_RADIUS} 방전 (아군 주의)`;
+      case ItemId.OxygenGeneratorItem:
+        return `소비 ${BALANCE.POWER_OXYGEN_GENERATOR_WATTS}W · 산소 ${BALANCE.OXYGEN_GENERATOR_RADIUS}타일`;
+      case ItemId.ElectricLampItem:
+        return `소비 ${BALANCE.POWER_ELECTRIC_LAMP_WATTS}W · 조명 ${BALANCE.ELECTRIC_LAMP_LIGHT_RADIUS}타일`;
+      case ItemId.VibrationSensorItem:
+        return `소비 ${BALANCE.POWER_VIBRATION_SENSOR_WATTS}W · 감지 ${BALANCE.VIBRATION_SENSOR_RADIUS}/노출 ${BALANCE.VIBRATION_SENSOR_FORCE_SURFACE_RADIUS}`;
+      case ItemId.DecoyBeaconItem:
+        return `소비 ${BALANCE.POWER_DECOY_BEACON_WATTS}W · 유인 ${BALANCE.DECOY_BEACON_LURE_RADIUS}타일`;
+      case ItemId.ReinforcedWallItem:
+        return `방벽 HP ${BALANCE.REINFORCED_WALL_MAX_HP}`;
+      case ItemId.RocketPadItem:
+        return `${BALANCE.ROCKET_MAX_STAGE}단계 탈출 로켓`;
+      case ItemId.CoreKit:
+        return '기지 코어 설치';
+      case ItemId.FuseItem:
+        return '전선에 E로 장착 (0.5초 차단)';
+      case ItemId.OxygenTank:
+        return '저산소 소모 감소';
+      default:
+        return '';
+    }
+  }
+
   private renderBottomDock(sim: GameSimulation): void {
     const baseOffset = sim.player.activeHotbarSet * HOTBAR_SLOT_COUNT;
-    let sig = `${sim.player.activeHotbarSet}|${sim.player.selectedHotbarIndex}|${sim.coreState ? `${sim.coreState.hp}/${sim.coreState.maxHp}` : 'nocore'}|`;
+    const heldSlot = sim.player.inventory.getSlot(baseOffset + sim.player.selectedHotbarIndex);
+    const heldWeapon = heldSlot.id !== 0 ? getWeaponByItemId(heldSlot.id as ItemId) : undefined;
+    const ammoSig =
+      heldWeapon && heldWeapon.kind === 'ranged' && heldWeapon.ammoId !== ItemId.None
+        ? sim.player.inventory.countOf(heldWeapon.ammoId)
+        : -1;
+    const coreSig = sim.coreState
+      ? `${sim.coreState.level}:${Math.round(sim.coreState.hp)}/${sim.coreState.maxHp}:B${Math.round(sim.coreState.barrierHp)}/${sim.coreState.barrierMaxHp}:S${sim.coreState.emergencyShieldActiveTimer > 0 ? 1 : 0}/${sim.coreState.emergencyShieldCooldown <= 0 ? 1 : 0}`
+      : 'nocore';
+    let sig = `${sim.player.activeHotbarSet}|${sim.player.selectedHotbarIndex}|${coreSig}|A${ammoSig}|`;
     for (let i = 0; i < HOTBAR_SLOT_COUNT; i++) {
       const s = sim.player.inventory.getSlot(baseOffset + i);
       sig += `${s.id}:${s.count},`;
@@ -880,6 +986,16 @@ export class Stage1Hud {
       this.bottomMetaEl.appendChild(pill);
     }
 
+    if (heldSlot.id !== 0 && heldSlot.count > 0) {
+      const heldDef = getItemDefinition(heldSlot.id);
+      const detail = this.describeItemShort(heldSlot.id, sim) || `보유 ${heldSlot.count}개`;
+      const itemPill = document.createElement('div');
+      itemPill.className = 'held-item-pill';
+      itemPill.title = `${heldDef.displayName} — ${detail}`;
+      itemPill.innerHTML = `<img class="hud-px-icon-sm" src="${getItemIconUrl(heldSlot.id as ItemId)}" alt="" /><strong>${heldDef.displayName}</strong><span class="muted">${detail}</span>`;
+      this.bottomMetaEl.appendChild(itemPill);
+    }
+
     this.hotbarEl.innerHTML = '';
     for (let i = 0; i < HOTBAR_SLOT_COUNT; i++) {
       const keyLabel = i === 9 ? '0' : String(i + 1);
@@ -894,6 +1010,7 @@ export class Stage1Hud {
           this.lastHotbarSig = '';
           this.update(0, true);
         },
+        sim,
       );
       this.hotbarEl.appendChild(btn);
     }
@@ -908,7 +1025,7 @@ export class Stage1Hud {
 
     const nearWb = sim.isNearWorkbench();
     const techSig = Array.from(sim.unlockedTechs).sort().join(',');
-    let sig = `${nearWb ? 1 : 0}|${sim.player.selectedHotbarSlot}|${techSig}|`;
+    let sig = `${nearWb ? 1 : 0}|${sim.player.selectedHotbarSlot}|${techSig}|${this.craftFilter}|`;
     for (let i = 0; i < sim.player.inventory.slotCount; i++) {
       const s = sim.player.inventory.getSlot(i);
       sig += `${s.id}:${s.count},`;
@@ -947,6 +1064,7 @@ export class Stage1Hud {
               this.transport.requestSwapSlots(i, sim.player.selectedHotbarSlot);
               this.forceRefresh();
             },
+            sim,
           ),
         );
       }
@@ -969,18 +1087,102 @@ export class Stage1Hud {
     cHeader.append(cTitle, closeBtn);
     craftPanel.appendChild(cHeader);
 
+    const filterRow = document.createElement('div');
+    filterRow.className = 'craft-filter-row';
+    const filters: Array<[CraftFilter, string]> = [
+      ['all', '전체'],
+      ['craftable', '제작가능'],
+      ['gear', '도구·무기'],
+      ['defense', '건축·방어'],
+      ['industry', '전력·설비'],
+    ];
+    for (const [id, label] of filters) {
+      const fBtn = document.createElement('button');
+      fBtn.className = `btn ${this.craftFilter === id ? 'btn-active' : ''}`;
+      fBtn.textContent = label;
+      fBtn.addEventListener('click', () => {
+        this.craftFilter = id;
+        this.lastMenuSig = '';
+        this.update(0, true);
+      });
+      filterRow.appendChild(fBtn);
+    }
+    craftPanel.appendChild(filterRow);
+
+    const defenseSet = new Set<ItemId>([
+      ItemId.WoodWallItem,
+      ItemId.StoneWallItem,
+      ItemId.ReinforcedWallItem,
+      ItemId.TurretItem,
+      ItemId.ElectricFenceItem,
+      ItemId.DischargeCoilItem,
+      ItemId.TorchItem,
+      ItemId.ElectricLampItem,
+      ItemId.VibrationSensorItem,
+      ItemId.DecoyBeaconItem,
+      ItemId.ScannerModuleItem,
+      ItemId.BarrierModuleItem,
+      ItemId.RepairDroneModuleItem,
+      ItemId.RocketPadItem,
+    ]);
+    const industrySet = new Set<ItemId>([
+      ItemId.WorkbenchItem,
+      ItemId.ChestItem,
+      ItemId.FurnaceItem,
+      ItemId.RelayItem,
+      ItemId.PowerSwitchItem,
+      ItemId.GeneratorItem,
+      ItemId.BatteryItem,
+      ItemId.SolarPanelItem,
+      ItemId.GeothermalGeneratorItem,
+      ItemId.OxygenGeneratorItem,
+      ItemId.FuseItem,
+      ItemId.AssemblerItem,
+      ItemId.ResearchStationItem,
+      ItemId.MechanicalPart,
+    ]);
+
+    const matchesFilter = (
+      r: (typeof sim.crafting.recipes)[number],
+      status: CraftResult,
+    ): boolean => {
+      if (this.craftFilter === 'all') return true;
+      if (this.craftFilter === 'craftable') return status === CraftResult.Success;
+      const outDef = getItemDefinition(r.outputId);
+      if (this.craftFilter === 'gear') {
+        return (
+          outDef.category === ItemCategory.Tool ||
+          outDef.category === ItemCategory.Weapon ||
+          r.outputId === ItemId.BasicAmmo ||
+          r.outputId === ItemId.ShotgunAmmo ||
+          r.outputId === ItemId.OxygenTank
+        );
+      }
+      if (this.craftFilter === 'defense') return defenseSet.has(r.outputId);
+      return industrySet.has(r.outputId);
+    };
+
+    let totalRendered = 0;
     const renderGroup = (
       title: string,
       predicate: (r: (typeof sim.crafting.recipes)[number]) => boolean,
     ): void => {
+      const matched = sim.crafting.recipes
+        .filter(predicate)
+        .map((r) => ({
+          recipe: r,
+          status: sim.crafting.canCraft(r.id, sim.player.inventory, nearWb, sim.unlockedTechs),
+        }))
+        .filter(({ recipe, status }) => matchesFilter(recipe, status));
+      if (matched.length === 0) return;
+      totalRendered += matched.length;
+
       const t = document.createElement('div');
       t.className = 'inv-section-label';
       t.textContent = title;
       craftPanel.appendChild(t);
 
-      for (const r of sim.crafting.recipes) {
-        if (!predicate(r)) continue;
-        const status = sim.crafting.canCraft(r.id, sim.player.inventory, nearWb, sim.unlockedTechs);
+      for (const { recipe: r, status } of matched) {
         const row = document.createElement('div');
         row.className = 'recipe-row';
 
@@ -1017,7 +1219,9 @@ export class Stage1Hud {
               ? '작업대'
               : '제작';
         btn.addEventListener('click', () => {
+          const canDo = status === CraftResult.Success;
           this.transport.requestCraft(r.id);
+          if (canDo) this.actions.onCraftFeedback?.();
           this.forceRefresh();
         });
         row.append(left, btn);
@@ -1028,6 +1232,15 @@ export class Stage1Hud {
     renderGroup('0단계: 맨손 제작', (r) => !r.requiresWorkbench);
     renderGroup('1단계: 기본 작업대', (r) => r.requiresWorkbench && !r.requiredTech);
     renderGroup('2단계: 연구 해금 (작업대)', (r) => Boolean(r.requiredTech));
+
+    if (totalRendered === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'muted';
+      empty.style.padding = '12px 4px';
+      empty.style.fontSize = '11.5px';
+      empty.textContent = '현재 조건에 맞는 레시피가 없습니다.';
+      craftPanel.appendChild(empty);
+    }
 
     this.integratedModalEl.append(invPanel, craftPanel);
   }
@@ -1314,11 +1527,13 @@ export class Stage1Hud {
       panel.appendChild(header);
 
       const wireLabel =
-        wireStatus === 'iron'
-          ? '<span style="color:#9be564">철선 · 최대 300W</span>'
-          : wireStatus === 'copper'
-            ? '<span style="color:#ff9f43">구리선(100W — 300W 과부하 주의!)</span>'
-            : '<span class="ing-missing">미연결</span>';
+        wireStatus === 'advanced'
+          ? '<span style="color:#68f0ff">고급선 · 최대 800W</span>'
+          : wireStatus === 'iron'
+            ? '<span style="color:#9be564">철선 · 최대 300W</span>'
+            : wireStatus === 'copper'
+              ? '<span style="color:#ff9f43">구리선(100W — 300W 과부하 주의!)</span>'
+              : '<span class="ing-missing">미연결</span>';
 
       const statsDiv = document.createElement('div');
       statsDiv.style.marginBottom = '6px';
@@ -1345,12 +1560,15 @@ export class Stage1Hud {
         panel.appendChild(power);
       }
 
-      if (wireStatus !== 'iron') {
+      if (wireStatus !== 'advanced') {
         const wireBtn = document.createElement('button');
         wireBtn.className = 'btn';
         wireBtn.style.width = '100%';
         wireBtn.style.marginBottom = '6px';
-        wireBtn.textContent = '전선 연결/철선(300W) 업그레이드 (철 주괴 ×2)';
+        wireBtn.textContent =
+          wireStatus === 'iron'
+            ? '고급선(800W) 업그레이드 (희귀 주괴 ×2)'
+            : '전선 연결/철선(300W) 업그레이드 (철 주괴 ×2)';
         wireBtn.addEventListener('click', () => {
           this.transport.requestUpgradeRocketWire();
           this.forceRefresh();
@@ -1903,6 +2121,7 @@ export class Stage1Hud {
     selected: boolean,
     keyLabel: string,
     onClick: () => void,
+    sim?: GameSimulation,
   ): HTMLButtonElement {
     const def = getItemDefinition(id);
     const btn = document.createElement('button');
@@ -1911,7 +2130,10 @@ export class Stage1Hud {
       btn.innerHTML = `<span class="slot-key">${keyLabel}</span>`;
     }
     if (id !== 0 && count > 0) {
-      btn.title = `${def.displayName} ×${count}`;
+      const shortDesc = this.describeItemShort(id, sim);
+      btn.title = shortDesc
+        ? `${def.displayName} ×${count} — ${shortDesc}`
+        : `${def.displayName} ×${count}`;
       const icon = document.createElement('img');
       icon.className = 'slot-icon';
       icon.src = getItemIconUrl(id as ItemId);

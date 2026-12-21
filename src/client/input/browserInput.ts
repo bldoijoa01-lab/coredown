@@ -9,6 +9,7 @@ export interface HudHotkeys {
   toggleBuildOverlay: boolean;
   toggleOxygenOverlay: boolean;
   toggleSignalOverlay: boolean;
+  pingPressed: boolean;
   escape: boolean;
 }
 
@@ -35,6 +36,7 @@ export class BrowserInput {
     toggleBuildOverlay: false,
     toggleOxygenOverlay: false,
     toggleSignalOverlay: false,
+    pingPressed: false,
     escape: false,
   };
 
@@ -113,6 +115,8 @@ export class BrowserInput {
           this.hotkeys.toggleOxygenOverlay = true;
         } else if (code === 'F4') {
           this.hotkeys.toggleSignalOverlay = true;
+        } else if (code === 'KeyP') {
+          this.hotkeys.pingPressed = true;
         } else if (code === 'Escape') {
           this.hotkeys.escape = true;
         } else if (code.startsWith('Digit')) {
@@ -152,6 +156,9 @@ export class BrowserInput {
       if (e.button === 0) {
         this.primaryHeld = true;
         this.primaryPressedQueued = true;
+      } else if (e.button === 1) {
+        e.preventDefault();
+        this.hotkeys.pingPressed = true;
       } else if (e.button === 2) {
         this.interactQueued = true;
       }
@@ -253,6 +260,7 @@ export class BrowserInput {
     this.hotkeys.toggleBuildOverlay = false;
     this.hotkeys.toggleOxygenOverlay = false;
     this.hotkeys.toggleSignalOverlay = false;
+    this.hotkeys.pingPressed = false;
     this.hotkeys.escape = false;
 
     return { input, hotkeys };
