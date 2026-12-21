@@ -174,6 +174,25 @@ export class SoundFx {
     this.tone(660, 440, 0.28, 'sawtooth', 0.075, 0.32);
   }
 
+  public playIntroBeat(beat: 'alarm' | 'fall' | 'impact' | 'wake' | 'goal'): void {
+    if (beat === 'alarm') {
+      this.tone(440, 660, 0.28, 'sawtooth', 0.075);
+      this.tone(660, 440, 0.28, 'sawtooth', 0.075, 0.4);
+      this.tone(440, 660, 0.28, 'sawtooth', 0.075, 0.8);
+    } else if (beat === 'fall') {
+      this.tone(90, 400, 2.6, 'sawtooth', 0.07);
+      this.noiseBurst(2.6, 900, 0.09, 'lowpass');
+    } else if (beat === 'impact') {
+      this.noiseBurst(0.5, 220, 0.25, 'lowpass');
+      this.tone(120, 35, 0.6, 'square', 0.12);
+    } else if (beat === 'wake') {
+      this.noiseBurst(1.8, 1600, 0.035, 'highpass', 0.4);
+    } else {
+      this.tone(520, 780, 0.12, 'sine', 0.08);
+      this.tone(780, 1040, 0.16, 'sine', 0.08, 0.14);
+    }
+  }
+
   public playHit(): void {
     this.tone(240, 95, 0.06, 'square', 0.045);
   }
