@@ -4,6 +4,7 @@ import type { TileCoord } from '../world/coords';
 export const OUTPOST_RADIUS = 5;
 export const SUPPLY_ORDER_LIMIT = 5;
 export const SUPPLY_ORDER_MAX = 99;
+export const MINING_CONTRACT = { item: ItemId.IronOre, target: 6, reward: ItemId.MechanicalPart, rewardCount: 1 } as const;
 export const SUPPLY_ITEMS = [ItemId.Wood, ItemId.Stone, ItemId.CopperIngot, ItemId.IronIngot, ItemId.MechanicalPart, ItemId.BasicAmmo] as const;
 
 export const OUTPOST_STEPS = [
@@ -35,9 +36,11 @@ export interface SupplyOrderView extends SupplyOrder {
 export interface RoomBoardView {
   readonly outpost: OutpostView | null;
   readonly orders: readonly SupplyOrderView[];
+  readonly mining?: { readonly stage: 'available' | 'active' | 'ready' | 'claimed'; readonly quantity: number };
 }
 
 export type RoomBoardCommand =
   | { kind: 'start_outpost' }
+  | { kind: 'start_mining' | 'claim_mining' }
   | { kind: 'request_supply'; item: ItemId; target: number }
   | { kind: 'close_order' | 'cancel_order'; id: number };

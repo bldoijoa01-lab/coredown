@@ -1,6 +1,5 @@
 import {
   BALANCE,
-  CHEST_INVENTORY_SLOTS,
   GameSimulation,
   applyClientAction,
   buildStatePacket,
@@ -13,7 +12,6 @@ import {
   type ClientToHostMessage,
   type Difficulty,
   type HostToClientMessage,
-  type ItemStack,
   type PlayerInputState,
   type SaveReason,
   type SignalMessage,
@@ -22,7 +20,7 @@ import {
   type WorldSaveSnapshot,
   type WorldSlotRecord,
 } from '../core';
-import { Inventory } from '../core/items/inventory';
+import type { SerializedChest } from '../core/persistence/worldSave';
 import { RoomAccess } from './roomAccess';
 import { RoomJournal, type SavedRoomJournal } from './roomJournal';
 import type { JournalChange } from '../core/net/roomJournal';
@@ -71,12 +69,8 @@ interface GameRoom {
   boardSignature?: string;
   pendingWrite?: Promise<void>;
   emptySince?: number;
-}
-
-interface SavedLocker {
-  key: string;
-  ownerId: string;
-  slots: readonly ItemStack[];
+  storageUpgraded?: boolean;
+  miningChanged?: boolean;
 }
 
 const isPlayerKey = (key?: string): key is string => typeof key === 'string' && /^[0-9a-f]{64}$/.test(key);
@@ -171,9 +165,7 @@ export class RoomHub {
         m.latestInput.skipBleedoutPressed = false;
       }
 
-      const lockerRevision = room.sim.lockerRevision;
       room.sim.tickMultiplayer(dt, inputs, false);
-      if (room.sim.lockerRevision !== lockerRevision) void this.persistRoom(room, 'auto', false);
       room.tickCount += 1;
       room.autosaveTimer += dt;
 
@@ -186,7 +178,11 @@ export class RoomHub {
       if (newCells.length > 0) {
         this.broadcastRoom(room, { type: 'explored_cells', cells: newCells });
       }
-      if (room.tickCount % 10 === 0 && this.refreshBoard(room)) void this.persistRoom(room, 'auto', false);
+      const miningChanged = room.miningChanged;
+      room.miningChanged = false;
+      if (miningChanged || room.tickCount % 10 === 0) {
+        if (this.refreshBoard(room) || miningChanged) void this.persistRoom(room, 'auto', false);
+      }
 
       for (const member of room.members.values()) {
         const packet = buildStatePacket(room.sim, room.tickCount, member.playerId);
@@ -250,9 +246,7 @@ export class RoomHub {
         if (bind?.kind !== 'ws_room') return;
         const room = this.rooms.get(bind.roomCode);
         if (!room || room.members.get(bind.playerId)?.socket.id !== client.id) return;
-        const lockerRevision = room.sim.lockerRevision;
         applyClientAction(room.sim, bind.playerId, msg.action);
-        if (room.sim.lockerRevision !== lockerRevision) await this.persistRoom(room, 'auto', false);
         return;
       }
       case 'board_command': {
@@ -263,7 +257,7 @@ export class RoomHub {
         const error = room.board.apply(room.sim, bind.playerId, msg.command, change => this.logChange(room, change));
         if (!error) {
           this.refreshBoard(room);
-          void this.persistRoom(room, 'auto', false);
+          await this.persistRoom(room, 'auto', false);
         }
         this.sendJson(client, { type: 'board_result', error });
         return;
@@ -391,13 +385,12 @@ export class RoomHub {
     }
     const reserved = this.reservePlayerKey(room, playerId, playerKey);
     this.attachMemberToRoom(room, client, playerId, playerName, settlementId);
-    if (emptySince !== undefined || reserved) await this.persistRoom(room, 'auto', false);
+    if (emptySince !== undefined || reserved || room.storageUpgraded) await this.persistRoom(room, 'auto', false);
   }
 
   private reservePlayerKey(room: GameRoom, playerId: string, key?: string): boolean {
     if (room.playerKeys.has(playerId) || !isPlayerKey(key)) return false;
     room.playerKeys.set(playerId, key);
-    room.sim.lockerPlayers.add(playerId);
     return true;
   }
 
@@ -439,7 +432,6 @@ export class RoomHub {
       worldId: room.roomCode,
       worldName: room.worldName,
       reason: 'auto',
-      includeLockerFixtures: true,
     });
     this.sendJson(client, {
       type: 'welcome',
@@ -449,7 +441,6 @@ export class RoomHub {
       serverTick: room.tickCount,
       journal: { ...room.journal.visit(playerId), settlementId },
       board: room.boardView,
-      personalLockerEnabled: room.playerKeys.has(playerId),
     });
   }
 
@@ -495,7 +486,10 @@ export class RoomHub {
       emitEvent({ type: 'toast', message, targetPlayerId });
     });
     room.sim.onTileDamaged((event) => emitEvent({ type: 'tile_damaged', event }));
-    room.sim.onTileBroken((event) => emitEvent({ type: 'tile_broken', event }));
+    room.sim.onTileBroken((event) => {
+      emitEvent({ type: 'tile_broken', event });
+      if (room.board.recordMining(event, log)) room.miningChanged = true;
+    });
     room.sim.onMeleeSwing((event) => emitEvent({ type: 'melee_swing', event }));
     room.sim.onShot((event) => emitEvent({ type: 'shot', event }));
     room.sim.onExplosion((event) => emitEvent({ type: 'explosion', event }));
@@ -638,7 +632,6 @@ export class RoomHub {
         worldId: room.roomCode,
         worldName: room.worldName,
         reason,
-        includeLockerFixtures: true,
       });
       if (pushBackup) {
         room.record = pushSafeBackup(room.record, snap);
@@ -649,15 +642,13 @@ export class RoomHub {
           latest: snap,
         };
       }
-      const personalLockers: SavedLocker[] = Array.from(room.sim.personalLockers, ([key, locker]) => ({
-        key, ownerId: locker.ownerId, slots: locker.inventory.getSlotsSnapshot(),
-      }));
       const payload = JSON.stringify({ ...room.record, roomJournal: room.journal.save(), roomBoard: room.board.save(),
-        emptySince: room.emptySince, personalLockers, playerKeys: Array.from(room.playerKeys) });
+        emptySince: room.emptySince, playerKeys: Array.from(room.playerKeys) });
       // Keep whole-room saves ordered even when two changes land in the same tick.
       const write = (room.pendingWrite ?? Promise.resolve()).then(() => this.store.write(room.roomCode, payload));
       room.pendingWrite = write.catch(() => {});
       await write;
+      room.storageUpgraded = false;
     } catch {
       // 일시적인 저장 오류로 서버 루프가 죽지 않게 한다.
     }
@@ -669,20 +660,11 @@ export class RoomHub {
       if (!text) return null;
       const { roomJournal, roomBoard, emptySince, playerKeys, personalLockers, ...record } = JSON.parse(text) as WorldSlotRecord & {
         roomJournal?: SavedRoomJournal; roomBoard?: SavedRoomBoard; emptySince?: number;
-        playerKeys?: [string, string][]; personalLockers?: SavedLocker[];
+        playerKeys?: [string, string][]; personalLockers?: SerializedChest[];
       };
       if (!record?.latest) return null;
-      const sim = deserializeSimulation(record.latest, undefined, undefined, true);
+      const sim = deserializeSimulation(record.latest, undefined, undefined, personalLockers);
       const keys = new Map((playerKeys ?? []).filter(([, key]) => isPlayerKey(key)));
-      for (const id of keys.keys()) sim.lockerPlayers.add(id);
-      const fixtures = new Set(record.latest.modifiedTiles.filter(delta => delta.newTile.object === TileObjectType.PersonalLocker)
-        .map(delta => tileKey(delta.coord)));
-      for (const locker of personalLockers ?? []) {
-        if (!keys.has(locker.ownerId) || !fixtures.has(locker.key)) continue;
-        const inventory = new Inventory(CHEST_INVENTORY_SLOTS);
-        inventory.replaceAllSlots(locker.slots);
-        sim.personalLockers.set(locker.key, { ownerId: locker.ownerId, inventory });
-      }
       for (const p of sim.players.values()) {
         p.connected = false;
       }
@@ -698,6 +680,7 @@ export class RoomHub {
         journal: new RoomJournal(roomJournal),
         board: new RoomBoard(roomBoard),
         playerKeys: keys,
+        storageUpgraded: personalLockers !== undefined,
         emptySince: typeof emptySince === 'number' && Number.isFinite(emptySince) ? emptySince : undefined,
       };
       this.wireRoomEvents(room);

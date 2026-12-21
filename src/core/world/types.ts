@@ -73,7 +73,6 @@ export enum TileObjectType {
   SurveyedWreck = 35,
   SurveyedTerminal = 36,
   GeothermalVent = 37,
-  PersonalLocker = 38,
 }
 
 export interface TileObjectDefinition {
@@ -112,8 +111,7 @@ export function isObjectSolid(obj: TileObjectType): boolean {
     obj !== TileObjectType.Torch &&
     obj !== TileObjectType.ElectricLamp &&
     obj !== TileObjectType.ElectricFence &&
-    obj !== TileObjectType.GeothermalVent &&
-    obj !== TileObjectType.PersonalLocker
+    obj !== TileObjectType.GeothermalVent
   );
 }
 

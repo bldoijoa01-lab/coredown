@@ -1,25 +1,39 @@
-import { BALANCE, GamePhase, GroundType, type GameSimulation, type TileCoord, tileKey, TileObjectType } from '../core';
-import { OUTPOST_RADIUS, SUPPLY_ITEMS, SUPPLY_ORDER_LIMIT, SUPPLY_ORDER_MAX, type OutpostStep,
+import { BALANCE, GamePhase, GroundType, type GameSimulation, type TileBrokenEvent, type TileCoord, tileKey, TileObjectType } from '../core';
+import { MINING_CONTRACT, OUTPOST_RADIUS, SUPPLY_ITEMS, SUPPLY_ORDER_LIMIT, SUPPLY_ORDER_MAX, type OutpostStep,
   type RoomBoardCommand, type RoomBoardView, type SupplyOrder } from '../core/net/roomBoard';
 import type { JournalChange } from '../core/net/roomJournal';
 
 interface RecordOutpost { site: TileCoord; earned: OutpostStep[] }
+interface RecordMining { quantity: number; claimed: boolean }
 const CHEST_REACH = 3.5;
-export interface SavedRoomBoard { outpost: RecordOutpost | null; orders: SupplyOrder[]; nextId: number }
+export interface SavedRoomBoard { outpost: RecordOutpost | null; orders: SupplyOrder[]; nextId: number; mining?: RecordMining | null }
 
 export class RoomBoard {
   private outpost: RecordOutpost | null;
   private orders: SupplyOrder[];
   private nextId: number;
+  private mining: RecordMining | null;
 
   constructor(saved?: SavedRoomBoard) {
     this.outpost = saved?.outpost ?? null;
     this.orders = saved?.orders.slice(0, SUPPLY_ORDER_LIMIT) ?? [];
     this.nextId = saved?.nextId ?? 1;
+    this.mining = saved?.mining ? { ...saved.mining } : null;
   }
 
   public save(): SavedRoomBoard {
-    return { outpost: this.outpost, orders: this.orders, nextId: this.nextId };
+    return { outpost: this.outpost, orders: this.orders, nextId: this.nextId, mining: this.mining };
+  }
+
+  /** Only iron received from breaking a real vein counts, not transfers or stockpiles. */
+  public recordMining(event: TileBrokenEvent, log: (change: JournalChange) => void): boolean {
+    if (!this.mining || this.mining.claimed || this.mining.quantity >= MINING_CONTRACT.target ||
+      event.objectType !== TileObjectType.IronOreWall) return false;
+    const gained = event.drops.find(drop => drop.id === MINING_CONTRACT.item)?.count ?? 0;
+    if (gained <= 0) return false;
+    this.mining.quantity = Math.min(this.mining.quantity + gained, MINING_CONTRACT.target);
+    if (this.mining.quantity === MINING_CONTRACT.target) log({ kind: 'mining_completed' });
+    return true;
   }
 
   public evaluate(sim: GameSimulation, log: (change: JournalChange) => void): RoomBoardView {
@@ -32,7 +46,10 @@ export class RoomBoard {
         log({ kind: 'outpost_step', coord: project.site, step });
       }
     }
+    const mining = this.mining;
     return { outpost: project && { site: project.site, earned: project.earned.slice(), current },
+      mining: { quantity: mining?.quantity ?? 0, stage: !mining ? 'available' : mining.claimed ? 'claimed'
+        : mining.quantity >= MINING_CONTRACT.target ? 'ready' : 'active' },
       orders: this.orders.map(order => {
         const chest = sim.chests.get(tileKey(order.chest));
         return { ...order, quantity: chest?.countOf(order.item) ?? 0, chestPresent: !!chest };
@@ -46,6 +63,18 @@ export class RoomBoard {
     if (!cmd || typeof cmd !== 'object') return '요청을 다시 시도해 주세요.';
     const here = player.currentTileCoord;
     switch (cmd.kind) {
+      case 'start_mining':
+        if (this.mining) return '이미 수락한 의뢰예요.';
+        this.mining = { quantity: 0, claimed: false };
+        return;
+      case 'claim_mining':
+        if (this.mining?.claimed) return '팀에서 이미 보상을 받았어요.';
+        if (!this.mining || this.mining.quantity < MINING_CONTRACT.target) return '채굴 의뢰를 먼저 완료해 주세요.';
+        if (!player.inventory.canFit(MINING_CONTRACT.reward, MINING_CONTRACT.rewardCount)) return '가방을 비운 뒤 보상을 받아 주세요.';
+        player.inventory.addItem(MINING_CONTRACT.reward, MINING_CONTRACT.rewardCount);
+        this.mining.claimed = true;
+        log({ kind: 'mining_claimed' });
+        return;
       case 'start_outpost': {
         if (this.outpost) return '정찰 전초기지 위치가 이미 정해졌어요.';
         if (!sim.coreCoord) return '코어를 먼저 설치해 주세요.';

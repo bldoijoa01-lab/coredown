@@ -162,7 +162,6 @@ function isPlayerBuiltStructure(obj: TileObjectType): boolean {
     case TileObjectType.StoneWallBuilt:
     case TileObjectType.Workbench:
     case TileObjectType.Chest:
-    case TileObjectType.PersonalLocker:
     case TileObjectType.Torch:
     case TileObjectType.Furnace:
     case TileObjectType.Turret:
@@ -212,10 +211,6 @@ export class GameSimulation {
   private nightRoamerTimer: number = BALANCE.NIGHT_ROAMER_INTERVAL;
   public readonly crafting: CraftingSystem;
   public readonly chests = new Map<string, Inventory>();
-  public readonly personalLockers = new Map<string, { ownerId: string; inventory: Inventory }>();
-  public readonly lockerPlayers = new Set<string>();
-  public mirroredLocker: { key: string; inventory: Inventory } | null = null;
-  public lockerRevision = 0;
   public readonly furnaces = new Map<string, FurnaceState>();
   public readonly assemblers = new Map<string, AssemblerState>();
   public readonly researchStations = new Map<string, TileCoord>();
@@ -1291,7 +1286,10 @@ export class GameSimulation {
 
   private validateOpenModalsFor(p: PlayerState): void {
     if (p.openChestCoord) {
-      if (!this.canAccessStorage(p, p.openChestCoord)) {
+      const c = p.openChestCoord;
+      const dx = c.x + 0.5 - p.x;
+      const dy = c.y + 0.5 - p.y;
+      if (dx * dx + dy * dy > 3.5 * 3.5 || this.world.getTile(c).object !== TileObjectType.Chest) {
         p.openChestCoord = null;
       }
     }
@@ -1406,7 +1404,6 @@ export class GameSimulation {
   }
 
   public canPlaceObjectAt(target: TileCoord, objType: TileObjectType, playerId = this.localPlayerId): boolean {
-    if (objType === TileObjectType.PersonalLocker && !this.lockerPlayers.has(playerId)) return false;
     if (!this.world.isInBounds(target)) {
       return false;
     }
@@ -1757,7 +1754,6 @@ export class GameSimulation {
   }
 
   private tryPlaceItemFor(p: PlayerState, target: TileCoord, objType: TileObjectType): boolean {
-    if (objType === TileObjectType.PersonalLocker && !this.lockerPlayers.has(p.id)) return false;
     const existing = this.world.getTile(target);
     if (existing.ground === GroundType.Lava) {
       this.emitToast('용암 위에는 설치할 수 없습니다.', p.id);
@@ -1816,11 +1812,7 @@ export class GameSimulation {
     p.inventory.removeAt(p.selectedHotbarSlot, 1);
     this.stats.structuresBuilt += 1;
 
-    if (objType === TileObjectType.PersonalLocker) {
-      this.personalLockers.set(tileKey(target), { ownerId: p.id, inventory: new Inventory(CHEST_INVENTORY_SLOTS) });
-      this.lockerRevision++;
-      this.emitToast('개인 락커를 설치했어요. 설치한 사람만 열 수 있어요.', p.id);
-    } else if (objType === TileObjectType.Chest) {
+    if (objType === TileObjectType.Chest) {
       this.chests.set(tileKey(target), new Inventory(CHEST_INVENTORY_SLOTS));
       this.emitToast('보관·보급 상자를 설치했습니다. (포탑 옆에 두면 탄약 자동 공급)', p.id);
     } else if (objType === TileObjectType.Workbench) {
@@ -2185,22 +2177,6 @@ export class GameSimulation {
     }
     const def = getObjectDefinition(broken);
     const key = tileKey(target);
-    if (broken === TileObjectType.PersonalLocker) {
-      const locker = this.personalLockers.get(key);
-      if (!byPlayer) return;
-      if (!this.lockerPlayers.has(byPlayer.id) || locker?.ownerId !== byPlayer.id) {
-        this.emitToast('설치한 사람만 개인 락커를 열거나 회수할 수 있어요.', byPlayer.id);
-        return;
-      }
-      if (!locker.inventory.isEmpty) {
-        this.emitToast('물건을 모두 꺼낸 뒤 렌치로 락커를 회수해 주세요.', byPlayer.id);
-        return;
-      }
-      if (!byPlayer.inventory.canFit(ItemId.PersonalLockerItem, 1)) {
-        this.emitToast('락커를 회수하려면 가방에 빈 공간이 필요해요.', byPlayer.id);
-        return;
-      }
-    }
     if (this.activeWaveInProgress && !byPlayer && def.isPlayerBuilt) {
       this.raidEntries.push({ kind: 'structure', coord: { ...target }, object: broken });
     }
@@ -2214,9 +2190,8 @@ export class GameSimulation {
     }
     this.world.setTile(target, tile);
 
-    if (broken === TileObjectType.Chest || broken === TileObjectType.PersonalLocker) {
+    if (broken === TileObjectType.Chest) {
       this.chests.delete(key);
-      if (this.personalLockers.delete(key)) this.lockerRevision++;
       for (const pl of this.players.values()) {
         if (pl.openChestCoord && tileEquals(pl.openChestCoord, target)) {
           pl.openChestCoord = null;
@@ -2455,7 +2430,7 @@ export class GameSimulation {
         p.openResearchCoord = same ? null : { ...aimed };
         return;
       }
-      if (aimedObj === TileObjectType.Chest || aimedObj === TileObjectType.PersonalLocker) {
+      if (aimedObj === TileObjectType.Chest) {
         p.openFurnaceCoord = null;
         p.openCoreConsole = false;
         p.openRocketConsole = false;
@@ -2514,7 +2489,7 @@ export class GameSimulation {
         const ddx = tc.x + 0.5 - p.x;
         const ddy = tc.y + 0.5 - p.y;
         const dSq = ddx * ddx + ddy * ddy;
-        if ((obj === TileObjectType.Chest || (obj === TileObjectType.PersonalLocker && this.canAccessStorage(p, tc))) && dSq <= bestChestSq) {
+        if (obj === TileObjectType.Chest && dSq <= bestChestSq) {
           bestChestSq = dSq;
           bestChest = tc;
         } else if (obj === TileObjectType.Furnace && dSq <= bestFurnaceSq) {
@@ -3122,25 +3097,13 @@ export class GameSimulation {
     this.emitToast(`포탑에 탄약 ${load}발 장전 (${turret.ammo}/${turret.maxAmmo})`, p.id);
   }
 
-  private canAccessStorage(p: PlayerState, coord: TileCoord): boolean {
-    if (coord.layer !== p.layer || Math.hypot(coord.x + 0.5 - p.x, coord.y + 0.5 - p.y) > 3.5) return false;
-    const object = this.world.getTile(coord).object;
-    return object === TileObjectType.Chest || (object === TileObjectType.PersonalLocker &&
-      this.lockerPlayers.has(p.id) && this.personalLockers.get(tileKey(coord))?.ownerId === p.id);
-  }
-
   private toggleChestFor(p: PlayerState, coord: TileCoord): void {
-    if (!this.canAccessStorage(p, coord)) {
-      p.openChestCoord = null;
-      this.emitToast('설치한 사람만 개인 락커를 열 수 있어요.', p.id);
-      return;
-    }
     if (p.openChestCoord && tileEquals(p.openChestCoord, coord)) {
       p.openChestCoord = null;
       return;
     }
     const key = tileKey(coord);
-    if (this.world.getTile(coord).object === TileObjectType.Chest && !this.chests.has(key)) {
+    if (!this.chests.has(key)) {
       this.chests.set(key, new Inventory(CHEST_INVENTORY_SLOTS));
     }
     p.openChestCoord = { ...coord };
@@ -3169,10 +3132,7 @@ export class GameSimulation {
   public getOpenChestInventory(playerId = this.localPlayerId): Inventory | null {
     const p = this.players.get(playerId);
     if (!p?.openChestCoord) return null;
-    const key = tileKey(p.openChestCoord);
-    if (playerId === this.localPlayerId && this.mirroredLocker?.key === key) return this.mirroredLocker.inventory;
-    if (!this.canAccessStorage(p, p.openChestCoord)) return null;
-    return this.personalLockers.get(key)?.inventory ?? this.chests.get(key) ?? null;
+    return this.chests.get(tileKey(p.openChestCoord)) ?? null;
   }
 
   public getOpenFurnaceState(playerId = this.localPlayerId): FurnaceState | null {
@@ -5029,7 +4989,6 @@ export class GameSimulation {
 
   private enemyAttackStructure(coord: TileCoord, damage: number): void {
     const tile = this.world.getTile(coord);
-    if (tile.object === TileObjectType.PersonalLocker) return;
     const core = this.coreState;
 
     // Core Emergency Shield makes the Core completely invulnerable for 10s
@@ -5148,7 +5107,6 @@ export class GameSimulation {
   public tryCraft(recipeId: string, playerId = this.localPlayerId): CraftResult {
     const p = this.players.get(playerId);
     if (!p) return CraftResult.UnknownRecipe;
-    if (recipeId === 'personal_locker' && !this.lockerPlayers.has(playerId)) return CraftResult.UnknownRecipe;
     const nearWb = this.isNearWorkbench(3.5, playerId);
     const result = this.crafting.tryCraft(recipeId, p.inventory, nearWb, this.unlockedTechs);
     const recipe = this.crafting.getRecipe(recipeId);
@@ -5175,9 +5133,7 @@ export class GameSimulation {
     const p = this.players.get(playerId);
     const chest = this.getOpenChestInventory(playerId);
     if (!p || !chest) return 0;
-    const moved = p.inventory.transferSlotTo(playerSlotIndex, chest);
-    if (moved && this.isOpenPersonalLocker(playerId)) this.lockerRevision++;
-    return moved;
+    return p.inventory.transferSlotTo(playerSlotIndex, chest);
   }
 
   public tryTransferChestToPlayer(chestSlotIndex: number, playerId = this.localPlayerId): number {
@@ -5185,14 +5141,7 @@ export class GameSimulation {
     const p = this.players.get(playerId);
     const chest = this.getOpenChestInventory(playerId);
     if (!p || !chest) return 0;
-    const moved = chest.transferSlotTo(chestSlotIndex, p.inventory);
-    if (moved && this.isOpenPersonalLocker(playerId)) this.lockerRevision++;
-    return moved;
-  }
-
-  public isOpenPersonalLocker(playerId = this.localPlayerId): boolean {
-    const coord = this.players.get(playerId)?.openChestCoord;
-    return !!coord && this.world.getTile(coord).object === TileObjectType.PersonalLocker;
+    return chest.transferSlotTo(chestSlotIndex, p.inventory);
   }
 
   private emitToast(message: string, targetPlayerId?: string): void {

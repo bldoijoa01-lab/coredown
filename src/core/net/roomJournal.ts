@@ -11,6 +11,7 @@ export type JournalChange =
   | { kind: 'outpost_started'; coord: TileCoord }
   | { kind: 'outpost_step'; coord: TileCoord; step: OutpostStep }
   | { kind: 'supply_closed'; coord: TileCoord; item: ItemId; quantity: number }
+  | { kind: 'mining_completed' | 'mining_claimed' }
   | { kind: 'idle_production'; seconds: number; ingots: number; batteries: number; chargedWs: number }
   | { kind: 'raid_damage' | 'wire_down' | 'ammo_empty'; coord: TileCoord };
 

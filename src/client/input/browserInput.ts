@@ -83,8 +83,8 @@ export class BrowserInput {
       if (!this.captureGameKeys()) return;
 
       if (['Space', 'Enter', 'Tab'].includes(code) && e.target instanceof Element &&
-          e.target.closest('.raid-report, .fullmap-modal, .raid-report-button, .minimap-wrap, .journal-button, .side-modal:has(.locker-panel)')) return;
-      if (code === 'Tab' && document.querySelector('.side-modal > .locker-panel')) return;
+          e.target.closest('.raid-report, .fullmap-modal, .raid-report-button, .minimap-wrap, .journal-button, .side-modal:has(.shared-storage-panel)')) return;
+      if (code === 'Tab' && document.querySelector('.side-modal > .shared-storage-panel')) return;
 
       if (this.isTypingTarget(e.target)) {
         if (code === 'Escape' && !e.repeat) {

@@ -18,6 +18,8 @@ function journalTitle(entry: RoomJournalEntry): string {
       if (entry.batteries) results.push(`배터리 ${entry.batteries}대 충전 (${entry.chargedWs < 1 ? '1Ws 미만' : `+${countFormat.format(entry.chargedWs)}Ws`})`);
       return `빈 방 생산 정산 · ${results.join(' · ')}`;
     }
+    case 'mining_completed': return '철광석 채굴 의뢰 달성 · 협동 보드에서 보상 받기';
+    case 'mining_claimed': return '철광석 채굴 의뢰 보상 수령';
     case 'raid_damage': return '습격으로 구조물 파괴';
     case 'wire_down': return '습격 중 전선 단선';
     case 'ammo_empty': return '포탑 탄약 소진';

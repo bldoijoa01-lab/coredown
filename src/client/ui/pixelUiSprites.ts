@@ -695,14 +695,6 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
       p(ctx, 5, 5, 3, 2, '#9eb0c4');
       p(ctx, 9, 6, 3, 1, '#ffcf59');
       break;
-    case ItemId.PersonalLockerItem:
-      p(ctx, 4, 2, 8, 12, '#29424f');
-      p(ctx, 4, 2, 8, 2, '#8bafbd');
-      p(ctx, 5, 4, 5, 8, '#4f7481');
-      p(ctx, 6, 5, 3, 1, '#b6cbd2');
-      p(ctx, 6, 7, 3, 1, '#29424f');
-      p(ctx, 9, 9, 2, 2, '#8be2d2');
-      break;
     case ItemId.ChestItem:
       p(ctx, 3, 5, 10, 8, '#8c582b');
       p(ctx, 3, 5, 10, 3, '#b87c42');
