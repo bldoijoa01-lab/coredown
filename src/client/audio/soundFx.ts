@@ -252,6 +252,40 @@ export class SoundFx {
     });
   }
 
+  // ── Polish & Tactical Feedback SFX (Stage 7.5) ──
+
+  public playShotgun(): void {
+    this.tone(170, 52, 0.16, 'sawtooth', 0.11);
+    this.noiseBurst(0.14, 1100, 0.1, 'bandpass');
+    this.noiseBurst(0.05, 2800, 0.05, 'highpass');
+  }
+
+  public playDash(): void {
+    this.noiseBurst(0.14, 950, 0.055, 'bandpass');
+    this.tone(260, 520, 0.1, 'sine', 0.035);
+  }
+
+  public playPlace(): void {
+    this.tone(190, 105, 0.075, 'triangle', 0.065);
+    this.noiseBurst(0.045, 720, 0.035, 'lowpass');
+  }
+
+  public playCraft(): void {
+    this.tone(520, 740, 0.065, 'triangle', 0.055);
+    this.tone(740, 980, 0.08, 'sine', 0.045, 0.04);
+  }
+
+  public playResearchUnlock(): void {
+    this.tone(523.25, 523.25, 0.12, 'triangle', 0.07, 0);
+    this.tone(659.25, 659.25, 0.14, 'triangle', 0.07, 0.09);
+    this.tone(880, 880, 0.24, 'sine', 0.075, 0.18);
+  }
+
+  public playMinePlace(): void {
+    this.tone(760, 920, 0.08, 'square', 0.045);
+    this.tone(920, 1080, 0.07, 'sine', 0.04, 0.07);
+  }
+
   // ── Procedural Dynamic BGM ──
 
   public updateBgm(dt: number, mode: BgmMode): void {

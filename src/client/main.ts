@@ -52,6 +52,17 @@ async function bootstrap(): Promise<void> {
   let simUnsubs: Array<() => void> = [];
   let hud!: Stage1Hud;
   let lobby!: LobbyModal;
+  let wasDashing = false;
+  let lastStructuresBuilt = 0;
+  let lastMineCount = 0;
+  let lastTechCount = 0;
+
+  const syncEdgeTrackers = (sim: GameSimulation): void => {
+    wasDashing = sim.player.isDashing;
+    lastStructuresBuilt = sim.stats.structuresBuilt;
+    lastMineCount = sim.mines.length;
+    lastTechCount = sim.unlockedTechs.size;
+  };
 
   const shouldPersistLocally = (): boolean =>
     transport.mode === 'local' || transport instanceof WebRtcHostTransport;
@@ -93,6 +104,7 @@ async function bootstrap(): Promise<void> {
 
   const wireSimEvents = (sim: GameSimulation): void => {
     for (const unsub of simUnsubs) unsub();
+    syncEdgeTrackers(sim);
     simUnsubs = [
       sim.onToast((msg, targetId) => {
         if (!targetId || targetId === sim.localPlayerId) {
@@ -110,7 +122,10 @@ async function bootstrap(): Promise<void> {
         void saveCurrentWorld('auto', true);
       }),
       sim.onMeleeSwing(() => sfx.playMelee()),
-      sim.onShot((ev) => sfx.playShot(ev.source === 'turret')),
+      sim.onShot((ev) => {
+        if (ev.weaponId === 'shotgun') sfx.playShotgun();
+        else sfx.playShot(ev.source === 'turret');
+      }),
       sim.onExplosion(() => sfx.playExplosion()),
       sim.onCorePulse((ev) => {
         if (ev.radius >= BALANCE.CORE_EMERGENCY_SHIELD_RADIUS) {
@@ -289,6 +304,7 @@ async function bootstrap(): Promise<void> {
         hud.forceRefresh();
         hud.showToast(`새 행성 시드 ${nextSeed} 착륙!`, 3.0);
       },
+      onCraftFeedback: () => sfx.playCraft(),
     },
     {
       isEffectsEnabled: () => renderer.atmosphere.effectsEnabled,
@@ -476,12 +492,32 @@ async function bootstrap(): Promise<void> {
         renderer.showOxygenOverlay = !renderer.showOxygenOverlay;
         hud.forceRefresh();
       }
+      if (hotkeys.pingPressed) {
+        transport.requestPing(frameInput.aimWorldX, frameInput.aimWorldY);
+      }
     }
 
     if (!lobby.isOpen) {
       transport.sendInput(frameInput);
     }
     transport.tick(dt, renderer.atmosphere.isNight());
+
+    if (!wasDashing && sim.player.isDashing) {
+      sfx.playDash();
+    }
+    wasDashing = sim.player.isDashing;
+    if (sim.stats.structuresBuilt > lastStructuresBuilt) {
+      sfx.playPlace();
+    }
+    lastStructuresBuilt = sim.stats.structuresBuilt;
+    if (sim.mines.length > lastMineCount) {
+      sfx.playMinePlace();
+    }
+    lastMineCount = sim.mines.length;
+    if (sim.unlockedTechs.size > lastTechCount) {
+      sfx.playResearchUnlock();
+    }
+    lastTechCount = sim.unlockedTechs.size;
 
     if (shouldPersistLocally()) {
       autosaveTimer += dt;

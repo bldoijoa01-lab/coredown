@@ -721,6 +721,46 @@ body {
 .side-modal > .panel {
   position: static;
   min-width: 274px;
+  max-height: calc(100vh - 210px);
+  overflow-y: auto;
+}
+
+.craft-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 4px 0 6px;
+}
+
+.craft-filter-row .btn {
+  font-size: 10.5px;
+  padding: 1px 5px;
+}
+
+.held-item-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 340px;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: #f4f7fb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background-color: #111e2d;
+  background-clip: padding-box;
+  border: 6px solid transparent;
+  border-image-source: var(--px-core-pill);
+  border-image-slice: 6;
+  border-image-width: 6px;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+}
+
+.held-item-pill .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .grid-4 {

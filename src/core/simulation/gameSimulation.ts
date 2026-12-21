@@ -142,6 +142,7 @@ export interface ShotEvent {
   readonly y: number;
   readonly angleRad: number;
   readonly turretCoord?: TileCoord;
+  readonly weaponId?: string;
 }
 
 function isPlayerBuiltStructure(obj: TileObjectType): boolean {
@@ -1382,6 +1383,7 @@ export class GameSimulation {
           undefined,
           p.id,
           i === 0,
+          weapon.id,
         );
       }
       return;
@@ -1469,6 +1471,7 @@ export class GameSimulation {
     turretCoord?: TileCoord,
     ownerPlayerId?: string,
     emitSound = true,
+    weaponId?: string,
   ): void {
     this.projectiles.push({
       id: this.nextEntityId++,
@@ -1485,9 +1488,14 @@ export class GameSimulation {
       ownerPlayerId,
     });
     if (emitSound) {
-      const ev: ShotEvent = turretCoord
-        ? { source, x, y, angleRad, turretCoord }
-        : { source, x, y, angleRad };
+      const ev: ShotEvent = {
+        source,
+        x,
+        y,
+        angleRad,
+        ...(turretCoord ? { turretCoord } : {}),
+        ...(weaponId ? { weaponId } : {}),
+      };
       for (const listener of this.shotListeners) {
         listener(ev);
       }
@@ -2358,6 +2366,15 @@ export class GameSimulation {
         p.inventory.removeItem(ItemId.IronIngot, 2);
         this.power.upgradeLink(l.id, 'iron');
         this.emitToast('전선을 철선(300W)으로 업그레이드했습니다.', p.id);
+        return;
+      }
+    }
+    // 철선에서 희귀 주괴 2개를 들고 있으면 고급선(800W)으로 업그레이드
+    for (const l of this.power.links.values()) {
+      if ((l.a === id || l.b === id) && l.tier === 'iron' && p.inventory.countOf(ItemId.RareIngot) >= 2) {
+        p.inventory.removeItem(ItemId.RareIngot, 2);
+        this.power.upgradeLink(l.id, 'advanced');
+        this.emitToast('⚡ 전선을 고급선(800W)으로 업그레이드했습니다.', p.id);
         return;
       }
     }
@@ -3419,16 +3436,19 @@ export class GameSimulation {
     this.power.setDemand(key, baseDemand + drain);
   }
 
-  public getRocketWireStatus(): 'unlinked' | 'copper' | 'iron' {
+  public getRocketWireStatus(): 'unlinked' | 'copper' | 'iron' | 'advanced' {
     if (!this.rocketState) return 'unlinked';
     const id = tileKey(this.rocketState.coord);
+    let foundIron = false;
     let foundCopper = false;
     for (const l of this.power.links.values()) {
       if (l.a === id || l.b === id) {
-        if (l.tier === 'iron') return 'iron';
-        foundCopper = true;
+        if (l.tier === 'advanced') return 'advanced';
+        if (l.tier === 'iron') foundIron = true;
+        else foundCopper = true;
       }
     }
+    if (foundIron) return 'iron';
     return foundCopper ? 'copper' : 'unlinked';
   }
 
@@ -3446,7 +3466,7 @@ export class GameSimulation {
     if (!hasLink) {
       this.tryRelinkPowerNode(rocket.coord, p);
     }
-    let upgraded = false;
+    let upgradedCopper = false;
     for (const l of this.power.links.values()) {
       if ((l.a === id || l.b === id) && l.tier === 'copper') {
         if (p.inventory.countOf(ItemId.IronIngot) < 2) {
@@ -3455,12 +3475,32 @@ export class GameSimulation {
         }
         p.inventory.removeItem(ItemId.IronIngot, 2);
         this.power.upgradeLink(l.id, 'iron');
-        upgraded = true;
+        upgradedCopper = true;
       }
     }
-    if (upgraded) {
+    if (upgradedCopper) {
       this.emitToast('⚡ 로켓 전력선을 철선(300W)으로 업그레이드했습니다.', playerId);
       return true;
+    }
+    const ironLinks = Array.from(this.power.links.values()).filter(
+      (l) => (l.a === id || l.b === id) && l.tier === 'iron',
+    );
+    if (ironLinks.length > 0) {
+      if (p.inventory.countOf(ItemId.RareIngot) < 2) {
+        this.emitToast('고급선(800W) 업그레이드에는 희귀 주괴 2개가 필요합니다.', playerId);
+        return false;
+      }
+      let upgradedAdv = false;
+      for (const l of ironLinks) {
+        if (p.inventory.countOf(ItemId.RareIngot) < 2) break;
+        p.inventory.removeItem(ItemId.RareIngot, 2);
+        this.power.upgradeLink(l.id, 'advanced');
+        upgradedAdv = true;
+      }
+      if (upgradedAdv) {
+        this.emitToast('⚡ 로켓 전력선을 고급선(800W)으로 업그레이드했습니다.', playerId);
+        return true;
+      }
     }
     return false;
   }

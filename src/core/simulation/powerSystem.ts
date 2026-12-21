@@ -1,7 +1,7 @@
 import { BALANCE } from '../config/balance';
 
 export type PowerNodeKind = 'core' | 'relay' | 'generator' | 'battery' | 'consumer';
-export type WireTier = 'copper' | 'iron';
+export type WireTier = 'copper' | 'iron' | 'advanced';
 
 export interface PowerNode {
   readonly id: string;
@@ -64,10 +64,12 @@ export interface PowerSnapshot {
 }
 
 export function wireCapacityWatts(tier: WireTier): number {
+  if (tier === 'advanced') return BALANCE.POWER_ADVANCED_WIRE_WATTS;
   return tier === 'iron' ? BALANCE.POWER_IRON_WIRE_WATTS : BALANCE.POWER_COPPER_WIRE_WATTS;
 }
 
 export function wireMaxHp(tier: WireTier): number {
+  if (tier === 'advanced') return BALANCE.POWER_ADVANCED_WIRE_HP;
   return tier === 'iron' ? BALANCE.POWER_IRON_WIRE_HP : BALANCE.POWER_COPPER_WIRE_HP;
 }
 
