@@ -67,6 +67,7 @@ export type PlayerAction =
   | { type: 'toggle_hotbar_set' }
   | { type: 'skip_bleedout' }
   | { type: 'trigger_wave_soon' }
+  | { type: 'practice_raid' }
   | { type: 'recover_game_over' }
   | { type: 'load_furnace_fuel'; woodCount: number }
   | { type: 'load_furnace_ore'; oreId: ItemId; count: number }

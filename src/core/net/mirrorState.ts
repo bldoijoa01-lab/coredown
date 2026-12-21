@@ -414,6 +414,9 @@ export function applyClientAction(
     case 'trigger_wave_soon':
       sim.threat.triggerWaveSoon(3);
       break;
+    case 'practice_raid':
+      sim.startPracticeRaid(playerId);
+      break;
     case 'recover_game_over':
       sim.recoverFromGameOver();
       break;
