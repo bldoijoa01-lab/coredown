@@ -116,6 +116,7 @@ export function buildStatePacket(
       warningSeconds: sim.threat.warningSeconds,
     },
     stats: { ...sim.stats },
+    latestRaidReport: sim.latestRaidReport,
     guideFlags: [...sim.guideFlags],
     players,
     enemies: sim.enemies.map((e) => ({
@@ -204,6 +205,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   }
 
   mirrorSim.stats.survivedSeconds = packet.stats.survivedSeconds;
+  mirrorSim.latestRaidReport = packet.latestRaidReport ?? null;
   mirrorSim.guideFlags.clear();
   for (const flag of packet.guideFlags ?? []) mirrorSim.guideFlags.add(flag);
   mirrorSim.stats.enemiesKilled = packet.stats.enemiesKilled;

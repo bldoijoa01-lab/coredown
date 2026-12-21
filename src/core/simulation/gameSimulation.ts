@@ -31,7 +31,7 @@ import {
 } from '../world/coords';
 import { BiomeType, GroundType, TileObjectType, isObjectSolid } from '../world/types';
 import { createTileWithObject, getLandmarkSites, getObjectDefinition } from '../world/worldGenerator';
-import { PowerGrid, wireCapacityWatts, type PowerComponentStats, type PowerNodeKind } from './powerSystem';
+import { PowerGrid, wireCapacityWatts, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
 import { WorldMap } from '../world/worldMap';
 import type {
   AssemblerState,
@@ -133,6 +133,16 @@ export interface WaveWarningEvent {
   readonly directionRad: number;
   readonly directionLabel: string;
   readonly enemyCount: number;
+}
+
+export type RaidReportEntry =
+  | { readonly kind: 'structure'; readonly coord: TileCoord; readonly object: TileObjectType }
+  | { readonly kind: 'wire'; readonly coord: TileCoord; readonly reason: PowerEvent['reason'] }
+  | { readonly kind: 'ammo'; readonly coord: TileCoord };
+
+export interface RaidReport {
+  readonly wave: number;
+  readonly entries: readonly RaidReportEntry[];
 }
 
 export interface ShotEvent {
@@ -243,6 +253,8 @@ export class GameSimulation {
 
   private nextEntityId = 1;
   private activeWaveInProgress = false;
+  private raidEntries: RaidReportEntry[] = [];
+  public latestRaidReport: RaidReport | null = null; // Session only; mirrored by StatePacket, not stored in saves.
   private readonly lastFogByPlayer = new Map<string, string>();
   private readonly pendingExploredCells: string[] = [];
 
@@ -792,6 +804,7 @@ export class GameSimulation {
       if (sourceNest) {
         sourceNest.wavesDispatched += 1;
       }
+      if (!this.activeWaveInProgress) this.raidEntries = [];
       this.activeWaveInProgress = true;
       const kindDesc = triggeredWave >= 3 ? '혼합 군단' : triggeredWave === 2 ? '돌격·굴착형' : '돌격형';
       this.emitToast(`웨이브 ${triggeredWave} 습격 시작! (${label} ${kindDesc} ×${count})`);
@@ -803,8 +816,13 @@ export class GameSimulation {
     if (this.activeWaveInProgress && !this.enemies.some((e) => !e.isNestGuard && !e.nightRoamer)) {
       this.activeWaveInProgress = false;
       this.stats.wavesCleared += 1;
-      this.emitToast('웨이브 방어 성공! 다음 습격까지 거점을 정비하세요.');
       const clearedWave = Math.max(1, this.threat.waveNumber - 1);
+      for (const turret of this.turrets.values()) {
+        if (turret.ammo <= 0) this.raidEntries.push({ kind: 'ammo', coord: { ...turret.coord } });
+      }
+      this.latestRaidReport = { wave: clearedWave, entries: this.raidEntries };
+      this.raidEntries = [];
+      this.emitToast('습격을 막았어요. 피해 보고에서 거점을 점검하세요.');
       for (const listener of this.waveClearedListeners) {
         listener(clearedWave);
       }
@@ -815,6 +833,17 @@ export class GameSimulation {
     if (this.guideFlags.has(flag)) return;
     this.guideFlags.add(flag);
     this.emitToast(`함선 AI · ${text}`, playerId);
+  }
+
+  private recordRaidWire(event: PowerEvent): void {
+    if (!this.activeWaveInProgress) return;
+    const [ax, ay, layer] = event.a.split(',').map(Number);
+    const [bx, by] = event.b.split(',').map(Number);
+    if (![ax, ay, layer, bx, by].every(Number.isFinite)) return;
+    this.raidEntries.push({
+      kind: 'wire', reason: event.reason,
+      coord: { x: Math.round((ax + bx) / 2), y: Math.round((ay + by) / 2), layer },
+    });
   }
 
   private tickSurvey(dt: number): void {
@@ -2113,6 +2142,9 @@ export class GameSimulation {
     }
     const def = getObjectDefinition(broken);
     const key = tileKey(target);
+    if (this.activeWaveInProgress && !byPlayer && def.isPlayerBuilt) {
+      this.raidEntries.push({ kind: 'structure', coord: { ...target }, object: broken });
+    }
 
     tile.object = TileObjectType.None;
     tile.objectHp = 0;
@@ -2201,7 +2233,8 @@ export class GameSimulation {
       this.vibrationSensors.delete(key);
       this.decoyBeacons.delete(key);
       this.nodeDrainMap.delete(key);
-      this.power.removeNode(key);
+      const brokenLinks = this.power.removeNode(key);
+      if (!byPlayer) for (const event of brokenLinks) this.recordRaidWire(event);
       this.relinkOrphanPowerNodes();
     }
 
@@ -2839,6 +2872,7 @@ export class GameSimulation {
 
     const events = this.power.tick(dt);
     for (const ev of events) {
+      this.recordRaidWire(ev);
       if (ev.reason === 'overload') {
         this.guideOnce('first-overload', '처음 과부하로 전선이 끊어졌어요. F1로 끊긴 곳을 찾아 부하를 줄이거나 철선으로 복구하세요.');
         this.emitToast('⚡ 과부하 단선! 고립된 쪽 중계기나 설비에서 철 주괴 2개를 들고 E를 눌러 철선으로 복구하세요.');
@@ -5013,6 +5047,7 @@ export class GameSimulation {
     this.projectiles.length = 0;
     this.grenades.length = 0;
     this.activeWaveInProgress = false;
+    this.raidEntries = [];
     this.threat.isWarningActive = false;
     this.threat.timeUntilNextWave = 0;
     for (const nest of this.nests) { nest.signalWarning = undefined; nest.agitation = 0; }

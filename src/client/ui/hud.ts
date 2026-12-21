@@ -15,11 +15,14 @@ import {
   RESEARCH_CATALOG,
   ROCKET_STAGE_SPECS,
   getItemDefinition,
+  getObjectDefinition,
   getTechDefinition,
   isStackEmpty,
   type CoreModuleId,
   type GameSimulation,
   type IGameTransport,
+  type RaidReportEntry,
+  type TileCoord,
 } from '../../core';
 import { getHudIconUrl, getItemIconUrl } from './pixelUiSprites';
 
@@ -67,10 +70,18 @@ export class Stage1Hud {
   private readonly statusEl: HTMLElement;
   private readonly bannerEl: HTMLElement;
   private readonly minimapCanvas: HTMLCanvasElement;
+  private readonly minimapButton = document.createElement('button');
   private readonly minimapCtx: CanvasRenderingContext2D;
   private readonly fullMapModalEl: HTMLElement;
   private readonly fullMapCanvas: HTMLCanvasElement;
   private readonly fullMapCtx: CanvasRenderingContext2D;
+  private readonly mapFocusLabel = document.createElement('span');
+  private readonly mapReset = document.createElement('button');
+  private mapFocus: { coord: TileCoord; label: string } | null = null;
+  private readonly reportButton = document.createElement('button');
+  private readonly reportPanel: HTMLElement;
+  private readonly reportBody = document.createElement('div');
+  private renderedReportWave: number | null = null;
   private readonly helpPanelEl: HTMLElement;
   private readonly bottomDockEl: HTMLElement;
   private readonly bottomMetaEl: HTMLElement;
@@ -80,6 +91,12 @@ export class Stage1Hud {
   private readonly centerBannerEl: HTMLElement;
   private readonly toastEl: HTMLElement;
   private readonly guideList = document.createElement('ol');
+  private readonly missionHint = document.createElement('div');
+  private readonly guideSummary = document.createElement('summary');
+  private readonly guide = document.createElement('details');
+  private readonly controlsToggle = document.createElement('button');
+  private lastSelection = '';
+  private slotPeekUntil = 0;
   private guideSignature = '';
 
   public showMenu = false; // Integrated inventory + crafting (v0.5 §7-1)
@@ -112,7 +129,8 @@ export class Stage1Hud {
     this.bannerEl = this.createEl('div', 'panel threat-banner safe');
 
     const topRight = this.createEl('div', 'top-right-stack');
-    const minimapPanel = document.createElement('div');
+    const minimapPanel = this.minimapButton;
+    minimapPanel.setAttribute('aria-label', '전체 지도 열기 (M)');
     minimapPanel.className = 'panel minimap-wrap';
     minimapPanel.title = '클릭 또는 M키로 전체 지도 열기';
     minimapPanel.addEventListener('click', () => this.toggleFullMap());
@@ -120,6 +138,7 @@ export class Stage1Hud {
     mmTitle.className = 'muted';
     mmTitle.textContent = '주변 지도 (M)';
     this.minimapCanvas = document.createElement('canvas');
+    this.minimapCanvas.setAttribute('aria-hidden', 'true');
     this.minimapCanvas.className = 'minimap-canvas';
     this.minimapCanvas.width = 68;
     this.minimapCanvas.height = 68;
@@ -128,12 +147,51 @@ export class Stage1Hud {
 
     this.helpPanelEl = document.createElement('div');
     this.helpPanelEl.className = 'panel help-panel';
-    const guide = document.createElement('details'); guide.className = 'panel flight-guide';
-    guide.open = localStorage.getItem('coredown-guide-fold') !== 'true';
-    const guideSummary = document.createElement('summary'); guideSummary.textContent = '함선 AI · 임무';
-    guide.addEventListener('toggle', () => localStorage.setItem('coredown-guide-fold', String(!guide.open)));
-    guide.append(guideSummary, this.guideList);
-    topRight.append(minimapPanel, this.helpPanelEl, guide);
+    const guide = this.guide; guide.className = 'panel flight-guide';
+    guide.open = localStorage.getItem('coredown-compact-guide') === 'open';
+    const guideSummary = this.guideSummary; guideSummary.textContent = '함선 AI · 임무';
+    guide.addEventListener('toggle', () => {
+      localStorage.setItem('coredown-compact-guide', guide.open ? 'open' : 'closed');
+      if (guide.open && this.showHelp) this.toggleHelp();
+    });
+    this.missionHint.className = 'mission-hint';
+    guide.append(guideSummary, this.missionHint, this.guideList);
+    topRight.append(minimapPanel, guide, this.helpPanelEl);
+    this.reportButton.className = 'panel hud-control raid-report-button';
+    this.reportButton.textContent = '피해 보고';
+    this.reportButton.hidden = true;
+    this.reportButton.setAttribute('aria-expanded', 'false');
+    this.reportButton.setAttribute('aria-controls', 'raid-report');
+    this.reportButton.onclick = () => {
+      if (!this.reportPanel.hidden) { this.hideRaidReport(); return; }
+      this.closePanels();
+      this.reportPanel.hidden = false;
+      this.reportButton.setAttribute('aria-expanded', 'true');
+      reportClose.focus();
+    };
+    topRight.insertBefore(this.reportButton, this.helpPanelEl);
+    this.reportPanel = this.createEl('section', 'panel raid-report');
+    this.reportPanel.id = 'raid-report';
+    this.reportPanel.setAttribute('aria-labelledby', 'raid-report-heading');
+    this.reportPanel.hidden = true;
+    const reportHeader = document.createElement('header');
+    const reportHeading = document.createElement('h2');
+    reportHeading.id = 'raid-report-heading';
+    reportHeading.textContent = '습격 피해 보고';
+    const reportClose = document.createElement('button');
+    reportClose.className = 'hud-control';
+    reportClose.textContent = '닫기';
+    reportClose.onclick = () => { this.hideRaidReport(); this.reportButton.focus(); };
+    reportHeader.append(reportHeading, reportClose);
+    this.reportPanel.append(reportHeader, this.reportBody);
+    this.controlsToggle.className = 'hud-control';
+    this.controlsToggle.textContent = '상세 ▾';
+    this.controlsToggle.setAttribute('aria-expanded', 'false');
+    this.controlsToggle.onclick = () => {
+      const expanded = this.statusEl.classList.toggle('expanded');
+      this.controlsToggle.setAttribute('aria-expanded', String(expanded));
+      this.controlsToggle.textContent = expanded ? '접기 ▴' : '상세 ▾';
+    };
 
     // Full Map Modal
     this.fullMapModalEl = this.createEl('div', 'panel fullmap-modal');
@@ -143,6 +201,7 @@ export class Stage1Hud {
     fmHeader.style.width = '100%';
     fmHeader.innerHTML = '<span>행성 탐사 지도 (전장의 안개)</span>';
     const fmClose = document.createElement('button');
+    fmClose.dataset.mapClose = '';
     fmClose.className = 'btn';
     fmClose.textContent = '닫기 (M)';
     fmClose.addEventListener('click', () => this.toggleFullMap());
@@ -152,6 +211,15 @@ export class Stage1Hud {
     this.fullMapCanvas.width = 140;
     this.fullMapCanvas.height = 140;
     this.fullMapCtx = this.fullMapCanvas.getContext('2d')!;
+    this.fullMapCanvas.setAttribute('role', 'img');
+    this.fullMapCanvas.setAttribute('aria-label', '행성 탐사 지도');
+    const mapLocation = document.createElement('div');
+    mapLocation.className = 'fullmap-location';
+    this.mapReset.className = 'hud-control';
+    this.mapReset.textContent = '내 위치';
+    this.mapReset.hidden = true;
+    this.mapReset.onclick = () => { this.mapFocus = null; this.renderFullMap(this.transport.getSimulation()); fmClose.focus(); };
+    mapLocation.append(this.mapFocusLabel, this.mapReset);
     const fmLegend = document.createElement('div');
     fmLegend.className = 'fullmap-legend';
     fmLegend.innerHTML =
@@ -161,8 +229,8 @@ export class Stage1Hud {
       '<span style="color:#62f58a">■ 포탑/용광로</span>' +
       '<span style="color:#ff5252">● 적</span>' +
       '<span style="color:#ff5cd6">◆ 둥지</span>' +
-      '<span style="color:#ffd84d">▲ 로켓</span><span style="color:#a5f8dc">■ 탐사 지점</span><span style="color:#ffcd81">○ 활동 신호</span>';
-    this.fullMapModalEl.append(fmHeader, this.fullMapCanvas, fmLegend);
+      '<span style="color:#ffd84d">▲ 로켓</span><span style="color:#a5f8dc">■ 탐사 지점</span><span style="color:#ffcd81">○ 활동 신호</span><span style="color:#ff9c54">➜ 습격 방향</span>';
+    this.fullMapModalEl.append(fmHeader, mapLocation, this.fullMapCanvas, fmLegend);
 
     this.integratedModalEl = this.createEl('div', 'integrated-modal');
     this.integratedModalEl.style.display = 'none';
@@ -189,6 +257,8 @@ export class Stage1Hud {
 
   public setTransport(transport: IGameTransport): void {
     this.transport = transport;
+    this.renderedReportWave = null;
+    this.hideRaidReport();
     this.forceRefresh();
   }
 
@@ -218,27 +288,61 @@ export class Stage1Hud {
   }
 
   public toggleMenu(): void {
+    this.hideRaidReport();
+    if (this.showFullMap) this.toggleFullMap();
     this.showMenu = !this.showMenu;
     this.lastMenuSig = '';
     this.update(0, true);
   }
 
   public toggleFullMap(): void {
+    if (!this.showFullMap && (this.showMenu || this.sideModalEl.childElementCount)) this.closePanels();
+    const hadFocus = this.fullMapModalEl.contains(document.activeElement);
     this.showFullMap = !this.showFullMap;
+    this.hideRaidReport();
+    this.mapFocus = null;
     this.fullMapModalEl.style.display = this.showFullMap ? 'flex' : 'none';
     if (this.showFullMap) {
       this.renderFullMap(this.transport.getSimulation());
+      this.fullMapModalEl.querySelector<HTMLButtonElement>('[data-map-close]')?.focus();
+    } else if (hadFocus && !this.root.classList.contains('focus-play')) {
+      this.minimapButton.focus();
     }
   }
 
   public toggleHelp(): void {
+    if (!this.showHelp) { this.guide.open = false; this.root.classList.remove('focus-play'); }
     this.showHelp = !this.showHelp;
     this.renderHelp();
   }
 
+  public toggleFocus(): void {
+    const active = this.root.classList.toggle('focus-play');
+    if (active) this.hideRaidReport();
+    this.slotPeekUntil = 0;
+    this.root.classList.remove('peek-slot');
+    if (active && this.controlsToggle.getAttribute('aria-expanded') === 'true') this.controlsToggle.click();
+    this.showToast(active ? '몰입 모드 · V로 화면 복원' : '기본 화면으로 돌아왔어요.', 1.8);
+  }
+
+  public dismissOverlay(): boolean {
+    if (this.showFullMap) this.toggleFullMap();
+    else if (!this.reportPanel.hidden) { this.hideRaidReport(); this.reportButton.focus(); }
+    else if (this.showMenu || this.sideModalEl.childElementCount) this.closePanels();
+    else if (this.showHelp) this.toggleHelp();
+    else if (this.guide.open && !this.root.classList.contains('focus-play')) this.guide.open = false;
+    else if (this.statusEl.classList.contains('expanded')) this.controlsToggle.click();
+    else return false;
+    return true;
+  }
+
   public closePanels(): void {
+    this.hideRaidReport();
+    if (this.controlsToggle.getAttribute('aria-expanded') === 'true') this.controlsToggle.click();
+    if (this.showHelp) this.toggleHelp();
     this.showMenu = false;
     this.showFullMap = false;
+    this.mapFocus = null;
     this.fullMapModalEl.style.display = 'none';
     this.transport.requestCloseModals();
     this.lastMenuSig = '';
@@ -255,6 +359,10 @@ export class Stage1Hud {
     }
 
     const now = performance.now();
+    if (this.slotPeekUntil && now >= this.slotPeekUntil) {
+      this.slotPeekUntil = 0;
+      this.root.classList.remove('peek-slot');
+    }
     if (!force && now - this.lastUiSync < 80) {
       return;
     }
@@ -263,6 +371,10 @@ export class Stage1Hud {
     const sim = this.transport.getSimulation();
     this.renderStatus(sim);
     this.renderThreatBanner(sim);
+    this.renderRaidReport(sim);
+    const hint = this.bannerEl.querySelector('.starter-hint')?.innerHTML ?? '';
+    if (this.missionHint.innerHTML !== hint) this.missionHint.innerHTML = hint;
+    this.root.classList.toggle('show-dock', this.showMenu || sim.player.hp < sim.player.maxHp || !!(sim.coreState && sim.coreState.hp < sim.coreState.maxHp));
     this.renderBottomDock(sim);
     this.renderIntegratedModal(sim);
     this.renderSideModal(sim);
@@ -299,6 +411,7 @@ export class Stage1Hud {
     if (sig === this.guideSignature) return;
     this.guideSignature = sig;
     const active = steps.findIndex(([done]) => !done);
+    this.guideSummary.textContent = `임무 ${steps.filter(([done]) => done).length}/${steps.length}`;
     this.guideList.replaceChildren(...steps.map(([done, label, hint], i) => {
       const li = document.createElement('li');
       li.textContent = `${done ? '✓' : i + 1 + '.'} ${label}`;
@@ -393,26 +506,28 @@ export class Stage1Hud {
     rowInfo.innerHTML = `<strong>${BIOME_NAMES[tile.biome]}</strong><span class="muted">${diffLabel}${hcTag} (${tc.x},${tc.y})</span>`;
 
     const rowActions = document.createElement('div');
-    rowActions.className = 'status-row';
+    rowActions.className = 'status-row hud-actions';
     rowActions.style.marginTop = '5px';
     rowActions.style.gap = '4px';
 
     const menuBtn = document.createElement('button');
     menuBtn.className = `btn ${this.showMenu ? 'btn-active' : ''}`;
     menuBtn.style.flex = '1';
-    menuBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('bag')}" alt="" />가방·제작 (I/C)`;
     menuBtn.addEventListener('click', () => this.toggleMenu());
 
     const lobbyBtn = document.createElement('button');
     lobbyBtn.className = 'btn btn-active';
-    lobbyBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('lobby')}" alt="" />로비`;
+    lobbyBtn.textContent = '메뉴';
     lobbyBtn.addEventListener('click', () => this.actions.onOpenLobby());
-    rowActions.append(menuBtn, lobbyBtn);
+    menuBtn.textContent = '가방 I';
+    menuBtn.title = '가방·제작 (I/C)';
+    rowActions.append(menuBtn, lobbyBtn, this.controlsToggle);
 
     const rowPower = document.createElement('div');
-    rowPower.className = 'status-row';
+    rowPower.className = 'status-row power-readout';
     if (pw) {
       const sat = Math.round(pw.satisfaction * 100);
+      rowPower.classList.toggle('low-power', sat < 100);
       const color = sat >= 100 ? '#9be564' : sat >= 50 ? '#ffe27a' : '#ff7a6e';
       const batt = pw.capacityWs > 0 ? ` · ${Math.round(pw.storedWs)}/${pw.capacityWs}Ws` : '';
       rowPower.innerHTML = `<strong style="color:${color};display:inline-flex;align-items:center;gap:3px"><img class="hud-px-icon-sm" src="${getHudIconUrl('power')}" alt="" />${Math.round(pw.supplyWatts)}/${Math.round(pw.demandWatts)}W</strong><span class="muted">${sat}%${batt}</span>`;
@@ -438,6 +553,7 @@ export class Stage1Hud {
         if (p.id === sim.localPlayerId) continue;
         const tr = document.createElement('div');
         tr.className = 'team-row';
+        tr.classList.toggle('rescue', p.lifeState !== 'alive');
         const stateTxt =
           p.lifeState === 'downed'
             ? `<span class="ing-missing">쓰러짐! ${Math.ceil(p.downedTimer)}s (E구조)</span>`
@@ -454,6 +570,10 @@ export class Stage1Hud {
 
     if (vc) {
       const overlayRow = document.createElement('div');
+      const focus = document.createElement('button');
+      focus.className = 'hud-control focus-toggle'; focus.textContent = '몰입 모드 (V)';
+      focus.onclick = () => this.toggleFocus();
+      this.statusEl.append(focus);
       overlayRow.className = 'overlay-row';
 
       const pwrOvBtn = document.createElement('button');
@@ -483,7 +603,7 @@ export class Stage1Hud {
         this.forceRefresh();
       });
 
-      const signalBtn = document.createElement('button'); signalBtn.className = 'btn'; signalBtn.textContent = '신호 F4';
+      const signalBtn = document.createElement('button'); signalBtn.className = `btn ${vc.isSignalOverlayEnabled() ? 'btn-active' : ''}`; signalBtn.textContent = '신호 F4';
       signalBtn.setAttribute('aria-pressed', String(vc.isSignalOverlayEnabled()));
       signalBtn.addEventListener('click', () => { vc.toggleSignalOverlay(); this.forceRefresh(); });
       overlayRow.append(pwrOvBtn, bldOvBtn, o2OvBtn, signalBtn);
@@ -646,16 +766,18 @@ export class Stage1Hud {
     if (sim.phase === GamePhase.BaseSelection) {
       const playerCount = sim.getConnectedPlayers().length;
       const hint = this.getStarterHint(sim);
-      const sig = `base|${timeLabel}|${playerCount}|${hint}`;
+      const sig = `base|${timeLabel}|${playerCount}|${hint}|${sim.player.selectedHotbarIndex}|${sim.player.activeHotbarSet}`;
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner safe starter';
       const subText =
         playerCount >= 2
           ? `<b>1</b>번 코어 키트로 빈 땅을 클릭해요. 후보 ${BALANCE.CORE_PROPOSAL_OK_RADIUS}타일 안에서 모두 동의하면 설치돼요.`
-          : '<b>1</b>번 코어 키트로 가까운 빈 땅을 클릭해 거점을 세워요.';
+          : sim.player.selectedHotbarIndex === 0 && sim.player.activeHotbarSet === 0
+            ? '가까운 빈 땅 클릭 · 코어 설치'
+            : sim.player.activeHotbarSet === 0 ? '1번 · 코어 키트 선택' : 'Q · 작업 세트 전환';
       this.bannerEl.innerHTML =
-        `<div class="threat-title">기지 선정 단계 (${timeLabel})</div>` +
+        `<div class="threat-title">${timeLabel} · 기지 선정</div>` +
         `<div class="threat-sub">${subText}</div>` +
         `<div class="starter-hint">설치 전엔 습격이 없어요.<br>${hint}</div>`;
       return;
@@ -704,7 +826,7 @@ export class Stage1Hud {
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner minimal starter';
       this.bannerEl.innerHTML =
-        `<div class="threat-title">활동 신호 ${radius}타일 · 반응 둥지 ${agitated}개</div>` +
+        `<div class="threat-title"><img class="hud-px-icon" src="${phaseIcon}" alt="" />${timeLabel} · 활동 신호 ${radius}타일${agitated ? ` · 반응 ${agitated}곳` : ''}</div>` +
         `<div class="starter-hint">${hint}</div>`;
       return;
     }
@@ -829,7 +951,8 @@ export class Stage1Hud {
       '<b>우클릭/E</b> 코어 콘솔·상자·용광로·발전기·퓨즈·포탑',
       '<b>E 길게(3초)</b> 쓰러진 팀원 구조',
       '<b>1~0/휠</b> 핫바 10칸 · <b>Q</b> 작업↔전투 세트',
-      '<b>F1/F2/F3</b> 전력 / 건설 영역 / 산소 오버레이',
+      '<b>F1~F4</b> 전력 / 건설 영역 / 산소 / 신호',
+      '<b>V</b> 몰입 모드 켜기·끄기',
       '<b>I/C/Tab</b> 통합 가방·제작 · <b>M</b> 전체 지도',
       '<b>R</b> 솔로 코어 부활 · <b>[ ]</b> 줌 · <b>Esc</b> 닫기',
     ].join('<br>');
@@ -838,6 +961,12 @@ export class Stage1Hud {
 
   private renderBottomDock(sim: GameSimulation): void {
     const baseOffset = sim.player.activeHotbarSet * HOTBAR_SLOT_COUNT;
+    const selection = String(baseOffset + sim.player.selectedHotbarIndex);
+    if (this.lastSelection && this.lastSelection !== selection) {
+      this.slotPeekUntil = performance.now() + 1350;
+      this.root.classList.add('peek-slot');
+    }
+    this.lastSelection = selection;
     let sig = `${sim.player.activeHotbarSet}|${sim.player.selectedHotbarIndex}|${sim.coreState ? `${sim.coreState.hp}/${sim.coreState.maxHp}` : 'nocore'}|`;
     for (let i = 0; i < HOTBAR_SLOT_COUNT; i++) {
       const s = sim.player.inventory.getSlot(baseOffset + i);
@@ -851,8 +980,8 @@ export class Stage1Hud {
     swapBtn.className = `btn ${sim.player.activeHotbarSet === 1 ? 'btn-danger' : 'btn-active'}`;
     swapBtn.innerHTML =
       sim.player.activeHotbarSet === 0
-        ? `<img class="hud-px-icon-sm" src="${getHudIconUrl('work')}" alt="" />세트 1: 작업 (Q)`
-        : `<img class="hud-px-icon-sm" src="${getHudIconUrl('combat')}" alt="" />세트 2: 전투 (Q)`;
+        ? `<img class="hud-px-icon-sm" src="${getHudIconUrl('work')}" alt="" />작업 Q`
+        : `<img class="hud-px-icon-sm" src="${getHudIconUrl('combat')}" alt="" />전투 Q`;
     swapBtn.addEventListener('click', () => {
       this.transport.requestToggleHotbarSet();
       this.forceRefresh();
@@ -896,6 +1025,8 @@ export class Stage1Hud {
         },
       );
       this.hotbarEl.appendChild(btn);
+      btn.setAttribute('aria-label', `${keyLabel}번 ${stack.count ? getItemDefinition(stack.id).displayName + ' ' + stack.count + '개' : '빈 슬롯'}`);
+      btn.setAttribute('aria-pressed', String(sim.player.selectedHotbarIndex === i));
     }
   }
 
@@ -1935,14 +2066,79 @@ export class Stage1Hud {
     return btn;
   }
 
+  private hideRaidReport(): void {
+    this.reportPanel.hidden = true;
+    this.reportButton.setAttribute('aria-expanded', 'false');
+  }
+
+  private renderRaidReport(sim: GameSimulation): void {
+    const report = sim.latestRaidReport;
+    const warningDirection = sim.threat.isWarningActive ? `${sim.threat.upcomingDirectionLabel} 방향 습격 예고` : '';
+    const mapLabel = warningDirection ? `전체 지도 열기 (M) · ${warningDirection}` : '전체 지도 열기 (M)';
+    if (this.minimapButton.getAttribute('aria-label') !== mapLabel) this.minimapButton.setAttribute('aria-label', mapLabel);
+    const combat = sim.threat.isWarningActive || sim.enemies.some(e => !e.isNestGuard && !e.nightRoamer);
+    this.reportButton.hidden = !report || combat || sim.phase !== GamePhase.ActiveDefense;
+    if (this.reportButton.hidden && !this.reportPanel.hidden) this.hideRaidReport();
+    if (!report) { this.renderedReportWave = null; return; }
+    if (this.renderedReportWave === report.wave) return;
+    this.renderedReportWave = report.wave;
+
+    const categories = [
+      ['structure', '파괴된 구조물'], ['wire', '끊긴 전선'], ['ammo', '탄약이 빈 포탑'],
+    ] as const;
+    const wave = document.createElement('p');
+    wave.className = 'raid-report-wave';
+    wave.textContent = `${report.wave}차 습격 · 방어 완료`;
+    this.reportBody.replaceChildren(wave);
+    if (!report.entries.length) {
+      const empty = document.createElement('p');
+      empty.textContent = '복구할 피해 없음';
+      this.reportBody.append(empty);
+      return;
+    }
+    for (const [kind, title] of categories) {
+      const entries = report.entries.filter(entry => entry.kind === kind);
+      const heading = document.createElement('h3');
+      heading.textContent = `${title} · ${entries.length}`;
+      this.reportBody.append(heading);
+      if (!entries.length) continue;
+      const list = document.createElement('ul');
+      for (const entry of entries) {
+        const li = document.createElement('li');
+        const button = document.createElement('button');
+        button.className = 'hud-control';
+        const label = this.raidEntryLabel(entry);
+        const position = `${entry.coord.x}, ${entry.coord.y}`;
+        button.textContent = `${label} · (${position}) →`;
+        button.setAttribute('aria-label', `${label} (${position}) 지도에서 보기`);
+        button.onclick = () => {
+          if (!this.showFullMap) this.toggleFullMap();
+          this.mapFocus = { coord: entry.coord, label: `${label} · (${position})` };
+          this.renderFullMap(this.transport.getSimulation());
+          this.mapReset.focus();
+        };
+        li.append(button);
+        list.append(li);
+      }
+      this.reportBody.append(list);
+    }
+  }
+
+  private raidEntryLabel(entry: RaidReportEntry): string {
+    if (entry.kind === 'structure') return getObjectDefinition(entry.object).displayName;
+    if (entry.kind === 'ammo') return '포탑 재보급';
+    return entry.reason === 'fuse' ? '퓨즈 차단' : entry.reason === 'overload' ? '과부하 단선' : '파괴된 전선';
+  }
+
   private drawMapCanvas(
     ctx: CanvasRenderingContext2D,
     size: number,
     step: number,
     sim: GameSimulation,
+    focus?: TileCoord,
   ): void {
     const half = size / 2;
-    const center = sim.player.currentTileCoord;
+    const center = focus ?? sim.player.currentTileCoord;
 
     ctx.fillStyle = '#080d14';
     ctx.fillRect(0, 0, size, size);
@@ -2085,6 +2281,7 @@ export class Stage1Hud {
     // Enemies (red)
     ctx.fillStyle = '#ff5252';
     for (const e of sim.enemies) {
+      if (e.layer !== center.layer || !sim.isWorldExplored(Math.floor(e.x), Math.floor(e.y), e.layer)) continue;
       const ex = half + (e.x - center.x) / step;
       const ey = half + (e.y - center.y) / step;
       ctx.fillRect(ex - 1.5, ey - 1.5, 3, 3);
@@ -2099,22 +2296,47 @@ export class Stage1Hud {
       ctx.fillRect(tx - 1.8, ty - 1.8, 3.6, 3.6);
     }
 
-    // Wave warning red direction ping
+    // Use the same bearing and shape on both maps; it indicates the incoming side, not the nest location.
     if (sim.threat.isWarningActive) {
-      const wx = half + Math.cos(sim.threat.upcomingDirectionRad) * (half - 4);
-      const wy = half + Math.sin(sim.threat.upcomingDirectionRad) * (half - 4);
-      ctx.fillStyle = '#ff4d42';
+      const angle = sim.threat.upcomingDirectionRad;
+      const dx = Math.cos(angle), dy = Math.sin(angle);
+      const inset = ctx === this.minimapCtx ? 16 : 10;
+      const r = (half - inset) / Math.max(Math.abs(dx), Math.abs(dy));
+      ctx.save();
+      ctx.translate(half + dx * r, half + dy * r);
+      ctx.rotate(angle);
       ctx.beginPath();
-      ctx.arc(wx, wy, 3.2, 0, Math.PI * 2);
+      ctx.moveTo(6, 0);
+      ctx.lineTo(-1, -5);
+      ctx.lineTo(-1, -2);
+      ctx.lineTo(-6, -2);
+      ctx.lineTo(-6, 2);
+      ctx.lineTo(-1, 2);
+      ctx.lineTo(-1, 5);
+      ctx.closePath();
+      ctx.strokeStyle = '#281507';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#ff9c54';
       ctx.fill();
+      ctx.restore();
     }
 
     // Local player beacon
-    ctx.fillStyle = sim.player.color;
-    ctx.fillRect(half - 1.5, half - 1.5, 3, 3);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 0.7;
-    ctx.strokeRect(half - 2, half - 2, 4, 4);
+    if (sim.player.layer === center.layer) {
+      const px = half + (sim.player.currentTileCoord.x - center.x) / step;
+      const py = half + (sim.player.currentTileCoord.y - center.y) / step;
+      ctx.fillStyle = sim.player.color;
+      ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 0.7;
+      ctx.strokeRect(px - 2, py - 2, 4, 4);
+    }
+    if (focus) {
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#ffcf7b';
+      ctx.strokeRect(half - 4, half - 4, 8, 8);
+    }
   }
 
   private renderMinimap(sim: GameSimulation): void {
@@ -2122,6 +2344,11 @@ export class Stage1Hud {
   }
 
   private renderFullMap(sim: GameSimulation): void {
-    this.drawMapCanvas(this.fullMapCtx, this.fullMapCanvas.width, 2, sim);
+    const label = this.mapFocus?.label || (sim.threat.isWarningActive ? `${sim.threat.upcomingDirectionLabel} 방향 습격 예고` : '');
+    if (this.mapFocusLabel.textContent !== label) this.mapFocusLabel.textContent = label;
+    const canvasLabel = label ? `행성 탐사 지도 · ${label}` : '행성 탐사 지도';
+    if (this.fullMapCanvas.getAttribute('aria-label') !== canvasLabel) this.fullMapCanvas.setAttribute('aria-label', canvasLabel);
+    this.mapReset.hidden = !this.mapFocus;
+    this.drawMapCanvas(this.fullMapCtx, this.fullMapCanvas.width, 2, sim, this.mapFocus?.coord);
   }
 }

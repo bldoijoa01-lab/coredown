@@ -7,28 +7,12 @@ export type TimeMode = 'auto' | 'day' | 'golden' | 'night';
 const LIGHTMAP_W = 320;
 const LIGHTMAP_H = 180;
 
-interface AmbientParticle {
-  x: number; // normalized viewport 0..1
-  y: number; // normalized viewport 0..1
-  vx: number;
-  vy: number;
-  phase: number;
-  size: number;
-  cyan: boolean;
-}
-
-interface RainDrop {
-  x: number;
-  y: number;
-  speed: number;
-  len: number;
-}
-
-interface RainSplash {
-  x: number;
-  y: number;
-  life: number;
-  maxLife: number;
+// A cell keeps the same seed as the camera moves, including at negative coordinates.
+function cellNoise(x: number, y: number, salt: number): number {
+  let h = Math.imul(x, 0x85ebca6b) ^ Math.imul(y, 0xc2b2ae35) ^ Math.imul(salt, 0x27d4eb2d);
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+  return ((h ^ (h >>> 16)) >>> 0) / 0x100000000;
 }
 
 function lerp(a: number, b: number, t: number): number {
@@ -73,9 +57,6 @@ export class AtmosphereLayer {
   private readonly vignetteSprite: Sprite;
   private readonly vignetteTexture: Texture;
 
-  private readonly particles: AmbientParticle[] = [];
-  private readonly rainDrops: RainDrop[] = [];
-  private readonly splashes: RainSplash[] = [];
   private elapsed = 0;
 
   constructor() {
@@ -125,33 +106,9 @@ export class AtmosphereLayer {
     this.screenFxContainer.addChild(
       this.lightmapSprite,
       this.godRayGraphics,
-      this.particleGraphics,
-      this.rainGraphics,
       this.vignetteSprite,
     );
-
-    // Pooled floating golden sparkles / midnight fireflies
-    for (let i = 0; i < 48; i++) {
-      this.particles.push({
-        x: Math.random(),
-        y: Math.random(),
-        vx: (Math.random() - 0.5) * 0.022,
-        vy: -0.008 - Math.random() * 0.012,
-        phase: Math.random() * Math.PI * 2,
-        size: 1.5 + Math.random() * 1.8,
-        cyan: i % 5 === 0,
-      });
-    }
-
-    // Pooled rain streaks
-    for (let i = 0; i < 110; i++) {
-      this.rainDrops.push({
-        x: Math.random(),
-        y: Math.random(),
-        speed: 0.75 + Math.random() * 0.55,
-        len: 10 + Math.random() * 10,
-      });
-    }
+    this.worldFxContainer.addChild(this.particleGraphics, this.rainGraphics);
   }
 
   public getTimeLabel(): string {
@@ -225,7 +182,7 @@ export class AtmosphereLayer {
       const sp = new Sprite(this.bloomTexture);
       sp.anchor.set(0.5);
       sp.blendMode = 'add';
-      this.worldFxContainer.addChild(sp);
+      this.worldFxContainer.addChildAt(sp, this.bloomSprites.length);
       this.bloomSprites.push(sp);
     }
     for (let i = 0; i < this.bloomSprites.length; i++) {
@@ -333,79 +290,69 @@ export class AtmosphereLayer {
       }
     }
 
-    // 4. Drifting Golden Sparkles / Midnight Fireflies
-    this.particleGraphics.clear();
-    const fireflyMode = nightWeight > 0.35;
-    for (const p of this.particles) {
-      p.x += (p.vx + Math.sin(this.elapsed * 0.9 + p.phase) * 0.012) * dt;
-      p.y += (p.vy + Math.cos(this.elapsed * 0.7 + p.phase * 1.3) * 0.008) * dt;
-      if (p.x < -0.02) p.x = 1.02;
-      if (p.x > 1.02) p.x = -0.02;
-      if (p.y < -0.02) p.y = 1.02;
-      if (p.y > 1.02) p.y = -0.02;
-
-      const twinkle = 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(this.elapsed * (fireflyMode ? 2.6 : 3.4) + p.phase), 1.6);
-      const sx = p.x * viewW;
-      const sy = p.y * viewH;
-
-      if (fireflyMode) {
-        const col = p.cyan ? 0x6bf7ff : 0xffe45e;
-        this.particleGraphics.circle(sx, sy, p.size * 3.8).fill({ color: col, alpha: twinkle * 0.16 });
-        this.particleGraphics.circle(sx, sy, p.size * 1.9).fill({ color: col, alpha: twinkle * 0.38 });
-        this.particleGraphics.circle(sx, sy, p.size * 0.75).fill({ color: 0xffffe6, alpha: twinkle * 0.95 });
-      } else {
-        const alpha = twinkle * (goldenWeight > 0.25 ? 0.78 : 0.45);
-        this.particleGraphics.circle(sx, sy, p.size * 1.6).fill({ color: 0xfff5c7, alpha: alpha * 0.28 });
-        this.particleGraphics.rect(sx - 1.5, sy - 1.5, 3, 3).fill({ color: 0xffffff, alpha });
-      }
-    }
-
-    // 5. Optional Gentle Rain + Ground Splash Rings
-    this.rainGraphics.clear();
-    if (this.rainEnabled) {
-      for (const drop of this.rainDrops) {
-        drop.x -= 0.14 * drop.speed * dt;
-        drop.y += drop.speed * dt;
-        if (drop.y > 1.02 || drop.x < -0.04) {
-          if (Math.random() < 0.35 && this.splashes.length < 40) {
-            this.splashes.push({
-              x: clamp01(drop.x) * viewW,
-              y: Math.random() * viewH,
-              life: 0.24,
-              maxLife: 0.24,
-            });
-          }
-          drop.x = Math.random() * 1.18;
-          drop.y = -0.05;
-        }
-        const sx = drop.x * viewW;
-        const sy = drop.y * viewH;
-        this.rainGraphics
-          .moveTo(sx, sy)
-          .lineTo(sx - drop.len * 0.24, sy + drop.len)
-          .stroke({ width: 1.3, color: 0xbde2ff, alpha: 0.44 });
-      }
-
-      for (let i = this.splashes.length - 1; i >= 0; i--) {
-        const sp = this.splashes[i];
-        sp.life -= dt;
-        if (sp.life <= 0) {
-          this.splashes.splice(i, 1);
-          continue;
-        }
-        const progress = 1 - sp.life / sp.maxLife;
-        this.rainGraphics
-          .ellipse(sp.x, sp.y, 2 + progress * 6, 1 + progress * 2.4)
-          .stroke({ width: 1, color: 0xd9f2ff, alpha: (1 - progress) * 0.48 });
-      }
-    } else if (this.splashes.length > 0) {
-      this.splashes.length = 0;
-    }
+    // Cull by world bounds, but never generate positions relative to the screen.
+    const left = camX * TILE_PX - viewW / (2 * zoom);
+    const top = camY * TILE_PX - viewH / (2 * zoom);
+    const right = left + viewW / zoom;
+    const bottom = top + viewH / zoom;
+    this.drawMotes(left, top, right, bottom, nightWeight > 0.35, goldenWeight);
+    this.drawRain(left, top, right, bottom);
 
     // 6. Edge Vignette
     this.vignetteSprite.width = viewW;
     this.vignetteSprite.height = viewH;
     this.vignetteSprite.alpha = lerp(0.55, 0.92, nightWeight);
+  }
+
+  private drawMotes(left: number, top: number, right: number, bottom: number, night: boolean, golden: number): void {
+    const g = this.particleGraphics.clear();
+    const cell = 44;
+    for (let row = Math.floor((top - 16) / cell); row <= Math.floor((bottom + 16) / cell); row++) {
+      for (let col = Math.floor((left - 16) / cell); col <= Math.floor((right + 16) / cell); col++) {
+        const phase = cellNoise(col, row, 1) * Math.PI * 2;
+        const size = 0.45 + cellNoise(col, row, 2) * 0.55;
+        const x = (col + cellNoise(col, row, 3)) * cell + Math.sin(this.elapsed * 1.2 + phase) * 8;
+        const y = (row + cellNoise(col, row, 4)) * cell + Math.cos(this.elapsed * 0.8 + phase * 1.6) * 6;
+        const twinkle = 0.15 + 0.85 * (0.5 + 0.5 * Math.sin(this.elapsed * 2.6 + phase)) ** 2;
+        if (night) {
+          const color = size < 0.56 ? 0x75e7eb : 0xe9dc73;
+          g.circle(x, y, size * 3.4).fill({ color, alpha: twinkle * 0.15 });
+          g.circle(x, y, size * 1.6).fill({ color, alpha: twinkle * 0.46 });
+          g.circle(x, y, size * 0.68).fill({ color: 0xffffe6, alpha: twinkle * 0.86 });
+        } else {
+          g.circle(x, y, size * 1.4).fill({ color: 0xffefd0, alpha: twinkle * (0.22 + golden * 0.28) });
+        }
+      }
+    }
+  }
+
+  private drawRain(left: number, top: number, right: number, bottom: number): void {
+    const g = this.rainGraphics.clear();
+    if (!this.rainEnabled) return;
+    const cell = 25;
+    const wind = 0.23;
+    const maxFall = 72;
+    for (let row = Math.floor((top - 10) / cell); row <= Math.floor((bottom + maxFall + 10) / cell); row++) {
+      for (let col = Math.floor((left - maxFall * wind - 8) / cell); col <= Math.floor((right + 8) / cell); col++) {
+        const clock = this.elapsed * (1.2 + cellNoise(col, row, 5) * 0.9) + cellNoise(col, row, 6);
+        const cycle = Math.floor(clock);
+        const age = clock - cycle;
+        const groundX = (col + cellNoise(col, row, cycle + 7)) * cell;
+        const groundY = (row + cellNoise(col, row, -cycle - 8)) * cell;
+        if (age < 0.72) {
+          const height = (1 - age / 0.72) * maxFall;
+          const tail = Math.min(8, age * maxFall);
+          if (height <= 0 || groundY - height - tail > bottom + 4 || groundY - height < top - 4) continue;
+          const x = groundX + height * wind;
+          const y = groundY - height;
+          if (tail > 0) g.moveTo(x + tail * wind, y - tail).lineTo(x, y).stroke({ width: 0.43, color: 0xbde2ff, alpha: 0.42 });
+        } else if (groundY <= bottom + 5) {
+          const impact = (age - 0.72) / 0.28;
+          g.ellipse(groundX, groundY, 0.65 + impact * 2.55, 0.3 + impact * 1.2)
+            .stroke({ width: 0.36, color: 0xd9f2ff, alpha: (1 - impact) * 0.58 });
+        }
+      }
+    }
   }
 
   private drawRadialLight(

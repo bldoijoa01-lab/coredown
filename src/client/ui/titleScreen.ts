@@ -26,7 +26,7 @@ export class TitleScreen {
     this.root.className = 'flight-title';
     this.root.innerHTML = `<div class="flight-land" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="flight-shell"><header class="flight-wordmark"><span>개척 원정대 / 07</span><h1>COREDOWN<span>.</span></h1><p>외계 행성 협동 생존 디펜스</p><nav aria-label="메인 메뉴"></nav></header><aside class="flight-side"></aside></div><footer>비상 주파수 01 <span>●</span> 지표면 통신 대기 중 <b>v0.7</b></footer>`;
     const nav = this.root.querySelector('nav')!;
-    const menus: [string, LobbyTab][] = [['이어하기', 'continue'], ['새 게임 시작', 'create'], ['멀티 참가', 'join'], ['월드 관리', 'manage']];
+    const menus: [string, LobbyTab][] = [['새 게임 시작', 'create'], ['이어하기', 'continue'], ['멀티 참가', 'join'], ['월드 관리', 'manage']];
     const menuButton = (label: string, index: number, action: () => void) => {
       const control = button(label, action, 'flight-menu');
       control.dataset.index = String(index).padStart(2, '0');
@@ -55,7 +55,7 @@ export class TitleScreen {
   setRecent(meta?: WorldSlotMeta, subline?: string): void {
     const label = document.createElement('small'); label.textContent = '최근 출격 기록';
     const title = document.createElement('h2'); title.textContent = meta?.worldName ?? '아직 착륙 기록이 없어요';
-    const detail = document.createElement('p'); detail.setAttribute('role', 'status'); detail.textContent = meta ? `${subline ?? '저장 월드'} · ${DIFFICULTY_MODIFIERS[meta.difficulty].label} · ${new Date(meta.updatedAt).toLocaleString('ko-KR')}` : '새 게임을 시작해 첫 거점을 세워 보세요.';
+    const detail = document.createElement('p'); detail.setAttribute('role', 'status'); detail.textContent = meta ? `${subline ?? '저장 월드'} · ${DIFFICULTY_MODIFIERS[meta.difficulty].label}\n${new Date(meta.updatedAt).toLocaleString('ko-KR', {dateStyle:'medium',timeStyle:'short'})}` : '코어를 설치하기 전까지는 습격이 없어요. 먼저 주변을 둘러보세요.';
     this.recent.replaceChildren(label, title, detail);
     if (meta) {
       const load = button('바로 이어하기', () => {

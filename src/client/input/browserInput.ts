@@ -9,6 +9,7 @@ export interface HudHotkeys {
   toggleBuildOverlay: boolean;
   toggleOxygenOverlay: boolean;
   toggleSignalOverlay: boolean;
+  toggleFocus: boolean;
   escape: boolean;
 }
 
@@ -35,6 +36,7 @@ export class BrowserInput {
     toggleBuildOverlay: false,
     toggleOxygenOverlay: false,
     toggleSignalOverlay: false,
+    toggleFocus: false,
     escape: false,
   };
 
@@ -78,6 +80,9 @@ export class BrowserInput {
       const code = e.code;
       if (!this.captureGameKeys()) return;
 
+      if (['Space', 'Enter', 'Tab'].includes(code) && e.target instanceof Element &&
+          e.target.closest('.raid-report, .fullmap-modal, .raid-report-button, .minimap-wrap')) return;
+
       if (this.isTypingTarget(e.target)) {
         if (code === 'Escape' && !e.repeat) {
           this.hotkeys.escape = true;
@@ -113,6 +118,8 @@ export class BrowserInput {
           this.hotkeys.toggleOxygenOverlay = true;
         } else if (code === 'F4') {
           this.hotkeys.toggleSignalOverlay = true;
+        } else if (code === 'KeyV') {
+          this.hotkeys.toggleFocus = true;
         } else if (code === 'Escape') {
           this.hotkeys.escape = true;
         } else if (code.startsWith('Digit')) {
@@ -253,6 +260,7 @@ export class BrowserInput {
     this.hotkeys.toggleBuildOverlay = false;
     this.hotkeys.toggleOxygenOverlay = false;
     this.hotkeys.toggleSignalOverlay = false;
+    this.hotkeys.toggleFocus = false;
     this.hotkeys.escape = false;
 
     return { input, hotkeys };

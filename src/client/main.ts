@@ -272,7 +272,7 @@ async function bootstrap(): Promise<void> {
     }
     switchTransport(local, opts.worldId, opts.worldName);
     await saveCurrentWorld('manual', true);
-    hud.showToast(`솔로 월드 '${opts.worldName}' (시드 ${opts.seed}) 시작!`, 3.2);
+    hud.showToast(opts.initialSnapshot ? `${opts.worldName} · 이어서 탐사해요.` : `${opts.worldName} · 착륙 준비`, 2.4);
   };
 
   hud = new Stage1Hud(
@@ -280,7 +280,7 @@ async function bootstrap(): Promise<void> {
     transport,
     {
       onOpenLobby: () => {
-        if (inSession && !session.open) session.showModal();
+        if (inSession && !session.open) openSession();
       },
       onCopyInviteLink: () => {
         void copyInviteLink();
@@ -467,11 +467,13 @@ async function bootstrap(): Promise<void> {
     const card = document.createElement('section'); card.className = 'flight-crash';
     const heading = document.createElement('h2'); heading.textContent = '함체 손상 · 비상 착륙';
     const skip = document.createElement('button'); skip.className = 'btn'; skip.textContent = '건너뛰기 (Space)';
-    card.append(heading, skip); hudRoot.append(card); skip.focus();
-    const key = (event: KeyboardEvent) => { if (event.code === 'Space') { event.preventDefault(); finish(); } };
+    const scene = title.root.querySelector('.flight-land')!.cloneNode(true) as HTMLElement;
+    if (!profile.shake) card.classList.add('steady');
+    card.append(scene, heading, skip); hudRoot.append(card); skip.focus();
+    const key = (event: KeyboardEvent) => { if (event.code === 'Space') { event.preventDefault(); event.stopImmediatePropagation(); finish(); } };
     const finish = () => {
       clearTimeout(timer); window.removeEventListener('keydown', key, true); card.remove(); cinematic = false;
-      hud.showToast('함선 AI · 지표면에 도달했어요. 주변을 살피고 안전한 곳에 코어를 설치하세요.', 7);
+      hud.showToast('착륙 완료 · WASD 이동 · Shift 구르기', 3);
     };
     const timer = window.setTimeout(finish, 3500);
     skip.addEventListener('click', finish, { once: true }); window.addEventListener('keydown', key, true);
@@ -498,10 +500,23 @@ async function bootstrap(): Promise<void> {
     control.addEventListener('click', fn); session.append(control); return control;
   };
   const sessionStatus = document.createElement('p'); sessionStatus.setAttribute('role', 'status');
+  const sessionHeading = document.createElement('h2');
+  const sessionWorld = document.createElement('p');
+  session.classList.add('session-menu');
+  session.append(sessionHeading, sessionWorld);
+  function openSession() {
+    hud.closePanels();
+    sessionHeading.textContent = transport.mode === 'local' ? '일시정지' : '협동 세션';
+    sessionWorld.textContent = `${currentWorldName} · ${transport.mode === 'local' ? '메인 화면으로 나가면 자동 저장돼요.' : '메뉴를 열어도 게임은 계속돼요.'}`;
+    invite.hidden = !transport.roomCode;
+    sessionStatus.textContent = '';
+    session.showModal();
+  }
   const reportSessionError = () => { sessionStatus.textContent = '저장하지 못했어요. 잠시 후 다시 시도해 주세요.'; };
   sessionAction('계속하기', () => session.close());
+  sessionAction('몰입 모드 전환 (V)', () => { session.close(); hud.toggleFocus(); });
   sessionAction('지금 저장', () => { void saveCurrentWorld('manual', true).then(() => { sessionStatus.textContent = '월드를 저장했어요.'; }, reportSessionError); });
-  sessionAction('초대 링크·방 코드 복사', () => {
+  const invite = sessionAction('초대 링크·방 코드 복사', () => {
     if (!transport.roomCode) { sessionStatus.textContent = '솔로 월드에는 초대 링크가 없어요.'; return; }
     void copyInviteLink().then((ok) => { sessionStatus.textContent = ok ? '초대 링크를 복사했어요.' : `방 코드: ${transport.roomCode}`; });
   });
@@ -553,11 +568,12 @@ async function bootstrap(): Promise<void> {
 
     if (hotkeys.escape && !title.dialogOpen && !session.open && !cinematic) {
       if (lobby.isOpen) lobby.close();
-      else if (inSession) { hud.closePanels(); session.showModal(); }
+      else if (inSession && !hud.dismissOverlay()) openSession();
     } else if (inSession && !lobby.isOpen && !session.open && !title.dialogOpen && !cinematic) {
       if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
       if (hotkeys.toggleFullMap) hud.toggleFullMap();
       if (hotkeys.toggleHelp) hud.toggleHelp();
+      if (hotkeys.toggleFocus) hud.toggleFocus();
       if (hotkeys.togglePowerOverlay) {
         renderer.showPowerOverlay = !renderer.showPowerOverlay;
         hud.forceRefresh();
@@ -574,7 +590,8 @@ async function bootstrap(): Promise<void> {
     }
 
     const blocked = lobby.isOpen || session.open || title.dialogOpen || cinematic;
-    if (inSession && !blocked) transport.sendInput({ ...frameInput, suitColor: profile.suit, visorColor: profile.visor });
+    if (inSession && !blocked && !hud.showFullMap) transport.sendInput({ ...frameInput, suitColor: profile.suit, visorColor: profile.visor });
+    else if (inSession && !blocked && hud.showFullMap) transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
     else if (inSession && transport.mode !== 'local') transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
     if (inSession && (!blocked || transport.mode !== 'local')) transport.tick(dt, renderer.atmosphere.isNight());
 
