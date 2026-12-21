@@ -7,6 +7,7 @@ import {
   CORE_MODULE_ITEMS,
   CORE_UPGRADE_COSTS,
   CraftResult,
+  directionLabel,
   DIFFICULTY_MODIFIERS,
   GamePhase,
   HOTBAR_SLOT_COUNT,
@@ -422,8 +423,10 @@ export class Stage1Hud {
       return f.has(`craft:${id}`) || (recipe && sim.player.inventory.countOf(recipe.outputId) > 0);
     }).length;
     const scout = ['move', 'dash', 'gather', 'found:wreck'].filter((x) => f.has(x)).length;
+    const [wreckX, wreckY] = sim.world.generator.scoutRoute.wreck;
     const steps: Array<[boolean, string, string]> = [
-      [!!sim.coreCoord && scout === 4, '정찰하고 코어 설치', 'WASD 이동 · Shift 구르기 · 채집 · 착륙지 서쪽 함선 잔해 · 코어 설치'],
+      [!!sim.coreCoord && scout === 4, '정찰하고 코어 설치',
+        `WASD 이동 · Shift 구르기 · 채집 · 착륙지 ${directionLabel(Math.atan2(wreckY, wreckX))} 함선 잔해 · 코어 설치`],
       [builtBasic === basic.length, '기초 도구와 설비 제작', `돌 도구 4종·창·작업대·용광로·상자 (${builtBasic}/${basic.length})`],
       [f.has('generator-running') && f.has('switch-used') && f.has('turret-supply'), '전력망과 방어선', '발전기에 연료를 넣고 포탑 옆에 상자를 두세요. F1로 배선을 보고 스위치는 E로 작동해요.'],
       [f.has('night') && (f.has('light-built') || sim.electricLamps.size > 0), '첫 야간 대비', '조명을 설치하세요. 밤에는 신호가 1.4배 넓어지고 외곽에서 배회 개체가 나타나요.'],
@@ -904,10 +907,12 @@ export class Stage1Hud {
       return '<b>코어 Lv.2 준비</b><br>외계 둥지를 파괴해 부족한 둥지 결정체를 모으세요.';
     }
     if (!inventory.countOf(ItemId.CopperPickaxe) && !inventory.countOf(ItemId.IronPickaxe)) {
-      return '<b>철 채굴 준비</b><br>착륙지 동쪽에서 구리를 더 캐고, 작업대에서 구리 곡괭이를 만드세요.';
+      const [x, y] = sim.world.generator.scoutRoute.copper;
+      return `<b>철 채굴 준비</b><br>착륙지 ${directionLabel(Math.atan2(y, x))}에서 구리를 더 캐고, 작업대에서 구리 곡괭이를 만드세요.`;
     }
     if (!inventory.countOf(ItemId.IronOre) && !inventory.countOf(ItemId.IronIngot) && sim.assemblers.size === 0) {
-      return '<b>철 광맥 탐사</b><br>착륙지 동쪽 암석 지대에서 구리 곡괭이로 철을 캐세요.';
+      const [x, y] = sim.world.generator.scoutRoute.iron;
+      return `<b>철 광맥 탐사</b><br>착륙지 ${directionLabel(Math.atan2(y, x))} 암석 지대에서 구리 곡괭이로 철을 캐세요.`;
     }
     if (sim.assemblers.size === 0 && sim.researchStations.size === 0) {
       return '<b>자동화와 연구 준비</b><br>철을 제련하고, 작업대에서 조립기와 연구대를 만드세요.';

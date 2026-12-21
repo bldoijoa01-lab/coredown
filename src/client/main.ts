@@ -2,6 +2,7 @@ import './ui/styles.css';
 import {
   BALANCE,
   createEmptyInput,
+  directionLabel,
   GamePhase,
   LocalTransport,
   TileObjectType,
@@ -479,6 +480,8 @@ async function bootstrap(): Promise<void> {
   wireSimEvents(transport.getSimulation());
 
   const playLanding = () => {
+    const [wreckX, wreckY] = transport.getSimulation().world.generator.scoutRoute.wreck;
+    const wreckDirection = directionLabel(Math.atan2(wreckY, wreckX));
     cinematic = true;
     const card = document.createElement('section'); card.className = 'flight-crash';
     const heading = document.createElement('h2'); heading.textContent = '함체 손상 · 비상 착륙';
@@ -489,7 +492,7 @@ async function bootstrap(): Promise<void> {
     const key = (event: KeyboardEvent) => { if (event.code === 'Space') { event.preventDefault(); event.stopImmediatePropagation(); finish(); } };
     const finish = () => {
       clearTimeout(timer); window.removeEventListener('keydown', key, true); card.remove(); cinematic = false;
-      hud.showToast('착륙 완료 · WASD 이동 · Shift 구르기', 3);
+      hud.showToast(`착륙 완료 · 착륙지 ${wreckDirection}에서 함선 잔해 신호가 잡혀요.`, 4);
     };
     const timer = window.setTimeout(finish, 3500);
     skip.addEventListener('click', finish, { once: true }); window.addEventListener('keydown', key, true);

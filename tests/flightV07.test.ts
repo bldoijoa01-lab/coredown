@@ -75,6 +75,7 @@ describe('v0.7 flight and defense', () => {
 
   it('persists a one-time wreck reward and shares the surveyed tile and guide with peers', () => {
     const sim = new GameSimulation(707);
+    const bonus = sim.world.generator.scoutRoute.bonus;
     const site = sim.landmarkSites.find((s) => s.kind === 'wreck')!;
     sim.player.x = site.x + 1.5;
     sim.player.y = site.y + .5;
@@ -82,13 +83,13 @@ describe('v0.7 flight and defense', () => {
     sim.onWorldMilestone(() => milestones++);
     interact(sim, site.x, site.y);
     expect(milestones).toBe(1);
-    expect(sim.player.inventory.countOf(ItemId.PowerSwitchItem)).toBe(1);
+    expect(sim.player.inventory.countOf(bonus.id)).toBe(bonus.count);
     const snapshot = save(sim);
     const resumed = deserializeSimulation(snapshot);
     expect(resumed.world.getTile(point(site.x, site.y)).object).toBe(TileObjectType.SurveyedWreck);
     expect(resumed.guideFlags.has('found:wreck')).toBe(true);
     interact(resumed, site.x, site.y);
-    expect(resumed.player.inventory.countOf(ItemId.PowerSwitchItem)).toBe(1);
+    expect(resumed.player.inventory.countOf(bonus.id)).toBe(bonus.count);
     const mirror = new GameSimulation(707);
     applyStatePacket(mirror, buildStatePacket(sim, 1, sim.localPlayerId));
     mirror.world.applyModifiedTiles(sim.world.getModifiedTiles());

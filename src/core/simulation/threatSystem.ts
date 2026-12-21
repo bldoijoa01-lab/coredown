@@ -5,7 +5,7 @@ import type { NestModifierId } from './nestCatalog';
 export const INITIAL_WAVE_INTERVAL = BALANCE.WAVE_INTERVALS[0]; // 300s (5 min)
 export const MIN_WAVE_INTERVAL = BALANCE.MIN_WAVE_INTERVAL;     // 120s (2 min floor)
 
-function directionLabel(angleRad: number): string {
+export function directionLabel(angleRad: number): string {
   // PixiJS screen coords: +X right (동), +Y down (남)
   const norm = ((angleRad % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
   const octant = Math.round(norm / (Math.PI / 4)) % 8;

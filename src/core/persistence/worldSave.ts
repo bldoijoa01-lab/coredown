@@ -23,6 +23,7 @@ import { PlayerState, type PlayerLifeState } from '../simulation/playerState';
 import type { TileCoord } from '../world/coords';
 import { tileKey } from '../world/coords';
 import type { TileDelta } from '../world/types';
+import type { WorldLayout } from '../world/worldGenerator';
 
 export const SAVE_FORMAT_VERSION = 1;
 
@@ -79,6 +80,8 @@ export interface WorldSaveSnapshot {
   readonly savedAt: string;
   readonly reason: SaveReason;
   readonly seed: number;
+  /** Version 1 saves written before layouts existed omit this and use legacy terrain. */
+  readonly worldLayout?: WorldLayout;
   readonly worldRadius: number;
   readonly difficulty: Difficulty;
   readonly hardcore: boolean;
@@ -177,6 +180,7 @@ export function serializeSimulation(
     savedAt: new Date().toISOString(),
     reason: meta.reason,
     seed: sim.world.seed,
+    worldLayout: sim.world.generator.layout,
     worldRadius: sim.world.worldRadius,
     difficulty: sim.difficulty,
     hardcore: sim.hardcore,
@@ -275,6 +279,7 @@ export function deserializeSimulation(
     localPlayerId ?? snapshot.players[0]?.id ?? 'player-1';
 
   const sim = new GameSimulation(snapshot.seed, snapshot.worldRadius, {
+    worldLayout: readWorldLayout(snapshot.worldLayout),
     difficulty: snapshot.difficulty,
     hardcore: snapshot.hardcore,
     localPlayerId: targetLocalId,
@@ -519,6 +524,12 @@ export function encodeSaveFile(snapshot: WorldSaveSnapshot): string {
   return JSON.stringify(snapshot);
 }
 
+function readWorldLayout(layout: unknown): WorldLayout {
+  if (layout === undefined || layout === 'legacy') return 'legacy';
+  if (layout === 'seeded_scout') return layout;
+  throw new Error('지원하지 않는 월드 배치예요. 저장한 버전에서 열어 주세요.');
+}
+
 export function decodeSaveFile(raw: string): WorldSaveSnapshot {
   const parsed = JSON.parse(raw) as Partial<WorldSaveSnapshot>;
   if (!parsed || typeof parsed !== 'object') {
@@ -527,6 +538,7 @@ export function decodeSaveFile(raw: string): WorldSaveSnapshot {
   if (parsed.version !== SAVE_FORMAT_VERSION) {
     throw new Error(`지원하지 않는 세이브 버전입니다: ${String(parsed.version)}`);
   }
+  readWorldLayout(parsed.worldLayout);
   if (typeof parsed.seed !== 'number' || !Number.isFinite(parsed.seed)) {
     throw new Error('세이브 파일에 유효한 시드가 없습니다.');
   }

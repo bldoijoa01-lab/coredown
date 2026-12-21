@@ -30,7 +30,7 @@ import {
   type TileCoord,
 } from '../world/coords';
 import { BiomeType, GroundType, TileObjectType, isObjectSolid } from '../world/types';
-import { createTileWithObject, getLandmarkSites, getObjectDefinition } from '../world/worldGenerator';
+import { createTileWithObject, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
 import { PowerGrid, wireCapacityWatts, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
 import { WorldMap } from '../world/worldMap';
 import type {
@@ -89,6 +89,7 @@ export enum GamePhase {
 }
 
 export interface GameSimulationOptions {
+  worldLayout?: WorldLayout;
   difficulty?: Difficulty;
   hardcore?: boolean;
   localPlayerId?: string;
@@ -286,8 +287,8 @@ export class GameSimulation {
   }
 
   constructor(seed: number, worldRadius = 256, options: GameSimulationOptions = {}) {
-    this.world = new WorldMap(seed, worldRadius);
-    this.landmarkSites = getLandmarkSites(seed);
+    this.world = new WorldMap(seed, worldRadius, options.worldLayout);
+    this.landmarkSites = getLandmarkSites(this.world.seed, this.world.generator.layout);
     this.difficulty = options.difficulty ?? 'normal';
     this.hardcore = options.hardcore ?? false;
     this.localPlayerId = options.localPlayerId ?? 'player-1';
@@ -2545,12 +2546,13 @@ export class GameSimulation {
     const tile = this.world.getTile(coord);
     this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, wreck ? TileObjectType.SurveyedWreck : TileObjectType.SurveyedTerminal));
     this.guideFlags.add(wreck ? 'found:wreck' : 'found:ruins');
-    const rewards = wreck ? [{ id: ItemId.MechanicalPart, count: 2 }, { id: ItemId.BatteryItem, count: 1 }, { id: ItemId.PowerSwitchItem, count: 1 }]
+    const bonus = this.world.generator.scoutRoute.bonus;
+    const rewards = wreck ? [{ id: ItemId.MechanicalPart, count: 2 }, { id: ItemId.BatteryItem, count: 1 }, bonus]
       : [{ id: ItemId.ScannerModuleItem, count: 1 }, { id: ItemId.RareIngot, count: 2 }];
     const leftovers = rewards.flatMap(({ id, count }) => { const left = p.inventory.addItem(id, count); return left ? [{ id, count: left }] : []; });
     if (leftovers.length) this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: leftovers });
     if (!wreck) this.unlockedTechs.add('fortified_defense');
-    this.emitToast(`함선 AI · ${wreck ? '함선 부품·배터리·스위치를 회수했어요.' : '스캐너와 방어 기술 설계도를 해독했어요.'} ${log}`, p.id);
+    this.emitToast(`함선 AI · ${wreck ? `기계 부품·배터리·${getItemDefinition(bonus.id).displayName} ${bonus.count}개를 회수했어요.` : '스캐너와 방어 기술 설계도를 해독했어요.'} ${log}`, p.id);
     for (const listener of this.milestoneListeners) listener();
   }
 
