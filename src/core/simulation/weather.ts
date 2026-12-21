@@ -6,6 +6,12 @@ export const WEATHER_LABELS: Record<Weather, string> = { clear: '맑음', rain: 
 /** 하루를 4칸(칸당 2분 30초)으로 나눠 날씨가 바뀐다. */
 const SLOTS_PER_DAY = 4;
 
+export const WEATHER_NOTICES: Record<Weather, string> = {
+  clear: '날씨가 갰어요.',
+  rain: '비가 와요. 태양광이 줄고, 둥지는 덜 자극돼요.',
+  fog: '안개가 꼈어요. 멀리 보이지 않으니 조심하세요.',
+};
+
 export function weatherAt(seed: number, day: number, timeOfDay: number): Weather {
   const slot = Math.min(SLOTS_PER_DAY - 1, Math.floor(timeOfDay * SLOTS_PER_DAY));
   // 첫날 낮은 항상 맑아 처음 보는 지형을 가리지 않는다.
