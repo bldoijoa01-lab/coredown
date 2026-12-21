@@ -201,6 +201,7 @@ export interface StatePacket {
   readonly power: PowerSnapshot;
   readonly openChestSlots?: readonly ItemStack[] | null;
   readonly openChestCoord?: TileCoord | null;
+  readonly openPersonalLocker?: boolean;
 }
 
 export type ClientToHostMessage =
@@ -210,7 +211,7 @@ export type ClientToHostMessage =
   | { type: 'action'; action: PlayerAction };
 
 export type HostToClientMessage =
-  | { type: 'welcome'; roomCode: string; playerId: string; snapshot: WorldSaveSnapshot; serverTick: number; journal?: RoomJournalWelcome; board?: RoomBoardView }
+  | { type: 'welcome'; roomCode: string; playerId: string; snapshot: WorldSaveSnapshot; serverTick: number; journal?: RoomJournalWelcome; board?: RoomBoardView; personalLockerEnabled?: boolean }
   | { type: 'room_journal'; entry: RoomJournalEntry }
   | { type: 'room_board'; board: RoomBoardView }
   | { type: 'board_result'; error?: string }
@@ -224,6 +225,7 @@ export type SignalMessage =
   | {
       type: 'ws_create';
       accessCode?: string;
+      playerKey?: string;
       playerId: string;
       playerName: string;
       worldName?: string;
@@ -232,7 +234,7 @@ export type SignalMessage =
       hardcore?: boolean;
       initialSnapshot?: WorldSaveSnapshot;
     }
-  | { type: 'ws_join'; roomCode: string; playerId: string; playerName: string; accessCode?: string }
+  | { type: 'ws_join'; roomCode: string; playerId: string; playerName: string; accessCode?: string; playerKey?: string }
   | { type: 'signal_host'; roomCode: string; playerId: string }
   | { type: 'signal_hosted'; roomCode: string }
   | { type: 'signal_join'; roomCode: string; peerId: string; peerName: string }

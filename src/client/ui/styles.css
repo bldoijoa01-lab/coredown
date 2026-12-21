@@ -763,6 +763,19 @@ body {
   overscroll-behavior: contain;
 }
 
+.side-modal > .locker-panel { border-top: 2px solid #8be2d2; }
+.locker-note { margin: 5px 0 9px; color: #acebdc; font-size: 12px; line-height: 1.7; word-break: keep-all; }
+.side-modal:has(.locker-panel) .slot-btn { touch-action: manipulation; }
+.side-modal:has(.locker-panel) .slot-btn:disabled { cursor: default; }
+@media (max-width: 620px) {
+  .side-modal:has(.locker-panel) {
+    left: 10px;
+    bottom: max(100px, env(safe-area-inset-bottom));
+    flex-direction: column;
+  }
+  .side-modal:has(.locker-panel) > .panel { min-width: 0; max-height: max(100px, calc((100dvh - 160px) / 2)); }
+}
+
 .craft-filter-row {
   display: flex;
   flex-wrap: wrap;

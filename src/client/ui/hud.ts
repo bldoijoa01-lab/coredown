@@ -1325,6 +1325,7 @@ export class Stage1Hud {
     const industrySet = new Set<ItemId>([
       ItemId.WorkbenchItem,
       ItemId.ChestItem,
+      ItemId.PersonalLockerItem,
       ItemId.FurnaceItem,
       ItemId.RelayItem,
       ItemId.PowerSwitchItem,
@@ -1366,6 +1367,7 @@ export class Stage1Hud {
     ): void => {
       const matched = sim.crafting.recipes
         .filter(predicate)
+        .filter(r => r.id !== 'personal_locker' || sim.lockerPlayers.has(sim.localPlayerId))
         .map((r) => ({
           recipe: r,
           status: sim.crafting.canCraft(r.id, sim.player.inventory, nearWb, sim.unlockedTechs),
@@ -1444,6 +1446,7 @@ export class Stage1Hud {
 
   private renderSideModal(sim: GameSimulation): void {
     const chest = sim.getOpenChestInventory();
+    const locker = sim.isOpenPersonalLocker();
     const furnace = sim.getOpenFurnaceState();
     const assembler = sim.getOpenAssemblerState();
     const researchCoord = sim.getOpenResearchCoord();
@@ -1457,7 +1460,7 @@ export class Stage1Hud {
     }
 
     let sig = chest
-      ? 'C|'
+      ? (locker ? 'L|' : 'C|')
       : furnace
         ? 'F|'
         : assembler
@@ -2113,13 +2116,18 @@ export class Stage1Hud {
 
     if (chest) {
       const chestPanel = document.createElement('div');
-      chestPanel.className = 'panel';
+      chestPanel.className = locker ? 'panel locker-panel' : 'panel';
+      chestPanel.setAttribute('role', 'region');
+      chestPanel.setAttribute('aria-label', locker ? '개인 락커' : '보급 상자');
       const header = document.createElement('div');
       header.className = 'panel-header';
-      header.innerHTML = '<span>보급 상자 (클릭→가방)</span>';
+      const title = document.createElement('span');
+      title.textContent = locker ? '개인 락커 (클릭→가방)' : '보급 상자 (클릭→가방)';
+      header.appendChild(title);
       const closeBtn = document.createElement('button');
       closeBtn.className = 'btn';
       closeBtn.textContent = 'X';
+      closeBtn.setAttribute('aria-label', locker ? '개인 락커 닫기' : '보급 상자 닫기');
       closeBtn.addEventListener('click', () => {
         this.transport.requestCloseChest();
         this.forceRefresh();
@@ -2129,32 +2137,46 @@ export class Stage1Hud {
       grid.className = 'grid-4';
       for (let i = 0; i < chest.slotCount; i++) {
         const s = chest.getSlot(i);
-        grid.appendChild(
-          this.makeSlotButton(s.id, s.count, false, '', () => {
-            if (!isStackEmpty(s)) {
-              this.transport.requestTransferToPlayer(i);
-              this.forceRefresh();
-            }
-          }),
-        );
+        const slot = this.makeSlotButton(s.id, s.count, false, '', () => {
+          if (!isStackEmpty(s)) {
+            this.transport.requestTransferToPlayer(i);
+            this.forceRefresh();
+          }
+        });
+        slot.disabled = isStackEmpty(s);
+        slot.setAttribute('aria-label', slot.disabled ? '빈 슬롯' : `${getItemDefinition(s.id).displayName} ${s.count}개 꺼내기`);
+        grid.appendChild(slot);
       }
-      chestPanel.append(header, grid);
+      chestPanel.append(header);
+      if (locker) {
+        const note = document.createElement('p');
+        note.className = 'locker-note';
+        note.textContent = '나만 열 수 있어요. 비운 뒤 렌치로 회수해요.';
+        chestPanel.append(note);
+      }
+      chestPanel.append(grid);
 
       const invPanel = document.createElement('div');
       invPanel.className = 'panel';
-      invPanel.innerHTML = '<div class="panel-header"><span>내 가방 (클릭→상자)</span></div>';
+      invPanel.setAttribute('role', 'region');
+      invPanel.setAttribute('aria-label', '보관용 내 가방');
+      const invHeader = document.createElement('div');
+      invHeader.className = 'panel-header';
+      invHeader.textContent = locker ? '내 가방 (클릭→락커)' : '내 가방 (클릭→상자)';
+      invPanel.append(invHeader);
       const pGrid = document.createElement('div');
       pGrid.className = 'grid-5';
       for (let i = 0; i < sim.player.inventory.slotCount; i++) {
         const s = sim.player.inventory.getSlot(i);
-        pGrid.appendChild(
-          this.makeSlotButton(s.id, s.count, false, '', () => {
-            if (!isStackEmpty(s)) {
-              this.transport.requestTransferToChest(i);
-              this.forceRefresh();
-            }
-          }),
-        );
+        const slot = this.makeSlotButton(s.id, s.count, false, '', () => {
+          if (!isStackEmpty(s)) {
+            this.transport.requestTransferToChest(i);
+            this.forceRefresh();
+          }
+        });
+        slot.disabled = isStackEmpty(s);
+        slot.setAttribute('aria-label', slot.disabled ? '빈 슬롯' : `${getItemDefinition(s.id).displayName} ${s.count}개 넣기`);
+        pGrid.appendChild(slot);
       }
       invPanel.appendChild(pGrid);
       this.sideModalEl.append(chestPanel, invPanel);
@@ -2334,7 +2356,9 @@ export class Stage1Hud {
       const icon = document.createElement('img');
       icon.className = 'slot-icon';
       icon.src = getItemIconUrl(id as ItemId);
-      icon.alt = def.displayName;
+      icon.alt = '';
+      icon.width = 32;
+      icon.height = 32;
       icon.draggable = false;
       const name = document.createElement('div');
       name.className = 'slot-name';

@@ -135,6 +135,14 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
 
   // 1단계: 기본 작업대 필요 레시피 (v0.5 §4-5)
   {
+    id: 'personal_locker',
+    displayName: '개인 락커',
+    outputId: ItemId.PersonalLockerItem,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [{ id: ItemId.IronIngot, count: 4 }, { id: ItemId.Wood, count: 4 }],
+  },
+  {
     id: 'furnace',
     displayName: '용광로',
     outputId: ItemId.FurnaceItem,
