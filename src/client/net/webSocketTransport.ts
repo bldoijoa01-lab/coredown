@@ -17,6 +17,7 @@ import {
   type WorldSaveSnapshot,
 } from '../../core';
 import { ROOM_JOURNAL_LIMIT, type RoomJournalEntry, type RoomJournalWelcome } from '../../core/net/roomJournal';
+import type { RoomBoardCommand, RoomBoardView } from '../../core/net/roomBoard';
 
 export function defaultWsUrl(): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -58,6 +59,8 @@ export class WebSocketTransport implements IGameTransport {
   private latestInput: PlayerInputState | null = null;
   private onDisconnectCb?: (reason: string) => void;
   private onJournalEntry?: (entry: RoomJournalEntry) => void;
+  private onBoard?: (board: RoomBoardView) => void;
+  private onBoardResult?: (error?: string) => void;
 
   private constructor(
     socket: WebSocket,
@@ -65,6 +68,7 @@ export class WebSocketTransport implements IGameTransport {
     localPlayerId: string,
     sim: GameSimulation,
     public readonly journal?: RoomJournalWelcome,
+    public readonly board?: RoomBoardView,
   ) {
     this.socket = socket;
     this.roomCode = roomCode;
@@ -93,6 +97,20 @@ export class WebSocketTransport implements IGameTransport {
 
   public subscribeJournal(callback: (entry: RoomJournalEntry) => void): void {
     this.onJournalEntry = callback;
+  }
+
+  public subscribeBoard(update: (board: RoomBoardView) => void, result: (error?: string) => void): void {
+    this.onBoard = update;
+    this.onBoardResult = result;
+    this.socket.addEventListener('close', () => result('연결이 끊겼어요. 방에 다시 참가해 주세요.'), { once: true });
+  }
+
+  public sendBoardCommand(command: RoomBoardCommand): void {
+    if (this.socket.readyState !== WebSocket.OPEN) {
+      this.onBoardResult?.('연결이 끊겼어요. 방에 다시 참가해 주세요.');
+      return;
+    }
+    this.sendClientMsg({ type: 'board_command', command });
   }
 
   public static async createRoom(opts: WsCreateOptions): Promise<WebSocketTransport> {
@@ -168,7 +186,7 @@ export class WebSocketTransport implements IGameTransport {
           const sim = deserializeSimulation(msg.snapshot, playerId, playerName);
           resolve(new WebSocketTransport(socket, msg.roomCode, playerId, sim, msg.journal && {
             after: msg.journal.after, entries: msg.journal.entries.slice(-ROOM_JOURNAL_LIMIT),
-          }));
+          }, msg.board));
         } else if (msg.type === 'error') {
           settled = true;
           clearTimeout(timer);
@@ -198,6 +216,12 @@ export class WebSocketTransport implements IGameTransport {
     }
 
     switch (msg.type) {
+      case 'room_board':
+        this.onBoard?.(msg.board);
+        break;
+      case 'board_result':
+        this.onBoardResult?.(msg.error);
+        break;
       case 'room_journal':
         this.onJournalEntry?.(msg.entry);
         break;

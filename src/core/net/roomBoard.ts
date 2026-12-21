@@ -1,0 +1,43 @@
+import { ItemId } from '../items/itemTypes';
+import type { TileCoord } from '../world/coords';
+
+export const OUTPOST_RADIUS = 5;
+export const SUPPLY_ORDER_LIMIT = 5;
+export const SUPPLY_ORDER_MAX = 99;
+export const SUPPLY_ITEMS = [ItemId.Wood, ItemId.Stone, ItemId.CopperIngot, ItemId.IronIngot, ItemId.MechanicalPart, ItemId.BasicAmmo] as const;
+
+export const OUTPOST_STEPS = [
+  { id: 'built', label: '지정 위치에 중계기, 주변에 포탑 설치' },
+  { id: 'wired', label: '중계기와 포탑에 코어 전력 공급' },
+  { id: 'lit', label: '주변에 횃불 또는 켜진 전등 설치' },
+  { id: 'stocked', label: '전력이 들어오는 포탑에 탄약 보급' },
+] as const;
+export type OutpostStep = typeof OUTPOST_STEPS[number]['id'];
+
+export interface OutpostView {
+  readonly site: TileCoord;
+  readonly earned: readonly OutpostStep[];
+  readonly current: readonly OutpostStep[];
+}
+
+export interface SupplyOrder {
+  readonly id: number;
+  readonly chest: TileCoord;
+  readonly item: ItemId;
+  readonly target: number;
+}
+
+export interface SupplyOrderView extends SupplyOrder {
+  readonly quantity: number;
+  readonly chestPresent: boolean;
+}
+
+export interface RoomBoardView {
+  readonly outpost: OutpostView | null;
+  readonly orders: readonly SupplyOrderView[];
+}
+
+export type RoomBoardCommand =
+  | { kind: 'start_outpost' }
+  | { kind: 'request_supply'; item: ItemId; target: number }
+  | { kind: 'close_order' | 'cancel_order'; id: number };

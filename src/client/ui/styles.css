@@ -980,6 +980,21 @@ body {
 .journal-dialog button:hover, .journal-button:hover { background:#254848; }
 .journal-dialog > button { margin-top:8px; }
 .journal-dialog button:focus-visible, .journal-button:focus-visible { outline:2px solid #ffcf7b; outline-offset:2px; }
+.room-board { width:min(480px,calc(100vw - 24px)); }
+.room-board h3 { margin:0; font-size:15px; color:#c4eadf; }
+.room-board > :is(div,section) { padding:12px 0; margin-top:8px; border-top:1px solid #385657; }
+.room-board .board-steps { margin-bottom:8px; }
+.room-board .board-steps li { grid-template-columns:minmax(0,1fr) auto; }
+.board-ready { color:#a9e8c5; }
+.board-maintenance { color:#ffce84; }
+.room-board form { display:grid; grid-template-columns:minmax(0,1fr) minmax(58px,.55fr) auto; align-items:end; gap:6px; }
+.room-board label { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.room-board :is(input,select) { width:100%; min-width:0; min-height:40px; border:1px solid #5a7c79; background:#102733; color:#eef4fa; font:inherit; padding:4px; color-scheme:dark; }
+.room-board ul { list-style:none; margin:6px 0 0; padding:0; }
+.room-board ul li { display:block; }
+.room-board .board-order-actions { display:flex; gap:6px; flex-wrap:wrap; }
+.room-board .board-status { position:sticky; bottom:0; margin:0; background:#0a1a23; color:#ffdfab; }
+.room-board button:disabled { opacity:.55; }
 
 /* Lobby Modal */
 .lobby-backdrop {

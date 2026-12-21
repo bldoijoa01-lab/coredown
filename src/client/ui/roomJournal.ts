@@ -1,7 +1,21 @@
-import { getObjectDefinition, type TileCoord } from '../../core';
+import { getItemDefinition, getObjectDefinition, type TileCoord } from '../../core';
 import { ROOM_JOURNAL_LIMIT, type RoomJournalEntry, type RoomJournalWelcome } from '../../core/net/roomJournal';
+import { OUTPOST_STEPS, type OutpostView } from '../../core/net/roomBoard';
 
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+function journalTitle(entry: RoomJournalEntry): string {
+  switch (entry.kind) {
+    case 'built': return `${getObjectDefinition(entry.object).displayName} 설치`;
+    case 'raid_cleared': return `${entry.wave}차 습격 방어 완료`;
+    case 'outpost_started': return '정찰 전초기지 위치 지정';
+    case 'outpost_step': return `정찰 전초기지 · ${OUTPOST_STEPS.find(step => step.id === entry.step)?.label ?? '목표 충족'}`;
+    case 'supply_closed': return `${getItemDefinition(entry.item).displayName} ${entry.quantity}개 보급 요청 마감`;
+    case 'raid_damage': return '습격으로 구조물 파괴';
+    case 'wire_down': return '습격 중 전선 단선';
+    case 'ammo_empty': return '포탑 탄약 소진';
+  }
+}
 
 export class RoomJournalPanel {
   public readonly button = document.createElement('button');
@@ -10,6 +24,7 @@ export class RoomJournalPanel {
   private readonly close = document.createElement('button');
   private readonly showAll = document.createElement('button');
   private readonly note = document.createElement('p');
+  private readonly project = document.createElement('p');
   private readonly list = document.createElement('ol');
   private entries: RoomJournalEntry[] = [];
   private after: number | null = null;
@@ -35,7 +50,8 @@ export class RoomJournalPanel {
     this.showAll.onclick = () => { this.open(true); this.close.focus(); };
     const header = document.createElement('header');
     header.append(this.heading, this.close);
-    this.dialog.append(header, this.note, this.list, this.showAll);
+    this.project.hidden = true;
+    this.dialog.append(header, this.note, this.project, this.list, this.showAll);
     root.append(this.dialog);
   }
 
@@ -46,6 +62,12 @@ export class RoomJournalPanel {
     this.dialog.close();
     this.entries = data?.entries.slice() ?? [];
     this.after = data?.after ?? null;
+    this.setProject(null);
+  }
+
+  public setProject(project: OutpostView | null): void {
+    this.project.textContent = project ? `정찰 전초기지 · ${project.current.length === OUTPOST_STEPS.length ? '가동 중' : `${project.current.length}/${OUTPOST_STEPS.length} 충족`}` : '';
+    this.project.hidden = this.all || !project;
   }
 
   public add(entry: RoomJournalEntry): void {
@@ -60,6 +82,7 @@ export class RoomJournalPanel {
   public open(all = false): void {
     if (this.button.hidden) return;
     this.all = all;
+    this.project.hidden = all || !this.project.textContent;
     this.heading.textContent = all ? '서버 일지' : '복귀 한눈에 보기';
     const after = this.after;
     const changes = after === null ? [] : this.entries.filter(entry => entry.id > after);
@@ -76,10 +99,7 @@ export class RoomJournalPanel {
   }
 
   private renderEntry(entry: RoomJournalEntry): HTMLLIElement {
-    const title = entry.kind === 'built' ? `${getObjectDefinition(entry.object).displayName} 설치`
-      : entry.kind === 'raid_cleared' ? `${entry.wave}차 습격 방어 완료`
-        : entry.kind === 'raid_damage' ? '습격으로 구조물 파괴'
-          : entry.kind === 'wire_down' ? '습격 중 전선 단선' : '포탑 탄약 소진';
+    const title = journalTitle(entry);
     const li = document.createElement('li');
     const label = document.createElement('span');
     label.textContent = title;
