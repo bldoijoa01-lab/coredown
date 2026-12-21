@@ -3,6 +3,7 @@ import { ROOM_JOURNAL_LIMIT, type RoomJournalEntry, type RoomJournalWelcome } fr
 import { OUTPOST_STEPS, type OutpostView } from '../../core/net/roomBoard';
 
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const countFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 });
 
 function journalTitle(entry: RoomJournalEntry): string {
   switch (entry.kind) {
@@ -11,6 +12,12 @@ function journalTitle(entry: RoomJournalEntry): string {
     case 'outpost_started': return '정찰 전초기지 위치 지정';
     case 'outpost_step': return `정찰 전초기지 · ${OUTPOST_STEPS.find(step => step.id === entry.step)?.label ?? '목표 충족'}`;
     case 'supply_closed': return `${getItemDefinition(entry.item).displayName} ${entry.quantity}개 보급 요청 마감`;
+    case 'idle_production': {
+      const results: string[] = [];
+      if (entry.ingots) results.push(`주괴 ${countFormat.format(entry.ingots)}개 제련`);
+      if (entry.batteries) results.push(`배터리 ${entry.batteries}대 충전 (${entry.chargedWs < 1 ? '1Ws 미만' : `+${countFormat.format(entry.chargedWs)}Ws`})`);
+      return `빈 방 생산 정산 · ${results.join(' · ')}`;
+    }
     case 'raid_damage': return '습격으로 구조물 파괴';
     case 'wire_down': return '습격 중 전선 단선';
     case 'ammo_empty': return '포탑 탄약 소진';
@@ -28,6 +35,7 @@ export class RoomJournalPanel {
   private readonly list = document.createElement('ol');
   private entries: RoomJournalEntry[] = [];
   private after: number | null = null;
+  private settlementId?: number;
   private all = false;
 
   constructor(root: HTMLElement, private readonly openMap: (coord: TileCoord, label: string) => void,
@@ -62,6 +70,7 @@ export class RoomJournalPanel {
     this.dialog.close();
     this.entries = data?.entries.slice() ?? [];
     this.after = data?.after ?? null;
+    this.settlementId = data?.settlementId;
     this.setProject(null);
   }
 
@@ -85,11 +94,12 @@ export class RoomJournalPanel {
     this.project.hidden = all || !this.project.textContent;
     this.heading.textContent = all ? '서버 일지' : '복귀 한눈에 보기';
     const after = this.after;
-    const changes = after === null ? [] : this.entries.filter(entry => entry.id > after);
+    const changes = this.entries.filter(entry => entry.id === this.settlementId || (after !== null && entry.id > after));
     const missingOlder = after !== null && after + 1 < (this.entries[0]?.id ?? 0);
     this.note.textContent = all
       ? this.entries.length ? '거점의 최근 기록이에요.' : '아직 남겨진 기록이 없어요.'
-      : this.after === null ? '이 방에 처음 오셨네요. 이전 기록은 서버 일지에서 볼 수 있어요.'
+      : this.after === null ? this.settlementId === undefined ? '이 방에 처음 오셨네요. 이전 기록은 서버 일지에서 볼 수 있어요.'
+        : '아무도 없던 동안의 안전 생산을 이번 접속에서 정산했어요.'
         : changes.length === 0 ? '지난 방문 이후 기록된 변화가 없어요.'
         : missingOlder || changes.length > 5 ? '지난 방문 이후 주요 변화 중 최근 5건이에요.' : '지난 방문 이후 거점에 생긴 변화예요.';
     this.showAll.hidden = all;

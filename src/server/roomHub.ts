@@ -25,6 +25,7 @@ import { RoomJournal, type SavedRoomJournal } from './roomJournal';
 import type { JournalChange } from '../core/net/roomJournal';
 import type { RoomBoardView } from '../core/net/roomBoard';
 import { RoomBoard, type SavedRoomBoard } from './roomBoard';
+import { settleIdleProduction } from './idleProduction';
 
 const journalStructures = new Set([
   TileObjectType.Core, TileObjectType.Relay, TileObjectType.Turret, TileObjectType.Generator,
@@ -65,6 +66,7 @@ interface GameRoom {
   boardView?: RoomBoardView;
   boardSignature?: string;
   pendingWrite?: Promise<void>;
+  emptySince?: number;
 }
 
 interface ClientBinding {
@@ -94,6 +96,7 @@ export class RoomHub {
   private readonly rooms = new Map<string, GameRoom>();
   private readonly rtcRooms = new Map<string, RtcRoom>();
   private readonly bindings = new Map<string, ClientBinding>();
+  private readonly joining = new Set<string>();
 
   private loopTimer: ReturnType<typeof setInterval> | null = null;
   private lastTickTime = Date.now();
@@ -120,9 +123,12 @@ export class RoomHub {
   public async shutdown(): Promise<void> {
     this.stopLoop();
     const saves: Array<Promise<void>> = [];
+    const now = Date.now();
     for (const room of this.rooms.values()) {
+      if (room.members.size > 0) room.emptySince = now;
       saves.push(this.persistRoom(room, 'exit', false));
     }
+    this.joining.clear();
     await Promise.allSettled(saves);
     this.rooms.clear();
     this.rtcRooms.clear();
@@ -196,6 +202,7 @@ export class RoomHub {
         this.sendJson(client, { type: 'error', code: 'room_access', message });
         return;
       }
+      if (this.bindings.has(client.id) || this.joining.has(client.id)) return;
     }
 
     switch (msg.type) {
@@ -326,11 +333,12 @@ export class RoomHub {
     const roomCode = rawCode.trim().toUpperCase();
     let room = this.rooms.get(roomCode);
     if (!room) {
+      this.joining.add(client.id);
       const loaded = await this.loadRoomFromStore(roomCode);
-      if (loaded) {
-        room = loaded;
-        this.rooms.set(roomCode, room);
-      }
+      if (!this.joining.delete(client.id) || this.bindings.has(client.id)) return;
+      // Concurrent joins share the first restored instance and its settlement marker.
+      room = this.rooms.get(roomCode) ?? loaded ?? undefined;
+      if (room) this.rooms.set(roomCode, room);
     }
     if (!room) {
       this.sendJson(client, { type: 'error', message: `방 코드 '${roomCode}'을 찾을 수 없습니다.` });
@@ -349,7 +357,15 @@ export class RoomHub {
       return;
     }
 
-    this.attachMemberToRoom(room, client, playerId, playerName);
+    const emptySince = room.members.size === 0 ? room.emptySince : undefined;
+    let settlementId: number | undefined;
+    if (emptySince !== undefined) {
+      room.emptySince = undefined;
+      const result = settleIdleProduction(room.sim, Date.now() - emptySince);
+      if (result) settlementId = room.journal.append(result).id;
+    }
+    this.attachMemberToRoom(room, client, playerId, playerName, settlementId);
+    if (emptySince !== undefined) await this.persistRoom(room, 'auto', false);
   }
 
   private attachMemberToRoom(
@@ -357,6 +373,7 @@ export class RoomHub {
     client: HubClient,
     playerId: string,
     playerName: string,
+    settlementId?: number,
   ): void {
     const p = room.sim.players.get(playerId);
     if (p) {
@@ -396,7 +413,7 @@ export class RoomHub {
       playerId,
       snapshot,
       serverTick: room.tickCount,
-      journal: room.journal.visit(playerId),
+      journal: { ...room.journal.visit(playerId), settlementId },
       board: room.boardView,
     });
   }
@@ -522,6 +539,7 @@ export class RoomHub {
   }
 
   public handleClose(client: HubClient): void {
+    this.joining.delete(client.id);
     const bind = this.bindings.get(client.id);
     if (!bind) return;
     this.bindings.delete(client.id);
@@ -534,6 +552,7 @@ export class RoomHub {
         room.members.delete(bind.playerId);
         room.journal.markPresent(bind.playerId);
         room.sim.disconnectPlayer(bind.playerId);
+        if (room.members.size === 0) room.emptySince = Date.now();
         void this.persistRoom(room, room.members.size === 0 ? 'exit' : 'auto', false);
       }
       return;
@@ -594,7 +613,7 @@ export class RoomHub {
           latest: snap,
         };
       }
-      const payload = JSON.stringify({ ...room.record, roomJournal: room.journal.save(), roomBoard: room.board.save() });
+      const payload = JSON.stringify({ ...room.record, roomJournal: room.journal.save(), roomBoard: room.board.save(), emptySince: room.emptySince });
       // Keep whole-room saves ordered even when two changes land in the same tick.
       const write = (room.pendingWrite ?? Promise.resolve()).then(() => this.store.write(room.roomCode, payload));
       room.pendingWrite = write.catch(() => {});
@@ -608,8 +627,8 @@ export class RoomHub {
     try {
       const text = await this.store.read(roomCode);
       if (!text) return null;
-      const { roomJournal, roomBoard, ...record } = JSON.parse(text) as WorldSlotRecord & {
-        roomJournal?: SavedRoomJournal; roomBoard?: SavedRoomBoard;
+      const { roomJournal, roomBoard, emptySince, ...record } = JSON.parse(text) as WorldSlotRecord & {
+        roomJournal?: SavedRoomJournal; roomBoard?: SavedRoomBoard; emptySince?: number;
       };
       if (!record?.latest) return null;
       const sim = deserializeSimulation(record.latest);
@@ -627,6 +646,7 @@ export class RoomHub {
         pendingDeltas: [],
         journal: new RoomJournal(roomJournal),
         board: new RoomBoard(roomBoard),
+        emptySince: typeof emptySince === 'number' && Number.isFinite(emptySince) ? emptySince : undefined,
       };
       this.wireRoomEvents(room);
       return room;

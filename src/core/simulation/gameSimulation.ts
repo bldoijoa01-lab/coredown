@@ -22,6 +22,7 @@ import {
 } from '../items/itemTypes';
 import { getTechDefinition, type TechId } from '../items/researchCatalog';
 import type { SimEventPacket } from '../net/protocol';
+import { advanceFurnace } from './furnaceProduction';
 import {
   offsetTile,
   tileDistanceSq,
@@ -3379,30 +3380,7 @@ export class GameSimulation {
   }
 
   private tickFurnaces(dt: number): void {
-    for (const f of this.furnaces.values()) {
-      if (f.fuel > 0 && f.inputOre !== ItemId.None && f.inputCount > 0) {
-        f.progress += dt;
-        if (f.progress >= BALANCE.FURNACE_SMELT_SECONDS) {
-          f.progress -= BALANCE.FURNACE_SMELT_SECONDS;
-          const ingot =
-            f.inputOre === ItemId.CopperOre
-              ? ItemId.CopperIngot
-              : f.inputOre === ItemId.IronOre
-                ? ItemId.IronIngot
-                : ItemId.RareIngot;
-          f.inputCount -= 1;
-          f.fuel -= 1;
-          f.outputIngot = ingot;
-          f.outputCount += 1;
-          if (f.inputCount <= 0) {
-            f.inputOre = ItemId.None;
-            f.progress = 0;
-          }
-        }
-      } else {
-        f.progress = 0;
-      }
-    }
+    for (const f of this.furnaces.values()) advanceFurnace(f, dt);
   }
 
   private tickAssemblers(dt: number): void {

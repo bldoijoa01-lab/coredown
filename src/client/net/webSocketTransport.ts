@@ -185,7 +185,7 @@ export class WebSocketTransport implements IGameTransport {
           socket.removeEventListener('message', onInitialMessage);
           const sim = deserializeSimulation(msg.snapshot, playerId, playerName);
           resolve(new WebSocketTransport(socket, msg.roomCode, playerId, sim, msg.journal && {
-            after: msg.journal.after, entries: msg.journal.entries.slice(-ROOM_JOURNAL_LIMIT),
+            after: msg.journal.after, settlementId: msg.journal.settlementId, entries: msg.journal.entries.slice(-ROOM_JOURNAL_LIMIT),
           }, msg.board));
         } else if (msg.type === 'error') {
           settled = true;

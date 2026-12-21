@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { createServer, type HttpServer } from 'node:http';
 import { join } from 'node:path';
 import { RoomHub, type SaveStore } from './roomHub';
@@ -75,7 +75,9 @@ export class CoredownServer {
     return {
       write: async (roomCode, text) => {
         await mkdir(this.dataDir, { recursive: true });
-        await writeFile(join(this.dataDir, `${roomCode}.json`), text, 'utf8');
+        const path = join(this.dataDir, `${roomCode}.json`);
+        await writeFile(`${path}.pending`, text, 'utf8');
+        await rename(`${path}.pending`, path);
       },
       read: async (roomCode) => {
         try {
