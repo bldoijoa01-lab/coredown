@@ -1001,6 +1001,10 @@ body {
 .room-board .board-contract p { font-variant-numeric:tabular-nums; }
 .room-board .board-contract-reward { color:#ffdfab; }
 .room-board .board-contract button { min-height:44px; }
+.room-board .board-expedition { padding-inline:12px; border-top:0; border-left:2px solid #9bafd9; background:#192638; }
+.room-board .board-expedition h3 { color:#d6e2ff; text-wrap:balance; }
+.room-board .board-expedition .expedition-reward { color:#c3d3fc; }
+.room-board .board-expedition button { min-height:44px; }
 .room-board .board-steps { margin-bottom:8px; }
 .room-board .board-steps li { grid-template-columns:minmax(0,1fr) auto; }
 .board-ready { color:#a9e8c5; }

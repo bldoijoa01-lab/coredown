@@ -1,28 +1,51 @@
 import { BALANCE, GamePhase, GroundType, type GameSimulation, type TileBrokenEvent, type TileCoord, tileKey, TileObjectType } from '../core';
-import { MINING_CONTRACT, OUTPOST_RADIUS, SUPPLY_ITEMS, SUPPLY_ORDER_LIMIT, SUPPLY_ORDER_MAX, type OutpostStep,
+import { MINING_CONTRACT, OUTPOST_RADIUS, OUTPOST_STEPS, RUIN_EXPEDITION, SUPPLY_ITEMS, SUPPLY_ORDER_LIMIT, SUPPLY_ORDER_MAX, type ExpeditionView, type OutpostStep,
   type RoomBoardCommand, type RoomBoardView, type SupplyOrder } from '../core/net/roomBoard';
 import type { JournalChange } from '../core/net/roomJournal';
 
 interface RecordOutpost { site: TileCoord; earned: OutpostStep[] }
 interface RecordMining { quantity: number; claimed: boolean }
 const CHEST_REACH = 3.5;
-export interface SavedRoomBoard { outpost: RecordOutpost | null; orders: SupplyOrder[]; nextId: number; mining?: RecordMining | null }
+type ExpeditionStage = Extract<ExpeditionView['stage'], 'active' | 'ready' | 'claimed'>;
+export interface SavedRoomBoard {
+  outpost: RecordOutpost | null; orders: SupplyOrder[]; nextId: number; mining?: RecordMining | null;
+  expedition?: ExpeditionStage;
+}
 
 export class RoomBoard {
   private outpost: RecordOutpost | null;
   private orders: SupplyOrder[];
   private nextId: number;
   private mining: RecordMining | null;
+  private expedition?: ExpeditionStage;
 
   constructor(saved?: SavedRoomBoard) {
     this.outpost = saved?.outpost ?? null;
     this.orders = saved?.orders.slice(0, SUPPLY_ORDER_LIMIT) ?? [];
     this.nextId = saved?.nextId ?? 1;
     this.mining = saved?.mining ? { ...saved.mining } : null;
+    this.expedition = saved?.expedition;
   }
 
   public save(): SavedRoomBoard {
-    return { outpost: this.outpost, orders: this.orders, nextId: this.nextId, mining: this.mining };
+    return { outpost: this.outpost, orders: this.orders, nextId: this.nextId, mining: this.mining, expedition: this.expedition };
+  }
+
+  private ruinSite(sim: GameSimulation): TileCoord {
+    const { x, y } = sim.landmarkSites.find(site => site.kind === 'ruins')!;
+    return { x, y, layer: 0 };
+  }
+
+  public useExpeditionTerminal(sim: GameSimulation, coord: TileCoord, playerId: string,
+    log: (change: JournalChange) => void): 'completed' | 'need_partner' | undefined {
+    if (this.expedition !== 'active' || sim.phase === GamePhase.GameOver ||
+      tileKey(coord) !== tileKey(this.ruinSite(sim)) || sim.world.getTile(coord).object !== TileObjectType.SurveyedTerminal) return;
+    const party = [...sim.players.values()].filter(p => p.connected && p.lifeState === 'alive' && sim.isWithinReach(coord, p.id));
+    if (!party.some(p => p.id === playerId)) return;
+    if (party.length < RUIN_EXPEDITION.partySize) return 'need_partner';
+    this.expedition = 'ready';
+    log({ kind: 'expedition_completed', coord });
+    return 'completed';
   }
 
   /** Only iron received from breaking a real vein counts, not transfers or stockpiles. */
@@ -47,7 +70,11 @@ export class RoomBoard {
       }
     }
     const mining = this.mining;
+    const ruins = this.ruinSite(sim);
+    const site = this.expedition || sim.world.getTile(ruins).object === TileObjectType.SurveyedTerminal ? ruins : null;
+    const outpostReady = current.length === OUTPOST_STEPS.length;
     return { outpost: project && { site: project.site, earned: project.earned.slice(), current },
+      expedition: { site, outpostReady, stage: this.expedition ?? (site && outpostReady ? 'available' : 'locked') },
       mining: { quantity: mining?.quantity ?? 0, stage: !mining ? 'available' : mining.claimed ? 'claimed'
         : mining.quantity >= MINING_CONTRACT.target ? 'ready' : 'active' },
       orders: this.orders.map(order => {
@@ -63,6 +90,25 @@ export class RoomBoard {
     if (!cmd || typeof cmd !== 'object') return '요청을 다시 시도해 주세요.';
     const here = player.currentTileCoord;
     switch (cmd.kind) {
+      case 'start_expedition': {
+        if (this.expedition) return '이미 선택한 원정이에요.';
+        const coord = this.ruinSite(sim);
+        if (sim.world.getTile(coord).object !== TileObjectType.SurveyedTerminal) return '먼저 고대 유적 단말기를 조사해 주세요.';
+        if (!this.outpost || this.outpostProgress(sim, this.outpost.site).length !== OUTPOST_STEPS.length) {
+          return '정찰 전초기지를 가동한 뒤 원정을 수락해 주세요.';
+        }
+        this.expedition = 'active';
+        log({ kind: 'expedition_started', coord });
+        return;
+      }
+      case 'claim_expedition':
+        if (this.expedition === 'claimed') return '팀에서 이미 원정 보상을 받았어요.';
+        if (this.expedition !== 'ready') return '유적 합동 원정을 먼저 완료해 주세요.';
+        if (!player.inventory.canFit(RUIN_EXPEDITION.reward, RUIN_EXPEDITION.rewardCount)) return '가방을 비운 뒤 보상을 받아 주세요.';
+        player.inventory.addItem(RUIN_EXPEDITION.reward, RUIN_EXPEDITION.rewardCount);
+        this.expedition = 'claimed';
+        log({ kind: 'expedition_claimed', coord: this.ruinSite(sim) });
+        return;
       case 'start_mining':
         if (this.mining) return '이미 수락한 의뢰예요.';
         this.mining = { quantity: 0, claimed: false };

@@ -70,7 +70,7 @@ interface GameRoom {
   pendingWrite?: Promise<void>;
   emptySince?: number;
   storageUpgraded?: boolean;
-  miningChanged?: boolean;
+  boardChanged?: boolean;
 }
 
 const isPlayerKey = (key?: string): key is string => typeof key === 'string' && /^[0-9a-f]{64}$/.test(key);
@@ -178,10 +178,10 @@ export class RoomHub {
       if (newCells.length > 0) {
         this.broadcastRoom(room, { type: 'explored_cells', cells: newCells });
       }
-      const miningChanged = room.miningChanged;
-      room.miningChanged = false;
-      if (miningChanged || room.tickCount % 10 === 0) {
-        if (this.refreshBoard(room) || miningChanged) void this.persistRoom(room, 'auto', false);
+      const boardChanged = room.boardChanged;
+      room.boardChanged = false;
+      if (boardChanged || room.tickCount % 10 === 0) {
+        if (this.refreshBoard(room) || boardChanged) void this.persistRoom(room, 'auto', false);
       }
 
       for (const member of room.members.values()) {
@@ -488,7 +488,16 @@ export class RoomHub {
     room.sim.onTileDamaged((event) => emitEvent({ type: 'tile_damaged', event }));
     room.sim.onTileBroken((event) => {
       emitEvent({ type: 'tile_broken', event });
-      if (room.board.recordMining(event, log)) room.miningChanged = true;
+      if (room.board.recordMining(event, log)) room.boardChanged = true;
+    });
+    room.sim.onSurveyedTerminalUsed((coord, playerId) => {
+      const result = room.board.useExpeditionTerminal(room.sim, coord, playerId, log);
+      if (result === 'completed') {
+        room.boardChanged = true;
+        emitEvent({ type: 'toast', message: '유적 합동 원정을 완료했어요. 협동 보드에서 팀 보상을 받아요.' });
+      } else if (result === 'need_partner') {
+        emitEvent({ type: 'toast', message: '다른 팀원이 단말기 곁에 도착하면 다시 조사해 주세요.', targetPlayerId: playerId });
+      }
     });
     room.sim.onMeleeSwing((event) => emitEvent({ type: 'melee_swing', event }));
     room.sim.onShot((event) => emitEvent({ type: 'shot', event }));

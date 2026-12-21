@@ -1,6 +1,6 @@
 import { getItemDefinition, type TileCoord } from '../../core';
-import { MINING_CONTRACT, OUTPOST_RADIUS, OUTPOST_STEPS, SUPPLY_ITEMS, SUPPLY_ORDER_LIMIT, SUPPLY_ORDER_MAX,
-  type RoomBoardCommand, type RoomBoardView, type SupplyOrderView } from '../../core/net/roomBoard';
+import { MINING_CONTRACT, OUTPOST_RADIUS, OUTPOST_STEPS, RUIN_EXPEDITION, SUPPLY_ITEMS, SUPPLY_ORDER_LIMIT, SUPPLY_ORDER_MAX,
+  type ExpeditionView, type RoomBoardCommand, type RoomBoardView, type SupplyOrderView } from '../../core/net/roomBoard';
 
 function control(text: string, action?: () => void): HTMLButtonElement {
   const button = document.createElement('button');
@@ -26,6 +26,10 @@ export class RoomBoardPanel {
   private readonly miningProgress = document.createElement('progress');
   private readonly miningStatus = document.createElement('p');
   private readonly miningButton = control('의뢰 수락');
+  private readonly expeditionSection = document.createElement('section');
+  private readonly expeditionStatus = document.createElement('p');
+  private readonly expeditionAction = control('원정 수락');
+  private readonly expeditionMap = control('유적을 지도에서 보기');
   private readonly ordersList = document.createElement('ul');
   private readonly orderRows = new Map<number, HTMLLIElement>();
   private readonly empty = document.createElement('p');
@@ -66,6 +70,18 @@ export class RoomBoardPanel {
     this.miningButton.dataset.boardSend = '';
     this.miningSection.append(heading('h3', '함선 AI 의뢰'), objective, this.miningProgress, this.miningStatus, reward, this.miningButton);
 
+    this.expeditionSection.className = 'board-expedition';
+    this.expeditionSection.hidden = true;
+    const expeditionReward = document.createElement('p');
+    expeditionReward.className = 'expedition-reward';
+    expeditionReward.textContent = `팀 보상 · ${getItemDefinition(RUIN_EXPEDITION.reward).displayName} ${RUIN_EXPEDITION.rewardCount}개`;
+    const expeditionActions = document.createElement('div');
+    expeditionActions.className = 'board-order-actions';
+    expeditionActions.append(this.expeditionAction, this.expeditionMap);
+    this.expeditionAction.dataset.boardSend = '';
+    this.expeditionStatus.setAttribute('role', 'status');
+    this.expeditionSection.append(heading('h3', '유적 합동 원정 · 선택'), this.expeditionStatus, expeditionReward, expeditionActions);
+
     const supply = document.createElement('section');
     const intro = document.createElement('p');
     intro.textContent = '상자 곁에서 목표 재고를 정해요. 열어 둔 상자가 있으면 그 상자를, 없으면 가장 가까운 상자를 사용해요.';
@@ -96,7 +112,7 @@ export class RoomBoardPanel {
     supply.append(heading('h3', '공용 보급 주문판'), intro, form, this.empty, this.ordersList);
     this.status.setAttribute('role', 'status');
     this.status.className = 'board-status';
-    this.dialog.append(header, this.miningSection, this.siteSection, supply, this.status);
+    this.dialog.append(header, this.expeditionSection, this.miningSection, this.siteSection, supply, this.status);
     root.append(this.dialog);
   }
 
@@ -148,7 +164,9 @@ export class RoomBoardPanel {
 
   private render(): void {
     if (!this.view) return;
-    const { outpost, orders, mining } = this.view;
+    const { outpost, orders, mining, expedition } = this.view;
+    this.expeditionSection.hidden = !expedition;
+    if (expedition) this.renderExpedition(expedition);
     this.miningSection.hidden = !mining;
     if (mining) this.renderMining(mining);
     const here = this.currentTile();
@@ -189,6 +207,28 @@ export class RoomBoardPanel {
     for (const order of orders) this.renderOrder(order);
     this.empty.hidden = orders.length > 0;
     this.syncButtons();
+  }
+
+  private renderExpedition({ stage, site, outpostReady }: ExpeditionView): void {
+    const status = {
+      locked: !site ? outpostReady ? '고대 유적 단말기를 먼저 조사해 주세요.' : '고대 유적 단말기를 조사하고 정찰 전초기지를 가동해 주세요.'
+        : '단서를 확보했어요. 정찰 전초기지를 가동하면 원정을 열 수 있어요.',
+      available: '단서와 전초기지가 준비됐어요. 수락한 뒤 원하는 때에 출발할 수 있어요.',
+      active: `살아 있는 팀원 ${RUIN_EXPEDITION.partySize}명이 단말기 곁에 모여 한 명이 다시 조사해 주세요. 시간 제한은 없어요.`,
+      ready: '원정 완료 · 팀원 한 명이 보상을 받을 수 있어요.',
+      claimed: '유적 합동 원정 완료 · 팀에서 보상을 받았어요.',
+    }[stage];
+    if (this.expeditionStatus.textContent !== status) this.expeditionStatus.textContent = status;
+    this.expeditionMap.hidden = !site || !this.explored(site);
+    this.expeditionMap.onclick = site ? () => { this.dialog.close(); this.jump(site, '고대 유적 단말기'); } : null;
+    const canAct = stage === 'available' || stage === 'ready';
+    if (!canAct && this.expeditionAction === document.activeElement) {
+      (this.expeditionMap.hidden ? this.close : this.expeditionMap).focus();
+    }
+    this.expeditionAction.hidden = !canAct;
+    const label = stage === 'ready' ? '원정 보상 받기' : '원정 수락';
+    if (this.expeditionAction.textContent !== label) this.expeditionAction.textContent = label;
+    this.expeditionAction.onclick = canAct ? () => this.submit({ kind: stage === 'ready' ? 'claim_expedition' : 'start_expedition' }) : null;
   }
 
   private renderMining({ stage, quantity }: NonNullable<RoomBoardView['mining']>): void {
