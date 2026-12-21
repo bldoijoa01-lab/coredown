@@ -281,6 +281,12 @@ export class GameSimulation {
   private readonly rocketEventListeners = new Set<(event: RocketEvent) => void>();
   private readonly coreDamagedListeners = new Set<(event: CoreDamagedEvent) => void>();
   private readonly milestoneListeners = new Set<() => void>();
+  private readonly surveyedTerminalListeners = new Set<(coord: TileCoord, playerId: string) => void>();
+
+  public onSurveyedTerminalUsed(listener: (coord: TileCoord, playerId: string) => void): () => void {
+    this.surveyedTerminalListeners.add(listener);
+    return () => this.surveyedTerminalListeners.delete(listener);
+  }
 
   public onWorldMilestone(listener: () => void): () => void {
     this.milestoneListeners.add(listener);
@@ -2568,7 +2574,11 @@ export class GameSimulation {
     const wreck = object === TileObjectType.ShipWreck || object === TileObjectType.SurveyedWreck;
     const surveyed = object === TileObjectType.SurveyedWreck || object === TileObjectType.SurveyedTerminal;
     const log = wreck ? '비행 기록: 궤도에서 알 수 없는 신호를 포착했어요. 지표 코어는 아직 복구 가능해요.' : '행성 기록: 오래된 설비가 내보낸 신호에 둥지가 반응했어요.';
-    if (surveyed) { this.emitToast(`함선 AI · ${log}`, p.id); return; }
+    if (surveyed) {
+      this.emitToast(`함선 AI · ${log}`, p.id);
+      if (!wreck) for (const listener of this.surveyedTerminalListeners) listener(coord, p.id);
+      return;
+    }
     const tile = this.world.getTile(coord);
     this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, wreck ? TileObjectType.SurveyedWreck : TileObjectType.SurveyedTerminal));
     this.guideFlags.add(wreck ? 'found:wreck' : 'found:ruins');

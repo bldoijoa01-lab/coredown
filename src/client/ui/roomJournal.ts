@@ -20,6 +20,9 @@ function journalTitle(entry: RoomJournalEntry): string {
     }
     case 'mining_completed': return '철광석 채굴 의뢰 달성 · 협동 보드에서 보상 받기';
     case 'mining_claimed': return '철광석 채굴 의뢰 보상 수령';
+    case 'expedition_started': return '유적 합동 원정 수락';
+    case 'expedition_completed': return '유적 합동 원정 완료 · 협동 보드에서 보상 받기';
+    case 'expedition_claimed': return '유적 합동 원정 보상 수령';
     case 'raid_damage': return '습격으로 구조물 파괴';
     case 'wire_down': return '습격 중 전선 단선';
     case 'ammo_empty': return '포탑 탄약 소진';
