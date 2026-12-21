@@ -226,6 +226,10 @@ async function bootstrap(): Promise<void> {
     inSession = true;
     title.show(false);
     hud.setTransport(transport);
+    if (nextTransport instanceof WebSocketTransport) {
+      hud.journal.reset(nextTransport.journal);
+      nextTransport.subscribeJournal(entry => hud.journal.add(entry));
+    }
     input.syncHotbarSlot(sim.player.selectedHotbarIndex);
     wireSimEvents(sim);
     hud.forceRefresh();
@@ -234,6 +238,7 @@ async function bootstrap(): Promise<void> {
   const launchFromSnapshotOrOptions = async (opts: {
     mode: StartMode;
     wsUrl: string;
+    accessCode?: string;
     worldId: string;
     worldName: string;
     seed: number;
@@ -244,6 +249,7 @@ async function bootstrap(): Promise<void> {
     if (opts.mode === 'websocket') {
       const wsTransport = await WebSocketTransport.createRoom({
         wsUrl: opts.wsUrl,
+        accessCode: opts.accessCode,
         playerId: identity.playerId,
         playerName: identity.playerName,
         worldName: opts.worldName,
@@ -406,12 +412,13 @@ async function bootstrap(): Promise<void> {
       });
       playLanding();
     },
-    onLoadWorld: async (worldId, mode, wsUrl) => {
+    onLoadWorld: async (worldId, mode, wsUrl, accessCode) => {
       const snap = await store.loadWorld(worldId);
       if (!snap) throw new Error('저장된 월드를 찾을 수 없습니다.');
       await launchFromSnapshotOrOptions({
         mode,
         wsUrl,
+        accessCode,
         worldId: snap.worldId,
         worldName: snap.worldName,
         seed: snap.seed,
@@ -420,15 +427,17 @@ async function bootstrap(): Promise<void> {
         initialSnapshot: snap,
       });
     },
-    onJoinRoom: async ({ roomCode, mode, wsUrl }) => {
+    onJoinRoom: async ({ roomCode, mode, wsUrl, accessCode }) => {
       if (mode === 'websocket') {
         const ws = await WebSocketTransport.joinRoom({
           wsUrl,
           roomCode,
+          accessCode,
           playerId: identity.playerId,
           playerName: identity.playerName,
         });
         switchTransport(ws, `room-${ws.roomCode}`, `방 ${ws.roomCode}`);
+        if (ws.journal) hud.journal.open();
         hud.showToast(`WebSocket 방 '${ws.roomCode}' 합류 완료!`, 3.2);
       } else {
         const rtc = await WebRtcClientTransport.joinRoom({
@@ -474,7 +483,7 @@ async function bootstrap(): Promise<void> {
     (delta) => renderer.adjustZoom(delta),
     (slot) => transport.requestSelectHotbar(slot),
     () => sfx.unlock(),
-    () => inSession && !lobby.isOpen && !session.open && !title?.dialogOpen && !cinematic,
+    () => inSession && !lobby.isOpen && !session.open && !title?.dialogOpen && !cinematic && !hud.journal.isOpen,
   );
 
   wireSimEvents(transport.getSimulation());
@@ -585,10 +594,10 @@ async function bootstrap(): Promise<void> {
       sim.player.y,
     );
 
-    if (hotkeys.escape && !title.dialogOpen && !session.open && !cinematic) {
+    if (hotkeys.escape && !title.dialogOpen && !session.open && !cinematic && !hud.journal.isOpen) {
       if (lobby.isOpen) lobby.close();
       else if (inSession && !hud.dismissOverlay()) openSession();
-    } else if (inSession && !lobby.isOpen && !session.open && !title.dialogOpen && !cinematic) {
+    } else if (inSession && !lobby.isOpen && !session.open && !title.dialogOpen && !cinematic && !hud.journal.isOpen) {
       if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
       if (hotkeys.toggleFullMap) hud.toggleFullMap();
       if (hotkeys.toggleHelp) hud.toggleHelp();
@@ -609,7 +618,7 @@ async function bootstrap(): Promise<void> {
       if (hotkeys.pingPressed) { transport.requestPing(frameInput.aimWorldX, frameInput.aimWorldY); }
     }
 
-    const blocked = lobby.isOpen || session.open || title.dialogOpen || cinematic;
+    const blocked = lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.journal.isOpen;
     if (inSession && !blocked && !hud.showFullMap) transport.sendInput({ ...frameInput, suitColor: profile.suit, visorColor: profile.visor });
     else if (inSession && !blocked && hud.showFullMap) transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
     else if (inSession && transport.mode !== 'local') transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
@@ -646,7 +655,8 @@ async function bootstrap(): Promise<void> {
     sfx.updateBgm(dt, bgmMode);
 
     if (inSession) renderer.render(dt, frameInput.aimWorldX, frameInput.aimWorldY);
-    hud.update(dt);
+    hud.update(dt, false, inSession && !blocked && renderer.showSignalOverlay
+      ? sim.getAimedTile(frameInput.aimWorldX, frameInput.aimWorldY) : undefined);
 
     requestAnimationFrame(loop);
   };

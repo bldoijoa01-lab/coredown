@@ -9,6 +9,7 @@ let nextClientId = 1;
 
 export class MinimalWsClient {
   public readonly id: string;
+  public readonly connectionAddress?: string;
   public isOpen = true;
   private readonly socket: Socket;
   private buffer: MinimalBuffer = Buffer.alloc(0);
@@ -25,6 +26,7 @@ export class MinimalWsClient {
     onClose: () => void,
   ) {
     this.id = `ws-${nextClientId++}`;
+    this.connectionAddress = socket.remoteAddress;
     this.socket = socket;
     this.onMessageCb = onMessage;
     this.onCloseCb = onClose;

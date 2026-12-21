@@ -4,6 +4,7 @@ import { DurableObjectSaveStore } from './doSaveStore';
 
 interface Env {
   HUB: CfDurableObjectNamespace;
+  COREDOWN_ACCESS_CODE?: string;
 }
 
 let nextClientId = 1;
@@ -13,7 +14,7 @@ class WorkerHubClient implements HubClient {
   public readonly id = `cf-${nextClientId++}`;
   private open = true;
 
-  constructor(private readonly socket: CfWebSocket) {}
+  constructor(private readonly socket: CfWebSocket, public readonly connectionAddress?: string) {}
 
   public send(text: string): void {
     if (!this.open) return;
@@ -49,8 +50,8 @@ class WorkerHubClient implements HubClient {
 export class CoredownHub {
   private readonly hub: RoomHub;
 
-  constructor(state: CfDurableObjectState, _env: Env) {
-    this.hub = new RoomHub({ store: new DurableObjectSaveStore(state.storage) });
+  constructor(state: CfDurableObjectState, env: Env) {
+    this.hub = new RoomHub({ store: new DurableObjectSaveStore(state.storage), accessCode: env.COREDOWN_ACCESS_CODE });
     this.hub.startLoop();
   }
 
@@ -67,7 +68,7 @@ export class CoredownHub {
     const serverSide = pair[1];
     serverSide.accept();
 
-    const client = new WorkerHubClient(serverSide);
+    const client = new WorkerHubClient(serverSide, request.headers.get('CF-Connecting-IP') ?? undefined);
     serverSide.addEventListener('message', (ev) => {
       if (typeof ev.data === 'string') void this.hub.handleMessage(client, ev.data);
     });

@@ -28,6 +28,8 @@ import type {
   VictorySummary,
 } from '../simulation/entities';
 import type { NestModifierId } from '../simulation/nestCatalog';
+import type { SignalSource } from '../simulation/threatSystem';
+import type { RoomJournalEntry, RoomJournalWelcome } from './roomJournal';
 import type { PowerSnapshot } from '../simulation/powerSystem';
 import type {
   CorePulseEvent,
@@ -143,6 +145,7 @@ export interface SerializedPlayerLiveState {
 
 export interface ThreatPacket {
   readonly signalCircles?: ReadonlyArray<{ x: number; y: number; layer: number; radius: number }>;
+  readonly signalSources?: readonly SignalSource[];
   readonly isActive: boolean;
   readonly threatLevel: number;
   readonly elapsedActiveTime: number;
@@ -205,16 +208,18 @@ export type ClientToHostMessage =
   | { type: 'action'; action: PlayerAction };
 
 export type HostToClientMessage =
-  | { type: 'welcome'; roomCode: string; playerId: string; snapshot: WorldSaveSnapshot; serverTick: number }
+  | { type: 'welcome'; roomCode: string; playerId: string; snapshot: WorldSaveSnapshot; serverTick: number; journal?: RoomJournalWelcome }
+  | { type: 'room_journal'; entry: RoomJournalEntry }
   | { type: 'state'; packet: StatePacket }
   | { type: 'tile_deltas'; deltas: readonly TileDelta[] }
   | { type: 'explored_cells'; cells: readonly string[] }
   | { type: 'event'; event: SimEventPacket }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string; code?: 'room_access' };
 
 export type SignalMessage =
   | {
       type: 'ws_create';
+      accessCode?: string;
       playerId: string;
       playerName: string;
       worldName?: string;
@@ -223,7 +228,7 @@ export type SignalMessage =
       hardcore?: boolean;
       initialSnapshot?: WorldSaveSnapshot;
     }
-  | { type: 'ws_join'; roomCode: string; playerId: string; playerName: string }
+  | { type: 'ws_join'; roomCode: string; playerId: string; playerName: string; accessCode?: string }
   | { type: 'signal_host'; roomCode: string; playerId: string }
   | { type: 'signal_hosted'; roomCode: string }
   | { type: 'signal_join'; roomCode: string; peerId: string; peerName: string }

@@ -284,7 +284,8 @@ describe('Coredown Stage 3 (Multiplayer, Co-op Consensus & Persistence)', () => 
 
   it('syncs 2 real WebSocket clients through CoredownServer, enforces proposal OK, and persists across restart', async () => {
     const tmpDir = `/tmp/coredown-ws-test-${Date.now()}`;
-    const server = new CoredownServer({ dataDir: tmpDir, tickRateHz: 30 });
+    const accessCode = '0713'; // Test fixture, not a server default.
+    const server = new CoredownServer({ dataDir: tmpDir, tickRateHz: 30, accessCode });
     const port = await server.listen(0, '127.0.0.1');
     const url = `ws://127.0.0.1:${port}/ws`;
 
@@ -297,6 +298,7 @@ describe('Coredown Stage 3 (Multiplayer, Co-op Consensus & Persistence)', () => 
       );
       ws1.send(JSON.stringify({
         type: 'ws_create',
+        accessCode,
         playerId: 'host-1',
         playerName: '방장',
         seed: 777,
@@ -311,6 +313,7 @@ describe('Coredown Stage 3 (Multiplayer, Co-op Consensus & Persistence)', () => 
       );
       ws2.send(JSON.stringify({
         type: 'ws_join',
+        accessCode,
         roomCode: w1.roomCode,
         playerId: 'peer-2',
         playerName: '동료',
@@ -353,7 +356,7 @@ describe('Coredown Stage 3 (Multiplayer, Co-op Consensus & Persistence)', () => 
       await server.close();
 
       // Restart fresh server pointing at same disk folder and rejoin saved room
-      const server2 = new CoredownServer({ dataDir: tmpDir, tickRateHz: 30 });
+      const server2 = new CoredownServer({ dataDir: tmpDir, tickRateHz: 30, accessCode });
       const port2 = await server2.listen(0, '127.0.0.1');
       const ws3 = await openWs(`ws://127.0.0.1:${port2}/ws`);
       try {
@@ -363,6 +366,7 @@ describe('Coredown Stage 3 (Multiplayer, Co-op Consensus & Persistence)', () => 
         );
         ws3.send(JSON.stringify({
           type: 'ws_join',
+          accessCode,
           roomCode: w1.roomCode,
           playerId: 'peer-2',
           playerName: '동료',

@@ -7,6 +7,7 @@ import { MinimalWsServer } from './wsServer';
 export interface CoredownServerOptions {
   dataDir?: string;
   tickRateHz?: number;
+  accessCode?: string;
 }
 
 /** Node 환경용 서버: 파일 저장소 + 직접 구현한 WebSocket 서버 + RoomHub. */
@@ -18,7 +19,10 @@ export class CoredownServer {
 
   constructor(options: CoredownServerOptions = {}) {
     this.dataDir = options.dataDir ?? '.coredown-saves';
-    this.hub = new RoomHub({ store: this.createFileStore(), tickRateHz: options.tickRateHz });
+    this.hub = new RoomHub({
+      store: this.createFileStore(), tickRateHz: options.tickRateHz,
+      accessCode: options.accessCode ?? process.env.COREDOWN_ACCESS_CODE,
+    });
     this.wsServer = new MinimalWsServer({
       onMessage: (client, text) => {
         void this.hub.handleMessage(client, text);

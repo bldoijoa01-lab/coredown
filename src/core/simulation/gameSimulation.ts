@@ -926,7 +926,10 @@ export class GameSimulation {
   private tickActivitySignal(dt: number, night: boolean): { warningStarted: boolean; waveTriggered: boolean } {
     const t = this.threat;
     const none = { warningStarted: false, waveTriggered: false };
-    if (!this.coreCoord || !this.coreState || !t.isActive) return none;
+    if (!this.coreCoord || !this.coreState || !t.isActive) {
+      t.signalSources = [];
+      return none;
+    }
     t.elapsedActiveTime += dt;
     const core = this.coreCoord;
     const anchors: Array<{ coord: TileCoord; radius: number; noise: number }> = [{ coord: core, radius: BALANCE.SIGNAL_CORE_RADIUS[this.coreState.level - 1], noise: 0 }];
@@ -940,23 +943,37 @@ export class GameSimulation {
     }
     const closest = (x: number, y: number) => anchors.reduce((best, a) =>
       Math.hypot(a.coord.x + .5 - x, a.coord.y + .5 - y) < Math.hypot(best.coord.x + .5 - x, best.coord.y + .5 - y) ? a : best);
+    const sources = new Map<string, { coord: TileCoord; anchor: typeof anchors[number]; power: number; machinery: number; noise: number }>();
+    const addSource = (x: number, y: number, kind: 'power' | 'machinery' | 'noise', amount: number) => {
+      if (amount <= 0) return;
+      const coord = { x: Math.floor(x), y: Math.floor(y), layer: core.layer };
+      const key = tileKey(coord);
+      let source = sources.get(key);
+      if (!source) {
+        source = { coord, anchor: closest(x, y), power: 0, machinery: 0, noise: 0 };
+        sources.set(key, source);
+      }
+      source[kind] += amount;
+      if (kind === 'noise') source.anchor.noise += amount;
+      else source.anchor.radius += amount;
+    };
     for (const n of this.power.nodes.values()) {
       const sat = this.power.satisfactionOf(n.id);
       if (sat < BALANCE.POWER_MIN_OPERATING_SATISFACTION) continue;
       if (this.rocketState?.status === 'charging' && n.id === tileKey(this.rocketState.coord) && sat < BALANCE.ROCKET_MIN_POWER_SATISFACTION) continue;
-      closest(n.x, n.y).radius += n.demandWatts * sat * BALANCE.SIGNAL_RADIUS_PER_WATT;
+      addSource(n.x, n.y, 'power', n.demandWatts * sat * BALANCE.SIGNAL_RADIUS_PER_WATT);
     }
     for (const f of this.furnaces.values()) {
-      if (f.fuel > 0 && f.inputCount > 0 && f.progress > 0) closest(f.coord.x + .5, f.coord.y + .5).radius += BALANCE.SIGNAL_MACHINE_RADIUS;
+      if (f.fuel > 0 && f.inputCount > 0 && f.progress > 0) addSource(f.coord.x + .5, f.coord.y + .5, 'machinery', BALANCE.SIGNAL_MACHINE_RADIUS);
     }
     for (const a of this.assemblers.values()) {
-      if (a.status === 'working') closest(a.coord.x + .5, a.coord.y + .5).radius += BALANCE.SIGNAL_MACHINE_RADIUS;
+      if (a.status === 'working') addSource(a.coord.x + .5, a.coord.y + .5, 'machinery', BALANCE.SIGNAL_MACHINE_RADIUS);
     }
     for (const [key, seconds] of this.recentResearch) {
       if (seconds <= dt) { this.recentResearch.delete(key); continue; }
       this.recentResearch.set(key, seconds - dt);
       const n = this.power.nodes.get(key);
-      if (n && this.power.satisfactionOf(key) >= BALANCE.POWER_MIN_OPERATING_SATISFACTION) closest(n.x, n.y).radius += BALANCE.SIGNAL_MACHINE_RADIUS;
+      if (n && this.power.satisfactionOf(key) >= BALANCE.POWER_MIN_OPERATING_SATISFACTION) addSource(n.x, n.y, 'machinery', BALANCE.SIGNAL_MACHINE_RADIUS);
     }
     for (const [key, amount] of this.signalNoise) {
       const next = amount - BALANCE.SIGNAL_NOISE_DECAY * dt;
@@ -964,11 +981,19 @@ export class GameSimulation {
       this.signalNoise.set(key, next);
       const [x, y, layer] = key.split(',').map(Number);
       if (layer !== core.layer) continue;
-      closest(x! + .5, y! + .5).noise += next;
+      addSource(x! + .5, y! + .5, 'noise', next);
     }
+    const dayScale = night ? BALANCE.SIGNAL_NIGHT_MULTIPLIER : 1;
     t.signalCircles = anchors.map(({ coord, radius, noise }) => ({
       x: coord.x + .5, y: coord.y + .5, layer: coord.layer,
-      radius: (radius + Math.min(BALANCE.SIGNAL_NOISE_LIMIT, noise)) * (night ? BALANCE.SIGNAL_NIGHT_MULTIPLIER : 1),
+      radius: (radius + Math.min(BALANCE.SIGNAL_NOISE_LIMIT, noise)) * dayScale,
+    }));
+    t.signalSources = Array.from(sources.values(), ({ coord, anchor, power, machinery, noise }) => ({
+      coord, anchor: anchor.coord,
+      power: power * dayScale,
+      machinery: machinery * dayScale,
+      // When noise hits its cap, divide its effective radius among the contributing tiles.
+      noise: noise * (anchor.noise > BALANCE.SIGNAL_NOISE_LIMIT ? BALANCE.SIGNAL_NOISE_LIMIT / anchor.noise : 1) * dayScale,
     }));
     const previousId = t.isWarningActive ? t.upcomingNestId : null;
     let pending: NestEntity | undefined;
