@@ -111,7 +111,12 @@ export class Stage1Hud {
   private readonly missionHint = document.createElement('div');
   private readonly guideSummary = document.createElement('summary');
   private readonly guide = document.createElement('details');
-  private readonly controlsToggle = document.createElement('button');
+  /** Esc 세션 메뉴에 붙는 화면·소리 설정. */
+  public readonly settingsElement = document.createElement('div');
+  private readonly dockActions = document.createElement('div');
+  private readonly bagButton = document.createElement('button');
+  private readonly mapCaption = document.createElement('div');
+  private lastSettingsSig = '';
   private lastSelection = '';
   private slotPeekUntil = 0;
   private guideSignature = '';
@@ -152,9 +157,9 @@ export class Stage1Hud {
     minimapPanel.className = 'panel minimap-wrap';
     minimapPanel.title = '클릭 또는 M키로 전체 지도 열기';
     minimapPanel.addEventListener('click', () => this.toggleFullMap());
-    const mmTitle = document.createElement('div');
+    const mmTitle = this.mapCaption;
     mmTitle.className = 'muted';
-    mmTitle.textContent = '주변 지도 (M)';
+    mmTitle.textContent = '지도 (M)';
     this.minimapCanvas = document.createElement('canvas');
     this.minimapCanvas.setAttribute('aria-hidden', 'true');
     this.minimapCanvas.className = 'minimap-canvas';
@@ -213,15 +218,6 @@ export class Stage1Hud {
     reportClose.onclick = () => { this.hideRaidReport(); this.reportButton.focus(); };
     reportHeader.append(reportHeading, reportClose);
     this.reportPanel.append(reportHeader, this.reportBody);
-    this.controlsToggle.className = 'hud-control';
-    this.controlsToggle.textContent = '상세 ▾';
-    this.controlsToggle.setAttribute('aria-expanded', 'false');
-    this.controlsToggle.onclick = () => {
-      const expanded = this.statusEl.classList.toggle('expanded');
-      this.controlsToggle.setAttribute('aria-expanded', String(expanded));
-      this.controlsToggle.textContent = expanded ? '접기 ▴' : '상세 ▾';
-    };
-
     // Full Map Modal
     this.fullMapModalEl = this.createEl('div', 'panel fullmap-modal');
     this.fullMapModalEl.style.display = 'none';
@@ -276,6 +272,19 @@ export class Stage1Hud {
     this.hotbarEl = document.createElement('div');
     this.hotbarEl.className = 'panel hotbar-panel';
     this.bottomDockEl.append(this.bottomMetaEl, this.hotbarEl);
+
+    this.settingsElement.className = 'hud-settings';
+    this.dockActions.className = 'dock-actions';
+    this.bagButton.className = 'hud-control';
+    this.bagButton.textContent = '가방 I';
+    this.bagButton.title = '가방·제작 (I/C)';
+    this.bagButton.onclick = () => this.toggleMenu();
+    const menuButton = document.createElement('button');
+    menuButton.className = 'hud-control';
+    menuButton.textContent = '메뉴 Esc';
+    menuButton.onclick = () => this.actions.onOpenLobby();
+    this.dockActions.append(this.bagButton, menuButton);
+    this.root.append(this.dockActions);
 
     this.centerBannerEl = this.createEl('div', 'panel center-banner');
     this.centerBannerEl.style.display = 'none';
@@ -371,7 +380,6 @@ export class Stage1Hud {
     if (active) this.hideRaidReport();
     this.slotPeekUntil = 0;
     this.root.classList.remove('peek-slot');
-    if (active && this.controlsToggle.getAttribute('aria-expanded') === 'true') this.controlsToggle.click();
     this.showToast(active ? '몰입 모드 · V로 화면 복원' : '기본 화면으로 돌아왔어요.', 1.8);
   }
 
@@ -381,7 +389,6 @@ export class Stage1Hud {
     else if (this.showMenu || this.hasOpenFacility()) this.closePanels();
     else if (this.showHelp) this.toggleHelp();
     else if (this.guide.open && !this.root.classList.contains('focus-play')) this.guide.open = false;
-    else if (this.statusEl.classList.contains('expanded')) this.controlsToggle.click();
     else return false;
     return true;
   }
@@ -400,7 +407,6 @@ export class Stage1Hud {
 
   public closePanels(): void {
     this.hideRaidReport();
-    if (this.controlsToggle.getAttribute('aria-expanded') === 'true') this.controlsToggle.click();
     if (this.showHelp) this.toggleHelp();
     this.showMenu = false;
     this.showFullMap = false;
@@ -513,7 +519,6 @@ export class Stage1Hud {
   private renderStatus(sim: GameSimulation): void {
     const tc = sim.player.currentTileCoord;
     const tile = sim.world.getTile(tc);
-    const isSafe = sim.phase === GamePhase.BaseSelection;
     const hp = Math.ceil(sim.player.hp);
     const maxHp = sim.player.maxHp;
     const dashPct = Math.round(
@@ -536,78 +541,24 @@ export class Stage1Hud {
     const powerSig = pw
       ? `${Math.round(pw.supplyWatts)}/${Math.round(pw.demandWatts)}/${Math.round(pw.storedWs / 60)}/${Math.round(pw.satisfaction * 100)}`
       : '-';
-    const leftBehind = sim.victorySummary?.leftBehindPlayerIds.includes(sim.localPlayerId) ?? false;
-    const sig = `${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${this.transport.mode}|${this.transport.roomCode ?? ''}|${sim.difficulty}|${sim.hardcore ? 1 : 0}|${sim.phase}|${leftBehind}|${hp}/${maxHp}|${dashPct}|${tile.biome}|${tc.x},${tc.y},${tc.layer}|${teamSig}|${this.showMenu ? 1 : 0}|${visualSig}`;
+    this.bagButton.classList.toggle('btn-active', this.showMenu);
+    const caption = `${BIOME_NAMES[tile.biome]} · M`;
+    if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
+    this.renderSettings(sim, visualSig);
+    const sig = `${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}`;
     if (sig === this.lastStatusSig) {
       return;
     }
     this.lastStatusSig = sig;
     this.statusEl.innerHTML = '';
 
-    const header = document.createElement('div');
-    header.className = 'panel-header';
-    const title = document.createElement('span');
-    const modeTag =
-      this.transport.mode === 'websocket' ? 'WS' : this.transport.mode === 'webrtc' ? 'P2P' : 'LOCAL';
-    title.textContent = `COREDOWN [${modeTag}]`;
-    const badge = document.createElement('span');
-    badge.className = `status-badge ${isSafe || sim.phase === GamePhase.Victory ? 'badge-safe' : 'badge-active'}`;
-    badge.textContent = isSafe
-      ? '안전 탐색'
-      : sim.phase === GamePhase.Victory
-        ? leftBehind ? '행성 잔류' : '탈출 성공'
-        : sim.phase === GamePhase.GameOver
-          ? '게임 오버'
-          : '방어전';
-    header.append(title, badge);
-    this.statusEl.appendChild(header);
-
-    if (this.transport.roomCode) {
-      const roomRow = document.createElement('div');
-      roomRow.className = 'room-row';
-      const codeSpan = document.createElement('span');
-      codeSpan.innerHTML = `방 코드 <span class="room-code-pill">${this.transport.roomCode}</span>`;
-      const copyBtn = document.createElement('button');
-      copyBtn.className = 'btn';
-      copyBtn.style.padding = '0 5px';
-      copyBtn.style.fontSize = '10px';
-      copyBtn.textContent = '초대 복사';
-      copyBtn.addEventListener('click', () => this.actions.onCopyInviteLink());
-      roomRow.append(codeSpan, copyBtn);
-      this.statusEl.appendChild(roomRow);
-    }
-
     const hpBar = document.createElement('div');
     hpBar.className = 'bar-wrap';
-    hpBar.innerHTML = `<span class="bar-label" style="color:#ff9e94"><img class="hud-px-icon-sm" src="${getHudIconUrl('hp')}" alt="" />HP</span><div class="bar-track"><div class="bar-fill-hp" style="width:${(hp / maxHp) * 100}%"></div></div><span style="width:46px;text-align:right">${hp}/${maxHp}</span>`;
+    hpBar.innerHTML = `<span class="bar-label" style="color:#ff9e94"><img class="hud-px-icon-sm" src="${getHudIconUrl('hp')}" alt="체력" /></span><div class="bar-track"><div class="bar-fill-hp" style="width:${(hp / maxHp) * 100}%"></div></div><span style="width:46px;text-align:right">${hp}/${maxHp}</span>`;
 
     const dashBar = document.createElement('div');
     dashBar.className = 'bar-wrap';
-    dashBar.innerHTML = `<span class="bar-label" style="color:#8ee8ff"><img class="hud-px-icon-sm" src="${getHudIconUrl('dash')}" alt="" />대시</span><div class="bar-track"><div class="bar-fill-dash" style="width:${dashPct}%"></div></div><span style="width:46px;text-align:right">${dashPct === 100 ? '준비' : `${dashPct}%`}</span>`;
-
-    const diffLabel = DIFFICULTY_MODIFIERS[sim.difficulty].label;
-    const hcTag = sim.hardcore ? ' · <span class="ing-missing">하드코어</span>' : '';
-    const rowInfo = document.createElement('div');
-    rowInfo.className = 'status-row';
-    rowInfo.innerHTML = `<strong>${BIOME_NAMES[tile.biome]}</strong><span class="muted">${diffLabel}${hcTag} (${tc.x},${tc.y})</span>`;
-
-    const rowActions = document.createElement('div');
-    rowActions.className = 'status-row hud-actions';
-    rowActions.style.marginTop = '5px';
-    rowActions.style.gap = '4px';
-
-    const menuBtn = document.createElement('button');
-    menuBtn.className = `btn ${this.showMenu ? 'btn-active' : ''}`;
-    menuBtn.style.flex = '1';
-    menuBtn.addEventListener('click', () => this.toggleMenu());
-
-    const lobbyBtn = document.createElement('button');
-    lobbyBtn.className = 'btn btn-active';
-    lobbyBtn.textContent = '메뉴';
-    lobbyBtn.addEventListener('click', () => this.actions.onOpenLobby());
-    menuBtn.textContent = '가방 I';
-    menuBtn.title = '가방·제작 (I/C)';
-    rowActions.append(menuBtn, lobbyBtn, this.controlsToggle);
+    dashBar.innerHTML = `<span class="bar-label" style="color:#8ee8ff"><img class="hud-px-icon-sm" src="${getHudIconUrl('dash')}" alt="대시" /></span><div class="bar-track"><div class="bar-fill-dash" style="width:${dashPct}%"></div></div><span style="width:46px;text-align:right">${dashPct === 100 ? '준비' : `${dashPct}%`}</span>`;
 
     const rowPower = document.createElement('div');
     rowPower.className = 'status-row power-readout';
@@ -624,12 +575,10 @@ export class Stage1Hud {
       o2Bar.className = 'bar-wrap';
       const isLow = o2 <= 25;
       const tankBadge = hasTank ? '<span class="tank-tag">탱크</span>' : '';
-      o2Bar.innerHTML = `<span class="bar-label" style="color:${isLow ? '#ff9185' : '#6cf0ff'}"><img class="hud-px-icon-sm" src="${getHudIconUrl('o2')}" alt="" />O2</span><div class="bar-track"><div class="bar-fill-o2${isLow ? ' low' : ''}" style="width:${(o2 / Math.max(1, maxO2)) * 100}%"></div></div><span style="min-width:46px;white-space:nowrap;text-align:right;color:${isLow ? '#ff9185' : '#eef4fa'}">${o2}%${tankBadge}</span>`;
+      o2Bar.innerHTML = `<span class="bar-label" style="color:${isLow ? '#ff9185' : '#6cf0ff'}"><img class="hud-px-icon-sm" src="${getHudIconUrl('o2')}" alt="산소" /></span><div class="bar-track"><div class="bar-fill-o2${isLow ? ' low' : ''}" style="width:${(o2 / Math.max(1, maxO2)) * 100}%"></div></div><span style="min-width:46px;white-space:nowrap;text-align:right;color:${isLow ? '#ff9185' : '#eef4fa'}">${o2}%${tankBadge}</span>`;
       this.statusEl.appendChild(o2Bar);
     }
-    this.statusEl.appendChild(rowInfo);
     if (pw) this.statusEl.appendChild(rowPower);
-    this.statusEl.append(rowActions);
 
     // Compact teammate list when 2+ players connected
     if (connected.length >= 2) {
@@ -653,13 +602,21 @@ export class Stage1Hud {
       }
       this.statusEl.appendChild(teamList);
     }
+  }
 
+  private renderSettings(sim: GameSimulation, visualSig: string): void {
+    const vc = this.visualControls;
+    const code = this.transport.roomCode;
+    const sig = `${code ?? ''}|${sim.difficulty}|${sim.hardcore ? 1 : 0}|${visualSig}`;
+    if (sig === this.lastSettingsSig) return;
+    this.lastSettingsSig = sig;
+    const box = this.settingsElement;
+    box.innerHTML = '';
+    const info = document.createElement('p');
+    info.textContent = `난이도 ${DIFFICULTY_MODIFIERS[sim.difficulty].label}${sim.hardcore ? ' · 하드코어' : ''}${code ? ` · 방 코드 ${code}` : ''}`;
+    box.appendChild(info);
     if (vc) {
       const overlayRow = document.createElement('div');
-      const focus = document.createElement('button');
-      focus.className = 'hud-control focus-toggle'; focus.textContent = '몰입 모드 (V)';
-      focus.onclick = () => this.toggleFocus();
-      this.statusEl.append(focus);
       overlayRow.className = 'overlay-row';
 
       const pwrOvBtn = document.createElement('button');
@@ -693,7 +650,7 @@ export class Stage1Hud {
       signalBtn.setAttribute('aria-pressed', String(vc.isSignalOverlayEnabled()));
       signalBtn.addEventListener('click', () => { vc.toggleSignalOverlay(); this.forceRefresh(); });
       overlayRow.append(pwrOvBtn, bldOvBtn, o2OvBtn, signalBtn);
-      this.statusEl.appendChild(overlayRow);
+      box.appendChild(overlayRow);
 
       const visualRow = document.createElement('div');
       visualRow.className = 'visual-row';
@@ -723,7 +680,7 @@ export class Stage1Hud {
       });
 
       visualRow.append(fxBtn, timeBtn, rainBtn);
-      this.statusEl.appendChild(visualRow);
+      box.appendChild(visualRow);
 
       if (vc.isSfxEnabled && vc.toggleSfx && vc.isBgmEnabled && vc.toggleBgm) {
         const audioRow = document.createElement('div');
@@ -748,7 +705,7 @@ export class Stage1Hud {
         });
 
         audioRow.append(sfxBtn, bgmBtn);
-        this.statusEl.appendChild(audioRow);
+        box.appendChild(audioRow);
       }
     }
   }

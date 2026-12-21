@@ -598,7 +598,7 @@ async function bootstrap(): Promise<void> {
       } catch { reportSessionError(); } finally { exit.disabled = false; }
     })();
   });
-  session.append(sessionStatus);
+  session.append(hud.settingsElement, sessionStatus);
   void refreshRecent();
 
   // Auto-open lobby on ?room=XXXX invite URL or fresh visit
