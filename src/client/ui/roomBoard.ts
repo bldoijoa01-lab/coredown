@@ -1,5 +1,5 @@
 import { getItemDefinition, type TileCoord } from '../../core';
-import { OUTPOST_RADIUS, OUTPOST_STEPS, SUPPLY_ITEMS, SUPPLY_ORDER_LIMIT, SUPPLY_ORDER_MAX,
+import { MINING_CONTRACT, OUTPOST_RADIUS, OUTPOST_STEPS, SUPPLY_ITEMS, SUPPLY_ORDER_LIMIT, SUPPLY_ORDER_MAX,
   type RoomBoardCommand, type RoomBoardView, type SupplyOrderView } from '../../core/net/roomBoard';
 
 function control(text: string, action?: () => void): HTMLButtonElement {
@@ -22,6 +22,10 @@ export class RoomBoardPanel {
   private readonly dialog = document.createElement('dialog');
   private readonly close = control('닫기', () => this.dialog.close());
   private readonly siteSection = document.createElement('div');
+  private readonly miningSection = document.createElement('section');
+  private readonly miningProgress = document.createElement('progress');
+  private readonly miningStatus = document.createElement('p');
+  private readonly miningButton = control('의뢰 수락');
   private readonly ordersList = document.createElement('ul');
   private readonly orderRows = new Map<number, HTMLLIElement>();
   private readonly empty = document.createElement('p');
@@ -48,6 +52,19 @@ export class RoomBoardPanel {
     this.dialog.addEventListener('close', () => {
       if (!this.button.hidden && document.activeElement === document.body) this.button.focus();
     });
+
+    this.miningSection.className = 'board-contract';
+    this.miningSection.hidden = true;
+    const objective = document.createElement('p');
+    objective.textContent = `수락한 뒤 팀이 철광석 ${MINING_CONTRACT.target}개를 캐면 달성해요. 캔 광석은 가방에 그대로 남아요.`;
+    const reward = document.createElement('p');
+    reward.className = 'board-contract-reward';
+    reward.textContent = `팀 보상: ${getItemDefinition(MINING_CONTRACT.reward).displayName} ${MINING_CONTRACT.rewardCount}개`;
+    this.miningProgress.max = MINING_CONTRACT.target;
+    this.miningProgress.setAttribute('aria-label', '철광석 채굴 진행도');
+    this.miningStatus.setAttribute('role', 'status');
+    this.miningButton.dataset.boardSend = '';
+    this.miningSection.append(heading('h3', '함선 AI 의뢰'), objective, this.miningProgress, this.miningStatus, reward, this.miningButton);
 
     const supply = document.createElement('section');
     const intro = document.createElement('p');
@@ -79,7 +96,7 @@ export class RoomBoardPanel {
     supply.append(heading('h3', '공용 보급 주문판'), intro, form, this.empty, this.ordersList);
     this.status.setAttribute('role', 'status');
     this.status.className = 'board-status';
-    this.dialog.append(header, this.siteSection, supply, this.status);
+    this.dialog.append(header, this.miningSection, this.siteSection, supply, this.status);
     root.append(this.dialog);
   }
 
@@ -131,7 +148,9 @@ export class RoomBoardPanel {
 
   private render(): void {
     if (!this.view) return;
-    const { outpost, orders } = this.view;
+    const { outpost, orders, mining } = this.view;
+    this.miningSection.hidden = !mining;
+    if (mining) this.renderMining(mining);
     const here = this.currentTile();
     const key = outpost ? JSON.stringify(outpost) : `empty:${here.x},${here.y},${here.layer}`;
     if (key !== this.siteKey) {
@@ -170,6 +189,21 @@ export class RoomBoardPanel {
     for (const order of orders) this.renderOrder(order);
     this.empty.hidden = orders.length > 0;
     this.syncButtons();
+  }
+
+  private renderMining({ stage, quantity }: NonNullable<RoomBoardView['mining']>): void {
+    this.miningProgress.value = quantity;
+    const status = stage === 'claimed' ? '팀에서 보상을 받았어요.' : stage === 'ready' ? '채굴 완료 · 보상 수령 가능'
+      : stage === 'available' ? '수락하면 채굴 기록을 시작해요.' : `${quantity}/${MINING_CONTRACT.target}개 채굴`;
+    if (this.miningStatus.textContent !== status) this.miningStatus.textContent = status;
+    const canAct = stage === 'available' || stage === 'ready';
+    if (!canAct && this.miningButton === document.activeElement) this.close.focus();
+    this.miningButton.hidden = !canAct;
+    if (canAct) {
+      const text = stage === 'ready' ? '팀 보상 받기' : '의뢰 수락';
+      if (this.miningButton.textContent !== text) this.miningButton.textContent = text;
+      this.miningButton.onclick = () => this.submit({ kind: stage === 'ready' ? 'claim_mining' : 'start_mining' });
+    }
   }
 
   private renderOrder(order: SupplyOrderView): void {

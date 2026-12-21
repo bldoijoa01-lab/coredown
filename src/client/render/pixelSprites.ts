@@ -393,18 +393,6 @@ function buildChestCanvas(): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#21160d'), 8, 16, 6.0, 2.0, 0.30);
 }
 
-function buildLockerCanvas(): HTMLCanvasElement {
-  const [c, ctx] = makeCanvas(16, 18);
-  px(ctx, 3, 3, 10, 13, '#29424f');
-  px(ctx, 3, 3, 10, 2, '#8bafbd');
-  px(ctx, 4, 5, 7, 9, '#4f7481');
-  px(ctx, 5, 6, 5, 1, '#b6cbd2');
-  px(ctx, 5, 8, 5, 1, '#29424f');
-  px(ctx, 9, 10, 2, 3, '#8be2d2');
-  px(ctx, 4, 15, 8, 1, '#15262f');
-  return addGroundShadow(addOutline(c, '#14232e'), 8, 16, 5.5, 2.0, 0.30);
-}
-
 function buildCoreCanvas(frame: number): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(20, 24);
   // Metallic sci-fi octagonal pedestal
@@ -959,7 +947,6 @@ export class PixelSpriteAtlas {
   public readonly alienGrassTexture: Texture;
   public readonly workbenchTexture: Texture;
   public readonly chestTexture: Texture;
-  public readonly lockerTexture: Texture;
   public readonly coreTextures: readonly Texture[];
   public readonly torchTextures: readonly Texture[];
   public readonly furnaceTextures: readonly Texture[];
@@ -1049,7 +1036,6 @@ export class PixelSpriteAtlas {
     this.alienGrassTexture = toNearestTexture(buildAlienGrassCanvas());
     this.workbenchTexture = toNearestTexture(buildWorkbenchCanvas());
     this.chestTexture = toNearestTexture(buildChestCanvas());
-    this.lockerTexture = toNearestTexture(buildLockerCanvas());
     this.coreTextures = [
       toNearestTexture(buildCoreCanvas(0)),
       toNearestTexture(buildCoreCanvas(1)),
@@ -1181,8 +1167,6 @@ export class PixelSpriteAtlas {
         return this.workbenchTexture;
       case TileObjectType.Chest:
         return this.chestTexture;
-      case TileObjectType.PersonalLocker:
-        return this.lockerTexture;
       case TileObjectType.Core:
         return this.coreTextures[animFrame & 1];
       case TileObjectType.Torch:
@@ -1256,7 +1240,6 @@ export class PixelSpriteAtlas {
     this.alienGrassTexture.destroy(true);
     this.workbenchTexture.destroy(true);
     this.chestTexture.destroy(true);
-    this.lockerTexture.destroy(true);
     for (const t of this.coreTextures) t.destroy(true);
     for (const t of this.torchTextures) t.destroy(true);
     for (const t of this.furnaceTextures) t.destroy(true);

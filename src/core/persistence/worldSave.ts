@@ -1,6 +1,6 @@
 import { BALANCE, type Difficulty } from '../config/balance';
 import { Inventory } from '../items/inventory';
-import type { ItemStack } from '../items/itemTypes';
+import { ItemId, type ItemStack } from '../items/itemTypes';
 import type { TechId } from '../items/researchCatalog';
 import type {
   AssemblerState,
@@ -23,9 +23,14 @@ import { PlayerState, type PlayerLifeState } from '../simulation/playerState';
 import type { TileCoord } from '../world/coords';
 import { tileKey } from '../world/coords';
 import { TileObjectType, type TileDelta } from '../world/types';
-import type { WorldLayout } from '../world/worldGenerator';
+import { createTileWithObject, type WorldLayout } from '../world/worldGenerator';
 
 export const SAVE_FORMAT_VERSION = 1;
+
+// Retired storage identifiers are reserved for reading v1 saves only.
+const LEGACY_LOCKER_OBJECT = 38 as TileObjectType;
+const LEGACY_LOCKER_ITEM = 64 as ItemId;
+const sharedStack = (stack: ItemStack): ItemStack => stack.id === LEGACY_LOCKER_ITEM ? { ...stack, id: ItemId.ChestItem } : stack;
 
 export type SaveReason = 'auto' | 'wave_clear' | 'pre_wave' | 'manual' | 'exit';
 
@@ -141,7 +146,7 @@ export interface WorldSlotMeta {
 
 export function serializeSimulation(
   sim: GameSimulation,
-  meta: { worldId: string; worldName: string; reason: SaveReason; includeLockerFixtures?: boolean },
+  meta: { worldId: string; worldName: string; reason: SaveReason },
 ): WorldSaveSnapshot {
   const chests: SerializedChest[] = [];
   for (const [key, inv] of sim.chests.entries()) {
@@ -223,7 +228,7 @@ export function serializeSimulation(
     },
     stats: { ...sim.stats },
     guideFlags: [...sim.guideFlags],
-    modifiedTiles: portableTiles(sim.world.getModifiedTiles(), meta.includeLockerFixtures),
+    modifiedTiles: sim.world.getModifiedTiles(),
     exploredCells: Array.from(sim.exploredCells),
     chests,
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
@@ -270,18 +275,14 @@ export function serializeSimulation(
   };
 }
 
-function portableTiles(tiles: readonly TileDelta[], includeLockerFixtures?: boolean): readonly TileDelta[] {
-  return includeLockerFixtures ? tiles : tiles.map(delta => delta.newTile.object !== TileObjectType.PersonalLocker ? delta : {
-    ...delta, newTile: { ...delta.newTile, object: TileObjectType.None, objectHp: 0, objectMaxHp: 0 },
-  });
-}
-
 export function deserializeSimulation(
   snapshot: WorldSaveSnapshot,
   localPlayerId?: string,
   localPlayerName?: string,
-  includeLockerFixtures = false,
+  legacyLockers?: readonly SerializedChest[],
 ): GameSimulation {
+  const converted = new Set(snapshot.modifiedTiles.filter(tile => tile.newTile.object === LEGACY_LOCKER_OBJECT).map(tile => tileKey(tile.coord)));
+  const oldChests = new Map(legacyLockers?.map(chest => [chest.key, chest.slots]));
   const targetLocalId =
     localPlayerId ?? snapshot.players[0]?.id ?? 'player-1';
 
@@ -293,7 +294,9 @@ export function deserializeSimulation(
     localPlayerName: localPlayerName ?? snapshot.players.find((p) => p.id === targetLocalId)?.name,
   });
 
-  sim.world.applyModifiedTiles(portableTiles(snapshot.modifiedTiles, includeLockerFixtures), false);
+  sim.world.applyModifiedTiles(snapshot.modifiedTiles.map(delta => delta.newTile.object === LEGACY_LOCKER_OBJECT ? {
+    ...delta, newTile: createTileWithObject(delta.newTile.ground, delta.newTile.biome, TileObjectType.Chest),
+  } : delta), false);
   sim.exploredCells.clear();
   sim.applyExploredCells(snapshot.exploredCells);
 
@@ -380,8 +383,14 @@ export function deserializeSimulation(
   sim.chests.clear();
   for (const ch of snapshot.chests) {
     const inv = new Inventory(CHEST_INVENTORY_SLOTS);
-    inv.replaceAllSlots(ch.slots);
+    inv.replaceAllSlots(ch.slots.map(sharedStack));
     sim.chests.set(ch.key, inv);
+  }
+  for (const key of converted) {
+    if (!oldChests.has(key) && sim.chests.has(key)) continue;
+    const inv = new Inventory(CHEST_INVENTORY_SLOTS);
+    inv.replaceAllSlots((oldChests.get(key) ?? []).map(sharedStack));
+    sim.chests.set(key, inv);
   }
 
   sim.furnaces.clear();
@@ -462,7 +471,7 @@ export function deserializeSimulation(
   for (const bag of snapshot.dropBags) {
     sim.dropBags.push({
       ...bag,
-      items: bag.items.map((it) => ({ ...it })),
+      items: bag.items.map((it) => ({ ...sharedStack(it) })),
     });
     sim.ensureNextEntityIdAbove(bag.id);
   }
@@ -485,7 +494,18 @@ export function deserializeSimulation(
     p.activeHotbarSet = sp.activeHotbarSet;
     p.selectedHotbarIndex = sp.selectedHotbarIndex;
     p.respawnCoord = { ...sp.respawnCoord };
-    p.inventory.replaceAllSlots(sp.inventorySlots);
+    p.inventory.replaceAllSlots(sp.inventorySlots.map(sharedStack));
+    // Players could stand on old lockers. Nudge them out of the new solid chest.
+    if (converted.has(tileKey(p.currentTileCoord))) {
+      const here = p.currentTileCoord;
+      const alternatives = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+      const next = alternatives.map(([dx, dy]) => ({ ...here, x: here.x + dx, y: here.y + dy }))
+        .find(coord => sim.world.isInBounds(coord) && !sim.world.isSolid(coord));
+      const safe = next ?? p.respawnCoord;
+      p.x = safe.x + .5;
+      p.y = safe.y + .5;
+      p.layer = safe.layer;
+    }
     p.connected = sp.id === targetLocalId;
     sim.players.set(p.id, p);
   }

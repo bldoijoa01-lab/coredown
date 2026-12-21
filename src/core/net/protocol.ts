@@ -201,7 +201,6 @@ export interface StatePacket {
   readonly power: PowerSnapshot;
   readonly openChestSlots?: readonly ItemStack[] | null;
   readonly openChestCoord?: TileCoord | null;
-  readonly openPersonalLocker?: boolean;
 }
 
 export type ClientToHostMessage =
@@ -211,7 +210,7 @@ export type ClientToHostMessage =
   | { type: 'action'; action: PlayerAction };
 
 export type HostToClientMessage =
-  | { type: 'welcome'; roomCode: string; playerId: string; snapshot: WorldSaveSnapshot; serverTick: number; journal?: RoomJournalWelcome; board?: RoomBoardView; personalLockerEnabled?: boolean }
+  | { type: 'welcome'; roomCode: string; playerId: string; snapshot: WorldSaveSnapshot; serverTick: number; journal?: RoomJournalWelcome; board?: RoomBoardView }
   | { type: 'room_journal'; entry: RoomJournalEntry }
   | { type: 'room_board'; board: RoomBoardView }
   | { type: 'board_result'; error?: string }
