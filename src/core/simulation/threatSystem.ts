@@ -30,6 +30,8 @@ function directionLabel(angleRad: number): string {
 }
 
 export class ThreatSystem {
+  public debugWaveDelay: number | null = null;
+  public signalCircles: Array<{ x: number; y: number; layer: number; radius: number }> = [];
   public isActive = false;
   public threatLevel = 0;
   public elapsedActiveTime = 0;
@@ -157,7 +159,8 @@ export class ThreatSystem {
     if (!this.isActive) {
       return;
     }
-    if (this.timeUntilNextWave > seconds) {
+    this.debugWaveDelay = seconds;
+    if (this.timeUntilNextWave === 0 || this.timeUntilNextWave > seconds) {
       this.timeUntilNextWave = seconds;
     }
   }

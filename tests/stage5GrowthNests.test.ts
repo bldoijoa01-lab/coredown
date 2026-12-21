@@ -215,6 +215,99 @@ describe('Stage 5: Geothermal Generator & Rare Ore Smelting', () => {
     expect(sim.power.nodes.get(geoId)?.supplyWatts).toBe(BALANCE.POWER_GEOTHERMAL_WATTS);
   });
 
+  it('reaches a generated volcanic vent from Core Lv2 and restores an isolated branch without replacing its wires', () => {
+    const sim = setupWithCore(504);
+    const inventory = sim.player.inventory;
+    inventory.addItem(ItemId.CopperIngot, 20);
+    inventory.addItem(ItemId.IronIngot, 15);
+    inventory.addItem(ItemId.NestCrystal, 3);
+    expect(sim.tryUpgradeCore().ok).toBe(true);
+    const coreId = tileKey(sim.coreCoord!);
+    const tile = (x: number, y: number) => ({ x, y, layer: 0 });
+    const near = (x: number, y: number) => {
+      sim.player.x = x + 0.5;
+      sim.player.y = y + 1.5;
+    };
+    const clear = (x: number, y: number) => sim.world.setTile(
+      tile(x, y), createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, TileObjectType.None),
+    );
+    const candidates = [];
+    for (let x = 96; x <= 150; x++) {
+      for (let y = -35; y <= 35; y++) candidates.push(tile(x, y));
+    }
+    const vent = candidates.find((coord) => sim.world.getTile(coord).ground === GroundType.GeothermalVent);
+    expect(vent).toBeDefined();
+    const { x, y } = vent!;
+    const geoId = tileKey(vent!);
+    inventory.addItem(ItemId.GeothermalGeneratorItem, 1);
+    near(x, y);
+    placeItem(sim, ItemId.GeothermalGeneratorItem, x, y);
+    expect(inventory.countOf(ItemId.GeothermalGeneratorItem)).toBe(1);
+
+    // A closer but unconnected relay must not capture the first hop.
+    inventory.addItem(ItemId.RelayItem, 20);
+    clear(22, 0);
+    near(22, 0);
+    placeItem(sim, ItemId.RelayItem, 22, 0);
+    expect(sim.power.isConnected(coreId, tileKey(tile(22, 0)))).toBe(false);
+    const placeRelay = (rx: number, ry: number) => {
+      clear(rx, ry);
+      near(rx, ry);
+      placeItem(sim, ItemId.RelayItem, rx, ry);
+      const id = tileKey(tile(rx, ry));
+      expect(sim.power.isConnected(coreId, id)).toBe(true);
+      return id;
+    };
+    const first = placeRelay(16, 0);
+    const steps = Math.ceil(Math.hypot(x - 16, y) / 12);
+    const second = tile(16 + Math.round((x - 16) / steps), Math.round(y / steps));
+    for (let i = 1; i < steps; i++) {
+      placeRelay(16 + Math.round((x - 16) * i / steps), Math.round(y * i / steps));
+    }
+    near(x, y);
+    placeItem(sim, ItemId.GeothermalGeneratorItem, x, y);
+    expect(sim.power.isConnected(coreId, geoId)).toBe(true);
+    inventory.addItem(ItemId.OxygenGeneratorItem, 1);
+    clear(x, y - 1);
+    near(x, y - 1);
+    placeItem(sim, ItemId.OxygenGeneratorItem, x, y - 1);
+    const oxygenId = tileKey(tile(x, y - 1));
+    for (const time of [0.5, 0.95]) {
+      sim.timeOfDay = time;
+      sim.tick(0.1, createEmptyInput());
+      expect(sim.getCorePowerStats()?.supplyWatts).toBe(CORE_LEVELS[2].auxWatts + BALANCE.POWER_GEOTHERMAL_WATTS);
+      expect(sim.power.satisfactionOf(oxygenId)).toBe(1);
+    }
+
+    const secondId = tileKey(second);
+    const link = [...sim.power.links.values()].find(({ a, b }) => a === secondId && b === first)!;
+    expect(link).toBeDefined();
+    sim.power.damageLink(link.id, link.hp);
+    sim.tick(0.1, createEmptyInput());
+    const surviving = [...sim.power.links.keys()];
+    expect(sim.power.isConnected(secondId, geoId)).toBe(true);
+    expect(sim.power.satisfactionOf(oxygenId)).toBe(1); // The branch runs on local geothermal power.
+    expect(sim.isInBuildArea(vent!)).toBe(false);
+    expect(sim.getCorePowerStats()?.supplyWatts).toBe(CORE_LEVELS[2].auxWatts);
+
+    inventory.addItem(ItemId.IronIngot, 2);
+    const repairAt = (rx: number, ry: number) => {
+      near(rx, ry);
+      sim.tick(0.02, {
+        ...createEmptyInput(slotOf(inventory, ItemId.IronIngot)),
+        aimWorldX: rx + 0.5, aimWorldY: ry + 0.5, interactPressed: true,
+      });
+    };
+    repairAt(x, y);
+    expect(inventory.countOf(ItemId.IronIngot)).toBe(2); // No rooted hub in range here.
+    repairAt(second.x, second.y);
+    expect(inventory.countOf(ItemId.IronIngot)).toBe(0);
+    expect([...sim.power.links.values()].find(({ id }) => !surviving.includes(id))?.tier).toBe('iron');
+    expect(surviving.every((id) => sim.power.links.has(id))).toBe(true);
+    expect(sim.isInBuildArea(vent!)).toBe(true);
+    expect(sim.getCorePowerStats()?.nodeIds).toContain(geoId);
+  });
+
   it('mines RareOreWall with IronPickaxe and smelts RareOre into RareIngot', () => {
     const sim = setupWithCore(505);
     sim.world.setTile(
@@ -307,55 +400,32 @@ describe('Stage 5: Data-Driven Nests & 5 MVP Modifiers', () => {
     expect(swarmGuards[0].maxHp).toBe(Math.round(BALANCE.CHARGER_MAX_HP * BALANCE.NEST_MOD_SWARM_HP_MULT));
   });
 
-  it('grows nest every 3 dispatched waves, breeds within safe rules capped at 16, and grants destruction rewards', () => {
+  it('keeps nest tiers fixed and permanently removes defeated nests while retaining rewards', () => {
     const sim = setupWithCore(508);
     sim.nests.length = 0;
     const smallNest = sim.spawnNest('plains_nest', 'small', { x: 50, y: 0, layer: 0 }, []);
     sim.threat.setUpcomingFromNest(smallNest, sim.coreCoord!, 1);
 
-    // Dispatch 3 waves to grow small -> medium
     for (let i = 0; i < 3; i++) {
       sim.threat.setUpcomingFromNest(smallNest, sim.coreCoord!, sim.threat.waveNumber);
       sim.threat.triggerWaveSoon(0.05);
       sim.tick(0.1, createEmptyInput());
     }
-    expect(smallNest.sizeTier).toBe('medium');
-    expect(smallNest.maxHp).toBe(NEST_SIZE_CONFIGS.medium.maxHp);
-
-    // Dispatch 3 more waves to grow medium -> large
-    for (let i = 0; i < 3; i++) {
-      sim.threat.setUpcomingFromNest(smallNest, sim.coreCoord!, sim.threat.waveNumber);
-      sim.threat.triggerWaveSoon(0.05);
-      sim.tick(0.1, createEmptyInput());
-    }
-    expect(smallNest.sizeTier).toBe('large');
-
-    // Breeding requires threat >= 60 and obeys 30-tile safe radius & max 16 cap
-    sim.threat.threatLevel = 40;
-    expect(sim.tryBreedFromNest(smallNest)).toBeNull();
-    sim.threat.threatLevel = 70;
-    const child = sim.tryBreedFromNest(smallNest);
-    expect(child).not.toBeNull();
-    expect(Math.hypot(child!.coord.x - sim.coreCoord!.x, child!.coord.y - sim.coreCoord!.y)).toBeGreaterThanOrEqual(
-      BALANCE.NEST_SAFE_RADIUS_FROM_CORE,
-    );
-
-    // Fill to max 16 nests and confirm cap blocks further breeding
-    while (sim.nests.length < BALANCE.NEST_MAX_COUNT) {
-      const idx = sim.nests.length;
-      sim.spawnNest('plains_nest', 'small', { x: 80 + idx * 14, y: 40, layer: 0 }, []);
-    }
-    expect(sim.tryBreedFromNest(smallNest)).toBeNull();
-
-    // Destroy large nest: grants NestCrystal + RareOre, reduces threat -25%, delays wave +90s
-    const threatBefore = sim.threat.threatLevel;
-    const timerBefore = sim.threat.timeUntilNextWave;
+    expect(smallNest.wavesDispatched).toBe(3);
+    expect(smallNest.sizeTier).toBe('small');
+    expect(smallNest.maxHp).toBe(NEST_SIZE_CONFIGS.small.maxHp);
+    sim.enemies.length = 0;
+    smallNest.signalCooldown = 0;
+    smallNest.signalWarning = 30;
+    sim.tick(1, createEmptyInput());
+    expect(sim.threat.isWarningActive).toBe(true);
     sim.damageNest(smallNest, 5000, sim.player);
-    expect(sim.player.inventory.countOf(ItemId.NestCrystal)).toBe(NEST_SIZE_CONFIGS.large.crystalDrops);
-    expect(sim.player.inventory.countOf(ItemId.RareOre)).toBe(NEST_SIZE_CONFIGS.large.rareOreDrops);
-    expect(sim.threat.threatLevel).toBeCloseTo(threatBefore * (1 - NEST_SIZE_CONFIGS.large.threatReductionPct), 1);
-    expect(sim.threat.timeUntilNextWave).toBeCloseTo(timerBefore + NEST_SIZE_CONFIGS.large.waveDelaySeconds, 1);
+    expect(sim.player.inventory.countOf(ItemId.NestCrystal)).toBe(NEST_SIZE_CONFIGS.small.crystalDrops);
+    expect(sim.threat.isWarningActive).toBe(false);
     expect(sim.stats.nestsDestroyed).toBe(1);
+    const recovered = deserializeSimulation(serializeSimulation(sim, { worldId: 'nest-clear', worldName: '둥지 검증', reason: 'manual' }));
+    recovered.tick(BALANCE.NEST_OUTER_RESPAWN_INTERVAL_SECONDS * 10, createEmptyInput());
+    expect(recovered.nests).toHaveLength(0);
   });
 });
 

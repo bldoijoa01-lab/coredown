@@ -434,7 +434,7 @@ function buildTorchCanvas(frame: number): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#24150e'), 8, 17, 4.0, 1.6, 0.28);
 }
 
-function buildPlayerCanvas(): HTMLCanvasElement {
+function buildPlayerCanvas(suit?: string, visor?: string): HTMLCanvasElement {
   // 16x20 charming outlined orange explorer with cyan visor & backpack
   const [c, ctx] = makeCanvas(16, 20);
   // Backpack peeking slightly behind shoulders
@@ -445,17 +445,36 @@ function buildPlayerCanvas(): HTMLCanvasElement {
   px(ctx, 9, 15, 2, 3, '#2c3648');
   // Suit torso
   px(ctx, 4, 9, 8, 6, '#e37024');
-  px(ctx, 5, 10, 6, 3, '#ffab47');
+  px(ctx, 5, 10, 6, 3, suit ?? '#ffab47');
   px(ctx, 6, 13, 4, 2, '#c95c1a');
   // Helmet
-  px(ctx, 4, 2, 8, 7, '#f0f4f8');
+  px(ctx, 4, 2, 8, 7, suit ?? '#f0f4f8');
   px(ctx, 5, 1, 6, 2, '#ffffff');
   // Visor
-  px(ctx, 5, 4, 6, 4, '#24c4f0');
+  px(ctx, 5, 4, 6, 4, visor ?? '#24c4f0');
   px(ctx, 6, 4, 2, 2, '#b8f7ff');
   // Tiny antenna nub
   px(ctx, 11, 1, 1, 2, '#ffd859');
   return addGroundShadow(addOutline(c, '#171d29'), 8, 18, 4.8, 1.9, 0.34);
+}
+
+function buildSurveyObject(type: TileObjectType, active: boolean): Texture {
+  const [c, ctx] = makeCanvas(16, 20);
+  const light = active ? '#92f9e7' : '#54757b';
+  if (type === TileObjectType.ShipWreck || type === TileObjectType.SurveyedWreck) {
+    px(ctx, 1, 12, 14, 5, '#404957'); px(ctx, 3, 9, 11, 5, '#718a91'); px(ctx, 7, 6, 7, 5, '#a5ac9d');
+    px(ctx, 10, 8, 4, 3, type === TileObjectType.ShipWreck ? '#ffad78' : '#766b61'); px(ctx, 2, 14, 4, 2, '#a66148');
+  } else if (type === TileObjectType.GeothermalVent) {
+    px(ctx, 2, 14, 12, 4, '#492a29'); px(ctx, 4, 13, 8, 3, '#c75b3c'); px(ctx, 6, 10, 3, 5, '#ffa16e'); px(ctx, 8, 6, 2, 4, '#edc6a4');
+  } else if (type === TileObjectType.ElectricFence) {
+    px(ctx, 2, 6, 3, 12, '#596877'); px(ctx, 11, 6, 3, 12, '#596877'); px(ctx, 4, 9, 8, 1, light); px(ctx, 4, 12, 8, 1, light);
+  } else if (type === TileObjectType.DischargeCoil) {
+    px(ctx, 3, 15, 10, 3, '#4e5069'); px(ctx, 6, 5, 4, 11, '#8584ac'); px(ctx, 4, 6, 8, 2, light); px(ctx, 4, 10, 8, 2, light); px(ctx, 4, 13, 8, 1, light);
+  } else {
+    px(ctx, 4, 7, 8, 11, '#414f62'); px(ctx, 5, 4, 6, 10, '#829593');
+    px(ctx, 6, 6, 4, 4, type === TileObjectType.PowerSwitch ? light : type === TileObjectType.AncientTerminal ? '#ce9bff' : '#72709f');
+  }
+  return toNearestTexture(addOutline(c, '#19212a'));
 }
 
 function buildFurnaceCanvas(lit: boolean): HTMLCanvasElement {
@@ -954,6 +973,19 @@ export class PixelSpriteAtlas {
   public readonly repairDroneTexture: Texture;
   public readonly dropBagTexture: Texture;
   public readonly playerTexture: Texture;
+  private readonly surveyTextures = new Map<string, Texture>();
+  private readonly playerPalettes = new Map<string, Texture>();
+
+  public getPlayerTexture(suit: string, visor?: string): Texture {
+    if (!visor) return this.playerTexture;
+    const key = `${suit}/${visor}`;
+    const old = this.playerPalettes.get(key);
+    if (old) return old;
+    if (this.playerPalettes.size >= 80) return this.playerTexture;
+    const next = toNearestTexture(buildPlayerCanvas(suit, visor));
+    this.playerPalettes.set(key, next);
+    return next;
+  }
 
   constructor() {
     this.groundVariants.set(GroundType.Grass, [
@@ -1171,6 +1203,14 @@ export class PixelSpriteAtlas {
         return this.vibrationSensorTextures[animFrame & 1];
       case TileObjectType.DecoyBeacon:
         return this.decoyBeaconTextures[animFrame & 1];
+      case TileObjectType.PowerSwitch: case TileObjectType.ElectricFence: case TileObjectType.DischargeCoil:
+      case TileObjectType.ShipWreck: case TileObjectType.SurveyedWreck:
+      case TileObjectType.AncientTerminal: case TileObjectType.SurveyedTerminal: case TileObjectType.GeothermalVent: {
+        const key = `${obj}/${animFrame & 1}`;
+        let texture = this.surveyTextures.get(key);
+        if (!texture) { texture = buildSurveyObject(obj, (animFrame & 1) === 1); this.surveyTextures.set(key, texture); }
+        return texture;
+      }
       default:
         return null;
     }
@@ -1186,6 +1226,8 @@ export class PixelSpriteAtlas {
   }
 
   public dispose(): void {
+    for (const t of this.playerPalettes.values()) t.destroy(true);
+    for (const t of this.surveyTextures.values()) t.destroy(true);
     for (const t of this.treeTextures) t.destroy(true);
     this.glowTreeTexture.destroy(true);
     this.crystalTreeTexture.destroy(true);

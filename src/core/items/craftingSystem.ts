@@ -532,6 +532,18 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     ],
   },
   {
+    id: 'power_switch', displayName: '전력 스위치', outputId: ItemId.PowerSwitchItem, outputCount: 1, requiresWorkbench: true,
+    ingredients: [{ id: ItemId.CopperIngot, count: 2 }, { id: ItemId.Wood, count: 2 }],
+  },
+  {
+    id: 'electric_fence', displayName: '전기 울타리 (10W)', outputId: ItemId.ElectricFenceItem, outputCount: 1, requiresWorkbench: true, requiredTech: 'fortified_defense',
+    ingredients: [{ id: ItemId.CopperIngot, count: 2 }, { id: ItemId.IronIngot, count: 2 }, { id: ItemId.MechanicalPart, count: 1 }],
+  },
+  {
+    id: 'discharge_coil', displayName: '방전 코일 (25W · 아군 피해)', outputId: ItemId.DischargeCoilItem, outputCount: 1, requiresWorkbench: true, requiredTech: 'fortified_defense',
+    ingredients: [{ id: ItemId.CopperIngot, count: 4 }, { id: ItemId.IronIngot, count: 6 }, { id: ItemId.MechanicalPart, count: 3 }],
+  },
+  {
     id: 'electric_lamp',
     displayName: '전기 조명',
     outputId: ItemId.ElectricLampItem,

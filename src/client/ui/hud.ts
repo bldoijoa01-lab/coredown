@@ -23,6 +23,12 @@ import {
 } from '../../core';
 import { getHudIconUrl, getItemIconUrl } from './pixelUiSprites';
 
+const FURNACE_ORES = [
+  [ItemId.CopperOre, ItemId.CopperIngot],
+  [ItemId.IronOre, ItemId.IronIngot],
+  [ItemId.RareOre, ItemId.RareIngot],
+] as const;
+
 export interface HudVisualControls {
   isEffectsEnabled(): boolean;
   toggleEffects(): void;
@@ -37,6 +43,8 @@ export interface HudVisualControls {
   toggleBuildOverlay(): void;
   isOxygenOverlayEnabled(): boolean;
   toggleOxygenOverlay(): void;
+  isSignalOverlayEnabled(): boolean;
+  toggleSignalOverlay(): void;
   isSfxEnabled?(): boolean;
   toggleSfx?(): void;
   isBgmEnabled?(): boolean;
@@ -47,7 +55,7 @@ export interface HudActions {
   onOpenLobby(): void;
   onCopyInviteLink(): void;
   onRecoverFromBackup(): void;
-  onNewSeed(): void;
+  onNewSeed(): Promise<void>;
 }
 
 export class Stage1Hud {
@@ -71,6 +79,8 @@ export class Stage1Hud {
   private readonly sideModalEl: HTMLElement;
   private readonly centerBannerEl: HTMLElement;
   private readonly toastEl: HTMLElement;
+  private readonly guideList = document.createElement('ol');
+  private guideSignature = '';
 
   public showMenu = false; // Integrated inventory + crafting (v0.5 §7-1)
   public showHelp = false; // Minimal HUD default: collapsed
@@ -118,7 +128,12 @@ export class Stage1Hud {
 
     this.helpPanelEl = document.createElement('div');
     this.helpPanelEl.className = 'panel help-panel';
-    topRight.append(minimapPanel, this.helpPanelEl);
+    const guide = document.createElement('details'); guide.className = 'panel flight-guide';
+    guide.open = localStorage.getItem('coredown-guide-fold') !== 'true';
+    const guideSummary = document.createElement('summary'); guideSummary.textContent = '함선 AI · 임무';
+    guide.addEventListener('toggle', () => localStorage.setItem('coredown-guide-fold', String(!guide.open)));
+    guide.append(guideSummary, this.guideList);
+    topRight.append(minimapPanel, this.helpPanelEl, guide);
 
     // Full Map Modal
     this.fullMapModalEl = this.createEl('div', 'panel fullmap-modal');
@@ -146,7 +161,7 @@ export class Stage1Hud {
       '<span style="color:#62f58a">■ 포탑/용광로</span>' +
       '<span style="color:#ff5252">● 적</span>' +
       '<span style="color:#ff5cd6">◆ 둥지</span>' +
-      '<span style="color:#ffd84d">▲ 로켓</span>';
+      '<span style="color:#ffd84d">▲ 로켓</span><span style="color:#a5f8dc">■ 탐사 지점</span><span style="color:#ffcd81">○ 활동 신호</span>';
     this.fullMapModalEl.append(fmHeader, this.fullMapCanvas, fmLegend);
 
     this.integratedModalEl = this.createEl('div', 'integrated-modal');
@@ -165,6 +180,7 @@ export class Stage1Hud {
     this.centerBannerEl.style.display = 'none';
 
     this.toastEl = this.createEl('div', 'toast-bar');
+    this.toastEl.setAttribute('role', 'status');
     this.toastEl.style.opacity = '0';
 
     this.renderHelp();
@@ -251,6 +267,7 @@ export class Stage1Hud {
     this.renderIntegratedModal(sim);
     this.renderSideModal(sim);
     this.renderCenterBanner(sim);
+    this.renderFlightGuide(sim);
 
     this.minimapTimer += Math.max(dt, 0.08);
     if (this.minimapTimer >= 0.25 || force) {
@@ -260,6 +277,38 @@ export class Stage1Hud {
         this.renderFullMap(sim);
       }
     }
+  }
+
+  private renderFlightGuide(sim: GameSimulation): void {
+    const f = sim.guideFlags;
+    const basic = ['stone_pickaxe', 'stone_axe', 'stone_shovel', 'stone_wrench', 'wood_spear', 'workbench', 'furnace', 'chest'];
+    const builtBasic = basic.filter((id) => {
+      const recipe = sim.crafting.getRecipe(id);
+      return f.has(`craft:${id}`) || (recipe && sim.player.inventory.countOf(recipe.outputId) > 0);
+    }).length;
+    const scout = ['move', 'dash', 'gather', 'found:wreck'].filter((x) => f.has(x)).length;
+    const steps: Array<[boolean, string, string]> = [
+      [!!sim.coreCoord && scout === 4, '정찰하고 코어 설치', 'WASD 이동 · Shift 구르기 · 채집 · 착륙지 서쪽 함선 잔해 · 코어 설치'],
+      [builtBasic === basic.length, '기초 도구와 설비 제작', `돌 도구 4종·창·작업대·용광로·상자 (${builtBasic}/${basic.length})`],
+      [f.has('generator-running') && f.has('switch-used') && f.has('turret-supply'), '전력망과 방어선', '발전기에 연료를 넣고 포탑 옆에 상자를 두세요. F1로 배선을 보고 스위치는 E로 작동해요.'],
+      [f.has('night') && (f.has('light-built') || sim.electricLamps.size > 0), '첫 야간 대비', '조명을 설치하세요. 밤에는 신호가 1.4배 넓어지고 외곽에서 배회 개체가 나타나요.'],
+      [(sim.stats.nestsDestroyed ?? 0) > 0, '인근 둥지 정찰과 토벌', 'F4로 반응 둥지를 찾아 결정체를 회수하세요. 파괴한 둥지는 다시 생기지 않아요.'],
+      [f.has('relay-linked') && ['ore', 'grove', 'vent', 'ruins'].some((id) => f.has(`found:${id}`)), '중계기와 외곽 탐사', '중계기를 코어에 연결하고 광맥·군락·간헐천·유적을 찾아요. 저산소에는 산소 탱크를 챙기세요.'],
+    ];
+    const sig = JSON.stringify(steps);
+    if (sig === this.guideSignature) return;
+    this.guideSignature = sig;
+    const active = steps.findIndex(([done]) => !done);
+    this.guideList.replaceChildren(...steps.map(([done, label, hint], i) => {
+      const li = document.createElement('li');
+      li.textContent = `${done ? '✓' : i + 1 + '.'} ${label}`;
+      if (done) li.classList.add('guide-done');
+      if (i === active) {
+        li.setAttribute('aria-current', 'step');
+        const sub = document.createElement('small'); sub.textContent = hint; li.append(sub);
+      }
+      return li;
+    }));
   }
 
   private renderStatus(sim: GameSimulation): void {
@@ -288,7 +337,8 @@ export class Stage1Hud {
     const powerSig = pw
       ? `${Math.round(pw.supplyWatts)}/${Math.round(pw.demandWatts)}/${Math.round(pw.storedWs / 60)}/${Math.round(pw.satisfaction * 100)}`
       : '-';
-    const sig = `${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${this.transport.mode}|${this.transport.roomCode ?? ''}|${sim.difficulty}|${sim.hardcore ? 1 : 0}|${sim.phase}|${hp}/${maxHp}|${dashPct}|${tile.biome}|${tc.x},${tc.y},${tc.layer}|${teamSig}|${this.showMenu ? 1 : 0}|${visualSig}`;
+    const leftBehind = sim.victorySummary?.leftBehindPlayerIds.includes(sim.localPlayerId) ?? false;
+    const sig = `${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${this.transport.mode}|${this.transport.roomCode ?? ''}|${sim.difficulty}|${sim.hardcore ? 1 : 0}|${sim.phase}|${leftBehind}|${hp}/${maxHp}|${dashPct}|${tile.biome}|${tc.x},${tc.y},${tc.layer}|${teamSig}|${this.showMenu ? 1 : 0}|${visualSig}`;
     if (sig === this.lastStatusSig) {
       return;
     }
@@ -306,7 +356,7 @@ export class Stage1Hud {
     badge.textContent = isSafe
       ? '안전 탐색'
       : sim.phase === GamePhase.Victory
-        ? '탈출 성공'
+        ? leftBehind ? '행성 잔류' : '탈출 성공'
         : sim.phase === GamePhase.GameOver
           ? '게임 오버'
           : '방어전';
@@ -394,23 +444,12 @@ export class Stage1Hud {
             : p.lifeState === 'respawning'
               ? `<span style="color:#8ee8ff">부활 ${Math.ceil(p.respawnTimer)}s</span>`
               : `<span class="muted">${Math.ceil(p.hp)}/${p.maxHp}</span>`;
-        tr.innerHTML = `<span class="team-dot" style="background:${p.color}"></span><span style="flex:1">${p.name}</span>${stateTxt}`;
+        tr.innerHTML = `<span class="team-dot"></span><span style="flex:1"></span>${stateTxt}`;
+        (tr.children[0] as HTMLElement).style.background = p.color;
+        tr.children[1].textContent = p.name;
         teamList.appendChild(tr);
       }
       this.statusEl.appendChild(teamList);
-    }
-
-    if (sim.phase === GamePhase.ActiveDefense) {
-      const waveBtn = document.createElement('button');
-      waveBtn.className = 'btn btn-danger';
-      waveBtn.style.width = '100%';
-      waveBtn.style.marginTop = '5px';
-      waveBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('warn')}" alt="" />습격 즉시 테스트 (3초 뒤)`;
-      waveBtn.addEventListener('click', () => {
-        this.transport.requestTriggerWaveSoon();
-        this.forceRefresh();
-      });
-      this.statusEl.appendChild(waveBtn);
     }
 
     if (vc) {
@@ -419,7 +458,8 @@ export class Stage1Hud {
 
       const pwrOvBtn = document.createElement('button');
       pwrOvBtn.className = `btn ${vc.isPowerOverlayEnabled() ? 'btn-active' : ''}`;
-      pwrOvBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('overlayPower')}" alt="" />전력 F1`;
+      pwrOvBtn.setAttribute('aria-pressed', String(vc.isPowerOverlayEnabled()));
+      pwrOvBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('overlayPower')}" width="12" height="12" alt="" />전력 F1`;
       pwrOvBtn.addEventListener('click', () => {
         vc.togglePowerOverlay();
         this.forceRefresh();
@@ -427,7 +467,8 @@ export class Stage1Hud {
 
       const bldOvBtn = document.createElement('button');
       bldOvBtn.className = `btn ${vc.isBuildOverlayEnabled() ? 'btn-active' : ''}`;
-      bldOvBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('overlayBuild')}" alt="" />영역 F2`;
+      bldOvBtn.setAttribute('aria-pressed', String(vc.isBuildOverlayEnabled()));
+      bldOvBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('overlayBuild')}" width="12" height="12" alt="" />영역 F2`;
       bldOvBtn.addEventListener('click', () => {
         vc.toggleBuildOverlay();
         this.forceRefresh();
@@ -435,13 +476,17 @@ export class Stage1Hud {
 
       const o2OvBtn = document.createElement('button');
       o2OvBtn.className = `btn ${vc.isOxygenOverlayEnabled() ? 'btn-active' : ''}`;
-      o2OvBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('overlayO2')}" alt="" />산소 F3`;
+      o2OvBtn.setAttribute('aria-pressed', String(vc.isOxygenOverlayEnabled()));
+      o2OvBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('overlayO2')}" width="12" height="12" alt="" />산소 F3`;
       o2OvBtn.addEventListener('click', () => {
         vc.toggleOxygenOverlay();
         this.forceRefresh();
       });
 
-      overlayRow.append(pwrOvBtn, bldOvBtn, o2OvBtn);
+      const signalBtn = document.createElement('button'); signalBtn.className = 'btn'; signalBtn.textContent = '신호 F4';
+      signalBtn.setAttribute('aria-pressed', String(vc.isSignalOverlayEnabled()));
+      signalBtn.addEventListener('click', () => { vc.toggleSignalOverlay(); this.forceRefresh(); });
+      overlayRow.append(pwrOvBtn, bldOvBtn, o2OvBtn, signalBtn);
       this.statusEl.appendChild(overlayRow);
 
       const visualRow = document.createElement('div');
@@ -503,37 +548,45 @@ export class Stage1Hud {
   }
 
   private renderThreatBanner(sim: GameSimulation): void {
+    this.bannerEl.hidden = sim.phase === GamePhase.Victory;
+    if (this.bannerEl.hidden) {
+      this.lastBannerSig = '';
+      return;
+    }
     const timeLabel = this.visualControls ? this.visualControls.getTimeShortLabel() : '';
 
-    // Stage 6 Escape Rocket Priority Banner
-    if (sim.rocketState && sim.phase !== GamePhase.Victory) {
+    if (sim.rocketState) {
       const r = sim.rocketState;
-      if (r.status === 'launching') {
+      if (r.status === 'ready_to_launch' || r.status === 'launching') {
+        const launching = r.status === 'launching';
         const sec = Math.ceil(Math.max(0, r.launchCountdown));
-        const sig = `rk-launch|${sec}|${r.boardedPlayerIds.length}|${Math.ceil(r.hp)}`;
+        const boarded = r.boardedPlayerIds.includes(sim.localPlayerId);
+        const crewSize = sim.getConnectedPlayers().length;
+        const sig = `rk-launch|${r.status}|${sec}|${boarded}|${r.boardedPlayerIds.length}|${crewSize}`;
         if (sig === this.lastBannerSig) return;
         this.lastBannerSig = sig;
-        this.bannerEl.className = 'panel threat-banner warning';
+        this.bannerEl.className = `panel threat-banner starter launch-notice ${launching ? 'warning' : 'proposal'}`;
+        const title = launching ? `이륙까지 ${sec}초` : '로켓 충전 완료 · 발사 준비';
+        const hint = boarded ? '탑승 중 · 발사대 가까이에 머무르세요.' : '발사대 앞에서 E를 누르고 로켓에 탑승하세요.';
         this.bannerEl.innerHTML =
-          `<div class="threat-title" style="color:#ffd84d"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" alt="" />이륙 ${sec}초! 발사대 탑승 (${r.boardedPlayerIds.length}명)</div>` +
-          `<div class="threat-sub">로켓 HP ${Math.round(r.hp)}/${r.maxHp} · ${timeLabel}</div>`;
+          `<div class="threat-title"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" width="12" height="12" alt="" />${title} · ${r.boardedPlayerIds.length}/${crewSize}명 탑승</div>` +
+          `<div class="threat-sub">${hint}</div>`;
         return;
       }
-      if (r.status === 'charging') {
+      if (r.status === 'charging' && !sim.threat.isWarningActive && !sim.isWaveInProgress) {
         const cur = Math.floor(r.chargeSeconds);
         const tgt = Math.floor(r.chargeTargetSeconds);
         const mm = String(Math.floor(cur / 60)).padStart(2, '0');
         const ss = String(cur % 60).padStart(2, '0');
         const tmm = String(Math.floor(tgt / 60)).padStart(2, '0');
         const tss = String(tgt % 60).padStart(2, '0');
-        const waveSec = Math.ceil(Math.max(0, r.chargeWaveTimer));
-        const sig = `rk-charge|${cur}|${r.powerPaused ? 1 : 0}|${waveSec}|${Math.ceil(r.hp)}`;
+        const sig = `rk-charge|${cur}|${r.powerPaused ? 1 : 0}|${Math.ceil(r.hp)}`;
         if (sig === this.lastBannerSig) return;
         this.lastBannerSig = sig;
         this.bannerEl.className = `panel threat-banner ${r.powerPaused ? 'warning' : 'proposal'}`;
         this.bannerEl.innerHTML =
-          `<div class="threat-title" style="color:${r.powerPaused ? '#ff9f43' : '#5ef2ff'}"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" alt="" />로켓 충전 ${mm}:${ss} / ${tmm}:${tss} · ${BALANCE.ROCKET_CHARGE_WATTS}W${r.powerPaused ? ' (정지!)' : ''}</div>` +
-          `<div class="threat-sub">로켓 HP ${Math.round(r.hp)}/${r.maxHp} · 동시 습격 ${waveSec}초 · ${timeLabel}</div>`;
+          `<div class="threat-title" style="color:${r.powerPaused ? '#ff9f43' : '#5ef2ff'}"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" width="12" height="12" alt="" />로켓 충전 ${mm}:${ss} / ${tmm}:${tss}${r.powerPaused ? ' · 일시 정지' : ''}</div>` +
+          `<div class="threat-sub">로켓 HP ${Math.round(r.hp)}/${r.maxHp} · ${r.powerPaused ? 'F1로 전력 확인' : '활동 신호 증가 · F4로 확인'}</div>`;
         return;
       }
     }
@@ -591,27 +644,31 @@ export class Stage1Hud {
     }
 
     if (sim.phase === GamePhase.BaseSelection) {
-      const sig = `base|${timeLabel}|${sim.getConnectedPlayers().length}`;
+      const playerCount = sim.getConnectedPlayers().length;
+      const hint = this.getStarterHint(sim);
+      const sig = `base|${timeLabel}|${playerCount}|${hint}`;
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
-      this.bannerEl.className = 'panel threat-banner safe';
+      this.bannerEl.className = 'panel threat-banner safe starter';
       const subText =
-        sim.getConnectedPlayers().length >= 2
-          ? '슬롯 1 <b>기지 코어 키트</b>로 후보 제안 → 전원 반경 10타일 내 OK'
-          : '슬롯 1 <b>기지 코어 키트</b>를 설치하면 본 게임 시작';
+        playerCount >= 2
+          ? `<b>1</b>번 코어 키트로 빈 땅을 클릭해요. 후보 ${BALANCE.CORE_PROPOSAL_OK_RADIUS}타일 안에서 모두 동의하면 설치돼요.`
+          : '<b>1</b>번 코어 키트로 가까운 빈 땅을 클릭해 거점을 세워요.';
       this.bannerEl.innerHTML =
         `<div class="threat-title">기지 선정 단계 (${timeLabel})</div>` +
-        `<div class="threat-sub">${subText}</div>`;
+        `<div class="threat-sub">${subText}</div>` +
+        `<div class="starter-hint">설치 전엔 습격이 없어요.<br>${hint}</div>`;
       return;
     }
 
-    if (sim.enemies.length > 0) {
-      const sig = `combat|${sim.enemies.length}|${timeLabel}`;
+    const raiders = sim.enemies.filter((e) => !e.isNestGuard && !e.nightRoamer).length;
+    if (raiders > 0 && !sim.threat.isWarningActive) {
+      const sig = `combat|${raiders}|${timeLabel}`;
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner warning';
       this.bannerEl.innerHTML =
-        `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('combat')}" alt="" />습격 교전 중 — 남은 적 ${sim.enemies.length}마리</div>` +
+        `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('combat')}" alt="" />습격 교전 중 — 남은 적 ${raiders}마리</div>` +
         `<div class="threat-sub">${timeLabel} · 위협도 ${sim.threat.threatLevel.toFixed(1)} · 처치 ${sim.stats.enemiesKilled}</div>`;
       return;
     }
@@ -630,27 +687,122 @@ export class Stage1Hud {
       this.bannerEl.className = 'panel threat-banner warning';
       const kindDesc = sim.threat.waveNumber >= 3 ? '혼합 군단' : sim.threat.waveNumber === 2 ? '돌격·굴착형' : '돌격형';
       const modTag = scannerMods ? ` [${scannerMods}]` : '';
+      const warningTitle = sim.threat.waveNumber === 1 ? '첫 습격 예고' : `웨이브 ${sim.threat.waveNumber} 예고`;
       this.bannerEl.innerHTML =
-        `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('warn')}" alt="" />웨이브 ${sim.threat.waveNumber} 예고 — ${mm}:${ss}</div>` +
+        `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('warn')}" alt="" />${warningTitle} — ${mm}:${ss}</div>` +
         `<div class="threat-sub">${sim.threat.upcomingDirectionLabel} 방향 · ${kindDesc}${modTag} ×${sim.threat.upcomingEnemyCount}</div>`;
       return;
     }
 
-    const totalSec = Math.ceil(Math.max(0, sim.threat.timeUntilNextWave));
-    const min = String(Math.floor(totalSec / 60)).padStart(2, '0');
-    const sec = String(totalSec % 60).padStart(2, '0');
     const phaseIcon = getHudIconUrl(sim.isNight() ? 'moon' : 'sun');
-    const sig = `min|${timeLabel}|${sim.isNight() ? 1 : 0}|${sim.threat.waveNumber}|${min}:${sec}|${sim.threat.threatLevel.toFixed(1)}`;
-    if (sig === this.lastBannerSig) return;
-    this.lastBannerSig = sig;
-    this.bannerEl.className = 'panel threat-banner minimal';
+    const radius = (sim.threat.signalCircles[0]?.radius ?? 0).toFixed(1);
+    const agitated = sim.nests.filter((n) => (n.agitation ?? 0) > 0).length;
+    if (sim.phase === GamePhase.ActiveDefense && sim.threat.waveNumber === 1) {
+      const hint = this.getStarterHint(sim);
+      const sig = `first|${radius}|${agitated}|${timeLabel}|${hint}`;
+      if (sig === this.lastBannerSig) return;
+      this.lastBannerSig = sig;
+      this.bannerEl.className = 'panel threat-banner minimal starter';
+      this.bannerEl.innerHTML =
+        `<div class="threat-title">활동 신호 ${radius}타일 · 반응 둥지 ${agitated}개</div>` +
+        `<div class="starter-hint">${hint}</div>`;
+      return;
+    }
+    const sig = `min|${timeLabel}|${sim.isNight() ? 1 : 0}|${radius}|${agitated}|${sim.threat.threatLevel.toFixed(1)}`;
+    const growthHint = sim.isWaveInProgress ? ''
+      : sim.coreState?.level === 1 && sim.threat.waveNumber > 1 ? this.getGrowthHint(sim)
+      : sim.coreState?.level === 2 ? this.getOutpostHint(sim)
+      : sim.coreState?.level === 3 && !sim.rocketState ? this.getRocketBuildHint(sim) : '';
+    const bannerSig = `${sig}|${growthHint}`;
+    if (bannerSig === this.lastBannerSig) return;
+    this.lastBannerSig = bannerSig;
+    this.bannerEl.className = `panel threat-banner minimal${growthHint ? ' starter' : ''}`;
     this.bannerEl.innerHTML =
-      `<div class="threat-title"><img class="hud-px-icon" src="${phaseIcon}" alt="" />${timeLabel} · 위협 ${sim.threat.threatLevel.toFixed(1)}</div>` +
-      `<div class="threat-sub">다음 웨이브 ${sim.threat.waveNumber} · ${min}:${sec}</div>`;
+      `<div class="threat-title"><img class="hud-px-icon" src="${phaseIcon}" width="16" height="16" alt="" />${timeLabel} · 활동 신호 ${radius}타일</div>` +
+      `<div class="threat-sub">반응 둥지 ${agitated}개 · 최대 자극 ${Math.round(sim.threat.threatLevel)}%</div>` +
+      (growthHint ? `<div class="starter-hint">${growthHint}</div>` : '');
+  }
+
+  private getOutpostHint(sim: GameSimulation): string {
+    if (sim.geothermalGenerators.size > 0) {
+      const coreGrid = sim.getCorePowerStats();
+      if ([...sim.geothermalGenerators.keys()].some((id) => coreGrid?.nodeIds.includes(id))) {
+        const canUpgrade = CORE_UPGRADE_COSTS[3].every(({ id, count }) => sim.player.inventory.countOf(id) >= count);
+        return canUpgrade
+          ? '<b>로켓 건설 해금</b><br>코어에서 <b>E</b>를 눌러 Lv.3으로 업그레이드하세요.'
+          : '<b>코어 Lv.3 준비</b><br>철·희귀 주괴는 용광로에서, 결정체는 둥지를 파괴해 모으세요. 코어에서 필요한 수량을 확인할 수 있어요.';
+      }
+      return '<b>지열 전초기지 고립</b><br>전력(F1)으로 끊어진 구간을 찾고, 고립된 쪽 중계기에서 <b>E</b>로 복구하세요.';
+    }
+    const inventory = sim.player.inventory;
+    if (inventory.countOf(ItemId.GeothermalGeneratorItem) > 0) {
+      return `<b>지열 전초기지 설치</b><br>화산 지대 분출구까지 중계기를 잇고, 건설 영역 안의 분출구 위에 발전기를 놓으세요. 낮밤 모두 ${BALANCE.POWER_GEOTHERMAL_WATTS}W를 발전해요.`;
+    }
+    if (inventory.countOf(ItemId.RelayItem) > 0) {
+      return `<b>중계기로 건설 영역 확장</b><br>첫 중계기는 코어 ${BALANCE.POWER_MAX_LINK_DISTANCE}타일 이내에, 다음은 직전 중계기의 영역 ${BALANCE.RELAY_BUILD_RADIUS}타일 안에 두세요. 영역은 <b>F2</b>로 볼 수 있어요.`;
+    }
+    return '<b>화산 전초기지 준비</b><br>작업대에서 중계기와 철 곡괭이를 만드세요. 외곽의 희귀 광석을 제련하면 지열 발전기를 만들 수 있어요.';
+  }
+
+  private getRocketBuildHint(sim: GameSimulation): string {
+    return sim.player.inventory.countOf(ItemId.RocketPadItem) > 0
+      ? '<b>로켓 발사대 설치</b><br>긴 배선을 피하려면 코어 가까이에 설치하세요. 발사대에서 <b>E</b>를 누르면 조립 재료를 볼 수 있어요.'
+      : '<b>로켓 발사대 제작</b><br>작업대에서 철 주괴·돌·기계 부품으로 발사대를 만드세요. 발전소에서 코어까지 전력망도 점검하세요.';
+  }
+
+  private getGrowthHint(sim: GameSimulation): string {
+    const inventory = sim.player.inventory;
+    const upgrade = CORE_UPGRADE_COSTS[2];
+    const missing = upgrade.filter(({ id, count }) => inventory.countOf(id) < count);
+    if (missing.length === 0) return '재료를 다 모았어요. 코어를 보고 <b>E</b>를 눌러 <b>Lv.2로 업그레이드</b>하세요.';
+    if (missing.every(({ id }) => id === ItemId.NestCrystal)) {
+      return '<b>코어 Lv.2 준비</b><br>외계 둥지를 파괴해 부족한 둥지 결정체를 모으세요.';
+    }
+    if (!inventory.countOf(ItemId.CopperPickaxe) && !inventory.countOf(ItemId.IronPickaxe)) {
+      return '<b>철 채굴 준비</b><br>착륙지 동쪽에서 구리를 더 캐고, 작업대에서 구리 곡괭이를 만드세요.';
+    }
+    if (!inventory.countOf(ItemId.IronOre) && !inventory.countOf(ItemId.IronIngot) && sim.assemblers.size === 0) {
+      return '<b>철 광맥 탐사</b><br>착륙지 동쪽 암석 지대에서 구리 곡괭이로 철을 캐세요.';
+    }
+    if (sim.assemblers.size === 0 && sim.researchStations.size === 0) {
+      return '<b>자동화와 연구 준비</b><br>철을 제련하고, 작업대에서 조립기와 연구대를 만드세요.';
+    }
+    if (sim.assemblers.size === 0) {
+      return '<b>기계 부품 생산</b><br>작업대에서 조립기를 만들고, 옆 상자에 구리·철 주괴를 넣으세요.';
+    }
+    if (sim.unlockedTechs.size === 0) {
+      return sim.researchStations.size > 0
+        ? '<b>첫 기술 연구</b><br>전력이 연결된 연구대를 열어 기계 부품과 주괴로 기술을 해금하세요.'
+        : '<b>연구대 설치</b><br>작업대에서 연구대를 만들고 코어 또는 중계기 근처에 두세요.';
+    }
+    return '<b>코어 Lv.2 준비</b><br>코어를 보고 <b>E</b>를 눌러 구리·철 주괴와 둥지 결정체 수량을 확인하세요.';
+  }
+
+  private getStarterHint(sim: GameSimulation): string {
+    const inventory = sim.player.inventory;
+    const recipe = sim.crafting.getRecipe('wood_spear');
+    if (!recipe) return '';
+    if (inventory.countOf(recipe.outputId) > 0) {
+      return sim.phase === GamePhase.BaseSelection
+        ? '창을 챙겼어요. 자원 가까운 빈 땅에 기지를 잡아 보세요.'
+        : '창을 챙겼어요. 습격이 오면 코어 근처에서 막아 보세요.';
+    }
+
+    const progress = recipe.ingredients.map(({ id, count }) => ({
+      label: getItemDefinition(id).displayName,
+      have: Math.min(count, inventory.countOf(id)),
+      need: count,
+    }));
+    if (progress.every(({ have, need }) => have >= need)) {
+      return `재료를 다 모았어요. <b>C</b>를 눌러 <b>${recipe.displayName}</b>을 만드세요.`;
+    }
+    const materials = progress.map(({ label, have, need }) => `${label} ${have}/${need}`).join(' · ');
+    return `착륙지 밖에서 빈 슬롯으로 나무·돌·풀을 길게 클릭해요.<br><b>첫 창 재료</b> · ${materials}`;
   }
 
   private renderHelp(): void {
     this.helpPanelEl.innerHTML = '';
+    this.helpPanelEl.classList.toggle('compact', !this.showHelp);
     if (!this.showHelp) {
       const btn = document.createElement('button');
       btn.className = 'btn';
@@ -887,6 +1039,7 @@ export class Stage1Hud {
     const researchCoord = sim.getOpenResearchCoord();
     const coreOpen = sim.player.openCoreConsole && sim.coreState !== null;
     const rocketOpen = sim.player.openRocketConsole && sim.rocketState !== null;
+    const rocketGrid = rocketOpen ? sim.getRocketChargeGrid() : null;
     if (!chest && !furnace && !assembler && !researchCoord && !coreOpen && !rocketOpen) {
       this.sideModalEl.innerHTML = '';
       this.lastSideSig = '';
@@ -915,7 +1068,12 @@ export class Stage1Hud {
         sig += `${s.id}:${s.count},`;
       }
     } else if (furnace) {
-      sig += `${furnace.fuel}|${furnace.inputOre}:${furnace.inputCount}|${furnace.outputIngot}:${furnace.outputCount}|${furnace.progress.toFixed(1)}`;
+      const { x, y, layer } = furnace.coord;
+      const materials = [ItemId.Wood, ...FURNACE_ORES.map(([ore]) => ore)];
+      sig += `${x},${y},${layer}|${furnace.fuel}|${furnace.inputOre}:${furnace.inputCount}|${furnace.outputIngot}:${furnace.outputCount}|`;
+      sig += materials.map((id) => sim.player.inventory.countOf(id)).join(',');
+      const progress = this.sideModalEl.querySelector<HTMLProgressElement>('.furnace-progress');
+      if (progress) progress.value = furnace.progress;
     } else if (assembler) {
       const key = `${assembler.coord.x},${assembler.coord.y},${assembler.coord.layer}`;
       const sat = Math.round(sim.power.satisfactionOf(key) * 100);
@@ -933,6 +1091,8 @@ export class Stage1Hud {
       const r = sim.rocketState;
       const wire = sim.getRocketWireStatus();
       sig += `${r.stage}|${r.status}|${Math.round(r.hp)}|${Math.floor(r.chargeSeconds)}|${r.powerPaused ? 1 : 0}|${Math.ceil(r.launchCountdown)}|${Math.ceil(r.chargeWaveTimer)}|${r.boardedPlayerIds.join(',')}|${wire}|`;
+      if (r.status === 'ready_to_launch' || r.status === 'launching') sig += `${sim.getConnectedPlayers().length}|`;
+      if (rocketGrid) sig += `${rocketGrid.supplyWatts}/${rocketGrid.demandWatts}|${rocketGrid.overloaded}|`;
       for (const reqId of [
         ItemId.IronIngot,
         ItemId.CopperIngot,
@@ -1137,15 +1297,15 @@ export class Stage1Hud {
       const r = sim.rocketState;
       const wireStatus = sim.getRocketWireStatus();
       const panel = document.createElement('div');
-      panel.className = 'panel';
-      panel.style.minWidth = '300px';
+      panel.className = 'panel rocket-console';
 
       const header = document.createElement('div');
       header.className = 'panel-header';
-      header.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" alt="" />탈출 로켓 콘솔 (${r.stage}/${BALANCE.ROCKET_MAX_STAGE})</span>`;
+      header.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" width="12" height="12" alt="" />탈출 로켓 콘솔 (${r.stage}/${BALANCE.ROCKET_MAX_STAGE})</span>`;
       const closeBtn = document.createElement('button');
       closeBtn.className = 'btn';
       closeBtn.textContent = 'X';
+      closeBtn.setAttribute('aria-label', '로켓 콘솔 닫기');
       closeBtn.addEventListener('click', () => {
         this.transport.requestCloseModals();
         this.forceRefresh();
@@ -1155,7 +1315,7 @@ export class Stage1Hud {
 
       const wireLabel =
         wireStatus === 'iron'
-          ? '<span style="color:#9be564">철선(300W ✓)</span>'
+          ? '<span style="color:#9be564">철선 · 최대 300W</span>'
           : wireStatus === 'copper'
             ? '<span style="color:#ff9f43">구리선(100W — 300W 과부하 주의!)</span>'
             : '<span class="ing-missing">미연결</span>';
@@ -1165,8 +1325,25 @@ export class Stage1Hud {
       statsDiv.style.fontSize = '11px';
       statsDiv.innerHTML =
         `<div>조립 단계: <strong>${r.stage}/${BALANCE.ROCKET_MAX_STAGE}</strong> · 내구도: <strong style="color:#ffd447">${Math.round(r.hp)}/${r.maxHp}</strong></div>` +
-        `<div>전선 상태: ${wireLabel}</div>`;
+        `<div>발사대 전선: ${wireLabel}</div>`;
       panel.appendChild(statsDiv);
+
+      if (rocketGrid && (r.status === 'assembling' || r.status === 'charging')) {
+        const power = document.createElement('div');
+        power.className = 'rocket-power';
+        const { supplyWatts, demandWatts, overloaded } = rocketGrid;
+        const forecast = r.status === 'assembling' ? '충전 시 총 소비' : '총 소비';
+        const summary = document.createElement('strong');
+        summary.textContent = `연결망 발전 ${supplyWatts}W / ${forecast} ${demandWatts}W`;
+        const tip = document.createElement('p');
+        tip.textContent = wireStatus === 'unlinked' ? '발사대 전선을 연결하세요. 주변에 연결된 중계기가 필요할 수 있어요.'
+          : overloaded ? '과부하된 전선이 있어요. 전력(F1)에서 해당 구간을 찾아 철선으로 바꾸거나 소비를 줄이세요.'
+          : wireStatus === 'copper' ? '발사대 구리선은 100W까지만 견뎌요. 충전 전에 철선으로 바꾸세요.'
+          : supplyWatts < demandWatts ? '발전량이 부족해요. 전력(F1)으로 발전소까지 연결을 확인하거나 다른 설비의 소비를 줄이세요.'
+          : '전력(F1)에서 발전소와 발사대를 잇는 구간도 확인하세요. 발사대 철선만으로는 단선을 막을 수 없어요.';
+        power.append(summary, tip);
+        panel.appendChild(power);
+      }
 
       if (wireStatus !== 'iron') {
         const wireBtn = document.createElement('button');
@@ -1232,22 +1409,20 @@ export class Stage1Hud {
         const box = document.createElement('div');
         box.innerHTML =
           `<div class="bar-wrap"><span class="bar-label" style="color:${r.powerPaused ? '#ff9f43' : '#5ef2ff'}">충전</span><div class="bar-track"><div class="bar-fill-o2" style="width:${pct}%"></div></div><span>${mm}:${ss}/${tmm}:${tss}</span></div>` +
-          `<div class="muted" style="font-size:10px;margin-top:4px">${r.powerPaused ? '<span class="ing-missing">⚠ 전력 부족(300W 필요) — 일시 정지 (진행도 보존)</span>' : '⚡ 300W 전력 정상 공급 중'} · 다음 동시 습격 ${Math.ceil(r.chargeWaveTimer)}초</div>`;
+          `<div class="muted" style="font-size:10px;margin-top:4px">${r.powerPaused ? '<span class="ing-missing">충전 일시 정지 · 전력이 돌아오면 이어서 충전해요</span>' : '전력 공급 중 · 넓어진 활동 신호에 둥지가 반응해요'}</div>`;
         panel.appendChild(box);
       } else if (r.status === 'ready_to_launch' || r.status === 'launching') {
         const connected = sim.getConnectedPlayers();
         const isBoarded = r.boardedPlayerIds.includes(sim.localPlayerId);
-        const boardedNames = r.boardedPlayerIds
-          .map((pid) => sim.players.get(pid)?.name ?? pid)
-          .join(', ');
         const info = document.createElement('div');
-        info.style.fontSize = '11px';
-        info.style.marginBottom = '6px';
-        info.innerHTML =
-          `<div>탑승 인원: <strong>${r.boardedPlayerIds.length}/${connected.length}명</strong>${boardedNames ? ` (${boardedNames})` : ''}</div>` +
-          (r.status === 'launching'
-            ? `<div style="color:#ffd84d;font-weight:bold;margin-top:3px">이륙 카운트다운: ${Math.ceil(r.launchCountdown)}초</div>`
-            : '<div class="muted" style="font-size:10px">전원 탑승 또는 1명 이상 탑승 후 발사 가능</div>');
+        info.className = 'rocket-power';
+        const roster = document.createElement('strong');
+        roster.textContent = `${r.boardedPlayerIds.length}/${connected.length}명 탑승 · ${isBoarded ? '나는 탑승 중' : '나는 아직 미탑승'}`;
+        const description = document.createElement('p');
+        description.textContent = r.status === 'launching'
+          ? `이륙까지 ${Math.ceil(r.launchCountdown)}초. ${isBoarded ? '멀리 이동하면 탑승이 풀려요.' : '시간이 끝나기 전에 탑승하세요.'}`
+          : `발사를 시작한 사람은 자동으로 탑승해요.${connected.length > 1 ? ' 나머지 팀원은 카운트다운이 끝나기 전에 직접 탑승해야 해요.' : ''}`;
+        info.append(roster, description);
         panel.appendChild(info);
 
         const boardBtn = document.createElement('button');
@@ -1265,7 +1440,7 @@ export class Stage1Hud {
           const launchBtn = document.createElement('button');
           launchBtn.className = 'btn btn-danger';
           launchBtn.style.width = '100%';
-          launchBtn.textContent = '15초 발사 카운트다운 시작';
+          launchBtn.textContent = `${BALANCE.ROCKET_LAUNCH_COUNTDOWN_SECONDS}초 발사 카운트다운 시작`;
           launchBtn.addEventListener('click', () => {
             this.transport.requestStartRocketLaunch();
             this.forceRefresh();
@@ -1282,8 +1457,7 @@ export class Stage1Hud {
       const core = sim.coreState;
       const cfg = CORE_LEVELS[core.level];
       const panel = document.createElement('div');
-      panel.className = 'panel';
-      panel.style.minWidth = '290px';
+      panel.className = 'panel core-console';
 
       const header = document.createElement('div');
       header.className = 'panel-header';
@@ -1291,6 +1465,7 @@ export class Stage1Hud {
       const closeBtn = document.createElement('button');
       closeBtn.className = 'btn';
       closeBtn.textContent = 'X';
+      closeBtn.setAttribute('aria-label', '코어 콘솔 닫기');
       closeBtn.addEventListener('click', () => {
         this.transport.requestCloseModals();
         this.forceRefresh();
@@ -1359,11 +1534,20 @@ export class Stage1Hud {
         upBtn.className = `btn ${canUp ? 'btn-primary' : 'btn-disabled'}`;
         upBtn.style.width = '100%';
         upBtn.textContent = `Lv.${nextLevel} 업그레이드`;
+        upBtn.disabled = !canUp;
         upBtn.addEventListener('click', () => {
           this.transport.requestUpgradeCore();
           this.forceRefresh();
         });
-        panel.append(costRow, upBtn);
+        panel.appendChild(costRow);
+        const next = CORE_LEVELS[nextLevel];
+        const guide = document.createElement('p');
+        guide.className = 'core-upgrade-guide';
+        guide.textContent = nextLevel === 2
+          ? `Lv.2가 되면 건설 반경 ${next.buildRadius}타일, 보조 발전 ${next.auxWatts}W, 모듈 ${next.moduleSlots}칸으로 늘어요. 주괴는 용광로에서 만들고, 결정체는 외계 둥지를 파괴해 얻어요.`
+          : `Lv.3이 되면 탈출 로켓을 설치할 수 있어요. 코어는 ${next.auxWatts}W를 발전하므로, ${BALANCE.ROCKET_CHARGE_WATTS}W 충전을 위해 지열 발전소 같은 추가 전원이 필요해요.`;
+        panel.appendChild(guide);
+        panel.appendChild(upBtn);
       } else {
         const maxMsg = document.createElement('div');
         maxMsg.className = 'muted';
@@ -1435,70 +1619,79 @@ export class Stage1Hud {
 
     if (furnace) {
       const panel = document.createElement('div');
-      panel.className = 'panel';
+      panel.className = 'panel furnace-panel';
       const header = document.createElement('div');
       header.className = 'panel-header';
       header.innerHTML = '<span>용광로 (자동 제련)</span>';
       const closeBtn = document.createElement('button');
       closeBtn.className = 'btn';
       closeBtn.textContent = 'X';
+      closeBtn.setAttribute('aria-label', '용광로 닫기');
       closeBtn.addEventListener('click', () => {
         this.transport.requestCloseModals();
         this.forceRefresh();
       });
       header.appendChild(closeBtn);
 
-      const pct = Math.min(100, (furnace.progress / BALANCE.FURNACE_SMELT_SECONDS) * 100);
+      const smeltsPerWood = BALANCE.FURNACE_WOOD_FUEL_SMELTS;
+      const queued = furnace.inputCount > 0;
+      const status = !queued ? '광석을 넣어 주세요' : furnace.fuel <= 0 ? '목재 연료가 필요해요' : '제련 중';
       const info = document.createElement('div');
       info.innerHTML =
-        `<div class="status-row"><span>연료 (목재 1=2회)</span><strong>${furnace.fuel}회</strong></div>` +
-        `<div class="status-row"><span>투입 광석</span><strong>${getItemDefinition(furnace.inputOre).displayName} ×${furnace.inputCount}</strong></div>` +
-        `<div class="bar-wrap" style="margin:6px 0"><div class="bar-track"><div class="bar-fill-furnace" style="width:${pct}%"></div></div></div>` +
-        `<div class="status-row"><span>완성 주괴</span><strong>${getItemDefinition(furnace.outputIngot).displayName} ×${furnace.outputCount}</strong></div>`;
+        `<div class="status-row"><span>대기 광석</span><strong>${queued ? `${getItemDefinition(furnace.inputOre).displayName} ×${furnace.inputCount}` : '없음'}</strong></div>` +
+        `<div class="status-row"><span>남은 연료</span><strong>${furnace.fuel}회 제련 가능</strong></div>` +
+        `<div class="furnace-status">${status}</div>`;
+      const progress = document.createElement('progress');
+      progress.className = 'furnace-progress';
+      progress.setAttribute('aria-label', '현재 광석 제련 진행률');
+      progress.max = BALANCE.FURNACE_SMELT_SECONDS;
+      progress.value = furnace.progress;
 
-      const row = document.createElement('div');
-      row.className = 'visual-row';
-      const fuelBtn = document.createElement('button');
-      fuelBtn.className = 'btn';
-      fuelBtn.textContent = '목재 투입';
-      fuelBtn.addEventListener('click', () => {
-        this.transport.requestLoadFurnaceFuel(1);
-        this.forceRefresh();
-      });
-      const cuBtn = document.createElement('button');
-      cuBtn.className = 'btn';
-      cuBtn.textContent = '구리 광석';
-      cuBtn.addEventListener('click', () => {
-        this.transport.requestLoadFurnaceOre(ItemId.CopperOre, 1);
-        this.forceRefresh();
-      });
-      const feBtn = document.createElement('button');
-      feBtn.className = 'btn';
-      feBtn.textContent = '철 광석';
-      feBtn.addEventListener('click', () => {
-        this.transport.requestLoadFurnaceOre(ItemId.IronOre, 1);
-        this.forceRefresh();
-      });
-      const rareBtn = document.createElement('button');
-      rareBtn.className = 'btn';
-      rareBtn.textContent = '희귀 광석';
-      rareBtn.addEventListener('click', () => {
-        this.transport.requestLoadFurnaceOre(ItemId.RareOre, 1);
-        this.forceRefresh();
-      });
-      row.append(fuelBtn, cuBtn, feBtn, rareBtn);
+      const materials = document.createElement('div');
+      materials.className = 'furnace-materials';
+      const row = (label: string, available: number, canAdd: boolean, bulkLabel: string, bulk: number, load: (count: number) => void): void => {
+        const line = document.createElement('div');
+        line.className = 'furnace-material';
+        const name = document.createElement('span');
+        name.textContent = `${label} ${available}개`;
+        const button = (text: string, count: number): HTMLButtonElement => {
+          const btn = document.createElement('button');
+          btn.className = 'btn';
+          btn.textContent = text;
+          btn.setAttribute('aria-label', `${label} ${text}`);
+          btn.disabled = !canAdd || count <= 0;
+          btn.addEventListener('click', () => load(count));
+          return btn;
+        };
+        line.append(name, button('1개 넣기', Math.min(available, 1)), button(bulkLabel, bulk));
+        materials.append(line);
+      };
+
+      for (const [ore, ingot] of FURNACE_ORES) {
+        const count = sim.player.inventory.countOf(ore);
+        const canAdd = (!queued || furnace.inputOre === ore) && (furnace.outputCount === 0 || furnace.outputIngot === ingot);
+        row(getItemDefinition(ore).displayName, count, canAdd, '전부 넣기', count, (amount) => this.transport.requestLoadFurnaceOre(ore, amount));
+      }
+      const wood = sim.player.inventory.countOf(ItemId.Wood);
+      const needed = Math.min(wood, Math.ceil(Math.max(0, furnace.inputCount - furnace.fuel) / smeltsPerWood));
+      row('목재', wood, true, needed > 0 ? `연료 ${needed}개 채우기` : '연료 채우기', needed, (amount) => this.transport.requestLoadFurnaceFuel(amount));
+
+      const note = document.createElement('p');
+      note.className = 'furnace-note';
+      note.textContent = `목재 1개로 광석 ${smeltsPerWood}개를 제련해요. 다른 광석을 넣으려면 제련을 마치고 주괴를 수령하세요.`;
 
       const takeBtn = document.createElement('button');
-      takeBtn.className = `btn ${furnace.outputCount > 0 ? 'btn-primary' : 'btn-disabled'}`;
-      takeBtn.style.width = '100%';
-      takeBtn.style.marginTop = '5px';
-      takeBtn.textContent = `완성 주괴 수령 (×${furnace.outputCount})`;
+      takeBtn.className = 'btn btn-primary furnace-take';
+      takeBtn.disabled = furnace.outputCount <= 0;
+      takeBtn.textContent = furnace.outputCount > 0
+        ? `${getItemDefinition(furnace.outputIngot).displayName} ${furnace.outputCount}개 수령`
+        : '완성 주괴 없음';
       takeBtn.addEventListener('click', () => {
         this.transport.requestCollectFurnaceOutput();
         this.forceRefresh();
       });
 
-      panel.append(header, info, row, takeBtn);
+      panel.append(header, info, progress, materials, note, takeBtn);
       this.sideModalEl.appendChild(panel);
       return;
     }
@@ -1554,27 +1747,31 @@ export class Stage1Hud {
   }
 
   private renderCenterBanner(sim: GameSimulation): void {
+    this.centerBannerEl.classList.toggle('victory-panel', sim.phase === GamePhase.Victory);
     if (sim.phase === GamePhase.Victory) {
       const vs = sim.victorySummary;
-      const sig = `victory|${vs ? vs.escapedPlayerIds.join(',') : ''}|${vs ? vs.leftBehindPlayerIds.join(',') : ''}|${sim.stats.enemiesKilled}|${sim.stats.wavesCleared}`;
+      const sig = `victory|${sim.localPlayerId}|${this.transport.mode}|${JSON.stringify(vs)}`;
       if (sig === this.lastCenterSig) return;
       this.lastCenterSig = sig;
       this.centerBannerEl.style.display = 'block';
       this.centerBannerEl.innerHTML = '';
 
-      const title = document.createElement('div');
+      const title = document.createElement('h2');
       title.className = 'threat-title';
-      title.style.color = '#ffd84d';
-      title.style.fontSize = '20px';
-      title.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" alt="" />🚀 행성 탈출 성공!${vs?.hardcore ? ' [하드코어]' : ''}</span>`;
+      const leftBehind = vs?.leftBehindPlayerIds.includes(sim.localPlayerId);
+      title.textContent = `${leftBehind ? '로켓 이륙 · 나는 행성에 남았어요' : '행성 탈출 성공!'}${vs?.hardcore ? ' · 하드코어' : ''}`;
 
-      const crew = document.createElement('div');
-      crew.className = 'threat-sub';
-      crew.style.margin = '8px 0 4px';
-      crew.style.color = '#e6f7ff';
-      const escapedTxt = vs && vs.escapedPlayerNames.length > 0 ? vs.escapedPlayerNames.join(', ') : sim.player.name;
-      const leftTxt = vs && vs.leftBehindPlayerNames.length > 0 ? ` · 잔류: ${vs.leftBehindPlayerNames.join(', ')}` : '';
-      crew.textContent = `탈출 성공: ${escapedTxt}${leftTxt}`;
+      const crew = document.createElement('dl');
+      crew.className = 'victory-crew';
+      const addCrew = (label: string, names: readonly string[]) => {
+        const term = document.createElement('dt');
+        term.textContent = `${label} ${names.length}명`;
+        const list = document.createElement('dd');
+        list.textContent = names.join(', ') || '없음';
+        crew.append(term, list);
+      };
+      addCrew('탈출', vs?.escapedPlayerNames ?? [sim.player.name]);
+      addCrew('잔류', vs?.leftBehindPlayerNames ?? []);
 
       const stats = document.createElement('div');
       stats.className = 'threat-sub';
@@ -1584,19 +1781,30 @@ export class Stage1Hud {
       const waves = vs?.wavesCleared ?? sim.stats.wavesCleared;
       const nests = vs?.nestsDestroyed ?? (sim.stats.nestsDestroyed ?? 0);
       const built = vs?.structuresBuilt ?? sim.stats.structuresBuilt;
-      stats.textContent = `생존 ${survived}초 · 처치 ${kills} · 방어 성공 ${waves}회 · 둥지 파괴 ${nests} · 건설 ${built}`;
+      const duration = survived >= 60 ? `${Math.floor(survived / 60)}분 ${survived % 60}초` : `${survived}초`;
+      stats.textContent = `생존 ${duration} · 처치 ${kills} · 방어 성공 ${waves}회 · 둥지 파괴 ${nests} · 건설 ${built}`;
 
       const row = document.createElement('div');
       row.className = 'visual-row';
       const lobbyBtn = document.createElement('button');
       lobbyBtn.className = 'btn btn-primary';
-      lobbyBtn.textContent = '로비 / 새 월드';
+      lobbyBtn.textContent = '로비로 돌아가기';
       lobbyBtn.addEventListener('click', () => this.actions.onOpenLobby());
-      const newSeedBtn = document.createElement('button');
-      newSeedBtn.className = 'btn';
-      newSeedBtn.textContent = '새 시드 착륙';
-      newSeedBtn.addEventListener('click', () => this.actions.onNewSeed());
-      row.append(lobbyBtn, newSeedBtn);
+      row.appendChild(lobbyBtn);
+      if (this.transport.mode === 'local') {
+        const newSeedBtn = document.createElement('button');
+        newSeedBtn.className = 'btn';
+        newSeedBtn.textContent = '새 시드 착륙';
+        newSeedBtn.addEventListener('click', async () => {
+          newSeedBtn.disabled = true;
+          try {
+            await this.actions.onNewSeed();
+          } finally {
+            newSeedBtn.disabled = false;
+          }
+        });
+        row.appendChild(newSeedBtn);
+      }
 
       this.centerBannerEl.append(title, crew, stats, row);
       return;
@@ -1752,6 +1960,11 @@ export class Stage1Hud {
     }
 
     // Core Proposal 10-tile ring
+    for (const c of sim.threat.signalCircles) {
+      if (c.layer !== center.layer) continue;
+      ctx.strokeStyle = '#ffcd81'; ctx.lineWidth = 1; ctx.beginPath();
+      ctx.arc(half + (c.x - center.x) / step, half + (c.y - center.y) / step, c.radius / step, 0, Math.PI * 2); ctx.stroke();
+    }
     if (sim.coreProposal) {
       const px = half + (sim.coreProposal.coord.x - center.x) / step;
       const py = half + (sim.coreProposal.coord.y - center.y) / step;
@@ -1802,7 +2015,7 @@ export class Stage1Hud {
       const ny = half + (n.coord.y - center.y) / step;
       if (nx < -4 || nx > size + 4 || ny < -4 || ny > size + 4) continue;
       const r = n.sizeTier === 'large' ? 3.5 : n.sizeTier === 'medium' ? 2.8 : 2.1;
-      ctx.fillStyle = n.modifiers.includes('cloaked') ? '#d470ff' : '#ff5cd6';
+      ctx.fillStyle = n.signalWarning !== undefined || (n.agitation ?? 0) > 0 ? '#ff936b' : n.modifiers.includes('cloaked') ? '#d470ff' : '#ff5cd6';
       ctx.beginPath();
       ctx.moveTo(nx, ny - r);
       ctx.lineTo(nx + r, ny);
@@ -1813,6 +2026,15 @@ export class Stage1Hud {
     }
 
     // Turrets & Furnaces on full map
+    for (const site of sim.landmarkSites) {
+      if (center.layer !== 0 || !sim.guideFlags.has(`found:${site.kind}`)) continue;
+      const sx = half + (site.x - center.x) / step, sy = half + (site.y - center.y) / step;
+      ctx.fillStyle = '#a5f8dc'; ctx.fillRect(sx - 1, sy - 1, 3, 3);
+      if (size >= 120) {
+        ctx.font = '6px system-ui'; ctx.strokeStyle = '#152124'; ctx.lineWidth = 2;
+        ctx.strokeText(site.label, sx + 3, sy); ctx.fillText(site.label, sx + 3, sy);
+      }
+    }
     if (size >= 120) {
       ctx.fillStyle = '#62f58a';
       for (const t of sim.turrets.values()) {

@@ -59,6 +59,97 @@ function placeItem(sim: GameSimulation, itemId: ItemId, tx: number, ty: number):
 }
 
 describe('Stage 7: Automation, Research Tech Tree, Arsenal & Defense Facilities', () => {
+  it('takes the first iron seam through machine parts, research, and a nest-funded Core Lv2', () => {
+    const sim = setupBase();
+    const inventory = sim.player.inventory;
+    const slot = (id: ItemId) => inventory.getSlotsSnapshot().findIndex((stack) => stack.id === id);
+    const aim = (x: number, y: number, id = ItemId.None) => ({
+      ...createEmptyInput(slot(id)), aimWorldX: x + 0.5, aimWorldY: y + 0.5,
+    });
+    const use = (x: number, y: number, id: ItemId) => {
+      expect(slot(id)).toBeGreaterThanOrEqual(0);
+      sim.tick(0.05, { ...aim(x, y, id), primaryPressed: true });
+    };
+    const open = (x: number, y: number) => sim.tick(0.05, { ...aim(x, y), interactPressed: true });
+    const craft = (id: string) => expect(sim.tryCraft(id), id).toBe(CraftResult.Success);
+
+    // Starting materials represent stock saved from the prior copper/base phase.
+    inventory.addItem(ItemId.CopperIngot, 40);
+    inventory.addItem(ItemId.Stone, 32);
+    inventory.addItem(ItemId.Wood, 40);
+    craft('workbench');
+    use(-1, 0, ItemId.WorkbenchItem);
+    craft('furnace');
+    use(-1, 1, ItemId.FurnaceItem);
+    craft('copper_pickaxe');
+
+    // Position the player at the exposed face; movement/pathfinding is not under test.
+    for (const y of [-4, -5]) {
+      for (let x = 52; x <= 54; x++) {
+        const tile = { x, y, layer: 0 };
+        expect(sim.world.getTile(tile).object).toBe(TileObjectType.IronOreWall);
+        sim.player.x = x + 0.5;
+        sim.player.y = y + 1.5;
+        if (x === 52 && y === -4) {
+          use(x, y, ItemId.None);
+          expect(sim.world.getTile(tile).objectHp).toBe(sim.world.getTile(tile).objectMaxHp);
+        }
+        for (let hit = 0; hit < 8 && sim.world.getTile(tile).object === TileObjectType.IronOreWall; hit++) {
+          sim.tick(0.4, { ...aim(x, y, ItemId.CopperPickaxe), primaryPressed: true });
+        }
+        expect(sim.world.getTile(tile).object).toBe(TileObjectType.None);
+      }
+    }
+    expect(inventory.countOf(ItemId.IronOre)).toBe(12);
+
+    sim.player.x = sim.player.y = 0.5;
+    open(-1, 1);
+    expect(sim.tryLoadFurnaceOre(ItemId.IronOre, 12)).toBe(true);
+    expect(sim.tryLoadFurnaceFuel(6)).toBe(true);
+    for (let i = 0; i < 12; i++) sim.tick(BALANCE.FURNACE_SMELT_SECONDS, createEmptyInput());
+    expect(sim.tryCollectFurnaceOutput()).toBe(12);
+    sim.closeModals();
+
+    craft('generator');
+    craft('assembler');
+    craft('research_station');
+    craft('chest');
+    use(-2, 0, ItemId.GeneratorItem);
+    use(1, 0, ItemId.AssemblerItem);
+    use(1, 1, ItemId.ChestItem);
+    use(2, -1, ItemId.ResearchStationItem);
+    open(-2, 0);
+    const stock = sim.chests.get(tileKey({ x: 1, y: 1, layer: 0 }))!;
+    for (const id of [ItemId.CopperIngot, ItemId.IronIngot]) {
+      expect(inventory.removeItem(id, 2)).toBe(true);
+      stock.addItem(id, 2);
+    }
+    open(1, 0);
+    expect(sim.trySetAssemblerRecipe('mechanical_part')).toBe(true);
+    for (let i = 0; i < 80; i++) sim.tick(0.1, createEmptyInput());
+    expect(stock.countOf(ItemId.MechanicalPart)).toBe(4);
+    open(1, 1);
+    const partsSlot = stock.getSlotsSnapshot().findIndex((stack) => stack.id === ItemId.MechanicalPart);
+    expect(sim.tryTransferChestToPlayer(partsSlot)).toBe(4);
+    open(2, -1);
+    expect(sim.tryUnlockTech('heavy_ballistics').ok).toBe(true);
+    expect(sim.unlockedTechs.has('heavy_ballistics')).toBe(true);
+
+    // Enough refined metal from further trips, but only nest rewards can finish the upgrade.
+    inventory.addItem(ItemId.CopperIngot, 20);
+    inventory.addItem(ItemId.IronIngot, 15);
+    open(0, -1);
+    expect(sim.tryUpgradeCore()).toMatchObject({ ok: false, reason: 'missing_ingredients' });
+    for (const nest of [...sim.nests]) {
+      sim.damageNest(nest, nest.hp * 2, sim.player);
+      if (inventory.countOf(ItemId.NestCrystal) >= 3) break;
+    }
+    expect(sim.tryUpgradeCore().ok).toBe(true);
+    expect(sim.coreState?.level).toBe(2);
+    expect(sim.coreBuildRadius).toBe(26);
+    expect(sim.power.nodes.get(tileKey({ x: 0, y: -1, layer: 0 }))?.supplyWatts).toBe(80);
+  });
+
   it('gates Stage 7 recipes behind powered Research Station unlocks while keeping Stage 1-6 unlocked', () => {
     const sim = setupBase();
     // Place Workbench at (2, 0) & Research Station at (-2, 0)

@@ -20,20 +20,17 @@ describe('낮/밤 주기 (stage 4b)', () => {
     expect(sim.isNight()).toBe(false);
   });
 
-  it('밤에는 위협이 1.5배 빨리 쌓인다', () => {
+  it('밤에는 같은 설비의 신호 감지 반경이 정확히 1.4배로 넓어진다', () => {
     const run = (t: number): number => {
       const sim = new GameSimulation(7);
-      sim.threat.activate();
-      sim.timeOfDay = t;
-      sim.tick(0.01, createEmptyInput()); // 한 틱 후 시각은 거의 그대로
-      const before = sim.threat.threatLevel;
+      sim.tick(0.01, { ...createEmptyInput(), aimWorldX: 2.5, aimWorldY: 0.5, primaryPressed: true });
       sim.timeOfDay = t;
       sim.tick(1, createEmptyInput());
-      return sim.threat.threatLevel - before;
+      return sim.threat.signalCircles[0]!.radius;
     };
     const day = run(0.5);
     const night = run(0.95);
-    expect(night / day).toBeCloseTo(BALANCE.NIGHT_THREAT_MULTIPLIER, 1);
+    expect(night / day).toBeCloseTo(BALANCE.SIGNAL_NIGHT_MULTIPLIER, 6);
   });
 
   it('저장/불러오기가 시각을 보존한다', () => {

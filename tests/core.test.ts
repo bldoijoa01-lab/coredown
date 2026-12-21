@@ -373,7 +373,7 @@ describe('Coredown Core', () => {
     expect(sim.player.inventory.countOf(ItemId.ChestItem)).toBe(1);
   });
 
-  it('completes the full Stage 1 loop through LocalTransport and starts 5:00 wave timer', () => {
+  it('completes the full Stage 1 loop and keeps an idle core below raid range', () => {
     const transport = new LocalTransport(2026);
     const sim = transport.getSimulation();
     expect(sim.phase).toBe(GamePhase.BaseSelection);
@@ -409,13 +409,13 @@ describe('Coredown Core', () => {
     expect(corePlacedCount).toBe(1);
     expect(sim.phase).toBe(GamePhase.ActiveDefense);
     expect(sim.threat.isActive).toBe(true);
-    expect(sim.threat.timeUntilNextWave).toBeCloseTo(300, 1);
+    expect(sim.threat.timeUntilNextWave).toBe(0);
 
     transport.tick(301);
-    expect(waveReached).toBe(1);
-    expect(sim.threat.waveNumber).toBe(2);
-    expect(sim.threat.threatLevel).toBeGreaterThan(0);
-    expect(sim.threat.timeUntilNextWave).toBeCloseTo(254, 1);
+    expect(waveReached).toBe(0);
+    expect(sim.threat.waveNumber).toBe(1);
+    expect(sim.threat.signalCircles[0]?.radius).toBeGreaterThanOrEqual(14);
+    expect(sim.threat.timeUntilNextWave).toBe(0);
 
     const fresh = transport.resetSeed(999);
     expect(fresh.world.seed).toBe(999);

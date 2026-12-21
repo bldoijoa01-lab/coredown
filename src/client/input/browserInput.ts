@@ -8,6 +8,7 @@ export interface HudHotkeys {
   togglePowerOverlay: boolean;
   toggleBuildOverlay: boolean;
   toggleOxygenOverlay: boolean;
+  toggleSignalOverlay: boolean;
   escape: boolean;
 }
 
@@ -33,6 +34,7 @@ export class BrowserInput {
     togglePowerOverlay: false,
     toggleBuildOverlay: false,
     toggleOxygenOverlay: false,
+    toggleSignalOverlay: false,
     escape: false,
   };
 
@@ -47,6 +49,7 @@ export class BrowserInput {
     onZoom: (delta: number) => void,
     onSelectHotbar: (slot: number) => void,
     onUserGesture?: () => void,
+    private readonly captureGameKeys: () => boolean = () => true,
   ) {
     this.canvas = canvas;
     this.onZoom = onZoom;
@@ -73,6 +76,7 @@ export class BrowserInput {
     const onKeyDown = (e: KeyboardEvent): void => {
       if (this.onUserGesture) this.onUserGesture();
       const code = e.code;
+      if (!this.captureGameKeys()) return;
 
       if (this.isTypingTarget(e.target)) {
         if (code === 'Escape' && !e.repeat) {
@@ -81,7 +85,7 @@ export class BrowserInput {
         return;
       }
 
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'F1', 'F2', 'F3'].includes(code)) {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'F1', 'F2', 'F3', 'F4'].includes(code) && !(e.target instanceof Element && e.target.closest('dialog, .flight-title, .lobby-card, .flight-crash'))) {
         e.preventDefault();
       }
       if (!e.repeat) {
@@ -107,6 +111,8 @@ export class BrowserInput {
           this.hotkeys.toggleBuildOverlay = true;
         } else if (code === 'F3') {
           this.hotkeys.toggleOxygenOverlay = true;
+        } else if (code === 'F4') {
+          this.hotkeys.toggleSignalOverlay = true;
         } else if (code === 'Escape') {
           this.hotkeys.escape = true;
         } else if (code.startsWith('Digit')) {
@@ -246,6 +252,7 @@ export class BrowserInput {
     this.hotkeys.togglePowerOverlay = false;
     this.hotkeys.toggleBuildOverlay = false;
     this.hotkeys.toggleOxygenOverlay = false;
+    this.hotkeys.toggleSignalOverlay = false;
     this.hotkeys.escape = false;
 
     return { input, hotkeys };

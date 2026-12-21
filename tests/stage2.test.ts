@@ -347,6 +347,47 @@ describe('Coredown Stage 2 (v0.5)', () => {
     expect(sim.player.inventory.countOf(ItemId.BasicAmmo)).toBe(0);
   });
 
+  it('keeps an idle settlement safe and dispatches a warned raid only from a nest in signal range', () => {
+    const sim = new GameSimulation(777);
+    const coreSlot = findSlot(sim.player.inventory, ItemId.CoreKit);
+    const idle = createEmptyInput(coreSlot);
+    const warnings: WaveWarningEvent[] = [];
+    sim.onWaveWarningStarted((event) => warnings.push(event));
+
+    for (let i = 0; i < 360; i++) sim.tick(1, idle);
+    expect(sim.phase).toBe(GamePhase.BaseSelection);
+    expect(sim.threat.timeUntilNextWave).toBe(300);
+    expect(sim.enemies).toHaveLength(0);
+    expect(warnings).toHaveLength(0);
+
+    sim.tick(0, { ...idle, aimWorldX: 2.5, aimWorldY: 0.5, primaryPressed: true });
+    expect(sim.phase).toBe(GamePhase.ActiveDefense);
+    expect(sim.threat.timeUntilNextWave).toBe(0);
+
+    for (let i = 0; i < 254; i++) sim.tick(1, idle);
+    expect(warnings).toHaveLength(0);
+    expect(sim.enemies).toHaveLength(0);
+    sim.nests.length = 0;
+    const nearby = sim.spawnNest('plains_nest', 'small', { x: 34, y: 0, layer: 0 }, []);
+    const far = sim.spawnNest('plains_nest', 'small', { x: 80, y: 0, layer: 0 }, []);
+    const core = sim.power.nodes.get(tileKey(sim.coreCoord!))!;
+    sim.power.addNode({ id: 'fixture_load', kind: 'consumer', x: 4, y: 0, supplyWatts: 220, demandWatts: 220 });
+    expect(sim.power.addLink(core.id, 'fixture_load', 'iron').ok).toBe(true);
+    for (let i = 0; i < 100 && !warnings.length; i++) sim.tick(1, idle);
+    expect(warnings).toHaveLength(1);
+    expect(nearby.agitation).toBe(100);
+    expect(far.agitation).toBe(0);
+    expect(warnings[0].enemyCount).toBe(3);
+    expect(sim.threat.timeUntilNextWave).toBe(45);
+
+    for (let i = 0; i < 44; i++) sim.tick(1, idle);
+    expect(sim.enemies).toHaveLength(0);
+    sim.tick(1, idle);
+    expect(sim.enemies.map((enemy) => enemy.kind)).toEqual(['charger', 'charger', 'charger']);
+    expect(sim.threat.waveNumber).toBe(2);
+    expect(nearby.signalCooldown).toBe(90);
+  });
+
   it('triggers 45s wave warning, night 1.5x threat multiplier, tapering intervals, and triggerWaveSoon', () => {
     const transport = new LocalTransport(777);
     const sim = transport.getSimulation();

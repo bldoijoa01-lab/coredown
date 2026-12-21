@@ -14,6 +14,10 @@ export interface RepairDroneVisual {
 }
 
 export interface NestEntity {
+  agitation?: number;
+  signalWarning?: number;
+  signalCooldown?: number;
+  signalTarget?: TileCoord;
   readonly id: number;
   archetypeId: NestArchetypeId;
   sizeTier: NestSizeTier;
@@ -36,6 +40,10 @@ export interface NestEntity {
 }
 
 export interface EnemyEntity {
+  shockSeconds?: number;
+  shockStun?: boolean;
+  raidTarget?: TileCoord;
+  nightRoamer?: boolean;
   readonly id: number;
   readonly kind: EnemyKind;
   x: number;

@@ -9,7 +9,7 @@ import {
 import { defaultWsUrl } from '../net/webSocketTransport';
 import type { PlayerIdentity, WorldSaveStore } from '../storage/indexedDbStore';
 
-export type LobbyTab = 'create' | 'continue' | 'join' | 'import';
+export type LobbyTab = 'create' | 'continue' | 'join' | 'import' | 'manage';
 export type StartMode = 'local' | 'webrtc' | 'websocket';
 
 export interface LobbySessionInfo {
@@ -22,6 +22,8 @@ export interface LobbySessionInfo {
 }
 
 export interface LobbyCallbacks {
+  hasSession?(): boolean;
+  onSavedWorldsChanged?(): void;
   getIdentity(): PlayerIdentity;
   onIdentityChange(identity: PlayerIdentity): void;
   getCurrentSession(): LobbySessionInfo;
@@ -52,6 +54,8 @@ export class LobbyModal {
   private readonly callbacks: LobbyCallbacks;
 
   public isOpen = false;
+  private invited = false;
+  private previousFocus: HTMLElement | null = null;
   private activeTab: LobbyTab = 'create';
   private savedWorlds: WorldSlotMeta[] = [];
   private statusText = '';
@@ -73,6 +77,9 @@ export class LobbyModal {
 
     this.backdrop = document.createElement('div');
     this.backdrop.className = 'lobby-backdrop';
+    this.backdrop.setAttribute('role', 'dialog');
+    this.backdrop.setAttribute('aria-modal', 'true');
+    this.backdrop.setAttribute('aria-label', '월드 메뉴');
     this.backdrop.style.display = 'none';
 
     this.card = document.createElement('div');
@@ -82,6 +89,7 @@ export class LobbyModal {
   }
 
   public prefillJoin(roomCode: string, mode?: string | null): void {
+    this.invited = true;
     this.draftJoinCode = roomCode.trim().toUpperCase().slice(0, 6);
     if (mode === 'webrtc' || mode === 'websocket') {
       this.draftJoinMode = mode;
@@ -89,6 +97,7 @@ export class LobbyModal {
   }
 
   public async open(tab?: LobbyTab): Promise<void> {
+    this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (tab) this.activeTab = tab;
     this.isOpen = true;
     this.backdrop.style.display = 'flex';
@@ -96,16 +105,19 @@ export class LobbyModal {
     this.statusError = false;
     await this.refreshSaves();
     this.render();
+    this.card.querySelector<HTMLElement>('button')?.focus();
   }
 
   public close(): void {
     this.isOpen = false;
+    this.invited = false;
     this.backdrop.style.display = 'none';
+    if (this.previousFocus?.getClientRects().length) this.previousFocus.focus();
   }
 
   public async refreshSaves(): Promise<void> {
     this.savedWorlds = await this.store.listWorlds();
-    if (this.isOpen && this.activeTab === 'continue') {
+    if (this.isOpen && (this.activeTab === 'continue' || this.activeTab === 'manage')) {
       this.render();
     }
   }
@@ -125,12 +137,12 @@ export class LobbyModal {
     const header = document.createElement('div');
     header.className = 'panel-header lobby-header';
     const titleWrap = document.createElement('div');
-    titleWrap.innerHTML =
+    titleWrap.innerHTML = this.invited ? '<span class="lobby-title">초대받은 방 합류</span>' :
       `<span class="lobby-title">Coredown</span>` +
       `<span class="muted" style="margin-left:8px">멀티 로비 · 월드 저장</span>`;
     const closeBtn = document.createElement('button');
     closeBtn.className = 'btn btn-primary';
-    closeBtn.textContent = '계속 플레이 (Esc)';
+    closeBtn.textContent = this.callbacks.hasSession?.() === false ? '메인으로 (Esc)' : '계속 플레이 (Esc)';
     closeBtn.addEventListener('click', () => this.close());
     header.append(titleWrap, closeBtn);
     this.card.appendChild(header);
@@ -146,7 +158,9 @@ export class LobbyModal {
     const hcPart = session.hardcore ? ' · <span class="ing-missing">하드코어</span>' : '';
     const infoSpan = document.createElement('div');
     infoSpan.className = 'lobby-session-info';
-    infoSpan.innerHTML = `<strong>${session.worldName}</strong> · ${modeLabel}${roomPart} · ${DIFFICULTY_MODIFIERS[session.difficulty].label}${hcPart} · 인원 ${session.playerCount}/4`;
+    const worldLabel = document.createElement('strong'); worldLabel.textContent = session.worldName;
+    infoSpan.innerHTML = ` · ${modeLabel}${roomPart} · ${DIFFICULTY_MODIFIERS[session.difficulty].label}${hcPart} · 인원 ${session.playerCount}/4`;
+    infoSpan.prepend(worldLabel);
 
     const actionWrap = document.createElement('div');
     actionWrap.className = 'lobby-session-actions';
@@ -177,7 +191,7 @@ export class LobbyModal {
     });
     actionWrap.append(saveBtn, exportBtn);
     sessionBar.append(infoSpan, actionWrap);
-    this.card.appendChild(sessionBar);
+    if (this.callbacks.hasSession?.() !== false) this.card.appendChild(sessionBar);
 
     // Tabs
     const tabRow = document.createElement('div');
@@ -186,6 +200,7 @@ export class LobbyModal {
       ['create', '새 월드 생성'],
       ['continue', `이어하기 (${this.savedWorlds.length})`],
       ['join', '코드 참가'],
+      ['manage', '월드 관리'],
       ['import', '세이브 파일 불러오기'],
     ];
     for (const [id, label] of tabs) {
@@ -195,14 +210,14 @@ export class LobbyModal {
       btn.addEventListener('click', () => {
         this.activeTab = id;
         this.statusText = '';
-        if (id === 'continue') {
+        if (id === 'continue' || id === 'manage') {
           void this.refreshSaves();
         }
         this.render();
       });
       tabRow.appendChild(btn);
     }
-    this.card.appendChild(tabRow);
+    if (!this.invited) this.card.appendChild(tabRow);
 
     // Status message
     if (this.statusText) {
@@ -216,7 +231,7 @@ export class LobbyModal {
     const body = document.createElement('div');
     body.className = 'lobby-body';
     if (this.activeTab === 'create') this.renderCreateTab(body, identity);
-    else if (this.activeTab === 'continue') this.renderContinueTab(body);
+    else if (this.activeTab === 'continue' || this.activeTab === 'manage') this.renderContinueTab(body);
     else if (this.activeTab === 'join') this.renderJoinTab(body, identity);
     else this.renderImportTab(body);
     this.card.appendChild(body);
@@ -369,9 +384,9 @@ export class LobbyModal {
               ? '게임 오버'
               : `웨이브 ${meta.waveNumber}`;
       const timeStr = meta.updatedAt ? new Date(meta.updatedAt).toLocaleString('ko-KR') : '';
-      info.innerHTML =
-        `<div class="recipe-name">${meta.worldName}${meta.hardcore ? ' <span class="ing-missing">[하드코어]</span>' : ''}</div>` +
-        `<div class="recipe-ings">시드 ${meta.seed} · ${DIFFICULTY_MODIFIERS[meta.difficulty].label} · ${phaseTxt} · 변경 타일 ${meta.modifiedTileCount} · 백업 ${meta.backupCount}/3 · ${timeStr}</div>`;
+      const rowName = document.createElement('div'); rowName.className = 'recipe-name'; rowName.textContent = `${meta.worldName}${meta.hardcore ? ' [하드코어]' : ''}`;
+      const rowMeta = document.createElement('div'); rowMeta.className = 'recipe-ings'; rowMeta.textContent = `시드 ${meta.seed} · ${DIFFICULTY_MODIFIERS[meta.difficulty].label} · ${phaseTxt} · 백업 ${meta.backupCount}/3 · ${timeStr}`;
+      info.append(rowName, rowMeta);
 
       const btns = document.createElement('div');
       btns.className = 'lobby-inline';
@@ -403,8 +418,10 @@ export class LobbyModal {
       delBtn.className = 'btn btn-danger';
       delBtn.textContent = '삭제';
       delBtn.addEventListener('click', async () => {
+        if (!window.confirm(`“${meta.worldName}”의 이 브라우저 저장본을 삭제할까요?`)) return;
         await this.store.deleteWorld(meta.worldId);
         await this.refreshSaves();
+        this.callbacks.onSavedWorldsChanged?.();
         this.setStatus(`'${meta.worldName}' 저장 슬롯을 삭제했습니다.`);
       });
 
@@ -426,7 +443,7 @@ export class LobbyModal {
     codeInput.addEventListener('input', () => {
       this.draftJoinCode = codeInput.value.toUpperCase();
     });
-    grid.appendChild(this.makeField('6자리 방 코드 (?room= 자동 입력)', codeInput));
+    grid.appendChild(this.makeField('6자리 방 코드', codeInput));
 
     const nickInput = this.makeInput(identity.playerName, '닉네임');
     nickInput.maxLength = 20;
@@ -449,13 +466,13 @@ export class LobbyModal {
     modeSelect.addEventListener('change', () => {
       this.draftJoinMode = modeSelect.value as 'websocket' | 'webrtc';
     });
-    grid.appendChild(this.makeField('접속 방식', modeSelect));
+    if (!this.invited) grid.appendChild(this.makeField('접속 방식', modeSelect));
 
     const wsInput = this.makeInput(this.draftWsUrl, 'ws://.../ws');
     wsInput.addEventListener('input', () => {
       this.draftWsUrl = wsInput.value;
     });
-    grid.appendChild(this.makeField('서버 / 시그널링 주소', wsInput));
+    if (!this.invited) grid.appendChild(this.makeField('서버 / 시그널링 주소', wsInput));
 
     container.appendChild(grid);
 
@@ -465,7 +482,7 @@ export class LobbyModal {
     joinBtn.disabled = this.busy;
     joinBtn.addEventListener('click', async () => {
       const code = this.draftJoinCode.trim().toUpperCase();
-      if (code.length < 4) {
+      if (!/^[A-Z0-9]{6}$/.test(code)) {
         this.setStatus('6자리 방 코드를 입력해 주세요.', true);
         return;
       }

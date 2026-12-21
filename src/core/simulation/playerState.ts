@@ -12,6 +12,8 @@ export const PLAYER_COLORS = ['#ff9933', '#5ee0ff', '#7cf27c', '#f285e8'] as con
 export type PlayerLifeState = 'alive' | 'downed' | 'respawning';
 
 export interface PlayerInputState {
+  suitColor?: string;
+  visorColor?: string;
   moveX: number;
   moveY: number;
   aimWorldX: number;
@@ -45,6 +47,7 @@ export class PlayerState {
   public readonly id: string;
   public name: string;
   public color: string;
+  public visorColor?: string;
   public connected = true;
 
   public x = 0.5;

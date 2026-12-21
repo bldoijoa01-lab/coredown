@@ -30,8 +30,8 @@ import {
   type TileCoord,
 } from '../world/coords';
 import { BiomeType, GroundType, TileObjectType, isObjectSolid } from '../world/types';
-import { createTileWithObject, getObjectDefinition } from '../world/worldGenerator';
-import { PowerGrid, type PowerComponentStats, type PowerNodeKind } from './powerSystem';
+import { createTileWithObject, getLandmarkSites, getObjectDefinition } from '../world/worldGenerator';
+import { PowerGrid, wireCapacityWatts, type PowerComponentStats, type PowerNodeKind } from './powerSystem';
 import { WorldMap } from '../world/worldMap';
 import type {
   AssemblerState,
@@ -65,7 +65,6 @@ import {
   NEST_ARCHETYPES,
   NEST_MODIFIERS,
   NEST_SIZE_CONFIGS,
-  nextSizeTier,
   resolveArchetypeForBiome,
   type NestArchetypeId,
   type NestModifierId,
@@ -166,6 +165,9 @@ function isPlayerBuiltStructure(obj: TileObjectType): boolean {
     case TileObjectType.ElectricLamp:
     case TileObjectType.VibrationSensor:
     case TileObjectType.DecoyBeacon:
+    case TileObjectType.PowerSwitch:
+    case TileObjectType.ElectricFence:
+    case TileObjectType.DischargeCoil:
     case TileObjectType.Core:
       return true;
     default:
@@ -188,6 +190,12 @@ export class GameSimulation {
   public hardcore: boolean;
 
   public readonly threat: ThreatSystem;
+  private readonly signalNoise = new Map<string, number>();
+  private readonly recentResearch = new Map<string, number>();
+  public readonly guideFlags = new Set<string>();
+  public readonly landmarkSites: ReturnType<typeof getLandmarkSites>;
+  private nextSurvey = 0;
+  private nightRoamerTimer: number = BALANCE.NIGHT_ROAMER_INTERVAL;
   public readonly crafting: CraftingSystem;
   public readonly chests = new Map<string, Inventory>();
   public readonly furnaces = new Map<string, FurnaceState>();
@@ -204,7 +212,6 @@ export class GameSimulation {
   public readonly geothermalGenerators = new Map<string, TileCoord>();
   public readonly nests: NestEntity[] = [];
   private readonly nodeDrainMap = new Map<string, number>();
-  private outerNestRespawnTimer = 0;
   private repairDroneTickAccum = 0;
   /** 0~1 하루 시각. 0.22~0.80 낮, 그 외 밤. 시뮬레이션이 시계의 주인이다. */
   public timeOfDay = 0.3;
@@ -258,9 +265,16 @@ export class GameSimulation {
   private readonly powerEventListeners = new Set<(event: PowerAlertEvent) => void>();
   private readonly rocketEventListeners = new Set<(event: RocketEvent) => void>();
   private readonly coreDamagedListeners = new Set<(event: CoreDamagedEvent) => void>();
+  private readonly milestoneListeners = new Set<() => void>();
+
+  public onWorldMilestone(listener: () => void): () => void {
+    this.milestoneListeners.add(listener);
+    return () => this.milestoneListeners.delete(listener);
+  }
 
   constructor(seed: number, worldRadius = 256, options: GameSimulationOptions = {}) {
     this.world = new WorldMap(seed, worldRadius);
+    this.landmarkSites = getLandmarkSites(seed);
     this.difficulty = options.difficulty ?? 'normal';
     this.hardcore = options.hardcore ?? false;
     this.localPlayerId = options.localPlayerId ?? 'player-1';
@@ -653,6 +667,10 @@ export class GameSimulation {
 
     for (const p of connected) {
       const inp = inputs.get(p.id) ?? createEmptyInput(p.selectedHotbarIndex);
+      if (inp.moveX || inp.moveY) this.guideFlags.add('move');
+      if (inp.dashPressed && p.dashCooldownTimer <= 0 && p.isAlive) this.guideFlags.add('dash');
+      if (typeof inp.suitColor === 'string' && /^#[a-f0-9]{6}$/i.test(inp.suitColor)) p.color = inp.suitColor;
+      if (typeof inp.visorColor === 'string' && /^#[a-f0-9]{6}$/i.test(inp.visorColor)) p.visorColor = inp.visorColor;
       if (inp.toggleHotbarSetPressed) {
         p.toggleHotbarSet();
       } else if (inp.selectedHotbarSlot >= 0 && inp.selectedHotbarSlot < HOTBAR_SLOT_COUNT) {
@@ -734,12 +752,16 @@ export class GameSimulation {
     this.tickProjectiles(safeDt);
     this.tickGrenades(safeDt);
     this.tickMines(safeDt);
+    this.tickNightRoamers(safeDt, isNight);
+    this.tickElectricalDefenses(safeDt);
     this.tickEnemies(safeDt);
     this.syncAttractedPowerDrain();
     this.tickNests(safeDt);
 
-    const threatTick = this.threat.tick(safeDt, isNight);
+    const threatTick = this.tickActivitySignal(safeDt, isNight);
+    this.tickSurvey(safeDt);
     if (threatTick.warningStarted) {
+      this.guideOnce('raid-warning', '둥지가 출격을 준비해요. 방향을 확인하고 설비를 끄거나 방어선을 준비하세요.');
       const ev: WaveWarningEvent = {
         waveNumber: this.threat.waveNumber,
         directionRad: this.threat.upcomingDirectionRad,
@@ -766,13 +788,11 @@ export class GameSimulation {
         this.threat.upcomingNestId !== null
           ? this.nests.find((n) => n.id === this.threat.upcomingNestId) ?? null
           : null;
-      this.spawnWave(count, dir, triggeredWave, sourceNest);
+      this.spawnWave(count, dir, triggeredWave, sourceNest, sourceNest?.signalTarget);
       if (sourceNest) {
         sourceNest.wavesDispatched += 1;
-        this.maybeGrowNest(sourceNest);
       }
       this.activeWaveInProgress = true;
-      this.prepareNextWaveFromNests(this.threat.waveNumber);
       const kindDesc = triggeredWave >= 3 ? '혼합 군단' : triggeredWave === 2 ? '돌격·굴착형' : '돌격형';
       this.emitToast(`웨이브 ${triggeredWave} 습격 시작! (${label} ${kindDesc} ×${count})`);
       for (const listener of this.waveReachedListeners) {
@@ -780,7 +800,7 @@ export class GameSimulation {
       }
     }
 
-    if (this.activeWaveInProgress && !this.enemies.some((e) => !e.isNestGuard)) {
+    if (this.activeWaveInProgress && !this.enemies.some((e) => !e.isNestGuard && !e.nightRoamer)) {
       this.activeWaveInProgress = false;
       this.stats.wavesCleared += 1;
       this.emitToast('웨이브 방어 성공! 다음 습격까지 거점을 정비하세요.');
@@ -789,6 +809,179 @@ export class GameSimulation {
         listener(clearedWave);
       }
     }
+  }
+
+  private guideOnce(flag: string, text: string, playerId?: string): void {
+    if (this.guideFlags.has(flag)) return;
+    this.guideFlags.add(flag);
+    this.emitToast(`함선 AI · ${text}`, playerId);
+  }
+
+  private tickSurvey(dt: number): void {
+    this.nextSurvey -= dt;
+    if (this.nextSurvey > 0) return;
+    this.nextSurvey = 1;
+    if (this.isNight() && this.coreCoord) this.guideFlags.add('night');
+    if ([...this.generators.values()].some((g) => g.fuelSeconds > 0)) this.guideFlags.add('generator-running');
+    if ([...this.turrets.values()].some((t) => this.getAdjacentChests(t.coord, BALANCE.TURRET_SUPPLY_RADIUS).length > 0)) this.guideFlags.add('turret-supply');
+    if (this.coreCoord && [...this.power.nodes.values()].some((n) => n.kind === 'relay' && this.power.isConnected(n.id, tileKey(this.coreCoord!)))) this.guideFlags.add('relay-linked');
+    for (const site of this.landmarkSites) {
+      if (this.guideFlags.has(`found:${site.kind}`)) continue;
+      const near = this.getConnectedPlayers().some((p) => p.isAlive && p.layer === 0 && Math.hypot(p.x - site.x - .5, p.y - site.y - .5) <= 5);
+      if (near) this.guideOnce(`found:${site.kind}`, `${site.label} 발견. ${site.kind === 'wreck' || site.kind === 'ruins' ? '가까이에서 E를 눌러 조사하세요.' : '지도에 위치를 기록했어요.'}`);
+    }
+    if (!this.guideFlags.has('nest-signal') && this.nests.some((n) => (n.agitation ?? 0) > 0)) {
+      this.guideOnce('nest-signal', '둥지가 활동 신호에 반응해요. F4에서 신호 반경을 확인하세요.');
+    }
+  }
+
+  private tickNightRoamers(dt: number, night: boolean): void {
+    if (!night || !this.coreCoord) {
+      for (let i = this.enemies.length - 1; i >= 0; i--) if (this.enemies[i].nightRoamer) this.enemies.splice(i, 1);
+      this.nightRoamerTimer = BALANCE.NIGHT_ROAMER_INTERVAL;
+      return;
+    }
+    this.nightRoamerTimer -= dt;
+    if (this.nightRoamerTimer > 0) return;
+    this.nightRoamerTimer = BALANCE.NIGHT_ROAMER_INTERVAL;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (e.nightRoamer && !this.getConnectedPlayers().some((p) => p.isAlive && p.layer === e.layer && Math.hypot(p.x - e.x, p.y - e.y) < 25)) this.enemies.splice(i, 1);
+    }
+    const explorers = this.getConnectedPlayers().filter((p) => p.isAlive && this.world.getTile(p.currentTileCoord).biome !== BiomeType.LandingPlains);
+    for (const p of explorers) {
+      if (this.enemies.filter((e) => e.nightRoamer).length >= 4 || this.enemies.some((e) => e.nightRoamer && e.layer === p.layer && Math.hypot(e.x - p.x, e.y - p.y) < 13)) continue;
+      const angle = this.nestRand(Math.floor(p.x + p.y), Math.floor(this.threat.elapsedActiveTime)) * Math.PI * 2;
+      for (let i = 0; i < 8; i++) {
+        const x = p.x + Math.cos(angle + i * Math.PI / 4) * 8;
+        const y = p.y + Math.sin(angle + i * Math.PI / 4) * 8;
+        const tile = { x: Math.floor(x), y: Math.floor(y), layer: p.layer };
+        if (!this.world.isInBounds(tile) || this.world.getTile(tile).biome === BiomeType.LandingPlains || this.overlapsSolid(x, y, .4, p.layer) || this.isInBuildArea(tile)) continue;
+        this.spawnEnemy('charger', x, y, p.layer).nightRoamer = true;
+        this.guideOnce('roamer', '야행성 개체가 나타났어요. 착륙 평원은 배회 개체가 들어오지 않아요.');
+        break;
+      }
+    }
+  }
+
+  private tickElectricalDefenses(dt: number): void {
+    for (const n of this.power.nodes.values()) {
+      if (n.kind !== 'fence' && n.kind !== 'coil') continue;
+      n.pulseCooldown = Math.max(0, (n.pulseCooldown ?? 0) - dt);
+      if (n.pulseCooldown > 0 || this.power.satisfactionOf(n.id) < .999) continue;
+      const coil = n.kind === 'coil';
+      const layer = Number(n.id.split(',')[2]);
+      const radius = coil ? BALANCE.COIL_SHOCK_RADIUS : BALANCE.FENCE_SHOCK_RADIUS;
+      const targets = this.enemies.filter((e) => e.layer === layer && !e.burrowed && Math.hypot(n.x - e.x, n.y - e.y) <= radius + (coil ? 0 : e.radius));
+      if (!targets.length) continue;
+      n.pulseCooldown = coil ? BALANCE.COIL_SHOCK_COOLDOWN : BALANCE.FENCE_SHOCK_COOLDOWN;
+      for (const e of targets) {
+        e.shockSeconds = coil ? 1 : 1.3;
+        e.shockStun = coil;
+        this.damageEnemy(e, coil ? BALANCE.COIL_SHOCK_DAMAGE : BALANCE.FENCE_SHOCK_DAMAGE, 0, 0);
+      }
+      if (coil) {
+        for (const p of this.getConnectedPlayers()) if (p.layer === layer && Math.hypot(n.x - p.x, n.y - p.y) <= radius) this.damagePlayer(BALANCE.COIL_FRIENDLY_DAMAGE, p.id);
+        for (const l of this.explosionListeners) l({ x: n.x, y: n.y, radius });
+      }
+    }
+  }
+
+  private addSignalNoise(coord: TileCoord, amount: number): void {
+    const key = tileKey(coord);
+    this.signalNoise.set(key, Math.min(BALANCE.SIGNAL_NOISE_LIMIT, (this.signalNoise.get(key) ?? 0) + amount));
+  }
+
+  private tickActivitySignal(dt: number, night: boolean): { warningStarted: boolean; waveTriggered: boolean } {
+    const t = this.threat;
+    const none = { warningStarted: false, waveTriggered: false };
+    if (!this.coreCoord || !this.coreState || !t.isActive) return none;
+    t.elapsedActiveTime += dt;
+    const core = this.coreCoord;
+    const anchors: Array<{ coord: TileCoord; radius: number; noise: number }> = [{ coord: core, radius: BALANCE.SIGNAL_CORE_RADIUS[this.coreState.level - 1], noise: 0 }];
+    for (const n of this.power.nodes.values()) {
+      if (n.kind !== 'relay' || this.power.satisfactionOf(n.id) < BALANCE.POWER_MIN_OPERATING_SATISFACTION) continue;
+      const coord = { x: Math.floor(n.x), y: Math.floor(n.y), layer: core.layer };
+      if (Math.hypot(coord.x - core.x, coord.y - core.y) > this.coreBuildRadius &&
+          anchors.slice(1).every((a) => Math.hypot(a.coord.x - coord.x, a.coord.y - coord.y) >= BALANCE.RELAY_BUILD_RADIUS)) {
+        anchors.push({ coord, radius: BALANCE.SIGNAL_OUTPOST_RADIUS, noise: 0 });
+      }
+    }
+    const closest = (x: number, y: number) => anchors.reduce((best, a) =>
+      Math.hypot(a.coord.x + .5 - x, a.coord.y + .5 - y) < Math.hypot(best.coord.x + .5 - x, best.coord.y + .5 - y) ? a : best);
+    for (const n of this.power.nodes.values()) {
+      const sat = this.power.satisfactionOf(n.id);
+      if (sat < BALANCE.POWER_MIN_OPERATING_SATISFACTION) continue;
+      if (this.rocketState?.status === 'charging' && n.id === tileKey(this.rocketState.coord) && sat < BALANCE.ROCKET_MIN_POWER_SATISFACTION) continue;
+      closest(n.x, n.y).radius += n.demandWatts * sat * BALANCE.SIGNAL_RADIUS_PER_WATT;
+    }
+    for (const f of this.furnaces.values()) {
+      if (f.fuel > 0 && f.inputCount > 0 && f.progress > 0) closest(f.coord.x + .5, f.coord.y + .5).radius += BALANCE.SIGNAL_MACHINE_RADIUS;
+    }
+    for (const a of this.assemblers.values()) {
+      if (a.status === 'working') closest(a.coord.x + .5, a.coord.y + .5).radius += BALANCE.SIGNAL_MACHINE_RADIUS;
+    }
+    for (const [key, seconds] of this.recentResearch) {
+      if (seconds <= dt) { this.recentResearch.delete(key); continue; }
+      this.recentResearch.set(key, seconds - dt);
+      const n = this.power.nodes.get(key);
+      if (n && this.power.satisfactionOf(key) >= BALANCE.POWER_MIN_OPERATING_SATISFACTION) closest(n.x, n.y).radius += BALANCE.SIGNAL_MACHINE_RADIUS;
+    }
+    for (const [key, amount] of this.signalNoise) {
+      const next = amount - BALANCE.SIGNAL_NOISE_DECAY * dt;
+      if (next <= 0) { this.signalNoise.delete(key); continue; }
+      this.signalNoise.set(key, next);
+      const [x, y, layer] = key.split(',').map(Number);
+      if (layer !== core.layer) continue;
+      closest(x! + .5, y! + .5).noise += next;
+    }
+    t.signalCircles = anchors.map(({ coord, radius, noise }) => ({
+      x: coord.x + .5, y: coord.y + .5, layer: coord.layer,
+      radius: (radius + Math.min(BALANCE.SIGNAL_NOISE_LIMIT, noise)) * (night ? BALANCE.SIGNAL_NIGHT_MULTIPLIER : 1),
+    }));
+    const previousId = t.isWarningActive ? t.upcomingNestId : null;
+    let pending: NestEntity | undefined;
+    let triggered: NestEntity | undefined;
+    if (t.debugWaveDelay !== null) {
+      t.debugWaveDelay -= dt;
+      const target = this.nests.find((n) => n.id === t.upcomingNestId) ?? this.nests[0];
+      if (target) { target.signalWarning = Math.max(0, t.debugWaveDelay + dt); target.signalCooldown = 0; target.signalTarget = core; }
+      if (t.debugWaveDelay <= 0 || !target) t.debugWaveDelay = null;
+    }
+    for (const n of this.nests) {
+      if ((n.signalCooldown ?? 0) > 0) { n.signalCooldown = Math.max(0, n.signalCooldown! - dt); continue; }
+      if (n.signalWarning !== undefined) {
+        n.signalWarning = Math.max(0, n.signalWarning - dt);
+        if (n.signalWarning === 0 && !triggered) triggered = n;
+        if (!pending || n.signalWarning < pending.signalWarning!) pending = n;
+        continue;
+      }
+      let depth = 0, target: TileCoord | undefined;
+      for (const circle of t.signalCircles) {
+        if (n.layer !== circle.layer) continue;
+        const overlap = 1 - Math.hypot(n.x - circle.x, n.y - circle.y) / circle.radius;
+        if (overlap <= depth) continue;
+        depth = overlap; target = { x: Math.floor(circle.x), y: Math.floor(circle.y), layer: circle.layer };
+      }
+      n.agitation = Math.max(0, Math.min(100, (n.agitation ?? 0) + dt * (target
+        ? BALANCE.SIGNAL_NEST_GAIN * (1 + depth) * t.getThreatRateMultiplier()
+        : -BALANCE.SIGNAL_NEST_DECAY)));
+      if (n.agitation >= 100 && target) {
+        n.signalTarget = target; n.signalWarning = t.warningSeconds;
+        if (!pending || n.signalWarning < pending.signalWarning!) pending = n;
+      }
+    }
+    t.threatLevel = Math.max(0, ...this.nests.map((n) => n.agitation ?? 0));
+    const next = triggered ?? pending;
+    t.isWarningActive = !!pending && !triggered;
+    t.timeUntilNextWave = next?.signalWarning ?? 0;
+    t.upcomingNestId = next?.id ?? null;
+    if (next) t.setUpcomingFromNest(next, next.signalTarget ?? core, t.waveNumber);
+    if (triggered) {
+      triggered.signalWarning = undefined; triggered.agitation = 0; triggered.signalCooldown = BALANCE.SIGNAL_NEST_COOLDOWN;
+      t.waveNumber += 1;
+    }
+    return { warningStarted: !!pending && !triggered && previousId !== pending.id, waveTriggered: !!triggered };
   }
 
   private updatePlayerLifecycleFor(
@@ -1164,7 +1357,8 @@ export class GameSimulation {
     if (objType === TileObjectType.GeothermalGenerator && existing.ground !== GroundType.GeothermalVent) {
       return false;
     }
-    if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass) {
+    if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
+        !(existing.object === TileObjectType.GeothermalVent && objType === TileObjectType.GeothermalGenerator)) {
       return false;
     }
     if (objType !== TileObjectType.Core && !this.isInBuildArea(target)) {
@@ -1485,6 +1679,7 @@ export class GameSimulation {
       ownerPlayerId,
     });
     if (emitSound) {
+      this.addSignalNoise({ x: Math.floor(x), y: Math.floor(y), layer }, source === 'turret' ? 1 : 2.4);
       const ev: ShotEvent = turretCoord
         ? { source, x, y, angleRad, turretCoord }
         : { source, x, y, angleRad };
@@ -1504,12 +1699,13 @@ export class GameSimulation {
       this.emitToast('지열 발전기는 지열 분출구 위에만 설치할 수 있습니다.', p.id);
       return false;
     }
-    if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass) {
+    if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
+        !(existing.object === TileObjectType.GeothermalVent && objType === TileObjectType.GeothermalGenerator)) {
       this.emitToast('빈 타일에만 설치할 수 있습니다.', p.id);
       return false;
     }
     if (objType !== TileObjectType.Core && !this.isInBuildArea(target)) {
-      this.emitToast('코어 건설 가능 영역 밖입니다.', p.id);
+      this.emitToast('건설 영역 밖입니다. F2로 영역을 확인하고 코어에 연결된 중계기로 넓히세요.', p.id);
       return false;
     }
     if (objType === TileObjectType.RocketPad) {
@@ -1593,7 +1789,7 @@ export class GameSimulation {
       const linked = this.power.autoLink(tileKey(target)) !== null;
       this.threat.addActivity(1);
       this.emitToast(
-        linked ? '중계기 설치 완료! 전력망과 건설 영역이 넓어집니다.' : '중계기 설치 완료. 코어나 다른 중계기 16타일 안에 두어야 연결됩니다.',
+        linked ? `중계기 설치 완료! 코어에 연결되면 건설 영역이 ${BALANCE.RELAY_BUILD_RADIUS}타일 넓어져요.` : `중계기를 코어 또는 코어와 연결된 중계기 ${BALANCE.POWER_MAX_LINK_DISTANCE}타일 안에 두세요.`,
         p.id,
       );
     } else if (objType === TileObjectType.Generator) {
@@ -1728,12 +1924,19 @@ export class GameSimulation {
           : '미끼 설비 설치 완료. 중계기/코어 16타일 안에 두어야 작동합니다.',
         p.id,
       );
+    } else if (objType === TileObjectType.PowerSwitch || objType === TileObjectType.ElectricFence || objType === TileObjectType.DischargeCoil) {
+      const kind = objType === TileObjectType.PowerSwitch ? 'switch' : objType === TileObjectType.ElectricFence ? 'fence' : 'coil';
+      this.addPowerNodeFor(target, kind, kind === 'switch' ? 0 : kind === 'fence' ? BALANCE.POWER_FENCE_WATTS : BALANCE.POWER_COIL_WATTS);
+      this.power.autoLink(tileKey(target));
+      if (kind === 'switch') this.emitToast('전력 스위치 설치 · E로 하위 가지를 켜거나 꺼요. 다음 설비를 스위치 가까이 배치하세요.', p.id);
+      if (kind === 'coil') this.emitToast('방전 코일 설치 · 적 감지 시 자동 방전해요. 4타일 안의 팀원도 피해를 입어요.', p.id);
     } else if (objType === TileObjectType.ReinforcedWall) {
       this.threat.addActivity(0.4);
     } else {
       this.threat.addActivity(0.25);
     }
 
+    if (objType === TileObjectType.Torch || objType === TileObjectType.ElectricLamp) this.guideFlags.add('light-built');
     return true;
   }
 
@@ -1782,10 +1985,8 @@ export class GameSimulation {
     this.threat.setScaling(this.getConnectedPlayers().length, this.difficulty);
     this.threat.activate();
     this.initInitialNests();
-    this.prepareNextWaveFromNests(1);
-    const mm = String(Math.floor(this.threat.timeUntilNextWave / 60)).padStart(2, '0');
-    const ss = String(Math.floor(this.threat.timeUntilNextWave % 60)).padStart(2, '0');
-    this.emitToast(`기지 코어 설치 완료! 본 게임 시작 — 첫 습격까지 ${mm}:${ss}`);
+    this.threat.timeUntilNextWave = 0;
+    this.emitToast('기지 코어를 설치했어요. 설비를 가동하면 활동 신호가 넓어져요.');
     for (const listener of this.corePlacedListeners) {
       listener(target);
     }
@@ -1849,6 +2050,7 @@ export class GameSimulation {
     }
 
     const def = getObjectDefinition(tile.object);
+    if (def.maxHp <= 0) return false;
     if (toolTier < def.requiredToolTier) {
       this.emitToast(
         `${def.displayName} 채굴에는 더 좋은 도구가 필요합니다! (${getTierDisplayName(def.requiredToolTier)} 이상)`,
@@ -1986,7 +2188,8 @@ export class GameSimulation {
       broken === TileObjectType.ResearchStation ||
       broken === TileObjectType.ElectricLamp ||
       broken === TileObjectType.VibrationSensor ||
-      broken === TileObjectType.DecoyBeacon
+      broken === TileObjectType.DecoyBeacon || broken === TileObjectType.PowerSwitch ||
+      broken === TileObjectType.ElectricFence || broken === TileObjectType.DischargeCoil
     ) {
       this.generators.delete(key);
       this.solarPanels.delete(key);
@@ -2023,6 +2226,8 @@ export class GameSimulation {
           if (gained > 0) drops.push({ id: def.secondaryDrop, count: gained });
         }
         this.threat.addActivity(0.15);
+        this.addSignalNoise(target, 1.3);
+        this.guideFlags.add('gather');
       }
     }
 
@@ -2062,6 +2267,22 @@ export class GameSimulation {
 
     if (this.isWithinReach(aimed, p.id)) {
       const aimedObj = this.world.getTile(aimed).object;
+      if (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.AncientTerminal || aimedObj === TileObjectType.SurveyedWreck || aimedObj === TileObjectType.SurveyedTerminal) {
+        this.interactLandmark(p, aimed, aimedObj); return;
+      }
+      if (aimedObj === TileObjectType.PowerSwitch) {
+        const node = this.power.nodes.get(tileKey(aimed));
+        if (!node) return;
+        this.tryRelinkPowerNode(aimed, p);
+        node.switchOff = !node.switchOff; this.power.tick(0);
+        this.guideFlags.add('switch-used');
+        this.emitToast(node.switchOff ? '전력 스위치 꺼짐 · 하위 가지 차단' : '전력 스위치 켜짐 · 하위 가지 공급', p.id); return;
+      }
+      if (aimedObj === TileObjectType.ElectricFence || aimedObj === TileObjectType.DischargeCoil) {
+        this.tryRelinkPowerNode(aimed, p);
+        const sat = Math.round(this.power.satisfactionOf(tileKey(aimed)) * 100);
+        this.emitToast(aimedObj === TileObjectType.ElectricFence ? `전기 울타리 · 전력 ${sat}% · 접촉 시 감전·둔화` : `방전 코일 · 전력 ${sat}% · 4타일 안 아군 피해 주의`, p.id); return;
+      }
       if (aimedObj === TileObjectType.Core) {
         p.openChestCoord = null;
         p.openFurnaceCoord = null;
@@ -2275,6 +2496,23 @@ export class GameSimulation {
     }
   }
 
+  private interactLandmark(p: PlayerState, coord: TileCoord, object: TileObjectType): void {
+    const wreck = object === TileObjectType.ShipWreck || object === TileObjectType.SurveyedWreck;
+    const surveyed = object === TileObjectType.SurveyedWreck || object === TileObjectType.SurveyedTerminal;
+    const log = wreck ? '비행 기록: 궤도에서 알 수 없는 신호를 포착했어요. 지표 코어는 아직 복구 가능해요.' : '행성 기록: 오래된 설비가 내보낸 신호에 둥지가 반응했어요.';
+    if (surveyed) { this.emitToast(`함선 AI · ${log}`, p.id); return; }
+    const tile = this.world.getTile(coord);
+    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, wreck ? TileObjectType.SurveyedWreck : TileObjectType.SurveyedTerminal));
+    this.guideFlags.add(wreck ? 'found:wreck' : 'found:ruins');
+    const rewards = wreck ? [{ id: ItemId.MechanicalPart, count: 2 }, { id: ItemId.BatteryItem, count: 1 }, { id: ItemId.PowerSwitchItem, count: 1 }]
+      : [{ id: ItemId.ScannerModuleItem, count: 1 }, { id: ItemId.RareIngot, count: 2 }];
+    const leftovers = rewards.flatMap(({ id, count }) => { const left = p.inventory.addItem(id, count); return left ? [{ id, count: left }] : []; });
+    if (leftovers.length) this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: leftovers });
+    if (!wreck) this.unlockedTechs.add('fortified_defense');
+    this.emitToast(`함선 AI · ${wreck ? '함선 부품·배터리·스위치를 회수했어요.' : '스캐너와 방어 기술 설계도를 해독했어요.'} ${log}`, p.id);
+    for (const listener of this.milestoneListeners) listener();
+  }
+
   // ───────────── Stage 4a: 전력망 ─────────────
 
   private addPowerNodeFor(coord: TileCoord, kind: PowerNodeKind, demandWatts: number): void {
@@ -2288,20 +2526,25 @@ export class GameSimulation {
     });
   }
 
-  /** 아직 전선이 없는 설비를 가까운 허브에 다시 연결한다. 연결되면 true. */
-  private tryRelinkPowerNode(coord: TileCoord, p: PlayerState | null): boolean {
+  /** 고립된 설비 또는 가지를 코어망에 다시 연결한다. 기존 전선은 유지한다. */
+  private tryRelinkPowerNode(coord: TileCoord, p: PlayerState): 'unchanged' | 'restored' | 'out_of_range' {
     const id = tileKey(coord);
-    if (!this.power.nodes.has(id)) return false;
-    for (const l of this.power.links.values()) {
-      if (l.a === id || l.b === id) return false;
+    if (!this.power.nodes.has(id)) return 'unchanged';
+    if (this.coreCoord) {
+      if (this.power.isConnected(tileKey(this.coreCoord), id)) return 'unchanged';
+    } else if ([...this.power.links.values()].some((l) => l.a === id || l.b === id)) {
+      return 'unchanged';
     }
-    const link = this.power.autoLink(id);
+    const withIron = p.inventory.getSlot(p.selectedHotbarSlot).id === ItemId.IronIngot &&
+      p.inventory.countOf(ItemId.IronIngot) >= 2;
+    const link = this.power.autoLink(id, withIron ? 'iron' : 'copper');
     if (link) {
-      this.emitToast('전선을 다시 연결했습니다.', p?.id);
-      return true;
+      if (withIron) p.inventory.removeItem(ItemId.IronIngot, 2);
+      this.emitToast(withIron ? '철선으로 다시 연결했어요.' : '전선을 다시 연결했어요.', p.id);
+      return 'restored';
     }
-    this.emitToast('연결할 중계기/코어가 16타일 안에 없습니다.', p?.id);
-    return false;
+    this.emitToast(`코어 또는 코어에 연결된 중계기가 ${BALANCE.POWER_MAX_LINK_DISTANCE}타일 안에 없어요. F2로 영역을 확인해 중계기를 이어 지으세요.`, p.id);
+    return 'out_of_range';
   }
 
   /** 전선이 하나도 없는 노드를 가능한 곳에 자동 연결한다 (중계기 → 나머지 순서). */
@@ -2341,6 +2584,7 @@ export class GameSimulation {
   private interactPowerNodeFor(p: PlayerState, coord: TileCoord): void {
     const id = tileKey(coord);
     const held = p.inventory.getSlot(p.selectedHotbarSlot);
+    if (this.tryRelinkPowerNode(coord, p) !== 'unchanged') return;
     if (held.id === ItemId.FuseItem && held.count > 0) {
       for (const l of this.power.links.values()) {
         if ((l.a === id || l.b === id) && !l.fuse) {
@@ -2351,10 +2595,9 @@ export class GameSimulation {
         }
       }
     }
-    if (this.tryRelinkPowerNode(coord, p)) return;
     // 이미 연결된 설비에서 철 주괴 2개를 들고 있으면 연결선을 철선(300W)으로 업그레이드
     for (const l of this.power.links.values()) {
-      if ((l.a === id || l.b === id) && l.tier === 'copper' && p.inventory.countOf(ItemId.IronIngot) >= 2) {
+      if ((l.a === id || l.b === id) && l.tier === 'copper' && held.id === ItemId.IronIngot && p.inventory.countOf(ItemId.IronIngot) >= 2) {
         p.inventory.removeItem(ItemId.IronIngot, 2);
         this.power.upgradeLink(l.id, 'iron');
         this.emitToast('전선을 철선(300W)으로 업그레이드했습니다.', p.id);
@@ -2597,10 +2840,12 @@ export class GameSimulation {
     const events = this.power.tick(dt);
     for (const ev of events) {
       if (ev.reason === 'overload') {
-        this.emitToast('⚡ 전선이 과부하로 끊어졌습니다! 설비에서 E로 다시 연결하세요.');
+        this.guideOnce('first-overload', '처음 과부하로 전선이 끊어졌어요. F1로 끊긴 곳을 찾아 부하를 줄이거나 철선으로 복구하세요.');
+        this.emitToast('⚡ 과부하 단선! 고립된 쪽 중계기나 설비에서 철 주괴 2개를 들고 E를 눌러 철선으로 복구하세요.');
         for (const l of this.powerEventListeners) l({ kind: 'overload', linkId: ev.linkId });
       } else if (ev.reason === 'fuse') {
-        this.emitToast('⚡ 퓨즈가 차단되었습니다! 설비에서 E로 다시 연결하세요.');
+        this.guideOnce('first-fuse', '퓨즈가 먼저 끊어져 본선을 보호했어요. 부하를 줄인 뒤 연결을 복구하세요.');
+        this.emitToast('⚡ 퓨즈 차단! 부하를 줄인 뒤 고립된 쪽 중계기나 설비에서 E를 눌러 다시 연결하세요.');
         for (const l of this.powerEventListeners) l({ kind: 'fuse', linkId: ev.linkId });
       }
     }
@@ -2658,6 +2903,7 @@ export class GameSimulation {
   private updateOxygenFor(p: PlayerState, dt: number): void {
     const tile = this.world.getTile(p.currentTileCoord);
     const safe = !this.isLowOxygenBiome(tile.biome) || this.isInPoweredOxygenZone(p.x, p.y, p.layer);
+    if (!safe) this.guideOnce(`oxygen:${p.id}`, '저산소 구역이에요. 산소 탱크를 챙기거나 전력으로 산소를 공급하세요.', p.id);
     if (safe) {
       p.inLowOxygenZone = false;
       p.oxygen = Math.min(p.maxOxygen, p.oxygen + BALANCE.OXYGEN_RECOVERY_PER_SEC * dt);
@@ -2745,7 +2991,7 @@ export class GameSimulation {
 
   /** HUD용: 코어 전력망의 공급/사용/저장량. 코어가 없으면 null. */
   public isNight(): boolean {
-    return this.timeOfDay < 0.22 || this.timeOfDay >= 0.8;
+    return this.timeOfDay < 0.2 || this.timeOfDay >= 0.8;
   }
 
   public getCorePowerStats(): PowerComponentStats | null {
@@ -2933,6 +3179,7 @@ export class GameSimulation {
       p.inventory.removeItem(c.id, c.count);
     }
     this.unlockedTechs.add(techId);
+    this.recentResearch.set(tileKey(stationCoord), 20);
     this.threat.addActivity(2.0);
     this.emitToast(`🔬 연구 완료: ${tech.displayName} 해금!`);
     return { ok: true };
@@ -3432,6 +3679,20 @@ export class GameSimulation {
     return foundCopper ? 'copper' : 'unlinked';
   }
 
+  /** 발사대가 속한 망의 발전량과, 로켓까지 충전할 때의 총 소비량. */
+  public getRocketChargeGrid(): { supplyWatts: number; demandWatts: number; overloaded: boolean } | null {
+    const rocket = this.rocketState;
+    if (!rocket) return null;
+    const grid = this.power.componentOf(tileKey(rocket.coord));
+    if (!grid) return null;
+    const members = new Set(grid.nodeIds);
+    return {
+      supplyWatts: Math.round(grid.supplyWatts),
+      demandWatts: Math.round(grid.demandWatts + (rocket.status === 'assembling' ? BALANCE.ROCKET_CHARGE_WATTS : 0)),
+      overloaded: [...this.power.links.values()].some((l) => members.has(l.a) && members.has(l.b) && l.flowWatts > wireCapacityWatts(l.tier) + 1e-6),
+    };
+  }
+
   public tryUpgradeRocketWire(playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
     const rocket = this.rocketState;
@@ -3443,9 +3704,7 @@ export class GameSimulation {
     }
     const id = tileKey(rocket.coord);
     const hasLink = Array.from(this.power.links.values()).some((l) => l.a === id || l.b === id);
-    if (!hasLink) {
-      this.tryRelinkPowerNode(rocket.coord, p);
-    }
+    if (!hasLink && this.tryRelinkPowerNode(rocket.coord, p) === 'restored' && this.getRocketWireStatus() === 'iron') return true;
     let upgraded = false;
     for (const l of this.power.links.values()) {
       if ((l.a === id || l.b === id) && l.tier === 'copper') {
@@ -3530,13 +3789,13 @@ export class GameSimulation {
   public tryToggleBoardRocket(playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
     const rocket = this.rocketState;
-    if (!p || !rocket || !p.isAlive) return false;
+    if (!p || !rocket || !p.connected || !p.isAlive) return false;
     if (rocket.status !== 'ready_to_launch' && rocket.status !== 'launching') {
       this.emitToast('충전 완료 후에만 탑승할 수 있습니다.', playerId);
       return false;
     }
     const dist = Math.hypot(rocket.coord.x + 0.5 - p.x, rocket.coord.y + 0.5 - p.y);
-    if (dist > BALANCE.ROCKET_BOARD_RADIUS) {
+    if (p.layer !== rocket.coord.layer || dist > BALANCE.ROCKET_BOARD_RADIUS) {
       this.emitToast('로켓 발사대 근처에서만 탑승할 수 있습니다.', playerId);
       return false;
     }
@@ -3554,13 +3813,13 @@ export class GameSimulation {
   public tryStartRocketLaunch(playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
     const rocket = this.rocketState;
-    if (!p || !rocket || !p.isAlive) return false;
+    if (!p || !rocket || !p.connected || !p.isAlive) return false;
     if (rocket.status !== 'ready_to_launch') {
       this.emitToast('충전이 완료된 뒤 발사할 수 있습니다.', playerId);
       return false;
     }
     const dist = Math.hypot(rocket.coord.x + 0.5 - p.x, rocket.coord.y + 0.5 - p.y);
-    if (dist > BALANCE.ROCKET_BOARD_RADIUS) {
+    if (p.layer !== rocket.coord.layer || dist > BALANCE.ROCKET_BOARD_RADIUS) {
       this.emitToast('로켓 발사대 근처에서만 발사를 시작할 수 있습니다.', playerId);
       return false;
     }
@@ -3618,66 +3877,6 @@ export class GameSimulation {
     for (const l of this.waveWarningListeners) l(ev);
   }
 
-  private spawnRocketChargingWave(): void {
-    const rocket = this.rocketState;
-    if (!rocket) return;
-    const cx = rocket.coord.x + 0.5;
-    const cy = rocket.coord.y + 0.5;
-    const activeNests = this.nests.filter((n) => n.layer === rocket.coord.layer);
-    const maxTotal = 24;
-    let spawned = 0;
-
-    if (activeNests.length > 0) {
-      const perNest = Math.max(1, Math.min(3, Math.floor(maxTotal / activeNests.length)));
-      for (const nest of activeNests) {
-        if (spawned >= maxTotal) break;
-        const ang = Math.atan2(nest.y - cy, nest.x - cx);
-        const pool = NEST_ARCHETYPES[nest.archetypeId].enemyPool;
-        for (let i = 0; i < perNest && spawned < maxTotal; i++) {
-          const spread = (i - (perNest - 1) * 0.5) * 0.2;
-          const a = ang + spread;
-          let sx = cx + Math.cos(a) * 24;
-          let sy = cy + Math.sin(a) * 24;
-          const kind: EnemyKind = pool[(spawned + i) % pool.length];
-          if (kind !== 'burrower') {
-            for (let step = 0; step < 8; step++) {
-              const tc = { x: Math.floor(sx), y: Math.floor(sy), layer: rocket.coord.layer };
-              if (!this.world.isSolid(tc)) break;
-              sx -= Math.cos(a) * 1.1;
-              sy -= Math.sin(a) * 1.1;
-            }
-          }
-          this.spawnEnemy(kind, sx, sy, rocket.coord.layer, {
-            modifiers: nest.modifiers,
-            homeNestId: nest.id,
-            isNestGuard: false,
-          });
-          spawned += 1;
-        }
-      }
-      const ev: WaveWarningEvent = {
-        waveNumber: this.threat.waveNumber,
-        directionRad: Math.atan2(activeNests[0].y - cy, activeNests[0].x - cx),
-        directionLabel: '전 방향 동시 습격',
-        enemyCount: spawned,
-      };
-      for (const l of this.waveWarningListeners) l(ev);
-      this.emitToast(`⚠ 로켓 충전 방어전! ${activeNests.length}개 둥지에서 동시 습격 (적 ×${spawned})`);
-    } else {
-      const a0 = this.nestRand(Math.floor(rocket.chargeSeconds), 91) * Math.PI * 2;
-      this.spawnWave(4, a0, 3, null);
-      this.spawnWave(4, a0 + Math.PI, 3, null);
-      const ev: WaveWarningEvent = {
-        waveNumber: this.threat.waveNumber,
-        directionRad: a0,
-        directionLabel: '양방향 습격',
-        enemyCount: 8,
-      };
-      for (const l of this.waveWarningListeners) l(ev);
-      this.emitToast('⚠ 로켓 충전 방어전! 잔여 세력이 양방향에서 접근합니다!');
-    }
-  }
-
   private tickRocket(dt: number): void {
     const rocket = this.rocketState;
     if (!rocket || rocket.status === 'launched') return;
@@ -3695,11 +3894,7 @@ export class GameSimulation {
         this.emitToast('⚡ 전력 부족(300W 필요) — 로켓 충전이 일시 정지되었습니다! (진행도 보존)');
       }
 
-      rocket.chargeWaveTimer -= dt;
-      if (rocket.chargeWaveTimer <= 0) {
-        rocket.chargeWaveTimer += BALANCE.ROCKET_CHARGE_WAVE_INTERVAL;
-        this.spawnRocketChargingWave();
-      }
+      rocket.chargeWaveTimer = 0;
 
       if (rocket.chargeSeconds >= rocket.chargeTargetSeconds) {
         rocket.status = 'ready_to_launch';
@@ -3839,11 +4034,12 @@ export class GameSimulation {
     directionRad: number,
     waveNumber = 1,
     sourceNest: NestEntity | null = null,
+    target = this.coreCoord,
   ): void {
-    if (!this.coreCoord) return;
-    const cx = this.coreCoord.x + 0.5;
-    const cy = this.coreCoord.y + 0.5;
-    const baseDist = 22;
+    if (!this.coreCoord || !target) return;
+    const cx = target.x + 0.5;
+    const cy = target.y + 0.5;
+    const baseDist = sourceNest ? Math.hypot(sourceNest.x - cx, sourceNest.y - cy) : 22;
 
     const mods = sourceNest ? sourceNest.modifiers : [];
     const effectiveCount =
@@ -3892,6 +4088,7 @@ export class GameSimulation {
         isNestGuard: false,
       });
       enemy.facingX = Math.cos(ang) > 0 ? -1 : 1;
+      if (sourceNest) enemy.raidTarget = { ...target };
     }
   }
 
@@ -4200,7 +4397,7 @@ export class GameSimulation {
   private initInitialNests(): void {
     if (!this.coreCoord || this.nests.length > 0) return;
     const sizes: NestSizeTier[] = ['small', 'small', 'small', 'medium', 'medium', 'large'];
-    const dists = [40, 48, 56, 70, 82, 98];
+    const dists = [33, 39, 56, 70, 82, 98];
     const baseAngle = this.nestRand(this.coreCoord.x, this.coreCoord.y) * Math.PI * 2;
 
     for (let i = 0; i < BALANCE.NEST_INITIAL_COUNT; i++) {
@@ -4208,13 +4405,13 @@ export class GameSimulation {
       let placedCoord: TileCoord | null = null;
       for (let attempt = 0; attempt < 18; attempt++) {
         const ang = baseAngle + (i * Math.PI * 2) / BALANCE.NEST_INITIAL_COUNT + attempt * 0.25;
-        const dist = dists[i % dists.length] + attempt * 2;
+        const dist = dists[i % dists.length] + (i < 2 ? attempt % 3 : attempt * 2);
         const cand: TileCoord = {
-          x: Math.round(this.coreCoord.x + Math.cos(ang) * dist),
-          y: Math.round(this.coreCoord.y + Math.sin(ang) * dist),
+          x: Math.round((i < 2 ? 0 : this.coreCoord.x) + Math.cos(ang) * dist),
+          y: Math.round((i < 2 ? 0 : this.coreCoord.y) + Math.sin(ang) * dist),
           layer: this.coreCoord.layer,
         };
-        if (this.isValidNestCoord(cand, 14)) {
+        if (this.isValidNestCoord(cand, 14) && (i >= 2 || this.world.getTile(cand).biome === BiomeType.LandingPlains)) {
           placedCoord = cand;
           break;
         }
@@ -4222,7 +4419,7 @@ export class GameSimulation {
       if (!placedCoord) continue;
       const tile = this.world.getTile(placedCoord);
       const archetype =
-        i === 0
+        i < 2
           ? 'plains_nest'
           : resolveArchetypeForBiome(
               tile.biome,
@@ -4232,37 +4429,6 @@ export class GameSimulation {
       const mods = i === 0 ? [] : this.pickNestModifiers(size, i + 10);
       this.spawnNest(archetype, size, placedCoord, mods);
     }
-  }
-
-  private prepareNextWaveFromNests(waveNumber: number): void {
-    if (!this.coreCoord || this.nests.length === 0) {
-      this.threat.prepareUpcomingWave(waveNumber);
-      return;
-    }
-    const nest = this.nests[(waveNumber - 1) % this.nests.length];
-    this.threat.setUpcomingFromNest(nest, this.coreCoord, waveNumber);
-  }
-
-  private maybeGrowNest(nest: NestEntity): boolean {
-    if (nest.wavesDispatched <= 0 || nest.wavesDispatched % BALANCE.NEST_WAVES_TO_GROW !== 0) {
-      return false;
-    }
-    const nextTier = nextSizeTier(nest.sizeTier);
-    if (!nextTier) return false;
-    const prevMax = nest.maxHp;
-    const cfg = NEST_SIZE_CONFIGS[nextTier];
-    nest.sizeTier = nextTier;
-    nest.maxHp = cfg.maxHp;
-    nest.hp = Math.min(cfg.maxHp, nest.hp + (cfg.maxHp - prevMax));
-    nest.radius = cfg.radius;
-    if (nest.modifiers.length < cfg.minModifiers) {
-      for (const m of this.pickNestModifiers(nextTier, nest.id + nest.wavesDispatched)) {
-        if (!nest.modifiers.includes(m)) nest.modifiers.push(m);
-        if (nest.modifiers.length >= cfg.minModifiers) break;
-      }
-    }
-    this.emitToast(`${NEST_ARCHETYPES[nest.archetypeId].displayName}가 ${cfg.label}(HP ${cfg.maxHp})로 성장했습니다!`);
-    return true;
   }
 
   public tryBreedFromNest(parent: NestEntity): NestEntity | null {
@@ -4364,16 +4530,18 @@ export class GameSimulation {
         });
       }
 
-      this.threat.applyNestDestroyed(cfg.threatReductionPct, cfg.waveDelaySeconds);
       const expEv: ExplosionEvent = { x: nest.x, y: nest.y, radius: nest.radius + 1.8 };
       for (const l of this.explosionListeners) l(expEv);
       this.emitToast(
-        `${cfg.label} ${NEST_ARCHETYPES[nest.archetypeId].displayName} 파괴! (위협 -${Math.round(cfg.threatReductionPct * 100)}% · 웨이브 +${cfg.waveDelaySeconds}초 · 결정체 ×${cfg.crystalDrops})`,
+        `${cfg.label} ${NEST_ARCHETYPES[nest.archetypeId].displayName} 영구 제거 · 결정체 ×${cfg.crystalDrops}`,
       );
 
       if (this.threat.upcomingNestId === nest.id) {
-        this.prepareNextWaveFromNests(this.threat.waveNumber);
+        this.threat.upcomingNestId = null;
+        this.threat.isWarningActive = false;
+        this.threat.timeUntilNextWave = 0;
       }
+      for (const listener of this.milestoneListeners) listener();
     }
   }
 
@@ -4421,35 +4589,6 @@ export class GameSimulation {
         }
       }
 
-      if (n.sizeTier === 'large' && this.threat.threatLevel >= BALANCE.NEST_BREED_MIN_THREAT) {
-        n.breedTimer -= dt;
-        if (n.breedTimer <= 0) {
-          n.breedTimer = BALANCE.NEST_BREED_INTERVAL_SECONDS;
-          this.tryBreedFromNest(n);
-        }
-      }
-    }
-
-    // Slow outer-ring respawn when active nests drop below initial count
-    if (this.nests.length < BALANCE.NEST_INITIAL_COUNT) {
-      this.outerNestRespawnTimer += dt;
-      if (this.outerNestRespawnTimer >= BALANCE.NEST_OUTER_RESPAWN_INTERVAL_SECONDS) {
-        this.outerNestRespawnTimer = 0;
-        const ang = this.nestRand(this.nests.length, Math.floor(this.threat.elapsedActiveTime)) * Math.PI * 2;
-        const cand: TileCoord = {
-          x: Math.round(this.coreCoord.x + Math.cos(ang) * 95),
-          y: Math.round(this.coreCoord.y + Math.sin(ang) * 95),
-          layer: this.coreCoord.layer,
-        };
-        if (this.isValidNestCoord(cand, 16)) {
-          const tile = this.world.getTile(cand);
-          const arch = resolveArchetypeForBiome(tile.biome, 'burrow_nest');
-          const mods = this.pickNestModifiers('small', Math.floor(this.threat.elapsedActiveTime));
-          this.spawnNest(arch, 'small', cand, mods);
-        }
-      }
-    } else {
-      this.outerNestRespawnTimer = 0;
     }
   }
 
@@ -4470,7 +4609,9 @@ export class GameSimulation {
       }
 
       const nocMult = e.modifiers?.includes('nocturnal') && night ? BALANCE.NEST_MOD_NOCTURNAL_MULT : 1.0;
-      const moveSpeed = e.speed * nocMult;
+      e.shockSeconds = Math.max(0, (e.shockSeconds ?? 0) - dt);
+      if (e.shockSeconds > 0 && e.shockStun) continue;
+      const moveSpeed = e.speed * nocMult * (e.shockSeconds > 0 ? .45 : 1);
       const effDamage = Math.max(1, Math.round(e.attackDamage * nocMult));
 
       if (!e.burrowed && (Math.abs(e.vx) > 0.01 || Math.abs(e.vy) > 0.01)) {
@@ -4506,6 +4647,23 @@ export class GameSimulation {
       }
 
       // Nest guard patrol AI (stays around home nest unless player enters 9-tile aggro range)
+      if (e.nightRoamer) {
+        const prey = alivePlayers.filter((p) => p.layer === e.layer && this.world.getTile(p.currentTileCoord).biome !== BiomeType.LandingPlains)
+          .reduce<PlayerState | null>((best, p) => {
+            const d = Math.hypot(p.x - e.x, p.y - e.y);
+            return d < (best ? Math.hypot(best.x - e.x, best.y - e.y) : 8) ? p : best;
+          }, null);
+        const angle = prey ? Math.atan2(prey.y - e.y, prey.x - e.x) : this.threat.elapsedActiveTime * .38 + e.id;
+        if (prey && Math.hypot(prey.x - e.x, prey.y - e.y) <= BALANCE.CHARGER_ATTACK_RANGE) {
+          if (e.attackTimer <= 0) { e.attackTimer = e.attackCooldown; this.damagePlayer(effDamage, prey.id); }
+        } else {
+          const nx = e.x + Math.cos(angle) * moveSpeed * dt * (prey ? 1 : .35);
+          const ny = e.y + Math.sin(angle) * moveSpeed * dt * (prey ? 1 : .35);
+          const tc = { x: Math.floor(nx), y: Math.floor(ny), layer: e.layer };
+          if (this.world.getTile(tc).biome !== BiomeType.LandingPlains && !this.overlapsSolid(nx, ny, e.radius, e.layer)) { e.x = nx; e.y = ny; e.facingX = Math.cos(angle) >= 0 ? 1 : -1; }
+        }
+        continue;
+      }
       if (e.isNestGuard && e.homeNestId !== null && e.homeNestId !== undefined) {
         const homeNest = this.nests.find((n) => n.id === e.homeNestId) ?? null;
         let guardTarget: PlayerState | null = null;
@@ -4661,7 +4819,7 @@ export class GameSimulation {
         e.drainingNodeId = null;
       }
 
-      const targetRocket =
+      const targetRocket = e.raidTarget && this.world.getTile(e.raidTarget).object !== TileObjectType.None ? e.raidTarget :
         e.kind === 'charger' &&
         this.rocketState &&
         (this.rocketState.status === 'charging' || this.rocketState.status === 'launching') &&
@@ -4705,6 +4863,11 @@ export class GameSimulation {
       const dy = ty - e.y;
       const dist = Math.hypot(dx, dy);
       if (dx !== 0) e.facingX = dx > 0 ? 1 : -1;
+
+      if (!targetPlayer && targetRocket && dist <= 1.1) {
+        if (e.attackTimer <= 0) { e.attackTimer = e.attackCooldown; this.enemyAttackStructure(targetRocket, effDamage); }
+        continue;
+      }
 
       if (targetPlayer && dist <= BALANCE.CHARGER_ATTACK_RANGE) {
         if (e.attackTimer <= 0) {
@@ -4851,7 +5014,8 @@ export class GameSimulation {
     this.grenades.length = 0;
     this.activeWaveInProgress = false;
     this.threat.isWarningActive = false;
-    this.threat.timeUntilNextWave = this.threat.getIntervalForWave(this.threat.waveNumber);
+    this.threat.timeUntilNextWave = 0;
+    for (const nest of this.nests) { nest.signalWarning = undefined; nest.agitation = 0; }
     for (const pl of this.players.values()) {
       this.respawnPlayerAtCore(pl);
     }
@@ -4868,6 +5032,7 @@ export class GameSimulation {
     const recipe = this.crafting.getRecipe(recipeId);
 
     if (result === CraftResult.Success && recipe) {
+      if (['stone_pickaxe','stone_axe','stone_shovel','stone_wrench','wood_spear','workbench','furnace','chest'].includes(recipe.id)) this.guideFlags.add(`craft:${recipe.id}`);
       this.emitToast(`${recipe.displayName} x${recipe.outputCount} 제작 완료!`, playerId);
       this.threat.addActivity(0.5);
     } else if (result === CraftResult.TechLocked && recipe?.requiredTech) {

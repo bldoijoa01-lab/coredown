@@ -1,0 +1,110 @@
+import { DIFFICULTY_MODIFIERS, type WorldSlotMeta } from '../../core';
+import type { LobbyTab } from './lobbyModal';
+
+export const SUITS = ['#e8eef6', '#e39965', '#e96f79', '#dfc66e', '#77bb94', '#78bcd7', '#a797d8', '#9ba6ba'];
+export const VISORS = ['#8af7ed', '#f8dd82', '#f79bc4', '#9aafff', '#aff784', '#ffffff'];
+export interface FlightProfile { suit: string; visor: string; master: number; sfx: number; ambient: number; mute: boolean; lights: boolean; weather: boolean; shake: boolean }
+export function readFlightProfile(): FlightProfile {
+  const defaults = { suit: SUITS[0]!, visor: VISORS[0]!, master: 1, sfx: 1, ambient: 1, mute: false, lights: true, weather: false, shake: true };
+  try { return { ...defaults, ...JSON.parse(localStorage.getItem('coredown-flight') ?? '{}') }; } catch { return defaults; }
+}
+
+function button(text: string, click: () => void, css = 'btn'): HTMLButtonElement {
+  const node = document.createElement('button'); node.type = 'button'; node.className = css; node.textContent = text;
+  node.addEventListener('click', click); return node;
+}
+
+export class TitleScreen {
+  readonly root = document.createElement('section');
+  private readonly recent = document.createElement('section');
+  private readonly pilot = document.createElement('strong');
+  private readonly avatar = document.createElement('div');
+  private readonly panel = document.createElement('dialog');
+  constructor(host: HTMLElement, readonly profile: FlightProfile, private readonly callbacks: {
+    open(tab: LobbyTab): void; load(meta: WorldSlotMeta): Promise<void>; name(): string; rename(name: string): void; apply(): void;
+  }) {
+    this.root.className = 'flight-title';
+    this.root.innerHTML = `<div class="flight-land" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="flight-shell"><header class="flight-wordmark"><span>개척 원정대 / 07</span><h1>COREDOWN<span>.</span></h1><p>외계 행성 협동 생존 디펜스</p><nav aria-label="메인 메뉴"></nav></header><aside class="flight-side"></aside></div><footer>비상 주파수 01 <span>●</span> 지표면 통신 대기 중 <b>v0.7</b></footer>`;
+    const nav = this.root.querySelector('nav')!;
+    const menus: [string, LobbyTab][] = [['이어하기', 'continue'], ['새 게임 시작', 'create'], ['멀티 참가', 'join'], ['월드 관리', 'manage']];
+    const menuButton = (label: string, index: number, action: () => void) => {
+      const control = button(label, action, 'flight-menu');
+      control.dataset.index = String(index).padStart(2, '0');
+      control.setAttribute('aria-label', label);
+      nav.append(control);
+    };
+    menus.forEach(([label, tab], i) => menuButton(label, i + 1, () => callbacks.open(tab)));
+    menuButton('설정', 5, () => this.settings());
+    const profileCard = document.createElement('section'); profileCard.className = 'flight-card flight-pilot';
+    this.avatar.className = 'flight-avatar'; this.avatar.setAttribute('aria-hidden', 'true');
+    const detail = document.createElement('div'); detail.append(this.pilot, button('외형 변경', () => this.appearance()));
+    profileCard.append(this.avatar, detail);
+    this.recent.className = 'flight-card flight-recent';
+    this.root.querySelector('.flight-side')!.append(profileCard, this.recent);
+    this.panel.className = 'flight-dialog';
+    host.append(this.root, this.panel);
+    this.root.addEventListener('pointermove', (event) => {
+      this.root.style.setProperty('--fx', `${(event.clientX / window.innerWidth - .5) * 24}px`);
+      this.root.style.setProperty('--fy', `${(event.clientY / window.innerHeight - .5) * 16}px`);
+    });
+    this.sync(); this.setRecent();
+  }
+  get isOpen(): boolean { return !this.root.hidden; }
+  get dialogOpen(): boolean { return this.panel.open; }
+  show(open: boolean): void { this.root.hidden = !open; if (!open) this.panel.close(); this.sync(); }
+  setRecent(meta?: WorldSlotMeta, subline?: string): void {
+    const label = document.createElement('small'); label.textContent = '최근 출격 기록';
+    const title = document.createElement('h2'); title.textContent = meta?.worldName ?? '아직 착륙 기록이 없어요';
+    const detail = document.createElement('p'); detail.setAttribute('role', 'status'); detail.textContent = meta ? `${subline ?? '저장 월드'} · ${DIFFICULTY_MODIFIERS[meta.difficulty].label} · ${new Date(meta.updatedAt).toLocaleString('ko-KR')}` : '새 게임을 시작해 첫 거점을 세워 보세요.';
+    this.recent.replaceChildren(label, title, detail);
+    if (meta) {
+      const load = button('바로 이어하기', () => {
+        load.disabled = true;
+        void this.callbacks.load(meta).catch(() => { detail.textContent = '바로 이어가지 못했어요. 이어하기에서 이 월드를 다시 선택해 주세요.'; }).finally(() => { load.disabled = false; });
+      }); this.recent.append(load);
+    }
+  }
+  private sync(): void {
+    this.pilot.textContent = this.callbacks.name();
+    this.avatar.style.setProperty('--suit', this.profile.suit);
+    this.avatar.style.setProperty('--visor', this.profile.visor);
+  }
+  private save(): void { localStorage.setItem('coredown-flight', JSON.stringify(this.profile)); this.callbacks.apply(); this.sync(); }
+  private open(label: string): void {
+    const heading = document.createElement('h2'); heading.id = 'flight-dialog-title'; heading.textContent = label;
+    this.panel.setAttribute('aria-labelledby', heading.id);
+    this.panel.replaceChildren(heading, button('닫기', () => this.panel.close(), 'btn flight-close'));
+    if (!this.panel.open) this.panel.showModal();
+  }
+  appearance(): void {
+    this.open('개척자 외형');
+    const preview = this.avatar.cloneNode() as HTMLElement;
+    const label = document.createElement('label'); label.textContent = '닉네임';
+    const nick = document.createElement('input'); nick.className = 'lobby-input'; nick.value = this.callbacks.name(); nick.maxLength = 20; nick.name = 'callsign'; nick.autocomplete = 'off'; nick.spellcheck = false;
+    nick.addEventListener('change', () => { this.callbacks.rename(nick.value.trim() || this.callbacks.name()); this.sync(); });
+    label.append(nick); this.panel.append(preview, label);
+    for (const [key, colors, name] of [['suit', SUITS, '우주복'], ['visor', VISORS, '바이저']] as const) {
+      const field = document.createElement('fieldset'); const legend = document.createElement('legend'); legend.textContent = name; field.append(legend);
+      colors.forEach((color, i) => {
+        const control = button(`${name} 색상 ${i + 1}`, () => {
+          this.profile[key] = color; this.save(); preview.style.cssText = this.avatar.style.cssText;
+          field.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === control)));
+        }, 'flight-swatch');
+        control.setAttribute('aria-label', control.textContent!); control.setAttribute('aria-pressed', String(this.profile[key] === color)); control.style.background = color; control.textContent = ''; field.append(control);
+      }); this.panel.append(field);
+    }
+  }
+  settings(): void {
+    this.open('비행 환경 설정');
+    for (const [key, name] of [['master', '전체 음량'], ['sfx', '효과음'], ['ambient', '배경음']] as const) {
+      const label = document.createElement('label'); label.textContent = name;
+      const control = document.createElement('input'); control.type = 'range'; control.min = '0'; control.max = '1'; control.step = '.05'; control.value = String(this.profile[key]);
+      control.addEventListener('input', () => { this.profile[key] = Number(control.value); this.save(); }); label.append(control); this.panel.append(label);
+    }
+    for (const [key, name] of [['mute', '음소거'], ['lights', '동적 조명'], ['weather', '날씨 효과'], ['shake', '화면 흔들림']] as const) {
+      const label = document.createElement('label'); const control = document.createElement('input'); control.type = 'checkbox'; control.checked = this.profile[key];
+      control.addEventListener('change', () => { this.profile[key] = control.checked; this.save(); }); label.append(control, name); this.panel.append(label);
+    }
+    const help = document.createElement('p'); help.textContent = '이동 WASD · 구르기 Shift · 상호작용 E · 가방 I · 지도 M · 오버레이 F1~F4 · 메뉴 Esc'; this.panel.append(help);
+  }
+}

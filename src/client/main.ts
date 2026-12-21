@@ -1,6 +1,7 @@
 import './ui/styles.css';
 import {
   BALANCE,
+  createEmptyInput,
   GamePhase,
   LocalTransport,
   TileObjectType,
@@ -23,6 +24,8 @@ import {
 } from './storage/indexedDbStore';
 import { Stage1Hud } from './ui/hud';
 import { LobbyModal, type StartMode } from './ui/lobbyModal';
+import { readFlightProfile, TitleScreen } from './ui/titleScreen';
+import { defaultWsUrl } from './net/webSocketTransport';
 import { installPixelUiTheme } from './ui/pixelUiSprites';
 
 async function bootstrap(): Promise<void> {
@@ -52,6 +55,23 @@ async function bootstrap(): Promise<void> {
   let simUnsubs: Array<() => void> = [];
   let hud!: Stage1Hud;
   let lobby!: LobbyModal;
+  let title!: TitleScreen;
+  let inSession = false;
+  let cinematic = false;
+  const profile = readFlightProfile();
+  const applySettings = () => {
+    renderer.atmosphere.effectsEnabled = profile.lights;
+    renderer.atmosphere.rainEnabled = profile.weather;
+    renderer.shakeEnabled = profile.shake;
+    sfx.masterVolume = profile.mute ? 0 : profile.master;
+    sfx.effectVolume = profile.sfx;
+    sfx.ambientVolume = profile.ambient;
+  };
+  applySettings();
+  const session = document.createElement('dialog');
+  session.className = 'flight-dialog';
+  session.setAttribute('aria-label', '세션 메뉴');
+  hudRoot.append(session);
 
   const shouldPersistLocally = (): boolean =>
     transport.mode === 'local' || transport instanceof WebRtcHostTransport;
@@ -94,6 +114,7 @@ async function bootstrap(): Promise<void> {
   const wireSimEvents = (sim: GameSimulation): void => {
     for (const unsub of simUnsubs) unsub();
     simUnsubs = [
+      sim.onWorldMilestone(() => { if (shouldPersistLocally()) void saveCurrentWorld('auto', true); }),
       sim.onToast((msg, targetId) => {
         if (!targetId || targetId === sim.localPlayerId) {
           hud.showToast(msg);
@@ -186,6 +207,8 @@ async function bootstrap(): Promise<void> {
 
     const sim = transport.getSimulation();
     renderer.bindSimulation(sim);
+    inSession = true;
+    title.show(false);
     hud.setTransport(transport);
     input.syncHotbarSlot(sim.player.selectedHotbarIndex);
     wireSimEvents(sim);
@@ -257,7 +280,7 @@ async function bootstrap(): Promise<void> {
     transport,
     {
       onOpenLobby: () => {
-        void lobby.open();
+        if (inSession && !session.open) session.showModal();
       },
       onCopyInviteLink: () => {
         void copyInviteLink();
@@ -280,14 +303,21 @@ async function bootstrap(): Promise<void> {
           hud.forceRefresh();
         })();
       },
-      onNewSeed: () => {
-        const nextSeed = (transport.getSimulation().world.seed + 1337) & 0x7fffffff;
-        const nextSim = transport.resetSeed(nextSeed);
-        renderer.bindSimulation(nextSim);
-        input.syncHotbarSlot(0);
-        wireSimEvents(nextSim);
-        hud.forceRefresh();
-        hud.showToast(`새 행성 시드 ${nextSeed} 착륙!`, 3.0);
+      onNewSeed: async () => {
+        const completedTransport = transport;
+        if (completedTransport.mode !== 'local') return;
+        const sim = completedTransport.getSimulation();
+        const seed = (sim.world.seed + 1337) & 0x7fffffff;
+        try {
+          await saveCurrentWorld('manual', false);
+          if (transport !== completedTransport) return;
+          await launchFromSnapshotOrOptions({
+            mode: 'local', wsUrl: '', worldId: `w-${Date.now().toString(36)}-${seed}`,
+            worldName: `행성 ${seed}`, seed, difficulty: sim.difficulty, hardcore: sim.hardcore,
+          });
+        } catch {
+          hud.showToast('월드를 저장하지 못했어요. 로비에서 저장 목록을 확인해 주세요.');
+        }
       },
     },
     {
@@ -316,6 +346,8 @@ async function bootstrap(): Promise<void> {
       toggleOxygenOverlay: () => {
         renderer.showOxygenOverlay = !renderer.showOxygenOverlay;
       },
+      isSignalOverlayEnabled: () => renderer.showSignalOverlay,
+      toggleSignalOverlay: () => { renderer.showSignalOverlay = !renderer.showSignalOverlay; },
       isSfxEnabled: () => sfx.sfxEnabled,
       toggleSfx: () => {
         sfx.sfxEnabled = !sfx.sfxEnabled;
@@ -330,6 +362,8 @@ async function bootstrap(): Promise<void> {
 
   lobby = new LobbyModal(hudRoot, store, {
     getIdentity: () => identity,
+    hasSession: () => inSession,
+    onSavedWorldsChanged: () => { void refreshRecent(); },
     onIdentityChange: (next) => {
       identity = next;
       savePlayerIdentity(identity);
@@ -353,6 +387,7 @@ async function bootstrap(): Promise<void> {
         ...opts,
         worldId,
       });
+      playLanding();
     },
     onLoadWorld: async (worldId, mode, wsUrl) => {
       const snap = await store.loadWorld(worldId);
@@ -422,9 +457,67 @@ async function bootstrap(): Promise<void> {
     (delta) => renderer.adjustZoom(delta),
     (slot) => transport.requestSelectHotbar(slot),
     () => sfx.unlock(),
+    () => inSession && !lobby.isOpen && !session.open && !title?.dialogOpen && !cinematic,
   );
 
   wireSimEvents(transport.getSimulation());
+
+  const playLanding = () => {
+    cinematic = true;
+    const card = document.createElement('section'); card.className = 'flight-crash';
+    const heading = document.createElement('h2'); heading.textContent = '함체 손상 · 비상 착륙';
+    const skip = document.createElement('button'); skip.className = 'btn'; skip.textContent = '건너뛰기 (Space)';
+    card.append(heading, skip); hudRoot.append(card); skip.focus();
+    const key = (event: KeyboardEvent) => { if (event.code === 'Space') { event.preventDefault(); finish(); } };
+    const finish = () => {
+      clearTimeout(timer); window.removeEventListener('keydown', key, true); card.remove(); cinematic = false;
+      hud.showToast('함선 AI · 지표면에 도달했어요. 주변을 살피고 안전한 곳에 코어를 설치하세요.', 7);
+    };
+    const timer = window.setTimeout(finish, 3500);
+    skip.addEventListener('click', finish, { once: true }); window.addEventListener('keydown', key, true);
+  };
+  const refreshRecent = async () => {
+    const [recent] = await store.listWorlds();
+    if (!recent) { title.setRecent(); return; }
+    const snap = await store.loadWorld(recent.worldId);
+    title.setRecent(recent, `${recent.worldId.startsWith('room-') ? '협동 저장본' : '솔로'} · ${snap?.coreState ? `코어 Lv.${snap.coreState.level}` : '코어 미설치'}`);
+  };
+  title = new TitleScreen(hudRoot, profile, {
+    open: (tab) => { void lobby.open(tab); },
+    name: () => identity.playerName,
+    rename: (name) => { identity = { ...identity, playerName: name }; savePlayerIdentity(identity); },
+    apply: applySettings,
+    load: async (meta) => {
+      const snap = await store.loadWorld(meta.worldId);
+      if (!snap) throw new Error('저장 월드를 찾지 못했어요.');
+      await launchFromSnapshotOrOptions({ ...snap, mode: 'local', wsUrl: defaultWsUrl(), initialSnapshot: snap });
+    },
+  });
+  const sessionAction = (text: string, fn: () => void) => {
+    const control = document.createElement('button'); control.className = 'btn'; control.textContent = text;
+    control.addEventListener('click', fn); session.append(control); return control;
+  };
+  const sessionStatus = document.createElement('p'); sessionStatus.setAttribute('role', 'status');
+  const reportSessionError = () => { sessionStatus.textContent = '저장하지 못했어요. 잠시 후 다시 시도해 주세요.'; };
+  sessionAction('계속하기', () => session.close());
+  sessionAction('지금 저장', () => { void saveCurrentWorld('manual', true).then(() => { sessionStatus.textContent = '월드를 저장했어요.'; }, reportSessionError); });
+  sessionAction('초대 링크·방 코드 복사', () => {
+    if (!transport.roomCode) { sessionStatus.textContent = '솔로 월드에는 초대 링크가 없어요.'; return; }
+    void copyInviteLink().then((ok) => { sessionStatus.textContent = ok ? '초대 링크를 복사했어요.' : `방 코드: ${transport.roomCode}`; });
+  });
+  sessionAction('설정', () => { session.close(); title.settings(); });
+  const exit = sessionAction('메인 화면으로', () => {
+    exit.disabled = true;
+    void (async () => {
+      try {
+        if (shouldPersistLocally()) await saveCurrentWorld('manual', true);
+        inSession = false; transport.dispose(); hud.closePanels(); session.close(); title.show(true);
+        await refreshRecent();
+      } catch { reportSessionError(); } finally { exit.disabled = false; }
+    })();
+  });
+  session.append(sessionStatus);
+  void refreshRecent();
 
   // Auto-open lobby on ?room=XXXX invite URL or fresh visit
   const urlParams = new URLSearchParams(window.location.search);
@@ -433,12 +526,13 @@ async function bootstrap(): Promise<void> {
   if (inviteCode) {
     lobby.prefillJoin(inviteCode, inviteMode);
     await lobby.open('join');
-  } else {
-    await lobby.open('create');
   }
+  window.addEventListener('keydown', (event) => {
+    if (event.code === 'Escape' && lobby.isOpen) { event.preventDefault(); lobby.close(); }
+  });
 
   window.addEventListener('beforeunload', () => {
-    if (shouldPersistLocally()) {
+    if (inSession && shouldPersistLocally()) {
       void saveCurrentWorld('exit', false);
     }
     transport.dispose();
@@ -457,10 +551,10 @@ async function bootstrap(): Promise<void> {
       sim.player.y,
     );
 
-    if (hotkeys.escape) {
+    if (hotkeys.escape && !title.dialogOpen && !session.open && !cinematic) {
       if (lobby.isOpen) lobby.close();
-      else hud.closePanels();
-    } else if (!lobby.isOpen) {
+      else if (inSession) { hud.closePanels(); session.showModal(); }
+    } else if (inSession && !lobby.isOpen && !session.open && !title.dialogOpen && !cinematic) {
       if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
       if (hotkeys.toggleFullMap) hud.toggleFullMap();
       if (hotkeys.toggleHelp) hud.toggleHelp();
@@ -476,14 +570,15 @@ async function bootstrap(): Promise<void> {
         renderer.showOxygenOverlay = !renderer.showOxygenOverlay;
         hud.forceRefresh();
       }
+      if (hotkeys.toggleSignalOverlay) { renderer.showSignalOverlay = !renderer.showSignalOverlay; hud.forceRefresh(); }
     }
 
-    if (!lobby.isOpen) {
-      transport.sendInput(frameInput);
-    }
-    transport.tick(dt, renderer.atmosphere.isNight());
+    const blocked = lobby.isOpen || session.open || title.dialogOpen || cinematic;
+    if (inSession && !blocked) transport.sendInput({ ...frameInput, suitColor: profile.suit, visorColor: profile.visor });
+    else if (inSession && transport.mode !== 'local') transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
+    if (inSession && (!blocked || transport.mode !== 'local')) transport.tick(dt, renderer.atmosphere.isNight());
 
-    if (shouldPersistLocally()) {
+    if (inSession && shouldPersistLocally()) {
       autosaveTimer += dt;
       if (autosaveTimer >= BALANCE.AUTOSAVE_INTERVAL_SECONDS) {
         autosaveTimer = 0;
@@ -492,7 +587,7 @@ async function bootstrap(): Promise<void> {
     }
 
     const bgmMode: BgmMode =
-      lobby.isOpen || sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory
+      !inSession || blocked || sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory
         ? 'silent'
         : sim.rocketState && (sim.rocketState.status === 'charging' || sim.rocketState.status === 'launching')
           ? 'rocket'
@@ -503,7 +598,7 @@ async function bootstrap(): Promise<void> {
               : 'day';
     sfx.updateBgm(dt, bgmMode);
 
-    renderer.render(dt, frameInput.aimWorldX, frameInput.aimWorldY);
+    if (inSession) renderer.render(dt, frameInput.aimWorldX, frameInput.aimWorldY);
     hud.update(dt);
 
     requestAnimationFrame(loop);

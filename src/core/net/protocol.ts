@@ -105,6 +105,7 @@ export type SimEventPacket =
   | { type: 'core_damaged'; event: CoreDamagedEvent };
 
 export interface SerializedPlayerLiveState {
+  readonly visorColor?: string;
   readonly id: string;
   readonly name: string;
   readonly color: string;
@@ -140,6 +141,7 @@ export interface SerializedPlayerLiveState {
 }
 
 export interface ThreatPacket {
+  readonly signalCircles?: ReadonlyArray<{ x: number; y: number; layer: number; radius: number }>;
   readonly isActive: boolean;
   readonly threatLevel: number;
   readonly elapsedActiveTime: number;
@@ -158,6 +160,7 @@ export interface ThreatPacket {
 }
 
 export interface StatePacket {
+  readonly guideFlags?: readonly string[];
   readonly tick: number;
   readonly phase: GamePhase;
   readonly hardcore: boolean;

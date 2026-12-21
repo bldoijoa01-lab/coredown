@@ -83,6 +83,7 @@ export class PixiRenderer {
   public canvas!: HTMLCanvasElement;
   public readonly atmosphere = new AtmosphereLayer();
   public showPowerOverlay = false;
+  public showSignalOverlay = false;
   public showBuildOverlay = false;
   public showOxygenOverlay = false;
 
@@ -124,6 +125,7 @@ export class PixiRenderer {
   private footstepTimer = 0;
   private furnaceParticleTimer = 0;
   private shakeIntensity = 0;
+  public shakeEnabled = true;
 
   private damagedTile: TileCoord | null = null;
   private damagedHp = 0;
@@ -255,7 +257,7 @@ export class PixiRenderer {
 
     let shakeX = 0;
     let shakeY = 0;
-    if (this.shakeIntensity > 0.05) {
+    if (this.shakeEnabled && this.shakeIntensity > 0.05) {
       shakeX = (Math.random() - 0.5) * this.shakeIntensity * 2;
       shakeY = (Math.random() - 0.5) * this.shakeIntensity * 2;
       this.shakeIntensity *= Math.exp(-12 * dt);
@@ -432,6 +434,18 @@ export class PixiRenderer {
     heldDef: ReturnType<typeof getItemDefinition>,
   ): void {
     this.buildAreaGraphics.clear();
+    if (this.showSignalOverlay) {
+      for (const c of sim.threat.signalCircles) {
+        if (c.layer !== sim.player.layer) continue;
+        this.buildAreaGraphics.circle(c.x * TILE_PX, c.y * TILE_PX, c.radius * TILE_PX)
+          .fill({ color: 0xe0b568, alpha: .06 }).stroke({ color: 0xffcd81, alpha: .72, width: 1.5 });
+      }
+      for (const n of sim.nests) {
+        if (n.layer !== sim.player.layer || !(n.agitation || n.signalWarning !== undefined)) continue;
+        this.buildAreaGraphics.circle(n.x * TILE_PX, n.y * TILE_PX, (n.radius + 1) * TILE_PX)
+          .stroke({ color: 0xff866c, alpha: .85, width: 2 });
+      }
+    }
 
     const buildOverlayOn =
       this.showBuildOverlay ||
@@ -706,6 +720,7 @@ export class PixiRenderer {
 
     const bob = sim.player.isMoving ? Math.sin(this.walkAnimTime) * 1.15 : 0;
     this.playerSprite.visible = sim.player.lifeState !== 'respawning';
+    this.playerSprite.texture = this.atlas.getPlayerTexture(sim.player.color, sim.player.visorColor);
     this.playerSprite.x = sim.player.x * TILE_PX;
     this.playerSprite.y = (sim.player.y + 0.15) * TILE_PX + bob;
     this.playerSprite.zIndex = (sim.player.y + 0.15) * 100;
@@ -761,6 +776,7 @@ export class PixiRenderer {
 
       const visible = p.lifeState !== 'respawning';
       vis.sprite.visible = visible;
+      vis.sprite.texture = this.atlas.getPlayerTexture(p.color, p.visorColor);
       vis.label.visible = visible;
       vis.sprite.x = vis.x * TILE_PX;
       vis.sprite.y = (vis.y + 0.15) * TILE_PX;
@@ -771,10 +787,11 @@ export class PixiRenderer {
           ? 0xff7070
           : p.lifeState === 'downed'
             ? 0x999999
-            : parseInt(p.color.slice(1), 16);
+            : p.visorColor ? 0xffffff : parseInt(p.color.slice(1), 16);
       vis.sprite.alpha = p.isDashing ? 0.78 : 1.0;
 
       vis.label.text = p.lifeState === 'downed' ? `${p.name} (구조!)` : p.name;
+      vis.label.style.fill = p.visorColor ?? p.color;
       vis.label.x = vis.x * TILE_PX;
       vis.label.y = vis.y * TILE_PX - 21;
       vis.label.zIndex = (vis.y + 0.5) * 100 + 20;
@@ -812,7 +829,8 @@ export class PixiRenderer {
       heldDef.id === ItemId.ResearchStationItem ||
       heldDef.id === ItemId.ElectricLampItem ||
       heldDef.id === ItemId.VibrationSensorItem ||
-      heldDef.id === ItemId.DecoyBeaconItem;
+      heldDef.id === ItemId.DecoyBeaconItem || heldDef.id === ItemId.PowerSwitchItem ||
+      heldDef.id === ItemId.ElectricFenceItem || heldDef.id === ItemId.DischargeCoilItem;
 
     for (const link of sim.power.links.values()) {
       const a = sim.power.nodes.get(link.a);
