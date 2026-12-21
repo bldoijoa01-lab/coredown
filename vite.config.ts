@@ -18,6 +18,8 @@ function coredownWsPlugin(): Plugin {
 export default defineConfig({
   plugins: [coredownWsPlugin()],
   server: {
+    host: '0.0.0.0',
+    allowedHosts: ['.e2b.app'],
     port: 5173,
     strictPort: false,
   },

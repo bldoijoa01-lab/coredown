@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BALANCE, BiomeType, GameSimulation, GroundType, ItemId, TileObjectType,
+  buildStatePacket, applyStatePacket, createEmptyInput, createTileWithObject,
+  deserializeSimulation, serializeSimulation, tileKey,
+} from '../src/core';
+
+const point = (x: number, y = 0) => ({ x, y, layer: 0 });
+const save = (sim: GameSimulation) => serializeSimulation(sim, { worldId: 'flight-check', worldName: '탐사 검증', reason: 'manual' });
+function place(sim: GameSimulation, id: ItemId, x: number, y = 0) {
+  sim.world.setTile(point(x, y), createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.None));
+  sim.player.inventory.setSlot(0, { id, count: 1 });
+  sim.tick(0, { ...createEmptyInput(), aimWorldX: x + .5, aimWorldY: y + .5, primaryPressed: true });
+}
+function interact(sim: GameSimulation, x: number, y = 0) {
+  sim.tick(0, { ...createEmptyInput(), aimWorldX: x + .5, aimWorldY: y + .5, interactPressed: true });
+}
+
+describe('v0.7 flight and defense', () => {
+  it('reopens a legacy world without guide flags and replaces its old raid timer', () => {
+    const sim = new GameSimulation(707);
+    sim.timeOfDay = .5;
+    place(sim, ItemId.CoreKit, 1);
+    place(sim, ItemId.ChestItem, 2);
+    sim.player.inventory.addItem(ItemId.IronIngot, 7);
+    const snapshot = save(sim);
+    const resumed = deserializeSimulation({
+      ...snapshot, guideFlags: undefined,
+      threat: { ...snapshot.threat, timeUntilNextWave: 120 },
+    });
+    resumed.tick(0, createEmptyInput());
+    expect(resumed.world.getTile(point(2)).object).toBe(TileObjectType.Chest);
+    expect(resumed.player.inventory.countOf(ItemId.IronIngot)).toBe(7);
+    expect(resumed.threat.timeUntilNextWave).toBe(0);
+    expect(resumed.threat.signalCircles[0]?.radius).toBe(14);
+  });
+
+  it('persists a one-time wreck reward and shares the surveyed tile and guide with peers', () => {
+    const sim = new GameSimulation(707);
+    const site = sim.landmarkSites.find((s) => s.kind === 'wreck')!;
+    sim.player.x = site.x + 1.5;
+    sim.player.y = site.y + .5;
+    let milestones = 0;
+    sim.onWorldMilestone(() => milestones++);
+    interact(sim, site.x, site.y);
+    expect(milestones).toBe(1);
+    expect(sim.player.inventory.countOf(ItemId.PowerSwitchItem)).toBe(1);
+    const snapshot = save(sim);
+    const resumed = deserializeSimulation(snapshot);
+    expect(resumed.world.getTile(point(site.x, site.y)).object).toBe(TileObjectType.SurveyedWreck);
+    expect(resumed.guideFlags.has('found:wreck')).toBe(true);
+    interact(resumed, site.x, site.y);
+    expect(resumed.player.inventory.countOf(ItemId.PowerSwitchItem)).toBe(1);
+    const mirror = new GameSimulation(707);
+    applyStatePacket(mirror, buildStatePacket(sim, 1, sim.localPlayerId));
+    mirror.world.applyModifiedTiles(sim.world.getModifiedTiles());
+    expect(mirror.guideFlags.has('found:wreck')).toBe(true);
+    expect(mirror.world.getTile(point(site.x, site.y)).object).toBe(TileObjectType.SurveyedWreck);
+  });
+
+  it('uses a switch to cut both defenses and shrink the signal; restored defenses shock enemies', () => {
+    const sim = new GameSimulation(707);
+    sim.timeOfDay = .5;
+    place(sim, ItemId.CoreKit, 1);
+    place(sim, ItemId.PowerSwitchItem, 2);
+    place(sim, ItemId.ElectricFenceItem, 3);
+    place(sim, ItemId.DischargeCoilItem, 2, 1);
+    expect(sim.world.getTile(point(2, 1)).object).toBe(TileObjectType.DischargeCoil);
+    const fence = tileKey(point(3));
+    const coil = tileKey(point(2, 1));
+    const awakeRadius = sim.threat.signalCircles[0]!.radius;
+    expect(sim.power.satisfactionOf(fence)).toBe(1);
+    expect(sim.power.satisfactionOf(coil)).toBe(1);
+    interact(sim, 2);
+    expect(sim.power.satisfactionOf(fence)).toBe(0);
+    expect(sim.power.satisfactionOf(coil)).toBe(0);
+    expect(sim.threat.signalCircles[0]!.radius).toBeLessThan(awakeRadius);
+    expect(deserializeSimulation(save(sim)).power.nodes.get(tileKey(point(2)))?.switchOff).toBe(true);
+    const enemy = sim.spawnEnemy('charger', 3.5, .5);
+    const hp = enemy.hp;
+    const playerHp = sim.player.hp;
+    sim.tick(0, createEmptyInput());
+    expect(enemy.hp).toBe(hp);
+    interact(sim, 2);
+    expect(enemy.hp).toBe(hp - BALANCE.FENCE_SHOCK_DAMAGE - BALANCE.COIL_SHOCK_DAMAGE);
+    expect(enemy.shockStun).toBe(true);
+    expect(sim.player.hp).toBe(playerHp - BALANCE.COIL_FRIENDLY_DAMAGE);
+  });
+
+  it('spawns roaming enemies outside camp at night, then clears them at dawn', () => {
+    const sim = new GameSimulation(707);
+    place(sim, ItemId.CoreKit, 1);
+    sim.timeOfDay = .81;
+    sim.tick(BALANCE.NIGHT_ROAMER_INTERVAL, createEmptyInput());
+    expect(sim.enemies.some((e) => e.nightRoamer)).toBe(false);
+    sim.player.x = 70.5;
+    sim.player.y = 30.5;
+    for (let x = 61; x <= 80; x++) for (let y = 21; y <= 40; y++) {
+      sim.world.setTile(point(x, y), createTileWithObject(GroundType.RockFloor, BiomeType.ShallowRocks, TileObjectType.None));
+    }
+    sim.timeOfDay = .81;
+    for (let i = 0; i <= BALANCE.NIGHT_ROAMER_INTERVAL; i++) sim.tick(1, createEmptyInput());
+    expect(sim.enemies.some((e) => e.nightRoamer)).toBe(true);
+    expect(sim.isWaveInProgress).toBe(false);
+    sim.timeOfDay = .5;
+    sim.tick(0, createEmptyInput());
+    expect(sim.enemies.some((e) => e.nightRoamer)).toBe(false);
+  });
+});

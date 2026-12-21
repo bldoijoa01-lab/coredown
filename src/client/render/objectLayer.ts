@@ -111,7 +111,8 @@ export class ObjectLayer {
                     tile.object === TileObjectType.ResearchStation ||
                     tile.object === TileObjectType.ElectricLamp ||
                     tile.object === TileObjectType.VibrationSensor ||
-                    tile.object === TileObjectType.DecoyBeacon
+                    tile.object === TileObjectType.DecoyBeacon || tile.object === TileObjectType.PowerSwitch ||
+                    tile.object === TileObjectType.ElectricFence || tile.object === TileObjectType.DischargeCoil
                   ? (isOxygenLit && isOxygenLit(wx, wy) ? 1 : 0)
                   : tile.object === TileObjectType.Assembler
                     ? (isAssemblerLit && isAssemblerLit(wx, wy) ? 1 : 0)
@@ -148,7 +149,8 @@ export class ObjectLayer {
           tile.object === TileObjectType.ResearchStation ||
           tile.object === TileObjectType.ElectricLamp ||
           tile.object === TileObjectType.VibrationSensor ||
-          tile.object === TileObjectType.DecoyBeacon
+          tile.object === TileObjectType.DecoyBeacon || tile.object === TileObjectType.PowerSwitch ||
+          tile.object === TileObjectType.ElectricFence || tile.object === TileObjectType.DischargeCoil
         ) {
           entry.sprite.texture = tex;
         }

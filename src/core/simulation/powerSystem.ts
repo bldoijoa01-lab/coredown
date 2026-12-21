@@ -1,6 +1,6 @@
 import { BALANCE } from '../config/balance';
 
-export type PowerNodeKind = 'core' | 'relay' | 'generator' | 'battery' | 'consumer';
+export type PowerNodeKind = 'core' | 'relay' | 'generator' | 'battery' | 'consumer' | 'switch' | 'fence' | 'coil';
 export type WireTier = 'copper' | 'iron';
 
 export interface PowerNode {
@@ -16,6 +16,8 @@ export interface PowerNode {
   storedWs: number;
   /** 배터리 용량(Ws). 배터리가 아니면 0. */
   readonly capacityWs: number;
+  switchOff?: boolean;
+  pulseCooldown?: number;
 }
 
 export interface PowerLink {
@@ -58,6 +60,8 @@ export interface PowerSnapshot {
     supplyWatts: number;
     demandWatts: number;
     storedWs: number;
+    switchOff?: boolean;
+    pulseCooldown?: number;
   }>;
   readonly links: ReadonlyArray<Omit<PowerLink, never>>;
   readonly nextLinkId: number;
@@ -94,6 +98,8 @@ export class PowerGrid {
     supplyWatts?: number;
     demandWatts?: number;
     storedWs?: number;
+    switchOff?: boolean;
+    pulseCooldown?: number;
   }): PowerNode {
     const full: PowerNode = {
       id: spec.id,
@@ -103,6 +109,8 @@ export class PowerGrid {
       supplyWatts: spec.supplyWatts ?? 0,
       demandWatts: spec.demandWatts ?? 0,
       storedWs: spec.storedWs ?? 0,
+      switchOff: spec.switchOff,
+      pulseCooldown: spec.pulseCooldown,
       capacityWs: spec.kind === 'battery' ? BALANCE.POWER_BATTERY_CAPACITY_WS : 0,
     };
     this.nodes.set(full.id, full);
@@ -213,12 +221,13 @@ export class PowerGrid {
   }
 
   /** 가장 가까운 허브(코어/중계기)를 찾는다. 거리 제한 안에서만. */
-  public nearestHub(x: number, y: number, excludeId?: string): PowerNode | null {
+  public nearestHub(x: number, y: number, excludeId?: string, eligible?: ReadonlySet<string>): PowerNode | null {
     let best: PowerNode | null = null;
     let bestD: number = BALANCE.POWER_MAX_LINK_DISTANCE;
     for (const n of this.nodes.values()) {
       if (n.id === excludeId) continue;
-      if (n.kind !== 'core' && n.kind !== 'relay') continue;
+      if (eligible && !eligible.has(n.id)) continue;
+      if (n.kind !== 'core' && n.kind !== 'relay' && n.kind !== 'switch') continue;
       const d = Math.hypot(n.x - x, n.y - y);
       if (d <= bestD) {
         bestD = d;
@@ -228,11 +237,21 @@ export class PowerGrid {
     return best;
   }
 
-  /** 새 노드를 가장 가까운 허브에 구리선으로 자동 연결한다. 항상 트리가 유지된다. */
+  /** 코어가 있으면 코어망의 허브에만 연결한다. 이미 속한 가지는 그대로 유지한다. */
   public autoLink(nodeId: string, tier: WireTier = 'copper'): PowerLink | null {
     const node = this.nodes.get(nodeId);
     if (!node) return null;
-    const hub = this.nearestHub(node.x, node.y, nodeId);
+    const core = [...this.nodes.values()].find((n) => n.kind === 'core');
+    let eligible: Set<string> | undefined;
+    if (core) {
+      eligible = new Set([core.id]);
+      const adj = this.buildAdjacency();
+      for (const id of eligible) {
+        for (const { other } of adj.get(id) ?? []) eligible.add(other);
+      }
+      if (eligible.has(nodeId)) return null;
+    }
+    const hub = this.nearestHub(node.x, node.y, nodeId, eligible);
     if (!hub) return null;
     const res = this.addLink(nodeId, hub.id, tier);
     return res.ok ? res.link : null;
@@ -248,6 +267,8 @@ export class PowerGrid {
         supplyWatts: n.supplyWatts,
         demandWatts: n.demandWatts,
         storedWs: n.storedWs,
+        switchOff: n.switchOff,
+        pulseCooldown: n.pulseCooldown,
       })),
       links: Array.from(this.links.values()).map((l) => ({ ...l })),
       nextLinkId: this.nextLinkId,
@@ -286,7 +307,8 @@ export class PowerGrid {
     this.components = [];
     this.satisfactionById.clear();
 
-    for (const startId of this.nodes.keys()) {
+    const roots = [...this.nodes.values()].sort((a, b) => Number(b.kind === 'core') - Number(a.kind === 'core'));
+    for (const { id: startId } of roots) {
       if (visited.has(startId)) continue;
 
       // BFS: 덩어리(컴포넌트)와 부모 관계를 만든다.
@@ -294,6 +316,7 @@ export class PowerGrid {
       const parentLink = new Map<string, PowerLink | null>();
       const parentNode = new Map<string, string | null>();
       const queue = [startId];
+      const disabled = new Set<string>();
       visited.add(startId);
       parentLink.set(startId, null);
       parentNode.set(startId, null);
@@ -305,6 +328,7 @@ export class PowerGrid {
           visited.add(other);
           parentLink.set(other, link);
           parentNode.set(other, cur);
+          if (disabled.has(cur) || this.nodes.get(cur)?.switchOff) disabled.add(other);
           queue.push(other);
         }
       }
@@ -316,6 +340,7 @@ export class PowerGrid {
       let capacity = 0;
       const batteries: PowerNode[] = [];
       for (const n of members) {
+        if (disabled.has(n.id)) continue;
         supply += n.supplyWatts;
         demand += n.demandWatts;
         if (n.kind === 'battery') {
@@ -362,7 +387,7 @@ export class PowerGrid {
       }
 
       for (const n of members) {
-        this.satisfactionById.set(n.id, satisfaction);
+        this.satisfactionById.set(n.id, disabled.has(n.id) || n.switchOff ? 0 : satisfaction);
       }
 
       // 전선별 흐름: 서브트리의 순 주입량 합 = 그 전선을 지나는 전력
@@ -370,8 +395,10 @@ export class PowerGrid {
       const injection = new Map<string, number>();
       for (const n of members) {
         let inj = 0;
-        if (n.kind === 'battery') inj = batteryDelta.get(n.id) ?? 0;
-        else inj = n.supplyWatts * supplyScale - n.demandWatts * satisfaction;
+        if (!disabled.has(n.id)) {
+          if (n.kind === 'battery') inj = batteryDelta.get(n.id) ?? 0;
+          else inj = n.supplyWatts * supplyScale - n.demandWatts * satisfaction;
+        }
         injection.set(n.id, inj);
       }
       const subtree = new Map<string, number>();

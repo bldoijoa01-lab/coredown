@@ -65,6 +65,14 @@ export enum TileObjectType {
   ElectricLamp = 27,
   VibrationSensor = 28,
   DecoyBeacon = 29,
+  PowerSwitch = 30,
+  ElectricFence = 31,
+  DischargeCoil = 32,
+  ShipWreck = 33,
+  AncientTerminal = 34,
+  SurveyedWreck = 35,
+  SurveyedTerminal = 36,
+  GeothermalVent = 37,
 }
 
 export interface TileObjectDefinition {
@@ -101,7 +109,9 @@ export function isObjectSolid(obj: TileObjectType): boolean {
     obj !== TileObjectType.None &&
     obj !== TileObjectType.AlienGrass &&
     obj !== TileObjectType.Torch &&
-    obj !== TileObjectType.ElectricLamp
+    obj !== TileObjectType.ElectricLamp &&
+    obj !== TileObjectType.ElectricFence &&
+    obj !== TileObjectType.GeothermalVent
   );
 }
 

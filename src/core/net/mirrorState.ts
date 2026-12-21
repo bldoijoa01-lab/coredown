@@ -15,6 +15,7 @@ export function buildStatePacket(
       id: p.id,
       name: p.name,
       color: p.color,
+      visorColor: p.visorColor,
       connected: p.connected,
       x: p.x,
       y: p.y,
@@ -97,6 +98,7 @@ export function buildStatePacket(
         }
       : null,
     threat: {
+      signalCircles: sim.threat.signalCircles,
       isActive: sim.threat.isActive,
       threatLevel: sim.threat.threatLevel,
       elapsedActiveTime: sim.threat.elapsedActiveTime,
@@ -114,6 +116,7 @@ export function buildStatePacket(
       warningSeconds: sim.threat.warningSeconds,
     },
     stats: { ...sim.stats },
+    guideFlags: [...sim.guideFlags],
     players,
     enemies: sim.enemies.map((e) => ({
       ...e,
@@ -182,6 +185,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
 
   const th = packet.threat;
   mirrorSim.threat.isActive = th.isActive;
+  mirrorSim.threat.signalCircles = th.signalCircles ? [...th.signalCircles] : [];
   mirrorSim.threat.threatLevel = th.threatLevel;
   mirrorSim.threat.elapsedActiveTime = th.elapsedActiveTime;
   mirrorSim.threat.timeUntilNextWave = th.timeUntilNextWave;
@@ -200,6 +204,8 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   }
 
   mirrorSim.stats.survivedSeconds = packet.stats.survivedSeconds;
+  mirrorSim.guideFlags.clear();
+  for (const flag of packet.guideFlags ?? []) mirrorSim.guideFlags.add(flag);
   mirrorSim.stats.enemiesKilled = packet.stats.enemiesKilled;
   mirrorSim.stats.wavesCleared = packet.stats.wavesCleared;
   mirrorSim.stats.structuresBuilt = packet.stats.structuresBuilt;
@@ -215,6 +221,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     }
     p.name = sp.name;
     p.color = sp.color;
+    p.visorColor = sp.visorColor;
     p.connected = sp.connected;
     p.x = sp.x;
     p.y = sp.y;

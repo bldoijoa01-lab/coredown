@@ -29,6 +29,7 @@ export const SAVE_FORMAT_VERSION = 1;
 export type SaveReason = 'auto' | 'wave_clear' | 'pre_wave' | 'manual' | 'exit';
 
 export interface SerializedPlayerState {
+  readonly visorColor?: string;
   readonly id: string;
   readonly name: string;
   readonly color: string;
@@ -71,6 +72,7 @@ export interface SerializedThreatState {
 }
 
 export interface WorldSaveSnapshot {
+  readonly guideFlags?: readonly string[];
   readonly version: number;
   readonly worldId: string;
   readonly worldName: string;
@@ -149,6 +151,7 @@ export function serializeSimulation(
       id: p.id,
       name: p.name,
       color: p.color,
+      visorColor: p.visorColor,
       x: p.x,
       y: p.y,
       layer: p.layer,
@@ -215,6 +218,7 @@ export function serializeSimulation(
       upcomingNestModifiers: [...sim.threat.upcomingNestModifiers],
     },
     stats: { ...sim.stats },
+    guideFlags: [...sim.guideFlags],
     modifiedTiles: sim.world.getModifiedTiles(),
     exploredCells: Array.from(sim.exploredCells),
     chests,
@@ -355,6 +359,7 @@ export function deserializeSimulation(
     : [];
 
   sim.stats.survivedSeconds = snapshot.stats.survivedSeconds;
+  for (const flag of snapshot.guideFlags ?? []) sim.guideFlags.add(flag);
   sim.stats.enemiesKilled = snapshot.stats.enemiesKilled;
   sim.stats.wavesCleared = snapshot.stats.wavesCleared;
   sim.stats.structuresBuilt = snapshot.stats.structuresBuilt;
@@ -453,6 +458,7 @@ export function deserializeSimulation(
   sim.players.clear();
   for (const sp of snapshot.players) {
     const p = new PlayerState(sp.id, sp.name, sp.color, false);
+    p.visorColor = sp.visorColor;
     p.x = sp.x;
     p.y = sp.y;
     p.layer = sp.layer;

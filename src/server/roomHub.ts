@@ -380,6 +380,7 @@ export class RoomHub {
     room.sim.onCorePlaced(() => {
       void this.persistRoom(room, 'auto', true);
     });
+    room.sim.onWorldMilestone(() => { void this.persistRoom(room, 'auto', true); });
     room.sim.onWaveWarningStarted((event) => {
       emitEvent({ type: 'wave_warning', event });
       void this.persistRoom(room, 'pre_wave', true);

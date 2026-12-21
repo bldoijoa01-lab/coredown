@@ -5,6 +5,9 @@ export type BgmMode = 'silent' | 'day' | 'night' | 'combat' | 'rocket';
  * Lazily initializes AudioContext on first user gesture and safely ignores headless/blocked contexts.
  */
 export class SoundFx {
+  public masterVolume = 1;
+  public effectVolume = 1;
+  public ambientVolume = 1;
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private bgmGain: GainNode | null = null;
@@ -74,7 +77,7 @@ export class SoundFx {
     destination?: AudioNode,
   ): void {
     if (!this.ctx) return;
-    if (!destination && !this.sfxEnabled) return;
+    if (!destination && (!this.sfxEnabled || this.masterVolume <= 0 || this.effectVolume <= 0)) return;
     try {
       if (this.ctx.state === 'suspended') {
         void this.ctx.resume();
@@ -85,7 +88,7 @@ export class SoundFx {
       osc.type = type;
       osc.frequency.setValueAtTime(Math.max(20, freqStart), start);
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), start + duration);
-      gain.gain.setValueAtTime(Math.max(0.0001, volume), start);
+      gain.gain.setValueAtTime(Math.max(0.0001, volume * (destination ? 1 : this.masterVolume * this.effectVolume)), start);
       gain.gain.exponentialRampToValueAtTime(0.0008, start + duration);
       osc.connect(gain);
       gain.connect(destination ?? this.ctx.destination);
@@ -103,7 +106,7 @@ export class SoundFx {
     filterType: BiquadFilterType = 'bandpass',
     delay = 0,
   ): void {
-    if (!this.sfxEnabled || !this.ctx) return;
+    if (!this.sfxEnabled || !this.ctx || this.masterVolume <= 0 || this.effectVolume <= 0) return;
     const buffer = this.getNoiseBuffer();
     if (!buffer) return;
     try {
@@ -118,7 +121,7 @@ export class SoundFx {
       filter.frequency.setValueAtTime(filterFreq, start);
       filter.Q.setValueAtTime(filterType === 'bandpass' ? 2.2 : 0.8, start);
       const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(Math.max(0.0001, volume), start);
+      gain.gain.setValueAtTime(Math.max(0.0001, volume * this.masterVolume * this.effectVolume), start);
       gain.gain.exponentialRampToValueAtTime(0.0008, start + duration);
       src.connect(filter);
       filter.connect(gain);
@@ -269,7 +272,7 @@ export class SoundFx {
               : 0.03;
 
     try {
-      this.bgmGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.35);
+      this.bgmGain.gain.setTargetAtTime(targetGain * this.masterVolume * this.ambientVolume, this.ctx.currentTime, 0.35);
     } catch {
       return;
     }

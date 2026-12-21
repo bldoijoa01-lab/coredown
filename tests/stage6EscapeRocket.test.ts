@@ -78,6 +78,63 @@ function grantStageMaterials(sim: GameSimulation, stageIndex: number): void {
 }
 
 describe('Stage 6: Escape Rocket Ending & Power/Audio Events', () => {
+  it('reports a cut upstream even with an intact rocket iron wire and resumes the same charge after relay repair', () => {
+    const sim = setupCoreLv3(603);
+    const inv = sim.player.inventory;
+    const relayId = tileKey({ x: 16, y: 0, layer: 0 });
+    const geoId = tileKey({ x: 17, y: 0, layer: 0 });
+    const near = (x: number, y: number) => {
+      sim.player.x = x + 0.5;
+      sim.player.y = y + 1.5;
+    };
+    clearTile(sim, 16, 0);
+    near(16, 0);
+    inv.addItem(ItemId.RelayItem, 1);
+    placeItem(sim, ItemId.RelayItem, 16, 0);
+    clearTile(sim, 17, 0, GroundType.GeothermalVent);
+    near(17, 0);
+    inv.addItem(ItemId.GeothermalGeneratorItem, 1);
+    placeItem(sim, ItemId.GeothermalGeneratorItem, 17, 0);
+    const geoWire = [...sim.power.links.values()].find((l) => l.a === geoId && l.b === relayId)!;
+    expect(sim.power.upgradeLink(geoWire.id, 'iron')).toBe(true);
+    sim.player.x = 0.5;
+    sim.player.y = 0.5;
+    placeRocketNextToCore(sim);
+    inv.addItem(ItemId.IronIngot, 2);
+    expect(sim.tryUpgradeRocketWire()).toBe(true);
+    expect(sim.getRocketChargeGrid()).toEqual({ supplyWatts: 370, demandWatts: 305, overloaded: false });
+
+    for (let i = 0; i < 5; i++) {
+      grantStageMaterials(sim, i);
+      expect(sim.tryAdvanceRocketStage()).toBe(true);
+    }
+    sim.enemies.length = 0;
+    expect(sim.tryStartRocketCharging()).toBe(true);
+    sim.tick(0.1, createEmptyInput());
+    expect(sim.getRocketChargeGrid()).toMatchObject({ overloaded: true });
+    for (let elapsed = 0; elapsed <= BALANCE.POWER_OVERLOAD_BREAK_SECONDS; elapsed += 0.25) {
+      sim.tick(0.25, createEmptyInput());
+    }
+    expect(sim.getRocketWireStatus()).toBe('iron');
+    expect(sim.getRocketChargeGrid()).toEqual({ supplyWatts: 120, demandWatts: 300, overloaded: false });
+    expect(sim.rocketState?.powerPaused).toBe(true);
+    const heldProgress = sim.rocketState!.chargeSeconds;
+    expect(heldProgress).toBeGreaterThan(0);
+    sim.tick(0.2, createEmptyInput());
+    expect(sim.rocketState?.chargeSeconds).toBe(heldProgress);
+
+    near(16, 0);
+    inv.addItem(ItemId.IronIngot, 2);
+    sim.tick(0.05, {
+      ...createEmptyInput(slotOf(inv, ItemId.IronIngot)),
+      aimWorldX: 16.5, aimWorldY: 0.5, interactPressed: true,
+    });
+    expect(sim.getRocketChargeGrid()).toEqual({ supplyWatts: 370, demandWatts: 305, overloaded: false });
+    expect(sim.rocketState?.powerPaused).toBe(false);
+    expect(sim.rocketState?.chargeSeconds).toBeGreaterThan(heldProgress);
+    expect(sim.power.links.has(geoWire.id)).toBe(true);
+  });
+
   it('crafts MechanicalPart & RocketPadItem at Workbench and gates RocketPad to Core Lv.3 + max 1 per world', () => {
     const sim = new GameSimulation(601);
     clearTile(sim, 2, 0);
@@ -183,7 +240,7 @@ describe('Stage 6: Escape Rocket Ending & Power/Audio Events', () => {
     expect(sim.player.inventory.countOf(ItemId.NestCrystal)).toBe(0);
   });
 
-  it('overloads Copper wire during 300W charging without resetting progress, then completes on Iron wire with 45s nest waves', () => {
+  it('keeps rocket charge through a copper wire outage and triggers signal raids when reconnected with iron', () => {
     const sim = setupCoreLv3(603);
     // Add Geothermal Vent next to Core and place Geothermal Generator (250W) -> total 120 + 250 = 370W
     clearTile(sim, 1, 0, GroundType.GeothermalVent);
@@ -238,8 +295,8 @@ describe('Stage 6: Escape Rocket Ending & Power/Audio Events', () => {
     sim.coreState!.maxHp = 9999;
     sim.enemies.length = 0;
 
-    // Advance past 45s wave interval (tick in 0.5s steps so nest waves fire naturally)
-    for (let i = 0; i < 100; i++) {
+    // Let nearby nests react to charging draw, then complete the warned dispatch.
+    for (let i = 0; i < 320; i++) {
       sim.tick(0.5, createEmptyInput());
       if (sim.enemies.length > 0) break;
     }
@@ -346,6 +403,45 @@ describe('Stage 6: Escape Rocket Ending & Power/Audio Events', () => {
     expect(sim.victorySummary?.leftBehindPlayerNames).toEqual(['개척자 2']);
     expect(events.some((e) => e.kind === 'countdown_tick')).toBe(true);
     expect(events.some((e) => e.kind === 'launched')).toBe(true);
+
+    const guest = new GameSimulation(605, 256, { localPlayerId: 'p2' });
+    applyStatePacket(guest, buildStatePacket(sim, 55, 'p2'));
+    expect(guest.phase).toBe(GamePhase.Victory);
+    expect(guest.victorySummary).toEqual(sim.victorySummary);
+    const loaded = deserializeSimulation(serializeSimulation(sim, {
+      worldId: 'w-completed', worldName: '탈출 기록', reason: 'manual',
+    }));
+    expect(loaded.phase).toBe(GamePhase.Victory);
+    expect(loaded.victorySummary).toEqual(sim.victorySummary);
+  });
+
+  it('boards a teammate during the countdown only if connected and on the launchpad layer', () => {
+    const sim = setupCoreLv3(607);
+    placeRocketNextToCore(sim);
+    const rocket = sim.rocketState!;
+    rocket.stage = BALANCE.ROCKET_MAX_STAGE;
+    rocket.status = 'ready_to_launch';
+    rocket.chargeSeconds = BALANCE.ROCKET_CHARGE_SECONDS;
+    const member = sim.addOrReconnectPlayer('teammate', '동료')!;
+    member.x = rocket.coord.x + 0.5;
+    member.y = rocket.coord.y + 1.5;
+    member.layer = rocket.coord.layer - 1;
+    expect(sim.tryToggleBoardRocket(member.id)).toBe(false);
+    expect(sim.tryStartRocketLaunch(member.id)).toBe(false);
+    member.layer = rocket.coord.layer;
+    sim.disconnectPlayer(member.id);
+    expect(sim.tryStartRocketLaunch(member.id)).toBe(false);
+    expect(sim.tryStartRocketLaunch()).toBe(true);
+    expect(sim.tryToggleBoardRocket(member.id)).toBe(false);
+    sim.tick(1, createEmptyInput());
+    const returning = sim.addOrReconnectPlayer(member.id, member.name)!;
+    returning.x = rocket.coord.x + 0.5;
+    returning.y = rocket.coord.y + 1.5;
+    expect(sim.tryToggleBoardRocket(member.id)).toBe(true);
+    for (let i = 0; i < BALANCE.ROCKET_LAUNCH_COUNTDOWN_SECONDS; i++) sim.tick(1, createEmptyInput());
+    expect(sim.phase).toBe(GamePhase.Victory);
+    expect(sim.victorySummary?.escapedPlayerIds).toEqual([sim.localPlayerId, member.id]);
+    expect(sim.victorySummary?.leftBehindPlayerIds).toEqual([]);
   });
 
   it('roundtrips rocketState & victorySummary through WorldSaveSnapshot, mirrorState, and legacy saves', () => {

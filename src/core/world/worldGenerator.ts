@@ -10,7 +10,20 @@ import {
 } from './types';
 import { WorldChunk } from './worldChunk';
 
+function facility(type: TileObjectType, displayName: string, maxHp: number, refundItem = ItemId.None): TileObjectDefinition {
+  return { type, displayName, maxHp, requiredToolTier: ToolTier.Hand, primaryDrop: ItemId.None, primaryDropCount: 0,
+    secondaryDrop: ItemId.None, secondaryDropCount: 0, isPlayerBuilt: refundItem !== ItemId.None, refundItem, regrowSeconds: 0 };
+}
+
 const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
+  [TileObjectType.PowerSwitch]: facility(TileObjectType.PowerSwitch, '전력 스위치', 80, ItemId.PowerSwitchItem),
+  [TileObjectType.ElectricFence]: facility(TileObjectType.ElectricFence, '전기 울타리', 85, ItemId.ElectricFenceItem),
+  [TileObjectType.DischargeCoil]: facility(TileObjectType.DischargeCoil, '방전 코일', 140, ItemId.DischargeCoilItem),
+  [TileObjectType.ShipWreck]: facility(TileObjectType.ShipWreck, '불시착 함선 잔해', 0),
+  [TileObjectType.AncientTerminal]: facility(TileObjectType.AncientTerminal, '고대 유적 단말기', 0),
+  [TileObjectType.SurveyedWreck]: facility(TileObjectType.SurveyedWreck, '조사한 함선 잔해', 0),
+  [TileObjectType.SurveyedTerminal]: facility(TileObjectType.SurveyedTerminal, '해독한 단말기', 0),
+  [TileObjectType.GeothermalVent]: facility(TileObjectType.GeothermalVent, '지열 간헐천', 0),
   [TileObjectType.None]: {
     type: TileObjectType.None,
     displayName: '없음',
@@ -456,13 +469,27 @@ function valueNoise(x: number, y: number, layer: number, frequency: number, seed
   return nx0 + (nx1 - nx0) * uy;
 }
 
+export function getLandmarkSites(seed: number) {
+  const sign = (seed & 1) === 0 ? 1 : -1;
+  const offset = Math.abs(seed % 9) - 4;
+  return [
+    { kind: 'wreck', x: -10, y: 5 * sign, label: '불시착 함선 잔해' },
+    { kind: 'ore', x: 63, y: 12 + offset, label: '고밀도 철 광맥' },
+    { kind: 'grove', x: -57, y: -27 + offset, label: '발광수 군락' },
+    { kind: 'vent', x: 108, y: 22 + offset, label: '지열 간헐천' },
+    { kind: 'ruins', x: -96, y: 43 + offset, label: '고대 유적 단말기' },
+  ] as const;
+}
+
 export class ConcentricWorldGenerator {
   public readonly seed: number;
   public readonly worldRadius: number;
+  private readonly landmarks: ReturnType<typeof getLandmarkSites>;
 
   constructor(seed: number, worldRadius = 256) {
     this.seed = seed | 0;
     this.worldRadius = worldRadius;
+    this.landmarks = getLandmarkSites(this.seed);
   }
 
   public generateChunk(coord: ChunkCoord): WorldChunk {
@@ -490,6 +517,27 @@ export class ConcentricWorldGenerator {
     }
 
     const dist = Math.sqrt(x * x + y * y);
+    if (layer === 0) for (const site of this.landmarks) {
+      const dx = x - site.x, dy = y - site.y;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 3) continue;
+      if (site.kind === 'wreck' && Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
+        return createTileWithObject(GroundType.Dirt, BiomeType.LandingPlains, dx === 0 && dy === 0 ? TileObjectType.ShipWreck : TileObjectType.None);
+      }
+      if (site.kind === 'ore' && Math.abs(dx) <= 3 && Math.abs(dy) <= 2) {
+        return createTileWithObject(GroundType.RockFloor, BiomeType.ShallowRocks, dy === 2 ? TileObjectType.None : TileObjectType.IronOreWall);
+      }
+      if (site.kind === 'grove') {
+        return createTileWithObject(GroundType.Grass, BiomeType.GlowingForest, (dx + dy) % 3 === 0 && dy !== 0 ? TileObjectType.GlowTree : TileObjectType.None);
+      }
+      if (site.kind === 'vent' && Math.abs(dx) <= 2 && Math.abs(dy) <= 2) {
+        const vent = dx === 0 && dy === 0;
+        return createTileWithObject(vent ? GroundType.GeothermalVent : GroundType.RockFloor, BiomeType.VolcanicZone, vent ? TileObjectType.GeothermalVent : TileObjectType.None);
+      }
+      if (site.kind === 'ruins' && Math.abs(dx) <= 2 && Math.abs(dy) <= 2) {
+        const object = dx === 0 && dy === 0 ? TileObjectType.AncientTerminal : Math.abs(dx) === 2 && dy < 1 ? TileObjectType.StoneWall : TileObjectType.None;
+        return createTileWithObject(GroundType.RockFloor, BiomeType.DeepRocks, object);
+      }
+    }
     const warp = (valueNoise(x, y, layer, 0.045, this.seed + 17) - 0.5) * 14;
     const r = dist + warp;
 
@@ -504,6 +552,14 @@ export class ConcentricWorldGenerator {
     // Guaranteed starter ring resources right outside the spawn clearing.
     if (dist <= 18.0) {
       return this.generateStarterRingTile(x, y, layer);
+    }
+
+    // An eastward prospecting route: reserve copper before the first iron seam.
+    if (layer === 0 && x >= 29 && x <= 32 && y >= -6 && y <= -5) {
+      return createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, TileObjectType.CopperOreWall);
+    }
+    if (layer === 0 && x >= 52 && x <= 54 && y >= -5 && y <= -4) {
+      return createTileWithObject(GroundType.RockFloor, BiomeType.ShallowRocks, TileObjectType.IronOreWall);
     }
 
     // Central biome: Landing Plains
@@ -646,7 +702,8 @@ export class ConcentricWorldGenerator {
       return createTileWithObject(GroundType.Dirt, BiomeType.LandingPlains, TileObjectType.StoneWall);
     }
 
-    if ((x === 12 && y === -6) || (x === 13 && y === -6)) {
+    // Six starter deposits yield enough ore for a turret, a rifle, and one ammo batch.
+    if ((y === -6 && x >= 12 && x <= 14) || (y === -7 && x >= 12 && x <= 14)) {
       return createTileWithObject(GroundType.Dirt, BiomeType.LandingPlains, TileObjectType.CopperOreWall);
     }
 
