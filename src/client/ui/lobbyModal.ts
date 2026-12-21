@@ -8,6 +8,7 @@ import {
 } from '../../core';
 import { defaultWsUrl } from '../net/webSocketTransport';
 import type { PlayerIdentity, WorldSaveStore } from '../storage/indexedDbStore';
+import { getHudIconUrl } from './pixelUiSprites';
 
 export type LobbyTab = 'create' | 'continue' | 'join' | 'import' | 'manage';
 export type StartMode = 'local' | 'webrtc' | 'websocket';
@@ -137,9 +138,11 @@ export class LobbyModal {
     const header = document.createElement('div');
     header.className = 'panel-header lobby-header';
     const titleWrap = document.createElement('div');
-    titleWrap.innerHTML = this.invited ? '<span class="lobby-title">초대받은 방 합류</span>' :
-      `<span class="lobby-title">Coredown</span>` +
-      `<span class="muted" style="margin-left:8px">멀티 로비 · 월드 저장</span>`;
+    titleWrap.innerHTML = this.invited
+      ? '<span class="lobby-title">초대받은 방 합류</span>'
+      : `<img class="hud-px-icon" src="${getHudIconUrl('core')}" alt="" style="vertical-align:middle;margin-right:6px" />` +
+        `<span class="lobby-title">Coredown</span>` +
+        `<span class="muted" style="margin-left:8px">멀티 로비 · 월드 저장</span>`;
     const closeBtn = document.createElement('button');
     closeBtn.className = 'btn btn-primary';
     closeBtn.textContent = this.callbacks.hasSession?.() === false ? '메인으로 (Esc)' : '계속 플레이 (Esc)';

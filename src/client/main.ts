@@ -58,6 +58,17 @@ async function bootstrap(): Promise<void> {
   let title!: TitleScreen;
   let inSession = false;
   let cinematic = false;
+  let wasDashing = false;
+  let lastStructuresBuilt = 0;
+  let lastMineCount = 0;
+  let lastTechCount = 0;
+
+  const syncEdgeTrackers = (sim: GameSimulation): void => {
+    wasDashing = sim.player.isDashing;
+    lastStructuresBuilt = sim.stats.structuresBuilt;
+    lastMineCount = sim.mines.length;
+    lastTechCount = sim.unlockedTechs.size;
+  };
   const profile = readFlightProfile();
   const applySettings = () => {
     renderer.atmosphere.effectsEnabled = profile.lights;
@@ -113,6 +124,7 @@ async function bootstrap(): Promise<void> {
 
   const wireSimEvents = (sim: GameSimulation): void => {
     for (const unsub of simUnsubs) unsub();
+    syncEdgeTrackers(sim);
     simUnsubs = [
       sim.onWorldMilestone(() => { if (shouldPersistLocally()) void saveCurrentWorld('auto', true); }),
       sim.onToast((msg, targetId) => {
@@ -131,7 +143,10 @@ async function bootstrap(): Promise<void> {
         void saveCurrentWorld('auto', true);
       }),
       sim.onMeleeSwing(() => sfx.playMelee()),
-      sim.onShot((ev) => sfx.playShot(ev.source === 'turret')),
+      sim.onShot((ev) => {
+        if (ev.weaponId === 'shotgun') sfx.playShotgun();
+        else sfx.playShot(ev.source === 'turret');
+      }),
       sim.onExplosion(() => sfx.playExplosion()),
       sim.onCorePulse((ev) => {
         if (ev.radius >= BALANCE.CORE_EMERGENCY_SHIELD_RADIUS) {
@@ -319,6 +334,7 @@ async function bootstrap(): Promise<void> {
           hud.showToast('월드를 저장하지 못했어요. 로비에서 저장 목록을 확인해 주세요.');
         }
       },
+      onCraftFeedback: () => sfx.playCraft(),
     },
     {
       isEffectsEnabled: () => renderer.atmosphere.effectsEnabled,
@@ -587,6 +603,7 @@ async function bootstrap(): Promise<void> {
         hud.forceRefresh();
       }
       if (hotkeys.toggleSignalOverlay) { renderer.showSignalOverlay = !renderer.showSignalOverlay; hud.forceRefresh(); }
+      if (hotkeys.pingPressed) { transport.requestPing(frameInput.aimWorldX, frameInput.aimWorldY); }
     }
 
     const blocked = lobby.isOpen || session.open || title.dialogOpen || cinematic;
@@ -594,6 +611,16 @@ async function bootstrap(): Promise<void> {
     else if (inSession && !blocked && hud.showFullMap) transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
     else if (inSession && transport.mode !== 'local') transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
     if (inSession && (!blocked || transport.mode !== 'local')) transport.tick(dt, renderer.atmosphere.isNight());
+    if (inSession && !blocked) {
+      if (!wasDashing && sim.player.isDashing) sfx.playDash();
+      wasDashing = sim.player.isDashing;
+      if (sim.stats.structuresBuilt > lastStructuresBuilt) sfx.playPlace();
+      lastStructuresBuilt = sim.stats.structuresBuilt;
+      if (sim.mines.length > lastMineCount) sfx.playMinePlace();
+      lastMineCount = sim.mines.length;
+      if (sim.unlockedTechs.size > lastTechCount) sfx.playResearchUnlock();
+      lastTechCount = sim.unlockedTechs.size;
+    }
 
     if (inSession && shouldPersistLocally()) {
       autosaveTimer += dt;

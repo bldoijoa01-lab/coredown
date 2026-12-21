@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
   BALANCE,
+  GroundType,
   ItemCategory,
   ItemId,
   NEST_ARCHETYPES,
@@ -10,6 +11,7 @@ import {
   getItemDefinition,
   getObjectDefinition,
   getWeaponByItemId,
+  isObjectSolid,
   isStackEmpty,
   offsetTile,
   tileKey,
@@ -105,6 +107,7 @@ export class PixiRenderer {
   private objectLayer!: ObjectLayer;
   private playerSprite!: Sprite;
   private heldEquipment!: HeldEquipment;
+  private placementGhostSprite!: Sprite;
   private proposalBannerText!: Text;
 
   private readonly remotePlayerVisuals = new Map<string, RemotePlayerVisual>();
@@ -185,6 +188,9 @@ export class PixiRenderer {
     this.worldContainer.addChild(this.hoverGraphics);
     this.worldContainer.addChild(this.powerGraphics);
     this.worldContainer.addChild(this.objectLayer.container);
+    this.placementGhostSprite = new Sprite();
+    this.placementGhostSprite.visible = false;
+    this.worldContainer.addChild(this.placementGhostSprite);
     this.worldContainer.addChild(this.atmosphere.worldFxContainer);
     this.worldContainer.addChild(this.entityFxGraphics);
     this.worldContainer.addChild(this.aimGraphics);
@@ -204,6 +210,9 @@ export class PixiRenderer {
     }
     this.unsubscribers = [];
     this.clearDynamicSprites();
+    if (this.placementGhostSprite) {
+      this.placementGhostSprite.visible = false;
+    }
 
     this.sim = sim;
     this.camX = sim.player.x;
@@ -338,15 +347,40 @@ export class PixiRenderer {
     this.drawBuildAreaAndLinks(sim, hovered, inReach, heldDef);
     this.drawRadarAndEdgeIndicators(sim, viewW, viewH);
 
-    // Hover tile highlight
+    // Hover tile highlight & translucent placement ghost sprite
     this.hoverGraphics.clear();
+    this.placementGhostSprite.visible = false;
     if (sim.player.isAlive && (isStackEmpty(held) || heldDef.category !== ItemCategory.Weapon)) {
       let boxColor = inReach ? 0xffeb57 : 0x8b95a6;
       let boxAlpha = inReach ? 0.85 : 0.36;
-      if (!isStackEmpty(held) && heldDef.category === ItemCategory.Placeable && inReach) {
-        const valid = sim.canPlaceObjectAt(hovered, heldDef.placesObject);
-        boxColor = valid ? 0x52f273 : 0xf24d47;
-        boxAlpha = 0.92;
+      if (!isStackEmpty(held) && heldDef.category === ItemCategory.Placeable) {
+        const valid = inReach && sim.canPlaceObjectAt(hovered, heldDef.placesObject);
+        if (inReach) {
+          boxColor = valid ? 0x52f273 : 0xf24d47;
+          boxAlpha = 0.92;
+        }
+        if (heldDef.placesObject !== TileObjectType.None) {
+          const ghostTex = this.atlas.getObjectTexture(heldDef.placesObject, hovered.x, hovered.y, 0);
+          if (ghostTex) {
+            this.placementGhostSprite.texture = ghostTex;
+            this.placementGhostSprite.visible = true;
+            if (heldDef.placesObject === TileObjectType.Torch || heldDef.placesObject === TileObjectType.ElectricLamp) {
+              this.placementGhostSprite.anchor.set(0.5, 0.9);
+              this.placementGhostSprite.x = (hovered.x + 0.5) * TILE_PX;
+              this.placementGhostSprite.y = (hovered.y + 0.9) * TILE_PX;
+            } else if (heldDef.placesObject === TileObjectType.RocketPad) {
+              this.placementGhostSprite.anchor.set(0.5, 0.92);
+              this.placementGhostSprite.x = (hovered.x + 0.5) * TILE_PX;
+              this.placementGhostSprite.y = (hovered.y + 0.98) * TILE_PX;
+            } else {
+              this.placementGhostSprite.anchor.set(0.5, 0.82);
+              this.placementGhostSprite.x = (hovered.x + 0.5) * TILE_PX;
+              this.placementGhostSprite.y = (hovered.y + 1.0) * TILE_PX;
+            }
+            this.placementGhostSprite.alpha = inReach ? 0.62 : 0.26;
+            this.placementGhostSprite.tint = inReach ? (valid ? 0x8dffaa : 0xff6e66) : 0xa0b4cc;
+          }
+        }
       }
       this.hoverGraphics
         .rect(hovered.x * TILE_PX + 0.5, hovered.y * TILE_PX + 0.5, TILE_PX - 1, TILE_PX - 1)
@@ -403,16 +437,34 @@ export class PixiRenderer {
       this.aimGraphics.circle(hx, hy, 1.9).fill({ color: col, alpha: 0.96 });
     }
 
-    // BoltRifle sightline / FragGrenade blast zone preview
+    // BoltRifle sightline / Shotgun spread cone / FragGrenade & ShockMine previews
     if (heldDef.category === ItemCategory.Weapon) {
       const weapon = getWeaponByItemId(heldDef.id);
       if (weapon?.kind === 'ranged') {
-        const endX = sim.player.x * TILE_PX + Math.cos(sim.player.aimAngleRad) * Math.min(weapon.range, 9) * TILE_PX;
-        const endY = sim.player.y * TILE_PX + Math.sin(sim.player.aimAngleRad) * Math.min(weapon.range, 9) * TILE_PX;
-        this.aimGraphics
-          .moveTo(ax, ay)
-          .lineTo(endX, endY)
-          .stroke({ width: 0.8, color: 0x8ee6ff, alpha: 0.28 });
+        if ((weapon.pelletCount ?? 1) > 1 && (weapon.spreadRad ?? 0) > 0) {
+          const px = sim.player.x * TILE_PX;
+          const py = sim.player.y * TILE_PX;
+          const halfSpread = (weapon.spreadRad ?? 0) * 0.5;
+          const rPx = weapon.range * TILE_PX;
+          const a0 = sim.player.aimAngleRad - halfSpread;
+          const a1 = sim.player.aimAngleRad + halfSpread;
+          this.aimGraphics
+            .moveTo(px, py)
+            .lineTo(px + Math.cos(a0) * rPx, py + Math.sin(a0) * rPx)
+            .moveTo(px, py)
+            .lineTo(px + Math.cos(a1) * rPx, py + Math.sin(a1) * rPx)
+            .stroke({ width: 0.9, color: 0xffd07a, alpha: 0.36 });
+          this.aimGraphics
+            .arc(px, py, rPx, a0, a1)
+            .stroke({ width: 0.9, color: 0xffd07a, alpha: 0.36 });
+        } else {
+          const endX = sim.player.x * TILE_PX + Math.cos(sim.player.aimAngleRad) * Math.min(weapon.range, 9) * TILE_PX;
+          const endY = sim.player.y * TILE_PX + Math.sin(sim.player.aimAngleRad) * Math.min(weapon.range, 9) * TILE_PX;
+          this.aimGraphics
+            .moveTo(ax, ay)
+            .lineTo(endX, endY)
+            .stroke({ width: 0.8, color: 0x8ee6ff, alpha: 0.28 });
+        }
       } else if (weapon?.kind === 'thrown_explosive') {
         const dx = aimWorldX - sim.player.x;
         const dy = aimWorldY - sim.player.y;
@@ -426,6 +478,29 @@ export class PixiRenderer {
         this.aimGraphics
           .circle(tx, ty, weapon.blastRadius * TILE_PX)
           .stroke({ width: 1.0, color: 0xff7059, alpha: 0.45 });
+      } else if (weapon?.kind === 'place_mine') {
+        const dx = aimWorldX - sim.player.x;
+        const dy = aimWorldY - sim.player.y;
+        const dist = Math.min(weapon.range, Math.hypot(dx, dy));
+        const mx = sim.player.x + Math.cos(sim.player.aimAngleRad) * dist;
+        const my = sim.player.y + Math.sin(sim.player.aimAngleRad) * dist;
+        const tc = { x: Math.floor(mx), y: Math.floor(my), layer: sim.player.layer };
+        const tile = sim.world.getTile(tc);
+        const valid = tile.ground !== GroundType.Lava && !isObjectSolid(tile.object);
+        const tx = mx * TILE_PX;
+        const ty = my * TILE_PX;
+        const outerCol = valid ? 0xff6e54 : 0xff4444;
+        const innerCol = valid ? 0xffb84d : 0xff4444;
+        this.aimGraphics
+          .moveTo(sim.player.x * TILE_PX, sim.player.y * TILE_PX)
+          .lineTo(tx, ty)
+          .stroke({ width: 0.8, color: innerCol, alpha: 0.35 });
+        this.aimGraphics
+          .circle(tx, ty, BALANCE.SHOCK_MINE_TRIGGER_RADIUS * TILE_PX)
+          .stroke({ width: 1.0, color: innerCol, alpha: 0.55 });
+        this.aimGraphics
+          .circle(tx, ty, weapon.blastRadius * TILE_PX)
+          .stroke({ width: 1.0, color: outerCol, alpha: 0.42 });
       }
     }
 
@@ -560,6 +635,81 @@ export class PixiRenderer {
         }
       }
     }
+
+    // Stage 7: Assembler radius-2 I/O supply links & box preview
+    const hoveringAssembler = sim.assemblers.has(tileKey(hovered));
+    const placingAssembler = heldDef.id === ItemId.AssemblerItem && inReach;
+    if (placingAssembler || hoveringAssembler) {
+      const ax = (hovered.x + 0.5) * TILE_PX;
+      const ay = (hovered.y + 0.5) * TILE_PX;
+      const ar = BALANCE.ASSEMBLER_IO_RADIUS;
+      this.buildAreaGraphics
+        .rect((hovered.x - ar) * TILE_PX, (hovered.y - ar) * TILE_PX, (ar * 2 + 1) * TILE_PX, (ar * 2 + 1) * TILE_PX)
+        .fill({ color: 0xffce54, alpha: 0.04 })
+        .stroke({ width: 1.1, color: 0xffce54, alpha: 0.52 });
+      for (let dy = -ar; dy <= ar; dy++) {
+        for (let dx = -ar; dx <= ar; dx++) {
+          const nc = offsetTile(hovered, dx, dy);
+          if (sim.world.getTile(nc).object === TileObjectType.Chest) {
+            this.buildAreaGraphics
+              .moveTo(ax, ay)
+              .lineTo((nc.x + 0.5) * TILE_PX, (nc.y + 0.5) * TILE_PX)
+              .stroke({ width: 1.6, color: 0x62f58a, alpha: 0.85 });
+          }
+        }
+      }
+    }
+
+    // Stage 7: Vibration Sensor 12t detection & 6t forced-surface rings
+    const hoveringSensor = sim.vibrationSensors.has(tileKey(hovered));
+    const placingSensor = heldDef.id === ItemId.VibrationSensorItem && inReach;
+    if (placingSensor || hoveringSensor) {
+      const sx = (hovered.x + 0.5) * TILE_PX;
+      const sy = (hovered.y + 0.5) * TILE_PX;
+      this.buildAreaGraphics
+        .circle(sx, sy, BALANCE.VIBRATION_SENSOR_RADIUS * TILE_PX)
+        .fill({ color: 0xffd54a, alpha: 0.04 })
+        .stroke({ width: 1.2, color: 0xffd54a, alpha: 0.45 });
+      this.buildAreaGraphics
+        .circle(sx, sy, BALANCE.VIBRATION_SENSOR_FORCE_SURFACE_RADIUS * TILE_PX)
+        .stroke({ width: 1.3, color: 0xffb03b, alpha: 0.65 });
+    }
+
+    // Stage 7: Decoy Beacon 16t violet lure ring
+    const hoveringDecoy = sim.decoyBeacons.has(tileKey(hovered));
+    const placingDecoy = heldDef.id === ItemId.DecoyBeaconItem && inReach;
+    if (placingDecoy || hoveringDecoy) {
+      const dx = (hovered.x + 0.5) * TILE_PX;
+      const dy = (hovered.y + 0.5) * TILE_PX;
+      this.buildAreaGraphics
+        .circle(dx, dy, BALANCE.DECOY_BEACON_LURE_RADIUS * TILE_PX)
+        .fill({ color: 0xe066ff, alpha: 0.04 })
+        .stroke({ width: 1.2, color: 0xe066ff, alpha: 0.5 });
+    }
+
+    // Stage 7: Electric Lamp 10t light radius ring
+    const hoveringLamp = sim.world.getTile(hovered).object === TileObjectType.ElectricLamp;
+    const placingLamp = heldDef.id === ItemId.ElectricLampItem && inReach;
+    if (placingLamp || hoveringLamp) {
+      const lx = (hovered.x + 0.5) * TILE_PX;
+      const ly = (hovered.y + 0.5) * TILE_PX;
+      this.buildAreaGraphics
+        .circle(lx, ly, BALANCE.ELECTRIC_LAMP_LIGHT_RADIUS * TILE_PX)
+        .fill({ color: 0xdcf4ff, alpha: 0.04 })
+        .stroke({ width: 1.1, color: 0xdcf4ff, alpha: 0.45 });
+    }
+
+    // v0.7: Discharge Coil 4t friendly-fire blast radius ring
+    const hoveringCoil = sim.world.getTile(hovered).object === TileObjectType.DischargeCoil;
+    const placingCoil = heldDef.id === ItemId.DischargeCoilItem && inReach;
+    if (placingCoil || hoveringCoil) {
+      const cx = (hovered.x + 0.5) * TILE_PX;
+      const cy = (hovered.y + 0.5) * TILE_PX;
+      this.buildAreaGraphics
+        .circle(cx, cy, BALANCE.COIL_SHOCK_RADIUS * TILE_PX)
+        .fill({ color: 0xdec6ff, alpha: 0.05 })
+        .stroke({ width: 1.2, color: 0xdec6ff, alpha: 0.55 });
+    }
   }
 
   private drawBarsAndReviveArcs(sim: GameSimulation, dt: number): void {
@@ -640,6 +790,39 @@ export class PixiRenderer {
         this.hpBarGraphics
           .rect(bx + 0.5, by + 0.5, TILE_PX - 5, 1.6)
           .fill({ color: 0xff4d42, alpha: 0.95 });
+      }
+    }
+
+    // Active Furnace smelt progress bars
+    for (const f of sim.furnaces.values()) {
+      if (f.coord.layer !== sim.player.layer) continue;
+      if (f.fuel > 0 && f.inputCount > 0) {
+        const ratio = Math.max(0, Math.min(1, f.progress / Math.max(0.1, BALANCE.FURNACE_SMELT_SECONDS)));
+        const bx = f.coord.x * TILE_PX + 2;
+        const by = f.coord.y * TILE_PX + TILE_PX - 2;
+        this.hpBarGraphics.rect(bx, by, TILE_PX - 4, 2.4).fill({ color: 0x000000, alpha: 0.78 });
+        this.hpBarGraphics
+          .rect(bx + 0.5, by + 0.5, (TILE_PX - 5) * ratio, 1.4)
+          .fill({ color: 0xffa63d, alpha: 0.95 });
+      }
+    }
+
+    // Active Assembler progress & warning bars
+    for (const a of sim.assemblers.values()) {
+      if (a.coord.layer !== sim.player.layer || a.recipeId === null) continue;
+      const bx = a.coord.x * TILE_PX + 2;
+      const by = a.coord.y * TILE_PX + TILE_PX - 2;
+      if (a.status === 'working') {
+        const ratio = Math.max(0, Math.min(1, a.progress / Math.max(0.1, a.craftSeconds)));
+        this.hpBarGraphics.rect(bx, by, TILE_PX - 4, 2.4).fill({ color: 0x000000, alpha: 0.78 });
+        this.hpBarGraphics
+          .rect(bx + 0.5, by + 0.5, (TILE_PX - 5) * ratio, 1.4)
+          .fill({ color: 0x62f58a, alpha: 0.95 });
+      } else if ((a.status === 'no_power' || a.status === 'output_full') && blinkEmpty) {
+        this.hpBarGraphics.rect(bx, by, TILE_PX - 4, 2.4).fill({ color: 0x000000, alpha: 0.78 });
+        this.hpBarGraphics
+          .rect(bx + 0.5, by + 0.5, TILE_PX - 5, 1.4)
+          .fill({ color: a.status === 'no_power' ? 0xff6b59 : 0xffd54a, alpha: 0.95 });
       }
     }
 
@@ -844,7 +1027,8 @@ export class PixiRenderer {
       if (!a || !b) continue;
       const cap = wireCapacityWatts(link.tier);
       const load = cap > 0 ? Math.min(1.5, Math.abs(link.flowWatts) / cap) : 0;
-      const base = link.tier === 'iron' ? 0xb8c4d0 : 0xd98a4a;
+      const base =
+        link.tier === 'advanced' ? 0x68f0ff : link.tier === 'iron' ? 0xb8c4d0 : 0xd98a4a;
       const color = powerOverlayOn
         ? load > 0.9
           ? 0xff4d4d
@@ -856,10 +1040,21 @@ export class PixiRenderer {
           : load > 0.01
             ? 0xffe27a
             : base;
+      const wireWidth = powerOverlayOn
+        ? link.tier === 'advanced'
+          ? 3.5
+          : link.tier === 'iron'
+            ? 3
+            : 2.2
+        : link.tier === 'advanced'
+          ? 2.5
+          : link.tier === 'iron'
+            ? 2
+            : 1.5;
       g.moveTo(a.x * TILE_PX, a.y * TILE_PX)
         .lineTo(b.x * TILE_PX, b.y * TILE_PX)
         .stroke({
-          width: powerOverlayOn ? (link.tier === 'iron' ? 3 : 2.2) : link.tier === 'iron' ? 2 : 1.5,
+          width: wireWidth,
           color,
           alpha: powerOverlayOn ? 0.95 : 0.78,
         });
@@ -1304,16 +1499,23 @@ export class PixiRenderer {
     if (ev.source === 'turret' && ev.turretCoord) {
       this.turretRecoilTimers.set(tileKey(ev.turretCoord), 0.12);
     }
-    this.shakeIntensity = Math.max(this.shakeIntensity, ev.source === 'turret' ? 0.5 : 0.9);
+    const isShotgun = ev.weaponId === 'shotgun';
+    this.shakeIntensity = Math.max(
+      this.shakeIntensity,
+      ev.source === 'turret' ? 0.5 : isShotgun ? 1.7 : 0.9,
+    );
     const mx = (ev.x + Math.cos(ev.angleRad) * 0.45) * TILE_PX;
     const my = (ev.y + Math.sin(ev.angleRad) * 0.45) * TILE_PX;
-    for (let i = 0; i < 4; i++) {
+    const count = isShotgun ? 8 : 4;
+    const spread = isShotgun ? 1.1 : 0.8;
+    const pColor = ev.source === 'turret' ? 0xffe37a : isShotgun ? 0xffcf6e : 0x9ef0ff;
+    for (let i = 0; i < count; i++) {
       const g = new Graphics();
-      g.rect(-1.2, -1.2, 2.4, 2.4).fill({ color: ev.source === 'turret' ? 0xffe37a : 0x9ef0ff });
+      g.rect(-1.2, -1.2, 2.4, 2.4).fill({ color: pColor });
       g.x = mx;
       g.y = my;
       this.fxContainer.addChild(g);
-      const ang = ev.angleRad + (Math.random() - 0.5) * 0.8;
+      const ang = ev.angleRad + (Math.random() - 0.5) * spread;
       const spd = 24 + Math.random() * 28;
       this.particles.push({
         graphic: g,
