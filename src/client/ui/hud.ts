@@ -33,6 +33,7 @@ import {
 import { getHudIconUrl, getItemIconUrl } from './pixelUiSprites';
 import { formatSignalRadius, SIGNAL_CHANNELS } from './signalPresentation';
 import { RoomJournalPanel } from './roomJournal';
+import { RoomBoardPanel } from './roomBoard';
 
 const FURNACE_ORES = [
   [ItemId.CopperOre, ItemId.CopperIngot],
@@ -91,6 +92,7 @@ export class Stage1Hud {
   private mapFocus: { coord: TileCoord; label: string } | null = null;
   private readonly reportButton = document.createElement('button');
   public readonly journal: RoomJournalPanel;
+  public readonly board: RoomBoardPanel;
   private readonly reportPanel: HTMLElement;
   private readonly reportBody = document.createElement('div');
   private renderedReportWave: number | null = null;
@@ -173,13 +175,17 @@ export class Stage1Hud {
     this.missionHint.className = 'mission-hint';
     guide.append(guideSummary, this.missionHint, this.guideList);
     topRight.append(minimapPanel, guide, this.helpPanelEl);
-    this.journal = new RoomJournalPanel(this.root, (coord, title) => {
+    const showLocation = (coord: TileCoord, title: string) => {
       if (!this.showFullMap) this.toggleFullMap();
       this.mapFocus = { coord, label: `${title} · (${coord.x}, ${coord.y})` };
       this.renderFullMap(this.transport.getSimulation());
       this.mapReset.focus();
-    }, coord => this.transport.getSimulation().isWorldExplored(coord.x, coord.y, coord.layer));
+    };
+    const explored = (coord: TileCoord) => this.transport.getSimulation().isWorldExplored(coord.x, coord.y, coord.layer);
+    this.journal = new RoomJournalPanel(this.root, showLocation, explored);
+    this.board = new RoomBoardPanel(this.root, showLocation, explored, () => this.transport.getSimulation().player.currentTileCoord);
     topRight.insertBefore(this.journal.button, this.helpPanelEl);
+    topRight.insertBefore(this.board.button, this.helpPanelEl);
     this.reportButton.className = 'panel hud-control raid-report-button';
     this.reportButton.textContent = '피해 보고';
     this.reportButton.hidden = true;
@@ -298,10 +304,13 @@ export class Stage1Hud {
   public setTransport(transport: IGameTransport): void {
     this.transport = transport;
     this.journal.reset();
+    this.board.reset();
     this.renderedReportWave = null;
     this.hideRaidReport();
     this.forceRefresh();
   }
+
+  public get isRoomDialogOpen(): boolean { return this.journal.isOpen || this.board.isOpen; }
 
   private createEl(tag: string, className: string): HTMLElement {
     const el = document.createElement(tag);

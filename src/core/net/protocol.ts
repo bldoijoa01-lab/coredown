@@ -30,6 +30,7 @@ import type {
 import type { NestModifierId } from '../simulation/nestCatalog';
 import type { SignalSource } from '../simulation/threatSystem';
 import type { RoomJournalEntry, RoomJournalWelcome } from './roomJournal';
+import type { RoomBoardCommand, RoomBoardView } from './roomBoard';
 import type { PowerSnapshot } from '../simulation/powerSystem';
 import type {
   CorePulseEvent,
@@ -205,11 +206,14 @@ export interface StatePacket {
 export type ClientToHostMessage =
   | { type: 'join'; playerId: string; playerName: string }
   | { type: 'input'; input: PlayerInputState }
+  | { type: 'board_command'; command: RoomBoardCommand }
   | { type: 'action'; action: PlayerAction };
 
 export type HostToClientMessage =
-  | { type: 'welcome'; roomCode: string; playerId: string; snapshot: WorldSaveSnapshot; serverTick: number; journal?: RoomJournalWelcome }
+  | { type: 'welcome'; roomCode: string; playerId: string; snapshot: WorldSaveSnapshot; serverTick: number; journal?: RoomJournalWelcome; board?: RoomBoardView }
   | { type: 'room_journal'; entry: RoomJournalEntry }
+  | { type: 'room_board'; board: RoomBoardView }
+  | { type: 'board_result'; error?: string }
   | { type: 'state'; packet: StatePacket }
   | { type: 'tile_deltas'; deltas: readonly TileDelta[] }
   | { type: 'explored_cells'; cells: readonly string[] }

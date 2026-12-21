@@ -23,6 +23,8 @@ import {
 import { RoomAccess } from './roomAccess';
 import { RoomJournal, type SavedRoomJournal } from './roomJournal';
 import type { JournalChange } from '../core/net/roomJournal';
+import type { RoomBoardView } from '../core/net/roomBoard';
+import { RoomBoard, type SavedRoomBoard } from './roomBoard';
 
 const journalStructures = new Set([
   TileObjectType.Core, TileObjectType.Relay, TileObjectType.Turret, TileObjectType.Generator,
@@ -59,6 +61,10 @@ interface GameRoom {
   autosaveTimer: number;
   pendingDeltas: TileDelta[];
   readonly journal: RoomJournal;
+  readonly board: RoomBoard;
+  boardView?: RoomBoardView;
+  boardSignature?: string;
+  pendingWrite?: Promise<void>;
 }
 
 interface ClientBinding {
@@ -160,6 +166,7 @@ export class RoomHub {
       if (newCells.length > 0) {
         this.broadcastRoom(room, { type: 'explored_cells', cells: newCells });
       }
+      if (room.tickCount % 10 === 0 && this.refreshBoard(room)) void this.persistRoom(room, 'auto', false);
 
       for (const member of room.members.values()) {
         const packet = buildStatePacket(room.sim, room.tickCount, member.playerId);
@@ -225,6 +232,19 @@ export class RoomHub {
         applyClientAction(room.sim, bind.playerId, msg.action);
         return;
       }
+      case 'board_command': {
+        const bind = this.bindings.get(client.id);
+        if (bind?.kind !== 'ws_room') return;
+        const room = this.rooms.get(bind.roomCode);
+        if (!room || room.members.get(bind.playerId)?.socket.id !== client.id) return;
+        const error = room.board.apply(room.sim, bind.playerId, msg.command, change => this.logChange(room, change));
+        if (!error) {
+          this.refreshBoard(room);
+          void this.persistRoom(room, 'auto', false);
+        }
+        this.sendJson(client, { type: 'board_result', error });
+        return;
+      }
       case 'signal_host':
         this.handleSignalHost(client, msg.roomCode, msg.playerId);
         return;
@@ -288,6 +308,7 @@ export class RoomHub {
       autosaveTimer: 0,
       pendingDeltas: [],
       journal: new RoomJournal(),
+      board: new RoomBoard(),
     };
     this.wireRoomEvents(room);
     this.rooms.set(roomCode, room);
@@ -360,6 +381,7 @@ export class RoomHub {
         selectedHotbarSlot: p?.selectedHotbarIndex ?? 0,
       },
     };
+    if (this.refreshBoard(room)) void this.persistRoom(room, 'auto', false);
     room.members.set(playerId, member);
     this.bindings.set(client.id, { kind: 'ws_room', roomCode: room.roomCode, playerId });
 
@@ -375,7 +397,27 @@ export class RoomHub {
       snapshot,
       serverTick: room.tickCount,
       journal: room.journal.visit(playerId),
+      board: room.boardView,
     });
+  }
+
+  private logChange(room: GameRoom, change: JournalChange): void {
+    this.broadcastRoom(room, { type: 'room_journal', entry: room.journal.append(change) });
+  }
+
+  private refreshBoard(room: GameRoom): boolean {
+    let milestone = false;
+    const board = room.board.evaluate(room.sim, change => {
+      milestone = true;
+      this.logChange(room, change);
+    });
+    const signature = JSON.stringify(board);
+    if (room.boardSignature !== signature) {
+      room.boardSignature = signature;
+      room.boardView = board;
+      this.broadcastRoom(room, { type: 'room_board', board });
+    }
+    return milestone;
   }
 
   private wireRoomEvents(room: GameRoom): void {
@@ -386,7 +428,7 @@ export class RoomHub {
     for (const { coord, newTile } of room.sim.world.getModifiedTiles()) {
       if (journalStructures.has(newTile.object)) structures.set(tileKey(coord), newTile.object);
     }
-    const log = (change: JournalChange) => this.broadcastRoom(room, { type: 'room_journal', entry: room.journal.append(change) });
+    const log = (change: JournalChange) => this.logChange(room, change);
 
     room.sim.world.onTileChanged((delta) => {
       room.pendingDeltas.push(delta);
@@ -552,7 +594,11 @@ export class RoomHub {
           latest: snap,
         };
       }
-      await this.store.write(room.roomCode, JSON.stringify({ ...room.record, roomJournal: room.journal.save() }));
+      const payload = JSON.stringify({ ...room.record, roomJournal: room.journal.save(), roomBoard: room.board.save() });
+      // Keep whole-room saves ordered even when two changes land in the same tick.
+      const write = (room.pendingWrite ?? Promise.resolve()).then(() => this.store.write(room.roomCode, payload));
+      room.pendingWrite = write.catch(() => {});
+      await write;
     } catch {
       // 일시적인 저장 오류로 서버 루프가 죽지 않게 한다.
     }
@@ -562,7 +608,9 @@ export class RoomHub {
     try {
       const text = await this.store.read(roomCode);
       if (!text) return null;
-      const { roomJournal, ...record } = JSON.parse(text) as WorldSlotRecord & { roomJournal?: SavedRoomJournal };
+      const { roomJournal, roomBoard, ...record } = JSON.parse(text) as WorldSlotRecord & {
+        roomJournal?: SavedRoomJournal; roomBoard?: SavedRoomBoard;
+      };
       if (!record?.latest) return null;
       const sim = deserializeSimulation(record.latest);
       for (const p of sim.players.values()) {
@@ -578,6 +626,7 @@ export class RoomHub {
         autosaveTimer: 0,
         pendingDeltas: [],
         journal: new RoomJournal(roomJournal),
+        board: new RoomBoard(roomBoard),
       };
       this.wireRoomEvents(room);
       return room;

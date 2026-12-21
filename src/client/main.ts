@@ -229,6 +229,13 @@ async function bootstrap(): Promise<void> {
     if (nextTransport instanceof WebSocketTransport) {
       hud.journal.reset(nextTransport.journal);
       nextTransport.subscribeJournal(entry => hud.journal.add(entry));
+      hud.board.reset(nextTransport.board, command => nextTransport.sendBoardCommand(command));
+      hud.journal.setProject(nextTransport.board?.outpost ?? null);
+      nextTransport.subscribeBoard(board => {
+        if (transport !== nextTransport) return;
+        hud.board.update(board);
+        hud.journal.setProject(board.outpost);
+      }, error => { if (transport === nextTransport) hud.board.result(error); });
     }
     input.syncHotbarSlot(sim.player.selectedHotbarIndex);
     wireSimEvents(sim);
@@ -483,7 +490,7 @@ async function bootstrap(): Promise<void> {
     (delta) => renderer.adjustZoom(delta),
     (slot) => transport.requestSelectHotbar(slot),
     () => sfx.unlock(),
-    () => inSession && !lobby.isOpen && !session.open && !title?.dialogOpen && !cinematic && !hud.journal.isOpen,
+    () => inSession && !lobby.isOpen && !session.open && !title?.dialogOpen && !cinematic && !hud.isRoomDialogOpen,
   );
 
   wireSimEvents(transport.getSimulation());
@@ -594,10 +601,10 @@ async function bootstrap(): Promise<void> {
       sim.player.y,
     );
 
-    if (hotkeys.escape && !title.dialogOpen && !session.open && !cinematic && !hud.journal.isOpen) {
+    if (hotkeys.escape && !title.dialogOpen && !session.open && !cinematic && !hud.isRoomDialogOpen) {
       if (lobby.isOpen) lobby.close();
       else if (inSession && !hud.dismissOverlay()) openSession();
-    } else if (inSession && !lobby.isOpen && !session.open && !title.dialogOpen && !cinematic && !hud.journal.isOpen) {
+    } else if (inSession && !lobby.isOpen && !session.open && !title.dialogOpen && !cinematic && !hud.isRoomDialogOpen) {
       if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
       if (hotkeys.toggleFullMap) hud.toggleFullMap();
       if (hotkeys.toggleHelp) hud.toggleHelp();
@@ -618,7 +625,7 @@ async function bootstrap(): Promise<void> {
       if (hotkeys.pingPressed) { transport.requestPing(frameInput.aimWorldX, frameInput.aimWorldY); }
     }
 
-    const blocked = lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.journal.isOpen;
+    const blocked = lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen;
     if (inSession && !blocked && !hud.showFullMap) transport.sendInput({ ...frameInput, suitColor: profile.suit, visorColor: profile.visor });
     else if (inSession && !blocked && hud.showFullMap) transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
     else if (inSession && transport.mode !== 'local') transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
