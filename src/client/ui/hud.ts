@@ -38,7 +38,6 @@ import {
   WEATHER_NOTICES,
   type Weather,
   timeLabel as timeLabelFor,
-  getCargoCrates,
 } from '../../core';
 import { getHudIconUrl, getItemIconUrl } from './pixelUiSprites';
 import { formatSignalRadius, SIGNAL_CHANNELS } from './signalPresentation';
@@ -589,8 +588,7 @@ export class Stage1Hud {
       furnaces: sim.furnaces.size,
       shipBase: sim.hasShipBase,
       moved: this.walked,
-      crates: getCargoCrates(sim.world.seed, sim.world.generator.layout)
-        .filter((c) => sim.world.getTile({ ...c, layer: 0 }).object === TileObjectType.CargoCrate).length,
+      crates: sim.cargoCratesLeft,
     });
     this.starterCard.hidden = !task || this.showMenu || this.showFullMap || this.hasOpenFacility();
     const sig = JSON.stringify(task);
@@ -2242,7 +2240,8 @@ export class Stage1Hud {
       chestPanel.className = 'panel shared-storage-panel';
       chestPanel.setAttribute('role', 'region');
       const coord = sim.player.openChestCoord;
-      const storageName = coord && sim.world.getTile(coord).object === TileObjectType.RestoredWreck ? '함선 창고' : '보급 상자';
+      const stored = coord && sim.world.getTile(coord).object;
+      const storageName = stored === TileObjectType.RestoredWreck ? '함선 창고' : stored === TileObjectType.CargoCrate ? '함선 화물 상자' : '보급 상자';
       chestPanel.setAttribute('aria-label', storageName);
       const header = document.createElement('div');
       header.className = 'panel-header';

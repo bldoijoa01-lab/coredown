@@ -35,7 +35,7 @@ import {
   type TileCoord,
 } from '../world/coords';
 import { BiomeType, GroundType, TileObjectType, isObjectSolid } from '../world/types';
-import { CARGO_LOOT, createTileWithObject, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
+import { CARGO_LOOT, createTileWithObject, getCargoCrates, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
 import { PowerGrid, wireCapacityWatts, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
 import { WorldMap } from '../world/worldMap';
 import type {
@@ -162,7 +162,7 @@ export interface ShotEvent {
 }
 
 export function isStorageObject(obj: TileObjectType): boolean {
-  return obj === TileObjectType.Chest || obj === TileObjectType.RestoredWreck;
+  return obj === TileObjectType.Chest || obj === TileObjectType.RestoredWreck || obj === TileObjectType.CargoCrate;
 }
 
 function isPlayerBuiltStructure(obj: TileObjectType): boolean {
@@ -2404,10 +2404,6 @@ export class GameSimulation {
         this.closeModals(p.id);
         this.activateShipBase(p); return;
       }
-      if (aimedObj === TileObjectType.CargoCrate) {
-        this.closeModals(p.id);
-        this.openCargoCrate(p, aimed); return;
-      }
       if (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.AncientTerminal || aimedObj === TileObjectType.SurveyedWreck || aimedObj === TileObjectType.SurveyedTerminal) {
         this.closeModals(p.id);
         this.interactLandmark(p, aimed, aimedObj); return;
@@ -2684,20 +2680,6 @@ export class GameSimulation {
     this.grantRewards(p, this.wreckRewards());
     this.commitCorePlacement({ x, y, layer: 0 });
     this.emitToast('함선 AI · 철컥, 철컥. 함선을 비상 기지로 전환했어요. 쓸 만한 부품도 회수했어요.');
-    for (const listener of this.milestoneListeners) listener();
-  }
-
-  private openCargoCrate(p: PlayerState, coord: TileCoord): void {
-    const opened = CARGO_LOOT.findIndex((_, i) => !this.guideFlags.has(`salvage:${i}`));
-    const loot = CARGO_LOOT[opened];
-    if (!loot) return;
-    this.guideFlags.add(`salvage:${opened}`);
-    this.guideFlags.add('gather');
-    const tile = this.world.getTile(coord);
-    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.None));
-    const leftovers = loot.flatMap(({ id, count }) => { const left = p.inventory.addItem(id, count); return left ? [{ id, count: left }] : []; });
-    if (leftovers.length) this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: leftovers });
-    this.emitToast(`화물 회수 · ${loot.map(({ id, count }) => `${getItemDefinition(id).displayName} ${count}`).join(' · ')}`, p.id);
     for (const listener of this.milestoneListeners) listener();
   }
 
@@ -3256,6 +3238,24 @@ export class GameSimulation {
     this.emitToast(`포탑에 탄약 ${load}발 장전 (${turret.ammo}/${turret.maxAmmo})`, p.id);
   }
 
+  /** 화물 상자는 처음 열 때 내용물이 채워진다. 꺼내는 건 일반 상자와 같다. */
+  private fillCargoCrate(coord: TileCoord): void {
+    const index = getCargoCrates(this.world.seed, this.world.generator.layout)
+      .findIndex((c) => c.x === coord.x && c.y === coord.y);
+    const chest = this.chests.get(tileKey(coord))!;
+    for (const { id, count } of CARGO_LOOT[index] ?? []) chest.addItem(id, count);
+    this.guideFlags.add('gather');
+    for (const listener of this.milestoneListeners) listener();
+  }
+
+  /** 아직 열지 않았거나 재료가 남은 화물 상자 수. */
+  public get cargoCratesLeft(): number {
+    return getCargoCrates(this.world.seed, this.world.generator.layout).filter((c) => {
+      const coord = { ...c, layer: 0 };
+      return this.world.getTile(coord).object === TileObjectType.CargoCrate && !this.chests.get(tileKey(coord))?.isEmpty;
+    }).length;
+  }
+
   private toggleChestFor(p: PlayerState, coord: TileCoord): void {
     if (p.openChestCoord && tileEquals(p.openChestCoord, coord)) {
       p.openChestCoord = null;
@@ -3264,6 +3264,7 @@ export class GameSimulation {
     const key = tileKey(coord);
     if (!this.chests.has(key)) {
       this.chests.set(key, new Inventory(CHEST_INVENTORY_SLOTS));
+      if (this.world.getTile(coord).object === TileObjectType.CargoCrate) this.fillCargoCrate(coord);
     }
     p.openChestCoord = { ...coord };
   }

@@ -33,18 +33,26 @@ describe('추락 지점', () => {
     expect(resumed.coreCoord).toEqual(sim.coreCoord);
   });
 
-  it('화물 상자를 우클릭하면 첫 장비 재료가 나오고, 저장 뒤에도 다시 나오지 않는다', () => {
+  it('화물 상자는 일반 상자처럼 열리고, 꺼낸 뒤 저장해도 다시 차지 않는다', () => {
     const sim = new GameSimulation(5, 256, { worldLayout: 'crash_site' });
     const crates = getCargoCrates(5, 'crash_site');
-    for (const c of crates) {
+    expect(sim.cargoCratesLeft).toBe(3);
+    const open = (c: { x: number; y: number }) => {
       sim.player.x = c.x + 0.5; sim.player.y = c.y + 1.5;
       sim.tick(0.05, { ...createEmptyInput(), aimWorldX: c.x + 0.5, aimWorldY: c.y + 0.5, interactPressed: true });
-    }
-    for (const id of [ItemId.Wood, ItemId.Stone, ItemId.Fiber]) {
-      const total = CARGO_LOOT.flat().filter((l) => l.id === id).reduce((n, l) => n + l.count, 0);
-      expect(sim.player.inventory.countOf(id)).toBe(total);
-    }
+    };
+    crates.forEach((c, i) => {
+      open(c);
+      const chest = sim.getOpenChestInventory()!;
+      for (const { id, count } of CARGO_LOOT[i]!) {
+        expect(chest.countOf(id)).toBe(count);
+        chest.removeItem(id, count);
+      }
+      expect(sim.world.getTile({ ...c, layer: 0 }).object).toBe(TileObjectType.CargoCrate);
+      open(c); // 닫기
+    });
+    expect(sim.cargoCratesLeft).toBe(0);
     const resumed = deserializeSimulation(serializeSimulation(sim, { worldId: 'w', worldName: 'w', reason: 'manual' }));
-    for (const c of crates) expect(resumed.world.getTile({ ...c, layer: 0 }).object).toBe(TileObjectType.None);
+    expect(resumed.cargoCratesLeft).toBe(0);
   });
 });

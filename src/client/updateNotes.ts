@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 20, date: '2026-12-22', title: '화물 상자를 직접 열어요', items: [
+    '추락 지점의 화물 상자가 사라지지 않고, 상자처럼 열려요. 안의 재료를 직접 꺼내 담으세요.',
+  ] },
   { id: 19, date: '2026-12-22', title: '불시착·교신 소리 새 단장', items: [
     '불시착 경보, 추락, 충돌 소리를 새로 만들었어요.',
     '도담이 말할 때 글자에 맞춰 옹알옹알 목소리가 들려요.',
