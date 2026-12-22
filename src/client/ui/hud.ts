@@ -1,3 +1,4 @@
+import { AntennaPanel } from './antennaPanel';
 import { NAMED_RAIDS } from '../../core/simulation/namedRaids';
 import { SATIETY } from '../../core/simulation/farming';
 import { isTouchDevice, touchWording } from '../input/touchControls';
@@ -440,7 +441,7 @@ export class Stage1Hud {
   }
 
   public toggleFullMap(): void {
-    if (!this.showFullMap && (this.showMenu || this.sideModalEl.childElementCount)) this.closePanels();
+    if (!this.showFullMap && (this.showMenu || this.sideModalEl.childElementCount || this.transport.getSimulation().player.openAntenna)) this.closePanels();
     const hadFocus = this.fullMapModalEl.contains(document.activeElement);
     this.showFullMap = !this.showFullMap;
     this.hideRaidReport();
@@ -483,6 +484,8 @@ export class Stage1Hud {
     this.update(0, true);
   }
 
+  private antennaPanel: AntennaPanel | null = null;
+
   private pickHotbar(slot: number): void {
     this.transport.requestSelectHotbar(slot);
     this.actions.onHotbarPicked?.(slot);
@@ -498,6 +501,7 @@ export class Stage1Hud {
       p.openAssemblerCoord !== null ||
       p.openResearchCoord !== null ||
       p.openCoreConsole ||
+      p.openAntenna ||
       p.openRocketConsole
     );
   }
@@ -1549,6 +1553,10 @@ export class Stage1Hud {
   }
 
   private renderSideModal(sim: GameSimulation): void {
+    this.antennaPanel ??= new AntennaPanel(this.sideModalEl.parentElement!,
+      (direction) => { this.transport.requestAntennaSignal(direction); this.update(0, true); },
+      () => { this.transport.requestCloseModals(); this.update(0, true); });
+    this.antennaPanel.show(sim.player.openAntenna);
     const chest = sim.getOpenChestInventory();
     const furnace = sim.getOpenFurnaceState();
     const assembler = sim.getOpenAssemblerState();
@@ -2701,6 +2709,14 @@ export class Stage1Hud {
     }
 
     // Turrets & Furnaces on full map
+    const signal = sim.antenna?.signal;
+    if (signal && center.layer === 0 && size >= 120) {
+      // 안테나가 잡은 신호. 지도 밖이면 가장자리에 붙인다.
+      const sx = Math.min(size - 8, Math.max(4, half + (signal.x - center.x) / step));
+      const sy = Math.min(size - 4, Math.max(8, half + (signal.y - center.y) / step));
+      ctx.font = 'bold 11px system-ui'; ctx.strokeStyle = '#152124'; ctx.lineWidth = 3;
+      ctx.strokeText('?', sx - 3, sy + 4); ctx.fillStyle = '#6cf0ff'; ctx.fillText('?', sx - 3, sy + 4);
+    }
     for (const site of sim.landmarkSites) {
       if (center.layer !== 0) continue;
       let sx = half + (site.x - center.x) / step, sy = half + (site.y - center.y) / step;

@@ -23,6 +23,10 @@ function wildPlant(type: TileObjectType, displayName: string, primaryDrop: ItemI
 const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   [TileObjectType.HangarFrame]: facility(TileObjectType.HangarFrame, '드론 격납고 자리', 0),
   [TileObjectType.DroneHangar]: facility(TileObjectType.DroneHangar, '드론 격납고', 0),
+  [TileObjectType.AntennaFrame]: facility(TileObjectType.AntennaFrame, '통신 안테나 자리', 0),
+  [TileObjectType.Antenna]: facility(TileObjectType.Antenna, '통신 안테나', 0),
+  [TileObjectType.GreenhouseWall]: facility(TileObjectType.GreenhouseWall, '온실 유리벽', 0),
+  [TileObjectType.Vine]: { ...wildPlant(TileObjectType.Vine, '폭주한 덩굴', ItemId.Fiber, 2), maxHp: 30, regrowSeconds: 0 },
   [TileObjectType.Planter]: facility(TileObjectType.Planter, '텃밭', 60, ItemId.PlanterItem),
   [TileObjectType.WildBerry]: wildPlant(TileObjectType.WildBerry, '야생 열매 덤불', ItemId.Berry, 2),
   [TileObjectType.WildGrain]: wildPlant(TileObjectType.WildGrain, '야생 곡물', ItemId.Grain, 1, ItemId.GrainSeed),

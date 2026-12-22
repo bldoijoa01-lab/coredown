@@ -389,6 +389,41 @@ function buildHangar(built: boolean, frame: number): Texture {
   return toNearestTexture(addGroundShadow(addOutline(c, '#171d29'), 16, 37, 15, 3, 0.34));
 }
 
+/** 안테나 자리(점선)와 완성된 안테나. 접시는 두 장을 번갈아 그려 돈다. */
+function buildAntenna(built: boolean, frame: number): Texture {
+  const [c, ctx] = makeCanvas(32, 48);
+  if (!built) {
+    for (let x = 3; x < 29; x += 6) { px(ctx, x, 32, 3, 2, '#8fc8ff'); px(ctx, x, 44, 3, 2, '#8fc8ff'); }
+    for (let y = 32; y < 45; y += 5) { px(ctx, 2, y, 2, 3, '#8fc8ff'); px(ctx, 28, y, 2, 3, '#8fc8ff'); }
+    px(ctx, 15, 35, 2, 8, '#8fc8ff'); px(ctx, 12, 35, 8, 2, '#8fc8ff');
+    return toNearestTexture(c);
+  }
+  px(ctx, 9, 38, 14, 7, '#56747a'); px(ctx, 9, 38, 14, 2, '#a9bcae'); px(ctx, 14, 16, 4, 23, '#769699'); px(ctx, 14, 16, 1, 23, '#b5c5ad');
+  for (let y = 21; y < 38; y += 6) px(ctx, 11, y, 10, 1, '#56747a');
+  const wide = frame === 0;
+  px(ctx, wide ? 4 : 9, 8, wide ? 24 : 14, 9, '#d9e4ea'); px(ctx, wide ? 6 : 10, 15, wide ? 20 : 12, 4, '#9fb4bd'); px(ctx, wide ? 8 : 12, 11, wide ? 16 : 8, 3, '#8a9d96');
+  px(ctx, 15, 3, 2, 6, '#596877'); px(ctx, 13, 1, 6, 3, '#5ef2ff');
+  return toNearestTexture(addGroundShadow(addOutline(c, '#171d29'), 16, 45, 11, 3, 0.34));
+}
+
+/** 야생 온실의 유리벽과 폭주한 덩굴. */
+function buildGreenhouseWall(variant: number): Texture {
+  const [c, ctx] = makeCanvas(16, 34);
+  px(ctx, 0, 0, 16, 7, '#cfe9df'); px(ctx, 0, 0, 16, 2, '#f2fff9'); px(ctx, 0, 7, 16, 26, '#3f7f7a'); px(ctx, 2, 9, 12, 19, '#7fd8cf');
+  px(ctx, 3, 10, 3, 14, '#c6f5ee'); px(ctx, 7, 7, 2, 23, '#2f5f5c'); px(ctx, 0, 28, 16, 5, '#2b4a53');
+  if (variant === 1) { px(ctx, 9, 9, 5, 9, '#3f9c4e'); px(ctx, 11, 17, 2, 9, '#3f9c4e'); }
+  if (variant === 2) { ctx.clearRect(10, 9, 4, 7); px(ctx, 10, 16, 4, 2, '#e8f3ef'); }
+  return toNearestTexture(c);
+}
+
+function buildVine(): Texture {
+  const [c, ctx] = makeCanvas(16, 22);
+  px(ctx, 1, 9, 14, 12, '#2f7a44'); px(ctx, 3, 5, 6, 6, '#3f9c4e'); px(ctx, 9, 7, 5, 5, '#3f9c4e');
+  for (const [x, y] of [[3, 10], [8, 13], [11, 9], [5, 16], [12, 17]] as const) { px(ctx, x, y, 2, 2, '#99e06c'); }
+  px(ctx, 6, 3, 1, 6, '#58c25c'); px(ctx, 12, 4, 1, 6, '#58c25c'); px(ctx, 9, 11, 2, 2, '#d470ff');
+  return toNearestTexture(addOutline(c, '#152e1e'));
+}
+
 function buildAlienGrassCanvas(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 18);
   const blades: Array<[number, number, string]> = [
@@ -1342,6 +1377,25 @@ export class PixelSpriteAtlas {
         const key = `hangar/${built ? 1 : 0}/${built ? animFrame & 1 : 0}`;
         let texture = this.surveyTextures.get(key);
         if (!texture) { texture = buildHangar(built, animFrame & 1); this.surveyTextures.set(key, texture); }
+        return texture;
+      }
+      case TileObjectType.AntennaFrame: case TileObjectType.Antenna: {
+        const built = obj === TileObjectType.Antenna;
+        const key = `antenna/${built ? 1 : 0}/${built ? animFrame & 1 : 0}`;
+        let texture = this.surveyTextures.get(key);
+        if (!texture) { texture = buildAntenna(built, animFrame & 1); this.surveyTextures.set(key, texture); }
+        return texture;
+      }
+      case TileObjectType.GreenhouseWall: {
+        const variant = Math.abs(wx * 5 + wy * 3) % 3;
+        const key = `greenhouse/${variant}`;
+        let texture = this.surveyTextures.get(key);
+        if (!texture) { texture = buildGreenhouseWall(variant); this.surveyTextures.set(key, texture); }
+        return texture;
+      }
+      case TileObjectType.Vine: {
+        let texture = this.surveyTextures.get('vine');
+        if (!texture) { texture = buildVine(); this.surveyTextures.set('vine', texture); }
         return texture;
       }
       case TileObjectType.Planter: {

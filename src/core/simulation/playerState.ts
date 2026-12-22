@@ -108,6 +108,7 @@ export class PlayerState {
   public openChestCoord: TileCoord | null = null;
   public openFurnaceCoord: TileCoord | null = null;
   public openCoreConsole = false;
+  public openAntenna = false;
   public openRocketConsole = false;
   public openAssemblerCoord: TileCoord | null = null;
   public openResearchCoord: TileCoord | null = null;
