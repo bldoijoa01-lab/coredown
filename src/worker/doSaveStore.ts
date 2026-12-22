@@ -5,6 +5,14 @@ import type { SaveStore } from '../server/roomHub';
 const CHUNK_CHARS = 30_000;
 const MAX_KEYS_PER_PUT = 120;
 
+/** 새 저장소에 없으면 이전 서버에서 읽는다. 저장은 항상 새 저장소에 한다. */
+export function withLegacyRooms(store: SaveStore, readLegacy: (roomCode: string) => Promise<string | null>): SaveStore {
+  return {
+    write: (roomCode, text) => store.write(roomCode, text),
+    read: async (roomCode) => (await store.read(roomCode)) ?? readLegacy(roomCode),
+  };
+}
+
 export class DurableObjectSaveStore implements SaveStore {
   private queue: Promise<unknown> = Promise.resolve();
 

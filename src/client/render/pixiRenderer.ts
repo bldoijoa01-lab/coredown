@@ -110,9 +110,6 @@ export class PixiRenderer {
   private chunkLayer!: ChunkLayer;
   private objectLayer!: ObjectLayer;
   private playerSprite!: Sprite;
-  /** 협동에서는 서버 위치가 초당 20번만 와서, 내 캐릭터도 이어서 그린다. */
-  public smoothLocalPlayer = false;
-  private readonly self = { x: 0, y: 0 };
   private heldEquipment!: HeldEquipment;
   private placementGhostSprite!: Sprite;
   private proposalBannerText!: Text;
@@ -223,8 +220,8 @@ export class PixiRenderer {
     }
 
     this.sim = sim;
-    this.camX = this.self.x = sim.player.x;
-    this.camY = this.self.y = sim.player.y;
+    this.camX = sim.player.x;
+    this.camY = sim.player.y;
     this.damagedTile = null;
     this.damagedTimer = 0;
     this.shakeIntensity = 0;
@@ -271,16 +268,10 @@ export class PixiRenderer {
     if (!sim) return;
     this.animTime += dt;
 
-    const jump = Math.hypot(sim.player.x - this.self.x, sim.player.y - this.self.y);
-    // 부활·순간 이동처럼 멀리 옮겨지면 따라가지 않고 바로 놓는다.
-    const follow = !this.smoothLocalPlayer || jump > 4 ? 1 : 1 - Math.exp(-16 * dt);
-    this.self.x += (sim.player.x - this.self.x) * follow;
-    this.self.y += (sim.player.y - this.self.y) * follow;
-
     this.zoom += (this.targetZoom - this.zoom) * Math.min(1, dt * 10);
     const lerpFactor = 1 - Math.exp(-10 * dt);
-    this.camX += (this.self.x - this.camX) * lerpFactor;
-    this.camY += (this.self.y - this.camY) * lerpFactor;
+    this.camX += (sim.player.x - this.camX) * lerpFactor;
+    this.camY += (sim.player.y - this.camY) * lerpFactor;
 
     let shakeX = 0;
     let shakeY = 0;
@@ -413,8 +404,8 @@ export class PixiRenderer {
       this.camX,
       this.camY,
       this.zoom,
-      this.self.x,
-      this.self.y,
+      sim.player.x,
+      sim.player.y,
       this.objectLayer.visibleLights,
     );
 
@@ -434,8 +425,8 @@ export class PixiRenderer {
 
     const hasEquipmentArt = hasHeldEquipmentArt(heldDef.id);
     const aimDist = (hasEquipmentArt ? 1.55 : 0.85) * TILE_PX;
-    const ax = this.self.x * TILE_PX + Math.cos(sim.player.aimAngleRad) * aimDist;
-    const ay = this.self.y * TILE_PX + Math.sin(sim.player.aimAngleRad) * aimDist;
+    const ax = sim.player.x * TILE_PX + Math.cos(sim.player.aimAngleRad) * aimDist;
+    const ay = sim.player.y * TILE_PX + Math.sin(sim.player.aimAngleRad) * aimDist;
 
     // Subtle held item / weapon indicator next to player rotated along aim
     const swingKick =
@@ -445,8 +436,8 @@ export class PixiRenderer {
           ? 0.2
           : 0;
     const hAngle = sim.player.aimAngleRad + swingKick;
-    const hx = this.self.x * TILE_PX + Math.cos(hAngle) * 7.5;
-    const hy = (this.self.y - 0.1) * TILE_PX + Math.sin(hAngle) * 7.5;
+    const hx = sim.player.x * TILE_PX + Math.cos(hAngle) * 7.5;
+    const hy = (sim.player.y - 0.1) * TILE_PX + Math.sin(hAngle) * 7.5;
     if (heldDef.id !== ItemId.None && !hasEquipmentArt) {
       const col = parseInt(heldDef.color.slice(1), 16);
       this.aimGraphics.circle(hx, hy, 2.8).fill({ color: 0x0a1018, alpha: 0.78 });
@@ -458,8 +449,8 @@ export class PixiRenderer {
       const weapon = getWeaponByItemId(heldDef.id);
       if (weapon?.kind === 'ranged') {
         if ((weapon.pelletCount ?? 1) > 1 && (weapon.spreadRad ?? 0) > 0) {
-          const px = this.self.x * TILE_PX;
-          const py = this.self.y * TILE_PX;
+          const px = sim.player.x * TILE_PX;
+          const py = sim.player.y * TILE_PX;
           const halfSpread = (weapon.spreadRad ?? 0) * 0.5;
           const rPx = weapon.range * TILE_PX;
           const a0 = sim.player.aimAngleRad - halfSpread;
@@ -474,32 +465,32 @@ export class PixiRenderer {
             .arc(px, py, rPx, a0, a1)
             .stroke({ width: 0.9, color: 0xffd07a, alpha: 0.36 });
         } else {
-          const endX = this.self.x * TILE_PX + Math.cos(sim.player.aimAngleRad) * Math.min(weapon.range, 9) * TILE_PX;
-          const endY = this.self.y * TILE_PX + Math.sin(sim.player.aimAngleRad) * Math.min(weapon.range, 9) * TILE_PX;
+          const endX = sim.player.x * TILE_PX + Math.cos(sim.player.aimAngleRad) * Math.min(weapon.range, 9) * TILE_PX;
+          const endY = sim.player.y * TILE_PX + Math.sin(sim.player.aimAngleRad) * Math.min(weapon.range, 9) * TILE_PX;
           this.aimGraphics
             .moveTo(ax, ay)
             .lineTo(endX, endY)
             .stroke({ width: 0.8, color: 0x8ee6ff, alpha: 0.28 });
         }
       } else if (weapon?.kind === 'thrown_explosive') {
-        const dx = aimWorldX - this.self.x;
-        const dy = aimWorldY - this.self.y;
+        const dx = aimWorldX - sim.player.x;
+        const dy = aimWorldY - sim.player.y;
         const dist = Math.min(weapon.range, Math.hypot(dx, dy));
-        const tx = (this.self.x + Math.cos(sim.player.aimAngleRad) * dist) * TILE_PX;
-        const ty = (this.self.y + Math.sin(sim.player.aimAngleRad) * dist) * TILE_PX;
+        const tx = (sim.player.x + Math.cos(sim.player.aimAngleRad) * dist) * TILE_PX;
+        const ty = (sim.player.y + Math.sin(sim.player.aimAngleRad) * dist) * TILE_PX;
         this.aimGraphics
-          .moveTo(this.self.x * TILE_PX, this.self.y * TILE_PX)
+          .moveTo(sim.player.x * TILE_PX, sim.player.y * TILE_PX)
           .lineTo(tx, ty)
           .stroke({ width: 0.8, color: 0xffa666, alpha: 0.35 });
         this.aimGraphics
           .circle(tx, ty, weapon.blastRadius * TILE_PX)
           .stroke({ width: 1.0, color: 0xff7059, alpha: 0.45 });
       } else if (weapon?.kind === 'place_mine') {
-        const dx = aimWorldX - this.self.x;
-        const dy = aimWorldY - this.self.y;
+        const dx = aimWorldX - sim.player.x;
+        const dy = aimWorldY - sim.player.y;
         const dist = Math.min(weapon.range, Math.hypot(dx, dy));
-        const mx = this.self.x + Math.cos(sim.player.aimAngleRad) * dist;
-        const my = this.self.y + Math.sin(sim.player.aimAngleRad) * dist;
+        const mx = sim.player.x + Math.cos(sim.player.aimAngleRad) * dist;
+        const my = sim.player.y + Math.sin(sim.player.aimAngleRad) * dist;
         const tc = { x: Math.floor(mx), y: Math.floor(my), layer: sim.player.layer };
         const tile = sim.world.getTile(tc);
         const valid = tile.ground !== GroundType.Lava && !isObjectSolid(tile.object);
@@ -508,7 +499,7 @@ export class PixiRenderer {
         const outerCol = valid ? 0xff6e54 : 0xff4444;
         const innerCol = valid ? 0xffb84d : 0xff4444;
         this.aimGraphics
-          .moveTo(this.self.x * TILE_PX, this.self.y * TILE_PX)
+          .moveTo(sim.player.x * TILE_PX, sim.player.y * TILE_PX)
           .lineTo(tx, ty)
           .stroke({ width: 0.8, color: innerCol, alpha: 0.35 });
         this.aimGraphics
@@ -933,7 +924,7 @@ export class PixiRenderer {
       if (this.atmosphere.effectsEnabled) {
         this.footstepTimer -= dt;
         if (this.footstepTimer <= 0) {
-          this.spawnFootstepDust(this.self.x, this.self.y, sim.player.isDashing);
+          this.spawnFootstepDust(sim.player.x, sim.player.y, sim.player.isDashing);
           this.footstepTimer = sim.player.isDashing ? 0.045 : 0.16;
         }
       }
@@ -945,9 +936,9 @@ export class PixiRenderer {
     const bob = sim.player.isMoving ? Math.sin(this.walkAnimTime) * 1.15 : 0;
     this.playerSprite.visible = sim.player.lifeState !== 'respawning';
     this.playerSprite.texture = this.atlas.getPlayerTexture(sim.player.color, sim.player.visorColor);
-    this.playerSprite.x = this.self.x * TILE_PX;
-    this.playerSprite.y = (this.self.y + 0.15) * TILE_PX + bob;
-    this.playerSprite.zIndex = (this.self.y + 0.15) * 100;
+    this.playerSprite.x = sim.player.x * TILE_PX;
+    this.playerSprite.y = (sim.player.y + 0.15) * TILE_PX + bob;
+    this.playerSprite.zIndex = (sim.player.y + 0.15) * 100;
     this.playerSprite.rotation = sim.player.lifeState === 'downed' ? Math.PI * 0.45 : 0;
 
     if (sim.player.hurtFlashTimer > 0) {

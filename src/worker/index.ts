@@ -1,6 +1,12 @@
 import { RoomHub, type HubClient } from '../server/roomHub';
 import { ASSETS } from '../../dist-worker/assets.mjs';
-import { DurableObjectSaveStore } from './doSaveStore';
+import { DurableObjectSaveStore, withLegacyRooms } from './doSaveStore';
+
+/** 처음 만든 서버는 미국에 고정돼 있어 아시아에 새로 만들었다. 옛 이름은 저장한 방을 읽을 때만 쓴다. */
+const HUB_NAME = 'asia-1';
+const LEGACY_HUB_NAME = 'main';
+/** 서버끼리만 쓰는 경로. 바깥 요청은 아래 라우터가 넘기지 않는다. */
+const ROOM_EXPORT = '/__room/';
 
 interface Env {
   HUB: CfDurableObjectNamespace;
@@ -50,13 +56,25 @@ class WorkerHubClient implements HubClient {
 export class CoredownHub {
   private readonly hub: RoomHub;
 
+  private readonly saves: DurableObjectSaveStore;
+
   constructor(state: CfDurableObjectState, env: Env) {
-    this.hub = new RoomHub({ store: new DurableObjectSaveStore(state.storage), accessCode: env.COREDOWN_ACCESS_CODE });
+    this.saves = new DurableObjectSaveStore(state.storage);
+    const legacy = env.HUB.idFromName(LEGACY_HUB_NAME);
+    const store = String(state.id) === String(legacy) ? this.saves : withLegacyRooms(this.saves, async (roomCode) => {
+      const response = await env.HUB.get(legacy).fetch(new Request(`https://hub${ROOM_EXPORT}${encodeURIComponent(roomCode)}`));
+      return response.ok ? response.text() : null;
+    });
+    this.hub = new RoomHub({ store, accessCode: env.COREDOWN_ACCESS_CODE });
     this.hub.startLoop();
   }
 
   public async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname.startsWith(ROOM_EXPORT)) {
+      const saved = await this.saves.read(decodeURIComponent(url.pathname.slice(ROOM_EXPORT.length)));
+      return saved === null ? new Response('Not found', { status: 404 }) : new Response(saved);
+    }
     if (url.pathname === '/health') {
       return Response.json({ ok: true, ...this.hub.stats() });
     }
@@ -109,7 +127,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/ws' || url.pathname.startsWith('/ws/') || url.pathname === '/health') {
       // 모든 접속자가 같은 Durable Object로 모여야 같은 방을 쓴다.
-      return env.HUB.get(env.HUB.idFromName('main')).fetch(request);
+      return env.HUB.get(env.HUB.idFromName(HUB_NAME), { locationHint: 'apac' }).fetch(request);
     }
     return serveAsset(url.pathname);
   },

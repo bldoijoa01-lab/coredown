@@ -270,7 +270,6 @@ async function bootstrap(): Promise<void> {
       }, error => { if (transport === nextTransport) hud.board.result(error); });
     }
     input.syncHotbarSlot(sim.player.selectedHotbarIndex);
-    renderer.smoothLocalPlayer = nextTransport.mode !== 'local';
     wireSimEvents(sim);
     hud.forceRefresh();
   };

@@ -173,6 +173,8 @@ export class RoomHub {
       m.latestInput.interactPressed = false;
       m.latestInput.toggleHotbarSetPressed = false;
       m.latestInput.skipBleedoutPressed = false;
+      delete m.latestInput.claimX;
+      delete m.latestInput.claimY;
     }
 
     room.sim.tickMultiplayer(dt, inputs, false);

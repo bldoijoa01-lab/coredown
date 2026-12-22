@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 11, date: '2026-12-22', title: '멀티 입력 지연 개선', items: [
+    '협동에서 내 캐릭터가 키를 누르는 즉시 움직여요.',
+    '상시 협동 서버를 아시아로 옮겼어요. 저장한 방은 그대로 열려요.',
+  ] },
   { id: 10, date: '2026-12-22', title: '멀티 움직임·핫바 수정', items: [
     '협동에서 내 캐릭터가 순간이동하듯 튀던 것을 부드럽게 고쳤어요.',
     '핫바를 클릭하면 바로 선택되고, 핫바 위에서도 휠이 돼요.',

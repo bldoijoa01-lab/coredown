@@ -1,3 +1,4 @@
+import { MovementPredictor } from '../../core/net/movementPrediction';
 import type { MoveAmount } from '../../core/items/inventory';
 import type { SlotRef } from '../../core/simulation/playerState';
 import {
@@ -691,7 +692,7 @@ export class WebRtcClientTransport implements IGameTransport {
     }
     switch (msg.type) {
       case 'state':
-        applyStatePacket(this.sim, msg.packet);
+        this.prediction.reconcile(this.sim, () => applyStatePacket(this.sim, msg.packet));
         // 늦게 도착한 상태가 방금 고른 핫바 칸을 되돌리지 않게 한다.
         if (this.hotbar !== null) this.sim.player.selectedHotbarIndex = this.hotbar;
         break;
@@ -720,6 +721,7 @@ export class WebRtcClientTransport implements IGameTransport {
   }
 
   private hotbar: number | null = null;
+  private readonly prediction = new MovementPredictor();
 
   public sendInput(input: PlayerInputState): void {
     this.hotbar = input.selectedHotbarSlot;
@@ -737,6 +739,7 @@ export class WebRtcClientTransport implements IGameTransport {
 
   public tick(dt: number, _isNight = false): void {
     if (!this.latestInput || !this.dc || this.dc.readyState !== 'open') return;
+    this.prediction.predict(this.sim, this.latestInput, dt);
     this.sendAccumulator += dt;
     if (this.pendingDiscrete || this.sendAccumulator >= 0.05) {
       this.sendAccumulator = 0;
