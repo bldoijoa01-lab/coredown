@@ -717,7 +717,9 @@ async function bootstrap(): Promise<void> {
     }
 
     const bgmMode: BgmMode =
-      !inSession || blocked || sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory
+      !inSession
+        ? 'title'
+        : sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory || cinematic
         ? 'silent'
         : sim.rocketState && (sim.rocketState.status === 'charging' || sim.rocketState.status === 'launching')
           ? 'rocket'
@@ -726,7 +728,8 @@ async function bootstrap(): Promise<void> {
             : sim.isNight()
               ? 'night'
               : 'day';
-    sfx.updateBgm(dt, bgmMode);
+    sfx.updateBgm(dt, bgmMode, inSession ? { night: sim.isNight(), rain: sim.weather === 'rain' } : null);
+    sfx.updateSteps(dt, inSession && !blocked && sim.player.isMoving && !sim.player.isDashing && sim.player.lifeState === 'alive');
 
     if (inSession) renderer.render(dt, frameInput.aimWorldX, frameInput.aimWorldY);
     hud.update(dt, false, inSession && !blocked && renderer.showSignalOverlay
