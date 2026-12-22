@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 57, date: '2026-12-22', title: '선명한 전투 글씨', items: [
+    "'처치!'와 피해 숫자, 얻은 물건 이름이 흐릿하지 않고 또렷하게 보여요.",
+  ] },
   { id: 56, date: '2026-12-22', title: '더 살아 있는 움직임', items: [
     '적이 통통 걷고, 달려들고, 맞으면 움찔하고, 쓰러질 때 튕겨 넘어져요.',
     '총구 불꽃과 총알 꼬리, 칼을 따라가는 자국, 연기가 피는 폭발이 생겼어요. 포탑은 부드럽게 돌아요.',

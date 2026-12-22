@@ -2086,6 +2086,9 @@ export class PixiRenderer {
         fill: color,
         stroke: { color: 0x0b1018, width: 2 },
       },
+      // 카메라가 확대하는 만큼 미리 크게 그려 두어야 글자가 뭉개지지 않는다.
+      resolution: this.app.renderer.resolution * Math.max(1, this.zoom, this.targetZoom),
+      roundPixels: true,
     });
     t.anchor.set(0.5);
     t.x = x;
