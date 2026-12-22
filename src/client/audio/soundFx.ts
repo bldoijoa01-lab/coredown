@@ -264,24 +264,36 @@ export class SoundFx {
 
   // ── Mining, Power & Escape Rocket SFX (Stage 6) ──
 
-  public playMineHit(isWood: boolean): void {
+  /** progress(0~1)가 오를수록 높은 소리가 나서 곧 부서질 것을 알 수 있다. */
+  public playMineHit(isWood: boolean, progress = 0): void {
+    const pitch = 1 + progress * 0.6 + Math.random() * 0.06;
     if (isWood) {
-      this.tone(210, 120, 0.06, 'triangle', 0.05);
-      this.noiseBurst(0.05, 780, 0.04, 'bandpass');
+      this.tone(230 * pitch, 110 * pitch, 0.08, 'triangle', 0.09);
+      this.noiseBurst(0.06, 900 * pitch, 0.07, 'bandpass');
     } else {
-      this.tone(520, 290, 0.05, 'square', 0.032);
-      this.noiseBurst(0.04, 2400, 0.035, 'highpass');
+      this.tone(150, 70, 0.08, 'sine', 0.11);
+      this.tone(880 * pitch, 620 * pitch, 0.045, 'square', 0.035);
+      this.noiseBurst(0.05, 2200 * pitch, 0.07, 'bandpass');
     }
   }
 
   public playTileBreak(isWood: boolean): void {
+    this.tone(120, 45, 0.18, 'sine', 0.14);
     if (isWood) {
-      this.tone(260, 90, 0.14, 'triangle', 0.07);
-      this.noiseBurst(0.14, 620, 0.06, 'bandpass');
+      this.tone(300, 80, 0.18, 'triangle', 0.09);
+      this.noiseBurst(0.2, 700, 0.11, 'bandpass');
+      this.noiseBurst(0.12, 1600, 0.05, 'bandpass', 0.07);
     } else {
-      this.tone(410, 110, 0.12, 'sawtooth', 0.06);
-      this.noiseBurst(0.16, 1500, 0.07, 'lowpass');
+      this.tone(430, 100, 0.14, 'sawtooth', 0.07);
+      this.noiseBurst(0.22, 1300, 0.13, 'lowpass');
+      this.noiseBurst(0.1, 3200, 0.05, 'highpass', 0.08);
     }
+  }
+
+  /** 자원이 가방에 들어오는 '뽁'. 연달아 들어오면 음이 올라간다. */
+  public playCollect(step: number): void {
+    const base = 660 * Math.pow(2, Math.min(step, 10) / 12);
+    this.tone(base, base * 1.5, 0.07, 'sine', 0.08);
   }
 
   public playPowerSpark(isFuse: boolean): void {

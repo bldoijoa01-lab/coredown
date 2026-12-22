@@ -39,6 +39,7 @@ import { HeldEquipment, hasHeldEquipmentArt } from './heldEquipment';
 import { ObjectLayer } from './objectLayer';
 import { PixelSpriteAtlas, TILE_PX } from './pixelSprites';
 import { ArrivalShip } from './arrivalShip';
+import { MiningFx } from './miningFx';
 import { CrashLanding } from './crashLanding';
 import { wireCapacityWatts } from '../../core/simulation/powerSystem';
 import { SIGNAL_CHANNELS } from '../ui/signalPresentation';
@@ -157,6 +158,11 @@ export class PixiRenderer {
   private damagedHp = 0;
   private damagedMaxHp = 0;
   private damagedTimer = 0;
+  private readonly miningFx = new MiningFx();
+  /** 빨려 온 자원이 몸에 닿을 때 (연달아 주우면 step이 올라간다). */
+  public onLootArrived?: (step: number) => void;
+  private lootStep = 0;
+  private lootStepTimer = 0;
 
   private readonly particles: BurstParticle[] = [];
   private readonly popups: FloatingPopup[] = [];
@@ -220,6 +226,7 @@ export class PixiRenderer {
     this.worldContainer.addChild(this.aimGraphics);
     this.worldContainer.addChild(this.hpBarGraphics);
     this.worldContainer.addChild(this.fxContainer);
+    this.worldContainer.addChild(this.miningFx.container);
 
     this.app.stage.addChild(this.worldContainer);
     this.app.stage.addChild(this.atmosphere.screenFxContainer);
@@ -256,6 +263,7 @@ export class PixiRenderer {
     this.camY = sim.player.y;
     this.damagedTile = null;
     this.damagedTimer = 0;
+    this.miningFx.clear();
     this.shakeIntensity = 0;
 
     this.chunkLayer.setWorld(sim.world);
@@ -853,7 +861,16 @@ export class PixiRenderer {
   private drawBarsAndReviveArcs(sim: GameSimulation, dt: number): void {
     this.hpBarGraphics.clear();
 
+    this.objectLayer.updateJolts(dt);
+    this.lootStepTimer -= dt;
+    if (this.lootStepTimer <= 0) this.lootStep = 0;
+    if (this.miningFx.update(dt, sim.player.x * TILE_PX, (sim.player.y - 0.35) * TILE_PX) > 0) {
+      this.onLootArrived?.(this.lootStep++);
+      this.lootStepTimer = 0.5;
+    }
+    if (this.damagedTimer <= 0) this.miningFx.clearCracks();
     if (this.damagedTimer > 0 && this.damagedTile && this.damagedMaxHp > 0) {
+      this.miningFx.drawCracks(this.damagedTile.x * TILE_PX, this.damagedTile.y * TILE_PX, this.damagedHp / this.damagedMaxHp);
       this.damagedTimer -= dt;
       const ratio = Math.max(0, Math.min(1, this.damagedHp / this.damagedMaxHp));
       const bx = this.damagedTile.x * TILE_PX + 1;
@@ -1838,39 +1855,42 @@ export class PixiRenderer {
     this.damagedHp = ev.hp;
     this.damagedMaxHp = ev.maxHp;
     this.damagedTimer = 1.6;
+
+    const sim = this.sim;
+    if (!sim || ev.coord.layer !== sim.player.layer) return;
+    const def = getObjectDefinition(sim.world.getTile(ev.coord).object);
+    this.objectLayer.jolt(ev.coord.x, ev.coord.y);
+    this.miningFx.burst((ev.coord.x + 0.5) * TILE_PX, (ev.coord.y + 0.45) * TILE_PX,
+      sim.player.x * TILE_PX, sim.player.y * TILE_PX, this.dropColor(def.primaryDrop), 5, 1.2);
+    if (this.isNearPlayer(ev.coord)) this.shakeIntensity = Math.max(this.shakeIntensity, 0.9);
   }
 
   private handleTileBroken(ev: TileBrokenEvent): void {
+    const sim = this.sim;
+    if (!sim || ev.coord.layer !== sim.player.layer) return;
     const cx = (ev.coord.x + 0.5) * TILE_PX;
     const cy = (ev.coord.y + 0.5) * TILE_PX;
     const def = getObjectDefinition(ev.objectType);
-    const baseColor =
-      def.primaryDrop !== 0
-        ? parseInt(getItemDefinition(def.primaryDrop).color.slice(1), 16)
-        : 0xf0c954;
-
-    for (let i = 0; i < 8; i++) {
-      const g = new Graphics();
-      g.rect(-1.2, -1.2, 2.4, 2.4).fill({ color: baseColor });
-      g.x = cx;
-      g.y = cy;
-      this.fxContainer.addChild(g);
-      const angle = (Math.PI * 2 * i) / 8 + Math.random() * 0.4;
-      const speed = 18 + Math.random() * 24;
-      this.particles.push({
-        graphic: g,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 8,
-        life: 0.35 + Math.random() * 0.15,
-        maxLife: 0.5,
-        gravity: 65,
-      });
-    }
+    this.miningFx.burst(cx, cy, sim.player.x * TILE_PX, sim.player.y * TILE_PX, this.dropColor(def.primaryDrop), 18, 2.2);
+    if (this.damagedTile && this.damagedTile.x === ev.coord.x && this.damagedTile.y === ev.coord.y) this.damagedTimer = 0;
+    const mine = this.isNearPlayer(ev.coord);
+    if (mine) this.shakeIntensity = Math.max(this.shakeIntensity, 2.6);
 
     ev.drops.forEach((drop, idx) => {
       const itemDef = getItemDefinition(drop.id);
-      this.spawnFloatingText(cx, cy - 6 - idx * 8, `+${drop.count} ${itemDef.displayName}`, itemDef.color, 0.9);
+      // 빨려 오는 연출은 곁에서 캔 사람에게만 보인다.
+      if (mine) this.miningFx.drop(drop.id, drop.count, cx, cy);
+      this.spawnFloatingText(cx, cy - 8 - idx * 9, `+${drop.count} ${itemDef.displayName}`, itemDef.color, 1.1);
     });
+  }
+
+  private dropColor(id: ItemId): number {
+    return id === ItemId.None ? 0xf0c954 : parseInt(getItemDefinition(id).color.slice(1), 16);
+  }
+
+  private isNearPlayer(coord: TileCoord): boolean {
+    const p = this.sim!.player;
+    return Math.hypot(coord.x + 0.5 - p.x, coord.y + 0.5 - p.y) <= 4.5;
   }
 
   private updateFx(dt: number): void {

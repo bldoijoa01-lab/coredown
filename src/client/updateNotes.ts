@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 49, date: '2026-12-22', title: '캐는 손맛', items: [
+    '때릴 때마다 파편이 튀고 물체가 흔들리며 금이 가요. 부서지기 직전일수록 소리가 높아져요.',
+    '캔 자원이 튀어나왔다가 몸으로 빨려 들어와요.',
+  ] },
   { id: 48, date: '2026-12-22', title: '교신은 빠르게, 한 번만', items: [
     '관제사 도담의 교신 글자가 훨씬 빨리 나와요.',
     '이미 들은 교신은 다시 처음부터 말하지 않아요.',

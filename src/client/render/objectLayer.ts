@@ -26,6 +26,25 @@ export class ObjectLayer {
   public readonly container = new Container();
   private readonly atlas: PixelSpriteAtlas;
   private readonly sprites = new Map<string, ActiveObjectSprite>();
+  /** 방금 맞은 물체의 남은 흔들림 시간. */
+  private readonly jolts = new Map<string, number>();
+
+  public jolt(x: number, y: number): void {
+    this.jolts.set(`${x},${y}`, 0.18);
+  }
+
+  public updateJolts(dt: number): void {
+    for (const [key, left] of this.jolts) {
+      const entry = this.sprites.get(key);
+      const next = left - dt;
+      if (entry) {
+        const shake = next > 0 ? Math.sin(next * 90) * 2.4 * (next / 0.18) : 0;
+        entry.sprite.x = (entry.wx + 0.5) * TILE_PX + shake;
+        entry.sprite.tint = next > 0.11 ? 0xffd9a0 : 0xffffff;
+      }
+      if (next > 0 && entry) this.jolts.set(key, next); else this.jolts.delete(key);
+    }
+  }
   private readonly lights: VisibleLight[] = [];
   private animTime = 0;
   private transformAt: number | null = null;
