@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 60, date: '2026-12-22', title: '편해진 용광로', items: [
+    '광석 버튼 하나로 전부 넣고 모자란 연료까지 채워요.',
+    '광석 → 진행 → 주괴가 한눈에 보이고, 주괴 칸을 누르면 바로 받아요.',
+  ] },
   { id: 59, date: '2026-12-22', title: '총 강화', items: [
     '볼트 소총 피해 28 → 40, 산탄총 알당 14 → 20, 파열 소총 30 → 44(폭발 20 → 30).',
     '세 총 모두 더 빨리 쏴요.',
