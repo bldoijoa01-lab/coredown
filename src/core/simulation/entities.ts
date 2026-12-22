@@ -225,6 +225,13 @@ export interface PlayerRevivedEvent {
   readonly y: number;
 }
 
+export interface ChatEvent {
+  readonly playerId: string;
+  readonly name: string;
+  readonly color: string;
+  readonly text: string;
+}
+
 export interface PingEvent {
   readonly playerId: string;
   readonly x: number;

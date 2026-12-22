@@ -55,6 +55,7 @@ import type {
   MineEntity,
   NestEntity,
   PingEvent,
+  ChatEvent,
   PlayerDamagedEvent,
   PlayerRevivedEvent,
   PowerAlertEvent,
@@ -202,6 +203,8 @@ function angleDiff(a: number, b: number): number {
   return d;
 }
 
+export const CHAT_MAX_LENGTH = 100;
+
 export class GameSimulation {
   public readonly world: WorldMap;
   public readonly players = new Map<string, PlayerState>();
@@ -288,6 +291,8 @@ export class GameSimulation {
   private readonly structureRepairedListeners = new Set<(event: StructureRepairedEvent) => void>();
   private readonly playerRevivedListeners = new Set<(event: PlayerRevivedEvent) => void>();
   private readonly pingListeners = new Set<(event: PingEvent) => void>();
+  private readonly chatListeners = new Set<(event: ChatEvent) => void>();
+  private readonly lastChatAt = new Map<string, number>();
   private readonly powerEventListeners = new Set<(event: PowerAlertEvent) => void>();
   private readonly rocketEventListeners = new Set<(event: RocketEvent) => void>();
   private readonly coreDamagedListeners = new Set<(event: CoreDamagedEvent) => void>();
@@ -536,6 +541,11 @@ export class GameSimulation {
     this.playerRevivedListeners.add(listener);
     return () => this.playerRevivedListeners.delete(listener);
   }
+  public onChat(listener: (event: ChatEvent) => void): () => void {
+    this.chatListeners.add(listener);
+    return () => this.chatListeners.delete(listener);
+  }
+
   public onPing(listener: (event: PingEvent) => void): () => void {
     this.pingListeners.add(listener);
     return () => this.pingListeners.delete(listener);
@@ -593,6 +603,9 @@ export class GameSimulation {
       case 'player_revived':
         for (const l of this.playerRevivedListeners) l(ev.event);
         break;
+      case 'chat':
+        for (const l of this.chatListeners) l(ev.event);
+        break;
       case 'ping':
         for (const l of this.pingListeners) l(ev.event);
         break;
@@ -609,6 +622,17 @@ export class GameSimulation {
         for (const l of this.coreDamagedListeners) l(ev.event);
         break;
     }
+  }
+
+  /** 팀 채팅. 저장하지 않으며, 네트워크에서 온 값이라 길이와 속도를 제한한다. */
+  public sendChat(raw: unknown, playerId = this.localPlayerId, now = Date.now()): boolean {
+    const p = this.players.get(playerId);
+    if (!p || typeof raw !== 'string') return false;
+    const text = Array.from(raw.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()).slice(0, CHAT_MAX_LENGTH).join('');
+    if (!text || now - (this.lastChatAt.get(playerId) ?? -Infinity) < 500) return false;
+    this.lastChatAt.set(playerId, now);
+    for (const l of this.chatListeners) l({ playerId, name: p.name, color: p.color, text });
+    return true;
   }
 
   public emitPing(x: number, y: number, playerId = this.localPlayerId): void {

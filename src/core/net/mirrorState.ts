@@ -462,6 +462,9 @@ export function applyClientAction(
     case 'reject_core_proposal':
       sim.rejectCoreProposal(playerId);
       break;
+    case 'chat':
+      sim.sendChat(action.text, playerId);
+      break;
     case 'ping':
       sim.emitPing(action.x, action.y, playerId);
       break;

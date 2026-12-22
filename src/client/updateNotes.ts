@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 8, date: '2026-12-22', title: '팀 채팅', items: [
+    '협동 중 Enter를 누르거나 왼쪽 아래 ‘채팅’ 버튼으로 팀에게 말할 수 있어요.',
+  ] },
   { id: 7, date: '2026-12-22', title: '가로 화면 전용', items: [
     '폰과 태블릿에서는 가로로 돌려야 플레이할 수 있어요.',
     '협동에서 무전 안내가 개인 장비는 각자, 작업대·용광로는 팀 기준으로 나와요.',
