@@ -20,7 +20,7 @@ import {
   type TransportMode,
   type WorldSaveSnapshot,
 } from '../../core';
-import type { CrewAuth, CrewRoomView } from '../../core/net/crew';
+import type { CrewAuth, CrewAvatar, CrewRoomView } from '../../core/net/crew';
 import { ROOM_JOURNAL_LIMIT, type RoomJournalEntry, type RoomJournalWelcome } from '../../core/net/roomJournal';
 import type { RoomBoardCommand, RoomBoardView } from '../../core/net/roomBoard';
 
@@ -166,7 +166,8 @@ export class WebSocketTransport implements IGameTransport {
     auth: CrewAuth,
     roomCode: string,
     onRoom: (room: CrewRoomView) => void,
-  ): { ready: Promise<WebSocketTransport>; start(): void; cancel(): void } {
+    onMove: (name: string, avatar: CrewAvatar) => void = () => {},
+  ): { ready: Promise<WebSocketTransport>; start(): void; move(avatar: CrewAvatar): void; cancel(): void } {
     let socket: WebSocket | undefined;
     let ping: ReturnType<typeof setInterval> | undefined;
     const send = (msg: SignalMessage) => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg)); };
@@ -177,15 +178,16 @@ export class WebSocketTransport implements IGameTransport {
         ping ??= setInterval(() => send({ type: 'crew_ping' }), 30_000);
         onRoom(room);
       },
+      move: onMove,
     }).finally(() => clearInterval(ping));
-    return { ready, start: () => send({ type: 'crew_start' }), cancel: () => socket?.close() };
+    return { ready, start: () => send({ type: 'crew_start' }), move: (avatar) => send({ type: 'crew_move', avatar }), cancel: () => socket?.close() };
   }
 
   private static connectAndAwaitWelcome(
     wsUrl: string,
     handshake: SignalMessage,
     playerName: string,
-    waiting?: { open(socket: WebSocket): void; room(room: CrewRoomView): void },
+    waiting?: { open(socket: WebSocket): void; room(room: CrewRoomView): void; move(name: string, avatar: CrewAvatar): void },
   ): Promise<WebSocketTransport> {
     const url = new URL(wsUrl);
     if (url.protocol !== 'wss:' && (url.protocol !== 'ws:' || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
@@ -223,6 +225,8 @@ export class WebSocketTransport implements IGameTransport {
         if (msg.type === 'crew_room') {
           clearTimeout(timer);
           waiting?.room(msg.room);
+        } else if (msg.type === 'crew_pos') {
+          waiting?.move(msg.name, msg.avatar);
         } else if (msg.type === 'welcome') {
           settled = true;
           clearTimeout(timer);

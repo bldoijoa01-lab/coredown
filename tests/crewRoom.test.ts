@@ -45,6 +45,15 @@ describe('우리 방', () => {
     await guest.send({ type: 'crew_start' });
     expect(guest.last('welcome')).toBeUndefined();
 
+    // 대기실 위치는 다른 사람과, 나중에 온 사람에게도 전해진다.
+    const avatar = { x: 2, y: 0.5, suit: '#112233', visor: '#445566' };
+    await guest.send({ type: 'crew_move', avatar });
+    await guest.send({ type: 'crew_move', avatar: { ...avatar, suit: 'url(x)' } });
+    const late = client(hub);
+    await late.send({ type: 'crew_enter', auth: host, roomCode: code });
+    expect(late.last('crew_pos')).toEqual({ type: 'crew_pos', name: '친구', avatar: { ...avatar, x: 1 } });
+    hub.handleClose(late.socket);
+
     const outsider = client(hub);
     await outsider.send({ type: 'crew_enter', auth: stranger, roomCode: code });
     await outsider.send({ type: 'ws_join', roomCode: code, playerId: 'x', playerName: 'x' });

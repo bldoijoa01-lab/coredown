@@ -37,6 +37,7 @@ export class TitleScreen {
   private readonly avatar = document.createElement('div');
   private readonly panel = document.createElement('dialog');
   private leaveTimer = 0;
+  private readonly inviteNotice = document.createElement('section');
   private readonly accountButton = button('계정', () => this.account());
   constructor(host: HTMLElement, readonly profile: FlightProfile, private readonly callbacks: {
     account: AccountControls; open(tab: LobbyTab): void; createRoom(): void; crew(): void; load(meta: WorldSlotMeta): Promise<void>; name(): string; rename(name: string): void; apply(): void;
@@ -67,6 +68,10 @@ export class TitleScreen {
     this.recent.className = 'flight-card flight-recent';
     this.root.querySelector('.flight-side')!.append(profileCard, this.recent);
     this.panel.className = 'flight-dialog';
+    this.inviteNotice.className = 'flight-card flight-invite';
+    this.inviteNotice.setAttribute('role', 'status');
+    this.inviteNotice.hidden = true;
+    this.root.append(this.inviteNotice);
     host.append(this.root, this.panel);
     const hint = document.createElement('p'); hint.className = 'flight-sound-hint'; hint.textContent = '아무 곳이나 누르면 소리가 켜져요';
     this.root.append(hint);
@@ -78,6 +83,19 @@ export class TitleScreen {
     this.sync(); this.setRecent();
   }
   get isOpen(): boolean { return !this.root.hidden; }
+  /** 확인하지 않은 초대를 메뉴 숫자와 알림 카드로 보여 준다. */
+  setInvites(invites: readonly { owner: string; name: string }[]): void {
+    const menu = this.root.querySelector<HTMLButtonElement>('.flight-menu[aria-label^="우리 방"]')!;
+    menu.textContent = invites.length ? `우리 방 · 새 초대 ${invites.length}` : '우리 방';
+    menu.setAttribute('aria-label', menu.textContent);
+    menu.classList.toggle('has-invite', invites.length > 0);
+    const [first] = invites;
+    this.inviteNotice.hidden = !first;
+    if (!first) { this.inviteNotice.replaceChildren(); return; }
+    const text = document.createElement('p');
+    text.textContent = `${first.owner}님이 '${first.name}'에 초대했어요.`;
+    this.inviteNotice.replaceChildren(text, button('보러 가기', () => this.callbacks.crew()));
+  }
   get dialogOpen(): boolean { return this.panel.open; }
   /** 닫을 때는 메뉴가 먼저 빠지고 풍경이 게임 화면으로 녹아든다. */
   show(open: boolean): void {

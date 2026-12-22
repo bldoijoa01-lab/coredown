@@ -1680,3 +1680,11 @@ body {
 .crew-form { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
 .crew-form input { flex: 1; min-width: 0; }
 .flight-dialog .btn.crew-start { width: 100%; min-height: 44px; background: #a1fbce; color: #082526; font-weight: 750; }
+
+.flight-dialog.crew-dialog.in-lobby { width: min(640px, calc(100vw - 36px)); }
+.crew-deck { display: block; width: auto; max-width: 100%; max-height: 46dvh; aspect-ratio: 2 / 1; margin: 0 auto; image-rendering: pixelated; touch-action: none; cursor: pointer; }
+.in-lobby ul.crew-members { display: flex; flex-wrap: wrap; column-gap: 14px; }
+.flight-menu.has-invite { border-color: #f8dd82; color: #f8dd82; }
+.flight-invite { position: fixed; z-index: 2; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; border-color: #f8dd82; }
+.flight-invite[hidden] { display: none; }
+.flight-invite p { margin: 0; }

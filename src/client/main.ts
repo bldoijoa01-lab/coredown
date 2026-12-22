@@ -27,6 +27,8 @@ import { playIntroCutscene } from './ui/introCutscene';
 import { BrowserInput } from './input/browserInput';
 import { WebRtcClientTransport, WebRtcHostTransport } from './net/webRtcTransport';
 import { CrewPanel } from './ui/crewPanel';
+import { InviteWatch } from './ui/inviteWatch';
+import { crewRequest } from './net/crewRequest';
 import { WebSocketTransport } from './net/webSocketTransport';
 import { PixiRenderer } from './render/pixiRenderer';
 import {
@@ -627,6 +629,8 @@ async function bootstrap(): Promise<void> {
   const crewPanel: CrewPanel = new CrewPanel(hudRoot, {
     auth: () => accounts?.credentials ?? null,
     login: () => title.account(),
+    colors: () => ({ suit: profile.suit, visor: profile.visor }),
+    seen: (rooms) => inviteWatch.markSeen(rooms),
     entered: (ws, roomName) => {
       switchTransport(ws, `room-${ws.roomCode}`, roomName);
       // 대기실에서 함께 출발하면 착륙 장면을, 나중에 들어오면 합류 수송선을 보여 준다.
@@ -638,6 +642,17 @@ async function bootstrap(): Promise<void> {
       hud.showToast(`'${roomName}'에 들어왔어요.`, 3.2);
     },
   });
+  const inviteWatch: InviteWatch = new InviteWatch({
+    auth: () => accounts?.credentials ?? null,
+    list: (auth) => crewRequest({ type: 'crew_list', auth }),
+    update: (rooms, unseen, fresh) => {
+      title.setInvites(unseen);
+      crewPanel.refresh(rooms);
+      // 게임 중에는 한 번만 짧게 알린다.
+      if (inSession && fresh[0]) hud.showToast(`${fresh[0].owner}님이 '${fresh[0].name}'에 초대했어요. 메인 화면의 '우리 방'에서 확인해요.`, 6);
+    },
+  });
+  inviteWatch.start();
   const sessionAction = (text: string, fn: () => void) => {
     const control = document.createElement('button'); control.className = 'btn'; control.textContent = text;
     control.addEventListener('click', fn); session.append(control); return control;

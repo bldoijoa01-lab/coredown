@@ -13,6 +13,7 @@ import {
   CREW_LIST_LIMIT,
   CREW_OWNED_LIMIT,
   type CrewRoomView,
+  type CrewAvatar,
   TileObjectType,
   type ClientToHostMessage,
   type Difficulty,
@@ -42,6 +43,14 @@ interface Crew {
 /** 계정 이름으로 정하는 캐릭터. 다른 사람이 흉내 낼 수 없다. */
 const crewPlayerId = (name: string): string => `acct:${name.toLowerCase()}`;
 const NOT_INVITED = '초대받은 사람만 들어갈 수 있는 방이에요.';
+const COLOR = /^#[0-9a-f]{6}$/i;
+
+/** 다른 사람 화면에 그대로 그려지므로 범위와 색 형식을 확인한다. */
+function readAvatar(raw: CrewAvatar | undefined): CrewAvatar | null {
+  if (!raw || !Number.isFinite(raw.x) || !Number.isFinite(raw.y) || !COLOR.test(raw.suit) || !COLOR.test(raw.visor)) return null;
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  return { x: clamp(raw.x), y: clamp(raw.y), suit: raw.suit, visor: raw.visor };
+}
 
 const journalStructures = new Set([
   TileObjectType.Core, TileObjectType.Relay, TileObjectType.Turret, TileObjectType.Generator,
@@ -89,6 +98,7 @@ interface GameRoom {
   crew?: Crew;
   /** 시작 전 대기실에 있는 사람. 이름별로 하나. */
   readonly waiting?: Map<string, HubClient>;
+  readonly avatars?: Map<string, CrewAvatar>;
 }
 
 const isPlayerKey = (key?: string): key is string => typeof key === 'string' && /^[0-9a-f]{64}$/.test(key);
@@ -275,6 +285,17 @@ export class RoomHub {
       case 'crew_start':
         await this.handleCrewStart(client);
         return;
+      case 'crew_move': {
+        const bind = this.bindings.get(client.id);
+        const room = bind?.kind === 'crew_wait' ? this.rooms.get(bind.roomCode) : undefined;
+        const avatar = readAvatar(msg.avatar);
+        if (!room || !avatar) return;
+        room.avatars!.set(bind!.playerId, avatar);
+        for (const socket of room.waiting!.values()) {
+          if (socket !== client) this.sendJson(socket, { type: 'crew_pos', name: bind!.playerId, avatar });
+        }
+        return;
+      }
       case 'input': {
         const bind = this.bindings.get(client.id);
         if (bind?.kind !== 'ws_room') return;
@@ -383,6 +404,7 @@ export class RoomHub {
       playerKeys: new Map(),
       crew,
       waiting: new Map(),
+      avatars: new Map(),
     };
     this.wireRoomEvents(room);
     this.rooms.set(roomCode, room);
@@ -504,6 +526,9 @@ export class RoomHub {
     room.waiting!.set(name, client);
     this.bindings.set(client.id, { kind: 'crew_wait', roomCode: room.roomCode, playerId: name });
     this.broadcastWaiting(room);
+    for (const [other, avatar] of room.avatars!) {
+      if (other !== name && room.waiting!.has(other)) this.sendJson(client, { type: 'crew_pos', name: other, avatar });
+    }
   }
 
   private async handleCrewStart(client: HubClient): Promise<void> {
@@ -513,6 +538,7 @@ export class RoomHub {
     room.crew.started = true;
     const crowd = [...room.waiting!];
     room.waiting!.clear();
+    room.avatars!.clear();
     await Promise.all(crowd.map(([name, socket]) => {
       this.bindings.delete(socket.id);
       return this.enterRoom(room, socket, crewPlayerId(name), name, undefined, { landing: true });
@@ -792,6 +818,7 @@ export class RoomHub {
       const room = this.rooms.get(bind.roomCode);
       if (room?.waiting?.get(bind.playerId) === client) {
         room.waiting.delete(bind.playerId);
+        room.avatars!.delete(bind.playerId);
         this.broadcastWaiting(room);
       }
       return;
@@ -906,6 +933,7 @@ export class RoomHub {
         playerKeys: keys,
         crew,
         waiting: new Map(),
+        avatars: new Map(),
         storageUpgraded: personalLockers !== undefined,
         emptySince: typeof emptySince === 'number' && Number.isFinite(emptySince) ? emptySince : undefined,
       };
