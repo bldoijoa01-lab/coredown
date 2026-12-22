@@ -270,6 +270,7 @@ async function bootstrap(): Promise<void> {
       }, error => { if (transport === nextTransport) hud.board.result(error); });
     }
     input.syncHotbarSlot(sim.player.selectedHotbarIndex);
+    renderer.smoothLocalPlayer = nextTransport.mode !== 'local';
     wireSimEvents(sim);
     hud.forceRefresh();
   };
@@ -340,6 +341,7 @@ async function bootstrap(): Promise<void> {
     hudRoot,
     transport,
     {
+      onHotbarPicked: (slot) => input.syncHotbarSlot(slot),
       onOpenLobby: () => {
         if (inSession && !session.open) openSession();
       },
