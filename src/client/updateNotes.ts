@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 15, date: '2026-12-22', title: '진짜 같은 무전', items: [
+    '관제사 도담의 안내가 말풍선 교신으로 들어와요. 수신 신호가 뜨고 글자가 차례로 찍혀요.',
+  ] },
   { id: 14, date: '2026-12-22', title: '추락한 함선에서 시작', items: [
     '새 월드는 착륙 지점 바로 옆에 커다란 함선이 박혀 있어요.',
     '첫 재료는 나무를 캐는 대신 함선 옆 화물 상자를 우클릭해 챙겨요.',

@@ -204,6 +204,13 @@ export class SoundFx {
     this.tone(523, 784, 0.22, 'sine', 0.1, 0.11);
   }
 
+  /** 무전 수신: 지직 소리 뒤에 짧은 신호음 두 번. */
+  public playRadio(): void {
+    this.noiseBurst(0.12, 2600, 0.03, 'bandpass');
+    this.tone(880, 880, 0.07, 'sine', 0.05, 0.12);
+    this.tone(1175, 1175, 0.09, 'sine', 0.05, 0.22);
+  }
+
   public playPing(): void {
     this.tone(880, 660, 0.14, 'sine', 0.07);
   }

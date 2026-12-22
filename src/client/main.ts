@@ -393,6 +393,7 @@ async function bootstrap(): Promise<void> {
         }
       },
       onCraftFeedback: () => sfx.playCraft(),
+      onRadio: () => sfx.playRadio(),
     },
     {
       getQualityLabel: () => QUALITY_LABELS[profile.graphics],
