@@ -1630,3 +1630,5 @@ body {
 .antenna-east { grid-area: east; }
 .antenna-west { grid-area: west; }
 .antenna-close { grid-area: close; }
+
+.flight-pilot button + button { margin-left:12px; }

@@ -1,3 +1,4 @@
+import { ACCOUNT_BODY_LIMIT, AccountService } from '../server/accounts';
 import { RoomHub, type HubClient } from '../server/roomHub';
 import { ASSETS } from '../../dist-worker/assets.mjs';
 import { DurableObjectSaveStore, withLegacyRooms } from './doSaveStore';
@@ -58,6 +59,8 @@ export class CoredownHub {
 
   private readonly saves: DurableObjectSaveStore;
 
+  private readonly accounts: AccountService;
+
   constructor(state: CfDurableObjectState, env: Env) {
     this.saves = new DurableObjectSaveStore(state.storage);
     const legacy = env.HUB.idFromName(LEGACY_HUB_NAME);
@@ -65,6 +68,7 @@ export class CoredownHub {
       const response = await env.HUB.get(legacy).fetch(new Request(`https://hub${ROOM_EXPORT}${encodeURIComponent(roomCode)}`));
       return response.ok ? response.text() : null;
     });
+    this.accounts = new AccountService(this.saves);
     this.hub = new RoomHub({ store, accessCode: env.COREDOWN_ACCESS_CODE });
     this.hub.startLoop();
   }
@@ -77,6 +81,15 @@ export class CoredownHub {
     }
     if (url.pathname === '/health') {
       return Response.json({ ok: true, ...this.hub.stats() });
+    }
+    if (url.pathname === '/api/account') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      const text = await request.text();
+      if (text.length > ACCOUNT_BODY_LIMIT) return Response.json({ error: '저장이 너무 커요.' }, { status: 413 });
+      let body: unknown = null;
+      try { body = JSON.parse(text); } catch { /* 아래에서 잘못된 요청으로 답한다. */ }
+      const reply = await this.accounts.handle(body, request.headers.get('CF-Connecting-IP') ?? undefined);
+      return Response.json(reply.body, { status: reply.status, headers: { 'Cache-Control': 'no-store' } });
     }
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
       return new Response('WebSocket 연결만 받습니다.', { status: 426 });
@@ -125,7 +138,7 @@ function serveAsset(pathname: string): Response {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === '/ws' || url.pathname.startsWith('/ws/') || url.pathname === '/health') {
+    if (url.pathname === '/ws' || url.pathname.startsWith('/ws/') || url.pathname === '/health' || url.pathname === '/api/account') {
       // 모든 접속자가 같은 Durable Object로 모여야 같은 방을 쓴다.
       return env.HUB.get(env.HUB.idFromName(HUB_NAME), { locationHint: 'apac' }).fetch(request);
     }

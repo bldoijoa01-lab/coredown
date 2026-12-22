@@ -63,6 +63,9 @@ export function savePlayerIdentity(identity: PlayerIdentity): void {
 export class WorldSaveStore {
   private dbPromise: Promise<IDBDatabase | null> | null = null;
   private readonly memoryFallback = new Map<string, WorldSlotRecord>();
+  /** 계정 동기화가 저장과 삭제를 알아채는 자리. */
+  public onSaved?: () => void;
+  public onDeleted?: (worldId: string) => void;
 
   private openDb(): Promise<IDBDatabase | null> {
     if (this.dbPromise) return this.dbPromise;
@@ -166,6 +169,7 @@ export class WorldSaveStore {
     const db = await this.openDb();
     if (!db) {
       this.writeFallbackRecord(record);
+      this.onSaved?.();
       return record;
     }
 
@@ -183,6 +187,7 @@ export class WorldSaveStore {
         resolve();
       }
     });
+    this.onSaved?.();
     return record;
   }
 
@@ -221,6 +226,7 @@ export class WorldSaveStore {
   }
 
   public async deleteWorld(worldId: string): Promise<void> {
+    this.onDeleted?.(worldId);
     const db = await this.openDb();
     if (!db) {
       this.deleteFallbackRecord(worldId);
