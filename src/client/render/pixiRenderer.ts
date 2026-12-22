@@ -312,13 +312,13 @@ export class PixiRenderer {
     let viewX = this.camX;
     let viewY = this.camY;
     let zoom = this.zoom;
-    let landed = true;
     if (this.landing) {
-      const frame = this.landing.update(dt);
+      const frame = this.landing.update(dt,
+        { x: sim.player.x * TILE_PX, y: (sim.player.y + 0.15) * TILE_PX },
+        this.atlas.getPlayerTexture(sim.player.color, sim.player.visorColor));
       viewX += (this.landing.center.x - viewX) * frame.focus;
       viewY += (this.landing.center.y - viewY) * frame.focus;
       zoom *= frame.zoomScale;
-      landed = frame.landed;
       if (this.shakeEnabled) {
         shakeX += (Math.random() - 0.5) * frame.shake * 2;
         shakeY += (Math.random() - 0.5) * frame.shake * 2;
@@ -328,7 +328,8 @@ export class PixiRenderer {
     this.worldContainer.scale.set(zoom);
     this.worldContainer.x = Math.round(viewW * 0.5 - viewX * TILE_PX * zoom + shakeX);
     this.worldContainer.y = Math.round(viewH * 0.5 - viewY * TILE_PX * zoom + shakeY);
-    this.hiddenBeforeLanding = !landed;
+    // 착륙 연출 중에는 해치에서 걸어 나오는 그림이 캐릭터를 대신한다.
+    this.hiddenBeforeLanding = !!this.landing;
 
     this.chunkLayer.updateAround(sim.player.currentTileCoord);
 
