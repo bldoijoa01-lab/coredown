@@ -105,6 +105,9 @@ export enum TileObjectType {
   AutoMiner = 62,
   Pipe = 63,
   GlassWall = 64,
+  ElevatorBroken = 65,
+  Elevator = 66,
+  Bedrock = 67,
 }
 
 export interface TileObjectDefinition {

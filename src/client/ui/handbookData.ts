@@ -1,5 +1,5 @@
 import {
-  ADVANCEMENTS, ANTENNA_COST, ASSEMBLER_RECIPES, BALANCE, CORE_UPGRADE_COSTS, CraftingSystem, DRONE_COST,
+  ADVANCEMENTS, ANTENNA_COST, ELEVATOR_COST, ASSEMBLER_RECIPES, BALANCE, CORE_UPGRADE_COSTS, CraftingSystem, DRONE_COST,
   GREENHOUSE_COST, ITEM_REGISTRY, ItemCategory, ItemId, NAMED_RAIDS, RESEARCH_CATALOG, ROCKET_STAGE_SPECS,
   SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, getTierDisplayName, ToolTier,
 } from '../../core';
@@ -74,6 +74,7 @@ function usesOf(id: ItemId): Line[] {
   for (const tech of RESEARCH_CATALOG) if (has(tech.cost)) lines.push([`연구: ${tech.displayName}`]);
   if (has(DRONE_COST)) lines.push([goto('module:hangar', '드론 격납고'), ' 짓기']);
   if (has(ANTENNA_COST)) lines.push([goto('module:antenna', '통신 안테나'), ' 짓기']);
+  if (has(ELEVATOR_COST)) lines.push([goto('site-underground', '폐광 승강기'), ' 고치기']);
   if (has(GREENHOUSE_COST)) lines.push([goto('module:greenhouse', '온실'), ' 짓기']);
   const stages = ROCKET_STAGE_SPECS.filter((s) => has(s.ingredients)).map((s) => s.stage);
   if (stages.length) lines.push([goto('rocket', '탈출 로켓'), ` ${stages.join('·')}단계 조립`]);
@@ -271,7 +272,7 @@ const NOTEBOOK: readonly (readonly [string, string, string])[] = [
   ['한서', '추락한 화물칸', '"벽 안쪽에 발자국이 있다. 바깥에는 없다."'],
   ['솔', '야생 온실', '"그릇이 여섯 개 비어 있었다. 모두 배불렀다고 했다."'],
   ['타오', '폐광', '"돌이 대답했다. 내 목소리였다."'],
-  ['미르', LATER, '"승강기에 탄 건 둘인데, 무게는 셋이다."'],
+  ['미르', '지하 입구', '"승강기에 탄 건 둘인데, 무게는 셋이다."'],
   ['타오', LATER, '"결정이 내일 내가 할 말을 먼저 했다."'],
   ['윤', LATER, '"박자를 풀었다. 부르는 게 아니다. 세고 있다."'],
   ['한서', LATER, '"타오가 문을 두드린다. 타오는 내 옆에서 자고 있다."'],
@@ -374,6 +375,13 @@ const topics: Entry[] = [
   topic('원정지', 'site-mine', '폐광', {
     what: [['안테나 신호로 찾아요. 광석과 주괴가 남아 있어요.']], from: [[goto('module:antenna', '통신 안테나'), '에서 방향을 고르면 지도에 ?로 떠요.']],
     legend: ['site-mine', '마지막 교대조는 올라오지 않았고, 곡괭이 소리만 가끔 들린다고 한다.'],
+  }),
+  topic('원정지', 'site-underground', '지하 1층', {
+    what: [['폐광의 승강기 아래에 있는 동굴이에요. 어둡고 산소가 부족해요. 태양광·코어·발사대는 놓을 수 없어요.']],
+    from: [['고장 난 승강기를 한 번 고치면 팀이 계속 써요: ', ...cost(ELEVATOR_COST)]],
+    uses: [['희귀 광맥, 발광 버섯, 옛 광부의 상자(처음 찾으면 산업 공구 연구가 열려요)']],
+    tips: [[link(ItemId.TorchItem), '과 ', link(ItemId.OxygenTank), '를 챙겨요.'], ['전력은 지상 승강기까지 중계기로 이으면 내려와요.'],
+      ['채굴기 소음이 쌓이면 ', goto('burrower', '굴착형'), '이 나오고, 지하를 비워 두면 지상으로 올라와요.']],
   }),
   module('hangar', '드론 격납고', DRONE_COST, '함선 기지 오른쪽에 자리가 생겨요. 드론이 목재·돌·섬유를 분당 2개씩 200개까지 모아요. 구리는 모으지 않아요.'),
   module('antenna', '통신 안테나', ANTENNA_COST, '격납고를 지으면 왼쪽에 자리가 생겨요. 두 번 우클릭해 가동하면 돌진 떼가 한 번 오고, 그 뒤 원정지 신호를 잡아요.'),

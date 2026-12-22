@@ -68,8 +68,8 @@ export const LORE: Readonly<Record<string, Condition>> = {
   'page-5': (s) => s.guideFlags.has('found:cargo') || nearSignal('hold')(s),
   'page-6': nearSignal('greenhouse'),
   'page-7': nearSignal('mine'),
-  // 8~12쪽은 그 장소를 구현할 때 연다.
-  'page-8': () => false,
+  'page-8': (s) => !!s.elevator?.open,
+  // 9~12쪽은 그 장소를 구현할 때 연다.
   'page-9': () => false,
   'page-10': () => false,
   'page-11': () => false,

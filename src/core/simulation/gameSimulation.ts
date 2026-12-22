@@ -1,3 +1,4 @@
+import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
 import { COAL_FUEL_MULT, MINER_SECONDS, MINER_STORE_MAX, MINER_WATTS, VEIN_ORES, type MinerState } from './industry';
 import { ANTENNA_COST, ANTENNA_OFFSET, ANTENNA_RAID_SIZE, SIGNAL_DIRECTIONS, SIGNAL_SITES, SIGNAL_SITE_ORDER, signalCrates, signalSiteTiles, type AntennaState, type SignalDirection, type SignalSite } from './antenna';
@@ -241,6 +242,9 @@ export class GameSimulation {
   public readonly planters = new Map<string, PlanterState>();
   public readonly pots = new Map<string, PotState>();
   public readonly miners = new Map<string, MinerState>();
+  public elevator: ElevatorState | null = null;
+  public readonly elevatorContributions = new Map<ItemId, number>();
+  private caveNoise = 0;
   public greenhouse: GreenhouseState | null = null;
   public readonly greenhouseContributions = new Map<ItemId, number>();
   public readonly landmarkSites: ReturnType<typeof getLandmarkSites>;
@@ -819,6 +823,7 @@ export class GameSimulation {
     this.world.tickRegrowth(safeDt);
     this.tickPlanters(safeDt, isNight);
     this.tickMiners(safeDt);
+    this.tickCave(safeDt);
     if (this.hangar) advanceDrones(this.hangar, safeDt);
     for (const p of this.getConnectedPlayers()) this.tickFood(p, safeDt, inputs.get(p.id));
     this.tickFurnaces(safeDt);
@@ -943,6 +948,7 @@ export class GameSimulation {
     // 비운 화물 상자는 기록해 둔다. 참가자 화면은 자기가 연 상자만 받고, 비운 상자는 보관에 다시 쓰이기 때문이다.
     this.ensureModuleFrames();
     this.checkSignalCleared();
+    this.ensureElevator();
     for (const c of this.uncheckedCrates()) if (this.chests.get(tileKey(c))?.isEmpty) this.guideFlags.add(crateFlag(c));
     if (this.isNight() && this.coreCoord) this.guideFlags.add('night');
     if ([...this.generators.values()].some((g) => g.fuelSeconds > 0)) this.guideFlags.add('generator-running');
@@ -975,7 +981,7 @@ export class GameSimulation {
     }
     const explorers = this.getConnectedPlayers().filter((p) => p.isAlive && this.world.getTile(p.currentTileCoord).biome !== BiomeType.LandingPlains);
     for (const p of explorers) {
-      if (this.enemies.filter((e) => e.nightRoamer).length >= 4 || this.enemies.some((e) => e.nightRoamer && e.layer === p.layer && Math.hypot(e.x - p.x, e.y - p.y) < 13)) continue;
+      if (p.layer !== 0 || this.enemies.filter((e) => e.nightRoamer).length >= 4 || this.enemies.some((e) => e.nightRoamer && e.layer === p.layer && Math.hypot(e.x - p.x, e.y - p.y) < 13)) continue;
       const angle = this.nestRand(Math.floor(p.x + p.y), Math.floor(this.threat.elapsedActiveTime)) * Math.PI * 2;
       for (let i = 0; i < 8; i++) {
         const x = p.x + Math.cos(angle + i * Math.PI / 4) * 8;
@@ -1484,6 +1490,8 @@ export class GameSimulation {
     if (!this.coreCoord) {
       return true;
     }
+    // 지하는 동굴 안이 전부다. 전력이 닿기 전에도 횃불을 놓을 수 있어야 한다.
+    if (target.layer < 0) return true;
     if (target.layer !== this.coreCoord.layer) {
       return false;
     }
@@ -1549,6 +1557,7 @@ export class GameSimulation {
     if (objType === TileObjectType.GeothermalGenerator && existing.ground !== GroundType.GeothermalVent) {
       return false;
     }
+    if (target.layer < 0 && (objType === TileObjectType.SolarPanel || objType === TileObjectType.Core || objType === TileObjectType.RocketPad)) return false;
     const onVein = objType === TileObjectType.AutoMiner && VEIN_ORES[existing.object] !== undefined;
     if (objType === TileObjectType.AutoMiner && !onVein) return false;
     if (!onVein && existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
@@ -1906,6 +1915,10 @@ export class GameSimulation {
     }
     if (objType === TileObjectType.GeothermalGenerator && existing.ground !== GroundType.GeothermalVent) {
       this.emitToast('지열 발전기는 지열 분출구 위에만 설치할 수 있습니다.', p.id);
+      return false;
+    }
+    if (target.layer < 0 && (objType === TileObjectType.SolarPanel || objType === TileObjectType.Core || objType === TileObjectType.RocketPad)) {
+      this.emitToast('지하에는 설치할 수 없어요.', p.id);
       return false;
     }
     const onVein = objType === TileObjectType.AutoMiner && VEIN_ORES[existing.object] !== undefined;
@@ -2553,6 +2566,14 @@ export class GameSimulation {
       if (aimedObj === TileObjectType.Greenhouse) {
         this.closeModals(p.id);
         this.useGreenhouse(p); return;
+      }
+      if (aimedObj === TileObjectType.ElevatorBroken) {
+        this.closeModals(p.id);
+        this.repairElevator(p, aimed); return;
+      }
+      if (aimedObj === TileObjectType.Elevator) {
+        this.closeModals(p.id);
+        this.rideElevator(p); return;
       }
       if (aimedObj === TileObjectType.AutoMiner) {
         this.closeModals(p.id);
@@ -3654,6 +3675,77 @@ export class GameSimulation {
     const left = p.inventory.addItem(ore, miner.stored);
     this.emitToast(left < miner.stored ? `${name} ${miner.stored - left}개를 꺼냈어요.` : '가방이 가득 차 꺼낼 수 없어요.', p.id);
     miner.stored = left;
+  }
+
+  /** 폐광 신호에 승강기가 없으면(예전에 생긴 신호) 하나 놓는다. */
+  private ensureElevator(): void {
+    const signal = this.antenna?.signal;
+    if (signal?.kind !== 'mine') return;
+    if (!this.elevator) this.elevator = { x: signal.x, y: signal.y, open: false };
+    if (this.elevator.x !== signal.x || this.elevator.y !== signal.y) return;
+    const coord = { x: signal.x, y: signal.y, layer: 0 };
+    const tile = this.world.getTile(coord);
+    if (tile.object === TileObjectType.None) this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.ElevatorBroken));
+  }
+
+  private repairElevator(p: PlayerState, coord: TileCoord): void {
+    if (coord.layer !== 0) return;
+    const elevator = this.elevator ?? (this.elevator = { x: coord.x, y: coord.y, open: false });
+    if (elevator.x !== coord.x || elevator.y !== coord.y || elevator.open) return;
+    if (!this.contributeToModule(p, '승강기', ELEVATOR_COST, this.elevatorContributions)) return;
+    elevator.open = true;
+    const tile = this.world.getTile(coord);
+    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.Elevator));
+    for (const t of caveTiles(elevator, this.world.seed)) this.world.setTile({ x: t.x, y: t.y, layer: -1 }, createTileWithObject(t.ground, t.biome, t.object));
+    const chest = new Inventory(CHEST_INVENTORY_SLOTS);
+    for (const { id, count } of OLD_CHEST_LOOT) chest.addItem(id, count);
+    this.chests.set(tileKey({ x: elevator.x + OLD_CHEST_OFFSET.x, y: elevator.y + OLD_CHEST_OFFSET.y, layer: -1 }), chest);
+    // 도관: 지상 전력망이 닿으면 지하까지 흐른다.
+    this.addPowerNodeFor(coord, 'relay', 0);
+    this.addPowerNodeFor({ ...coord, layer: -1 }, 'relay', 0);
+    this.power.addLink(tileKey(coord), tileKey({ ...coord, layer: -1 }), 'iron', false, true);
+    this.power.autoLink(tileKey(coord));
+    this.emitToast('함선 AI · 승강기가 움직여요! 우클릭해 내려가세요. 지하는 어둡고 산소가 부족해요.');
+    for (const listener of this.milestoneListeners) listener();
+  }
+
+  private rideElevator(p: PlayerState): void {
+    const elevator = this.elevator;
+    if (!elevator?.open) return;
+    const layer = p.layer < 0 ? 0 : -1;
+    const spot = ([[0, 1], [-1, 1], [1, 1], [-1, 0], [1, 0], [0, -1]] as const)
+      .find(([dx, dy]) => !this.overlapsSolid(elevator.x + dx + 0.5, elevator.y + dy + 0.5, p.radius, layer));
+    if (!spot) { this.emitToast('승강기 앞이 막혀 있어요.', p.id); return; }
+    p.layer = layer;
+    p.x = elevator.x + spot[0] + 0.5; p.y = elevator.y + spot[1] + 0.5;
+    this.revealFogAround(p.x, p.y, p.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
+    this.emitToast(layer < 0 ? '지하로 내려왔어요.' : '지상으로 올라왔어요.', p.id);
+  }
+
+  /** 채굴기 소음이 쌓이면 굴착형이 나오고, 옛 광부의 상자를 찾으면 설계도를 얻는다. */
+  private tickCave(dt: number): void {
+    const elevator = this.elevator;
+    if (!elevator?.open) return;
+    const chestX = elevator.x + OLD_CHEST_OFFSET.x, chestY = elevator.y + OLD_CHEST_OFFSET.y;
+    if (!this.guideFlags.has('old-blueprint') && this.getConnectedPlayers().some((p) => p.layer < 0 && Math.hypot(p.x - chestX - .5, p.y - chestY - .5) <= 3)) {
+      this.guideFlags.add('old-blueprint');
+      this.unlockedTechs.add('industrial_tools');
+      this.emitToast('옛 광부의 설계도를 찾았어요! 산업 공구·전력 조명이 해금됐어요.');
+    }
+    const running = [...this.miners].filter(([key, m]) => m.coord.layer < 0 && this.power.satisfactionOf(key) > 0 && m.stored < MINER_STORE_MAX);
+    this.caveNoise += running.length * dt;
+    if (this.caveNoise < CAVE_NOISE_LIMIT) return;
+    this.caveNoise = 0;
+    const miner = running[0]![1].coord;
+    let spawned = 0;
+    for (let i = 0; i < 12 && spawned < CAVE_BURROWERS; i++) {
+      const angle = i * 2.4;
+      const x = miner.x + 0.5 + Math.cos(angle) * 6, y = miner.y + 0.5 + Math.sin(angle) * 6;
+      if (Math.hypot(x - elevator.x, y - elevator.y) > 20) continue;
+      this.spawnEnemy('burrower', x, y, -1);
+      spawned++;
+    }
+    if (spawned) this.emitToast('⚠ 채굴기 소음을 듣고 지하에서 뭔가 파고 와요!');
   }
 
   private tickPlanters(dt: number, night: boolean): void {
@@ -5143,6 +5235,7 @@ export class GameSimulation {
       }
     };
     for (const g of this.generators.values()) consider(g.coord);
+    if (layer < 0) for (const m of this.miners.values()) consider(m.coord);
     for (const c of this.solarPanels.values()) consider(c);
     for (const c of this.geothermalGenerators.values()) consider(c);
     for (const c of this.oxygenGenerators.values()) consider(c);
@@ -5569,8 +5662,17 @@ export class GameSimulation {
 
       if (e.kind === 'burrower') {
         const infraCoord = (e.raid === 'tunnel' ? this.findNearestSupplyChest(e.x, e.y, e.layer) : null) ?? this.findNearestInfraTarget(e.x, e.y, e.layer);
-        const tx = infraCoord ? infraCoord.x + 0.5 : this.coreCoord ? this.coreCoord.x + 0.5 : this.player.x;
-        const ty = infraCoord ? infraCoord.y + 0.5 : this.coreCoord ? this.coreCoord.y + 0.5 : this.player.y;
+        // 지하의 굴착형은 설비가 없으면 승강기로 가고, 닿으면 지상으로 올라온다.
+        const shaft = e.layer < 0 ? this.elevator : null;
+        if (shaft && Math.hypot(shaft.x + 0.5 - e.x, shaft.y + 1.5 - e.y) < 1.6 && !alivePlayers.some((pl) => pl.layer < 0)) {
+          e.layer = 0;
+          this.emitToast('⚠ 굴착형이 승강기를 타고 지상으로 올라왔어요!');
+        }
+        const unwatched = shaft !== null && !alivePlayers.some((pl) => pl.layer === e.layer);
+        const fallback = shaft && e.layer < 0 ? { x: shaft.x, y: shaft.y + 1 } : this.coreCoord;
+        const goal = unwatched ? fallback : infraCoord ?? fallback;
+        const tx = goal ? goal.x + 0.5 : this.player.x;
+        const ty = goal ? goal.y + 0.5 : this.player.y;
         const dx = tx - e.x;
         const dy = ty - e.y;
         const dist = Math.hypot(dx, dy);

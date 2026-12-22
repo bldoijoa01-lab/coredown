@@ -149,6 +149,8 @@ export function buildStatePacket(
     greenhouse: sim.greenhouse ? { coord: { ...sim.greenhouse.coord }, slots: sim.greenhouse.slots.map((s) => ({ ...s })) } : null,
     greenhouseContributions: [...sim.greenhouseContributions],
     miners: Array.from(sim.miners.values()).map((c) => ({ ...c, coord: { ...c.coord } })),
+    elevator: sim.elevator ? { ...sim.elevator } : null,
+    elevatorContributions: [...sim.elevatorContributions],
     assemblers: Array.from(sim.assemblers.values()).map((a) => ({ ...a, coord: { ...a.coord } })),
     researchStations: Array.from(sim.researchStations.values()).map((c) => ({ ...c })),
     electricLamps: Array.from(sim.electricLamps.values()).map((c) => ({ ...c })),
@@ -339,6 +341,9 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     mirrorSim.dropBags.push({ ...b, items: b.items.map((it) => ({ ...it })) });
   }
 
+  mirrorSim.elevator = packet.elevator ? { ...packet.elevator } : null;
+  mirrorSim.elevatorContributions.clear();
+  for (const [id, count] of packet.elevatorContributions ?? []) mirrorSim.elevatorContributions.set(id, count);
   mirrorSim.miners.clear();
   for (const c of packet.miners ?? []) mirrorSim.miners.set(tileKey(c.coord), { ...c, coord: { ...c.coord } });
   mirrorSim.pots.clear();

@@ -499,6 +499,7 @@ export class PixiRenderer {
 
     this.atmosphere.timeOfDay = sim.timeOfDay;
     this.atmosphere.weather = sim.weather;
+    this.atmosphere.underground = sim.player.layer < 0;
     this.atmosphere.update(
       dt,
       viewW,
@@ -856,7 +857,7 @@ export class PixiRenderer {
     }
 
     for (const e of sim.enemies) {
-      if (e.hp < e.maxHp) {
+      if (e.layer === sim.player.layer && e.hp < e.maxHp) {
         const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp));
         const bx = e.x * TILE_PX - 7;
         const by = e.y * TILE_PX - 14;
@@ -866,6 +867,7 @@ export class PixiRenderer {
     }
 
     for (const n of sim.nests) {
+      if (n.layer !== sim.player.layer) continue;
       const topY = n.y * TILE_PX - (n.sizeTier === 'large' ? 20 : n.sizeTier === 'medium' ? 16 : 13);
       if (n.hp < n.maxHp) {
         const w = n.sizeTier === 'large' ? 26 : 20;
@@ -959,7 +961,7 @@ export class PixiRenderer {
 
     // Remote teammate mini HP bars & downed revive progress arc
     for (const p of sim.getConnectedPlayers()) {
-      if (p.id !== sim.localPlayerId && p.lifeState !== 'respawning') {
+      if (p.id !== sim.localPlayerId && p.layer === sim.player.layer && p.lifeState !== 'respawning') {
         const bx = p.x * TILE_PX - 7;
         const by = p.y * TILE_PX - 19;
         const ratio = Math.max(0, Math.min(1, p.hp / Math.max(1, p.maxHp)));
@@ -1063,7 +1065,7 @@ export class PixiRenderer {
     const lerp = 1 - Math.exp(-14 * dt);
 
     for (const p of sim.getConnectedPlayers()) {
-      if (p.id === sim.localPlayerId) continue;
+      if (p.id === sim.localPlayerId || p.layer !== sim.player.layer) continue;
       seen.add(p.id);
       let vis = this.remotePlayerVisuals.get(p.id);
       if (!vis) {
@@ -1189,7 +1191,7 @@ export class PixiRenderer {
 
     // Violet energy siphon beams from attached 'attracted' enemies
     for (const e of sim.enemies) {
-      if (e.kind !== 'attracted' || !e.drainingNodeId) continue;
+      if (e.layer !== sim.player.layer || e.kind !== 'attracted' || !e.drainingNodeId) continue;
       const node = sim.power.nodes.get(e.drainingNodeId);
       if (!node) continue;
       const jitter = Math.sin(this.animTime * 28 + e.id) * 2.2;
@@ -1212,6 +1214,7 @@ export class PixiRenderer {
     const lerp = 1 - Math.exp(-16 * dt);
 
     for (const e of sim.enemies) {
+      if (e.layer !== sim.player.layer) continue;
       seen.add(e.id);
       const tex =
         e.kind === 'burrower'
@@ -1266,6 +1269,7 @@ export class PixiRenderer {
     const frame = Math.floor(this.animTime * 3) & 1;
     const seen = new Set<number>();
     for (const n of sim.nests) {
+      if (n.layer !== sim.player.layer) continue;
       seen.add(n.id);
       const tex = this.atlas.nestTextures[n.sizeTier][frame];
       let sp = this.nestSprites.get(n.id);
@@ -1407,6 +1411,7 @@ export class PixiRenderer {
     const seen = new Set<number>();
     const bob = Math.sin(this.animTime * 4) * 1.4;
     for (const bag of sim.dropBags) {
+      if (bag.layer !== sim.player.layer) continue;
       seen.add(bag.id);
       let sp = this.dropBagSprites.get(bag.id);
       if (!sp) {
@@ -1432,6 +1437,7 @@ export class PixiRenderer {
     this.entityFxGraphics.clear();
 
     for (const bag of sim.dropBags) {
+      if (bag.layer !== sim.player.layer) continue;
       const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 5);
       this.entityFxGraphics
         .circle(bag.x * TILE_PX, bag.y * TILE_PX, 7 + pulse * 3)
@@ -1439,6 +1445,7 @@ export class PixiRenderer {
     }
 
     for (const p of sim.projectiles) {
+      if (p.layer !== sim.player.layer) continue;
       const col = parseInt(p.color.slice(1), 16);
       const px = p.x * TILE_PX;
       const py = p.y * TILE_PX;
