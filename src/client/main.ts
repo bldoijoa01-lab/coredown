@@ -654,7 +654,8 @@ async function bootstrap(): Promise<void> {
 
     const blocked = lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen;
     if (inSession && !blocked && !hud.showFullMap) transport.sendInput({ ...frameInput, suitColor: profile.suit, visorColor: profile.visor });
-    else if (inSession && !blocked && hud.showFullMap) transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
+    // 지도를 펼친 채로 걸을 수 있다. 이동만 보내고 채굴·사용은 막는다.
+    else if (inSession && !blocked && hud.showFullMap) transport.sendInput({ ...createEmptyInput(sim.player.selectedHotbarIndex), moveX: frameInput.moveX, moveY: frameInput.moveY, dashPressed: frameInput.dashPressed, suitColor: profile.suit, visorColor: profile.visor });
     else if (inSession && transport.mode !== 'local') transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
     if (inSession && (!blocked || transport.mode !== 'local')) transport.tick(dt, sim.isNight());
     if (inSession && !blocked) {

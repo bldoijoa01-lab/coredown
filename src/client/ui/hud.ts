@@ -1,3 +1,4 @@
+import { loadPins, savePins, togglePin, type MapPin } from './mapPins';
 import type { SlotRef } from '../../core/simulation/playerState';
 import {
   ASSEMBLER_RECIPES,
@@ -133,6 +134,10 @@ export class Stage1Hud {
   public showMenu = false; // Integrated inventory + crafting (v0.5 §7-1)
   public showHelp = false; // Minimal HUD default: collapsed
   public showFullMap = false; // Full Fog of War map (M key)
+  /** 전체 지도 확대 단계: 표본 하나가 차지하는 타일 수. */
+  private mapZoom = 1;
+  private pins: MapPin[] = [];
+  private pinSeed: number | null = null;
   private craftFilter: CraftFilter = 'all';
 
   private toastTimer = 0;
@@ -248,8 +253,9 @@ export class Stage1Hud {
     fmHeader.appendChild(fmClose);
     this.fullMapCanvas = document.createElement('canvas');
     this.fullMapCanvas.className = 'fullmap-canvas';
-    this.fullMapCanvas.width = 140;
-    this.fullMapCanvas.height = 140;
+    // 지형은 140칸으로 그리고, 표시는 2배 좌표(210)로 그려 420px로 또렷하게 보여 준다.
+    this.fullMapCanvas.width = 420;
+    this.fullMapCanvas.height = 420;
     this.fullMapCtx = this.fullMapCanvas.getContext('2d')!;
     this.fullMapCanvas.setAttribute('role', 'img');
     this.fullMapCanvas.setAttribute('aria-label', '행성 탐사 지도');
@@ -273,8 +279,26 @@ export class Stage1Hud {
       '<span style="color:#e066ff">▪ 미끼</span>' +
       '<span style="color:#ff5252">● 적</span>' +
       '<span style="color:#ff5cd6">◆ 둥지</span>' +
-      '<span style="color:#ffd84d">▲ 로켓</span><span style="color:#a5f8dc">■ 탐사 지점</span><span style="color:#ffcd81">○ 활동 신호</span><span style="color:#ff9c54">➜ 습격 방향</span>';
-    this.fullMapModalEl.append(fmHeader, mapLocation, this.fullMapCanvas, fmLegend);
+      '<span style="color:#ff6b6b">📍 내 핀</span><span style="color:#ffd84d">▲ 로켓</span><span style="color:#a5f8dc">■ 탐사 지점</span><span style="color:#ffcd81">○ 활동 신호</span><span style="color:#ff9c54">➜ 습격 방향</span>';
+    const mapTools = document.createElement('div');
+    mapTools.className = 'fullmap-tools';
+    const zoomBy = (factor: number): void => {
+      this.mapZoom = Math.min(4, Math.max(1, this.mapZoom * factor));
+      this.renderFullMap(this.transport.getSimulation());
+    };
+    for (const [text, label, factor] of [['＋', '지도 확대', .5], ['－', '지도 축소', 2]] as const) {
+      const control = document.createElement('button');
+      control.type = 'button'; control.className = 'hud-control'; control.textContent = text;
+      control.setAttribute('aria-label', label);
+      control.onclick = () => zoomBy(factor);
+      mapTools.append(control);
+    }
+    const hint = document.createElement('span');
+    hint.textContent = '연 채로 WASD 이동 · 휠 확대 · 클릭 핀 찍기/지우기';
+    mapTools.append(hint);
+    this.fullMapCanvas.addEventListener('wheel', (event) => { event.preventDefault(); zoomBy(event.deltaY < 0 ? .5 : 2); }, { passive: false });
+    this.fullMapCanvas.addEventListener('click', (event) => this.toggleMapPin(event));
+    this.fullMapModalEl.append(fmHeader, mapLocation, this.fullMapCanvas, mapTools, fmLegend);
 
     this.integratedModalEl = this.createEl('div', 'integrated-modal');
     this.integratedModalEl.style.display = 'none';
@@ -467,7 +491,7 @@ export class Stage1Hud {
     this.renderFlightGuide(sim);
 
     this.minimapTimer += Math.max(dt, 0.08);
-    if (this.minimapTimer >= 0.25 || force) {
+    if (this.minimapTimer >= (this.showFullMap ? 0.1 : 0.25) || force) {
       this.minimapTimer = 0;
       this.renderMinimap(sim);
       if (this.showFullMap) {
@@ -2475,15 +2499,18 @@ export class Stage1Hud {
     ctx.fillStyle = '#080d14';
     ctx.fillRect(0, 0, size, size);
 
-    for (let py = 0; py < size; py++) {
-      for (let px = 0; px < size; px++) {
-        const wx = center.x + (px - half) * step;
-        const wy = center.y + (py - half) * step;
+    const full = size >= 120;
+    const samples = full ? 140 : size;
+    const cell = size / samples;
+    for (let py = 0; py < samples; py++) {
+      for (let px = 0; px < samples; px++) {
+        const wx = Math.floor(center.x + (px - samples / 2) * step * cell);
+        const wy = Math.floor(center.y + (py - samples / 2) * step * cell);
         if (!sim.world.isInBounds({ x: wx, y: wy, layer: center.layer })) continue;
         if (!sim.isWorldExplored(wx, wy, center.layer)) continue;
         const tile = sim.world.getTile({ x: wx, y: wy, layer: center.layer });
         ctx.fillStyle = BIOME_MINIMAP_COLORS[tile.biome];
-        ctx.fillRect(px, py, 1, 1);
+        ctx.fillRect(px * cell, py * cell, cell, cell);
       }
     }
 
@@ -2669,6 +2696,58 @@ export class Stage1Hud {
       ctx.strokeStyle = '#ffcf7b';
       ctx.strokeRect(half - 4, half - 4, 8, 8);
     }
+    this.drawMapPlaces(ctx, size, step, sim, center);
+  }
+
+  /** 핀과 주요 장소. 화면 밖이면 가장자리에 방향을, 전체 지도에서는 거리도 적는다. */
+  private drawMapPlaces(ctx: CanvasRenderingContext2D, size: number, step: number, sim: GameSimulation, center: TileCoord): void {
+    const full = size >= 120;
+    const half = size / 2;
+    const places: { x: number; y: number; name: string; color: string; pin: boolean }[] =
+      this.mapPins(sim).map((pin, i) => ({ ...pin, name: `핀 ${i + 1}`, color: '#ff6b6b', pin: true }));
+    if (center.layer === 0) {
+      if (sim.coreCoord) places.push({ ...sim.coreCoord, name: '코어', color: '#38e8ff', pin: false });
+      const wreck = sim.landmarkSites.find((site) => site.kind === 'wreck');
+      if (wreck && sim.guideFlags.has('found:wreck')) places.push({ x: wreck.x, y: wreck.y, name: '함선', color: '#ffd98a', pin: false });
+    }
+    for (const place of places) {
+      const dx = (place.x - center.x) / step, dy = (place.y - center.y) / step;
+      const limit = half - (full ? 8 : 4);
+      const scale = Math.min(1, limit / Math.max(Math.abs(dx), Math.abs(dy), .001));
+      const x = half + dx * scale, y = half + dy * scale;
+      const away = scale < 1;
+      // 화면 안의 함선·코어는 이미 지점 표시가 있으므로 핀과 화면 밖 표시만 그린다.
+      if (!place.pin && !away) continue;
+      ctx.fillStyle = place.color; ctx.strokeStyle = '#10161f'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, full ? 3.5 : 2.5, 0, Math.PI * 2); ctx.stroke(); ctx.fill();
+      if (!full) continue;
+      const distance = Math.round(Math.hypot(place.x - center.x, place.y - center.y));
+      const text = away ? `${place.name} ${distance}` : place.name;
+      ctx.font = '7px system-ui';
+      const width = ctx.measureText(text).width;
+      const tx = Math.min(size - width - 2, Math.max(2, x - width / 2));
+      const ty = y < 16 ? y + 11 : y - 6;
+      ctx.lineWidth = 2; ctx.strokeText(text, tx, ty); ctx.fillText(text, tx, ty);
+    }
+  }
+
+  private mapPins(sim: GameSimulation): MapPin[] {
+    if (this.pinSeed !== sim.world.seed) { this.pinSeed = sim.world.seed; this.pins = loadPins(sim.world.seed); }
+    return this.pins;
+  }
+
+  private toggleMapPin(event: MouseEvent): void {
+    const sim = this.transport.getSimulation();
+    const box = this.fullMapCanvas.getBoundingClientRect();
+    const center = this.mapFocus?.coord ?? sim.player.currentTileCoord;
+    // 테두리 4px를 뺀 그림 영역을 -0.5~0.5로 바꿔 타일 좌표를 구한다.
+    const fx = (event.clientX - box.left - 4) / (box.width - 8) - .5;
+    const fy = (event.clientY - box.top - 4) / (box.height - 8) - .5;
+    const span = 140 * this.mapZoom;
+    const at = { x: Math.round(center.x + fx * span), y: Math.round(center.y + fy * span) };
+    this.pins = togglePin(this.mapPins(sim), at, span / 30);
+    savePins(sim.world.seed, this.pins);
+    this.renderFullMap(sim);
   }
 
   private renderMinimap(sim: GameSimulation): void {
@@ -2681,6 +2760,10 @@ export class Stage1Hud {
     const canvasLabel = label ? `행성 탐사 지도 · ${label}` : '행성 탐사 지도';
     if (this.fullMapCanvas.getAttribute('aria-label') !== canvasLabel) this.fullMapCanvas.setAttribute('aria-label', canvasLabel);
     this.mapReset.hidden = !this.mapFocus;
-    this.drawMapCanvas(this.fullMapCtx, this.fullMapCanvas.width, 2, sim, this.mapFocus?.coord);
+    const ctx = this.fullMapCtx;
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    // 논리 크기 210 안에 타일 140 × 확대 단계만큼을 담는다.
+    this.drawMapCanvas(ctx, this.fullMapCanvas.width / 2, (140 * this.mapZoom) / 210, sim, this.mapFocus?.coord);
   }
 }

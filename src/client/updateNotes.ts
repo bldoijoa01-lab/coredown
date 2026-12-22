@@ -7,6 +7,11 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 5, date: '2026-12-22', title: '큰 지도', items: [
+    'M으로 연 큰 지도를 보면서 걸을 수 있고, 휠로 확대·축소해요.',
+    '지도를 클릭하면 핀을 찍거나 지워요. 핀은 내 브라우저에만 남아요.',
+    '화면 밖의 코어·함선·핀은 가장자리에 방향과 거리로 표시돼요.',
+  ] },
   { id: 4, date: '2026-12-22', title: '상자와 저장 보완', items: [
     '반만 집은 아이템을 1개씩 놓으면 손에 남은 수량이 맞게 줄어요.',
     '상자에서 Shift+클릭할 때 캐릭터가 구르지 않아요.',
