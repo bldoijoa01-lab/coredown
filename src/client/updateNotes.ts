@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 6, date: '2026-12-22', title: '처음 시작 안내', items: [
+    '화면 왼쪽에 ‘지금 할 일’이 하나씩 나오고, 필요한 재료를 세어 줘요.',
+    '임무의 기초 제작 목록을 8개에서 4개로 줄였어요.',
+  ] },
   { id: 5, date: '2026-12-22', title: '큰 지도', items: [
     'M으로 연 큰 지도를 보면서 걸을 수 있고, 휠로 확대·축소해요.',
     '지도를 클릭하면 핀을 찍거나 지워요. 핀은 내 브라우저에만 남아요.',
