@@ -157,13 +157,24 @@ describe('밤마다 오는 습격', () => {
     expect(sim.nights).toMatchObject({ night: 1, dawn: null, started: false });
   });
 
-  it('keeps old saves on the signal rule and resends the wave being fought', () => {
+  it('starts old saves on night 1 and resends the wave being fought', () => {
     const sim = base();
     toDusk(sim);
     run(sim, 12);
     const { nights, ...old } = save(sim);
     expect(nights!.remaining).toBeGreaterThan(0);
-    expect(deserializeSimulation(old as ReturnType<typeof save>).nights).toBeNull();
+    expect(deserializeSimulation(old as ReturnType<typeof save>).nights).toMatchObject({ night: 1, cards: [] });
+    // 함선이 없던 예전 배치의 월드도 밤마다 습격이 온다.
+    const legacy = new GameSimulation(7);
+    legacy.placeCore({ x: 0, y: 0, layer: 0 });
+    const { nights: none, ...legacySave } = save(legacy);
+    expect(none).toBeNull();
+    const resumed = deserializeSimulation(JSON.parse(JSON.stringify(legacySave)));
+    expect(resumed.coreCoord).not.toBeNull();
+    toDusk(resumed);
+    let most = 0;
+    run(resumed, 30, () => { most = Math.max(most, raiders(resumed).length); });
+    expect(most).toBeGreaterThan(0);
     const loaded = deserializeSimulation(JSON.parse(JSON.stringify(save(sim))));
     expect(raiders(loaded)).toHaveLength(0);
     run(loaded, 11);

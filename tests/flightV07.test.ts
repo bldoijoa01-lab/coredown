@@ -69,7 +69,8 @@ describe('v0.7 flight and defense', () => {
     resumed.tick(0, createEmptyInput());
     expect(resumed.world.getTile(point(2)).object).toBe(TileObjectType.Chest);
     expect(resumed.player.inventory.countOf(ItemId.IronIngot)).toBe(7);
-    expect(resumed.threat.timeUntilNextWave).toBe(0);
+    // 예전 고정 타이머 대신 밤마다 오는 습격으로 이어진다.
+    expect(resumed.nights).toMatchObject({ night: 1, planned: true });
     expect(resumed.threat.signalCircles[0]?.radius).toBe(14);
   });
 
