@@ -17,7 +17,11 @@ interface AccountRecord {
   lockUntil: number;
   profile: Record<string, unknown>;
   worlds: Record<string, { updatedAt: string; deleted?: boolean }>;
+  /** 내가 속한 '우리 방' 코드. */
+  crews?: string[];
 }
+
+const accountId = (name: string): string => `acct-${hex(encoder.encode(name.toLowerCase()))}`;
 
 export interface AccountReply { status: number; body: Record<string, unknown> }
 
@@ -51,6 +55,43 @@ export class AccountService {
     return run;
   }
 
+  private async load(raw: unknown): Promise<AccountRecord | null> {
+    const name = typeof raw === 'string' ? raw.normalize('NFC').trim() : '';
+    if (!NAME.test(name)) return null;
+    const text = await this.store.read(accountId(name));
+    return text ? JSON.parse(text) as AccountRecord : null;
+  }
+
+  /** 가입한 이름 그대로. 없는 계정이면 null. */
+  public async find(name: unknown): Promise<string | null> {
+    return (await this.load(name))?.name ?? null;
+  }
+
+  public async verify(auth: unknown): Promise<string | null> {
+    if (!isObject(auth) || typeof auth.token !== 'string') return null;
+    const account = await this.load(auth.name);
+    return account?.tokens.includes(await sha256(auth.token)) ? account.name : null;
+  }
+
+  public async crewsOf(name: string): Promise<string[]> {
+    return (await this.load(name))?.crews ?? [];
+  }
+
+  /** 계정의 방 목록을 바꾼다. 다른 계정 요청과 같은 줄에서 처리해 덮어쓰지 않는다. */
+  public setCrew(name: string, code: string, member: boolean, limit = Infinity): Promise<boolean> {
+    const run = this.queue.then(async () => {
+      const account = await this.load(name);
+      if (!account) return false;
+      const rest = (account.crews ?? []).filter((c) => c !== code);
+      if (member && rest.length >= limit) return false;
+      account.crews = member ? [...rest, code] : rest;
+      await this.store.write(accountId(account.name), JSON.stringify(account));
+      return true;
+    });
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
   private overLimit(key: string, max: number, windowMs: number): boolean {
     const now = this.now();
     const entry = this.ipCounts.get(key);
@@ -66,7 +107,7 @@ export class AccountService {
     if (!isObject(request)) return fail(400, '잘못된 요청이에요.');
     const name = typeof request.name === 'string' ? request.name.normalize('NFC').trim() : '';
     if (!NAME.test(name)) return fail(400, '이름은 2~12자의 글자·숫자·_·-만 쓸 수 있어요.');
-    const id = `acct-${hex(encoder.encode(name.toLowerCase()))}`;
+    const id = accountId(name);
     const text = await this.store.read(id);
     const account = text ? JSON.parse(text) as AccountRecord : null;
     const save = (record: AccountRecord) => this.store.write(id, JSON.stringify(record));

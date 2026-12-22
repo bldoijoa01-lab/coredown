@@ -1668,3 +1668,15 @@ body {
 .held-item-pill button, .recipe-help { pointer-events:auto; background:none; border:1px solid #bacfd348; border-radius:4px; color:#8fd8ff; font:inherit; font-size:11px; cursor:pointer; padding:0 6px; }
 /* 낮은 화면은 단축칸을 가리지 않게 안내서 버튼만 지도 옆에 둔다. */
 @media (max-height:520px) { .dock-actions .handbook-button { position:fixed; right:126px; top:10px; } }
+
+.crew-dialog { width: min(470px, calc(100vw - 36px)); }
+.crew-card { border: 1px solid #477471; padding: 10px 12px; margin: 10px 0; }
+.crew-card h3 { margin: 0; }
+.crew-card small { color: #a1fbce; }
+.flight-dialog ul.crew-members { list-style: none; padding: 0; margin: 8px 0; }
+.crew-members li { display: flex; align-items: center; gap: 8px; min-height: 30px; color: #8fa9a3; }
+.crew-members li.here { color: #e8f3ef; }
+.crew-members li button { margin-left: auto; }
+.crew-form { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+.crew-form input { flex: 1; min-width: 0; }
+.flight-dialog .btn.crew-start { width: 100%; min-height: 44px; background: #a1fbce; color: #082526; font-weight: 750; }
