@@ -64,6 +64,7 @@ import { getHudIconUrl, getItemIconUrl } from './pixelUiSprites';
 import { formatSignalRadius, SIGNAL_CHANNELS } from './signalPresentation';
 import { RoomJournalPanel } from './roomJournal';
 import { RoomBoardPanel } from './roomBoard';
+import { play } from './play';
 
 const FURNACE_ORES = [
   [ItemId.CopperOre, ItemId.CopperIngot],
@@ -168,6 +169,8 @@ export class Stage1Hud {
   private readonly hotbarEl: HTMLElement;
   private readonly integratedModalEl: HTMLElement;
   private readonly sideModalEl: HTMLElement;
+  private shownHotbar: { set: number; index: number; counts: readonly number[] } | null = null;
+  private shownHp = 0;
   private readonly centerBannerEl: HTMLElement;
   private readonly toastEl: HTMLElement;
   private readonly signalPanel: HTMLElement;
@@ -474,7 +477,11 @@ export class Stage1Hud {
 
   /** 긴 안내는 읽을 시간을 더 준다. */
   public showToast(message: string, duration = Math.min(9, Math.max(2.8, message.length * 0.07))): void {
-    this.toastEl.textContent = deviceWording(message);
+    const text = deviceWording(message);
+    if (this.toastEl.style.opacity !== '1' || this.toastEl.textContent !== text) {
+      play(this.toastEl, [{ translate: '0 14px', scale: '.94' }, { translate: '0 -2px', scale: '1.02', offset: 0.6 }, { translate: '0 0', scale: '1' }], 220);
+    }
+    this.toastEl.textContent = text;
     this.toastEl.style.opacity = '1';
     this.toastTimer = duration;
   }
@@ -898,6 +905,9 @@ export class Stage1Hud {
     }
     this.lastStatusSig = sig;
     this.statusEl.innerHTML = '';
+    // 다치면 체력 창이 움찔한다.
+    if (hp < this.shownHp - 0.5) play(this.statusEl, [{ translate: '0 0', filter: 'brightness(1.7)' }, { translate: '-4px 1px' }, { translate: '3px 0' }, { translate: '-2px 0' }, { translate: '0 0', filter: 'none' }], 240);
+    this.shownHp = hp;
 
     const hpBar = document.createElement('div');
     hpBar.className = 'bar-wrap';
@@ -1401,6 +1411,10 @@ export class Stage1Hud {
     }
     if (sig === this.lastHotbarSig) return;
     this.lastHotbarSig = sig;
+    // 단축바는 통째로 다시 그리므로, 무엇이 바뀌었는지 기억했다가 그 칸만 움직인다.
+    const shown = this.shownHotbar;
+    const sameSet = shown?.set === sim.player.activeHotbarSet;
+    const counts: number[] = [];
 
     this.bottomMetaEl.innerHTML = '';
     const swapBtn = document.createElement('button');
@@ -1467,7 +1481,16 @@ export class Stage1Hud {
       this.hotbarEl.appendChild(btn);
       btn.setAttribute('aria-label', `${keyLabel}번 ${stack.count ? getItemDefinition(stack.id).displayName + ' ' + stack.count + '개' : '빈 슬롯'}`);
       btn.setAttribute('aria-pressed', String(sim.player.selectedHotbarIndex === i));
+      counts.push(stack.count);
+      if (shown && sim.player.selectedHotbarIndex === i && (!sameSet || shown.index !== i)) {
+        play(btn, [{ translate: '0 0' }, { translate: '0 -6px', offset: 0.35 }, { translate: '0 1px', offset: 0.75 }, { translate: '0 0' }], 210);
+      } else if (sameSet && stack.count > shown!.counts[i]!) {
+        const icon = btn.querySelector('.slot-icon');
+        if (icon) play(icon, [{ scale: '1' }, { scale: '1.35', offset: 0.35 }, { scale: '1' }], 200);
+      }
     }
+    if (shown && !sameSet) play(this.hotbarEl, [{ translate: '0 10px', opacity: 0.4 }, { translate: '0 0', opacity: 1 }], 160);
+    this.shownHotbar = { set: sim.player.activeHotbarSet, index: sim.player.selectedHotbarIndex, counts };
   }
 
   private renderIntegratedModal(sim: GameSimulation): void {
@@ -1831,6 +1854,8 @@ export class Stage1Hud {
     }
     if (sig === this.lastSideSig) return;
     this.lastSideSig = sig;
+    const opening = !this.sideModalEl.childElementCount;
+    this.sideModalEl.classList.toggle('opening', opening);
     this.sideModalEl.innerHTML = '';
 
     if (assembler) {

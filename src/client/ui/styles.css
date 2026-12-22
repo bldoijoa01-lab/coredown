@@ -1840,3 +1840,13 @@ button.dawn-card:active { transform:translateY(-4px); }
 #hud-root:has(.dawn-panel:not([hidden])) .chat-box { z-index:27; }
 @media (pointer:coarse) { .dawn-card kbd { display:none; } }
 @media (prefers-reduced-motion:reduce) { .dawn-button.pending, .dawn-panel, .dawn-card, .dawn-card.won::after, .dawn-votes i { animation:none; } button.dawn-card, .dawn-panel.picked .dawn-card { transition:none; } }
+
+/* 창은 열릴 때만 살짝 떠오른다. 자리 잡기에 쓰는 transform과 겹치지 않게 scale·translate를 쓴다. */
+@media (prefers-reduced-motion:no-preference) {
+  .integrated-modal, .fullmap-modal, .adv-panel, .raid-report, .antenna-panel, .side-modal.opening > .panel, .journal-dialog[open] { animation:panel-in .17s cubic-bezier(.2,.9,.3,1.15); }
+  .handbook { animation:panel-fade .15s; }
+  .handbook > * { animation:panel-in .18s cubic-bezier(.2,.9,.3,1.15); }
+  .btn:not(:disabled):active { translate:0 1px; }
+}
+@keyframes panel-in { from { opacity:0; scale:.95; translate:0 10px; } }
+@keyframes panel-fade { from { opacity:0; } }

@@ -36,6 +36,7 @@ import {
 import { AtmosphereLayer } from './atmosphereLayer';
 import { ChunkLayer } from './chunkLayer';
 import { GroundTone } from './groundTone';
+import { Clips, HIT_SEC, LUNGE_SEC, PlayerMotion, easeOutBack, easeOutCubic, enemyPose, turnToward, type EnemyMotion } from './motion';
 import { HeldEquipment } from './heldEquipment';
 import { ObjectLayer } from './objectLayer';
 import type { PlayerState } from '../../core/simulation/playerState';
@@ -80,6 +81,7 @@ interface MeleeVfx {
 interface RemotePlayerVisual {
   readonly sprite: Sprite;
   readonly held: HeldEquipment;
+  readonly motion: PlayerMotion;
   walk: number;
   readonly label: NameTag;
   x: number;
@@ -91,6 +93,7 @@ interface EnemyVisual {
   x: number;
   y: number;
   wasBurrowed?: boolean;
+  readonly motion: EnemyMotion;
 }
 
 export class PixiRenderer {
@@ -173,6 +176,12 @@ export class PixiRenderer {
   private readonly popups: FloatingPopup[] = [];
   private readonly ringWaves: RingWaveFx[] = [];
   private readonly meleeVfx: MeleeVfx[] = [];
+  private readonly clips = new Clips();
+  private readonly playerMotion = new PlayerMotion();
+  private ghostTimer = 0;
+  /** 방금 쓰러진 적. 그림이 목록에서 빠질 때 쓰러지는 모습을 보여 준다. */
+  private readonly dying = new Set<number>();
+  private readonly turretAngles = new Map<string, number>();
 
   public async init(container: HTMLElement, sim: GameSimulation): Promise<void> {
     this.app = new Application();
@@ -281,7 +290,14 @@ export class PixiRenderer {
     this.chunkLayer.updateAround(sim.player.currentTileCoord);
 
     this.unsubscribers.push(
-      sim.world.onTileChanged((delta) => { if (delta.coord.layer === sim.player.layer) this.objectLayer.refreshRocks(delta.coord.x, delta.coord.y); }),
+      sim.world.onTileChanged((delta) => {
+        const { x, y, layer } = delta.coord;
+        if (layer !== sim.player.layer) return;
+        this.objectLayer.refreshRocks(x, y);
+        const object = delta.newTile.object;
+        if (object === TileObjectType.None || !this.objectLayer.popIn(x, y)) return;
+        if (getObjectDefinition(object).isPlayerBuilt && this.atmosphere.effectsEnabled) this.puffs((x + 0.5) * TILE_PX, (y + 0.95) * TILE_PX, 6, 7, 0xd8d2bd, 0.4);
+      }),
       sim.onTileDamaged((ev) => this.handleTileDamaged(ev)),
       sim.onTileBroken((ev) => this.handleTileBroken(ev)),
       sim.onMeleeSwing((ev) => this.handleMeleeSwing(ev)),
@@ -465,6 +481,7 @@ export class PixiRenderer {
     this.syncArrivals(sim, dt);
     this.syncPlayerVisual(sim, dt);
     this.heldEquipment.update(sim.player.heldItemId, sim.player, this.playerSprite, dt);
+    if (this.playerMotion.rolling) this.heldEquipment.sprite.visible = false;
     this.syncRemotePlayers(sim, dt);
     this.syncEnemies(sim, dt);
     this.syncNests(sim);
@@ -1070,7 +1087,8 @@ export class PixiRenderer {
     this.playerSprite.x = sim.player.x * TILE_PX;
     this.playerSprite.y = (sim.player.y + 0.15) * TILE_PX + bob;
     this.playerSprite.zIndex = (sim.player.y + 0.15) * 100;
-    this.playerSprite.rotation = sim.player.lifeState === 'downed' ? Math.PI * 0.45 : 0;
+    this.playerMotion.apply(this.playerSprite, sim.player, this.animTime, this.walkAnimTime, dt);
+    if (sim.player.isDashing) this.spawnAfterimage(this.playerSprite, dt);
 
     if (sim.player.hurtFlashTimer > 0) {
       this.playerSprite.tint = 0xff7070;
@@ -1092,6 +1110,21 @@ export class PixiRenderer {
     sprite.scale.x = facing === 'side' && Math.cos(p.aimAngleRad) < 0 ? -1 : 1;
   }
 
+  private spawnAfterimage(body: Sprite, dt: number): void {
+    this.ghostTimer -= dt;
+    if (this.ghostTimer > 0 || !body.visible || !this.atmosphere.effectsEnabled) return;
+    this.ghostTimer = 0.035;
+    const ghost = new Sprite(body.texture);
+    ghost.anchor.copyFrom(body.anchor);
+    ghost.position.copyFrom(body.position);
+    ghost.scale.copyFrom(body.scale);
+    ghost.rotation = body.rotation;
+    ghost.tint = 0x6fe9ff;
+    ghost.zIndex = body.zIndex - 0.5;
+    this.objectLayer.container.addChild(ghost);
+    this.clips.play(ghost, 0.24, (t) => { ghost.alpha = 0.42 * (1 - t); });
+  }
+
   private syncRemotePlayers(sim: GameSimulation, dt: number): void {
     const seen = new Set<string>();
     const lerp = 1 - Math.exp(-14 * dt);
@@ -1108,7 +1141,7 @@ export class PixiRenderer {
         this.objectLayer.container.addChild(label);
         const held = new HeldEquipment();
         this.objectLayer.container.addChild(held.sprite);
-        vis = { sprite: sp, label, held, walk: 0, x: p.x, y: p.y };
+        vis = { sprite: sp, label, held, motion: new PlayerMotion(), walk: 0, x: p.x, y: p.y };
         this.remotePlayerVisuals.set(p.id, vis);
       }
 
@@ -1128,7 +1161,7 @@ export class PixiRenderer {
       vis.sprite.x = vis.x * TILE_PX;
       vis.sprite.y = (vis.y + 0.15) * TILE_PX - (p.isMoving ? Math.abs(Math.sin(vis.walk)) * 1.1 : 0);
       vis.sprite.zIndex = (vis.y + 0.15) * 100;
-      vis.sprite.rotation = p.lifeState === 'downed' ? Math.PI * 0.45 : 0;
+      vis.motion.apply(vis.sprite, p, this.animTime, vis.walk, dt);
       vis.sprite.tint =
         p.hurtFlashTimer > 0
           ? 0xff7070
@@ -1137,6 +1170,7 @@ export class PixiRenderer {
             : p.visorColor ? 0xffffff : parseInt(p.color.slice(1), 16);
       vis.sprite.alpha = p.isDashing ? 0.78 : 1.0;
       vis.held.update(p.heldItemId, p, vis.sprite, dt);
+      if (vis.motion.rolling) vis.held.sprite.visible = false;
 
       vis.label.set(p.name, p.visorColor ?? p.color, p.lifeState === 'downed', this.worldContainer.scale.x);
       vis.label.x = vis.x * TILE_PX;
@@ -1273,9 +1307,11 @@ export class PixiRenderer {
         const sp = new Sprite(tex);
         sp.anchor.set(0.5, 0.82);
         this.objectLayer.container.addChild(sp);
-        vis = { sprite: sp, x: e.x, y: e.y, wasBurrowed: Boolean(e.burrowed) };
+        vis = { sprite: sp, x: e.x, y: e.y, wasBurrowed: Boolean(e.burrowed), motion: { speed: 0, velX: 0, lunge: 0, hit: 0, age: 0, lastAttack: e.attackTimer } };
         this.enemyVisuals.set(e.id, vis);
       }
+      const m = vis.motion;
+      const fromX = vis.x, fromY = vis.y;
       if (Math.hypot(e.x - vis.x, e.y - vis.y) > 4) {
         vis.x = e.x;
         vis.y = e.y;
@@ -1283,30 +1319,87 @@ export class PixiRenderer {
         vis.x += (e.x - vis.x) * lerp;
         vis.y += (e.y - vis.y) * lerp;
       }
+      if (dt > 0) {
+        const smooth = 1 - Math.exp(-10 * dt);
+        m.speed += (Math.min(8, Math.hypot(vis.x - fromX, vis.y - fromY) / dt) - m.speed) * smooth;
+        m.velX += (Math.max(-8, Math.min(8, (vis.x - fromX) / dt)) - m.velX) * smooth;
+      }
+      if (e.attackTimer > m.lastAttack + 0.05) m.lunge = LUNGE_SEC;
+      m.lastAttack = e.attackTimer;
+      m.lunge = Math.max(0, m.lunge - dt);
+      m.hit = Math.max(0, m.hit - dt);
+      m.age += dt;
       if (vis.wasBurrowed && !e.burrowed) {
+        m.age = 0;
         this.spawnFootstepDust(vis.x, vis.y, true);
         this.spawnFootstepDust(vis.x + 0.2, vis.y - 0.1, true);
       }
       vis.wasBurrowed = Boolean(e.burrowed);
 
       vis.sprite.texture = tex;
-      vis.sprite.x = vis.x * TILE_PX;
+      const facing = e.facingX >= 0 ? 1 : -1;
+      const pose = enemyPose(e.kind, e.id, this.animTime, facing, m);
+      vis.sprite.x = vis.x * TILE_PX + pose.x;
+      vis.sprite.rotation = e.burrowed ? 0 : pose.rot;
       // 비행형은 땅에서 떠 있고 쪼을 때 내려온다.
       const lift = e.kind === 'flyer' ? 11 + Math.sin(this.animTime * 4 + e.id) * 2 - Math.max(0, e.attackTimer - e.attackCooldown + 0.3) * 30 : 0;
-      vis.sprite.y = (vis.y + 0.18) * TILE_PX - lift;
+      vis.sprite.y = (vis.y + 0.18) * TILE_PX - lift + pose.y;
       // 공성 대장은 크고 붉게 보인다.
       const size = e.leader ? 1.7 : 1;
-      vis.sprite.scale.set(e.facingX >= 0 ? size : -size, size);
+      vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
       vis.sprite.zIndex = e.burrowed ? (vis.y - 0.2) * 100 : (vis.y + (lift ? 1.2 : 0.18)) * 100;
       vis.sprite.tint = e.hurtFlashTimer > 0 ? 0xffb3b3 : e.leader ? 0xff9d7a : 0xffffff;
     }
 
     for (const [id, vis] of this.enemyVisuals) {
       if (!seen.has(id)) {
-        this.objectLayer.container.removeChild(vis.sprite);
-        vis.sprite.destroy();
         this.enemyVisuals.delete(id);
+        if (this.dying.has(id)) this.playEnemyDeath(vis);
+        else vis.sprite.destroy();
       }
+    }
+    this.dying.clear();
+  }
+
+  /** 뒤로 튕겨 넘어진 뒤 가라앉으며 사라진다. */
+  private playEnemyDeath(vis: EnemyVisual): void {
+    const sp = vis.sprite;
+    const side = sp.scale.x < 0 ? -1 : 1;
+    const size = Math.abs(sp.scale.y);
+    const x = sp.x, y = sp.y;
+    const ground = (vis.y + 0.18) * TILE_PX;
+    const startRot = sp.rotation;
+    sp.zIndex = (vis.y - 0.1) * 100;
+    let landed = false;
+    this.clips.play(sp, size > 1.4 ? 0.85 : 0.6, (t) => {
+      const fly = Math.min(1, t / 0.45);
+      sp.x = x - side * easeOutCubic(fly) * 11;
+      sp.y = y + (ground - y) * fly * fly - Math.sin(fly * Math.PI) * 7;
+      sp.rotation = startRot - side * easeOutCubic(fly) * 1.5;
+      sp.tint = t < 0.12 ? 0xff8a7a : 0xa79aa6;
+      const sink = Math.max(0, (t - 0.55) / 0.45);
+      sp.scale.set(side * size * (1 + sink * 0.12), size * (1 - sink * 0.4));
+      sp.alpha = 1 - sink;
+      if (fly >= 1 && !landed) {
+        landed = true;
+        if (this.atmosphere.effectsEnabled) this.puffs(sp.x, ground, size > 1.4 ? 8 : 4, 6 * size, 0xb9a9b8, 0.32);
+      }
+    });
+  }
+
+  /** 바닥에서 옆으로 퍼지며 커지는 먼지. */
+  private puffs(x: number, y: number, count: number, spread: number, color: number, life: number): void {
+    for (let i = 0; i < count; i++) {
+      const g = new Graphics().circle(0, 0, 2).fill({ color });
+      const side = count === 1 ? 0 : (i / (count - 1)) * 2 - 1;
+      const reach = spread * (0.8 + Math.random() * 0.5), rise = 1 + Math.random() * 4, big = 0.8 + Math.random() * 0.7;
+      this.fxContainer.addChild(g);
+      this.clips.play(g, life * (0.8 + Math.random() * 0.4), (t) => {
+        const k = easeOutCubic(t);
+        g.position.set(x + side * reach * (0.5 + k * 0.7), y - rise * k);
+        g.scale.set(big * (0.5 + k));
+        g.alpha = 0.55 * (1 - t);
+      });
     }
   }
 
@@ -1331,14 +1424,44 @@ export class PixiRenderer {
       const archTint = parseInt(NEST_ARCHETYPES[n.archetypeId].accentColor.slice(1), 16);
       sp.tint = n.hurtFlashTimer > 0 ? 0xffb3b3 : n.archetypeId === 'plains_nest' ? 0xffffff : archTint;
       sp.alpha = n.modifiers.includes('cloaked') ? 0.5 : 1.0;
+      // 살아 있는 것처럼 천천히 부풀고, 맞으면 움찔한다.
+      const swell = n.hurtFlashTimer > 0 ? 0.07 : Math.sin(this.animTime * 1.7 + n.id) * 0.022;
+      sp.scale.set(1 + swell, 1 - swell);
     }
     for (const [id, sp] of this.nestSprites) {
       if (!seen.has(id)) {
-        this.objectLayer.container.removeChild(sp);
-        sp.destroy();
         this.nestSprites.delete(id);
+        if (sim.nests.some((n) => n.id === id)) sp.destroy();
+        else this.crumble(sp, 0.7);
       }
     }
+  }
+
+  /** 제자리에서 주저앉으며 무너진다. */
+  private crumble(sp: Sprite, life: number): void {
+    const x = sp.x;
+    if (this.atmosphere.effectsEnabled) this.puffs(x, sp.y - 2, life > 0.5 ? 10 : 5, life > 0.5 ? 15 : 8, 0xbdb4a4, 0.42);
+    this.clips.play(sp, life, (t) => {
+      sp.x = x + Math.sin(t * 40) * (1 - t) * 1.4;
+      sp.scale.set(1 + t * 0.22, 1 - t * t * 0.85);
+      sp.alpha = 1 - t * t;
+    });
+  }
+
+  /** 캐던 사람 반대쪽으로 나무가 쓰러진다. */
+  private topple(sp: Sprite, away: number): void {
+    const lean = sp.skew.x;
+    let landed = false;
+    this.clips.play(sp, 0.95, (t) => {
+      const fall = Math.min(1, t / 0.6);
+      sp.skew.x = lean * (1 - fall);
+      sp.rotation = away * 1.48 * (fall ** 2.6 - (fall >= 1 ? Math.sin((t - 0.6) * 16) * 0.05 * (1 - t) : 0));
+      sp.alpha = t < 0.72 ? 1 : (1 - t) / 0.28;
+      if (fall >= 1 && !landed) {
+        landed = true;
+        if (this.atmosphere.effectsEnabled) this.puffs(sp.x + away * 14, sp.y, 7, 13, 0xcfd8bb, 0.45);
+      }
+    });
   }
 
   private syncCoreModulesAndShieldVfx(sim: GameSimulation): void {
@@ -1435,10 +1558,14 @@ export class PixiRenderer {
       if (recoil > 0) this.turretRecoilTimers.set(key, recoil);
       else this.turretRecoilTimers.delete(key);
 
+      // 포신은 부드럽게 돌고, 쏘는 순간에는 쏜 쪽을 정확히 본다.
+      const angle = recoil > 0 ? t.aimAngleRad : turnToward(this.turretAngles.get(key) ?? t.aimAngleRad, t.aimAngleRad, 1 - Math.exp(-16 * dt));
+      this.turretAngles.set(key, angle);
       const kickPx = (recoil / 0.12) * 2.5;
-      sp.x = (t.coord.x + 0.5) * TILE_PX - Math.cos(t.aimAngleRad) * kickPx;
-      sp.y = (t.coord.y + 0.42) * TILE_PX - Math.sin(t.aimAngleRad) * kickPx;
-      sp.rotation = t.aimAngleRad;
+      sp.x = (t.coord.x + 0.5) * TILE_PX - Math.cos(angle) * kickPx;
+      sp.y = (t.coord.y + 0.42) * TILE_PX - Math.sin(angle) * kickPx;
+      sp.rotation = angle;
+      sp.scale.set(this.objectLayer.popScaleAt(t.coord.x, t.coord.y));
       sp.zIndex = (t.coord.y + 0.96) * 100;
     }
 
@@ -1448,6 +1575,7 @@ export class PixiRenderer {
         sp.destroy();
         this.turretBarrelSprites.delete(key);
         this.turretRecoilTimers.delete(key);
+        this.turretAngles.delete(key);
       }
     }
   }
@@ -1494,6 +1622,13 @@ export class PixiRenderer {
       const col = parseInt(p.color.slice(1), 16);
       const px = p.x * TILE_PX;
       const py = p.y * TILE_PX;
+      const speed = Math.hypot(p.vx, p.vy);
+      if (speed > 0) {
+        const ux = p.vx / speed, uy = p.vy / speed;
+        this.entityFxGraphics
+          .poly([px - uy * 1.7, py + ux * 1.7, px + uy * 1.7, py - ux * 1.7, px - ux * 15, py - uy * 15]).fill({ color: col, alpha: 0.4 })
+          .poly([px - uy * 0.9, py + ux * 0.9, px + uy * 0.9, py - ux * 0.9, px - ux * 8, py - uy * 8]).fill({ color: 0xffffff, alpha: 0.6 });
+      }
       this.entityFxGraphics.circle(px, py, 2.8).fill({ color: col, alpha: 0.35 });
       this.entityFxGraphics.circle(px, py, 1.4).fill({ color: 0xffffff, alpha: 1 });
     }
@@ -1686,21 +1821,42 @@ export class PixiRenderer {
     const cx = ev.x * TILE_PX;
     const cy = ev.y * TILE_PX;
     const r = ev.range * TILE_PX;
+    this.fxContainer.addChild(g);
 
     if (ev.kind === 'thrust') {
-      const ex = cx + Math.cos(ev.angleRad) * r;
-      const ey = cy + Math.sin(ev.angleRad) * r;
-      g.moveTo(cx, cy).lineTo(ex, ey).stroke({ width: 3.5, color: col, alpha: 0.95 });
-      g.circle(ex, ey, 3.5).fill({ color: 0xffffff, alpha: 0.9 });
-    } else {
-      const start = ev.angleRad - ev.arcRad * 0.5;
-      const end = ev.angleRad + ev.arcRad * 0.5;
-      g.arc(cx, cy, r * 0.85, start, end).stroke({ width: 5, color: col, alpha: 0.85 });
-      g.arc(cx, cy, r * 0.92, start, end).stroke({ width: 2, color: 0xffffff, alpha: 0.9 });
+      const ux = Math.cos(ev.angleRad), uy = Math.sin(ev.angleRad);
+      this.clips.play(g, 0.18, (t) => {
+        const tip = r * (0.45 + 0.55 * easeOutCubic(Math.min(1, t * 2.2)));
+        const tail = r * (0.2 + 0.7 * t);
+        const w = 2.6 * (1 - t);
+        g.clear()
+          .poly([cx + ux * tail, cy + uy * tail, cx + ux * (tip - 5) - uy * w, cy + uy * (tip - 5) + ux * w, cx + ux * tip, cy + uy * tip, cx + ux * (tip - 5) + uy * w, cy + uy * (tip - 5) - ux * w])
+          .fill({ color: col, alpha: 0.95 * (1 - t * t) })
+          .moveTo(cx + ux * tail, cy + uy * tail).lineTo(cx + ux * tip, cy + uy * tip).stroke({ width: 1.2 * (1 - t), color: 0xffffff, alpha: 0.9 * (1 - t) });
+      });
+      return;
     }
-
-    this.fxContainer.addChild(g);
-    this.meleeVfx.push({ graphic: g, life: 0.16, maxLife: 0.16 });
+    // 손에 든 날과 같은 쪽으로 휘두른 자국이 따라간다. 꼬리로 갈수록 가늘다.
+    const side = Math.cos(ev.angleRad) < 0 ? -1 : 1;
+    const from = ev.angleRad - side * ev.arcRad * 0.5;
+    this.clips.play(g, 0.22, (t) => {
+      const head = easeOutCubic(Math.min(1, t * 1.7));
+      const tail = Math.max(0, (t - 0.25) / 0.75) ** 1.4;
+      const outer: number[] = [], inner: number[] = [];
+      for (let i = 0; i <= 12; i++) {
+        const k = i / 12;
+        const a = from + side * ev.arcRad * (tail + (head - tail) * k);
+        const thick = r * 0.34 * Math.sin(Math.min(1, k * 1.15) * Math.PI * 0.5) * (1 - t * 0.6);
+        outer.push(cx + Math.cos(a) * r * 0.96, cy + Math.sin(a) * r * 0.96);
+        inner.unshift(cx + Math.cos(a) * (r * 0.96 - thick), cy + Math.sin(a) * (r * 0.96 - thick));
+      }
+      g.clear();
+      if (head - tail < 0.02) return;
+      g.poly([...outer, ...inner]).fill({ color: col, alpha: 0.6 * (1 - t * t) });
+      g.moveTo(outer[0]!, outer[1]!);
+      for (let i = 2; i < outer.length; i += 2) g.lineTo(outer[i]!, outer[i + 1]!);
+      g.stroke({ width: 1.4, color: 0xffffff, alpha: 0.9 * (1 - t) });
+    });
   }
 
   private handleShot(ev: ShotEvent): void {
@@ -1719,6 +1875,14 @@ export class PixiRenderer {
     );
     const mx = (ev.x + Math.cos(ev.angleRad) * 0.45) * TILE_PX;
     const my = (ev.y + Math.sin(ev.angleRad) * 0.45) * TILE_PX;
+    const flash = new Graphics();
+    const big = isShotgun ? 1.5 : ev.source === 'turret' ? 0.9 : 1;
+    flash.poly([0, -2.2, 3, -1.4, 6, -4.2, 6.5, -1.2, 12, 0, 6.5, 1.2, 6, 4.2, 3, 1.4, 0, 2.2]).fill({ color: ev.source === 'turret' ? 0xffc94d : isShotgun ? 0xffa93d : 0x7fe3ff, alpha: 0.9 });
+    flash.poly([0, -1.2, 4, -0.9, 8, 0, 4, 0.9, 0, 1.2]).fill({ color: 0xffffff });
+    flash.position.set((ev.x + Math.cos(ev.angleRad) * 0.8) * TILE_PX, (ev.y + Math.sin(ev.angleRad) * 0.8) * TILE_PX - 2.5);
+    flash.rotation = ev.angleRad;
+    this.fxContainer.addChild(flash);
+    this.clips.play(flash, 0.08, (t) => { flash.scale.set(big * (0.8 + t * 0.5), big * (1 - t * 0.7)); flash.alpha = 1 - t * 0.6; });
     const count = isShotgun ? 8 : 4;
     const spread = isShotgun ? 1.1 : 0.8;
     const pColor = ev.source === 'turret' ? 0xffe37a : isShotgun ? 0xffcf6e : 0x9ef0ff;
@@ -1743,6 +1907,19 @@ export class PixiRenderer {
 
   private handleEnemyDamaged(ev: EnemyDamagedEvent): void {
     this.spawnFloatingText(ev.x * TILE_PX, ev.y * TILE_PX - 12, ev.blocked ? `막힘 -${ev.damage}` : `-${ev.damage}`, ev.blocked ? '#c3cad2' : '#ffb366', 0.65);
+    const hitVis = this.enemyVisuals.get(ev.enemyId);
+    if (hitVis) hitVis.motion.hit = HIT_SEC;
+    if (ev.killed) this.dying.add(ev.enemyId);
+    const spark = new Graphics();
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI * (0.25 + i * 0.5), c = Math.cos(a), n = Math.sin(a);
+      spark.poly([c * 7, n * 7, -n * 1.3, c * 1.3, n * 1.3, -c * 1.3]);
+    }
+    spark.fill({ color: ev.blocked ? 0xc9d6e4 : 0xfff3c0 });
+    spark.position.set(ev.x * TILE_PX + (Math.random() - 0.5) * 5, ev.y * TILE_PX - 5 + (Math.random() - 0.5) * 4);
+    spark.rotation = Math.random() * Math.PI;
+    this.fxContainer.addChild(spark);
+    this.clips.play(spark, 0.13, (t) => { spark.scale.set(ev.killed ? 1.5 - t : 1 - t * 0.7); spark.alpha = 1 - t * t; });
     if (ev.arcFrom) {
       const g = new Graphics();
       const x0 = ev.arcFrom.x * TILE_PX, y0 = ev.arcFrom.y * TILE_PX - 6;
@@ -1846,6 +2023,25 @@ export class PixiRenderer {
       maxLife: 0.42,
     });
 
+    const ex = ev.x * TILE_PX, ey = ev.y * TILE_PX, blast = ev.radius * TILE_PX;
+    const flash = new Graphics().circle(0, 0, blast * 0.62).fill({ color: 0xfff2c2 });
+    flash.position.set(ex, ey);
+    this.fxContainer.addChild(flash);
+    this.clips.play(flash, 0.12, (t) => { flash.scale.set(0.6 + easeOutCubic(t) * 0.5); flash.alpha = 0.9 * (1 - t); });
+    // 불덩이가 부풀며 연기로 식는다.
+    for (let i = 0; i < 9; i++) {
+      const puff = new Graphics().circle(0, 0, 5).fill({ color: 0xffffff });
+      const a = (Math.PI * 2 * i) / 9 + Math.random() * 0.5, reach = blast * (0.25 + Math.random() * 0.45), size = 0.7 + Math.random() * 0.6;
+      this.fxContainer.addChild(puff);
+      this.clips.play(puff, 0.5 + Math.random() * 0.3, (t) => {
+        const k = easeOutCubic(t);
+        puff.position.set(ex + Math.cos(a) * reach * k, ey + Math.sin(a) * reach * k * 0.8 - t * 9);
+        puff.scale.set(size * (0.6 + k * 0.9));
+        puff.tint = t < 0.16 ? 0xffe27a : t < 0.32 ? 0xff8a3a : t < 0.5 ? 0x9a5240 : 0x4d4a50;
+        puff.alpha = t < 0.3 ? 0.95 : 0.8 * (1 - t) / 0.7;
+      });
+    }
+
     for (let i = 0; i < 16; i++) {
       const p = new Graphics();
       p.rect(-1.8, -1.8, 3.6, 3.6).fill({ color: i % 2 === 0 ? 0xffdd59 : 0xff6233 });
@@ -1895,6 +2091,7 @@ export class PixiRenderer {
     t.x = x;
     t.y = y;
     this.fxContainer.addChild(t);
+    t.scale.set(0.4);
     this.popups.push({ text: t, life: duration, maxLife: duration });
   }
 
@@ -1944,6 +2141,12 @@ export class PixiRenderer {
     const def = getObjectDefinition(ev.objectType);
     this.miningFx.burst(cx, cy, sim.player.x * TILE_PX, sim.player.y * TILE_PX, this.dropColor(def.primaryDrop), 18, 2.2);
     if (this.damagedTile && this.damagedTile.x === ev.coord.x && this.damagedTile.y === ev.coord.y) this.damagedTimer = 0;
+    const fallen = this.objectLayer.takeSprite(ev.coord.x, ev.coord.y, ev.objectType);
+    if (fallen) {
+      const tree = ev.objectType === TileObjectType.AlienTree || ev.objectType === TileObjectType.GlowTree || ev.objectType === TileObjectType.CrystalTree;
+      if (tree) this.topple(fallen, cx < sim.player.x * TILE_PX ? -1 : 1);
+      else this.crumble(fallen, 0.24);
+    }
     const mine = this.isNearPlayer(ev.coord);
     if (mine) this.shakeIntensity = Math.max(this.shakeIntensity, 2.6);
 
@@ -1965,6 +2168,7 @@ export class PixiRenderer {
   }
 
   private updateFx(dt: number): void {
+    this.clips.update(dt);
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
@@ -2017,13 +2221,19 @@ export class PixiRenderer {
         pop.text.destroy();
         this.popups.splice(i, 1);
       } else {
-        pop.text.y -= 16 * dt;
+        // 톡 커졌다가 제자리를 찾고, 갈수록 느리게 떠오른다.
+        const age = pop.maxLife - pop.life;
+        pop.text.y -= (8 + 34 * Math.exp(-age * 7)) * dt;
+        pop.text.scale.set(age < 0.16 ? 0.4 + 0.6 * easeOutBack(age / 0.16) : 1);
         pop.text.alpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
       }
     }
   }
 
   private clearDynamicSprites(): void {
+    this.clips.clear();
+    this.dying.clear();
+    this.turretAngles.clear();
     for (const vis of this.remotePlayerVisuals.values()) {
       this.objectLayer.container.removeChild(vis.sprite);
       this.objectLayer.container.removeChild(vis.label);

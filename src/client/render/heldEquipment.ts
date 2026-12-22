@@ -179,6 +179,8 @@ function strike(t: number): number {
 }
 
 /** 캐릭터 한 명이 손에 든 물건. 내 캐릭터와 팀원이 같이 쓴다. */
+const RAISE_SEC = 0.16;
+
 export class HeldEquipment {
   public readonly sprite = new Sprite();
   private selected = ItemId.None;
@@ -186,6 +188,8 @@ export class HeldEquipment {
   private lastSwing = 0;
   /** 진행 중인 동작의 남은 시간. */
   private action = 0;
+  /** 새로 꺼내 드는 동작의 남은 시간. */
+  private raise = 0;
 
   constructor() { this.reset(); }
 
@@ -206,11 +210,14 @@ export class HeldEquipment {
       sprite.texture = texture;
       sprite.anchor.set(anchorX, anchorY);
       this.selected = id;
+      this.raise = RAISE_SEC;
       this.action = 0;
       this.lastAttack = player.attackCooldownTimer;
       this.lastSwing = player.swingCooldownTimer;
     }
     this.action = Math.max(0, this.action - dt);
+    this.raise = Math.max(0, this.raise - dt);
+    const low = (this.raise / RAISE_SEC) ** 2;
     // 총은 빈 탄창에도 대기 시간이 돌아서, 실제로 쏜 신호(kick)에만 반동을 준다.
     if (motion !== 'gun' && (player.attackCooldownTimer > this.lastAttack + 0.001 || player.swingCooldownTimer > this.lastSwing + 0.001)) {
       this.action = SWING_SEC[motion ?? 'tool'];
@@ -233,10 +240,10 @@ export class HeldEquipment {
       const eating = player.eatTimer > 0;
       const use = this.action > 0 ? 2.5 * Math.sin(Math.PI * this.action / SWING_SEC.tool) : 0;
       sprite.rotation = 0;
-      sprite.scale.set(side * ICON_SCALE, ICON_SCALE);
+      sprite.scale.set(side * ICON_SCALE * (1 - low * 0.5), ICON_SCALE * (1 - low * 0.5));
       sprite.position.set(
         body.x + (eating ? side * 2.5 : dx * (6 + use) + hand),
-        body.y - (eating ? 8 + Math.abs(Math.sin(player.eatTimer * 14)) * 1.2 : 4.2 - dy * (2.6 + use)),
+        body.y - (eating ? 8 + Math.abs(Math.sin(player.eatTimer * 14)) * 1.2 : 4.2 - dy * (2.6 + use)) + low * 4,
       );
       return;
     }
@@ -254,7 +261,9 @@ export class HeldEquipment {
       // 쉬는 동안에는 도구를 살짝 들어 올려 옆모습이 잘 보인다.
       angle -= side * 0.35;
     }
-    sprite.position.set(body.x + dx * 4.6 + hand + Math.cos(angle) * extension, body.y - 5.1 + dy * 2.8 + Math.sin(angle) * extension);
+    // 바꿔 들면 아래에서 끌어 올린다.
+    if (left <= 0) angle += side * low * 1.1;
+    sprite.position.set(body.x + dx * 4.6 + hand + Math.cos(angle) * extension, body.y - 5.1 + dy * 2.8 + Math.sin(angle) * extension + (left > 0 ? 0 : low * 3));
     sprite.rotation = angle;
     sprite.scale.set(1, side);
   }
