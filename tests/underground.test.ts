@@ -7,6 +7,8 @@ function atMine() {
   const p = sim.player;
   p.x = x + .5; p.y = y + 1.5;
   sim.tick(1.1, { ...core.createEmptyInput(), aimWorldX: x + .5, aimWorldY: y + .5, interactPressed: true });
+  // 첫 두 번의 습격은 이미 지난 상태로 본다.
+  for (const wave of [0, 1]) sim.guideFlags.add(core.prologueWaveFlag(wave));
   sim.antenna = { coord: { x: x - 3, y, layer: 0 }, active: true, armed: false, signal: { kind: 'mine', x: x + 40, y }, cleared: 1 };
   for (const t of core.signalSiteTiles(sim.antenna.signal!)) sim.world.setTile({ x: t.x, y: t.y, layer: 0 }, { ...sim.world.getTile({ x: t.x, y: t.y, layer: 0 }), object: t.object, ground: t.ground, biome: t.biome });
   sim.tick(1.1, core.createEmptyInput());

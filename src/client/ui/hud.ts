@@ -65,9 +65,9 @@ const FURNACE_ORES = [
 
 /** 키보드 기준 문구를 지금 기기에 맞춘다. */
 const deviceWording = (text: string): string => (isTouchDevice() ? touchWording(text) : text);
-const RADIO_INCOMING_SEC = 0.8;
+const RADIO_INCOMING_SEC = 0.25;
 const RADIO_TUCK_SEC = 10;
-const RADIO_CHARS_PER_SEC = 42;
+const RADIO_CHARS_PER_SEC = 110;
 
 export interface HudVisualControls {
   getQualityLabel(): string;
@@ -146,6 +146,8 @@ export class Stage1Hud {
   private starterSig = '';
   /** 지금 받는 무전. 같은 말이면 재료 숫자가 바뀌어도 다시 찍지 않는다. */
   private radioText = '';
+  /** 이번 월드에서 이미 들려준 교신. 상황이 오가도 처음부터 다시 말하지 않는다. */
+  private readonly radioHeard = new Set<string>();
   private radioElapsed = 0;
   private radioIdle = 0;
   private radioLater = false;
@@ -688,6 +690,9 @@ export class Stage1Hud {
       this.gearedSeed = sim.world.seed;
       this.walkStart = null;
       this.walked = false;
+      this.radioHeard.clear();
+      this.radioText = '';
+      this.starterSig = '';
       try { this.geared = localStorage.getItem(key) === '1'; } catch { this.geared = false; }
     }
     if (!this.geared && hasStarterGear((id) => sim.player.inventory.countOf(id))) {
@@ -705,6 +710,7 @@ export class Stage1Hud {
       shipBase: sim.hasShipBase,
       moved: this.walked,
       crates: sim.cargoCratesLeft,
+      underAttack: sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer),
     });
     const level = sim.coreState?.level ?? 1;
     const task = early ?? laterRadio({
@@ -724,7 +730,11 @@ export class Stage1Hud {
     const list = make('ul', '');
     list.append(...materials);
     const how = deviceWording(task.how);
-    if (how !== this.radioText) { this.radioText = how; this.radioElapsed = 0; this.radioIdle = 0; this.starterCard.classList.remove('tucked'); }
+    if (how !== this.radioText) {
+      this.radioText = how;
+      if (this.radioHeard.has(how)) this.radioElapsed = Infinity;
+      else { this.radioHeard.add(how); this.radioElapsed = 0; this.radioIdle = 0; this.starterCard.classList.remove('tucked'); }
+    }
     const head = make('div', '', 'radio-head');
     const face = make('span', '', 'radio-face'); face.setAttribute('aria-hidden', 'true');
     const who = make('small', '', 'radio-caller');

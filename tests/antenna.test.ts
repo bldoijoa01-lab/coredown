@@ -7,6 +7,8 @@ function builtAntenna() {
   const p = sim.player;
   const tick = (aimX: number, aimY: number) => sim.tick(1.1, { ...core.createEmptyInput(), aimWorldX: aimX, aimWorldY: aimY, interactPressed: true });
   p.x = x + .5; p.y = y + 1.5; tick(x + .5, y + .5);
+  // 첫 두 번의 습격은 이미 지난 상태로 본다.
+  for (const wave of [0, 1]) sim.guideFlags.add(core.prologueWaveFlag(wave));
   const slot = p.selectedHotbarSlot;
   const hold = (id: core.ItemId, count: number) => p.inventory.replaceAllSlots(p.inventory.getSlotsSnapshot().map((s, i) => (i === slot ? { id, count } : s)));
   const useAt = (dx: number) => {

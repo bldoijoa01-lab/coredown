@@ -1,4 +1,4 @@
-import { ItemId } from '../../core';
+import { ItemId, nextPrologueWave, PROLOGUE_START, prologueWaveFlag } from '../../core';
 
 /** 불시착한 개척자에게 관제사가 무전으로 지금 할 일 하나만 알려 준다. */
 export const RADIO_CALLER = '관제사 도담';
@@ -23,6 +23,8 @@ export interface StarterState {
   readonly shared: boolean;
   /** 이 월드에서 창과 곡괭이를 한 번 갖춘 적이 있는지. */
   readonly geared: boolean;
+  /** 지금 첫 습격을 막는 중인지(적이 남아 있음). */
+  readonly underAttack?: boolean;
 }
 
 export interface StarterTask {
@@ -49,8 +51,12 @@ export function hasStarterGear(count: (id: ItemId) => number): boolean {
 }
 
 export function starterTask(s: StarterState): StarterTask | null {
+  // 첫 두 번의 습격이 있는 월드는 포탑을 선물로 받으므로, 용광로까지를 팀 진도로 본다.
+  const prologue = s.flags.has(PROLOGUE_START);
+  const defense = prologue ? prologueTask(s) : null;
+  if (defense) return defense;
   // 팀이 첫 포탑을 넘어선 뒤에는, 늦게 온 사람의 개인 장비만 챙긴다.
-  const teamAhead = s.turrets > 0 || s.coreLevel > 1;
+  const teamAhead = s.coreLevel > 1 || (prologue ? s.furnaces > 0 || s.flags.has('built:furnace') : s.turrets > 0);
   if (teamAhead && (!s.shared || s.geared || hasStarterGear((id) => s.count(id)))) return null;
   // 팀 설비는 설치 기록으로 본다. 참가자 화면에는 동료의 가방이 전달되지 않는다.
   const furnace = s.furnaces > 0 || s.flags.has('built:furnace');
@@ -80,10 +86,10 @@ export function starterTask(s: StarterState): StarterTask | null {
   if (s.shipBase && !s.hasCore && !teamAhead) {
     const radio = (order: number, title: string, how: string): StarterTask => ({ step: order, total, title, how, materials: [], craft: false });
     const crates = s.crates ?? 0;
-    if (!s.moved) return radio(1, '몸부터 움직여 보기', '들려? 살아 있구나! 일단 WASD로 움직여 봐. 다친 데 없는지 보자.');
+    if (!s.moved) return radio(1, '몸부터 움직여 보기', '들려? 살아 있구나! 여긴 놈들의 땅이야. 버티면서 탈출 로켓을 만들어야 해. 일단 WASD로 움직여 봐.');
     if (crates > 0) {
       return {
-        ...radio(2, '화물 상자 비우기', `좋아, 멀쩡하네. ${SALVAGE}`),
+        ...radio(2, '화물 상자 비우기', `좋아, 멀쩡하네. 무기 재료랑 비상 포탑이 상자에 있어. ${SALVAGE}`),
         materials: [{ name: '화물 상자', have: CRATE_COUNT - crates, need: CRATE_COUNT }],
       };
     }
@@ -95,6 +101,7 @@ export function starterTask(s: StarterState): StarterTask | null {
     const enough = materials.length > 0 && materials.every((m) => m.have >= m.need);
     return { step: s.shipBase ? (step === 0 ? 4 : step + 3) : step + 1, total, title, how: enough ? ready : how.includes(GATHER) && s.crates ? how.replace(GATHER, SALVAGE) : how, materials, craft: enough };
   };
+  if (prologue && step >= done.length) return null;
   switch (step) {
     case 0: return task('몸을 지킬 창 만들기', `${s.shipBase ? '기지가 켜졌어, 잘했어.' : '들려? 살아 있구나! WASD로 움직여 봐.'} 뭐가 나올지 모르니 창부터 만들자. ${GATHER}`,
       [[ItemId.Wood, 4], [ItemId.Stone, 2], [ItemId.Fiber, 2]], '재료는 다 모였네. C를 눌러 ‘목재/돌 창’을 만들어.');
@@ -124,4 +131,27 @@ export function starterTask(s: StarterState): StarterTask | null {
       : task('첫 포탑 만들기', '북동쪽에 구리 반응이 있어. 곡괭이로 캐 와서 용광로(우클릭)에 광석이랑 목재를 넣고 주괴를 구워.',
         [[ItemId.CopperIngot, 6], [ItemId.Stone, 5], [ItemId.Wood, 3]], '작업대 옆에서 C를 눌러 ‘기본 포탑’을 만들어. 거의 다 왔어.');
   }
+}
+
+/** 첫 두 번의 습격 동안의 교신. 창으로 한 번, 포탑으로 한 번 막는다. */
+function prologueTask(s: StarterState): StarterTask | null {
+  const next = nextPrologueWave(s.flags);
+  const first = next === 0 || (next === 1 && !!s.underAttack && !s.flags.has(prologueWaveFlag(1)));
+  const second = next === 1 || (next === null && !!s.underAttack);
+  const say = (title: string, how: string, needs: readonly [ItemId, number][] = []): StarterTask => {
+    const materials = needs.map(([id, need]) => ({ name: NAMES[id] ?? '', have: Math.min(need, s.count(id)), need }));
+    return { step: 0, total: 0, title, how, materials, craft: materials.length > 0 && materials.every((m) => m.have >= m.need) };
+  };
+  if (first) {
+    return SPEARS.some((id) => s.count(id) > 0)
+      ? say('첫 습격: 창으로 막기', '온다! 창을 고르고 놈을 향해 클릭해서 찔러. 기지 곁에 있으면 기지도 같이 쏴 줘.')
+      : say('첫 습격: 창부터 만들기', '놈들이 신호를 잡았어! C를 눌러 ‘목재/돌 창’을 만들어. 재료는 화물 상자에 있었어.',
+        [[ItemId.Wood, 4], [ItemId.Stone, 2], [ItemId.Fiber, 2]]);
+  }
+  if (second) {
+    return s.turrets === 0
+      ? say('두 번째 습격: 포탑 세우기', '더 온다! 화물 상자에서 챙긴 포탑을 골라 기지 옆 땅에 클릭해 세워.')
+      : say('두 번째 습격: 포탑에 탄약 넣기', '좋아! 기본 탄약을 고르고 포탑을 우클릭해 넣어. 그럼 알아서 쏴.');
+  }
+  return null;
 }
