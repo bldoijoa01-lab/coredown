@@ -87,6 +87,8 @@ export class PlayerState {
   public dashDirY = 0;
   public aimAngleRad = 0;
   public swingCooldownTimer = 0;
+  /** 설치에 쓴 클릭이 아직 눌려 있는 상태. 저장하지 않는다. */
+  public primaryLocked = false;
   public attackCooldownTimer = 0;
   public activeHotbarSet: 0 | 1 = 0;
   public selectedHotbarIndex = 0;
