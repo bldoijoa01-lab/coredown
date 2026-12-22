@@ -37,6 +37,7 @@ import { ChunkLayer } from './chunkLayer';
 import { HeldEquipment, hasHeldEquipmentArt } from './heldEquipment';
 import { ObjectLayer } from './objectLayer';
 import { PixelSpriteAtlas, TILE_PX } from './pixelSprites';
+import { ArrivalShip } from './arrivalShip';
 import { CrashLanding } from './crashLanding';
 import { wireCapacityWatts } from '../../core/simulation/powerSystem';
 import { SIGNAL_CHANNELS } from '../ui/signalPresentation';
@@ -141,6 +142,13 @@ export class PixiRenderer {
   private landing: CrashLanding | null = null;
   private landingRequest: (() => void) | null = null;
   private hiddenBeforeLanding = false;
+  /** 합류 연출: 접속한 사람 목록을 지켜보다가 새 사람이 오면 수송선이 내려온다. */
+  private readonly arrivals = new Map<string, ArrivalShip>();
+  private readonly arrivalQueue = new Set<string>();
+  private knownPlayers = new Set<string>();
+  private watchedFor = 0;
+  /** 화면을 가린 창이 있으면 도착 연출을 미뤄 둔다. */
+  public holdArrivals = false;
 
   private damagedTile: TileCoord | null = null;
   private damagedHp = 0;
@@ -248,6 +256,7 @@ export class PixiRenderer {
 
     this.chunkLayer.setWorld(sim.world);
     this.objectLayer.clear();
+    this.clearArrivals();
     this.heldEquipment.reset();
     if (this.playerSprite.parent !== this.objectLayer.container) {
       this.objectLayer.container.addChild(this.playerSprite);
@@ -267,6 +276,43 @@ export class PixiRenderer {
       sim.onPlayerRevived((ev) => this.handlePlayerRevived(ev)),
       sim.onPing((ev) => this.handlePing(ev)),
     );
+  }
+
+  /** 방금 합류한 내 캐릭터처럼, 목록 비교로는 알 수 없는 도착을 직접 연다. */
+  public playArrival(playerId: string): void { this.arrivalQueue.add(playerId); }
+
+  public isArriving(playerId: string): boolean {
+    return this.arrivalQueue.has(playerId) || !!this.arrivals.get(playerId)?.riding;
+  }
+
+  private clearArrivals(): void {
+    for (const ship of this.arrivals.values()) ship.destroy();
+    this.arrivals.clear();
+    this.arrivalQueue.clear();
+    this.knownPlayers.clear();
+    this.watchedFor = 0;
+  }
+
+  private syncArrivals(sim: GameSimulation, dt: number): void {
+    const online = sim.getConnectedPlayers();
+    this.watchedFor += dt;
+    for (const p of online) {
+      // 방 상태가 다 도착하기 전부터 있던 사람은 새로 온 것이 아니다.
+      if (this.watchedFor > 1.5 && !this.knownPlayers.has(p.id) && p.id !== sim.localPlayerId) this.arrivalQueue.add(p.id);
+    }
+    this.knownPlayers = new Set(online.map((p) => p.id));
+    for (const p of online) {
+      if (this.holdArrivals || !this.arrivalQueue.delete(p.id)) continue;
+      this.arrivals.get(p.id)?.destroy();
+      this.arrivals.set(p.id, new ArrivalShip(this.objectLayer.container,
+        { x: p.x * TILE_PX, y: (p.y + 0.15) * TILE_PX }, this.atlas.getPlayerTexture(p.color, p.visorColor)));
+    }
+    for (const [id, ship] of this.arrivals) {
+      ship.update(dt);
+      if (!ship.done && this.knownPlayers.has(id)) continue;
+      ship.destroy();
+      this.arrivals.delete(id);
+    }
   }
 
   public adjustZoom(delta: number): void {
@@ -392,6 +438,7 @@ export class PixiRenderer {
       this.spawnFurnaceParticles(sim, dt);
     }
 
+    this.syncArrivals(sim, dt);
     this.syncPlayerVisual(sim, dt);
     this.heldEquipment.update(isStackEmpty(held) ? ItemId.None : held.id, sim.player, this.playerSprite, dt);
     this.syncRemotePlayers(sim, dt);
@@ -991,7 +1038,7 @@ export class PixiRenderer {
     }
 
     const bob = sim.player.isMoving ? Math.sin(this.walkAnimTime) * 1.15 : 0;
-    this.playerSprite.visible = sim.player.lifeState !== 'respawning' && !this.hiddenBeforeLanding && !this.landingRequest;
+    this.playerSprite.visible = sim.player.lifeState !== 'respawning' && !this.hiddenBeforeLanding && !this.landingRequest && !this.isArriving(sim.localPlayerId);
     this.playerSprite.texture = this.atlas.getPlayerTexture(sim.player.color, sim.player.visorColor);
     this.playerSprite.x = sim.player.x * TILE_PX;
     this.playerSprite.y = (sim.player.y + 0.15) * TILE_PX + bob;
@@ -1046,7 +1093,7 @@ export class PixiRenderer {
         vis.y += (p.y - vis.y) * lerp;
       }
 
-      const visible = p.lifeState !== 'respawning';
+      const visible = p.lifeState !== 'respawning' && !this.isArriving(p.id);
       vis.sprite.visible = visible;
       vis.sprite.texture = this.atlas.getPlayerTexture(p.color, p.visorColor);
       vis.label.visible = visible;

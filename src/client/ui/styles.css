@@ -1640,3 +1640,34 @@ body {
 .presence ul { margin:3px 0 0; padding:0; list-style:none; }
 .presence li { display:flex; align-items:center; gap:5px; white-space:nowrap; }
 .presence i { width:7px; height:7px; border-radius:50%; }
+
+.handbook { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; background:#02101699; pointer-events:auto; }
+.handbook[hidden] { display:none; }
+.hb-book { width:min(920px, calc(100vw - 20px)); height:min(620px, calc(100dvh - 20px)); display:flex; flex-direction:column; gap:8px; }
+.hb-book .panel-header { display:flex; align-items:center; gap:10px; }
+.hb-search { flex:1; min-width:0; max-width:320px; margin-left:auto; padding:4px 8px; background:#081721; color:#eafff7; border:1px solid #bacfd348; border-radius:4px; font:inherit; font-size:13px; }
+.hb-body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(130px, 220px) 1fr; gap:10px; }
+.hb-list, .hb-page { overflow-y:auto; overscroll-behavior:contain; }
+.hb-list { display:flex; flex-direction:column; gap:2px; padding-right:4px; }
+.hb-list h4 { margin:8px 0 2px; font-size:11px; color:#62f5c8; }
+.hb-list button { display:flex; align-items:center; gap:6px; flex:none; padding:4px 6px; text-align:left; background:none; border:1px solid transparent; border-radius:4px; color:#d6eee6; font:inherit; font-size:12px; cursor:pointer; }
+.hb-list button.active { border-color:#ffdb75; color:#ffe48d; }
+.hb-list img, .hb-page h3 img { width:18px; height:18px; image-rendering:pixelated; }
+.hb-page { padding:4px 14px 14px; background:#0b1f27; border:1px solid #426360; border-radius:6px; word-break:keep-all; line-height:1.6; font-size:13px; color:#e4f4ee; outline:none; }
+.hb-page h3 { display:flex; align-items:center; gap:8px; margin:8px 0; color:#ffe4a3; font-size:17px; }
+.hb-page h3 img { width:28px; height:28px; }
+.hb-page h5 { margin:14px 0 4px; font-size:12px; color:#62f5c8; }
+.hb-page p { margin:3px 0; }
+.hb-link { padding:0; background:none; border:0; color:#8fd8ff; font:inherit; text-decoration:underline; cursor:pointer; }
+.hb-legend { font-style:italic; color:#e8d9b0; }
+.hb-legend.locked { color:#7d9692; }
+
+.tip-card { position:fixed; left:50%; top:74px; transform:translateX(-50%); z-index:6; width:min(340px, calc(100vw - 20px)); padding:9px 12px; background:#0b1f27ee; border:2px solid #ffd96a; border-radius:10px; font-size:12px; line-height:1.55; color:#d6eee6; word-break:keep-all; pointer-events:auto; }
+.tip-card[hidden] { display:none; }
+.tip-card b { color:#ffe4a3; }
+.tip-card p { margin:4px 0 6px; }
+.tip-card button { margin-right:6px; }
+#hud-root.focus-play .tip-card { display:none; }
+.held-item-pill button, .recipe-help { pointer-events:auto; background:none; border:1px solid #bacfd348; border-radius:4px; color:#8fd8ff; font:inherit; font-size:11px; cursor:pointer; padding:0 6px; }
+/* 낮은 화면은 단축칸을 가리지 않게 안내서 버튼만 지도 옆에 둔다. */
+@media (max-height:520px) { .dock-actions .handbook-button { position:fixed; right:126px; top:10px; } }

@@ -1,0 +1,77 @@
+import { ItemId } from '../items/itemTypes';
+import { TileObjectType } from '../world/types';
+import type { EnemyKind } from './entities';
+import { GamePhase, type GameSimulation } from './gameSimulation';
+import { SATIETY } from './farming';
+import type { SignalSiteKind } from './antenna';
+
+/** 안내서의 전설·수첩을 여는 조건. 팀이 함께 열며 guideFlags에 `lore:<id>`로 남는다. */
+type Condition = (sim: GameSimulation) => boolean;
+
+const flag = (name: string): Condition => (s) => s.guideFlags.has(name);
+const placed = (type: TileObjectType): Condition => flag(`placed:${type}`);
+const holds = (...ids: ItemId[]): Condition => (s) => ids.some((id) =>
+  [...s.players.values()].some((p) => p.inventory.countOf(id) > 0) ||
+  [...s.chests.values()].some((c) => c.countOf(id) > 0) ||
+  [...s.furnaces.values()].some((f) => f.outputIngot === id && f.outputCount > 0));
+const met = (kind: EnemyKind): Condition => (s) => s.enemies.some((e) => e.kind === kind);
+const nearSignal = (kind: SignalSiteKind): Condition => (s) => {
+  const site = s.antenna?.signal;
+  return !!site && site.kind === kind && s.getConnectedPlayers().some((p) => Math.hypot(p.x - site.x, p.y - site.y) <= 8);
+};
+
+export const LORE: Readonly<Record<string, Condition>> = {
+  'first-day': (s) => !!s.coreCoord,
+  'day-night': flag('night'),
+  signal: (s) => s.guideFlags.has('nest-signal') || s.stats.wavesCleared >= 1,
+  downed: (s) => [...s.players.values()].some((p) => !p.isAlive),
+  satiety: (s) => [...s.players.values()].some((p) => p.satiety >= SATIETY.FULL_AT),
+  core: (s) => !!s.coreCoord,
+  wood: holds(ItemId.Wood),
+  fiber: holds(ItemId.Fiber),
+  stone: holds(ItemId.Stone),
+  copper: holds(ItemId.CopperOre, ItemId.CopperIngot),
+  iron: holds(ItemId.IronOre, ItemId.IronIngot),
+  rare: holds(ItemId.RareOre, ItemId.RareIngot),
+  crystal: holds(ItemId.NestCrystal),
+  wrench: holds(ItemId.StoneWrench, ItemId.CopperWrench, ItemId.IronWrench),
+  ammo: holds(ItemId.BasicAmmo, ItemId.ShotgunAmmo),
+  mine: holds(ItemId.ShockMine),
+  workbench: flag('built:workbench'),
+  furnace: flag('built:furnace'),
+  geothermal: (s) => s.guideFlags.has('found:vent') || s.geothermalGenerators.size > 0,
+  switch: flag('switch-used'),
+  decoy: placed(TileObjectType.DecoyBeacon),
+  grain: holds(ItemId.Grain),
+  mushroom: holds(ItemId.Mushroom),
+  stew: holds(ItemId.Stew),
+  pot: holds(ItemId.PotItem),
+  charger: (s) => s.stats.wavesCleared >= 1 || met('charger')(s),
+  burrower: (s) => s.guideFlags.has('raid-seen:tunnel') || met('burrower')(s),
+  attracted: met('attracted'),
+  'raid-rush': flag('raid-seen:rush'),
+  'raid-tunnel': flag('raid-seen:tunnel'),
+  'raid-blackout': flag('raid-seen:blackout'),
+  'raid-siege': flag('raid-seen:siege'),
+  'site-cargo': (s) => s.guideFlags.has('found:cargo') || nearSignal('hold')(s),
+  'site-greenhouse': nearSignal('greenhouse'),
+  'site-mine': nearSignal('mine'),
+  'site-wreck': flag('found:wreck'),
+  ending: (s) => s.phase === GamePhase.Victory,
+  'page-1': flag('night'),
+  'page-2': (s) => s.stats.wavesCleared >= 1,
+  'page-3': (s) => !!s.greenhouse,
+  'page-4': flag('found:ruins'),
+  'page-5': (s) => (s.stats.nestsDestroyed ?? 0) >= 1,
+  'page-6': (s) => !!s.rocketState,
+  'page-7': (s) => s.phase === GamePhase.Victory,
+};
+
+export const loreFlag = (id: string): string => `lore:${id}`;
+
+export function evaluateLore(sim: GameSimulation): void {
+  for (const [id, done] of Object.entries(LORE)) {
+    const key = loreFlag(id);
+    if (!sim.guideFlags.has(key) && done(sim)) sim.guideFlags.add(key);
+  }
+}

@@ -79,7 +79,7 @@ export class HeldEquipment {
   }
 
   public update(id: ItemId, player: PlayerState, body: Sprite, dt: number): void {
-    const texture = player.isAlive ? this.textures.get(id) : undefined;
+    const texture = player.isAlive && body.visible ? this.textures.get(id) : undefined;
     if (!texture) { this.reset(); return; }
     if (this.selected !== id) {
       this.sprite.texture = texture;
