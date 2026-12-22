@@ -1,6 +1,7 @@
 import { isWildPlant } from '../../core/world/types';
 import { Container, Sprite, type Texture } from 'pixi.js';
 import { GroundType, TileObjectType, type WorldMap } from '../../core';
+import { POP_SEC, popScale } from './motion';
 import { PixelSpriteAtlas, ROCK_LINK, TILE_PX, isRockWall } from './pixelSprites';
 
 export interface VisibleLight {
@@ -60,6 +61,45 @@ export class ObjectLayer {
         entry.sprite.tint = next > 0.11 ? 0xffd9a0 : 0xffffff;
       }
       if (next > 0 && entry) this.jolts.set(key, next); else this.jolts.delete(key);
+    }
+  }
+
+  /** 방금 놓인 물체가 튀어나온 뒤 지난 시간. */
+  private readonly pops = new Map<string, number>();
+
+  /** 빈 자리에 새로 생겼거나 짓던 것이 완성됐을 때만 튀어나오게 한다. */
+  public popIn(x: number, y: number): boolean {
+    const old = this.sprites.get(`${x},${y}`)?.type;
+    if (old !== undefined && old !== TileObjectType.HangarFrame && old !== TileObjectType.AntennaFrame && old !== TileObjectType.GreenhouseFrame) return false;
+    this.pops.set(`${x},${y}`, 0);
+    return true;
+  }
+
+  public popScaleAt(x: number, y: number): number {
+    const age = this.pops.get(`${x},${y}`);
+    return age === undefined ? 1 : popScale(age).y;
+  }
+
+  /** 부서진 물체의 그림을 넘겨받는다. 무너지는 모습을 보여 준 뒤 받은 쪽이 지운다. */
+  public takeSprite(x: number, y: number, type: TileObjectType): Sprite | null {
+    const key = `${x},${y}`;
+    const entry = this.sprites.get(key);
+    if (!entry || entry.type !== type || entry.sprite === this.bigShip) return null;
+    this.sprites.delete(key);
+    this.jolts.delete(key);
+    this.pops.delete(key);
+    entry.sprite.tint = 0xffffff;
+    entry.sprite.scale.set(1);
+    entry.sprite.x = entry.sprite.anchor.x === 0 ? entry.sprite.x : (x + 0.5) * TILE_PX;
+    return entry.sprite;
+  }
+
+  private updatePops(dt: number): void {
+    for (const [key, age] of this.pops) {
+      const next = age + dt;
+      const scale = popScale(next);
+      this.sprites.get(key)?.sprite.scale.set(scale.x, scale.y);
+      if (next >= POP_SEC) this.pops.delete(key); else this.pops.set(key, next);
     }
   }
   private readonly lights: VisibleLight[] = [];
@@ -415,6 +455,7 @@ export class ObjectLayer {
         this.sprites.delete(key);
       }
     }
+    this.updatePops(dt);
   }
 
   private configureSpritePlacement(
@@ -470,6 +511,8 @@ export class ObjectLayer {
       entry.sprite.destroy();
     }
     this.sprites.clear();
+    this.pops.clear();
+    this.jolts.clear();
     this.lights.length = 0;
   }
 
