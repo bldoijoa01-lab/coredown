@@ -1,3 +1,5 @@
+import { Presence } from './ui/presence';
+import { AccountSync } from './storage/accountSync';
 import { advanceDrones } from '../core/simulation/droneHangar';
 import { TouchControls, isTouchDevice, nearestInteractable } from './input/touchControls';
 import { ToolKind, getItemDefinition } from '../core';
@@ -68,6 +70,7 @@ async function bootstrap(): Promise<void> {
   let hud!: Stage1Hud;
   let lobby!: LobbyModal;
   let title!: TitleScreen;
+  let accounts: AccountSync | undefined;
   let inSession = false;
   let cinematic = false;
   let containerOpen = false;
@@ -110,6 +113,7 @@ async function bootstrap(): Promise<void> {
   session.setAttribute('aria-label', '세션 메뉴');
   hudRoot.append(session);
   const chat = new ChatBox(hudRoot, (text) => transport.requestChat(text));
+  const presence = new Presence((message) => chat.add(message));
 
   const shouldPersistLocally = (): boolean =>
     transport.mode === 'local' || transport instanceof WebRtcHostTransport;
@@ -272,6 +276,8 @@ async function bootstrap(): Promise<void> {
       chat.clear();
       transport.dispose();
     }
+    // 새 방의 입장 열쇠를 계정에도 올린다.
+    accounts?.schedule();
     transport = nextTransport;
     currentWorldId = worldId;
     currentWorldName = worldName;
@@ -448,6 +454,8 @@ async function bootstrap(): Promise<void> {
     },
   );
 
+  presence.attach(hudRoot.querySelector('.top-right-stack')!);
+
   lobby = new LobbyModal(hudRoot, store, {
     getIdentity: () => identity,
     hasSession: () => inSession,
@@ -585,11 +593,24 @@ async function bootstrap(): Promise<void> {
     const snap = await store.loadWorld(recent.worldId);
     title.setRecent(recent, `${recent.worldId.startsWith('room-') ? '협동 저장본' : '솔로'} · ${snap?.coreState ? `코어 Lv.${snap.coreState.level}` : '코어 미설치'}`);
   };
+  accounts = new AccountSync(store, {
+    identity: () => identity,
+    setIdentity: (next) => { identity = next; savePlayerIdentity(identity); },
+    appearance: () => ({ suit: profile.suit, visor: profile.visor }),
+    setAppearance: ({ suit, visor }) => {
+      if (suit) profile.suit = suit;
+      if (visor) profile.visor = visor;
+      title.save();
+    },
+    changed: () => { void refreshRecent(); void lobby.refreshSaves(); },
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) accounts?.schedule(0); });
   title = new TitleScreen(hudRoot, profile, {
     open: (tab) => { if (tab === 'create') lobby.prefillCreate('local'); void lobby.open(tab); },
     createRoom: () => { lobby.prefillCreate('websocket'); void lobby.open('create'); },
     name: () => identity.playerName,
-    rename: (name) => { identity = { ...identity, playerName: name }; savePlayerIdentity(identity); },
+    rename: (name) => { identity = { ...identity, playerName: name }; savePlayerIdentity(identity); accounts?.schedule(); },
+    account: accounts,
     apply: applySettings,
     load: async (meta) => {
       const snap = await store.loadWorld(meta.worldId);
@@ -647,6 +668,7 @@ async function bootstrap(): Promise<void> {
   });
   session.append(hud.settingsElement, sessionStatus);
   void refreshRecent();
+  void accounts.sync().catch(() => {});
 
   // Auto-open lobby on ?room=XXXX invite URL or fresh visit
   const urlParams = new URLSearchParams(window.location.search);
@@ -718,6 +740,7 @@ async function bootstrap(): Promise<void> {
 
     const blocked = portraitTouch.matches || lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen;
     chat.setEnabled(inSession && !blocked && transport.mode !== 'local');
+    presence.update(transport.getSimulation(), inSession && transport.mode !== 'local', !blocked);
     touchControls?.setEnabled(inSession && !blocked && !hud.hasBlockingPanel());
     if (inSession && !blocked && !hud.showFullMap) transport.sendInput({ ...frameInput, suitColor: profile.suit, visorColor: profile.visor });
     // 지도를 펼친 채로 걸을 수 있다. 이동만 보내고 채굴·사용은 막는다.

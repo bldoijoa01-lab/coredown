@@ -1596,7 +1596,7 @@ body {
 .adv-node.goal i { border-radius:50%; }
 .adv-node span { text-shadow:0 1px 2px #000; white-space:nowrap; background:#071623d9; padding:0 3px; }
 .adv-detail { margin:0; min-height:1.6em; color:#d5f3ec; font-size:13px; text-align:center; }
-.adv-popup { position:absolute; right:12px; top:190px; z-index:13; display:flex; gap:10px; align-items:center; padding:8px 14px 8px 10px; background:#101d22f2; border:2px solid #ffd96a; border-radius:6px; pointer-events:none; animation:adv-in .35s ease-out; }
+.adv-popup { position:absolute; right:12px; top:330px; z-index:13; display:flex; gap:10px; align-items:center; padding:8px 14px 8px 10px; background:#101d22f2; border:2px solid #ffd96a; border-radius:6px; pointer-events:none; animation:adv-in .35s ease-out; }
 .adv-popup img { width:32px; height:32px; image-rendering:pixelated; }
 .adv-popup div { display:flex; flex-direction:column; font-size:13px; color:#fff; }
 .adv-popup b { color:#ffe066; font-size:12px; }
@@ -1630,3 +1630,13 @@ body {
 .antenna-east { grid-area: east; }
 .antenna-west { grid-area: west; }
 .antenna-close { grid-area: close; }
+
+.flight-pilot button + button { margin-left:12px; }
+
+/* 접속 중인 사람 */
+.presence { min-width:120px; padding:5px 8px; font-size:11px; color:#d5f3ec; pointer-events:none; }
+.presence[hidden] { display:none; }
+.presence b { color:#ffe4a3; }
+.presence ul { margin:3px 0 0; padding:0; list-style:none; }
+.presence li { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+.presence i { width:7px; height:7px; border-radius:50%; }

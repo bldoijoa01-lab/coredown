@@ -7,6 +7,7 @@ function coredownWsPlugin(): Plugin {
     configureServer(viteServer) {
       if (!viteServer.httpServer) return;
       const wsServer = new CoredownServer({ dataDir: '.coredown-saves' });
+      viteServer.middlewares.use('/api/account', (req, res) => wsServer.handleAccount(req, res));
       wsServer.attachToHttpServer(viteServer.httpServer as unknown as Parameters<CoredownServer['attachToHttpServer']>[0], '/ws');
       viteServer.httpServer.once('close', () => {
         void wsServer.close();
