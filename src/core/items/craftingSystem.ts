@@ -13,10 +13,13 @@ export interface CraftingRecipe {
   readonly outputId: ItemId;
   readonly outputCount: number;
   readonly requiresWorkbench: boolean;
-  readonly requiresCookTable?: boolean;
+  /** 작업대 말고 따로 필요한 설비. 곁에 있어야 만든다. */
+  readonly station?: CraftStation;
   readonly requiredTech?: TechId;
   readonly ingredients: readonly RecipeIngredient[];
 }
+
+export type CraftStation = 'cook' | 'alloy' | 'furnace';
 
 export enum CraftResult {
   Success = 0,
@@ -25,7 +28,7 @@ export enum CraftResult {
   MissingIngredients = 3,
   InventoryFull = 4,
   TechLocked = 5,
-  RequiresCookTable = 6,
+  RequiresStation = 6,
 }
 
 const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
@@ -52,23 +55,68 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
   },
   {
     id: 'miner_pie', displayName: '광부의 파이', outputId: ItemId.MinerPie, outputCount: 1,
-    requiresWorkbench: false, requiresCookTable: true,
+    requiresWorkbench: false, station: 'cook',
     ingredients: [{ id: ItemId.Grain, count: 3 }, { id: ItemId.Mushroom, count: 1 }],
   },
   {
     id: 'lunchbox', displayName: '개척자 도시락', outputId: ItemId.Lunchbox, outputCount: 1,
-    requiresWorkbench: false, requiresCookTable: true,
+    requiresWorkbench: false, station: 'cook',
     ingredients: [{ id: ItemId.Grain, count: 2 }, { id: ItemId.Berry, count: 2 }],
   },
   {
     id: 'heal_soup', displayName: '회복 수프', outputId: ItemId.HealSoup, outputCount: 1,
-    requiresWorkbench: false, requiresCookTable: true,
+    requiresWorkbench: false, station: 'cook',
     ingredients: [{ id: ItemId.Mushroom, count: 2 }, { id: ItemId.Fiber, count: 2 }],
   },
   {
     id: 'hearty_pot', displayName: '든든 냄비', outputId: ItemId.PotItem, outputCount: 1,
-    requiresWorkbench: false, requiresCookTable: true,
+    requiresWorkbench: false, station: 'cook',
     ingredients: [{ id: ItemId.Grain, count: 4 }, { id: ItemId.Mushroom, count: 2 }],
+  },
+  {
+    id: 'alloy_furnace', displayName: '합금로', outputId: ItemId.AlloyFurnaceItem, outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [{ id: ItemId.Stone, count: 20 }, { id: ItemId.IronIngot, count: 6 }],
+  },
+  {
+    id: 'bronze', displayName: '청동 합금 (석탄 연료)', outputId: ItemId.Bronze, outputCount: 1,
+    requiresWorkbench: false, station: 'alloy',
+    ingredients: [{ id: ItemId.CopperIngot, count: 3 }, { id: ItemId.TinOre, count: 1 }, { id: ItemId.Coal, count: 1 }],
+  },
+  {
+    id: 'steel_plate', displayName: '강철판', outputId: ItemId.SteelPlate, outputCount: 1,
+    requiresWorkbench: false, station: 'alloy',
+    ingredients: [{ id: ItemId.IronIngot, count: 2 }, { id: ItemId.Coal, count: 1 }],
+  },
+  {
+    id: 'glass', displayName: '유리', outputId: ItemId.Glass, outputCount: 1,
+    requiresWorkbench: false, station: 'furnace',
+    ingredients: [{ id: ItemId.Quartz, count: 3 }, { id: ItemId.Coal, count: 1 }],
+  },
+  {
+    id: 'auto_miner', displayName: '자동 채굴기 (20W)', outputId: ItemId.MinerItem, outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [{ id: ItemId.Bronze, count: 4 }, { id: ItemId.MechanicalPart, count: 2 }],
+  },
+  {
+    id: 'pipe', displayName: '파이프', outputId: ItemId.PipeItem, outputCount: 4,
+    requiresWorkbench: true,
+    ingredients: [{ id: ItemId.CopperIngot, count: 1 }],
+  },
+  {
+    id: 'glass_wall', displayName: '유리창 벽', outputId: ItemId.GlassWallItem, outputCount: 2,
+    requiresWorkbench: true,
+    ingredients: [{ id: ItemId.Glass, count: 1 }, { id: ItemId.Stone, count: 2 }],
+  },
+  {
+    id: 'bronze_pickaxe', displayName: '청동 곡괭이', outputId: ItemId.BronzePickaxe, outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [{ id: ItemId.Bronze, count: 3 }, { id: ItemId.Wood, count: 2 }],
+  },
+  {
+    id: 'miner_helmet', displayName: '광부 헬멧', outputId: ItemId.MinerHelmet, outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [{ id: ItemId.SteelPlate, count: 1 }, { id: ItemId.Glass, count: 1 }],
   },
   {
     id: 'bread',
@@ -850,7 +898,7 @@ export class CraftingSystem {
     inventory: Inventory,
     nearWorkbench: boolean,
     unlockedTechs?: ReadonlySet<TechId>,
-    nearCookTable = false,
+    stations: ReadonlySet<CraftStation> = new Set(),
   ): CraftResult {
     const recipe = this.recipeById.get(recipeId);
     if (!recipe) {
@@ -862,8 +910,8 @@ export class CraftingSystem {
     if (recipe.requiresWorkbench && !nearWorkbench) {
       return CraftResult.RequiresWorkbench;
     }
-    if (recipe.requiresCookTable && !nearCookTable) {
-      return CraftResult.RequiresCookTable;
+    if (recipe.station && !stations.has(recipe.station)) {
+      return CraftResult.RequiresStation;
     }
     for (const ing of recipe.ingredients) {
       if (inventory.countOf(ing.id) < ing.count) {
@@ -881,9 +929,9 @@ export class CraftingSystem {
     inventory: Inventory,
     nearWorkbench: boolean,
     unlockedTechs?: ReadonlySet<TechId>,
-    nearCookTable = false,
+    stations: ReadonlySet<CraftStation> = new Set(),
   ): CraftResult {
-    const check = this.canCraft(recipeId, inventory, nearWorkbench, unlockedTechs, nearCookTable);
+    const check = this.canCraft(recipeId, inventory, nearWorkbench, unlockedTechs, stations);
     if (check !== CraftResult.Success) {
       return check;
     }

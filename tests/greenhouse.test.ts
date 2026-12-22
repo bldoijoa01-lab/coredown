@@ -45,7 +45,7 @@ describe('greenhouse', () => {
     const { sim, hold } = base();
     hold(core.ItemId.Grain, 3);
     sim.player.inventory.addItem(core.ItemId.Mushroom, 1);
-    expect(sim.tryCraft('miner_pie')).toBe(core.CraftResult.RequiresCookTable);
+    expect(sim.tryCraft('miner_pie')).toBe(core.CraftResult.RequiresStation);
     const p = sim.player;
     sim.world.setTile({ x: Math.floor(p.x) + 1, y: Math.floor(p.y), layer: 0 }, { ...sim.world.getTile({ x: Math.floor(p.x) + 1, y: Math.floor(p.y), layer: 0 }), object: core.TileObjectType.CookTable });
     expect(sim.tryCraft('miner_pie')).toBe(core.CraftResult.Success);

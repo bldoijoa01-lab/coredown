@@ -1,3 +1,4 @@
+import type { MinerState } from '../simulation/industry';
 import type { AntennaState, SignalDirection } from '../simulation/antenna';
 import type { DroneHangarState } from '../simulation/droneHangar';
 import type { RaidTypeId } from '../simulation/namedRaids';
@@ -206,6 +207,7 @@ export interface StatePacket {
   readonly furnaces: readonly FurnaceState[];
   readonly planters?: readonly PlanterState[];
   readonly pots?: readonly PotState[];
+  readonly miners?: readonly MinerState[];
   readonly greenhouse?: GreenhouseState | null;
   readonly greenhouseContributions?: readonly (readonly [ItemId, number])[];
   readonly hangar?: DroneHangarState | null;

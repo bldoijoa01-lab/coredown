@@ -98,6 +98,13 @@ export enum TileObjectType {
   GrowTray = 55,
   CookTable = 56,
   HeartyPot = 57,
+  CoalWall = 58,
+  TinWall = 59,
+  QuartzWall = 60,
+  AlloyFurnace = 61,
+  AutoMiner = 62,
+  Pipe = 63,
+  GlassWall = 64,
 }
 
 export interface TileObjectDefinition {
@@ -143,6 +150,7 @@ export function isObjectSolid(obj: TileObjectType): boolean {
     obj !== TileObjectType.GeothermalVent &&
     obj !== TileObjectType.Planter &&
     obj !== TileObjectType.GrowTray &&
+    obj !== TileObjectType.Pipe &&
     !isWildPlant(obj)
   );
 }
