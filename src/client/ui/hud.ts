@@ -1,6 +1,7 @@
 import { isTouchDevice, touchWording } from '../input/touchControls';
-import { ACHIEVEMENTS, loadUnlocked, newlyUnlocked, saveUnlocked } from './achievements';
+import { AdvancementTree } from './advancementTree';
 import { laterRadio } from './laterRadio';
+import { interactPrompt, type Prompt } from './interactPrompt';
 import { keyGuide } from './keyGuide';
 import { RADIO_CALLER, hasStarterGear, starterTask } from './starterTask';
 import { loadPins, savePins, togglePin, type MapPin } from './mapPins';
@@ -137,11 +138,14 @@ export class Stage1Hud {
   private radioElapsed = 0;
   private radioIdle = 0;
   private radioLater = false;
-  private readonly unlocked = loadUnlocked();
+  private readonly advancements: AdvancementTree;
   private gearedSeed: number | null = null;
   private geared = false;
   private readonly keyGuideEl = document.createElement('ul');
   private keyGuideSig = '';
+  private readonly promptEl = document.createElement('div');
+  private promptSig = '';
+  private prompt: Prompt | null = null;
   private lastAim: TileCoord | null = null;
   /** 조작 안내용: 이 월드에서 처음 선 자리와, 거기서 걸어 나가 봤는지. */
   private walkStart: { x: number; y: number } | null = null;
@@ -350,11 +354,19 @@ export class Stage1Hud {
     menuButton.className = 'hud-control';
     menuButton.textContent = '메뉴 Esc';
     menuButton.onclick = () => this.actions.onOpenLobby();
-    this.dockActions.append(this.bagButton, menuButton);
+    this.advancements = new AdvancementTree(this.root);
+    const advancementButton = document.createElement('button');
+    advancementButton.className = 'hud-control';
+    advancementButton.textContent = '도전과제 L';
+    advancementButton.onclick = () => this.toggleAdvancements();
+    this.dockActions.append(advancementButton, this.bagButton, menuButton);
     this.root.append(this.dockActions);
     this.keyGuideEl.className = 'key-guide';
     this.keyGuideEl.setAttribute('aria-label', '지금 쓸 수 있는 키');
     this.root.append(this.keyGuideEl);
+    this.promptEl.className = 'interact-prompt';
+    this.promptEl.hidden = true;
+    this.root.append(this.promptEl);
 
     this.centerBannerEl = this.createEl('div', 'panel center-banner');
     this.centerBannerEl.style.display = 'none';
@@ -447,7 +459,8 @@ export class Stage1Hud {
   }
 
   public dismissOverlay(): boolean {
-    if (this.showFullMap) this.toggleFullMap();
+    if (this.advancements.isOpen) this.advancements.close();
+    else if (this.showFullMap) this.toggleFullMap();
     else if (!this.reportPanel.hidden) { this.hideRaidReport(); this.reportButton.focus(); }
     else if (this.showMenu || this.hasOpenFacility()) this.closePanels();
     else return false;
@@ -456,7 +469,14 @@ export class Stage1Hud {
 
   /** 가방·설비·지도 창이 열려 있으면 터치 조작을 감춘다. */
   public hasBlockingPanel(): boolean {
-    return this.showMenu || this.showFullMap || this.hasOpenFacility();
+    return this.showMenu || this.showFullMap || this.advancements.isOpen || this.hasOpenFacility();
+  }
+
+  public toggleAdvancements(): void {
+    if (this.advancements.isOpen) { this.advancements.close(); return; }
+    this.closePanels();
+    this.advancements.open();
+    this.update(0, true);
   }
 
   private pickHotbar(slot: number): void {
@@ -479,6 +499,7 @@ export class Stage1Hud {
   }
 
   public closePanels(): void {
+    this.advancements.close();
     this.hideRaidReport();
     this.showMenu = false;
     this.showFullMap = false;
@@ -491,6 +512,7 @@ export class Stage1Hud {
   }
 
   public update(dt: number, force = false, signalTarget?: TileCoord, aim?: TileCoord): void {
+    this.advancements.tick(dt);
     if (this.toastTimer > 0) {
       this.toastTimer = Math.max(0, this.toastTimer - dt);
       if (this.toastTimer <= 0) {
@@ -511,11 +533,12 @@ export class Stage1Hud {
     const sim = this.transport.getSimulation();
     if (aim) this.lastAim = aim;
     this.renderKeyGuide(sim);
+    this.renderPrompt(sim);
     this.renderStatus(sim);
     this.renderThreatBanner(sim);
     this.renderSignalInspector(sim, signalTarget);
     this.renderRaidReport(sim);
-    this.checkAchievements(sim);
+    this.advancements.update(sim.world, sim.guideFlags);
     this.root.classList.toggle('show-dock', this.showMenu || sim.player.hp < sim.player.maxHp || !!(sim.coreState && sim.coreState.hp < sim.coreState.maxHp));
     this.renderBottomDock(sim);
     this.renderIntegratedModal(sim);
@@ -555,6 +578,39 @@ export class Stage1Hud {
     }
   }
 
+  private renderPrompt(sim: GameSimulation): void {
+    this.prompt = this.hasBlockingPanel() ? null : interactPrompt(sim, this.lastAim);
+    const prompt = this.prompt;
+    if (!prompt) return;
+    const key = !isTouchDevice() ? prompt.key
+      : prompt.key.startsWith('우클릭') ? prompt.key.replace('우클릭', '상호작용') : prompt.key.startsWith('좌클릭') ? '터치' : prompt.key ? '가방' : '';
+    const sig = JSON.stringify([prompt.title, key, prompt.action, prompt.items]);
+    if (sig === this.promptSig) return;
+    this.promptSig = sig;
+    const title = document.createElement('b'); title.textContent = prompt.title;
+    const line = document.createElement('span'); line.className = 'prompt-line';
+    if (key) { const cap = document.createElement('kbd'); cap.textContent = key; line.append(cap); }
+    line.append(prompt.action);
+    const items = document.createElement('span'); items.className = 'prompt-items';
+    items.append(...prompt.items.map(({ id, count }) => {
+      const chip = document.createElement('i');
+      const icon = document.createElement('img'); icon.src = getItemIconUrl(id); icon.alt = getItemDefinition(id).displayName;
+      chip.append(icon, String(count));
+      return chip;
+    }));
+    this.promptEl.replaceChildren(title, line, ...(prompt.items.length ? [items] : []));
+  }
+
+  /** 카메라가 움직여도 말풍선이 물건을 따라가도록 매 프레임 자리를 잡는다. null이면 숨긴다. */
+  public placePrompt(project: ((x: number, y: number) => { x: number; y: number }) | null): void {
+    const show = !!project && !!this.prompt && !this.hasBlockingPanel();
+    this.promptEl.hidden = !show;
+    if (!show) return;
+    const at = project!(this.prompt!.x, this.prompt!.y);
+    this.promptEl.style.left = `${Math.round(at.x)}px`;
+    this.promptEl.style.top = `${Math.round(at.y - 8)}px`;
+  }
+
   private renderKeyGuide(sim: GameSimulation): void {
     const p = sim.player;
     const held = getItemDefinition(p.inventory.getSlot(p.selectedHotbarSlot).id);
@@ -581,35 +637,6 @@ export class Stage1Hud {
       li.append(what, cap);
       return li;
     }));
-  }
-
-  private checkAchievements(sim: GameSimulation): void {
-    const fresh = newlyUnlocked({
-      flags: sim.guideFlags, hasCore: !!sim.coreCoord, coreLevel: sim.coreState?.level ?? 1, turrets: sim.turrets.size,
-      enemiesKilled: sim.stats.enemiesKilled, wavesCleared: sim.stats.wavesCleared, structuresBuilt: sim.stats.structuresBuilt,
-      nestsDestroyed: sim.stats.nestsDestroyed ?? 0, survivedSeconds: sim.stats.survivedSeconds,
-      escaped: sim.phase === GamePhase.Victory,
-    }, this.unlocked);
-    if (!fresh.length) return;
-    for (const a of fresh) this.unlocked.add(a.id);
-    saveUnlocked(this.unlocked);
-    this.showToast(fresh.length === 1 ? `도전과제 달성 · ${fresh[0]!.name}` : `도전과제 ${fresh.length}개 달성 · Esc 메뉴에서 확인`, 3.5);
-  }
-
-  /** Esc 메뉴의 도전과제 목록. */
-  public achievementList(): HTMLElement {
-    const list = document.createElement('ul');
-    list.className = 'achievement-list';
-    list.replaceChildren(...ACHIEVEMENTS.map((a) => {
-      const li = document.createElement('li');
-      const done = this.unlocked.has(a.id);
-      li.className = done ? 'done' : '';
-      const name = document.createElement('b'); name.textContent = `${done ? '★' : '☆'} ${a.name}`;
-      const desc = document.createElement('small'); desc.textContent = a.desc;
-      li.append(name, desc);
-      return li;
-    }));
-    return list;
   }
 
   private renderStarterCard(sim: GameSimulation): void {

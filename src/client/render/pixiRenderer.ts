@@ -282,6 +282,12 @@ export class PixiRenderer {
     };
   }
 
+  /** 타일 좌표가 화면에서 어디인지(CSS px). HUD 말풍선이 쓴다. */
+  public screenOf(x: number, y: number): { x: number; y: number } {
+    const scale = this.worldContainer.scale.x;
+    return { x: this.worldContainer.x + x * TILE_PX * scale, y: this.worldContainer.y + y * TILE_PX * scale };
+  }
+
   public render(dt: number, aimWorldX: number, aimWorldY: number): void {
     const sim = this.sim;
     if (!sim) return;

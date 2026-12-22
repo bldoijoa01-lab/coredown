@@ -44,6 +44,6 @@ export function keyGuide(s: KeyGuideState): KeyHint[] {
   else if (s.placeable) hints.push(hint('좌클릭', '설치'));
   else if (s.mineable) hints.push(hint('좌클릭 꾹', '채집'));
   hints.push(hint('WASD', '이동'), hint('Shift', '구르기'), hint('Q', '작업·전투 전환'), hint('C', '제작'),
-    hint('E', '가방'), hint('M', '지도'));
+    hint('E', '가방'), hint('M', '지도'), hint('L', '도전과제'));
   return hints;
 }
