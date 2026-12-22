@@ -23,6 +23,10 @@ export function buildStatePacket(
       hp: p.hp,
       maxHp: p.maxHp,
       oxygen: p.oxygen,
+      satiety: p.satiety,
+      foodBuff: p.foodBuff,
+      foodBuffTimer: p.foodBuffTimer,
+      eatTimer: p.eatTimer,
       maxOxygen: p.maxOxygen,
       inLowOxygenZone: p.inLowOxygenZone,
       lifeState: p.lifeState,
@@ -114,11 +118,14 @@ export function buildStatePacket(
       upcomingEnemyCount: sim.threat.upcomingEnemyCount,
       upcomingNestId: sim.threat.upcomingNestId,
       upcomingNestModifiers: [...sim.threat.upcomingNestModifiers],
+      upcomingRaid: sim.threat.upcomingRaid,
       warningSeconds: sim.threat.warningSeconds,
     },
     stats: { ...sim.stats },
     latestRaidReport: sim.latestRaidReport,
     guideFlags: [...sim.guideFlags],
+    hangar: sim.hangar ? { ...sim.hangar, stock: [...sim.hangar.stock] } : null,
+    hangarContributions: [...sim.hangarContributions],
     players,
     enemies: sim.enemies.map((e) => ({
       ...e,
@@ -134,6 +141,7 @@ export function buildStatePacket(
     mines: sim.mines.map((m) => ({ ...m })),
     dropBags: sim.dropBags.map((b) => ({ ...b, items: b.items.map((it) => ({ ...it })) })),
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
+    planters: Array.from(sim.planters.values()).map((c) => ({ ...c, coord: { ...c.coord } })),
     assemblers: Array.from(sim.assemblers.values()).map((a) => ({ ...a, coord: { ...a.coord } })),
     researchStations: Array.from(sim.researchStations.values()).map((c) => ({ ...c })),
     electricLamps: Array.from(sim.electricLamps.values()).map((c) => ({ ...c })),
@@ -203,12 +211,16 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   mirrorSim.threat.upcomingEnemyCount = th.upcomingEnemyCount;
   mirrorSim.threat.upcomingNestId = th.upcomingNestId ?? null;
   mirrorSim.threat.upcomingNestModifiers = th.upcomingNestModifiers ? [...th.upcomingNestModifiers] : [];
+  mirrorSim.threat.upcomingRaid = th.upcomingRaid ?? null;
   if (th.warningSeconds !== undefined) {
     mirrorSim.threat.warningSeconds = th.warningSeconds;
   }
 
   mirrorSim.stats.survivedSeconds = packet.stats.survivedSeconds;
   mirrorSim.latestRaidReport = packet.latestRaidReport ?? null;
+  mirrorSim.hangar = packet.hangar ? { ...packet.hangar, stock: [...packet.hangar.stock] } : null;
+  mirrorSim.hangarContributions.clear();
+  for (const [id, count] of packet.hangarContributions ?? []) mirrorSim.hangarContributions.set(id, count);
   mirrorSim.guideFlags.clear();
   for (const flag of packet.guideFlags ?? []) mirrorSim.guideFlags.add(flag);
   mirrorSim.stats.enemiesKilled = packet.stats.enemiesKilled;
@@ -234,6 +246,10 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.hp = sp.hp;
     p.maxHp = sp.maxHp;
     p.oxygen = sp.oxygen ?? p.maxOxygen;
+    p.satiety = sp.satiety ?? p.satiety;
+    p.foodBuff = sp.foodBuff ?? null;
+    p.foodBuffTimer = sp.foodBuffTimer ?? 0;
+    p.eatTimer = sp.eatTimer ?? 0;
     p.maxOxygen = sp.maxOxygen ?? p.maxOxygen;
     p.inLowOxygenZone = sp.inLowOxygenZone ?? false;
     p.lifeState = sp.lifeState;
@@ -312,6 +328,8 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     mirrorSim.dropBags.push({ ...b, items: b.items.map((it) => ({ ...it })) });
   }
 
+  mirrorSim.planters.clear();
+  for (const c of packet.planters ?? []) mirrorSim.planters.set(tileKey(c.coord), { ...c, coord: { ...c.coord } });
   mirrorSim.furnaces.clear();
   for (const f of packet.furnaces) {
     mirrorSim.furnaces.set(tileKey(f.coord), { ...f, coord: { ...f.coord } });

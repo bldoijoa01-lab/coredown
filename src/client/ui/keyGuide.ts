@@ -24,7 +24,8 @@ export interface KeyGuideState {
 const OPEN = [TileObjectType.Chest, TileObjectType.RestoredWreck, TileObjectType.CargoCrate];
 const USE = [TileObjectType.Workbench, TileObjectType.Furnace, TileObjectType.Core, TileObjectType.Assembler,
   TileObjectType.ResearchStation, TileObjectType.RocketPad, TileObjectType.Turret, TileObjectType.Generator,
-  TileObjectType.PowerSwitch];
+  TileObjectType.PowerSwitch, TileObjectType.Planter,
+  TileObjectType.HangarFrame, TileObjectType.DroneHangar];
 const SURVEY = [TileObjectType.ShipWreck, TileObjectType.SurveyedWreck, TileObjectType.AncientTerminal, TileObjectType.SurveyedTerminal];
 
 /** 지금 누르면 뭔가 되는 키만 위에서부터 보여 준다. */
@@ -47,6 +48,7 @@ export function keyGuide(s: KeyGuideState): KeyHint[] {
   else if (USE.includes(s.target)) hints.push(hint('우클릭', '사용'));
   else if (SURVEY.includes(s.target)) hints.push(hint('우클릭', '조사'));
   if (s.category === ItemCategory.Weapon) hints.push(hint('좌클릭', '공격'));
+  else if (s.category === ItemCategory.Food) hints.push(hint('좌클릭', '먹기'));
   else if (s.tool === ToolKind.Wrench) hints.push(hint('좌클릭', '수리'));
   else if (s.placeable) hints.push(hint('좌클릭', '설치'));
   else if (s.mineable) hints.push(hint('좌클릭 꾹', '채집'));

@@ -1,3 +1,4 @@
+import type { RaidTypeId } from './namedRaids';
 import type { CoreLevel } from '../config/balance';
 import type { ItemId, ItemStack } from '../items/itemTypes';
 import type { TileCoord } from '../world/coords';
@@ -69,6 +70,10 @@ export interface EnemyEntity {
   homeNestId?: number | null;
   isNestGuard?: boolean;
   detectedBySensor?: boolean;
+  /** 이름 붙은 습격으로 온 개체. */
+  raid?: RaidTypeId;
+  /** 공성 행렬의 대장. */
+  leader?: boolean;
 }
 
 export interface MineEntity {

@@ -1,3 +1,6 @@
+import { DRONE_COST, DRONE_GOODS, HANGAR_OFFSET, advanceDrones, droneTotal, type DroneHangarState } from './droneHangar';
+import { NAMED_RAIDS, SIEGE_LEADER, raidSize, raidTypeFor, type RaidTypeId } from './namedRaids';
+import { CROPS, FOODS, HARVEST_YIELD, SATIETY, satietyMultiplier, type PlanterState } from './farming';
 import { PREDICTION_SNAP_TILES } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
@@ -207,6 +210,8 @@ function angleDiff(a: number, b: number): number {
 
 export const CHAT_MAX_LENGTH = 100;
 
+const POWER_SOURCE_KINDS = new Set<string>(['generator', 'battery', 'relay']);
+
 function crateFlag(coord: TileCoord): string {
   return `crate-emptied:${coord.x},${coord.y}`;
 }
@@ -222,6 +227,7 @@ export class GameSimulation {
   private readonly signalNoise = new Map<string, number>();
   private readonly recentResearch = new Map<string, number>();
   public readonly guideFlags = new Set<string>();
+  public readonly planters = new Map<string, PlanterState>();
   public readonly landmarkSites: ReturnType<typeof getLandmarkSites>;
   private nextSurvey = 0;
   private nightRoamerTimer: number = BALANCE.NIGHT_ROAMER_INTERVAL;
@@ -229,6 +235,8 @@ export class GameSimulation {
   public readonly chests = new Map<string, Inventory>();
   /** 함선 복원 1단계에 넣은 재료(아이템 id → 수량). 팀 공용이며 저장된다. */
   public readonly shipContributions = new Map<ItemId, number>();
+  public hangar: DroneHangarState | null = null;
+  public readonly hangarContributions = new Map<ItemId, number>();
   public readonly furnaces = new Map<string, FurnaceState>();
   public readonly assemblers = new Map<string, AssemblerState>();
   public readonly researchStations = new Map<string, TileCoord>();
@@ -792,6 +800,9 @@ export class GameSimulation {
     }
 
     this.world.tickRegrowth(safeDt);
+    this.tickPlanters(safeDt, isNight);
+    if (this.hangar) advanceDrones(this.hangar, safeDt);
+    for (const p of this.getConnectedPlayers()) this.tickFood(p, safeDt, inputs.get(p.id));
     this.tickFurnaces(safeDt);
     this.tickPower(safeDt);
     this.tickAssemblers(safeDt);
@@ -841,7 +852,10 @@ export class GameSimulation {
         this.hasPoweredModule('scanner') && this.threat.upcomingNestModifiers.length > 0
           ? ` [${this.threat.upcomingNestModifiers.map((m) => NEST_MODIFIERS[m].displayName).join('·')}]`
           : '';
-      this.emitToast(`⚠ 웨이브 ${ev.waveNumber} 예고! ${ev.directionLabel}에서 ${kindDesc}${modText} ${ev.enemyCount}마리 접근`);
+      const raid = this.threat.upcomingRaid && NAMED_RAIDS[this.threat.upcomingRaid];
+      this.emitToast(raid
+        ? `⚠ ${raid.name}, ${ev.directionLabel}.${modText} ${raid.hint}`
+        : `⚠ 웨이브 ${ev.waveNumber} 예고! ${ev.directionLabel}에서 ${kindDesc}${modText} ${ev.enemyCount}마리 접근`);
       for (const listener of this.waveWarningListeners) {
         listener(ev);
       }
@@ -856,14 +870,16 @@ export class GameSimulation {
         this.threat.upcomingNestId !== null
           ? this.nests.find((n) => n.id === this.threat.upcomingNestId) ?? null
           : null;
-      this.spawnWave(count, dir, triggeredWave, sourceNest, sourceNest?.signalTarget);
+      const raidType = this.threat.upcomingRaid;
+      this.spawnWave(count, dir, triggeredWave, sourceNest, sourceNest?.signalTarget, raidType);
+      if (raidType) this.guideFlags.add(`raid-seen:${raidType}`);
       if (sourceNest) {
         sourceNest.wavesDispatched += 1;
       }
       if (!this.activeWaveInProgress) this.raidEntries = [];
       this.activeWaveInProgress = true;
       const kindDesc = triggeredWave >= 3 ? '혼합 군단' : triggeredWave === 2 ? '돌격·굴착형' : '돌격형';
-      this.emitToast(`웨이브 ${triggeredWave} 습격 시작! (${label} ${kindDesc} ×${count})`);
+      this.emitToast(`웨이브 ${triggeredWave} 습격 시작! (${label} ${raidType ? NAMED_RAIDS[raidType].name : kindDesc} ×${count})`);
       for (const listener of this.waveReachedListeners) {
         listener(triggeredWave);
       }
@@ -907,6 +923,7 @@ export class GameSimulation {
     if (this.nextSurvey > 0) return;
     this.nextSurvey = 1;
     // 비운 화물 상자는 기록해 둔다. 참가자 화면은 자기가 연 상자만 받고, 비운 상자는 보관에 다시 쓰이기 때문이다.
+    this.ensureHangarFrame();
     for (const c of this.uncheckedCrates()) if (this.chests.get(tileKey(c))?.isEmpty) this.guideFlags.add(crateFlag(c));
     if (this.isNight() && this.coreCoord) this.guideFlags.add('night');
     if ([...this.generators.values()].some((g) => g.fuelSeconds > 0)) this.guideFlags.add('generator-running');
@@ -1089,7 +1106,11 @@ export class GameSimulation {
     t.isWarningActive = !!pending && !triggered;
     t.timeUntilNextWave = next?.signalWarning ?? 0;
     t.upcomingNestId = next?.id ?? null;
-    if (next) t.setUpcomingFromNest(next, next.signalTarget ?? core, t.waveNumber);
+    if (next) {
+      t.setUpcomingFromNest(next, next.signalTarget ?? core, t.waveNumber);
+      t.upcomingRaid = raidTypeFor(next, this.coreState?.level ?? 1, t.waveNumber);
+      if (t.upcomingRaid) t.upcomingEnemyCount = raidSize(t.upcomingRaid, t.upcomingEnemyCount, !this.guideFlags.has(`raid-seen:${t.upcomingRaid}`));
+    } else t.upcomingRaid = null;
     if (triggered) {
       triggered.signalWarning = undefined; triggered.agitation = 0; triggered.signalCooldown = BALANCE.SIGNAL_NEST_COOLDOWN;
       t.waveNumber += 1;
@@ -1247,6 +1268,8 @@ export class GameSimulation {
     };
     for (const l of this.playerDamagedListeners) l(dmgEvent);
 
+    p.eatTimer = 0;
+
     if (p.hp <= 0) {
       p.lifeState = 'downed';
       p.downedTimer = BALANCE.DOWNED_BLEEDOUT_SECONDS;
@@ -1300,7 +1323,7 @@ export class GameSimulation {
       p.dashTimer = Math.max(0, p.dashTimer - dt);
       p.isMoving = true;
     } else {
-      const speedMult = p.oxygen <= 0 ? BALANCE.OXYGEN_ZERO_SPEED_MULT : 1;
+      const speedMult = (p.oxygen <= 0 ? BALANCE.OXYGEN_ZERO_SPEED_MULT : 1) * satietyMultiplier(p.satiety, SATIETY.FULL_MOVE_MULT);
       vx = mx * p.moveSpeed * speedMult;
       vy = my * p.moveSpeed * speedMult;
     }
@@ -1519,6 +1542,14 @@ export class GameSimulation {
       const weapon = getWeaponByItemId(held.id);
       if (weapon && (weapon.kind === 'thrown_explosive' ? input.primaryPressed : true)) {
         this.useWeaponFor(p, weapon, input.aimWorldX, input.aimWorldY);
+      }
+      return;
+    }
+
+    if (!isStackEmpty(held) && heldDef.category === ItemCategory.Food) {
+      if (input.primaryPressed && p.eatTimer <= 0) {
+        if (p.satiety >= SATIETY.MAX - 1) this.emitToast('배가 불러요.', p.id);
+        else { p.eatItem = held.id; p.eatTimer = SATIETY.EAT_SECONDS; }
       }
       return;
     }
@@ -2231,6 +2262,7 @@ export class GameSimulation {
     if (p.oxygen <= 0) {
       power = Math.max(1, Math.round(power * BALANCE.OXYGEN_ZERO_SPEED_MULT));
     }
+    power = Math.max(1, Math.round(power * satietyMultiplier(p.satiety, SATIETY.FULL_MINING_MULT)));
 
     tile.objectHp -= power;
     if (tile.objectHp > 0) {
@@ -2265,6 +2297,9 @@ export class GameSimulation {
     this.world.setTile(target, tile);
 
     if (broken === TileObjectType.Chest) {
+      // 적이 부순 상자의 내용물은 가방으로 남는다.
+      const spilled = byPlayer ? [] : (this.chests.get(key)?.getSlotsSnapshot().filter((slot) => slot.id !== ItemId.None) ?? []);
+      if (spilled.length) this.dropBags.push({ id: this.nextEntityId++, x: target.x + .5, y: target.y + .5, layer: target.layer, items: spilled.map((slot) => ({ ...slot })) });
       this.chests.delete(key);
       for (const pl of this.players.values()) {
         if (pl.openChestCoord && tileEquals(pl.openChestCoord, target)) {
@@ -2301,6 +2336,11 @@ export class GameSimulation {
           pl.openResearchCoord = null;
         }
       }
+    } else if (broken === TileObjectType.Planter) {
+      const planter = this.planters.get(key);
+      // 심어 둔 씨앗은 돌려준다.
+      if (planter && byPlayer && CROPS[planter.crop]) byPlayer.inventory.addItem(planter.crop, 1);
+      this.planters.delete(key);
     } else if (broken === TileObjectType.Turret) {
       const t = this.turrets.get(key);
       if (t && byPlayer && t.ammo > 0) {
@@ -2416,6 +2456,18 @@ export class GameSimulation {
       if (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.AncientTerminal || aimedObj === TileObjectType.SurveyedWreck || aimedObj === TileObjectType.SurveyedTerminal) {
         this.closeModals(p.id);
         this.interactLandmark(p, aimed, aimedObj); return;
+      }
+      if (aimedObj === TileObjectType.HangarFrame) {
+        this.closeModals(p.id);
+        this.contributeToHangar(p, aimed); return;
+      }
+      if (aimedObj === TileObjectType.DroneHangar) {
+        this.closeModals(p.id);
+        this.useHangar(p); return;
+      }
+      if (aimedObj === TileObjectType.Planter) {
+        this.closeModals(p.id);
+        this.usePlanter(p, aimed); return;
       }
       if (aimedObj === TileObjectType.PowerSwitch) {
         const node = this.power.nodes.get(tileKey(aimed));
@@ -3245,6 +3297,126 @@ export class GameSimulation {
     p.inventory.removeItem(ItemId.BasicAmmo, load);
     turret.ammo += load;
     this.emitToast(`포탑에 탄약 ${load}발 장전 (${turret.ammo}/${turret.maxAmmo})`, p.id);
+  }
+
+  /** 함선 기지 곁에 모듈 자리를 만든다. 사람이 지은 것이 있으면 치울 때까지 기다린다. */
+  private ensureHangarFrame(): void {
+    if (!this.hasShipBase || !this.coreCoord || this.hangar) return;
+    const coord = { x: this.coreCoord.x + HANGAR_OFFSET.x, y: this.coreCoord.y + HANGAR_OFFSET.y, layer: this.coreCoord.layer };
+    const tile = this.world.getTile(coord);
+    if (tile.object === TileObjectType.HangarFrame || tile.object === TileObjectType.DroneHangar) return;
+    if (isPlayerBuiltStructure(tile.object) || tile.object === TileObjectType.CargoCrate) {
+      this.guideOnce('hangar-blocked', '기지 오른쪽 격납고 자리에 설치물이 있어요. 치우면 드론 격납고를 지을 수 있어요.');
+      return;
+    }
+    // 누가 그 칸에 서 있으면 비켜날 때까지 둔다.
+    if (this.getConnectedPlayers().some((p) => p.layer === coord.layer && Math.abs(p.x - coord.x - .5) < .9 && Math.abs(p.y - coord.y - .5) < .9)) return;
+    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.HangarFrame));
+  }
+
+  private contributeToHangar(p: PlayerState, coord: TileCoord): void {
+    const given = (id: ItemId): number => this.hangarContributions.get(id) ?? 0;
+    const progress = (): string => DRONE_COST.map(({ id, need }) => `${getItemDefinition(id).displayName} ${given(id)}/${need}`).join(' · ');
+    const held = p.inventory.getSlot(p.selectedHotbarSlot);
+    const wanted = DRONE_COST.find(({ id }) => id === held.id);
+    const amount = wanted ? Math.min(wanted.need - given(wanted.id), p.inventory.countOf(wanted.id)) : 0;
+    if (!wanted || amount <= 0 || !p.inventory.removeItem(wanted.id, amount)) {
+      this.emitToast(`드론 격납고 ${progress()} (재료를 손에 들고 우클릭)`, p.id);
+      return;
+    }
+    this.hangarContributions.set(wanted.id, given(wanted.id) + amount);
+    if (!DRONE_COST.every(({ id, need }) => given(id) >= need)) {
+      this.emitToast(`${p.name}님이 격납고에 재료를 넣었어요. ${progress()}`);
+      return;
+    }
+    const tile = this.world.getTile(coord);
+    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.DroneHangar));
+    this.hangar = { coord: { ...coord }, stock: [0, 0, 0], focus: ItemId.None, carry: 0 };
+    this.emitToast('함선 AI · 드론 격납고 완성! 드론이 목재·돌·섬유를 모아 와요. 우클릭해서 꺼내세요.');
+    for (const listener of this.milestoneListeners) listener();
+  }
+
+  /** 자원을 손에 들면 그 자원에 집중시키고, 아니면 모인 것을 꺼낸다. */
+  private useHangar(p: PlayerState): void {
+    const hangar = this.hangar;
+    if (!hangar) return;
+    const held = p.inventory.getSlot(p.selectedHotbarSlot).id;
+    if ((DRONE_GOODS as readonly ItemId[]).includes(held)) {
+      hangar.focus = hangar.focus === held ? ItemId.None : held;
+      this.emitToast(hangar.focus === ItemId.None ? '드론이 골고루 모아요.' : `드론이 ${getItemDefinition(held).displayName}만 모아요. 다시 우클릭하면 골고루.`, p.id);
+      return;
+    }
+    if (droneTotal(hangar) === 0) {
+      this.emitToast('아직 모인 게 없어요. 목재·돌·섬유를 들고 우클릭하면 그것만 모아요.', p.id);
+      return;
+    }
+    const taken: string[] = [];
+    DRONE_GOODS.forEach((id, i) => {
+      const have = hangar.stock[i]!;
+      if (have <= 0) return;
+      const got = have - p.inventory.addItem(id, have);
+      hangar.stock[i] = have - got;
+      if (got > 0) taken.push(`${getItemDefinition(id).displayName} ${got}`);
+    });
+    this.emitToast(taken.length ? `드론이 모은 것: ${taken.join(' · ')}` : '가방이 가득 차 꺼낼 수 없어요.', p.id);
+  }
+
+  private usePlanter(p: PlayerState, coord: TileCoord): void {
+    const key = tileKey(coord);
+    const planter = this.planters.get(key) ?? { coord: { ...coord }, crop: ItemId.None, progress: 0 };
+    const growing = CROPS[planter.crop];
+    if (growing) {
+      if (planter.progress < 1) {
+        const rest = growing.dayOnly && this.isNight() ? ' · 낮에만 자라요' : '';
+        this.emitToast(`${growing.name} ${Math.floor(planter.progress * 100)}% 자랐어요${rest}`, p.id);
+        return;
+      }
+      // 수확물과 씨앗이 모두 들어갈 때만 거둔다.
+      const slots = p.inventory.getSlotsSnapshot().map((slot) => ({ ...slot }));
+      if (p.inventory.addItem(growing.yield, HARVEST_YIELD) > 0 || p.inventory.addItem(planter.crop, 1) > 0) {
+        p.inventory.replaceAllSlots(slots);
+        this.emitToast('가방이 가득 차 거둘 수 없어요.', p.id);
+        return;
+      }
+      this.emitToast(`${growing.name} 수확! ${HARVEST_YIELD}개와 씨앗 1개`, p.id);
+      planter.crop = ItemId.None; planter.progress = 0;
+      return;
+    }
+    const held = p.inventory.getSlot(p.selectedHotbarSlot);
+    const crop = CROPS[held.id];
+    if (!crop) { this.emitToast('곡물 씨앗이나 버섯 포자를 손에 들고 심으세요.', p.id); return; }
+    planter.crop = held.id; planter.progress = 0;
+    p.inventory.removeAt(p.selectedHotbarSlot, 1);
+    this.planters.set(key, planter);
+    this.emitToast(`${crop.name}을(를) 심었어요.`, p.id);
+  }
+
+  private tickPlanters(dt: number, night: boolean): void {
+    for (const planter of this.planters.values()) {
+      const crop = CROPS[planter.crop];
+      if (!crop || (night && crop.dayOnly)) continue;
+      planter.progress = Math.min(1, planter.progress + dt / crop.seconds);
+    }
+  }
+
+  private tickFood(p: PlayerState, dt: number, input: PlayerInputState | undefined): void {
+    if (!p.isAlive) { p.eatTimer = 0; return; }
+    p.satiety = Math.max(0, p.satiety - SATIETY.DRAIN_PER_SECOND * dt);
+    if (p.satiety >= SATIETY.FULL_AT) p.hp = Math.min(p.maxHp, p.hp + SATIETY.FULL_REGEN_PER_SECOND * dt);
+    if (p.foodBuffTimer > 0) {
+      p.foodBuffTimer = Math.max(0, p.foodBuffTimer - dt);
+      if (p.foodBuffTimer === 0) p.foodBuff = null;
+    }
+    if (p.eatTimer <= 0) return;
+    // 손에 든 것을 바꾸면 먹기를 그만둔다.
+    if (p.inventory.getSlot(p.selectedHotbarSlot).id !== p.eatItem || input?.dashPressed) { p.eatTimer = 0; return; }
+    p.eatTimer = Math.max(0, p.eatTimer - dt);
+    const food = FOODS[p.eatItem];
+    if (p.eatTimer > 0 || !food) return;
+    p.inventory.removeAt(p.selectedHotbarSlot, 1);
+    p.satiety = Math.min(SATIETY.MAX, p.satiety + food.fullness);
+    if (food.buff) { p.foodBuff = food.buff; p.foodBuffTimer = SATIETY.BUFF_SECONDS; }
+    this.emitToast(food.buff === 'stew' ? '든든해요! 5분 동안 밤눈이 밝아져요.' : '냠! 배가 찼어요.', p.id);
   }
 
   /** 화물 상자는 처음 열 때 내용물이 채워진다. 꺼내는 건 일반 상자와 같다. */
@@ -4321,6 +4493,7 @@ export class GameSimulation {
     waveNumber = 1,
     sourceNest: NestEntity | null = null,
     target = this.coreCoord,
+    raid: RaidTypeId | null = null,
   ): void {
     if (!this.coreCoord || !target) return;
     const cx = target.x + 0.5;
@@ -4359,6 +4532,9 @@ export class GameSimulation {
         kind = 'burrower';
       }
 
+      // 이름 붙은 습격은 구성이 정해져 있다.
+      if (raid) kind = raid === 'tunnel' ? 'burrower' : raid === 'blackout' ? 'attracted' : 'charger';
+
       if (kind !== 'burrower') {
         for (let step = 0; step < 8; step++) {
           const tc = { x: Math.floor(sx), y: Math.floor(sy), layer: this.coreCoord.layer };
@@ -4375,6 +4551,15 @@ export class GameSimulation {
       });
       enemy.facingX = Math.cos(ang) > 0 ? -1 : 1;
       if (sourceNest) enemy.raidTarget = { ...target };
+      if (raid) enemy.raid = raid;
+      if (raid === 'rush') enemy.hp = enemy.maxHp = Math.max(10, Math.round(enemy.maxHp * 0.6));
+      // 가운데 한 마리가 대장이다.
+      if (raid === 'siege' && i === Math.floor(effectiveCount / 2)) {
+        enemy.leader = true;
+        enemy.hp = enemy.maxHp = Math.round(enemy.maxHp * SIEGE_LEADER.HP);
+        enemy.attackDamage = Math.round(enemy.attackDamage * SIEGE_LEADER.DAMAGE);
+        enemy.speed *= SIEGE_LEADER.SPEED;
+      }
     }
   }
 
@@ -4550,6 +4735,11 @@ export class GameSimulation {
         this.stats.enemiesKilled += 1;
         this.threat.addActivity(0.1);
         killed = true;
+        if (enemy.leader) {
+          this.dropBags.push({ id: this.nextEntityId++, x: enemy.x, y: enemy.y, layer: enemy.layer,
+            items: [{ id: ItemId.MechanicalPart, count: SIEGE_LEADER.REWARD_PARTS }] });
+          this.emitToast('공성 대장을 쓰러뜨렸어요! 기계 부품을 떨어뜨렸어요.');
+        }
       }
     }
     const ev: EnemyDamagedEvent = {
@@ -4561,6 +4751,23 @@ export class GameSimulation {
       remainingHp: Math.max(0, enemy.hp),
     };
     for (const l of this.enemyDamagedListeners) l(ev);
+  }
+
+  /** 포탑에 탄약을 대는 상자 중 가장 가까운 것. */
+  private findNearestSupplyChest(x: number, y: number, layer: number): TileCoord | null {
+    let best: TileCoord | null = null;
+    let bestSq = Infinity;
+    const radius = BALANCE.TURRET_SUPPLY_RADIUS;
+    for (const turret of this.turrets.values()) {
+      if (turret.coord.layer !== layer) continue;
+      for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+        const c = { x: turret.coord.x + dx, y: turret.coord.y + dy, layer };
+        if (this.world.getTile(c).object !== TileObjectType.Chest) continue;
+        const d = (c.x + .5 - x) ** 2 + (c.y + .5 - y) ** 2;
+        if (d < bestSq) { bestSq = d; best = c; }
+      }
+    }
+    return best;
   }
 
   private findNearestInfraTarget(x: number, y: number, layer: number): TileCoord | null {
@@ -5002,7 +5209,7 @@ export class GameSimulation {
       }
 
       if (e.kind === 'burrower') {
-        const infraCoord = this.findNearestInfraTarget(e.x, e.y, e.layer);
+        const infraCoord = (e.raid === 'tunnel' ? this.findNearestSupplyChest(e.x, e.y, e.layer) : null) ?? this.findNearestInfraTarget(e.x, e.y, e.layer);
         const tx = infraCoord ? infraCoord.x + 0.5 : this.coreCoord ? this.coreCoord.x + 0.5 : this.player.x;
         const ty = infraCoord ? infraCoord.y + 0.5 : this.coreCoord ? this.coreCoord.y + 0.5 : this.player.y;
         const dx = tx - e.x;
@@ -5051,6 +5258,8 @@ export class GameSimulation {
           bestSq = Infinity;
           for (const n of this.power.nodes.values()) {
             if (n.kind === 'core') continue;
+            // 정전 사냥꾼은 발전기·배터리·중계기가 있으면 그것부터 노린다.
+            if (e.raid === 'blackout' && !POWER_SOURCE_KINDS.has(n.kind) && [...this.power.nodes.values()].some((o) => POWER_SOURCE_KINDS.has(o.kind))) continue;
             const dSq = (n.x - e.x) * (n.x - e.x) + (n.y - e.y) * (n.y - e.y);
             if (dSq < bestSq) {
               bestSq = dSq;

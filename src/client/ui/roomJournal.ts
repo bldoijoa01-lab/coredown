@@ -16,6 +16,7 @@ function journalTitle(entry: RoomJournalEntry): string {
       const results: string[] = [];
       if (entry.ingots) results.push(`주괴 ${countFormat.format(entry.ingots)}개 제련`);
       if (entry.batteries) results.push(`배터리 ${entry.batteries}대 충전 (${entry.chargedWs < 1 ? '1Ws 미만' : `+${countFormat.format(entry.chargedWs)}Ws`})`);
+      if (entry.drones) results.push(`드론 채집 ${countFormat.format(entry.drones)}개`);
       return `빈 방 생산 정산 · ${results.join(' · ')}`;
     }
     case 'mining_completed': return '철광석 채굴 의뢰 달성 · 협동 보드에서 보상 받기';

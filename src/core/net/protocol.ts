@@ -1,3 +1,6 @@
+import type { DroneHangarState } from '../simulation/droneHangar';
+import type { RaidTypeId } from '../simulation/namedRaids';
+import type { FoodBuff, PlanterState } from '../simulation/farming';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from '../simulation/playerState';
 import type { Difficulty } from '../config/balance';
@@ -127,6 +130,10 @@ export interface SerializedPlayerLiveState {
   readonly hp: number;
   readonly maxHp: number;
   readonly oxygen?: number;
+  readonly satiety?: number;
+  readonly foodBuff?: FoodBuff | null;
+  readonly foodBuffTimer?: number;
+  readonly eatTimer?: number;
   readonly maxOxygen?: number;
   readonly inLowOxygenZone?: boolean;
   readonly lifeState: PlayerLifeState;
@@ -168,6 +175,7 @@ export interface ThreatPacket {
   readonly upcomingEnemyCount: number;
   readonly upcomingNestId?: number | null;
   readonly upcomingNestModifiers?: readonly NestModifierId[];
+  readonly upcomingRaid?: RaidTypeId | null;
   readonly warningSeconds?: number;
 }
 
@@ -193,6 +201,9 @@ export interface StatePacket {
   readonly mines?: readonly MineEntity[];
   readonly dropBags: readonly DeathDropBag[];
   readonly furnaces: readonly FurnaceState[];
+  readonly planters?: readonly PlanterState[];
+  readonly hangar?: DroneHangarState | null;
+  readonly hangarContributions?: readonly (readonly [ItemId, number])[];
   readonly assemblers?: readonly AssemblerState[];
   readonly researchStations?: readonly TileCoord[];
   readonly electricLamps?: readonly TileCoord[];

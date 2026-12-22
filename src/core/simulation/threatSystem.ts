@@ -1,3 +1,4 @@
+import type { RaidTypeId } from './namedRaids';
 import { BALANCE, CORE_LEVELS, DIFFICULTY_MODIFIERS, type CoreLevel, type Difficulty } from '../config/balance';
 import type { TileCoord } from '../world/coords';
 import type { NestModifierId } from './nestCatalog';
@@ -61,6 +62,7 @@ export class ThreatSystem {
   public upcomingEnemyCount: number = BALANCE.FIRST_WAVE_CHARGER_COUNT;
   public upcomingNestId: number | null = null;
   public upcomingNestModifiers: NestModifierId[] = [];
+  public upcomingRaid: RaidTypeId | null = null;
 
   private readonly seedOffset: number;
 
@@ -138,6 +140,7 @@ export class ThreatSystem {
     this.upcomingEnemyCount = this.getEnemyCountForWave(waveNumber);
     this.upcomingNestId = null;
     this.upcomingNestModifiers = [];
+    this.upcomingRaid = null;
   }
 
   public setUpcomingFromNest(

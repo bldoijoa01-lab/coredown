@@ -586,6 +586,30 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
       p(ctx, 6, 5, 1, 2, '#9cf587');
       p(ctx, 9, 7, 1, 2, '#9cf587');
       break;
+    case ItemId.PlanterItem:
+      p(ctx, 2, 9, 12, 5, '#8a5a34'); p(ctx, 2, 9, 12, 2, '#b98150'); p(ctx, 4, 4, 2, 5, '#5ec252'); p(ctx, 9, 5, 2, 4, '#5ec252'); p(ctx, 8, 3, 4, 2, '#e8c95a');
+      break;
+    case ItemId.GrainSeed:
+      for (const [x, y] of [[4, 5], [9, 4], [6, 9], [11, 10]] as const) { p(ctx, x, y, 3, 3, '#d8c46a'); p(ctx, x, y, 1, 1, '#fff0b0'); }
+      break;
+    case ItemId.Spore:
+      for (const [x, y] of [[3, 7], [8, 3], [10, 10], [6, 11]] as const) { p(ctx, x, y, 3, 3, '#2fbfae'); p(ctx, x + 1, y, 1, 1, '#d8fff6'); }
+      break;
+    case ItemId.Grain:
+      p(ctx, 7, 7, 2, 7, '#8fae4c'); p(ctx, 6, 2, 4, 7, '#e8c95a'); p(ctx, 4, 5, 2, 4, '#e8c95a'); p(ctx, 10, 4, 2, 4, '#e8c95a'); p(ctx, 7, 3, 1, 4, '#fff0b0');
+      break;
+    case ItemId.Mushroom:
+      p(ctx, 7, 8, 3, 6, '#cfe9df'); p(ctx, 3, 5, 11, 4, '#2fbfae'); p(ctx, 5, 3, 7, 3, '#5ee6d0'); p(ctx, 6, 4, 2, 2, '#d8fff6');
+      break;
+    case ItemId.Berry:
+      p(ctx, 8, 2, 2, 4, '#3f9c4e'); p(ctx, 3, 7, 6, 6, '#e0557a'); p(ctx, 9, 5, 5, 5, '#c8406a'); p(ctx, 4, 8, 2, 2, '#ffc1d0'); p(ctx, 10, 6, 1, 1, '#ffc1d0');
+      break;
+    case ItemId.Bread:
+      p(ctx, 2, 7, 12, 6, '#c98742'); p(ctx, 3, 5, 10, 3, '#e8ad66'); p(ctx, 5, 6, 1, 3, '#f7d29a'); p(ctx, 8, 6, 1, 3, '#f7d29a'); p(ctx, 11, 6, 1, 3, '#f7d29a');
+      break;
+    case ItemId.Stew:
+      p(ctx, 3, 8, 10, 5, '#8a5a34'); p(ctx, 2, 7, 12, 2, '#b98150'); p(ctx, 4, 6, 8, 2, '#59c9b0'); p(ctx, 6, 6, 2, 1, '#d8fff6'); p(ctx, 6, 2, 1, 3, '#cfd8d5'); p(ctx, 9, 1, 1, 4, '#cfd8d5');
+      break;
     case ItemId.Stone:
       p(ctx, 3, 6, 10, 6, '#7b8591');
       p(ctx, 4, 4, 8, 2, '#9ea9b5');

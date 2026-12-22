@@ -1,3 +1,4 @@
+import { isWildPlant } from '../../core/world/types';
 import { Container, Sprite } from 'pixi.js';
 import { GroundType, TileObjectType, type WorldMap } from '../../core';
 import { PixelSpriteAtlas, TILE_PX } from './pixelSprites';
@@ -20,6 +21,8 @@ interface ActiveObjectSprite {
 }
 
 export class ObjectLayer {
+  /** 텃밭 그림 번호. 렌더러가 시뮬레이션에 연결한다. */
+  public planterFrame: (wx: number, wy: number) => number = () => 0;
   public readonly container = new Container();
   private readonly atlas: PixelSpriteAtlas;
   private readonly sprites = new Map<string, ActiveObjectSprite>();
@@ -124,7 +127,9 @@ export class ObjectLayer {
                     ? (isAssemblerLit && isAssemblerLit(wx, wy) ? 1 : 0)
                     : tile.object === TileObjectType.RocketPad
                       ? (getRocketFrame ? getRocketFrame(wx, wy) : 0)
-                      : animFrame;
+                      : tile.object === TileObjectType.Planter
+                        ? this.planterFrame(wx, wy)
+                        : animFrame;
         const bigWreck = (tile.object === TileObjectType.ShipWreck || tile.object === TileObjectType.SurveyedWreck ||
           tile.object === TileObjectType.RestoredWreck) && world.getTile({ x: wx - 1, y: wy, layer }).object === TileObjectType.WreckHull;
         const shipBase = tile.object === TileObjectType.Core && world.generator.layout === 'crash_site';
@@ -172,7 +177,8 @@ export class ObjectLayer {
           tile.object === TileObjectType.ElectricLamp ||
           tile.object === TileObjectType.VibrationSensor ||
           tile.object === TileObjectType.DecoyBeacon || tile.object === TileObjectType.PowerSwitch ||
-          tile.object === TileObjectType.ElectricFence || tile.object === TileObjectType.DischargeCoil
+          tile.object === TileObjectType.ElectricFence || tile.object === TileObjectType.DischargeCoil ||
+          tile.object === TileObjectType.Planter || tile.object === TileObjectType.DroneHangar
         ) {
           entry.sprite.texture = tex;
         }
@@ -374,7 +380,7 @@ export class ObjectLayer {
       type === TileObjectType.AlienTree ||
       type === TileObjectType.GlowTree ||
       type === TileObjectType.CrystalTree;
-    const isGroundProp = type === TileObjectType.AlienGrass;
+    const isGroundProp = type === TileObjectType.AlienGrass || type === TileObjectType.Planter || type === TileObjectType.HangarFrame || isWildPlant(type);
 
     if (type === TileObjectType.CargoBulkhead) {
       // 벽 칸의 왼쪽 아래를 타일에 맞춘다. 그림자는 오른쪽으로 삐져나온다.

@@ -1,6 +1,7 @@
 import { BALANCE } from '../config/balance';
 import { Inventory } from '../items/inventory';
 import { ItemId } from '../items/itemTypes';
+import { SATIETY, type FoodBuff } from './farming';
 import type { TileCoord } from '../world/coords';
 
 export const HOTBAR_SLOT_COUNT = 10;
@@ -96,6 +97,13 @@ export class PlayerState {
   public activeHotbarSet: 0 | 1 = 0;
   public selectedHotbarIndex = 0;
   public isMoving = false;
+
+  public satiety: number = SATIETY.START;
+  public foodBuff: FoodBuff | null = null;
+  public foodBuffTimer = 0;
+  /** 먹는 중인 음식과 남은 시간. 저장하지 않는다. */
+  public eatItem: ItemId = ItemId.None;
+  public eatTimer = 0;
 
   public openChestCoord: TileCoord | null = null;
   public openFurnaceCoord: TileCoord | null = null;

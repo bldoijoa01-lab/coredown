@@ -1,3 +1,5 @@
+import type { DroneHangarState } from '../simulation/droneHangar';
+import type { FoodBuff, PlanterState } from '../simulation/farming';
 import { BALANCE, type Difficulty } from '../config/balance';
 import { Inventory } from '../items/inventory';
 import { ItemId, type ItemStack } from '../items/itemTypes';
@@ -45,6 +47,9 @@ export interface SerializedPlayerState {
   readonly hp: number;
   readonly maxHp: number;
   readonly oxygen?: number;
+  readonly satiety?: number;
+  readonly foodBuff?: FoodBuff | null;
+  readonly foodBuffTimer?: number;
   readonly maxOxygen?: number;
   readonly inLowOxygenZone?: boolean;
   readonly lifeState: PlayerLifeState;
@@ -105,6 +110,9 @@ export interface WorldSaveSnapshot {
   /** 함선 복원에 넣은 재료. 이전 세이브에는 없다. */
   readonly shipContributions?: readonly (readonly [ItemId, number])[];
   readonly furnaces: readonly FurnaceState[];
+  readonly planters?: readonly PlanterState[];
+  readonly hangar?: DroneHangarState | null;
+  readonly hangarContributions?: readonly (readonly [ItemId, number])[];
   readonly assemblers?: readonly AssemblerState[];
   readonly researchStations?: readonly TileCoord[];
   readonly electricLamps?: readonly TileCoord[];
@@ -169,6 +177,9 @@ export function serializeSimulation(
       hp: p.hp,
       maxHp: p.maxHp,
       oxygen: p.oxygen,
+      satiety: p.satiety,
+      foodBuff: p.foodBuff,
+      foodBuffTimer: p.foodBuffTimer,
       maxOxygen: p.maxOxygen,
       inLowOxygenZone: p.inLowOxygenZone,
       lifeState: p.lifeState,
@@ -235,7 +246,10 @@ export function serializeSimulation(
     exploredCells: Array.from(sim.exploredCells),
     chests,
     shipContributions: [...sim.shipContributions],
+    hangar: sim.hangar ? { ...sim.hangar, coord: { ...sim.hangar.coord }, stock: [...sim.hangar.stock] } : null,
+    hangarContributions: [...sim.hangarContributions],
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
+    planters: Array.from(sim.planters.values()).map((c) => ({ ...c, coord: { ...c.coord } })),
     assemblers: Array.from(sim.assemblers.values()).map((a) => ({ ...a, coord: { ...a.coord } })),
     researchStations: Array.from(sim.researchStations.values()).map((c) => ({ ...c })),
     electricLamps: Array.from(sim.electricLamps.values()).map((c) => ({ ...c })),
@@ -385,6 +399,9 @@ export function deserializeSimulation(
   sim.stats.structuresBuilt = snapshot.stats.structuresBuilt;
   sim.stats.nestsDestroyed = snapshot.stats.nestsDestroyed ?? 0;
 
+  sim.hangar = snapshot.hangar ? { ...snapshot.hangar, coord: { ...snapshot.hangar.coord }, stock: [...snapshot.hangar.stock] } : null;
+  sim.hangarContributions.clear();
+  for (const [id, count] of snapshot.hangarContributions ?? []) sim.hangarContributions.set(id, count);
   sim.shipContributions.clear();
   for (const [id, count] of snapshot.shipContributions ?? []) sim.shipContributions.set(id, count);
   sim.chests.clear();
@@ -399,6 +416,9 @@ export function deserializeSimulation(
     inv.replaceAllSlots((oldChests.get(key) ?? []).map(sharedStack));
     sim.chests.set(key, inv);
   }
+
+  sim.planters.clear();
+  for (const c of snapshot.planters ?? []) sim.planters.set(tileKey(c.coord), { ...c, coord: { ...c.coord } });
 
   sim.furnaces.clear();
   for (const f of snapshot.furnaces) {
@@ -494,6 +514,9 @@ export function deserializeSimulation(
     p.hp = sp.hp;
     p.maxHp = sp.maxHp;
     p.oxygen = sp.oxygen ?? p.maxOxygen;
+    p.satiety = sp.satiety ?? p.satiety;
+    p.foodBuff = sp.foodBuff ?? null;
+    p.foodBuffTimer = sp.foodBuffTimer ?? 0;
     p.maxOxygen = sp.maxOxygen ?? p.maxOxygen;
     p.inLowOxygenZone = sp.inLowOxygenZone ?? false;
     p.lifeState = sp.lifeState;

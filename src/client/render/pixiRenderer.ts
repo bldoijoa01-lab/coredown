@@ -1,3 +1,4 @@
+import { CROPS } from '../../core/simulation/farming';
 import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
   BALANCE,
@@ -346,6 +347,11 @@ export class PixiRenderer {
     const held = sim.player.inventory.getSlot(sim.player.selectedHotbarSlot);
     const heldDef = getItemDefinition(held.id);
 
+    this.objectLayer.planterFrame = (wx, wy) => {
+      const c = sim.planters.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
+      if (!c || !CROPS[c.crop]) return 0;
+      return (c.crop === ItemId.Spore ? 3 : 0) + (c.progress >= 1 ? 3 : c.progress >= 0.4 ? 2 : 1);
+    };
     this.objectLayer.update(
       dt,
       sim.world,
@@ -454,7 +460,10 @@ export class PixiRenderer {
       this.zoom,
       sim.player.x,
       sim.player.y,
-      this.objectLayer.visibleLights,
+      // 버섯 스튜의 밤눈: 내 캐릭터 둘레가 밝아진다.
+      sim.player.foodBuff === 'stew'
+        ? [...this.objectLayer.visibleLights, { worldX: sim.player.x, worldY: sim.player.y, radiusTiles: 8, colorHex: '#9ff5df', bloomHex: 0x6fe8cc, intensity: 0.75, flickerSeed: 1 }]
+        : this.objectLayer.visibleLights,
     );
 
     this.updateFx(dt);
@@ -1200,9 +1209,11 @@ export class PixiRenderer {
       vis.sprite.texture = tex;
       vis.sprite.x = vis.x * TILE_PX;
       vis.sprite.y = (vis.y + 0.18) * TILE_PX;
-      vis.sprite.scale.x = e.facingX >= 0 ? 1 : -1;
+      // 공성 대장은 크고 붉게 보인다.
+      const size = e.leader ? 1.7 : 1;
+      vis.sprite.scale.set(e.facingX >= 0 ? size : -size, size);
       vis.sprite.zIndex = e.burrowed ? (vis.y - 0.2) * 100 : (vis.y + 0.18) * 100;
-      vis.sprite.tint = e.hurtFlashTimer > 0 ? 0xffb3b3 : 0xffffff;
+      vis.sprite.tint = e.hurtFlashTimer > 0 ? 0xffb3b3 : e.leader ? 0xff9d7a : 0xffffff;
     }
 
     for (const [id, vis] of this.enemyVisuals) {

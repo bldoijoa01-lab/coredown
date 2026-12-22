@@ -1,3 +1,5 @@
+import { NAMED_RAIDS } from '../../core/simulation/namedRaids';
+import { SATIETY } from '../../core/simulation/farming';
 import { isTouchDevice, touchWording } from '../input/touchControls';
 import { AdvancementTree } from './advancementTree';
 import { laterRadio } from './laterRadio';
@@ -777,7 +779,7 @@ export class Stage1Hud {
     const caption = `${BIOME_NAMES[tile.biome]} · M`;
     if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
     this.renderSettings(sim, visualSig);
-    const sig = `${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}`;
+    const sig = `${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}|${Math.round(sim.player.satiety)}|${sim.player.eatTimer > 0 ? 1 : 0}|${sim.player.foodBuff ? Math.ceil(sim.player.foodBuffTimer / 60) : 0}`;
     if (sig === this.lastStatusSig) {
       return;
     }
@@ -810,6 +812,14 @@ export class Stage1Hud {
       o2Bar.innerHTML = `<span class="bar-label" style="color:${isLow ? '#ff9185' : '#6cf0ff'}"><img class="hud-px-icon-sm" src="${getHudIconUrl('o2')}" alt="산소" /></span><div class="bar-track"><div class="bar-fill-o2${isLow ? ' low' : ''}" style="width:${(o2 / Math.max(1, maxO2)) * 100}%"></div></div><span style="min-width:46px;white-space:nowrap;text-align:right;color:${isLow ? '#ff9185' : '#eef4fa'}">${o2}%${tankBadge}</span>`;
       this.statusEl.appendChild(o2Bar);
     }
+    const food = Math.round(sim.player.satiety);
+    const foodState = food >= SATIETY.FULL_AT ? '든든' : food <= SATIETY.HUNGRY_AT ? '배고파' : '';
+    const foodRow = document.createElement('div');
+    foodRow.className = 'bar-wrap';
+    foodRow.title = food >= SATIETY.FULL_AT ? '든든해요: 이동 +10% · 채굴 +15% · 체력 재생' : food <= SATIETY.HUNGRY_AT ? '배고파요: 이동·채굴 -10%' : '포만감';
+    const buff = sim.player.foodBuff === 'stew' ? ` <span class="tank-tag">밤눈 ${Math.ceil(sim.player.foodBuffTimer / 60)}분</span>` : '';
+    foodRow.innerHTML = `<span class="bar-label"><img class="hud-px-icon-sm" src="${getItemIconUrl(ItemId.Bread)}" alt="포만감" /></span><div class="bar-track"><div class="bar-fill-food${food <= SATIETY.HUNGRY_AT ? ' low' : ''}" style="width:${food}%"></div></div><span style="min-width:46px;white-space:nowrap;text-align:right">${sim.player.eatTimer > 0 ? '냠냠' : foodState || food}${buff}</span>`;
+    this.statusEl.appendChild(foodRow);
     if (pw) this.statusEl.appendChild(rowPower);
 
     // Compact teammate list when 2+ players connected
@@ -1068,10 +1078,11 @@ export class Stage1Hud {
       this.bannerEl.className = 'panel threat-banner warning';
       const kindDesc = sim.threat.waveNumber >= 3 ? '혼합 군단' : sim.threat.waveNumber === 2 ? '돌격·굴착형' : '돌격형';
       const modTag = scannerMods ? ` [${scannerMods}]` : '';
-      const warningTitle = sim.threat.waveNumber === 1 ? '첫 습격 예고' : `웨이브 ${sim.threat.waveNumber} 예고`;
+      const raid = sim.threat.upcomingRaid ? NAMED_RAIDS[sim.threat.upcomingRaid] : null;
+      const warningTitle = raid ? `${raid.name} 예고` : sim.threat.waveNumber === 1 ? '첫 습격 예고' : `웨이브 ${sim.threat.waveNumber} 예고`;
       this.bannerEl.innerHTML =
         `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('warn')}" alt="" />${warningTitle} — ${mm}:${ss}</div>` +
-        `<div class="threat-sub">${sim.threat.upcomingDirectionLabel} 방향 · ${kindDesc}${modTag} ×${sim.threat.upcomingEnemyCount}</div>`;
+        `<div class="threat-sub">${sim.threat.upcomingDirectionLabel} 방향 · ${raid ? raid.hint : kindDesc}${modTag} ×${sim.threat.upcomingEnemyCount}</div>`;
       return;
     }
 
@@ -1417,6 +1428,7 @@ export class Stage1Hud {
       ItemId.RocketPadItem,
     ]);
     const industrySet = new Set<ItemId>([
+      ItemId.PlanterItem, ItemId.Bread, ItemId.Stew,
       ItemId.WorkbenchItem,
       ItemId.ChestItem,
       ItemId.FurnaceItem,

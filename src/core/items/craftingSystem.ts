@@ -27,6 +27,36 @@ export enum CraftResult {
 }
 
 const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
+  {
+    id: 'planter',
+    displayName: '텃밭',
+    outputId: ItemId.PlanterItem,
+    outputCount: 1,
+    requiresWorkbench: false,
+    ingredients: [
+      { id: ItemId.Wood, count: 8 },
+      { id: ItemId.Stone, count: 4 },
+    ],
+  },
+  {
+    id: 'bread',
+    displayName: '곡물빵',
+    outputId: ItemId.Bread,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [{ id: ItemId.Grain, count: 2 }],
+  },
+  {
+    id: 'stew',
+    displayName: '버섯 스튜',
+    outputId: ItemId.Stew,
+    outputCount: 1,
+    requiresWorkbench: true,
+    ingredients: [
+      { id: ItemId.Mushroom, count: 1 },
+      { id: ItemId.Grain, count: 1 },
+    ],
+  },
   // 0단계: 맨손 제작 (도구 4종 + 초반 무기 창 + 횃불 + 기초 건축)
   {
     id: 'stone_pickaxe',
