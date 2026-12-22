@@ -7,6 +7,7 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 38, date: '2026-12-22', title: '또렷한 이름표', items: ['팀원 머리 위 이름이 흐리지 않고 깔끔한 이름표로 보여요.'] },
   { id: 37, date: '2026-12-22', title: '접속 알림', items: [
     '협동에서 누가 들어오거나 나가면 채팅에 알려 줘요.',
     '지금 접속 중인 사람이 오른쪽 위에 보여요.',
