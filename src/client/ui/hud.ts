@@ -120,7 +120,6 @@ export class Stage1Hud {
   private readonly reportPanel: HTMLElement;
   private readonly reportBody = document.createElement('div');
   private renderedReportWave: number | null = null;
-  private readonly helpPanelEl: HTMLElement;
   private readonly bottomDockEl: HTMLElement;
   private readonly bottomMetaEl: HTMLElement;
   private readonly hotbarEl: HTMLElement;
@@ -158,7 +157,6 @@ export class Stage1Hud {
   private slotPeekUntil = 0;
 
   public showMenu = false; // Integrated inventory + crafting (v0.5 §7-1)
-  public showHelp = false; // Minimal HUD default: collapsed
   public showFullMap = false; // Full Fog of War map (M key)
   /** 전체 지도 확대 단계: 표본 하나가 차지하는 타일 수. */
   private mapZoom = 1;
@@ -214,8 +212,6 @@ export class Stage1Hud {
     this.skyCaption.className = 'sky-caption';
     minimapPanel.append(this.skyCaption, mmTitle, this.minimapCanvas);
 
-    this.helpPanelEl = document.createElement('div');
-    this.helpPanelEl.className = 'panel help-panel';
     this.starterCard.className = 'panel starter-card';
     this.starterCard.setAttribute('aria-label', '관제사 무전 · 지금 할 일');
     this.starterCard.hidden = true;
@@ -225,7 +221,7 @@ export class Stage1Hud {
       this.radioIdle = 0;
       this.starterCard.classList.toggle('tucked');
     });
-    topRight.append(minimapPanel, this.helpPanelEl);
+    topRight.append(minimapPanel);
     const showLocation = (coord: TileCoord, title: string) => {
       if (!this.showFullMap) this.toggleFullMap();
       this.mapFocus = { coord, label: `${title} · (${coord.x}, ${coord.y})` };
@@ -235,8 +231,8 @@ export class Stage1Hud {
     const explored = (coord: TileCoord) => this.transport.getSimulation().isWorldExplored(coord.x, coord.y, coord.layer);
     this.journal = new RoomJournalPanel(this.root, showLocation, explored);
     this.board = new RoomBoardPanel(this.root, showLocation, explored, () => this.transport.getSimulation().player.currentTileCoord);
-    topRight.insertBefore(this.journal.button, this.helpPanelEl);
-    topRight.insertBefore(this.board.button, this.helpPanelEl);
+    topRight.append(this.journal.button);
+    topRight.append(this.board.button);
     this.reportButton.className = 'panel hud-control raid-report-button';
     this.reportButton.textContent = '피해 보고';
     this.reportButton.hidden = true;
@@ -249,7 +245,7 @@ export class Stage1Hud {
       this.reportButton.setAttribute('aria-expanded', 'true');
       reportClose.focus();
     };
-    topRight.insertBefore(this.reportButton, this.helpPanelEl);
+    topRight.append(this.reportButton);
     this.reportPanel = this.createEl('section', 'panel raid-report');
     this.reportPanel.id = 'raid-report';
     this.reportPanel.setAttribute('aria-labelledby', 'raid-report-heading');
@@ -380,7 +376,6 @@ export class Stage1Hud {
     }
     this.signalPanel.append(signalTitle, this.signalCaption, signalLegend);
 
-    this.renderHelp();
     this.forceRefresh();
   }
 
@@ -417,7 +412,6 @@ export class Stage1Hud {
     this.lastSideSig = '';
     this.lastCenterSig = '';
     this.minimapTimer = 999;
-    this.renderHelp();
     this.update(0.016, true);
   }
 
@@ -444,12 +438,6 @@ export class Stage1Hud {
     }
   }
 
-  public toggleHelp(): void {
-    if (!this.showHelp) this.root.classList.remove('focus-play');
-    this.showHelp = !this.showHelp;
-    this.renderHelp();
-  }
-
   public toggleFocus(): void {
     const active = this.root.classList.toggle('focus-play');
     if (active) this.hideRaidReport();
@@ -462,7 +450,6 @@ export class Stage1Hud {
     if (this.showFullMap) this.toggleFullMap();
     else if (!this.reportPanel.hidden) { this.hideRaidReport(); this.reportButton.focus(); }
     else if (this.showMenu || this.hasOpenFacility()) this.closePanels();
-    else if (this.showHelp) this.toggleHelp();
     else return false;
     return true;
   }
@@ -493,7 +480,6 @@ export class Stage1Hud {
 
   public closePanels(): void {
     this.hideRaidReport();
-    if (this.showHelp) this.toggleHelp();
     this.showMenu = false;
     this.showFullMap = false;
     this.mapFocus = null;
@@ -1125,42 +1111,6 @@ export class Stage1Hud {
         : { title: '연구대 설치', how: '작업대에서 연구대를 만들고 코어 또는 중계기 근처에 둬.' };
     }
     return { title: '코어 Lv.2 준비', how: '코어를 보고 우클릭해 구리·철 주괴와 둥지 결정체 수량을 확인해.' };
-  }
-
-  private renderHelp(): void {
-    this.helpPanelEl.innerHTML = '';
-    this.helpPanelEl.classList.toggle('compact', !this.showHelp);
-    if (!this.showHelp) {
-      const btn = document.createElement('button');
-      btn.className = 'btn';
-      btn.textContent = '조작 (H)';
-      btn.addEventListener('click', () => this.toggleHelp());
-      this.helpPanelEl.appendChild(btn);
-      return;
-    }
-
-    const header = document.createElement('div');
-    header.className = 'panel-header';
-    const title = document.createElement('span');
-    title.textContent = '조작 안내';
-    const hideBtn = document.createElement('button');
-    hideBtn.className = 'btn';
-    hideBtn.textContent = '숨김';
-    hideBtn.addEventListener('click', () => this.toggleHelp());
-    header.append(title, hideBtn);
-
-    const body = document.createElement('div');
-    body.innerHTML = [
-      '<b>WASD/방향키</b> 이동 · <b>Space/Shift</b> 구르기',
-      '<b>좌클릭</b> 채굴·설치·수리/철거(렌치)·공격',
-      '<b>우클릭</b> 상호작용 · 설비·스위치 · 전선 강화(철/희귀×2)',
-      '<b>우클릭 길게(3초)</b> 팀원 구조 · <b>P/휠클릭</b> 협동 핑',
-      '<b>1~0/휠</b> 핫바 · <b>Q</b> 작업↔전투 · <b>[ ]</b> 줌',
-      '<b>F1~F4</b> 전력·영역·산소·신호 오버레이',
-      '<b>V</b> 몰입 모드 켜기·끄기',
-      '<b>E/I/Tab</b> 가방 · <b>C</b> 제작 · <b>M</b> 지도 · <b>R</b> 부활 · <b>Esc</b> 메뉴',
-    ].join('<br>');
-    this.helpPanelEl.append(header, body);
   }
 
   private describeItemShort(id: number, sim?: GameSimulation): string {

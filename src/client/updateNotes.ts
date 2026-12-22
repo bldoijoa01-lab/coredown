@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 27, date: '2026-12-22', title: '화면 정리', items: [
+    '조작 (H) 버튼과 조작 안내 창을 없앴어요. 지금 쓸 수 있는 키는 오른쪽 아래에 보여요.',
+  ] },
   { id: 26, date: '2026-12-22', title: '착륙 장면 정리와 가방 E', items: [
     '함선에서 걸어 나올 때 화면을 가리던 함선 AI 안내 문구를 뺐어요.',
     'PC에서 E가 가방 열기·닫기 키가 됐어요. 상호작용은 우클릭이에요.',
