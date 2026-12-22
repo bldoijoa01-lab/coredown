@@ -51,6 +51,9 @@ const FURNACE_ORES = [
   [ItemId.RareOre, ItemId.RareIngot],
 ] as const;
 
+const RADIO_INCOMING_SEC = 0.8;
+const RADIO_CHARS_PER_SEC = 42;
+
 export interface HudVisualControls {
   getQualityLabel(): string;
   cycleQuality(): void;
@@ -76,6 +79,8 @@ export interface HudActions {
   onRecoverFromBackup(): void;
   onNewSeed(): Promise<void>;
   onCraftFeedback?(): void;
+  /** 새 무전이 들어오기 시작할 때. */
+  onRadio?(): void;
 }
 
 type CraftFilter = 'all' | 'craftable' | 'gear' | 'defense' | 'industry';
@@ -125,6 +130,9 @@ export class Stage1Hud {
   private readonly missionHint = document.createElement('div');
   private readonly starterCard = document.createElement('section');
   private starterSig = '';
+  /** 지금 받는 무전. 같은 말이면 재료 숫자가 바뀌어도 다시 찍지 않는다. */
+  private radioText = '';
+  private radioElapsed = 0;
   private gearedSeed: number | null = null;
   private geared = false;
   private readonly guideSummary = document.createElement('summary');
@@ -521,6 +529,7 @@ export class Stage1Hud {
     this.renderCenterBanner(sim);
     this.renderFlightGuide(sim);
     this.renderStarterCard(sim);
+    this.tickRadio(dt);
 
     this.minimapTimer += Math.max(dt, 0.08);
     if (this.minimapTimer >= (this.showFullMap ? 0.1 : 0.25) || force) {
@@ -584,16 +593,50 @@ export class Stage1Hud {
     const materials = task.materials.map((m) => make('li', `${m.have >= m.need ? '✓' : '·'} ${m.name} ${m.have}/${m.need}`, m.have >= m.need ? 'done' : ''));
     const list = make('ul', '');
     list.append(...materials);
-    this.starterCard.replaceChildren(
-      make('small', `📡 ${RADIO_CALLER} · 교신 ${task.step}/${task.total}`, 'radio-caller'),
-      make('h3', task.title), make('p', isTouchDevice() ? touchWording(task.how) : task.how), ...(materials.length ? [list] : []),
-    );
+    const how = isTouchDevice() ? touchWording(task.how) : task.how;
+    if (how !== this.radioText) { this.radioText = how; this.radioElapsed = 0; }
+    const head = make('div', '', 'radio-head');
+    const face = make('span', '', 'radio-face'); face.setAttribute('aria-hidden', 'true');
+    const who = make('small', '', 'radio-caller');
+    who.append(make('b', RADIO_CALLER), make('span', `교신 ${task.step}/${task.total}`));
+    const signal = make('span', '', 'radio-signal'); signal.setAttribute('aria-hidden', 'true');
+    signal.append(make('i', ''), make('i', ''), make('i', ''));
+    head.append(face, who, signal);
+    const speech = make('p', '');
+    const typed = make('span', '', 'radio-typed'); typed.setAttribute('aria-hidden', 'true');
+    const rest = make('span', how, 'radio-rest'); rest.setAttribute('aria-hidden', 'true');
+    speech.append(typed, rest, make('span', how, 'radio-full'));
+    const bubble = make('div', '', 'radio-bubble');
+    bubble.append(make('span', '수신 중', 'radio-incoming'), make('h3', task.title), speech, ...(materials.length ? [list] : []));
     if (task.craft) {
       const open = make('button', isTouchDevice() ? '제작 창 열기' : '제작 창 열기 (C)', 'hud-control') as HTMLButtonElement;
       open.type = 'button';
       open.onclick = () => { if (!this.showMenu) this.toggleMenu(); };
-      this.starterCard.append(open);
+      bubble.append(open);
     }
+    this.starterCard.replaceChildren(head, bubble);
+    this.paintRadio();
+  }
+
+  /** 수신 표시가 잠깐 뜬 뒤 글자가 차례로 찍힌다. 카드가 가려졌거나 착륙 연출 중에는 기다린다. */
+  private tickRadio(dt: number): void {
+    if (this.starterCard.hidden || !this.radioText || document.querySelector('.intro-cut:not(.out)')) return;
+    if (this.radioElapsed >= RADIO_INCOMING_SEC + this.radioText.length / RADIO_CHARS_PER_SEC) return;
+    if (this.radioElapsed === 0) this.actions.onRadio?.();
+    this.radioElapsed += dt;
+    this.paintRadio();
+  }
+
+  private paintRadio(): void {
+    const typed = this.starterCard.querySelector('.radio-typed');
+    const rest = this.starterCard.querySelector('.radio-rest');
+    if (!typed || !rest) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const count = still ? this.radioText.length : Math.max(0, Math.floor((this.radioElapsed - RADIO_INCOMING_SEC) * RADIO_CHARS_PER_SEC));
+    typed.textContent = this.radioText.slice(0, count);
+    rest.textContent = this.radioText.slice(count);
+    this.starterCard.classList.toggle('incoming', !still && this.radioElapsed < RADIO_INCOMING_SEC);
+    this.starterCard.classList.toggle('talking', count < this.radioText.length);
   }
 
   private renderFlightGuide(sim: GameSimulation): void {

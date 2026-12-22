@@ -1548,7 +1548,8 @@ body {
 }
 
 /* 지금 할 일: 처음 하는 사람이 다음 한 걸음을 바로 보게 한다. */
-.starter-card { position:fixed; left:10px; top:96px; width:min(250px, 62vw); padding:10px 12px; word-break:keep-all; z-index:5; }
+.starter-card { position:fixed; left:10px; top:96px; width:min(270px, 66vw); word-break:keep-all; z-index:5; }
+.starter-card.panel { padding:0; background:none; border:0; border-image:none; box-shadow:none; filter:none; }
 .starter-card[hidden] { display:none; }
 .starter-card small { color:#9fc4bd; font-size:11px; }
 .starter-card h3 { margin:4px 0; font-size:15px; color:#ffe4a3; }
@@ -1557,7 +1558,31 @@ body {
 .starter-card li.done { color:#62f58a; }
 .starter-card button { margin-top:8px; }
 @media (max-width:620px), (max-height:520px) { .starter-card { top:78px; width:min(190px, 52vw); padding:6px 8px; } .starter-card p { font-size:11px; } }
-.starter-card .radio-caller { display:block; color:#62f5c8; border-bottom:1px dashed #2f6f66; padding-bottom:4px; }
+.radio-head { display:flex; align-items:center; gap:8px; margin-bottom:9px; }
+.radio-face { flex:none; width:40px; height:40px; background:url('./dodam.svg') center / cover; image-rendering:pixelated; border:2px solid #62f5c8; border-radius:6px; }
+.starter-card .radio-caller { display:flex; flex-direction:column; line-height:1.4; text-shadow:0 1px 3px #000; }
+.radio-caller b { color:#62f5c8; font-size:12px; }
+.radio-signal { display:flex; align-items:flex-end; gap:2px; height:14px; }
+.radio-signal i { width:3px; height:100%; background:#62f5c8; transform-origin:bottom; transform:scaleY(.35); }
+.radio-signal i:nth-child(2) { transform:scaleY(.6); }
+/* 말풍선: 꼬리가 관제사 얼굴을 가리킨다. */
+.radio-bubble { position:relative; padding:10px 12px; background:#0b1f27ee; border:2px solid #62f5c8; border-radius:12px; box-shadow:0 3px 0 #03101577; }
+.radio-bubble::before { content:''; position:absolute; left:14px; top:-7px; width:10px; height:10px; background:#0b1f27; border:solid #62f5c8; border-width:2px 0 0 2px; transform:rotate(45deg); }
+.radio-rest, .radio-incoming { visibility:hidden; }
+.radio-full { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.radio-incoming { position:absolute; left:12px; top:10px; color:#62f5c8; font-size:13px; }
+.starter-card.incoming .radio-bubble > :not(.radio-incoming) { visibility:hidden; }
+.starter-card.incoming .radio-incoming { visibility:visible; }
+@media (prefers-reduced-motion: no-preference) {
+  .starter-card.incoming .radio-bubble { animation:radio-pop .25s ease-out; transform-origin:top left; }
+  .starter-card.incoming .radio-incoming::after { content:' ●●●'; letter-spacing:2px; animation:radio-dots .6s steps(3) infinite; }
+  .starter-card:is(.incoming,.talking) .radio-signal i { animation:radio-bars .45s ease-in-out infinite alternate; }
+  .starter-card .radio-signal i:nth-child(2) { animation-delay:.15s; }
+  .starter-card .radio-signal i:nth-child(3) { animation-delay:.3s; }
+}
+@keyframes radio-pop { from { transform:scale(.85); opacity:0; } }
+@keyframes radio-dots { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0 -5% 0 0); } }
+@keyframes radio-bars { to { transform:scaleY(1); } }
 
 /* 폰·태블릿은 가로로만 플레이한다. main.ts의 PORTRAIT_TOUCH와 같은 조건을 쓴다. */
 #rotate-notice { display:none; }
