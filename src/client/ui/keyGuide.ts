@@ -6,11 +6,14 @@ export interface KeyHint { readonly key: string; readonly action: string }
 export interface KeyGuideState {
   readonly panel: 'chest' | 'other' | null;
   readonly downed: boolean;
+  readonly respawning?: boolean;
   /** 손이 닿는 곳에 쓰러진 팀원이 있는지. */
   readonly canRevive: boolean;
   /** 조준한 칸 중 손이 닿는 것만. 없으면 None. */
   readonly target: TileObjectType;
   readonly mineable: boolean;
+  /** 조준한 것이 렌치로 회수할 수 있는 설비인지. */
+  readonly removable?: boolean;
   readonly category: ItemCategory;
   readonly tool: ToolKind;
   readonly placeable: boolean;
@@ -32,15 +35,19 @@ export function keyGuide(s: KeyGuideState): KeyHint[] {
   }
   if (s.panel) return [hint('E', '닫기')];
   if (s.downed) return [hint('R', '구조 포기하고 부활')];
+  if (s.respawning) return [];
   const hints: KeyHint[] = [];
+  // 렌치를 들면 우클릭은 사용이 아니라 회수다. 코어만 예외로 콘솔이 열린다.
+  const wrench = s.tool === ToolKind.Wrench && s.removable;
   if (s.canRevive) hints.push(hint('우클릭 꾹', '팀원 구조'));
   if (s.shipIdle && (s.target === TileObjectType.WreckHull || s.target === TileObjectType.ShipWreck || s.target === TileObjectType.SurveyedWreck)) {
     hints.push(hint('우클릭', '함선 기지 가동'));
-  } else if (OPEN.includes(s.target)) hints.push(hint('우클릭', '상자 열기'));
+  } else if (wrench) hints.push(hint('우클릭', '회수'));
+  else if (OPEN.includes(s.target)) hints.push(hint('우클릭', '상자 열기'));
   else if (USE.includes(s.target)) hints.push(hint('우클릭', '사용'));
   else if (SURVEY.includes(s.target)) hints.push(hint('우클릭', '조사'));
   if (s.category === ItemCategory.Weapon) hints.push(hint('좌클릭', '공격'));
-  else if (s.tool === ToolKind.Wrench) hints.push(hint('좌클릭', '수리'), hint('우클릭', '회수'));
+  else if (s.tool === ToolKind.Wrench) hints.push(hint('좌클릭', '수리'));
   else if (s.placeable) hints.push(hint('좌클릭', '설치'));
   else if (s.mineable) hints.push(hint('좌클릭 꾹', '채집'));
   hints.push(hint('WASD', '이동'), hint('Shift', '구르기'), hint('Q', '작업·전투 전환'), hint('C', '제작'),

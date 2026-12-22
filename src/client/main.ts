@@ -5,7 +5,6 @@ import './ui/styles.css';
 import {
   BALANCE,
   createEmptyInput,
-  directionLabel,
   GamePhase,
   MILESTONE_MESSAGES,
   PlaytestRecorder,
@@ -551,10 +550,6 @@ async function bootstrap(): Promise<void> {
   wireSimEvents(transport.getSimulation());
 
   const playLanding = () => {
-    const route = transport.getSimulation().world.generator.scoutRoute;
-    const info = {
-      wreckDirection: directionLabel(Math.atan2(route.wreck[1], route.wreck[0])),
-    };
     cinematic = true;
     let woke = false;
     sfx.unlock();
@@ -574,7 +569,7 @@ async function bootstrap(): Promise<void> {
         renderer.stopCrashLanding();
         sfx.stopIntro();
         if (!woke) arrive();
-        hud.showToast(`착륙 완료 · 착륙지 ${info.wreckDirection}에서 함선 잔해 신호가 잡혀요.`, 4);
+        hud.showToast('착륙 완료 · 관제사 교신을 확인하세요.', 4);
       },
     });
   };

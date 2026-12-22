@@ -32,6 +32,9 @@ export function touchWording(text: string): string {
     .replaceAll('WASD로 움직여', '왼쪽 조이스틱으로 움직여')
     .replaceAll('마우스로 꾹', '손가락으로 꾹')
     .replaceAll('Shift+클릭으로 가방에 담아', '터치해서 집고 가방 칸에 놓아')
+    .replaceAll('우클릭하면', '상호작용하면')
+    .replaceAll('우클릭해', '상호작용해')
+    .replaceAll('우클릭 길게', '상호작용 버튼 길게')
     .replaceAll('우클릭', '상호작용 버튼')
     .replaceAll('클릭', '터치')
     .replaceAll('C를 눌러', '가방을 열어');
