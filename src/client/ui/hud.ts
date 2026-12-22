@@ -1,3 +1,4 @@
+import type { SlotRef } from '../../core/simulation/playerState';
 import {
   ASSEMBLER_RECIPES,
   BALANCE,
@@ -136,6 +137,10 @@ export class Stage1Hud {
   private lastHotbarSig = '';
   private lastMenuSig = '';
   private lastSideSig = '';
+  /** 상자 화면에서 집어 든 칸. 실제 아이템은 놓을 때 한 번에 옮긴다. */
+  private heldSlot: (SlotRef & { readonly half: boolean }) | null = null;
+  private heldGhost: HTMLElement | null = null;
+  private pointer = { x: 0, y: 0 };
   private lastCenterSig = '';
 
   constructor(
@@ -1402,6 +1407,7 @@ export class Stage1Hud {
     if (!chest && !furnace && !assembler && !researchCoord && !coreOpen && !rocketOpen) {
       this.sideModalEl.innerHTML = '';
       this.lastSideSig = '';
+      this.holdSlot(sim, null);
       return;
     }
 
@@ -1416,7 +1422,10 @@ export class Stage1Hud {
             : rocketOpen
               ? 'R|'
               : 'K|';
+    if (!chest) this.holdSlot(sim, null);
+    else if (this.heldSlot) this.holdSlot(sim, this.heldSlot);
     if (chest) {
+      sig += this.heldSlot ? `${this.heldSlot.box}${this.heldSlot.index}${this.heldSlot.half}|` : '';
       for (let i = 0; i < chest.slotCount; i++) {
         const s = chest.getSlot(i);
         sig += `${s.id}:${s.count},`;
@@ -2069,7 +2078,7 @@ export class Stage1Hud {
       chestPanel.setAttribute('aria-label', storageName);
       const header = document.createElement('div');
       header.className = 'panel-header';
-      header.innerHTML = `<span>${storageName} (클릭→가방)</span>`;
+      header.innerHTML = `<span>${storageName}</span>`;
       const closeBtn = document.createElement('button');
       closeBtn.className = 'btn';
       closeBtn.textContent = 'X';
@@ -2083,38 +2092,92 @@ export class Stage1Hud {
       grid.className = 'grid-4';
       for (let i = 0; i < chest.slotCount; i++) {
         const s = chest.getSlot(i);
-        grid.appendChild(this.makeStorageSlot(s, '꺼내기', () => {
-          this.transport.requestTransferToPlayer(i);
-          this.forceRefresh();
-        }));
+        grid.appendChild(this.makeStorageSlot(sim, { box: 'chest', index: i }, s));
       }
-      chestPanel.append(header, grid);
+      const hint = document.createElement('p');
+      hint.className = 'shared-storage-hint';
+      hint.textContent = '클릭: 집기·놓기 · 우클릭: 반 집기·1개 놓기 · Shift+클릭: 바로 옮기기';
+      chestPanel.append(header, grid, hint);
 
       const invPanel = document.createElement('div');
       invPanel.className = 'panel';
       invPanel.setAttribute('role', 'region');
       invPanel.setAttribute('aria-label', '보관용 내 가방');
-      invPanel.innerHTML = '<div class="panel-header"><span>내 가방 (클릭→상자)</span></div>';
+      invPanel.innerHTML = '<div class="panel-header"><span>내 가방</span></div>';
       const pGrid = document.createElement('div');
       pGrid.className = 'grid-5';
       for (let i = 0; i < sim.player.inventory.slotCount; i++) {
         const s = sim.player.inventory.getSlot(i);
-        pGrid.appendChild(this.makeStorageSlot(s, '넣기', () => {
-          this.transport.requestTransferToChest(i);
-          this.forceRefresh();
-        }));
+        pGrid.appendChild(this.makeStorageSlot(sim, { box: 'bag', index: i }, s));
       }
       invPanel.appendChild(pGrid);
       this.sideModalEl.append(chestPanel, invPanel);
     }
   }
 
-  private makeStorageSlot(s: { id: ItemId; count: number }, action: string, onClick: () => void): HTMLButtonElement {
-    const button = this.makeSlotButton(s.id, s.count, false, '', onClick);
-    button.disabled = isStackEmpty(s);
-    button.setAttribute('aria-label', button.disabled ? '빈 슬롯' : `${getItemDefinition(s.id).displayName} ${s.count}개 ${action}`);
+  /** 마인크래프트식: 클릭으로 집어 원하는 칸에 놓고, 우클릭은 반/한 개, Shift 클릭은 바로 옮긴다. */
+  private makeStorageSlot(sim: GameSimulation, ref: SlotRef, s: { id: ItemId; count: number }): HTMLButtonElement {
+    const held = this.heldSlot;
+    const picked = held?.box === ref.box && held.index === ref.index;
+    const button = this.makeSlotButton(s.id, s.count, picked, '', () => {});
+    const empty = isStackEmpty(s);
+    button.setAttribute('aria-label', empty ? '빈 슬롯' : `${getItemDefinition(s.id).displayName} ${s.count}개`);
+    button.setAttribute('aria-pressed', String(picked));
+    const act = (event: MouseEvent, secondary: boolean): void => {
+      this.pointer = { x: event.clientX, y: event.clientY };
+      const from = this.heldSlot;
+      if (!secondary && event.shiftKey) {
+        if (empty) return;
+        if (ref.box === 'bag') this.transport.requestTransferToChest(ref.index);
+        else this.transport.requestTransferToPlayer(ref.index);
+        this.holdSlot(sim, null);
+      } else if (!from) {
+        if (empty) return;
+        this.holdSlot(sim, { ...ref, half: secondary });
+      } else if (from.box === ref.box && from.index === ref.index) {
+        this.holdSlot(sim, null);
+      } else {
+        this.transport.requestMoveSlot(from, ref, secondary ? 'one' : from.half ? 'half' : 'all');
+        // 우클릭으로 한 개씩 놓을 때는 계속 들고 있는다.
+        if (!secondary) this.holdSlot(sim, null);
+      }
+      this.forceRefresh();
+    };
+    button.addEventListener('click', (event) => act(event, false));
+    button.addEventListener('contextmenu', (event) => { event.preventDefault(); act(event, true); });
     return button;
   }
+
+  private holdSlot(sim: GameSimulation, next: (SlotRef & { readonly half: boolean }) | null): void {
+    this.heldSlot = next;
+    const inventory = next?.box === 'chest' ? sim.getOpenChestInventory() : sim.player.inventory;
+    const stack = next && inventory ? inventory.getSlot(next.index) : null;
+    if (!next || !stack || isStackEmpty(stack)) {
+      this.heldSlot = null;
+      this.heldGhost?.remove();
+      this.heldGhost = null;
+      return;
+    }
+    if (!this.heldGhost) {
+      this.heldGhost = document.createElement('div');
+      this.heldGhost.className = 'held-item';
+      this.heldGhost.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(this.heldGhost);
+      window.addEventListener('pointermove', this.moveGhost);
+    }
+    const icon = document.createElement('img');
+    icon.src = getItemIconUrl(stack.id);
+    icon.alt = '';
+    const count = document.createElement('span');
+    count.textContent = String(next.half ? Math.ceil(stack.count / 2) : stack.count);
+    this.heldGhost.replaceChildren(icon, count);
+    this.moveGhost();
+  }
+
+  private readonly moveGhost = (event?: PointerEvent): void => {
+    if (event) this.pointer = { x: event.clientX, y: event.clientY };
+    if (this.heldGhost) this.heldGhost.style.transform = `translate(${this.pointer.x + 8}px, ${this.pointer.y + 8}px)`;
+  };
 
   private renderCenterBanner(sim: GameSimulation): void {
     this.centerBannerEl.classList.toggle('victory-panel', sim.phase === GamePhase.Victory);

@@ -1,3 +1,5 @@
+import type { MoveAmount } from '../../core/items/inventory';
+import type { SlotRef } from '../../core/simulation/playerState';
 import {
   CraftResult,
   GameSimulation,
@@ -415,6 +417,10 @@ export class WebRtcHostTransport implements IGameTransport {
   public requestTransferToPlayer(chestSlotIndex: number): number {
     return this.sim.tryTransferChestToPlayer(chestSlotIndex);
   }
+  public requestMoveSlot(from: SlotRef, to: SlotRef, amount: MoveAmount): void {
+    this.sim.tryMoveSlot(from, to, amount);
+  }
+
   public requestSwapSlots(indexA: number, indexB: number): void {
     this.sim.player.inventory.swapSlots(indexA, indexB);
   }
@@ -755,6 +761,10 @@ export class WebRtcClientTransport implements IGameTransport {
     this.sendAction({ type: 'transfer_to_player', chestSlotIndex });
     return 0;
   }
+  public requestMoveSlot(from: SlotRef, to: SlotRef, amount: MoveAmount): void {
+    this.sendAction({ type: 'move_slot', from, to, amount });
+  }
+
   public requestSwapSlots(indexA: number, indexB: number): void {
     this.sim.player.inventory.swapSlots(indexA, indexB);
     this.sendAction({ type: 'swap_slots', indexA, indexB });

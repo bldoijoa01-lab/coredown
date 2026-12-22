@@ -1,3 +1,5 @@
+import type { MoveAmount } from '../items/inventory';
+import type { SlotRef } from './playerState';
 import { getWeaponByItemId, type WeaponDefinition } from '../combat/weaponCatalog';
 import { weatherAt, type Weather } from './weather';
 import { BALANCE, CORE_LEVELS, getSolarEfficiency, type Difficulty } from '../config/balance';
@@ -5231,6 +5233,19 @@ export class GameSimulation {
     const chest = this.getOpenChestInventory(playerId);
     if (!p || !chest) return 0;
     return chest.transferSlotTo(chestSlotIndex, p.inventory);
+  }
+
+  /** 가방·열린 상자 사이에서 원하는 칸으로 옮긴다. 네트워크에서 온 값이라 모양을 확인한다. */
+  public tryMoveSlot(from: SlotRef, to: SlotRef, amount: MoveAmount, playerId = this.localPlayerId): number {
+    const p = this.players.get(playerId);
+    if (!p || !['all', 'half', 'one'].includes(amount)) return 0;
+    const pick = (ref: SlotRef | undefined): Inventory | null =>
+      !ref || !Number.isInteger(ref.index) || ref.index < 0 ? null
+        : ref.box === 'bag' ? p.inventory
+        : ref.box === 'chest' ? this.getOpenChestInventory(playerId) : null;
+    const source = pick(from);
+    const target = pick(to);
+    return source && target ? source.moveTo(from.index, target, to.index, amount) : 0;
   }
 
   private emitToast(message: string, targetPlayerId?: string): void {

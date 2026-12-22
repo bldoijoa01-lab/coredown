@@ -401,6 +401,9 @@ export function applyClientAction(
     case 'transfer_to_player':
       sim.tryTransferChestToPlayer(action.chestSlotIndex, playerId);
       break;
+    case 'move_slot':
+      sim.tryMoveSlot(action.from, action.to, action.amount, playerId);
+      break;
     case 'swap_slots':
       player.inventory.swapSlots(action.indexA, action.indexB);
       break;
