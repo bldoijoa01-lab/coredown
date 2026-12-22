@@ -1,3 +1,4 @@
+import { isTouchDevice, touchWording } from '../input/touchControls';
 import { RADIO_CALLER, hasStarterGear, starterTask } from './starterTask';
 import { loadPins, savePins, togglePin, type MapPin } from './mapPins';
 import type { SlotRef } from '../../core/simulation/playerState';
@@ -378,7 +379,7 @@ export class Stage1Hud {
 
   /** 긴 안내는 읽을 시간을 더 준다. */
   public showToast(message: string, duration = Math.min(9, Math.max(2.8, message.length * 0.07))): void {
-    this.toastEl.textContent = message;
+    this.toastEl.textContent = isTouchDevice() ? touchWording(message) : message;
     this.toastEl.style.opacity = '1';
     this.toastTimer = duration;
   }
@@ -440,6 +441,11 @@ export class Stage1Hud {
     else if (this.guide.open && !this.root.classList.contains('focus-play')) this.guide.open = false;
     else return false;
     return true;
+  }
+
+  /** 가방·설비·지도 창이 열려 있으면 터치 조작을 감춘다. */
+  public hasBlockingPanel(): boolean {
+    return this.showMenu || this.showFullMap || this.hasOpenFacility();
   }
 
   private hasOpenFacility(): boolean {
@@ -561,10 +567,10 @@ export class Stage1Hud {
     list.append(...materials);
     this.starterCard.replaceChildren(
       make('small', `📡 ${RADIO_CALLER} · 교신 ${task.step}/${task.total}`, 'radio-caller'),
-      make('h3', task.title), make('p', task.how), ...(materials.length ? [list] : []),
+      make('h3', task.title), make('p', isTouchDevice() ? touchWording(task.how) : task.how), ...(materials.length ? [list] : []),
     );
     if (task.craft) {
-      const open = make('button', '제작 창 열기 (C)', 'hud-control') as HTMLButtonElement;
+      const open = make('button', isTouchDevice() ? '제작 창 열기' : '제작 창 열기 (C)', 'hud-control') as HTMLButtonElement;
       open.type = 'button';
       open.onclick = () => { if (!this.showMenu) this.toggleMenu(); };
       this.starterCard.append(open);
@@ -584,7 +590,7 @@ export class Stage1Hud {
       [!!sim.coreCoord && scout === 3, '정찰하고 코어 설치',
         `WASD 이동 · Shift 구르기 · 채집 · 착륙지 ${directionLabel(Math.atan2(wreckY, wreckX))} 함선 잔해 · 코어 설치`],
       [builtBasic === basic.length, '기초 도구와 설비 제작', `돌 곡괭이·창·작업대·용광로 (${builtBasic}/${basic.length})`],
-      [f.has('generator-running') && f.has('switch-used') && f.has('turret-supply'), '전력망과 방어선', '발전기에 연료를 넣고 포탑 옆에 상자를 두세요. F1로 배선을 보고 스위치는 E로 작동해요.'],
+      [f.has('generator-running') && f.has('switch-used') && f.has('turret-supply'), '전력망과 방어선', '발전기에 연료를 넣고 포탑 옆에 상자를 두세요. F1로 배선을 보고 스위치는 우클릭으로 작동해요.'],
       [f.has('night') && (f.has('light-built') || sim.electricLamps.size > 0), '첫 야간 대비', '조명을 설치하세요. 밤에는 신호가 1.4배 넓어지고 외곽에서 배회 개체가 나타나요.'],
       [(sim.stats.nestsDestroyed ?? 0) > 0, '인근 둥지 정찰과 토벌', 'F4로 반응 둥지를 찾아 결정체를 회수하세요. 파괴한 둥지는 다시 생기지 않아요.'],
       [f.has('relay-linked') && ['ore', 'grove', 'vent', 'ruins'].some((id) => f.has(`found:${id}`)), '중계기와 외곽 탐사', '중계기를 코어에 연결하고 광맥·군락·간헐천·유적을 찾아요. 저산소에는 산소 탱크를 챙기세요.'],
@@ -687,7 +693,7 @@ export class Stage1Hud {
         tr.classList.toggle('rescue', p.lifeState !== 'alive');
         const stateTxt =
           p.lifeState === 'downed'
-            ? `<span class="ing-missing">쓰러짐! ${Math.ceil(p.downedTimer)}s (E구조)</span>`
+            ? `<span class="ing-missing">쓰러짐! ${Math.ceil(p.downedTimer)}s (우클릭 길게 구조)</span>`
             : p.lifeState === 'respawning'
               ? `<span style="color:#8ee8ff">부활 ${Math.ceil(p.respawnTimer)}s</span>`
               : `<span class="muted">${Math.ceil(p.hp)}/${p.maxHp}</span>`;
@@ -810,7 +816,7 @@ export class Stage1Hud {
         this.lastBannerSig = sig;
         this.bannerEl.className = `panel threat-banner starter launch-notice ${launching ? 'warning' : 'proposal'}`;
         const title = launching ? `이륙까지 ${sec}초` : '로켓 충전 완료 · 발사 준비';
-        const hint = boarded ? '탑승 중 · 발사대 가까이에 머무르세요.' : '발사대 앞에서 E를 누르고 로켓에 탑승하세요.';
+        const hint = boarded ? '탑승 중 · 발사대 가까이에 머무르세요.' : '발사대 앞에서 우클릭해 로켓에 탑승하세요.';
         this.bannerEl.innerHTML =
           `<div class="threat-title"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" width="12" height="12" alt="" />${title} · ${r.boardedPlayerIds.length}/${crewSize}명 탑승</div>` +
           `<div class="threat-sub">${hint}</div>`;
@@ -974,10 +980,10 @@ export class Stage1Hud {
       if ([...sim.geothermalGenerators.keys()].some((id) => coreGrid?.nodeIds.includes(id))) {
         const canUpgrade = CORE_UPGRADE_COSTS[3].every(({ id, count }) => sim.player.inventory.countOf(id) >= count);
         return canUpgrade
-          ? '<b>로켓 건설 해금</b><br>코어에서 <b>E</b>를 눌러 Lv.3으로 업그레이드하세요.'
+          ? '<b>로켓 건설 해금</b><br>코어에서 <b>우클릭</b>해 Lv.3으로 업그레이드하세요.'
           : '<b>코어 Lv.3 준비</b><br>철·희귀 주괴는 용광로에서, 결정체는 둥지를 파괴해 모으세요. 코어에서 필요한 수량을 확인할 수 있어요.';
       }
-      return '<b>지열 전초기지 고립</b><br>전력(F1)으로 끊어진 구간을 찾고, 고립된 쪽 중계기에서 <b>E</b>로 복구하세요.';
+      return '<b>지열 전초기지 고립</b><br>전력(F1)으로 끊어진 구간을 찾고, 고립된 쪽 중계기에서 <b>우클릭</b>으로 복구하세요.';
     }
     const inventory = sim.player.inventory;
     if (inventory.countOf(ItemId.GeothermalGeneratorItem) > 0) {
@@ -991,7 +997,7 @@ export class Stage1Hud {
 
   private getRocketBuildHint(sim: GameSimulation): string {
     return sim.player.inventory.countOf(ItemId.RocketPadItem) > 0
-      ? '<b>로켓 발사대 설치</b><br>긴 배선을 피하려면 코어 가까이에 설치하세요. 발사대에서 <b>E</b>를 누르면 조립 재료를 볼 수 있어요.'
+      ? '<b>로켓 발사대 설치</b><br>긴 배선을 피하려면 코어 가까이에 설치하세요. 발사대를 <b>우클릭</b>하면 조립 재료를 볼 수 있어요.'
       : '<b>로켓 발사대 제작</b><br>작업대에서 철 주괴·돌·기계 부품으로 발사대를 만드세요. 발전소에서 코어까지 전력망도 점검하세요.';
   }
 
@@ -999,7 +1005,7 @@ export class Stage1Hud {
     const inventory = sim.player.inventory;
     const upgrade = CORE_UPGRADE_COSTS[2];
     const missing = upgrade.filter(({ id, count }) => inventory.countOf(id) < count);
-    if (missing.length === 0) return '재료를 다 모았어요. 코어를 보고 <b>E</b>를 눌러 <b>Lv.2로 업그레이드</b>하세요.';
+    if (missing.length === 0) return '재료를 다 모았어요. 코어를 보고 <b>우클릭</b>해 <b>Lv.2로 업그레이드</b>하세요.';
     if (missing.every(({ id }) => id === ItemId.NestCrystal)) {
       return '<b>코어 Lv.2 준비</b><br>외계 둥지를 파괴해 부족한 둥지 결정체를 모으세요.';
     }
@@ -1022,7 +1028,7 @@ export class Stage1Hud {
         ? '<b>첫 기술 연구</b><br>전력이 연결된 연구대를 열어 기계 부품과 주괴로 기술을 해금하세요.'
         : '<b>연구대 설치</b><br>작업대에서 연구대를 만들고 코어 또는 중계기 근처에 두세요.';
     }
-    return '<b>코어 Lv.2 준비</b><br>코어를 보고 <b>E</b>를 눌러 구리·철 주괴와 둥지 결정체 수량을 확인하세요.';
+    return '<b>코어 Lv.2 준비</b><br>코어를 보고 <b>우클릭</b>해 구리·철 주괴와 둥지 결정체 수량을 확인하세요.';
   }
 
   private getStarterHint(sim: GameSimulation): string {
@@ -1073,8 +1079,8 @@ export class Stage1Hud {
     body.innerHTML = [
       '<b>WASD/방향키</b> 이동 · <b>Space/Shift</b> 구르기',
       '<b>좌클릭</b> 채굴·설치·수리/철거(렌치)·공격',
-      '<b>우클릭/E</b> 설비·스위치 · 전선 강화(철/희귀×2)',
-      '<b>E 길게(3초)</b> 팀원 구조 · <b>P/휠클릭</b> 협동 핑',
+      '<b>우클릭(E)</b> 상호작용 · 설비·스위치 · 전선 강화(철/희귀×2)',
+      '<b>우클릭 길게(3초)</b> 팀원 구조 · <b>P/휠클릭</b> 협동 핑',
       '<b>1~0/휠</b> 핫바 · <b>Q</b> 작업↔전투 · <b>[ ]</b> 줌',
       '<b>F1~F4</b> 전력·영역·산소·신호 오버레이',
       '<b>V</b> 몰입 모드 켜기·끄기',
@@ -1131,7 +1137,7 @@ export class Stage1Hud {
       case ItemId.RelayItem:
         return `소비 ${BALANCE.POWER_RELAY_WATTS}W · 반경 ${BALANCE.RELAY_BUILD_RADIUS}`;
       case ItemId.PowerSwitchItem:
-        return '소비 0W · E로 하위 차단';
+        return '소비 0W · 우클릭으로 하위 차단';
       case ItemId.ElectricFenceItem:
         return `소비 ${BALANCE.POWER_FENCE_WATTS}W · 접촉 감전`;
       case ItemId.DischargeCoilItem:
@@ -1151,7 +1157,7 @@ export class Stage1Hud {
       case ItemId.CoreKit:
         return '기지 코어 설치';
       case ItemId.FuseItem:
-        return '전선에 E로 장착 (0.5초 차단)';
+        return '전선에 우클릭으로 장착 (0.5초 차단)';
       case ItemId.OxygenTank:
         return '저산소 소모 감소';
       default:
@@ -1202,7 +1208,7 @@ export class Stage1Hud {
       const pill = document.createElement('div');
       pill.className = 'core-pill';
       pill.style.cursor = 'pointer';
-      pill.title = '코어 근처 E키로 코어 콘솔 열기';
+      pill.title = '코어를 우클릭해 코어 콘솔 열기';
       const pct = (core.hp / Math.max(1, core.maxHp)) * 100;
       const barrierTag =
         core.barrierMaxHp > 0

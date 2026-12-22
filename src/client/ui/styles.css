@@ -1558,3 +1558,20 @@ body {
 .chat-box.typing li.faded { opacity:1; }
 .chat-box input { width:100%; box-sizing:border-box; padding:8px; border:2px solid #4c6d91; background:#04101a; color:#fff; font:inherit; }
 .chat-box button { pointer-events:auto; }
+
+/* 터치 조작: 왼쪽 아래 조이스틱, 오른쪽 아래 버튼. */
+#game-root canvas { touch-action:none; }
+.touch-controls { position:fixed; inset:0; pointer-events:none; z-index:7; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.touch-controls[hidden] { display:none; }
+.touch-controls > * { position:fixed; pointer-events:auto; touch-action:none; }
+.touch-stick { left:max(14px, env(safe-area-inset-left)); bottom:14px; width:112px; height:112px; border-radius:50%; border:2px solid #9fc4bd88; background:#04101a88; display:flex; align-items:center; justify-content:center; }
+.touch-stick span { width:46px; height:46px; border-radius:50%; background:#9fc4bdcc; pointer-events:none; }
+.touch-controls button { right:max(14px, env(safe-area-inset-right)); border-radius:50%; border:2px solid #9fc4bd99; background:#04101aaa; color:#e6f4f0; font:700 12px system-ui; }
+.touch-interact { bottom:62px; width:74px; height:74px; }
+.touch-dash { bottom:146px; width:58px; height:58px; }
+@media (pointer: coarse) {
+  .starter-card { max-height:calc(100dvh - 222px); overflow:auto; }
+  .chat-box { left:50%; transform:translateX(-50%); bottom:104px; align-items:center; }
+}
+/* 터치 기기에는 키보드 조작 안내가 필요 없고 구르기 버튼 자리와 겹친다. */
+@media (pointer: coarse) { .top-right-stack > .help-panel { display:none; } }

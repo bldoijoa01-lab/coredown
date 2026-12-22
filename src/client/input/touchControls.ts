@@ -1,0 +1,110 @@
+import { TileObjectType, getObjectDefinition, type GameSimulation } from '../../core';
+import type { BrowserInput } from './browserInput';
+
+const LANDMARKS = new Set([TileObjectType.ShipWreck, TileObjectType.SurveyedWreck, TileObjectType.RestoredWreck,
+  TileObjectType.AncientTerminal, TileObjectType.SurveyedTerminal]);
+
+/** 상호작용 버튼은 가리키는 곳이 없으므로, 손이 닿는 가장 가까운 설비나 지점을 고른다. */
+export function nearestInteractable(sim: GameSimulation): { x: number; y: number } | null {
+  const p = sim.player;
+  const reach = Math.ceil(p.reach);
+  let best: { x: number; y: number } | null = null;
+  let bestDistance = p.reach * p.reach;
+  for (let y = Math.floor(p.y) - reach; y <= Math.floor(p.y) + reach; y++) {
+    for (let x = Math.floor(p.x) - reach; x <= Math.floor(p.x) + reach; x++) {
+      if (!sim.world.isInBounds({ x, y, layer: p.layer })) continue;
+      const object = sim.world.getTile({ x, y, layer: p.layer }).object;
+      if (object === TileObjectType.None || (!LANDMARKS.has(object) && !getObjectDefinition(object).isPlayerBuilt)) continue;
+      const distance = (x + .5 - p.x) ** 2 + (y + .5 - p.y) ** 2;
+      if (distance <= bestDistance) { best = { x: x + .5, y: y + .5 }; bestDistance = distance; }
+    }
+  }
+  return best;
+}
+
+export function isTouchDevice(): boolean {
+  return window.matchMedia('(pointer: coarse)').matches;
+}
+
+/** 키보드 기준 안내를 터치 조작에 맞게 바꾼다. */
+export function touchWording(text: string): string {
+  return text
+    .replaceAll('WASD로 움직여', '왼쪽 조이스틱으로 움직여')
+    .replaceAll('마우스로 꾹', '손가락으로 꾹')
+    .replaceAll('우클릭(E)', '상호작용 버튼')
+    .replaceAll('우클릭', '상호작용 버튼')
+    .replaceAll('클릭', '터치')
+    .replaceAll('C를 눌러', '가방을 열어')
+    .replaceAll('E를 눌러', '상호작용 버튼을 눌러');
+}
+
+/** 폰·태블릿용 이동 조이스틱과 상호작용·구르기 버튼. */
+export class TouchControls {
+  private readonly root = document.createElement('div');
+  private readonly knob = document.createElement('span');
+  private stickPointer: number | null = null;
+
+  constructor(parent: HTMLElement, private readonly input: BrowserInput) {
+    this.root.className = 'touch-controls';
+    this.root.hidden = true;
+    const stick = document.createElement('div');
+    stick.className = 'touch-stick';
+    stick.setAttribute('aria-label', '이동 조이스틱');
+    stick.append(this.knob);
+    const move = (event: PointerEvent): void => {
+      if (event.pointerId !== this.stickPointer) return;
+      const box = stick.getBoundingClientRect();
+      const radius = box.width / 2;
+      let x = (event.clientX - box.left - radius) / radius;
+      let y = (event.clientY - box.top - radius) / radius;
+      const length = Math.hypot(x, y);
+      if (length > 1) { x /= length; y /= length; }
+      this.knob.style.transform = `translate(${x * radius * .55}px, ${y * radius * .55}px)`;
+      this.input.setTouchMove(length < .18 ? 0 : x, length < .18 ? 0 : y);
+    };
+    stick.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      this.stickPointer = event.pointerId;
+      stick.setPointerCapture(event.pointerId);
+      move(event);
+    });
+    stick.addEventListener('pointermove', move);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+      stick.addEventListener(type, (event) => { if (event.pointerId === this.stickPointer) this.release(); });
+    }
+    const interact = this.button('상호작용', 'touch-interact');
+    interact.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      interact.setPointerCapture(event.pointerId);
+      this.input.setTouchInteract(true);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+      interact.addEventListener(type, () => this.input.setTouchInteract(false));
+    }
+    const dash = this.button('구르기', 'touch-dash');
+    dash.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchDash(); });
+    this.root.append(stick, interact, dash);
+    this.root.addEventListener('contextmenu', (event) => event.preventDefault());
+    parent.append(this.root);
+  }
+
+  public setEnabled(enabled: boolean): void {
+    if (this.root.hidden === !enabled) return;
+    this.root.hidden = !enabled;
+    if (!enabled) { this.release(); this.input.setTouchInteract(false); }
+  }
+
+  private release(): void {
+    this.stickPointer = null;
+    this.knob.style.transform = '';
+    this.input.setTouchMove(0, 0);
+  }
+
+  private button(text: string, className: string): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.textContent = text;
+    return button;
+  }
+}

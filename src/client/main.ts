@@ -1,3 +1,5 @@
+import { TouchControls, isTouchDevice, nearestInteractable } from './input/touchControls';
+import { ToolKind, getItemDefinition } from '../core';
 import { ChatBox } from './ui/chat';
 import './ui/styles.css';
 import {
@@ -515,6 +517,8 @@ async function bootstrap(): Promise<void> {
     () => inSession && !lobby.isOpen && !session.open && !title?.dialogOpen && !cinematic && !hud.isRoomDialogOpen,
   );
 
+  const touchControls = isTouchDevice() ? new TouchControls(hudRoot, input) : null;
+
   wireSimEvents(transport.getSimulation());
 
   const playLanding = () => {
@@ -631,12 +635,17 @@ async function bootstrap(): Promise<void> {
     lastTime = now;
 
     const sim = transport.getSimulation();
-    const { input: frameInput, hotkeys } = input.poll(
+    const { input: polled, hotkeys, touchInteract } = input.poll(
       dt,
       (cx, cy) => renderer.screenToWorld(cx, cy),
       sim.player.x + 1,
       sim.player.y,
     );
+
+    // 렌치는 상호작용이 철거라서, 자동으로 가까운 설비를 고르지 않는다.
+    const autoAim = touchInteract && getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind !== ToolKind.Wrench
+      ? nearestInteractable(sim) : null;
+    const frameInput = autoAim ? { ...polled, aimWorldX: autoAim.x, aimWorldY: autoAim.y } : polled;
 
     if (hotkeys.escape && !title.dialogOpen && !session.open && !cinematic && !hud.isRoomDialogOpen) {
       if (lobby.isOpen) lobby.close();
@@ -664,6 +673,7 @@ async function bootstrap(): Promise<void> {
 
     const blocked = portraitTouch.matches || lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen;
     chat.setEnabled(inSession && !blocked && transport.mode !== 'local');
+    touchControls?.setEnabled(inSession && !blocked && !hud.hasBlockingPanel());
     if (inSession && !blocked && !hud.showFullMap) transport.sendInput({ ...frameInput, suitColor: profile.suit, visorColor: profile.visor });
     // 지도를 펼친 채로 걸을 수 있다. 이동만 보내고 채굴·사용은 막는다.
     else if (inSession && !blocked && hud.showFullMap) transport.sendInput({ ...createEmptyInput(sim.player.selectedHotbarIndex), moveX: frameInput.moveX, moveY: frameInput.moveY, dashPressed: frameInput.dashPressed, suitColor: profile.suit, visorColor: profile.visor });
