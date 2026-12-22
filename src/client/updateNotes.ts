@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 17, date: '2026-12-22', title: '교신 따라 첫 조작 익히기', items: [
+    '새 월드에서는 도담이 움직이기, 화물 상자 열기, 함선을 기지로 바꾸기를 차례로 알려 줘요.',
+    '협동에서는 접속한 모두에게 교신이 오고, 팀이 해낸 단계는 함께 넘어가요.',
+  ] },
   { id: 16, date: '2026-12-22', title: '불시착 연출 새 단장', items: [
     '추진기 폭발, 대기권 돌입, 땅에 처박히는 장면을 도트로 다시 그렸어요.',
   ] },
