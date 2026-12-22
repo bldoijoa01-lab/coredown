@@ -461,9 +461,10 @@ function buildPlayerCanvas(suit?: string, visor?: string): HTMLCanvasElement {
 function buildSurveyObject(type: TileObjectType, active: boolean): Texture {
   const [c, ctx] = makeCanvas(16, 20);
   const light = active ? '#92f9e7' : '#54757b';
-  if (type === TileObjectType.ShipWreck || type === TileObjectType.SurveyedWreck) {
+  if (type === TileObjectType.ShipWreck || type === TileObjectType.SurveyedWreck || type === TileObjectType.RestoredWreck) {
     px(ctx, 1, 12, 14, 5, '#404957'); px(ctx, 3, 9, 11, 5, '#718a91'); px(ctx, 7, 6, 7, 5, '#a5ac9d');
-    px(ctx, 10, 8, 4, 3, type === TileObjectType.ShipWreck ? '#ffad78' : '#766b61'); px(ctx, 2, 14, 4, 2, '#a66148');
+    px(ctx, 10, 8, 4, 3, type === TileObjectType.ShipWreck ? '#ffad78' : type === TileObjectType.RestoredWreck ? '#92f9e7' : '#766b61'); px(ctx, 2, 14, 4, 2, '#a66148');
+    if (type === TileObjectType.RestoredWreck) { px(ctx, 4, 11, 2, 2, '#ffe08a'); px(ctx, 7, 11, 2, 2, '#ffe08a'); px(ctx, 8, 3, 1, 3, '#92f9e7'); }
   } else if (type === TileObjectType.GeothermalVent) {
     px(ctx, 2, 14, 12, 4, '#492a29'); px(ctx, 4, 13, 8, 3, '#c75b3c'); px(ctx, 6, 10, 3, 5, '#ffa16e'); px(ctx, 8, 6, 2, 4, '#edc6a4');
   } else if (type === TileObjectType.ElectricFence) {
@@ -1204,7 +1205,7 @@ export class PixelSpriteAtlas {
       case TileObjectType.DecoyBeacon:
         return this.decoyBeaconTextures[animFrame & 1];
       case TileObjectType.PowerSwitch: case TileObjectType.ElectricFence: case TileObjectType.DischargeCoil:
-      case TileObjectType.ShipWreck: case TileObjectType.SurveyedWreck:
+      case TileObjectType.ShipWreck: case TileObjectType.SurveyedWreck: case TileObjectType.RestoredWreck:
       case TileObjectType.AncientTerminal: case TileObjectType.SurveyedTerminal: case TileObjectType.GeothermalVent: {
         const key = `${obj}/${animFrame & 1}`;
         let texture = this.surveyTextures.get(key);

@@ -30,7 +30,7 @@ import { settleIdleProduction } from './idleProduction';
 
 const journalStructures = new Set([
   TileObjectType.Core, TileObjectType.Relay, TileObjectType.Turret, TileObjectType.Generator,
-  TileObjectType.SolarPanel, TileObjectType.GeothermalGenerator, TileObjectType.RocketPad,
+  TileObjectType.SolarPanel, TileObjectType.GeothermalGenerator, TileObjectType.RocketPad, TileObjectType.RestoredWreck,
 ]);
 
 /** 서버가 클라이언트 연결 하나를 다루기 위해 필요한 최소 인터페이스 (Node 소켓, Cloudflare WebSocket 공통). */

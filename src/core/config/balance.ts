@@ -11,6 +11,10 @@ export const BALANCE = {
   WAVE_INTERVALS: [300, 255, 210, 170, 140] as readonly number[],
   MIN_WAVE_INTERVAL: 120,
   WAVE_WARNING_SECONDS: 45,
+  /** 함선 복원 1단계(비상 전원) 재료. 플레이테스트 전 초안 수치. */
+  SHIP_POWER_WOOD: 30,
+  SHIP_POWER_STONE: 20,
+  SHIP_POWER_COPPER_ORE: 10,
   FIRST_WAVE_CHARGER_COUNT: 3,
   CHARGER_COUNT_PER_WAVE_STEP: 2,
 

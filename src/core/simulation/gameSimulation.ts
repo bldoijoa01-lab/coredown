@@ -157,6 +157,10 @@ export interface ShotEvent {
   readonly weaponId?: string;
 }
 
+function isStorageObject(obj: TileObjectType): boolean {
+  return obj === TileObjectType.Chest || obj === TileObjectType.RestoredWreck;
+}
+
 function isPlayerBuiltStructure(obj: TileObjectType): boolean {
   switch (obj) {
     case TileObjectType.WoodWall:
@@ -212,6 +216,8 @@ export class GameSimulation {
   private nightRoamerTimer: number = BALANCE.NIGHT_ROAMER_INTERVAL;
   public readonly crafting: CraftingSystem;
   public readonly chests = new Map<string, Inventory>();
+  /** 함선 복원 1단계에 넣은 재료(아이템 id → 수량). 팀 공용이며 저장된다. */
+  public readonly shipContributions = new Map<ItemId, number>();
   public readonly furnaces = new Map<string, FurnaceState>();
   public readonly assemblers = new Map<string, AssemblerState>();
   public readonly researchStations = new Map<string, TileCoord>();
@@ -1300,7 +1306,7 @@ export class GameSimulation {
       const c = p.openChestCoord;
       const dx = c.x + 0.5 - p.x;
       const dy = c.y + 0.5 - p.y;
-      if (dx * dx + dy * dy > 3.5 * 3.5 || this.world.getTile(c).object !== TileObjectType.Chest) {
+      if (dx * dx + dy * dy > 3.5 * 3.5 || !isStorageObject(this.world.getTile(c).object)) {
         p.openChestCoord = null;
       }
     }
@@ -2347,6 +2353,7 @@ export class GameSimulation {
     if (this.isWithinReach(aimed, p.id)) {
       const aimedObj = this.world.getTile(aimed).object;
       if (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.AncientTerminal || aimedObj === TileObjectType.SurveyedWreck || aimedObj === TileObjectType.SurveyedTerminal) {
+        p.openChestCoord = null;
         this.interactLandmark(p, aimed, aimedObj); return;
       }
       if (aimedObj === TileObjectType.PowerSwitch) {
@@ -2441,7 +2448,7 @@ export class GameSimulation {
         p.openResearchCoord = same ? null : { ...aimed };
         return;
       }
-      if (aimedObj === TileObjectType.Chest) {
+      if (isStorageObject(aimedObj)) {
         p.openFurnaceCoord = null;
         p.openCoreConsole = false;
         p.openRocketConsole = false;
@@ -2500,7 +2507,7 @@ export class GameSimulation {
         const ddx = tc.x + 0.5 - p.x;
         const ddy = tc.y + 0.5 - p.y;
         const dSq = ddx * ddx + ddy * ddy;
-        if (obj === TileObjectType.Chest && dSq <= bestChestSq) {
+        if (isStorageObject(obj) && dSq <= bestChestSq) {
           bestChestSq = dSq;
           bestChest = tc;
         } else if (obj === TileObjectType.Furnace && dSq <= bestFurnaceSq) {
@@ -2580,6 +2587,7 @@ export class GameSimulation {
     const surveyed = object === TileObjectType.SurveyedWreck || object === TileObjectType.SurveyedTerminal;
     const log = wreck ? '비행 기록: 궤도에서 알 수 없는 신호를 포착했어요. 지표 코어는 아직 복구 가능해요.' : '행성 기록: 오래된 설비가 내보낸 신호에 둥지가 반응했어요.';
     if (surveyed) {
+      if (wreck) { this.contributeToShip(p, coord); return; }
       this.emitToast(`함선 AI · ${log}`, p.id);
       if (!wreck) for (const listener of this.surveyedTerminalListeners) listener(coord, p.id);
       return;
@@ -2593,8 +2601,38 @@ export class GameSimulation {
     const leftovers = rewards.flatMap(({ id, count }) => { const left = p.inventory.addItem(id, count); return left ? [{ id, count: left }] : []; });
     if (leftovers.length) this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: leftovers });
     if (!wreck) this.unlockedTechs.add('fortified_defense');
-    this.emitToast(`함선 AI · ${wreck ? `기계 부품·배터리·${getItemDefinition(bonus.id).displayName} ${bonus.count}개를 회수했어요.` : '스캐너와 방어 기술 설계도를 해독했어요.'} ${log}`, p.id);
+    this.emitToast(`함선 AI · ${wreck ? `기계 부품·배터리·${getItemDefinition(bonus.id).displayName} ${bonus.count}개를 회수했어요.` : '스캐너와 방어 기술 설계도를 해독했어요.'} ${log}${wreck ? ` 목재·돌·구리 광석을 손에 들고 다시 E를 누르면 함선을 복원해요.` : ''}`, p.id);
     for (const listener of this.milestoneListeners) listener();
+  }
+
+  /** 함선 복원 1단계: 손에 든 재료를 가방에서 필요한 만큼만 넣는다. */
+  private contributeToShip(p: PlayerState, coord: TileCoord): void {
+    const needs = [
+      { id: ItemId.Wood, need: BALANCE.SHIP_POWER_WOOD },
+      { id: ItemId.Stone, need: BALANCE.SHIP_POWER_STONE },
+      { id: ItemId.CopperOre, need: BALANCE.SHIP_POWER_COPPER_ORE },
+    ];
+    const given = (id: ItemId): number => this.shipContributions.get(id) ?? 0;
+    const progress = (): string =>
+      needs.map(({ id, need }) => `${getItemDefinition(id).displayName} ${given(id)}/${need}`).join(' · ');
+
+    const held = p.inventory.getSlot(p.selectedHotbarSlot);
+    const wanted = needs.find(({ id }) => id === held.id);
+    const amount = wanted ? Math.min(wanted.need - given(wanted.id), p.inventory.countOf(wanted.id)) : 0;
+    if (!wanted || amount <= 0 || !p.inventory.removeItem(wanted.id, amount)) {
+      this.emitToast(`함선 AI · 비상 전원 복원 ${progress()} (재료를 손에 들고 E)`, p.id);
+      return;
+    }
+    this.shipContributions.set(wanted.id, given(wanted.id) + amount);
+
+    if (needs.every(({ id, need }) => given(id) >= need)) {
+      const tile = this.world.getTile(coord);
+      this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.RestoredWreck));
+      this.emitToast(`함선 AI · ${p.name}님이 마지막 재료를 넣어 비상 전원이 돌아왔어요! 이제 E로 함선 창고를 열 수 있어요.`);
+      for (const listener of this.milestoneListeners) listener();
+      return;
+    }
+    this.emitToast(`${p.name}님이 함선에 ${getItemDefinition(wanted.id).displayName} ${amount}개를 넣었어요. ${progress()}`);
   }
 
   // ───────────── Stage 4a: 전력망 ─────────────
