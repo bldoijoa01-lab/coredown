@@ -100,6 +100,11 @@ export class LobbyModal {
     }
   }
 
+  /** 첫 화면의 '친구와 방 만들기'에서 상시 서버 방 생성을 미리 고른다. */
+  public prefillCreate(mode: StartMode): void {
+    this.draftMode = mode;
+  }
+
   public async open(tab?: LobbyTab): Promise<void> {
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (tab) this.activeTab = tab;
@@ -306,7 +311,7 @@ export class LobbyModal {
     const modes: Array<[StartMode, string]> = [
       ['local', '솔로 (로컬 즉시 시작)'],
       ['webrtc', 'WebRTC P2P 방장 호스트 (6자리 코드)'],
-      ['websocket', 'WebSocket 상시 서버 방 생성'],
+      ['websocket', '친구와 방 만들기 (상시 서버)'],
     ];
     for (const [val, text] of modes) {
       const opt = document.createElement('option');
