@@ -135,6 +135,10 @@ export interface ProjectileEntity {
   ownerPlayerId?: string;
   /** 맞은 자리에서 터지는 탄. */
   burst?: { readonly radius: number; readonly damage: number };
+  /** 앞으로 더 뚫을 수 있는 적 수와 이미 맞힌 적. */
+  pierce?: number;
+  hitIds?: number[];
+  rifle?: boolean;
 }
 
 export interface GrenadeEntity {

@@ -2,6 +2,7 @@ import { Inventory } from '../items/inventory';
 import { CHEST_INVENTORY_SLOTS, type GameSimulation } from '../simulation/gameSimulation';
 import { HOTBAR_SLOT_COUNT, PlayerState, type PlayerInputState } from '../simulation/playerState';
 import { tileKey } from '../world/coords';
+import { cloneNights } from '../simulation/nightRaids';
 import type { PlayerAction, SerializedPlayerLiveState, StatePacket } from './protocol';
 
 export function buildStatePacket(
@@ -162,6 +163,8 @@ export function buildStatePacket(
     turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
     timeOfDay: sim.timeOfDay,
     day: sim.day,
+    nights: sim.nights && cloneNights(sim.nights),
+    captainId: sim.captain,
     generators: Array.from(sim.generators.values()).map((g) => ({ ...g, coord: { ...g.coord } })),
     solarPanels: Array.from(sim.solarPanels.values()).map((c) => ({ ...c })),
     oxygenGenerators: Array.from(sim.oxygenGenerators.values()).map((c) => ({ ...c })),
@@ -401,6 +404,8 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
 
   mirrorSim.timeOfDay = packet.timeOfDay ?? mirrorSim.timeOfDay;
   mirrorSim.day = packet.day ?? mirrorSim.day;
+  mirrorSim.nights = packet.nights ? cloneNights(packet.nights) : null;
+  mirrorSim.captainId = packet.captainId ?? null;
   mirrorSim.generators.clear();
   for (const g of packet.generators) {
     mirrorSim.generators.set(tileKey(g.coord), { ...g, coord: { ...g.coord } });
@@ -517,6 +522,12 @@ export function applyClientAction(
       break;
     case 'antenna_signal':
       sim.chooseSignal(action.direction, playerId);
+      break;
+    case 'vote_card':
+      sim.voteCard(action.index, playerId);
+      break;
+    case 'reroll_cards':
+      sim.rerollCards(playerId);
       break;
     case 'upgrade_core':
       sim.tryUpgradeCore(playerId);
