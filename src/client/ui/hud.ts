@@ -38,6 +38,7 @@ import {
   WEATHER_NOTICES,
   type Weather,
   timeLabel as timeLabelFor,
+  getCargoCrates,
 } from '../../core';
 import { getHudIconUrl, getItemIconUrl } from './pixelUiSprites';
 import { formatSignalRadius, SIGNAL_CHANNELS } from './signalPresentation';
@@ -568,6 +569,8 @@ export class Stage1Hud {
       flags: sim.guideFlags, count: (id) => sim.player.inventory.countOf(id),
       players: sim.getConnectedPlayers().length,
       furnaces: sim.furnaces.size,
+      crates: getCargoCrates(sim.world.seed, sim.world.generator.layout)
+        .filter((c) => sim.world.getTile({ ...c, layer: 0 }).object === TileObjectType.CargoCrate).length,
     });
     this.starterCard.hidden = !task || this.showMenu || this.showFullMap || this.hasOpenFacility();
     const sig = JSON.stringify(task);

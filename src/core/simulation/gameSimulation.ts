@@ -35,7 +35,7 @@ import {
   type TileCoord,
 } from '../world/coords';
 import { BiomeType, GroundType, TileObjectType, isObjectSolid } from '../world/types';
-import { createTileWithObject, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
+import { CARGO_LOOT, createTileWithObject, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
 import { PowerGrid, wireCapacityWatts, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
 import { WorldMap } from '../world/worldMap';
 import type {
@@ -2400,6 +2400,10 @@ export class GameSimulation {
 
     if (this.isWithinReach(aimed, p.id)) {
       const aimedObj = this.world.getTile(aimed).object;
+      if (aimedObj === TileObjectType.CargoCrate) {
+        this.closeModals(p.id);
+        this.openCargoCrate(p, aimed); return;
+      }
       if (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.AncientTerminal || aimedObj === TileObjectType.SurveyedWreck || aimedObj === TileObjectType.SurveyedTerminal) {
         this.closeModals(p.id);
         this.interactLandmark(p, aimed, aimedObj); return;
@@ -2650,6 +2654,20 @@ export class GameSimulation {
     if (leftovers.length) this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: leftovers });
     if (!wreck) this.unlockedTechs.add('fortified_defense');
     this.emitToast(`함선 AI · ${wreck ? `기계 부품·배터리·${getItemDefinition(bonus.id).displayName} ${bonus.count}개를 회수했어요.` : '스캐너와 방어 기술 설계도를 해독했어요.'} ${log}${wreck ? ` 목재·돌·구리 광석을 손에 들고 다시 우클릭하면 함선을 복원해요.` : ''}`, p.id);
+    for (const listener of this.milestoneListeners) listener();
+  }
+
+  private openCargoCrate(p: PlayerState, coord: TileCoord): void {
+    const opened = CARGO_LOOT.findIndex((_, i) => !this.guideFlags.has(`salvage:${i}`));
+    const loot = CARGO_LOOT[opened];
+    if (!loot) return;
+    this.guideFlags.add(`salvage:${opened}`);
+    this.guideFlags.add('gather');
+    const tile = this.world.getTile(coord);
+    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.None));
+    const leftovers = loot.flatMap(({ id, count }) => { const left = p.inventory.addItem(id, count); return left ? [{ id, count: left }] : []; });
+    if (leftovers.length) this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: leftovers });
+    this.emitToast(`화물 회수 · ${loot.map(({ id, count }) => `${getItemDefinition(id).displayName} ${count}`).join(' · ')}`, p.id);
     for (const listener of this.milestoneListeners) listener();
   }
 

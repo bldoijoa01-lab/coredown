@@ -71,7 +71,7 @@ describe('early scout layouts', () => {
     expect(readTile(sim, [x, y])).toBe(TileObjectType.SurveyedWreck);
   });
 
-  it.each(['legacy', 'seeded_scout'] as const)('matches solo in a %s room, including joining saved rooms', async layout => {
+  it.each(['legacy', 'seeded_scout', 'crash_site'] as const)('matches solo in a %s room, including joining saved rooms', async layout => {
     const seed = 707;
     const solo = new LocalTransport(seed, 256, { worldLayout: layout }).getSimulation();
     const records = new Map<string, string>();
@@ -88,7 +88,7 @@ describe('early scout layouts', () => {
     };
     const opened = await send(new RoomHub({ store, accessCode: '0713' }), {
       type: 'ws_create', seed, playerId: 'host', playerName: '방장',
-      initialSnapshot: layout === 'legacy' ? withoutLayout(save(solo)) : undefined,
+      initialSnapshot: layout === 'legacy' ? withoutLayout(save(solo)) : layout === 'seeded_scout' ? save(solo) : undefined,
     });
     const joined = await send(new RoomHub({ store, accessCode: '0713' }), {
       type: 'ws_join', roomCode: opened.roomCode, playerId: 'peer', playerName: '팀원',

@@ -54,10 +54,10 @@ export class ObjectLayer {
     this.animTime += dt;
     const animFrame = Math.floor(this.animTime * 5) & 1;
 
-    const minX = Math.floor(camX - halfTilesX) - 2;
-    const maxX = Math.ceil(camX + halfTilesX) + 2;
+    const minX = Math.floor(camX - halfTilesX) - 4;
+    const maxX = Math.ceil(camX + halfTilesX) + 4;
     const minY = Math.floor(camY - halfTilesY) - 2;
-    const maxY = Math.ceil(camY + halfTilesY) + 3;
+    const maxY = Math.ceil(camY + halfTilesY) + 4;
 
     const seen = new Set<string>();
     this.lights.length = 0;
@@ -119,7 +119,9 @@ export class ObjectLayer {
                     : tile.object === TileObjectType.RocketPad
                       ? (getRocketFrame ? getRocketFrame(wx, wy) : 0)
                       : animFrame;
-        const tex = this.atlas.getObjectTexture(tile.object, wx, wy, objFrame);
+        const bigWreck = (tile.object === TileObjectType.ShipWreck || tile.object === TileObjectType.SurveyedWreck ||
+          tile.object === TileObjectType.RestoredWreck) && world.getTile({ x: wx - 1, y: wy, layer }).object === TileObjectType.WreckHull;
+        const tex = bigWreck ? this.atlas.getCrashedShipTexture(tile.object) : this.atlas.getObjectTexture(tile.object, wx, wy, objFrame);
         if (!tex) {
           continue;
         }
@@ -199,6 +201,8 @@ export class ObjectLayer {
             intensity: 1.0,
             flickerSeed: 0,
           });
+        } else if (tile.object === TileObjectType.ShipWreck || tile.object === TileObjectType.SurveyedWreck) {
+          this.lights.push({ worldX: wx + 0.5, worldY: wy - 0.5, radiusTiles: 4.2, colorHex: '#ff9a52', bloomHex: 0xff8a3c, intensity: 0.7, flickerSeed: wx * 7 + wy * 3 });
         } else if (tile.object === TileObjectType.RestoredWreck) {
           this.lights.push({
             worldX: wx + 0.5,

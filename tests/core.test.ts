@@ -62,10 +62,13 @@ describe('Coredown Core', () => {
           if ((x === 4 && y === 2) || (x === -4 && y === -2)) {
             expect(spawnTile.object).toBe(TileObjectType.Torch);
             expect(w1.isSolid({ x, y, layer: 0 })).toBe(false);
-          } else {
+          } else if (x * x + y * y <= 4) {
             expect(spawnTile.object).toBe(TileObjectType.None);
+          } else {
+            // 착륙 지점 곁에는 추락한 함선과 화물 상자만 있다.
+            expect([TileObjectType.None, TileObjectType.ShipWreck, TileObjectType.WreckHull, TileObjectType.CargoCrate]).toContain(spawnTile.object);
           }
-          expect(spawnTile.ground).toBe(GroundType.Grass);
+          if (spawnTile.object === TileObjectType.None && x * x + y * y <= 4) expect(spawnTile.ground).toBe(GroundType.Grass);
         }
       }
     }

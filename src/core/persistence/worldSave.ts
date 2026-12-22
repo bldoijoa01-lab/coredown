@@ -575,7 +575,7 @@ export function adoptSoloSave(snapshot: WorldSaveSnapshot, playerId: string, pla
 
 function readWorldLayout(layout: unknown): WorldLayout {
   if (layout === undefined || layout === 'legacy') return 'legacy';
-  if (layout === 'seeded_scout') return layout;
+  if (layout === 'seeded_scout' || layout === 'crash_site') return layout;
   throw new Error('지원하지 않는 월드 배치예요. 저장한 버전에서 열어 주세요.');
 }
 

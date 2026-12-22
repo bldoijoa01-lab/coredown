@@ -458,6 +458,40 @@ function buildPlayerCanvas(suit?: string, visor?: string): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#171d29'), 8, 18, 4.8, 1.9, 0.34);
 }
 
+function buildCrashedShip(type: TileObjectType): Texture {
+  const [c, ctx] = makeCanvas(112, 64);
+  const restored = type === TileObjectType.RestoredWreck;
+  const glow = restored ? '#92f9e7' : '#ffad78';
+  // 부러져 솟은 꼬리날개와 엔진
+  px(ctx, 8, 6, 8, 8, '#789896'); px(ctx, 12, 12, 12, 10, '#789896'); px(ctx, 8, 6, 8, 2, '#b5c5ad'); px(ctx, 10, 10, 4, 3, '#e08347');
+  px(ctx, 3, 30, 14, 22, '#2b4a53'); px(ctx, 1, 33, 4, 16, '#152b35'); px(ctx, 5, 36, 8, 10, restored ? '#3f7f86' : '#8a4a2c');
+  // 동체
+  px(ctx, 14, 24, 76, 34, '#789896'); px(ctx, 20, 18, 58, 8, '#789896'); px(ctx, 20, 18, 58, 3, '#b5c5ad'); px(ctx, 14, 24, 8, 3, '#b5c5ad');
+  px(ctx, 14, 48, 76, 10, '#4a6a70'); px(ctx, 16, 54, 72, 4, '#2b4a53');
+  // 꺾인 조종실
+  px(ctx, 88, 30, 14, 28, '#789896'); px(ctx, 100, 36, 8, 22, '#4a6a70'); px(ctx, 106, 46, 4, 12, '#2b4a53');
+  px(ctx, 84, 26, 14, 10, '#152b35'); px(ctx, 86, 28, 10, 6, restored ? '#92f9e7' : '#3d6b78'); px(ctx, 88, 28, 2, 2, '#e8f3ef');
+  // 도색 띠, 창, 리벳
+  for (const x of [26, 27, 72]) px(ctx, x, 21, 4, 33, '#e08347');
+  for (const x of [36, 46, 62]) { px(ctx, x, 30, 7, 7, '#152b35'); px(ctx, x + 1, 31, 5, 5, restored ? '#ffdb95' : '#3d6b78'); }
+  for (let x = 20; x < 86; x += 8) px(ctx, x, 44, 2, 2, '#b5c5ad');
+  // 찢어진 외판과 그을음
+  px(ctx, 54, 18, 6, 6, '#152b35'); px(ctx, 56, 24, 3, 8, '#152b35'); px(ctx, 52, 16, 2, 4, '#b5c5ad'); px(ctx, 80, 40, 8, 10, '#2b3338'); px(ctx, 30, 50, 10, 6, '#2b3338');
+  if (!restored) { px(ctx, 55, 20, 3, 3, '#ff8a38'); px(ctx, 82, 43, 3, 3, '#ffb660'); }
+  // 안테나
+  px(ctx, 68, 6, 2, 12, '#596877'); px(ctx, 66, 4, 6, 3, glow);
+  // 해치: 우클릭 지점
+  px(ctx, 49, 42, 14, 20, '#152b35'); px(ctx, 51, 45, 10, 17, restored ? '#2f7a68' : '#231c1a'); px(ctx, 53, 43, 6, 2, glow); px(ctx, 57, 52, 2, 3, glow);
+  return toNearestTexture(addGroundShadow(addOutline(c, '#171d29'), 56, 60, 54, 5, 0.34));
+}
+
+function buildCargoCrate(): Texture {
+  const [c, ctx] = makeCanvas(16, 20);
+  px(ctx, 2, 8, 12, 10, '#a66a3c'); px(ctx, 2, 8, 12, 3, '#d29a5c'); px(ctx, 2, 13, 12, 2, '#5d6f78');
+  px(ctx, 4, 8, 2, 10, '#6e4429'); px(ctx, 10, 8, 2, 10, '#6e4429'); px(ctx, 7, 12, 2, 3, '#a1fbce');
+  return toNearestTexture(addGroundShadow(addOutline(c, '#171d29'), 8, 18, 6, 2, 0.34));
+}
+
 function buildSurveyObject(type: TileObjectType, active: boolean): Texture {
   const [c, ctx] = makeCanvas(16, 20);
   const light = active ? '#92f9e7' : '#54757b';
@@ -1137,6 +1171,14 @@ export class PixelSpriteAtlas {
     return arr[hash2D(wx, wy, 97) % arr.length];
   }
 
+  /** 착륙지에 박힌 대형 함선(7×4타일). 해치 타일의 아래 가운데에 맞춰 놓는다. */
+  public getCrashedShipTexture(type: TileObjectType): Texture {
+    const key = `crash/${type}`;
+    let texture = this.surveyTextures.get(key);
+    if (!texture) { texture = buildCrashedShip(type); this.surveyTextures.set(key, texture); }
+    return texture;
+  }
+
   public getObjectTexture(
     obj: TileObjectType,
     wx: number,
@@ -1191,6 +1233,11 @@ export class PixelSpriteAtlas {
       case TileObjectType.RocketPad: {
         const idx = Math.max(0, Math.min(this.rocketPadTextures.length - 1, Math.floor(animFrame)));
         return this.rocketPadTextures[idx];
+      }
+      case TileObjectType.CargoCrate: {
+        let texture = this.surveyTextures.get('crate');
+        if (!texture) { texture = buildCargoCrate(); this.surveyTextures.set('crate', texture); }
+        return texture;
       }
       case TileObjectType.Assembler:
         return this.assemblerTextures[animFrame & 1];
