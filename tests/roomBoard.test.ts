@@ -45,11 +45,10 @@ describe('SMP cooperative board', () => {
   });
 
   it('shares a project and a chest request across clients and new room instances without consuming stock', async () => {
-    const accessCode = '0713'; // Test fixture only.
     const disk = new Map<string, string>();
     const store = { read: async (key: string) => disk.get(key) ?? null,
       write: async (key: string, text: string) => { disk.set(key, text); } };
-    const hub = new RoomHub({ store, accessCode });
+    const hub = new RoomHub({ store });
     const fixture = new GameSimulation(707, 256, { localPlayerId: 'host' });
     place(fixture, ItemId.CoreKit, 1);
     place(fixture, ItemId.ChestItem, 2);
@@ -66,9 +65,9 @@ describe('SMP cooperative board', () => {
     }
     const host = client('host');
     const peer = client('peer');
-    await host.send(hub, { type: 'ws_create', accessCode, initialSnapshot, playerId: 'host', playerName: '방장' });
+    await host.send(hub, { type: 'ws_create', initialSnapshot, playerId: 'host', playerName: '방장' });
     const roomCode = host.latest('welcome').roomCode;
-    const join = { type: 'ws_join', roomCode, accessCode, playerId: 'peer', playerName: '정찰대' };
+    const join = { type: 'ws_join', roomCode, playerId: 'peer', playerName: '정찰대' };
     await peer.command(hub, { kind: 'start_outpost' });
     expect(peer.messages).toHaveLength(0);
     await peer.send(hub, join);
@@ -90,7 +89,7 @@ describe('SMP cooperative board', () => {
     expect(peer.latest('room_board').board.orders[0]?.quantity).toBe(4);
     await hub.shutdown();
 
-    const restored = new RoomHub({ store, accessCode });
+    const restored = new RoomHub({ store });
     await peer.send(restored, join);
     expect(peer.latest('welcome').board).toMatchObject({ outpost: { site: point(1, 1) }, orders: [{ quantity: 4 }] });
     await host.send(restored, { ...join, playerId: 'host', playerName: '방장' });

@@ -23,7 +23,6 @@ import {
   type WorldSlotRecord,
 } from '../core';
 import type { SerializedChest } from '../core/persistence/worldSave';
-import { RoomAccess } from './roomAccess';
 import { RoomJournal, type SavedRoomJournal } from './roomJournal';
 import type { JournalChange } from '../core/net/roomJournal';
 import type { RoomBoardView } from '../core/net/roomBoard';
@@ -93,13 +92,11 @@ interface RtcRoom {
 export interface RoomHubOptions {
   store: SaveStore;
   tickRateHz?: number;
-  accessCode?: string;
 }
 
 /** 방, 시뮬레이션, WebRTC 신호 중계를 담당하는 전송 방식 독립 서버 로직. */
 export class RoomHub {
   private readonly store: SaveStore;
-  private readonly access: RoomAccess;
   private readonly tickIntervalMs: number;
   private readonly rooms = new Map<string, GameRoom>();
   private readonly rtcRooms = new Map<string, RtcRoom>();
@@ -111,7 +108,6 @@ export class RoomHub {
 
   constructor(options: RoomHubOptions) {
     this.store = options.store;
-    this.access = new RoomAccess(options.accessCode);
     const hz = options.tickRateHz ?? 20;
     this.tickIntervalMs = Math.max(16, Math.round(1000 / hz));
   }
@@ -230,11 +226,6 @@ export class RoomHub {
     if (!msg || typeof msg !== 'object') return;
 
     if (msg.type === 'ws_create' || msg.type === 'ws_join') {
-      const message = this.access.check(msg.accessCode, client.connectionAddress);
-      if (message) {
-        this.sendJson(client, { type: 'error', code: 'room_access', message });
-        return;
-      }
       if (this.bindings.has(client.id) || this.joining.has(client.id)) return;
     }
 

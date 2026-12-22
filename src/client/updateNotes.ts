@@ -7,6 +7,7 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 40, date: '2026-12-22', title: '바로 방 만들기', items: ['상시 서버 방은 접속 코드 없이 바로 만들고 참가할 수 있어요.'] },
   { id: 39, date: '2026-12-22', title: '또렷한 이름표', items: ['팀원 머리 위 이름이 흐리지 않고 깔끔한 이름표로 보여요.'] },
   { id: 38, date: '2026-12-22', title: '온실과 조리대', items: [
     '드론 격납고를 지으면 기지 아래에 온실 자리가 생겨요. 목재 60 · 철 주괴 10을 넣어 지어요.',

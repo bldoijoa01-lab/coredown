@@ -1103,9 +1103,6 @@ body {
   flex-direction: column;
   gap: 2px;
 }
-.lobby-access-field { max-width:320px; margin-bottom:8px; }
-.lobby-access-field small { color:#b8d5d0; line-height:1.7; word-break:keep-all; }
-.lobby-access-field input[aria-invalid='true'] + small { color:#ffada5; }
 
 .lobby-inline {
   display: flex;
