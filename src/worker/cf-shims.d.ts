@@ -14,10 +14,10 @@ declare class WebSocketPair {
 }
 
 interface CfDurableObjectStorage {
-  get<T>(key: string): Promise<T | undefined>;
-  get<T>(keys: string[]): Promise<Map<string, T>>;
-  put(entries: Record<string, unknown>): Promise<void>;
-  delete(keys: string[]): Promise<number>;
+  get<T>(key: string, options?: { allowConcurrency?: boolean }): Promise<T | undefined>;
+  get<T>(keys: string[], options?: { allowConcurrency?: boolean }): Promise<Map<string, T>>;
+  put(entries: Record<string, unknown>, options?: { allowUnconfirmed?: boolean }): Promise<void>;
+  delete(keys: string[], options?: { allowUnconfirmed?: boolean }): Promise<number>;
 }
 
 interface CfDurableObjectState {

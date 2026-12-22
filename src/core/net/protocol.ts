@@ -131,6 +131,7 @@ export interface SerializedPlayerLiveState {
   readonly connected: boolean;
   readonly x: number;
   readonly y: number;
+  readonly moveEpoch?: number;
   readonly layer: number;
   readonly hp: number;
   readonly maxHp: number;
