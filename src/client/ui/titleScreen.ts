@@ -17,6 +17,14 @@ export function readFlightProfile(): FlightProfile {
   } catch { return defaults; }
 }
 
+export interface AccountControls {
+  readonly name: string | null;
+  register(name: string, pin: string): Promise<void>;
+  login(name: string, pin: string): Promise<void>;
+  logout(): Promise<void>;
+  sync(): Promise<void>;
+}
+
 function button(text: string, click: () => void, css = 'btn'): HTMLButtonElement {
   const node = document.createElement('button'); node.type = 'button'; node.className = css; node.textContent = text;
   node.addEventListener('click', click); return node;
@@ -29,8 +37,9 @@ export class TitleScreen {
   private readonly avatar = document.createElement('div');
   private readonly panel = document.createElement('dialog');
   private leaveTimer = 0;
+  private readonly accountButton = button('계정', () => this.account());
   constructor(host: HTMLElement, readonly profile: FlightProfile, private readonly callbacks: {
-    open(tab: LobbyTab): void; createRoom(): void; load(meta: WorldSlotMeta): Promise<void>; name(): string; rename(name: string): void; apply(): void;
+    account: AccountControls; open(tab: LobbyTab): void; createRoom(): void; load(meta: WorldSlotMeta): Promise<void>; name(): string; rename(name: string): void; apply(): void;
   }) {
     this.root.className = 'flight-title';
     this.root.innerHTML = `<div class="flight-land" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="flight-shell"><header class="flight-wordmark"><span>개척 원정대 / 07</span><h1>COREDOWN<span>.</span></h1><p>외계 행성 협동 생존 디펜스</p><nav aria-label="메인 메뉴"></nav></header><aside class="flight-side"></aside></div><footer>비상 주파수 01 <span>●</span> 지표면 통신 대기 중 <b>v0.7</b></footer>`;
@@ -50,7 +59,7 @@ export class TitleScreen {
     menuButton('업데이트 내역', 7, () => this.updates(UPDATE_NOTES));
     const profileCard = document.createElement('section'); profileCard.className = 'flight-card flight-pilot';
     this.avatar.className = 'flight-avatar'; this.avatar.setAttribute('aria-hidden', 'true');
-    const detail = document.createElement('div'); detail.append(this.pilot, button('외형 변경', () => this.appearance()));
+    const detail = document.createElement('div'); detail.append(this.pilot, button('외형 변경', () => this.appearance()), this.accountButton);
     profileCard.append(this.avatar, detail);
     this.recent.className = 'flight-card flight-recent';
     this.root.querySelector('.flight-side')!.append(profileCard, this.recent);
@@ -89,7 +98,39 @@ export class TitleScreen {
       }); this.recent.append(load);
     }
   }
+  account(): void {
+    const account = this.callbacks.account;
+    this.open('계정');
+    const status = document.createElement('p'); status.setAttribute('role', 'status');
+    const run = (control: HTMLButtonElement, action: () => Promise<void>, done: () => void) => {
+      control.disabled = true; status.textContent = '연결 중…';
+      void action().then(done, (error: unknown) => { status.textContent = error instanceof Error ? error.message : '다시 시도해 주세요.'; })
+        .finally(() => { control.disabled = false; this.sync(); });
+    };
+    if (account.name) {
+      const info = document.createElement('p'); info.textContent = `'${account.name}'(으)로 로그인 중이에요. 저장한 월드는 다른 기기에서도 이어져요.`;
+      const sync = button('지금 동기화', () => run(sync, () => account.sync(), () => { status.textContent = '동기화했어요.'; }));
+      const out = button('로그아웃', () => run(out, () => account.logout(), () => this.account()));
+      this.panel.append(info, sync, out, status);
+      return;
+    }
+    const info = document.createElement('p'); info.textContent = '이름과 숫자 4자리만 있으면 돼요. 다른 기기에서 로그인하면 이어서 할 수 있어요. 다른 곳에서 쓰는 비밀번호는 넣지 마세요.';
+    const field = (text: string, type: string, max: number, auto: AutoFill) => {
+      const label = document.createElement('label'); label.textContent = text;
+      const input = document.createElement('input'); input.className = 'lobby-input'; input.type = type; input.maxLength = max; input.autocomplete = auto; input.spellcheck = false;
+      label.append(input); return { label, input };
+    };
+    const name = field('이름', 'text', 12, 'username');
+    const pin = field('비밀번호 (숫자 4자리)', 'password', 4, 'current-password'); pin.input.inputMode = 'numeric';
+    const submit = (control: HTMLButtonElement, action: (name: string, pin: string) => Promise<void>) =>
+      run(control, () => action(name.input.value.trim(), pin.input.value), () => this.account());
+    const login = button('로그인', () => submit(login, (n, p) => account.login(n, p)));
+    const register = button('회원가입', () => submit(register, (n, p) => account.register(n, p)));
+    pin.input.addEventListener('keydown', (event) => { if (event.key === 'Enter') submit(login, (n, p) => account.login(n, p)); });
+    this.panel.append(info, name.label, pin.label, login, register, status);
+  }
   private sync(): void {
+    this.accountButton.textContent = this.callbacks.account.name ? '계정 · 로그인됨' : '로그인 · 회원가입';
     this.pilot.textContent = this.callbacks.name();
     this.avatar.style.setProperty('--suit', this.profile.suit);
     this.avatar.style.setProperty('--visor', this.profile.visor);
