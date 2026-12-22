@@ -1209,9 +1209,11 @@ export class PixiRenderer {
       vis.sprite.texture = tex;
       vis.sprite.x = vis.x * TILE_PX;
       vis.sprite.y = (vis.y + 0.18) * TILE_PX;
-      vis.sprite.scale.x = e.facingX >= 0 ? 1 : -1;
+      // 공성 대장은 크고 붉게 보인다.
+      const size = e.leader ? 1.7 : 1;
+      vis.sprite.scale.set(e.facingX >= 0 ? size : -size, size);
       vis.sprite.zIndex = e.burrowed ? (vis.y - 0.2) * 100 : (vis.y + 0.18) * 100;
-      vis.sprite.tint = e.hurtFlashTimer > 0 ? 0xffb3b3 : 0xffffff;
+      vis.sprite.tint = e.hurtFlashTimer > 0 ? 0xffb3b3 : e.leader ? 0xff9d7a : 0xffffff;
     }
 
     for (const [id, vis] of this.enemyVisuals) {

@@ -118,6 +118,7 @@ export function buildStatePacket(
       upcomingEnemyCount: sim.threat.upcomingEnemyCount,
       upcomingNestId: sim.threat.upcomingNestId,
       upcomingNestModifiers: [...sim.threat.upcomingNestModifiers],
+      upcomingRaid: sim.threat.upcomingRaid,
       warningSeconds: sim.threat.warningSeconds,
     },
     stats: { ...sim.stats },
@@ -208,6 +209,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   mirrorSim.threat.upcomingEnemyCount = th.upcomingEnemyCount;
   mirrorSim.threat.upcomingNestId = th.upcomingNestId ?? null;
   mirrorSim.threat.upcomingNestModifiers = th.upcomingNestModifiers ? [...th.upcomingNestModifiers] : [];
+  mirrorSim.threat.upcomingRaid = th.upcomingRaid ?? null;
   if (th.warningSeconds !== undefined) {
     mirrorSim.threat.warningSeconds = th.warningSeconds;
   }

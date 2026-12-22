@@ -1,3 +1,4 @@
+import { NAMED_RAIDS, SIEGE_LEADER, raidSize, raidTypeFor, type RaidTypeId } from './namedRaids';
 import { CROPS, FOODS, HARVEST_YIELD, SATIETY, satietyMultiplier, type PlanterState } from './farming';
 import { PREDICTION_SNAP_TILES } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
@@ -207,6 +208,8 @@ function angleDiff(a: number, b: number): number {
 }
 
 export const CHAT_MAX_LENGTH = 100;
+
+const POWER_SOURCE_KINDS = new Set<string>(['generator', 'battery', 'relay']);
 
 function crateFlag(coord: TileCoord): string {
   return `crate-emptied:${coord.x},${coord.y}`;
@@ -845,7 +848,10 @@ export class GameSimulation {
         this.hasPoweredModule('scanner') && this.threat.upcomingNestModifiers.length > 0
           ? ` [${this.threat.upcomingNestModifiers.map((m) => NEST_MODIFIERS[m].displayName).join('·')}]`
           : '';
-      this.emitToast(`⚠ 웨이브 ${ev.waveNumber} 예고! ${ev.directionLabel}에서 ${kindDesc}${modText} ${ev.enemyCount}마리 접근`);
+      const raid = this.threat.upcomingRaid && NAMED_RAIDS[this.threat.upcomingRaid];
+      this.emitToast(raid
+        ? `⚠ ${raid.name}, ${ev.directionLabel}.${modText} ${raid.hint}`
+        : `⚠ 웨이브 ${ev.waveNumber} 예고! ${ev.directionLabel}에서 ${kindDesc}${modText} ${ev.enemyCount}마리 접근`);
       for (const listener of this.waveWarningListeners) {
         listener(ev);
       }
@@ -860,14 +866,16 @@ export class GameSimulation {
         this.threat.upcomingNestId !== null
           ? this.nests.find((n) => n.id === this.threat.upcomingNestId) ?? null
           : null;
-      this.spawnWave(count, dir, triggeredWave, sourceNest, sourceNest?.signalTarget);
+      const raidType = this.threat.upcomingRaid;
+      this.spawnWave(count, dir, triggeredWave, sourceNest, sourceNest?.signalTarget, raidType);
+      if (raidType) this.guideFlags.add(`raid-seen:${raidType}`);
       if (sourceNest) {
         sourceNest.wavesDispatched += 1;
       }
       if (!this.activeWaveInProgress) this.raidEntries = [];
       this.activeWaveInProgress = true;
       const kindDesc = triggeredWave >= 3 ? '혼합 군단' : triggeredWave === 2 ? '돌격·굴착형' : '돌격형';
-      this.emitToast(`웨이브 ${triggeredWave} 습격 시작! (${label} ${kindDesc} ×${count})`);
+      this.emitToast(`웨이브 ${triggeredWave} 습격 시작! (${label} ${raidType ? NAMED_RAIDS[raidType].name : kindDesc} ×${count})`);
       for (const listener of this.waveReachedListeners) {
         listener(triggeredWave);
       }
@@ -1093,7 +1101,11 @@ export class GameSimulation {
     t.isWarningActive = !!pending && !triggered;
     t.timeUntilNextWave = next?.signalWarning ?? 0;
     t.upcomingNestId = next?.id ?? null;
-    if (next) t.setUpcomingFromNest(next, next.signalTarget ?? core, t.waveNumber);
+    if (next) {
+      t.setUpcomingFromNest(next, next.signalTarget ?? core, t.waveNumber);
+      t.upcomingRaid = raidTypeFor(next, this.coreState?.level ?? 1, t.waveNumber);
+      if (t.upcomingRaid) t.upcomingEnemyCount = raidSize(t.upcomingRaid, t.upcomingEnemyCount, !this.guideFlags.has(`raid-seen:${t.upcomingRaid}`));
+    } else t.upcomingRaid = null;
     if (triggered) {
       triggered.signalWarning = undefined; triggered.agitation = 0; triggered.signalCooldown = BALANCE.SIGNAL_NEST_COOLDOWN;
       t.waveNumber += 1;
@@ -2280,6 +2292,9 @@ export class GameSimulation {
     this.world.setTile(target, tile);
 
     if (broken === TileObjectType.Chest) {
+      // 적이 부순 상자의 내용물은 가방으로 남는다.
+      const spilled = byPlayer ? [] : (this.chests.get(key)?.getSlotsSnapshot().filter((slot) => slot.id !== ItemId.None) ?? []);
+      if (spilled.length) this.dropBags.push({ id: this.nextEntityId++, x: target.x + .5, y: target.y + .5, layer: target.layer, items: spilled.map((slot) => ({ ...slot })) });
       this.chests.delete(key);
       for (const pl of this.players.values()) {
         if (pl.openChestCoord && tileEquals(pl.openChestCoord, target)) {
@@ -4403,6 +4418,7 @@ export class GameSimulation {
     waveNumber = 1,
     sourceNest: NestEntity | null = null,
     target = this.coreCoord,
+    raid: RaidTypeId | null = null,
   ): void {
     if (!this.coreCoord || !target) return;
     const cx = target.x + 0.5;
@@ -4441,6 +4457,9 @@ export class GameSimulation {
         kind = 'burrower';
       }
 
+      // 이름 붙은 습격은 구성이 정해져 있다.
+      if (raid) kind = raid === 'tunnel' ? 'burrower' : raid === 'blackout' ? 'attracted' : 'charger';
+
       if (kind !== 'burrower') {
         for (let step = 0; step < 8; step++) {
           const tc = { x: Math.floor(sx), y: Math.floor(sy), layer: this.coreCoord.layer };
@@ -4457,6 +4476,15 @@ export class GameSimulation {
       });
       enemy.facingX = Math.cos(ang) > 0 ? -1 : 1;
       if (sourceNest) enemy.raidTarget = { ...target };
+      if (raid) enemy.raid = raid;
+      if (raid === 'rush') enemy.hp = enemy.maxHp = Math.max(10, Math.round(enemy.maxHp * 0.6));
+      // 가운데 한 마리가 대장이다.
+      if (raid === 'siege' && i === Math.floor(effectiveCount / 2)) {
+        enemy.leader = true;
+        enemy.hp = enemy.maxHp = Math.round(enemy.maxHp * SIEGE_LEADER.HP);
+        enemy.attackDamage = Math.round(enemy.attackDamage * SIEGE_LEADER.DAMAGE);
+        enemy.speed *= SIEGE_LEADER.SPEED;
+      }
     }
   }
 
@@ -4632,6 +4660,11 @@ export class GameSimulation {
         this.stats.enemiesKilled += 1;
         this.threat.addActivity(0.1);
         killed = true;
+        if (enemy.leader) {
+          this.dropBags.push({ id: this.nextEntityId++, x: enemy.x, y: enemy.y, layer: enemy.layer,
+            items: [{ id: ItemId.MechanicalPart, count: SIEGE_LEADER.REWARD_PARTS }] });
+          this.emitToast('공성 대장을 쓰러뜨렸어요! 기계 부품을 떨어뜨렸어요.');
+        }
       }
     }
     const ev: EnemyDamagedEvent = {
@@ -4643,6 +4676,23 @@ export class GameSimulation {
       remainingHp: Math.max(0, enemy.hp),
     };
     for (const l of this.enemyDamagedListeners) l(ev);
+  }
+
+  /** 포탑에 탄약을 대는 상자 중 가장 가까운 것. */
+  private findNearestSupplyChest(x: number, y: number, layer: number): TileCoord | null {
+    let best: TileCoord | null = null;
+    let bestSq = Infinity;
+    const radius = BALANCE.TURRET_SUPPLY_RADIUS;
+    for (const turret of this.turrets.values()) {
+      if (turret.coord.layer !== layer) continue;
+      for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+        const c = { x: turret.coord.x + dx, y: turret.coord.y + dy, layer };
+        if (this.world.getTile(c).object !== TileObjectType.Chest) continue;
+        const d = (c.x + .5 - x) ** 2 + (c.y + .5 - y) ** 2;
+        if (d < bestSq) { bestSq = d; best = c; }
+      }
+    }
+    return best;
   }
 
   private findNearestInfraTarget(x: number, y: number, layer: number): TileCoord | null {
@@ -5084,7 +5134,7 @@ export class GameSimulation {
       }
 
       if (e.kind === 'burrower') {
-        const infraCoord = this.findNearestInfraTarget(e.x, e.y, e.layer);
+        const infraCoord = (e.raid === 'tunnel' ? this.findNearestSupplyChest(e.x, e.y, e.layer) : null) ?? this.findNearestInfraTarget(e.x, e.y, e.layer);
         const tx = infraCoord ? infraCoord.x + 0.5 : this.coreCoord ? this.coreCoord.x + 0.5 : this.player.x;
         const ty = infraCoord ? infraCoord.y + 0.5 : this.coreCoord ? this.coreCoord.y + 0.5 : this.player.y;
         const dx = tx - e.x;
@@ -5133,6 +5183,8 @@ export class GameSimulation {
           bestSq = Infinity;
           for (const n of this.power.nodes.values()) {
             if (n.kind === 'core') continue;
+            // 정전 사냥꾼은 발전기·배터리·중계기가 있으면 그것부터 노린다.
+            if (e.raid === 'blackout' && !POWER_SOURCE_KINDS.has(n.kind) && [...this.power.nodes.values()].some((o) => POWER_SOURCE_KINDS.has(o.kind))) continue;
             const dSq = (n.x - e.x) * (n.x - e.x) + (n.y - e.y) * (n.y - e.y);
             if (dSq < bestSq) {
               bestSq = dSq;

@@ -16,6 +16,7 @@ export * from './simulation/threatSystem';
 export * from './simulation/powerSystem';
 export * from './simulation/weather';
 export * from './simulation/farming';
+export * from './simulation/namedRaids';
 export * from './playtest/playtestRecorder';
 export * from './simulation/gameSimulation';
 export * from './simulation/advancements';

@@ -1,3 +1,4 @@
+import { NAMED_RAIDS } from '../../core/simulation/namedRaids';
 import { SATIETY } from '../../core/simulation/farming';
 import { isTouchDevice, touchWording } from '../input/touchControls';
 import { AdvancementTree } from './advancementTree';
@@ -1077,10 +1078,11 @@ export class Stage1Hud {
       this.bannerEl.className = 'panel threat-banner warning';
       const kindDesc = sim.threat.waveNumber >= 3 ? '혼합 군단' : sim.threat.waveNumber === 2 ? '돌격·굴착형' : '돌격형';
       const modTag = scannerMods ? ` [${scannerMods}]` : '';
-      const warningTitle = sim.threat.waveNumber === 1 ? '첫 습격 예고' : `웨이브 ${sim.threat.waveNumber} 예고`;
+      const raid = sim.threat.upcomingRaid ? NAMED_RAIDS[sim.threat.upcomingRaid] : null;
+      const warningTitle = raid ? `${raid.name} 예고` : sim.threat.waveNumber === 1 ? '첫 습격 예고' : `웨이브 ${sim.threat.waveNumber} 예고`;
       this.bannerEl.innerHTML =
         `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('warn')}" alt="" />${warningTitle} — ${mm}:${ss}</div>` +
-        `<div class="threat-sub">${sim.threat.upcomingDirectionLabel} 방향 · ${kindDesc}${modTag} ×${sim.threat.upcomingEnemyCount}</div>`;
+        `<div class="threat-sub">${sim.threat.upcomingDirectionLabel} 방향 · ${raid ? raid.hint : kindDesc}${modTag} ×${sim.threat.upcomingEnemyCount}</div>`;
       return;
     }
 

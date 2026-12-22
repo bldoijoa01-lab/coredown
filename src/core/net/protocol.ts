@@ -1,3 +1,4 @@
+import type { RaidTypeId } from '../simulation/namedRaids';
 import type { FoodBuff, PlanterState } from '../simulation/farming';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from '../simulation/playerState';
@@ -173,6 +174,7 @@ export interface ThreatPacket {
   readonly upcomingEnemyCount: number;
   readonly upcomingNestId?: number | null;
   readonly upcomingNestModifiers?: readonly NestModifierId[];
+  readonly upcomingRaid?: RaidTypeId | null;
   readonly warningSeconds?: number;
 }
 
