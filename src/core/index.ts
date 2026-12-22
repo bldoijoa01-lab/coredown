@@ -27,3 +27,4 @@ export * from './net/protocol';
 export * from './net/mirrorState';
 export * from './net/transport';
 export * from './simulation/industry';
+export * from './simulation/underground';

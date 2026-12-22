@@ -67,6 +67,9 @@ export interface PowerSnapshot {
   readonly nextLinkId: number;
 }
 
+/** 노드 id는 타일 좌표(x,y,층)다. */
+const layerOf = (id: string): string => id.split(',')[2] ?? '0';
+
 export function wireCapacityWatts(tier: WireTier): number {
   if (tier === 'advanced') return BALANCE.POWER_ADVANCED_WIRE_WATTS;
   return tier === 'iron' ? BALANCE.POWER_IRON_WIRE_WATTS : BALANCE.POWER_COPPER_WIRE_WATTS;
@@ -160,7 +163,8 @@ export class PowerGrid {
     return false;
   }
 
-  public addLink(a: string, b: string, tier: WireTier = 'copper', fuse = false): AddLinkResult {
+  /** conduit은 승강기 도관처럼 층을 건너는 전선이다. */
+  public addLink(a: string, b: string, tier: WireTier = 'copper', fuse = false, conduit = false): AddLinkResult {
     const na = this.nodes.get(a);
     const nb = this.nodes.get(b);
     if (!na || !nb) return { ok: false, reason: 'missing_node' };
@@ -168,7 +172,7 @@ export class PowerGrid {
     for (const l of this.links.values()) {
       if ((l.a === a && l.b === b) || (l.a === b && l.b === a)) return { ok: false, reason: 'exists' };
     }
-    if (Math.hypot(na.x - nb.x, na.y - nb.y) > BALANCE.POWER_MAX_LINK_DISTANCE) {
+    if (!conduit && (Math.hypot(na.x - nb.x, na.y - nb.y) > BALANCE.POWER_MAX_LINK_DISTANCE || layerOf(a) !== layerOf(b))) {
       return { ok: false, reason: 'too_far' };
     }
     // 트리 강제: 이미 같은 덩어리면 고리가 생기므로 거부한다.
@@ -228,6 +232,7 @@ export class PowerGrid {
     let bestD: number = BALANCE.POWER_MAX_LINK_DISTANCE;
     for (const n of this.nodes.values()) {
       if (n.id === excludeId) continue;
+      if (excludeId && layerOf(n.id) !== layerOf(excludeId)) continue;
       if (eligible && !eligible.has(n.id)) continue;
       if (n.kind !== 'core' && n.kind !== 'relay' && n.kind !== 'switch') continue;
       const d = Math.hypot(n.x - x, n.y - y);
