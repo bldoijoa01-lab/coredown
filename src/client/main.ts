@@ -577,7 +577,8 @@ async function bootstrap(): Promise<void> {
     title.setRecent(recent, `${recent.worldId.startsWith('room-') ? '협동 저장본' : '솔로'} · ${snap?.coreState ? `코어 Lv.${snap.coreState.level}` : '코어 미설치'}`);
   };
   title = new TitleScreen(hudRoot, profile, {
-    open: (tab) => { void lobby.open(tab); },
+    open: (tab) => { if (tab === 'create') lobby.prefillCreate('local'); void lobby.open(tab); },
+    createRoom: () => { lobby.prefillCreate('websocket'); void lobby.open('create'); },
     name: () => identity.playerName,
     rename: (name) => { identity = { ...identity, playerName: name }; savePlayerIdentity(identity); },
     apply: applySettings,

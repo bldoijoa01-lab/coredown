@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 21, date: '2026-12-22', title: '첫 화면에서 방 만들기', items: [
+    "첫 화면의 '방 만들기'를 누르면 친구와 함께 하는 상시 서버 방을 바로 만들 수 있어요. 공용 접속 코드 4자리가 필요해요.",
+  ] },
   { id: 20, date: '2026-12-22', title: '화물 상자를 직접 열어요', items: [
     '추락 지점의 화물 상자가 사라지지 않고, 상자처럼 열려요. 안의 재료를 직접 꺼내 담으세요.',
   ] },
