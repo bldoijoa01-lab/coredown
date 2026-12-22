@@ -1,3 +1,4 @@
+import type { AntennaState, SignalDirection } from '../simulation/antenna';
 import type { DroneHangarState } from '../simulation/droneHangar';
 import type { RaidTypeId } from '../simulation/namedRaids';
 import type { FoodBuff, PlanterState } from '../simulation/farming';
@@ -86,6 +87,7 @@ export type PlayerAction =
   | { type: 'ping'; x: number; y: number }
   | { type: 'chat'; text: string }
   | { type: 'upgrade_core' }
+  | { type: 'antenna_signal'; direction: SignalDirection }
   | { type: 'install_core_module'; moduleId: CoreModuleId }
   | { type: 'uninstall_core_module'; moduleId: CoreModuleId }
   | { type: 'activate_emergency_shield' }
@@ -151,6 +153,7 @@ export interface SerializedPlayerLiveState {
   readonly respawnCoord: TileCoord;
   readonly openChestCoord: TileCoord | null;
   readonly openFurnaceCoord: TileCoord | null;
+  readonly openAntenna?: boolean;
   readonly openCoreConsole?: boolean;
   readonly openRocketConsole?: boolean;
   readonly openAssemblerCoord?: TileCoord | null;
@@ -203,6 +206,8 @@ export interface StatePacket {
   readonly furnaces: readonly FurnaceState[];
   readonly planters?: readonly PlanterState[];
   readonly hangar?: DroneHangarState | null;
+  readonly antenna?: AntennaState | null;
+  readonly antennaContributions?: readonly (readonly [ItemId, number])[];
   readonly hangarContributions?: readonly (readonly [ItemId, number])[];
   readonly assemblers?: readonly AssemblerState[];
   readonly researchStations?: readonly TileCoord[];

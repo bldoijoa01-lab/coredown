@@ -88,6 +88,11 @@ export enum TileObjectType {
   /** 함선 모듈 자리. 재료를 넣으면 격납고가 된다. */
   HangarFrame = 47,
   DroneHangar = 48,
+  AntennaFrame = 49,
+  Antenna = 50,
+  /** 야생 온실의 유리벽. 부술 수 없다. */
+  GreenhouseWall = 51,
+  Vine = 52,
 }
 
 export interface TileObjectDefinition {

@@ -45,6 +45,7 @@ export function buildStatePacket(
       openChestCoord: p.id === recipientPlayerId && p.openChestCoord ? { ...p.openChestCoord } : null,
       openFurnaceCoord: p.openFurnaceCoord ? { ...p.openFurnaceCoord } : null,
       openCoreConsole: p.openCoreConsole,
+      openAntenna: p.openAntenna,
       openRocketConsole: p.openRocketConsole,
       openAssemblerCoord: p.openAssemblerCoord ? { ...p.openAssemblerCoord } : null,
       openResearchCoord: p.openResearchCoord ? { ...p.openResearchCoord } : null,
@@ -126,6 +127,8 @@ export function buildStatePacket(
     guideFlags: [...sim.guideFlags],
     hangar: sim.hangar ? { ...sim.hangar, stock: [...sim.hangar.stock] } : null,
     hangarContributions: [...sim.hangarContributions],
+    antenna: sim.antenna ? { ...sim.antenna } : null,
+    antennaContributions: [...sim.antennaContributions],
     players,
     enemies: sim.enemies.map((e) => ({
       ...e,
@@ -221,6 +224,9 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   mirrorSim.hangar = packet.hangar ? { ...packet.hangar, stock: [...packet.hangar.stock] } : null;
   mirrorSim.hangarContributions.clear();
   for (const [id, count] of packet.hangarContributions ?? []) mirrorSim.hangarContributions.set(id, count);
+  mirrorSim.antenna = packet.antenna ? { ...packet.antenna } : null;
+  mirrorSim.antennaContributions.clear();
+  for (const [id, count] of packet.antennaContributions ?? []) mirrorSim.antennaContributions.set(id, count);
   mirrorSim.guideFlags.clear();
   for (const flag of packet.guideFlags ?? []) mirrorSim.guideFlags.add(flag);
   mirrorSim.stats.enemiesKilled = packet.stats.enemiesKilled;
@@ -268,6 +274,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.openChestCoord = sp.openChestCoord ? { ...sp.openChestCoord } : null;
     p.openFurnaceCoord = sp.openFurnaceCoord ? { ...sp.openFurnaceCoord } : null;
     p.openCoreConsole = sp.openCoreConsole ?? false;
+    p.openAntenna = sp.openAntenna ?? false;
     p.openRocketConsole = sp.openRocketConsole ?? false;
     p.openAssemblerCoord = sp.openAssemblerCoord ? { ...sp.openAssemblerCoord } : null;
     p.openResearchCoord = sp.openResearchCoord ? { ...sp.openResearchCoord } : null;
@@ -485,6 +492,9 @@ export function applyClientAction(
       break;
     case 'ping':
       sim.emitPing(action.x, action.y, playerId);
+      break;
+    case 'antenna_signal':
+      sim.chooseSignal(action.direction, playerId);
       break;
     case 'upgrade_core':
       sim.tryUpgradeCore(playerId);

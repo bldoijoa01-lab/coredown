@@ -1,3 +1,4 @@
+import type { SignalDirection } from '../simulation/antenna';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from '../simulation/playerState';
 import { CraftResult } from '../items/craftingSystem';
@@ -39,6 +40,7 @@ export interface IGameTransport {
   requestPing(x: number, y: number): void;
   requestChat(text: string): void;
   requestUpgradeCore(): void;
+  requestAntennaSignal(direction: SignalDirection): void;
   requestInstallCoreModule(moduleId: CoreModuleId): void;
   requestUninstallCoreModule(moduleId: CoreModuleId): void;
   requestActivateEmergencyShield(): void;
@@ -159,6 +161,10 @@ export class LocalTransport implements IGameTransport {
 
   public requestPing(x: number, y: number): void {
     this.sim.emitPing(x, y);
+  }
+
+  public requestAntennaSignal(direction: SignalDirection): void {
+    this.sim.chooseSignal(direction);
   }
 
   public requestUpgradeCore(): void {

@@ -363,7 +363,7 @@ async function bootstrap(): Promise<void> {
     }
     switchTransport(local, opts.worldId, opts.worldName);
     await saveCurrentWorld('manual', true);
-    hud.showToast(droneGain > 0 ? `${opts.worldName} · 자리를 비운 동안 드론이 ${droneGain}개를 모았어요.`
+    hud.showToast(droneGain > 0 ? `${opts.worldName} · 자리를 비운 동안 드론이 ${droneGain}개를 모았어요.${transport.getSimulation().antenna?.signal ? ' 안테나 신호가 지도에 있어요.' : ''}`
       : opts.initialSnapshot ? `${opts.worldName} · 이어서 탐사해요.` : `${opts.worldName} · 착륙 준비`, droneGain > 0 ? 4 : 2.4);
   };
 

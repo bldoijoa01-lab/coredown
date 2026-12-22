@@ -1616,3 +1616,17 @@ body {
 .prompt-items { display:flex; gap:6px; }
 .prompt-items i { display:flex; align-items:center; gap:2px; font-style:normal; }
 .prompt-items img { width:20px; height:20px; image-rendering:pixelated; }
+
+.antenna-panel {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  display: grid; gap: 8px; padding: 14px; pointer-events: auto; z-index: 30;
+  grid-template-areas: 'title title title' '. north .' 'west close east' '. south .';
+}
+.antenna-panel[hidden] { display: none; }
+.antenna-panel .btn { min-width: 68px; min-height: 40px; }
+.antenna-title { grid-area: title; text-align: center; font-weight: 700; }
+.antenna-north { grid-area: north; }
+.antenna-south { grid-area: south; }
+.antenna-east { grid-area: east; }
+.antenna-west { grid-area: west; }
+.antenna-close { grid-area: close; }

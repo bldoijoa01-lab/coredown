@@ -1,3 +1,4 @@
+import type { AntennaState } from '../simulation/antenna';
 import type { DroneHangarState } from '../simulation/droneHangar';
 import type { FoodBuff, PlanterState } from '../simulation/farming';
 import { BALANCE, type Difficulty } from '../config/balance';
@@ -112,6 +113,8 @@ export interface WorldSaveSnapshot {
   readonly furnaces: readonly FurnaceState[];
   readonly planters?: readonly PlanterState[];
   readonly hangar?: DroneHangarState | null;
+  readonly antenna?: AntennaState | null;
+  readonly antennaContributions?: readonly (readonly [ItemId, number])[];
   readonly hangarContributions?: readonly (readonly [ItemId, number])[];
   readonly assemblers?: readonly AssemblerState[];
   readonly researchStations?: readonly TileCoord[];
@@ -248,6 +251,8 @@ export function serializeSimulation(
     shipContributions: [...sim.shipContributions],
     hangar: sim.hangar ? { ...sim.hangar, coord: { ...sim.hangar.coord }, stock: [...sim.hangar.stock] } : null,
     hangarContributions: [...sim.hangarContributions],
+    antenna: sim.antenna ? { ...sim.antenna, armed: false } : null,
+    antennaContributions: [...sim.antennaContributions],
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
     planters: Array.from(sim.planters.values()).map((c) => ({ ...c, coord: { ...c.coord } })),
     assemblers: Array.from(sim.assemblers.values()).map((a) => ({ ...a, coord: { ...a.coord } })),
@@ -402,6 +407,9 @@ export function deserializeSimulation(
   sim.hangar = snapshot.hangar ? { ...snapshot.hangar, coord: { ...snapshot.hangar.coord }, stock: [...snapshot.hangar.stock] } : null;
   sim.hangarContributions.clear();
   for (const [id, count] of snapshot.hangarContributions ?? []) sim.hangarContributions.set(id, count);
+  sim.antenna = snapshot.antenna ? { ...snapshot.antenna } : null;
+  sim.antennaContributions.clear();
+  for (const [id, count] of snapshot.antennaContributions ?? []) sim.antennaContributions.set(id, count);
   sim.shipContributions.clear();
   for (const [id, count] of snapshot.shipContributions ?? []) sim.shipContributions.set(id, count);
   sim.chests.clear();
