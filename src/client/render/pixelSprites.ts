@@ -471,6 +471,20 @@ function buildIndustryProp(kind: 'alloy' | 'miner' | 'pipe' | 'glass', frame: nu
   return toNearestTexture(addOutline(c, '#171d29'));
 }
 
+/** 승강기(고장/작동)와 암반. */
+function buildCaveProp(kind: 'broken' | 'lift' | 'bedrock'): Texture {
+  const [c, ctx] = makeCanvas(16, kind === 'bedrock' ? 24 : 32);
+  if (kind === 'bedrock') {
+    px(ctx, 0, 0, 16, 24, '#14161d'); px(ctx, 0, 0, 16, 6, '#262a36'); px(ctx, 3, 10, 5, 3, '#1f2330'); px(ctx, 9, 17, 4, 3, '#1f2330');
+    return toNearestTexture(c);
+  }
+  px(ctx, 1, 4, 3, 26, '#56747a'); px(ctx, 12, 4, 3, 26, '#56747a'); px(ctx, 1, 3, 14, 3, '#a9bcae');
+  px(ctx, 4, 27, 8, 3, '#6c7784'); px(ctx, 7, 6, 2, kind === 'lift' ? 8 : 3, '#cbd8de');
+  if (kind === 'lift') { px(ctx, 4, 14, 8, 13, '#8fa8b4'); px(ctx, 6, 16, 4, 6, '#2b4a53'); px(ctx, 7, 1, 2, 2, '#5ef2ff'); }
+  else { px(ctx, 3, 19, 9, 8, '#6a5446'); px(ctx, 5, 21, 2, 2, '#ff6e66'); px(ctx, 10, 9, 1, 8, '#cbd8de'); }
+  return toNearestTexture(addOutline(c, '#171d29'));
+}
+
 function buildAlienGrassCanvas(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 18);
   const blades: Array<[number, number, string]> = [
@@ -1379,6 +1393,12 @@ export class PixelSpriteAtlas {
         return this.ironWallTexture;
       case TileObjectType.RareOreWall:
         return this.rareOreWallTexture;
+      case TileObjectType.ElevatorBroken: case TileObjectType.Elevator: case TileObjectType.Bedrock: {
+        const kind = obj === TileObjectType.ElevatorBroken ? 'broken' : obj === TileObjectType.Elevator ? 'lift' : 'bedrock';
+        let texture = this.surveyTextures.get(`cave/${kind}`);
+        if (!texture) { texture = buildCaveProp(kind); this.surveyTextures.set(`cave/${kind}`, texture); }
+        return texture;
+      }
       case TileObjectType.CoalWall: case TileObjectType.TinWall: case TileObjectType.QuartzWall: {
         const [col, hi] = obj === TileObjectType.CoalWall ? ['#1c1f26', '#545c68'] : obj === TileObjectType.TinWall ? ['#9fd8b8', '#e6fff0'] : ['#e8d8ff', '#ffffff'];
         let texture = this.surveyTextures.get(`vein/${obj}`);

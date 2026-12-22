@@ -79,7 +79,8 @@ export function signalSiteTiles(site: SignalSite): { x: number; y: number; groun
       ground = GroundType.RockFloor;
       // 입구 통로 하나만 뚫려 있고 안은 광맥으로 막혀 있다.
       if (back || side) object = TileObjectType.StoneWall;
-      else if (inside && dx !== 0 && dy >= 0) object = (dx + dy) % 2 === 0 ? TileObjectType.IronOreWall : Math.abs(dx) === 2 ? TileObjectType.RareOreWall : TileObjectType.StoneWall;
+      else if (dx === 0 && dy === 0) object = TileObjectType.ElevatorBroken;
+      else if (inside && dx !== 0 && dy >= 0 && !(Math.abs(dx) === 1 && dy === 0)) object = (dx + dy) % 2 === 0 ? TileObjectType.IronOreWall : Math.abs(dx) === 2 ? TileObjectType.RareOreWall : TileObjectType.StoneWall;
     } else if (back || (side && dy <= 0)) object = TileObjectType.CargoBulkhead;
     tiles.push({ x: site.x + dx, y: site.y + dy, ground, biome, object });
   }

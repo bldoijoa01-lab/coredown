@@ -48,6 +48,8 @@ export class AtmosphereLayer {
   private fogAmount = 0;
   // Start right in Golden Hour (0.60) so the first frame showcases sunbeams + torch glow!
   public timeOfDay = 0.60;
+  /** 지하: 시간과 날씨 없이 어둡다. 빛이 닿는 곳만 보인다. */
+  public underground = false;
 
   private readonly bloomTexture: Texture;
   private readonly bloomSprites: Sprite[] = [];
@@ -157,10 +159,11 @@ export class AtmosphereLayer {
     this.rainAmount += ((this.weather === 'rain' ? 1 : 0) - this.rainAmount) * ease;
     this.fogAmount += ((this.weather === 'fog' ? 1 : 0) - this.fogAmount) * ease;
 
+    if (this.underground) this.rainAmount = this.fogAmount = 0;
     const t = this.timeOfDay;
-    const ambient = this.computeAmbientColor(t);
-    const nightWeight = this.computeNightWeight(t);
-    const goldenWeight = this.computeGoldenWeight(t);
+    const ambient: readonly number[] = this.underground ? [9, 11, 20] : this.computeAmbientColor(t);
+    const nightWeight = this.underground ? 1 : this.computeNightWeight(t);
+    const goldenWeight = this.underground ? 0 : this.computeGoldenWeight(t);
 
     // 1. World-space smooth additive radial bloom halos over lights
     while (this.bloomSprites.length < lights.length) {

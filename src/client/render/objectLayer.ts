@@ -336,6 +336,11 @@ export class ObjectLayer {
             intensity: 0.94,
             flickerSeed: wx * 37 + wy * 11,
           });
+        } else if (layer < 0 && (tile.object === TileObjectType.WildMushroom || tile.object === TileObjectType.Elevator)) {
+          this.lights.push({
+            worldX: wx + 0.5, worldY: wy + 0.4, radiusTiles: tile.object === TileObjectType.Elevator ? 5 : 2.8,
+            colorHex: '#8ff0e0', bloomHex: 0x5fe0d0, intensity: 0.7, flickerSeed: wx * 7 + wy * 17,
+          });
         } else if (tile.object === TileObjectType.RareOreWall) {
           this.lights.push({
             worldX: wx + 0.5,

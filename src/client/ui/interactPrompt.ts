@@ -1,3 +1,4 @@
+import { ELEVATOR_COST } from '../../core/simulation/underground';
 import { VEIN_ORES } from '../../core/simulation/industry';
 import { tileKey } from '../../core/world/coords';
 import { ANTENNA_COST } from '../../core/simulation/antenna';
@@ -80,6 +81,13 @@ function describe(sim: GameSimulation, coord: TileCoord, hovered: boolean): Prom
       : GREENHOUSE_COST.map(({ id, need }) => ({ id, count: need - (sim.greenhouseContributions.get(id) ?? 0) })).filter((item) => item.count > 0);
     const growing = slots.filter((s) => s.crop !== ItemId.None).length;
     const status = !built ? '재료 넣기' : items.length ? '거두기' : growing ? `자라는 중 ${growing}/${slots.length}` : '씨앗 심기';
+    if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
+    return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
+  }
+  if (object === TileObjectType.ElevatorBroken || object === TileObjectType.Elevator) {
+    const broken = object === TileObjectType.ElevatorBroken;
+    const items = broken ? ELEVATOR_COST.map(({ id, need }) => ({ id, count: need - (sim.elevatorContributions.get(id) ?? 0) })).filter((item) => item.count > 0) : [];
+    const status = broken ? '재료 넣어 고치기' : coord.layer < 0 ? '올라가기' : '내려가기';
     if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }

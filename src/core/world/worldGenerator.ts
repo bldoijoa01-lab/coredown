@@ -145,6 +145,9 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   [TileObjectType.AutoMiner]: facility(TileObjectType.AutoMiner, '자동 채굴기', 100, ItemId.MinerItem),
   [TileObjectType.Pipe]: facility(TileObjectType.Pipe, '파이프', 30, ItemId.PipeItem),
   [TileObjectType.GlassWall]: facility(TileObjectType.GlassWall, '유리창 벽', 80, ItemId.GlassWallItem),
+  [TileObjectType.ElevatorBroken]: facility(TileObjectType.ElevatorBroken, '고장 난 승강기', 0),
+  [TileObjectType.Elevator]: facility(TileObjectType.Elevator, '승강기', 0),
+  [TileObjectType.Bedrock]: facility(TileObjectType.Bedrock, '암반', 0),
   [TileObjectType.CopperOreWall]: {
     type: TileObjectType.CopperOreWall,
     displayName: '구리 광맥',

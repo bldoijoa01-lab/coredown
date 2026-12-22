@@ -1,3 +1,4 @@
+import type { ElevatorState } from '../simulation/underground';
 import type { MinerState } from '../simulation/industry';
 import type { AntennaState, SignalDirection } from '../simulation/antenna';
 import type { DroneHangarState } from '../simulation/droneHangar';
@@ -208,6 +209,8 @@ export interface StatePacket {
   readonly planters?: readonly PlanterState[];
   readonly pots?: readonly PotState[];
   readonly miners?: readonly MinerState[];
+  readonly elevator?: ElevatorState | null;
+  readonly elevatorContributions?: readonly (readonly [ItemId, number])[];
   readonly greenhouse?: GreenhouseState | null;
   readonly greenhouseContributions?: readonly (readonly [ItemId, number])[];
   readonly hangar?: DroneHangarState | null;
