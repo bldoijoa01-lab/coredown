@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 59, date: '2026-12-22', title: '총 강화', items: [
+    '볼트 소총 피해 28 → 40, 산탄총 알당 14 → 20, 파열 소총 30 → 44(폭발 20 → 30).',
+    '세 총 모두 더 빨리 쏴요.',
+  ] },
   { id: 58, date: '2026-12-22', title: '석탄 연료', items: ['용광로에 석탄을 연료로 넣을 수 있어요. 석탄 1개가 목재 3개만큼 타요.'] },
   { id: 57, date: '2026-12-22', title: '선명한 전투 글씨', items: [
     "'처치!'와 피해 숫자, 얻은 물건 이름이 흐릿하지 않고 또렷하게 보여요.",
