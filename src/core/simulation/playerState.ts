@@ -1,3 +1,4 @@
+import { CLAIM_BUDGET } from '../net/movementPrediction';
 import { BALANCE } from '../config/balance';
 import { Inventory } from '../items/inventory';
 import { ItemId } from '../items/itemTypes';
@@ -36,6 +37,8 @@ export interface PlayerInputState {
   /** 협동 참가자가 화면에서 먼저 움직인 위치. 서버가 검사한 뒤 받아들인다. */
   claimX?: number;
   claimY?: number;
+  /** 어느 강제 이동까지 반영한 위치인지. 서버의 moveEpoch와 다르면 옛 위치라 버린다. */
+  claimEpoch?: number;
 }
 
 export function createEmptyInput(selectedHotbarSlot = 0): PlayerInputState {
@@ -63,6 +66,14 @@ export class PlayerState {
   public x = 0.5;
   public y = 0.5;
   public layer = 0;
+  /** 서버가 이 사람을 강제로 옮길 때마다 는다(부활·승강기·받아들이지 못한 위치). 참가자 화면은 이때만 서버 위치를 따른다. */
+  public moveEpoch = 0;
+  /** 자기 위치를 직접 보내는 참가자면, 마지막으로 받아들인 뒤 지난 시간(초). */
+  public claimAge: number | null = null;
+  /** 앞으로 받아들일 수 있는 이동 거리(칸). */
+  public claimBudget: number = CLAIM_BUDGET.START;
+  /** 보낸 위치가 벽과 겹쳐 받아들이지 못한 시간(초). */
+  public claimBlocked = 0;
 
   public radius = 0.32;
   public moveSpeed: number = BALANCE.PLAYER_MOVE_SPEED;

@@ -5,7 +5,7 @@ import { ANTENNA_COST, ANTENNA_OFFSET, ANTENNA_RAID_SIZE, SIGNAL_DIRECTIONS, SIG
 import { DRONE_COST, DRONE_GOODS, HANGAR_OFFSET, advanceDrones, droneTotal, type DroneHangarState } from './droneHangar';
 import { NAMED_RAIDS, SIEGE_LEADER, raidSize, raidTypeFor, type RaidTypeId } from './namedRaids';
 import { BUFF_TOASTS, CROPS, FOODS, GREENHOUSE_COST, GREENHOUSE_OFFSET, GREENHOUSE_SLOTS, HARVEST_YIELD, LUNCH_DASH_MULT, PIE_MINING_MULT, POT_DAMAGE_MULT, POT_FULLNESS, POT_SERVINGS, SATIETY, SOUP_CALM_SECONDS, SOUP_REGEN_PER_SECOND, TRAY_SPEED, TRAY_WATTS, advanceGreenhouse, satietyMultiplier, type GreenhouseState, type PlanterState, type PotState } from './farming';
-import { PREDICTION_SNAP_TILES } from '../net/movementPrediction';
+import { CLAIM_BLOCKED_SECONDS, CLAIM_BUDGET } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
 import { getWeaponByItemId, type WeaponDefinition } from '../combat/weaponCatalog';
@@ -790,7 +790,7 @@ export class GameSimulation {
         }
 
         this.updateMovementAndDashFor(p, safeDt, inp);
-        this.acceptClaimedPosition(p, inp);
+        this.acceptClaimedPosition(p, inp, safeDt);
         const curKey = tileKey(p.currentTileCoord);
         if (curKey !== this.lastFogByPlayer.get(p.id)) {
           this.lastFogByPlayer.set(p.id, curKey);
@@ -1297,6 +1297,7 @@ export class GameSimulation {
     const r = p.respawnCoord;
     p.x = r.x + 0.5;
     p.y = r.y + 0.5;
+    p.moveEpoch++;
     p.layer = r.layer;
     p.hp = p.maxHp;
     p.oxygen = p.maxOxygen;
@@ -1420,6 +1421,11 @@ export class GameSimulation {
       vy = my * p.moveSpeed * speedMult;
     }
 
+    // 위치를 직접 보내는 참가자는 서버가 앞질러 옮기지 않는다. 회선이 밀렸을 때 앞뒤로 튀는 원인이 된다.
+    if (p.claimAge !== null) {
+      if (p.claimAge > 0.3) p.isMoving = false;
+      return;
+    }
     this.movePlayerWithCollision(p, vx * dt, vy * dt);
   }
 
@@ -1430,10 +1436,28 @@ export class GameSimulation {
     this.updateMovementAndDashFor(p, Math.min(0.05, dt), input);
   }
 
-  private acceptClaimedPosition(p: PlayerState, input: PlayerInputState): void {
+  private acceptClaimedPosition(p: PlayerState, input: PlayerInputState, dt: number): void {
     const { claimX: x, claimY: y } = input;
+    if (p.claimAge !== null) p.claimAge += dt;
+    p.claimBudget = Math.min(CLAIM_BUDGET.MAX, p.claimBudget + CLAIM_BUDGET.SPEED * dt);
     if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return;
-    if (Math.hypot(x - p.x, y - p.y) > PREDICTION_SNAP_TILES || this.overlapsSolid(x, y, p.radius, p.layer)) return;
+    p.claimAge ??= 0;
+    // 강제로 옮기기 전에 보낸 위치가 늦게 도착한 것은 버린다.
+    if ((input.claimEpoch ?? p.moveEpoch) !== p.moveEpoch) return;
+    const moved = Math.hypot(x - p.x, y - p.y);
+    if (moved > p.claimBudget) {
+      p.moveEpoch++;
+      return;
+    }
+    if (this.overlapsSolid(x, y, p.radius, p.layer)) {
+      // 벽 소식이 늦게 닿는 동안은 기다리고, 계속 겹쳐 있으면 서버 위치로 되돌린다.
+      p.claimBlocked += dt;
+      if (p.claimBlocked > CLAIM_BLOCKED_SECONDS) { p.claimBlocked = 0; p.moveEpoch++; }
+      return;
+    }
+    p.claimBudget -= moved;
+    p.claimBlocked = 0;
+    p.claimAge = 0;
     p.x = x;
     p.y = y;
   }
@@ -3782,6 +3806,7 @@ export class GameSimulation {
       .find(([dx, dy]) => !this.overlapsSolid(elevator.x + dx + 0.5, elevator.y + dy + 0.5, p.radius, layer));
     if (!spot) { this.emitToast('승강기 앞이 막혀 있어요.', p.id); return; }
     p.layer = layer;
+    p.moveEpoch++;
     p.x = elevator.x + spot[0] + 0.5; p.y = elevator.y + spot[1] + 0.5;
     this.revealFogAround(p.x, p.y, p.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
     this.emitToast(layer < 0 ? '지하로 내려왔어요.' : '지상으로 올라왔어요.', p.id);

@@ -1,16 +1,18 @@
 import type { GameSimulation } from '../simulation/gameSimulation';
 import type { PlayerInputState } from '../simulation/playerState';
 
-/** 서버와 이만큼 벌어지면 부활·강제 이동으로 보고 서버 위치를 따른다. */
-export const PREDICTION_SNAP_TILES = 4;
+/**
+ * 참가자가 옮겨 갈 수 있는 거리. 1초에 SPEED칸씩 쌓이고 움직인 만큼 줄어든다.
+ * 회선이 밀렸다가 위치가 여러 번에 나뉘어 도착해도 그동안 걸은 만큼은 모두 받아들인다.
+ */
+export const CLAIM_BUDGET = { START: 30, MAX: 75, SPEED: 9 } as const;
+export const CLAIM_BLOCKED_SECONDS = 0.5;
 
 /**
  * 협동 참가자의 내 캐릭터를 입력 즉시 움직인다.
- * 서버는 늦게 따라오며, 무리 없는 위치면 참가자가 보낸 위치를 받아들인다.
+ * 서버는 참가자가 보낸 위치를 따라오고, 강제로 옮겼을 때만 moveEpoch를 올려 참가자 화면을 되돌린다.
  */
 export class MovementPredictor {
-  private idleSeconds = 0;
-
   public predict(sim: GameSimulation, input: PlayerInputState, dt: number): void {
     const p = sim.player;
     if (p.lifeState !== 'alive') {
@@ -19,26 +21,23 @@ export class MovementPredictor {
       return;
     }
     sim.predictMovement(input, dt);
-    this.idleSeconds = p.isMoving ? 0 : this.idleSeconds + dt;
     input.claimX = p.x;
     input.claimY = p.y;
+    input.claimEpoch = p.moveEpoch;
   }
 
   /** 서버 상태를 덮어쓴 뒤에도 내 위치와 구르기는 화면에서 먼저 계산한 값을 유지한다. */
   public reconcile(sim: GameSimulation, applyServerState: () => void): void {
     const before = sim.player;
     const local = {
-      x: before.x, y: before.y, layer: before.layer, aim: before.aimAngleRad, moving: before.isMoving,
+      x: before.x, y: before.y, layer: before.layer, epoch: before.moveEpoch, aim: before.aimAngleRad, moving: before.isMoving,
       dashTimer: before.dashTimer, dashCooldownTimer: before.dashCooldownTimer, alive: before.lifeState === 'alive',
     };
     applyServerState();
     const p = sim.player;
-    const gap = Math.hypot(p.x - local.x, p.y - local.y);
-    if (!local.alive || p.lifeState !== 'alive' || p.layer !== local.layer || gap > PREDICTION_SNAP_TILES) return;
-    // 멈춘 지 한참인데도 어긋나 있으면 서버가 받지 않은 위치이므로 천천히 맞춘다.
-    const pull = this.idleSeconds > 0.8 && gap > 0.05 ? 0.2 : 0;
-    p.x = local.x + (p.x - local.x) * pull;
-    p.y = local.y + (p.y - local.y) * pull;
+    if (!local.alive || p.lifeState !== 'alive' || p.layer !== local.layer || p.moveEpoch !== local.epoch) return;
+    p.x = local.x;
+    p.y = local.y;
     p.aimAngleRad = local.aim;
     p.isMoving = local.moving;
     p.dashTimer = local.dashTimer;
