@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 25, date: '2026-12-22', title: '함선에서 걸어 나오기', items: [
+    '불시착하면 해치가 열리고 내 캐릭터가 함선에서 걸어 나와요.',
+  ] },
   { id: 24, date: '2026-12-22', title: '도담의 긴 안내와 도전과제', items: [
     '임무 목록 대신 도담이 첫 포탑 이후에도 다음 할 일을 교신으로 알려 줘요. 잠시 뒤 접히고, 얼굴을 누르면 다시 펴져요.',
     '도전과제 14개가 생겼어요. Esc 메뉴의 도전과제에서 확인하세요.',
