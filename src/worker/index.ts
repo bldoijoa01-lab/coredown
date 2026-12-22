@@ -68,7 +68,7 @@ export class CoredownHub {
       return response.ok ? response.text() : null;
     });
     this.accounts = new AccountService(this.saves);
-    this.hub = new RoomHub({ store });
+    this.hub = new RoomHub({ store, accounts: this.accounts });
     this.hub.startLoop();
   }
 

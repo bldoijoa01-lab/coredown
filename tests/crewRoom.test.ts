@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import type { HostToClientMessage } from '../src/core';
+import { AccountService } from '../src/server/accounts';
+import { RoomHub, type HubClient } from '../src/server/roomHub';
+
+async function setup() {
+  const storage = new Map<string, string>();
+  const store = { read: async (key: string) => storage.get(key) ?? null,
+    write: async (key: string, value: string) => { storage.set(key, value); } };
+  const accounts = new AccountService(store);
+  const auth = async (name: string) => {
+    const reply = await accounts.handle({ op: 'register', name, pin: '1234', profile: {} }, name);
+    return { name, token: reply.body.token as string };
+  };
+  let count = 0;
+  const client = (hub: RoomHub) => {
+    const messages: HostToClientMessage[] = [];
+    const socket: HubClient = { id: `c${++count}`, close: () => {}, send: (raw) => messages.push(JSON.parse(raw)) };
+    return {
+      socket, messages,
+      send: (message: object) => hub.handleMessage(socket, JSON.stringify(message)),
+      last: <T extends HostToClientMessage['type']>(type: T) =>
+        messages.filter((m): m is Extract<HostToClientMessage, { type: T }> => m.type === type).at(-1),
+    };
+  };
+  const hub = () => new RoomHub({ store, accounts });
+  return { hub, client, host: await auth('방장'), friend: await auth('친구'), stranger: await auth('남남') };
+}
+
+describe('우리 방', () => {
+  it('waits in the lobby, starts together and stays open for invited accounts only', async () => {
+    const { hub: makeHub, client, host, friend, stranger } = await setup();
+    const hub = makeHub();
+    const owner = client(hub);
+    await owner.send({ type: 'crew_create', auth: host });
+    const code = owner.last('crew_rooms')!.rooms[0]!.code;
+    await owner.send({ type: 'crew_edit', auth: host, roomCode: code, op: 'invite', friend: '친구' });
+    expect(owner.last('crew_rooms')!.rooms[0]!.members).toEqual(['방장', '친구']);
+
+    const guest = client(hub);
+    await guest.send({ type: 'crew_list', auth: friend });
+    expect(guest.last('crew_rooms')!.rooms.map((room) => room.code)).toEqual([code]);
+    await guest.send({ type: 'crew_enter', auth: friend, roomCode: code });
+    expect(guest.last('crew_room')!.room).toMatchObject({ started: false, present: ['친구'] });
+    await guest.send({ type: 'crew_start' });
+    expect(guest.last('welcome')).toBeUndefined();
+
+    const outsider = client(hub);
+    await outsider.send({ type: 'crew_enter', auth: stranger, roomCode: code });
+    await outsider.send({ type: 'ws_join', roomCode: code, playerId: 'x', playerName: 'x' });
+    await outsider.send({ type: 'crew_enter', auth: { name: '친구', token: stranger.token }, roomCode: code });
+    expect(outsider.messages.every((m) => m.type === 'error')).toBe(true);
+
+    await owner.send({ type: 'crew_enter', auth: host, roomCode: code });
+    await owner.send({ type: 'crew_start' });
+    expect(owner.last('welcome')).toMatchObject({ playerId: 'acct:방장', crew: { landing: true } });
+    expect(guest.last('welcome')).toMatchObject({ playerId: 'acct:친구', crew: { landing: true } });
+    await hub.shutdown();
+
+    const later = makeHub();
+    const back = client(later);
+    await back.send({ type: 'crew_enter', auth: friend, roomCode: code });
+    expect(back.last('welcome')).toMatchObject({ crew: { landing: false } });
+
+    const boss = client(later);
+    await boss.send({ type: 'crew_edit', auth: host, roomCode: code, op: 'remove', friend: '친구' });
+    expect(back.last('error')!.message).toBe('방에서 나왔어요.');
+    await back.send({ type: 'crew_list', auth: friend });
+    expect(back.last('crew_rooms')!.rooms).toEqual([]);
+    await later.shutdown();
+  });
+
+  it('refuses unknown friends and lets only the owner invite', async () => {
+    const { hub: makeHub, client, host, friend } = await setup();
+    const hub = makeHub();
+    const owner = client(hub);
+    await owner.send({ type: 'crew_create', auth: host });
+    const code = owner.last('crew_rooms')!.rooms[0]!.code;
+    await owner.send({ type: 'crew_edit', auth: host, roomCode: code, op: 'invite', friend: '없는사람' });
+    expect(owner.last('error')!.message).toContain('계정이 없어요');
+    await owner.send({ type: 'crew_edit', auth: host, roomCode: code, op: 'invite', friend: '친구' });
+    const guest = client(hub);
+    await guest.send({ type: 'crew_edit', auth: friend, roomCode: code, op: 'invite', friend: '남남' });
+    expect(guest.last('error')!.message).toBe('방장만 할 수 있어요.');
+    await guest.send({ type: 'crew_edit', auth: friend, roomCode: code, op: 'remove', friend: '친구' });
+    expect(guest.last('crew_rooms')!.rooms).toEqual([]);
+    await hub.shutdown();
+  });
+});

@@ -23,7 +23,7 @@ export class CoredownServer {
     const store = this.createFileStore();
     this.accounts = new AccountService(store);
     this.hub = new RoomHub({
-      store, tickRateHz: options.tickRateHz,
+      store, tickRateHz: options.tickRateHz, accounts: this.accounts,
     });
     this.wsServer = new MinimalWsServer({
       onMessage: (client, text) => {
