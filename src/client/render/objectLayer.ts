@@ -199,6 +199,16 @@ export class ObjectLayer {
             intensity: 1.0,
             flickerSeed: 0,
           });
+        } else if (tile.object === TileObjectType.RestoredWreck) {
+          this.lights.push({
+            worldX: wx + 0.5,
+            worldY: wy + 0.35,
+            radiusTiles: 5.5,
+            colorHex: '#ffd98a',
+            bloomHex: 0xffd27a,
+            intensity: 0.9,
+            flickerSeed: 0,
+          });
         } else if (tile.object === TileObjectType.GlowTree) {
           this.lights.push({
             worldX: wx + 0.5,

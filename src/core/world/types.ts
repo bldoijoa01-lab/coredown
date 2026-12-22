@@ -73,6 +73,8 @@ export enum TileObjectType {
   SurveyedWreck = 35,
   SurveyedTerminal = 36,
   GeothermalVent = 37,
+  /** 38 is reserved for the removed personal locker (see worldSave). */
+  RestoredWreck = 39,
 }
 
 export interface TileObjectDefinition {

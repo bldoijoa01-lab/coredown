@@ -102,6 +102,8 @@ export interface WorldSaveSnapshot {
   readonly modifiedTiles: readonly TileDelta[];
   readonly exploredCells: readonly string[];
   readonly chests: readonly SerializedChest[];
+  /** 함선 복원에 넣은 재료. 이전 세이브에는 없다. */
+  readonly shipContributions?: readonly (readonly [ItemId, number])[];
   readonly furnaces: readonly FurnaceState[];
   readonly assemblers?: readonly AssemblerState[];
   readonly researchStations?: readonly TileCoord[];
@@ -232,6 +234,7 @@ export function serializeSimulation(
     modifiedTiles: sim.world.getModifiedTiles(),
     exploredCells: Array.from(sim.exploredCells),
     chests,
+    shipContributions: [...sim.shipContributions],
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
     assemblers: Array.from(sim.assemblers.values()).map((a) => ({ ...a, coord: { ...a.coord } })),
     researchStations: Array.from(sim.researchStations.values()).map((c) => ({ ...c })),
@@ -382,6 +385,8 @@ export function deserializeSimulation(
   sim.stats.structuresBuilt = snapshot.stats.structuresBuilt;
   sim.stats.nestsDestroyed = snapshot.stats.nestsDestroyed ?? 0;
 
+  sim.shipContributions.clear();
+  for (const [id, count] of snapshot.shipContributions ?? []) sim.shipContributions.set(id, count);
   sim.chests.clear();
   for (const ch of snapshot.chests) {
     const inv = new Inventory(CHEST_INVENTORY_SLOTS);

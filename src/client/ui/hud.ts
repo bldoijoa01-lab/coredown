@@ -2064,14 +2064,16 @@ export class Stage1Hud {
       const chestPanel = document.createElement('div');
       chestPanel.className = 'panel shared-storage-panel';
       chestPanel.setAttribute('role', 'region');
-      chestPanel.setAttribute('aria-label', '보급 상자');
+      const coord = sim.player.openChestCoord;
+      const storageName = coord && sim.world.getTile(coord).object === TileObjectType.RestoredWreck ? '함선 창고' : '보급 상자';
+      chestPanel.setAttribute('aria-label', storageName);
       const header = document.createElement('div');
       header.className = 'panel-header';
-      header.innerHTML = '<span>보급 상자 (클릭→가방)</span>';
+      header.innerHTML = `<span>${storageName} (클릭→가방)</span>`;
       const closeBtn = document.createElement('button');
       closeBtn.className = 'btn';
       closeBtn.textContent = 'X';
-      closeBtn.setAttribute('aria-label', '보급 상자 닫기');
+      closeBtn.setAttribute('aria-label', `${storageName} 닫기`);
       closeBtn.addEventListener('click', () => {
         this.transport.requestCloseChest();
         this.forceRefresh();

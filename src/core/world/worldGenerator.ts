@@ -22,6 +22,7 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   [TileObjectType.ShipWreck]: facility(TileObjectType.ShipWreck, '불시착 함선 잔해', 0),
   [TileObjectType.AncientTerminal]: facility(TileObjectType.AncientTerminal, '고대 유적 단말기', 0),
   [TileObjectType.SurveyedWreck]: facility(TileObjectType.SurveyedWreck, '조사한 함선 잔해', 0),
+  [TileObjectType.RestoredWreck]: facility(TileObjectType.RestoredWreck, '함선 비상 전원', 0),
   [TileObjectType.SurveyedTerminal]: facility(TileObjectType.SurveyedTerminal, '해독한 단말기', 0),
   [TileObjectType.GeothermalVent]: facility(TileObjectType.GeothermalVent, '지열 간헐천', 0),
   [TileObjectType.None]: {
