@@ -7,6 +7,7 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 41, date: '2026-12-22', title: '바로 방 만들기', items: ['상시 서버 방은 접속 코드 없이 바로 만들고 참가할 수 있어요.'] },
   { id: 40, date: '2026-12-22', title: '새 광물과 자동 채굴기', items: [
     '암석 지대에 석탄·주석·석영 광맥이 생겼어요.',
     '합금로(돌 20 · 철 주괴 6) 곁에서 청동 합금과 강철판을, 용광로 곁에서 유리를 만들어요.',
