@@ -9,6 +9,9 @@ export class AdvancementTree {
   private readonly panel = document.createElement('div');
   private readonly body = document.createElement('div');
   private readonly detail = document.createElement('p');
+  private readonly tabs = document.createElement('div');
+  private tab = ADVANCEMENTS[0]!.tab;
+  private flags: ReadonlySet<string> = new Set();
   private readonly count = document.createElement('span');
   private readonly popup = document.createElement('div');
   private readonly queue: { title: string; name: string; icon: string }[] = [];
@@ -30,8 +33,16 @@ export class AdvancementTree {
     close.onclick = () => this.close();
     header.append(title, this.count, close);
     this.body.className = 'adv-scroll';
+    this.tabs.className = 'adv-tabs';
+    for (const name of new Set(ADVANCEMENTS.map((a) => a.tab))) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.tab = name;
+      button.onclick = () => { this.tab = name; this.detail.textContent = ''; this.render(this.flags); };
+      this.tabs.append(button);
+    }
     this.detail.className = 'adv-detail';
-    this.panel.append(header, this.body, this.detail);
+    this.panel.append(header, this.tabs, this.body, this.detail);
     this.popup.className = 'adv-popup';
     this.popup.setAttribute('role', 'status');
     this.popup.hidden = true;
@@ -39,12 +50,13 @@ export class AdvancementTree {
   }
 
   public get isOpen(): boolean { return !this.panel.hidden; }
-  public open(): void { this.panel.hidden = false; }
+  public open(): void { this.panel.hidden = false; this.render(this.flags); }
   public close(): void { this.panel.hidden = true; }
 
   /** 새로 생긴 달성 기록을 알리고, 열려 있으면 나무를 다시 그린다. */
   public update(world: unknown, flags: ReadonlySet<string>): void {
     if (world !== this.world) { this.world = world; this.seen = null; this.queue.length = 0; this.popupLeft = 0; this.popup.hidden = true; this.sig = ''; }
+    this.flags = flags;
     const done = ADVANCEMENTS.filter((a) => flags.has(advancementFlag(a.id)));
     // 이미 저장돼 있던 기록은 다시 알리지 않는다.
     this.seen ??= new Set(done.map((a) => a.id));
@@ -76,12 +88,18 @@ export class AdvancementTree {
 
   private render(flags: ReadonlySet<string>): void {
     const has = (id: string | null): boolean => id === null || flags.has(advancementFlag(id));
-    const sig = ADVANCEMENTS.map((a) => (has(a.id) ? 1 : 0)).join('');
+    const sig = this.tab + ADVANCEMENTS.map((a) => (has(a.id) ? 1 : 0)).join('');
     if (sig === this.sig) return;
     this.sig = sig;
     this.count.textContent = `${ADVANCEMENTS.filter((a) => has(a.id)).length} / ${ADVANCEMENTS.length}`;
-    const width = (Math.max(...ADVANCEMENTS.map((a) => a.col)) + 1) * STEP_X;
-    const height = (Math.max(...ADVANCEMENTS.map((a) => a.row)) + 1) * STEP_Y;
+    for (const button of this.tabs.querySelectorAll('button')) {
+      const list = ADVANCEMENTS.filter((a) => a.tab === button.dataset.tab);
+      button.textContent = `${button.dataset.tab} ${list.filter((a) => has(a.id)).length}/${list.length}`;
+      button.classList.toggle('active', button.dataset.tab === this.tab);
+    }
+    const nodes = ADVANCEMENTS.filter((a) => a.tab === this.tab);
+    const width = (Math.max(...nodes.map((a) => a.col)) + 1) * STEP_X;
+    const height = (Math.max(...nodes.map((a) => a.row)) + 1) * STEP_Y;
     const canvas = document.createElement('div');
     canvas.className = 'adv-canvas';
     canvas.style.width = `${width}px`;
@@ -90,7 +108,7 @@ export class AdvancementTree {
     lines.setAttribute('width', String(width));
     lines.setAttribute('height', String(height));
     const at = (a: Advancement) => ({ x: a.col * STEP_X + STEP_X / 2, y: a.row * STEP_Y + BOX / 2 + 4 });
-    for (const a of ADVANCEMENTS) {
+    for (const a of nodes) {
       const parent = ADVANCEMENTS.find((p) => p.id === a.parent);
       if (!parent) continue;
       const from = at(parent), to = at(a), mid = from.x + STEP_X / 2;
@@ -100,7 +118,7 @@ export class AdvancementTree {
       lines.append(path);
     }
     canvas.append(lines);
-    for (const a of ADVANCEMENTS) {
+    for (const a of nodes) {
       const state = has(a.id) ? 'done' : has(a.parent) ? 'next' : 'locked';
       const button = document.createElement('button');
       button.type = 'button';

@@ -1597,3 +1597,6 @@ body {
 .adv-popup b { color:#ffe066; font-size:12px; }
 @keyframes adv-in { from { transform:translateX(120%); } to { transform:none; } }
 @media (prefers-reduced-motion: reduce) { .adv-popup { animation:none; } }
+.adv-tabs { display:flex; flex-wrap:wrap; gap:4px; }
+.adv-tabs button { padding:4px 10px; font:inherit; font-size:12px; color:#b8d5d0; background:#19373b; border:1px solid #426360; border-radius:4px; cursor:pointer; }
+.adv-tabs button.active { color:#1d1605; background:#ffd96a; border-color:#ffd96a; }
