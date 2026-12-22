@@ -15,6 +15,8 @@ export interface StarterState {
   readonly furnaces: number;
   /** 추락 지점에 아직 안 연 화물 상자 수. 남아 있으면 채집보다 먼저 안내한다. */
   readonly crates?: number;
+  /** 기지 자리가 추락한 함선으로 정해진 월드인지. */
+  readonly shipBase?: boolean;
   /** 협동 월드인지. 늦게 합류한 사람에게만 따로 안내한다. */
   readonly shared: boolean;
   /** 이 월드에서 창과 곡괭이를 한 번 갖춘 적이 있는지. */
@@ -80,6 +82,9 @@ export function starterTask(s: StarterState): StarterTask | null {
     case 0: return task('몸을 지킬 창 만들기', `들려? 살아 있구나! WASD로 움직여 봐. 뭐가 나올지 모르니 창부터 만들자. ${GATHER}`,
       [[ItemId.Wood, 4], [ItemId.Stone, 2], [ItemId.Fiber, 2]], '재료는 다 모였네. C를 눌러 ‘목재/돌 창’을 만들어.');
     case 1:
+      if (s.shipBase) {
+        return task('함선을 기지로 바꾸기', '이제 버틸 자리가 필요해. 추락한 함선을 우클릭해서 비상 기지를 가동해. 설비를 돌리기 전까진 그놈들이 조용할 거야.');
+      }
       if (s.players > 1) {
         return task('기지 코어 설치하기', s.count(ItemId.CoreKit) > 0
           ? '네가 코어 키트를 갖고 있어. 1번을 누르고 빈 땅을 클릭해 후보를 잡아. 모두 가까이에서 OK해야 설치돼.'

@@ -474,6 +474,8 @@ function valueNoise(x: number, y: number, layer: number, frequency: number, seed
 
 // Keep the terrain and reward rules for each saved layout stable.
 export type WorldLayout = 'legacy' | 'seeded_scout' | 'crash_site';
+/** 게임에서 새로 만드는 월드의 배치. 저장 월드는 저장된 배치를 따른다. */
+export const NEW_WORLD_LAYOUT: WorldLayout = 'crash_site';
 
 /** 새 월드의 추락 지점: 착륙하자마자 화면에 보이는 거리. [x, y]는 선체 해치 타일이다. */
 const CRASH_SITES = [[0, -3], [-3, -3], [1, -4], [-1, -4]] as const;
@@ -516,7 +518,7 @@ export function getEarlyScoutRoute(seed: number, layout: WorldLayout) {
   return { ...route, wreck, bonus: { id, count: id === ItemId.BasicAmmo ? 10 : 1 } };
 }
 
-export function getLandmarkSites(seed: number, layout: WorldLayout = 'crash_site') {
+export function getLandmarkSites(seed: number, layout: WorldLayout = 'seeded_scout') {
   const offset = Math.abs(seed % 9) - 4;
   const [wreckX, wreckY] = getEarlyScoutRoute(seed, layout).wreck;
   return [
@@ -534,7 +536,7 @@ export class ConcentricWorldGenerator {
   private readonly landmarks: ReturnType<typeof getLandmarkSites>;
   public readonly scoutRoute: ReturnType<typeof getEarlyScoutRoute>;
 
-  constructor(seed: number, worldRadius = 256, public readonly layout: WorldLayout = 'crash_site') {
+  constructor(seed: number, worldRadius = 256, public readonly layout: WorldLayout = 'seeded_scout') {
     this.seed = seed | 0;
     this.worldRadius = worldRadius;
     this.landmarks = getLandmarkSites(this.seed, layout);

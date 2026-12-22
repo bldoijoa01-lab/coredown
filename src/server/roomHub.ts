@@ -4,6 +4,7 @@ import {
   applyClientAction,
   buildStatePacket,
   deserializeSimulation,
+  NEW_WORLD_LAYOUT,
   generateRoomCode,
   mergePlayerInput,
   pushSafeBackup,
@@ -312,6 +313,7 @@ export class RoomHub {
       sim = new GameSimulation(seed, 256, {
         difficulty,
         hardcore,
+        worldLayout: NEW_WORLD_LAYOUT,
         localPlayerId: msg.playerId,
         localPlayerName: msg.playerName,
       });

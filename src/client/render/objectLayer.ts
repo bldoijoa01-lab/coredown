@@ -25,6 +25,10 @@ export class ObjectLayer {
   private readonly sprites = new Map<string, ActiveObjectSprite>();
   private readonly lights: VisibleLight[] = [];
   private animTime = 0;
+  private transformAt: number | null = null;
+  private transformStage = -1;
+  /** 함선이 기지로 접히는 단계마다 불린다(효과음용). */
+  onShipTransform?: (stage: number) => void;
 
   constructor(atlas: PixelSpriteAtlas) {
     this.atlas = atlas;
@@ -121,7 +125,20 @@ export class ObjectLayer {
                       : animFrame;
         const bigWreck = (tile.object === TileObjectType.ShipWreck || tile.object === TileObjectType.SurveyedWreck ||
           tile.object === TileObjectType.RestoredWreck) && world.getTile({ x: wx - 1, y: wy, layer }).object === TileObjectType.WreckHull;
-        const tex = bigWreck ? this.atlas.getCrashedShipTexture(tile.object) : this.atlas.getObjectTexture(tile.object, wx, wy, objFrame);
+        const shipBase = tile.object === TileObjectType.Core && world.generator.layout === 'crash_site';
+        // 방금까지 함선이던 자리가 기지가 되면 접히는 과정을 보여 준다.
+        if (shipBase && entry && (entry.type === TileObjectType.ShipWreck || entry.type === TileObjectType.SurveyedWreck)) {
+          this.transformAt = this.animTime;
+          this.transformStage = -1;
+        }
+        let stage = 3;
+        if (shipBase && this.transformAt !== null) {
+          stage = Math.min(3, Math.floor((this.animTime - this.transformAt) / 0.55));
+          if (stage !== this.transformStage) { this.transformStage = stage; this.onShipTransform?.(stage); }
+          if (stage >= 3) this.transformAt = null;
+        }
+        const tex = shipBase ? this.atlas.getShipBaseTexture(stage)
+          : bigWreck ? this.atlas.getCrashedShipTexture(tile.object) : this.atlas.getObjectTexture(tile.object, wx, wy, objFrame);
         if (!tex) {
           continue;
         }
@@ -155,6 +172,13 @@ export class ObjectLayer {
           tile.object === TileObjectType.ElectricFence || tile.object === TileObjectType.DischargeCoil
         ) {
           entry.sprite.texture = tex;
+        }
+
+        if (shipBase) {
+          entry.sprite.texture = tex;
+          // 단계가 바뀌는 순간마다 덜컥거린다.
+          const since = this.transformAt === null ? 1 : (this.animTime - this.transformAt) % 0.55;
+          entry.sprite.x = (wx + 0.5) * TILE_PX + (since < 0.16 ? Math.sin(since * 110) * 2 : 0);
         }
 
         // Organic gentle breeze sway on trees and wildflower grass tufts

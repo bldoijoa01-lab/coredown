@@ -10,6 +10,7 @@ import {
   buildStatePacket,
   createEmptyInput,
   deserializeSimulation,
+  NEW_WORLD_LAYOUT,
   generateRoomCode,
   serializeSimulation,
   type ClientToHostMessage,
@@ -173,6 +174,7 @@ export class WebRtcHostTransport implements IGameTransport {
     } else {
       this.sim = new GameSimulation(opts.seed, 256, {
         ...opts.simOptions,
+        worldLayout: NEW_WORLD_LAYOUT,
         localPlayerId: opts.playerId,
         localPlayerName: opts.playerName,
       });
@@ -507,6 +509,7 @@ export class WebRtcHostTransport implements IGameTransport {
   public resetSeed(seed: number, options?: GameSimulationOptions): GameSimulation {
     this.sim = new GameSimulation(seed, this.sim.world.worldRadius, {
       ...options,
+      worldLayout: NEW_WORLD_LAYOUT,
       localPlayerId: this.localPlayerId,
       localPlayerName: this.sim.player.name,
     });

@@ -2,7 +2,7 @@ import { TileObjectType, getObjectDefinition, type GameSimulation } from '../../
 import type { BrowserInput } from './browserInput';
 
 const LANDMARKS = new Set([TileObjectType.ShipWreck, TileObjectType.SurveyedWreck, TileObjectType.RestoredWreck,
-  TileObjectType.AncientTerminal, TileObjectType.SurveyedTerminal, TileObjectType.CargoCrate]);
+  TileObjectType.AncientTerminal, TileObjectType.SurveyedTerminal, TileObjectType.CargoCrate, TileObjectType.WreckHull]);
 
 /** 상호작용 버튼은 가리키는 곳이 없으므로, 손이 닿는 가장 가까운 설비나 지점을 고른다. */
 export function nearestInteractable(sim: GameSimulation): { x: number; y: number } | null {

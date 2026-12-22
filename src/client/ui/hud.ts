@@ -569,6 +569,7 @@ export class Stage1Hud {
       flags: sim.guideFlags, count: (id) => sim.player.inventory.countOf(id),
       players: sim.getConnectedPlayers().length,
       furnaces: sim.furnaces.size,
+      shipBase: sim.hasShipBase,
       crates: getCargoCrates(sim.world.seed, sim.world.generator.layout)
         .filter((c) => sim.world.getTile({ ...c, layer: 0 }).object === TileObjectType.CargoCrate).length,
     });
@@ -605,8 +606,8 @@ export class Stage1Hud {
     const scout = ['move', 'gather', 'found:wreck'].filter((x) => f.has(x)).length;
     const [wreckX, wreckY] = sim.world.generator.scoutRoute.wreck;
     const steps: Array<[boolean, string, string]> = [
-      [!!sim.coreCoord && scout === 3, '정찰하고 코어 설치',
-        `WASD 이동 · Shift 구르기 · 채집 · 착륙지 ${directionLabel(Math.atan2(wreckY, wreckX))} 함선 잔해 · 코어 설치`],
+      [!!sim.coreCoord && scout === 3, sim.hasShipBase ? '함선을 기지로 바꾸기' : '정찰하고 코어 설치',
+        `WASD 이동 · Shift 구르기 · 채집 · 착륙지 ${directionLabel(Math.atan2(wreckY, wreckX))} 함선 잔해 · ${sim.hasShipBase ? '함선 우클릭으로 기지 가동' : '코어 설치'}`],
       [builtBasic === basic.length, '기초 도구와 설비 제작', `돌 곡괭이·창·작업대·용광로 (${builtBasic}/${basic.length})`],
       [f.has('generator-running') && f.has('switch-used') && f.has('turret-supply'), '전력망과 방어선', '발전기에 연료를 넣고 포탑 옆에 상자를 두세요. F1로 배선을 보고 스위치는 우클릭으로 작동해요.'],
       [f.has('night') && (f.has('light-built') || sim.electricLamps.size > 0), '첫 야간 대비', '조명을 설치하세요. 밤에는 신호가 1.4배 넓어지고 외곽에서 배회 개체가 나타나요.'],
@@ -918,7 +919,9 @@ export class Stage1Hud {
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner safe starter';
       const subText =
-        playerCount >= 2
+        sim.hasShipBase
+          ? '추락한 함선을 우클릭 · 기지 가동'
+          : playerCount >= 2
           ? `<b>1</b>번 코어 키트로 빈 땅을 클릭해요. 후보 ${BALANCE.CORE_PROPOSAL_OK_RADIUS}타일 안에서 모두 동의하면 설치돼요.`
           : sim.player.selectedHotbarIndex === 0 && sim.player.activeHotbarSet === 0
             ? '가까운 빈 땅 클릭 · 코어 설치'

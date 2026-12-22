@@ -485,6 +485,25 @@ function buildCrashedShip(type: TileObjectType): Texture {
   return toNearestTexture(addGroundShadow(addOutline(c, '#171d29'), 56, 60, 54, 5, 0.34));
 }
 
+function buildShipBase(stage: number): Texture {
+  const [c, ctx] = makeCanvas(64, 64);
+  const done = stage >= 3;
+  // 접혀 들어오는 날개: 단계가 오를수록 좁아진다.
+  const wing = [0, 14, 7, 2][stage] ?? 2;
+  px(ctx, 16 - wing, 40, wing + 2, 16, '#4a6a70'); px(ctx, 46, 40, wing + 2, 16, '#4a6a70');
+  px(ctx, 16 - wing, 40, wing, 3, '#e08347'); px(ctx, 48, 40, wing, 3, '#e08347');
+  // 일어서는 본체
+  const top = [0, 34, 24, 16][stage] ?? 16;
+  px(ctx, 16, top, 32, 58 - top, '#789896'); px(ctx, 16, top, 32, 3, '#b5c5ad'); px(ctx, 16, 50, 32, 8, '#4a6a70');
+  px(ctx, 19, top + 3, 4, 55 - top, '#e08347'); px(ctx, 41, top + 3, 4, 55 - top, '#e08347');
+  // 코어 창
+  px(ctx, 25, top + 6, 14, 10, '#152b35'); px(ctx, 27, top + 8, 10, 6, done ? '#92f9e7' : '#3d6b78');
+  if (done) { px(ctx, 28, top + 9, 3, 2, '#ffffff'); px(ctx, 31, 6, 2, 10, '#596877'); px(ctx, 28, 3, 8, 4, '#5ef2ff'); }
+  px(ctx, 26, 46, 12, 12, '#152b35'); px(ctx, 28, 48, 8, 10, done ? '#2f7a68' : '#231c1a');
+  for (const x of [12, 50]) px(ctx, x, 56, 4, 4, '#2b4a53');
+  return toNearestTexture(addGroundShadow(addOutline(c, '#171d29'), 32, 60, 28, 5, 0.34));
+}
+
 function buildCargoCrate(): Texture {
   const [c, ctx] = makeCanvas(16, 20);
   px(ctx, 2, 8, 12, 10, '#a66a3c'); px(ctx, 2, 8, 12, 3, '#d29a5c'); px(ctx, 2, 13, 12, 2, '#5d6f78');
@@ -1176,6 +1195,15 @@ export class PixelSpriteAtlas {
     const key = `crash/${type}`;
     let texture = this.surveyTextures.get(key);
     if (!texture) { texture = buildCrashedShip(type); this.surveyTextures.set(key, texture); }
+    return texture;
+  }
+
+  /** 함선이 접혀 기지가 되는 단계. 0은 접히기 직전, 3이 완성된 기지다. */
+  public getShipBaseTexture(stage: number): Texture {
+    if (stage <= 0) return this.getCrashedShipTexture(TileObjectType.SurveyedWreck);
+    const key = `base/${stage}`;
+    let texture = this.surveyTextures.get(key);
+    if (!texture) { texture = buildShipBase(stage); this.surveyTextures.set(key, texture); }
     return texture;
   }
 
