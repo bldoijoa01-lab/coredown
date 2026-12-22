@@ -1,7 +1,7 @@
 import { isWildPlant } from '../../core/world/types';
-import { Container, Sprite } from 'pixi.js';
+import { Container, Sprite, type Texture } from 'pixi.js';
 import { GroundType, TileObjectType, type WorldMap } from '../../core';
-import { PixelSpriteAtlas, TILE_PX } from './pixelSprites';
+import { PixelSpriteAtlas, ROCK_LINK, TILE_PX, isRockWall } from './pixelSprites';
 
 export interface VisibleLight {
   readonly worldX: number;
@@ -18,6 +18,8 @@ interface ActiveObjectSprite {
   readonly wx: number;
   readonly wy: number;
   readonly type: TileObjectType;
+  /** 바위가 이웃과 이어진 모양. 옆이 바뀔 때만 다시 센다. */
+  rock?: Texture;
 }
 
 export class ObjectLayer {
@@ -28,6 +30,21 @@ export class ObjectLayer {
   private readonly sprites = new Map<string, ActiveObjectSprite>();
   /** 방금 맞은 물체의 남은 흔들림 시간. */
   private readonly jolts = new Map<string, number>();
+
+  /** 타일이 바뀌면 둘레 바위의 이어진 모양을 다시 고른다. */
+  public refreshRocks(x: number, y: number): void {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const entry = this.sprites.get(`${x + dx},${y + dy}`);
+      if (entry) entry.rock = undefined;
+    }
+  }
+
+  private rockTexture(world: WorldMap, type: TileObjectType, wx: number, wy: number, layer: number): Texture {
+    const L = ROCK_LINK;
+    const rock = (dx: number, dy: number, bit: number) => (isRockWall(world.getTile({ x: wx + dx, y: wy + dy, layer }).object) ? bit : 0);
+    return this.atlas.getRockTexture(type, wx, wy,
+      rock(0, -1, L.N) | rock(1, 0, L.E) | rock(0, 1, L.S) | rock(-1, 0, L.W) | rock(1, -1, L.NE) | rock(1, 1, L.SE) | rock(-1, 1, L.SW) | rock(-1, -1, L.NW));
+  }
 
   public jolt(x: number, y: number): void {
     this.jolts.set(`${x},${y}`, 0.18);
@@ -163,7 +180,9 @@ export class ObjectLayer {
           if (stage !== this.transformStage) { this.transformStage = stage; this.onShipTransform?.(stage); }
           if (stage >= 3) this.transformAt = null;
         }
-        const tex = shipBase ? this.atlas.getShipBaseTexture(stage)
+        const isRock = tile.object !== TileObjectType.Bedrock && isRockWall(tile.object);
+        const rock = isRock ? (entry?.type === tile.object && entry.rock) || this.rockTexture(world, tile.object, wx, wy, layer) : undefined;
+        const tex = rock ? rock : shipBase ? this.atlas.getShipBaseTexture(stage)
           : bigWreck ? this.atlas.getCrashedShipTexture(tile.object) : this.atlas.getObjectTexture(tile.object, wx, wy, objFrame);
         if (!tex) {
           continue;
@@ -174,12 +193,12 @@ export class ObjectLayer {
           const sp = new Sprite(tex);
           this.configureSpritePlacement(sp, tile.object, wx, wy);
           this.container.addChild(sp);
-          entry = { sprite: sp, wx, wy, type: tile.object };
+          entry = { sprite: sp, wx, wy, type: tile.object, rock };
           this.sprites.set(key, entry);
         } else if (entry.type !== tile.object) {
           entry.sprite.texture = tex;
           this.configureSpritePlacement(entry.sprite, tile.object, wx, wy);
-          entry = { sprite: entry.sprite, wx, wy, type: tile.object };
+          entry = { sprite: entry.sprite, wx, wy, type: tile.object, rock };
           this.sprites.set(key, entry);
         } else if (
           tile.object === TileObjectType.Torch ||
@@ -202,6 +221,10 @@ export class ObjectLayer {
           entry.sprite.texture = tex;
         }
 
+        if (rock && entry.rock !== rock) {
+          entry.rock = rock;
+          entry.sprite.texture = rock;
+        }
         if (shipBase) {
           entry.sprite.texture = tex;
           // 단계가 바뀌는 순간마다 덜컥거린다.

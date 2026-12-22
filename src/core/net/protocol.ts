@@ -167,6 +167,10 @@ export interface SerializedPlayerLiveState {
   readonly openAssemblerCoord?: TileCoord | null;
   readonly openResearchCoord?: TileCoord | null;
   readonly inventorySlots?: readonly ItemStack[];
+  /** 팀원에게만: 손에 든 물건과 휘두르는 시간. */
+  readonly heldItem?: ItemId;
+  readonly swingTimer?: number;
+  readonly attackTimer?: number;
 }
 
 export interface ThreatPacket {

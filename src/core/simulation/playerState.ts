@@ -129,6 +129,8 @@ export class PlayerState {
   public openResearchCoord: TileCoord | null = null;
 
   public readonly inventory: Inventory;
+  /** 협동에서 받은 팀원의 손에 든 물건. 팀원의 가방 내용은 보내지 않으므로 따로 받는다. */
+  public sharedHeldItem: ItemId | null = null;
   public respawnCoord: TileCoord = { x: 0, y: 0, layer: 0 };
 
   constructor(
@@ -149,6 +151,13 @@ export class PlayerState {
   /** Effective inventory slot index (0..19) matching active set + hotbar index. */
   public get selectedHotbarSlot(): number {
     return this.activeHotbarSet * HOTBAR_SLOT_COUNT + this.selectedHotbarIndex;
+  }
+
+  /** 지금 손에 든 물건. */
+  public get heldItemId(): ItemId {
+    if (this.sharedHeldItem !== null) return this.sharedHeldItem;
+    const held = this.inventory.getSlot(this.selectedHotbarSlot);
+    return held.count > 0 ? held.id : ItemId.None;
   }
 
   public set selectedHotbarSlot(slot: number) {

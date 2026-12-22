@@ -23,6 +23,17 @@ function hash2D(x: number, y: number, salt: number): number {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
+/** 0~1 사이로 부드럽게 이어지는 잡음. 타일 경계에서도 끊기지 않는다. */
+export function smoothNoise(x: number, y: number, salt: number, period = 0): number {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const at = (a: number, b: number) => (hash2D(period ? ((a % period) + period) % period : a, period ? ((b % period) + period) % period : b, salt) & 1023) / 1023;
+  const fx = x - ix, fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const top = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * sx;
+  const bottom = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * sx;
+  return top + (bottom - top) * sy;
+}
+
 function addOutline(canvas: HTMLCanvasElement, color: string, skipBottomY?: number): HTMLCanvasElement {
   const w = canvas.width;
   const h = canvas.height;
@@ -278,37 +289,115 @@ function buildCrystalTreeCanvas(): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#1c102e'), 11, 25, 6.5, 2.5, 0.30);
 }
 
-function buildRockWallCanvas(oreCol?: string, oreHi?: string): HTMLCanvasElement {
-  // 16x20 outlined 3/4 boulder wall with moss/bevel overhang
-  const [c, ctx] = makeCanvas(16, 20);
-  px(ctx, 1, 3, 14, 11, '#7e8694');
-  px(ctx, 2, 2, 12, 2, '#9fa8b8');
-  px(ctx, 1, 12, 14, 7, '#4c5361');
-  px(ctx, 2, 11, 12, 1, '#b5bfd0');
-  // Rock cracks & mossy top accents
-  px(ctx, 3, 5, 3, 1, '#636b78');
-  px(ctx, 9, 8, 4, 1, '#5d6573');
-  px(ctx, 4, 15, 3, 1, '#393e4a');
-  px(ctx, 10, 14, 3, 2, '#393e4a');
-  px(ctx, 2, 3, 3, 2, '#5a944a');
-  px(ctx, 11, 3, 2, 1, '#68a653');
+/** 이어진 바위의 방향 비트. 붙은 바위끼리는 사이의 테두리를 지워 한 덩어리로 보인다. */
+export const ROCK_LINK = { N: 1, E: 2, S: 4, W: 8, NE: 16, SE: 32, SW: 64, NW: 128 } as const;
 
-  if (oreCol && oreHi) {
-    const spots: Array<[number, number, number, number]> = [
-      [3, 7, 3, 2],
-      [9, 5, 3, 2],
-      [6, 13, 3, 3],
-      [11, 14, 2, 2],
-    ];
-    for (const [ox, oy, ow, oh] of spots) {
-      px(ctx, ox, oy, ow, oh, oreCol);
-      px(ctx, ox, oy, 1, 1, oreHi);
-    }
-  }
-  return addOutline(c, '#1b202b');
+export function isRockWall(obj: TileObjectType): boolean {
+  return obj === TileObjectType.StoneWall || obj === TileObjectType.CopperOreWall || obj === TileObjectType.IronOreWall ||
+    obj === TileObjectType.RareOreWall || obj === TileObjectType.CoalWall || obj === TileObjectType.TinWall ||
+    obj === TileObjectType.QuartzWall || obj === TileObjectType.Bedrock;
 }
 
-function buildWoodWallCanvas(): HTMLCanvasElement {
+/** 모서리 대각선은 양옆이 모두 바위일 때만 뜻이 있다. 그림 가짓수를 줄이려고 나머지는 지운다. */
+export function simplifyRockLinks(mask: number): number {
+  const L = ROCK_LINK;
+  let m = mask;
+  if (!(m & L.N && m & L.E)) m &= ~L.NE;
+  if (!(m & L.S && m & L.E)) m &= ~L.SE;
+  if (!(m & L.S && m & L.W)) m &= ~L.SW;
+  if (!(m & L.N && m & L.W)) m &= ~L.NW;
+  return m;
+}
+
+const ROCK_EDGE = '#1b202b';
+const ROCK_BOTTOM = 19;
+
+/**
+ * 바위 한 칸(16×20). 윗면은 옆 바위와 이어지고, 아래가 트인 칸만 앞면 절벽이 보인다.
+ * 그림의 위 16줄이 타일 한 칸이고 나머지는 아래 칸으로 드리운다.
+ */
+function buildRockWallCanvas(mask: number, variant: number, oreCol?: string, oreHi?: string): HTMLCanvasElement {
+  const L = ROCK_LINK;
+  const [c, ctx] = makeCanvas(16, 20);
+  const n = !!(mask & L.N), e = !!(mask & L.E), s = !!(mask & L.S), w = !!(mask & L.W);
+  const x0 = w ? 0 : 1, x1 = e ? 15 : 14, y0 = n ? 0 : 1, y1 = s ? 19 : ROCK_BOTTOM - 1;
+  // 드러난 모서리를 둥글게 깎는다. 변마다 깎는 양을 달리해 반듯한 상자로 보이지 않게 한다.
+  const cut = [3, 2, 1];
+  const inset = (row: number, a: boolean) => (a && row < 3 ? cut[(row + variant) % 3 === 0 && row === 2 ? 1 : row]! : 0);
+  const inside = (x: number, y: number): boolean => {
+    if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+    const top = y - y0, bottom = y1 - y;
+    if (!n && !w && x - x0 < inset(top, true)) return false;
+    if (!n && !e && x1 - x < inset(top, true)) return false;
+    if (!s && !w && x - x0 < inset(bottom, true) - 1) return false;
+    if (!s && !e && x1 - x < inset(bottom, true) - 1) return false;
+    return true;
+  };
+  // 트인 쪽에서 안으로 들어갈수록 어두워져, 큰 바위산은 속이 찬 덩어리로 보인다.
+  const depth = (x: number, y: number): number => {
+    let d = 99;
+    if (!n) d = Math.min(d, y); if (!e) d = Math.min(d, 15 - x); if (!s) d = Math.min(d, 11 - y); if (!w) d = Math.min(d, x);
+    if (!(mask & L.NE)) d = Math.min(d, Math.hypot(15 - x, y)); if (!(mask & L.SE)) d = Math.min(d, Math.hypot(15 - x, 15 - y));
+    if (!(mask & L.SW)) d = Math.min(d, Math.hypot(x, 15 - y)); if (!(mask & L.NW)) d = Math.min(d, Math.hypot(x, y));
+    return d;
+  };
+  const lipY = s ? 99 : 11;
+  for (let y = 0; y < 20; y++) for (let x = 0; x < 16; x++) {
+    if (!inside(x, y)) continue;
+    const grain = hash2D(x, y, 211 + variant) & 31;
+    let color: string;
+    if (y >= lipY) {
+      const strata = (y + ((x + variant * 5) >> 2)) % 4 === 0;
+      color = y === lipY ? '#9aa4b4' : grain < 3 ? '#3a404d' : strata ? '#434a58' : '#4e5564';
+    } else {
+      const d = depth(x, y) + (grain - 16) / 7;
+      const shade = d < 6 ? 0 : d < 11 ? 1 : d < 15.5 ? 2 : 3;
+      color = (grain === 0 ? ['#868f9e', '#737c8b', '#5d6473', '#4d5462'] : grain > 29 ? ['#5a6270', '#4d5463', '#3f4553', '#343a46'] : ['#6f7785', '#5e6674', '#4d5463', '#414754'])[shade]!;
+    }
+    px(ctx, x, y, 1, 1, color);
+  }
+  // 윗면에 금과 돌결을 얹는다.
+  const h = hash2D(variant, 7, 503);
+  const kx = 3 + (h % 6), ky = 4 + ((h >>> 4) % 4);
+  px(ctx, kx, ky, 3, 1, '#14182255'); px(ctx, kx + 3, ky + 1, 2, 1, '#14182255'); px(ctx, kx, ky + 1, 2, 1, '#c4d2e02e');
+  if (variant & 1) { px(ctx, 11 - (h % 3), 8, 2, 1, '#14182255'); px(ctx, 11 - (h % 3), 9, 2, 1, '#c4d2e02e'); }
+  // 빛은 위에서 온다: 드러난 윗변은 밝고 옆변은 살짝 어둡다.
+  for (let i = 0; i < 16; i++) {
+    if (!n) for (let y = 0; y < 5; y++) if (inside(i, y)) { px(ctx, i, y, 1, 1, '#a9b3c2'); if (inside(i, y + 1)) px(ctx, i, y + 1, 1, 1, '#8b95a4'); break; }
+    if (!w && i < lipY) for (let x = 0; x < 5; x++) if (inside(x, i)) { if (i > y0 + 1) px(ctx, x, i, 1, 1, '#8b95a4'); break; }
+    if (!e && i < lipY) for (let x = 15; x > 10; x--) if (inside(x, i)) { if (i > y0 + 1) px(ctx, x, i, 1, 1, '#565e6d'); break; }
+  }
+  // 이끼는 윗변이 드러난 곳에만 군데군데 낀다.
+  if (!n && variant !== 2) {
+    const mx = 3 + ((h >>> 8) % 6);
+    px(ctx, mx, y0, 4, 1, '#6fae58'); px(ctx, mx + 1, y0 + 1, 4, 1, '#5a944a'); px(ctx, mx + 1, y0 + 2, 2, 1, '#4b7f40');
+  }
+  if (oreCol && oreHi) {
+    const spots: ReadonlyArray<readonly [number, number, number, number]> = variant & 1
+      ? [[3, 3, 3, 2], [9, 5, 3, 3], [5, 8, 2, 2], [11, 13, 2, 2], [4, 14, 2, 2]]
+      : [[4, 6, 3, 3], [9, 3, 3, 2], [10, 8, 3, 2], [6, 14, 3, 2], [11, 15, 2, 1]];
+    for (const [ox, oy, ow, oh] of spots) {
+      px(ctx, ox - 1, oy, ow + 2, oh, '#2f3541'); px(ctx, ox, oy - 1, ow, oh + 2, '#2f3541');
+      px(ctx, ox, oy, ow, oh, oreCol);
+      px(ctx, ox, oy, Math.max(1, ow - 1), 1, oreHi);
+    }
+  }
+  // 안쪽으로 꺾인 구석은 옆 칸의 테두리와 이어지게 점을 찍는다.
+  if (n && e && !(mask & L.NE)) px(ctx, 15, 0, 1, 1, ROCK_EDGE);
+  if (n && w && !(mask & L.NW)) px(ctx, 0, 0, 1, 1, ROCK_EDGE);
+  return addOutline(c, ROCK_EDGE);
+}
+
+const ROCK_ORES: Partial<Record<TileObjectType, readonly [string, string]>> = {
+  [TileObjectType.CopperOreWall]: ['#f28b3d', '#ffd4a3'],
+  [TileObjectType.IronOreWall]: ['#b8cde8', '#ffffff'],
+  [TileObjectType.RareOreWall]: ['#b06cff', '#f0c4ff'],
+  [TileObjectType.CoalWall]: ['#14161c', '#6b7482'],
+  [TileObjectType.TinWall]: ['#8fd0ab', '#e6fff0'],
+  [TileObjectType.QuartzWall]: ['#dcc8ff', '#ffffff'],
+};
+
+export function buildWoodWallCanvas(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 20);
   // Outlined vertical timber palisade stakes
   const stakes = [1, 5, 9, 12];
@@ -326,7 +415,7 @@ function buildWoodWallCanvas(): HTMLCanvasElement {
   return addOutline(c, '#24160b');
 }
 
-function buildStoneWallBuiltCanvas(): HTMLCanvasElement {
+export function buildStoneWallBuiltCanvas(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 20);
   px(ctx, 1, 2, 14, 11, '#9ea8b8');
   px(ctx, 1, 2, 14, 2, '#d1dae6');
@@ -485,23 +574,24 @@ function buildCaveProp(kind: 'broken' | 'lift' | 'bedrock'): Texture {
   return toNearestTexture(addOutline(c, '#171d29'));
 }
 
-function buildAlienGrassCanvas(): HTMLCanvasElement {
+function buildAlienGrassCanvas(variant = 0): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 18);
-  const blades: Array<[number, number, string]> = [
-    [3, 8, '#3f9c4e'],
-    [6, 11, '#4db554'],
-    [9, 9, '#398f46'],
-    [12, 7, '#58c25c'],
-  ];
-  for (const [bx, h, col] of blades) {
-    px(ctx, bx, 16 - h, 2, h, col);
-    px(ctx, bx, 16 - h, 1, 2, '#99e06c');
+  // 밑동에서 부채처럼 퍼지는 풀잎: [밑동 x, 끝 x, 높이, 색]
+  const blades: ReadonlyArray<readonly [number, number, number, string]> = variant === 0
+    ? [[6, 2, 7, '#3b8f49'], [9, 13, 7, '#37874a'], [7, 5, 11, '#4aad52'], [8, 11, 10, '#45a34f'], [8, 8, 12, '#5cc060']]
+    : [[6, 3, 9, '#3f9850'], [9, 14, 6, '#37874a'], [7, 7, 9, '#58ba5c'], [9, 11, 11, '#4aad52'], [5, 1, 5, '#37874a']];
+  for (const [from, to, height, color] of blades) {
+    for (let i = 0; i < height; i++) {
+      const t = i / (height - 1);
+      const x = Math.round(from + (to - from) * t * t);
+      px(ctx, x, 16 - i, i < height * 0.55 ? 2 : 1, 1, i > height - 3 ? '#a5e574' : color);
+    }
   }
-  // Vivid wildflower buds
-  px(ctx, 4, 8, 2, 2, '#ffe066');
-  px(ctx, 10, 7, 2, 2, '#ff8066');
-  px(ctx, 7, 5, 2, 2, '#fff5d6');
-  return addOutline(c, '#152e1e');
+  px(ctx, 5, 16, 6, 1, '#2d7040');
+  for (const [x, y, color] of variant === 0 ? [[4, 5, '#ffe066'], [11, 6, '#ff8f78']] as const : [[11, 5, '#fff5d6'], [3, 7, '#ffb1d0']] as const) {
+    px(ctx, x, y, 2, 2, color); px(ctx, x, y, 1, 1, '#ffffff');
+  }
+  return addGroundShadow(addOutline(c, '#183524'), 8, 16.5, 5, 1.3, 0.24);
 }
 
 function buildWorkbenchCanvas(): HTMLCanvasElement {
@@ -578,27 +668,69 @@ function buildTorchCanvas(frame: number): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#24150e'), 8, 17, 4.0, 1.6, 0.28);
 }
 
-export function buildPlayerCanvas(suit?: string, visor?: string): HTMLCanvasElement {
-  // 16x20 charming outlined orange explorer with cyan visor & backpack
+export type PlayerFacing = 'down' | 'side' | 'up';
+
+/** 조준 각도로 몸의 방향을 정한다. 왼쪽은 옆모습을 뒤집는다. */
+export function facingOf(aim: number): PlayerFacing {
+  const dy = Math.sin(aim);
+  return Math.abs(dy) < 0.72 ? 'side' : dy < 0 ? 'up' : 'down';
+}
+
+/** step: 0은 선 자세, 1과 2는 번갈아 내딛는 발. */
+export function buildPlayerCanvas(suit?: string, visor?: string, facing: PlayerFacing = 'down', step = 0): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 20);
-  // Backpack peeking slightly behind shoulders
-  px(ctx, 3, 9, 2, 5, '#b85c24');
-  px(ctx, 11, 9, 2, 5, '#b85c24');
-  // Boots
-  px(ctx, 5, 15, 2, 3, '#2c3648');
-  px(ctx, 9, 15, 2, 3, '#2c3648');
-  // Suit torso
-  px(ctx, 4, 9, 8, 6, '#e37024');
-  px(ctx, 5, 10, 6, 3, suit ?? '#ffab47');
-  px(ctx, 6, 13, 4, 2, '#c95c1a');
-  // Helmet
-  px(ctx, 4, 2, 8, 7, suit ?? '#f0f4f8');
-  px(ctx, 5, 1, 6, 2, '#ffffff');
-  // Visor
-  px(ctx, 5, 4, 6, 4, visor ?? '#24c4f0');
-  px(ctx, 6, 4, 2, 2, '#b8f7ff');
-  // Tiny antenna nub
-  px(ctx, 11, 1, 1, 2, '#ffd859');
+  const shell = suit ?? '#f0f4f8';
+  const vest = suit ?? '#ffab47';
+  const glass = visor ?? '#24c4f0';
+  const boot = (x: number, lifted: boolean) => {
+    px(ctx, x, 15, 2, lifted ? 2 : 3, '#2c3648');
+    px(ctx, x, lifted ? 16 : 17, 2, 1, '#465672');
+  };
+  if (facing === 'side') {
+    // 오른쪽을 보는 옆모습: 배낭은 등 뒤, 바이저는 앞.
+    px(ctx, 2, 8, 3, 6, '#b85c24');
+    px(ctx, 2, 8, 3, 1, '#d97a3a');
+    px(ctx, 3, 14, 1, 1, '#7a3c17');
+    if (step === 0) { boot(6, false); boot(8, false); }
+    else { boot(step === 1 ? 4 : 5, step === 2); boot(step === 1 ? 9 : 8, step === 1); }
+    px(ctx, 5, 9, 6, 6, '#e37024');
+    px(ctx, 6, 10, 5, 3, vest);
+    px(ctx, 5, 13, 6, 2, '#c95c1a');
+    px(ctx, 7, 10, 2, 3, '#c95c1a');
+    px(ctx, 4, 2, 8, 7, shell);
+    px(ctx, 5, 1, 6, 2, '#ffffff');
+    px(ctx, 4, 7, 4, 2, '#00000022');
+    px(ctx, 8, 4, 4, 4, glass);
+    px(ctx, 9, 4, 2, 2, '#b8f7ff');
+    px(ctx, 5, 0, 1, 2, '#ffd859');
+  } else if (facing === 'up') {
+    boot(5, step === 1);
+    boot(9, step === 2);
+    px(ctx, 4, 9, 8, 6, '#e37024');
+    px(ctx, 6, 13, 4, 2, '#c95c1a');
+    px(ctx, 4, 2, 8, 7, shell);
+    px(ctx, 5, 1, 6, 2, '#ffffff');
+    px(ctx, 4, 7, 8, 2, '#00000022');
+    // 등에 멘 산소통
+    px(ctx, 5, 8, 6, 6, '#b85c24');
+    px(ctx, 5, 8, 6, 1, '#d97a3a');
+    px(ctx, 6, 10, 1, 3, '#ffd859');
+    px(ctx, 9, 10, 1, 3, glass);
+    px(ctx, 4, 1, 1, 2, '#ffd859');
+  } else {
+    px(ctx, 3, 9, 2, 5, '#b85c24');
+    px(ctx, 11, 9, 2, 5, '#b85c24');
+    boot(5, step === 1);
+    boot(9, step === 2);
+    px(ctx, 4, 9, 8, 6, '#e37024');
+    px(ctx, 5, 10, 6, 3, vest);
+    px(ctx, 6, 13, 4, 2, '#c95c1a');
+    px(ctx, 4, 2, 8, 7, shell);
+    px(ctx, 5, 1, 6, 2, '#ffffff');
+    px(ctx, 5, 4, 6, 4, glass);
+    px(ctx, 6, 4, 2, 2, '#b8f7ff');
+    px(ctx, 11, 1, 1, 2, '#ffd859');
+  }
   return addGroundShadow(addOutline(c, '#171d29'), 8, 18, 4.8, 1.9, 0.34);
 }
 
@@ -713,7 +845,7 @@ function buildFurnaceCanvas(lit: boolean): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#191d26'), 8, 18, 6.5, 2.0, 0.32);
 }
 
-function buildTurretBaseCanvas(): HTMLCanvasElement {
+export function buildTurretBaseCanvas(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 20);
   // Metallic tripod legs
   px(ctx, 2, 13, 3, 5, '#3b4859');
@@ -760,7 +892,7 @@ function buildBatteryCanvas(): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#12200a'), 8, 14, 6, 2, 0.3);
 }
 
-function buildTurretBarrelCanvas(): HTMLCanvasElement {
+export function buildTurretBarrelCanvas(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(18, 10);
   px(ctx, 3, 2, 6, 6, '#50647a');
   px(ctx, 4, 3, 4, 2, '#82a0bf');
@@ -770,7 +902,7 @@ function buildTurretBarrelCanvas(): HTMLCanvasElement {
   return addOutline(c, '#131a24');
 }
 
-function buildChargerCanvas(frame: number): HTMLCanvasElement {
+export function buildChargerCanvas(frame: number): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 18);
   const legOff = frame === 0 ? 0 : 1;
   // Skittering chitin legs
@@ -890,7 +1022,7 @@ function buildFlyerCanvas(frame: number): HTMLCanvasElement {
   return addOutline(c, '#0c1a24');
 }
 
-function buildTankCanvas(frame: number): HTMLCanvasElement {
+export function buildTankCanvas(frame: number): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(24, 22);
   const leg = frame & 1;
   px(ctx, 3, 15 + leg, 4, 5, '#2c3138'); px(ctx, 10, 16 - leg, 4, 4, '#2c3138'); px(ctx, 16, 15 + leg, 4, 5, '#2c3138');
@@ -972,7 +1104,7 @@ function buildNestCanvas(sizeTier: 'small' | 'medium' | 'large', frame: number):
   return addGroundShadow(addOutline(c, '#170712'), cx, dim - 2, baseR, 3, 0.42);
 }
 
-function buildRepairDroneCanvas(): HTMLCanvasElement {
+export function buildRepairDroneCanvas(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(12, 12);
   px(ctx, 3, 4, 6, 4, '#5ec48a');
   px(ctx, 4, 3, 4, 2, '#9bf5be');
@@ -1193,13 +1325,9 @@ export class PixelSpriteAtlas {
   public readonly treeTextures: readonly Texture[];
   public readonly glowTreeTexture: Texture;
   public readonly crystalTreeTexture: Texture;
-  public readonly stoneWallTexture: Texture;
-  public readonly copperWallTexture: Texture;
-  public readonly ironWallTexture: Texture;
-  public readonly rareOreWallTexture: Texture;
   public readonly woodWallTexture: Texture;
   public readonly stoneWallBuiltTexture: Texture;
-  public readonly alienGrassTexture: Texture;
+  public readonly alienGrassTextures: readonly Texture[];
   public readonly workbenchTexture: Texture;
   public readonly chestTexture: Texture;
   public readonly coreTextures: readonly Texture[];
@@ -1234,13 +1362,13 @@ export class PixelSpriteAtlas {
   private readonly surveyTextures = new Map<string, Texture>();
   private readonly playerPalettes = new Map<string, Texture>();
 
-  public getPlayerTexture(suit: string, visor?: string): Texture {
-    if (!visor) return this.playerTexture;
-    const key = `${suit}/${visor}`;
+  /** 색을 고르지 않은 사람은 기본 색으로 그린다. 방향과 걸음마다 한 장씩 만들어 둔다. */
+  public getPlayerTexture(suit: string, visor?: string, facing: PlayerFacing = 'down', step = 0): Texture {
+    const key = `${visor ? `${suit}/${visor}` : 'base'}/${facing}/${step}`;
     const old = this.playerPalettes.get(key);
     if (old) return old;
-    if (this.playerPalettes.size >= 80) return this.playerTexture;
-    const next = toNearestTexture(buildPlayerCanvas(suit, visor));
+    if (this.playerPalettes.size >= 720) return this.playerTexture;
+    const next = toNearestTexture(visor ? buildPlayerCanvas(suit, visor, facing, step) : buildPlayerCanvas(undefined, undefined, facing, step));
     this.playerPalettes.set(key, next);
     return next;
   }
@@ -1285,13 +1413,9 @@ export class PixelSpriteAtlas {
     ];
     this.glowTreeTexture = toNearestTexture(buildGlowTreeCanvas());
     this.crystalTreeTexture = toNearestTexture(buildCrystalTreeCanvas());
-    this.stoneWallTexture = toNearestTexture(buildRockWallCanvas());
-    this.copperWallTexture = toNearestTexture(buildRockWallCanvas('#f28b3d', '#ffd4a3'));
-    this.ironWallTexture = toNearestTexture(buildRockWallCanvas('#b8cde8', '#ffffff'));
-    this.rareOreWallTexture = toNearestTexture(buildRockWallCanvas('#b06cff', '#f0c4ff'));
     this.woodWallTexture = toNearestTexture(buildWoodWallCanvas());
     this.stoneWallBuiltTexture = toNearestTexture(buildStoneWallBuiltCanvas());
-    this.alienGrassTexture = toNearestTexture(buildAlienGrassCanvas());
+    this.alienGrassTextures = [0, 1].map((v) => toNearestTexture(buildAlienGrassCanvas(v)));
     this.workbenchTexture = toNearestTexture(buildWorkbenchCanvas());
     this.chestTexture = toNearestTexture(buildChestCanvas());
     this.coreTextures = [
@@ -1414,6 +1538,16 @@ export class PixelSpriteAtlas {
     return texture;
   }
 
+  /** 이웃과 이어진 모양의 바위. links는 ROCK_LINK를 더한 값이다. */
+  public getRockTexture(obj: TileObjectType, wx: number, wy: number, links: number): Texture {
+    const mask = simplifyRockLinks(links);
+    const variant = hash2D(wx, wy, 173) & 3;
+    const key = `rock/${obj}/${mask}/${variant}`;
+    let texture = this.surveyTextures.get(key);
+    if (!texture) { texture = toNearestTexture(buildRockWallCanvas(mask, variant, ...(ROCK_ORES[obj] ?? []))); this.surveyTextures.set(key, texture); }
+    return texture;
+  }
+
   public getObjectTexture(
     obj: TileObjectType,
     wx: number,
@@ -1427,24 +1561,13 @@ export class PixelSpriteAtlas {
         return this.glowTreeTexture;
       case TileObjectType.CrystalTree:
         return this.crystalTreeTexture;
-      case TileObjectType.StoneWall:
-        return this.stoneWallTexture;
-      case TileObjectType.CopperOreWall:
-        return this.copperWallTexture;
-      case TileObjectType.IronOreWall:
-        return this.ironWallTexture;
-      case TileObjectType.RareOreWall:
-        return this.rareOreWallTexture;
+      case TileObjectType.StoneWall: case TileObjectType.CopperOreWall: case TileObjectType.IronOreWall: case TileObjectType.RareOreWall:
+      case TileObjectType.CoalWall: case TileObjectType.TinWall: case TileObjectType.QuartzWall:
+        return this.getRockTexture(obj, wx, wy, 0);
       case TileObjectType.ElevatorBroken: case TileObjectType.Elevator: case TileObjectType.Bedrock: {
         const kind = obj === TileObjectType.ElevatorBroken ? 'broken' : obj === TileObjectType.Elevator ? 'lift' : 'bedrock';
         let texture = this.surveyTextures.get(`cave/${kind}`);
         if (!texture) { texture = buildCaveProp(kind); this.surveyTextures.set(`cave/${kind}`, texture); }
-        return texture;
-      }
-      case TileObjectType.CoalWall: case TileObjectType.TinWall: case TileObjectType.QuartzWall: {
-        const [col, hi] = obj === TileObjectType.CoalWall ? ['#1c1f26', '#545c68'] : obj === TileObjectType.TinWall ? ['#9fd8b8', '#e6fff0'] : ['#e8d8ff', '#ffffff'];
-        let texture = this.surveyTextures.get(`vein/${obj}`);
-        if (!texture) { texture = toNearestTexture(buildRockWallCanvas(col, hi)); this.surveyTextures.set(`vein/${obj}`, texture); }
         return texture;
       }
       case TileObjectType.AlloyFurnace: case TileObjectType.AutoMiner: case TileObjectType.Pipe: case TileObjectType.GlassWall: {
@@ -1459,7 +1582,7 @@ export class PixelSpriteAtlas {
       case TileObjectType.StoneWallBuilt:
         return this.stoneWallBuiltTexture;
       case TileObjectType.AlienGrass:
-        return this.alienGrassTexture;
+        return this.alienGrassTextures[hash2D(wx, wy, 151) & 1];
       case TileObjectType.Workbench:
         return this.workbenchTexture;
       case TileObjectType.Chest:
@@ -1586,13 +1709,9 @@ export class PixelSpriteAtlas {
     for (const t of this.treeTextures) t.destroy(true);
     this.glowTreeTexture.destroy(true);
     this.crystalTreeTexture.destroy(true);
-    this.stoneWallTexture.destroy(true);
-    this.copperWallTexture.destroy(true);
-    this.ironWallTexture.destroy(true);
-    this.rareOreWallTexture.destroy(true);
     this.woodWallTexture.destroy(true);
     this.stoneWallBuiltTexture.destroy(true);
-    this.alienGrassTexture.destroy(true);
+    for (const t of this.alienGrassTextures) t.destroy(true);
     this.workbenchTexture.destroy(true);
     this.chestTexture.destroy(true);
     for (const t of this.coreTextures) t.destroy(true);
