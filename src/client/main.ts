@@ -2,6 +2,7 @@ import { Presence } from './ui/presence';
 import { AccountSync } from './storage/accountSync';
 import { advanceDrones } from '../core/simulation/droneHangar';
 import { TouchControls, isTouchDevice, keyLabel, nearestInteractable } from './input/touchControls';
+import { keyboardAim } from './input/keyboardAim';
 import { ToolKind, getItemDefinition } from '../core';
 import { ChatBox } from './ui/chat';
 import './ui/styles.css';
@@ -893,6 +894,7 @@ async function bootstrap(): Promise<void> {
       (cx, cy) => renderer.screenToWorld(cx, cy),
       sim.player.x + 1,
       sim.player.y,
+      (facing, kind) => keyboardAim(sim, facing, kind),
     );
 
     // 렌치는 상호작용이 철거라서, 자동으로 가까운 설비를 고르지 않는다.

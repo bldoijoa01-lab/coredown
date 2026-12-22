@@ -4,7 +4,8 @@ import { NAMED_RAIDS } from '../../core/simulation/namedRaids';
 import { NIGHT } from '../../core/simulation/nightRaids';
 import { nextPrologueWave } from '../../core/simulation/prologue';
 import { SATIETY } from '../../core/simulation/farming';
-import { isTouchDevice, keyLabel, touchWording } from '../input/touchControls';
+import { isTouchDevice, keyLabel, keyboardWording, touchWording } from '../input/touchControls';
+import { isKeyboardMode } from '../input/keyboardAim';
 import { AdvancementTree } from './advancementTree';
 import { Handbook } from './handbook';
 import { itemEntryId } from './handbookData';
@@ -71,7 +72,7 @@ const FURNACE_ORES = [
 ] as const;
 
 /** 키보드 기준 문구를 지금 기기에 맞춘다. */
-const deviceWording = (text: string): string => (isTouchDevice() ? touchWording(text) : text);
+const deviceWording = (text: string): string => (isTouchDevice() ? touchWording(text) : isKeyboardMode() ? keyboardWording(text) : text);
 const RADIO_INCOMING_SEC = 0.25;
 const RADIO_TUCK_SEC = 10;
 const RADIO_CHARS_PER_SEC = 110;
@@ -672,7 +673,7 @@ export class Stage1Hud {
     this.prompt = this.hasBlockingPanel() ? null : interactPrompt(sim, this.lastAim);
     const prompt = this.prompt;
     if (!prompt) return;
-    const key = !isTouchDevice() ? prompt.key
+    const key = !isTouchDevice() ? deviceWording(prompt.key)
       : prompt.key.startsWith('우클릭') ? prompt.key.replace('우클릭', '상호작용') : prompt.key.startsWith('좌클릭') ? '터치' : prompt.key ? '가방' : '';
     const sig = JSON.stringify([prompt.title, key, prompt.action, prompt.items]);
     if (sig === this.promptSig) return;
@@ -721,10 +722,14 @@ export class Stage1Hud {
       placeable: held.placesObject !== TileObjectType.None,
       shipIdle: sim.hasShipBase && !sim.coreCoord,
     });
-    const sig = JSON.stringify(hints);
+    // 마우스를 쓰는 중에는 키보드로도 된다는 것을 알려 준다.
+    const shown = isKeyboardMode()
+      ? hints.map(({ key, action }) => ({ key: keyboardWording(key), action }))
+      : p.openChestCoord || this.showMenu || this.showFullMap ? hints : [...hints, { key: 'F·G', action: '마우스 없이 채집·사용' }];
+    const sig = JSON.stringify(shown);
     if (sig === this.keyGuideSig) return;
     this.keyGuideSig = sig;
-    this.keyGuideEl.replaceChildren(...hints.map(({ key, action }) => {
+    this.keyGuideEl.replaceChildren(...shown.map(({ key, action }) => {
       const li = document.createElement('li');
       const cap = document.createElement('kbd'); cap.textContent = key;
       const what = document.createElement('span'); what.textContent = action;
@@ -768,7 +773,7 @@ export class Stage1Hud {
     });
     this.radioLater = !early;
     this.starterCard.hidden = !task || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
-    const sig = JSON.stringify(task);
+    const sig = JSON.stringify([task, isKeyboardMode()]);
     if (sig === this.starterSig) return;
     this.starterSig = sig;
     if (!task) return;
@@ -781,8 +786,8 @@ export class Stage1Hud {
     const how = deviceWording(task.how);
     if (how !== this.radioText) {
       this.radioText = how;
-      if (this.radioHeard.has(how)) this.radioElapsed = Infinity;
-      else { this.radioHeard.add(how); this.radioElapsed = 0; this.radioIdle = 0; this.starterCard.classList.remove('tucked'); }
+      if (this.radioHeard.has(task.how)) this.radioElapsed = Infinity;
+      else { this.radioHeard.add(task.how); this.radioElapsed = 0; this.radioIdle = 0; this.starterCard.classList.remove('tucked'); }
     }
     const head = make('div', '', 'radio-head');
     const face = make('span', '', 'radio-face'); face.setAttribute('aria-hidden', 'true');
@@ -1142,7 +1147,7 @@ export class Stage1Hud {
 
     if (sim.phase === GamePhase.BaseSelection) {
       const playerCount = sim.getConnectedPlayers().length;
-      const sig = `base|${timeLabel}|${playerCount}|${sim.player.selectedHotbarIndex}|${sim.player.activeHotbarSet}`;
+      const sig = `base|${timeLabel}|${playerCount}|${sim.player.selectedHotbarIndex}|${sim.player.activeHotbarSet}|${isKeyboardMode() ? 1 : 0}`;
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner safe starter';
