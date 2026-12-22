@@ -740,6 +740,9 @@ export class GameSimulation {
           this.handleInteractFor(p, inp.aimWorldX, inp.aimWorldY);
         }
 
+        // 설치에 쓴 클릭은 버튼을 뗄 때까지 채굴로 이어지지 않는다.
+        if (!inp.primaryHeld || inp.primaryPressed) p.primaryLocked = false;
+
         if (inp.primaryHeld || inp.primaryPressed) {
           this.handlePrimaryActionFor(p, inp);
         }
@@ -1481,13 +1484,13 @@ export class GameSimulation {
       heldDef.category === ItemCategory.Placeable &&
       heldDef.placesObject !== TileObjectType.None
     ) {
-      if (input.primaryPressed) {
-        this.tryPlaceItemFor(p, target, heldDef.placesObject);
+      if (input.primaryPressed && this.tryPlaceItemFor(p, target, heldDef.placesObject)) {
+        p.primaryLocked = true;
       }
       return;
     }
 
-    if (p.swingCooldownTimer > 0) {
+    if (p.primaryLocked || p.swingCooldownTimer > 0) {
       return;
     }
 
