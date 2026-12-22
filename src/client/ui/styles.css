@@ -1535,3 +1535,4 @@ body {
 .starter-card li.done { color:#62f58a; }
 .starter-card button { margin-top:8px; }
 @media (max-width:620px), (max-height:520px) { .starter-card { top:78px; width:min(190px, 52vw); padding:6px 8px; } .starter-card p { font-size:11px; } }
+.starter-card .radio-caller { display:block; color:#62f5c8; border-bottom:1px dashed #2f6f66; padding-bottom:4px; }
