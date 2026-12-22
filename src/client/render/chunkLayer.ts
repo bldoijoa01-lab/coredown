@@ -190,6 +190,10 @@ export class ChunkLayer {
         north === TileObjectType.StoneWall ||
         north === TileObjectType.CopperOreWall ||
         north === TileObjectType.IronOreWall ||
+        north === TileObjectType.CoalWall ||
+        north === TileObjectType.TinWall ||
+        north === TileObjectType.QuartzWall ||
+        north === TileObjectType.GlassWall ||
         north === TileObjectType.WoodWall ||
         north === TileObjectType.StoneWallBuilt ||
         north === TileObjectType.Core

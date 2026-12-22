@@ -125,7 +125,7 @@ export class Handbook {
     section('팁', entry.tips);
     if (entry.legend) {
       const open = this.flags.has(loreFlag(entry.legend.lore));
-      const name = entry.legend.lore === 'page-7' && open ? ` — ${this.readerName}` : '';
+      const name = entry.legend.lore === 'page-13' && open ? ` — ${this.readerName}` : '';
       nodes.push(el('h5', '', '전해지는 이야기'),
         el('p', open ? 'hb-legend' : 'hb-legend locked', open ? `${entry.legend.text}${name}` : '??? 직접 겪으면 열려요.'));
     }

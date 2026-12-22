@@ -1,3 +1,5 @@
+import type { CraftStation } from '../items/craftingSystem';
+import { COAL_FUEL_MULT, MINER_SECONDS, MINER_STORE_MAX, MINER_WATTS, VEIN_ORES, type MinerState } from './industry';
 import { ANTENNA_COST, ANTENNA_OFFSET, ANTENNA_RAID_SIZE, SIGNAL_DIRECTIONS, SIGNAL_SITES, SIGNAL_SITE_ORDER, signalCrates, signalSiteTiles, type AntennaState, type SignalDirection, type SignalSite } from './antenna';
 import { DRONE_COST, DRONE_GOODS, HANGAR_OFFSET, advanceDrones, droneTotal, type DroneHangarState } from './droneHangar';
 import { NAMED_RAIDS, SIEGE_LEADER, raidSize, raidTypeFor, type RaidTypeId } from './namedRaids';
@@ -194,6 +196,10 @@ function isPlayerBuiltStructure(obj: TileObjectType): boolean {
     case TileObjectType.GrowTray:
     case TileObjectType.CookTable:
     case TileObjectType.HeartyPot:
+    case TileObjectType.AlloyFurnace:
+    case TileObjectType.AutoMiner:
+    case TileObjectType.Pipe:
+    case TileObjectType.GlassWall:
     case TileObjectType.VibrationSensor:
     case TileObjectType.DecoyBeacon:
     case TileObjectType.PowerSwitch:
@@ -234,6 +240,7 @@ export class GameSimulation {
   public readonly guideFlags = new Set<string>();
   public readonly planters = new Map<string, PlanterState>();
   public readonly pots = new Map<string, PotState>();
+  public readonly miners = new Map<string, MinerState>();
   public greenhouse: GreenhouseState | null = null;
   public readonly greenhouseContributions = new Map<ItemId, number>();
   public readonly landmarkSites: ReturnType<typeof getLandmarkSites>;
@@ -811,6 +818,7 @@ export class GameSimulation {
 
     this.world.tickRegrowth(safeDt);
     this.tickPlanters(safeDt, isNight);
+    this.tickMiners(safeDt);
     if (this.hangar) advanceDrones(this.hangar, safeDt);
     for (const p of this.getConnectedPlayers()) this.tickFood(p, safeDt, inputs.get(p.id));
     this.tickFurnaces(safeDt);
@@ -1494,14 +1502,19 @@ export class GameSimulation {
     return false;
   }
 
-  public isNearCookTable(playerId = this.localPlayerId): boolean {
+  /** 곁에 있는 제작 설비들. */
+  public nearStations(playerId = this.localPlayerId): Set<CraftStation> {
+    const found = new Set<CraftStation>();
     const p = this.players.get(playerId);
-    if (!p) return false;
+    if (!p) return found;
     const x = Math.floor(p.x), y = Math.floor(p.y);
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-      if (this.world.getTile({ x: x + dx, y: y + dy, layer: p.layer }).object === TileObjectType.CookTable) return true;
+      const object = this.world.getTile({ x: x + dx, y: y + dy, layer: p.layer }).object;
+      if (object === TileObjectType.CookTable) found.add('cook');
+      else if (object === TileObjectType.AlloyFurnace) found.add('alloy');
+      else if (object === TileObjectType.Furnace) found.add('furnace');
     }
-    return false;
+    return found;
   }
 
   public isNearWorkbench(radius = 3.5, playerId = this.localPlayerId): boolean {
@@ -1536,7 +1549,9 @@ export class GameSimulation {
     if (objType === TileObjectType.GeothermalGenerator && existing.ground !== GroundType.GeothermalVent) {
       return false;
     }
-    if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
+    const onVein = objType === TileObjectType.AutoMiner && VEIN_ORES[existing.object] !== undefined;
+    if (objType === TileObjectType.AutoMiner && !onVein) return false;
+    if (!onVein && existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
         !(existing.object === TileObjectType.GeothermalVent && objType === TileObjectType.GeothermalGenerator)) {
       return false;
     }
@@ -1893,7 +1908,12 @@ export class GameSimulation {
       this.emitToast('지열 발전기는 지열 분출구 위에만 설치할 수 있습니다.', p.id);
       return false;
     }
-    if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
+    const onVein = objType === TileObjectType.AutoMiner && VEIN_ORES[existing.object] !== undefined;
+    if (objType === TileObjectType.AutoMiner && !onVein) {
+      this.emitToast('자동 채굴기는 광맥 위에만 설치할 수 있어요.', p.id);
+      return false;
+    }
+    if (!onVein && existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
         !(existing.object === TileObjectType.GeothermalVent && objType === TileObjectType.GeothermalGenerator)) {
       this.emitToast('빈 타일에만 설치할 수 있습니다.', p.id);
       return false;
@@ -2085,6 +2105,12 @@ export class GameSimulation {
           : `연구대 설치 완료. 중계기/코어 16타일 안에 두어야 전력이 연결됩니다 (우클릭으로 재연결).`,
         p.id,
       );
+    } else if (objType === TileObjectType.AutoMiner) {
+      this.miners.set(tileKey(target), { coord: { ...target }, vein: existing.object, progress: 0, stored: 0 });
+      this.addPowerNodeFor(target, 'consumer', MINER_WATTS);
+      const linked = this.power.autoLink(tileKey(target)) !== null;
+      this.threat.addActivity(2.0);
+      this.emitToast(linked ? `채굴기 설치! 상자를 붙이거나 파이프로 이어 주세요 (${MINER_WATTS}W)` : '채굴기 설치. 중계기/코어 16타일 안에 두어야 돌아가요.', p.id);
     } else if (objType === TileObjectType.GrowTray) {
       this.addPowerNodeFor(target, 'consumer', TRAY_WATTS);
       const linked = this.power.autoLink(tileKey(target)) !== null;
@@ -2280,6 +2306,10 @@ export class GameSimulation {
       tile.object === TileObjectType.CopperOreWall ||
       tile.object === TileObjectType.IronOreWall ||
       tile.object === TileObjectType.RareOreWall ||
+      tile.object === TileObjectType.CoalWall ||
+      tile.object === TileObjectType.TinWall ||
+      tile.object === TileObjectType.QuartzWall ||
+      tile.object === TileObjectType.GlassWall ||
       tile.object === TileObjectType.StoneWallBuilt ||
       tile.object === TileObjectType.ReinforcedWall;
 
@@ -2368,6 +2398,14 @@ export class GameSimulation {
           pl.openResearchCoord = null;
         }
       }
+    } else if (broken === TileObjectType.AutoMiner) {
+      const miner = this.miners.get(key);
+      const ore = miner ? VEIN_ORES[miner.vein] : undefined;
+      if (miner && ore !== undefined && byPlayer && miner.stored > 0) byPlayer.inventory.addItem(ore, miner.stored);
+      this.miners.delete(key);
+      this.power.removeNode(key);
+      // 광맥은 남는다.
+      if (miner) this.world.setTile(target, createTileWithObject(tile.ground, tile.biome, miner.vein));
     } else if (broken === TileObjectType.HeartyPot) {
       this.pots.delete(key);
     } else if (broken === TileObjectType.Planter || broken === TileObjectType.GrowTray) {
@@ -2515,6 +2553,10 @@ export class GameSimulation {
       if (aimedObj === TileObjectType.Greenhouse) {
         this.closeModals(p.id);
         this.useGreenhouse(p); return;
+      }
+      if (aimedObj === TileObjectType.AutoMiner) {
+        this.closeModals(p.id);
+        this.useMiner(p, aimed); return;
       }
       if (aimedObj === TileObjectType.HeartyPot) {
         this.closeModals(p.id);
@@ -2886,19 +2928,24 @@ export class GameSimulation {
     const gen = this.generators.get(key);
     if (!gen) return;
     this.tryRelinkPowerNode(coord, p);
+    // 석탄을 손에 들었거나 나무가 없으면 석탄을 넣는다.
+    const coal = p.inventory.countOf(ItemId.Coal) > 0 && (p.inventory.getSlot(p.selectedHotbarSlot).id === ItemId.Coal || p.inventory.countOf(ItemId.Wood) <= 0);
+    const fuel = coal ? ItemId.Coal : ItemId.Wood;
+    const seconds = BALANCE.POWER_GENERATOR_SECONDS_PER_WOOD * (coal ? COAL_FUEL_MULT : 1);
     const room = BALANCE.POWER_GENERATOR_MAX_FUEL_SECONDS - gen.fuelSeconds;
-    if (room < BALANCE.POWER_GENERATOR_SECONDS_PER_WOOD) {
+    if (room < seconds) {
       this.emitToast(`발전기 연료가 가득 찼습니다 (${Math.ceil(gen.fuelSeconds)}초).`, p.id);
       return;
     }
-    if (p.inventory.countOf(ItemId.Wood) <= 0) {
-      this.emitToast(`발전기 연료 ${Math.ceil(gen.fuelSeconds)}초 남음 — 나무를 들고 우클릭하면 투입합니다.`, p.id);
+    if (p.inventory.countOf(fuel) <= 0) {
+      this.emitToast(`발전기 연료 ${Math.ceil(gen.fuelSeconds)}초 남음 — 나무나 석탄을 들고 우클릭하면 투입합니다.`, p.id);
       return;
     }
-    p.inventory.removeItem(ItemId.Wood, 1);
-    gen.fuelSeconds += BALANCE.POWER_GENERATOR_SECONDS_PER_WOOD;
-    this.emitToast(`발전기에 나무 1개 투입 (연료 ${Math.ceil(gen.fuelSeconds)}초)`, p.id);
+    p.inventory.removeItem(fuel, 1);
+    gen.fuelSeconds += seconds;
+    this.emitToast(`발전기에 ${coal ? '석탄' : '나무'} 1개 투입 (연료 ${Math.ceil(gen.fuelSeconds)}초)`, p.id);
   }
+
 
   private interactPowerNodeFor(p: PlayerState, coord: TileCoord): void {
     const id = tileKey(coord);
@@ -3302,6 +3349,8 @@ export class GameSimulation {
       } else if (obj === TileObjectType.ResearchStation) {
         this.researchStations.set(key, { ...delta.coord });
         if (!this.power.nodes.has(key)) this.addPowerNodeFor(delta.coord, 'consumer', BALANCE.POWER_RESEARCH_STATION_WATTS);
+      } else if (obj === TileObjectType.AutoMiner) {
+        if (!this.power.nodes.has(key)) this.addPowerNodeFor(delta.coord, 'consumer', MINER_WATTS);
       } else if (obj === TileObjectType.GrowTray) {
         if (!this.power.nodes.has(key)) this.addPowerNodeFor(delta.coord, 'consumer', TRAY_WATTS);
       } else if (obj === TileObjectType.ElectricLamp) {
@@ -3549,6 +3598,62 @@ export class GameSimulation {
     p.inventory.removeAt(p.selectedHotbarSlot, 1);
     this.planters.set(key, planter);
     this.emitToast(`${crop.name}을(를) 심었어요.`, p.id);
+  }
+
+  /** 채굴기에 붙어 있거나 파이프로 이어진 상자들. */
+  public minerChests(coord: TileCoord): Inventory[] {
+    const out: Inventory[] = [];
+    const seen = new Set([tileKey(coord)]);
+    const queue = [coord];
+    for (let i = 0; i < queue.length && i < 256; i++) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const next = offsetTile(queue[i]!, dx, dy);
+        const key = tileKey(next);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const object = this.world.getTile(next).object;
+        if (object === TileObjectType.Pipe) queue.push(next);
+        else if (object === TileObjectType.Chest) {
+          let chest = this.chests.get(key);
+          if (!chest) this.chests.set(key, chest = new Inventory(CHEST_INVENTORY_SLOTS));
+          out.push(chest);
+        }
+      }
+    }
+    return out;
+  }
+
+  private tickMiners(dt: number): void {
+    for (const [key, miner] of this.miners) {
+      const ore = VEIN_ORES[miner.vein];
+      if (ore === undefined || miner.stored >= MINER_STORE_MAX) continue;
+      const power = this.power.satisfactionOf(key);
+      if (power <= 0) continue;
+      miner.progress += (dt * power) / MINER_SECONDS;
+      if (miner.progress < 1) continue;
+      miner.progress = 0;
+      miner.stored += 1;
+      for (const chest of this.minerChests(miner.coord)) {
+        miner.stored = chest.addItem(ore, miner.stored);
+        if (miner.stored === 0) break;
+      }
+    }
+  }
+
+  private useMiner(p: PlayerState, coord: TileCoord): void {
+    const miner = this.miners.get(tileKey(coord));
+    const ore = miner ? VEIN_ORES[miner.vein] : undefined;
+    this.tryRelinkPowerNode(coord, p);
+    if (!miner || ore === undefined) return;
+    const name = getItemDefinition(ore).displayName;
+    if (miner.stored <= 0) {
+      const power = Math.round(this.power.satisfactionOf(tileKey(coord)) * 100);
+      this.emitToast(`${name} 채굴기 · 전력 ${power}%`, p.id);
+      return;
+    }
+    const left = p.inventory.addItem(ore, miner.stored);
+    this.emitToast(left < miner.stored ? `${name} ${miner.stored - left}개를 꺼냈어요.` : '가방이 가득 차 꺼낼 수 없어요.', p.id);
+    miner.stored = left;
   }
 
   private tickPlanters(dt: number, night: boolean): void {
@@ -5778,7 +5883,7 @@ export class GameSimulation {
     const p = this.players.get(playerId);
     if (!p) return CraftResult.UnknownRecipe;
     const nearWb = this.isNearWorkbench(3.5, playerId);
-    const result = this.crafting.tryCraft(recipeId, p.inventory, nearWb, this.unlockedTechs, this.isNearCookTable(playerId));
+    const result = this.crafting.tryCraft(recipeId, p.inventory, nearWb, this.unlockedTechs, this.nearStations(playerId));
     const recipe = this.crafting.getRecipe(recipeId);
 
     if (result === CraftResult.Success && recipe) {
@@ -5788,8 +5893,8 @@ export class GameSimulation {
     } else if (result === CraftResult.TechLocked && recipe?.requiredTech) {
       const tech = getTechDefinition(recipe.requiredTech);
       this.emitToast(`연구대에서 먼저 기술을 연구해야 합니다! (${tech?.displayName ?? recipe.requiredTech})`, playerId);
-    } else if (result === CraftResult.RequiresCookTable) {
-      this.emitToast('조리대 근처에서만 만들 수 있어요.', playerId);
+    } else if (result === CraftResult.RequiresStation && recipe?.station) {
+      this.emitToast(`${{ cook: '조리대', alloy: '합금로', furnace: '용광로' }[recipe.station]} 근처에서만 만들 수 있어요.`, playerId);
     } else if (result === CraftResult.RequiresWorkbench) {
       this.emitToast('작업대 근처에서만 제작할 수 있습니다.', playerId);
     } else if (result === CraftResult.MissingIngredients) {

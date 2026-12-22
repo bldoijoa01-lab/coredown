@@ -1,3 +1,4 @@
+import { NameTag } from './nameTag';
 import { CROPS } from '../../core/simulation/farming';
 import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
@@ -75,7 +76,7 @@ interface MeleeVfx {
 
 interface RemotePlayerVisual {
   readonly sprite: Sprite;
-  readonly label: Text;
+  readonly label: NameTag;
   x: number;
   y: number;
 }
@@ -507,8 +508,8 @@ export class PixiRenderer {
       this.zoom,
       sim.player.x,
       sim.player.y,
-      // 버섯 스튜의 밤눈: 내 캐릭터 둘레가 밝아진다.
-      sim.player.foodBuff === 'stew'
+      // 버섯 스튜의 밤눈과 광부 헬멧의 머리등: 내 캐릭터 둘레가 밝아진다.
+      sim.player.foodBuff === 'stew' || sim.player.inventory.countOf(ItemId.MinerHelmet) > 0
         ? [...this.objectLayer.visibleLights, { worldX: sim.player.x, worldY: sim.player.y, radiusTiles: 8, colorHex: '#9ff5df', bloomHex: 0x6fe8cc, intensity: 0.75, flickerSeed: 1 }]
         : this.objectLayer.visibleLights,
     );
@@ -1068,17 +1069,7 @@ export class PixiRenderer {
       if (!vis) {
         const sp = new Sprite(this.atlas.playerTexture);
         sp.anchor.set(0.5, 0.88);
-        const label = new Text({
-          text: p.name,
-          style: {
-            fontFamily: '"Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif',
-            fontSize: 7,
-            fontWeight: 'bold',
-            fill: p.color,
-            stroke: { color: 0x0a1018, width: 2 },
-          },
-        });
-        label.anchor.set(0.5, 1);
+        const label = new NameTag();
         this.objectLayer.container.addChild(sp);
         this.objectLayer.container.addChild(label);
         vis = { sprite: sp, label, x: p.x, y: p.y };
@@ -1109,8 +1100,7 @@ export class PixiRenderer {
             : p.visorColor ? 0xffffff : parseInt(p.color.slice(1), 16);
       vis.sprite.alpha = p.isDashing ? 0.78 : 1.0;
 
-      vis.label.text = p.lifeState === 'downed' ? `${p.name} (구조!)` : p.name;
-      vis.label.style.fill = p.visorColor ?? p.color;
+      vis.label.set(p.name, p.visorColor ?? p.color, p.lifeState === 'downed', this.worldContainer.scale.x);
       vis.label.x = vis.x * TILE_PX;
       vis.label.y = vis.y * TILE_PX - 21;
       vis.label.zIndex = (vis.y + 0.5) * 100 + 20;
@@ -1121,7 +1111,7 @@ export class PixiRenderer {
         this.objectLayer.container.removeChild(vis.sprite);
         this.objectLayer.container.removeChild(vis.label);
         vis.sprite.destroy();
-        vis.label.destroy();
+        vis.label.destroy({ children: true });
         this.remotePlayerVisuals.delete(id);
       }
     }
@@ -1934,7 +1924,7 @@ export class PixiRenderer {
       this.objectLayer.container.removeChild(vis.sprite);
       this.objectLayer.container.removeChild(vis.label);
       vis.sprite.destroy();
-      vis.label.destroy();
+      vis.label.destroy({ children: true });
     }
     this.remotePlayerVisuals.clear();
     for (const vis of this.enemyVisuals.values()) {

@@ -46,7 +46,6 @@ function getPlayerKey(url: string, playerId: string): string | undefined {
 
 export interface WsCreateOptions {
   wsUrl?: string;
-  accessCode?: string;
   playerId: string;
   playerName: string;
   worldName?: string;
@@ -58,13 +57,11 @@ export interface WsCreateOptions {
 
 export interface WsJoinOptions {
   wsUrl?: string;
-  accessCode?: string;
   roomCode: string;
   playerId: string;
   playerName: string;
 }
 
-export class RoomAccessError extends Error {}
 
 export class WebSocketTransport implements IGameTransport {
   public readonly mode: TransportMode = 'websocket';
@@ -137,7 +134,6 @@ export class WebSocketTransport implements IGameTransport {
     const url = (opts.wsUrl && opts.wsUrl.trim()) || defaultWsUrl();
     const createMsg: SignalMessage = {
       type: 'ws_create',
-      accessCode: opts.accessCode,
       playerKey: getPlayerKey(url, opts.playerId),
       playerId: opts.playerId,
       playerName: opts.playerName,
@@ -154,7 +150,6 @@ export class WebSocketTransport implements IGameTransport {
     const url = (opts.wsUrl && opts.wsUrl.trim()) || defaultWsUrl();
     const joinMsg: SignalMessage = {
       type: 'ws_join',
-      accessCode: opts.accessCode,
       playerKey: getPlayerKey(url, opts.playerId),
       roomCode: opts.roomCode.trim().toUpperCase(),
       playerId: opts.playerId,
@@ -171,7 +166,7 @@ export class WebSocketTransport implements IGameTransport {
   ): Promise<WebSocketTransport> {
     const url = new URL(wsUrl);
     if (url.protocol !== 'wss:' && (url.protocol !== 'ws:' || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
-      return Promise.reject(new RoomAccessError('공용 접속 코드를 보내려면 wss:// 주소로 연결해 주세요.'));
+      return Promise.reject(new Error('안전한 wss:// 주소로 연결해 주세요.'));
     }
     return new Promise<WebSocketTransport>((resolve, reject) => {
       let settled = false;
@@ -214,7 +209,7 @@ export class WebSocketTransport implements IGameTransport {
           clearTimeout(timer);
           socket.removeEventListener('message', onInitialMessage);
           socket.close();
-          reject(msg.code === 'room_access' ? new RoomAccessError(msg.message) : new Error(msg.message));
+          reject(new Error(msg.message));
         }
       };
 

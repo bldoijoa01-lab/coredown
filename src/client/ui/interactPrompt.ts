@@ -1,3 +1,4 @@
+import { VEIN_ORES } from '../../core/simulation/industry';
 import { tileKey } from '../../core/world/coords';
 import { ANTENNA_COST } from '../../core/simulation/antenna';
 import { DRONE_COST, DRONE_GOODS, droneTotal } from '../../core/simulation/droneHangar';
@@ -79,6 +80,14 @@ function describe(sim: GameSimulation, coord: TileCoord, hovered: boolean): Prom
       : GREENHOUSE_COST.map(({ id, need }) => ({ id, count: need - (sim.greenhouseContributions.get(id) ?? 0) })).filter((item) => item.count > 0);
     const growing = slots.filter((s) => s.crop !== ItemId.None).length;
     const status = !built ? '재료 넣기' : items.length ? '거두기' : growing ? `자라는 중 ${growing}/${slots.length}` : '씨앗 심기';
+    if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
+    return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
+  }
+  if (object === TileObjectType.AutoMiner) {
+    const miner = sim.miners.get(tileKey(coord));
+    const ore = miner ? VEIN_ORES[miner.vein] : undefined;
+    const items = miner && ore !== undefined && miner.stored > 0 ? [{ id: ore, count: miner.stored }] : [];
+    const status = items.length ? '꺼내기' : '상태 확인';
     if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }

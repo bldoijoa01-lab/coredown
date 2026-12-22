@@ -13,6 +13,15 @@ const art: ReadonlyMap<ItemId, readonly string[]> = new Map([
     '......oao.....',
     '.......oo.....',
   ]],
+  [ItemId.BronzePickaxe, [
+    '.........ooo..',
+    '.......oohao..',
+    'oogg..ohaoao..',
+    'owgGwwwaooo..',
+    'oogg..oao.....',
+    '......oao.....',
+    '.......oo.....',
+  ]],
   [ItemId.StoneAxe, [
     '........ooo...',
     '.......ohhao..',

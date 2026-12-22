@@ -1,3 +1,4 @@
+import type { MinerState } from '../simulation/industry';
 import type { AntennaState, SignalDirection } from '../simulation/antenna';
 import type { DroneHangarState } from '../simulation/droneHangar';
 import type { RaidTypeId } from '../simulation/namedRaids';
@@ -206,6 +207,7 @@ export interface StatePacket {
   readonly furnaces: readonly FurnaceState[];
   readonly planters?: readonly PlanterState[];
   readonly pots?: readonly PotState[];
+  readonly miners?: readonly MinerState[];
   readonly greenhouse?: GreenhouseState | null;
   readonly greenhouseContributions?: readonly (readonly [ItemId, number])[];
   readonly hangar?: DroneHangarState | null;
@@ -245,12 +247,11 @@ export type HostToClientMessage =
   | { type: 'tile_deltas'; deltas: readonly TileDelta[] }
   | { type: 'explored_cells'; cells: readonly string[] }
   | { type: 'event'; event: SimEventPacket }
-  | { type: 'error'; message: string; code?: 'room_access' };
+  | { type: 'error'; message: string };
 
 export type SignalMessage =
   | {
       type: 'ws_create';
-      accessCode?: string;
       playerKey?: string;
       playerId: string;
       playerName: string;
@@ -260,7 +261,7 @@ export type SignalMessage =
       hardcore?: boolean;
       initialSnapshot?: WorldSaveSnapshot;
     }
-  | { type: 'ws_join'; roomCode: string; playerId: string; playerName: string; accessCode?: string; playerKey?: string }
+  | { type: 'ws_join'; roomCode: string; playerId: string; playerName: string; playerKey?: string }
   | { type: 'signal_host'; roomCode: string; playerId: string }
   | { type: 'signal_hosted'; roomCode: string }
   | { type: 'signal_join'; roomCode: string; peerId: string; peerName: string }

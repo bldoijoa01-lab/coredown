@@ -51,7 +51,8 @@ function sourcesOf(id: ItemId): Line[] {
     if (ingot === id) lines.push([goto(itemEntryId(ItemId.FurnaceItem), '용광로'), '에 ', link(ore), '과 목재를 넣고 구워요']);
   }
   for (const r of recipes.filter((r) => r.outputId === id)) {
-    const where = r.requiresCookTable ? '조리대 곁에서' : r.requiresWorkbench ? '작업대 곁에서' : '어디서나';
+    const where = r.station ? { cook: '조리대', alloy: '합금로', furnace: '용광로' }[r.station] + ' 곁에서'
+      : r.requiresWorkbench ? '작업대 곁에서' : '어디서나';
     const tech = r.requiredTech ? ` (${techName(r.requiredTech)} 필요)` : '';
     lines.push([`제작 ${where} ${r.outputCount}개${tech}: `, ...cost(r.ingredients)]);
   }
@@ -80,6 +81,7 @@ function usesOf(id: ItemId): Line[] {
 }
 
 const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
+  [ItemId.Coal]: [[goto(`item:${ItemId.MinerItem}`, '자동 채굴기'), '를 광맥 위에 놓아도 캐요']],
   [ItemId.MechanicalPart]: [['함선 잔해를 처음 열 때, 화물칸 상자, ', goto('raid-siege', '공성 행렬'), ' 대장 처치']],
   [ItemId.NestCrystal]: [[goto('nest', '외계 둥지'), ' 파괴 (클수록 많이 나와요)']],
   [ItemId.RareOre]: [[goto('nest', '큰 외계 둥지'), ' 파괴']],
@@ -171,6 +173,18 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.Lunchbox]: '먹으면 5분 동안 구르기 대기가 25% 줄어요.',
   [ItemId.HealSoup]: '먹으면 5분 동안 안 맞을 때 체력이 차올라요.',
   [ItemId.PotItem]: '땅에 놓고 4명까지 한 번씩 먹어요. 받는 피해가 10% 줄어요.',
+  [ItemId.Coal]: '암석 지대의 광맥에서 캐요. 합금로 연료이고 발전기에도 넣을 수 있어요.',
+  [ItemId.TinOre]: '암석 지대에서 캐는 광석이에요. 구리와 섞어 청동을 만들어요.',
+  [ItemId.Quartz]: '암석 지대에서 캐는 맑은 광물이에요. 유리의 재료예요.',
+  [ItemId.Bronze]: '구리와 주석을 합친 단단한 합금이에요.',
+  [ItemId.SteelPlate]: '철을 석탄으로 단련한 판이에요.',
+  [ItemId.Glass]: '석영을 구워 만든 유리예요.',
+  [ItemId.AlloyFurnaceItem]: '곁에서 청동 합금과 강철판을 만드는 설비예요.',
+  [ItemId.MinerItem]: '광맥 위에 놓으면 5초마다 1개씩 캐요. 상자를 붙이거나 파이프로 이어요.',
+  [ItemId.PipeItem]: '자동 채굴기에서 상자까지 광물을 옮겨요.',
+  [ItemId.GlassWallItem]: '창이 달린 벽이에요.',
+  [ItemId.BronzePickaxe]: '청동으로 만든 곡괭이예요.',
+  [ItemId.MinerHelmet]: '가방에 있으면 주위가 밝아져요.',
 };
 
 /** 전설이 붙는 아이템. 값은 [열리는 조건, 전설]. */
@@ -180,6 +194,9 @@ const ITEM_LEGEND: Partial<Record<ItemId, readonly [string, string]>> = {
   [ItemId.Stone]: ['stone', '오래된 돌에는 누군가 손톱으로 새긴 날짜가 있다고 한다.'],
   [ItemId.CopperOre]: ['copper', '구리를 처음 찾은 자는 길을 잃지 않는다고 한다.'],
   [ItemId.IronOre]: ['iron', '철맥은 무너진 옛 배의 뼈라는 말이 있다.'],
+  [ItemId.Coal]: ['coal', '폐광의 석탄은 아직 따뜻하다고 한다.'],
+  [ItemId.TinOre]: ['tin', '주석이 우는 소리를 들으면 벽을 살피라고 했다.'],
+  [ItemId.Quartz]: ['quartz', '석영에 비친 얼굴은 하루 늦게 웃는다고 전해진다.'],
   [ItemId.RareOre]: ['rare', '어둠 속에서만 제 색을 낸다고 한다.'],
   [ItemId.NestCrystal]: ['crystal', '둥지의 심장이며, 밤이면 희미하게 뛴다고 한다.'],
   [ItemId.StoneWrench]: ['wrench', '첫 정비공의 렌치는 고친 것의 이름을 모두 기억했다고 한다.'],
@@ -198,7 +215,7 @@ const ITEM_LEGEND: Partial<Record<ItemId, readonly [string, string]>> = {
 
 const FARM_ITEMS = new Set<ItemId>([ItemId.PlanterItem, ItemId.GrainSeed, ItemId.Spore, ItemId.Grain, ItemId.Mushroom,
   ItemId.GrowTrayItem, ItemId.CookTableItem, ItemId.PotItem]);
-const RESOURCE_ITEMS = new Set<ItemId>([ItemId.CopperIngot, ItemId.IronIngot, ItemId.RareIngot, ItemId.NestCrystal, ItemId.MechanicalPart]);
+const RESOURCE_ITEMS = new Set<ItemId>([ItemId.Bronze, ItemId.SteelPlate, ItemId.Glass, ItemId.CopperIngot, ItemId.IronIngot, ItemId.RareIngot, ItemId.NestCrystal, ItemId.MechanicalPart]);
 
 function chapterOf(id: ItemId): Chapter {
   const { category } = ITEM_REGISTRY[id];
@@ -243,6 +260,24 @@ const module = (id: string, title: string, list: readonly { id: ItemId; need: nu
     what: [[what]], from: [['필요한 재료: ', ...cost(list)], ['재료를 손에 들고 자리를 우클릭해 팀이 나눠 넣어요.']],
     legend: legend ? ['ending', legend] : undefined,
   });
+
+/** 설계 9-6의 수첩. [쓴 사람, 열리는 때, 내용]. */
+const LATER = '아직 갈 수 없는 곳';
+const NOTEBOOK: readonly (readonly [string, string, string])[] = [
+  ['한서', '처음부터', '"다섯 명 모두 살았다. 세 번 세었다."'],
+  ['미르', '첫 발전기', '"발전기 \'뚱이\'가 기침을 한다. 연료를 뺐는데도."'],
+  ['솔', '첫 수확', '"첫 싹이 텄다. 심지 않은 칸에서."'],
+  ['윤', '첫 습격을 막은 뒤', '"밤의 잡음에 박자가 있다. 셋, 하나, 셋."'],
+  ['한서', '추락한 화물칸', '"벽 안쪽에 발자국이 있다. 바깥에는 없다."'],
+  ['솔', '야생 온실', '"그릇이 여섯 개 비어 있었다. 모두 배불렀다고 했다."'],
+  ['타오', '폐광', '"돌이 대답했다. 내 목소리였다."'],
+  ['미르', LATER, '"승강기에 탄 건 둘인데, 무게는 셋이다."'],
+  ['타오', LATER, '"결정이 내일 내가 할 말을 먼저 했다."'],
+  ['윤', LATER, '"박자를 풀었다. 부르는 게 아니다. 세고 있다."'],
+  ['한서', LATER, '"타오가 문을 두드린다. 타오는 내 옆에서 자고 있다."'],
+  ['미르', LATER, '"배는 고쳤다. 타기 전에 서로를 확인해라. 꼭 수를 세라."'],
+  ['이름 없음', '이륙에 성공한 뒤', '마지막 쪽에 이름이 적혀 있다. 그 아래에 이름이 하나 더 있다.'],
+];
 
 const topics: Entry[] = [
   topic('살아남기', 'start', '이 책을 읽는다면', {
@@ -351,17 +386,18 @@ const topics: Entry[] = [
     tips: [['발사자는 자동 탑승하고 팀원은 이륙 전에 직접 타야 해요.']],
     legend: ['ending', '배가 다시 떠오르는 날, 첫 개척단이 왜 돌아가지 않았는지 알게 된다.'],
   }),
-  ...[
-    '"불시착 사흘째. 밤마다 땅이 우리 소리를 듣는 것 같다."',
-    '"구리를 찾았다. 불을 켰다. 그리고 그것들이 왔다."',
-    '"온실에 처음 싹이 텄다. 누가 울었는지는 적지 않겠다."',
-    '"지하에서 노래 같은 것을 들었다. 대장은 메아리라고 했다."',
-    '"결정은 우리 말을 따라 하지 않는다. 대답을 한다."',
-    '"배는 고칠 수 있다. 문제는 우리가 정말 떠나고 싶은가다."',
-    '마지막 쪽에 이름이 하나 적혀 있다.',
-  ].map((text, i) => topic('첫 개척단의 수첩', `page-${i + 1}`, `수첩 ${i + 1}쪽`, {
-    what: [['무언가를 겪으면 한 쪽씩 읽을 수 있게 돼요.']], legend: [`page-${i + 1}`, text],
+  topic('첫 개척단의 수첩', 'crew', '첫 개척단', {
+    what: [['우리보다 먼저 온 다섯 사람이에요.'], ['한서 — 대장. 말수가 적고 모두를 먼저 챙긴다.'], ['미르 — 정비공. 뭐든 고치고, 고친 것에 이름을 붙인다.'],
+      ['솔 — 요리사·농부. 밥을 안 먹으면 일을 안 시킨다.'], ['타오 — 지질학자. 돌에게 말을 건다.'], ['윤 — 통신사. 밤마다 신호를 듣고 기록한다.']],
+  }),
+  ...NOTEBOOK.map(([writer, when, text], i) => topic('첫 개척단의 수첩', `page-${i + 1}`, `수첩 ${i + 1}쪽`, {
+    what: [[`${writer}의 기록`], [`열리는 때: ${when}`]], legend: [`page-${i + 1}`, text],
   })),
+  topic('첫 개척단의 수첩', 'rumors', '괴담', {
+    what: [['셋, 하나, 셋: 밤에 벽에서 이 소리가 나면 대답하지 말 것.'],
+      ['여섯 번째 그릇: 요리할 때 하나를 더 차려 두면 그날 밤은 조용하다고 한다.'],
+      ['돌아온 대원: 나갔다 온 사람이 자기 이름을 늦게 대답하면, 불 곁에서 기다리게 하라.']],
+  }),
 ];
 
 export const ENTRIES: readonly Entry[] = [...topics, ...items];

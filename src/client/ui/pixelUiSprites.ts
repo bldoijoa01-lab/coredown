@@ -625,6 +625,32 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
     case ItemId.PotItem:
       p(ctx, 3, 7, 10, 7, '#6c7784'); p(ctx, 2, 6, 12, 2, '#98a4b0'); p(ctx, 4, 6, 8, 1, '#d98a3c'); p(ctx, 6, 2, 1, 3, '#cfd8d5'); p(ctx, 9, 1, 1, 4, '#cfd8d5');
       break;
+    case ItemId.Coal: drawOre(ctx, '#1c1f26', '#545c68'); break;
+    case ItemId.TinOre: drawOre(ctx, '#9fd8b8', '#e6fff0'); break;
+    case ItemId.Quartz: drawOre(ctx, '#e8d8ff', '#ffffff'); break;
+    case ItemId.Bronze: drawIngot(ctx, '#c98a3c', '#eab868', '#7a4f20'); break;
+    case ItemId.SteelPlate:
+      p(ctx, 2, 5, 12, 7, '#9fb4c8'); p(ctx, 2, 5, 12, 2, '#dbe8f2'); p(ctx, 4, 8, 1, 1, '#4b5a68'); p(ctx, 11, 8, 1, 1, '#4b5a68');
+      break;
+    case ItemId.Glass:
+    case ItemId.GlassWallItem:
+      p(ctx, 3, 3, 10, 10, '#bfeee6'); p(ctx, 5, 4, 2, 7, '#f2fff9'); p(ctx, 3, 12, 10, 1, '#56747a');
+      break;
+    case ItemId.AlloyFurnaceItem:
+      p(ctx, 3, 5, 10, 9, '#8a5a46'); p(ctx, 9, 1, 3, 5, '#6c7784'); p(ctx, 6, 9, 4, 4, '#ff9a3c');
+      break;
+    case ItemId.MinerItem:
+      p(ctx, 2, 8, 12, 6, '#e0b23c'); p(ctx, 6, 2, 4, 7, '#98a4b0'); p(ctx, 7, 9, 2, 3, '#cbd8de');
+      break;
+    case ItemId.PipeItem:
+      p(ctx, 1, 6, 14, 5, '#7f97a5'); p(ctx, 1, 6, 14, 1, '#cbd8de'); p(ctx, 3, 5, 2, 7, '#56747a'); p(ctx, 11, 5, 2, 7, '#56747a');
+      break;
+    case ItemId.BronzePickaxe:
+      p(ctx, 3, 3, 10, 3, '#d79a48'); p(ctx, 2, 5, 2, 3, '#d79a48'); p(ctx, 12, 5, 2, 3, '#d79a48'); p(ctx, 7, 5, 2, 10, '#8a5a34');
+      break;
+    case ItemId.MinerHelmet:
+      p(ctx, 3, 7, 10, 5, '#ffd34a'); p(ctx, 5, 4, 6, 3, '#ffd34a'); p(ctx, 2, 11, 12, 2, '#c99a20'); p(ctx, 7, 6, 2, 2, '#f2fff9');
+      break;
     case ItemId.Stew:
       p(ctx, 3, 8, 10, 5, '#8a5a34'); p(ctx, 2, 7, 12, 2, '#b98150'); p(ctx, 4, 6, 8, 2, '#59c9b0'); p(ctx, 6, 6, 2, 1, '#d8fff6'); p(ctx, 6, 2, 1, 3, '#cfd8d5'); p(ctx, 9, 1, 1, 4, '#cfd8d5');
       break;

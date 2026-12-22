@@ -455,6 +455,22 @@ function buildFarmProp(kind: 'frame' | 'dome' | 'tray' | 'cook' | 'pot'): Textur
   return toNearestTexture(addGroundShadow(addOutline(c, '#171d29'), 16, 29, 10, 3, 0.34));
 }
 
+/** 합금로·채굴기·파이프·유리창 벽. 채굴기는 두 장을 번갈아 그려 움직인다. */
+function buildIndustryProp(kind: 'alloy' | 'miner' | 'pipe' | 'glass', frame: number): Texture {
+  const [c, ctx] = makeCanvas(16, kind === 'alloy' ? 28 : kind === 'glass' ? 24 : 18);
+  if (kind === 'pipe') {
+    px(ctx, 1, 9, 14, 5, '#7f97a5'); px(ctx, 1, 9, 14, 1, '#cbd8de'); px(ctx, 3, 8, 2, 7, '#56747a'); px(ctx, 11, 8, 2, 7, '#56747a');
+  } else if (kind === 'glass') {
+    px(ctx, 0, 0, 16, 5, '#a9bcae'); px(ctx, 0, 5, 16, 19, '#56747a'); px(ctx, 2, 7, 12, 14, '#bfeee6'); px(ctx, 4, 8, 2, 11, '#f2fff9'); px(ctx, 7, 5, 2, 19, '#56747a');
+  } else if (kind === 'alloy') {
+    px(ctx, 1, 10, 14, 17, '#8a5a46'); px(ctx, 1, 10, 14, 3, '#b98150'); px(ctx, 10, 2, 4, 9, '#6c7784'); px(ctx, 4, 17, 8, 7, '#2b1a14'); px(ctx, 6, 20, 4, 4, '#ff9a3c'); px(ctx, 7, 18, 2, 2, '#ffe58a');
+  } else {
+    px(ctx, 1, 8, 14, 9, '#e0b23c'); px(ctx, 1, 8, 14, 2, '#ffe58a'); px(ctx, 3, 12, 10, 4, '#6c7784');
+    px(ctx, 6, frame ? 1 : 3, 4, 8, '#98a4b0'); px(ctx, 7, frame ? 9 : 11, 2, 3, '#cbd8de'); px(ctx, 12, 10, 2, 2, '#5ef2ff');
+  }
+  return toNearestTexture(addOutline(c, '#171d29'));
+}
+
 function buildAlienGrassCanvas(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 18);
   const blades: Array<[number, number, string]> = [
@@ -1363,6 +1379,19 @@ export class PixelSpriteAtlas {
         return this.ironWallTexture;
       case TileObjectType.RareOreWall:
         return this.rareOreWallTexture;
+      case TileObjectType.CoalWall: case TileObjectType.TinWall: case TileObjectType.QuartzWall: {
+        const [col, hi] = obj === TileObjectType.CoalWall ? ['#1c1f26', '#545c68'] : obj === TileObjectType.TinWall ? ['#9fd8b8', '#e6fff0'] : ['#e8d8ff', '#ffffff'];
+        let texture = this.surveyTextures.get(`vein/${obj}`);
+        if (!texture) { texture = toNearestTexture(buildRockWallCanvas(col, hi)); this.surveyTextures.set(`vein/${obj}`, texture); }
+        return texture;
+      }
+      case TileObjectType.AlloyFurnace: case TileObjectType.AutoMiner: case TileObjectType.Pipe: case TileObjectType.GlassWall: {
+        const kind = obj === TileObjectType.AlloyFurnace ? 'alloy' : obj === TileObjectType.AutoMiner ? 'miner' : obj === TileObjectType.Pipe ? 'pipe' : 'glass';
+        const frame = kind === 'miner' ? animFrame & 1 : 0;
+        let texture = this.surveyTextures.get(`industry/${kind}/${frame}`);
+        if (!texture) { texture = buildIndustryProp(kind, frame); this.surveyTextures.set(`industry/${kind}/${frame}`, texture); }
+        return texture;
+      }
       case TileObjectType.WoodWall:
         return this.woodWallTexture;
       case TileObjectType.StoneWallBuilt:

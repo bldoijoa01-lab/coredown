@@ -1482,6 +1482,7 @@ export class Stage1Hud {
     ]);
     const industrySet = new Set<ItemId>([
       ItemId.PlanterItem, ItemId.Bread, ItemId.Stew,
+      ItemId.Bronze, ItemId.SteelPlate, ItemId.Glass, ItemId.AlloyFurnaceItem, ItemId.MinerItem, ItemId.PipeItem, ItemId.GlassWallItem,
       ItemId.GrowTrayItem, ItemId.CookTableItem, ItemId.MinerPie, ItemId.Lunchbox, ItemId.HealSoup, ItemId.PotItem,
       ItemId.WorkbenchItem,
       ItemId.ChestItem,
@@ -1528,7 +1529,7 @@ export class Stage1Hud {
         .filter(predicate)
         .map((r) => ({
           recipe: r,
-          status: sim.crafting.canCraft(r.id, sim.player.inventory, nearWb, sim.unlockedTechs, sim.isNearCookTable()),
+          status: sim.crafting.canCraft(r.id, sim.player.inventory, nearWb, sim.unlockedTechs, sim.nearStations()),
         }))
         .filter(({ recipe, status }) => matchesFilter(recipe, status));
       if (matched.length === 0) return;
@@ -1593,10 +1594,12 @@ export class Stage1Hud {
       }
     };
 
-    renderGroup('0단계: 맨손 제작', (r) => !r.requiresWorkbench && !r.requiresCookTable);
+    renderGroup('0단계: 맨손 제작', (r) => !r.requiresWorkbench && !r.station);
     renderGroup('1단계: 기본 작업대', (r) => r.requiresWorkbench && !r.requiredTech);
     renderGroup('2단계: 연구·모듈 해금 (작업대)', (r) => Boolean(r.requiredTech));
-    renderGroup('조리대 요리', (r) => Boolean(r.requiresCookTable));
+    renderGroup('조리대 요리', (r) => r.station === 'cook');
+    renderGroup('합금로 (곁에서)', (r) => r.station === 'alloy');
+    renderGroup('용광로 (곁에서)', (r) => r.station === 'furnace');
 
     if (totalRendered === 0) {
       const empty = document.createElement('div');

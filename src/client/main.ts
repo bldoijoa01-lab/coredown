@@ -308,7 +308,6 @@ async function bootstrap(): Promise<void> {
   const launchFromSnapshotOrOptions = async (opts: {
     mode: StartMode;
     wsUrl: string;
-    accessCode?: string;
     worldId: string;
     worldName: string;
     seed: number;
@@ -319,7 +318,6 @@ async function bootstrap(): Promise<void> {
     if (opts.mode === 'websocket') {
       const wsTransport = await WebSocketTransport.createRoom({
         wsUrl: opts.wsUrl,
-        accessCode: opts.accessCode,
         playerId: identity.playerId,
         playerName: identity.playerName,
         worldName: opts.worldName,
@@ -486,13 +484,12 @@ async function bootstrap(): Promise<void> {
       });
       playLanding();
     },
-    onLoadWorld: async (worldId, mode, wsUrl, accessCode) => {
+    onLoadWorld: async (worldId, mode, wsUrl) => {
       const snap = await store.loadWorld(worldId);
       if (!snap) throw new Error('저장된 월드를 찾을 수 없습니다.');
       await launchFromSnapshotOrOptions({
         mode,
         wsUrl,
-        accessCode,
         worldId: snap.worldId,
         worldName: snap.worldName,
         seed: snap.seed,
@@ -501,12 +498,11 @@ async function bootstrap(): Promise<void> {
         initialSnapshot: snap,
       });
     },
-    onJoinRoom: async ({ roomCode, mode, wsUrl, accessCode }) => {
+    onJoinRoom: async ({ roomCode, mode, wsUrl }) => {
       if (mode === 'websocket') {
         const ws = await WebSocketTransport.joinRoom({
           wsUrl,
           roomCode,
-          accessCode,
           playerId: identity.playerId,
           playerName: identity.playerName,
         });
