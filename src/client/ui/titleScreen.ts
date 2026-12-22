@@ -157,6 +157,6 @@ export class TitleScreen {
     select.value = this.profile.graphics;
     select.addEventListener('change', () => { this.profile.graphics = select.value as GraphicsQuality; this.save(); });
     quality.append(select); this.panel.append(quality);
-    const help = document.createElement('p'); help.textContent = '이동 WASD · 구르기 Shift · 상호작용 우클릭(E) · 가방 I · 지도 M · 오버레이 F1~F4 · 메뉴 Esc'; this.panel.append(help);
+    const help = document.createElement('p'); help.textContent = '이동 WASD · 구르기 Shift · 상호작용 우클릭 · 가방 E · 지도 M · 오버레이 F1~F4 · 메뉴 Esc'; this.panel.append(help);
   }
 }

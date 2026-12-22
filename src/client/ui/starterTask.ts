@@ -36,7 +36,7 @@ export interface StarterTask {
 
 const GATHER = '2번 칸을 누르고 나무·돌·풀을 마우스로 꾹 눌러 캐.';
 const CRATE_COUNT = 3;
-const SALVAGE = '추락한 함선 옆 화물 상자를 가리키고 우클릭(E)을 눌러 열어. 안에 든 건 Shift+클릭으로 가방에 담아.';
+const SALVAGE = '추락한 함선 옆 화물 상자를 가리키고 우클릭을 눌러 열어. 안에 든 건 Shift+클릭으로 가방에 담아.';
 const NAMES: Partial<Record<ItemId, string>> = {
   [ItemId.Wood]: '목재', [ItemId.Stone]: '돌', [ItemId.Fiber]: '섬유', [ItemId.CopperIngot]: '구리 주괴',
 };
@@ -87,7 +87,7 @@ export function starterTask(s: StarterState): StarterTask | null {
         materials: [{ name: '화물 상자', have: CRATE_COUNT - crates, need: CRATE_COUNT }],
       };
     }
-    return radio(3, '함선을 기지로 바꾸기', `이제 버틸 자리가 필요해. 추락한 함선을 가리키고 우클릭(E)을 눌러. 그대로 비상 기지로 접힐 거야.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
+    return radio(3, '함선을 기지로 바꾸기', `이제 버틸 자리가 필요해. 추락한 함선을 가리키고 우클릭을 눌러. 그대로 비상 기지로 접힐 거야.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
   }
 
   const task = (title: string, how: string, needs: readonly [ItemId, number][] = [], ready = how): StarterTask => {

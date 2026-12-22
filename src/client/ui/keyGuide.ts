@@ -28,9 +28,9 @@ const SURVEY = [TileObjectType.ShipWreck, TileObjectType.SurveyedWreck, TileObje
 export function keyGuide(s: KeyGuideState): KeyHint[] {
   const hint = (key: string, action: string): KeyHint => ({ key, action });
   if (s.panel === 'chest') {
-    return [hint('클릭', '집기·놓기'), hint('우클릭', '반 집기·1개 놓기'), hint('Shift+클릭', '바로 옮기기'), hint('Esc', '닫기')];
+    return [hint('클릭', '집기·놓기'), hint('우클릭', '반 집기·1개 놓기'), hint('Shift+클릭', '바로 옮기기'), hint('E', '닫기')];
   }
-  if (s.panel) return [hint('Esc', '닫기')];
+  if (s.panel) return [hint('E', '닫기')];
   if (s.downed) return [hint('R', '구조 포기하고 부활')];
   const hints: KeyHint[] = [];
   if (s.canRevive) hints.push(hint('우클릭 꾹', '팀원 구조'));
@@ -44,6 +44,6 @@ export function keyGuide(s: KeyGuideState): KeyHint[] {
   else if (s.placeable) hints.push(hint('좌클릭', '설치'));
   else if (s.mineable) hints.push(hint('좌클릭 꾹', '채집'));
   hints.push(hint('WASD', '이동'), hint('Shift', '구르기'), hint('Q', '작업·전투 전환'), hint('C', '제작'),
-    hint('I', '가방'), hint('M', '지도'));
+    hint('E', '가방'), hint('M', '지도'));
   return hints;
 }

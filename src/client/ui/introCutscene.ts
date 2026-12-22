@@ -11,25 +11,15 @@ export interface IntroBeat {
   line: string;
 }
 
-export interface IntroInfo {
-  wreckDirection: string;
-  copperDirection: string;
-}
-
 /** 시작 컷신의 6비트 타임라인(약 14초). 순수 데이터라 테스트할 수 있다. */
-export function buildIntroTimeline(info: IntroInfo): IntroBeat[] {
+export function buildIntroTimeline(): IntroBeat[] {
   return [
     { id: 'cruise', start: 0, end: 2800, line: '목표 행성 접근 중.' },
     { id: 'alarm', start: 2800, end: 4800, line: '주 추진기 이상. 궤도 이탈.' },
     { id: 'fall', start: 4800, end: 7600, line: '비상 착륙을 시도합니다.' },
     { id: 'impact', start: 7600, end: 9000, line: '' },
     { id: 'wake', start: 9000, end: 11000, line: '' },
-    {
-      id: 'goal',
-      start: 11000,
-      end: 14000,
-      line: `잔해 신호 ${info.wreckDirection}. 구리 광맥 ${info.copperDirection}. 함선 화물부터 챙기세요.`,
-    },
+    { id: 'goal', start: 11000, end: 14000, line: '' },
   ];
 }
 
@@ -49,11 +39,10 @@ const HANDOFF: IntroBeatId = 'impact';
  */
 export function playIntroCutscene(
   root: HTMLElement,
-  info: IntroInfo,
   steady: boolean,
   hooks: IntroHooks,
 ): void {
-  const beats = buildIntroTimeline(info);
+  const beats = buildIntroTimeline();
   const card = document.createElement('section');
   card.className = 'intro-cut';
   if (steady) card.classList.add('steady');

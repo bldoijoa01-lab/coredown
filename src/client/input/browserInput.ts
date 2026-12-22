@@ -113,15 +113,13 @@ export class BrowserInput {
         if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') {
           // 상자 화면의 Shift+클릭이 구르기로 이어져 상자에서 멀어지지 않게 한다.
           if (code === 'Space' || !document.querySelector('.side-modal > .shared-storage-panel')) this.dashQueued = true;
-        } else if (code === 'KeyE') {
-          this.interactQueued = true;
         } else if (code === 'KeyQ') {
           this.toggleSetQueued = true;
         } else if (code === 'KeyR') {
           this.skipBleedoutQueued = true;
         } else if (code === 'KeyC') {
           this.hotkeys.toggleCrafting = true;
-        } else if (code === 'KeyI' || code === 'Tab') {
+        } else if (code === 'KeyE' || code === 'KeyI' || code === 'Tab') {
           this.hotkeys.toggleInventory = true;
         } else if (code === 'KeyM') {
           this.hotkeys.toggleFullMap = true;
@@ -275,7 +273,7 @@ export class BrowserInput {
       primaryHeld: this.primaryHeld,
       primaryPressed: this.primaryPressedQueued,
       interactPressed: this.interactQueued || this.touchInteractQueued,
-      interactHeld: this.keysDown.has('KeyE') || this.rightHeld || this.touchInteractHeld,
+      interactHeld: this.rightHeld || this.touchInteractHeld,
       selectedHotbarSlot: this.selectedSlot,
       toggleHotbarSetPressed: this.toggleSetQueued,
       skipBleedoutPressed: this.skipBleedoutQueued,
