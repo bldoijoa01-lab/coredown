@@ -30,7 +30,8 @@ export class SoundFx {
 
   public unlock(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      // iOS는 전화나 화면 잠금 뒤에 'interrupted' 상태가 된다.
+      if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
       return;
     }
     if (typeof window === 'undefined') return;
@@ -46,6 +47,11 @@ export class SoundFx {
       this.ctx = null;
       this.mixer = null;
     }
+  }
+
+  /** 폰에서 다른 앱으로 넘어가 있는 동안 소리를 멈춘다. */
+  public setBackground(hidden: boolean): void {
+    if (this.ctx) void (hidden ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
   }
 
   public updateBgm(_dt: number, mode: BgmMode, around: Surroundings | null = null): void {

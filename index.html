@@ -3,6 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // 폰에서는 화면을 더 넓은 것으로 잡아 PC와 같은 배치를 작게 축소해 보여 준다. 태블릿은 그대로 둔다.
+      (() => {
+        const long = Math.max(screen.width, screen.height), short = Math.min(screen.width, screen.height);
+        if (!matchMedia('(pointer: coarse)').matches || short >= 600) return;
+        const meta = document.querySelector('meta[name=viewport]');
+        const shrink = Math.max(1.3, 960 / long);
+        const landscape = matchMedia('(orientation: landscape)');
+        const fit = () => {
+          meta.content = landscape.matches
+            ? `width=${Math.round(long * shrink)}, maximum-scale=${(1 / shrink).toFixed(3)}`
+            : 'width=device-width, initial-scale=1.0';
+        };
+        fit();
+        landscape.addEventListener('change', fit);
+      })();
+    </script>
     <meta name="theme-color" content="#071317" />
     <meta name="description" content="외계 행성에 착륙해 친구와 거점을 세우고, 활동 신호에 반응하는 둥지로부터 기지를 지키는 협동 생존 게임이에요." />
     <meta property="og:title" content="Coredown — 외계 행성 협동 디펜스" />

@@ -28,6 +28,10 @@ export function isTouchDevice(): boolean {
   return window.matchMedia('(pointer: coarse)').matches;
 }
 
+/** 버튼 이름 끝의 단축키 표시. 폰·태블릿에서는 뗀다. */
+export const stripKey = (text: string): string => text.replace(/\s+(?:·\s*)?(?:\((?:[A-Z]|Esc|Space|Enter)\)|(?:[A-Z]|Esc))$/, '');
+export const keyLabel = (text: string): string => (isTouchDevice() ? stripKey(text) : text);
+
 /** 키보드 기준 안내를 터치 조작에 맞게 바꾼다. */
 export function touchWording(text: string): string {
   return text
@@ -37,6 +41,7 @@ export function touchWording(text: string): string {
     .replaceAll('우클릭하면', '상호작용하면')
     .replaceAll('우클릭해', '상호작용해')
     .replaceAll('우클릭 길게', '상호작용 버튼 길게')
+    .replaceAll('우클릭 ·', '상호작용 ·')
     .replaceAll('우클릭', '상호작용 버튼')
     .replaceAll('클릭', '터치')
     .replaceAll('C를 눌러', '가방을 열어');

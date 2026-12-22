@@ -1,3 +1,4 @@
+import { isTouchDevice } from '../input/touchControls';
 import { UPDATE_NOTES, unseenNotes, type UpdateNote } from '../updateNotes';
 import { DIFFICULTY_MODIFIERS, type WorldSlotMeta } from '../../core';
 import type { LobbyTab } from './lobbyModal';
@@ -198,6 +199,6 @@ export class TitleScreen {
     select.value = this.profile.graphics;
     select.addEventListener('change', () => { this.profile.graphics = select.value as GraphicsQuality; this.save(); });
     quality.append(select); this.panel.append(quality);
-    const help = document.createElement('p'); help.textContent = '이동 WASD · 구르기 Shift · 상호작용 우클릭 · 가방 E · 지도 M · 오버레이 F1~F4 · 메뉴 Esc'; this.panel.append(help);
+    const help = document.createElement('p'); help.textContent = isTouchDevice() ? '왼쪽 조이스틱으로 이동 · 화면을 꾹 눌러 채굴·공격 · 오른쪽 버튼으로 상호작용·구르기' : '이동 WASD · 구르기 Shift · 상호작용 우클릭 · 가방 E · 지도 M · 오버레이 F1~F4 · 메뉴 Esc'; this.panel.append(help);
   }
 }

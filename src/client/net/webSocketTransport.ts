@@ -62,6 +62,13 @@ export interface WsJoinOptions {
   playerName: string;
 }
 
+/** 서버가 입장을 거절했다. 같은 요청을 되풀이해도 소용없다. */
+export class RoomRefusedError extends Error {}
+
+/** 같은 사람이 다른 창에서 들어와 이 연결이 밀려났을 때 서버가 보내는 이유. */
+const REPLACED_REASON = 'Reconnected elsewhere';
+/** 서버는 초당 20번 상태를 보낸다. 이만큼 조용하면 닫힘 신호 없이 끊긴 것으로 본다. */
+const SILENCE_LIMIT_MS = 8000;
 
 export class WebSocketTransport implements IGameTransport {
   public readonly mode: TransportMode = 'websocket';
@@ -74,7 +81,9 @@ export class WebSocketTransport implements IGameTransport {
   private sendAccumulator = 0;
   private pendingDiscrete = false;
   private latestInput: PlayerInputState | null = null;
-  private onDisconnectCb?: (reason: string) => void;
+  private onDisconnectCb?: (reason: 'lost' | 'replaced') => void;
+  private lastMessageAt = performance.now();
+  private lastTickAt = performance.now();
   private onJournalEntry?: (entry: RoomJournalEntry) => void;
   private onBoard?: (board: RoomBoardView) => void;
   private onBoardResult?: (error?: string) => void;
@@ -86,29 +95,30 @@ export class WebSocketTransport implements IGameTransport {
     sim: GameSimulation,
     public readonly journal?: RoomJournalWelcome,
     public readonly board?: RoomBoardView,
+    /** 끊기거나 새로고침한 뒤 같은 방으로 돌아갈 때 쓴다. */
+    public readonly wsUrl?: string,
   ) {
     this.socket = socket;
     this.roomCode = roomCode;
     this.localPlayerId = localPlayerId;
     this.sim = sim;
 
-    socket.addEventListener('message', (ev) => this.handleServerMessage(String(ev.data)));
-    socket.addEventListener('close', () => {
-      if (this.connectionState !== 'disconnected') {
-        this.connectionState = 'disconnected';
-        this.sim.dispatchRemoteEvent({
-          type: 'toast',
-          message: '서버 연결이 종료되었습니다.',
-        });
-        this.onDisconnectCb?.('closed');
-      }
+    socket.addEventListener('message', (ev) => {
+      this.lastMessageAt = performance.now();
+      this.handleServerMessage(String(ev.data));
     });
-    socket.addEventListener('error', () => {
-      this.connectionState = 'disconnected';
-    });
+    // 오류 뒤에는 항상 close가 따라오므로 여기 한 곳에서만 처리한다.
+    socket.addEventListener('close', (ev) => this.drop(ev.reason === REPLACED_REASON ? 'replaced' : 'lost'));
   }
 
-  public onDisconnected(cb: (reason: string) => void): void {
+  private drop(reason: 'lost' | 'replaced'): void {
+    if (this.connectionState === 'disconnected') return;
+    this.connectionState = 'disconnected';
+    this.onDisconnectCb?.(reason);
+  }
+
+  /** 직접 나간 것이 아니라 연결이 끊겼을 때 한 번 부른다. */
+  public onDisconnected(cb: (reason: 'lost' | 'replaced') => void): void {
     this.onDisconnectCb = cb;
   }
 
@@ -119,12 +129,12 @@ export class WebSocketTransport implements IGameTransport {
   public subscribeBoard(update: (board: RoomBoardView) => void, result: (error?: string) => void): void {
     this.onBoard = update;
     this.onBoardResult = result;
-    this.socket.addEventListener('close', () => result('연결이 끊겼어요. 방에 다시 참가해 주세요.'), { once: true });
+    this.socket.addEventListener('close', () => result('연결이 끊겼어요. 다시 연결되면 시도해 주세요.'), { once: true });
   }
 
   public sendBoardCommand(command: RoomBoardCommand): void {
     if (this.socket.readyState !== WebSocket.OPEN) {
-      this.onBoardResult?.('연결이 끊겼어요. 방에 다시 참가해 주세요.');
+      this.onBoardResult?.('연결이 끊겼어요. 다시 연결되면 시도해 주세요.');
       return;
     }
     this.sendClientMsg({ type: 'board_command', command });
@@ -203,13 +213,13 @@ export class WebSocketTransport implements IGameTransport {
           const sim = deserializeSimulation(msg.snapshot, playerId, playerName);
           resolve(new WebSocketTransport(socket, msg.roomCode, playerId, sim, msg.journal && {
             after: msg.journal.after, settlementId: msg.journal.settlementId, entries: msg.journal.entries.slice(-ROOM_JOURNAL_LIMIT),
-          }, msg.board));
+          }, msg.board, wsUrl));
         } else if (msg.type === 'error') {
           settled = true;
           clearTimeout(timer);
           socket.removeEventListener('message', onInitialMessage);
           socket.close();
-          reject(new Error(msg.message));
+          reject(new RoomRefusedError(msg.message));
         }
       };
 
@@ -296,6 +306,15 @@ export class WebSocketTransport implements IGameTransport {
 
   public tick(dt: number, _isNight = false): void {
     if (!this.latestInput || this.connectionState !== 'connected') return;
+    const now = performance.now();
+    // 화면을 껐다 켠 직후에는 밀린 상태가 도착할 틈을 준다.
+    if (now - this.lastTickAt > 2000) this.lastMessageAt = Math.max(this.lastMessageAt, now - SILENCE_LIMIT_MS + 3000);
+    this.lastTickAt = now;
+    if (now - this.lastMessageAt > SILENCE_LIMIT_MS) {
+      this.drop('lost');
+      this.socket.close();
+      return;
+    }
     this.prediction.predict(this.sim, this.latestInput, dt);
     this.sendAccumulator += dt;
     if (this.pendingDiscrete || this.sendAccumulator >= 0.05) {

@@ -1,3 +1,4 @@
+import { keyLabel } from '../input/touchControls';
 import {
   DIFFICULTY_MODIFIERS,
   GamePhase,
@@ -150,7 +151,7 @@ export class LobbyModal {
         `<span class="muted" style="margin-left:8px">멀티 로비 · 월드 저장</span>`;
     const closeBtn = document.createElement('button');
     closeBtn.className = 'btn btn-primary';
-    closeBtn.textContent = this.callbacks.hasSession?.() === false ? '메인으로 (Esc)' : '계속 플레이 (Esc)';
+    closeBtn.textContent = keyLabel(this.callbacks.hasSession?.() === false ? '메인으로 (Esc)' : '계속 플레이 (Esc)');
     closeBtn.addEventListener('click', () => this.close());
     header.append(titleWrap, closeBtn);
     this.card.appendChild(header);

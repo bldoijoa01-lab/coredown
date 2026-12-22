@@ -159,7 +159,8 @@ export class PixiRenderer {
       resizeTo: container,
       backgroundColor: 0x0d1520,
       antialias: false,
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      // 폰은 화면을 축소해 보여 주므로 실제로 보이는 만큼만 그린다.
+      resolution: Math.min((window.devicePixelRatio || 1) * Math.min(1, window.visualViewport?.scale ?? 1), 2),
       autoDensity: true,
       roundPixels: true,
     });
