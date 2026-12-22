@@ -9,6 +9,7 @@ export interface HudHotkeys {
   toggleOxygenOverlay: boolean;
   toggleSignalOverlay: boolean;
   toggleFocus: boolean;
+  toggleAdvancements: boolean;
   pingPressed: boolean;
   escape: boolean;
 }
@@ -41,6 +42,7 @@ export class BrowserInput {
     toggleOxygenOverlay: false,
     toggleSignalOverlay: false,
     toggleFocus: false,
+    toggleAdvancements: false,
     pingPressed: false,
     escape: false,
   };
@@ -129,6 +131,8 @@ export class BrowserInput {
           this.hotkeys.toggleOxygenOverlay = true;
         } else if (code === 'F4') {
           this.hotkeys.toggleSignalOverlay = true;
+        } else if (code === 'KeyL') {
+          this.hotkeys.toggleAdvancements = true;
         } else if (code === 'KeyV') {
           this.hotkeys.toggleFocus = true;
         } else if (code === 'KeyP') {
@@ -292,6 +296,7 @@ export class BrowserInput {
     this.hotkeys.toggleOxygenOverlay = false;
     this.hotkeys.toggleSignalOverlay = false;
     this.hotkeys.toggleFocus = false;
+    this.hotkeys.toggleAdvancements = false;
     this.hotkeys.pingPressed = false;
     this.hotkeys.escape = false;
 

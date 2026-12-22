@@ -17,6 +17,7 @@ export * from './simulation/powerSystem';
 export * from './simulation/weather';
 export * from './playtest/playtestRecorder';
 export * from './simulation/gameSimulation';
+export * from './simulation/advancements';
 export * from './persistence/worldSave';
 export * from './net/protocol';
 export * from './net/mirrorState';

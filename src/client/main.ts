@@ -627,13 +627,7 @@ async function bootstrap(): Promise<void> {
     URL.revokeObjectURL(url);
     sessionStatus.textContent = '플레이 기록을 내려받았어요.';
   });
-  let achievements: HTMLElement | null = null;
-  const achievementButton = sessionAction('도전과제', () => {
-    if (achievements) { achievements.remove(); achievements = null; return; }
-    achievements = hud.achievementList();
-    achievementButton.after(achievements);
-  });
-  session.addEventListener('close', () => { achievements?.remove(); achievements = null; });
+  sessionAction('도전과제 (L)', () => { session.close(); hud.toggleAdvancements(); });
   sessionAction('설정', () => { session.close(); title.settings(); });
   const exit = sessionAction('메인 화면으로', () => {
     exit.disabled = true;
@@ -698,6 +692,7 @@ async function bootstrap(): Promise<void> {
       if (hotkeys.toggleInventory && hud.hasOpenFacility()) hud.closePanels();
       else if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
       if (hotkeys.toggleFullMap) hud.toggleFullMap();
+      if (hotkeys.toggleAdvancements) hud.toggleAdvancements();
       if (hotkeys.toggleFocus) hud.toggleFocus();
       if (hotkeys.togglePowerOverlay) {
         renderer.showPowerOverlay = !renderer.showPowerOverlay;
@@ -772,6 +767,7 @@ async function bootstrap(): Promise<void> {
     hud.update(dt, false, inSession && !blocked && renderer.showSignalOverlay
       ? sim.getAimedTile(frameInput.aimWorldX, frameInput.aimWorldY) : undefined,
       inSession ? sim.getAimedTile(frameInput.aimWorldX, frameInput.aimWorldY) : undefined);
+    hud.placePrompt(inSession && !blocked ? (x, y) => renderer.screenOf(x, y) : null);
 
     requestAnimationFrame(loop);
   };

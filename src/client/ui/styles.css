@@ -1571,8 +1571,43 @@ body {
 /* 접힌 교신: 얼굴만 남긴다 */
 .radio-head { cursor:pointer; }
 .starter-card.tucked .radio-bubble { display:none; }
-/* 도전과제 */
-.achievement-list { list-style:none; margin:4px 0 8px; padding:0; max-height:38dvh; overflow:auto; }
-.achievement-list li { display:flex; justify-content:space-between; gap:8px; padding:4px 2px; color:#8fa9a5; }
-.achievement-list li.done { color:#ffe4a3; }
-.achievement-list small { text-align:right; }
+
+/* 월드 도전과제 나무 */
+.adv-panel { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:12; width:min(1140px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); display:flex; flex-direction:column; gap:8px; pointer-events:auto; }
+.adv-panel[hidden], .adv-popup[hidden] { display:none; }
+.adv-scroll { overflow:auto; padding:8px 0; }
+.adv-canvas { position:relative; margin:0 auto; }
+.adv-canvas svg { position:absolute; inset:0; }
+.adv-canvas path { fill:none; stroke:#3a5550; stroke-width:3; }
+.adv-canvas path.done { stroke:#e9c662; }
+.adv-node { position:absolute; display:flex; flex-direction:column; align-items:center; gap:3px; padding:4px 0; background:none; border:0; color:#8fa9a5; font:inherit; font-size:11px; cursor:pointer; }
+.adv-node i { width:46px; height:46px; display:grid; place-items:center; background:#14262a; border:3px solid #3a5550; border-radius:6px; }
+.adv-node img { width:30px; height:30px; image-rendering:pixelated; filter:grayscale(1) opacity(.5); }
+.adv-node.next i { border-color:#f6dc83; }
+.adv-node.next img, .adv-node.done img { filter:none; }
+.adv-node.next { color:#d5f3ec; }
+.adv-node.done i { background:#6b5520; border-color:#ffd96a; }
+.adv-node.done { color:#ffe4a3; }
+.adv-node.goal i { border-radius:50%; }
+.adv-node span { text-shadow:0 1px 2px #000; white-space:nowrap; background:#071623d9; padding:0 3px; }
+.adv-detail { margin:0; min-height:1.6em; color:#d5f3ec; font-size:13px; text-align:center; }
+.adv-popup { position:absolute; right:12px; top:190px; z-index:13; display:flex; gap:10px; align-items:center; padding:8px 14px 8px 10px; background:#101d22f2; border:2px solid #ffd96a; border-radius:6px; pointer-events:none; animation:adv-in .35s ease-out; }
+.adv-popup img { width:32px; height:32px; image-rendering:pixelated; }
+.adv-popup div { display:flex; flex-direction:column; font-size:13px; color:#fff; }
+.adv-popup b { color:#ffe066; font-size:12px; }
+@keyframes adv-in { from { transform:translateX(120%); } to { transform:none; } }
+@media (prefers-reduced-motion: reduce) { .adv-popup { animation:none; } }
+.adv-tabs { display:flex; flex-wrap:wrap; gap:4px; }
+.adv-tabs button { padding:4px 10px; font:inherit; font-size:12px; color:#b8d5d0; background:#19373b; border:1px solid #426360; border-radius:4px; cursor:pointer; }
+.adv-tabs button.active { color:#1d1605; background:#ffd96a; border-color:#ffd96a; }
+
+/* 물건 머리 위의 상호작용 말풍선 */
+.interact-prompt { position:absolute; z-index:4; transform:translate(-50%,-100%); display:flex; flex-direction:column; align-items:center; gap:3px; padding:5px 10px; background:#0a1a24ee; border:1px solid #7fb6aa; border-radius:6px; pointer-events:none; white-space:nowrap; font-size:12px; color:#e8f7f3; }
+.interact-prompt[hidden] { display:none; }
+.interact-prompt::after { content:''; position:absolute; left:50%; bottom:-6px; transform:translateX(-50%); border:6px solid transparent; border-bottom:0; border-top-color:#7fb6aa; }
+.interact-prompt b { color:#ffe4a3; }
+.prompt-line { display:flex; gap:6px; align-items:center; }
+.interact-prompt kbd { padding:1px 6px; font:inherit; font-weight:700; background:#e8f7f3; color:#0a1a24; border-radius:4px; }
+.prompt-items { display:flex; gap:6px; }
+.prompt-items i { display:flex; align-items:center; gap:2px; font-style:normal; }
+.prompt-items img { width:20px; height:20px; image-rendering:pixelated; }

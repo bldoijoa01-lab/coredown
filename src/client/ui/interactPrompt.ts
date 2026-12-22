@@ -1,0 +1,96 @@
+import {
+  BALANCE, CARGO_LOOT, ItemId, ToolTier, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
+  ToolKind, isStorageObject, type GameSimulation, type TileCoord,
+} from '../../core';
+
+export interface Prompt {
+  /** 말풍선이 가리키는 칸(타일 좌표). */
+  readonly x: number;
+  readonly y: number;
+  readonly title: string;
+  /** 누를 키. 비어 있으면 지금은 누를 게 없다. */
+  readonly key: string;
+  readonly action: string;
+  /** 안에 든 것이나 얻는 것. */
+  readonly items: readonly { readonly id: ItemId; readonly count: number }[];
+}
+
+/** 손에 무엇도 겨누지 않아도 우클릭이 먹히는 설비. */
+const NEARBY = [TileObjectType.Furnace, TileObjectType.Assembler, TileObjectType.ResearchStation, TileObjectType.Core, TileObjectType.RocketPad];
+const ACTIONS: Partial<Record<TileObjectType, string>> = {
+  [TileObjectType.Chest]: '상자 열기', [TileObjectType.RestoredWreck]: '창고 열기', [TileObjectType.CargoCrate]: '상자 열기',
+  [TileObjectType.Furnace]: '용광로 열기', [TileObjectType.Assembler]: '조립기 열기', [TileObjectType.ResearchStation]: '연구대 열기',
+  [TileObjectType.Core]: '코어 열기', [TileObjectType.RocketPad]: '로켓 콘솔', [TileObjectType.Turret]: '탄약 넣기',
+  [TileObjectType.Generator]: '연료 넣기', [TileObjectType.PowerSwitch]: '켜기·끄기', [TileObjectType.Relay]: '전선 잇기',
+  [TileObjectType.ShipWreck]: '조사', [TileObjectType.SurveyedWreck]: '복원 재료 넣기', [TileObjectType.AncientTerminal]: '조사',
+  [TileObjectType.SurveyedTerminal]: '조사',
+};
+
+function contents(sim: GameSimulation, coord: TileCoord, object: TileObjectType): Prompt['items'] {
+  const chest = sim.chests.get(`${coord.x},${coord.y},${coord.layer}`);
+  if (chest) {
+    return chest.getSlotsSnapshot().filter((s) => s.id !== ItemId.None).slice(0, 4).map((s) => ({ id: s.id, count: s.count }));
+  }
+  // 참가자는 자기가 연 상자의 내용만 받으므로, 동료가 이미 비운 상자는 기록으로 거른다.
+  if (object !== TileObjectType.CargoCrate || sim.isCrateEmptied(coord)) return [];
+  const index = getCargoCrates(sim.world.seed, sim.world.generator.layout).findIndex((c) => c.x === coord.x && c.y === coord.y);
+  return CARGO_LOOT[index] ?? [];
+}
+
+function describe(sim: GameSimulation, coord: TileCoord, hovered: boolean): Prompt | null {
+  const object = sim.world.getTile(coord).object;
+  if (object === TileObjectType.None) return null;
+  const def = getObjectDefinition(object);
+  const inReach = sim.isWithinReach(coord);
+  const at = { x: coord.x + 0.5, y: coord.y, title: def.displayName, items: [] as Prompt['items'] };
+  const shipIdle = sim.hasShipBase && !sim.coreCoord;
+  const isShip = object === TileObjectType.ShipWreck || object === TileObjectType.WreckHull || object === TileObjectType.SurveyedWreck;
+  let action = shipIdle && isShip ? '비상 기지 가동' : ACTIONS[object];
+  // 렌치를 들고 겨누면 우클릭은 사용이 아니라 회수다. 코어는 회수할 수 없다.
+  if (hovered && inReach && def.isPlayerBuilt && object !== TileObjectType.Core &&
+    getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind === ToolKind.Wrench) {
+    return { ...at, items: isStorageObject(object) ? contents(sim, coord, object) : [], key: '우클릭', action: '회수' };
+  }
+  if (object === TileObjectType.Workbench) return { ...at, key: 'C', action: '제작' };
+  if (action) {
+    if (!inReach) return hovered ? { ...at, key: '', action: `가까이 가면 ${action}` } : null;
+    const items = isStorageObject(object) ? contents(sim, coord, object) : [];
+    if (object === TileObjectType.Turret) {
+      const turret = sim.turrets.get(`${coord.x},${coord.y},${coord.layer}`);
+      if (turret) action = `${action} (${turret.ammo}/${turret.maxAmmo})`;
+    }
+    // 겨누지 않으면 못 쓰는 설비는 그렇게 알려 준다.
+    const aim = !hovered && !isStorageObject(object) && !NEARBY.includes(object);
+    return { ...at, items, key: '우클릭', action: aim ? `가리키고 ${action}` : action };
+  }
+  // 채집물은 마우스를 댔을 때만 알려 준다.
+  if (!hovered || def.isPlayerBuilt || def.primaryDrop === ItemId.None) return null;
+  const held = getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id);
+  const items = [{ id: def.primaryDrop, count: def.primaryDropCount }];
+  if (def.requiredToolTier > ToolTier.Hand && held.toolTier < def.requiredToolTier) return { ...at, items, key: '', action: '더 좋은 곡괭이가 필요해' };
+  return { ...at, items, key: inReach ? '좌클릭 꾹' : '', action: inReach ? '채집' : '가까이 가면 채집' };
+}
+
+/** 지금 머리 위에 띄울 안내. 쓰러진 팀원 → 마우스를 댄 것 → 가장 가까운 설비 순서다. */
+export function interactPrompt(sim: GameSimulation, aim: TileCoord | null): Prompt | null {
+  const p = sim.player;
+  if (p.lifeState !== 'alive') return null;
+  const mate = sim.getConnectedPlayers().find((o) => o.id !== p.id && o.lifeState === 'downed' && o.layer === p.layer &&
+    Math.hypot(o.x - p.x, o.y - p.y) <= BALANCE.REVIVE_RADIUS);
+  if (mate) return { x: mate.x, y: mate.y - 0.6, title: mate.name, key: '우클릭 꾹', action: '구조', items: [] };
+  const hovered = aim ? describe(sim, aim, true) : null;
+  if (hovered) return hovered;
+  const center = p.currentTileCoord;
+  let best: Prompt | null = null;
+  let bestSq = Infinity;
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const coord = { x: center.x + dx, y: center.y + dy, layer: center.layer };
+      const sq = (coord.x + 0.5 - p.x) ** 2 + (coord.y + 0.5 - p.y) ** 2;
+      if (sq >= bestSq || sq > 2.5 * 2.5) continue;
+      const found = describe(sim, coord, false);
+      if (found) { best = found; bestSq = sq; }
+    }
+  }
+  return best;
+}

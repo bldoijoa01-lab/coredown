@@ -6,6 +6,7 @@ import { ItemCategory, ToolKind } from '../src/core/items/itemTypes';
 import { TileObjectType } from '../src/core/world/types';
 import { getCargoCrates } from '../src/core/world/worldGenerator';
 import { touchWording } from '../src/client/input/touchControls';
+import { interactPrompt } from '../src/client/ui/interactPrompt';
 import { keyGuide } from '../src/client/ui/keyGuide';
 
 describe('협동 안내', () => {
@@ -15,7 +16,10 @@ describe('협동 안내', () => {
     sim.addOrReconnectPlayer('b', 'b');
     const guest = deserializeSimulation(save(sim), 'b', 'b');
     const idle = (seconds: number): void => { for (let t = 0; t < seconds; t += .05) sim.tickMultiplayer(.05, new Map(), false); };
+    const crate = { ...getCargoCrates(7, NEW_WORLD_LAYOUT)[0]!, layer: 0 };
+    guest.player.x = crate.x + .5; guest.player.y = crate.y + 1.5;
     expect(guest.cargoCratesLeft).toBe(3);
+    expect(interactPrompt(guest, crate)?.items).not.toEqual([]);
     for (const c of getCargoCrates(7, NEW_WORLD_LAYOUT)) {
       sim.player.x = c.x + .5; sim.player.y = c.y + 1.5;
       sim.tickMultiplayer(.05, new Map([['a', { ...createEmptyInput(5), aimWorldX: c.x + .5, aimWorldY: c.y + .5, interactPressed: true }]]), false);
@@ -24,6 +28,8 @@ describe('협동 안내', () => {
     }
     applyStatePacket(guest, buildStatePacket(sim, 1, 'b'));
     expect(guest.cargoCratesLeft).toBe(0);
+    guest.player.x = crate.x + .5; guest.player.y = crate.y + 1.5;
+    expect(interactPrompt(guest, crate)?.items).toEqual([]);
     expect(sim.tryTransferPlayerToChest(0, 'a')).toBeGreaterThan(0);
     expect(sim.cargoCratesLeft).toBe(0);
     expect(deserializeSimulation(save(sim), 'a', 'a').cargoCratesLeft).toBe(0);
