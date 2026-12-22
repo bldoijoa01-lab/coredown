@@ -543,6 +543,7 @@ async function bootstrap(): Promise<void> {
         }
       },
       onCraftFeedback: () => sfx.playCraft(),
+      onRelicFound: () => sfx.playVictoryFanfare(),
       onRadio: () => sfx.playRadio(),
       onRadioChar: (char) => sfx.speak(char),
     },

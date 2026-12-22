@@ -1,13 +1,33 @@
-import type { NestEntity } from './entities';
+import type { EnemyKind, NestEntity } from './entities';
 
-export type RaidTypeId = 'rush' | 'tunnel' | 'blackout' | 'siege';
+export type RaidTypeId = 'rush' | 'tunnel' | 'blackout' | 'siege' | 'swoop' | 'breach' | 'miasma';
 
 export const NAMED_RAIDS: Record<RaidTypeId, { name: string; hint: string; minCoreLevel: number }> = {
   rush: { name: '돌진 떼', hint: '약한 적이 떼로 와요. 방전 코일과 산탄총이 좋아요.', minCoreLevel: 1 },
   tunnel: { name: '땅굴 작전', hint: '포탑 보급 상자를 노려요. 진동 센서와 안쪽 방어를 챙겨요.', minCoreLevel: 2 },
   blackout: { name: '정전 사냥꾼', hint: '전선을 노려요. 미끼 설비와 우회 전선이 좋아요.', minCoreLevel: 2 },
   siege: { name: '공성 행렬', hint: '단단한 대장이 벽을 부숴요. 대장부터 잡고 지뢰를 깔아요.', minCoreLevel: 3 },
+  swoop: { name: '하늘 급습', hint: '벽을 넘어 포탑과 발전기를 쪼아요. 포탑을 모아 두고 총으로 쏴요.', minCoreLevel: 2 },
+  breach: { name: '철갑 돌파', hint: '앞은 단단하고 뒤가 약해요. 돌아가서 치거나 폭발물과 방전 코일을 써요.', minCoreLevel: 2 },
+  miasma: { name: '포자 안개', hint: '독 포자를 던져요. 떨어질 자리에서 비키고 산소 발생기 곁에서 싸워요.', minCoreLevel: 2 },
 };
+
+const RAID_BY_NEST: Record<NestEntity['archetypeId'], RaidTypeId> = {
+  plains_nest: 'rush', burrow_nest: 'tunnel', thermal_nest: 'blackout',
+  canyon_nest: 'swoop', armored_nest: 'breach', spore_nest: 'miasma',
+};
+
+/** 습격대의 i번째 개체. */
+export function raidEnemy(type: RaidTypeId, i: number, count: number): EnemyKind {
+  switch (type) {
+    case 'tunnel': return 'burrower';
+    case 'blackout': return 'attracted';
+    case 'swoop': return 'flyer';
+    case 'breach': return i < Math.ceil(count * 0.3) ? 'tank' : 'charger';
+    case 'miasma': return i % 2 === 0 ? 'spore' : 'charger';
+    default: return 'charger';
+  }
+}
 
 /** 처음 만나는 유형은 규모를 줄인다. */
 export const RAID_FIRST_TIME_SCALE = 0.6;
@@ -17,11 +37,11 @@ export const SIEGE_LEADER = { HP: 8, DAMAGE: 2.5, SPEED: 0.6, REWARD_PARTS: 2 } 
 export function raidTypeFor(nest: Pick<NestEntity, 'archetypeId' | 'sizeTier'>, coreLevel: number, waveNumber: number): RaidTypeId | null {
   if (waveNumber < 2) return null;
   if (nest.sizeTier === 'large' && coreLevel >= NAMED_RAIDS.siege.minCoreLevel) return 'siege';
-  const type: RaidTypeId = nest.archetypeId === 'burrow_nest' ? 'tunnel' : nest.archetypeId === 'thermal_nest' ? 'blackout' : 'rush';
+  const type = RAID_BY_NEST[nest.archetypeId];
   return coreLevel >= NAMED_RAIDS[type].minCoreLevel ? type : null;
 }
 
 export function raidSize(type: RaidTypeId, base: number, firstTime: boolean): number {
-  const size = type === 'rush' ? base * 1.6 : type === 'tunnel' ? base * 0.7 : type === 'siege' ? base * 0.8 : base;
+  const size = type === 'rush' ? base * 1.6 : type === 'tunnel' ? base * 0.7 : type === 'swoop' ? base * 1.2 : type === 'siege' || type === 'miasma' ? base * 0.8 : type === 'breach' ? base * 0.7 : base;
   return Math.max(type === 'siege' ? 3 : 2, Math.round(size * (firstTime ? RAID_FIRST_TIME_SCALE : 1)));
 }

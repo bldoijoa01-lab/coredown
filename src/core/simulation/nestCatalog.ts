@@ -1,7 +1,7 @@
 import { BiomeType } from '../world/types';
 import type { EnemyKind } from './entities';
 
-export type NestArchetypeId = 'plains_nest' | 'burrow_nest' | 'thermal_nest';
+export type NestArchetypeId = 'plains_nest' | 'burrow_nest' | 'thermal_nest' | 'canyon_nest' | 'armored_nest' | 'spore_nest';
 export type NestSizeTier = 'small' | 'medium' | 'large';
 export type NestModifierId = 'nocturnal' | 'armored' | 'regenerating' | 'swarm' | 'cloaked';
 
@@ -96,6 +96,18 @@ export const NEST_ARCHETYPES: Record<NestArchetypeId, NestArchetypeConfig> = {
     baseColor: '#4c266e',
     accentColor: '#66f0ff',
     breedRadius: 30,
+  },
+  canyon_nest: {
+    id: 'canyon_nest', displayName: '협곡 둥지', preferredBiomes: [],
+    enemyPool: ['flyer', 'charger'], baseColor: '#28536b', accentColor: '#8fd6ff', breedRadius: 28,
+  },
+  armored_nest: {
+    id: 'armored_nest', displayName: '중장갑 둥지', preferredBiomes: [],
+    enemyPool: ['tank', 'charger'], baseColor: '#4a5058', accentColor: '#c3cad2', breedRadius: 26,
+  },
+  spore_nest: {
+    id: 'spore_nest', displayName: '포자 둥지', preferredBiomes: [],
+    enemyPool: ['spore', 'charger'], baseColor: '#4b5a24', accentColor: '#c4e85a', breedRadius: 26,
   },
 };
 

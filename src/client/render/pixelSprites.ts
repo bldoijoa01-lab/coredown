@@ -878,6 +878,42 @@ function buildAttractedCanvas(frame: number): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#150821'), 8, 14, 5, 2, 0.32);
 }
 
+function buildFlyerCanvas(frame: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(22, 14);
+  const up = frame === 0;
+  // 얇은 막 날개
+  px(ctx, 1, up ? 1 : 7, 6, 3, '#2f6f8f'); px(ctx, 3, up ? 3 : 6, 5, 3, '#58a9cc');
+  px(ctx, 15, up ? 1 : 7, 6, 3, '#2f6f8f'); px(ctx, 14, up ? 3 : 6, 5, 3, '#58a9cc');
+  px(ctx, 8, 4, 6, 6, '#28455c'); px(ctx, 9, 3, 4, 3, '#4a7f9e');
+  px(ctx, 9, 5, 2, 2, '#ffe27a'); px(ctx, 12, 5, 2, 2, '#ffe27a');
+  px(ctx, 13, 8, 4, 2, '#e6c28a'); px(ctx, 9, 10, 1, 2, '#1b2e3d'); px(ctx, 12, 10, 1, 2, '#1b2e3d');
+  return addOutline(c, '#0c1a24');
+}
+
+function buildTankCanvas(frame: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(24, 22);
+  const leg = frame & 1;
+  px(ctx, 3, 15 + leg, 4, 5, '#2c3138'); px(ctx, 10, 16 - leg, 4, 4, '#2c3138'); px(ctx, 16, 15 + leg, 4, 5, '#2c3138');
+  // 물렁한 등(뒤쪽)과 두꺼운 앞판
+  px(ctx, 2, 7, 8, 9, '#8a3f4e'); px(ctx, 3, 8, 4, 4, '#c26273'); px(ctx, 3, 13, 5, 2, '#6b2d3a');
+  px(ctx, 8, 4, 12, 13, '#59626d'); px(ctx, 10, 3, 9, 4, '#8b96a3'); px(ctx, 18, 5, 4, 12, '#aab5c1');
+  px(ctx, 20, 7, 2, 8, '#dbe3ea'); px(ctx, 12, 8, 2, 7, '#3f4750'); px(ctx, 16, 8, 1, 7, '#3f4750');
+  px(ctx, 18, 9, 2, 2, '#ff5b3d'); px(ctx, 21, 15, 2, 3, '#e6d8c3');
+  return addGroundShadow(addOutline(c, '#12161b'), 12, 20, 9, 2.6, 0.4);
+}
+
+function buildSporeCanvas(frame: number): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(18, 20);
+  const puff = frame & 1;
+  px(ctx, 5, 14, 3, 4, '#5a5030'); px(ctx, 10, 14, 3, 4, '#5a5030');
+  px(ctx, 5, 9, 8, 7, '#8f8450'); px(ctx, 6, 10, 3, 4, '#b8ab6c');
+  // 포자 갓
+  px(ctx, 2, 5 - puff, 14, 5 + puff, '#6d8a2a'); px(ctx, 4, 2 - puff + 1, 10, 4, '#93b53a'); px(ctx, 5, 3, 3, 2, '#d8f07a');
+  px(ctx, 10, 5, 3, 2, '#d8f07a'); px(ctx, 3, 8, 2, 1, '#d8f07a'); px(ctx, 13, 8, 2, 1, '#d8f07a');
+  px(ctx, 7, 11, 2, 2, '#2a1e10'); px(ctx, 11, 11, 2, 2, '#2a1e10');
+  return addGroundShadow(addOutline(c, '#1a1e0c'), 9, 18, 6, 2, 0.34);
+}
+
 function buildGeothermalGeneratorCanvas(frame: number): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 20);
   const pulse = frame & 1;
@@ -1188,6 +1224,9 @@ export class PixelSpriteAtlas {
   public readonly burrowerTextures: readonly Texture[];
   public readonly burrowerMoundTextures: readonly Texture[];
   public readonly attractedTextures: readonly Texture[];
+  public readonly flyerTextures: readonly Texture[];
+  public readonly tankTextures: readonly Texture[];
+  public readonly sporeTextures: readonly Texture[];
   public readonly nestTextures: Record<'small' | 'medium' | 'large', readonly Texture[]>;
   public readonly repairDroneTexture: Texture;
   public readonly dropBagTexture: Texture;
@@ -1326,6 +1365,9 @@ export class PixelSpriteAtlas {
       toNearestTexture(buildBurrowerMoundCanvas(0)),
       toNearestTexture(buildBurrowerMoundCanvas(1)),
     ];
+    this.flyerTextures = [0, 1].map((f) => toNearestTexture(buildFlyerCanvas(f)));
+    this.tankTextures = [0, 1].map((f) => toNearestTexture(buildTankCanvas(f)));
+    this.sporeTextures = [0, 1].map((f) => toNearestTexture(buildSporeCanvas(f)));
     this.attractedTextures = [
       toNearestTexture(buildAttractedCanvas(0)),
       toNearestTexture(buildAttractedCanvas(1)),
@@ -1574,7 +1616,7 @@ export class PixelSpriteAtlas {
     for (const t of this.chargerTextures) t.destroy(true);
     for (const t of this.burrowerTextures) t.destroy(true);
     for (const t of this.burrowerMoundTextures) t.destroy(true);
-    for (const t of this.attractedTextures) t.destroy(true);
+    for (const t of [...this.attractedTextures, ...this.flyerTextures, ...this.tankTextures, ...this.sporeTextures]) t.destroy(true);
     for (const arr of Object.values(this.nestTextures)) {
       for (const t of arr) t.destroy(true);
     }

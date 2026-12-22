@@ -121,6 +121,15 @@ export enum ItemId {
   GlassWallItem = 87,
   BronzePickaxe = 88,
   MinerHelmet = 89,
+  // 전설 장비: 만들 수 없고 원정에서만 나온다 (simulation/relics.ts).
+  StormSpear = 90,
+  FrostBlade = 91,
+  BurstRifle = 92,
+  ResonantPickaxe = 93,
+  JetBoots = 94,
+  SporeMask = 95,
+  GuardianHeart = 96,
+  SwiftGloves = 97,
 }
 
 export interface ItemDefinition {
@@ -666,6 +675,38 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     miningPower: 70,
     placesObject: TileObjectType.None,
     color: '#d79a48',
+  },
+  [ItemId.StormSpear]: {
+    id: ItemId.StormSpear, displayName: '천둥 창', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    miningPower: 10, placesObject: TileObjectType.None, color: '#9ad8ff',
+  },
+  [ItemId.FrostBlade]: {
+    id: ItemId.FrostBlade, displayName: '서리 검', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    miningPower: 10, placesObject: TileObjectType.None, color: '#bff4ff',
+  },
+  [ItemId.BurstRifle]: {
+    id: ItemId.BurstRifle, displayName: '파열 소총', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    miningPower: 10, placesObject: TileObjectType.None, color: '#ff9a5c',
+  },
+  [ItemId.ResonantPickaxe]: {
+    id: ItemId.ResonantPickaxe, displayName: '공명 곡괭이', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Iron, toolKind: ToolKind.Pickaxe,
+    miningPower: 60, placesObject: TileObjectType.None, color: '#d59bff',
+  },
+  [ItemId.JetBoots]: {
+    id: ItemId.JetBoots, displayName: '제트 부츠', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    miningPower: 10, placesObject: TileObjectType.None, color: '#ffb347',
+  },
+  [ItemId.SporeMask]: {
+    id: ItemId.SporeMask, displayName: '이끼 방독면', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    miningPower: 10, placesObject: TileObjectType.None, color: '#b8e35a',
+  },
+  [ItemId.GuardianHeart]: {
+    id: ItemId.GuardianHeart, displayName: '수호자의 심장', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    miningPower: 10, placesObject: TileObjectType.None, color: '#ff6f91',
+  },
+  [ItemId.SwiftGloves]: {
+    id: ItemId.SwiftGloves, displayName: '개척자의 장갑', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    miningPower: 10, placesObject: TileObjectType.None, color: '#ffd96a',
   },
   [ItemId.MinerHelmet]: {
     id: ItemId.MinerHelmet,

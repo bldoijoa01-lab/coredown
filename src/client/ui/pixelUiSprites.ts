@@ -648,6 +648,33 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
     case ItemId.BronzePickaxe:
       p(ctx, 3, 3, 10, 3, '#d79a48'); p(ctx, 2, 5, 2, 3, '#d79a48'); p(ctx, 12, 5, 2, 3, '#d79a48'); p(ctx, 7, 5, 2, 10, '#8a5a34');
       break;
+    case ItemId.StormSpear:
+      p(ctx, 2, 12, 2, 2, '#5b4a86'); p(ctx, 4, 10, 2, 2, '#7a66b0'); p(ctx, 6, 8, 2, 2, '#7a66b0'); p(ctx, 8, 6, 2, 2, '#c9b8ff');
+      p(ctx, 10, 3, 3, 4, '#9ad8ff'); p(ctx, 12, 1, 3, 3, '#f2fbff'); p(ctx, 5, 4, 2, 2, '#ffe066'); p(ctx, 12, 9, 2, 3, '#ffe066'); p(ctx, 11, 11, 2, 2, '#ffe066');
+      break;
+    case ItemId.FrostBlade:
+      p(ctx, 2, 11, 3, 3, '#3d5a78'); p(ctx, 4, 9, 4, 2, '#7fb4d6'); p(ctx, 6, 6, 4, 4, '#9fe8ff'); p(ctx, 9, 3, 4, 4, '#d8f9ff'); p(ctx, 12, 2, 2, 2, '#ffffff');
+      p(ctx, 5, 4, 1, 1, '#e8fdff'); p(ctx, 12, 9, 1, 1, '#e8fdff'); p(ctx, 9, 11, 1, 1, '#bff4ff');
+      break;
+    case ItemId.BurstRifle:
+      p(ctx, 1, 9, 5, 3, '#6b2f2a'); p(ctx, 5, 6, 8, 4, '#8a4a3a'); p(ctx, 6, 5, 5, 2, '#d9794f'); p(ctx, 12, 6, 3, 3, '#ffb35c'); p(ctx, 14, 7, 1, 1, '#fff2c4'); p(ctx, 7, 10, 2, 3, '#4d2622');
+      break;
+    case ItemId.ResonantPickaxe:
+      p(ctx, 3, 3, 10, 3, '#b06cff'); p(ctx, 2, 5, 2, 3, '#d59bff'); p(ctx, 12, 5, 2, 3, '#d59bff'); p(ctx, 7, 2, 2, 3, '#f3e2ff'); p(ctx, 7, 6, 2, 9, '#4a3a63'); p(ctx, 1, 10, 2, 1, '#d59bff'); p(ctx, 13, 10, 2, 1, '#d59bff');
+      break;
+    case ItemId.JetBoots:
+      p(ctx, 2, 3, 4, 7, '#c9583c'); p(ctx, 2, 9, 6, 3, '#e8835a'); p(ctx, 9, 3, 4, 7, '#c9583c'); p(ctx, 9, 9, 6, 3, '#e8835a'); p(ctx, 2, 3, 4, 1, '#ffd9a0'); p(ctx, 9, 3, 4, 1, '#ffd9a0');
+      p(ctx, 3, 12, 3, 2, '#ffe066'); p(ctx, 10, 12, 3, 2, '#ffe066'); p(ctx, 4, 14, 1, 1, '#ff9a3c'); p(ctx, 11, 14, 1, 1, '#ff9a3c');
+      break;
+    case ItemId.SporeMask:
+      p(ctx, 3, 3, 10, 9, '#5f7d2e'); p(ctx, 4, 2, 8, 2, '#8cb040'); p(ctx, 4, 6, 3, 3, '#e4f7a8'); p(ctx, 9, 6, 3, 3, '#e4f7a8'); p(ctx, 6, 10, 4, 4, '#3d4c2a'); p(ctx, 7, 11, 2, 2, '#b8e35a');
+      break;
+    case ItemId.GuardianHeart:
+      p(ctx, 2, 4, 5, 5, '#d43f64'); p(ctx, 9, 4, 5, 5, '#d43f64'); p(ctx, 3, 6, 10, 4, '#ff6f91'); p(ctx, 5, 10, 6, 2, '#d43f64'); p(ctx, 7, 12, 2, 2, '#a32c4b'); p(ctx, 6, 6, 4, 3, '#ffe9ef'); p(ctx, 7, 1, 2, 4, '#a8b4c0');
+      break;
+    case ItemId.SwiftGloves:
+      p(ctx, 4, 6, 8, 7, '#d9a532'); p(ctx, 4, 2, 2, 5, '#ffd96a'); p(ctx, 7, 1, 2, 6, '#ffd96a'); p(ctx, 10, 2, 2, 5, '#ffd96a'); p(ctx, 2, 7, 2, 3, '#ffd96a'); p(ctx, 4, 12, 8, 2, '#7a5a1c'); p(ctx, 7, 8, 2, 2, '#fff6cf');
+      break;
     case ItemId.MinerHelmet:
       p(ctx, 3, 7, 10, 5, '#ffd34a'); p(ctx, 5, 4, 6, 3, '#ffd34a'); p(ctx, 2, 11, 12, 2, '#c99a20'); p(ctx, 7, 6, 2, 2, '#f2fff9');
       break;

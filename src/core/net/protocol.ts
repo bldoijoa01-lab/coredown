@@ -24,6 +24,7 @@ import type {
   GeneratorState,
   GrenadeEntity,
   MineEntity,
+  SporeCloud,
   NestEntity,
   PingEvent,
   ChatEvent,
@@ -206,6 +207,7 @@ export interface StatePacket {
   readonly projectiles: readonly ProjectileEntity[];
   readonly grenades: readonly GrenadeEntity[];
   readonly mines?: readonly MineEntity[];
+  readonly sporeClouds?: readonly SporeCloud[];
   readonly dropBags: readonly DeathDropBag[];
   readonly furnaces: readonly FurnaceState[];
   readonly planters?: readonly PlanterState[];
