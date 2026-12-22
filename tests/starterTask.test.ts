@@ -4,7 +4,7 @@ import { starterTask, type StarterState } from '../src/client/ui/starterTask';
 
 type Items = Partial<Record<ItemId, number>>;
 const state = (items: Items = {}, extra: Partial<StarterState> = {}): StarterState => ({
-  hasCore: false, turrets: 0, coreLevel: 1, players: 1, furnaces: 0, flags: new Set(),
+  hasCore: false, turrets: 0, coreLevel: 1, players: 1, furnaces: 0, shared: false, geared: false, flags: new Set(),
   count: (id) => items[id] ?? 0, ...extra,
 });
 const gear: Items = { [ItemId.WoodSpear]: 1, [ItemId.StonePickaxe]: 1 };
@@ -26,6 +26,13 @@ describe('starter task', () => {
     expect(starterTask(state({ [ItemId.WoodSpear]: 1 }, { players: 2 }))?.how).toContain('동료에게');
     const teammateHolds = state(gear, { hasCore: true, players: 2, flags: new Set(['craft:workbench']) });
     expect(starterTask(teammateHolds)?.title).toBe('작업대 기다리기');
+  });
+  it('guides a late joiner through personal gear only', () => {
+    const late = { hasCore: true, turrets: 2, coreLevel: 2, players: 2, shared: true };
+    expect(starterTask(state({}, late))).toMatchObject({ step: 1, total: 2 });
+    expect(starterTask(state({ [ItemId.WoodSpear]: 1 }, late))?.how).toContain('포탑 2개');
+    expect(starterTask(state(gear, late))).toBeNull();
+    expect(starterTask(state({}, { ...late, geared: true }))).toBeNull();
   });
   it('ends once a turret stands or the core is upgraded', () => {
     expect(starterTask(state({}, { turrets: 1 }))).toBeNull();
