@@ -1,4 +1,4 @@
-import { RADIO_CALLER, starterTask } from './starterTask';
+import { RADIO_CALLER, hasStarterGear, starterTask } from './starterTask';
 import { loadPins, savePins, togglePin, type MapPin } from './mapPins';
 import type { SlotRef } from '../../core/simulation/playerState';
 import {
@@ -121,6 +121,8 @@ export class Stage1Hud {
   private readonly missionHint = document.createElement('div');
   private readonly starterCard = document.createElement('section');
   private starterSig = '';
+  private gearedSeed: number | null = null;
+  private geared = false;
   private readonly guideSummary = document.createElement('summary');
   private readonly guide = document.createElement('details');
   /** Esc 세션 메뉴에 붙는 화면·소리 설정. */
@@ -530,7 +532,17 @@ export class Stage1Hud {
   }
 
   private renderStarterCard(sim: GameSimulation): void {
+    const key = `coredown-geared-${sim.world.seed}`;
+    if (this.gearedSeed !== sim.world.seed) {
+      this.gearedSeed = sim.world.seed;
+      try { this.geared = localStorage.getItem(key) === '1'; } catch { this.geared = false; }
+    }
+    if (!this.geared && hasStarterGear((id) => sim.player.inventory.countOf(id))) {
+      this.geared = true;
+      try { localStorage.setItem(key, '1'); } catch { /* 저장 공간이 없으면 이번 접속에만 기억한다. */ }
+    }
     const task = starterTask({
+      shared: this.transport.mode !== 'local', geared: this.geared,
       hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: sim.coreState?.level ?? 1,
       flags: sim.guideFlags, count: (id) => sim.player.inventory.countOf(id),
       players: sim.getConnectedPlayers().length,

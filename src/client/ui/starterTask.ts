@@ -13,6 +13,10 @@ export interface StarterState {
   /** 내 가방. 창·곡괭이 같은 개인 장비는 이것만 본다. */
   count(id: ItemId): number;
   readonly furnaces: number;
+  /** 협동 월드인지. 늦게 합류한 사람에게만 따로 안내한다. */
+  readonly shared: boolean;
+  /** 이 월드에서 창과 곡괭이를 한 번 갖춘 적이 있는지. */
+  readonly geared: boolean;
 }
 
 export interface StarterTask {
@@ -29,17 +33,39 @@ const NAMES: Partial<Record<ItemId, string>> = {
   [ItemId.Wood]: '목재', [ItemId.Stone]: '돌', [ItemId.Fiber]: '섬유', [ItemId.CopperIngot]: '구리 주괴',
 };
 
+const SPEARS = [ItemId.WoodSpear, ItemId.CopperSword, ItemId.IronSword, ItemId.BoltRifle, ItemId.Shotgun];
+const PICKAXES = [ItemId.StonePickaxe, ItemId.CopperPickaxe, ItemId.IronPickaxe];
+
+export function hasStarterGear(count: (id: ItemId) => number): boolean {
+  return [SPEARS, PICKAXES].every((ids) => ids.some((id) => count(id) > 0));
+}
+
 export function starterTask(s: StarterState): StarterTask | null {
-  if (s.turrets > 0 || s.coreLevel > 1) return null;
+  // 팀이 첫 포탑을 넘어선 뒤에는, 늦게 온 사람의 개인 장비만 챙긴다.
+  const teamAhead = s.turrets > 0 || s.coreLevel > 1;
+  if (teamAhead && (!s.shared || s.geared || hasStarterGear((id) => s.count(id)))) return null;
   // 팀 설비는 설치 기록으로 본다. 참가자 화면에는 동료의 가방이 전달되지 않는다.
   const furnace = s.furnaces > 0 || s.flags.has('built:furnace');
   const bench = furnace || s.flags.has('built:workbench');
   const teammateMade = (recipe: string, item: ItemId): boolean => s.players > 1 && s.flags.has(`craft:${recipe}`) && s.count(item) === 0;
   const has = (...ids: ItemId[]): boolean => ids.some((id) => s.count(id) > 0);
   // 개인 장비는 늦게 합류한 사람도 각자 만들도록 내 가방만 본다.
-  const spear = has(ItemId.WoodSpear, ItemId.CopperSword, ItemId.IronSword, ItemId.BoltRifle, ItemId.Shotgun);
-  const pickaxe = has(ItemId.StonePickaxe, ItemId.CopperPickaxe, ItemId.IronPickaxe);
+  const spear = has(...SPEARS);
+  const pickaxe = has(...PICKAXES);
   const done = [spear, s.hasCore, pickaxe, bench, furnace];
+  if (teamAhead) {
+    const need: readonly [ItemId, number][] = spear
+      ? [[ItemId.Wood, 3], [ItemId.Fiber, 2]]
+      : [[ItemId.Wood, 4], [ItemId.Stone, 2], [ItemId.Fiber, 2]];
+    const materials = need.map(([id, n]) => ({ name: NAMES[id] ?? '', have: Math.min(n, s.count(id)), need: n }));
+    const craft = materials.every((m) => m.have >= m.need);
+    const item = spear ? '돌 곡괭이' : '목재/돌 창';
+    return {
+      step: spear ? 2 : 1, total: 2, materials, craft,
+      title: `합류 준비: ${spear ? '곡괭이' : '창'} 만들기`,
+      how: `왔구나! 팀은 벌써 코어 Lv${s.coreLevel}, 포탑 ${s.turrets}개야. 네 장비부터 챙겨. ${craft ? `C를 눌러 ‘${item}’를 만들어.` : GATHER}`,
+    };
+  }
   const step = done.indexOf(false) < 0 ? done.length : done.indexOf(false);
 
   const task = (title: string, how: string, needs: readonly [ItemId, number][] = [], ready = how): StarterTask => {
