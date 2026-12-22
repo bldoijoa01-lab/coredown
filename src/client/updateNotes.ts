@@ -7,6 +7,7 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 47, date: '2026-12-22', title: '협동에서 덜 튀게', items: ['협동 방에서 인터넷이 잠깐 느려져도 캐릭터가 뒤로 끌려가지 않아요.'] },
   { id: 46, date: '2026-12-22', title: '끊겨도 이어지고, 폰에서 편하게', items: [
     '게임 중에 새 버전이 나오면 알려 줘요. 누르면 저장하고 하던 자리로 돌아와요.',
     '협동 방에서 연결이 끊기면 저절로 다시 들어가요.',

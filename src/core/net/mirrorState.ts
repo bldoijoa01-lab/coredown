@@ -19,6 +19,7 @@ export function buildStatePacket(
       connected: p.connected,
       x: p.x,
       y: p.y,
+      moveEpoch: p.moveEpoch,
       layer: p.layer,
       hp: p.hp,
       maxHp: p.maxHp,
@@ -254,6 +255,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.connected = sp.connected;
     p.x = sp.x;
     p.y = sp.y;
+    p.moveEpoch = sp.moveEpoch ?? 0;
     p.layer = sp.layer;
     p.hp = sp.hp;
     p.maxHp = sp.maxHp;
