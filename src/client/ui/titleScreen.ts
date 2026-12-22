@@ -30,7 +30,7 @@ export class TitleScreen {
   private readonly panel = document.createElement('dialog');
   private leaveTimer = 0;
   constructor(host: HTMLElement, readonly profile: FlightProfile, private readonly callbacks: {
-    open(tab: LobbyTab): void; load(meta: WorldSlotMeta): Promise<void>; name(): string; rename(name: string): void; apply(): void;
+    open(tab: LobbyTab): void; createRoom(): void; load(meta: WorldSlotMeta): Promise<void>; name(): string; rename(name: string): void; apply(): void;
   }) {
     this.root.className = 'flight-title';
     this.root.innerHTML = `<div class="flight-land" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="flight-shell"><header class="flight-wordmark"><span>개척 원정대 / 07</span><h1>COREDOWN<span>.</span></h1><p>외계 행성 협동 생존 디펜스</p><nav aria-label="메인 메뉴"></nav></header><aside class="flight-side"></aside></div><footer>비상 주파수 01 <span>●</span> 지표면 통신 대기 중 <b>v0.7</b></footer>`;
@@ -42,9 +42,12 @@ export class TitleScreen {
       control.setAttribute('aria-label', label);
       nav.append(control);
     };
-    menus.forEach(([label, tab], i) => menuButton(label, i + 1, () => callbacks.open(tab)));
-    menuButton('설정', 5, () => this.settings());
-    menuButton('업데이트 내역', 6, () => this.updates(UPDATE_NOTES));
+    menus.forEach(([label, tab], i) => {
+      if (tab === 'join') menuButton('방 만들기', i + 1, () => callbacks.createRoom());
+      menuButton(label, tab === 'join' || tab === 'manage' ? i + 2 : i + 1, () => callbacks.open(tab));
+    });
+    menuButton('설정', 6, () => this.settings());
+    menuButton('업데이트 내역', 7, () => this.updates(UPDATE_NOTES));
     const profileCard = document.createElement('section'); profileCard.className = 'flight-card flight-pilot';
     this.avatar.className = 'flight-avatar'; this.avatar.setAttribute('aria-hidden', 'true');
     const detail = document.createElement('div'); detail.append(this.pilot, button('외형 변경', () => this.appearance()));
