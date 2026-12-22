@@ -1,3 +1,4 @@
+import { BUFF_NAMES } from '../../core/simulation/farming';
 import { AntennaPanel } from './antennaPanel';
 import { NAMED_RAIDS } from '../../core/simulation/namedRaids';
 import { SATIETY } from '../../core/simulation/farming';
@@ -821,7 +822,7 @@ export class Stage1Hud {
     const foodRow = document.createElement('div');
     foodRow.className = 'bar-wrap';
     foodRow.title = food >= SATIETY.FULL_AT ? '든든해요: 이동 +10% · 채굴 +15% · 체력 재생' : food <= SATIETY.HUNGRY_AT ? '배고파요: 이동·채굴 -10%' : '포만감';
-    const buff = sim.player.foodBuff === 'stew' ? ` <span class="tank-tag">밤눈 ${Math.ceil(sim.player.foodBuffTimer / 60)}분</span>` : '';
+    const buff = sim.player.foodBuff ? ` <span class="tank-tag">${BUFF_NAMES[sim.player.foodBuff]} ${Math.ceil(sim.player.foodBuffTimer / 60)}분</span>` : '';
     foodRow.innerHTML = `<span class="bar-label"><img class="hud-px-icon-sm" src="${getItemIconUrl(ItemId.Bread)}" alt="포만감" /></span><div class="bar-track"><div class="bar-fill-food${food <= SATIETY.HUNGRY_AT ? ' low' : ''}" style="width:${food}%"></div></div><span style="min-width:46px;white-space:nowrap;text-align:right">${sim.player.eatTimer > 0 ? '냠냠' : foodState || food}${buff}</span>`;
     this.statusEl.appendChild(foodRow);
     if (pw) this.statusEl.appendChild(rowPower);
@@ -1433,6 +1434,7 @@ export class Stage1Hud {
     ]);
     const industrySet = new Set<ItemId>([
       ItemId.PlanterItem, ItemId.Bread, ItemId.Stew,
+      ItemId.GrowTrayItem, ItemId.CookTableItem, ItemId.MinerPie, ItemId.Lunchbox, ItemId.HealSoup, ItemId.PotItem,
       ItemId.WorkbenchItem,
       ItemId.ChestItem,
       ItemId.FurnaceItem,
@@ -1478,7 +1480,7 @@ export class Stage1Hud {
         .filter(predicate)
         .map((r) => ({
           recipe: r,
-          status: sim.crafting.canCraft(r.id, sim.player.inventory, nearWb, sim.unlockedTechs),
+          status: sim.crafting.canCraft(r.id, sim.player.inventory, nearWb, sim.unlockedTechs, sim.isNearCookTable()),
         }))
         .filter(({ recipe, status }) => matchesFilter(recipe, status));
       if (matched.length === 0) return;
@@ -1536,9 +1538,10 @@ export class Stage1Hud {
       }
     };
 
-    renderGroup('0단계: 맨손 제작', (r) => !r.requiresWorkbench);
+    renderGroup('0단계: 맨손 제작', (r) => !r.requiresWorkbench && !r.requiresCookTable);
     renderGroup('1단계: 기본 작업대', (r) => r.requiresWorkbench && !r.requiredTech);
-    renderGroup('2단계: 연구 해금 (작업대)', (r) => Boolean(r.requiredTech));
+    renderGroup('2단계: 연구·모듈 해금 (작업대)', (r) => Boolean(r.requiredTech));
+    renderGroup('조리대 요리', (r) => Boolean(r.requiresCookTable));
 
     if (totalRendered === 0) {
       const empty = document.createElement('div');
@@ -1611,7 +1614,7 @@ export class Stage1Hud {
       const key = `${researchCoord.x},${researchCoord.y},${researchCoord.layer}`;
       const sat = Math.round(sim.power.satisfactionOf(key) * 100);
       sig += `${key}|${sat}|${Array.from(sim.unlockedTechs).sort().join(',')}|`;
-      for (const tech of RESEARCH_CATALOG) {
+      for (const tech of RESEARCH_CATALOG.filter((t) => !(t.id === 'greenhouse_farming' && sim.hasShipBase))) {
         for (const c of tech.cost) {
           sig += `${sim.player.inventory.countOf(c.id)},`;
         }
@@ -1781,7 +1784,7 @@ export class Stage1Hud {
       pwrInfo.innerHTML = `<span>전력 (${BALANCE.POWER_RESEARCH_STATION_WATTS}W)</span><strong style="color:${powered ? '#62f58a' : '#ff7b72'}">${sat}%${powered ? '' : ' (전력 필요!)'}</strong>`;
       panel.appendChild(pwrInfo);
 
-      for (const tech of RESEARCH_CATALOG) {
+      for (const tech of RESEARCH_CATALOG.filter((t) => !(t.id === 'greenhouse_farming' && sim.hasShipBase))) {
         const unlocked = sim.unlockedTechs.has(tech.id);
         const canAfford = tech.cost.every((c) => sim.player.inventory.countOf(c.id) >= c.count);
         const card = document.createElement('div');

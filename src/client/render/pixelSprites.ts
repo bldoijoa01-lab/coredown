@@ -424,6 +424,37 @@ function buildVine(): Texture {
   return toNearestTexture(addOutline(c, '#152e1e'));
 }
 
+/** 온실 자리와 불 켜진 유리 돔, 재배판, 조리대, 냄비. */
+function buildFarmProp(kind: 'frame' | 'dome' | 'tray' | 'cook' | 'pot'): Texture {
+  const tall = kind === 'dome';
+  const [c, ctx] = makeCanvas(32, tall ? 48 : 32);
+  if (kind === 'frame') {
+    for (let x = 3; x < 29; x += 6) { px(ctx, x, 16, 3, 2, '#8fe0a0'); px(ctx, x, 28, 3, 2, '#8fe0a0'); }
+    for (let y = 16; y < 29; y += 5) { px(ctx, 2, y, 2, 3, '#8fe0a0'); px(ctx, 28, y, 2, 3, '#8fe0a0'); }
+    px(ctx, 15, 19, 2, 8, '#8fe0a0'); px(ctx, 12, 22, 8, 2, '#8fe0a0');
+    return toNearestTexture(c);
+  }
+  if (tall) {
+    px(ctx, 4, 40, 24, 6, '#56747a'); px(ctx, 5, 24, 22, 16, '#8fded2'); px(ctx, 7, 18, 18, 6, '#8fded2'); px(ctx, 11, 14, 10, 4, '#8fded2');
+    px(ctx, 8, 21, 3, 17, '#d8fff5'); px(ctx, 15, 14, 2, 26, '#e8f3ef'); px(ctx, 5, 30, 22, 2, '#e8f3ef');
+    for (const x of [8, 14, 20]) { px(ctx, x + 1, 33, 2, 7, '#3f9c4e'); px(ctx, x, 33, 4, 3, '#99e06c'); }
+    px(ctx, 14, 11, 4, 3, '#ffe58a');
+    return toNearestTexture(addGroundShadow(addOutline(c, '#171d29'), 16, 46, 13, 3, 0.34));
+  }
+  if (kind === 'tray') {
+    px(ctx, 4, 20, 24, 9, '#56747a'); px(ctx, 4, 20, 24, 2, '#a9bcae'); px(ctx, 6, 22, 20, 4, '#5a3d26'); px(ctx, 24, 26, 3, 2, '#5ef2ff');
+    return toNearestTexture(addOutline(c, '#171d29'));
+  }
+  if (kind === 'cook') {
+    px(ctx, 4, 16, 24, 5, '#c9c2b4'); px(ctx, 6, 21, 20, 9, '#8a5a34'); px(ctx, 9, 23, 6, 7, '#3b2618'); px(ctx, 11, 26, 2, 4, '#ff9a3c');
+    px(ctx, 18, 10, 8, 6, '#6c7784'); px(ctx, 19, 8, 6, 2, '#98a4b0');
+    return toNearestTexture(addOutline(c, '#171d29'));
+  }
+  px(ctx, 8, 15, 16, 13, '#6c7784'); px(ctx, 6, 13, 20, 3, '#98a4b0'); px(ctx, 9, 13, 14, 2, '#d98a3c'); px(ctx, 4, 18, 4, 3, '#4b5560'); px(ctx, 24, 18, 4, 3, '#4b5560');
+  px(ctx, 12, 7, 2, 4, '#e8f3ef'); px(ctx, 18, 5, 2, 5, '#e8f3ef');
+  return toNearestTexture(addGroundShadow(addOutline(c, '#171d29'), 16, 29, 10, 3, 0.34));
+}
+
 function buildAlienGrassCanvas(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 18);
   const blades: Array<[number, number, string]> = [
@@ -1396,6 +1427,14 @@ export class PixelSpriteAtlas {
       case TileObjectType.Vine: {
         let texture = this.surveyTextures.get('vine');
         if (!texture) { texture = buildVine(); this.surveyTextures.set('vine', texture); }
+        return texture;
+      }
+      case TileObjectType.GreenhouseFrame: case TileObjectType.Greenhouse: case TileObjectType.GrowTray:
+      case TileObjectType.CookTable: case TileObjectType.HeartyPot: {
+        const kind = obj === TileObjectType.GreenhouseFrame ? 'frame' : obj === TileObjectType.Greenhouse ? 'dome'
+          : obj === TileObjectType.GrowTray ? 'tray' : obj === TileObjectType.CookTable ? 'cook' : 'pot';
+        let texture = this.surveyTextures.get(`farm/${kind}`);
+        if (!texture) { texture = buildFarmProp(kind); this.surveyTextures.set(`farm/${kind}`, texture); }
         return texture;
       }
       case TileObjectType.Planter: {
