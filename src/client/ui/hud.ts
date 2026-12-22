@@ -1,4 +1,6 @@
 import { isTouchDevice, touchWording } from '../input/touchControls';
+import { ACHIEVEMENTS, loadUnlocked, newlyUnlocked, saveUnlocked } from './achievements';
+import { laterRadio } from './laterRadio';
 import { keyGuide } from './keyGuide';
 import { RADIO_CALLER, hasStarterGear, starterTask } from './starterTask';
 import { loadPins, savePins, togglePin, type MapPin } from './mapPins';
@@ -52,6 +54,7 @@ const FURNACE_ORES = [
 ] as const;
 
 const RADIO_INCOMING_SEC = 0.8;
+const RADIO_TUCK_SEC = 10;
 const RADIO_CHARS_PER_SEC = 42;
 
 export interface HudVisualControls {
@@ -128,13 +131,14 @@ export class Stage1Hud {
   private readonly signalPanel: HTMLElement;
   private readonly signalCaption = document.createElement('p');
   private readonly signalValues = SIGNAL_CHANNELS.map(() => document.createElement('span'));
-  private readonly guideList = document.createElement('ol');
-  private readonly missionHint = document.createElement('div');
   private readonly starterCard = document.createElement('section');
   private starterSig = '';
   /** 지금 받는 무전. 같은 말이면 재료 숫자가 바뀌어도 다시 찍지 않는다. */
   private radioText = '';
   private radioElapsed = 0;
+  private radioIdle = 0;
+  private radioLater = false;
+  private readonly unlocked = loadUnlocked();
   private gearedSeed: number | null = null;
   private geared = false;
   private readonly keyGuideEl = document.createElement('ul');
@@ -143,8 +147,6 @@ export class Stage1Hud {
   /** 조작 안내용: 이 월드에서 처음 선 자리와, 거기서 걸어 나가 봤는지. */
   private walkStart: { x: number; y: number } | null = null;
   private walked = false;
-  private readonly guideSummary = document.createElement('summary');
-  private readonly guide = document.createElement('details');
   /** Esc 세션 메뉴에 붙는 화면·소리 설정. */
   public readonly settingsElement = document.createElement('div');
   private readonly dockActions = document.createElement('div');
@@ -154,7 +156,6 @@ export class Stage1Hud {
   private lastSettingsSig = '';
   private lastSelection = '';
   private slotPeekUntil = 0;
-  private guideSignature = '';
 
   public showMenu = false; // Integrated inventory + crafting (v0.5 §7-1)
   public showHelp = false; // Minimal HUD default: collapsed
@@ -215,20 +216,16 @@ export class Stage1Hud {
 
     this.helpPanelEl = document.createElement('div');
     this.helpPanelEl.className = 'panel help-panel';
-    const guide = this.guide; guide.className = 'panel flight-guide';
-    guide.open = localStorage.getItem('coredown-compact-guide') === 'open';
-    const guideSummary = this.guideSummary; guideSummary.textContent = '함선 AI · 임무';
-    guide.addEventListener('toggle', () => {
-      localStorage.setItem('coredown-compact-guide', guide.open ? 'open' : 'closed');
-      if (guide.open && this.showHelp) this.toggleHelp();
-    });
-    this.missionHint.className = 'mission-hint';
     this.starterCard.className = 'panel starter-card';
     this.starterCard.setAttribute('aria-label', '관제사 무전 · 지금 할 일');
     this.starterCard.hidden = true;
     this.root.append(this.starterCard);
-    guide.append(guideSummary, this.missionHint, this.guideList);
-    topRight.append(minimapPanel, guide, this.helpPanelEl);
+    this.starterCard.addEventListener('click', (event) => {
+      if (!(event.target as Element).closest('.radio-head') || !this.radioLater) return;
+      this.radioIdle = 0;
+      this.starterCard.classList.toggle('tucked');
+    });
+    topRight.append(minimapPanel, this.helpPanelEl);
     const showLocation = (coord: TileCoord, title: string) => {
       if (!this.showFullMap) this.toggleFullMap();
       this.mapFocus = { coord, label: `${title} · (${coord.x}, ${coord.y})` };
@@ -448,7 +445,7 @@ export class Stage1Hud {
   }
 
   public toggleHelp(): void {
-    if (!this.showHelp) { this.guide.open = false; this.root.classList.remove('focus-play'); }
+    if (!this.showHelp) this.root.classList.remove('focus-play');
     this.showHelp = !this.showHelp;
     this.renderHelp();
   }
@@ -466,7 +463,6 @@ export class Stage1Hud {
     else if (!this.reportPanel.hidden) { this.hideRaidReport(); this.reportButton.focus(); }
     else if (this.showMenu || this.hasOpenFacility()) this.closePanels();
     else if (this.showHelp) this.toggleHelp();
-    else if (this.guide.open && !this.root.classList.contains('focus-play')) this.guide.open = false;
     else return false;
     return true;
   }
@@ -533,14 +529,12 @@ export class Stage1Hud {
     this.renderThreatBanner(sim);
     this.renderSignalInspector(sim, signalTarget);
     this.renderRaidReport(sim);
-    const hint = this.bannerEl.querySelector('.starter-hint')?.innerHTML ?? '';
-    if (this.missionHint.innerHTML !== hint) this.missionHint.innerHTML = hint;
+    this.checkAchievements(sim);
     this.root.classList.toggle('show-dock', this.showMenu || sim.player.hp < sim.player.maxHp || !!(sim.coreState && sim.coreState.hp < sim.coreState.maxHp));
     this.renderBottomDock(sim);
     this.renderIntegratedModal(sim);
     this.renderSideModal(sim);
     this.renderCenterBanner(sim);
-    this.renderFlightGuide(sim);
     this.renderStarterCard(sim);
     this.tickRadio(dt);
 
@@ -603,6 +597,35 @@ export class Stage1Hud {
     }));
   }
 
+  private checkAchievements(sim: GameSimulation): void {
+    const fresh = newlyUnlocked({
+      flags: sim.guideFlags, hasCore: !!sim.coreCoord, coreLevel: sim.coreState?.level ?? 1, turrets: sim.turrets.size,
+      enemiesKilled: sim.stats.enemiesKilled, wavesCleared: sim.stats.wavesCleared, structuresBuilt: sim.stats.structuresBuilt,
+      nestsDestroyed: sim.stats.nestsDestroyed ?? 0, survivedSeconds: sim.stats.survivedSeconds,
+      escaped: sim.phase === GamePhase.Victory,
+    }, this.unlocked);
+    if (!fresh.length) return;
+    for (const a of fresh) this.unlocked.add(a.id);
+    saveUnlocked(this.unlocked);
+    this.showToast(fresh.length === 1 ? `도전과제 달성 · ${fresh[0]!.name}` : `도전과제 ${fresh.length}개 달성 · Esc 메뉴에서 확인`, 3.5);
+  }
+
+  /** Esc 메뉴의 도전과제 목록. */
+  public achievementList(): HTMLElement {
+    const list = document.createElement('ul');
+    list.className = 'achievement-list';
+    list.replaceChildren(...ACHIEVEMENTS.map((a) => {
+      const li = document.createElement('li');
+      const done = this.unlocked.has(a.id);
+      li.className = done ? 'done' : '';
+      const name = document.createElement('b'); name.textContent = `${done ? '★' : '☆'} ${a.name}`;
+      const desc = document.createElement('small'); desc.textContent = a.desc;
+      li.append(name, desc);
+      return li;
+    }));
+    return list;
+  }
+
   private renderStarterCard(sim: GameSimulation): void {
     const key = `coredown-geared-${sim.world.seed}`;
     if (this.gearedSeed !== sim.world.seed) {
@@ -617,7 +640,7 @@ export class Stage1Hud {
     }
     this.walkStart ??= { x: sim.player.x, y: sim.player.y };
     this.walked ||= Math.hypot(sim.player.x - this.walkStart.x, sim.player.y - this.walkStart.y) > 1.5;
-    const task = starterTask({
+    const early = starterTask({
       shared: this.transport.mode !== 'local', geared: this.geared,
       hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: sim.coreState?.level ?? 1,
       flags: sim.guideFlags, count: (id) => sim.player.inventory.countOf(id),
@@ -627,6 +650,12 @@ export class Stage1Hud {
       moved: this.walked,
       crates: sim.cargoCratesLeft,
     });
+    const level = sim.coreState?.level ?? 1;
+    const task = early ?? laterRadio({
+      flags: sim.guideFlags, coreLevel: level, lamps: sim.electricLamps.size, rocketBuilt: !!sim.rocketState,
+      growth: level >= 3 ? this.getRocketBuildHint(sim) : level === 2 ? this.getOutpostHint(sim) : this.getGrowthHint(sim),
+    });
+    this.radioLater = !early;
     this.starterCard.hidden = !task || this.showMenu || this.showFullMap || this.hasOpenFacility();
     const sig = JSON.stringify(task);
     if (sig === this.starterSig) return;
@@ -639,11 +668,11 @@ export class Stage1Hud {
     const list = make('ul', '');
     list.append(...materials);
     const how = isTouchDevice() ? touchWording(task.how) : task.how;
-    if (how !== this.radioText) { this.radioText = how; this.radioElapsed = 0; }
+    if (how !== this.radioText) { this.radioText = how; this.radioElapsed = 0; this.radioIdle = 0; this.starterCard.classList.remove('tucked'); }
     const head = make('div', '', 'radio-head');
     const face = make('span', '', 'radio-face'); face.setAttribute('aria-hidden', 'true');
     const who = make('small', '', 'radio-caller');
-    who.append(make('b', RADIO_CALLER), make('span', `교신 ${task.step}/${task.total}`));
+    who.append(make('b', RADIO_CALLER), make('span', task.total ? `교신 ${task.step}/${task.total}` : '교신 · 눌러서 접기·펴기'));
     const signal = make('span', '', 'radio-signal'); signal.setAttribute('aria-hidden', 'true');
     signal.append(make('i', ''), make('i', ''), make('i', ''));
     head.append(face, who, signal);
@@ -666,7 +695,11 @@ export class Stage1Hud {
   /** 수신 표시가 잠깐 뜬 뒤 글자가 차례로 찍힌다. 카드가 가려졌거나 착륙 연출 중에는 기다린다. */
   private tickRadio(dt: number): void {
     if (this.starterCard.hidden || !this.radioText || document.querySelector('.intro-cut:not(.out)')) return;
-    if (this.radioElapsed >= RADIO_INCOMING_SEC + this.radioText.length / RADIO_CHARS_PER_SEC) return;
+    if (this.radioElapsed >= RADIO_INCOMING_SEC + this.radioText.length / RADIO_CHARS_PER_SEC) {
+      // 긴 목표는 잠시 뒤 접어 화면을 비워 둔다.
+      if (this.radioLater && this.radioIdle < RADIO_TUCK_SEC && (this.radioIdle += dt) >= RADIO_TUCK_SEC) this.starterCard.classList.add('tucked');
+      return;
+    }
     if (this.radioElapsed === 0) this.actions.onRadio?.();
     const before = this.typedCount();
     this.radioElapsed += dt;
@@ -690,41 +723,6 @@ export class Stage1Hud {
     rest.textContent = this.radioText.slice(count);
     this.starterCard.classList.toggle('incoming', !still && this.radioElapsed < RADIO_INCOMING_SEC);
     this.starterCard.classList.toggle('talking', count < this.radioText.length);
-  }
-
-  private renderFlightGuide(sim: GameSimulation): void {
-    const f = sim.guideFlags;
-    const basic = ['stone_pickaxe', 'wood_spear', 'workbench', 'furnace'];
-    const builtBasic = basic.filter((id) => {
-      const recipe = sim.crafting.getRecipe(id);
-      return f.has(`craft:${id}`) || (recipe && sim.player.inventory.countOf(recipe.outputId) > 0);
-    }).length;
-    const scout = ['move', 'gather', 'found:wreck'].filter((x) => f.has(x)).length;
-    const [wreckX, wreckY] = sim.world.generator.scoutRoute.wreck;
-    const steps: Array<[boolean, string, string]> = [
-      [!!sim.coreCoord && scout === 3, sim.hasShipBase ? '함선을 기지로 바꾸기' : '정찰하고 코어 설치',
-        `WASD 이동 · Shift 구르기 · 채집 · 착륙지 ${directionLabel(Math.atan2(wreckY, wreckX))} 함선 잔해 · ${sim.hasShipBase ? '함선 우클릭으로 기지 가동' : '코어 설치'}`],
-      [builtBasic === basic.length, '기초 도구와 설비 제작', `돌 곡괭이·창·작업대·용광로 (${builtBasic}/${basic.length})`],
-      [f.has('generator-running') && f.has('switch-used') && f.has('turret-supply'), '전력망과 방어선', '발전기에 연료를 넣고 포탑 옆에 상자를 두세요. F1로 배선을 보고 스위치는 우클릭으로 작동해요.'],
-      [f.has('night') && (f.has('light-built') || sim.electricLamps.size > 0), '첫 야간 대비', '조명을 설치하세요. 밤에는 신호가 1.4배 넓어지고 외곽에서 배회 개체가 나타나요.'],
-      [(sim.stats.nestsDestroyed ?? 0) > 0, '인근 둥지 정찰과 토벌', 'F4로 반응 둥지를 찾아 결정체를 회수하세요. 파괴한 둥지는 다시 생기지 않아요.'],
-      [f.has('relay-linked') && ['ore', 'grove', 'vent', 'ruins'].some((id) => f.has(`found:${id}`)), '중계기와 외곽 탐사', '중계기를 코어에 연결하고 광맥·군락·간헐천·유적을 찾아요. 저산소에는 산소 탱크를 챙기세요.'],
-    ];
-    const sig = JSON.stringify(steps);
-    if (sig === this.guideSignature) return;
-    this.guideSignature = sig;
-    const active = steps.findIndex(([done]) => !done);
-    this.guideSummary.textContent = `임무 ${steps.filter(([done]) => done).length}/${steps.length}`;
-    this.guideList.replaceChildren(...steps.map(([done, label, hint], i) => {
-      const li = document.createElement('li');
-      li.textContent = `${done ? '✓' : i + 1 + '.'} ${label}`;
-      if (done) li.classList.add('guide-done');
-      if (i === active) {
-        li.setAttribute('aria-current', 'step');
-        const sub = document.createElement('small'); sub.textContent = hint; li.append(sub);
-      }
-      return li;
-    }));
   }
 
   private renderStatus(sim: GameSimulation): void {
@@ -1009,8 +1007,7 @@ export class Stage1Hud {
 
     if (sim.phase === GamePhase.BaseSelection) {
       const playerCount = sim.getConnectedPlayers().length;
-      const hint = this.getStarterHint(sim);
-      const sig = `base|${timeLabel}|${playerCount}|${hint}|${sim.player.selectedHotbarIndex}|${sim.player.activeHotbarSet}`;
+      const sig = `base|${timeLabel}|${playerCount}|${sim.player.selectedHotbarIndex}|${sim.player.activeHotbarSet}`;
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner safe starter';
@@ -1024,8 +1021,7 @@ export class Stage1Hud {
             : sim.player.activeHotbarSet === 0 ? '1번 · 코어 키트 선택' : 'Q · 작업 세트 전환';
       this.bannerEl.innerHTML =
         `<div class="threat-title">${timeLabel} · 기지 선정</div>` +
-        `<div class="threat-sub">${subText}</div>` +
-        `<div class="starter-hint">설치 전엔 습격이 없어요.<br>${hint}</div>`;
+        `<div class="threat-sub">${subText}</div>`;
       return;
     }
 
@@ -1065,109 +1061,70 @@ export class Stage1Hud {
     const phaseIcon = getHudIconUrl(sim.isNight() ? 'moon' : 'sun');
     const radius = (sim.threat.signalCircles[0]?.radius ?? 0).toFixed(1);
     const agitated = sim.nests.filter((n) => (n.agitation ?? 0) > 0).length;
-    if (sim.phase === GamePhase.ActiveDefense && sim.threat.waveNumber === 1) {
-      const hint = this.getStarterHint(sim);
-      const sig = `first|${radius}|${agitated}|${timeLabel}|${hint}`;
-      if (sig === this.lastBannerSig) return;
-      this.lastBannerSig = sig;
-      this.bannerEl.className = 'panel threat-banner minimal starter';
-      this.bannerEl.innerHTML =
-        `<div class="threat-title"><img class="hud-px-icon" src="${phaseIcon}" alt="" />${timeLabel} · 활동 신호 ${radius}타일${agitated ? ` · 반응 ${agitated}곳` : ''}</div>` +
-        `<div class="starter-hint">${hint}</div>`;
-      return;
-    }
     const sig = `min|${timeLabel}|${sim.isNight() ? 1 : 0}|${radius}|${agitated}|${sim.threat.threatLevel.toFixed(1)}`;
-    const growthHint = sim.isWaveInProgress ? ''
-      : sim.coreState?.level === 1 && sim.threat.waveNumber > 1 ? this.getGrowthHint(sim)
-      : sim.coreState?.level === 2 ? this.getOutpostHint(sim)
-      : sim.coreState?.level === 3 && !sim.rocketState ? this.getRocketBuildHint(sim) : '';
-    const bannerSig = `${sig}|${growthHint}`;
-    if (bannerSig === this.lastBannerSig) return;
-    this.lastBannerSig = bannerSig;
-    this.bannerEl.className = `panel threat-banner minimal${growthHint ? ' starter' : ''}`;
+    if (sig === this.lastBannerSig) return;
+    this.lastBannerSig = sig;
+    this.bannerEl.className = 'panel threat-banner minimal';
     this.bannerEl.innerHTML =
       `<div class="threat-title"><img class="hud-px-icon" src="${phaseIcon}" width="16" height="16" alt="" />${timeLabel} · 활동 신호 ${radius}타일</div>` +
-      `<div class="threat-sub">반응 둥지 ${agitated}개 · 최대 자극 ${Math.round(sim.threat.threatLevel)}%</div>` +
-      (growthHint ? `<div class="starter-hint">${growthHint}</div>` : '');
+      `<div class="threat-sub">반응 둥지 ${agitated}개 · 최대 자극 ${Math.round(sim.threat.threatLevel)}%</div>`;
   }
 
-  private getOutpostHint(sim: GameSimulation): string {
+  private getOutpostHint(sim: GameSimulation): { title: string; how: string } {
     if (sim.geothermalGenerators.size > 0) {
       const coreGrid = sim.getCorePowerStats();
       if ([...sim.geothermalGenerators.keys()].some((id) => coreGrid?.nodeIds.includes(id))) {
         const canUpgrade = CORE_UPGRADE_COSTS[3].every(({ id, count }) => sim.player.inventory.countOf(id) >= count);
         return canUpgrade
-          ? '<b>로켓 건설 해금</b><br>코어에서 <b>우클릭</b>해 Lv.3으로 업그레이드하세요.'
-          : '<b>코어 Lv.3 준비</b><br>철·희귀 주괴는 용광로에서, 결정체는 둥지를 파괴해 모으세요. 코어에서 필요한 수량을 확인할 수 있어요.';
+          ? { title: '로켓 건설 해금', how: '코어에서 우클릭해 Lv.3으로 업그레이드해.' }
+          : { title: '코어 Lv.3 준비', how: '철·희귀 주괴는 용광로에서, 결정체는 둥지를 파괴해 모아. 필요한 수량은 코어에서 확인해.' };
       }
-      return '<b>지열 전초기지 고립</b><br>전력(F1)으로 끊어진 구간을 찾고, 고립된 쪽 중계기에서 <b>우클릭</b>으로 복구하세요.';
+      return { title: '지열 전초기지 고립', how: '전력(F1)으로 끊어진 구간을 찾고, 고립된 쪽 중계기에서 우클릭해서 복구해.' };
     }
     const inventory = sim.player.inventory;
     if (inventory.countOf(ItemId.GeothermalGeneratorItem) > 0) {
-      return `<b>지열 전초기지 설치</b><br>화산 지대 분출구까지 중계기를 잇고, 건설 영역 안의 분출구 위에 발전기를 놓으세요. 낮밤 모두 ${BALANCE.POWER_GEOTHERMAL_WATTS}W를 발전해요.`;
+      return { title: '지열 전초기지 설치', how: `화산 지대 분출구까지 중계기를 잇고, 건설 영역 안의 분출구 위에 발전기를 놔. 낮밤 모두 ${BALANCE.POWER_GEOTHERMAL_WATTS}W가 나와.` };
     }
     if (inventory.countOf(ItemId.RelayItem) > 0) {
-      return `<b>중계기로 건설 영역 확장</b><br>첫 중계기는 코어 ${BALANCE.POWER_MAX_LINK_DISTANCE}타일 이내에, 다음은 직전 중계기의 영역 ${BALANCE.RELAY_BUILD_RADIUS}타일 안에 두세요. 영역은 <b>F2</b>로 볼 수 있어요.`;
+      return { title: '중계기로 건설 영역 확장', how: `첫 중계기는 코어 ${BALANCE.POWER_MAX_LINK_DISTANCE}타일 이내에, 다음은 직전 중계기의 영역 ${BALANCE.RELAY_BUILD_RADIUS}타일 안에 둬. 영역은 F2로 보여.` };
     }
-    return '<b>화산 전초기지 준비</b><br>작업대에서 중계기와 철 곡괭이를 만드세요. 외곽의 희귀 광석을 제련하면 지열 발전기를 만들 수 있어요.';
+    return { title: '화산 전초기지 준비', how: '작업대에서 중계기와 철 곡괭이를 만들어. 외곽의 희귀 광석을 제련하면 지열 발전기를 만들 수 있어.' };
   }
 
-  private getRocketBuildHint(sim: GameSimulation): string {
+  private getRocketBuildHint(sim: GameSimulation): { title: string; how: string } {
     return sim.player.inventory.countOf(ItemId.RocketPadItem) > 0
-      ? '<b>로켓 발사대 설치</b><br>긴 배선을 피하려면 코어 가까이에 설치하세요. 발사대를 <b>우클릭</b>하면 조립 재료를 볼 수 있어요.'
-      : '<b>로켓 발사대 제작</b><br>작업대에서 철 주괴·돌·기계 부품으로 발사대를 만드세요. 발전소에서 코어까지 전력망도 점검하세요.';
+      ? { title: '로켓 발사대 설치', how: '긴 배선을 피하려면 코어 가까이에 설치해. 발사대를 우클릭하면 조립 재료가 보여.' }
+      : { title: '로켓 발사대 제작', how: '작업대에서 철 주괴·돌·기계 부품으로 발사대를 만들어. 발전소에서 코어까지 전력망도 점검해.' };
   }
 
-  private getGrowthHint(sim: GameSimulation): string {
+  private getGrowthHint(sim: GameSimulation): { title: string; how: string } {
     const inventory = sim.player.inventory;
     const upgrade = CORE_UPGRADE_COSTS[2];
     const missing = upgrade.filter(({ id, count }) => inventory.countOf(id) < count);
-    if (missing.length === 0) return '재료를 다 모았어요. 코어를 보고 <b>우클릭</b>해 <b>Lv.2로 업그레이드</b>하세요.';
+    if (missing.length === 0) return { title: '코어 Lv.2로 올리기', how: '재료 다 모았네. 코어를 보고 우클릭해 Lv.2로 업그레이드해.' };
     if (missing.every(({ id }) => id === ItemId.NestCrystal)) {
-      return '<b>코어 Lv.2 준비</b><br>외계 둥지를 파괴해 부족한 둥지 결정체를 모으세요.';
+      return { title: '코어 Lv.2 준비', how: '외계 둥지를 파괴해 부족한 둥지 결정체를 모아.' };
     }
     if (!inventory.countOf(ItemId.CopperPickaxe) && !inventory.countOf(ItemId.IronPickaxe)) {
       const [x, y] = sim.world.generator.scoutRoute.copper;
-      return `<b>철 채굴 준비</b><br>착륙지 ${directionLabel(Math.atan2(y, x))}에서 구리를 더 캐고, 작업대에서 구리 곡괭이를 만드세요.`;
+      return { title: '철 채굴 준비', how: `착륙지 ${directionLabel(Math.atan2(y, x))}에서 구리를 더 캐고, 작업대에서 구리 곡괭이를 만들어.` };
     }
     if (!inventory.countOf(ItemId.IronOre) && !inventory.countOf(ItemId.IronIngot) && sim.assemblers.size === 0) {
       const [x, y] = sim.world.generator.scoutRoute.iron;
-      return `<b>철 광맥 탐사</b><br>착륙지 ${directionLabel(Math.atan2(y, x))} 암석 지대에서 구리 곡괭이로 철을 캐세요.`;
+      return { title: '철 광맥 탐사', how: `착륙지 ${directionLabel(Math.atan2(y, x))} 암석 지대에서 구리 곡괭이로 철을 캐.` };
     }
     if (sim.assemblers.size === 0 && sim.researchStations.size === 0) {
-      return '<b>자동화와 연구 준비</b><br>철을 제련하고, 작업대에서 조립기와 연구대를 만드세요.';
+      return { title: '자동화와 연구 준비', how: '철을 제련하고, 작업대에서 조립기와 연구대를 만들어.' };
     }
     if (sim.assemblers.size === 0) {
-      return '<b>기계 부품 생산</b><br>작업대에서 조립기를 만들고, 옆 상자에 구리·철 주괴를 넣으세요.';
+      return { title: '기계 부품 생산', how: '작업대에서 조립기를 만들고, 옆 상자에 구리·철 주괴를 넣어.' };
     }
     if (sim.unlockedTechs.size === 0) {
       return sim.researchStations.size > 0
-        ? '<b>첫 기술 연구</b><br>전력이 연결된 연구대를 열어 기계 부품과 주괴로 기술을 해금하세요.'
-        : '<b>연구대 설치</b><br>작업대에서 연구대를 만들고 코어 또는 중계기 근처에 두세요.';
+        ? { title: '첫 기술 연구', how: '전력이 연결된 연구대를 열어 기계 부품과 주괴로 기술을 해금해.' }
+        : { title: '연구대 설치', how: '작업대에서 연구대를 만들고 코어 또는 중계기 근처에 둬.' };
     }
-    return '<b>코어 Lv.2 준비</b><br>코어를 보고 <b>우클릭</b>해 구리·철 주괴와 둥지 결정체 수량을 확인하세요.';
-  }
-
-  private getStarterHint(sim: GameSimulation): string {
-    const inventory = sim.player.inventory;
-    const recipe = sim.crafting.getRecipe('wood_spear');
-    if (!recipe) return '';
-    if (inventory.countOf(recipe.outputId) > 0) {
-      return sim.phase === GamePhase.BaseSelection
-        ? '창을 챙겼어요. 자원 가까운 빈 땅에 기지를 잡아 보세요.'
-        : '창을 챙겼어요. 습격이 오면 코어 근처에서 막아 보세요.';
-    }
-
-    const progress = recipe.ingredients.map(({ id, count }) => ({
-      label: getItemDefinition(id).displayName,
-      have: Math.min(count, inventory.countOf(id)),
-      need: count,
-    }));
-    if (progress.every(({ have, need }) => have >= need)) {
-      return `재료를 다 모았어요. <b>C</b>를 눌러 <b>${recipe.displayName}</b>을 만드세요.`;
-    }
-    const materials = progress.map(({ label, have, need }) => `${label} ${have}/${need}`).join(' · ');
-    return `착륙지 밖에서 빈 슬롯으로 나무·돌·풀을 길게 클릭해요.<br><b>첫 창 재료</b> · ${materials}`;
+    return { title: '코어 Lv.2 준비', how: '코어를 보고 우클릭해 구리·철 주괴와 둥지 결정체 수량을 확인해.' };
   }
 
   private renderHelp(): void {

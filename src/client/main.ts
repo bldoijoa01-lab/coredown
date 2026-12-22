@@ -633,6 +633,13 @@ async function bootstrap(): Promise<void> {
     URL.revokeObjectURL(url);
     sessionStatus.textContent = '플레이 기록을 내려받았어요.';
   });
+  let achievements: HTMLElement | null = null;
+  const achievementButton = sessionAction('도전과제', () => {
+    if (achievements) { achievements.remove(); achievements = null; return; }
+    achievements = hud.achievementList();
+    achievementButton.after(achievements);
+  });
+  session.addEventListener('close', () => { achievements?.remove(); achievements = null; });
   sessionAction('설정', () => { session.close(); title.settings(); });
   const exit = sessionAction('메인 화면으로', () => {
     exit.disabled = true;
