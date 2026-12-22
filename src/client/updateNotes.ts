@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 14, date: '2026-12-22', title: '불시착 연출 새 단장', items: [
+    '추진기 폭발, 대기권 돌입, 땅에 처박히는 장면을 도트로 다시 그렸어요.',
+  ] },
   { id: 13, date: '2026-12-22', title: '새 음악과 소리', items: [
     '메인 화면·낮·밤·전투·발사 음악을 새로 만들었어요.',
     '바람·빗소리·새소리·벌레 소리와 발소리가 들려요.',
