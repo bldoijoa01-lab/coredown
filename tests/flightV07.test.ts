@@ -1,3 +1,4 @@
+import './classicRules';
 import { describe, expect, it } from 'vitest';
 import {
   BALANCE, BiomeType, GameSimulation, GroundType, ItemId, TileObjectType,

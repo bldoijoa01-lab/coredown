@@ -526,10 +526,10 @@ const CRASH_SITES = [[0, -3], [-3, -3], [1, -4], [-1, -4]] as const;
 /** 화물 상자를 여는 순서대로 나오는 재료. 창 → 곡괭이 → 작업대 몫이다. */
 export const CARGO_LOOT: readonly (readonly { id: ItemId; count: number }[])[] = [
   // 첫 상자에는 텃밭을 만들기 전까지 버틸 비상 식량이 든다.
-  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.Fiber, count: 2 }, { id: ItemId.Bread, count: 4 }],
+  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.Fiber, count: 2 }],
   [{ id: ItemId.Wood, count: 3 }, { id: ItemId.Fiber, count: 2 }],
   // 첫 습격에 쓸 비상 포탑.
-  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.TurretItem, count: 1 }, { id: ItemId.BasicAmmo, count: 30 }],
+  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.TurretItem, count: 1 }],
 ];
 
 /** 원정지 '추락한 화물칸'. 착륙지에서 멀리 떨어진 네 곳 중 하나이며 새 배치의 월드에만 있다. */

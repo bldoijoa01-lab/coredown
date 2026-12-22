@@ -1,3 +1,4 @@
+import { isParkedItem } from './parked';
 import { Inventory } from './inventory';
 import { ItemId } from './itemTypes';
 import type { TechId } from './researchCatalog';
@@ -646,7 +647,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     ingredients: [{ id: ItemId.CopperIngot, count: 2 }, { id: ItemId.Wood, count: 2 }],
   },
   {
-    id: 'electric_fence', displayName: '전기 울타리 (10W)', outputId: ItemId.ElectricFenceItem, outputCount: 1, requiresWorkbench: true, requiredTech: 'fortified_defense',
+    id: 'electric_fence', displayName: '전기 울타리', outputId: ItemId.ElectricFenceItem, outputCount: 1, requiresWorkbench: true, requiredTech: 'fortified_defense',
     ingredients: [{ id: ItemId.CopperIngot, count: 2 }, { id: ItemId.IronIngot, count: 2 }, { id: ItemId.MechanicalPart, count: 1 }],
   },
   {
@@ -883,8 +884,8 @@ export class CraftingSystem {
   private readonly recipeById = new Map<string, CraftingRecipe>();
 
   constructor(recipes: readonly CraftingRecipe[] = DEFAULT_RECIPES) {
-    this.recipes = recipes;
-    for (const recipe of recipes) {
+    this.recipes = recipes.filter((recipe) => !isParkedItem(recipe.outputId));
+    for (const recipe of this.recipes) {
       this.recipeById.set(recipe.id, recipe);
     }
   }

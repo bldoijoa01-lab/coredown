@@ -1,3 +1,4 @@
+import { FEATURES } from '../config/features';
 import { BALANCE } from '../config/balance';
 
 export type PowerNodeKind = 'core' | 'relay' | 'generator' | 'battery' | 'consumer' | 'switch' | 'fence' | 'coil';
@@ -292,6 +293,8 @@ export class PowerGrid {
   }
 
   public satisfactionOf(id: string): number {
+    // 전력을 끈 규칙에서는 놓자마자 돌아간다.
+    if (!FEATURES.power) { const node = this.nodes.get(id); return node && !node.switchOff ? 1 : 0; }
     return this.satisfactionById.get(id) ?? 0;
   }
 
@@ -313,6 +316,7 @@ export class PowerGrid {
     const visited = new Set<string>();
     this.components = [];
     this.satisfactionById.clear();
+    if (!FEATURES.power) return events;
 
     const roots = [...this.nodes.values()].sort((a, b) => Number(b.kind === 'core') - Number(a.kind === 'core'));
     for (const { id: startId } of roots) {

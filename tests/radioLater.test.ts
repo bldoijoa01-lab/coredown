@@ -1,3 +1,4 @@
+import './classicRules';
 import { describe, expect, it } from 'vitest';
 import { laterRadio, type LaterState } from '../src/client/ui/laterRadio';
 

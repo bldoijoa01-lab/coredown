@@ -1,3 +1,4 @@
+import './classicRules';
 import { describe, expect, it } from 'vitest';
 import { ITEM_REGISTRY, ItemId, LORE, createEmptyInput, loreFlag, LocalTransport } from '../src/core';
 import { ENTRIES, findEntry, itemEntryId, searchEntries } from '../src/client/ui/handbookData';

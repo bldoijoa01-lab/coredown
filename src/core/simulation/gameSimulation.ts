@@ -1,3 +1,5 @@
+import { FEATURES } from '../config/features';
+import { isParkedCard } from './dawnCards';
 import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
 import { COAL_FUEL_MULT, MINER_SECONDS, MINER_STORE_MAX, MINER_WATTS, VEIN_ORES, type MinerState } from './industry';
@@ -963,7 +965,7 @@ export class GameSimulation {
       this.stats.wavesCleared += 1;
       const clearedWave = Math.max(1, this.threat.waveNumber - 1);
       for (const turret of this.turrets.values()) {
-        if (turret.ammo <= 0) this.raidEntries.push({ kind: 'ammo', coord: { ...turret.coord } });
+        if (FEATURES.turretAmmo && turret.ammo <= 0) this.raidEntries.push({ kind: 'ammo', coord: { ...turret.coord } });
       }
       this.latestRaidReport = { wave: clearedWave, entries: this.raidEntries };
       this.raidEntries = [];
@@ -981,6 +983,7 @@ export class GameSimulation {
   }
 
   private recordRaidWire(event: PowerEvent): void {
+    if (!FEATURES.power) return;
     if (!this.activeWaveInProgress) return;
     const [ax, ay, layer] = event.a.split(',').map(Number);
     const [bx, by] = event.b.split(',').map(Number);
@@ -1398,7 +1401,7 @@ export class GameSimulation {
     t.upcomingNestModifiers = n.night > 5
       ? [...new Set(n.attacks.flatMap((a) => this.nests.find((nest) => nest.id === a.nestId)?.modifiers ?? []))] : [];
     if (!t.isWarningActive || wasWarning || n.started) return;
-    this.emitToast(`⚠ 곧 밤이에요! ${this.describeAttacks(n)}. 포탑 탄약과 벽을 확인하세요.`);
+    this.emitToast(`⚠ 곧 밤이에요! ${this.describeAttacks(n)}. ${FEATURES.turretAmmo ? '포탑 탄약과 벽을' : '포탑과 벽을'} 확인하세요.`);
     const ev: WaveWarningEvent = {
       waveNumber: t.waveNumber, directionRad: main.directionRad, directionLabel: t.upcomingDirectionLabel, enemyCount: t.upcomingEnemyCount,
     };
@@ -1665,7 +1668,7 @@ export class GameSimulation {
   private playInstantCard(id: CardId, night: number): string {
     const n = this.nights!;
     const pick = (salt: number, ok: (card: CardId) => boolean): CardId | undefined => {
-      const pool = LASTING_CARDS.filter((card) => !n.cards.includes(card) && ok(card) && !(this.players.size < 2 && CARDS[card].coop));
+      const pool = LASTING_CARDS.filter((card) => !n.cards.includes(card) && !isParkedCard(card) && ok(card) && !(this.players.size < 2 && CARDS[card].coop));
       return pool[Math.min(pool.length - 1, Math.floor(this.nestRand(salt, night) * pool.length))];
     };
     const gain = (cards: ReadonlyArray<CardId | undefined>): string =>
@@ -1682,6 +1685,7 @@ export class GameSimulation {
       const got = gain([first, second]);
       if (got) return `${got} 획득!`;
     }
+    if (!FEATURES.hunger) return '빈 그릇이었어요. 아무 일도 없었어요.';
     for (const p of this.getConnectedPlayers()) p.satiety = 0;
     return '배탈이 났어요! 모두 배가 텅 비었어요.';
   }
@@ -2597,7 +2601,7 @@ export class GameSimulation {
 
     if (objType === TileObjectType.Chest) {
       this.chests.set(tileKey(target), new Inventory(CHEST_INVENTORY_SLOTS));
-      this.emitToast('보관·보급 상자를 설치했습니다. (포탑 옆에 두면 탄약 자동 공급)', p.id);
+      this.emitToast(FEATURES.turretAmmo ? '보관·보급 상자를 설치했습니다. (포탑 옆에 두면 탄약 자동 공급)' : '보관·보급 상자를 설치했습니다.', p.id);
     } else if (objType === TileObjectType.Workbench) {
       this.threat.addActivity(2);
       this.emitToast('작업대를 설치했습니다. 근처에서 용광로·무기·포탑을 제작하세요.', p.id);
@@ -2626,7 +2630,7 @@ export class GameSimulation {
       this.addPowerNodeFor(target, 'consumer', this.turretWatts);
       const linked = this.power.autoLink(tileKey(target)) !== null;
       this.emitToast(
-        linked
+        !FEATURES.turretAmmo && !FEATURES.power ? '포탑 설치 완료! 알아서 쏴요.' : linked
           ? '기본 포탑 설치 완료! (인접 상자에서 탄약 자동 보급 / 우클릭으로 직접 장전)'
           : '포탑 설치 완료. 단, 전력 연결이 없습니다 — 코어나 중계기 16타일 안에 설치하세요 (우클릭으로 재연결)',
         p.id,
@@ -2644,35 +2648,31 @@ export class GameSimulation {
       this.addPowerNodeFor(target, 'generator', 0);
       const linked = this.power.autoLink(tileKey(target)) !== null;
       this.threat.addActivity(3);
-      this.emitToast(
-        linked ? '연료 발전기 설치 완료! (우클릭으로 나무 투입 · 나무 1개 = 20초 · 60W)' : '발전기 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.',
-        p.id,
+      this.emitPlaced(p.id, linked,
+        linked ? '연료 발전기 설치 완료! (우클릭으로 나무 투입 · 나무 1개 = 20초 · 60W)' : '발전기 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.'
       );
     } else if (objType === TileObjectType.Battery) {
       this.addPowerNodeFor(target, 'battery', 0);
       const linked = this.power.autoLink(tileKey(target)) !== null;
       this.threat.addActivity(1.5);
-      this.emitToast(
-        linked ? '배터리 설치 완료! 남는 전력을 저장합니다.' : '배터리 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.',
-        p.id,
+      this.emitPlaced(p.id, linked,
+        linked ? '배터리 설치 완료! 남는 전력을 저장합니다.' : '배터리 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.'
       );
     } else if (objType === TileObjectType.SolarPanel) {
       this.solarPanels.set(tileKey(target), { ...target });
       this.addPowerNodeFor(target, 'generator', 0);
       const linked = this.power.autoLink(tileKey(target)) !== null;
       this.threat.addActivity(1.5);
-      this.emitToast(
-        linked ? `태양광 패널 설치 완료! (낮 최대 ${BALANCE.POWER_SOLAR_DAY_WATTS}W / 밤 0W)` : '태양광 패널 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.',
-        p.id,
+      this.emitPlaced(p.id, linked,
+        linked ? `태양광 패널 설치 완료! (낮 최대 ${BALANCE.POWER_SOLAR_DAY_WATTS}W / 밤 0W)` : '태양광 패널 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.'
       );
     } else if (objType === TileObjectType.OxygenGenerator) {
       this.oxygenGenerators.set(tileKey(target), { ...target });
       this.addPowerNodeFor(target, 'consumer', BALANCE.POWER_OXYGEN_GENERATOR_WATTS);
       const linked = this.power.autoLink(tileKey(target)) !== null;
       this.threat.addActivity(2);
-      this.emitToast(
-        linked ? `산소 발생기 설치 완료! (반경 ${BALANCE.OXYGEN_GENERATOR_RADIUS}타일, 소비 ${BALANCE.POWER_OXYGEN_GENERATOR_WATTS}W)` : '산소 발생기 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.',
-        p.id,
+      this.emitPlaced(p.id, linked,
+        linked ? `산소 발생기 설치 완료! (반경 ${BALANCE.OXYGEN_GENERATOR_RADIUS}타일, 소비 ${BALANCE.POWER_OXYGEN_GENERATOR_WATTS}W)` : '산소 발생기 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.'
       );
     } else if (objType === TileObjectType.GeothermalGenerator) {
       this.geothermalGenerators.set(tileKey(target), { ...target });
@@ -2680,9 +2680,8 @@ export class GameSimulation {
       this.power.setSupply(tileKey(target), BALANCE.POWER_GEOTHERMAL_WATTS);
       const linked = this.power.autoLink(tileKey(target)) !== null;
       this.threat.addActivity(4);
-      this.emitToast(
-        linked ? `지열 발전기 설치 완료! (상시 ${BALANCE.POWER_GEOTHERMAL_WATTS}W 발전)` : '지열 발전기 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.',
-        p.id,
+      this.emitPlaced(p.id, linked,
+        linked ? `지열 발전기 설치 완료! (상시 ${BALANCE.POWER_GEOTHERMAL_WATTS}W 발전)` : '지열 발전기 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.'
       );
     } else if (objType === TileObjectType.RocketPad) {
       this.rocketState = {
@@ -2702,7 +2701,7 @@ export class GameSimulation {
       const linked = this.power.autoLink(tileKey(target)) !== null;
       this.threat.addActivity(6);
       this.emitToast(
-        linked
+        !FEATURES.power ? '🚀 탈출 로켓 발사대 설치 완료! (우클릭으로 로켓 콘솔 열기 · 5단계 조립 후 충전)' : linked
           ? '🚀 탈출 로켓 발사대 설치 완료! (우클릭으로 로켓 콘솔 열기 · 5단계 조립 후 300W 철선 충전)'
           : '🚀 탈출 로켓 발사대 설치 완료! 전력망 연결이 필요합니다 (중계기/코어 16타일 안에서 우클릭으로 연결)',
         p.id,
@@ -3541,12 +3540,12 @@ export class GameSimulation {
     } else if ([...this.power.links.values()].some((l) => l.a === id || l.b === id)) {
       return 'unchanged';
     }
-    const withIron = p.inventory.getSlot(p.selectedHotbarSlot).id === ItemId.IronIngot &&
+    const withIron = FEATURES.power && p.inventory.getSlot(p.selectedHotbarSlot).id === ItemId.IronIngot &&
       p.inventory.countOf(ItemId.IronIngot) >= 2;
     const link = this.power.autoLink(id, withIron ? 'iron' : 'copper');
     if (link) {
       if (withIron) p.inventory.removeItem(ItemId.IronIngot, 2);
-      this.emitToast(withIron ? '철선으로 다시 연결했어요.' : '전선을 다시 연결했어요.', p.id);
+      this.emitToast(withIron ? '철선으로 다시 연결했어요.' : FEATURES.power ? '전선을 다시 연결했어요.' : '다시 이었어요.', p.id);
       return 'restored';
     }
     this.emitToast(`코어 또는 코어에 연결된 중계기가 ${BALANCE.POWER_MAX_LINK_DISTANCE}타일 안에 없어요. F2로 영역을 확인해 중계기를 이어 지으세요.`, p.id);
@@ -3596,32 +3595,35 @@ export class GameSimulation {
     const id = tileKey(coord);
     const held = p.inventory.getSlot(p.selectedHotbarSlot);
     if (this.tryRelinkPowerNode(coord, p) !== 'unchanged') return;
-    if (held.id === ItemId.FuseItem && held.count > 0) {
+    // 전선 손보기(퓨즈·철선·고급선)는 전력을 켠 규칙에만 있다.
+    if (FEATURES.power) {
+      if (held.id === ItemId.FuseItem && held.count > 0) {
+        for (const l of this.power.links.values()) {
+          if ((l.a === id || l.b === id) && !l.fuse) {
+            p.inventory.removeAt(p.selectedHotbarSlot, 1);
+            this.power.setLinkFuse(l.id, true);
+            this.emitToast('⚡ 전선에 퓨즈(0.5초 차단)를 장착했습니다.', p.id);
+            return;
+          }
+        }
+      }
+      // 이미 연결된 설비에서 철 주괴 2개를 들고 있으면 연결선을 철선(300W)으로 업그레이드
       for (const l of this.power.links.values()) {
-        if ((l.a === id || l.b === id) && !l.fuse) {
-          p.inventory.removeAt(p.selectedHotbarSlot, 1);
-          this.power.setLinkFuse(l.id, true);
-          this.emitToast('⚡ 전선에 퓨즈(0.5초 차단)를 장착했습니다.', p.id);
+        if ((l.a === id || l.b === id) && l.tier === 'copper' && held.id === ItemId.IronIngot && p.inventory.countOf(ItemId.IronIngot) >= 2) {
+          p.inventory.removeItem(ItemId.IronIngot, 2);
+          this.power.upgradeLink(l.id, 'iron');
+          this.emitToast('전선을 철선(300W)으로 업그레이드했습니다.', p.id);
           return;
         }
       }
-    }
-    // 이미 연결된 설비에서 철 주괴 2개를 들고 있으면 연결선을 철선(300W)으로 업그레이드
-    for (const l of this.power.links.values()) {
-      if ((l.a === id || l.b === id) && l.tier === 'copper' && held.id === ItemId.IronIngot && p.inventory.countOf(ItemId.IronIngot) >= 2) {
-        p.inventory.removeItem(ItemId.IronIngot, 2);
-        this.power.upgradeLink(l.id, 'iron');
-        this.emitToast('전선을 철선(300W)으로 업그레이드했습니다.', p.id);
-        return;
-      }
-    }
-    // 철선에서 희귀 주괴 2개를 들고 있으면 고급선(800W)으로 업그레이드
-    for (const l of this.power.links.values()) {
-      if ((l.a === id || l.b === id) && l.tier === 'iron' && held.id === ItemId.RareIngot && p.inventory.countOf(ItemId.RareIngot) >= 2) {
-        p.inventory.removeItem(ItemId.RareIngot, 2);
-        this.power.upgradeLink(l.id, 'advanced');
-        this.emitToast('⚡ 전선을 고급선(800W)으로 업그레이드했습니다.', p.id);
-        return;
+      // 철선에서 희귀 주괴 2개를 들고 있으면 고급선(800W)으로 업그레이드
+      for (const l of this.power.links.values()) {
+        if ((l.a === id || l.b === id) && l.tier === 'iron' && held.id === ItemId.RareIngot && p.inventory.countOf(ItemId.RareIngot) >= 2) {
+          p.inventory.removeItem(ItemId.RareIngot, 2);
+          this.power.upgradeLink(l.id, 'advanced');
+          this.emitToast('⚡ 전선을 고급선(800W)으로 업그레이드했습니다.', p.id);
+          return;
+        }
       }
     }
     const obj = this.world.getTile(coord).object;
@@ -3721,7 +3723,7 @@ export class GameSimulation {
     this.syncCorePowerNode();
     this.threat.addActivity(nextLevel * 4);
     this.emitToast(
-      `기지 코어 Lv.${nextLevel} 업그레이드! (HP ${cfg.maxHp} · 반경 ${cfg.buildRadius} · 슬롯 ${cfg.moduleSlots} · 발전 ${cfg.auxWatts}W)`,
+      `기지 코어 Lv.${nextLevel} 업그레이드! (HP ${cfg.maxHp} · 반경 ${cfg.buildRadius} · 슬롯 ${cfg.moduleSlots}${FEATURES.power ? ` · 발전 ${cfg.auxWatts}W` : ''})`,
     );
     return { ok: true };
   }
@@ -3942,8 +3944,19 @@ export class GameSimulation {
   }
 
   private updateOxygenFor(p: PlayerState, dt: number): void {
-    const tile = this.world.getTile(p.currentTileCoord);
     const mask = p.inventory.countOf(ItemId.SporeMask) > 0;
+    if (!FEATURES.oxygen) {
+      // 산소를 끈 규칙에서는 독포자 구름만 체력을 깎는다.
+      p.oxygen = p.maxOxygen;
+      p.inLowOxygenZone = false;
+      p.oxygenDamageTimer = !mask && this.isInSporeCloud(p) ? p.oxygenDamageTimer + dt : 0;
+      while (p.oxygenDamageTimer >= BALANCE.OXYGEN_ZERO_DAMAGE_INTERVAL && p.isAlive) {
+        p.oxygenDamageTimer -= BALANCE.OXYGEN_ZERO_DAMAGE_INTERVAL;
+        this.damagePlayer(BALANCE.OXYGEN_ZERO_DAMAGE_PER_TICK, p.id, true);
+      }
+      return;
+    }
+    const tile = this.world.getTile(p.currentTileCoord);
     const lowAir = this.isLowOxygenBiome(tile.biome);
     const supplied = (lowAir || this.sporeClouds.length > 0) && this.isInPoweredOxygenZone(p.x, p.y, p.layer);
     const gas = !supplied && !mask && this.isInSporeCloud(p);
@@ -4061,6 +4074,7 @@ export class GameSimulation {
   private manualLoadTurretFor(p: PlayerState, coord: TileCoord): void {
     const turret = this.turrets.get(tileKey(coord));
     if (!turret) return;
+    if (!FEATURES.turretAmmo) { this.emitToast('포탑은 탄약 없이 알아서 쏴요.', p.id); return; }
     const space = turret.maxAmmo - turret.ammo;
     if (space <= 0) {
       this.emitToast(`포탑 탄약이 가득 찼습니다 (${turret.ammo}/${turret.maxAmmo}).`, p.id);
@@ -4359,7 +4373,7 @@ export class GameSimulation {
     this.addPowerNodeFor({ ...coord, layer: -1 }, 'relay', 0);
     this.power.addLink(tileKey(coord), tileKey({ ...coord, layer: -1 }), 'iron', false, true);
     this.power.autoLink(tileKey(coord));
-    this.emitToast('함선 AI · 승강기가 움직여요! 우클릭해 내려가세요. 지하는 어둡고 산소가 부족해요.');
+    this.emitToast(`함선 AI · 승강기가 움직여요! 우클릭해 내려가세요. 지하는 어둡고 ${FEATURES.oxygen ? '산소가 부족해요' : '위험해요'}.`);
     for (const listener of this.milestoneListeners) listener();
   }
 
@@ -4489,7 +4503,7 @@ export class GameSimulation {
     if (pot.eaters.includes(p.id)) { this.emitToast('이 냄비에서는 이미 먹었어요.', p.id); return; }
     pot.eaters.push(p.id);
     this.pots.set(key, pot);
-    p.satiety = Math.min(SATIETY.MAX, p.satiety + POT_FULLNESS);
+    if (FEATURES.hunger) p.satiety = Math.min(SATIETY.MAX, p.satiety + POT_FULLNESS);
     p.foodBuff = 'pot'; p.foodBuffTimer = SATIETY.BUFF_SECONDS;
     this.emitToast(`든든해요! ${BUFF_TOASTS.pot} (${pot.eaters.length}/${POT_SERVINGS}그릇)`, p.id);
     if (pot.eaters.length < POT_SERVINGS) return;
@@ -4500,8 +4514,8 @@ export class GameSimulation {
 
   private tickFood(p: PlayerState, dt: number, input: PlayerInputState | undefined): void {
     if (!p.isAlive) { p.eatTimer = 0; return; }
-    if (!(this.isNight() && this.hasCard('snack'))) p.satiety = Math.max(0, p.satiety - SATIETY.DRAIN_PER_SECOND * dt);
-    if (p.satiety >= SATIETY.FULL_AT) p.hp = Math.min(p.maxHp, p.hp + SATIETY.FULL_REGEN_PER_SECOND * dt);
+    if (FEATURES.hunger && !(this.isNight() && this.hasCard('snack'))) p.satiety = Math.max(0, p.satiety - SATIETY.DRAIN_PER_SECOND * dt);
+    if (FEATURES.hunger && p.satiety >= SATIETY.FULL_AT) p.hp = Math.min(p.maxHp, p.hp + SATIETY.FULL_REGEN_PER_SECOND * dt);
     p.calmSeconds += dt;
     p.heartCooldown = Math.max(0, p.heartCooldown - dt);
     if (p.foodBuff === 'soup' && p.calmSeconds >= SOUP_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + SOUP_REGEN_PER_SECOND * dt);
@@ -4516,7 +4530,7 @@ export class GameSimulation {
     const food = FOODS[p.eatItem];
     if (p.eatTimer > 0 || !food) return;
     p.inventory.removeAt(p.selectedHotbarSlot, 1);
-    p.satiety = Math.min(SATIETY.MAX, p.satiety + food.fullness);
+    if (FEATURES.hunger) p.satiety = Math.min(SATIETY.MAX, p.satiety + food.fullness);
     if (food.buff) { p.foodBuff = food.buff; p.foodBuffTimer = SATIETY.BUFF_SECONDS; }
     this.emitToast(food.buff ? `든든해요! ${BUFF_TOASTS[food.buff]}` : '냠! 배가 찼어요.', p.id);
   }
@@ -4928,7 +4942,7 @@ export class GameSimulation {
     const rangeSq = this.turretRange * this.turretRange;
 
     for (const t of this.turrets.values()) {
-      if (t.ammo < t.maxAmmo) {
+      if (FEATURES.turretAmmo && t.ammo < t.maxAmmo) {
         for (let dy = -supplyR; dy <= supplyR && t.ammo < t.maxAmmo; dy++) {
           for (let dx = -supplyR; dx <= supplyR && t.ammo < t.maxAmmo; dx++) {
             const chest = this.chests.get(tileKey(offsetTile(t.coord, dx, dy)));
@@ -4984,8 +4998,8 @@ export class GameSimulation {
       if (target) {
         t.targetEnemyId = target.id;
         t.aimAngleRad = Math.atan2(target.y - ty, target.x - tx);
-        if (t.ammo > 0 && t.fireTimer <= 0) {
-          if (!this.savesAmmo()) t.ammo -= 1;
+        if ((!FEATURES.turretAmmo || t.ammo > 0) && t.fireTimer <= 0) {
+          if (FEATURES.turretAmmo && !this.savesAmmo()) t.ammo -= 1;
           t.fireTimer = this.turretInterval() / Math.min(1, powerSat);
           this.spawnProjectile(
             'turret',
@@ -5304,7 +5318,7 @@ export class GameSimulation {
       this.spawnRocketStageRaid(spec.raidKind);
       this.emitToast(`🚀 로켓 ${rocket.stage}/5 [${spec.displayName}] 조립 완료! (${spec.raidSummary})`);
     } else {
-      this.emitToast(`🚀 로켓 5/5 [${spec.displayName}] 조립 완료! 이제 300W 전력을 연결하고 5분 충전을 시작하세요!`);
+      this.emitToast(`🚀 로켓 5/5 [${spec.displayName}] 조립 완료! 이제 ${FEATURES.power ? '300W 전력을 연결하고 ' : ''}5분 충전을 시작하세요!`);
     }
     return true;
   }
@@ -5327,7 +5341,7 @@ export class GameSimulation {
     rocket.powerPaused = false;
     this.syncRocketPowerNode();
     this.emitRocketEvent({ kind: 'charge_start', stage: rocket.stage });
-    this.emitToast('⚡ 탈출 로켓 충전 시작! 5분간 300W 전력을 유지하며 방어하세요!');
+    this.emitToast(FEATURES.power ? '⚡ 탈출 로켓 충전 시작! 5분간 300W 전력을 유지하며 방어하세요!' : '⚡ 탈출 로켓 충전 시작! 5분간 발사대를 지키세요!');
     return true;
   }
 
@@ -7027,7 +7041,14 @@ export class GameSimulation {
     return source && target ? source.moveTo(from.index, target, to.index, amount) : 0;
   }
 
+  /** 설치 안내. 전력을 끈 규칙에서는 연결 조건이나 와트를 말하지 않는다. */
+  private emitPlaced(playerId: string, linked: boolean, message: string): void {
+    if (FEATURES.power) this.emitToast(message, playerId);
+    else this.emitToast((linked ? message : message.split(/[.!] /)[0]!).replace(/\s*\([^()]*(W|전력|소비)[^()]*\)/g, ''), playerId);
+  }
+
   private emitToast(message: string, targetPlayerId?: string): void {
+    if (!FEATURES.power) message = message.replace(/ (—|·) 전력 \d+%/g, '');
     for (const listener of this.toastListeners) {
       listener(message, targetPlayerId);
     }

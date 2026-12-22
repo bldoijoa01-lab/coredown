@@ -7,6 +7,7 @@ import { CROPS, GREENHOUSE_COST, HARVEST_YIELD, POT_SERVINGS } from '../../core/
 import {
   BALANCE, CARGO_LOOT, ItemId, ToolTier, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
   ToolKind, isStorageObject, type GameSimulation, type TileCoord,
+  FEATURES,
 } from '../../core';
 
 export interface Prompt {
@@ -27,7 +28,7 @@ const ACTIONS: Partial<Record<TileObjectType, string>> = {
   [TileObjectType.Chest]: '상자 열기', [TileObjectType.RestoredWreck]: '창고 열기', [TileObjectType.CargoCrate]: '상자 열기',
   [TileObjectType.Furnace]: '용광로 열기', [TileObjectType.Assembler]: '조립기 열기', [TileObjectType.ResearchStation]: '연구대 열기',
   [TileObjectType.Core]: '코어 열기', [TileObjectType.RocketPad]: '로켓 콘솔', [TileObjectType.Turret]: '탄약 넣기',
-  [TileObjectType.Generator]: '연료 넣기', [TileObjectType.PowerSwitch]: '켜기·끄기', [TileObjectType.Relay]: '전선 잇기',
+  [TileObjectType.Generator]: '연료 넣기', [TileObjectType.PowerSwitch]: '켜기·끄기', [TileObjectType.Relay]: FEATURES.power ? '전선 잇기' : '다시 잇기',
   [TileObjectType.ShipWreck]: '조사', [TileObjectType.SurveyedWreck]: '복원 재료 넣기', [TileObjectType.AncientTerminal]: '조사',
   [TileObjectType.SurveyedTerminal]: '조사',
 };
@@ -48,7 +49,7 @@ function describe(sim: GameSimulation, coord: TileCoord, hovered: boolean): Prom
   const found = describeObject(sim, coord, hovered);
   const key = tileKey(coord);
   const node = sim.power.nodes.get(key);
-  if (!node || node.demandWatts <= 0 || node.kind === 'core') return found;
+  if (!FEATURES.power || !node || node.demandWatts <= 0 || node.kind === 'core') return found;
   const share = sim.power.satisfactionOf(key);
   const power = share < BALANCE.POWER_MIN_OPERATING_SATISFACTION ? '전기 없음!' : share < 1 ? '전기 부족!' : `전기 ${node.demandWatts}W 사용`;
   if (found) return { ...found, title: `${found.title} · ${power}` };
@@ -127,12 +128,13 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
   if (object === TileObjectType.Workbench) return { ...at, key: 'C', action: '제작' };
+  if (object === TileObjectType.Turret && !FEATURES.turretAmmo) action = undefined;
   if (action) {
     if (!inReach) return hovered ? { ...at, key: '', action: `가까이 가면 ${action}` } : null;
     const items = isStorageObject(object) ? contents(sim, coord, object) : [];
     if (object === TileObjectType.Turret) {
       const turret = sim.turrets.get(`${coord.x},${coord.y},${coord.layer}`);
-      if (turret) action = `${action} (${turret.ammo}/${turret.maxAmmo})`;
+      if (turret && FEATURES.turretAmmo) action = `${action} (${turret.ammo}/${turret.maxAmmo})`;
     }
     // 겨누지 않으면 못 쓰는 설비는 그렇게 알려 준다.
     const aim = !hovered && !isStorageObject(object) && !NEARBY.includes(object);

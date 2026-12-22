@@ -1089,7 +1089,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     color: '#d966ff',
   },
   [ItemId.PowerSwitchItem]: { id: ItemId.PowerSwitchItem, displayName: '전력 스위치', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.PowerSwitch, color: '#83e3a9' },
-  [ItemId.ElectricFenceItem]: { id: ItemId.ElectricFenceItem, displayName: '전기 울타리 (10W)', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.ElectricFence, color: '#75e9ff' },
+  [ItemId.ElectricFenceItem]: { id: ItemId.ElectricFenceItem, displayName: '전기 울타리', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.ElectricFence, color: '#75e9ff' },
   [ItemId.DischargeCoilItem]: { id: ItemId.DischargeCoilItem, displayName: '방전 코일 (25W · 아군 피해)', category: ItemCategory.Placeable, maxStack: 10, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.DischargeCoil, color: '#dec6ff' },
   [ItemId.Shotgun]: {
     id: ItemId.Shotgun,

@@ -3,7 +3,7 @@ import { AccountSync } from './storage/accountSync';
 import { advanceDrones } from '../core/simulation/droneHangar';
 import { TouchControls, isTouchDevice, keyLabel, nearestInteractable } from './input/touchControls';
 import { keyboardAim } from './input/keyboardAim';
-import { ToolKind, getItemDefinition } from '../core';
+import { ToolKind, getItemDefinition, FEATURES } from '../core';
 import { ChatBox } from './ui/chat';
 import './ui/styles.css';
 import {
@@ -556,7 +556,7 @@ async function bootstrap(): Promise<void> {
       },
       isPowerOverlayEnabled: () => renderer.showPowerOverlay,
       togglePowerOverlay: () => {
-        renderer.showPowerOverlay = !renderer.showPowerOverlay;
+        renderer.showPowerOverlay = FEATURES.power && !renderer.showPowerOverlay;
       },
       isBuildOverlayEnabled: () => renderer.showBuildOverlay,
       toggleBuildOverlay: () => {
@@ -564,7 +564,7 @@ async function bootstrap(): Promise<void> {
       },
       isOxygenOverlayEnabled: () => renderer.showOxygenOverlay,
       toggleOxygenOverlay: () => {
-        renderer.showOxygenOverlay = !renderer.showOxygenOverlay;
+        renderer.showOxygenOverlay = FEATURES.oxygen && !renderer.showOxygenOverlay;
       },
       isSignalOverlayEnabled: () => renderer.showSignalOverlay,
       toggleSignalOverlay: () => { renderer.showSignalOverlay = !renderer.showSignalOverlay; },
@@ -918,7 +918,7 @@ async function bootstrap(): Promise<void> {
       if (hotkeys.toggleAdvancements) hud.toggleAdvancements();
       if (hotkeys.toggleFocus) hud.toggleFocus();
       if (hotkeys.togglePowerOverlay) {
-        renderer.showPowerOverlay = !renderer.showPowerOverlay;
+        renderer.showPowerOverlay = FEATURES.power && !renderer.showPowerOverlay;
         hud.forceRefresh();
       }
       if (hotkeys.toggleBuildOverlay) {
@@ -926,7 +926,7 @@ async function bootstrap(): Promise<void> {
         hud.forceRefresh();
       }
       if (hotkeys.toggleOxygenOverlay) {
-        renderer.showOxygenOverlay = !renderer.showOxygenOverlay;
+        renderer.showOxygenOverlay = FEATURES.oxygen && !renderer.showOxygenOverlay;
         hud.forceRefresh();
       }
       if (hotkeys.toggleSignalOverlay) { renderer.showSignalOverlay = !renderer.showSignalOverlay; hud.forceRefresh(); }
