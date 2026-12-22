@@ -7,6 +7,7 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 39, date: '2026-12-22', title: '또렷한 이름표', items: ['팀원 머리 위 이름이 흐리지 않고 깔끔한 이름표로 보여요.'] },
   { id: 38, date: '2026-12-22', title: '온실과 조리대', items: [
     '드론 격납고를 지으면 기지 아래에 온실 자리가 생겨요. 목재 60 · 철 주괴 10을 넣어 지어요.',
     '온실 4칸은 밤에도, 게임을 꺼 둔 동안에도 자라요. 시들지 않고 거둘 때까지 기다려요.',
