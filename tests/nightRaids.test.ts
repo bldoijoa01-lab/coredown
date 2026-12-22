@@ -166,7 +166,10 @@ describe('밤마다 오는 습격', () => {
     expect(deserializeSimulation(old as ReturnType<typeof save>).nights).toMatchObject({ night: 1, cards: [] });
     // 함선이 없던 예전 배치의 월드도 밤마다 습격이 온다.
     const legacy = new GameSimulation(7);
-    legacy.placeCore({ x: 0, y: 0, layer: 0 });
+    legacy.world.setTile({ x: 1, y: 0, layer: 0 }, createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.None));
+    legacy.player.inventory.setSlot(0, { id: ItemId.CoreKit, count: 1 });
+    legacy.tick(0, { ...createEmptyInput(), aimWorldX: 1.5, aimWorldY: 0.5, primaryPressed: true });
+    expect(legacy.coreCoord).not.toBeNull();
     const { nights: none, ...legacySave } = save(legacy);
     expect(none).toBeNull();
     const resumed = deserializeSimulation(JSON.parse(JSON.stringify(legacySave)));

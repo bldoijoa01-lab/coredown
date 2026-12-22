@@ -2378,66 +2378,97 @@ export class Stage1Hud {
       const smeltsPerWood = BALANCE.FURNACE_WOOD_FUEL_SMELTS;
       const queued = furnace.inputCount > 0;
       const status = !queued ? '광석을 넣어 주세요' : furnace.fuel <= 0 ? '목재나 석탄 연료가 필요해요' : '제련 중';
-      const info = document.createElement('div');
-      info.innerHTML =
-        `<div class="status-row"><span>대기 광석</span><strong>${queued ? `${getItemDefinition(furnace.inputOre).displayName} ×${furnace.inputCount}` : '없음'}</strong></div>` +
-        `<div class="status-row"><span>남은 연료</span><strong>${furnace.fuel}회 제련 가능</strong></div>` +
-        `<div class="furnace-status">${status}</div>`;
+      const have = (id: ItemId) => sim.player.inventory.countOf(id);
+      const smeltsPerCoal = smeltsPerWood * COAL_FUEL_MULT;
       const progress = document.createElement('progress');
       progress.className = 'furnace-progress';
       progress.setAttribute('aria-label', '현재 광석 제련 진행률');
       progress.max = BALANCE.FURNACE_SMELT_SECONDS;
       progress.value = furnace.progress;
-
-      const materials = document.createElement('div');
-      materials.className = 'furnace-materials';
-      const row = (label: string, available: number, canAdd: boolean, bulkLabel: string, bulk: number, load: (count: number) => void): void => {
-        const line = document.createElement('div');
-        line.className = 'furnace-material';
-        const name = document.createElement('span');
-        name.textContent = `${label} ${available}개`;
-        const button = (text: string, count: number): HTMLButtonElement => {
-          const btn = document.createElement('button');
-          btn.className = 'btn';
-          btn.textContent = text;
-          btn.setAttribute('aria-label', `${label} ${text}`);
-          btn.disabled = !canAdd || count <= 0;
-          btn.addEventListener('click', () => load(count));
-          return btn;
-        };
-        line.append(name, button('1개 넣기', Math.min(available, 1)), button(bulkLabel, bulk));
-        materials.append(line);
+      const el = (tag: string, css: string, text = ''): HTMLElement => {
+        const node = this.createEl(tag, css);
+        if (text) node.textContent = text;
+        return node;
+      };
+      const icon = (id: ItemId): HTMLImageElement => {
+        const img = document.createElement('img'); img.src = getItemIconUrl(id); img.alt = ''; return img;
+      };
+      const button = (css: string, label: string, enabled: boolean, click: () => void): HTMLButtonElement => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `btn ${css}`;
+        btn.setAttribute('aria-label', label);
+        btn.disabled = !enabled;
+        btn.addEventListener('click', () => { click(); this.forceRefresh(); });
+        return btn;
       };
 
+      // 광석 → 진행 → 주괴를 한 줄로 보여 주고, 주괴 칸을 누르면 바로 받는다.
+      const slot = (id: ItemId, count: number, empty: string): HTMLElement[] => count > 0
+        ? [icon(id), el('strong', '', `×${count}`), el('small', '', getItemDefinition(id).displayName)]
+        : [el('small', '', empty)];
+      const flow = el('div', 'furnace-flow');
+      const input = el('div', 'furnace-slot');
+      input.append(...slot(furnace.inputOre, furnace.inputCount, '광석 없음'));
+      const output = button(`furnace-slot${furnace.outputCount > 0 ? ' ready' : ''}`,
+        furnace.outputCount > 0 ? `${getItemDefinition(furnace.outputIngot).displayName} ${furnace.outputCount}개 수령` : '완성 주괴 없음',
+        furnace.outputCount > 0, () => this.transport.requestCollectFurnaceOutput());
+      output.append(...slot(furnace.outputIngot, furnace.outputCount, '주괴'), ...(furnace.outputCount > 0 ? [el('small', 'furnace-hint', '눌러서 받기')] : []));
+      const middle = el('div', 'furnace-middle');
+      middle.append(progress, el('small', 'furnace-status', status), el('small', '', `연료 ${furnace.fuel}회분`));
+      flow.append(input, middle, output);
+
+      // 광석 하나를 누르면 전부 넣고, 모자란 연료까지 목재 → 석탄 순서로 채운다.
+      const fuelPlan = (queue: number) => {
+        const need = Math.max(0, queue - furnace.fuel);
+        const wood = Math.min(have(ItemId.Wood), Math.ceil(need / smeltsPerWood));
+        const coal = Math.min(have(ItemId.Coal), Math.ceil(Math.max(0, need - wood * smeltsPerWood) / smeltsPerCoal));
+        return { wood, coal, short: Math.max(0, need - wood * smeltsPerWood - coal * smeltsPerCoal) };
+      };
+      const addFuel = (plan: { wood: number; coal: number }) => {
+        if (plan.wood > 0) this.transport.requestLoadFurnaceFuel(plan.wood);
+        if (plan.coal > 0) this.transport.requestLoadFurnaceFuel(plan.coal, true);
+      };
+      const fuelText = (plan: { wood: number; coal: number; short: number }) =>
+        [plan.wood ? `목재 ${plan.wood}` : '', plan.coal ? `석탄 ${plan.coal}` : ''].filter(Boolean).join(' · ') +
+        (plan.short ? ` (${plan.short}회분 모자람)` : '');
+
+      const ores = el('div', 'furnace-ores');
       for (const [ore, ingot] of FURNACE_ORES) {
-        const count = sim.player.inventory.countOf(ore);
-        const canAdd = (!queued || furnace.inputOre === ore) && (furnace.outputCount === 0 || furnace.outputIngot === ingot);
-        row(getItemDefinition(ore).displayName, count, canAdd, '전부 넣기', count, (amount) => this.transport.requestLoadFurnaceOre(ore, amount));
+        const count = have(ore);
+        if (count <= 0) continue;
+        const fits = (!queued || furnace.inputOre === ore) && (furnace.outputCount === 0 || furnace.outputIngot === ingot);
+        const plan = fuelPlan(furnace.inputCount + count);
+        const name = getItemDefinition(ore).displayName;
+        const all = button('furnace-ore', `${name} ${count}개와 연료 넣기`, fits, () => {
+          this.transport.requestLoadFurnaceOre(ore, count);
+          addFuel(plan);
+        });
+        const text = el('span', '');
+        text.append(el('b', '', `${name} ${count}개 굽기`), el('small', '', fits ? (fuelText(plan) ? `연료 ${fuelText(plan)}` : '연료 충분') : '지금 굽는 것을 먼저 받아야 해요'));
+        all.append(icon(ore), text);
+        const one = button('furnace-one', `${name} 1개만 넣기`, fits, () => this.transport.requestLoadFurnaceOre(ore, 1));
+        one.textContent = '1개';
+        ores.append(all, one);
       }
-      const wood = sim.player.inventory.countOf(ItemId.Wood);
-      const needed = Math.min(wood, Math.ceil(Math.max(0, furnace.inputCount - furnace.fuel) / smeltsPerWood));
-      row('목재', wood, true, needed > 0 ? `연료 ${needed}개 채우기` : '연료 채우기', needed, (amount) => this.transport.requestLoadFurnaceFuel(amount));
-      const smeltsPerCoal = smeltsPerWood * COAL_FUEL_MULT;
-      const coal = sim.player.inventory.countOf(ItemId.Coal);
-      const coalNeeded = Math.min(coal, Math.ceil(Math.max(0, furnace.inputCount - furnace.fuel) / smeltsPerCoal));
-      row('석탄', coal, true, coalNeeded > 0 ? `연료 ${coalNeeded}개 채우기` : '연료 채우기', coalNeeded, (amount) => this.transport.requestLoadFurnaceFuel(amount, true));
+      if (!ores.childElementCount) ores.append(el('small', 'furnace-empty', '가방에 구울 광석이 없어요.'));
 
-      const note = document.createElement('p');
-      note.className = 'furnace-note';
-      note.textContent = `목재 1개로 광석 ${smeltsPerWood}개, 석탄 1개로 ${smeltsPerCoal}개를 제련해요. 다른 광석을 넣으려면 제련을 마치고 주괴를 수령하세요.`;
+      const fuels = el('div', 'furnace-fuels');
+      for (const [id, coal] of [[ItemId.Wood, false], [ItemId.Coal, true]] as const) {
+        const count = have(id);
+        const name = getItemDefinition(id).displayName;
+        const btn = button('furnace-fuel', `${name} 연료 1개 넣기`, count > 0, () => this.transport.requestLoadFurnaceFuel(1, coal));
+        btn.append(icon(id), `+1 (${count})`);
+        fuels.append(btn);
+      }
+      const plan = fuelPlan(furnace.inputCount);
+      const fill = button('furnace-fuel', '연료 필요한 만큼 채우기', plan.wood + plan.coal > 0, () => addFuel(plan));
+      fill.textContent = '필요한 만큼';
+      fuels.append(fill);
 
-      const takeBtn = document.createElement('button');
-      takeBtn.className = 'btn btn-primary furnace-take';
-      takeBtn.disabled = furnace.outputCount <= 0;
-      takeBtn.textContent = furnace.outputCount > 0
-        ? `${getItemDefinition(furnace.outputIngot).displayName} ${furnace.outputCount}개 수령`
-        : '완성 주괴 없음';
-      takeBtn.addEventListener('click', () => {
-        this.transport.requestCollectFurnaceOutput();
-        this.forceRefresh();
-      });
+      const note = el('p', 'furnace-note', `목재 1개 = ${smeltsPerWood}회 · 석탄 1개 = ${smeltsPerCoal}회`);
 
-      panel.append(header, info, progress, materials, note, takeBtn);
+      panel.append(header, flow, ores, fuels, note);
       this.sideModalEl.appendChild(panel);
       return;
     }

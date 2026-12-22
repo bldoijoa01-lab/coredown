@@ -525,7 +525,8 @@ const CRASH_SITES = [[0, -3], [-3, -3], [1, -4], [-1, -4]] as const;
 
 /** 화물 상자를 여는 순서대로 나오는 재료. 창 → 곡괭이 → 작업대 몫이다. */
 export const CARGO_LOOT: readonly (readonly { id: ItemId; count: number }[])[] = [
-  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.Fiber, count: 2 }],
+  // 첫 상자에는 텃밭을 만들기 전까지 버틸 비상 식량이 든다.
+  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.Fiber, count: 2 }, { id: ItemId.Bread, count: 4 }],
   [{ id: ItemId.Wood, count: 3 }, { id: ItemId.Fiber, count: 2 }],
   // 첫 습격에 쓸 비상 포탑.
   [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.TurretItem, count: 1 }, { id: ItemId.BasicAmmo, count: 30 }],
@@ -635,7 +636,8 @@ export class ConcentricWorldGenerator {
     const dist = Math.hypot(x, y);
     // 씨앗을 처음 얻는 곳이 반드시 있도록 세 칸은 고정한다.
     const fixed = x === 6 && y === -5 ? TileObjectType.WildGrain : x === -8 && y === 0 ? TileObjectType.WildMushroom
-      : x === 6 && y === 4 ? TileObjectType.WildBerry : null;
+      // 착륙하자마자 눈에 띄는 열매 덤불 한 무더기.
+      : y === 4 && x >= 6 && x <= 8 || x === 7 && y === 5 ? TileObjectType.WildBerry : null;
     const roll = hash01(x, y, layer, this.seed + 881);
     const plant = fixed ?? (dist <= 7 || dist > 45 ? null : roll < 0.008 ? TileObjectType.WildBerry
       : roll < 0.016 ? TileObjectType.WildGrain : roll < 0.022 ? TileObjectType.WildMushroom : null);

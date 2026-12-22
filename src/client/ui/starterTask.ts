@@ -89,7 +89,7 @@ export function starterTask(s: StarterState): StarterTask | null {
     if (!s.moved) return radio(1, '몸부터 움직여 보기', '들려? 살아 있구나! 여긴 놈들의 땅이야. 버티면서 탈출 로켓을 만들어야 해. 일단 WASD로 움직여 봐.');
     if (crates > 0) {
       return {
-        ...radio(2, '화물 상자 비우기', `좋아, 멀쩡하네. 무기 재료랑 비상 포탑이 상자에 있어. ${SALVAGE}`),
+        ...radio(2, '화물 상자 비우기', `좋아, 멀쩡하네. 무기 재료랑 비상 포탑, 먹을 빵이 상자에 있어. ${SALVAGE}`),
         materials: [{ name: '화물 상자', have: CRATE_COUNT - crates, need: CRATE_COUNT }],
       };
     }

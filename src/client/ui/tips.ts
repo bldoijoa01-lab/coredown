@@ -32,8 +32,8 @@ interface Rule extends Omit<Tip, 'text'> {
 
 const RULES: readonly Rule[] = [
   { id: 'satiety', title: '배가 꺼져 가', entry: 'satiety', when: (s) => s.satiety <= SATIETY_TIP_AT,
-    pc: '열매를 손에 들고 좌클릭을 누르면 먹어. 텃밭을 만들면 계속 거둘 수 있어.',
-    touch: '열매를 손에 들고 화면을 길게 눌러 먹어. 텃밭을 만들면 계속 거둘 수 있어.' },
+    pc: '빵이나 열매를 손에 들고 좌클릭을 누르면 먹어. 텃밭을 만들면 계속 거둘 수 있어.',
+    touch: '빵이나 열매를 손에 들고 화면을 길게 눌러 먹어. 텃밭을 만들면 계속 거둘 수 있어.' },
   { id: 'achievement', title: '도전과제', entry: 'advancements', when: (s) => s.achieved,
     pc: '방금 뭔가 해냈네. L을 누르면 다음에 노릴 것도 보여.', touch: '방금 뭔가 해냈네. 도전과제 버튼을 누르면 다음에 노릴 것도 보여.' },
   { id: 'handbook', title: '개척자 안내서', entry: 'start', when: (s) => s.hasCore,

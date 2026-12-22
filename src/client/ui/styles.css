@@ -842,41 +842,26 @@ body {
   word-break: keep-all;
 }
 
-.furnace-progress {
-  width: 100%;
-  height: 8px;
-  accent-color: #eea35f;
-  margin-bottom: 7px;
-}
-
-.furnace-material {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 4px;
-  padding-block: 3px;
-  border-top: 1px solid #385365;
-}
-
-.furnace-panel button:disabled {
-  opacity: 0.58;
-  cursor: default;
-}
-
-.furnace-panel button:focus-visible {
-  outline: 2px solid #f9d27c;
-  outline-offset: 1px;
-}
-
-.furnace-status,
-.furnace-note {
-  color: #d1dfeb;
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.furnace-note { margin-block: 5px; }
-.furnace-take { width: 100%; }
+.furnace-panel button:disabled { opacity:.55; cursor:default; }
+.furnace-panel button:focus-visible { outline:2px solid #f9d27c; outline-offset:1px; }
+.furnace-flow { display:grid; grid-template-columns:84px 1fr 84px; align-items:center; gap:8px; margin:6px 0 10px; }
+.furnace-slot { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:84px; padding:4px; background:#0d1b26; border:2px solid #385365; border-radius:8px; color:#e8f7f3; }
+.furnace-slot img { width:30px; height:30px; image-rendering:pixelated; }
+.furnace-slot.ready { border-color:#ffd96a; background:#3a2f12; opacity:1; cursor:pointer; }
+.furnace-hint { color:#ffe066; }
+.furnace-middle { display:flex; flex-direction:column; align-items:center; gap:3px; text-align:center; }
+.furnace-progress { width:100%; height:10px; accent-color:#eea35f; }
+.furnace-status { color:#ffd9a8; }
+.furnace-ores { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px; }
+.furnace-ore { display:flex; align-items:center; gap:8px; text-align:left; }
+.furnace-ore img { width:28px; height:28px; image-rendering:pixelated; }
+.furnace-ore span { display:flex; flex-direction:column; }
+.furnace-ore small { opacity:.8; }
+.furnace-empty { grid-column:1/-1; padding:8px; text-align:center; color:#b8d5d0; }
+.furnace-fuels { display:flex; gap:4px; margin-top:8px; }
+.furnace-fuel { flex:1; display:flex; align-items:center; justify-content:center; gap:4px; }
+.furnace-fuel img { width:20px; height:20px; image-rendering:pixelated; }
+.furnace-note { margin:6px 0 0; color:#d1dfeb; font-size:12px; text-align:center; }
 
 @media (max-width: 520px) {
   .status-panel {
