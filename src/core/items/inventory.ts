@@ -1,5 +1,7 @@
 import { ItemId, emptyStack, getItemDefinition, isStackEmpty, type ItemStack } from './itemTypes';
 
+export type MoveAmount = 'all' | 'half' | 'one';
+
 export class Inventory {
   private readonly slots: ItemStack[];
   private readonly listeners = new Set<() => void>();
@@ -216,6 +218,33 @@ export class Inventory {
     this.slots[indexA] = this.slots[indexB];
     this.slots[indexB] = tmp;
     this.notifyChanged();
+  }
+
+  /**
+   * 한 칸의 아이템을 원하는 칸으로 옮긴다. 빈 칸이면 놓고, 같은 아이템이면 합치며,
+   * 다른 아이템이면 전부 옮길 때만 서로 바꾼다. 옮긴 수량을 돌려준다.
+   */
+  public moveTo(fromIndex: number, destination: Inventory, toIndex: number, amount: MoveAmount): number {
+    const source = this.slots[fromIndex];
+    const target = destination.slots[toIndex];
+    if (!source || !target || isStackEmpty(source) || (destination === this && fromIndex === toIndex)) return 0;
+    const wanted = amount === 'one' ? 1 : amount === 'half' ? Math.ceil(source.count / 2) : source.count;
+    let moved: number;
+    if (!isStackEmpty(target) && target.id !== source.id) {
+      if (wanted !== source.count) return 0;
+      this.slots[fromIndex] = target;
+      destination.slots[toIndex] = source;
+      moved = source.count;
+    } else {
+      const space = getItemDefinition(source.id).maxStack - (isStackEmpty(target) ? 0 : target.count);
+      moved = Math.min(wanted, space);
+      if (moved <= 0) return 0;
+      destination.slots[toIndex] = { id: source.id, count: (isStackEmpty(target) ? 0 : target.count) + moved };
+      this.slots[fromIndex] = source.count > moved ? { id: source.id, count: source.count - moved } : emptyStack();
+    }
+    this.notifyChanged();
+    if (destination !== this) destination.notifyChanged();
+    return moved;
   }
 
   private notifyChanged(): void {

@@ -1,3 +1,5 @@
+import type { MoveAmount } from '../items/inventory';
+import type { SlotRef } from '../simulation/playerState';
 import { CraftResult } from '../items/craftingSystem';
 import type { ItemId } from '../items/itemTypes';
 import type { TechId } from '../items/researchCatalog';
@@ -20,6 +22,7 @@ export interface IGameTransport {
   requestTransferToChest(playerSlotIndex: number): number;
   requestTransferToPlayer(chestSlotIndex: number): number;
   requestSwapSlots(indexA: number, indexB: number): void;
+  requestMoveSlot(from: SlotRef, to: SlotRef, amount: MoveAmount): void;
   requestSelectHotbar(slotIndex: number): void;
   requestToggleHotbarSet(): void;
   requestSkipBleedout(): void;
@@ -86,6 +89,10 @@ export class LocalTransport implements IGameTransport {
 
   public requestTransferToPlayer(chestSlotIndex: number): number {
     return this.sim.tryTransferChestToPlayer(chestSlotIndex);
+  }
+
+  public requestMoveSlot(from: SlotRef, to: SlotRef, amount: MoveAmount): void {
+    this.sim.tryMoveSlot(from, to, amount);
   }
 
   public requestSwapSlots(indexA: number, indexB: number): void {

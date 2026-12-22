@@ -1,3 +1,5 @@
+import type { MoveAmount } from '../../core/items/inventory';
+import type { SlotRef } from '../../core/simulation/playerState';
 import {
   CraftResult,
   GameSimulation,
@@ -317,6 +319,10 @@ export class WebSocketTransport implements IGameTransport {
   public requestTransferToPlayer(chestSlotIndex: number): number {
     this.sendAction({ type: 'transfer_to_player', chestSlotIndex });
     return 0;
+  }
+
+  public requestMoveSlot(from: SlotRef, to: SlotRef, amount: MoveAmount): void {
+    this.sendAction({ type: 'move_slot', from, to, amount });
   }
 
   public requestSwapSlots(indexA: number, indexB: number): void {

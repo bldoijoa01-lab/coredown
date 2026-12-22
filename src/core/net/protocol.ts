@@ -1,3 +1,5 @@
+import type { MoveAmount } from '../items/inventory';
+import type { SlotRef } from '../simulation/playerState';
 import type { Difficulty } from '../config/balance';
 import type { ItemId, ItemStack } from '../items/itemTypes';
 import type { TechId } from '../items/researchCatalog';
@@ -63,6 +65,7 @@ export type PlayerAction =
   | { type: 'transfer_to_chest'; playerSlotIndex: number }
   | { type: 'transfer_to_player'; chestSlotIndex: number }
   | { type: 'swap_slots'; indexA: number; indexB: number }
+  | { type: 'move_slot'; from: SlotRef; to: SlotRef; amount: MoveAmount }
   | { type: 'select_hotbar'; slotIndex: number }
   | { type: 'toggle_hotbar_set' }
   | { type: 'skip_bleedout' }

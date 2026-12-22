@@ -5,6 +5,12 @@ import type { TileCoord } from '../world/coords';
 
 export const HOTBAR_SLOT_COUNT = 10;
 export const HOTBAR_SET_COUNT = 2;
+/** 가방 또는 지금 열어 둔 상자의 한 칸. */
+export interface SlotRef {
+  readonly box: 'bag' | 'chest';
+  readonly index: number;
+}
+
 export const DEFAULT_INVENTORY_SLOTS = 30; // 0..9 work set, 10..19 combat set, 20..29 backpack
 
 export const PLAYER_COLORS = ['#ff9933', '#5ee0ff', '#7cf27c', '#f285e8'] as const;
