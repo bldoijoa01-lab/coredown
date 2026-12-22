@@ -207,6 +207,10 @@ function angleDiff(a: number, b: number): number {
 
 export const CHAT_MAX_LENGTH = 100;
 
+function crateFlag(coord: TileCoord): string {
+  return `crate-emptied:${coord.x},${coord.y}`;
+}
+
 export class GameSimulation {
   public readonly world: WorldMap;
   public readonly players = new Map<string, PlayerState>();
@@ -902,6 +906,8 @@ export class GameSimulation {
     this.nextSurvey -= dt;
     if (this.nextSurvey > 0) return;
     this.nextSurvey = 1;
+    // 비운 화물 상자는 기록해 둔다. 참가자 화면은 자기가 연 상자만 받고, 비운 상자는 보관에 다시 쓰이기 때문이다.
+    for (const c of this.uncheckedCrates()) if (this.chests.get(tileKey(c))?.isEmpty) this.guideFlags.add(crateFlag(c));
     if (this.isNight() && this.coreCoord) this.guideFlags.add('night');
     if ([...this.generators.values()].some((g) => g.fuelSeconds > 0)) this.guideFlags.add('generator-running');
     if ([...this.turrets.values()].some((t) => this.getAdjacentChests(t.coord, BALANCE.TURRET_SUPPLY_RADIUS).length > 0)) this.guideFlags.add('turret-supply');
@@ -1909,7 +1915,7 @@ export class GameSimulation {
       const linked = this.power.autoLink(tileKey(target)) !== null;
       this.emitToast(
         linked
-          ? '기본 포탑 설치 완료! (인접 상자에서 탄약 자동 보급 / E 수동 장전)'
+          ? '기본 포탑 설치 완료! (인접 상자에서 탄약 자동 보급 / 우클릭으로 직접 장전)'
           : '포탑 설치 완료. 단, 전력 연결이 없습니다 — 코어나 중계기 16타일 안에 설치하세요 (우클릭으로 재연결)',
         p.id,
       );
@@ -1986,7 +1992,7 @@ export class GameSimulation {
       this.emitToast(
         linked
           ? '🚀 탈출 로켓 발사대 설치 완료! (우클릭으로 로켓 콘솔 열기 · 5단계 조립 후 300W 철선 충전)'
-          : '🚀 탈출 로켓 발사대 설치 완료! 전력망 연결이 필요합니다 (중계기/코어 16타일 내 배치 후 E)',
+          : '🚀 탈출 로켓 발사대 설치 완료! 전력망 연결이 필요합니다 (중계기/코어 16타일 안에서 우클릭으로 연결)',
         p.id,
       );
     } else if (objType === TileObjectType.Assembler) {
@@ -2006,7 +2012,7 @@ export class GameSimulation {
       this.emitToast(
         linked
           ? `조립기 설치 완료! (우클릭으로 레시피 선택 · 소비 ${BALANCE.POWER_ASSEMBLER_WATTS}W · 인접 상자 자동 연동)`
-          : `조립기 설치 완료. 중계기/코어 16타일 안에 두어야 전력이 연결됩니다 (E 재연결).`,
+          : `조립기 설치 완료. 중계기/코어 16타일 안에 두어야 전력이 연결됩니다 (우클릭으로 재연결).`,
         p.id,
       );
     } else if (objType === TileObjectType.ResearchStation) {
@@ -2017,7 +2023,7 @@ export class GameSimulation {
       this.emitToast(
         linked
           ? `연구대 설치 완료! (우클릭으로 기술 연구 · 소비 ${BALANCE.POWER_RESEARCH_STATION_WATTS}W)`
-          : `연구대 설치 완료. 중계기/코어 16타일 안에 두어야 전력이 연결됩니다 (E 재연결).`,
+          : `연구대 설치 완료. 중계기/코어 16타일 안에 두어야 전력이 연결됩니다 (우클릭으로 재연결).`,
         p.id,
       );
     } else if (objType === TileObjectType.ElectricLamp) {
@@ -2701,7 +2707,7 @@ export class GameSimulation {
     const wanted = needs.find(({ id }) => id === held.id);
     const amount = wanted ? Math.min(wanted.need - given(wanted.id), p.inventory.countOf(wanted.id)) : 0;
     if (!wanted || amount <= 0 || !p.inventory.removeItem(wanted.id, amount)) {
-      this.emitToast(`함선 AI · 비상 전원 복원 ${progress()} (재료를 손에 들고 E)`, p.id);
+      this.emitToast(`함선 AI · 비상 전원 복원 ${progress()} (재료를 손에 들고 우클릭)`, p.id);
       return;
     }
     this.shipContributions.set(wanted.id, given(wanted.id) + amount);
@@ -3251,12 +3257,20 @@ export class GameSimulation {
     for (const listener of this.milestoneListeners) listener();
   }
 
+  public isCrateEmptied(coord: TileCoord): boolean {
+    return this.guideFlags.has(crateFlag(coord));
+  }
+
+  /** 한 번도 비워진 적 없는 화물 상자. */
+  private uncheckedCrates(): TileCoord[] {
+    return getCargoCrates(this.world.seed, this.world.generator.layout)
+      .map((c) => ({ ...c, layer: 0 }))
+      .filter((c) => !this.isCrateEmptied(c) && this.world.getTile(c).object === TileObjectType.CargoCrate);
+  }
+
   /** 아직 열지 않았거나 재료가 남은 화물 상자 수. */
   public get cargoCratesLeft(): number {
-    return getCargoCrates(this.world.seed, this.world.generator.layout).filter((c) => {
-      const coord = { ...c, layer: 0 };
-      return this.world.getTile(coord).object === TileObjectType.CargoCrate && !this.chests.get(tileKey(coord))?.isEmpty;
-    }).length;
+    return this.uncheckedCrates().filter((c) => !this.chests.get(tileKey(c))?.isEmpty).length;
   }
 
   private toggleChestFor(p: PlayerState, coord: TileCoord): void {

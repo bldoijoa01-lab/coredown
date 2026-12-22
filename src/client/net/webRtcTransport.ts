@@ -378,6 +378,9 @@ export class WebRtcHostTransport implements IGameTransport {
       peer.latestInput.interactPressed = false;
       peer.latestInput.toggleHotbarSetPressed = false;
       peer.latestInput.skipBleedoutPressed = false;
+      // 받은 위치는 한 번만 쓴다. 남겨 두면 다음 입력이 올 때까지 팀원이 제자리로 되돌려진다.
+      delete peer.latestInput.claimX;
+      delete peer.latestInput.claimY;
     }
 
     this.sim.tickMultiplayer(dt, inputs, isNight);
