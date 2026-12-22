@@ -13,6 +13,7 @@ export interface CraftingRecipe {
   readonly outputId: ItemId;
   readonly outputCount: number;
   readonly requiresWorkbench: boolean;
+  readonly requiresCookTable?: boolean;
   readonly requiredTech?: TechId;
   readonly ingredients: readonly RecipeIngredient[];
 }
@@ -24,6 +25,7 @@ export enum CraftResult {
   MissingIngredients = 3,
   InventoryFull = 4,
   TechLocked = 5,
+  RequiresCookTable = 6,
 }
 
 const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
@@ -37,6 +39,36 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
       { id: ItemId.Wood, count: 8 },
       { id: ItemId.Stone, count: 4 },
     ],
+  },
+  {
+    id: 'grow_tray', displayName: '온실 재배판 (5W)', outputId: ItemId.GrowTrayItem, outputCount: 1,
+    requiresWorkbench: true, requiredTech: 'greenhouse_farming',
+    ingredients: [{ id: ItemId.IronIngot, count: 2 }, { id: ItemId.Wood, count: 6 }, { id: ItemId.CopperIngot, count: 2 }],
+  },
+  {
+    id: 'cook_table', displayName: '조리대', outputId: ItemId.CookTableItem, outputCount: 1,
+    requiresWorkbench: true, requiredTech: 'greenhouse_farming',
+    ingredients: [{ id: ItemId.IronIngot, count: 2 }, { id: ItemId.Stone, count: 6 }],
+  },
+  {
+    id: 'miner_pie', displayName: '광부의 파이', outputId: ItemId.MinerPie, outputCount: 1,
+    requiresWorkbench: false, requiresCookTable: true,
+    ingredients: [{ id: ItemId.Grain, count: 3 }, { id: ItemId.Mushroom, count: 1 }],
+  },
+  {
+    id: 'lunchbox', displayName: '개척자 도시락', outputId: ItemId.Lunchbox, outputCount: 1,
+    requiresWorkbench: false, requiresCookTable: true,
+    ingredients: [{ id: ItemId.Grain, count: 2 }, { id: ItemId.Berry, count: 2 }],
+  },
+  {
+    id: 'heal_soup', displayName: '회복 수프', outputId: ItemId.HealSoup, outputCount: 1,
+    requiresWorkbench: false, requiresCookTable: true,
+    ingredients: [{ id: ItemId.Mushroom, count: 2 }, { id: ItemId.Fiber, count: 2 }],
+  },
+  {
+    id: 'hearty_pot', displayName: '든든 냄비', outputId: ItemId.PotItem, outputCount: 1,
+    requiresWorkbench: false, requiresCookTable: true,
+    ingredients: [{ id: ItemId.Grain, count: 4 }, { id: ItemId.Mushroom, count: 2 }],
   },
   {
     id: 'bread',
@@ -818,6 +850,7 @@ export class CraftingSystem {
     inventory: Inventory,
     nearWorkbench: boolean,
     unlockedTechs?: ReadonlySet<TechId>,
+    nearCookTable = false,
   ): CraftResult {
     const recipe = this.recipeById.get(recipeId);
     if (!recipe) {
@@ -828,6 +861,9 @@ export class CraftingSystem {
     }
     if (recipe.requiresWorkbench && !nearWorkbench) {
       return CraftResult.RequiresWorkbench;
+    }
+    if (recipe.requiresCookTable && !nearCookTable) {
+      return CraftResult.RequiresCookTable;
     }
     for (const ing of recipe.ingredients) {
       if (inventory.countOf(ing.id) < ing.count) {
@@ -845,8 +881,9 @@ export class CraftingSystem {
     inventory: Inventory,
     nearWorkbench: boolean,
     unlockedTechs?: ReadonlySet<TechId>,
+    nearCookTable = false,
   ): CraftResult {
-    const check = this.canCraft(recipeId, inventory, nearWorkbench, unlockedTechs);
+    const check = this.canCraft(recipeId, inventory, nearWorkbench, unlockedTechs, nearCookTable);
     if (check !== CraftResult.Success) {
       return check;
     }

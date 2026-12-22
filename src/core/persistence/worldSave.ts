@@ -1,6 +1,6 @@
 import type { AntennaState } from '../simulation/antenna';
 import type { DroneHangarState } from '../simulation/droneHangar';
-import type { FoodBuff, PlanterState } from '../simulation/farming';
+import type { FoodBuff, GreenhouseState, PlanterState, PotState } from '../simulation/farming';
 import { BALANCE, type Difficulty } from '../config/balance';
 import { Inventory } from '../items/inventory';
 import { ItemId, type ItemStack } from '../items/itemTypes';
@@ -112,6 +112,9 @@ export interface WorldSaveSnapshot {
   readonly shipContributions?: readonly (readonly [ItemId, number])[];
   readonly furnaces: readonly FurnaceState[];
   readonly planters?: readonly PlanterState[];
+  readonly pots?: readonly PotState[];
+  readonly greenhouse?: GreenhouseState | null;
+  readonly greenhouseContributions?: readonly (readonly [ItemId, number])[];
   readonly hangar?: DroneHangarState | null;
   readonly antenna?: AntennaState | null;
   readonly antennaContributions?: readonly (readonly [ItemId, number])[];
@@ -255,6 +258,9 @@ export function serializeSimulation(
     antennaContributions: [...sim.antennaContributions],
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
     planters: Array.from(sim.planters.values()).map((c) => ({ ...c, coord: { ...c.coord } })),
+    pots: Array.from(sim.pots.values()).map((c) => ({ coord: { ...c.coord }, eaters: [...c.eaters] })),
+    greenhouse: sim.greenhouse ? { coord: { ...sim.greenhouse.coord }, slots: sim.greenhouse.slots.map((s) => ({ ...s })) } : null,
+    greenhouseContributions: [...sim.greenhouseContributions],
     assemblers: Array.from(sim.assemblers.values()).map((a) => ({ ...a, coord: { ...a.coord } })),
     researchStations: Array.from(sim.researchStations.values()).map((c) => ({ ...c })),
     electricLamps: Array.from(sim.electricLamps.values()).map((c) => ({ ...c })),
@@ -425,6 +431,11 @@ export function deserializeSimulation(
     sim.chests.set(key, inv);
   }
 
+  sim.pots.clear();
+  for (const c of snapshot.pots ?? []) sim.pots.set(tileKey(c.coord), { coord: { ...c.coord }, eaters: [...c.eaters] });
+  sim.greenhouse = snapshot.greenhouse ? { coord: { ...snapshot.greenhouse.coord }, slots: snapshot.greenhouse.slots.map((s) => ({ ...s })) } : null;
+  sim.greenhouseContributions.clear();
+  for (const [id, count] of snapshot.greenhouseContributions ?? []) sim.greenhouseContributions.set(id, count);
   sim.planters.clear();
   for (const c of snapshot.planters ?? []) sim.planters.set(tileKey(c.coord), { ...c, coord: { ...c.coord } });
 

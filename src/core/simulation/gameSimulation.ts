@@ -1,7 +1,7 @@
 import { ANTENNA_COST, ANTENNA_OFFSET, ANTENNA_RAID_SIZE, SIGNAL_DIRECTIONS, SIGNAL_SITES, SIGNAL_SITE_ORDER, signalCrates, signalSiteTiles, type AntennaState, type SignalDirection, type SignalSite } from './antenna';
 import { DRONE_COST, DRONE_GOODS, HANGAR_OFFSET, advanceDrones, droneTotal, type DroneHangarState } from './droneHangar';
 import { NAMED_RAIDS, SIEGE_LEADER, raidSize, raidTypeFor, type RaidTypeId } from './namedRaids';
-import { CROPS, FOODS, HARVEST_YIELD, SATIETY, satietyMultiplier, type PlanterState } from './farming';
+import { BUFF_TOASTS, CROPS, FOODS, GREENHOUSE_COST, GREENHOUSE_OFFSET, GREENHOUSE_SLOTS, HARVEST_YIELD, LUNCH_DASH_MULT, PIE_MINING_MULT, POT_DAMAGE_MULT, POT_FULLNESS, POT_SERVINGS, SATIETY, SOUP_CALM_SECONDS, SOUP_REGEN_PER_SECOND, TRAY_SPEED, TRAY_WATTS, advanceGreenhouse, satietyMultiplier, type GreenhouseState, type PlanterState, type PotState } from './farming';
 import { PREDICTION_SNAP_TILES } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
@@ -190,6 +190,9 @@ function isPlayerBuiltStructure(obj: TileObjectType): boolean {
     case TileObjectType.ResearchStation:
     case TileObjectType.ReinforcedWall:
     case TileObjectType.ElectricLamp:
+    case TileObjectType.GrowTray:
+    case TileObjectType.CookTable:
+    case TileObjectType.HeartyPot:
     case TileObjectType.VibrationSensor:
     case TileObjectType.DecoyBeacon:
     case TileObjectType.PowerSwitch:
@@ -229,6 +232,9 @@ export class GameSimulation {
   private readonly recentResearch = new Map<string, number>();
   public readonly guideFlags = new Set<string>();
   public readonly planters = new Map<string, PlanterState>();
+  public readonly pots = new Map<string, PotState>();
+  public greenhouse: GreenhouseState | null = null;
+  public readonly greenhouseContributions = new Map<ItemId, number>();
   public readonly landmarkSites: ReturnType<typeof getLandmarkSites>;
   private nextSurvey = 0;
   private nightRoamerTimer: number = BALANCE.NIGHT_ROAMER_INTERVAL;
@@ -1258,6 +1264,8 @@ export class GameSimulation {
     if (!p || !p.isAlive || (!bypassInvuln && p.invulnTimer > 0) || amount <= 0) {
       return;
     }
+    if (p.foodBuff === 'pot' && !bypassInvuln) amount *= POT_DAMAGE_MULT;
+    p.calmSeconds = 0;
     p.hp = Math.max(0, p.hp - amount);
     p.hurtFlashTimer = 0.2;
     if (!bypassInvuln) {
@@ -1315,7 +1323,7 @@ export class GameSimulation {
         p.dashDirY = my;
       }
       p.dashTimer = p.dashDuration;
-      p.dashCooldownTimer = p.dashCooldown;
+      p.dashCooldownTimer = p.dashCooldown * (p.foodBuff === 'lunch' ? LUNCH_DASH_MULT : 1);
       p.invulnTimer = Math.max(p.invulnTimer, BALANCE.PLAYER_DASH_INVULN_DURATION);
     }
 
@@ -1480,6 +1488,16 @@ export class GameSimulation {
       const dx = n.x - (target.x + 0.5);
       const dy = n.y - (target.y + 0.5);
       if (dx * dx + dy * dy <= r * r && this.power.isConnected(coreId, n.id)) return true;
+    }
+    return false;
+  }
+
+  public isNearCookTable(playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    if (!p) return false;
+    const x = Math.floor(p.x), y = Math.floor(p.y);
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      if (this.world.getTile({ x: x + dx, y: y + dy, layer: p.layer }).object === TileObjectType.CookTable) return true;
     }
     return false;
   }
@@ -2065,6 +2083,10 @@ export class GameSimulation {
           : `연구대 설치 완료. 중계기/코어 16타일 안에 두어야 전력이 연결됩니다 (우클릭으로 재연결).`,
         p.id,
       );
+    } else if (objType === TileObjectType.GrowTray) {
+      this.addPowerNodeFor(target, 'consumer', TRAY_WATTS);
+      const linked = this.power.autoLink(tileKey(target)) !== null;
+      this.emitToast(linked ? `재배판 설치! 씨앗을 들고 우클릭해 심어요 (${TRAY_WATTS}W)` : '재배판 설치. 중계기/코어 16타일 안에 두어야 자라요.', p.id);
     } else if (objType === TileObjectType.ElectricLamp) {
       this.electricLamps.set(tileKey(target), { ...target });
       this.addPowerNodeFor(target, 'consumer', BALANCE.POWER_ELECTRIC_LAMP_WATTS);
@@ -2270,7 +2292,7 @@ export class GameSimulation {
     if (p.oxygen <= 0) {
       power = Math.max(1, Math.round(power * BALANCE.OXYGEN_ZERO_SPEED_MULT));
     }
-    power = Math.max(1, Math.round(power * satietyMultiplier(p.satiety, SATIETY.FULL_MINING_MULT)));
+    power = Math.max(1, Math.round(power * satietyMultiplier(p.satiety, SATIETY.FULL_MINING_MULT) * (p.foodBuff === 'pie' ? PIE_MINING_MULT : 1)));
 
     tile.objectHp -= power;
     if (tile.objectHp > 0) {
@@ -2344,7 +2366,10 @@ export class GameSimulation {
           pl.openResearchCoord = null;
         }
       }
-    } else if (broken === TileObjectType.Planter) {
+    } else if (broken === TileObjectType.HeartyPot) {
+      this.pots.delete(key);
+    } else if (broken === TileObjectType.Planter || broken === TileObjectType.GrowTray) {
+      if (broken === TileObjectType.GrowTray) this.power.removeNode(key);
       const planter = this.planters.get(key);
       // 심어 둔 씨앗은 돌려준다.
       if (planter && byPlayer && CROPS[planter.crop]) byPlayer.inventory.addItem(planter.crop, 1);
@@ -2481,7 +2506,22 @@ export class GameSimulation {
         this.closeModals(p.id);
         this.useHangar(p); return;
       }
-      if (aimedObj === TileObjectType.Planter) {
+      if (aimedObj === TileObjectType.GreenhouseFrame) {
+        this.closeModals(p.id);
+        this.contributeToGreenhouse(p, aimed); return;
+      }
+      if (aimedObj === TileObjectType.Greenhouse) {
+        this.closeModals(p.id);
+        this.useGreenhouse(p); return;
+      }
+      if (aimedObj === TileObjectType.HeartyPot) {
+        this.closeModals(p.id);
+        this.usePot(p, aimed); return;
+      }
+      if (aimedObj === TileObjectType.GrowTray) {
+        this.tryRelinkPowerNode(aimed, p);
+      }
+      if (aimedObj === TileObjectType.Planter || aimedObj === TileObjectType.GrowTray) {
         this.closeModals(p.id);
         this.usePlanter(p, aimed); return;
       }
@@ -3260,6 +3300,8 @@ export class GameSimulation {
       } else if (obj === TileObjectType.ResearchStation) {
         this.researchStations.set(key, { ...delta.coord });
         if (!this.power.nodes.has(key)) this.addPowerNodeFor(delta.coord, 'consumer', BALANCE.POWER_RESEARCH_STATION_WATTS);
+      } else if (obj === TileObjectType.GrowTray) {
+        if (!this.power.nodes.has(key)) this.addPowerNodeFor(delta.coord, 'consumer', TRAY_WATTS);
       } else if (obj === TileObjectType.ElectricLamp) {
         this.electricLamps.set(key, { ...delta.coord });
         if (!this.power.nodes.has(key)) this.addPowerNodeFor(delta.coord, 'consumer', BALANCE.POWER_ELECTRIC_LAMP_WATTS);
@@ -3319,7 +3361,10 @@ export class GameSimulation {
     if (!this.hasShipBase || !this.coreCoord) return;
     this.ensureModuleFrame(HANGAR_OFFSET, TileObjectType.HangarFrame, TileObjectType.DroneHangar, '드론 격납고');
     // 안테나는 격납고를 지은 뒤에 붙인다.
-    if (this.hangar) this.ensureModuleFrame(ANTENNA_OFFSET, TileObjectType.AntennaFrame, TileObjectType.Antenna, '통신 안테나');
+    if (this.hangar) {
+      this.ensureModuleFrame(ANTENNA_OFFSET, TileObjectType.AntennaFrame, TileObjectType.Antenna, '통신 안테나');
+      this.ensureModuleFrame(GREENHOUSE_OFFSET, TileObjectType.GreenhouseFrame, TileObjectType.Greenhouse, '온실');
+    }
   }
 
   /** 함선 기지 곁에 모듈 자리를 만든다. 사람이 지은 것이 있으면 치울 때까지 기다린다. */
@@ -3505,17 +3550,106 @@ export class GameSimulation {
   }
 
   private tickPlanters(dt: number, night: boolean): void {
-    for (const planter of this.planters.values()) {
+    if (this.greenhouse) advanceGreenhouse(this.greenhouse, dt);
+    for (const [key, planter] of this.planters) {
       const crop = CROPS[planter.crop];
-      if (!crop || (night && crop.dayOnly)) continue;
-      planter.progress = Math.min(1, planter.progress + dt / crop.seconds);
+      if (!crop) continue;
+      const tray = this.world.getTile(planter.coord).object === TileObjectType.GrowTray;
+      if (tray) {
+        if (this.power.satisfactionOf(key) <= 0 || (night && crop.dayOnly && !this.hasGrowLight(planter.coord))) continue;
+      } else if (night && crop.dayOnly) continue;
+      planter.progress = Math.min(1, planter.progress + (dt * (tray ? TRAY_SPEED : 1)) / crop.seconds);
     }
+  }
+
+  /** 자리를 비운 시간만큼 온실과, 전력·조명이 유지된 재배판을 1회분까지 키운다. 다 자란 칸 수를 돌려준다. */
+  public settleCrops(seconds: number): number {
+    let ripened = this.greenhouse ? advanceGreenhouse(this.greenhouse, seconds) : 0;
+    const sources = [...(this.coreCoord ? [tileKey(this.coreCoord)] : []), ...this.geothermalGenerators.keys()];
+    for (const [key, planter] of this.planters) {
+      const crop = CROPS[planter.crop];
+      if (!crop || planter.progress >= 1 || this.world.getTile(planter.coord).object !== TileObjectType.GrowTray) continue;
+      if (!sources.some((source) => this.power.isConnected(source, key)) || (crop.dayOnly && !this.hasGrowLight(planter.coord))) continue;
+      planter.progress = Math.min(1, planter.progress + (seconds * TRAY_SPEED) / crop.seconds);
+      if (planter.progress >= 1) ripened++;
+    }
+    return ripened;
+  }
+
+  /** 발광수나 전력이 들어온 전기 조명이 곁에 있으면 밤에도 곡물이 자란다. */
+  public hasGrowLight(coord: TileCoord): boolean {
+    for (const [key, lamp] of this.electricLamps) {
+      if (lamp.layer === coord.layer && this.power.satisfactionOf(key) > 0 && Math.hypot(lamp.x - coord.x, lamp.y - coord.y) <= BALANCE.ELECTRIC_LAMP_LIGHT_RADIUS) return true;
+    }
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+      if (this.world.getTile({ x: coord.x + dx, y: coord.y + dy, layer: coord.layer }).object === TileObjectType.GlowTree) return true;
+    }
+    return false;
+  }
+
+  private contributeToGreenhouse(p: PlayerState, coord: TileCoord): void {
+    if (!this.contributeToModule(p, '온실', GREENHOUSE_COST, this.greenhouseContributions)) return;
+    const tile = this.world.getTile(coord);
+    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.Greenhouse));
+    this.greenhouse = { coord: { ...coord }, slots: Array.from({ length: GREENHOUSE_SLOTS }, () => ({ crop: ItemId.None, progress: 0 })) };
+    this.unlockedTechs.add('greenhouse_farming');
+    this.emitToast('함선 AI · 온실 완성! 씨앗을 심어 두면 자리를 비워도 자라요. 작업대에서 재배판과 조리대도 만들 수 있어요.');
+    for (const listener of this.milestoneListeners) listener();
+  }
+
+  /** 다 자란 칸을 먼저 거두고, 없으면 손에 든 씨앗을 빈 칸에 심는다. */
+  private useGreenhouse(p: PlayerState): void {
+    const greenhouse = this.greenhouse;
+    if (!greenhouse) return;
+    const harvested: string[] = [];
+    let full = false;
+    for (const slot of greenhouse.slots) {
+      const crop = CROPS[slot.crop];
+      if (!crop || slot.progress < 1) continue;
+      const before = p.inventory.getSlotsSnapshot().map((s) => ({ ...s }));
+      if (p.inventory.addItem(crop.yield, HARVEST_YIELD) > 0 || p.inventory.addItem(slot.crop, 1) > 0) {
+        p.inventory.replaceAllSlots(before); full = true; break;
+      }
+      harvested.push(crop.name);
+      slot.crop = ItemId.None; slot.progress = 0;
+    }
+    if (harvested.length) { this.emitToast(`온실 수확 ${harvested.length}칸! 수확물과 씨앗을 챙겼어요.`, p.id); return; }
+    if (full) { this.emitToast('가방이 가득 차 거둘 수 없어요.', p.id); return; }
+    const held = p.inventory.getSlot(p.selectedHotbarSlot);
+    const crop = CROPS[held.id];
+    let planted = 0;
+    if (crop) for (const slot of greenhouse.slots) {
+      if (slot.crop !== ItemId.None || p.inventory.getSlot(p.selectedHotbarSlot).id !== held.id) continue;
+      const id = held.id;
+      p.inventory.removeAt(p.selectedHotbarSlot, 1);
+      slot.crop = id; slot.progress = 0; planted++;
+    }
+    if (planted) { this.emitToast(`${crop!.name} ${planted}칸을 심었어요.`, p.id); return; }
+    const growing = greenhouse.slots.filter((s) => s.crop !== ItemId.None).length;
+    this.emitToast(growing ? `온실 ${growing}/${greenhouse.slots.length}칸이 자라는 중이에요.` : '곡물 씨앗이나 버섯 포자를 손에 들고 심으세요.', p.id);
+  }
+
+  private usePot(p: PlayerState, coord: TileCoord): void {
+    const key = tileKey(coord);
+    const pot = this.pots.get(key) ?? { coord: { ...coord }, eaters: [] };
+    if (pot.eaters.includes(p.id)) { this.emitToast('이 냄비에서는 이미 먹었어요.', p.id); return; }
+    pot.eaters.push(p.id);
+    this.pots.set(key, pot);
+    p.satiety = Math.min(SATIETY.MAX, p.satiety + POT_FULLNESS);
+    p.foodBuff = 'pot'; p.foodBuffTimer = SATIETY.BUFF_SECONDS;
+    this.emitToast(`든든해요! ${BUFF_TOASTS.pot} (${pot.eaters.length}/${POT_SERVINGS}그릇)`, p.id);
+    if (pot.eaters.length < POT_SERVINGS) return;
+    const tile = this.world.getTile(coord);
+    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.None));
+    this.pots.delete(key);
   }
 
   private tickFood(p: PlayerState, dt: number, input: PlayerInputState | undefined): void {
     if (!p.isAlive) { p.eatTimer = 0; return; }
     p.satiety = Math.max(0, p.satiety - SATIETY.DRAIN_PER_SECOND * dt);
     if (p.satiety >= SATIETY.FULL_AT) p.hp = Math.min(p.maxHp, p.hp + SATIETY.FULL_REGEN_PER_SECOND * dt);
+    p.calmSeconds += dt;
+    if (p.foodBuff === 'soup' && p.calmSeconds >= SOUP_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + SOUP_REGEN_PER_SECOND * dt);
     if (p.foodBuffTimer > 0) {
       p.foodBuffTimer = Math.max(0, p.foodBuffTimer - dt);
       if (p.foodBuffTimer === 0) p.foodBuff = null;
@@ -3529,7 +3663,7 @@ export class GameSimulation {
     p.inventory.removeAt(p.selectedHotbarSlot, 1);
     p.satiety = Math.min(SATIETY.MAX, p.satiety + food.fullness);
     if (food.buff) { p.foodBuff = food.buff; p.foodBuffTimer = SATIETY.BUFF_SECONDS; }
-    this.emitToast(food.buff === 'stew' ? '든든해요! 5분 동안 밤눈이 밝아져요.' : '냠! 배가 찼어요.', p.id);
+    this.emitToast(food.buff ? `든든해요! ${BUFF_TOASTS[food.buff]}` : '냠! 배가 찼어요.', p.id);
   }
 
   /** 화물 상자는 처음 열 때 내용물이 채워진다. 꺼내는 건 일반 상자와 같다. */
@@ -3694,6 +3828,9 @@ export class GameSimulation {
     if (!tech) return { ok: false, reason: 'unknown_tech' };
     if (this.unlockedTechs.has(techId)) {
       return { ok: false, reason: 'already_unlocked' };
+    }
+    if (techId === 'greenhouse_farming' && this.hasShipBase) {
+      return { ok: false, reason: 'needs_greenhouse' };
     }
     let stationCoord: TileCoord | null = this.getOpenResearchCoord(playerId);
     if (!stationCoord) {
@@ -5638,7 +5775,7 @@ export class GameSimulation {
     const p = this.players.get(playerId);
     if (!p) return CraftResult.UnknownRecipe;
     const nearWb = this.isNearWorkbench(3.5, playerId);
-    const result = this.crafting.tryCraft(recipeId, p.inventory, nearWb, this.unlockedTechs);
+    const result = this.crafting.tryCraft(recipeId, p.inventory, nearWb, this.unlockedTechs, this.isNearCookTable(playerId));
     const recipe = this.crafting.getRecipe(recipeId);
 
     if (result === CraftResult.Success && recipe) {
@@ -5648,6 +5785,8 @@ export class GameSimulation {
     } else if (result === CraftResult.TechLocked && recipe?.requiredTech) {
       const tech = getTechDefinition(recipe.requiredTech);
       this.emitToast(`연구대에서 먼저 기술을 연구해야 합니다! (${tech?.displayName ?? recipe.requiredTech})`, playerId);
+    } else if (result === CraftResult.RequiresCookTable) {
+      this.emitToast('조리대 근처에서만 만들 수 있어요.', playerId);
     } else if (result === CraftResult.RequiresWorkbench) {
       this.emitToast('작업대 근처에서만 제작할 수 있습니다.', playerId);
     } else if (result === CraftResult.MissingIngredients) {

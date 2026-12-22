@@ -145,6 +145,9 @@ export function buildStatePacket(
     dropBags: sim.dropBags.map((b) => ({ ...b, items: b.items.map((it) => ({ ...it })) })),
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
     planters: Array.from(sim.planters.values()).map((c) => ({ ...c, coord: { ...c.coord } })),
+    pots: Array.from(sim.pots.values()).map((c) => ({ coord: { ...c.coord }, eaters: [...c.eaters] })),
+    greenhouse: sim.greenhouse ? { coord: { ...sim.greenhouse.coord }, slots: sim.greenhouse.slots.map((s) => ({ ...s })) } : null,
+    greenhouseContributions: [...sim.greenhouseContributions],
     assemblers: Array.from(sim.assemblers.values()).map((a) => ({ ...a, coord: { ...a.coord } })),
     researchStations: Array.from(sim.researchStations.values()).map((c) => ({ ...c })),
     electricLamps: Array.from(sim.electricLamps.values()).map((c) => ({ ...c })),
@@ -335,6 +338,11 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     mirrorSim.dropBags.push({ ...b, items: b.items.map((it) => ({ ...it })) });
   }
 
+  mirrorSim.pots.clear();
+  for (const c of packet.pots ?? []) mirrorSim.pots.set(tileKey(c.coord), { coord: { ...c.coord }, eaters: [...c.eaters] });
+  mirrorSim.greenhouse = packet.greenhouse ? { coord: { ...packet.greenhouse.coord }, slots: packet.greenhouse.slots.map((s) => ({ ...s })) } : null;
+  mirrorSim.greenhouseContributions.clear();
+  for (const [id, count] of packet.greenhouseContributions ?? []) mirrorSim.greenhouseContributions.set(id, count);
   mirrorSim.planters.clear();
   for (const c of packet.planters ?? []) mirrorSim.planters.set(tileKey(c.coord), { ...c, coord: { ...c.coord } });
   mirrorSim.furnaces.clear();

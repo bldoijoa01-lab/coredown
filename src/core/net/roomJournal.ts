@@ -13,7 +13,7 @@ export type JournalChange =
   | { kind: 'supply_closed'; coord: TileCoord; item: ItemId; quantity: number }
   | { kind: 'mining_completed' | 'mining_claimed' }
   | { kind: 'expedition_started' | 'expedition_completed' | 'expedition_claimed'; coord: TileCoord }
-  | { kind: 'idle_production'; seconds: number; ingots: number; batteries: number; chargedWs: number; drones?: number }
+  | { kind: 'idle_production'; seconds: number; ingots: number; batteries: number; chargedWs: number; drones?: number; crops?: number }
   | { kind: 'raid_damage' | 'wire_down' | 'ammo_empty'; coord: TileCoord };
 
 export type RoomJournalEntry = JournalChange & { readonly id: number; readonly at: number };

@@ -93,6 +93,11 @@ export enum TileObjectType {
   /** 야생 온실의 유리벽. 부술 수 없다. */
   GreenhouseWall = 51,
   Vine = 52,
+  GreenhouseFrame = 53,
+  Greenhouse = 54,
+  GrowTray = 55,
+  CookTable = 56,
+  HeartyPot = 57,
 }
 
 export interface TileObjectDefinition {
@@ -137,6 +142,7 @@ export function isObjectSolid(obj: TileObjectType): boolean {
     obj !== TileObjectType.ElectricFence &&
     obj !== TileObjectType.GeothermalVent &&
     obj !== TileObjectType.Planter &&
+    obj !== TileObjectType.GrowTray &&
     !isWildPlant(obj)
   );
 }
