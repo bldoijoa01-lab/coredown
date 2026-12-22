@@ -30,6 +30,7 @@ import {
   type TileCoord,
   tileEquals,
   TileObjectType,
+  tileKey,
   WEATHER_LABELS,
   WEATHER_NOTICES,
   type Weather,
@@ -72,6 +73,13 @@ export interface HudActions {
 }
 
 type CraftFilter = 'all' | 'craftable' | 'gear' | 'defense' | 'industry';
+
+interface HeldSlot extends SlotRef {
+  readonly id: ItemId;
+  readonly chest: string;
+  /** 들고 있는 수량. null이면 칸에 있는 전부. */
+  readonly take: number | null;
+}
 
 export class Stage1Hud {
   private readonly root: HTMLElement;
@@ -138,7 +146,7 @@ export class Stage1Hud {
   private lastMenuSig = '';
   private lastSideSig = '';
   /** 상자 화면에서 집어 든 칸. 실제 아이템은 놓을 때 한 번에 옮긴다. */
-  private heldSlot: (SlotRef & { readonly half: boolean }) | null = null;
+  private heldSlot: HeldSlot | null = null;
   private heldGhost: HTMLElement | null = null;
   private pointer = { x: 0, y: 0 };
   private lastCenterSig = '';
@@ -335,7 +343,8 @@ export class Stage1Hud {
     return el;
   }
 
-  public showToast(message: string, duration = 2.8): void {
+  /** 긴 안내는 읽을 시간을 더 준다. */
+  public showToast(message: string, duration = Math.min(9, Math.max(2.8, message.length * 0.07))): void {
     this.toastEl.textContent = message;
     this.toastEl.style.opacity = '1';
     this.toastTimer = duration;
@@ -1425,7 +1434,8 @@ export class Stage1Hud {
     if (!chest) this.holdSlot(sim, null);
     else if (this.heldSlot) this.holdSlot(sim, this.heldSlot);
     if (chest) {
-      sig += this.heldSlot ? `${this.heldSlot.box}${this.heldSlot.index}${this.heldSlot.half}|` : '';
+      sig += `${tileKey(sim.player.openChestCoord!)}|`;
+      sig += this.heldSlot ? `${this.heldSlot.box}${this.heldSlot.index}|` : '';
       for (let i = 0; i < chest.slotCount; i++) {
         const s = chest.getSlot(i);
         sig += `${s.id}:${s.count},`;
@@ -2124,7 +2134,12 @@ export class Stage1Hud {
     button.setAttribute('aria-label', empty ? '빈 슬롯' : `${getItemDefinition(s.id).displayName} ${s.count}개`);
     button.setAttribute('aria-pressed', String(picked));
     const act = (event: MouseEvent, secondary: boolean): void => {
-      this.pointer = { x: event.clientX, y: event.clientY };
+      if (event.detail || secondary) this.pointer = { x: event.clientX, y: event.clientY };
+      else {
+        // 키보드로 누르면 좌표가 없으므로 칸 위치를 쓴다.
+        const box = button.getBoundingClientRect();
+        this.pointer = { x: box.left, y: box.top };
+      }
       const from = this.heldSlot;
       if (!secondary && event.shiftKey) {
         if (empty) return;
@@ -2133,13 +2148,22 @@ export class Stage1Hud {
         this.holdSlot(sim, null);
       } else if (!from) {
         if (empty) return;
-        this.holdSlot(sim, { ...ref, half: secondary });
+        this.holdSlot(sim, { ...ref, id: s.id, chest: tileKey(sim.player.openChestCoord!), take: secondary ? Math.ceil(s.count / 2) : null });
       } else if (from.box === ref.box && from.index === ref.index) {
         this.holdSlot(sim, null);
       } else {
-        this.transport.requestMoveSlot(from, ref, secondary ? 'one' : from.half ? 'half' : 'all');
-        // 우클릭으로 한 개씩 놓을 때는 계속 들고 있는다.
-        if (!secondary) this.holdSlot(sim, null);
+        const { box, index, take } = from;
+        const source = box === 'chest' ? sim.getOpenChestInventory() : sim.player.inventory;
+        const available = source?.getSlot(index).count ?? 0;
+        const amount = secondary ? 1 : Math.min(take ?? available, available);
+        const clash = !empty && s.id !== from.id;
+        const space = getItemDefinition(from.id).maxStack - (empty ? 0 : s.count);
+        // 일부만 들고는 다른 아이템과 바꿀 수 없고, 가득 찬 칸에는 놓을 수 없다. 이때는 계속 들고 있는다.
+        if (clash ? amount < available : space <= 0) return;
+        this.transport.requestMoveSlot({ box, index }, ref, !secondary && take === null ? 'all' : amount);
+        // 우클릭으로 한 개씩 놓을 때는 남은 만큼 계속 들고 있는다.
+        const left = secondary && !clash && take !== null ? take - 1 : take;
+        this.holdSlot(sim, secondary && !clash && left !== 0 ? { ...from, take: left } : null);
       }
       this.forceRefresh();
     };
@@ -2148,11 +2172,13 @@ export class Stage1Hud {
     return button;
   }
 
-  private holdSlot(sim: GameSimulation, next: (SlotRef & { readonly half: boolean }) | null): void {
+  private holdSlot(sim: GameSimulation, next: HeldSlot | null): void {
     this.heldSlot = next;
     const inventory = next?.box === 'chest' ? sim.getOpenChestInventory() : sim.player.inventory;
     const stack = next && inventory ? inventory.getSlot(next.index) : null;
-    if (!next || !stack || isStackEmpty(stack)) {
+    const chest = sim.player.openChestCoord;
+    // 팀원이 먼저 가져갔거나 다른 상자를 열었으면 내려놓는다.
+    if (!next || !stack || isStackEmpty(stack) || stack.id !== next.id || !chest || tileKey(chest) !== next.chest) {
       this.heldSlot = null;
       this.heldGhost?.remove();
       this.heldGhost = null;
@@ -2169,7 +2195,7 @@ export class Stage1Hud {
     icon.src = getItemIconUrl(stack.id);
     icon.alt = '';
     const count = document.createElement('span');
-    count.textContent = String(next.half ? Math.ceil(stack.count / 2) : stack.count);
+    count.textContent = String(Math.min(next.take ?? stack.count, stack.count));
     this.heldGhost.replaceChildren(icon, count);
     this.moveGhost();
   }

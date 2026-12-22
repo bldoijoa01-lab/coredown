@@ -1,4 +1,4 @@
-import { getItemDefinition, getObjectDefinition, type TileCoord } from '../../core';
+import { getItemDefinition, getObjectDefinition, TileObjectType, type TileCoord } from '../../core';
 import { ROOM_JOURNAL_LIMIT, type RoomJournalEntry, type RoomJournalWelcome } from '../../core/net/roomJournal';
 import { OUTPOST_STEPS, type OutpostView } from '../../core/net/roomBoard';
 
@@ -7,7 +7,7 @@ const countFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 })
 
 function journalTitle(entry: RoomJournalEntry): string {
   switch (entry.kind) {
-    case 'built': return `${getObjectDefinition(entry.object).displayName} 설치`;
+    case 'built': return entry.object === TileObjectType.RestoredWreck ? '함선 비상 전원 복원' : `${getObjectDefinition(entry.object).displayName} 설치`;
     case 'raid_cleared': return `${entry.wave}차 습격 방어 완료`;
     case 'outpost_started': return '정찰 전초기지 위치 지정';
     case 'outpost_step': return `정찰 전초기지 · ${OUTPOST_STEPS.find(step => step.id === entry.step)?.label ?? '목표 충족'}`;

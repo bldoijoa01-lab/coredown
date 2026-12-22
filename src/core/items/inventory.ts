@@ -1,6 +1,7 @@
 import { ItemId, emptyStack, getItemDefinition, isStackEmpty, type ItemStack } from './itemTypes';
 
-export type MoveAmount = 'all' | 'half' | 'one';
+/** 옮길 수량. 'all'은 옮기는 순간 칸에 있는 전부. */
+export type MoveAmount = 'all' | number;
 
 export class Inventory {
   private readonly slots: ItemStack[];
@@ -37,11 +38,8 @@ export class Inventory {
   }
 
   public getSlot(index: number): ItemStack {
-    if (index < 0 || index >= this.slots.length) {
-      return emptyStack();
-    }
     const s = this.slots[index];
-    return { id: s.id, count: s.count };
+    return s ? { id: s.id, count: s.count } : emptyStack();
   }
 
   public getSlotsSnapshot(): ItemStack[] {
@@ -205,15 +203,7 @@ export class Inventory {
   }
 
   public swapSlots(indexA: number, indexB: number): void {
-    if (
-      indexA < 0 ||
-      indexA >= this.slots.length ||
-      indexB < 0 ||
-      indexB >= this.slots.length ||
-      indexA === indexB
-    ) {
-      return;
-    }
+    if (!this.slots[indexA] || !this.slots[indexB] || indexA === indexB) return;
     const tmp = this.slots[indexA];
     this.slots[indexA] = this.slots[indexB];
     this.slots[indexB] = tmp;
@@ -228,7 +218,7 @@ export class Inventory {
     const source = this.slots[fromIndex];
     const target = destination.slots[toIndex];
     if (!source || !target || isStackEmpty(source) || (destination === this && fromIndex === toIndex)) return 0;
-    const wanted = amount === 'one' ? 1 : amount === 'half' ? Math.ceil(source.count / 2) : source.count;
+    const wanted = amount === 'all' ? source.count : Math.min(amount, source.count);
     let moved: number;
     if (!isStackEmpty(target) && target.id !== source.id) {
       if (wanted !== source.count) return 0;

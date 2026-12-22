@@ -159,7 +159,7 @@ export interface ShotEvent {
   readonly weaponId?: string;
 }
 
-function isStorageObject(obj: TileObjectType): boolean {
+export function isStorageObject(obj: TileObjectType): boolean {
   return obj === TileObjectType.Chest || obj === TileObjectType.RestoredWreck;
 }
 
@@ -2355,7 +2355,7 @@ export class GameSimulation {
     if (this.isWithinReach(aimed, p.id)) {
       const aimedObj = this.world.getTile(aimed).object;
       if (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.AncientTerminal || aimedObj === TileObjectType.SurveyedWreck || aimedObj === TileObjectType.SurveyedTerminal) {
-        p.openChestCoord = null;
+        this.closeModals(p.id);
         this.interactLandmark(p, aimed, aimedObj); return;
       }
       if (aimedObj === TileObjectType.PowerSwitch) {
@@ -3388,6 +3388,7 @@ export class GameSimulation {
   public tryLoadFurnaceFuel(woodCount = 1, playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
     const f = this.getOpenFurnaceState(playerId);
+    if (!Number.isInteger(woodCount) || woodCount <= 0) return false;
     if (!p || !f || !p.inventory.removeItem(ItemId.Wood, woodCount)) {
       this.emitToast('연료로 넣을 목재가 부족합니다.', playerId);
       return false;
@@ -3400,7 +3401,7 @@ export class GameSimulation {
   public tryLoadFurnaceOre(oreId: ItemId, count = 1, playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
     const f = this.getOpenFurnaceState(playerId);
-    if (!p || !f) return false;
+    if (!p || !f || !Number.isInteger(count)) return false;
     if (oreId !== ItemId.CopperOre && oreId !== ItemId.IronOre && oreId !== ItemId.RareOre) return false;
     const expectedOut =
       oreId === ItemId.CopperOre
@@ -5238,7 +5239,7 @@ export class GameSimulation {
   /** 가방·열린 상자 사이에서 원하는 칸으로 옮긴다. 네트워크에서 온 값이라 모양을 확인한다. */
   public tryMoveSlot(from: SlotRef, to: SlotRef, amount: MoveAmount, playerId = this.localPlayerId): number {
     const p = this.players.get(playerId);
-    if (!p || !['all', 'half', 'one'].includes(amount)) return 0;
+    if (!p || (amount !== 'all' && !(Number.isInteger(amount) && amount > 0))) return 0;
     const pick = (ref: SlotRef | undefined): Inventory | null =>
       !ref || !Number.isInteger(ref.index) || ref.index < 0 ? null
         : ref.box === 'bag' ? p.inventory

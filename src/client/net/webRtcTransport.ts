@@ -4,6 +4,7 @@ import {
   CraftResult,
   GameSimulation,
   applyClientAction,
+  mergePlayerInput,
   applyStatePacket,
   buildStatePacket,
   createEmptyInput,
@@ -314,16 +315,7 @@ export class WebRtcHostTransport implements IGameTransport {
       return;
     }
     if (msg.type === 'input') {
-      peer.latestInput = {
-        ...msg.input,
-        dashPressed: peer.latestInput.dashPressed || msg.input.dashPressed,
-        primaryPressed: peer.latestInput.primaryPressed || msg.input.primaryPressed,
-        interactPressed: peer.latestInput.interactPressed || msg.input.interactPressed,
-        toggleHotbarSetPressed:
-          Boolean(peer.latestInput.toggleHotbarSetPressed || msg.input.toggleHotbarSetPressed),
-        skipBleedoutPressed:
-          Boolean(peer.latestInput.skipBleedoutPressed || msg.input.skipBleedoutPressed),
-      };
+      peer.latestInput = mergePlayerInput(peer.latestInput, msg.input);
     } else if (msg.type === 'action') {
       applyClientAction(this.sim, peer.peerId, msg.action);
     }

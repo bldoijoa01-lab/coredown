@@ -1,4 +1,5 @@
 import {
+  adoptSoloSave,
   decodeSaveFile,
   encodeSaveFile,
   pushSafeBackup,
@@ -17,6 +18,11 @@ const FALLBACK_KEY = 'coredown-saves-fallback-v1';
 export interface PlayerIdentity {
   playerId: string;
   playerName: string;
+}
+
+/** 이 브라우저에서 전에 플레이한 적이 있는지. */
+export function hasPlayerIdentity(): boolean {
+  try { return localStorage.getItem(IDENTITY_KEY) !== null; } catch { return false; }
 }
 
 export function getOrCreatePlayerIdentity(): PlayerIdentity {
@@ -233,8 +239,8 @@ export class WorldSaveStore {
     this.deleteFallbackRecord(worldId);
   }
 
-  public async importSaveFile(raw: string): Promise<WorldSaveSnapshot> {
-    const snapshot = decodeSaveFile(raw);
+  public async importSaveFile(raw: string, player: PlayerIdentity): Promise<WorldSaveSnapshot> {
+    const snapshot = adoptSoloSave(decodeSaveFile(raw), player.playerId, player.playerName);
     await this.saveWorld(snapshot, true);
     return snapshot;
   }

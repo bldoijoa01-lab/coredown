@@ -1,6 +1,6 @@
 import { Inventory } from '../items/inventory';
 import { CHEST_INVENTORY_SLOTS, type GameSimulation } from '../simulation/gameSimulation';
-import { PlayerState } from '../simulation/playerState';
+import { HOTBAR_SLOT_COUNT, PlayerState, type PlayerInputState } from '../simulation/playerState';
 import { tileKey } from '../world/coords';
 import type { PlayerAction, SerializedPlayerLiveState, StatePacket } from './protocol';
 
@@ -383,13 +383,27 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   }
 }
 
+/** 아직 처리하지 않은 누름은 유지한 채 새 입력으로 바꾼다. 모양이 잘못된 입력은 버린다. */
+export function mergePlayerInput(previous: PlayerInputState, next: PlayerInputState): PlayerInputState {
+  if (!next || ![next.moveX, next.moveY, next.aimWorldX, next.aimWorldY].every(Number.isFinite) ||
+    !Number.isInteger(next.selectedHotbarSlot)) return previous;
+  return {
+    ...next,
+    dashPressed: previous.dashPressed || next.dashPressed,
+    primaryPressed: previous.primaryPressed || next.primaryPressed,
+    interactPressed: previous.interactPressed || next.interactPressed,
+    toggleHotbarSetPressed: Boolean(previous.toggleHotbarSetPressed || next.toggleHotbarSetPressed),
+    skipBleedoutPressed: Boolean(previous.skipBleedoutPressed || next.skipBleedoutPressed),
+  };
+}
+
 export function applyClientAction(
   sim: GameSimulation,
   playerId: string,
   action: PlayerAction,
 ): void {
   const player = sim.players.get(playerId);
-  if (!player) return;
+  if (!player || !action) return;
 
   switch (action.type) {
     case 'craft':
@@ -408,7 +422,9 @@ export function applyClientAction(
       player.inventory.swapSlots(action.indexA, action.indexB);
       break;
     case 'select_hotbar':
-      player.selectedHotbarIndex = action.slotIndex;
+      if (Number.isInteger(action.slotIndex) && action.slotIndex >= 0 && action.slotIndex < HOTBAR_SLOT_COUNT) {
+        player.selectedHotbarIndex = action.slotIndex;
+      }
       break;
     case 'toggle_hotbar_set':
       player.toggleHotbarSet();
