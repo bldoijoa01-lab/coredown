@@ -205,7 +205,14 @@ export class SoundFx {
   // ── Interface ──
 
   public playClick(): void {
-    this.tone(1250, 880, 0.035, 'sine', 0.045);
+    this.noiseBurst(0.025, 2800, 0.09, 'highpass');
+    this.tone(720, 520, 0.08, 'triangle', 0.14);
+    this.tone(1440, 1440, 0.05, 'sine', 0.05, 0.02);
+  }
+
+  /** 버튼 위에 마우스를 올렸을 때의 작은 틱. */
+  public playHover(): void {
+    this.tone(1760, 1760, 0.03, 'sine', 0.03);
   }
 
   public playPickup(): void {

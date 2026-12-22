@@ -73,8 +73,17 @@ async function bootstrap(): Promise<void> {
   let containerOpen = false;
   let carriedSim: unknown = null;
   let carriedCount = 0;
-  document.addEventListener('click', (event) => {
-    if ((event.target as HTMLElement | null)?.closest('button')) sfx.playClick();
+  // 브라우저는 첫 입력 전에는 소리를 막는다. 메인 화면에서도 어디를 누르든 바로 켠다.
+  for (const type of ['pointerdown', 'keydown'] as const) {
+    document.addEventListener(type, () => sfx.unlock(), true);
+  }
+  const control = (event: Event) => (event.target as HTMLElement | null)?.closest('button, select, summary, [role=button]') ?? null;
+  document.addEventListener('click', (event) => { if (control(event)) sfx.playClick(); }, true);
+  let hovered: Element | null = null;
+  document.addEventListener('pointerover', (event) => {
+    const next = control(event);
+    if (next && next !== hovered && (event as PointerEvent).pointerType === 'mouse') sfx.playHover();
+    hovered = next;
   }, true);
   let wasDashing = false;
   let lastStructuresBuilt = 0;
