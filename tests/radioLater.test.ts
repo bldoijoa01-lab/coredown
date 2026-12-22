@@ -10,4 +10,14 @@ describe('laterRadio', () => {
     expect(laterRadio({ ...later, flags: new Set(['turret-supply']), lamps: 1 })?.title).toBe('코어 Lv2');
     expect(laterRadio({ ...later, coreLevel: 2 })?.title).toBe('코어 Lv2');
   });
+
+  it('밤 대비 다음에는 전기를 직접 만들도록 이끈다', () => {
+    const ready = { ...later, flags: new Set(['turret-supply', 'light-built']) };
+    const power = { making: false, generatorBuilt: false, count: () => 0 };
+    const build = laterRadio({ ...ready, power });
+    expect(build?.title).toBe('전기 직접 만들기');
+    expect(build?.materials.length).toBeGreaterThan(0);
+    expect(laterRadio({ ...ready, power: { ...power, generatorBuilt: true } })?.title).toBe('발전기에 연료 넣기');
+    expect(laterRadio({ ...ready, power: { ...power, making: true } })?.title).toBe('코어 Lv2');
+  });
 });

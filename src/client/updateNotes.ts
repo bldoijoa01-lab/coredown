@@ -7,6 +7,7 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 64, date: '2026-12-22', title: '전기 직접 만들기', items: ['밤 대비를 마치면 도담이 연료 발전기를 짓고 연료를 넣는 법까지 차례로 알려 줘요.'] },
   { id: 63, date: '2026-12-22', title: '재료와 전기 안내', items: [
     '재료를 손에 들거나 가방에서 가리키면 어디에 쓰는지 나와요. 귀한 재료를 처음 얻으면 도담이 알려 줘요.',
     '왼쪽 위 전기 표시가 쓰는 양/만드는 양으로 바뀌고, 모자라면 부족하다고 알려요. 눌러서 설명을 볼 수 있어요.',

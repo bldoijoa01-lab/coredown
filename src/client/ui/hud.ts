@@ -777,7 +777,12 @@ export class Stage1Hud {
     });
     const level = sim.coreState?.level ?? 1;
     const task = early ?? laterRadio({
-      flags: sim.guideFlags, coreLevel: level, lamps: sim.electricLamps.size, nightly: !!sim.nights, rocketBuilt: !!sim.rocketState,
+      flags: sim.guideFlags, coreLevel: level, lamps: sim.electricLamps.size, nightly: !!sim.nights,
+      power: {
+        making: sim.guideFlags.has('generator-running') || sim.solarPanels.size > 0 || sim.geothermalGenerators.size > 0,
+        generatorBuilt: sim.generators.size > 0, count: (id) => sim.player.inventory.countOf(id),
+      },
+      rocketBuilt: !!sim.rocketState,
       growth: level >= 3 ? this.getRocketBuildHint(sim) : level === 2 ? this.getOutpostHint(sim) : this.getGrowthHint(sim),
     });
     this.radioLater = !early;
