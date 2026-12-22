@@ -1,6 +1,8 @@
 import { Ambience, type Surroundings } from './ambience';
 import { createMixer, type Mixer } from './mixer';
 import { MusicPlayer } from './music';
+import { CrashSounds } from './crashSounds';
+import { syllable, vowelOf } from './voice';
 
 export type BgmMode = 'silent' | 'title' | 'day' | 'night' | 'combat' | 'rocket';
 
@@ -16,6 +18,7 @@ export class SoundFx {
   private music: MusicPlayer | null = null;
   private ambience: Ambience | null = null;
   private stepTimer = 0;
+  private intro: GainNode | null = null;
 
   public get enabled(): boolean {
     return this.sfxEnabled;
@@ -166,24 +169,53 @@ export class SoundFx {
   }
 
   public playIntroBeat(beat: 'cruise' | 'alarm' | 'fall' | 'impact' | 'wake' | 'goal'): void {
-    if (beat === 'cruise') {
-      this.noiseBurst(2.6, 300, 0.05, 'lowpass');
-    } else if (beat === 'alarm') {
-      this.tone(440, 660, 0.28, 'sawtooth', 0.075);
-      this.tone(660, 440, 0.28, 'sawtooth', 0.075, 0.4);
-      this.tone(440, 660, 0.28, 'sawtooth', 0.075, 0.8);
-    } else if (beat === 'fall') {
-      this.tone(90, 400, 2.6, 'sawtooth', 0.07);
-      this.noiseBurst(2.6, 900, 0.09, 'lowpass');
-    } else if (beat === 'impact') {
-      this.noiseBurst(0.5, 220, 0.25, 'lowpass');
-      this.tone(120, 35, 0.6, 'square', 0.12);
-    } else if (beat === 'wake') {
-      this.noiseBurst(1.8, 1600, 0.035, 'highpass', 0.4);
-    } else {
-      this.tone(520, 780, 0.12, 'sine', 0.08);
-      this.tone(780, 1040, 0.16, 'sine', 0.08, 0.14);
+    if (!this.ctx || !this.mixer || this.effectLevel <= 0) return;
+    if (beat === 'goal') {
+      this.playRadio();
+      return;
     }
+    if (beat === 'wake') {
+      this.noiseBurst(1.8, 1600, 0.035, 'highpass', 0.4);
+      return;
+    }
+    if (!this.intro) {
+      this.intro = this.ctx.createGain();
+      this.intro.connect(this.mixer.sfx);
+    }
+    this.intro.gain.value = this.effectLevel;
+    new CrashSounds(this.mixer, this.intro)[beat](this.ctx.currentTime + 0.02);
+  }
+
+  /** 컷신을 건너뛰면 남은 경보와 바람 소리를 바로 줄인다. */
+  public stopIntro(): void {
+    const bus = this.intro;
+    if (!bus || !this.ctx) return;
+    this.intro = null;
+    bus.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+    window.setTimeout(() => bus.disconnect(), 600);
+  }
+
+  /** 교신 글자가 찍힐 때마다 부른다. 띄어쓰기에서는 잠깐 쉰다. */
+  public speak(char: string): void {
+    const vowel = vowelOf(char);
+    if (!vowel || !this.ctx || !this.mixer || this.effectLevel <= 0 || this.ctx.state !== 'running') return;
+    syllable(this.mixer, this.mixer.sfx, this.ctx.currentTime + 0.01, vowel, 0.55 * this.effectLevel);
+  }
+
+  // ── Interface ──
+
+  public playClick(): void {
+    this.tone(1250, 880, 0.035, 'sine', 0.045);
+  }
+
+  public playPickup(): void {
+    this.tone(620, 990, 0.07, 'sine', 0.06);
+    this.tone(990, 1480, 0.06, 'sine', 0.035, 0.05);
+  }
+
+  public playContainer(open: boolean): void {
+    this.noiseBurst(0.09, open ? 700 : 450, 0.07, 'bandpass');
+    this.tone(open ? 210 : 320, open ? 340 : 170, 0.13, 'triangle', 0.07, 0.03);
   }
 
   public playHit(): void {
@@ -205,10 +237,12 @@ export class SoundFx {
   }
 
   /** 무전 수신: 지직 소리 뒤에 짧은 신호음 두 번. */
+  /** 무전이 열리는 '치직' 소리와 호출음. */
   public playRadio(): void {
-    this.noiseBurst(0.12, 2600, 0.03, 'bandpass');
-    this.tone(880, 880, 0.07, 'sine', 0.05, 0.12);
-    this.tone(1175, 1175, 0.09, 'sine', 0.05, 0.22);
+    this.noiseBurst(0.07, 1900, 0.09, 'bandpass');
+    this.noiseBurst(0.16, 3400, 0.04, 'highpass', 0.05);
+    this.tone(988, 988, 0.08, 'square', 0.035, 0.14);
+    this.tone(1319, 1319, 0.11, 'square', 0.035, 0.23);
   }
 
   public playPing(): void {

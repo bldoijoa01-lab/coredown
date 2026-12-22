@@ -70,6 +70,12 @@ async function bootstrap(): Promise<void> {
   let title!: TitleScreen;
   let inSession = false;
   let cinematic = false;
+  let containerOpen = false;
+  let carriedSim: unknown = null;
+  let carriedCount = 0;
+  document.addEventListener('click', (event) => {
+    if ((event.target as HTMLElement | null)?.closest('button')) sfx.playClick();
+  }, true);
   let wasDashing = false;
   let lastStructuresBuilt = 0;
   let lastMineCount = 0;
@@ -394,6 +400,7 @@ async function bootstrap(): Promise<void> {
       },
       onCraftFeedback: () => sfx.playCraft(),
       onRadio: () => sfx.playRadio(),
+      onRadioChar: (char) => sfx.speak(char),
     },
     {
       getQualityLabel: () => QUALITY_LABELS[profile.graphics],
@@ -557,6 +564,7 @@ async function bootstrap(): Promise<void> {
       onFinish: () => {
         cinematic = false;
         renderer.stopCrashLanding();
+        sfx.stopIntro();
         if (!woke) arrive();
         hud.showToast(`착륙 완료 · 착륙지 ${info.wreckDirection}에서 함선 잔해 신호가 잡혀요.`, 4);
       },
@@ -736,6 +744,15 @@ async function bootstrap(): Promise<void> {
             : sim.isNight()
               ? 'night'
               : 'day';
+    // 상자를 열고 닫는 소리, 가방에 새 물건이 들어오는 소리.
+    const opened = inSession && !!sim.player.openChestCoord;
+    if (opened !== containerOpen) { containerOpen = opened; sfx.playContainer(opened); }
+    const bag = sim.player.inventory;
+    let carried = 0;
+    for (let i = 0; i < bag.slotCount; i++) carried += bag.getSlot(i).count;
+    if (inSession && sim === carriedSim && carried > carriedCount && !opened) sfx.playPickup();
+    carriedSim = sim;
+    carriedCount = carried;
     sfx.updateBgm(dt, bgmMode, inSession ? { night: sim.isNight(), rain: sim.weather === 'rain' } : null);
     sfx.updateSteps(dt, inSession && !blocked && sim.player.isMoving && !sim.player.isDashing && sim.player.lifeState === 'alive');
 

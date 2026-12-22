@@ -80,6 +80,8 @@ export interface HudActions {
   onCraftFeedback?(): void;
   /** 새 무전이 들어오기 시작할 때. */
   onRadio?(): void;
+  /** 교신 글자가 새로 찍힐 때(두 글자마다 한 번) */
+  onRadioChar?(char: string): void;
 }
 
 type CraftFilter = 'all' | 'craftable' | 'gear' | 'defense' | 'industry';
@@ -629,8 +631,16 @@ export class Stage1Hud {
     if (this.starterCard.hidden || !this.radioText || document.querySelector('.intro-cut:not(.out)')) return;
     if (this.radioElapsed >= RADIO_INCOMING_SEC + this.radioText.length / RADIO_CHARS_PER_SEC) return;
     if (this.radioElapsed === 0) this.actions.onRadio?.();
+    const before = this.typedCount();
     this.radioElapsed += dt;
+    const after = this.typedCount();
+    // 모든 글자를 읽으면 너무 빨라 두 글자마다 한 음절만 낸다.
+    if (after > before && Math.floor(after / 2) > Math.floor(before / 2)) this.actions.onRadioChar?.(this.radioText[after - 1] ?? '');
     this.paintRadio();
+  }
+
+  private typedCount(): number {
+    return Math.min(this.radioText.length, Math.max(0, Math.floor((this.radioElapsed - RADIO_INCOMING_SEC) * RADIO_CHARS_PER_SEC)));
   }
 
   private paintRadio(): void {
