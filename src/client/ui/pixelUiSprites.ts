@@ -607,6 +607,24 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
     case ItemId.Bread:
       p(ctx, 2, 7, 12, 6, '#c98742'); p(ctx, 3, 5, 10, 3, '#e8ad66'); p(ctx, 5, 6, 1, 3, '#f7d29a'); p(ctx, 8, 6, 1, 3, '#f7d29a'); p(ctx, 11, 6, 1, 3, '#f7d29a');
       break;
+    case ItemId.GrowTrayItem:
+      p(ctx, 2, 10, 12, 4, '#56747a'); p(ctx, 3, 10, 10, 2, '#5a3d26'); p(ctx, 5, 6, 2, 4, '#99e06c'); p(ctx, 9, 5, 2, 5, '#99e06c');
+      break;
+    case ItemId.CookTableItem:
+      p(ctx, 2, 6, 12, 3, '#c9c2b4'); p(ctx, 3, 9, 10, 5, '#8a5a34'); p(ctx, 5, 10, 3, 3, '#ff9a3c'); p(ctx, 9, 3, 4, 3, '#6c7784');
+      break;
+    case ItemId.MinerPie:
+      p(ctx, 3, 8, 10, 5, '#c9914a'); p(ctx, 4, 6, 8, 3, '#e8b56a'); p(ctx, 6, 7, 1, 2, '#8a5a34'); p(ctx, 9, 7, 1, 2, '#8a5a34');
+      break;
+    case ItemId.Lunchbox:
+      p(ctx, 2, 6, 12, 8, '#c65a5a'); p(ctx, 2, 9, 12, 1, '#8a3a3a'); p(ctx, 6, 4, 4, 2, '#d9e4ea'); p(ctx, 7, 8, 2, 3, '#ffe58a');
+      break;
+    case ItemId.HealSoup:
+      p(ctx, 3, 8, 10, 5, '#d9e4ea'); p(ctx, 4, 7, 8, 2, '#6fbf73'); p(ctx, 7, 2, 2, 4, '#cfd8d5');
+      break;
+    case ItemId.PotItem:
+      p(ctx, 3, 7, 10, 7, '#6c7784'); p(ctx, 2, 6, 12, 2, '#98a4b0'); p(ctx, 4, 6, 8, 1, '#d98a3c'); p(ctx, 6, 2, 1, 3, '#cfd8d5'); p(ctx, 9, 1, 1, 4, '#cfd8d5');
+      break;
     case ItemId.Stew:
       p(ctx, 3, 8, 10, 5, '#8a5a34'); p(ctx, 2, 7, 12, 2, '#b98150'); p(ctx, 4, 6, 8, 2, '#59c9b0'); p(ctx, 6, 6, 2, 1, '#d8fff6'); p(ctx, 6, 2, 1, 3, '#cfd8d5'); p(ctx, 9, 1, 1, 4, '#cfd8d5');
       break;

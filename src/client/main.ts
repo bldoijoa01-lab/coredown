@@ -366,6 +366,7 @@ async function bootstrap(): Promise<void> {
       // 게임을 끈 동안에도 드론은 상한까지 모은다.
       const away = Date.now() - Date.parse(opts.initialSnapshot.savedAt);
       if (loaded.hangar) droneGain = advanceDrones(loaded.hangar, Math.floor(away / 1000));
+      loaded.settleCrops(Math.floor(away / 1000));
     }
     switchTransport(local, opts.worldId, opts.worldName);
     await saveCurrentWorld('manual', true);

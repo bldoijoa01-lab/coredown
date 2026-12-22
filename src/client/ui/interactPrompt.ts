@@ -1,6 +1,7 @@
+import { tileKey } from '../../core/world/coords';
 import { ANTENNA_COST } from '../../core/simulation/antenna';
 import { DRONE_COST, DRONE_GOODS, droneTotal } from '../../core/simulation/droneHangar';
-import { CROPS, HARVEST_YIELD } from '../../core/simulation/farming';
+import { CROPS, GREENHOUSE_COST, HARVEST_YIELD, POT_SERVINGS } from '../../core/simulation/farming';
 import {
   BALANCE, CARGO_LOOT, ItemId, ToolTier, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
   ToolKind, isStorageObject, type GameSimulation, type TileCoord,
@@ -70,7 +71,23 @@ function describe(sim: GameSimulation, coord: TileCoord, hovered: boolean): Prom
     if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
-  if (object === TileObjectType.Planter) {
+  if (object === TileObjectType.GreenhouseFrame || object === TileObjectType.Greenhouse) {
+    const built = object === TileObjectType.Greenhouse;
+    const slots = sim.greenhouse?.slots ?? [];
+    const items = built
+      ? slots.filter((s) => CROPS[s.crop] && s.progress >= 1).map((s) => ({ id: CROPS[s.crop]!.yield, count: HARVEST_YIELD }))
+      : GREENHOUSE_COST.map(({ id, need }) => ({ id, count: need - (sim.greenhouseContributions.get(id) ?? 0) })).filter((item) => item.count > 0);
+    const growing = slots.filter((s) => s.crop !== ItemId.None).length;
+    const status = !built ? '재료 넣기' : items.length ? '거두기' : growing ? `자라는 중 ${growing}/${slots.length}` : '씨앗 심기';
+    if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
+    return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
+  }
+  if (object === TileObjectType.HeartyPot) {
+    const left = POT_SERVINGS - (sim.pots.get(tileKey(coord))?.eaters.length ?? 0);
+    if (!inReach) return hovered ? { ...at, items: [], key: '', action: `${left}그릇 남음` } : null;
+    return { ...at, items: [], key: '우클릭', action: `한 그릇 먹기 (${left}그릇)` };
+  }
+  if (object === TileObjectType.Planter || object === TileObjectType.GrowTray) {
     const planter = sim.planters.get(`${coord.x},${coord.y},${coord.layer}`);
     const crop = planter ? CROPS[planter.crop] : undefined;
     const items = crop ? [{ id: crop.yield, count: HARVEST_YIELD }] : [];

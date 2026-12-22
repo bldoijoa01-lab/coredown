@@ -178,7 +178,7 @@ export class ObjectLayer {
           tile.object === TileObjectType.VibrationSensor ||
           tile.object === TileObjectType.DecoyBeacon || tile.object === TileObjectType.PowerSwitch ||
           tile.object === TileObjectType.ElectricFence || tile.object === TileObjectType.DischargeCoil ||
-          tile.object === TileObjectType.Planter || tile.object === TileObjectType.DroneHangar || tile.object === TileObjectType.Antenna
+          tile.object === TileObjectType.Planter || tile.object === TileObjectType.DroneHangar || tile.object === TileObjectType.Antenna || tile.object === TileObjectType.Greenhouse
         ) {
           entry.sprite.texture = tex;
         }
@@ -380,7 +380,7 @@ export class ObjectLayer {
       type === TileObjectType.AlienTree ||
       type === TileObjectType.GlowTree ||
       type === TileObjectType.CrystalTree;
-    const isGroundProp = type === TileObjectType.AlienGrass || type === TileObjectType.Planter || type === TileObjectType.HangarFrame || type === TileObjectType.AntennaFrame || isWildPlant(type);
+    const isGroundProp = type === TileObjectType.AlienGrass || type === TileObjectType.Planter || type === TileObjectType.HangarFrame || type === TileObjectType.AntennaFrame || type === TileObjectType.GreenhouseFrame || type === TileObjectType.GrowTray || isWildPlant(type);
 
     if (type === TileObjectType.CargoBulkhead) {
       // 벽 칸의 왼쪽 아래를 타일에 맞춘다. 그림자는 오른쪽으로 삐져나온다.

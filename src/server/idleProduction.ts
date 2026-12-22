@@ -14,6 +14,8 @@ export function settleIdleProduction(sim: GameSimulation, offlineMs: number): Ex
 
   const drones = sim.hangar ? advanceDrones(sim.hangar, seconds) : 0;
 
+  const crops = sim.settleCrops(seconds);
+
   let ingots = 0;
   for (const furnace of sim.furnaces.values()) {
     if (furnace.fuel > 0 && furnace.inputCount > 0) ingots += advanceFurnace(furnace, seconds);
@@ -48,5 +50,5 @@ export function settleIdleProduction(sim: GameSimulation, offlineMs: number): Ex
       chargedWs += charge;
     }
   }
-  if (ingots || batteries || drones) return { kind: 'idle_production', seconds, ingots, batteries, chargedWs, ...(drones ? { drones } : {}) };
+  if (ingots || batteries || drones || crops) return { kind: 'idle_production', seconds, ingots, batteries, chargedWs, ...(drones ? { drones } : {}), ...(crops ? { crops } : {}) };
 }

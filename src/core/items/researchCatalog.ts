@@ -1,6 +1,6 @@
 import { ItemId } from './itemTypes';
 
-export type TechId = 'heavy_ballistics' | 'fortified_defense' | 'industrial_tools';
+export type TechId = 'heavy_ballistics' | 'fortified_defense' | 'industrial_tools' | 'greenhouse_farming';
 
 export interface TechCostItem {
   readonly id: ItemId;
@@ -48,6 +48,17 @@ export const RESEARCH_CATALOG: readonly TechDefinition[] = [
       { id: ItemId.MechanicalPart, count: 2 },
     ],
     unlocks: ['전기 조명', '철 도끼', '철 삽', '철 렌치'],
+  },
+  {
+    // 함선 모듈이 없는 예전 저장만 연구로 연다. 새 월드는 온실 모듈이 연다.
+    id: 'greenhouse_farming',
+    displayName: '온실 농사',
+    summary: '온실 재배판과 조리대를 해금합니다.',
+    cost: [
+      { id: ItemId.IronIngot, count: 4 },
+      { id: ItemId.CopperIngot, count: 4 },
+    ],
+    unlocks: ['온실 재배판', '조리대'],
   },
 ];
 

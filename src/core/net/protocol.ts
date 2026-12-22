@@ -1,7 +1,7 @@
 import type { AntennaState, SignalDirection } from '../simulation/antenna';
 import type { DroneHangarState } from '../simulation/droneHangar';
 import type { RaidTypeId } from '../simulation/namedRaids';
-import type { FoodBuff, PlanterState } from '../simulation/farming';
+import type { FoodBuff, GreenhouseState, PlanterState, PotState } from '../simulation/farming';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from '../simulation/playerState';
 import type { Difficulty } from '../config/balance';
@@ -205,6 +205,9 @@ export interface StatePacket {
   readonly dropBags: readonly DeathDropBag[];
   readonly furnaces: readonly FurnaceState[];
   readonly planters?: readonly PlanterState[];
+  readonly pots?: readonly PotState[];
+  readonly greenhouse?: GreenhouseState | null;
+  readonly greenhouseContributions?: readonly (readonly [ItemId, number])[];
   readonly hangar?: DroneHangarState | null;
   readonly antenna?: AntennaState | null;
   readonly antennaContributions?: readonly (readonly [ItemId, number])[];

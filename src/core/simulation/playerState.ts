@@ -109,6 +109,8 @@ export class PlayerState {
   public openFurnaceCoord: TileCoord | null = null;
   public openCoreConsole = false;
   public openAntenna = false;
+  /** 마지막으로 맞은 뒤 지난 시간. 회복 수프가 본다. */
+  public calmSeconds = 0;
   public openRocketConsole = false;
   public openAssemblerCoord: TileCoord | null = null;
   public openResearchCoord: TileCoord | null = null;
