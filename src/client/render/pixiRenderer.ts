@@ -14,6 +14,7 @@ import {
   getWeaponByItemId,
   isObjectSolid,
   isStackEmpty,
+  isStorageObject,
   offsetTile,
   tileKey,
   type CorePulseEvent,
@@ -651,7 +652,7 @@ export class PixiRenderer {
       for (let dy = -sr; dy <= sr; dy++) {
         for (let dx = -sr; dx <= sr; dx++) {
           const nc = offsetTile(hovered, dx, dy);
-          if (sim.world.getTile(nc).object === TileObjectType.Chest) {
+          if (isStorageObject(sim.world.getTile(nc).object)) {
             this.buildAreaGraphics
               .moveTo(tx, ty)
               .lineTo((nc.x + 0.5) * TILE_PX, (nc.y + 0.5) * TILE_PX)
@@ -675,7 +676,7 @@ export class PixiRenderer {
       for (let dy = -ar; dy <= ar; dy++) {
         for (let dx = -ar; dx <= ar; dx++) {
           const nc = offsetTile(hovered, dx, dy);
-          if (sim.world.getTile(nc).object === TileObjectType.Chest) {
+          if (isStorageObject(sim.world.getTile(nc).object)) {
             this.buildAreaGraphics
               .moveTo(ax, ay)
               .lineTo((nc.x + 0.5) * TILE_PX, (nc.y + 0.5) * TILE_PX)

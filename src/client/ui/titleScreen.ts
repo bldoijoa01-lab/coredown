@@ -79,8 +79,9 @@ export class TitleScreen {
     this.avatar.style.setProperty('--visor', this.profile.visor);
   }
   save(): void { localStorage.setItem('coredown-flight', JSON.stringify(this.profile)); this.callbacks.apply(); this.sync(); }
-  /** 마지막으로 본 뒤에 나온 내역이 있으면 한 번만 띄운다. */
-  showNewUpdates(): void {
+  /** 마지막으로 본 뒤에 나온 내역이 있으면 한 번만 띄운다. 처음 온 플레이어에게는 다음 업데이트부터 보여 준다. */
+  showNewUpdates(returning: boolean): void {
+    if (!returning) { this.markUpdatesSeen(); return; }
     let seen = 0;
     try { seen = Number(localStorage.getItem('coredown-seen-update')) || 0; } catch { /* 저장소를 못 쓰면 매번 보여 준다. */ }
     const notes = unseenNotes(seen);
@@ -94,6 +95,9 @@ export class TitleScreen {
       for (const text of note.items) { const item = document.createElement('li'); item.textContent = text; list.append(item); }
       this.panel.append(heading, list);
     }
+    this.markUpdatesSeen();
+  }
+  private markUpdatesSeen(): void {
     try { localStorage.setItem('coredown-seen-update', String(UPDATE_NOTES[0].id)); } catch { /* 다음에 다시 보여 준다. */ }
   }
   private open(label: string): void {

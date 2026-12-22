@@ -559,6 +559,20 @@ export function encodeSaveFile(snapshot: WorldSaveSnapshot): string {
   return JSON.stringify(snapshot);
 }
 
+/** 다른 브라우저에서 내보낸 솔로 저장이면 그 캐릭터(가방·위치)를 지금 플레이어가 이어받는다. */
+export function adoptSoloSave(snapshot: WorldSaveSnapshot, playerId: string, playerName: string): WorldSaveSnapshot {
+  const [solo, ...others] = snapshot.players;
+  if (!solo || others.length > 0 || solo.id === playerId) return snapshot;
+  const swap = (id: string): string => (id === solo.id ? playerId : id);
+  return {
+    ...snapshot,
+    players: [{ ...solo, id: playerId, name: playerName }],
+    rocketState: snapshot.rocketState && {
+      ...snapshot.rocketState, boardedPlayerIds: (snapshot.rocketState.boardedPlayerIds ?? []).map(swap),
+    },
+  };
+}
+
 function readWorldLayout(layout: unknown): WorldLayout {
   if (layout === undefined || layout === 'legacy') return 'legacy';
   if (layout === 'seeded_scout') return layout;

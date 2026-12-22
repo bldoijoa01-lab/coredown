@@ -25,6 +25,7 @@ import { PixiRenderer } from './render/pixiRenderer';
 import {
   WorldSaveStore,
   getOrCreatePlayerIdentity,
+  hasPlayerIdentity,
   savePlayerIdentity,
 } from './storage/indexedDbStore';
 import { Stage1Hud } from './ui/hud';
@@ -42,6 +43,7 @@ async function bootstrap(): Promise<void> {
   }
 
   const store = new WorldSaveStore();
+  const returning = hasPlayerIdentity();
   let identity = getOrCreatePlayerIdentity();
   let currentWorldId = `local-${Date.now().toString(36)}`;
   let currentWorldName = '새 개척 기지';
@@ -600,7 +602,7 @@ async function bootstrap(): Promise<void> {
     lobby.prefillJoin(inviteCode, inviteMode);
     await lobby.open('join');
   } else {
-    title.showNewUpdates();
+    title.showNewUpdates(returning);
   }
   window.addEventListener('keydown', (event) => {
     if (event.code === 'Escape' && lobby.isOpen) { event.preventDefault(); lobby.close(); }

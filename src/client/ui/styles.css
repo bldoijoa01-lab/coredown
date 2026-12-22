@@ -1513,4 +1513,4 @@ body {
 .held-item { position:fixed; left:0; top:0; z-index:9999; pointer-events:none; }
 .held-item img { width:32px; height:32px; image-rendering:pixelated; }
 .held-item span { position:absolute; right:-6px; bottom:-4px; color:#fff; font:700 12px monospace; text-shadow:0 0 3px #000; }
-.shared-storage-hint { margin:8px 0 0; font-size:11px; color:#9fc4bd; }
+.shared-storage-hint { width:0; min-width:100%; margin:8px 0 0; line-height:1.5; word-break:keep-all; font-size:11px; color:#9fc4bd; }

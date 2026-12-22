@@ -5,6 +5,7 @@ import {
   buildStatePacket,
   deserializeSimulation,
   generateRoomCode,
+  mergePlayerInput,
   pushSafeBackup,
   serializeSimulation,
   tileKey,
@@ -154,49 +155,68 @@ export class RoomHub {
 
     for (const room of this.rooms.values()) {
       if (room.members.size === 0) continue;
-
-      const inputs = new Map<string, PlayerInputState>();
-      for (const m of room.members.values()) {
-        inputs.set(m.playerId, { ...m.latestInput });
-        m.latestInput.dashPressed = false;
-        m.latestInput.primaryPressed = false;
-        m.latestInput.interactPressed = false;
-        m.latestInput.toggleHotbarSetPressed = false;
-        m.latestInput.skipBleedoutPressed = false;
-      }
-
-      room.sim.tickMultiplayer(dt, inputs, false);
-      room.tickCount += 1;
-      room.autosaveTimer += dt;
-
-      if (room.pendingDeltas.length > 0) {
-        const batch = room.pendingDeltas.splice(0, room.pendingDeltas.length);
-        this.broadcastRoom(room, { type: 'tile_deltas', deltas: batch });
-      }
-
-      const newCells = room.sim.consumeNewExploredCells();
-      if (newCells.length > 0) {
-        this.broadcastRoom(room, { type: 'explored_cells', cells: newCells });
-      }
-      const boardChanged = room.boardChanged;
-      room.boardChanged = false;
-      if (boardChanged || room.tickCount % 10 === 0) {
-        if (this.refreshBoard(room) || boardChanged) void this.persistRoom(room, 'auto', false);
-      }
-
-      for (const member of room.members.values()) {
-        const packet = buildStatePacket(room.sim, room.tickCount, member.playerId);
-        this.sendJson(member.socket, { type: 'state', packet });
-      }
-
-      if (room.autosaveTimer >= BALANCE.AUTOSAVE_INTERVAL_SECONDS) {
-        room.autosaveTimer = 0;
-        void this.persistRoom(room, 'auto', false);
+      try {
+        this.tickRoom(room, dt);
+      } catch (err) {
+        // 한 방의 오류로 다른 방까지 멈추지 않게 한다.
+        console.error(`방 ${room.roomCode} 진행 실패:`, err);
       }
     }
   }
 
+  private tickRoom(room: GameRoom, dt: number): void {
+    const inputs = new Map<string, PlayerInputState>();
+    for (const m of room.members.values()) {
+      inputs.set(m.playerId, { ...m.latestInput });
+      m.latestInput.dashPressed = false;
+      m.latestInput.primaryPressed = false;
+      m.latestInput.interactPressed = false;
+      m.latestInput.toggleHotbarSetPressed = false;
+      m.latestInput.skipBleedoutPressed = false;
+    }
+
+    room.sim.tickMultiplayer(dt, inputs, false);
+    room.tickCount += 1;
+    room.autosaveTimer += dt;
+
+    if (room.pendingDeltas.length > 0) {
+      const batch = room.pendingDeltas.splice(0, room.pendingDeltas.length);
+      this.broadcastRoom(room, { type: 'tile_deltas', deltas: batch });
+    }
+
+    const newCells = room.sim.consumeNewExploredCells();
+    if (newCells.length > 0) {
+      this.broadcastRoom(room, { type: 'explored_cells', cells: newCells });
+    }
+    const boardChanged = room.boardChanged;
+    room.boardChanged = false;
+    if (boardChanged || room.tickCount % 10 === 0) {
+      if (this.refreshBoard(room) || boardChanged) void this.persistRoom(room, 'auto', false);
+    }
+
+    for (const member of room.members.values()) {
+      const packet = buildStatePacket(room.sim, room.tickCount, member.playerId);
+      this.sendJson(member.socket, { type: 'state', packet });
+    }
+
+    if (room.autosaveTimer >= BALANCE.AUTOSAVE_INTERVAL_SECONDS) {
+      room.autosaveTimer = 0;
+      void this.persistRoom(room, 'auto', false);
+    }
+  }
+
+  /** 잘못된 메시지 하나가 서버 전체를 멈추지 않게 여기서 막는다. */
   public async handleMessage(client: HubClient, raw: string): Promise<void> {
+    try {
+      await this.dispatchMessage(client, raw);
+    } catch (err) {
+      console.error('메시지 처리 실패:', err);
+      this.joining.delete(client.id);
+      this.sendJson(client, { type: 'error', message: '요청을 처리하지 못했어요. 다시 시도해 주세요.' });
+    }
+  }
+
+  private async dispatchMessage(client: HubClient, raw: string): Promise<void> {
     let msg: SignalMessage | ClientToHostMessage;
     try {
       msg = JSON.parse(raw) as SignalMessage | ClientToHostMessage;
@@ -228,16 +248,7 @@ export class RoomHub {
         const room = this.rooms.get(bind.roomCode);
         const member = room?.members.get(bind.playerId);
         if (member?.socket.id === client.id) {
-          member.latestInput = {
-            ...msg.input,
-            dashPressed: member.latestInput.dashPressed || msg.input.dashPressed,
-            primaryPressed: member.latestInput.primaryPressed || msg.input.primaryPressed,
-            interactPressed: member.latestInput.interactPressed || msg.input.interactPressed,
-            toggleHotbarSetPressed:
-              Boolean(member.latestInput.toggleHotbarSetPressed || msg.input.toggleHotbarSetPressed),
-            skipBleedoutPressed:
-              Boolean(member.latestInput.skipBleedoutPressed || msg.input.skipBleedoutPressed),
-          };
+          member.latestInput = mergePlayerInput(member.latestInput, msg.input);
         }
         return;
       }

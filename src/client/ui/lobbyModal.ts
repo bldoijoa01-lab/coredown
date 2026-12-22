@@ -514,7 +514,7 @@ export class LobbyModal {
       if (!file) return;
       try {
         const text = await file.text();
-        const snap = await this.store.importSaveFile(text);
+        const snap = await this.store.importSaveFile(text, this.callbacks.getIdentity());
         await this.callbacks.onImportSnapshot(snap, 'local', this.draftWsUrl.trim() || defaultWsUrl());
         this.close();
       } catch (err) {
