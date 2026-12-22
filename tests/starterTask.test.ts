@@ -38,4 +38,12 @@ describe('starter task', () => {
     expect(starterTask(state({}, { turrets: 1 }))).toBeNull();
     expect(starterTask(state({}, { coreLevel: 2 }))).toBeNull();
   });
+  it('teaches moving, crates and the ship base before gear in a crash-site world', () => {
+    const at = (extra: Partial<StarterState>, items: Items = {}) => starterTask(state(items, { shipBase: true, crates: 3, ...extra }));
+    expect(at({})).toMatchObject({ step: 1, total: 8, title: '몸부터 움직여 보기' });
+    expect(at({ moved: true })).toMatchObject({ step: 2, materials: [{ have: 0, need: 3 }] });
+    expect(at({ moved: true, crates: 0 })).toMatchObject({ step: 3, title: '함선을 기지로 바꾸기' });
+    expect(at({ moved: true, crates: 0, hasCore: true })).toMatchObject({ step: 4, title: '몸을 지킬 창 만들기' });
+    expect(at({ moved: true, crates: 0, hasCore: true }, { [ItemId.WoodSpear]: 1 })?.step).toBe(5);
+  });
 });

@@ -135,6 +135,9 @@ export class Stage1Hud {
   private radioElapsed = 0;
   private gearedSeed: number | null = null;
   private geared = false;
+  /** 조작 안내용: 이 월드에서 처음 선 자리와, 거기서 걸어 나가 봤는지. */
+  private walkStart: { x: number; y: number } | null = null;
+  private walked = false;
   private readonly guideSummary = document.createElement('summary');
   private readonly guide = document.createElement('details');
   /** Esc 세션 메뉴에 붙는 화면·소리 설정. */
@@ -566,12 +569,16 @@ export class Stage1Hud {
     const key = `coredown-geared-${sim.world.seed}`;
     if (this.gearedSeed !== sim.world.seed) {
       this.gearedSeed = sim.world.seed;
+      this.walkStart = null;
+      this.walked = false;
       try { this.geared = localStorage.getItem(key) === '1'; } catch { this.geared = false; }
     }
     if (!this.geared && hasStarterGear((id) => sim.player.inventory.countOf(id))) {
       this.geared = true;
       try { localStorage.setItem(key, '1'); } catch { /* 저장 공간이 없으면 이번 접속에만 기억한다. */ }
     }
+    this.walkStart ??= { x: sim.player.x, y: sim.player.y };
+    this.walked ||= Math.hypot(sim.player.x - this.walkStart.x, sim.player.y - this.walkStart.y) > 1.5;
     const task = starterTask({
       shared: this.transport.mode !== 'local', geared: this.geared,
       hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: sim.coreState?.level ?? 1,
@@ -579,6 +586,7 @@ export class Stage1Hud {
       players: sim.getConnectedPlayers().length,
       furnaces: sim.furnaces.size,
       shipBase: sim.hasShipBase,
+      moved: this.walked,
       crates: getCargoCrates(sim.world.seed, sim.world.generator.layout)
         .filter((c) => sim.world.getTile({ ...c, layer: 0 }).object === TileObjectType.CargoCrate).length,
     });

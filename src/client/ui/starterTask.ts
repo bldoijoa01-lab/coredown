@@ -17,6 +17,8 @@ export interface StarterState {
   readonly crates?: number;
   /** 기지 자리가 추락한 함선으로 정해진 월드인지. */
   readonly shipBase?: boolean;
+  /** 내가 한 번이라도 걸어 봤는지. 조작은 사람마다 익힌다. */
+  readonly moved?: boolean;
   /** 협동 월드인지. 늦게 합류한 사람에게만 따로 안내한다. */
   readonly shared: boolean;
   /** 이 월드에서 창과 곡괭이를 한 번 갖춘 적이 있는지. */
@@ -33,7 +35,8 @@ export interface StarterTask {
 }
 
 const GATHER = '2번 칸을 누르고 나무·돌·풀을 마우스로 꾹 눌러 캐.';
-const SALVAGE = '추락한 함선 옆 화물 상자를 우클릭해서 열어. 쓸 만한 게 남아 있을 거야.';
+const CRATE_COUNT = 3;
+const SALVAGE = '추락한 함선 옆 화물 상자를 가리키고 우클릭(E)을 눌러 열어. 쓸 만한 게 남아 있을 거야.';
 const NAMES: Partial<Record<ItemId, string>> = {
   [ItemId.Wood]: '목재', [ItemId.Stone]: '돌', [ItemId.Fiber]: '섬유', [ItemId.CopperIngot]: '구리 주괴',
 };
@@ -72,19 +75,30 @@ export function starterTask(s: StarterState): StarterTask | null {
     };
   }
   const step = done.indexOf(false) < 0 ? done.length : done.indexOf(false);
+  // 함선 월드는 움직이기 → 화물 상자 → 기지 가동으로 조작부터 익힌 뒤 장비를 만든다.
+  const total = s.shipBase ? 8 : done.length + 1;
+  if (s.shipBase && !s.hasCore && !teamAhead) {
+    const radio = (order: number, title: string, how: string): StarterTask => ({ step: order, total, title, how, materials: [], craft: false });
+    const crates = s.crates ?? 0;
+    if (!s.moved) return radio(1, '몸부터 움직여 보기', '들려? 살아 있구나! 일단 WASD로 움직여 봐. 다친 데 없는지 보자.');
+    if (crates > 0) {
+      return {
+        ...radio(2, '화물 상자 열기', `좋아, 멀쩡하네. ${SALVAGE}`),
+        materials: [{ name: '화물 상자', have: CRATE_COUNT - crates, need: CRATE_COUNT }],
+      };
+    }
+    return radio(3, '함선을 기지로 바꾸기', `이제 버틸 자리가 필요해. 추락한 함선을 가리키고 우클릭(E)을 눌러. 그대로 비상 기지로 접힐 거야.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
+  }
 
   const task = (title: string, how: string, needs: readonly [ItemId, number][] = [], ready = how): StarterTask => {
     const materials = needs.map(([id, need]) => ({ name: NAMES[id] ?? '', have: Math.min(need, s.count(id)), need }));
     const enough = materials.length > 0 && materials.every((m) => m.have >= m.need);
-    return { step: step + 1, total: done.length + 1, title, how: enough ? ready : how.includes(GATHER) && s.crates ? how.replace(GATHER, SALVAGE) : how, materials, craft: enough };
+    return { step: s.shipBase ? (step === 0 ? 4 : step + 3) : step + 1, total, title, how: enough ? ready : how.includes(GATHER) && s.crates ? how.replace(GATHER, SALVAGE) : how, materials, craft: enough };
   };
   switch (step) {
-    case 0: return task('몸을 지킬 창 만들기', `들려? 살아 있구나! WASD로 움직여 봐. 뭐가 나올지 모르니 창부터 만들자. ${GATHER}`,
+    case 0: return task('몸을 지킬 창 만들기', `${s.shipBase ? '기지가 켜졌어, 잘했어.' : '들려? 살아 있구나! WASD로 움직여 봐.'} 뭐가 나올지 모르니 창부터 만들자. ${GATHER}`,
       [[ItemId.Wood, 4], [ItemId.Stone, 2], [ItemId.Fiber, 2]], '재료는 다 모였네. C를 눌러 ‘목재/돌 창’을 만들어.');
     case 1:
-      if (s.shipBase) {
-        return task('함선을 기지로 바꾸기', '이제 버틸 자리가 필요해. 추락한 함선을 우클릭해서 비상 기지를 가동해. 설비를 돌리기 전까진 그놈들이 조용할 거야.');
-      }
       if (s.players > 1) {
         return task('기지 코어 설치하기', s.count(ItemId.CoreKit) > 0
           ? '네가 코어 키트를 갖고 있어. 1번을 누르고 빈 땅을 클릭해 후보를 잡아. 모두 가까이에서 OK해야 설치돼.'
