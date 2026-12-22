@@ -2022,6 +2022,8 @@ export class GameSimulation {
       this.threat.addActivity(0.25);
     }
 
+    if (objType === TileObjectType.Workbench) this.guideFlags.add('built:workbench');
+    if (objType === TileObjectType.Furnace) this.guideFlags.add('built:furnace');
     if (objType === TileObjectType.Torch || objType === TileObjectType.ElectricLamp) this.guideFlags.add('light-built');
     return true;
   }

@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { ItemId } from '../src/core';
 import { starterTask, type StarterState } from '../src/client/ui/starterTask';
 
-const state = (items: Partial<Record<ItemId, number>> = {}, extra: Partial<StarterState> = {}): StarterState => ({
-  hasCore: false, turrets: 0, coreLevel: 1, flags: new Set(), count: (id) => items[id] ?? 0, ...extra,
+type Items = Partial<Record<ItemId, number>>;
+const state = (items: Items = {}, extra: Partial<StarterState> = {}): StarterState => ({
+  hasCore: false, turrets: 0, coreLevel: 1, players: 1, furnaces: 0, flags: new Set(),
+  count: (id) => items[id] ?? 0, ...extra,
 });
+const gear: Items = { [ItemId.WoodSpear]: 1, [ItemId.StonePickaxe]: 1 };
 
 describe('starter task', () => {
   it('walks from the first spear to the core', () => {
@@ -14,8 +17,15 @@ describe('starter task', () => {
   });
   it('asks to place a crafted workbench and does not go back after materials are spent', () => {
     const flags = new Set(['craft:workbench']);
-    expect(starterTask(state({ [ItemId.WorkbenchItem]: 1 }, { hasCore: true, flags, }))?.step).toBe(3);
-    expect(starterTask(state({}, { hasCore: true, flags }))?.step).toBe(5);
+    expect(starterTask(state({ ...gear, [ItemId.WorkbenchItem]: 1 }, { hasCore: true, flags }))?.step).toBe(4);
+    expect(starterTask(state(gear, { hasCore: true, flags: new Set(['craft:workbench', 'built:workbench']) }))?.step).toBe(5);
+  });
+  it('keeps personal gear per player and team facilities shared in co-op', () => {
+    const flags = new Set(['built:workbench', 'built:furnace']);
+    expect(starterTask(state({}, { hasCore: true, players: 2, flags }))?.step).toBe(1);
+    expect(starterTask(state({ [ItemId.WoodSpear]: 1 }, { players: 2 }))?.how).toContain('동료에게');
+    const teammateHolds = state(gear, { hasCore: true, players: 2, flags: new Set(['craft:workbench']) });
+    expect(starterTask(teammateHolds)?.title).toBe('작업대 기다리기');
   });
   it('ends once a turret stands or the core is upgraded', () => {
     expect(starterTask(state({}, { turrets: 1 }))).toBeNull();

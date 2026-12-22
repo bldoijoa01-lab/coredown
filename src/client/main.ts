@@ -615,6 +615,9 @@ async function bootstrap(): Promise<void> {
     transport.dispose();
   });
 
+  // 세로로 든 동안에는 안내만 보이므로 입력을 막고 솔로는 멈춘다.
+  const portraitTouch = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
+
   let lastTime = performance.now();
   const loop = (now: number): void => {
     const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
@@ -652,7 +655,7 @@ async function bootstrap(): Promise<void> {
       if (hotkeys.pingPressed) { transport.requestPing(frameInput.aimWorldX, frameInput.aimWorldY); }
     }
 
-    const blocked = lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen;
+    const blocked = portraitTouch.matches || lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen;
     if (inSession && !blocked && !hud.showFullMap) transport.sendInput({ ...frameInput, suitColor: profile.suit, visorColor: profile.visor });
     // 지도를 펼친 채로 걸을 수 있다. 이동만 보내고 채굴·사용은 막는다.
     else if (inSession && !blocked && hud.showFullMap) transport.sendInput({ ...createEmptyInput(sim.player.selectedHotbarIndex), moveX: frameInput.moveX, moveY: frameInput.moveY, dashPressed: frameInput.dashPressed, suitColor: profile.suit, visorColor: profile.visor });
