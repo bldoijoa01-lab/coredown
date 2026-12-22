@@ -42,6 +42,7 @@ import {
   type TileCoord,
 } from '../world/coords';
 import { BiomeType, GroundType, TileObjectType, isObjectSolid } from '../world/types';
+import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
 import { CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
 import { PowerGrid, wireCapacityWatts, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
 import { WorldMap } from '../world/worldMap';
@@ -90,7 +91,7 @@ import {
   createEmptyInput,
   type PlayerInputState,
 } from './playerState';
-import { ThreatSystem } from './threatSystem';
+import { ThreatSystem, directionLabel } from './threatSystem';
 import { evaluateAdvancements } from './advancements';
 import { evaluateLore } from './lore';
 
@@ -305,6 +306,9 @@ export class GameSimulation {
 
   private nextEntityId = 1;
   private activeWaveInProgress = false;
+  /** 첫 습격까지 남은 시간. 저장을 불러오면 처음부터 다시 센다. */
+  private prologueTimer: number | null = null;
+  private prologueFight = 0;
   private raidEntries: RaidReportEntry[] = [];
   public latestRaidReport: RaidReport | null = null; // Session only; mirrored by StatePacket, not stored in saves.
   private readonly lastFogByPlayer = new Map<string, string>();
@@ -860,10 +864,10 @@ export class GameSimulation {
     this.syncAttractedPowerDrain();
     this.tickNests(safeDt);
 
-    const threatTick = this.tickActivitySignal(safeDt, isNight);
+    const threatTick = this.tickPrologue(safeDt) ?? this.tickActivitySignal(safeDt, isNight);
     this.tickSurvey(safeDt);
     if (threatTick.warningStarted) {
-      this.guideOnce('raid-warning', '둥지가 출격을 준비해요. 방향을 확인하고 설비를 끄거나 방어선을 준비하세요.');
+      if (nextPrologueWave(this.guideFlags) === null) this.guideOnce('raid-warning', '둥지가 출격을 준비해요. 방향을 확인하고 설비를 끄거나 방어선을 준비하세요.');
       const ev: WaveWarningEvent = {
         waveNumber: this.threat.waveNumber,
         directionRad: this.threat.upcomingDirectionRad,
@@ -876,7 +880,9 @@ export class GameSimulation {
           ? ` [${this.threat.upcomingNestModifiers.map((m) => NEST_MODIFIERS[m].displayName).join('·')}]`
           : '';
       const raid = this.threat.upcomingRaid && NAMED_RAIDS[this.threat.upcomingRaid];
-      this.emitToast(raid
+      this.emitToast(nextPrologueWave(this.guideFlags) !== null
+        ? `⚠ 놈들이 함선 신호를 잡았어! ${ev.directionLabel}에서 ${ev.enemyCount}마리, ${Math.ceil(this.threat.timeUntilNextWave)}초 뒤 도착`
+        : raid
         ? `⚠ ${raid.name}, ${ev.directionLabel}.${modText} ${raid.hint}`
         : `⚠ 웨이브 ${ev.waveNumber} 예고! ${ev.directionLabel}에서 ${kindDesc}${modText} ${ev.enemyCount}마리 접근`);
       for (const listener of this.waveWarningListeners) {
@@ -1021,6 +1027,64 @@ export class GameSimulation {
   private addSignalNoise(coord: TileCoord, amount: number): void {
     const key = tileKey(coord);
     this.signalNoise.set(key, Math.min(BALANCE.SIGNAL_NOISE_LIMIT, (this.signalNoise.get(key) ?? 0) + amount));
+  }
+
+  /** 첫 두 번의 습격이 남아 있으면 둥지 신호 대신 진행한다. 해당 없으면 null. */
+  private tickPrologue(dt: number): { warningStarted: boolean; waveTriggered: boolean } | null {
+    const t = this.threat;
+    const index = nextPrologueWave(this.guideFlags);
+    if (index === null || !this.coreCoord || !this.coreState) return null;
+    t.signalSources = [];
+    t.signalCircles = [];
+    t.isWarningActive = false;
+    t.upcomingNestId = null;
+    t.upcomingRaid = null;
+    // 앞 습격을 다 막은 뒤에 다음을 센다.
+    if (this.activeWaveInProgress && (this.prologueFight += dt) < PROLOGUE.MAX_FIGHT_SECONDS) return { warningStarted: false, waveTriggered: false };
+    const [seconds, base] = PROLOGUE.WAVES[index]!;
+    const first = this.prologueTimer === null;
+    this.prologueTimer = (this.prologueTimer ?? seconds) - dt;
+    // 예고 방향과 실제로 오는 길이 같도록 셀 때마다 뚫린 방향을 쓴다.
+    if (first) t.upcomingDirectionRad = this.openApproach(t.upcomingDirectionRad).angle;
+    const angle = t.upcomingDirectionRad;
+    t.upcomingDirectionLabel = directionLabel(angle);
+    t.upcomingEnemyCount = Math.max(1, Math.round(base * t.getEnemyScaleMultiplier()));
+    t.timeUntilNextWave = Math.max(0, this.prologueTimer);
+    t.isWarningActive = this.prologueTimer > 0;
+    if (this.prologueTimer > 0) return { warningStarted: first, waveTriggered: false };
+    this.prologueTimer = null;
+    this.guideFlags.add(prologueWaveFlag(index));
+    // 평소 습격처럼 번호를 세지는 않아, 이후 첫 둥지 습격은 여전히 1번이다.
+    for (let i = 0; i < t.upcomingEnemyCount; i++) {
+      const from = this.openApproach(angle + (i - (t.upcomingEnemyCount - 1) / 2) * 0.12);
+      const enemy = this.spawnEnemy('charger', from.x, from.y, this.coreCoord.layer, { isNestGuard: false });
+      enemy.hp = enemy.maxHp = PROLOGUE.ENEMY_HP;
+      enemy.attackDamage = PROLOGUE.ENEMY_DAMAGE;
+    }
+    this.prologueFight = 0;
+    this.activeWaveInProgress = true;
+    this.raidEntries = [];
+    this.emitToast(`습격 시작! ${t.upcomingDirectionLabel}에서 ${t.upcomingEnemyCount}마리`);
+    return { warningStarted: false, waveTriggered: false };
+  }
+
+  /** 원하는 방향에서 가장 가까우면서, 기지까지 곧게 걸어올 수 있는 출발점. */
+  private openApproach(preferred: number): { angle: number; x: number; y: number } {
+    const core = this.coreCoord!;
+    const cx = core.x + 0.5;
+    const cy = core.y + 0.5;
+    for (let distance = PROLOGUE.SPAWN_DISTANCE; distance >= 6; distance -= 3) {
+      for (let turn = 0; turn <= 16; turn++) {
+        const angle = preferred + (turn % 2 ? 1 : -1) * Math.ceil(turn / 2) * (Math.PI / 8);
+        let clear = true;
+        // 모퉁이에 걸리지 않게 몸보다 넉넉한 폭으로 본다.
+        for (let d = 1.6; d <= distance && clear; d += 0.2) {
+          clear = !this.overlapsSolid(cx + Math.cos(angle) * d, cy + Math.sin(angle) * d, BALANCE.CHARGER_RADIUS + 0.2, core.layer);
+        }
+        if (clear) return { angle, x: cx + Math.cos(angle) * distance, y: cy + Math.sin(angle) * distance };
+      }
+    }
+    return { angle: preferred, x: cx + Math.cos(preferred) * 6, y: cy + Math.sin(preferred) * 6 };
   }
 
   private tickActivitySignal(dt: number, night: boolean): { warningStarted: boolean; waveTriggered: boolean } {
@@ -2861,6 +2925,7 @@ export class GameSimulation {
     this.guideFlags.add('found:wreck');
     this.grantRewards(p, this.wreckRewards());
     this.commitCorePlacement({ x, y, layer: 0 });
+    this.guideFlags.add(PROLOGUE_START);
     this.emitToast('함선 AI · 철컥, 철컥. 함선을 비상 기지로 전환했어요. 쓸 만한 부품도 회수했어요.');
     for (const listener of this.milestoneListeners) listener();
   }

@@ -705,6 +705,7 @@ export class Stage1Hud {
       shipBase: sim.hasShipBase,
       moved: this.walked,
       crates: sim.cargoCratesLeft,
+      underAttack: sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer),
     });
     const level = sim.coreState?.level ?? 1;
     const task = early ?? laterRadio({

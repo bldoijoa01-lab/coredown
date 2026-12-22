@@ -1751,3 +1751,8 @@ body {
 .flight-invite { position: fixed; z-index: 2; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; border-color: #f8dd82; }
 .flight-invite[hidden] { display: none; }
 .flight-invite p { margin: 0; }
+
+.mission-banner { position: absolute; left: 50%; top: 26%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 12px 24px; text-align: center; word-break: keep-all; background: #071416e8; border: 2px solid #f8dd82; color: #fff; pointer-events: none; animation: mission-banner 6s forwards; }
+.mission-banner small { display: block; color: #f8dd82; margin-bottom: 4px; }
+.mission-banner strong { font-size: clamp(16px, 4vw, 26px); }
+@keyframes mission-banner { 0% { opacity: 0; } 8%, 85% { opacity: 1; } 100% { opacity: 0; } }

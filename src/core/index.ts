@@ -30,3 +30,4 @@ export * from './net/transport';
 export * from './simulation/industry';
 export * from './simulation/underground';
 export * from './net/crew';
+export * from './simulation/prologue';
