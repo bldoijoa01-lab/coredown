@@ -1,3 +1,4 @@
+import { starterTask } from './starterTask';
 import { loadPins, savePins, togglePin, type MapPin } from './mapPins';
 import type { SlotRef } from '../../core/simulation/playerState';
 import {
@@ -118,6 +119,8 @@ export class Stage1Hud {
   private readonly signalValues = SIGNAL_CHANNELS.map(() => document.createElement('span'));
   private readonly guideList = document.createElement('ol');
   private readonly missionHint = document.createElement('div');
+  private readonly starterCard = document.createElement('section');
+  private starterSig = '';
   private readonly guideSummary = document.createElement('summary');
   private readonly guide = document.createElement('details');
   /** Esc 세션 메뉴에 붙는 화면·소리 설정. */
@@ -198,6 +201,10 @@ export class Stage1Hud {
       if (guide.open && this.showHelp) this.toggleHelp();
     });
     this.missionHint.className = 'mission-hint';
+    this.starterCard.className = 'panel starter-card';
+    this.starterCard.setAttribute('aria-label', '지금 할 일');
+    this.starterCard.hidden = true;
+    this.root.append(this.starterCard);
     guide.append(guideSummary, this.missionHint, this.guideList);
     topRight.append(minimapPanel, guide, this.helpPanelEl);
     const showLocation = (coord: TileCoord, title: string) => {
@@ -489,6 +496,7 @@ export class Stage1Hud {
     this.renderSideModal(sim);
     this.renderCenterBanner(sim);
     this.renderFlightGuide(sim);
+    this.renderStarterCard(sim);
 
     this.minimapTimer += Math.max(dt, 0.08);
     if (this.minimapTimer >= (this.showFullMap ? 0.1 : 0.25) || force) {
@@ -521,19 +529,47 @@ export class Stage1Hud {
     }
   }
 
+  private renderStarterCard(sim: GameSimulation): void {
+    const task = starterTask({
+      hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: sim.coreState?.level ?? 1,
+      flags: sim.guideFlags, count: (id) => sim.player.inventory.countOf(id),
+    });
+    this.starterCard.hidden = !task || this.showMenu || this.showFullMap || this.hasOpenFacility();
+    const sig = JSON.stringify(task);
+    if (sig === this.starterSig) return;
+    this.starterSig = sig;
+    if (!task) return;
+    const make = (tag: string, text: string, className = ''): HTMLElement => {
+      const el = document.createElement(tag); el.textContent = text; el.className = className; return el;
+    };
+    const materials = task.materials.map((m) => make('li', `${m.have >= m.need ? '✓' : '·'} ${m.name} ${m.have}/${m.need}`, m.have >= m.need ? 'done' : ''));
+    const list = make('ul', '');
+    list.append(...materials);
+    this.starterCard.replaceChildren(
+      make('small', `지금 할 일 ${task.step}/${task.total}`),
+      make('h3', task.title), make('p', task.how), ...(materials.length ? [list] : []),
+    );
+    if (task.craft) {
+      const open = make('button', '제작 창 열기 (C)', 'hud-control') as HTMLButtonElement;
+      open.type = 'button';
+      open.onclick = () => { if (!this.showMenu) this.toggleMenu(); };
+      this.starterCard.append(open);
+    }
+  }
+
   private renderFlightGuide(sim: GameSimulation): void {
     const f = sim.guideFlags;
-    const basic = ['stone_pickaxe', 'stone_axe', 'stone_shovel', 'stone_wrench', 'wood_spear', 'workbench', 'furnace', 'chest'];
+    const basic = ['stone_pickaxe', 'wood_spear', 'workbench', 'furnace'];
     const builtBasic = basic.filter((id) => {
       const recipe = sim.crafting.getRecipe(id);
       return f.has(`craft:${id}`) || (recipe && sim.player.inventory.countOf(recipe.outputId) > 0);
     }).length;
-    const scout = ['move', 'dash', 'gather', 'found:wreck'].filter((x) => f.has(x)).length;
+    const scout = ['move', 'gather', 'found:wreck'].filter((x) => f.has(x)).length;
     const [wreckX, wreckY] = sim.world.generator.scoutRoute.wreck;
     const steps: Array<[boolean, string, string]> = [
-      [!!sim.coreCoord && scout === 4, '정찰하고 코어 설치',
+      [!!sim.coreCoord && scout === 3, '정찰하고 코어 설치',
         `WASD 이동 · Shift 구르기 · 채집 · 착륙지 ${directionLabel(Math.atan2(wreckY, wreckX))} 함선 잔해 · 코어 설치`],
-      [builtBasic === basic.length, '기초 도구와 설비 제작', `돌 도구 4종·창·작업대·용광로·상자 (${builtBasic}/${basic.length})`],
+      [builtBasic === basic.length, '기초 도구와 설비 제작', `돌 곡괭이·창·작업대·용광로 (${builtBasic}/${basic.length})`],
       [f.has('generator-running') && f.has('switch-used') && f.has('turret-supply'), '전력망과 방어선', '발전기에 연료를 넣고 포탑 옆에 상자를 두세요. F1로 배선을 보고 스위치는 E로 작동해요.'],
       [f.has('night') && (f.has('light-built') || sim.electricLamps.size > 0), '첫 야간 대비', '조명을 설치하세요. 밤에는 신호가 1.4배 넓어지고 외곽에서 배회 개체가 나타나요.'],
       [(sim.stats.nestsDestroyed ?? 0) > 0, '인근 둥지 정찰과 토벌', 'F4로 반응 둥지를 찾아 결정체를 회수하세요. 파괴한 둥지는 다시 생기지 않아요.'],

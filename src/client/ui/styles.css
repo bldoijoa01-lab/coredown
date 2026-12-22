@@ -1524,3 +1524,14 @@ body {
 @media (min-width: 900px) {
   .fullmap-modal { left:12px; top:50%; transform:translateY(-50%); width:min(520px, calc(50vw - 44px), calc(100dvh - 120px)); }
 }
+
+/* 지금 할 일: 처음 하는 사람이 다음 한 걸음을 바로 보게 한다. */
+.starter-card { position:fixed; left:10px; top:96px; width:min(250px, 62vw); padding:10px 12px; word-break:keep-all; z-index:5; }
+.starter-card[hidden] { display:none; }
+.starter-card small { color:#9fc4bd; font-size:11px; }
+.starter-card h3 { margin:4px 0; font-size:15px; color:#ffe4a3; }
+.starter-card p { margin:0; font-size:12px; line-height:1.55; color:#d6eee6; }
+.starter-card ul { margin:6px 0 0; padding:0; list-style:none; font-size:12px; line-height:1.6; }
+.starter-card li.done { color:#62f58a; }
+.starter-card button { margin-top:8px; }
+@media (max-width:620px), (max-height:520px) { .starter-card { top:78px; width:min(190px, 52vw); padding:6px 8px; } .starter-card p { font-size:11px; } }
