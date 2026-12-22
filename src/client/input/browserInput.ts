@@ -10,6 +10,7 @@ export interface HudHotkeys {
   toggleSignalOverlay: boolean;
   toggleFocus: boolean;
   toggleAdvancements: boolean;
+  toggleHandbook: boolean;
   pingPressed: boolean;
   escape: boolean;
 }
@@ -43,6 +44,7 @@ export class BrowserInput {
     toggleSignalOverlay: false,
     toggleFocus: false,
     toggleAdvancements: false,
+    toggleHandbook: false,
     pingPressed: false,
     escape: false,
   };
@@ -133,6 +135,8 @@ export class BrowserInput {
           this.hotkeys.toggleSignalOverlay = true;
         } else if (code === 'KeyL') {
           this.hotkeys.toggleAdvancements = true;
+        } else if (code === 'KeyB') {
+          this.hotkeys.toggleHandbook = true;
         } else if (code === 'KeyV') {
           this.hotkeys.toggleFocus = true;
         } else if (code === 'KeyP') {
@@ -297,6 +301,7 @@ export class BrowserInput {
     this.hotkeys.toggleSignalOverlay = false;
     this.hotkeys.toggleFocus = false;
     this.hotkeys.toggleAdvancements = false;
+    this.hotkeys.toggleHandbook = false;
     this.hotkeys.pingPressed = false;
     this.hotkeys.escape = false;
 
