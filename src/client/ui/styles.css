@@ -450,16 +450,6 @@ body {
   animation: none;
 }
 
-.starter-hint {
-  border-top: 1px solid #385365;
-  margin-top: 5px;
-  padding-top: 4px;
-  color: #c4e9e5;
-  font-size: 12px;
-  line-height: 1.65;
-  font-variant-numeric: tabular-nums;
-}
-
 @media (max-width: 940px) {
   .threat-banner.starter {
     top: auto;
@@ -1378,13 +1368,6 @@ body {
 @media(max-width:620px) { .flight-side { max-width:none; } .flight-pilot { align-self:start; flex-wrap:wrap; } .flight-wordmark nav { width:min(220px,70vw); } .flight-land i:first-child { background-position:57% center; } }
 @media (max-width: 620px) { .flight-shell { flex-direction: column; } .flight-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .flight-land i { transform: none !important; } .flight-crash { animation: none; } }
-.flight-guide { width: min(220px, 36vw); color: #d6eee6; font-size: 11px; word-break: keep-all; }
-.flight-guide summary { cursor: pointer; min-height: 25px; padding-top: 3px; color: #a1fbce; }
-.flight-guide ol { margin: 4px 0; padding: 0; list-style: none; line-height: 1.65; }
-.flight-guide small { display: block; color: #b8d5d0; font-size: 10px; padding-left: 10px; }
-.flight-guide .guide-done { color: #99d2b3; }
-.flight-guide [aria-current] { color: #ffe4a3; }
-@media (max-width: 620px) { .flight-guide { width: 125px; } .flight-guide ol { max-height: 115px; overflow-y: auto; } }
 
 /* Field HUD: keep the terrain visible through the instruments. */
 #hud-root { --glass: #091720db; --rim: #a1e3dc5e; --ice: #acebdc; }
@@ -1412,7 +1395,7 @@ body {
 .hud-settings :is(.overlay-row,.visual-row) { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
 .session-menu .hud-settings .btn { flex:1; width:auto; min-height:32px; margin:0; white-space:nowrap; color:#def3ef; background:#19373b; }
 .session-menu .hud-settings .btn-active { background:#2f6158; border-color:#a1fbce; }
-.hud-control:hover,.help-panel.compact .btn:hover,.bottom-meta .btn:hover,.flight-guide summary:hover { background:#43766d; color:white; }
+.hud-control:hover,.help-panel.compact .btn:hover,.bottom-meta .btn:hover { background:#43766d; color:white; }
 #hud-root :is(button,summary):focus-visible { outline:2px solid #f6dc83; outline-offset:2px; }
 .team-row { overflow-wrap:anywhere; }
 .top-right-stack { gap:5px; }
@@ -1420,17 +1403,11 @@ body {
 .minimap-wrap .sky-caption { font-size:10px; color:#d5f3ec; padding:1px 0 3px; white-space:nowrap; text-align:center; }
 .minimap-wrap .muted { position:absolute; bottom:5px; right:5px; font-size:10px; color:#c0e1df; padding:2px 4px; background:#081521d6; }
 .minimap-canvas { width:clamp(90px,11vw,122px); height:auto; aspect-ratio:1; outline:0; border:1px solid #699e99; }
-.top-right-stack :is(.help-panel.compact,.flight-guide:not([open])) { width:clamp(100px,calc(11vw + 10px),132px); padding:0; }
-.help-panel.compact .btn, .flight-guide summary { display:block; text-align:center; padding:7px 4px; line-height:1.1; width:100%; font-size:12px; color:#d5f3ec; background:none; }
-.flight-guide summary::before { content:'▸ '; color:var(--ice); }
-.flight-guide[open] summary::before { content:'▾ '; }
-.top-right-stack :is(.flight-guide[open],.help-panel:not(.compact)) { width:min(248px,calc(100vw - 20px)); max-height:calc(100dvh - 265px); overflow:auto; background:#071623f5; font-size:12px; }
-.flight-guide[open] ol { max-height:none; overflow:visible; }
-.flight-guide small { font-size:12px; }
-.mission-hint:not(:empty) { line-height:1.6; border-block:1px solid var(--rim); padding:6px 0; margin-bottom:6px; color:#ffd990; }
+.help-panel.compact .btn { display:block; text-align:center; padding:7px 4px; line-height:1.1; width:100%; font-size:12px; color:#d5f3ec; background:none; }
+.top-right-stack > .help-panel.compact { width:clamp(100px,calc(11vw + 10px),132px); padding:0; }
+.top-right-stack > .help-panel:not(.compact) { width:min(248px,calc(100vw - 20px)); max-height:calc(100dvh - 265px); overflow:auto; background:#071623f5; font-size:12px; }
 .threat-banner:is(.minimal,.safe) { width:max-content; min-width:0; max-width:calc(100vw - 445px); top:10px; bottom:auto; padding:7px 12px; pointer-events:none; }
 .threat-banner:is(.minimal,.safe) .threat-title { color:#d9f5eb; font-size:13px; font-weight:400; }
-.threat-banner .starter-hint { display:none; }
 .threat-banner:is(.warning,.proposal) { z-index:9; max-width:calc(100vw - 20px); min-width:min(330px,calc(100vw - 20px)); word-break:keep-all; }
 .bottom-dock { bottom:12px; gap:4px; }
 .bottom-meta { gap:4px; }
@@ -1463,8 +1440,7 @@ body {
   .threat-banner:is(.minimal,.safe,.warning,.proposal) { top:130px; bottom:auto; max-width:calc(100vw - 22px); }
   .threat-banner:is(.safe,.minimal) { top:108px; left:10px; transform:none; max-width:calc(100vw - 125px); text-align:left; padding:6px; }
   .status-panel:has(.team-list,.low-power,.bar-fill-o2) ~ .threat-banner:is(.safe,.minimal) { display:none; }
-  #hud-root:has(.flight-guide[open]) > .threat-banner:is(.safe,.minimal) { display:none; }
-  .top-right-stack:has(details[open],.help-panel:not(.compact)) { z-index:10; }
+  .top-right-stack:has(.help-panel:not(.compact)) { z-index:10; }
   .hotbar-panel .slot-btn { height:40px; }
   .hotbar-panel .slot-key { font-size:9px; left:1px; top:1px; }
   .bottom-dock { bottom:8px; }
@@ -1609,3 +1585,12 @@ body {
 .key-guide kbd { min-width:22px; padding:1px 6px; text-align:center; font:inherit; font-weight:700; background:#071623d9; border:1px solid #7fb6aa; border-radius:4px; text-shadow:none; }
 .focus-play > .key-guide { display:none; }
 @media (pointer: coarse), (max-height: 520px) { .key-guide { display:none; } }
+
+/* 접힌 교신: 얼굴만 남긴다 */
+.radio-head { cursor:pointer; }
+.starter-card.tucked .radio-bubble { display:none; }
+/* 도전과제 */
+.achievement-list { list-style:none; margin:4px 0 8px; padding:0; max-height:38dvh; overflow:auto; }
+.achievement-list li { display:flex; justify-content:space-between; gap:8px; padding:4px 2px; color:#8fa9a5; }
+.achievement-list li.done { color:#ffe4a3; }
+.achievement-list small { text-align:right; }
