@@ -1172,14 +1172,22 @@ function drawHudIconSprite(kind: HudIconKind): HTMLCanvasElement {
   return outlineCanvas(c, '#070b12');
 }
 
+const itemSpriteCache = new Map<ItemId, HTMLCanvasElement>();
 const itemIconCache = new Map<ItemId, string>();
+
+/** 아이콘 그림 원본(16×16). 게임 화면과 카드 그림이 같이 쓴다. */
+export function getItemSprite(id: ItemId): HTMLCanvasElement {
+  let sprite = itemSpriteCache.get(id);
+  if (!sprite) { sprite = drawItemSprite(id); itemSpriteCache.set(id, sprite); }
+  return sprite;
+}
 const hudIconCache = new Map<HudIconKind, string>();
 
 export function getItemIconUrl(id: ItemId): string {
   if (typeof document === 'undefined') return '';
   let cached = itemIconCache.get(id);
   if (!cached) {
-    cached = drawItemSprite(id).toDataURL('image/png');
+    cached = getItemSprite(id).toDataURL('image/png');
     itemIconCache.set(id, cached);
   }
   return cached;

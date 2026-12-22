@@ -1772,25 +1772,68 @@ body {
 
 /* 새벽 보상 카드 */
 .top-right-stack .dawn-button { min-height:34px; width:clamp(100px,calc(11vw + 10px),132px); color:#ffe6a3; touch-action:manipulation; }
-.dawn-button[hidden], .dawn-panel[hidden] { display:none; }
+.dawn-button[hidden], .dawn-panel[hidden] { display:none !important; }
 .dawn-button.pending { background:#5a4413; border-color:#ffd96a; animation:dawn-glow 1.6s ease-in-out infinite alternate; }
 @keyframes dawn-glow { to { box-shadow:0 0 14px #ffd96a99; } }
-.dawn-panel { box-sizing:border-box; position:fixed; z-index:26; top:50%; left:50%; transform:translate(-50%,-50%); width:max-content; max-width:min(760px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto; padding:14px 16px; pointer-events:auto; background:#0c1722f7; border:2px solid #c9a24d; color:#f1ead8; word-break:keep-all; overscroll-behavior:contain; }
-.dawn-panel :is(header,footer) { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.dawn-panel h2 { margin:0; font-size:18px; }
-.dawn-panel footer { margin-top:10px; font-size:12px; color:#c6d6d3; }
-.dawn-panel .hud-control { flex:none; min-height:34px; padding:4px 12px; touch-action:manipulation; }
-.dawn-panel .hud-control:disabled { opacity:.5; }
-.dawn-summary { margin:4px 0 10px; font-size:13px; color:#ffdda3; }
-.dawn-cards { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
-.dawn-card { box-sizing:border-box; flex:none; width:164px; min-height:176px; padding:10px; display:flex; flex-direction:column; align-items:center; gap:5px; font:inherit; text-align:center; color:inherit; background:#132431; border:2px solid color-mix(in srgb,var(--card) 55%,#132431); border-radius:8px; }
-button.dawn-card { cursor:pointer; touch-action:manipulation; }
-button.dawn-card:is(:hover,:focus-visible) { border-color:var(--card); background:#1b3345; }
-.dawn-card.mine { border-color:#ffd96a; box-shadow:0 0 0 2px #ffd96a; }
-.dawn-card small { color:var(--card); font-size:11px; }
-.dawn-card img { width:40px; height:40px; image-rendering:pixelated; }
-.dawn-card b { font-size:16px; }
-.dawn-card p { margin:0; font-size:12px; line-height:1.45; color:#d6e2df; }
-.dawn-votes { margin-top:auto; min-height:16px; display:flex; flex-wrap:wrap; justify-content:center; gap:6px; font-size:11px; }
-.dawn-votes i { font-style:normal; }
-@media (prefers-reduced-motion:reduce) { .dawn-button.pending { animation:none; } }
+/* 새벽 카드: 화면 전체를 어둡게 덮고 카드를 한 장씩 나눠 준다. */
+.dawn-panel { position:fixed; inset:0; z-index:26; display:flex; flex-direction:column; align-items:center; justify-content:safe center; gap:clamp(10px,2.6vh,22px); padding:14px 12px; overflow:auto; overscroll-behavior:contain; pointer-events:auto; color:#f1ead8; word-break:keep-all; background:radial-gradient(ellipse 75% 60% at 50% 112%,#d9803c66,#7a3d4a33 45%,transparent 75%),#060b14d9; animation:dawn-fade .3s ease-out; }
+.dawn-panel header { text-align:center; }
+.dawn-panel header small { color:#ffc98a; font-size:13px; letter-spacing:.12em; }
+.dawn-panel h2 { margin:4px 0 0; font-size:clamp(22px,3.6vh,30px); color:#fff2cf; text-shadow:0 2px 0 #5a2f1c,0 0 22px #ffb35c66; }
+.dawn-chips { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:10px; font-size:12px; }
+.dawn-chips span { padding:4px 10px; background:#132431; border:1px solid #3d5a6b; }
+.dawn-chips .good { color:#a9f7bd; border-color:#4b9c66; background:#12301f; }
+.dawn-chips .bad { color:#ffc4b0; border-color:#a45a48; background:#331a17; }
+.dawn-cards { display:flex; flex-wrap:wrap; justify-content:center; gap:16px; perspective:1100px; }
+.dawn-card { --edge:color-mix(in srgb,var(--card) 72%,#0b131d); position:relative; flex:none; width:204px; min-height:292px; padding:5px; font:inherit; color:inherit; text-align:center; text-shadow:inherit; border:3px solid #0a0f17; background:linear-gradient(var(--card),var(--edge)); box-shadow:0 0 0 2px var(--edge),0 10px 0 -2px #03060c99; animation:card-deal .5s cubic-bezier(.2,1.15,.4,1) calc(var(--i)*90ms) backwards; }
+.card-face { display:flex; flex-direction:column; align-items:center; height:100%; min-height:276px; background:linear-gradient(color-mix(in srgb,var(--card) 16%,#101b28),#0d1722 60%); }
+.card-group { align-self:stretch; padding:5px 0 4px; font-size:12px; color:#0c131c; text-shadow:none; background:var(--card); }
+.card-art { width:180px; height:120px; margin-top:7px; image-rendering:pixelated; border:2px solid #060a10; outline:1px solid color-mix(in srgb,var(--card) 60%,#101b28); }
+.card-name { margin-top:10px; font-size:19px; color:#fff6df; }
+.card-name::after { content:''; display:block; width:36px; height:2px; margin:7px auto 0; background:var(--card); }
+.card-effect { margin:9px 10px 14px; font-size:13px; line-height:1.55; color:#d3dfe0; }
+.card-effect em { font-style:normal; color:var(--card); filter:brightness(1.2); }
+.dawn-card kbd { position:absolute; left:50%; bottom:-13px; transform:translateX(-50%); min-width:26px; padding:3px 6px; font:inherit; font-size:12px; color:#f1ead8; background:#0a0f17; border:2px solid var(--edge); }
+button.dawn-card { cursor:pointer; touch-action:manipulation; transition:transform .16s ease-out,box-shadow .16s,filter .16s; }
+button.dawn-card:is(:hover,:focus-visible) { transform:translateY(-12px) scale(1.03); outline:none; box-shadow:0 0 0 2px #fff2cf,0 0 30px color-mix(in srgb,var(--card) 65%,transparent),0 20px 0 -4px #03060c77; }
+button.dawn-card:active { transform:translateY(-4px); }
+.dawn-card.mine { box-shadow:0 0 0 3px #ffd96a,0 0 28px #ffd96a88; }
+.dawn-votes { position:absolute; left:8px; right:8px; top:26px; display:flex; flex-wrap:wrap; gap:4px; pointer-events:none; }
+.dawn-votes i { padding:2px 6px; font-style:normal; font-size:11px; color:#f4f8fa; background:#0a0f17e6; border-left:4px solid var(--who); animation:vote-pop .22s cubic-bezier(.3,1.7,.5,1); }
+.dawn-panel footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px 12px; margin-top:8px; font-size:12px; color:#c6d6d3; }
+.dawn-panel footer .btn { min-height:36px; padding:2px 10px; touch-action:manipulation; }
+.dawn-panel footer .btn:disabled { opacity:.5; cursor:default; }
+.dawn-panel.picked :is(footer,.dawn-chips,kbd) { visibility:hidden; }
+.dawn-panel.picked .dawn-card { opacity:.18; filter:saturate(.2); transform:translateY(16px) scale(.94); transition:all .3s; }
+.dawn-panel.picked .dawn-card.won { opacity:1; filter:none; transform:translateY(-8px) scale(1.07); box-shadow:0 0 0 3px #ffd96a,0 0 60px #ffd96aaa; }
+.dawn-card.won::after { content:''; position:absolute; inset:0; background:linear-gradient(115deg,transparent 35%,#ffffff99 50%,transparent 65%) no-repeat -160% 0/60% 100%; animation:card-shine .7s .12s ease-out; }
+.dawn-panel.collection .dawn-card { width:156px; min-height:224px; }
+.dawn-panel.collection .card-face { min-height:208px; }
+.dawn-panel.collection .card-art { width:120px; height:80px; }
+.dawn-panel.collection .card-name { margin-top:7px; font-size:15px; }
+.dawn-panel.collection .card-effect { margin:6px 7px 8px; font-size:12px; line-height:1.4; }
+.dawn-panel.collection .dawn-cards { gap:12px; max-width:920px; }
+@keyframes dawn-fade { from { opacity:0; } }
+@keyframes card-deal { from { opacity:0; transform:translateY(90px) rotateY(-75deg) rotate(5deg); } }
+@keyframes vote-pop { from { transform:scale(.3); opacity:0; } }
+@keyframes card-shine { to { background-position:260% 0; } }
+@media (max-height:600px), (max-width:900px) {
+  .dawn-card { width:164px; min-height:218px; }
+  .card-face { min-height:202px; }
+  .card-art { width:120px; height:80px; margin-top:5px; }
+  .card-name { margin-top:6px; font-size:16px; }
+  .card-name::after { margin-top:4px; }
+  .card-effect { margin:6px 7px 10px; font-size:12px; line-height:1.4; }
+  .dawn-chips { margin-top:6px; }
+  .dawn-cards { gap:12px; }
+}
+@media (max-height:440px) {
+  .dawn-panel { gap:8px; padding:8px 12px; }
+  .dawn-panel header small { display:none; }
+  .dawn-panel h2 { margin:0; font-size:19px; }
+  .dawn-chips { margin-top:5px; }
+}
+/* 협동에서는 카드를 보면서 채팅으로 의논한다. */
+#hud-root:has(.dawn-panel:not([hidden])) .chat-box { z-index:27; }
+@media (pointer:coarse) { .dawn-card kbd { display:none; } }
+@media (prefers-reduced-motion:reduce) { .dawn-button.pending, .dawn-panel, .dawn-card, .dawn-card.won::after, .dawn-votes i { animation:none; } button.dawn-card, .dawn-panel.picked .dawn-card { transition:none; } }
