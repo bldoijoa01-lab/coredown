@@ -1,3 +1,4 @@
+import { Presence } from './ui/presence';
 import { AccountSync } from './storage/accountSync';
 import { advanceDrones } from '../core/simulation/droneHangar';
 import { TouchControls, isTouchDevice, nearestInteractable } from './input/touchControls';
@@ -112,6 +113,7 @@ async function bootstrap(): Promise<void> {
   session.setAttribute('aria-label', '세션 메뉴');
   hudRoot.append(session);
   const chat = new ChatBox(hudRoot, (text) => transport.requestChat(text));
+  const presence = new Presence((message) => chat.add(message));
 
   const shouldPersistLocally = (): boolean =>
     transport.mode === 'local' || transport instanceof WebRtcHostTransport;
@@ -452,6 +454,8 @@ async function bootstrap(): Promise<void> {
     },
   );
 
+  presence.attach(hudRoot.querySelector('.top-right-stack')!);
+
   lobby = new LobbyModal(hudRoot, store, {
     getIdentity: () => identity,
     hasSession: () => inSession,
@@ -736,6 +740,7 @@ async function bootstrap(): Promise<void> {
 
     const blocked = portraitTouch.matches || lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen;
     chat.setEnabled(inSession && !blocked && transport.mode !== 'local');
+    presence.update(transport.getSimulation(), inSession && transport.mode !== 'local', !blocked);
     touchControls?.setEnabled(inSession && !blocked && !hud.hasBlockingPanel());
     if (inSession && !blocked && !hud.showFullMap) transport.sendInput({ ...frameInput, suitColor: profile.suit, visorColor: profile.visor });
     // 지도를 펼친 채로 걸을 수 있다. 이동만 보내고 채굴·사용은 막는다.

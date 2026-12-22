@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 37, date: '2026-12-22', title: '접속 알림', items: [
+    '협동에서 누가 들어오거나 나가면 채팅에 알려 줘요.',
+    '지금 접속 중인 사람이 오른쪽 위에 보여요.',
+  ] },
   { id: 36, date: '2026-12-22', title: '계정으로 이어하기', items: [
     '첫 화면의 로그인 · 회원가입에서 이름과 숫자 4자리로 계정을 만들 수 있어요.',
     '로그인하면 캐릭터, 저장한 월드, 협동 방 입장 기록이 다른 기기에서도 이어져요.',
