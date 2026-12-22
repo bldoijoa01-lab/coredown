@@ -1835,3 +1835,6 @@ button.dawn-card:active { transform:translateY(-4px); }
 }
 @keyframes panel-in { from { opacity:0; scale:.95; translate:0 10px; } }
 @keyframes panel-fade { from { opacity:0; } }
+
+.power-tag { margin-left:4px; padding:0 5px; border:1px solid #ffe27a66; border-radius:4px; font-size:11px; font-weight:400; color:#ffe27a; white-space:nowrap; }
+.power-tag.makes { border-color:#9be56466; color:#9be564; }

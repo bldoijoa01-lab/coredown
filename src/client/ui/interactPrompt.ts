@@ -43,7 +43,21 @@ function contents(sim: GameSimulation, coord: TileCoord, object: TileObjectType)
   return CARGO_LOOT[index] ?? [];
 }
 
+/** 전기를 쓰는 설비면 제목 옆에 전기 상태를 붙인다. */
 function describe(sim: GameSimulation, coord: TileCoord, hovered: boolean): Prompt | null {
+  const found = describeObject(sim, coord, hovered);
+  const key = tileKey(coord);
+  const node = sim.power.nodes.get(key);
+  if (!node || node.demandWatts <= 0 || node.kind === 'core') return found;
+  const share = sim.power.satisfactionOf(key);
+  const power = share < BALANCE.POWER_MIN_OPERATING_SATISFACTION ? '전기 없음!' : share < 1 ? '전기 부족!' : `전기 ${node.demandWatts}W 사용`;
+  if (found) return { ...found, title: `${found.title} · ${power}` };
+  if (!hovered) return null;
+  const name = getObjectDefinition(sim.world.getTile(coord).object).displayName.replace(/\s*\(.*\)$/, '');
+  return { x: coord.x + 0.5, y: coord.y, title: name, key: '', action: share < 1 ? `${power} 발전기를 이어 줘` : power, items: [] };
+}
+
+function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean): Prompt | null {
   const object = sim.world.getTile(coord).object;
   if (object === TileObjectType.None) return null;
   const def = getObjectDefinition(object);

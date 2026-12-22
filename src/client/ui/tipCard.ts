@@ -59,8 +59,9 @@ export class TipCard {
   }
 
   private dismiss(): void {
+    // 이미 여러 재료를 가진 월드에서 팁이 연달아 쏟아지지 않게 한다.
+    this.wait = this.tip?.id.startsWith('material:') ? GAP_SEC * 4 : GAP_SEC;
     this.tip = null;
-    this.wait = GAP_SEC;
     this.root.hidden = true;
   }
 }
