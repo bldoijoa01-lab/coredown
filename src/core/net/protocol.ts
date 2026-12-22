@@ -1,3 +1,4 @@
+import type { DroneHangarState } from '../simulation/droneHangar';
 import type { RaidTypeId } from '../simulation/namedRaids';
 import type { FoodBuff, PlanterState } from '../simulation/farming';
 import type { MoveAmount } from '../items/inventory';
@@ -201,6 +202,8 @@ export interface StatePacket {
   readonly dropBags: readonly DeathDropBag[];
   readonly furnaces: readonly FurnaceState[];
   readonly planters?: readonly PlanterState[];
+  readonly hangar?: DroneHangarState | null;
+  readonly hangarContributions?: readonly (readonly [ItemId, number])[];
   readonly assemblers?: readonly AssemblerState[];
   readonly researchStations?: readonly TileCoord[];
   readonly electricLamps?: readonly TileCoord[];

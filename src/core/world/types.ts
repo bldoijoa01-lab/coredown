@@ -85,6 +85,9 @@ export enum TileObjectType {
   WildBerry = 44,
   WildGrain = 45,
   WildMushroom = 46,
+  /** 함선 모듈 자리. 재료를 넣으면 격납고가 된다. */
+  HangarFrame = 47,
+  DroneHangar = 48,
 }
 
 export interface TileObjectDefinition {

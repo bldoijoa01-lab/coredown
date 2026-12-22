@@ -24,7 +24,8 @@ export interface KeyGuideState {
 const OPEN = [TileObjectType.Chest, TileObjectType.RestoredWreck, TileObjectType.CargoCrate];
 const USE = [TileObjectType.Workbench, TileObjectType.Furnace, TileObjectType.Core, TileObjectType.Assembler,
   TileObjectType.ResearchStation, TileObjectType.RocketPad, TileObjectType.Turret, TileObjectType.Generator,
-  TileObjectType.PowerSwitch, TileObjectType.Planter];
+  TileObjectType.PowerSwitch, TileObjectType.Planter,
+  TileObjectType.HangarFrame, TileObjectType.DroneHangar];
 const SURVEY = [TileObjectType.ShipWreck, TileObjectType.SurveyedWreck, TileObjectType.AncientTerminal, TileObjectType.SurveyedTerminal];
 
 /** 지금 누르면 뭔가 되는 키만 위에서부터 보여 준다. */

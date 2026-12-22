@@ -372,6 +372,23 @@ function buildPlanter(frame: number): Texture {
   return toNearestTexture(addOutline(c, '#171d29'));
 }
 
+/** 격납고 자리(점선 발판)와 완성된 격납고. 드론은 두 장을 번갈아 그려 떠 있게 한다. */
+function buildHangar(built: boolean, frame: number): Texture {
+  const [c, ctx] = makeCanvas(32, 40);
+  if (!built) {
+    for (let x = 3; x < 29; x += 6) { px(ctx, x, 24, 3, 2, '#7ff0d8'); px(ctx, x, 36, 3, 2, '#7ff0d8'); }
+    for (let y = 24; y < 37; y += 5) { px(ctx, 2, y, 2, 3, '#7ff0d8'); px(ctx, 28, y, 2, 3, '#7ff0d8'); }
+    px(ctx, 14, 27, 4, 8, '#7ff0d8'); px(ctx, 12, 29, 8, 4, '#7ff0d8');
+    return toNearestTexture(c);
+  }
+  px(ctx, 3, 20, 26, 17, '#56747a'); px(ctx, 3, 20, 26, 2, '#769699'); px(ctx, 1, 14, 30, 7, '#a9bcae'); px(ctx, 1, 14, 30, 2, '#dbe6d3');
+  px(ctx, 8, 24, 16, 13, '#152b35'); px(ctx, 10, 26, 12, 11, '#20353b'); px(ctx, 3, 31, 5, 3, '#e08347'); px(ctx, 24, 31, 5, 3, '#e08347');
+  // 문 안팎을 드나드는 드론
+  const y = frame === 0 ? 4 : 7;
+  px(ctx, 12, y + 2, 8, 4, '#d9e4ea'); px(ctx, 14, y + 3, 4, 2, '#5ef2ff'); px(ctx, 9, y, 6, 1, '#9fb4bd'); px(ctx, 17, y, 6, 1, '#9fb4bd'); px(ctx, 11, y + 1, 2, 2, '#596877'); px(ctx, 19, y + 1, 2, 2, '#596877');
+  return toNearestTexture(addGroundShadow(addOutline(c, '#171d29'), 16, 37, 15, 3, 0.34));
+}
+
 function buildAlienGrassCanvas(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 18);
   const blades: Array<[number, number, string]> = [
@@ -1318,6 +1335,13 @@ export class PixelSpriteAtlas {
         const key = `wild/${obj}`;
         let texture = this.surveyTextures.get(key);
         if (!texture) { texture = buildWildPlant(obj); this.surveyTextures.set(key, texture); }
+        return texture;
+      }
+      case TileObjectType.HangarFrame: case TileObjectType.DroneHangar: {
+        const built = obj === TileObjectType.DroneHangar;
+        const key = `hangar/${built ? 1 : 0}/${built ? animFrame & 1 : 0}`;
+        let texture = this.surveyTextures.get(key);
+        if (!texture) { texture = buildHangar(built, animFrame & 1); this.surveyTextures.set(key, texture); }
         return texture;
       }
       case TileObjectType.Planter: {

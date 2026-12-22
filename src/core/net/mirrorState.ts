@@ -124,6 +124,8 @@ export function buildStatePacket(
     stats: { ...sim.stats },
     latestRaidReport: sim.latestRaidReport,
     guideFlags: [...sim.guideFlags],
+    hangar: sim.hangar ? { ...sim.hangar, stock: [...sim.hangar.stock] } : null,
+    hangarContributions: [...sim.hangarContributions],
     players,
     enemies: sim.enemies.map((e) => ({
       ...e,
@@ -216,6 +218,9 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
 
   mirrorSim.stats.survivedSeconds = packet.stats.survivedSeconds;
   mirrorSim.latestRaidReport = packet.latestRaidReport ?? null;
+  mirrorSim.hangar = packet.hangar ? { ...packet.hangar, stock: [...packet.hangar.stock] } : null;
+  mirrorSim.hangarContributions.clear();
+  for (const [id, count] of packet.hangarContributions ?? []) mirrorSim.hangarContributions.set(id, count);
   mirrorSim.guideFlags.clear();
   for (const flag of packet.guideFlags ?? []) mirrorSim.guideFlags.add(flag);
   mirrorSim.stats.enemiesKilled = packet.stats.enemiesKilled;

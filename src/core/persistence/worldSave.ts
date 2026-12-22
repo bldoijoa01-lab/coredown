@@ -1,3 +1,4 @@
+import type { DroneHangarState } from '../simulation/droneHangar';
 import type { FoodBuff, PlanterState } from '../simulation/farming';
 import { BALANCE, type Difficulty } from '../config/balance';
 import { Inventory } from '../items/inventory';
@@ -110,6 +111,8 @@ export interface WorldSaveSnapshot {
   readonly shipContributions?: readonly (readonly [ItemId, number])[];
   readonly furnaces: readonly FurnaceState[];
   readonly planters?: readonly PlanterState[];
+  readonly hangar?: DroneHangarState | null;
+  readonly hangarContributions?: readonly (readonly [ItemId, number])[];
   readonly assemblers?: readonly AssemblerState[];
   readonly researchStations?: readonly TileCoord[];
   readonly electricLamps?: readonly TileCoord[];
@@ -243,6 +246,8 @@ export function serializeSimulation(
     exploredCells: Array.from(sim.exploredCells),
     chests,
     shipContributions: [...sim.shipContributions],
+    hangar: sim.hangar ? { ...sim.hangar, coord: { ...sim.hangar.coord }, stock: [...sim.hangar.stock] } : null,
+    hangarContributions: [...sim.hangarContributions],
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
     planters: Array.from(sim.planters.values()).map((c) => ({ ...c, coord: { ...c.coord } })),
     assemblers: Array.from(sim.assemblers.values()).map((a) => ({ ...a, coord: { ...a.coord } })),
@@ -394,6 +399,9 @@ export function deserializeSimulation(
   sim.stats.structuresBuilt = snapshot.stats.structuresBuilt;
   sim.stats.nestsDestroyed = snapshot.stats.nestsDestroyed ?? 0;
 
+  sim.hangar = snapshot.hangar ? { ...snapshot.hangar, coord: { ...snapshot.hangar.coord }, stock: [...snapshot.hangar.stock] } : null;
+  sim.hangarContributions.clear();
+  for (const [id, count] of snapshot.hangarContributions ?? []) sim.hangarContributions.set(id, count);
   sim.shipContributions.clear();
   for (const [id, count] of snapshot.shipContributions ?? []) sim.shipContributions.set(id, count);
   sim.chests.clear();

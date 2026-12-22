@@ -1,3 +1,4 @@
+import { advanceDrones } from '../core/simulation/droneHangar';
 import { TouchControls, isTouchDevice, nearestInteractable } from './input/touchControls';
 import { ToolKind, getItemDefinition } from '../core';
 import { ChatBox } from './ui/chat';
@@ -353,12 +354,17 @@ async function bootstrap(): Promise<void> {
       localPlayerId: identity.playerId,
       localPlayerName: identity.playerName,
     });
+    let droneGain = 0;
     if (opts.initialSnapshot) {
-      local.loadSnapshot(opts.initialSnapshot);
+      const loaded = local.loadSnapshot(opts.initialSnapshot);
+      // 게임을 끈 동안에도 드론은 상한까지 모은다.
+      const away = Date.now() - Date.parse(opts.initialSnapshot.savedAt);
+      if (loaded.hangar) droneGain = advanceDrones(loaded.hangar, Math.floor(away / 1000));
     }
     switchTransport(local, opts.worldId, opts.worldName);
     await saveCurrentWorld('manual', true);
-    hud.showToast(opts.initialSnapshot ? `${opts.worldName} · 이어서 탐사해요.` : `${opts.worldName} · 착륙 준비`, 2.4);
+    hud.showToast(droneGain > 0 ? `${opts.worldName} · 자리를 비운 동안 드론이 ${droneGain}개를 모았어요.`
+      : opts.initialSnapshot ? `${opts.worldName} · 이어서 탐사해요.` : `${opts.worldName} · 착륙 준비`, droneGain > 0 ? 4 : 2.4);
   };
 
   hud = new Stage1Hud(

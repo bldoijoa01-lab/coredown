@@ -1,3 +1,4 @@
+import { DRONE_COST, DRONE_GOODS, HANGAR_OFFSET, advanceDrones, droneTotal, type DroneHangarState } from './droneHangar';
 import { NAMED_RAIDS, SIEGE_LEADER, raidSize, raidTypeFor, type RaidTypeId } from './namedRaids';
 import { CROPS, FOODS, HARVEST_YIELD, SATIETY, satietyMultiplier, type PlanterState } from './farming';
 import { PREDICTION_SNAP_TILES } from '../net/movementPrediction';
@@ -234,6 +235,8 @@ export class GameSimulation {
   public readonly chests = new Map<string, Inventory>();
   /** 함선 복원 1단계에 넣은 재료(아이템 id → 수량). 팀 공용이며 저장된다. */
   public readonly shipContributions = new Map<ItemId, number>();
+  public hangar: DroneHangarState | null = null;
+  public readonly hangarContributions = new Map<ItemId, number>();
   public readonly furnaces = new Map<string, FurnaceState>();
   public readonly assemblers = new Map<string, AssemblerState>();
   public readonly researchStations = new Map<string, TileCoord>();
@@ -798,6 +801,7 @@ export class GameSimulation {
 
     this.world.tickRegrowth(safeDt);
     this.tickPlanters(safeDt, isNight);
+    if (this.hangar) advanceDrones(this.hangar, safeDt);
     for (const p of this.getConnectedPlayers()) this.tickFood(p, safeDt, inputs.get(p.id));
     this.tickFurnaces(safeDt);
     this.tickPower(safeDt);
@@ -919,6 +923,7 @@ export class GameSimulation {
     if (this.nextSurvey > 0) return;
     this.nextSurvey = 1;
     // 비운 화물 상자는 기록해 둔다. 참가자 화면은 자기가 연 상자만 받고, 비운 상자는 보관에 다시 쓰이기 때문이다.
+    this.ensureHangarFrame();
     for (const c of this.uncheckedCrates()) if (this.chests.get(tileKey(c))?.isEmpty) this.guideFlags.add(crateFlag(c));
     if (this.isNight() && this.coreCoord) this.guideFlags.add('night');
     if ([...this.generators.values()].some((g) => g.fuelSeconds > 0)) this.guideFlags.add('generator-running');
@@ -2452,6 +2457,14 @@ export class GameSimulation {
         this.closeModals(p.id);
         this.interactLandmark(p, aimed, aimedObj); return;
       }
+      if (aimedObj === TileObjectType.HangarFrame) {
+        this.closeModals(p.id);
+        this.contributeToHangar(p, aimed); return;
+      }
+      if (aimedObj === TileObjectType.DroneHangar) {
+        this.closeModals(p.id);
+        this.useHangar(p); return;
+      }
       if (aimedObj === TileObjectType.Planter) {
         this.closeModals(p.id);
         this.usePlanter(p, aimed); return;
@@ -3284,6 +3297,68 @@ export class GameSimulation {
     p.inventory.removeItem(ItemId.BasicAmmo, load);
     turret.ammo += load;
     this.emitToast(`포탑에 탄약 ${load}발 장전 (${turret.ammo}/${turret.maxAmmo})`, p.id);
+  }
+
+  /** 함선 기지 곁에 모듈 자리를 만든다. 사람이 지은 것이 있으면 치울 때까지 기다린다. */
+  private ensureHangarFrame(): void {
+    if (!this.hasShipBase || !this.coreCoord || this.hangar) return;
+    const coord = { x: this.coreCoord.x + HANGAR_OFFSET.x, y: this.coreCoord.y + HANGAR_OFFSET.y, layer: this.coreCoord.layer };
+    const tile = this.world.getTile(coord);
+    if (tile.object === TileObjectType.HangarFrame || tile.object === TileObjectType.DroneHangar) return;
+    if (isPlayerBuiltStructure(tile.object) || tile.object === TileObjectType.CargoCrate) {
+      this.guideOnce('hangar-blocked', '기지 오른쪽 격납고 자리에 설치물이 있어요. 치우면 드론 격납고를 지을 수 있어요.');
+      return;
+    }
+    // 누가 그 칸에 서 있으면 비켜날 때까지 둔다.
+    if (this.getConnectedPlayers().some((p) => p.layer === coord.layer && Math.abs(p.x - coord.x - .5) < .9 && Math.abs(p.y - coord.y - .5) < .9)) return;
+    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.HangarFrame));
+  }
+
+  private contributeToHangar(p: PlayerState, coord: TileCoord): void {
+    const given = (id: ItemId): number => this.hangarContributions.get(id) ?? 0;
+    const progress = (): string => DRONE_COST.map(({ id, need }) => `${getItemDefinition(id).displayName} ${given(id)}/${need}`).join(' · ');
+    const held = p.inventory.getSlot(p.selectedHotbarSlot);
+    const wanted = DRONE_COST.find(({ id }) => id === held.id);
+    const amount = wanted ? Math.min(wanted.need - given(wanted.id), p.inventory.countOf(wanted.id)) : 0;
+    if (!wanted || amount <= 0 || !p.inventory.removeItem(wanted.id, amount)) {
+      this.emitToast(`드론 격납고 ${progress()} (재료를 손에 들고 우클릭)`, p.id);
+      return;
+    }
+    this.hangarContributions.set(wanted.id, given(wanted.id) + amount);
+    if (!DRONE_COST.every(({ id, need }) => given(id) >= need)) {
+      this.emitToast(`${p.name}님이 격납고에 재료를 넣었어요. ${progress()}`);
+      return;
+    }
+    const tile = this.world.getTile(coord);
+    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.DroneHangar));
+    this.hangar = { coord: { ...coord }, stock: [0, 0, 0], focus: ItemId.None, carry: 0 };
+    this.emitToast('함선 AI · 드론 격납고 완성! 드론이 목재·돌·섬유를 모아 와요. 우클릭해서 꺼내세요.');
+    for (const listener of this.milestoneListeners) listener();
+  }
+
+  /** 자원을 손에 들면 그 자원에 집중시키고, 아니면 모인 것을 꺼낸다. */
+  private useHangar(p: PlayerState): void {
+    const hangar = this.hangar;
+    if (!hangar) return;
+    const held = p.inventory.getSlot(p.selectedHotbarSlot).id;
+    if ((DRONE_GOODS as readonly ItemId[]).includes(held)) {
+      hangar.focus = hangar.focus === held ? ItemId.None : held;
+      this.emitToast(hangar.focus === ItemId.None ? '드론이 골고루 모아요.' : `드론이 ${getItemDefinition(held).displayName}만 모아요. 다시 우클릭하면 골고루.`, p.id);
+      return;
+    }
+    if (droneTotal(hangar) === 0) {
+      this.emitToast('아직 모인 게 없어요. 목재·돌·섬유를 들고 우클릭하면 그것만 모아요.', p.id);
+      return;
+    }
+    const taken: string[] = [];
+    DRONE_GOODS.forEach((id, i) => {
+      const have = hangar.stock[i]!;
+      if (have <= 0) return;
+      const got = have - p.inventory.addItem(id, have);
+      hangar.stock[i] = have - got;
+      if (got > 0) taken.push(`${getItemDefinition(id).displayName} ${got}`);
+    });
+    this.emitToast(taken.length ? `드론이 모은 것: ${taken.join(' · ')}` : '가방이 가득 차 꺼낼 수 없어요.', p.id);
   }
 
   private usePlanter(p: PlayerState, coord: TileCoord): void {
