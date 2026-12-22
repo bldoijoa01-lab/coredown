@@ -11,14 +11,14 @@ function connect(id: string): HubClient & { sent: string[] } {
 describe('malformed co-op messages', () => {
   it('answers with an error and keeps serving other clients', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const hub = new RoomHub({ store: { read: async () => null, write: async () => {} }, accessCode: '1234' });
+    const hub = new RoomHub({ store: { read: async () => null, write: async () => {} } });
     const bad = connect('bad');
     for (const raw of ['null', '{', '{"type":"signal_join"}', '{"type":"signal_offer"}',
-      '{"type":"ws_join","accessCode":"1234"}', '{"type":"ws_create","accessCode":"1234","initialSnapshot":{}}']) {
+      '{"type":"ws_join"}', '{"type":"ws_create","initialSnapshot":{}}']) {
       await expect(hub.handleMessage(bad, raw)).resolves.toBeUndefined();
     }
     const good = connect('good');
-    await hub.handleMessage(good, JSON.stringify({ type: 'ws_create', accessCode: '1234', playerId: 'p', playerName: '팀원' }));
+    await hub.handleMessage(good, JSON.stringify({ type: 'ws_create', playerId: 'p', playerName: '팀원' }));
     for (const raw of ['{"type":"action"}', '{"type":"input"}']) {
       await expect(hub.handleMessage(good, raw)).resolves.toBeUndefined();
     }

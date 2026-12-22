@@ -11,7 +11,6 @@ const ROOM_EXPORT = '/__room/';
 
 interface Env {
   HUB: CfDurableObjectNamespace;
-  COREDOWN_ACCESS_CODE?: string;
 }
 
 let nextClientId = 1;
@@ -69,7 +68,7 @@ export class CoredownHub {
       return response.ok ? response.text() : null;
     });
     this.accounts = new AccountService(this.saves);
-    this.hub = new RoomHub({ store, accessCode: env.COREDOWN_ACCESS_CODE });
+    this.hub = new RoomHub({ store });
     this.hub.startLoop();
   }
 

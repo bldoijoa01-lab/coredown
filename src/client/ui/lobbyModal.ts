@@ -6,7 +6,7 @@ import {
   type WorldSaveSnapshot,
   type WorldSlotMeta,
 } from '../../core';
-import { defaultWsUrl, RoomAccessError } from '../net/webSocketTransport';
+import { defaultWsUrl } from '../net/webSocketTransport';
 import type { PlayerIdentity, WorldSaveStore } from '../storage/indexedDbStore';
 import { getHudIconUrl } from './pixelUiSprites';
 
@@ -35,14 +35,12 @@ export interface LobbyCallbacks {
     hardcore: boolean;
     mode: StartMode;
     wsUrl: string;
-    accessCode?: string;
   }): Promise<void>;
-  onLoadWorld(worldId: string, mode: StartMode, wsUrl: string, accessCode?: string): Promise<void>;
+  onLoadWorld(worldId: string, mode: StartMode, wsUrl: string): Promise<void>;
   onJoinRoom(opts: {
     roomCode: string;
     mode: 'websocket' | 'webrtc';
     wsUrl: string;
-    accessCode?: string;
   }): Promise<void>;
   onImportSnapshot(snapshot: WorldSaveSnapshot, mode: StartMode, wsUrl: string): Promise<void>;
   onSaveNow(): Promise<void>;
@@ -63,7 +61,6 @@ export class LobbyModal {
   private savedWorlds: WorldSlotMeta[] = [];
   private statusText = '';
   private statusError = false;
-  private accessError = '';
   private busy = false;
 
   private draftWorldName = '새 개척 기지';
@@ -112,7 +109,6 @@ export class LobbyModal {
     this.backdrop.style.display = 'flex';
     this.statusText = '';
     this.statusError = false;
-    this.accessError = '';
     await this.refreshSaves();
     this.render();
     this.card.querySelector<HTMLElement>('button')?.focus();
@@ -121,9 +117,6 @@ export class LobbyModal {
   public close(): void {
     this.isOpen = false;
     this.invited = false;
-    this.accessError = '';
-    const access = this.card.querySelector<HTMLInputElement>('#lobby-access-code');
-    if (access) access.value = '';
     this.backdrop.style.display = 'none';
     if (this.previousFocus?.getClientRects().length) this.previousFocus.focus();
   }
@@ -225,7 +218,6 @@ export class LobbyModal {
       btn.addEventListener('click', () => {
         this.activeTab = id;
         this.statusText = '';
-        this.accessError = '';
         if (id === 'continue' || id === 'manage') {
           void this.refreshSaves();
         }
@@ -322,7 +314,6 @@ export class LobbyModal {
     }
     modeSelect.addEventListener('change', () => {
       this.draftMode = modeSelect.value as StartMode;
-      this.accessError = '';
       this.render();
     });
     grid.appendChild(this.makeField('플레이 모드', modeSelect));
@@ -334,7 +325,6 @@ export class LobbyModal {
       this.draftWsUrl = wsInput.value;
     });
     grid.appendChild(this.makeField('시그널링 / WebSocket 주소', wsInput));
-    const access = this.draftMode === 'websocket' ? this.addAccessField(grid) : undefined;
 
     container.appendChild(grid);
 
@@ -355,14 +345,13 @@ export class LobbyModal {
     startBtn.textContent = this.busy ? '연결 중...' : '월드 생성 및 시작';
     startBtn.disabled = this.busy;
     startBtn.addEventListener('click', () => {
-      void this.runConnection(access, accessCode => this.callbacks.onCreateWorld({
+      void this.runConnection(() => this.callbacks.onCreateWorld({
           worldName: this.draftWorldName.trim() || '새 개척 기지',
           seed: Math.abs(parseInt(this.draftSeed, 10) || (Date.now() & 0x7fffffff) || 2026),
           difficulty: this.draftDifficulty,
           hardcore: this.draftHardcore,
           mode: this.draftMode,
           wsUrl: this.draftWsUrl.trim() || defaultWsUrl(),
-          accessCode,
       }), '월드 생성 실패');
     });
     container.appendChild(startBtn);
@@ -378,7 +367,6 @@ export class LobbyModal {
       return;
     }
 
-    const access = this.addAccessField(container);
     for (const meta of this.savedWorlds) {
       const row = document.createElement('div');
       row.className = 'save-row';
@@ -404,8 +392,8 @@ export class LobbyModal {
         b.textContent = label;
         b.disabled = this.busy;
         b.addEventListener('click', () => {
-          void this.runConnection(mode === 'websocket' ? access : undefined, accessCode =>
-            this.callbacks.onLoadWorld(meta.worldId, mode, this.draftWsUrl.trim() || defaultWsUrl(), accessCode), '월드 불러오기 실패');
+          void this.runConnection(() =>
+            this.callbacks.onLoadWorld(meta.worldId, mode, this.draftWsUrl.trim() || defaultWsUrl()), '월드 불러오기 실패');
         });
         return b;
       };
@@ -470,7 +458,6 @@ export class LobbyModal {
     modeSelect.append(optWs, optRtc);
     modeSelect.addEventListener('change', () => {
       this.draftJoinMode = modeSelect.value as 'websocket' | 'webrtc';
-      this.accessError = '';
       this.render();
     });
     if (!this.invited) grid.appendChild(this.makeField('접속 방식', modeSelect));
@@ -480,7 +467,6 @@ export class LobbyModal {
       this.draftWsUrl = wsInput.value;
     });
     if (!this.invited) grid.appendChild(this.makeField('서버 / 시그널링 주소', wsInput));
-    const access = this.draftJoinMode === 'websocket' ? this.addAccessField(grid) : undefined;
 
     container.appendChild(grid);
 
@@ -494,11 +480,10 @@ export class LobbyModal {
         this.setStatus('6자리 방 코드를 입력해 주세요.', true);
         return;
       }
-      void this.runConnection(access, accessCode => this.callbacks.onJoinRoom({
+      void this.runConnection(() => this.callbacks.onJoinRoom({
           roomCode: code,
           mode: this.draftJoinMode,
           wsUrl: this.draftWsUrl.trim() || defaultWsUrl(),
-          accessCode,
       }), '방 참가 실패');
     });
     container.appendChild(joinBtn);
@@ -530,62 +515,20 @@ export class LobbyModal {
     container.append(desc, fileInput);
   }
 
-  private addAccessField(parent: HTMLElement): HTMLInputElement {
-    const input = this.makeInput('', '숫자 4자리');
-    input.id = 'lobby-access-code';
-    input.type = 'password';
-    input.inputMode = 'numeric';
-    input.autocomplete = 'off';
-    input.maxLength = 4;
-    input.disabled = this.busy;
-    const field = this.makeField('공용 접속 코드', input);
-    field.classList.add('lobby-access-field');
-    const help = document.createElement('small');
-    help.id = 'lobby-access-help';
-    help.textContent = this.accessError || '운영자가 알려 준 코드예요. 상시 협동에서만 필요해요.';
-    if (this.accessError) {
-      help.setAttribute('role', 'alert');
-      input.setAttribute('aria-invalid', 'true');
-    }
-    input.setAttribute('aria-describedby', help.id);
-    field.appendChild(help);
-    parent.appendChild(field);
-    return input;
-  }
-
-  private async runConnection(
-    field: HTMLInputElement | undefined,
-    action: (accessCode?: string) => Promise<void>,
-    fallback: string,
-  ): Promise<void> {
+  private async runConnection(action: () => Promise<void>, fallback: string): Promise<void> {
     if (this.busy) return;
-    const accessCode = field?.value;
-    this.accessError = '';
     this.statusText = '';
-    if (field && !/^[0-9]{4}$/.test(accessCode ?? '')) {
-      this.accessError = '공용 접속 코드 4자리를 입력해 주세요.';
-      this.render();
-      this.card.querySelector<HTMLInputElement>('#lobby-access-code')?.focus();
-      return;
-    }
-    if (field) field.value = '';
     this.busy = true;
     this.render();
     try {
-      await action(accessCode);
+      await action();
       this.close();
     } catch (err) {
-      if (err instanceof RoomAccessError) this.accessError = err.message;
-      else {
-        this.statusText = err instanceof Error ? err.message : fallback;
-        this.statusError = true;
-      }
+      this.statusText = err instanceof Error ? err.message : fallback;
+      this.statusError = true;
     } finally {
       this.busy = false;
-      if (this.isOpen) {
-        this.render();
-        if (this.accessError) this.card.querySelector<HTMLInputElement>('#lobby-access-code')?.focus();
-      }
+      if (this.isOpen) this.render();
     }
   }
 

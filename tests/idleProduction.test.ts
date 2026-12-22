@@ -85,15 +85,14 @@ describe('idle production', () => {
   it('settles once across competing first joins after reopening a saved room, but never for legacy timestamps', async () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(10_000);
     try {
-      const accessCode = '0713'; // Test fixture only.
       const records = new Map<string, string>();
       const store = { read: async (key: string) => records.get(key) ?? null,
         write: async (key: string, text: string) => { records.set(key, text); } };
-      const hub = new RoomHub({ store, accessCode });
+      const hub = new RoomHub({ store });
       function client(id: string) {
         const messages: HostToClientMessage[] = [];
         const socket: HubClient = { id, close: () => {}, send: text => messages.push(JSON.parse(text)) };
-        const send = (target: RoomHub, msg: object) => target.handleMessage(socket, JSON.stringify({ ...msg, accessCode, playerId: id, playerName: id }));
+        const send = (target: RoomHub, msg: object) => target.handleMessage(socket, JSON.stringify({ ...msg, playerId: id, playerName: id }));
         const welcome = () => messages.filter(m => m.type === 'welcome').at(-1)!;
         return { socket, send, welcome };
       }
@@ -115,7 +114,7 @@ describe('idle production', () => {
       const oldWorld = JSON.parse(records.get(roomCode)!);
       delete oldWorld.emptySince;
 
-      const restored = new RoomHub({ store, accessCode });
+      const restored = new RoomHub({ store });
       clock.mockReturnValue(22_000);
       await Promise.all([host.send(restored, join), peer.send(restored, join)]);
       for (const client of [host, peer]) {
@@ -129,7 +128,7 @@ describe('idle production', () => {
       await restored.shutdown();
 
       records.set(roomCode, JSON.stringify(oldWorld));
-      await host.send(new RoomHub({ store, accessCode }), join);
+      await host.send(new RoomHub({ store }), join);
       expect(host.welcome().snapshot.furnaces[0]?.outputCount).toBe(0);
       expect(host.welcome().journal?.settlementId).toBeUndefined();
     } finally { clock.mockRestore(); }

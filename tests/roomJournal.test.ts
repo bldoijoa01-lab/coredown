@@ -19,11 +19,10 @@ describe('persistent room journal', () => {
   });
 
   it('sends an actual teammate build on return, preserves it on room reload, and opens legacy saves', async () => {
-    const code = '0713'; // Test fixture only.
     const storage = new Map<string, string>();
     const store = { read: async (key: string) => storage.get(key) ?? null,
       write: async (key: string, value: string) => { storage.set(key, value); } };
-    const hub = new RoomHub({ store, accessCode: code });
+    const hub = new RoomHub({ store });
     function client(id: string) {
       const messages: HostToClientMessage[] = [];
       const socket: HubClient = { id, close: () => {}, send: raw => messages.push(JSON.parse(raw)) };
@@ -33,10 +32,10 @@ describe('persistent room journal', () => {
     }
     const host = client('host');
     const scout = client('scout');
-    await host.send(hub, { type: 'ws_create', accessCode: code, seed: 707, playerId: 'host', playerName: '방장',
+    await host.send(hub, { type: 'ws_create', seed: 707, playerId: 'host', playerName: '방장',
       initialSnapshot: serializeSimulation(new GameSimulation(707, 256, { localPlayerId: 'host' }), { worldId: 'w', worldName: 'w', reason: 'manual' }) });
     const roomCode = host.welcome().roomCode;
-    const join = { type: 'ws_join', accessCode: code, roomCode, playerId: 'scout', playerName: '정찰대' };
+    const join = { type: 'ws_join', roomCode, playerId: 'scout', playerName: '정찰대' };
     await scout.send(hub, join);
     expect(scout.welcome().journal).toEqual({ after: null, entries: [] });
     hub.handleClose(scout.socket);
@@ -47,7 +46,7 @@ describe('persistent room journal', () => {
     expect(entry).toMatchObject({ id: 1, kind: 'built', coord: { x: 1, y: 0, layer: 0 } });
     await hub.shutdown();
 
-    const restored = new RoomHub({ store, accessCode: code });
+    const restored = new RoomHub({ store });
     await scout.send(restored, join);
     expect(scout.welcome().journal).toEqual({ after: 0, entries: [entry] });
     expect(scout.welcome().snapshot.coreCoord).toEqual({ x: 1, y: 0, layer: 0 });
@@ -56,7 +55,7 @@ describe('persistent room journal', () => {
 
     const { roomJournal: _, ...oldRecord } = JSON.parse(storage.get(roomCode)!);
     storage.set(roomCode, JSON.stringify(oldRecord));
-    await scout.send(new RoomHub({ store, accessCode: code }), join);
+    await scout.send(new RoomHub({ store }), join);
     expect(scout.welcome().journal).toEqual({ after: null, entries: [] });
     expect(scout.welcome().snapshot.coreCoord).toEqual({ x: 1, y: 0, layer: 0 });
   });

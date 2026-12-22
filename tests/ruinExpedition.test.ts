@@ -5,7 +5,6 @@ import type { RoomBoardCommand } from '../src/core/net/roomBoard';
 import { RoomHub, type HubClient } from '../src/server/roomHub';
 
 it('resumes an optional ruin expedition, requires an alive teammate at the terminal, and pays once', async () => {
-  const accessCode = '0713'; // Test fixture only.
   const disk = new Map<string, string>();
   const store = { read: async (key: string) => disk.get(key) ?? null,
     write: async (key: string, text: string) => { disk.set(key, text); } };
@@ -31,14 +30,14 @@ it('resumes an optional ruin expedition, requires an alive teammate at the termi
     const messages: HostToClientMessage[] = [];
     const socket: HubClient = { id, close: () => {}, send: raw => messages.push(JSON.parse(raw)) };
     const send = (hub: RoomHub, msg: object) => hub.handleMessage(socket,
-      JSON.stringify({ ...msg, accessCode, playerId: id, playerName: id }));
+      JSON.stringify({ ...msg, playerId: id, playerName: id }));
     const latest = <T extends HostToClientMessage['type']>(type: T) => messages.filter(m => m.type === type).at(-1) as Extract<HostToClientMessage, { type: T }>;
     const command = (hub: RoomHub, command: RoomBoardCommand) => send(hub, { type: 'board_command', command });
     const join = (hub: RoomHub, roomCode: string) => send(hub, { type: 'ws_join', roomCode });
     return { send, latest, command, join };
   }
   const host = client('host'), peer = client('peer');
-  const open = new RoomHub({ store, accessCode });
+  const open = new RoomHub({ store });
   await host.send(open, { type: 'ws_create', initialSnapshot });
   const roomCode = host.latest('welcome').roomCode;
   const simulation = (hub: RoomHub) => hub['rooms'].get(roomCode)!.sim;
@@ -69,7 +68,7 @@ it('resumes an optional ruin expedition, requires an alive teammate at the termi
   turret.ammo = 0; // Once accepted, the team doesn't lose its expedition if the outpost needs repair.
   await open.shutdown();
 
-  const restored = new RoomHub({ store, accessCode });
+  const restored = new RoomHub({ store });
   await host.join(restored, roomCode);
   expect(host.latest('welcome').board?.expedition).toEqual({ stage: 'active', site: coord, outpostReady: false });
   await peer.join(restored, roomCode);
@@ -90,7 +89,7 @@ it('resumes an optional ruin expedition, requires an alive teammate at the termi
   expect(simulation(restored).player.inventory.countOf(ItemId.RareIngot)).toBe(2);
   await restored.shutdown();
 
-  const complete = new RoomHub({ store, accessCode });
+  const complete = new RoomHub({ store });
   await host.join(complete, roomCode);
   await peer.join(complete, roomCode);
   expect(peer.latest('welcome').board?.expedition?.stage).toBe('ready');
