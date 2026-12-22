@@ -1,4 +1,5 @@
 import { isTouchDevice, touchWording } from '../input/touchControls';
+import { keyGuide } from './keyGuide';
 import { RADIO_CALLER, hasStarterGear, starterTask } from './starterTask';
 import { loadPins, savePins, togglePin, type MapPin } from './mapPins';
 import type { SlotRef } from '../../core/simulation/playerState';
@@ -136,6 +137,9 @@ export class Stage1Hud {
   private radioElapsed = 0;
   private gearedSeed: number | null = null;
   private geared = false;
+  private readonly keyGuideEl = document.createElement('ul');
+  private keyGuideSig = '';
+  private lastAim: TileCoord | null = null;
   /** 조작 안내용: 이 월드에서 처음 선 자리와, 거기서 걸어 나가 봤는지. */
   private walkStart: { x: number; y: number } | null = null;
   private walked = false;
@@ -355,6 +359,9 @@ export class Stage1Hud {
     menuButton.onclick = () => this.actions.onOpenLobby();
     this.dockActions.append(this.bagButton, menuButton);
     this.root.append(this.dockActions);
+    this.keyGuideEl.className = 'key-guide';
+    this.keyGuideEl.setAttribute('aria-label', '지금 쓸 수 있는 키');
+    this.root.append(this.keyGuideEl);
 
     this.centerBannerEl = this.createEl('div', 'panel center-banner');
     this.centerBannerEl.style.display = 'none';
@@ -501,7 +508,7 @@ export class Stage1Hud {
     this.update(0, true);
   }
 
-  public update(dt: number, force = false, signalTarget?: TileCoord): void {
+  public update(dt: number, force = false, signalTarget?: TileCoord, aim?: TileCoord): void {
     if (this.toastTimer > 0) {
       this.toastTimer = Math.max(0, this.toastTimer - dt);
       if (this.toastTimer <= 0) {
@@ -520,6 +527,8 @@ export class Stage1Hud {
     this.lastUiSync = now;
 
     const sim = this.transport.getSimulation();
+    if (aim) this.lastAim = aim;
+    this.renderKeyGuide(sim);
     this.renderStatus(sim);
     this.renderThreatBanner(sim);
     this.renderSignalInspector(sim, signalTarget);
@@ -564,6 +573,34 @@ export class Stage1Hud {
       const text = !source ? '' : value === 0 ? ' —' : value < .05 ? ' 0.1타일 미만' : ` +${formatSignalRadius.format(value)}타일`;
       if (this.signalValues[i]!.textContent !== text) this.signalValues[i]!.textContent = text;
     }
+  }
+
+  private renderKeyGuide(sim: GameSimulation): void {
+    const p = sim.player;
+    const held = getItemDefinition(p.inventory.getSlot(p.selectedHotbarSlot).id);
+    const aim = this.lastAim;
+    const target = aim && sim.isWithinReach(aim) ? sim.world.getTile(aim).object : TileObjectType.None;
+    const def = getObjectDefinition(target);
+    const hints = this.showFullMap ? [{ key: 'M', action: '지도 닫기' }] : keyGuide({
+      panel: p.openChestCoord ? 'chest' : this.showMenu || this.hasOpenFacility() ? 'other' : null,
+      downed: p.lifeState === 'downed',
+      canRevive: sim.getConnectedPlayers().some((o) => o.id !== p.id && o.lifeState === 'downed' &&
+        o.layer === p.layer && Math.hypot(o.x - p.x, o.y - p.y) <= 2),
+      target, mineable: def.primaryDrop !== ItemId.None && !def.isPlayerBuilt,
+      category: held.category, tool: held.toolKind,
+      placeable: held.placesObject !== TileObjectType.None,
+      shipIdle: sim.hasShipBase && !sim.coreCoord,
+    });
+    const sig = JSON.stringify(hints);
+    if (sig === this.keyGuideSig) return;
+    this.keyGuideSig = sig;
+    this.keyGuideEl.replaceChildren(...hints.map(({ key, action }) => {
+      const li = document.createElement('li');
+      const cap = document.createElement('kbd'); cap.textContent = key;
+      const what = document.createElement('span'); what.textContent = action;
+      li.append(what, cap);
+      return li;
+    }));
   }
 
   private renderStarterCard(sim: GameSimulation): void {

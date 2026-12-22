@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 22, date: '2026-12-22', title: '상황별 키 안내', items: [
+    'PC 화면 오른쪽 아래에 지금 쓸 수 있는 키가 보여요. 상자, 채집, 설치, 구조처럼 상황에 따라 바뀌어요.',
+  ] },
   { id: 21, date: '2026-12-22', title: '첫 화면에서 방 만들기', items: [
     "첫 화면의 '방 만들기'를 누르면 친구와 함께 하는 상시 서버 방을 바로 만들 수 있어요. 공용 접속 코드 4자리가 필요해요.",
   ] },
