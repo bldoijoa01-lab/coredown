@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 18, date: '2026-12-22', title: '끊김 없는 불시착', items: [
+    '컷신이 검게 끊기지 않고, 함선이 게임 화면으로 떨어져 그 자리에 박혀요.',
+  ] },
   { id: 17, date: '2026-12-22', title: '교신 따라 첫 조작 익히기', items: [
     '새 월드에서는 도담이 움직이기, 화물 상자 열기, 함선을 기지로 바꾸기를 차례로 알려 줘요.',
     '협동에서는 접속한 모두에게 교신이 오고, 팀이 해낸 단계는 함께 넘어가요.',

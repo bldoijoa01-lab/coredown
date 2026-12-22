@@ -40,6 +40,9 @@ export interface IntroHooks {
   onFinish: () => void;
 }
 
+/** 컷신 그림은 이 비트에서 걷히고, 이후는 게임 화면이 이어받는다. */
+const HANDOFF: IntroBeatId = 'impact';
+
 /**
  * 새 월드 생성자에게만 보이는 불시착 컷신. Space·클릭·버튼으로 건너뛸 수 있고
  * 건너뛰어도 onFinish가 한 번 호출되어 착륙 후 상태(통신·목표)가 적용된다.
@@ -70,6 +73,8 @@ export function playIntroCutscene(
   skip.textContent = '건너뛰기 (Space)';
   card.append(space, fx, caption, skip);
   root.append(card);
+  // 컷신 동안 게임 화면의 상태창은 숨겼다가 천천히 드러낸다.
+  root.classList.add('intro-playing');
   skip.focus();
 
   const ship = new Image();
@@ -80,13 +85,14 @@ export function playIntroCutscene(
   let frame = 0;
   const paint = () => {
     const t = performance.now() - started;
-    const wake = beats.find((beat) => beat.id === 'wake')!.start;
-    if (t >= wake) return;
+    const handoff = beats.find((beat) => beat.id === HANDOFF)!.start;
+    // 걷히는 동안에도 마지막 장면을 잠깐 더 그린다.
+    if (t >= handoff + 700) return;
     const height = Math.round(SCENE_WIDTH * (window.innerHeight / Math.max(1, window.innerWidth)));
     if (space.width !== SCENE_WIDTH || space.height !== height) { space.width = SCENE_WIDTH; space.height = height; }
     // 흔들림을 끈 사람에게는 장면마다 한 컷만 보여 준다.
     const beat = beats.find((item) => t >= item.start && t < item.end) ?? beats[0]!;
-    const at = steady ? beat.start + (beat.id === 'impact' ? 700 : 1600) : t;
+    const at = steady ? Math.min(beat.start, handoff - 1200) + 1000 : Math.min(t, handoff - 1);
     if (ship.complete) drawIntroScene(painter, art, space.width, space.height, at, steady);
     frame = requestAnimationFrame(paint);
   };
@@ -99,6 +105,9 @@ export function playIntroCutscene(
     done = true;
     timers.forEach((id) => clearTimeout(id));
     cancelAnimationFrame(frame);
+    root.classList.remove('intro-playing');
+    root.classList.add('intro-done');
+    window.setTimeout(() => root.classList.remove('intro-done'), 900);
     window.removeEventListener('keydown', onKey, true);
     card.classList.add('out');
     window.setTimeout(() => card.remove(), 900);

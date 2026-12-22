@@ -545,11 +545,18 @@ async function bootstrap(): Promise<void> {
     sfx.unlock();
     playIntroCutscene(hudRoot, info, !profile.shake, {
       onBeat: (id) => {
+        // 흔들림을 켠 사람은 게임 화면 안에서 함선이 떨어지고, 충돌음은 닿는 순간에 낸다.
+        if (id === 'impact' && profile.shake) {
+          woke = true;
+          renderer.playCrashLanding(() => sfx.playIntroBeat('impact'));
+          return;
+        }
         sfx.playIntroBeat(id);
-        if (id === 'wake') { woke = true; arrive(); }
+        if (id === 'wake' && !woke) { woke = true; arrive(); }
       },
       onFinish: () => {
         cinematic = false;
+        renderer.stopCrashLanding();
         if (!woke) arrive();
         hud.showToast(`착륙 완료 · 착륙지 ${info.wreckDirection}에서 함선 잔해 신호가 잡혀요.`, 4);
       },

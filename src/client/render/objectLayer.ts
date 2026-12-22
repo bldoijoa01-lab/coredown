@@ -29,6 +29,8 @@ export class ObjectLayer {
   private transformStage = -1;
   /** 함선이 기지로 접히는 단계마다 불린다(효과음용). */
   onShipTransform?: (stage: number) => void;
+  /** 화면에 있는 추락 함선 그림. 착륙 연출이 빌려 쓴다. */
+  bigShip: Sprite | null = null;
 
   constructor(atlas: PixelSpriteAtlas) {
     this.atlas = atlas;
@@ -143,6 +145,7 @@ export class ObjectLayer {
           continue;
         }
 
+        if (bigWreck && entry) this.bigShip = entry.sprite;
         if (!entry) {
           const sp = new Sprite(tex);
           this.configureSpritePlacement(sp, tile.object, wx, wy);
