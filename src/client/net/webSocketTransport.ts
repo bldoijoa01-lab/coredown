@@ -389,6 +389,9 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'reject_core_proposal' });
   }
 
+  public requestChat(text: string): void {
+    this.sendAction({ type: 'chat', text });
+  }
   public requestPing(x: number, y: number): void {
     this.sendAction({ type: 'ping', x, y });
   }

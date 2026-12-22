@@ -20,6 +20,7 @@ import type {
   MineEntity,
   NestEntity,
   PingEvent,
+  ChatEvent,
   PlayerDamagedEvent,
   PlayerRevivedEvent,
   PowerAlertEvent,
@@ -80,6 +81,7 @@ export type PlayerAction =
   | { type: 'approve_core_proposal' }
   | { type: 'reject_core_proposal' }
   | { type: 'ping'; x: number; y: number }
+  | { type: 'chat'; text: string }
   | { type: 'upgrade_core' }
   | { type: 'install_core_module'; moduleId: CoreModuleId }
   | { type: 'uninstall_core_module'; moduleId: CoreModuleId }
@@ -107,6 +109,7 @@ export type SimEventPacket =
   | { type: 'structure_repaired'; event: StructureRepairedEvent }
   | { type: 'player_revived'; event: PlayerRevivedEvent }
   | { type: 'ping'; event: PingEvent }
+  | { type: 'chat'; event: ChatEvent }
   | { type: 'wave_cleared'; waveNumber: number }
   | { type: 'power_event'; event: PowerAlertEvent }
   | { type: 'rocket_event'; event: RocketEvent }

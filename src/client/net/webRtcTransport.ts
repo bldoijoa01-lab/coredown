@@ -209,6 +209,7 @@ export class WebRtcHostTransport implements IGameTransport {
       this.sim.onStructureRepaired((event) => broadcastEv({ type: 'structure_repaired', event })),
       this.sim.onPlayerRevived((event) => broadcastEv({ type: 'player_revived', event })),
       this.sim.onPing((event) => broadcastEv({ type: 'ping', event })),
+      this.sim.onChat((event) => broadcastEv({ type: 'chat', event })),
       this.sim.onPowerEvent((event) => broadcastEv({ type: 'power_event', event })),
       this.sim.onRocketEvent((event) => broadcastEv({ type: 'rocket_event', event })),
       this.sim.onCoreDamaged((event) => broadcastEv({ type: 'core_damaged', event })),
@@ -456,6 +457,9 @@ export class WebRtcHostTransport implements IGameTransport {
   }
   public requestRejectCoreProposal(): void {
     this.sim.rejectCoreProposal();
+  }
+  public requestChat(text: string): void {
+    this.sim.sendChat(text);
   }
   public requestPing(x: number, y: number): void {
     this.sim.emitPing(x, y);
@@ -807,6 +811,9 @@ export class WebRtcClientTransport implements IGameTransport {
   }
   public requestRejectCoreProposal(): void {
     this.sendAction({ type: 'reject_core_proposal' });
+  }
+  public requestChat(text: string): void {
+    this.sendAction({ type: 'chat', text });
   }
   public requestPing(x: number, y: number): void {
     this.sendAction({ type: 'ping', x, y });
