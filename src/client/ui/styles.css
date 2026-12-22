@@ -228,6 +228,11 @@ body {
     repeating-linear-gradient(90deg, #3ac7f2 0 6px, #219ec7 6px 8px);
 }
 
+.bar-fill-food {
+  height: 100%;
+  background: repeating-linear-gradient(90deg, #f0c25a 0 6px, #c9932f 6px 8px);
+}
+.bar-fill-food.low { background: repeating-linear-gradient(90deg, #ff8a4a 0 6px, #c4542a 6px 8px); }
 .bar-fill-o2 {
   height: 100%;
   background:

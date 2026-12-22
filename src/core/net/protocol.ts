@@ -1,3 +1,4 @@
+import type { FoodBuff, PlanterState } from '../simulation/farming';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from '../simulation/playerState';
 import type { Difficulty } from '../config/balance';
@@ -127,6 +128,10 @@ export interface SerializedPlayerLiveState {
   readonly hp: number;
   readonly maxHp: number;
   readonly oxygen?: number;
+  readonly satiety?: number;
+  readonly foodBuff?: FoodBuff | null;
+  readonly foodBuffTimer?: number;
+  readonly eatTimer?: number;
   readonly maxOxygen?: number;
   readonly inLowOxygenZone?: boolean;
   readonly lifeState: PlayerLifeState;
@@ -193,6 +198,7 @@ export interface StatePacket {
   readonly mines?: readonly MineEntity[];
   readonly dropBags: readonly DeathDropBag[];
   readonly furnaces: readonly FurnaceState[];
+  readonly planters?: readonly PlanterState[];
   readonly assemblers?: readonly AssemblerState[];
   readonly researchStations?: readonly TileCoord[];
   readonly electricLamps?: readonly TileCoord[];

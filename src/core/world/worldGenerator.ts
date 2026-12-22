@@ -15,7 +15,16 @@ function facility(type: TileObjectType, displayName: string, maxHp: number, refu
     secondaryDrop: ItemId.None, secondaryDropCount: 0, isPlayerBuilt: refundItem !== ItemId.None, refundItem, regrowSeconds: 0 };
 }
 
+function wildPlant(type: TileObjectType, displayName: string, primaryDrop: ItemId, count: number, secondaryDrop = ItemId.None): TileObjectDefinition {
+  return { type, displayName, maxHp: 12, requiredToolTier: ToolTier.Hand, primaryDrop, primaryDropCount: count,
+    secondaryDrop, secondaryDropCount: secondaryDrop === ItemId.None ? 0 : 1, isPlayerBuilt: false, refundItem: ItemId.None, regrowSeconds: 240 };
+}
+
 const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
+  [TileObjectType.Planter]: facility(TileObjectType.Planter, '텃밭', 60, ItemId.PlanterItem),
+  [TileObjectType.WildBerry]: wildPlant(TileObjectType.WildBerry, '야생 열매 덤불', ItemId.Berry, 2),
+  [TileObjectType.WildGrain]: wildPlant(TileObjectType.WildGrain, '야생 곡물', ItemId.Grain, 1, ItemId.GrainSeed),
+  [TileObjectType.WildMushroom]: wildPlant(TileObjectType.WildMushroom, '야생 발광 버섯', ItemId.Mushroom, 1, ItemId.Spore),
   [TileObjectType.PowerSwitch]: facility(TileObjectType.PowerSwitch, '전력 스위치', 80, ItemId.PowerSwitchItem),
   [TileObjectType.ElectricFence]: facility(TileObjectType.ElectricFence, '전기 울타리', 85, ItemId.ElectricFenceItem),
   [TileObjectType.DischargeCoil]: facility(TileObjectType.DischargeCoil, '방전 코일', 140, ItemId.DischargeCoilItem),
@@ -578,7 +587,21 @@ export class ConcentricWorldGenerator {
     return chunk;
   }
 
+  /** 착륙지 주변의 빈 풀밭에 다시 자라는 야생 작물을 더한다. */
   public generateTile(x: number, y: number, layer: number): TileData {
+    const tile = this.generateTerrain(x, y, layer);
+    if (layer !== 0 || tile.object !== TileObjectType.None || tile.ground !== GroundType.Grass) return tile;
+    const dist = Math.hypot(x, y);
+    // 씨앗을 처음 얻는 곳이 반드시 있도록 세 칸은 고정한다.
+    const fixed = x === 6 && y === -5 ? TileObjectType.WildGrain : x === -8 && y === 0 ? TileObjectType.WildMushroom
+      : x === 6 && y === 4 ? TileObjectType.WildBerry : null;
+    const roll = hash01(x, y, layer, this.seed + 881);
+    const plant = fixed ?? (dist <= 7 || dist > 45 ? null : roll < 0.008 ? TileObjectType.WildBerry
+      : roll < 0.016 ? TileObjectType.WildGrain : roll < 0.022 ? TileObjectType.WildMushroom : null);
+    return plant === null ? tile : createTileWithObject(tile.ground, tile.biome, plant);
+  }
+
+  private generateTerrain(x: number, y: number, layer: number): TileData {
     // Multi-layer expansion stub: layer < 0 creates underground rock strata.
     if (layer < 0) {
       const caveNoise = valueNoise(x, y, layer, 0.14, this.seed + 911);
@@ -777,7 +800,6 @@ export class ConcentricWorldGenerator {
 
     if (
       (x === 7 && y === -2) ||
-      (x === 6 && y === 4) ||
       (x === -7 && y === 0) ||
       (x === -4 && y === 8) ||
       (x === 1 && y === -8)
@@ -799,6 +821,10 @@ export class ConcentricWorldGenerator {
     // Six starter deposits yield enough ore for a turret, a rifle, and one ammo batch.
     if ((y === -6 && x >= 12 && x <= 14) || (y === -7 && x >= 12 && x <= 14)) {
       return createTileWithObject(GroundType.Dirt, BiomeType.LandingPlains, TileObjectType.CopperOreWall);
+    }
+
+    if ((x === 6 && y === -5) || (x === 6 && y === 4) || (x === -8 && y === 0)) {
+      return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.None);
     }
 
     const h = hash01(x, y, layer, this.seed + 53);

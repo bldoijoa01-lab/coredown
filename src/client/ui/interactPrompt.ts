@@ -1,3 +1,4 @@
+import { CROPS, HARVEST_YIELD } from '../../core/simulation/farming';
 import {
   BALANCE, CARGO_LOOT, ItemId, ToolTier, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
   ToolKind, isStorageObject, type GameSimulation, type TileCoord,
@@ -50,6 +51,14 @@ function describe(sim: GameSimulation, coord: TileCoord, hovered: boolean): Prom
   if (hovered && inReach && def.isPlayerBuilt && object !== TileObjectType.Core &&
     getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind === ToolKind.Wrench) {
     return { ...at, items: isStorageObject(object) ? contents(sim, coord, object) : [], key: '우클릭', action: '회수' };
+  }
+  if (object === TileObjectType.Planter) {
+    const planter = sim.planters.get(`${coord.x},${coord.y},${coord.layer}`);
+    const crop = planter ? CROPS[planter.crop] : undefined;
+    const items = crop ? [{ id: crop.yield, count: HARVEST_YIELD }] : [];
+    const status = !crop ? '씨앗을 들고 심기' : planter!.progress >= 1 ? '수확' : `자라는 중 ${Math.floor(planter!.progress * 100)}%`;
+    if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
+    return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
   if (object === TileObjectType.Workbench) return { ...at, key: 'C', action: '제작' };
   if (action) {

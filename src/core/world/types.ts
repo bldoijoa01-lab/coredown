@@ -81,6 +81,10 @@ export enum TileObjectType {
   CargoCrate = 41,
   /** 원정지의 부서진 화물칸 벽. 부술 수 없고 지나갈 수 없다. */
   CargoBulkhead = 42,
+  Planter = 43,
+  WildBerry = 44,
+  WildGrain = 45,
+  WildMushroom = 46,
 }
 
 export interface TileObjectDefinition {
@@ -112,6 +116,10 @@ export interface TileDelta {
   readonly newTile: TileData;
 }
 
+export function isWildPlant(obj: TileObjectType): boolean {
+  return obj === TileObjectType.WildBerry || obj === TileObjectType.WildGrain || obj === TileObjectType.WildMushroom;
+}
+
 export function isObjectSolid(obj: TileObjectType): boolean {
   return (
     obj !== TileObjectType.None &&
@@ -119,7 +127,9 @@ export function isObjectSolid(obj: TileObjectType): boolean {
     obj !== TileObjectType.Torch &&
     obj !== TileObjectType.ElectricLamp &&
     obj !== TileObjectType.ElectricFence &&
-    obj !== TileObjectType.GeothermalVent
+    obj !== TileObjectType.GeothermalVent &&
+    obj !== TileObjectType.Planter &&
+    !isWildPlant(obj)
   );
 }
 

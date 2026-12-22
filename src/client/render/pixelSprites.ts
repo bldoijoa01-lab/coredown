@@ -341,6 +341,37 @@ function buildStoneWallBuiltCanvas(): HTMLCanvasElement {
   return addOutline(c, '#1c212b');
 }
 
+/** 야생 작물: 잎 위에 열매·이삭·빛나는 갓을 얹는다. */
+function buildWildPlant(type: TileObjectType): Texture {
+  const [c, ctx] = makeCanvas(16, 18);
+  if (type === TileObjectType.WildBerry) {
+    px(ctx, 2, 9, 12, 8, '#2f7a44'); px(ctx, 4, 6, 8, 4, '#3f9c4e');
+    for (const [x, y] of [[4, 9], [9, 8], [11, 12], [6, 13]] as const) { px(ctx, x, y, 2, 2, '#e0557a'); px(ctx, x, y, 1, 1, '#ffc1d0'); }
+  } else if (type === TileObjectType.WildGrain) {
+    for (const [x, h] of [[3, 9], [7, 13], [11, 10]] as const) { px(ctx, x + 1, 17 - h, 1, h, '#8fae4c'); px(ctx, x, 17 - h - 3, 3, 5, '#e8c95a'); px(ctx, x, 17 - h - 3, 1, 2, '#fff0b0'); }
+  } else {
+    for (const [x, y, w] of [[2, 10, 6], [8, 6, 7]] as const) { px(ctx, x + 2, y + 3, 2, 17 - y - 3, '#cfe9df'); px(ctx, x, y, w, 4, '#2fbfae'); px(ctx, x + 1, y - 1, w - 2, 2, '#5ee6d0'); px(ctx, x + 1, y, 2, 1, '#d8fff6'); }
+  }
+  return toNearestTexture(addOutline(c, '#152e1e'));
+}
+
+/** frame: 0 빈 텃밭, 1~3 곡물, 4~6 버섯 (뒤로 갈수록 다 자람). */
+function buildPlanter(frame: number): Texture {
+  const [c, ctx] = makeCanvas(16, 20);
+  px(ctx, 1, 11, 14, 8, '#8a5a34'); px(ctx, 1, 11, 14, 2, '#b98150'); px(ctx, 1, 17, 14, 2, '#5d3b22');
+  px(ctx, 3, 13, 10, 3, '#3a281c');
+  const stage = frame === 0 ? 0 : ((frame - 1) % 3) + 1;
+  const mushroom = frame >= 4;
+  for (const x of [4, 8, 11]) {
+    if (stage === 0) continue;
+    const h = stage * 3;
+    px(ctx, x, 14 - h, 1, h, mushroom ? '#cfe9df' : '#8fae4c');
+    if (stage === 3) px(ctx, x - 1, 14 - h - 2, 3, 3, mushroom ? '#5ee6d0' : '#e8c95a');
+    else px(ctx, x - 1, 14 - h, 3, 1, mushroom ? '#2fbfae' : '#5ec252');
+  }
+  return toNearestTexture(addOutline(c, '#171d29'));
+}
+
 function buildAlienGrassCanvas(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 18);
   const blades: Array<[number, number, string]> = [
@@ -1282,6 +1313,18 @@ export class PixelSpriteAtlas {
       case TileObjectType.RocketPad: {
         const idx = Math.max(0, Math.min(this.rocketPadTextures.length - 1, Math.floor(animFrame)));
         return this.rocketPadTextures[idx];
+      }
+      case TileObjectType.WildBerry: case TileObjectType.WildGrain: case TileObjectType.WildMushroom: {
+        const key = `wild/${obj}`;
+        let texture = this.surveyTextures.get(key);
+        if (!texture) { texture = buildWildPlant(obj); this.surveyTextures.set(key, texture); }
+        return texture;
+      }
+      case TileObjectType.Planter: {
+        const key = `planter/${animFrame}`;
+        let texture = this.surveyTextures.get(key);
+        if (!texture) { texture = buildPlanter(animFrame); this.surveyTextures.set(key, texture); }
+        return texture;
       }
       case TileObjectType.CargoBulkhead: {
         const variant = Math.abs(wx * 7 + wy * 13) % 4;

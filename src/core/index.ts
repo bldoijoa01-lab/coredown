@@ -15,6 +15,7 @@ export * from './simulation/playerState';
 export * from './simulation/threatSystem';
 export * from './simulation/powerSystem';
 export * from './simulation/weather';
+export * from './simulation/farming';
 export * from './playtest/playtestRecorder';
 export * from './simulation/gameSimulation';
 export * from './simulation/advancements';

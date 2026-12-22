@@ -1,3 +1,4 @@
+import { CROPS } from '../../core/simulation/farming';
 import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
   BALANCE,
@@ -346,6 +347,11 @@ export class PixiRenderer {
     const held = sim.player.inventory.getSlot(sim.player.selectedHotbarSlot);
     const heldDef = getItemDefinition(held.id);
 
+    this.objectLayer.planterFrame = (wx, wy) => {
+      const c = sim.planters.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
+      if (!c || !CROPS[c.crop]) return 0;
+      return (c.crop === ItemId.Spore ? 3 : 0) + (c.progress >= 1 ? 3 : c.progress >= 0.4 ? 2 : 1);
+    };
     this.objectLayer.update(
       dt,
       sim.world,
@@ -454,7 +460,10 @@ export class PixiRenderer {
       this.zoom,
       sim.player.x,
       sim.player.y,
-      this.objectLayer.visibleLights,
+      // 버섯 스튜의 밤눈: 내 캐릭터 둘레가 밝아진다.
+      sim.player.foodBuff === 'stew'
+        ? [...this.objectLayer.visibleLights, { worldX: sim.player.x, worldY: sim.player.y, radiusTiles: 8, colorHex: '#9ff5df', bloomHex: 0x6fe8cc, intensity: 0.75, flickerSeed: 1 }]
+        : this.objectLayer.visibleLights,
     );
 
     this.updateFx(dt);

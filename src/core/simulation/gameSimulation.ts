@@ -1,3 +1,4 @@
+import { CROPS, FOODS, HARVEST_YIELD, SATIETY, satietyMultiplier, type PlanterState } from './farming';
 import { PREDICTION_SNAP_TILES } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
@@ -222,6 +223,7 @@ export class GameSimulation {
   private readonly signalNoise = new Map<string, number>();
   private readonly recentResearch = new Map<string, number>();
   public readonly guideFlags = new Set<string>();
+  public readonly planters = new Map<string, PlanterState>();
   public readonly landmarkSites: ReturnType<typeof getLandmarkSites>;
   private nextSurvey = 0;
   private nightRoamerTimer: number = BALANCE.NIGHT_ROAMER_INTERVAL;
@@ -792,6 +794,8 @@ export class GameSimulation {
     }
 
     this.world.tickRegrowth(safeDt);
+    this.tickPlanters(safeDt, isNight);
+    for (const p of this.getConnectedPlayers()) this.tickFood(p, safeDt, inputs.get(p.id));
     this.tickFurnaces(safeDt);
     this.tickPower(safeDt);
     this.tickAssemblers(safeDt);
@@ -1247,6 +1251,8 @@ export class GameSimulation {
     };
     for (const l of this.playerDamagedListeners) l(dmgEvent);
 
+    p.eatTimer = 0;
+
     if (p.hp <= 0) {
       p.lifeState = 'downed';
       p.downedTimer = BALANCE.DOWNED_BLEEDOUT_SECONDS;
@@ -1300,7 +1306,7 @@ export class GameSimulation {
       p.dashTimer = Math.max(0, p.dashTimer - dt);
       p.isMoving = true;
     } else {
-      const speedMult = p.oxygen <= 0 ? BALANCE.OXYGEN_ZERO_SPEED_MULT : 1;
+      const speedMult = (p.oxygen <= 0 ? BALANCE.OXYGEN_ZERO_SPEED_MULT : 1) * satietyMultiplier(p.satiety, SATIETY.FULL_MOVE_MULT);
       vx = mx * p.moveSpeed * speedMult;
       vy = my * p.moveSpeed * speedMult;
     }
@@ -1519,6 +1525,14 @@ export class GameSimulation {
       const weapon = getWeaponByItemId(held.id);
       if (weapon && (weapon.kind === 'thrown_explosive' ? input.primaryPressed : true)) {
         this.useWeaponFor(p, weapon, input.aimWorldX, input.aimWorldY);
+      }
+      return;
+    }
+
+    if (!isStackEmpty(held) && heldDef.category === ItemCategory.Food) {
+      if (input.primaryPressed && p.eatTimer <= 0) {
+        if (p.satiety >= SATIETY.MAX - 1) this.emitToast('배가 불러요.', p.id);
+        else { p.eatItem = held.id; p.eatTimer = SATIETY.EAT_SECONDS; }
       }
       return;
     }
@@ -2231,6 +2245,7 @@ export class GameSimulation {
     if (p.oxygen <= 0) {
       power = Math.max(1, Math.round(power * BALANCE.OXYGEN_ZERO_SPEED_MULT));
     }
+    power = Math.max(1, Math.round(power * satietyMultiplier(p.satiety, SATIETY.FULL_MINING_MULT)));
 
     tile.objectHp -= power;
     if (tile.objectHp > 0) {
@@ -2301,6 +2316,11 @@ export class GameSimulation {
           pl.openResearchCoord = null;
         }
       }
+    } else if (broken === TileObjectType.Planter) {
+      const planter = this.planters.get(key);
+      // 심어 둔 씨앗은 돌려준다.
+      if (planter && byPlayer && CROPS[planter.crop]) byPlayer.inventory.addItem(planter.crop, 1);
+      this.planters.delete(key);
     } else if (broken === TileObjectType.Turret) {
       const t = this.turrets.get(key);
       if (t && byPlayer && t.ammo > 0) {
@@ -2416,6 +2436,10 @@ export class GameSimulation {
       if (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.AncientTerminal || aimedObj === TileObjectType.SurveyedWreck || aimedObj === TileObjectType.SurveyedTerminal) {
         this.closeModals(p.id);
         this.interactLandmark(p, aimed, aimedObj); return;
+      }
+      if (aimedObj === TileObjectType.Planter) {
+        this.closeModals(p.id);
+        this.usePlanter(p, aimed); return;
       }
       if (aimedObj === TileObjectType.PowerSwitch) {
         const node = this.power.nodes.get(tileKey(aimed));
@@ -3245,6 +3269,64 @@ export class GameSimulation {
     p.inventory.removeItem(ItemId.BasicAmmo, load);
     turret.ammo += load;
     this.emitToast(`포탑에 탄약 ${load}발 장전 (${turret.ammo}/${turret.maxAmmo})`, p.id);
+  }
+
+  private usePlanter(p: PlayerState, coord: TileCoord): void {
+    const key = tileKey(coord);
+    const planter = this.planters.get(key) ?? { coord: { ...coord }, crop: ItemId.None, progress: 0 };
+    const growing = CROPS[planter.crop];
+    if (growing) {
+      if (planter.progress < 1) {
+        const rest = growing.dayOnly && this.isNight() ? ' · 낮에만 자라요' : '';
+        this.emitToast(`${growing.name} ${Math.floor(planter.progress * 100)}% 자랐어요${rest}`, p.id);
+        return;
+      }
+      // 수확물과 씨앗이 모두 들어갈 때만 거둔다.
+      const slots = p.inventory.getSlotsSnapshot().map((slot) => ({ ...slot }));
+      if (p.inventory.addItem(growing.yield, HARVEST_YIELD) > 0 || p.inventory.addItem(planter.crop, 1) > 0) {
+        p.inventory.replaceAllSlots(slots);
+        this.emitToast('가방이 가득 차 거둘 수 없어요.', p.id);
+        return;
+      }
+      this.emitToast(`${growing.name} 수확! ${HARVEST_YIELD}개와 씨앗 1개`, p.id);
+      planter.crop = ItemId.None; planter.progress = 0;
+      return;
+    }
+    const held = p.inventory.getSlot(p.selectedHotbarSlot);
+    const crop = CROPS[held.id];
+    if (!crop) { this.emitToast('곡물 씨앗이나 버섯 포자를 손에 들고 심으세요.', p.id); return; }
+    planter.crop = held.id; planter.progress = 0;
+    p.inventory.removeAt(p.selectedHotbarSlot, 1);
+    this.planters.set(key, planter);
+    this.emitToast(`${crop.name}을(를) 심었어요.`, p.id);
+  }
+
+  private tickPlanters(dt: number, night: boolean): void {
+    for (const planter of this.planters.values()) {
+      const crop = CROPS[planter.crop];
+      if (!crop || (night && crop.dayOnly)) continue;
+      planter.progress = Math.min(1, planter.progress + dt / crop.seconds);
+    }
+  }
+
+  private tickFood(p: PlayerState, dt: number, input: PlayerInputState | undefined): void {
+    if (!p.isAlive) { p.eatTimer = 0; return; }
+    p.satiety = Math.max(0, p.satiety - SATIETY.DRAIN_PER_SECOND * dt);
+    if (p.satiety >= SATIETY.FULL_AT) p.hp = Math.min(p.maxHp, p.hp + SATIETY.FULL_REGEN_PER_SECOND * dt);
+    if (p.foodBuffTimer > 0) {
+      p.foodBuffTimer = Math.max(0, p.foodBuffTimer - dt);
+      if (p.foodBuffTimer === 0) p.foodBuff = null;
+    }
+    if (p.eatTimer <= 0) return;
+    // 손에 든 것을 바꾸면 먹기를 그만둔다.
+    if (p.inventory.getSlot(p.selectedHotbarSlot).id !== p.eatItem || input?.dashPressed) { p.eatTimer = 0; return; }
+    p.eatTimer = Math.max(0, p.eatTimer - dt);
+    const food = FOODS[p.eatItem];
+    if (p.eatTimer > 0 || !food) return;
+    p.inventory.removeAt(p.selectedHotbarSlot, 1);
+    p.satiety = Math.min(SATIETY.MAX, p.satiety + food.fullness);
+    if (food.buff) { p.foodBuff = food.buff; p.foodBuffTimer = SATIETY.BUFF_SECONDS; }
+    this.emitToast(food.buff === 'stew' ? '든든해요! 5분 동안 밤눈이 밝아져요.' : '냠! 배가 찼어요.', p.id);
   }
 
   /** 화물 상자는 처음 열 때 내용물이 채워진다. 꺼내는 건 일반 상자와 같다. */
