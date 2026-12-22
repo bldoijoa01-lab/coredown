@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 9, date: '2026-12-22', title: '우클릭 상호작용 · 모바일 조작', items: [
+    '상호작용은 우클릭이에요. 팀원 구조도 우클릭을 길게 누르면 돼요. E 키도 그대로 써요.',
+    '폰·태블릿에서는 왼쪽 조이스틱으로 움직이고, 오른쪽 버튼으로 상호작용·구르기를 해요.',
+  ] },
   { id: 8, date: '2026-12-22', title: '팀 채팅', items: [
     '협동 중 Enter를 누르거나 왼쪽 아래 ‘채팅’ 버튼으로 팀에게 말할 수 있어요.',
   ] },

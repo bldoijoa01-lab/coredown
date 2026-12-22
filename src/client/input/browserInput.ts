@@ -22,6 +22,11 @@ export class BrowserInput {
   private skipBleedoutQueued = false;
   private primaryHeld = false;
   private primaryPressedQueued = false;
+  private primaryPointer: number | null = null;
+  private rightHeld = false;
+  private touchInteractHeld = false;
+  private touchInteractQueued = false;
+  private touchMove = { x: 0, y: 0 };
   private selectedSlot = 0;
 
   private pointerClientX = 0;
@@ -64,6 +69,14 @@ export class BrowserInput {
 
   public syncHotbarSlot(slot: number): void {
     this.selectedSlot = ((slot % HOTBAR_SLOT_COUNT) + HOTBAR_SLOT_COUNT) % HOTBAR_SLOT_COUNT;
+  }
+
+  /** 화면 조이스틱·버튼에서 들어오는 입력. */
+  public setTouchMove(x: number, y: number): void { this.touchMove = { x, y }; }
+  public pressTouchDash(): void { this.dashQueued = true; }
+  public setTouchInteract(down: boolean): void {
+    if (down && !this.touchInteractHeld) this.touchInteractQueued = true;
+    this.touchInteractHeld = down;
   }
 
   private isTypingTarget(target: EventTarget | null): boolean {
@@ -149,9 +162,15 @@ export class BrowserInput {
     const onBlur = (): void => {
       this.keysDown.clear();
       this.primaryHeld = false;
+      this.primaryPointer = null;
+      this.rightHeld = false;
+      this.touchInteractHeld = false;
+      this.touchMove = { x: 0, y: 0 };
     };
 
     const onPointerMove = (e: PointerEvent): void => {
+      // 누르고 있는 손가락이 있으면 다른 손가락은 조준을 바꾸지 않는다.
+      if (this.primaryPointer !== null && e.pointerId !== this.primaryPointer) return;
       this.pointerClientX = e.clientX;
       this.pointerClientY = e.clientY;
       this.hasPointer = true;
@@ -165,18 +184,22 @@ export class BrowserInput {
       if (e.button === 0) {
         this.primaryHeld = true;
         this.primaryPressedQueued = true;
+        this.primaryPointer = e.pointerId;
       } else if (e.button === 1) {
         e.preventDefault();
         this.hotkeys.pingPressed = true;
       } else if (e.button === 2) {
         this.interactQueued = true;
+        this.rightHeld = true;
       }
     };
 
     const onPointerUp = (e: PointerEvent): void => {
-      if (e.button === 0) {
+      if (e.pointerId === this.primaryPointer && e.button !== 2) {
         this.primaryHeld = false;
+        this.primaryPointer = null;
       }
+      if (e.button === 2) this.rightHeld = false;
     };
 
     const onContextMenu = (e: MouseEvent): void => {
@@ -200,6 +223,7 @@ export class BrowserInput {
     this.canvas.addEventListener('pointermove', onPointerMove);
     this.canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
     this.canvas.addEventListener('contextmenu', onContextMenu);
     this.canvas.addEventListener('wheel', onWheel, { passive: false });
 
@@ -210,6 +234,7 @@ export class BrowserInput {
       () => this.canvas.removeEventListener('pointermove', onPointerMove),
       () => this.canvas.removeEventListener('pointerdown', onPointerDown),
       () => window.removeEventListener('pointerup', onPointerUp),
+      () => window.removeEventListener('pointercancel', onPointerUp),
       () => this.canvas.removeEventListener('contextmenu', onContextMenu),
       () => this.canvas.removeEventListener('wheel', onWheel),
     );
@@ -220,7 +245,7 @@ export class BrowserInput {
     screenToWorld: (clientX: number, clientY: number) => { x: number; y: number },
     fallbackAimX: number,
     fallbackAimY: number,
-  ): { input: PlayerInputState; hotkeys: HudHotkeys } {
+  ): { input: PlayerInputState; hotkeys: HudHotkeys; touchInteract: boolean } {
     let moveX = 0;
     let moveY = 0;
     if (this.keysDown.has('KeyA') || this.keysDown.has('ArrowLeft')) moveX -= 1;
@@ -235,6 +260,8 @@ export class BrowserInput {
       this.onZoom(2.0 * dt);
     }
 
+    if (this.touchMove.x || this.touchMove.y) { moveX = this.touchMove.x; moveY = this.touchMove.y; }
+
     const aim = this.hasPointer
       ? screenToWorld(this.pointerClientX, this.pointerClientY)
       : { x: fallbackAimX, y: fallbackAimY };
@@ -247,8 +274,8 @@ export class BrowserInput {
       dashPressed: this.dashQueued,
       primaryHeld: this.primaryHeld,
       primaryPressed: this.primaryPressedQueued,
-      interactPressed: this.interactQueued,
-      interactHeld: this.keysDown.has('KeyE'),
+      interactPressed: this.interactQueued || this.touchInteractQueued,
+      interactHeld: this.keysDown.has('KeyE') || this.rightHeld || this.touchInteractHeld,
       selectedHotbarSlot: this.selectedSlot,
       toggleHotbarSetPressed: this.toggleSetQueued,
       skipBleedoutPressed: this.skipBleedoutQueued,
@@ -256,6 +283,8 @@ export class BrowserInput {
 
     this.dashQueued = false;
     this.primaryPressedQueued = false;
+    const touchInteract = this.touchInteractQueued;
+    this.touchInteractQueued = false;
     this.interactQueued = false;
     this.toggleSetQueued = false;
     this.skipBleedoutQueued = false;
@@ -273,7 +302,7 @@ export class BrowserInput {
     this.hotkeys.pingPressed = false;
     this.hotkeys.escape = false;
 
-    return { input, hotkeys };
+    return { input, hotkeys, touchInteract };
   }
 
   public dispose(): void {

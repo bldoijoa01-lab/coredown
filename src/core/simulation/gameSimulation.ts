@@ -906,7 +906,7 @@ export class GameSimulation {
     for (const site of this.landmarkSites) {
       if (this.guideFlags.has(`found:${site.kind}`)) continue;
       const near = this.getConnectedPlayers().some((p) => p.isAlive && p.layer === 0 && Math.hypot(p.x - site.x - .5, p.y - site.y - .5) <= 5);
-      if (near) this.guideOnce(`found:${site.kind}`, `${site.label} 발견. ${site.kind === 'wreck' || site.kind === 'ruins' ? '가까이에서 E를 눌러 조사하세요.' : '지도에 위치를 기록했어요.'}`);
+      if (near) this.guideOnce(`found:${site.kind}`, `${site.label} 발견. ${site.kind === 'wreck' || site.kind === 'ruins' ? '가까이에서 우클릭해 조사하세요.' : '지도에 위치를 기록했어요.'}`);
     }
     if (!this.guideFlags.has('nest-signal') && this.nests.some((n) => (n.agitation ?? 0) > 0)) {
       this.guideOnce('nest-signal', '둥지가 활동 신호에 반응해요. F4에서 신호 반경을 확인하세요.');
@@ -1875,7 +1875,7 @@ export class GameSimulation {
         progress: 0,
       });
       this.threat.addActivity(2.5);
-      this.emitToast('용광로를 설치했습니다. (우클릭 / E로 연료와 광석 투입)', p.id);
+      this.emitToast('용광로를 설치했습니다. (우클릭으로 연료와 광석 투입)', p.id);
     } else if (objType === TileObjectType.Turret) {
       this.turrets.set(tileKey(target), {
         coord: { ...target },
@@ -1891,7 +1891,7 @@ export class GameSimulation {
       this.emitToast(
         linked
           ? '기본 포탑 설치 완료! (인접 상자에서 탄약 자동 보급 / E 수동 장전)'
-          : '포탑 설치 완료. 단, 전력 연결이 없습니다 — 코어나 중계기 16타일 안에 설치하세요 (E로 재연결)',
+          : '포탑 설치 완료. 단, 전력 연결이 없습니다 — 코어나 중계기 16타일 안에 설치하세요 (우클릭으로 재연결)',
         p.id,
       );
     } else if (objType === TileObjectType.Relay) {
@@ -1908,7 +1908,7 @@ export class GameSimulation {
       const linked = this.power.autoLink(tileKey(target)) !== null;
       this.threat.addActivity(3);
       this.emitToast(
-        linked ? '연료 발전기 설치 완료! (E로 나무 투입 · 나무 1개 = 20초 · 60W)' : '발전기 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.',
+        linked ? '연료 발전기 설치 완료! (우클릭으로 나무 투입 · 나무 1개 = 20초 · 60W)' : '발전기 설치 완료. 중계기/코어 16타일 안에 두어야 연결됩니다.',
         p.id,
       );
     } else if (objType === TileObjectType.Battery) {
@@ -1966,7 +1966,7 @@ export class GameSimulation {
       this.threat.addActivity(6);
       this.emitToast(
         linked
-          ? '🚀 탈출 로켓 발사대 설치 완료! (E로 로켓 콘솔 열기 · 5단계 조립 후 300W 철선 충전)'
+          ? '🚀 탈출 로켓 발사대 설치 완료! (우클릭으로 로켓 콘솔 열기 · 5단계 조립 후 300W 철선 충전)'
           : '🚀 탈출 로켓 발사대 설치 완료! 전력망 연결이 필요합니다 (중계기/코어 16타일 내 배치 후 E)',
         p.id,
       );
@@ -1986,7 +1986,7 @@ export class GameSimulation {
       this.threat.addActivity(2.5);
       this.emitToast(
         linked
-          ? `조립기 설치 완료! (E로 레시피 선택 · 소비 ${BALANCE.POWER_ASSEMBLER_WATTS}W · 인접 상자 자동 연동)`
+          ? `조립기 설치 완료! (우클릭으로 레시피 선택 · 소비 ${BALANCE.POWER_ASSEMBLER_WATTS}W · 인접 상자 자동 연동)`
           : `조립기 설치 완료. 중계기/코어 16타일 안에 두어야 전력이 연결됩니다 (E 재연결).`,
         p.id,
       );
@@ -1997,7 +1997,7 @@ export class GameSimulation {
       this.threat.addActivity(2.0);
       this.emitToast(
         linked
-          ? `연구대 설치 완료! (E로 기술 연구 · 소비 ${BALANCE.POWER_RESEARCH_STATION_WATTS}W)`
+          ? `연구대 설치 완료! (우클릭으로 기술 연구 · 소비 ${BALANCE.POWER_RESEARCH_STATION_WATTS}W)`
           : `연구대 설치 완료. 중계기/코어 16타일 안에 두어야 전력이 연결됩니다 (E 재연결).`,
         p.id,
       );
@@ -2038,7 +2038,7 @@ export class GameSimulation {
       const kind = objType === TileObjectType.PowerSwitch ? 'switch' : objType === TileObjectType.ElectricFence ? 'fence' : 'coil';
       this.addPowerNodeFor(target, kind, kind === 'switch' ? 0 : kind === 'fence' ? BALANCE.POWER_FENCE_WATTS : BALANCE.POWER_COIL_WATTS);
       this.power.autoLink(tileKey(target));
-      if (kind === 'switch') this.emitToast('전력 스위치 설치 · E로 하위 가지를 켜거나 꺼요. 다음 설비를 스위치 가까이 배치하세요.', p.id);
+      if (kind === 'switch') this.emitToast('전력 스위치 설치 · 우클릭으로 하위 가지를 켜거나 꺼요. 다음 설비를 스위치 가까이 배치하세요.', p.id);
       if (kind === 'coil') this.emitToast('방전 코일 설치 · 적 감지 시 자동 방전해요. 4타일 안의 팀원도 피해를 입어요.', p.id);
     } else if (objType === TileObjectType.ReinforcedWall) {
       this.threat.addActivity(0.4);
@@ -2632,7 +2632,7 @@ export class GameSimulation {
     const leftovers = rewards.flatMap(({ id, count }) => { const left = p.inventory.addItem(id, count); return left ? [{ id, count: left }] : []; });
     if (leftovers.length) this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: leftovers });
     if (!wreck) this.unlockedTechs.add('fortified_defense');
-    this.emitToast(`함선 AI · ${wreck ? `기계 부품·배터리·${getItemDefinition(bonus.id).displayName} ${bonus.count}개를 회수했어요.` : '스캐너와 방어 기술 설계도를 해독했어요.'} ${log}${wreck ? ` 목재·돌·구리 광석을 손에 들고 다시 E를 누르면 함선을 복원해요.` : ''}`, p.id);
+    this.emitToast(`함선 AI · ${wreck ? `기계 부품·배터리·${getItemDefinition(bonus.id).displayName} ${bonus.count}개를 회수했어요.` : '스캐너와 방어 기술 설계도를 해독했어요.'} ${log}${wreck ? ` 목재·돌·구리 광석을 손에 들고 다시 우클릭하면 함선을 복원해요.` : ''}`, p.id);
     for (const listener of this.milestoneListeners) listener();
   }
 
@@ -2659,7 +2659,7 @@ export class GameSimulation {
     if (needs.every(({ id, need }) => given(id) >= need)) {
       const tile = this.world.getTile(coord);
       this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.RestoredWreck));
-      this.emitToast(`함선 AI · ${p.name}님이 마지막 재료를 넣어 비상 전원이 돌아왔어요! 이제 E로 함선 창고를 열 수 있어요.`);
+      this.emitToast(`함선 AI · ${p.name}님이 마지막 재료를 넣어 비상 전원이 돌아왔어요! 이제 우클릭으로 함선 창고를 열 수 있어요.`);
       for (const listener of this.milestoneListeners) listener();
       return;
     }
@@ -2726,7 +2726,7 @@ export class GameSimulation {
       return;
     }
     if (p.inventory.countOf(ItemId.Wood) <= 0) {
-      this.emitToast(`발전기 연료 ${Math.ceil(gen.fuelSeconds)}초 남음 — 나무를 들고 E를 누르면 투입합니다.`, p.id);
+      this.emitToast(`발전기 연료 ${Math.ceil(gen.fuelSeconds)}초 남음 — 나무를 들고 우클릭하면 투입합니다.`, p.id);
       return;
     }
     p.inventory.removeItem(ItemId.Wood, 1);
@@ -3004,11 +3004,11 @@ export class GameSimulation {
       this.recordRaidWire(ev);
       if (ev.reason === 'overload') {
         this.guideOnce('first-overload', '처음 과부하로 전선이 끊어졌어요. F1로 끊긴 곳을 찾아 부하를 줄이거나 철선으로 복구하세요.');
-        this.emitToast('⚡ 과부하 단선! 고립된 쪽 중계기나 설비에서 철 주괴 2개를 들고 E를 눌러 철선으로 복구하세요.');
+        this.emitToast('⚡ 과부하 단선! 고립된 쪽 중계기나 설비에서 철 주괴 2개를 들고 우클릭해 철선으로 복구하세요.');
         for (const l of this.powerEventListeners) l({ kind: 'overload', linkId: ev.linkId });
       } else if (ev.reason === 'fuse') {
         this.guideOnce('first-fuse', '퓨즈가 먼저 끊어져 본선을 보호했어요. 부하를 줄인 뒤 연결을 복구하세요.');
-        this.emitToast('⚡ 퓨즈 차단! 부하를 줄인 뒤 고립된 쪽 중계기나 설비에서 E를 눌러 다시 연결하세요.');
+        this.emitToast('⚡ 퓨즈 차단! 부하를 줄인 뒤 고립된 쪽 중계기나 설비를 우클릭해 다시 연결하세요.');
         for (const l of this.powerEventListeners) l({ kind: 'fuse', linkId: ev.linkId });
       }
     }

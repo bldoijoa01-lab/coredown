@@ -98,8 +98,8 @@ export function starterTask(s: StarterState): StarterTask | null {
       ? task('용광로 놓기', '아래 칸에서 용광로를 골라 땅에 놔.')
       : task('용광로 만들기', `광석을 녹일 불이 필요해. ${GATHER}`, [[ItemId.Stone, 10], [ItemId.Wood, 4]], '작업대 옆에서 C를 눌러 ‘용광로’를 만들어.');
     default: return s.count(ItemId.TurretItem) > 0
-      ? task('포탑 세우기', '코어 근처에 세워. 그다음 기본 탄약을 만들어서 포탑을 보고 E로 넣어.')
-      : task('첫 포탑 만들기', '북동쪽에 구리 반응이 있어. 곡괭이로 캐 와서 용광로(E)에 광석이랑 목재를 넣고 주괴를 구워.',
+      ? task('포탑 세우기', '코어 근처에 세워. 그다음 기본 탄약을 만들어서 포탑을 우클릭해서 넣어.')
+      : task('첫 포탑 만들기', '북동쪽에 구리 반응이 있어. 곡괭이로 캐 와서 용광로(우클릭)에 광석이랑 목재를 넣고 주괴를 구워.',
         [[ItemId.CopperIngot, 6], [ItemId.Stone, 5], [ItemId.Wood, 3]], '작업대 옆에서 C를 눌러 ‘기본 포탑’을 만들어. 거의 다 왔어.');
   }
 }
