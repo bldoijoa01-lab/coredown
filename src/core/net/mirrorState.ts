@@ -1,4 +1,5 @@
 import { Inventory } from '../items/inventory';
+import { ItemId } from '../items/itemTypes';
 import { CHEST_INVENTORY_SLOTS, type GameSimulation } from '../simulation/gameSimulation';
 import { HOTBAR_SLOT_COUNT, PlayerState, type PlayerInputState } from '../simulation/playerState';
 import { tileKey } from '../world/coords';
@@ -55,7 +56,7 @@ export function buildStatePacket(
     if (p.id === recipientPlayerId) {
       players.push({ ...base, inventorySlots: p.inventory.getSlotsSnapshot() });
     } else {
-      players.push(base);
+      players.push({ ...base, heldItem: p.heldItemId, swingTimer: p.swingCooldownTimer, attackTimer: p.attackCooldownTimer });
     }
   }
 
@@ -292,6 +293,11 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.openResearchCoord = sp.openResearchCoord ? { ...sp.openResearchCoord } : null;
     if (sp.inventorySlots) {
       p.inventory.replaceAllSlots(sp.inventorySlots);
+      p.sharedHeldItem = null;
+    } else {
+      p.sharedHeldItem = sp.heldItem ?? ItemId.None;
+      p.swingCooldownTimer = sp.swingTimer ?? 0;
+      p.attackCooldownTimer = sp.attackTimer ?? 0;
     }
   }
   for (const id of Array.from(mirrorSim.players.keys())) {

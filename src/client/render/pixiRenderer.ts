@@ -35,9 +35,11 @@ import {
 } from '../../core';
 import { AtmosphereLayer } from './atmosphereLayer';
 import { ChunkLayer } from './chunkLayer';
-import { HeldEquipment, hasHeldEquipmentArt } from './heldEquipment';
+import { GroundTone } from './groundTone';
+import { HeldEquipment } from './heldEquipment';
 import { ObjectLayer } from './objectLayer';
-import { PixelSpriteAtlas, TILE_PX } from './pixelSprites';
+import type { PlayerState } from '../../core/simulation/playerState';
+import { PixelSpriteAtlas, TILE_PX, facingOf } from './pixelSprites';
 import { ArrivalShip } from './arrivalShip';
 import { MiningFx } from './miningFx';
 import { CrashLanding } from './crashLanding';
@@ -77,6 +79,8 @@ interface MeleeVfx {
 
 interface RemotePlayerVisual {
   readonly sprite: Sprite;
+  readonly held: HeldEquipment;
+  walk: number;
   readonly label: NameTag;
   x: number;
   y: number;
@@ -159,6 +163,7 @@ export class PixiRenderer {
   private damagedMaxHp = 0;
   private damagedTimer = 0;
   private readonly miningFx = new MiningFx();
+  private readonly groundTone = new GroundTone();
   /** 빨려 온 자원이 몸에 닿을 때 (연달아 주우면 step이 올라간다). */
   public onLootArrived?: (step: number) => void;
   private lootStep = 0;
@@ -211,7 +216,7 @@ export class PixiRenderer {
     this.proposalBannerText.visible = false;
     this.overlayLabelContainer.addChild(this.proposalBannerText);
 
-    this.worldContainer.addChild(this.chunkLayer.container);
+    this.worldContainer.addChild(this.chunkLayer.container, this.groundTone.container);
     this.worldContainer.addChild(this.buildAreaGraphics);
     this.worldContainer.addChild(this.radarGraphics);
     this.worldContainer.addChild(this.hoverGraphics);
@@ -276,6 +281,7 @@ export class PixiRenderer {
     this.chunkLayer.updateAround(sim.player.currentTileCoord);
 
     this.unsubscribers.push(
+      sim.world.onTileChanged((delta) => { if (delta.coord.layer === sim.player.layer) this.objectLayer.refreshRocks(delta.coord.x, delta.coord.y); }),
       sim.onTileDamaged((ev) => this.handleTileDamaged(ev)),
       sim.onTileBroken((ev) => this.handleTileBroken(ev)),
       sim.onMeleeSwing((ev) => this.handleMeleeSwing(ev)),
@@ -401,6 +407,9 @@ export class PixiRenderer {
 
     this.chunkLayer.updateAround(sim.player.currentTileCoord);
 
+    this.groundTone.update(dt, this.camX * TILE_PX, this.camY * TILE_PX, viewW / this.zoom, viewH / this.zoom,
+      this.atmosphere.effectsEnabled && sim.player.layer >= 0 && !sim.isNight());
+
     const halfTilesX = viewW / (2 * TILE_PX * this.zoom);
     const halfTilesY = viewH / (2 * TILE_PX * this.zoom);
     const hovered = sim.getAimedTile(aimWorldX, aimWorldY);
@@ -455,7 +464,7 @@ export class PixiRenderer {
 
     this.syncArrivals(sim, dt);
     this.syncPlayerVisual(sim, dt);
-    this.heldEquipment.update(isStackEmpty(held) ? ItemId.None : held.id, sim.player, this.playerSprite, dt);
+    this.heldEquipment.update(sim.player.heldItemId, sim.player, this.playerSprite, dt);
     this.syncRemotePlayers(sim, dt);
     this.syncEnemies(sim, dt);
     this.syncNests(sim);
@@ -504,9 +513,15 @@ export class PixiRenderer {
           }
         }
       }
-      this.hoverGraphics
-        .rect(hovered.x * TILE_PX + 0.5, hovered.y * TILE_PX + 0.5, TILE_PX - 1, TILE_PX - 1)
-        .stroke({ width: 1, color: boxColor, alpha: boxAlpha });
+      // 네 귀퉁이만 그려 가리킨 물건을 덜 가린다. 어두운 밑줄로 밝은 땅에서도 보인다.
+      const hx = hovered.x * TILE_PX, hy = hovered.y * TILE_PX, arm = 4;
+      for (const [grow, color, alpha] of [[0.5, 0x0d1520, boxAlpha * 0.5], [0, boxColor, boxAlpha]] as const) {
+        for (const [cx, sx] of [[hx, 1], [hx + TILE_PX, -1]] as const) for (const [cy, sy] of [[hy, 1], [hy + TILE_PX, -1]] as const) {
+          this.hoverGraphics
+            .rect(Math.min(cx, cx + sx * arm) - grow, Math.min(cy, cy + sy) - grow, arm + grow * 2, 1 + grow * 2).fill({ color, alpha })
+            .rect(Math.min(cx, cx + sx) - grow, Math.min(cy, cy + sy * arm) - grow, 1 + grow * 2, arm + grow * 2).fill({ color, alpha });
+        }
+      }
     }
 
     this.drawBarsAndReviveArcs(sim, dt);
@@ -543,26 +558,9 @@ export class PixiRenderer {
     this.aimGraphics.clear();
     if (!sim.player.isAlive) return;
 
-    const hasEquipmentArt = hasHeldEquipmentArt(heldDef.id);
-    const aimDist = (hasEquipmentArt ? 1.55 : 0.85) * TILE_PX;
+    const aimDist = 1.7 * TILE_PX;
     const ax = sim.player.x * TILE_PX + Math.cos(sim.player.aimAngleRad) * aimDist;
     const ay = sim.player.y * TILE_PX + Math.sin(sim.player.aimAngleRad) * aimDist;
-
-    // Subtle held item / weapon indicator next to player rotated along aim
-    const swingKick =
-      sim.player.swingCooldownTimer > 0
-        ? Math.sin((sim.player.swingCooldownTimer / Math.max(0.1, sim.player.swingInterval)) * Math.PI) * 0.45
-        : sim.player.attackCooldownTimer > 0
-          ? 0.2
-          : 0;
-    const hAngle = sim.player.aimAngleRad + swingKick;
-    const hx = sim.player.x * TILE_PX + Math.cos(hAngle) * 7.5;
-    const hy = (sim.player.y - 0.1) * TILE_PX + Math.sin(hAngle) * 7.5;
-    if (heldDef.id !== ItemId.None && !hasEquipmentArt) {
-      const col = parseInt(heldDef.color.slice(1), 16);
-      this.aimGraphics.circle(hx, hy, 2.8).fill({ color: 0x0a1018, alpha: 0.78 });
-      this.aimGraphics.circle(hx, hy, 1.9).fill({ color: col, alpha: 0.96 });
-    }
 
     // BoltRifle sightline / Shotgun spread cone / FragGrenade & ShockMine previews
     if (heldDef.category === ItemCategory.Weapon) {
@@ -631,8 +629,11 @@ export class PixiRenderer {
       }
     }
 
-    this.aimGraphics.circle(ax, ay, 2.2).fill({ color: 0xffe86e, alpha: 0.9 });
-    this.aimGraphics.circle(ax, ay, 1.0).fill({ color: 0xffffff, alpha: 1.0 });
+    // 도구와 물건은 가리킨 칸의 테두리로 충분하다. 무기만 조준점을 보여 준다.
+    if (heldDef.category === ItemCategory.Weapon) {
+      this.aimGraphics.rect(ax - 1.5, ay - 1.5, 3, 3).fill({ color: 0x15202b, alpha: 0.55 });
+      this.aimGraphics.rect(ax - 0.75, ay - 0.75, 1.5, 1.5).fill({ color: 0xffe86e, alpha: 0.95 });
+    }
   }
 
   private drawSignalSources(sim: GameSimulation, hovered: TileCoord, halfX: number, halfY: number): void {
@@ -1063,9 +1064,9 @@ export class PixiRenderer {
       this.footstepTimer = 0.05;
     }
 
-    const bob = sim.player.isMoving ? Math.sin(this.walkAnimTime) * 1.15 : 0;
+    const bob = sim.player.isMoving ? -Math.abs(Math.sin(this.walkAnimTime)) * 1.1 : 0;
     this.playerSprite.visible = sim.player.lifeState !== 'respawning' && !this.hiddenBeforeLanding && !this.landingRequest && !this.isArriving(sim.localPlayerId);
-    this.playerSprite.texture = this.atlas.getPlayerTexture(sim.player.color, sim.player.visorColor);
+    this.dressPlayer(this.playerSprite, sim.player, this.walkAnimTime);
     this.playerSprite.x = sim.player.x * TILE_PX;
     this.playerSprite.y = (sim.player.y + 0.15) * TILE_PX + bob;
     this.playerSprite.zIndex = (sim.player.y + 0.15) * 100;
@@ -1083,6 +1084,14 @@ export class PixiRenderer {
     this.playerSprite.alpha = sim.player.isDashing ? 0.8 : 1.0;
   }
 
+  /** 조준하는 쪽을 보고, 걸을 때는 발을 번갈아 내딛는다. */
+  private dressPlayer(sprite: Sprite, p: PlayerState, walk: number): void {
+    const facing = p.lifeState === 'downed' ? 'down' : facingOf(p.aimAngleRad);
+    const step = p.isMoving ? 1 + (Math.floor(walk / Math.PI) & 1) : 0;
+    sprite.texture = this.atlas.getPlayerTexture(p.color, p.visorColor, facing, step);
+    sprite.scale.x = facing === 'side' && Math.cos(p.aimAngleRad) < 0 ? -1 : 1;
+  }
+
   private syncRemotePlayers(sim: GameSimulation, dt: number): void {
     const seen = new Set<string>();
     const lerp = 1 - Math.exp(-14 * dt);
@@ -1097,7 +1106,9 @@ export class PixiRenderer {
         const label = new NameTag();
         this.objectLayer.container.addChild(sp);
         this.objectLayer.container.addChild(label);
-        vis = { sprite: sp, label, x: p.x, y: p.y };
+        const held = new HeldEquipment();
+        this.objectLayer.container.addChild(held.sprite);
+        vis = { sprite: sp, label, held, walk: 0, x: p.x, y: p.y };
         this.remotePlayerVisuals.set(p.id, vis);
       }
 
@@ -1111,10 +1122,11 @@ export class PixiRenderer {
 
       const visible = p.lifeState !== 'respawning' && !this.isArriving(p.id);
       vis.sprite.visible = visible;
-      vis.sprite.texture = this.atlas.getPlayerTexture(p.color, p.visorColor);
+      vis.walk = p.isMoving ? vis.walk + dt * (p.isDashing ? 22 : 12) : 0;
+      this.dressPlayer(vis.sprite, p, vis.walk);
       vis.label.visible = visible;
       vis.sprite.x = vis.x * TILE_PX;
-      vis.sprite.y = (vis.y + 0.15) * TILE_PX;
+      vis.sprite.y = (vis.y + 0.15) * TILE_PX - (p.isMoving ? Math.abs(Math.sin(vis.walk)) * 1.1 : 0);
       vis.sprite.zIndex = (vis.y + 0.15) * 100;
       vis.sprite.rotation = p.lifeState === 'downed' ? Math.PI * 0.45 : 0;
       vis.sprite.tint =
@@ -1124,6 +1136,7 @@ export class PixiRenderer {
             ? 0x999999
             : p.visorColor ? 0xffffff : parseInt(p.color.slice(1), 16);
       vis.sprite.alpha = p.isDashing ? 0.78 : 1.0;
+      vis.held.update(p.heldItemId, p, vis.sprite, dt);
 
       vis.label.set(p.name, p.visorColor ?? p.color, p.lifeState === 'downed', this.worldContainer.scale.x);
       vis.label.x = vis.x * TILE_PX;
@@ -1136,6 +1149,7 @@ export class PixiRenderer {
         this.objectLayer.container.removeChild(vis.sprite);
         this.objectLayer.container.removeChild(vis.label);
         vis.sprite.destroy();
+        vis.held.dispose();
         vis.label.destroy({ children: true });
         this.remotePlayerVisuals.delete(id);
       }
@@ -1691,8 +1705,9 @@ export class PixiRenderer {
 
   private handleShot(ev: ShotEvent): void {
     const player = this.sim?.player;
-    if (ev.source === 'player' && player && Math.hypot(ev.x - player.x, ev.y - player.y) < 0.01) {
-      this.heldEquipment.kickRifle();
+    if (ev.source === 'player' && player) {
+      if (Math.hypot(ev.x - player.x, ev.y - player.y) < 0.01) this.heldEquipment.kick();
+      else for (const vis of this.remotePlayerVisuals.values()) if (Math.hypot(ev.x - vis.x, ev.y - vis.y) < 0.8) { vis.held.kick(); break; }
     }
     if (ev.source === 'turret' && ev.turretCoord) {
       this.turretRecoilTimers.set(tileKey(ev.turretCoord), 0.12);
@@ -2013,6 +2028,7 @@ export class PixiRenderer {
       this.objectLayer.container.removeChild(vis.sprite);
       this.objectLayer.container.removeChild(vis.label);
       vis.sprite.destroy();
+      vis.held.dispose();
       vis.label.destroy({ children: true });
     }
     this.remotePlayerVisuals.clear();
@@ -2052,6 +2068,7 @@ export class PixiRenderer {
     this.clearDynamicSprites();
     this.chunkLayer.dispose();
     this.heldEquipment.dispose();
+    this.groundTone.dispose();
     this.objectLayer.dispose();
     this.atmosphere.dispose();
     this.atlas.dispose();

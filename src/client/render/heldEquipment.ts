@@ -1,37 +1,95 @@
 import { Sprite, Texture } from 'pixi.js';
 import { ItemId } from '../../core/items/itemTypes';
 import type { PlayerState } from '../../core/simulation/playerState';
+import { getItemSprite } from '../ui/pixelUiSprites';
 
-// All four sprites face east. Column 3, row 3 is the center of the glove.
-const art: ReadonlyMap<ItemId, readonly string[]> = new Map([
-  [ItemId.StonePickaxe, [
-    '.........ooo..',
-    '.......oohao..',
-    'oogg..ohaoao..',
-    'owgGwwwaooo..',
-    'oogg..oao.....',
-    '......oao.....',
-    '.......oo.....',
-  ]],
-  [ItemId.BronzePickaxe, [
-    '.........ooo..',
-    '.......oohao..',
-    'oogg..ohaoao..',
-    'owgGwwwaooo..',
-    'oogg..oao.....',
-    '......oao.....',
-    '.......oo.....',
-  ]],
-  [ItemId.ResonantPickaxe, [
-    '.......oooo...',
-    '......ohhao...',
-    'oogg..oaaoao..',
-    'owgGwwwaaoao..',
-    'oogg..oaaoo...',
-    '.....oaao.....',
-    '......oo......',
-  ]],
-  [ItemId.FrostBlade, [
+type Palette = Readonly<Record<string, string>>;
+type Motion = 'gun' | 'thrust' | 'slash' | 'tool';
+
+// 모든 그림은 오른쪽을 본다. G가 쥔 손의 한가운데이고 회전축이다.
+const PICKAXE = [
+  '..........oo....',
+  '.........ohho...',
+  '..........oaho..',
+  '...........oaho.',
+  '.ooooooooooohao.',
+  'owwgGwwwwwwbhaho',
+  '.ooooooooooohao.',
+  '...........oaao.',
+  '..........oaao..',
+  '.........oaao...',
+  '..........oo....',
+];
+const AXE = [
+  '.........ooo....',
+  '........ohhho...',
+  '........ohaaho..',
+  '.ooooooooaaaaho.',
+  'owwgGwwwwbaaaho.',
+  '.ooooooooaaaaho.',
+  '........oaaaao..',
+  '.........oooo...',
+];
+const SHOVEL = [
+  '..........ooooo..',
+  '.oooooooooahhhao.',
+  'owwgGwwwwbhhhhhao',
+  '.oooooooooaaaaao.',
+  '..........ooooo..',
+];
+const WRENCH = [
+  '..........oo.oo.',
+  '.........oho.oho',
+  '.ooooooooohoooao',
+  'oaagGhhhhhhhhao.',
+  '.ooooooooaaoooao',
+  '.........oao.oao',
+  '..........oo.oo.',
+];
+const SWORD = [
+  '....oo...........',
+  '....obo..........',
+  '.ooooboooooooooo.',
+  'owwgGbhhhhhhhhhho',
+  '.ooooboaaaaaaaao.',
+  '....obo.ooooooo..',
+  '....oo...........',
+];
+const SHOTGUN = [
+  '.ooo..............',
+  'owwoooooooooooooo.',
+  'owwwwaahaahhhhhhho',
+  '.owwGgawwwwaaaaao.',
+  '..oogooowwwoooooo.',
+  '....oo..ooo.......',
+];
+
+const STONE: Palette = { a: '#87939f', h: '#d3dce2' };
+const COPPER: Palette = { a: '#c56a33', h: '#ffb681' };
+const IRON: Palette = { a: '#a9b9c8', h: '#f6fbff' };
+const BRONZE: Palette = { a: '#bf8231', h: '#f7d487' };
+
+interface Art { readonly rows: readonly string[]; readonly tint?: Palette; readonly motion: Motion }
+
+const art: ReadonlyMap<ItemId, Art> = new Map<ItemId, Art>([
+  [ItemId.StonePickaxe, { rows: PICKAXE, tint: STONE, motion: 'tool' }],
+  [ItemId.CopperPickaxe, { rows: PICKAXE, tint: COPPER, motion: 'tool' }],
+  [ItemId.IronPickaxe, { rows: PICKAXE, tint: IRON, motion: 'tool' }],
+  [ItemId.BronzePickaxe, { rows: PICKAXE, tint: BRONZE, motion: 'tool' }],
+  [ItemId.StoneAxe, { rows: AXE, tint: STONE, motion: 'tool' }],
+  [ItemId.CopperAxe, { rows: AXE, tint: COPPER, motion: 'tool' }],
+  [ItemId.IronAxe, { rows: AXE, tint: IRON, motion: 'tool' }],
+  [ItemId.StoneShovel, { rows: SHOVEL, tint: STONE, motion: 'tool' }],
+  [ItemId.CopperShovel, { rows: SHOVEL, tint: COPPER, motion: 'tool' }],
+  [ItemId.IronShovel, { rows: SHOVEL, tint: IRON, motion: 'tool' }],
+  [ItemId.StoneWrench, { rows: WRENCH, tint: STONE, motion: 'tool' }],
+  [ItemId.CopperWrench, { rows: WRENCH, tint: COPPER, motion: 'tool' }],
+  [ItemId.IronWrench, { rows: WRENCH, tint: IRON, motion: 'tool' }],
+  [ItemId.CopperSword, { rows: SWORD, tint: COPPER, motion: 'slash' }],
+  [ItemId.IronSword, { rows: SWORD, tint: IRON, motion: 'slash' }],
+  [ItemId.Shotgun, { rows: SHOTGUN, tint: { w: '#8a5230', a: '#5f6c78', h: '#b9c6d0' }, motion: 'gun' }],
+  [ItemId.ResonantPickaxe, { rows: PICKAXE, tint: { w: '#4a3a63', a: '#b06cff', h: '#f3e2ff' }, motion: 'tool' }],
+  [ItemId.FrostBlade, { rows: [
     '....oo...........',
     '...oao..oooooo...',
     'oogaaoooahhhhhoo.',
@@ -39,8 +97,8 @@ const art: ReadonlyMap<ItemId, readonly string[]> = new Map([
     'oogaaoooaaaaaaoo.',
     '...oao..oooooo...',
     '....oo...........',
-  ]],
-  [ItemId.StormSpear, [
+  ], tint: { w: '#3d5a78', a: '#8fe4ff', h: '#ffffff' }, motion: 'slash' }],
+  [ItemId.StormSpear, { rows: [
     '..............oo...',
     '.............ohao..',
     'oogg.......ooaahoo.',
@@ -48,8 +106,8 @@ const art: ReadonlyMap<ItemId, readonly string[]> = new Map([
     'oogg.......ooaahoo.',
     '.............ohao..',
     '..............oo...',
-  ]],
-  [ItemId.BurstRifle, [
+  ], tint: { w: '#7a66b0', a: '#5fb8ff', h: '#f2fbff' }, motion: 'thrust' }],
+  [ItemId.BurstRifle, { rows: [
     '......ooo.........',
     '.ooo.ohhho........',
     'oaaoohaaaaoooooo..',
@@ -57,17 +115,8 @@ const art: ReadonlyMap<ItemId, readonly string[]> = new Map([
     '.oggooooaaaooooo..',
     '........oaao......',
     '.........oo.......',
-  ]],
-  [ItemId.StoneAxe, [
-    '........ooo...',
-    '.......ohhao..',
-    'oogg..ohaaao..',
-    'owgGwwaaaaao..',
-    'oogg..oaaaao..',
-    '......ooooo...',
-    '..............',
-  ]],
-  [ItemId.WoodSpear, [
+  ], tint: { w: '#6b2f2a', a: '#c0603f', h: '#ffd08a', t: '#ffe066' }, motion: 'gun' }],
+  [ItemId.WoodSpear, { rows: [
     '...................',
     '.............oo....',
     'oogg........oahoo..',
@@ -75,8 +124,8 @@ const art: ReadonlyMap<ItemId, readonly string[]> = new Map([
     'oogg........oaaoo..',
     '.............oo....',
     '...................',
-  ]],
-  [ItemId.BoltRifle, [
+  ], motion: 'thrust' }],
+  [ItemId.BoltRifle, { rows: [
     '.......oo.........',
     '.ooo..oho.........',
     'oaaooohaaaoooooo..',
@@ -84,94 +133,135 @@ const art: ReadonlyMap<ItemId, readonly string[]> = new Map([
     '.ogg.ooooooaoooo..',
     '.........oao......',
     '.........oo.......',
-  ]],
+  ], motion: 'gun' }],
 ]);
-const colors: Record<string, string> = {
-  o: '#15232e', w: '#b1764a', a: '#718f99', h: '#c9dce0', t: '#78e3d1', g: '#547e85', G: '#c9eee4',
+const colors: Palette = {
+  o: '#15202b', w: '#a86d3f', b: '#5d3b22', a: '#718f99', h: '#c9dce0', t: '#78e3d1', g: '#547e85', G: '#c9eee4',
 };
-/** 전설 무기는 같은 실루엣에 제 색을 입혀 멀리서도 알아본다. */
-const tints: ReadonlyMap<ItemId, Record<string, string>> = new Map<ItemId, Record<string, string>>([
-  [ItemId.StormSpear, { w: '#7a66b0', a: '#5fb8ff', h: '#f2fbff' }],
-  [ItemId.FrostBlade, { w: '#3d5a78', a: '#8fe4ff', h: '#ffffff' }],
-  [ItemId.BurstRifle, { w: '#6b2f2a', a: '#c0603f', h: '#ffd08a', t: '#ffe066' }],
-  [ItemId.ResonantPickaxe, { w: '#4a3a63', a: '#b06cff', h: '#f3e2ff' }],
-]);
 
-export function hasHeldEquipmentArt(id: ItemId): boolean { return art.has(id); }
+/** 전용 그림이 없는 물건은 가방 아이콘을 작게 줄여 손에 든다. */
+const ICON_SCALE = 2 / 3;
+const SWING_SEC = { gun: 0.12, thrust: 0.19, slash: 0.24, tool: 0.26 } as const;
 
+interface HeldTexture { readonly texture: Texture; readonly anchorX: number; readonly anchorY: number }
+const textures = new Map<ItemId, HeldTexture>();
+
+function heldTexture(id: ItemId): HeldTexture {
+  const cached = textures.get(id);
+  if (cached) return cached;
+  const a = art.get(id);
+  let canvas: HTMLCanvasElement;
+  let anchorX = 0.5;
+  let anchorY = 0.62;
+  if (a) {
+    canvas = document.createElement('canvas');
+    canvas.width = Math.max(...a.rows.map((row) => row.length));
+    canvas.height = a.rows.length;
+    const ctx = canvas.getContext('2d')!;
+    a.rows.forEach((row, y) => [...row].forEach((ch, x) => {
+      const color = a.tint?.[ch] ?? colors[ch];
+      if (color) { ctx.fillStyle = color; ctx.fillRect(x, y, 1, 1); }
+      if (ch === 'G') { anchorX = (x + 0.5) / canvas.width; anchorY = (y + 0.5) / canvas.height; }
+    }));
+  } else canvas = getItemSprite(id);
+  const texture = Texture.from(canvas);
+  texture.source.scaleMode = 'nearest';
+  const made = { texture, anchorX, anchorY };
+  textures.set(id, made);
+  return made;
+}
+
+/** 도구를 뒤로 젖혔다가 내리찍고 돌아오는 각도(라디안). t는 0~1. */
+function strike(t: number): number {
+  if (t < 0.3) return -0.85 * Math.sin((t / 0.3) * Math.PI / 2);
+  if (t < 0.6) return -0.85 + 1.55 * ((t - 0.3) / 0.3) ** 2;
+  return 0.7 * (1 - (t - 0.6) / 0.4);
+}
+
+/** 캐릭터 한 명이 손에 든 물건. 내 캐릭터와 팀원이 같이 쓴다. */
 export class HeldEquipment {
   public readonly sprite = new Sprite();
-  private readonly textures = new Map<ItemId, Texture>();
   private selected = ItemId.None;
-  private attackTimer = 0;
-  private recoil = 0;
+  private lastAttack = 0;
+  private lastSwing = 0;
+  /** 진행 중인 동작의 남은 시간. */
+  private action = 0;
 
-  constructor() {
-    for (const [id, rows] of art) {
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(...rows.map(row => row.length));
-      canvas.height = rows.length;
-      const ctx = canvas.getContext('2d')!;
-      rows.forEach((row, y) => [...row].forEach((ch, x) => {
-        const color = tints.get(id)?.[ch] ?? colors[ch];
-        if (color) { ctx.fillStyle = color; ctx.fillRect(x, y, 1, 1); }
-      }));
-      const texture = Texture.from(canvas);
-      texture.source.scaleMode = 'nearest';
-      this.textures.set(id, texture);
-    }
-    this.reset();
-  }
+  constructor() { this.reset(); }
 
   public reset(): void {
     this.sprite.visible = false;
     this.selected = ItemId.None;
-    this.recoil = 0;
-    this.attackTimer = 0;
+    this.action = 0;
+    this.lastAttack = 0;
+    this.lastSwing = 0;
   }
 
   public update(id: ItemId, player: PlayerState, body: Sprite, dt: number): void {
-    const texture = player.isAlive && body.visible ? this.textures.get(id) : undefined;
-    if (!texture) { this.reset(); return; }
-    if (this.selected !== id) {
-      this.sprite.texture = texture;
-      this.sprite.anchor.set(3.5 / texture.width, 3.5 / texture.height);
-      this.selected = id;
-      this.recoil = 0;
-      this.attackTimer = player.attackCooldownTimer;
-    }
-    const aim = player.aimAngleRad;
-    let angle = aim;
-    let extension = 0;
-    if (id === ItemId.BoltRifle || id === ItemId.BurstRifle) {
-      // The full weapon cooldown also fires on an empty chamber; only the shot event kicks back.
-      this.recoil = Math.max(0, this.recoil - dt);
-      extension = -2.1 * this.recoil / 0.12;
-    } else if (id === ItemId.WoodSpear || id === ItemId.StormSpear) {
-      if (player.attackCooldownTimer > this.attackTimer + 0.001) this.recoil = 0.19;
-      this.recoil = Math.max(0, this.recoil - dt);
-      extension = 4 * Math.sin(Math.PI * this.recoil / 0.19);
-    } else if (player.swingCooldownTimer > 0) {
-      const phase = Math.min(1, (player.swingInterval - player.swingCooldownTimer) / 0.23);
-      angle += (Math.cos(aim) < 0 ? -1 : 1) * Math.sin(phase * Math.PI * 2) * 0.85;
-    }
-    this.attackTimer = player.attackCooldownTimer;
-
-    const dx = Math.cos(aim), dy = Math.sin(aim);
+    if (id === ItemId.None || !player.isAlive || !body.visible) { this.reset(); return; }
     const sprite = this.sprite;
+    const motion = art.get(id)?.motion;
+    if (this.selected !== id) {
+      const { texture, anchorX, anchorY } = heldTexture(id);
+      sprite.texture = texture;
+      sprite.anchor.set(anchorX, anchorY);
+      this.selected = id;
+      this.action = 0;
+      this.lastAttack = player.attackCooldownTimer;
+      this.lastSwing = player.swingCooldownTimer;
+    }
+    this.action = Math.max(0, this.action - dt);
+    // 총은 빈 탄창에도 대기 시간이 돌아서, 실제로 쏜 신호(kick)에만 반동을 준다.
+    if (motion !== 'gun' && (player.attackCooldownTimer > this.lastAttack + 0.001 || player.swingCooldownTimer > this.lastSwing + 0.001)) {
+      this.action = SWING_SEC[motion ?? 'tool'];
+    }
+    this.lastAttack = player.attackCooldownTimer;
+    this.lastSwing = player.swingCooldownTimer;
+
+    const aim = player.aimAngleRad;
+    const dx = Math.cos(aim), dy = Math.sin(aim);
+    const side = dx < 0 ? -1 : 1;
+    // 위나 아래를 볼 때는 오른손 쪽으로 비켜 들어 몸에 가리지 않는다.
+    const hand = dy < -0.72 ? 6 : dy > 0.72 ? 3 : 0;
     sprite.visible = true;
-    sprite.position.set(body.x + dx * 5 + Math.cos(angle) * extension, body.y - 5.1 + dy * 2.8 + Math.sin(angle) * extension);
-    sprite.rotation = angle;
-    sprite.scale.y = dx < 0 ? -1 : 1;
-    sprite.zIndex = body.zIndex + (dy < -0.2 ? -0.15 : 0.15);
+    sprite.zIndex = body.zIndex + (dy < -0.5 ? -0.15 : 0.15);
     sprite.alpha = body.alpha;
     sprite.tint = body.tint;
+
+    if (!motion) {
+      // 물건은 돌리지 않고 몸 앞에 들고, 먹을 때는 입으로 가져간다.
+      const eating = player.eatTimer > 0;
+      const use = this.action > 0 ? 2.5 * Math.sin(Math.PI * this.action / SWING_SEC.tool) : 0;
+      sprite.rotation = 0;
+      sprite.scale.set(side * ICON_SCALE, ICON_SCALE);
+      sprite.position.set(
+        body.x + (eating ? side * 2.5 : dx * (6 + use) + hand),
+        body.y - (eating ? 8 + Math.abs(Math.sin(player.eatTimer * 14)) * 1.2 : 4.2 - dy * (2.6 + use)),
+      );
+      return;
+    }
+
+    const left = this.action / SWING_SEC[motion];
+    let angle = aim;
+    let extension = 0;
+    if (motion === 'gun') extension = -2.4 * left;
+    else if (motion === 'thrust') extension = 4.5 * Math.sin(Math.PI * left);
+    else if (left > 0) {
+      const t = 1 - left;
+      angle += side * (motion === 'slash' ? -1.15 + 2.3 * (1 - (1 - t) ** 3) : strike(t));
+      extension = Math.sin(Math.PI * t) * 1.5;
+    } else if (motion === 'tool') {
+      // 쉬는 동안에는 도구를 살짝 들어 올려 옆모습이 잘 보인다.
+      angle -= side * 0.35;
+    }
+    sprite.position.set(body.x + dx * 4.6 + hand + Math.cos(angle) * extension, body.y - 5.1 + dy * 2.8 + Math.sin(angle) * extension);
+    sprite.rotation = angle;
+    sprite.scale.set(1, side);
   }
 
-  public kickRifle(): void { if (this.selected === ItemId.BoltRifle || this.selected === ItemId.BurstRifle) this.recoil = 0.12; }
+  /** 총을 실제로 쏜 순간의 반동. */
+  public kick(): void { if (art.get(this.selected)?.motion === 'gun') this.action = SWING_SEC.gun; }
 
-  public dispose(): void {
-    this.sprite.destroy();
-    for (const texture of this.textures.values()) texture.destroy(true);
-  }
+  // 텍스처는 모든 캐릭터가 함께 쓰므로 여기서 지우지 않는다.
+  public dispose(): void { this.sprite.destroy(); }
 }
