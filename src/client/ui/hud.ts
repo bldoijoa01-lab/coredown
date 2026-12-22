@@ -1,6 +1,7 @@
 import { isTouchDevice, touchWording } from '../input/touchControls';
 import { AdvancementTree } from './advancementTree';
 import { laterRadio } from './laterRadio';
+import { interactPrompt, type Prompt } from './interactPrompt';
 import { keyGuide } from './keyGuide';
 import { RADIO_CALLER, hasStarterGear, starterTask } from './starterTask';
 import { loadPins, savePins, togglePin, type MapPin } from './mapPins';
@@ -142,6 +143,9 @@ export class Stage1Hud {
   private geared = false;
   private readonly keyGuideEl = document.createElement('ul');
   private keyGuideSig = '';
+  private readonly promptEl = document.createElement('div');
+  private promptSig = '';
+  private prompt: Prompt | null = null;
   private lastAim: TileCoord | null = null;
   /** 조작 안내용: 이 월드에서 처음 선 자리와, 거기서 걸어 나가 봤는지. */
   private walkStart: { x: number; y: number } | null = null;
@@ -360,6 +364,9 @@ export class Stage1Hud {
     this.keyGuideEl.className = 'key-guide';
     this.keyGuideEl.setAttribute('aria-label', '지금 쓸 수 있는 키');
     this.root.append(this.keyGuideEl);
+    this.promptEl.className = 'interact-prompt';
+    this.promptEl.hidden = true;
+    this.root.append(this.promptEl);
 
     this.centerBannerEl = this.createEl('div', 'panel center-banner');
     this.centerBannerEl.style.display = 'none';
@@ -526,6 +533,7 @@ export class Stage1Hud {
     const sim = this.transport.getSimulation();
     if (aim) this.lastAim = aim;
     this.renderKeyGuide(sim);
+    this.renderPrompt(sim);
     this.renderStatus(sim);
     this.renderThreatBanner(sim);
     this.renderSignalInspector(sim, signalTarget);
@@ -568,6 +576,39 @@ export class Stage1Hud {
       const text = !source ? '' : value === 0 ? ' —' : value < .05 ? ' 0.1타일 미만' : ` +${formatSignalRadius.format(value)}타일`;
       if (this.signalValues[i]!.textContent !== text) this.signalValues[i]!.textContent = text;
     }
+  }
+
+  private renderPrompt(sim: GameSimulation): void {
+    this.prompt = this.hasBlockingPanel() ? null : interactPrompt(sim, this.lastAim);
+    const prompt = this.prompt;
+    if (!prompt) return;
+    const key = !isTouchDevice() ? prompt.key
+      : prompt.key.startsWith('우클릭') ? prompt.key.replace('우클릭', '상호작용') : prompt.key.startsWith('좌클릭') ? '터치' : prompt.key ? '가방' : '';
+    const sig = JSON.stringify([prompt.title, key, prompt.action, prompt.items]);
+    if (sig === this.promptSig) return;
+    this.promptSig = sig;
+    const title = document.createElement('b'); title.textContent = prompt.title;
+    const line = document.createElement('span'); line.className = 'prompt-line';
+    if (key) { const cap = document.createElement('kbd'); cap.textContent = key; line.append(cap); }
+    line.append(prompt.action);
+    const items = document.createElement('span'); items.className = 'prompt-items';
+    items.append(...prompt.items.map(({ id, count }) => {
+      const chip = document.createElement('i');
+      const icon = document.createElement('img'); icon.src = getItemIconUrl(id); icon.alt = getItemDefinition(id).displayName;
+      chip.append(icon, String(count));
+      return chip;
+    }));
+    this.promptEl.replaceChildren(title, line, ...(prompt.items.length ? [items] : []));
+  }
+
+  /** 카메라가 움직여도 말풍선이 물건을 따라가도록 매 프레임 자리를 잡는다. null이면 숨긴다. */
+  public placePrompt(project: ((x: number, y: number) => { x: number; y: number }) | null): void {
+    const show = !!project && !!this.prompt && !this.hasBlockingPanel();
+    this.promptEl.hidden = !show;
+    if (!show) return;
+    const at = project!(this.prompt!.x, this.prompt!.y);
+    this.promptEl.style.left = `${Math.round(at.x)}px`;
+    this.promptEl.style.top = `${Math.round(at.y - 8)}px`;
   }
 
   private renderKeyGuide(sim: GameSimulation): void {

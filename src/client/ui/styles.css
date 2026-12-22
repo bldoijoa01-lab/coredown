@@ -1600,3 +1600,14 @@ body {
 .adv-tabs { display:flex; flex-wrap:wrap; gap:4px; }
 .adv-tabs button { padding:4px 10px; font:inherit; font-size:12px; color:#b8d5d0; background:#19373b; border:1px solid #426360; border-radius:4px; cursor:pointer; }
 .adv-tabs button.active { color:#1d1605; background:#ffd96a; border-color:#ffd96a; }
+
+/* 물건 머리 위의 상호작용 말풍선 */
+.interact-prompt { position:absolute; z-index:4; transform:translate(-50%,-100%); display:flex; flex-direction:column; align-items:center; gap:3px; padding:5px 10px; background:#0a1a24ee; border:1px solid #7fb6aa; border-radius:6px; pointer-events:none; white-space:nowrap; font-size:12px; color:#e8f7f3; }
+.interact-prompt[hidden] { display:none; }
+.interact-prompt::after { content:''; position:absolute; left:50%; bottom:-6px; transform:translateX(-50%); border:6px solid transparent; border-bottom:0; border-top-color:#7fb6aa; }
+.interact-prompt b { color:#ffe4a3; }
+.prompt-line { display:flex; gap:6px; align-items:center; }
+.interact-prompt kbd { padding:1px 6px; font:inherit; font-weight:700; background:#e8f7f3; color:#0a1a24; border-radius:4px; }
+.prompt-items { display:flex; gap:6px; }
+.prompt-items i { display:flex; align-items:center; gap:2px; font-style:normal; }
+.prompt-items img { width:20px; height:20px; image-rendering:pixelated; }

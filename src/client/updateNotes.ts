@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 29, date: '2026-12-22', title: '머리 위 상호작용 안내', items: [
+    '상자나 설비에 가까이 가거나 마우스를 대면 이름, 누를 키, 안에 든 것이 말풍선으로 떠요.',
+  ] },
   { id: 28, date: '2026-12-22', title: '월드 도전과제', items: [
     'L 키나 도전과제 버튼으로 나무 모양 도전과제 138개를 열어요. 이야기 탭 윗줄을 따라가면 로켓 탈출(엔딩)까지 갈 수 있어요.',
     '달성하면 오른쪽에 알림이 떠요. 기록은 월드마다 저장되고 팀이 함께 채워요.',
