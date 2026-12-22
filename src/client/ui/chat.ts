@@ -1,3 +1,4 @@
+import { isTouchDevice, keyLabel } from '../input/touchControls';
 import { CHAT_MAX_LENGTH } from '../../core/simulation/gameSimulation';
 import type { ChatEvent } from '../../core/simulation/entities';
 
@@ -19,12 +20,12 @@ export class ChatBox {
     this.log.setAttribute('role', 'log');
     this.input.type = 'text';
     this.input.maxLength = CHAT_MAX_LENGTH;
-    this.input.placeholder = '팀에게 보내기 · Enter 전송 · Esc 닫기';
+    this.input.placeholder = isTouchDevice() ? '팀에게 보내기' : '팀에게 보내기 · Enter 전송 · Esc 닫기';
     this.input.setAttribute('aria-label', '채팅 입력');
     this.input.hidden = true;
     this.button.type = 'button';
     this.button.className = 'hud-control';
-    this.button.textContent = '채팅 (Enter)';
+    this.button.textContent = keyLabel('채팅 (Enter)');
     this.button.onclick = () => this.open();
     this.root.append(this.log, this.input, this.button);
     parent.append(this.root);

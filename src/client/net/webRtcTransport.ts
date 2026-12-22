@@ -44,8 +44,11 @@ class SignalingChannel {
   private readonly roomCode: string;
   private readonly onMsg: (msg: SignalMessage) => void;
   private readonly pendingWs: string[] = [];
+  private closed = false;
+  private retryMs = 3000;
 
-  constructor(roomCode: string, wsUrl: string | undefined, onMsg: (msg: SignalMessage) => void) {
+  /** onReopen을 주면 중계 서버와 끊겼을 때 다시 연결하고 알려 준다. */
+  constructor(roomCode: string, wsUrl: string | undefined, onMsg: (msg: SignalMessage) => void, private readonly onReopen?: () => void) {
     this.roomCode = roomCode.trim().toUpperCase();
     this.onMsg = onMsg;
 
@@ -62,11 +65,16 @@ class SignalingChannel {
       }
     }
 
-    const url = (wsUrl && wsUrl.trim()) || defaultWsUrl();
+    this.connect((wsUrl && wsUrl.trim()) || defaultWsUrl());
+  }
+
+  private connect(url: string, again = false): void {
     try {
       const ws = new WebSocket(url);
       this.ws = ws;
       ws.addEventListener('open', () => {
+        this.retryMs = 3000;
+        if (again) this.onReopen?.();
         for (const raw of this.pendingWs.splice(0, this.pendingWs.length)) {
           ws.send(raw);
         }
@@ -80,6 +88,11 @@ class SignalingChannel {
         } catch {
           // ignore
         }
+      });
+      ws.addEventListener('close', () => {
+        if (this.closed || !this.onReopen) return;
+        setTimeout(() => { if (!this.closed) this.connect(url, true); }, this.retryMs);
+        this.retryMs = Math.min(30_000, this.retryMs * 2);
       });
       ws.addEventListener('error', () => {
         // Silently fall back to BroadcastChannel when no signaling server exists.
@@ -108,6 +121,7 @@ class SignalingChannel {
   }
 
   public close(): void {
+    this.closed = true;
     if (this.ws) {
       try {
         this.ws.close();
@@ -184,7 +198,12 @@ export class WebRtcHostTransport implements IGameTransport {
 
     this.signaling = new SignalingChannel(this.roomCode, opts.wsUrl, (msg) => {
       void this.handleSignal(msg);
-    });
+    }, () => this.announceRoom());
+    this.announceRoom();
+  }
+
+  /** 중계 서버에 방을 올린다. 서버가 바뀌면 다시 올려야 새 팀원이 들어올 수 있다. */
+  private announceRoom(): void {
     this.signaling.send({
       type: 'signal_host',
       roomCode: this.roomCode,
@@ -243,7 +262,11 @@ export class WebRtcHostTransport implements IGameTransport {
         }
       }
     } else if (msg.type === 'signal_peer_left') {
-      this.removePeer(msg.peerId);
+      // 중계 서버와만 끊긴 팀원은 P2P로 계속 플레이한다.
+      if (this.peers.get(msg.peerId)?.dc?.readyState !== 'open') this.removePeer(msg.peerId);
+    } else if (msg.type === 'signal_error') {
+      // 옛 연결이 서버에 남아 있으면 정리된 뒤 다시 올린다.
+      setTimeout(() => { if (this.connectionState === 'connected') this.announceRoom(); }, 5000);
     }
   }
 
@@ -278,7 +301,9 @@ export class WebRtcHostTransport implements IGameTransport {
       });
     };
     dc.onmessage = (ev) => this.handlePeerMessage(peer, String(ev.data));
-    dc.onclose = () => this.removePeer(peerId);
+    // 다시 들어온 팀원의 옛 연결이 늦게 닫혀도 새 연결은 그대로 둔다.
+    const drop = (): void => { if (this.peers.get(peerId) === peer) this.removePeer(peerId); };
+    dc.onclose = drop;
 
     pc.onicecandidate = (ev) => {
       if (ev.candidate) {
@@ -293,7 +318,7 @@ export class WebRtcHostTransport implements IGameTransport {
     };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed' || pc.connectionState === 'closed' || pc.connectionState === 'disconnected') {
-        this.removePeer(peerId);
+        drop();
       }
     };
 
@@ -577,6 +602,7 @@ export class WebRtcClientTransport implements IGameTransport {
     pc: RTCPeerConnection,
     dc: RTCDataChannel,
     sim: GameSimulation,
+    public readonly wsUrl?: string,
   ) {
     this.roomCode = roomCode;
     this.localPlayerId = localPlayerId;
@@ -586,10 +612,20 @@ export class WebRtcClientTransport implements IGameTransport {
     this.sim = sim;
 
     dc.onmessage = (ev) => this.handleHostMessage(String(ev.data));
-    dc.onclose = () => {
+    const lost = (): void => {
+      if (this.connectionState === 'disconnected') return;
       this.connectionState = 'disconnected';
-      this.sim.dispatchRemoteEvent({ type: 'toast', message: 'WebRTC 방장 연결이 종료되었습니다.' });
+      this.onDisconnectCb?.();
     };
+    dc.onclose = lost;
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') lost(); };
+  }
+
+  private onDisconnectCb?: () => void;
+
+  /** 직접 나간 것이 아니라 방장과 끊겼을 때 한 번 부른다. */
+  public onDisconnected(cb: () => void): void {
+    this.onDisconnectCb = cb;
   }
 
   public static joinRoom(opts: WebRtcJoinOptions): Promise<WebRtcClientTransport> {
@@ -674,7 +710,7 @@ export class WebRtcClientTransport implements IGameTransport {
             settled = true;
             clearTimeout(timer);
             const sim = deserializeSimulation(msg.snapshot, opts.playerId, opts.playerName);
-            resolve(new WebRtcClientTransport(roomCode, opts.playerId, signaling, pc, dc, sim));
+            resolve(new WebRtcClientTransport(roomCode, opts.playerId, signaling, pc, dc, sim, opts.wsUrl));
           }
         };
       };

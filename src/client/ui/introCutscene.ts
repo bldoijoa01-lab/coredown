@@ -1,3 +1,4 @@
+import { keyLabel } from '../input/touchControls';
 import { createPlanet, drawIntroScene, SCENE_WIDTH } from './introScene';
 
 export type IntroBeatId = 'cruise' | 'alarm' | 'fall' | 'impact' | 'wake' | 'goal';
@@ -59,7 +60,7 @@ export function playIntroCutscene(
   caption.setAttribute('aria-live', 'polite');
   const skip = document.createElement('button');
   skip.className = 'btn intro-skip';
-  skip.textContent = '건너뛰기 (Space)';
+  skip.textContent = keyLabel('건너뛰기 (Space)');
   card.append(space, fx, caption, skip);
   root.append(card);
   // 컷신 동안 게임 화면의 상태창은 숨겼다가 천천히 드러낸다.

@@ -1,7 +1,7 @@
 import { Presence } from './ui/presence';
 import { AccountSync } from './storage/accountSync';
 import { advanceDrones } from '../core/simulation/droneHangar';
-import { TouchControls, isTouchDevice, nearestInteractable } from './input/touchControls';
+import { TouchControls, isTouchDevice, keyLabel, nearestInteractable } from './input/touchControls';
 import { ToolKind, getItemDefinition } from '../core';
 import { ChatBox } from './ui/chat';
 import './ui/styles.css';
@@ -25,11 +25,12 @@ import {
 import { SoundFx, type BgmMode } from './audio/soundFx';
 import { playIntroCutscene } from './ui/introCutscene';
 import { BrowserInput } from './input/browserInput';
+import { SystemNotice, findNewerBuild, reloadInto, retryBoot, takeResumePoint, type ResumePoint } from './appUpdate';
 import { WebRtcClientTransport, WebRtcHostTransport } from './net/webRtcTransport';
 import { CrewPanel } from './ui/crewPanel';
 import { InviteWatch } from './ui/inviteWatch';
 import { crewRequest } from './net/crewRequest';
-import { WebSocketTransport } from './net/webSocketTransport';
+import { RoomRefusedError, WebSocketTransport } from './net/webSocketTransport';
 import { PixiRenderer } from './render/pixiRenderer';
 import {
   WorldSaveStore,
@@ -117,6 +118,8 @@ async function bootstrap(): Promise<void> {
   hudRoot.append(session);
   const chat = new ChatBox(hudRoot, (text) => transport.requestChat(text));
   const presence = new Presence((message) => chat.add(message));
+  const notice = new SystemNotice(hudRoot);
+  let reconnecting = 0;
 
   const shouldPersistLocally = (): boolean =>
     transport.mode === 'local' || transport instanceof WebRtcHostTransport;
@@ -280,8 +283,11 @@ async function bootstrap(): Promise<void> {
     worldId: string,
     worldName: string,
   ): void => {
+    // 다른 곳으로 옮기면 진행 중이던 재접속은 그만둔다.
+    reconnecting = 0;
+    notice.hide('connection');
     if (transport !== nextTransport) {
-      chat.clear();
+      if (!nextTransport.roomCode || transport.roomCode !== nextTransport.roomCode) chat.clear();
       transport.dispose();
     }
     // 새 방의 입장 열쇠를 계정에도 올린다.
@@ -311,6 +317,116 @@ async function bootstrap(): Promise<void> {
     input.syncHotbarSlot(sim.player.selectedHotbarIndex);
     wireSimEvents(sim);
     hud.forceRefresh();
+    if (nextTransport instanceof WebSocketTransport) {
+      const { roomCode, wsUrl } = nextTransport;
+      const crew = !!nextTransport.crew;
+      nextTransport.onDisconnected((reason) => {
+        const again = () => void reconnect(nextTransport, () => joinSavedRoom({ kind: 'websocket', roomCode, wsUrl, crew }));
+        if (reason === 'replaced') askReconnect('다른 창이나 기기에서 이 방에 들어왔어요.', '여기서 이어 하기', again);
+        else again();
+      });
+    } else if (nextTransport instanceof WebRtcClientTransport) {
+      nextTransport.onDisconnected(() => {
+        nextTransport.dispose();
+        void reconnect(nextTransport, () => joinRtcRoom(nextTransport.roomCode, nextTransport.wsUrl));
+      });
+    }
+  };
+
+  const joinSavedRoom = (room: Extract<ResumePoint, { kind: 'websocket' }>): Promise<IGameTransport> => {
+    if (room.crew) {
+      const auth = accounts?.credentials;
+      if (!auth) return Promise.reject(new RoomRefusedError('로그인이 풀렸어요. 메인 화면에서 다시 로그인해 주세요.'));
+      const entry = WebSocketTransport.enterCrew(auth, room.roomCode, () => entry.cancel());
+      return entry.ready;
+    }
+    return WebSocketTransport.joinRoom({
+      wsUrl: room.wsUrl, roomCode: room.roomCode,
+      playerId: identity.playerId, playerName: identity.playerName,
+    });
+  };
+  const joinRtcRoom = (roomCode: string, wsUrl?: string): Promise<IGameTransport> => WebRtcClientTransport.joinRoom({
+    wsUrl, roomCode, playerId: identity.playerId, playerName: identity.playerName,
+  });
+
+  const askReconnect = (message: string, label: string, again: () => void): void => {
+    notice.show('connection', message, [[label, again], ['메인 화면으로', () => void leaveToTitle()]]);
+  };
+
+  /** 끊긴 방에 다시 들어간다. 그사이 새 버전이 나왔으면 새로고침한 뒤 같은 방으로 돌아온다. */
+  const reconnect = async (lost: IGameTransport, join: () => Promise<IGameTransport>): Promise<void> => {
+    const ticket = reconnecting = Date.now() + Math.random();
+    const live = () => ticket === reconnecting && transport === lost;
+    const again = () => void reconnect(lost, join);
+    notice.show('connection', '연결이 끊겼어요. 다시 연결하는 중이에요…', [['메인 화면으로', () => void leaveToTitle()]]);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await whenVisible();
+      const build = await findNewerBuild();
+      if (!live()) return;
+      if (build && reloadInto(build, resumePoint(), true)) return;
+      try {
+        const next = await join();
+        // 확인한 직후에 서버가 바뀌었을 수 있으니, 들어온 뒤에 한 번 더 본다.
+        const late = await findNewerBuild();
+        if (!live()) { next.dispose(); return; }
+        if (late && reloadInto(late, resumePoint(), true)) { next.dispose(); return; }
+        const { roomCode } = next;
+        switchTransport(next, `room-${roomCode}`, inSession ? currentWorldName : `방 ${roomCode}`);
+        hud.showToast('다시 연결됐어요.', 2.4);
+        // 배포 직후에는 서버가 먼저 바뀌고 화면 파일이 조금 늦게 바뀔 수 있다.
+        setTimeout(() => void checkForUpdate(), 15_000);
+        return;
+      } catch (error) {
+        if (!live()) return;
+        if (error instanceof RoomRefusedError) { askReconnect(error.message, '다시 연결', again); return; }
+      }
+      await new Promise((resolve) => setTimeout(resolve, Math.min(5000, 500 * 2 ** attempt)));
+      if (!live()) return;
+    }
+    askReconnect('다시 연결하지 못했어요. 인터넷 연결을 확인해 주세요.', '다시 연결', again);
+  };
+
+  const whenVisible = (): Promise<void> => document.hidden
+    ? new Promise((resolve) => document.addEventListener('visibilitychange', () => resolve(), { once: true }))
+    : Promise.resolve();
+
+  /** 새로고침한 뒤 돌아올 곳. P2P 방은 방장의 창이 닫히면 사라지므로 없다. */
+  const resumePoint = (): ResumePoint | null => {
+    if (!inSession) return null;
+    if (transport instanceof WebSocketTransport) return { kind: 'websocket', roomCode: transport.roomCode, wsUrl: transport.wsUrl, crew: isCrew() };
+    return transport.mode === 'local' ? { kind: 'local', worldId: currentWorldId } : null;
+  };
+
+  let newBuild: string | null = null;
+  let updateDismissed = false;
+  /** 메인 화면에서는 바로, 게임 중에는 물어보고 새 버전을 적용한다. 습격 중에는 방해하지 않는다. */
+  const offerUpdate = (): void => {
+    if (!newBuild || reconnecting || cinematic) return;
+    const build = newBuild;
+    if (!inSession) {
+      notice.hide('update');
+      if (title.isOpen && !title.dialogOpen && !lobby.isOpen && !crewPanel.isOpen) reloadInto(build, null, true);
+      return;
+    }
+    const sim = transport.getSimulation();
+    if (updateDismissed || sim.threat.isWarningActive || sim.enemies.some((e) => !e.isNestGuard)) { notice.hide('update'); return; }
+    const later = ['나중에', () => { updateDismissed = true; notice.hide('update'); }] as const;
+    if (transport.mode === 'webrtc') {
+      notice.show('update', '새 버전이 나왔어요. 방을 마치고 메인 화면으로 나가면 적용돼요.', [['알겠어요', later[1]]]);
+      return;
+    }
+    notice.show('update', '새 버전이 나왔어요. 저장하고 이 자리에서 바로 이어져요.', [['지금 업데이트', () => {
+      void (async () => {
+        try {
+          if (shouldPersistLocally()) await saveCurrentWorld('manual', true);
+          reloadInto(build, resumePoint(), false);
+        } catch { hud.showToast('저장하지 못해 업데이트를 미뤘어요. 잠시 후 다시 시도해 주세요.', 4); }
+      })();
+    }], later]);
+  };
+  const checkForUpdate = async (): Promise<void> => {
+    newBuild = await findNewerBuild() ?? newBuild;
+    offerUpdate();
   };
 
   const launchFromSnapshotOrOptions = async (opts: {
@@ -611,7 +727,13 @@ async function bootstrap(): Promise<void> {
     },
     changed: () => { void refreshRecent(); void lobby.refreshSaves(); },
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) accounts?.schedule(0); });
+  // 폰은 앱을 넘기면 예고 없이 탭을 닫을 수 있어, 화면이 가려질 때마다 저장한다.
+  document.addEventListener('visibilitychange', () => {
+    if (touchControls) sfx.setBackground(document.hidden);
+    if (!document.hidden) { void checkForUpdate(); return; }
+    const saved = inSession && shouldPersistLocally() ? saveCurrentWorld('auto', false) : Promise.resolve();
+    void saved.catch(() => {}).then(() => accounts?.schedule(0));
+  });
   title = new TitleScreen(hudRoot, profile, {
     open: (tab) => { if (tab === 'create') lobby.prefillCreate('local'); void lobby.open(tab); },
     createRoom: () => { lobby.prefillCreate('websocket'); void lobby.open('create'); },
@@ -673,7 +795,7 @@ async function bootstrap(): Promise<void> {
   }
   const reportSessionError = () => { sessionStatus.textContent = '저장하지 못했어요. 잠시 후 다시 시도해 주세요.'; };
   sessionAction('계속하기', () => session.close());
-  sessionAction('몰입 모드 전환 (V)', () => { session.close(); hud.toggleFocus(); });
+  sessionAction(keyLabel('몰입 모드 전환 (V)'), () => { session.close(); hud.toggleFocus(); });
   sessionAction('지금 저장', () => { void saveCurrentWorld('manual', true).then(() => { sessionStatus.textContent = '월드를 저장했어요.'; }, reportSessionError); });
   const invite = sessionAction('초대 링크·방 코드 복사', () => {
     if (!transport.roomCode) { sessionStatus.textContent = '솔로 월드에는 초대 링크가 없어요.'; return; }
@@ -690,19 +812,22 @@ async function bootstrap(): Promise<void> {
     URL.revokeObjectURL(url);
     sessionStatus.textContent = '플레이 기록을 내려받았어요.';
   });
-  sessionAction('개척자 안내서 (B)', () => { session.close(); hud.openHandbook(); });
-  sessionAction('도전과제 (L)', () => { session.close(); hud.toggleAdvancements(); });
+  sessionAction(keyLabel('개척자 안내서 (B)'), () => { session.close(); hud.openHandbook(); });
+  sessionAction(keyLabel('도전과제 (L)'), () => { session.close(); hud.toggleAdvancements(); });
   sessionAction('설정', () => { session.close(); title.settings(); });
   const exit = sessionAction('메인 화면으로', () => {
     exit.disabled = true;
-    void (async () => {
-      try {
-        if (shouldPersistLocally()) await saveCurrentWorld('manual', true);
-        inSession = false; transport.dispose(); hud.closePanels(); session.close(); title.show(true);
-        await refreshRecent();
-      } catch { reportSessionError(); } finally { exit.disabled = false; }
-    })();
+    void leaveToTitle().catch(reportSessionError).finally(() => { exit.disabled = false; });
   });
+  async function leaveToTitle(): Promise<void> {
+    if (inSession && shouldPersistLocally()) await saveCurrentWorld('manual', true);
+    reconnecting = 0;
+    updateDismissed = false;
+    notice.hide('connection');
+    inSession = false; transport.dispose(); hud.closePanels(); session.close(); title.show(true);
+    await refreshRecent();
+    offerUpdate();
+  }
   session.append(hud.settingsElement, sessionStatus);
   void refreshRecent();
   void accounts.sync().catch(() => {});
@@ -711,7 +836,19 @@ async function bootstrap(): Promise<void> {
   const urlParams = new URLSearchParams(window.location.search);
   const inviteCode = urlParams.get('room');
   const inviteMode = urlParams.get('mode');
-  if (inviteCode) {
+  const resume = takeResumePoint();
+  if (resume?.kind === 'websocket') {
+    void reconnect(transport, () => joinSavedRoom(resume));
+  } else if (resume) {
+    try {
+      const snap = await store.loadWorld(resume.worldId);
+      if (!snap) throw new Error('저장 월드를 찾지 못했어요.');
+      await launchFromSnapshotOrOptions({ ...snap, mode: 'local', wsUrl: '', initialSnapshot: snap });
+      hud.showToast('새 버전으로 업데이트했어요. 이어서 플레이해요.', 3);
+    } catch {
+      title.showNewUpdates(returning);
+    }
+  } else if (inviteCode) {
     lobby.prefillJoin(inviteCode, inviteMode);
     await lobby.open('join');
   } else {
@@ -727,6 +864,10 @@ async function bootstrap(): Promise<void> {
     }
     transport.dispose();
   });
+
+  void checkForUpdate();
+  setInterval(() => { if (!document.hidden) void checkForUpdate(); }, 180_000);
+  setInterval(offerUpdate, 3000);
 
   // 세로로 든 동안에는 안내만 보이므로 입력을 막고 솔로는 멈춘다.
   const portraitTouch = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
@@ -851,4 +992,14 @@ async function bootstrap(): Promise<void> {
 
 bootstrap().catch((err) => {
   console.error('Coredown bootstrap failed:', err);
+  if (retryBoot()) return;
+  const message = document.createElement('div');
+  message.className = 'boot-error';
+  message.setAttribute('role', 'alert');
+  const again = document.createElement('button');
+  again.className = 'btn';
+  again.textContent = '다시 불러오기';
+  again.onclick = () => window.location.reload();
+  message.append('게임을 불러오지 못했어요.', again);
+  document.body.append(message);
 });

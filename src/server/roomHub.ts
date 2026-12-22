@@ -229,7 +229,7 @@ export class RoomHub {
       this.sendJson(member.socket, { type: 'state', packet });
     }
 
-    if (room.autosaveTimer >= BALANCE.AUTOSAVE_INTERVAL_SECONDS) {
+    if (room.autosaveTimer >= BALANCE.ROOM_AUTOSAVE_INTERVAL_SECONDS) {
       room.autosaveTimer = 0;
       void this.persistRoom(room, 'auto', false);
     }
@@ -855,7 +855,8 @@ export class RoomHub {
 
     if (bind.kind === 'rtc_peer') {
       const rtc = this.rtcRooms.get(bind.roomCode);
-      if (rtc) {
+      // 다시 들어온 팀원의 옛 연결이 늦게 닫혀도 새 연결은 그대로 둔다.
+      if (rtc?.peers.get(bind.playerId) === client) {
         rtc.peers.delete(bind.playerId);
         this.sendJson(rtc.hostSocket, {
           type: 'signal_peer_left',

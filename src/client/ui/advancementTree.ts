@@ -1,3 +1,4 @@
+import { isTouchDevice } from '../input/touchControls';
 import { ADVANCEMENTS, advancementFlag, type Advancement } from '../../core';
 import { getItemIconUrl } from './pixelUiSprites';
 
@@ -63,7 +64,7 @@ export class AdvancementTree {
     const fresh = done.filter((a) => !this.seen!.has(a.id));
     for (const a of fresh) this.seen.add(a.id);
     const shown = fresh.filter((a) => a.id !== 'start');
-    if (shown.length > 2) this.queue.push({ title: '도전 과제 달성!', name: `${shown.length}개를 한 번에 · L로 확인`, icon: getItemIconUrl(shown[0]!.icon) });
+    if (shown.length > 2) this.queue.push({ title: '도전 과제 달성!', name: `${shown.length}개를 한 번에${isTouchDevice() ? '' : ' · L로 확인'}`, icon: getItemIconUrl(shown[0]!.icon) });
     else for (const a of shown) this.queue.push({ title: '도전 과제 달성!', name: a.name, icon: getItemIconUrl(a.icon) });
     if (!this.panel.hidden) this.render(flags);
   }

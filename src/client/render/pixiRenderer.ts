@@ -148,6 +148,8 @@ export class PixiRenderer {
   private readonly arrivalQueue = new Set<string>();
   private knownPlayers = new Set<string>();
   private watchedFor = 0;
+  /** 사람별로 마지막에 접속해 있던 시각. 잠깐 끊겼다 돌아온 사람에게는 수송선을 띄우지 않는다. */
+  private readonly lastOnline = new Map<string, number>();
   /** 화면을 가린 창이 있으면 도착 연출을 미뤄 둔다. */
   public holdArrivals = false;
 
@@ -167,7 +169,8 @@ export class PixiRenderer {
       resizeTo: container,
       backgroundColor: 0x0d1520,
       antialias: false,
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      // 폰은 화면을 축소해 보여 주므로 실제로 보이는 만큼만 그린다.
+      resolution: Math.min((window.devicePixelRatio || 1) * Math.min(1, window.visualViewport?.scale ?? 1), 2),
       autoDensity: true,
       roundPixels: true,
     });
@@ -297,9 +300,12 @@ export class PixiRenderer {
   private syncArrivals(sim: GameSimulation, dt: number): void {
     const online = sim.getConnectedPlayers();
     this.watchedFor += dt;
+    const now = performance.now();
     for (const p of online) {
+      const back = now - (this.lastOnline.get(p.id) ?? -Infinity) < 60_000;
+      this.lastOnline.set(p.id, now);
       // 방 상태가 다 도착하기 전부터 있던 사람은 새로 온 것이 아니다.
-      if (this.watchedFor > 1.5 && !this.knownPlayers.has(p.id) && p.id !== sim.localPlayerId) this.arrivalQueue.add(p.id);
+      if (this.watchedFor > 1.5 && !back && !this.knownPlayers.has(p.id) && p.id !== sim.localPlayerId) this.arrivalQueue.add(p.id);
     }
     this.knownPlayers = new Set(online.map((p) => p.id));
     for (const p of online) {

@@ -2,7 +2,7 @@ import { BUFF_NAMES } from '../../core/simulation/farming';
 import { AntennaPanel } from './antennaPanel';
 import { NAMED_RAIDS } from '../../core/simulation/namedRaids';
 import { SATIETY } from '../../core/simulation/farming';
-import { isTouchDevice, touchWording } from '../input/touchControls';
+import { isTouchDevice, keyLabel, touchWording } from '../input/touchControls';
 import { AdvancementTree } from './advancementTree';
 import { Handbook } from './handbook';
 import { itemEntryId } from './handbookData';
@@ -213,13 +213,13 @@ export class Stage1Hud {
 
     const topRight = this.createEl('div', 'top-right-stack');
     const minimapPanel = this.minimapButton;
-    minimapPanel.setAttribute('aria-label', '전체 지도 열기 (M)');
+    minimapPanel.setAttribute('aria-label', keyLabel('전체 지도 열기 (M)'));
     minimapPanel.className = 'panel minimap-wrap';
     minimapPanel.title = '클릭 또는 M키로 전체 지도 열기';
     minimapPanel.addEventListener('click', () => this.toggleFullMap());
     const mmTitle = this.mapCaption;
     mmTitle.className = 'muted';
-    mmTitle.textContent = '지도 (M)';
+    mmTitle.textContent = keyLabel('지도 (M)');
     this.minimapCanvas = document.createElement('canvas');
     this.minimapCanvas.setAttribute('aria-hidden', 'true');
     this.minimapCanvas.className = 'minimap-canvas';
@@ -283,11 +283,11 @@ export class Stage1Hud {
     const fmHeader = document.createElement('div');
     fmHeader.className = 'panel-header';
     fmHeader.style.width = '100%';
-    fmHeader.innerHTML = '<span>행성 탐사 지도 (전장의 안개)</span>';
+    fmHeader.innerHTML = '<span>행성 탐사 지도</span>';
     const fmClose = document.createElement('button');
     fmClose.dataset.mapClose = '';
     fmClose.className = 'btn';
-    fmClose.textContent = '닫기 (M)';
+    fmClose.textContent = keyLabel('닫기 (M)');
     fmClose.addEventListener('click', () => this.toggleFullMap());
     fmHeader.appendChild(fmClose);
     this.fullMapCanvas = document.createElement('canvas');
@@ -333,7 +333,7 @@ export class Stage1Hud {
       mapTools.append(control);
     }
     const hint = document.createElement('span');
-    hint.textContent = '연 채로 WASD 이동 · 휠 확대 · 클릭 핀 찍기/지우기';
+    hint.textContent = isTouchDevice() ? '지도를 터치하면 핀 찍기/지우기' : '연 채로 WASD 이동 · 휠 확대 · 클릭 핀 찍기/지우기';
     mapTools.append(hint);
     this.fullMapCanvas.addEventListener('wheel', (event) => { event.preventDefault(); zoomBy(event.deltaY < 0 ? .5 : 2); }, { passive: false });
     this.fullMapCanvas.addEventListener('click', (event) => this.toggleMapPin(event));
@@ -360,22 +360,22 @@ export class Stage1Hud {
     this.settingsElement.className = 'hud-settings';
     this.dockActions.className = 'dock-actions';
     this.bagButton.className = 'hud-control';
-    this.bagButton.textContent = '가방 E';
+    this.bagButton.textContent = keyLabel('가방 E');
     this.bagButton.title = '가방·제작 (E/C)';
     this.bagButton.onclick = () => this.toggleMenu();
     const menuButton = document.createElement('button');
     menuButton.className = 'hud-control';
-    menuButton.textContent = '메뉴 Esc';
+    menuButton.textContent = keyLabel('메뉴 Esc');
     menuButton.onclick = () => this.actions.onOpenLobby();
     this.advancements = new AdvancementTree(this.root);
     const advancementButton = document.createElement('button');
     advancementButton.className = 'hud-control';
-    advancementButton.textContent = '도전과제 L';
+    advancementButton.textContent = keyLabel('도전과제 L');
     advancementButton.onclick = () => this.toggleAdvancements();
     this.handbook = new Handbook(this.root);
     const handbookButton = document.createElement('button');
     handbookButton.className = 'hud-control handbook-button';
-    handbookButton.textContent = '안내서 B';
+    handbookButton.textContent = keyLabel('안내서 B');
     handbookButton.onclick = () => this.toggleHandbook();
     this.tips = new TipCard(this.root, (entry) => this.openHandbook(entry));
     this.dockActions.append(handbookButton, advancementButton, this.bagButton, menuButton);
@@ -460,7 +460,7 @@ export class Stage1Hud {
     this.showFullMap = !this.showFullMap;
     this.hideRaidReport();
     this.mapFocus = null;
-    this.fullMapModalEl.style.display = this.showFullMap ? 'flex' : 'none';
+    this.fullMapModalEl.style.display = this.showFullMap ? '' : 'none';
     if (this.showFullMap) {
       this.renderFullMap(this.transport.getSimulation());
       this.fullMapModalEl.querySelector<HTMLButtonElement>('[data-map-close]')?.focus();
@@ -647,7 +647,9 @@ export class Stage1Hud {
     if (!show) return;
     const at = project!(this.prompt!.x, this.prompt!.y);
     this.promptEl.style.left = `${Math.round(at.x)}px`;
-    this.promptEl.style.top = `${Math.round(at.y - 8)}px`;
+    // 낮은 화면에서도 말풍선 윗부분이 화면 밖으로 나가지 않게 한다.
+    const top = at.y - 8;
+    this.promptEl.style.top = `${Math.round(top < 140 ? Math.max(top, this.promptEl.offsetHeight + 6) : top)}px`;
   }
 
   private renderKeyGuide(sim: GameSimulation): void {
@@ -823,7 +825,7 @@ export class Stage1Hud {
     const known = this.lastWeather?.sim === sim ? this.lastWeather.weather : 'clear';
     if (known !== sim.weather) this.showToast(`함선 AI · ${WEATHER_NOTICES[sim.weather]}`, 4);
     this.lastWeather = { sim, weather: sim.weather };
-    const caption = `${BIOME_NAMES[tile.biome]} · M`;
+    const caption = keyLabel(`${BIOME_NAMES[tile.biome]} · M`);
     if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
     this.renderSettings(sim, visualSig);
     const sig = `${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}|${Math.round(sim.player.satiety)}|${sim.player.eatTimer > 0 ? 1 : 0}|${sim.player.foodBuff ? Math.ceil(sim.player.foodBuffTimer / 60) : 0}`;
@@ -1308,8 +1310,8 @@ export class Stage1Hud {
     swapBtn.className = `btn ${sim.player.activeHotbarSet === 1 ? 'btn-danger' : 'btn-active'}`;
     swapBtn.innerHTML =
       sim.player.activeHotbarSet === 0
-        ? `<img class="hud-px-icon-sm" src="${getHudIconUrl('work')}" alt="" />작업 Q`
-        : `<img class="hud-px-icon-sm" src="${getHudIconUrl('combat')}" alt="" />전투 Q`;
+        ? `<img class="hud-px-icon-sm" src="${getHudIconUrl('work')}" alt="" />${keyLabel('작업 Q')}`
+        : `<img class="hud-px-icon-sm" src="${getHudIconUrl('combat')}" alt="" />${keyLabel('전투 Q')}`;
     swapBtn.addEventListener('click', () => {
       this.transport.requestToggleHotbarSet();
       this.forceRefresh();
@@ -1393,7 +1395,7 @@ export class Stage1Hud {
     invPanel.className = 'panel';
     const invHeader = document.createElement('div');
     invHeader.className = 'panel-header';
-    invHeader.innerHTML = '<span>통합 인벤토리 (클릭→현재 핫바 교체)</span>';
+    invHeader.innerHTML = `<span>${deviceWording('통합 인벤토리 (클릭→현재 핫바 교체)')}</span>`;
     invPanel.appendChild(invHeader);
 
     const sections: Array<[string, number, number]> = [
@@ -2319,7 +2321,7 @@ export class Stage1Hud {
       }
       const hint = document.createElement('p');
       hint.className = 'shared-storage-hint';
-      hint.textContent = '클릭: 집기·놓기 · 우클릭: 반 집기·1개 놓기 · Shift+클릭: 바로 옮기기';
+      hint.textContent = isTouchDevice() ? '터치해서 집고, 원하는 칸을 터치해 놓기' : '클릭: 집기·놓기 · 우클릭: 반 집기·1개 놓기 · Shift+클릭: 바로 옮기기';
       chestPanel.append(header, grid, hint);
 
       const invPanel = document.createElement('div');

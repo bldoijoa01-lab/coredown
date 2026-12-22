@@ -192,6 +192,8 @@ export const BALANCE = {
   PLAYER_SCALING_ENEMY_PER_EXTRA: 0.45,
   PLAYER_SCALING_THREAT_PER_EXTRA: 0.25,
   AUTOSAVE_INTERVAL_SECONDS: 300,
+  /** 상시 방은 배포로 서버가 바뀌면 마지막 저장으로 돌아가므로 더 자주 저장한다. */
+  ROOM_AUTOSAVE_INTERVAL_SECONDS: 30,
   MAX_SAFE_BACKUPS: 3,
 
   // Stage 6 Escape Rocket Ending (v0.6 §6-1)
