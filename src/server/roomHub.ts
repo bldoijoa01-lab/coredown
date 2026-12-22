@@ -10,6 +10,10 @@ import {
   pushSafeBackup,
   serializeSimulation,
   tileKey,
+  CREW_LIST_LIMIT,
+  CREW_OWNED_LIMIT,
+  type CrewRoomView,
+  type CrewAvatar,
   TileObjectType,
   type ClientToHostMessage,
   type Difficulty,
@@ -28,6 +32,25 @@ import type { JournalChange } from '../core/net/roomJournal';
 import type { RoomBoardView } from '../core/net/roomBoard';
 import { RoomBoard, type SavedRoomBoard } from './roomBoard';
 import { settleIdleProduction } from './idleProduction';
+import type { AccountService } from './accounts';
+
+interface Crew {
+  owner: string;
+  members: string[];
+  started: boolean;
+}
+
+/** 계정 이름으로 정하는 캐릭터. 다른 사람이 흉내 낼 수 없다. */
+const crewPlayerId = (name: string): string => `acct:${name.toLowerCase()}`;
+const NOT_INVITED = '초대받은 사람만 들어갈 수 있는 방이에요.';
+const COLOR = /^#[0-9a-f]{6}$/i;
+
+/** 다른 사람 화면에 그대로 그려지므로 범위와 색 형식을 확인한다. */
+function readAvatar(raw: CrewAvatar | undefined): CrewAvatar | null {
+  if (!raw || !Number.isFinite(raw.x) || !Number.isFinite(raw.y) || !COLOR.test(raw.suit) || !COLOR.test(raw.visor)) return null;
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  return { x: clamp(raw.x), y: clamp(raw.y), suit: raw.suit, visor: raw.visor };
+}
 
 const journalStructures = new Set([
   TileObjectType.Core, TileObjectType.Relay, TileObjectType.Turret, TileObjectType.Generator,
@@ -72,12 +95,16 @@ interface GameRoom {
   emptySince?: number;
   storageUpgraded?: boolean;
   boardChanged?: boolean;
+  crew?: Crew;
+  /** 시작 전 대기실에 있는 사람. 이름별로 하나. */
+  readonly waiting?: Map<string, HubClient>;
+  readonly avatars?: Map<string, CrewAvatar>;
 }
 
 const isPlayerKey = (key?: string): key is string => typeof key === 'string' && /^[0-9a-f]{64}$/.test(key);
 
 interface ClientBinding {
-  kind: 'ws_room' | 'rtc_host' | 'rtc_peer';
+  kind: 'ws_room' | 'crew_wait' | 'rtc_host' | 'rtc_peer';
   roomCode: string;
   playerId: string;
 }
@@ -92,11 +119,14 @@ interface RtcRoom {
 export interface RoomHubOptions {
   store: SaveStore;
   tickRateHz?: number;
+  /** 없으면 '우리 방'을 쓸 수 없다. */
+  accounts?: AccountService;
 }
 
 /** 방, 시뮬레이션, WebRTC 신호 중계를 담당하는 전송 방식 독립 서버 로직. */
 export class RoomHub {
   private readonly store: SaveStore;
+  private readonly accounts?: AccountService;
   private readonly tickIntervalMs: number;
   private readonly rooms = new Map<string, GameRoom>();
   private readonly rtcRooms = new Map<string, RtcRoom>();
@@ -108,6 +138,7 @@ export class RoomHub {
 
   constructor(options: RoomHubOptions) {
     this.store = options.store;
+    this.accounts = options.accounts;
     const hz = options.tickRateHz ?? 20;
     this.tickIntervalMs = Math.max(16, Math.round(1000 / hz));
   }
@@ -225,7 +256,7 @@ export class RoomHub {
     }
     if (!msg || typeof msg !== 'object') return;
 
-    if (msg.type === 'ws_create' || msg.type === 'ws_join') {
+    if (msg.type === 'ws_create' || msg.type === 'ws_join' || msg.type === 'crew_enter') {
       if (this.bindings.has(client.id) || this.joining.has(client.id)) return;
     }
 
@@ -236,6 +267,35 @@ export class RoomHub {
       case 'ws_join':
         await this.handleWsJoin(client, msg.roomCode, msg.playerId, msg.playerName, msg.playerKey);
         return;
+      case 'crew_list':
+      case 'crew_create':
+      case 'crew_edit':
+      case 'crew_enter': {
+        const name = await this.accounts?.verify(msg.auth);
+        if (!name) {
+          this.sendJson(client, { type: 'error', message: '로그인이 풀렸어요. 다시 로그인해 주세요.' });
+          return;
+        }
+        if (msg.type === 'crew_list') await this.sendCrewRooms(client, name);
+        else if (msg.type === 'crew_create') await this.handleCrewCreate(client, name, msg);
+        else if (msg.type === 'crew_edit') await this.handleCrewEdit(client, name, msg);
+        else await this.handleCrewEnter(client, name, msg.roomCode);
+        return;
+      }
+      case 'crew_start':
+        await this.handleCrewStart(client);
+        return;
+      case 'crew_move': {
+        const bind = this.bindings.get(client.id);
+        const room = bind?.kind === 'crew_wait' ? this.rooms.get(bind.roomCode) : undefined;
+        const avatar = readAvatar(msg.avatar);
+        if (!room || !avatar) return;
+        room.avatars!.set(bind!.playerId, avatar);
+        for (const socket of room.waiting!.values()) {
+          if (socket !== client) this.sendJson(socket, { type: 'crew_pos', name: bind!.playerId, avatar });
+        }
+        return;
+      }
       case 'input': {
         const bind = this.bindings.get(client.id);
         if (bind?.kind !== 'ws_room') return;
@@ -287,11 +347,7 @@ export class RoomHub {
     client: HubClient,
     msg: Extract<SignalMessage, { type: 'ws_create' }>,
   ): Promise<void> {
-    let roomCode = generateRoomCode();
-    while (this.rooms.has(roomCode) || this.rtcRooms.has(roomCode)) {
-      roomCode = generateRoomCode();
-    }
-
+    const roomCode = this.freeRoomCode();
     const difficulty: Difficulty = msg.difficulty ?? 'normal';
     const hardcore = Boolean(msg.hardcore);
     const seed = typeof msg.seed === 'number' && Number.isFinite(msg.seed) ? Math.floor(msg.seed) : (Date.now() & 0x7fffffff) || 2026;
@@ -310,6 +366,19 @@ export class RoomHub {
       });
     }
 
+    const room = this.openRoom(roomCode, worldName, sim);
+    this.reservePlayerKey(room, msg.playerId, msg.playerKey);
+    this.attachMemberToRoom(room, client, msg.playerId, msg.playerName);
+    await this.persistRoom(room, 'manual', false);
+  }
+
+  private freeRoomCode(): string {
+    let roomCode = generateRoomCode();
+    while (this.rooms.has(roomCode) || this.rtcRooms.has(roomCode)) roomCode = generateRoomCode();
+    return roomCode;
+  }
+
+  private openRoom(roomCode: string, worldName: string, sim: GameSimulation, crew?: Crew): GameRoom {
     const initialSnap = serializeSimulation(sim, {
       worldId: roomCode,
       worldName,
@@ -333,13 +402,154 @@ export class RoomHub {
       journal: new RoomJournal(),
       board: new RoomBoard(),
       playerKeys: new Map(),
+      crew,
+      waiting: new Map(),
+      avatars: new Map(),
     };
-    this.reservePlayerKey(room, msg.playerId, msg.playerKey);
     this.wireRoomEvents(room);
     this.rooms.set(roomCode, room);
+    return room;
+  }
 
-    this.attachMemberToRoom(room, client, msg.playerId, msg.playerName);
+  private async findRoom(roomCode: string): Promise<GameRoom | undefined> {
+    const current = this.rooms.get(roomCode);
+    if (current) return current;
+    const loaded = await this.loadRoomFromStore(roomCode);
+    // Concurrent joins share the first restored instance and its settlement marker.
+    const room = this.rooms.get(roomCode) ?? loaded ?? undefined;
+    if (room) this.rooms.set(roomCode, room);
+    return room;
+  }
+
+  private crewView(room: GameRoom & { crew: Crew }): CrewRoomView {
+    const { owner, members, started } = room.crew;
+    const present = members.filter((m) => room.waiting?.has(m) || room.members.has(crewPlayerId(m)));
+    return { code: room.roomCode, name: room.worldName, owner, members, present, started };
+  }
+
+  private async crewRoomsOf(name: string): Promise<(GameRoom & { crew: Crew })[]> {
+    const found: (GameRoom & { crew: Crew })[] = [];
+    for (const code of await this.accounts!.crewsOf(name)) {
+      const room = await this.findRoom(code);
+      if (room?.crew?.members.includes(name)) found.push(room as GameRoom & { crew: Crew });
+    }
+    return found;
+  }
+
+  private async sendCrewRooms(client: HubClient, name: string): Promise<void> {
+    const rooms = (await this.crewRoomsOf(name)).map((room) => this.crewView(room));
+    this.sendJson(client, { type: 'crew_rooms', rooms });
+  }
+
+  private async handleCrewCreate(
+    client: HubClient,
+    name: string,
+    msg: Extract<SignalMessage, { type: 'crew_create' }>,
+  ): Promise<void> {
+    const owned = (await this.crewRoomsOf(name)).filter((room) => room.crew.owner === name);
+    const roomCode = this.freeRoomCode();
+    if (owned.length >= CREW_OWNED_LIMIT || !await this.accounts!.setCrew(name, roomCode, true, CREW_LIST_LIMIT)) {
+      this.sendJson(client, { type: 'error', message: `방은 ${CREW_OWNED_LIMIT}개까지 만들 수 있어요. 안 쓰는 방을 없애 주세요.` });
+      return;
+    }
+    const playerId = crewPlayerId(name);
+    const sim = new GameSimulation((Date.now() & 0x7fffffff) || 2026, 256, {
+      difficulty: msg.difficulty ?? 'normal',
+      hardcore: Boolean(msg.hardcore),
+      worldLayout: NEW_WORLD_LAYOUT,
+      localPlayerId: playerId,
+      localPlayerName: name,
+    });
+    sim.players.get(playerId)!.connected = false;
+    const worldName = (typeof msg.worldName === 'string' && msg.worldName.trim().slice(0, 24)) || `${name}의 방`;
+    const room = this.openRoom(roomCode, worldName, sim, { owner: name, members: [name], started: false });
     await this.persistRoom(room, 'manual', false);
+    await this.sendCrewRooms(client, name);
+  }
+
+  /** 방장은 친구를 초대하고 내보낸다. 누구나 자기 이름을 지워 나갈 수 있고, 방장이 나가면 방이 없어진다. */
+  private async handleCrewEdit(
+    client: HubClient,
+    name: string,
+    msg: Extract<SignalMessage, { type: 'crew_edit' }>,
+  ): Promise<void> {
+    const reject = (message: string) => this.sendJson(client, { type: 'error', message });
+    const room = await this.findRoom(String(msg.roomCode));
+    const crew = room?.crew;
+    if (!room || !crew?.members.includes(name)) return reject(NOT_INVITED);
+    const friend = await this.accounts!.find(msg.friend);
+    if (!friend) return reject('그 이름의 계정이 없어요. 친구가 먼저 회원가입해야 해요.');
+    if (crew.owner !== name && !(msg.op === 'remove' && friend === name)) return reject('방장만 할 수 있어요.');
+
+    if (msg.op === 'invite') {
+      if (!crew.members.includes(friend)) {
+        if (crew.members.length >= BALANCE.MAX_PLAYERS) return reject(`한 방은 ${BALANCE.MAX_PLAYERS}명까지예요.`);
+        if (!await this.accounts!.setCrew(friend, room.roomCode, true, CREW_LIST_LIMIT)) return reject('친구의 방 목록이 가득 찼어요.');
+        // 기다리는 동안 다른 초대가 먼저 자리를 채웠을 수 있다.
+        if (!crew.members.includes(friend)) crew.members.push(friend);
+      }
+    } else if (msg.op === 'remove') {
+      const leaving = friend === crew.owner ? [...crew.members] : crew.members.filter((m) => m === friend);
+      crew.members = crew.members.filter((m) => !leaving.includes(m));
+      for (const gone of leaving) {
+        await this.accounts!.setCrew(gone, room.roomCode, false);
+        const socket = room.waiting?.get(gone) ?? room.members.get(crewPlayerId(gone))?.socket;
+        if (!socket) continue;
+        this.sendJson(socket, { type: 'error', message: '방에서 나왔어요.' });
+        this.handleClose(socket);
+        socket.close(1000, 'Removed from crew');
+      }
+    } else return;
+
+    await this.persistRoom(room, 'manual', false);
+    this.broadcastWaiting(room);
+    await this.sendCrewRooms(client, name);
+  }
+
+  private async handleCrewEnter(client: HubClient, name: string, rawCode: string): Promise<void> {
+    this.joining.add(client.id);
+    const room = await this.findRoom(String(rawCode).trim().toUpperCase());
+    if (!this.joining.delete(client.id) || this.bindings.has(client.id)) return;
+    if (!room?.crew?.members.includes(name)) {
+      this.sendJson(client, { type: 'error', message: NOT_INVITED });
+      return;
+    }
+    if (room.crew.started) {
+      await this.enterRoom(room, client, crewPlayerId(name), name, undefined, { landing: false });
+      return;
+    }
+    const before = room.waiting!.get(name);
+    if (before) {
+      this.bindings.delete(before.id);
+      before.close(1000, 'Reconnected elsewhere');
+    }
+    room.waiting!.set(name, client);
+    this.bindings.set(client.id, { kind: 'crew_wait', roomCode: room.roomCode, playerId: name });
+    this.broadcastWaiting(room);
+    for (const [other, avatar] of room.avatars!) {
+      if (other !== name && room.waiting!.has(other)) this.sendJson(client, { type: 'crew_pos', name: other, avatar });
+    }
+  }
+
+  private async handleCrewStart(client: HubClient): Promise<void> {
+    const bind = this.bindings.get(client.id);
+    const room = bind?.kind === 'crew_wait' ? this.rooms.get(bind.roomCode) : undefined;
+    if (!room?.crew || room.crew.started || bind!.playerId !== room.crew.owner) return;
+    room.crew.started = true;
+    const crowd = [...room.waiting!];
+    room.waiting!.clear();
+    room.avatars!.clear();
+    await Promise.all(crowd.map(([name, socket]) => {
+      this.bindings.delete(socket.id);
+      return this.enterRoom(room, socket, crewPlayerId(name), name, undefined, { landing: true });
+    }));
+    await this.persistRoom(room, 'manual', false);
+  }
+
+  private broadcastWaiting(room: GameRoom): void {
+    if (!room.crew || !room.waiting?.size) return;
+    const view = this.crewView(room as GameRoom & { crew: Crew });
+    for (const socket of room.waiting.values()) this.sendJson(socket, { type: 'crew_room', room: view });
   }
 
   private async handleWsJoin(
@@ -353,22 +563,35 @@ export class RoomHub {
     let room = this.rooms.get(roomCode);
     if (!room) {
       this.joining.add(client.id);
-      const loaded = await this.loadRoomFromStore(roomCode);
+      room = await this.findRoom(roomCode);
       if (!this.joining.delete(client.id) || this.bindings.has(client.id)) return;
-      // Concurrent joins share the first restored instance and its settlement marker.
-      room = this.rooms.get(roomCode) ?? loaded ?? undefined;
-      if (room) this.rooms.set(roomCode, room);
     }
     if (!room) {
       this.sendJson(client, { type: 'error', message: `방 코드 '${roomCode}'을 찾을 수 없습니다.` });
       return;
     }
 
+    // '우리 방'은 코드만으로는 들어올 수 없다.
+    if (room.crew) {
+      this.sendJson(client, { type: 'error', message: NOT_INVITED });
+      return;
+    }
     const savedKey = room.playerKeys.get(playerId);
     if (savedKey !== undefined && savedKey !== playerKey) {
       this.sendJson(client, { type: 'error', message: '이 원정대의 저장 기록은 처음 입장한 브라우저에서 이어갈 수 있어요.' });
       return;
     }
+    await this.enterRoom(room, client, playerId, playerName, playerKey);
+  }
+
+  private async enterRoom(
+    room: GameRoom,
+    client: HubClient,
+    playerId: string,
+    playerName: string,
+    playerKey?: string,
+    crew?: { landing: boolean },
+  ): Promise<void> {
     const existingMember = room.members.get(playerId);
     if (existingMember) {
       this.bindings.delete(existingMember.socket.id);
@@ -390,7 +613,7 @@ export class RoomHub {
       if (result) settlementId = room.journal.append(result).id;
     }
     const reserved = this.reservePlayerKey(room, playerId, playerKey);
-    this.attachMemberToRoom(room, client, playerId, playerName, settlementId);
+    this.attachMemberToRoom(room, client, playerId, playerName, settlementId, crew);
     if (emptySince !== undefined || reserved || room.storageUpgraded) await this.persistRoom(room, 'auto', false);
   }
 
@@ -406,6 +629,7 @@ export class RoomHub {
     playerId: string,
     playerName: string,
     settlementId?: number,
+    crew?: { landing: boolean },
   ): void {
     const p = room.sim.players.get(playerId);
     if (p) {
@@ -447,6 +671,7 @@ export class RoomHub {
       serverTick: room.tickCount,
       journal: { ...room.journal.visit(playerId), settlementId },
       board: room.boardView,
+      crew,
     });
   }
 
@@ -589,6 +814,16 @@ export class RoomHub {
     if (!bind) return;
     this.bindings.delete(client.id);
 
+    if (bind.kind === 'crew_wait') {
+      const room = this.rooms.get(bind.roomCode);
+      if (room?.waiting?.get(bind.playerId) === client) {
+        room.waiting.delete(bind.playerId);
+        room.avatars!.delete(bind.playerId);
+        this.broadcastWaiting(room);
+      }
+      return;
+    }
+
     if (bind.kind === 'ws_room') {
       const room = this.rooms.get(bind.roomCode);
       if (!room) return;
@@ -660,7 +895,7 @@ export class RoomHub {
         };
       }
       const payload = JSON.stringify({ ...room.record, roomJournal: room.journal.save(), roomBoard: room.board.save(),
-        emptySince: room.emptySince, playerKeys: Array.from(room.playerKeys) });
+        emptySince: room.emptySince, playerKeys: Array.from(room.playerKeys), crew: room.crew });
       // Keep whole-room saves ordered even when two changes land in the same tick.
       const write = (room.pendingWrite ?? Promise.resolve()).then(() => this.store.write(room.roomCode, payload));
       room.pendingWrite = write.catch(() => {});
@@ -675,9 +910,9 @@ export class RoomHub {
     try {
       const text = await this.store.read(roomCode);
       if (!text) return null;
-      const { roomJournal, roomBoard, emptySince, playerKeys, personalLockers, ...record } = JSON.parse(text) as WorldSlotRecord & {
+      const { roomJournal, roomBoard, emptySince, playerKeys, personalLockers, crew, ...record } = JSON.parse(text) as WorldSlotRecord & {
         roomJournal?: SavedRoomJournal; roomBoard?: SavedRoomBoard; emptySince?: number;
-        playerKeys?: [string, string][]; personalLockers?: SerializedChest[];
+        playerKeys?: [string, string][]; personalLockers?: SerializedChest[]; crew?: Crew;
       };
       if (!record?.latest) return null;
       const sim = deserializeSimulation(record.latest, undefined, undefined, personalLockers);
@@ -697,6 +932,9 @@ export class RoomHub {
         journal: new RoomJournal(roomJournal),
         board: new RoomBoard(roomBoard),
         playerKeys: keys,
+        crew,
+        waiting: new Map(),
+        avatars: new Map(),
         storageUpgraded: personalLockers !== undefined,
         emptySince: typeof emptySince === 'number' && Number.isFinite(emptySince) ? emptySince : undefined,
       };

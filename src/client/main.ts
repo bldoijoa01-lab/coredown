@@ -27,6 +27,9 @@ import { playIntroCutscene } from './ui/introCutscene';
 import { BrowserInput } from './input/browserInput';
 import { SystemNotice, findNewerBuild, reloadInto, retryBoot, takeResumePoint, type ResumePoint } from './appUpdate';
 import { WebRtcClientTransport, WebRtcHostTransport } from './net/webRtcTransport';
+import { CrewPanel } from './ui/crewPanel';
+import { InviteWatch } from './ui/inviteWatch';
+import { crewRequest } from './net/crewRequest';
 import { RoomRefusedError, WebSocketTransport } from './net/webSocketTransport';
 import { PixiRenderer } from './render/pixiRenderer';
 import {
@@ -144,7 +147,12 @@ async function bootstrap(): Promise<void> {
     return url.toString();
   };
 
+  const isCrew = (): boolean => transport instanceof WebSocketTransport && !!transport.crew;
   const copyInviteLink = async (): Promise<boolean> => {
+    if (isCrew()) {
+      hud.showToast("우리 방은 메인 화면의 '우리 방'에서 친구 닉네임으로 초대해요.", 3.2);
+      return false;
+    }
     const link = buildInviteLink();
     try {
       await navigator.clipboard.writeText(link);
@@ -311,8 +319,9 @@ async function bootstrap(): Promise<void> {
     hud.forceRefresh();
     if (nextTransport instanceof WebSocketTransport) {
       const { roomCode, wsUrl } = nextTransport;
+      const crew = !!nextTransport.crew;
       nextTransport.onDisconnected((reason) => {
-        const again = () => void reconnect(nextTransport, () => joinSavedRoom({ kind: 'websocket', roomCode, wsUrl }));
+        const again = () => void reconnect(nextTransport, () => joinSavedRoom({ kind: 'websocket', roomCode, wsUrl, crew }));
         if (reason === 'replaced') askReconnect('다른 창이나 기기에서 이 방에 들어왔어요.', '여기서 이어 하기', again);
         else again();
       });
@@ -324,10 +333,18 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  const joinSavedRoom = (room: Extract<ResumePoint, { kind: 'websocket' }>): Promise<IGameTransport> => WebSocketTransport.joinRoom({
-    wsUrl: room.wsUrl, roomCode: room.roomCode,
-    playerId: identity.playerId, playerName: identity.playerName,
-  });
+  const joinSavedRoom = (room: Extract<ResumePoint, { kind: 'websocket' }>): Promise<IGameTransport> => {
+    if (room.crew) {
+      const auth = accounts?.credentials;
+      if (!auth) return Promise.reject(new RoomRefusedError('로그인이 풀렸어요. 메인 화면에서 다시 로그인해 주세요.'));
+      const entry = WebSocketTransport.enterCrew(auth, room.roomCode, () => entry.cancel());
+      return entry.ready;
+    }
+    return WebSocketTransport.joinRoom({
+      wsUrl: room.wsUrl, roomCode: room.roomCode,
+      playerId: identity.playerId, playerName: identity.playerName,
+    });
+  };
   const joinRtcRoom = (roomCode: string, wsUrl?: string): Promise<IGameTransport> => WebRtcClientTransport.joinRoom({
     wsUrl, roomCode, playerId: identity.playerId, playerName: identity.playerName,
   });
@@ -376,7 +393,7 @@ async function bootstrap(): Promise<void> {
   /** 새로고침한 뒤 돌아올 곳. P2P 방은 방장의 창이 닫히면 사라지므로 없다. */
   const resumePoint = (): ResumePoint | null => {
     if (!inSession) return null;
-    if (transport instanceof WebSocketTransport) return { kind: 'websocket', roomCode: transport.roomCode, wsUrl: transport.wsUrl };
+    if (transport instanceof WebSocketTransport) return { kind: 'websocket', roomCode: transport.roomCode, wsUrl: transport.wsUrl, crew: isCrew() };
     return transport.mode === 'local' ? { kind: 'local', worldId: currentWorldId } : null;
   };
 
@@ -388,7 +405,7 @@ async function bootstrap(): Promise<void> {
     const build = newBuild;
     if (!inSession) {
       notice.hide('update');
-      if (title.isOpen && !title.dialogOpen && !lobby.isOpen) reloadInto(build, null, true);
+      if (title.isOpen && !title.dialogOpen && !lobby.isOpen && !crewPanel.isOpen) reloadInto(build, null, true);
       return;
     }
     const sim = transport.getSimulation();
@@ -720,6 +737,7 @@ async function bootstrap(): Promise<void> {
   title = new TitleScreen(hudRoot, profile, {
     open: (tab) => { if (tab === 'create') lobby.prefillCreate('local'); void lobby.open(tab); },
     createRoom: () => { lobby.prefillCreate('websocket'); void lobby.open('create'); },
+    crew: () => crewPanel.open(),
     name: () => identity.playerName,
     rename: (name) => { identity = { ...identity, playerName: name }; savePlayerIdentity(identity); accounts?.schedule(); },
     account: accounts,
@@ -730,6 +748,33 @@ async function bootstrap(): Promise<void> {
       await launchFromSnapshotOrOptions({ ...snap, mode: 'local', wsUrl: defaultWsUrl(), initialSnapshot: snap });
     },
   });
+  const crewPanel: CrewPanel = new CrewPanel(hudRoot, {
+    auth: () => accounts?.credentials ?? null,
+    login: () => title.account(),
+    colors: () => ({ suit: profile.suit, visor: profile.visor }),
+    seen: (rooms) => inviteWatch.markSeen(rooms),
+    entered: (ws, roomName) => {
+      switchTransport(ws, `room-${ws.roomCode}`, roomName);
+      // 대기실에서 함께 출발하면 착륙 장면을, 나중에 들어오면 합류 수송선을 보여 준다.
+      if (ws.crew?.landing) playLanding();
+      else {
+        renderer.playArrival(ws.localPlayerId);
+        if (ws.journal) hud.journal.open();
+      }
+      hud.showToast(`'${roomName}'에 들어왔어요.`, 3.2);
+    },
+  });
+  const inviteWatch: InviteWatch = new InviteWatch({
+    auth: () => accounts?.credentials ?? null,
+    list: (auth) => crewRequest({ type: 'crew_list', auth }),
+    update: (rooms, unseen, fresh) => {
+      title.setInvites(unseen);
+      crewPanel.refresh(rooms);
+      // 게임 중에는 한 번만 짧게 알린다.
+      if (inSession && fresh[0]) hud.showToast(`${fresh[0].owner}님이 '${fresh[0].name}'에 초대했어요. 메인 화면의 '우리 방'에서 확인해요.`, 6);
+    },
+  });
+  inviteWatch.start();
   const sessionAction = (text: string, fn: () => void) => {
     const control = document.createElement('button'); control.className = 'btn'; control.textContent = text;
     control.addEventListener('click', fn); session.append(control); return control;
@@ -743,7 +788,8 @@ async function bootstrap(): Promise<void> {
     hud.closePanels();
     sessionHeading.textContent = transport.mode === 'local' ? '일시정지' : '협동 세션';
     sessionWorld.textContent = `${currentWorldName} · ${transport.mode === 'local' ? '메인 화면으로 나가면 자동 저장돼요.' : '메뉴를 열어도 게임은 계속돼요.'}`;
-    invite.hidden = !transport.roomCode;
+    // '우리 방'은 코드 대신 타이틀에서 닉네임으로 초대한다.
+    invite.hidden = !transport.roomCode || isCrew();
     sessionStatus.textContent = '';
     session.showModal();
   }

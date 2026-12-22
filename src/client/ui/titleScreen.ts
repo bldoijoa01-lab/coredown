@@ -38,9 +38,10 @@ export class TitleScreen {
   private readonly avatar = document.createElement('div');
   private readonly panel = document.createElement('dialog');
   private leaveTimer = 0;
+  private readonly inviteNotice = document.createElement('section');
   private readonly accountButton = button('계정', () => this.account());
   constructor(host: HTMLElement, readonly profile: FlightProfile, private readonly callbacks: {
-    account: AccountControls; open(tab: LobbyTab): void; createRoom(): void; load(meta: WorldSlotMeta): Promise<void>; name(): string; rename(name: string): void; apply(): void;
+    account: AccountControls; open(tab: LobbyTab): void; createRoom(): void; crew(): void; load(meta: WorldSlotMeta): Promise<void>; name(): string; rename(name: string): void; apply(): void;
   }) {
     this.root.className = 'flight-title';
     this.root.innerHTML = `<div class="flight-land" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="flight-shell"><header class="flight-wordmark"><span>개척 원정대 / 07</span><h1>COREDOWN<span>.</span></h1><p>외계 행성 협동 생존 디펜스</p><nav aria-label="메인 메뉴"></nav></header><aside class="flight-side"></aside></div><footer>비상 주파수 01 <span>●</span> 지표면 통신 대기 중 <b>v0.7</b></footer>`;
@@ -53,11 +54,14 @@ export class TitleScreen {
       nav.append(control);
     };
     menus.forEach(([label, tab], i) => {
-      if (tab === 'join') menuButton('방 만들기', i + 1, () => callbacks.createRoom());
-      menuButton(label, tab === 'join' || tab === 'manage' ? i + 2 : i + 1, () => callbacks.open(tab));
+      if (tab === 'join') {
+        menuButton('우리 방', i + 1, () => callbacks.crew());
+        menuButton('방 만들기', i + 2, () => callbacks.createRoom());
+      }
+      menuButton(label, tab === 'join' || tab === 'manage' ? i + 3 : i + 1, () => callbacks.open(tab));
     });
-    menuButton('설정', 6, () => this.settings());
-    menuButton('업데이트 내역', 7, () => this.updates(UPDATE_NOTES));
+    menuButton('설정', 7, () => this.settings());
+    menuButton('업데이트 내역', 8, () => this.updates(UPDATE_NOTES));
     const profileCard = document.createElement('section'); profileCard.className = 'flight-card flight-pilot';
     this.avatar.className = 'flight-avatar'; this.avatar.setAttribute('aria-hidden', 'true');
     const detail = document.createElement('div'); detail.append(this.pilot, button('외형 변경', () => this.appearance()), this.accountButton);
@@ -65,6 +69,10 @@ export class TitleScreen {
     this.recent.className = 'flight-card flight-recent';
     this.root.querySelector('.flight-side')!.append(profileCard, this.recent);
     this.panel.className = 'flight-dialog';
+    this.inviteNotice.className = 'flight-card flight-invite';
+    this.inviteNotice.setAttribute('role', 'status');
+    this.inviteNotice.hidden = true;
+    this.root.append(this.inviteNotice);
     host.append(this.root, this.panel);
     const hint = document.createElement('p'); hint.className = 'flight-sound-hint'; hint.textContent = '아무 곳이나 누르면 소리가 켜져요';
     this.root.append(hint);
@@ -76,6 +84,19 @@ export class TitleScreen {
     this.sync(); this.setRecent();
   }
   get isOpen(): boolean { return !this.root.hidden; }
+  /** 확인하지 않은 초대를 메뉴 숫자와 알림 카드로 보여 준다. */
+  setInvites(invites: readonly { owner: string; name: string }[]): void {
+    const menu = this.root.querySelector<HTMLButtonElement>('.flight-menu[aria-label^="우리 방"]')!;
+    menu.textContent = invites.length ? `우리 방 · 새 초대 ${invites.length}` : '우리 방';
+    menu.setAttribute('aria-label', menu.textContent);
+    menu.classList.toggle('has-invite', invites.length > 0);
+    const [first] = invites;
+    this.inviteNotice.hidden = !first;
+    if (!first) { this.inviteNotice.replaceChildren(); return; }
+    const text = document.createElement('p');
+    text.textContent = `${first.owner}님이 '${first.name}'에 초대했어요.`;
+    this.inviteNotice.replaceChildren(text, button('보러 가기', () => this.callbacks.crew()));
+  }
   get dialogOpen(): boolean { return this.panel.open; }
   /** 닫을 때는 메뉴가 먼저 빠지고 풍경이 게임 화면으로 녹아든다. */
   show(open: boolean): void {

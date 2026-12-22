@@ -20,6 +20,7 @@ import {
   type TransportMode,
   type WorldSaveSnapshot,
 } from '../../core';
+import type { CrewAuth, CrewAvatar, CrewRoomView } from '../../core/net/crew';
 import { ROOM_JOURNAL_LIMIT, type RoomJournalEntry, type RoomJournalWelcome } from '../../core/net/roomJournal';
 import type { RoomBoardCommand, RoomBoardView } from '../../core/net/roomBoard';
 
@@ -95,6 +96,8 @@ export class WebSocketTransport implements IGameTransport {
     sim: GameSimulation,
     public readonly journal?: RoomJournalWelcome,
     public readonly board?: RoomBoardView,
+    /** '우리 방'이면 있다. */
+    public readonly crew?: { landing: boolean },
     /** 끊기거나 새로고침한 뒤 같은 방으로 돌아갈 때 쓴다. */
     public readonly wsUrl?: string,
   ) {
@@ -153,7 +156,7 @@ export class WebSocketTransport implements IGameTransport {
       hardcore: opts.hardcore,
       initialSnapshot: opts.initialSnapshot,
     };
-    return await WebSocketTransport.connectAndAwaitWelcome(url, createMsg, opts.playerId, opts.playerName);
+    return await WebSocketTransport.connectAndAwaitWelcome(url, createMsg, opts.playerName);
   }
 
   public static async joinRoom(opts: WsJoinOptions): Promise<WebSocketTransport> {
@@ -165,14 +168,36 @@ export class WebSocketTransport implements IGameTransport {
       playerId: opts.playerId,
       playerName: opts.playerName,
     };
-    return await WebSocketTransport.connectAndAwaitWelcome(url, joinMsg, opts.playerId, opts.playerName);
+    return await WebSocketTransport.connectAndAwaitWelcome(url, joinMsg, opts.playerName);
+  }
+
+  /** '우리 방' 입장. 아직 시작 전이면 welcome이 올 때까지 대기실에 머문다. */
+  public static enterCrew(
+    auth: CrewAuth,
+    roomCode: string,
+    onRoom: (room: CrewRoomView) => void,
+    onMove: (name: string, avatar: CrewAvatar) => void = () => {},
+  ): { ready: Promise<WebSocketTransport>; start(): void; move(avatar: CrewAvatar): void; cancel(): void } {
+    let socket: WebSocket | undefined;
+    let ping: ReturnType<typeof setInterval> | undefined;
+    const send = (msg: SignalMessage) => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg)); };
+    const ready = WebSocketTransport.connectAndAwaitWelcome(defaultWsUrl(), { type: 'crew_enter', auth, roomCode }, auth.name, {
+      open: (opened) => { socket = opened; },
+      room: (room) => {
+        // 조용한 연결은 중간에서 끊길 수 있어 주기적으로 신호를 보낸다.
+        ping ??= setInterval(() => send({ type: 'crew_ping' }), 30_000);
+        onRoom(room);
+      },
+      move: onMove,
+    }).finally(() => clearInterval(ping));
+    return { ready, start: () => send({ type: 'crew_start' }), move: (avatar) => send({ type: 'crew_move', avatar }), cancel: () => socket?.close() };
   }
 
   private static connectAndAwaitWelcome(
     wsUrl: string,
     handshake: SignalMessage,
-    playerId: string,
     playerName: string,
+    waiting?: { open(socket: WebSocket): void; room(room: CrewRoomView): void; move(name: string, avatar: CrewAvatar): void },
   ): Promise<WebSocketTransport> {
     const url = new URL(wsUrl);
     if (url.protocol !== 'wss:' && (url.protocol !== 'ws:' || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
@@ -181,6 +206,7 @@ export class WebSocketTransport implements IGameTransport {
     return new Promise<WebSocketTransport>((resolve, reject) => {
       let settled = false;
       const socket = new WebSocket(wsUrl);
+      waiting?.open(socket);
 
       const timer = setTimeout(() => {
         if (!settled) {
@@ -206,14 +232,20 @@ export class WebSocketTransport implements IGameTransport {
         } catch {
           return;
         }
-        if (msg.type === 'welcome') {
+        if (msg.type === 'crew_room') {
+          clearTimeout(timer);
+          waiting?.room(msg.room);
+        } else if (msg.type === 'crew_pos') {
+          waiting?.move(msg.name, msg.avatar);
+        } else if (msg.type === 'welcome') {
           settled = true;
           clearTimeout(timer);
           socket.removeEventListener('message', onInitialMessage);
-          const sim = deserializeSimulation(msg.snapshot, playerId, playerName);
-          resolve(new WebSocketTransport(socket, msg.roomCode, playerId, sim, msg.journal && {
+          const localId = msg.playerId;
+          const sim = deserializeSimulation(msg.snapshot, localId, playerName);
+          resolve(new WebSocketTransport(socket, msg.roomCode, localId, sim, msg.journal && {
             after: msg.journal.after, settlementId: msg.journal.settlementId, entries: msg.journal.entries.slice(-ROOM_JOURNAL_LIMIT),
-          }, msg.board, wsUrl));
+          }, msg.board, msg.crew, wsUrl));
         } else if (msg.type === 'error') {
           settled = true;
           clearTimeout(timer);
@@ -224,6 +256,14 @@ export class WebSocketTransport implements IGameTransport {
       };
 
       socket.addEventListener('message', onInitialMessage);
+      // 대기실에서 나가거나 서버가 끊으면 기다리던 약속도 끝낸다.
+      socket.addEventListener('close', () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(new Error('연결이 끊겼어요.'));
+        }
+      });
       socket.addEventListener('error', () => {
         if (!settled) {
           settled = true;

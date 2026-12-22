@@ -1731,3 +1731,23 @@ body {
 /* 낮은 화면은 단축칸을 가리지 않게 안내서 버튼만 지도 옆에 둔다. */
 @media (max-height:520px) { .dock-actions .handbook-button { position:fixed; right:126px; top:10px; } }
 @media (pointer:coarse) and (max-height:560px) { .dock-actions .handbook-button { position:fixed; right:156px; top:10px; } }
+
+.crew-dialog { width: min(470px, calc(100vw - 36px)); }
+.crew-card { border: 1px solid #477471; padding: 10px 12px; margin: 10px 0; }
+.crew-card h3 { margin: 0; }
+.crew-card small { color: #a1fbce; }
+.flight-dialog ul.crew-members { list-style: none; padding: 0; margin: 8px 0; }
+.crew-members li { display: flex; align-items: center; gap: 8px; min-height: 30px; color: #8fa9a3; }
+.crew-members li.here { color: #e8f3ef; }
+.crew-members li button { margin-left: auto; }
+.crew-form { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+.crew-form input { flex: 1; min-width: 0; }
+.flight-dialog .btn.crew-start { width: 100%; min-height: 44px; background: #a1fbce; color: #082526; font-weight: 750; }
+
+.flight-dialog.crew-dialog.in-lobby { width: min(640px, calc(100vw - 36px)); }
+.crew-deck { display: block; width: auto; max-width: 100%; max-height: 46dvh; aspect-ratio: 2 / 1; margin: 0 auto; image-rendering: pixelated; touch-action: none; cursor: pointer; }
+.in-lobby ul.crew-members { display: flex; flex-wrap: wrap; column-gap: 14px; }
+.flight-menu.has-invite { border-color: #f8dd82; color: #f8dd82; }
+.flight-invite { position: fixed; z-index: 2; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; border-color: #f8dd82; }
+.flight-invite[hidden] { display: none; }
+.flight-invite p { margin: 0; }
