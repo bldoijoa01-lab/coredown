@@ -4,6 +4,9 @@ import { NAMED_RAIDS } from '../../core/simulation/namedRaids';
 import { SATIETY } from '../../core/simulation/farming';
 import { isTouchDevice, keyLabel, touchWording } from '../input/touchControls';
 import { AdvancementTree } from './advancementTree';
+import { Handbook } from './handbook';
+import { itemEntryId } from './handbookData';
+import { TipCard } from './tipCard';
 import { laterRadio } from './laterRadio';
 import { interactPrompt, type Prompt } from './interactPrompt';
 import { keyGuide } from './keyGuide';
@@ -46,6 +49,8 @@ import {
   WEATHER_NOTICES,
   type Weather,
   timeLabel as timeLabelFor,
+  ADVANCEMENTS,
+  advancementFlag,
 } from '../../core';
 import { getHudIconUrl, getItemIconUrl } from './pixelUiSprites';
 import { formatSignalRadius, SIGNAL_CHANNELS } from './signalPresentation';
@@ -145,6 +150,8 @@ export class Stage1Hud {
   private radioIdle = 0;
   private radioLater = false;
   private readonly advancements: AdvancementTree;
+  private readonly handbook: Handbook;
+  private readonly tips: TipCard;
   private gearedSeed: number | null = null;
   private geared = false;
   private readonly keyGuideEl = document.createElement('ul');
@@ -365,7 +372,13 @@ export class Stage1Hud {
     advancementButton.className = 'hud-control';
     advancementButton.textContent = keyLabel('도전과제 L');
     advancementButton.onclick = () => this.toggleAdvancements();
-    this.dockActions.append(advancementButton, this.bagButton, menuButton);
+    this.handbook = new Handbook(this.root);
+    const handbookButton = document.createElement('button');
+    handbookButton.className = 'hud-control handbook-button';
+    handbookButton.textContent = keyLabel('안내서 B');
+    handbookButton.onclick = () => this.toggleHandbook();
+    this.tips = new TipCard(this.root, (entry) => this.openHandbook(entry));
+    this.dockActions.append(handbookButton, advancementButton, this.bagButton, menuButton);
     this.root.append(this.dockActions);
     this.keyGuideEl.className = 'key-guide';
     this.keyGuideEl.setAttribute('aria-label', '지금 쓸 수 있는 키');
@@ -464,8 +477,23 @@ export class Stage1Hud {
     this.showToast(active ? '몰입 모드 · V로 화면 복원' : '기본 화면으로 돌아왔어요.', 1.8);
   }
 
+  public get isHandbookOpen(): boolean { return this.handbook.isOpen; }
+
+  public openHandbook(entryId?: string): void {
+    const sim = this.transport.getSimulation();
+    this.closePanels();
+    this.handbook.open(sim.guideFlags, sim.player.name, entryId);
+    this.update(0, true);
+  }
+
+  public toggleHandbook(): void {
+    if (this.handbook.isOpen) this.handbook.close();
+    else this.openHandbook();
+  }
+
   public dismissOverlay(): boolean {
-    if (this.advancements.isOpen) this.advancements.close();
+    if (this.handbook.isOpen) this.handbook.close();
+    else if (this.advancements.isOpen) this.advancements.close();
     else if (this.showFullMap) this.toggleFullMap();
     else if (!this.reportPanel.hidden) { this.hideRaidReport(); this.reportButton.focus(); }
     else if (this.showMenu || this.hasOpenFacility()) this.closePanels();
@@ -475,7 +503,7 @@ export class Stage1Hud {
 
   /** 가방·설비·지도 창이 열려 있으면 터치 조작을 감춘다. */
   public hasBlockingPanel(): boolean {
-    return this.showMenu || this.showFullMap || this.advancements.isOpen || this.hasOpenFacility();
+    return this.showMenu || this.showFullMap || this.advancements.isOpen || this.handbook.isOpen || this.hasOpenFacility();
   }
 
   public toggleAdvancements(): void {
@@ -508,6 +536,7 @@ export class Stage1Hud {
   }
 
   public closePanels(): void {
+    this.handbook.close();
     this.advancements.close();
     this.hideRaidReport();
     this.showMenu = false;
@@ -555,6 +584,7 @@ export class Stage1Hud {
     this.renderCenterBanner(sim);
     this.renderStarterCard(sim);
     this.tickRadio(dt);
+    this.updateTips(sim, dt);
 
     this.minimapTimer += Math.max(dt, 0.08);
     if (this.minimapTimer >= (this.showFullMap ? 0.1 : 0.25) || force) {
@@ -719,6 +749,18 @@ export class Stage1Hud {
   }
 
   /** 수신 표시가 잠깐 뜬 뒤 글자가 차례로 찍힌다. 카드가 가려졌거나 착륙 연출 중에는 기다린다. */
+  /** 첫 만남 팁. 교신이 찍히는 중이거나 창이 열려 있으면 기다린다. */
+  private updateTips(sim: GameSimulation, dt: number): void {
+    const busy = this.hasBlockingPanel() || !!document.querySelector('.intro-cut:not(.out), .flight-title:not([hidden])') ||
+      this.starterCard.classList.contains('talking') || this.starterCard.classList.contains('incoming');
+    this.tips.update(Math.max(dt, 0.08), {
+      hasCore: !!sim.coreCoord, shipBase: sim.hasShipBase, turrets: sim.turrets.size,
+      achieved: ADVANCEMENTS.some((a) => a.id !== 'start' && sim.guideFlags.has(advancementFlag(a.id))),
+      satiety: sim.player.satiety, players: sim.getConnectedPlayers().length, night: sim.isNight(),
+      hangarSite: !sim.hangar, hangarBuilt: !!sim.hangar, touch: isTouchDevice(),
+    }, busy);
+  }
+
   private tickRadio(dt: number): void {
     if (this.starterCard.hidden || !this.radioText || document.querySelector('.intro-cut:not(.out)')) return;
     if (this.radioElapsed >= RADIO_INCOMING_SEC + this.radioText.length / RADIO_CHARS_PER_SEC) {
@@ -1304,6 +1346,12 @@ export class Stage1Hud {
       itemPill.className = 'held-item-pill';
       itemPill.title = `${heldDef.displayName} — ${detail}`;
       itemPill.innerHTML = `<img class="hud-px-icon-sm" src="${getItemIconUrl(heldSlot.id as ItemId)}" alt="" /><strong>${heldDef.displayName}</strong><span class="muted">${detail}</span>`;
+      const help = document.createElement('button');
+      help.type = 'button';
+      help.textContent = '안내서';
+      help.title = `${heldDef.displayName} 안내서에서 보기`;
+      help.onclick = () => this.openHandbook(itemEntryId(heldSlot.id as ItemId));
+      itemPill.appendChild(help);
       this.bottomMetaEl.appendChild(itemPill);
     }
 
@@ -1520,6 +1568,13 @@ export class Stage1Hud {
               return `<span class="${cls}">${getItemDefinition(ing.id).displayName} ${owned}/${ing.count}</span>`;
             })
             .join(' · ')}</div>`;
+        const help = document.createElement('button');
+        help.type = 'button';
+        help.className = 'recipe-help';
+        help.textContent = '?';
+        help.setAttribute('aria-label', `${r.displayName} 안내서에서 보기`);
+        help.onclick = () => this.openHandbook(itemEntryId(r.outputId));
+        info.querySelector('.recipe-name')!.append(' ', help);
         left.append(icon, info);
 
         const btn = document.createElement('button');

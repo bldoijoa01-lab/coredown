@@ -1,0 +1,59 @@
+/** 기능을 처음 만나는 순간에 도담이 한 번만 건네는 짧은 팁. */
+export interface Tip {
+  readonly id: string;
+  readonly title: string;
+  readonly text: string;
+  /** 안내서에서 이어 읽을 항목. */
+  readonly entry: string;
+}
+
+export interface TipState {
+  readonly hasCore: boolean;
+  readonly shipBase: boolean;
+  readonly turrets: number;
+  /** '불시착' 말고 달성한 도전과제가 있는지. */
+  readonly achieved: boolean;
+  readonly satiety: number;
+  readonly players: number;
+  readonly night: boolean;
+  /** 드론 격납고 자리가 있고 아직 안 지었는지. */
+  readonly hangarSite: boolean;
+  readonly hangarBuilt: boolean;
+  readonly touch: boolean;
+}
+
+export const SATIETY_TIP_AT = 40;
+
+interface Rule extends Omit<Tip, 'text'> {
+  readonly when: (s: TipState) => boolean;
+  readonly pc: string;
+  readonly touch?: string;
+}
+
+const RULES: readonly Rule[] = [
+  { id: 'satiety', title: '배가 꺼져 가', entry: 'satiety', when: (s) => s.satiety <= SATIETY_TIP_AT,
+    pc: '열매를 손에 들고 좌클릭을 누르면 먹어. 텃밭을 만들면 계속 거둘 수 있어.',
+    touch: '열매를 손에 들고 화면을 길게 눌러 먹어. 텃밭을 만들면 계속 거둘 수 있어.' },
+  { id: 'achievement', title: '도전과제', entry: 'advancements', when: (s) => s.achieved,
+    pc: '방금 뭔가 해냈네. L을 누르면 다음에 노릴 것도 보여.', touch: '방금 뭔가 해냈네. 도전과제 버튼을 누르면 다음에 노릴 것도 보여.' },
+  { id: 'handbook', title: '개척자 안내서', entry: 'start', when: (s) => s.hasCore,
+    pc: '모르는 게 생기면 B를 눌러. 먼저 온 사람들이 남긴 안내서야.', touch: '모르는 게 생기면 안내서 버튼을 눌러. 먼저 온 사람들이 남긴 거야.' },
+  { id: 'chat', title: '팀 채팅', entry: 'controls', when: (s) => s.players > 1,
+    pc: 'Enter를 누르면 팀에게 말할 수 있어.', touch: '채팅 버튼으로 팀에게 말할 수 있어.' },
+  { id: 'hangar', title: '드론 격납고 자리', entry: 'module:hangar', when: (s) => s.shipBase && s.hasCore && s.hangarSite,
+    pc: '함선 오른쪽에 자리가 생겼어. 재료를 들고 우클릭해 넣으면 드론이 자원을 대신 모아 줘.',
+    touch: '함선 오른쪽에 자리가 생겼어. 재료를 들고 상호작용하면 드론이 자원을 대신 모아 줘.' },
+  { id: 'modules', title: '새 자리 두 곳', entry: 'module:antenna', when: (s) => s.hangarBuilt,
+    pc: '왼쪽엔 통신 안테나, 아래엔 온실 자리가 생겼어. 안테나는 새 원정지를 찾아 줘.' },
+  { id: 'signal', title: '신호 원인 보기', entry: 'signal', when: (s) => s.turrets > 0,
+    pc: '뭘 켰길래 그놈들이 오나 궁금하면 F4를 눌러 색 타일을 가리켜 봐.', touch: '그놈들은 설비와 작업 소리를 듣고 와. 가방 화면의 신호 버튼으로 원인을 볼 수 있어.' },
+  { id: 'map', title: '지도와 핀', entry: 'map', when: (s) => s.night || s.turrets > 0,
+    pc: 'M으로 지도를 열고 핀을 꽂아 둬. 어두워도 방향을 안 잃어.', touch: '지도를 열고 핀을 꽂아 둬. 어두워도 방향을 안 잃어.' },
+];
+
+/** 지금 조건이 맞고 아직 안 본 팁 가운데 첫 번째. */
+export function nextTip(state: TipState, seen: ReadonlySet<string>): Tip | null {
+  const rule = RULES.find((r) => !seen.has(r.id) && r.when(state));
+  if (!rule) return null;
+  return { id: rule.id, title: rule.title, entry: rule.entry, text: state.touch ? rule.touch ?? rule.pc : rule.pc };
+}

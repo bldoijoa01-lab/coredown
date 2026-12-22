@@ -22,6 +22,7 @@ export * from './simulation/antenna';
 export * from './playtest/playtestRecorder';
 export * from './simulation/gameSimulation';
 export * from './simulation/advancements';
+export * from './simulation/lore';
 export * from './persistence/worldSave';
 export * from './net/protocol';
 export * from './net/mirrorState';

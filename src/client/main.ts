@@ -614,6 +614,7 @@ async function bootstrap(): Promise<void> {
           playerName: identity.playerName,
         });
         switchTransport(ws, `room-${ws.roomCode}`, `방 ${ws.roomCode}`);
+        renderer.playArrival(ws.getSimulation().localPlayerId);
         if (ws.journal) hud.journal.open();
         hud.showToast(`WebSocket 방 '${ws.roomCode}' 합류 완료!`, 3.2);
       } else {
@@ -624,6 +625,7 @@ async function bootstrap(): Promise<void> {
           playerName: identity.playerName,
         });
         switchTransport(rtc, `room-${rtc.roomCode}`, `방 ${rtc.roomCode}`);
+        renderer.playArrival(rtc.getSimulation().localPlayerId);
         hud.showToast(`WebRTC P2P 방 '${rtc.roomCode}' 합류 완료!`, 3.2);
       }
     },
@@ -764,6 +766,7 @@ async function bootstrap(): Promise<void> {
     URL.revokeObjectURL(url);
     sessionStatus.textContent = '플레이 기록을 내려받았어요.';
   });
+  sessionAction(keyLabel('개척자 안내서 (B)'), () => { session.close(); hud.openHandbook(); });
   sessionAction(keyLabel('도전과제 (L)'), () => { session.close(); hud.toggleAdvancements(); });
   sessionAction('설정', () => { session.close(); title.settings(); });
   const exit = sessionAction('메인 화면으로', () => {
@@ -845,6 +848,11 @@ async function bootstrap(): Promise<void> {
       if (lobby.isOpen) lobby.close();
       else if (inSession && !hud.dismissOverlay()) openSession();
     } else if (inSession && !lobby.isOpen && !session.open && !title.dialogOpen && !cinematic && !hud.isRoomDialogOpen) {
+      if (hotkeys.toggleHandbook) hud.toggleHandbook();
+      // 안내서를 읽는 동안에는 다른 게임 키를 받지 않는다.
+      const playKeys = !hud.isHandbookOpen;
+      if (!playKeys) Object.assign(hotkeys, { toggleCrafting: false, toggleInventory: false, toggleFullMap: false, toggleAdvancements: false,
+        toggleFocus: false, togglePowerOverlay: false, toggleBuildOverlay: false, toggleOxygenOverlay: false, toggleSignalOverlay: false, pingPressed: false });
       // 설비 창이 열려 있으면 가방 키(E)는 그 창을 닫는다.
       if (hotkeys.toggleInventory && hud.hasOpenFacility()) hud.closePanels();
       else if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
@@ -867,11 +875,14 @@ async function bootstrap(): Promise<void> {
       if (hotkeys.pingPressed) { transport.requestPing(frameInput.aimWorldX, frameInput.aimWorldY); }
     }
 
-    const blocked = portraitTouch.matches || lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen;
+    const blocked = portraitTouch.matches || lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen || hud.isHandbookOpen;
     chat.setEnabled(inSession && !blocked && transport.mode !== 'local');
     presence.update(transport.getSimulation(), inSession && transport.mode !== 'local', !blocked);
     touchControls?.setEnabled(inSession && !blocked && !hud.hasBlockingPanel());
-    if (inSession && !blocked && !hud.showFullMap) transport.sendInput({ ...frameInput, suitColor: profile.suit, visorColor: profile.visor });
+    renderer.holdArrivals = hud.isRoomDialogOpen;
+    // 수송선에서 내리는 동안에는 내 조작을 잠깐 쉰다.
+    if (inSession && renderer.isArriving(sim.player.id)) transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
+    else if (inSession && !blocked && !hud.showFullMap) transport.sendInput({ ...frameInput, suitColor: profile.suit, visorColor: profile.visor });
     // 지도를 펼친 채로 걸을 수 있다. 이동만 보내고 채굴·사용은 막는다.
     else if (inSession && !blocked && hud.showFullMap) transport.sendInput({ ...createEmptyInput(sim.player.selectedHotbarIndex), moveX: frameInput.moveX, moveY: frameInput.moveY, dashPressed: frameInput.dashPressed, suitColor: profile.suit, visorColor: profile.visor });
     else if (inSession && transport.mode !== 'local') transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));

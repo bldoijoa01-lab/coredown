@@ -92,6 +92,7 @@ import {
 } from './playerState';
 import { ThreatSystem } from './threatSystem';
 import { evaluateAdvancements } from './advancements';
+import { evaluateLore } from './lore';
 
 export const CHEST_INVENTORY_SLOTS = 16;
 
@@ -962,6 +963,7 @@ export class GameSimulation {
       this.guideOnce('nest-signal', '둥지가 활동 신호에 반응해요. F4에서 신호 반경을 확인하세요.');
     }
     evaluateAdvancements(this);
+    evaluateLore(this);
   }
 
   private tickNightRoamers(dt: number, night: boolean): void {
@@ -4831,6 +4833,7 @@ export class GameSimulation {
           }
           this.phase = GamePhase.Victory;
           evaluateAdvancements(this);
+          evaluateLore(this);
           this.emitRocketEvent({ kind: 'launched' });
           this.emitToast('🎉 탈출 로켓 이륙 성공! 행성 탈출에 성공했습니다!');
         } else {
