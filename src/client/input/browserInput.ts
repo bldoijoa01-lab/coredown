@@ -1,4 +1,5 @@
 import { HOTBAR_SLOT_COUNT, type PlayerInputState } from '../../core';
+import { isKeyboardMode, setKeyboardMode, type KeyAimKind } from './keyboardAim';
 
 export interface HudHotkeys {
   toggleCrafting: boolean;
@@ -22,6 +23,13 @@ export class BrowserInput {
   private toggleSetQueued = false;
   private skipBleedoutQueued = false;
   private primaryHeld = false;
+  private keyPrimaryHeld = false;
+  private keyInteractHeld = false;
+  private keyInteractQueued = false;
+  /** 마지막으로 걸은 방향. 키보드 조준의 기준이다. */
+  private facing = { x: 1, y: 0 };
+  /** 키보드 조작 중 마우스가 처음 있던 자리. 손바닥이 스친 정도로는 안 바뀌게 한다. */
+  private pointerAnchor: { x: number; y: number } | null = null;
   private primaryPressedQueued = false;
   private primaryPointer: number | null = null;
   private rightHeld = false;
@@ -115,6 +123,11 @@ export class BrowserInput {
         if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') {
           // 상자 화면의 Shift+클릭이 구르기로 이어져 상자에서 멀어지지 않게 한다.
           if (code === 'Space' || !document.querySelector('.side-modal > .shared-storage-panel')) this.dashQueued = true;
+        } else if (code === 'KeyF' || code === 'KeyG') {
+          if (code === 'KeyF') { this.keyPrimaryHeld = true; this.primaryPressedQueued = true; }
+          else { this.keyInteractHeld = true; this.keyInteractQueued = true; }
+          this.pointerAnchor = null;
+          setKeyboardMode(true);
         } else if (code === 'KeyQ') {
           this.toggleSetQueued = true;
         } else if (code === 'KeyR') {
@@ -159,6 +172,8 @@ export class BrowserInput {
 
     const onKeyUp = (e: KeyboardEvent): void => {
       this.keysDown.delete(e.code);
+      if (e.code === 'KeyF') this.keyPrimaryHeld = false;
+      if (e.code === 'KeyG') this.keyInteractHeld = false;
     };
 
     const onBlur = (): void => {
@@ -166,6 +181,8 @@ export class BrowserInput {
       this.primaryHeld = false;
       this.primaryPointer = null;
       this.rightHeld = false;
+      this.keyPrimaryHeld = false;
+      this.keyInteractHeld = false;
       this.touchInteractHeld = false;
       this.touchMove = { x: 0, y: 0 };
     };
@@ -176,10 +193,15 @@ export class BrowserInput {
       this.pointerClientX = e.clientX;
       this.pointerClientY = e.clientY;
       this.hasPointer = true;
+      if (isKeyboardMode()) {
+        this.pointerAnchor ??= { x: e.clientX, y: e.clientY };
+        if (Math.hypot(e.clientX - this.pointerAnchor.x, e.clientY - this.pointerAnchor.y) > 12) setKeyboardMode(false);
+      }
     };
 
     const onPointerDown = (e: PointerEvent): void => {
       if (this.onUserGesture) this.onUserGesture();
+      setKeyboardMode(false);
       this.pointerClientX = e.clientX;
       this.pointerClientY = e.clientY;
       this.hasPointer = true;
@@ -247,6 +269,7 @@ export class BrowserInput {
     screenToWorld: (clientX: number, clientY: number) => { x: number; y: number },
     fallbackAimX: number,
     fallbackAimY: number,
+    keyAim?: (facing: { x: number; y: number }, kind: KeyAimKind) => { x: number; y: number },
   ): { input: PlayerInputState; hotkeys: HudHotkeys; touchInteract: boolean } {
     let moveX = 0;
     let moveY = 0;
@@ -264,7 +287,11 @@ export class BrowserInput {
 
     if (this.touchMove.x || this.touchMove.y) { moveX = this.touchMove.x; moveY = this.touchMove.y; }
 
-    const aim = this.hasPointer
+    if (moveX || moveY) this.facing = { x: moveX, y: moveY };
+    const kind: KeyAimKind = this.keyInteractQueued || this.keyInteractHeld ? 'interact'
+      : this.keyPrimaryHeld || this.primaryPressedQueued ? 'primary' : 'idle';
+
+    const aim = keyAim && isKeyboardMode() ? keyAim(this.facing, kind) : this.hasPointer
       ? screenToWorld(this.pointerClientX, this.pointerClientY)
       : { x: fallbackAimX, y: fallbackAimY };
 
@@ -274,10 +301,10 @@ export class BrowserInput {
       aimWorldX: aim.x,
       aimWorldY: aim.y,
       dashPressed: this.dashQueued,
-      primaryHeld: this.primaryHeld,
+      primaryHeld: this.primaryHeld || this.keyPrimaryHeld,
       primaryPressed: this.primaryPressedQueued,
-      interactPressed: this.interactQueued || this.touchInteractQueued,
-      interactHeld: this.rightHeld || this.touchInteractHeld,
+      interactPressed: this.interactQueued || this.keyInteractQueued || this.touchInteractQueued,
+      interactHeld: this.rightHeld || this.keyInteractHeld || this.touchInteractHeld,
       selectedHotbarSlot: this.selectedSlot,
       toggleHotbarSetPressed: this.toggleSetQueued,
       skipBleedoutPressed: this.skipBleedoutQueued,
@@ -288,6 +315,7 @@ export class BrowserInput {
     const touchInteract = this.touchInteractQueued;
     this.touchInteractQueued = false;
     this.interactQueued = false;
+    this.keyInteractQueued = false;
     this.toggleSetQueued = false;
     this.skipBleedoutQueued = false;
 

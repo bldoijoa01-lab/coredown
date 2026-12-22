@@ -6,6 +6,9 @@ const LANDMARKS = new Set([TileObjectType.ShipWreck, TileObjectType.SurveyedWrec
   TileObjectType.HangarFrame, TileObjectType.DroneHangar, TileObjectType.AntennaFrame, TileObjectType.Antenna,
   TileObjectType.GreenhouseFrame, TileObjectType.Greenhouse, TileObjectType.GrowTray, TileObjectType.CookTable, TileObjectType.HeartyPot, TileObjectType.AutoMiner, TileObjectType.ElevatorBroken, TileObjectType.Elevator]);
 
+export const isInteractable = (object: TileObjectType): boolean =>
+  object !== TileObjectType.None && (LANDMARKS.has(object) || getObjectDefinition(object).isPlayerBuilt);
+
 /** 상호작용 버튼은 가리키는 곳이 없으므로, 손이 닿는 가장 가까운 설비나 지점을 고른다. */
 export function nearestInteractable(sim: GameSimulation): { x: number; y: number } | null {
   const p = sim.player;
@@ -16,7 +19,7 @@ export function nearestInteractable(sim: GameSimulation): { x: number; y: number
     for (let x = Math.floor(p.x) - reach; x <= Math.floor(p.x) + reach; x++) {
       if (!sim.world.isInBounds({ x, y, layer: p.layer })) continue;
       const object = sim.world.getTile({ x, y, layer: p.layer }).object;
-      if (object === TileObjectType.None || (!LANDMARKS.has(object) && !getObjectDefinition(object).isPlayerBuilt)) continue;
+      if (!isInteractable(object)) continue;
       const distance = (x + .5 - p.x) ** 2 + (y + .5 - p.y) ** 2;
       if (distance <= bestDistance) { best = { x: x + .5, y: y + .5 }; bestDistance = distance; }
     }
@@ -45,6 +48,28 @@ export function touchWording(text: string): string {
     .replaceAll('우클릭', '상호작용 버튼')
     .replaceAll('클릭', '터치')
     .replaceAll('C를 눌러', '가방을 열어');
+}
+
+/** 마우스 안내를 F·G 키로 바꾼다. 상자 화면의 Shift+클릭은 터치패드로 하므로 그대로 둔다. */
+export function keyboardWording(text: string): string {
+  return text
+    .replaceAll('마우스로 꾹 눌러', 'F를 꾹 눌러')
+    .replaceAll('함선을 우클릭 ·', '함선 앞에서 G ·')
+    .replaceAll('우클릭을', 'G를')
+    .replaceAll('우클릭으로', 'G로')
+    .replaceAll('좌클릭을', 'F를')
+    .replaceAll('좌클릭으로', 'F로')
+    .replaceAll('가리키고 우클릭', '마주 보고 G')
+    .replaceAll('가리키고 G를', '마주 보고 G를')
+    .replaceAll('우클릭 길게', 'G 길게')
+    .replaceAll('우클릭하면', 'G를 누르면')
+    .replaceAll('우클릭해서', 'G를 눌러서')
+    .replaceAll('우클릭해', 'G를 눌러')
+    .replaceAll('우클릭', 'G')
+    .replaceAll('좌클릭', 'F')
+    .replaceAll('향해 클릭해서 찔러', '보고 F를 눌러 찔러')
+    .replaceAll('땅에 클릭해', '땅을 보고 F를 눌러')
+    .replaceAll('땅을 클릭', '땅을 보고 F를 눌러');
 }
 
 /** 폰·태블릿용 이동 조이스틱과 상호작용·구르기 버튼. */
