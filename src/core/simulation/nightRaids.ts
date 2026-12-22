@@ -6,6 +6,11 @@ import { directionLabel } from './threatSystem';
 
 /** 새 월드의 밤마다 오는 습격. 수치는 초안이며 플레이테스트로 조정한다. */
 export const NIGHT = {
+  /** 낮에 계획을 못 세웠어도 해가 진 뒤 이 시간까지는 그 밤의 습격을 정한다. */
+  LATE_PLAN_SECONDS: 170,
+  LATE_WARN_SECONDS: 25,
+  /** 늦게 시작한 밤에 차수가 한꺼번에 몰리지 않게 띄우는 시간. */
+  WAVE_GAP_SECONDS: 20,
   DUSK: 0.8,
   SECONDS: 0.4 * BALANCE.DAY_CYCLE_SECONDS,
   /** 이 시각까지 준비가 끝나야 그날 밤부터 습격이 온다. */

@@ -1329,7 +1329,11 @@ export class GameSimulation {
     const raiders = (): number => this.enemies.filter((e) => !e.isNestGuard && !e.nightRoamer).length;
 
     if (!n.started) {
-      if (!n.planned && !night && this.timeOfDay < NIGHT.PLAN_UNTIL) this.planNight(n);
+      // 연습 습격이 늦게 끝나도 그 밤을 거르지 않는다. 밤에 정해지면 준비할 시간을 잠깐 준다.
+      if (!n.planned && (!night || elapsed < NIGHT.LATE_PLAN_SECONDS)) {
+        this.planNight(n);
+        if (n.planned && (night || this.timeOfDay >= NIGHT.PLAN_UNTIL)) n.hold = NIGHT.LATE_WARN_SECONDS;
+      }
       if (n.planned) {
         n.noise = noiseBonus(n.night, extraSignal);
         if (night) {
@@ -1432,10 +1436,12 @@ export class GameSimulation {
       if (n.sent === 0) nest.wavesDispatched += 1;
     });
     n.sent += 1;
+    n.hold = NIGHT.WAVE_GAP_SECONDS;
     this.emitToast(`${n.night}번째 밤 · ${n.sent}/${n.waves}차 습격! ${this.describeAttacks(n)} ×${counts.reduce((a, b) => a + b, 0)}`);
   }
 
   private endNight(n: NightState): void {
+    n.hold = 0;
     const lost = this.nightLosses;
     this.nightLosses = [];
     const { night, damaged, raided } = n;

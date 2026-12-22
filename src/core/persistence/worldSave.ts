@@ -4,7 +4,7 @@ import type { MinerState } from '../simulation/industry';
 import type { AntennaState } from '../simulation/antenna';
 import type { DroneHangarState } from '../simulation/droneHangar';
 import type { FoodBuff, GreenhouseState, PlanterState, PotState } from '../simulation/farming';
-import { cloneNights, resumeNights, type NightState } from '../simulation/nightRaids';
+import { cloneNights, createNights, resumeNights, type NightState } from '../simulation/nightRaids';
 import { BALANCE, type Difficulty } from '../config/balance';
 import { Inventory } from '../items/inventory';
 import { ItemId, type ItemStack } from '../items/itemTypes';
@@ -142,7 +142,7 @@ export interface WorldSaveSnapshot {
   readonly nests?: readonly NestEntity[];
   readonly timeOfDay?: number;
   readonly day?: number;
-  /** 밤마다 오는 습격과 보상 카드. 없는 저장은 둥지 신호 규칙을 유지한다. */
+  /** 밤마다 오는 습격과 보상 카드. 이 기능 전의 저장은 1번째 밤부터 시작한다. */
   readonly nights?: NightState | null;
   readonly power?: PowerSnapshot;
   readonly dropBags: readonly DeathDropBag[];
@@ -507,7 +507,7 @@ export function deserializeSimulation(
 
   sim.timeOfDay = snapshot.timeOfDay ?? 0.3;
   sim.day = snapshot.day ?? 1;
-  sim.nights = snapshot.nights ? resumeNights(snapshot.nights) : null;
+  sim.nights = snapshot.nights ? resumeNights(snapshot.nights) : createNights();
   sim.generators.clear();
   for (const g of snapshot.generators ?? []) {
     sim.generators.set(tileKey(g.coord), { ...g, coord: { ...g.coord } });

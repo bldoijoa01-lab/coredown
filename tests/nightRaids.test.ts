@@ -100,6 +100,20 @@ describe('밤마다 오는 습격', () => {
     expect(raiders(sim)).toHaveLength(2);
   });
 
+  it('still raids the first night when the base is powered on late', () => {
+    for (const at of [20, 120, 200, 260]) {
+      const sim = new GameSimulation(7, 256, { worldLayout: NEW_WORLD_LAYOUT });
+      const alive = () => { sim.player.hp = sim.player.maxHp; if (sim.coreState) sim.coreState.hp = sim.coreState.maxHp; };
+      run(sim, at);
+      sim['activateShipBase'](sim.player);
+      let raided = -1;
+      run(sim, 560 - at, () => { alive(); if (sim.nights!.sent && raided < 0) raided = sim.timeOfDay; });
+      expect(raided, `${at}s`).not.toBe(-1);
+      run(sim, 60, alive);
+      expect(sim.nights!.night, `${at}s`).toBe(2);
+    }
+  });
+
   it('drops an attack when its nest dies and stays quiet with no nests', () => {
     const sim = base();
     sim.timeOfDay = 0.5;
@@ -143,13 +157,27 @@ describe('밤마다 오는 습격', () => {
     expect(sim.nights).toMatchObject({ night: 1, dawn: null, started: false });
   });
 
-  it('keeps old saves on the signal rule and resends the wave being fought', () => {
+  it('starts old saves on night 1 and resends the wave being fought', () => {
     const sim = base();
     toDusk(sim);
     run(sim, 12);
     const { nights, ...old } = save(sim);
     expect(nights!.remaining).toBeGreaterThan(0);
-    expect(deserializeSimulation(old as ReturnType<typeof save>).nights).toBeNull();
+    expect(deserializeSimulation(old as ReturnType<typeof save>).nights).toMatchObject({ night: 1, cards: [] });
+    // 함선이 없던 예전 배치의 월드도 밤마다 습격이 온다.
+    const legacy = new GameSimulation(7);
+    legacy.world.setTile({ x: 1, y: 0, layer: 0 }, createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.None));
+    legacy.player.inventory.setSlot(0, { id: ItemId.CoreKit, count: 1 });
+    legacy.tick(0, { ...createEmptyInput(), aimWorldX: 1.5, aimWorldY: 0.5, primaryPressed: true });
+    expect(legacy.coreCoord).not.toBeNull();
+    const { nights: none, ...legacySave } = save(legacy);
+    expect(none).toBeNull();
+    const resumed = deserializeSimulation(JSON.parse(JSON.stringify(legacySave)));
+    expect(resumed.coreCoord).not.toBeNull();
+    toDusk(resumed);
+    let most = 0;
+    run(resumed, 30, () => { most = Math.max(most, raiders(resumed).length); });
+    expect(most).toBeGreaterThan(0);
     const loaded = deserializeSimulation(JSON.parse(JSON.stringify(save(sim))));
     expect(raiders(loaded)).toHaveLength(0);
     run(loaded, 11);
