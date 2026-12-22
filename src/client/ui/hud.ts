@@ -2690,8 +2690,17 @@ export class Stage1Hud {
 
     // Turrets & Furnaces on full map
     for (const site of sim.landmarkSites) {
-      if (center.layer !== 0 || !sim.guideFlags.has(`found:${site.kind}`)) continue;
-      const sx = half + (site.x - center.x) / step, sy = half + (site.y - center.y) / step;
+      if (center.layer !== 0) continue;
+      let sx = half + (site.x - center.x) / step, sy = half + (site.y - center.y) / step;
+      if (!sim.guideFlags.has(`found:${site.kind}`)) {
+        // 아직 가 보지 않은 원정지는 물음표로만 알려 준다. 지도 밖이면 가장자리에 붙인다.
+        if (site.kind === 'cargo' && size >= 120) {
+          sx = Math.min(size - 8, Math.max(4, sx)); sy = Math.min(size - 4, Math.max(8, sy));
+          ctx.font = 'bold 10px system-ui'; ctx.strokeStyle = '#152124'; ctx.lineWidth = 3;
+          ctx.strokeText('?', sx - 3, sy + 4); ctx.fillStyle = '#ffd166'; ctx.fillText('?', sx - 3, sy + 4);
+        }
+        continue;
+      }
       ctx.fillStyle = '#a5f8dc'; ctx.fillRect(sx - 1, sy - 1, 3, 3);
       if (size >= 120) {
         ctx.font = '6px system-ui'; ctx.strokeStyle = '#152124'; ctx.lineWidth = 2;

@@ -25,6 +25,7 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   [TileObjectType.RestoredWreck]: facility(TileObjectType.RestoredWreck, '함선 비상 전원', 0),
   [TileObjectType.WreckHull]: facility(TileObjectType.WreckHull, '함선 선체', 0),
   [TileObjectType.CargoCrate]: facility(TileObjectType.CargoCrate, '함선 화물 상자', 0),
+  [TileObjectType.CargoBulkhead]: facility(TileObjectType.CargoBulkhead, '부서진 화물칸 벽', 0),
   [TileObjectType.SurveyedTerminal]: facility(TileObjectType.SurveyedTerminal, '해독한 단말기', 0),
   [TileObjectType.GeothermalVent]: facility(TileObjectType.GeothermalVent, '지열 간헐천', 0),
   [TileObjectType.None]: {
@@ -487,6 +488,25 @@ export const CARGO_LOOT: readonly (readonly { id: ItemId; count: number }[])[] =
   [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }],
 ];
 
+/** 원정지 '추락한 화물칸'. 착륙지에서 멀리 떨어진 네 곳 중 하나이며 새 배치의 월드에만 있다. */
+const CARGO_SITES = [[-38, -118], [52, 124], [121, -68], [-128, -52]] as const;
+export const FIELD_CARGO_LOOT: typeof CARGO_LOOT = [
+  [{ id: ItemId.MechanicalPart, count: 3 }, { id: ItemId.BasicAmmo, count: 20 }],
+  [{ id: ItemId.BatteryItem, count: 2 }, { id: ItemId.FuseItem, count: 3 }],
+  [{ id: ItemId.IronIngot, count: 6 }, { id: ItemId.CopperIngot, count: 10 }],
+];
+
+export function getFieldCargoSite(seed: number, layout: WorldLayout): { x: number; y: number } | null {
+  if (layout !== 'crash_site') return null;
+  const [x, y] = pickScoutVariant(CARGO_SITES, hash01(11, 2, 0, Math.imul(seed, 0x27d4eb2f)));
+  return { x, y };
+}
+
+export function getFieldCargoCrates(seed: number, layout: WorldLayout): { x: number; y: number }[] {
+  const site = getFieldCargoSite(seed, layout);
+  return site ? [-2, 0, 2].map((dx) => ({ x: site.x + dx, y: site.y - 1 })) : [];
+}
+
 export function getCargoCrates(seed: number, layout: WorldLayout): { x: number; y: number }[] {
   if (layout !== 'crash_site') return [];
   const [x, y] = getEarlyScoutRoute(seed, layout).wreck;
@@ -521,7 +541,9 @@ export function getEarlyScoutRoute(seed: number, layout: WorldLayout) {
 export function getLandmarkSites(seed: number, layout: WorldLayout = 'seeded_scout') {
   const offset = Math.abs(seed % 9) - 4;
   const [wreckX, wreckY] = getEarlyScoutRoute(seed, layout).wreck;
+  const cargo = getFieldCargoSite(seed, layout);
   return [
+    ...(cargo ? [{ kind: 'cargo', x: cargo.x, y: cargo.y, label: '추락한 화물칸' } as const] : []),
     { kind: 'wreck', x: wreckX, y: wreckY, label: '불시착 함선 잔해' },
     { kind: 'ore', x: 63, y: 12 + offset, label: '고밀도 철 광맥' },
     { kind: 'grove', x: -57, y: -27 + offset, label: '발광수 군락' },
@@ -571,6 +593,15 @@ export class ConcentricWorldGenerator {
     if (layer === 0) for (const site of this.landmarks) {
       const dx = x - site.x, dy = y - site.y;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 3) continue;
+      if (site.kind === 'cargo') {
+        // 뒷벽과 양옆 벽이 있고 앞이 트인 화물칸. 벽 둘레는 긁힌 흙바닥이다.
+        const back = dy === -2 && Math.abs(dx) <= 3;
+        const side = Math.abs(dx) === 3 && (dy === -1 || dy === 0);
+        const crate = dy === -1 && (dx === 0 || Math.abs(dx) === 2);
+        const inside = Math.abs(dx) <= 2 && (dy === -1 || dy === 0);
+        const object = back || side ? TileObjectType.CargoBulkhead : crate ? TileObjectType.CargoCrate : TileObjectType.None;
+        return createTileWithObject(inside ? GroundType.RockFloor : GroundType.Dirt, BiomeType.DeepRocks, object);
+      }
       if (site.kind === 'wreck' && this.layout === 'crash_site') {
         if (getCargoCrates(this.seed, this.layout).some((c) => c.x === x && c.y === y)) {
           return createTileWithObject(GroundType.Dirt, BiomeType.LandingPlains, TileObjectType.CargoCrate);
