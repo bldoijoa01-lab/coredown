@@ -1,3 +1,4 @@
+import type { MinerState } from '../simulation/industry';
 import type { AntennaState } from '../simulation/antenna';
 import type { DroneHangarState } from '../simulation/droneHangar';
 import type { FoodBuff, GreenhouseState, PlanterState, PotState } from '../simulation/farming';
@@ -113,6 +114,7 @@ export interface WorldSaveSnapshot {
   readonly furnaces: readonly FurnaceState[];
   readonly planters?: readonly PlanterState[];
   readonly pots?: readonly PotState[];
+  readonly miners?: readonly MinerState[];
   readonly greenhouse?: GreenhouseState | null;
   readonly greenhouseContributions?: readonly (readonly [ItemId, number])[];
   readonly hangar?: DroneHangarState | null;
@@ -261,6 +263,7 @@ export function serializeSimulation(
     pots: Array.from(sim.pots.values()).map((c) => ({ coord: { ...c.coord }, eaters: [...c.eaters] })),
     greenhouse: sim.greenhouse ? { coord: { ...sim.greenhouse.coord }, slots: sim.greenhouse.slots.map((s) => ({ ...s })) } : null,
     greenhouseContributions: [...sim.greenhouseContributions],
+    miners: Array.from(sim.miners.values()).map((c) => ({ ...c, coord: { ...c.coord } })),
     assemblers: Array.from(sim.assemblers.values()).map((a) => ({ ...a, coord: { ...a.coord } })),
     researchStations: Array.from(sim.researchStations.values()).map((c) => ({ ...c })),
     electricLamps: Array.from(sim.electricLamps.values()).map((c) => ({ ...c })),
@@ -431,6 +434,8 @@ export function deserializeSimulation(
     sim.chests.set(key, inv);
   }
 
+  sim.miners.clear();
+  for (const c of snapshot.miners ?? []) sim.miners.set(tileKey(c.coord), { ...c, coord: { ...c.coord } });
   sim.pots.clear();
   for (const c of snapshot.pots ?? []) sim.pots.set(tileKey(c.coord), { coord: { ...c.coord }, eaters: [...c.eaters] });
   sim.greenhouse = snapshot.greenhouse ? { coord: { ...snapshot.greenhouse.coord }, slots: snapshot.greenhouse.slots.map((s) => ({ ...s })) } : null;
