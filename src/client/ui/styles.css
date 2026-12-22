@@ -1514,3 +1514,13 @@ body {
 .held-item img { width:32px; height:32px; image-rendering:pixelated; }
 .held-item span { position:absolute; right:-6px; bottom:-4px; color:#fff; font:700 12px monospace; text-shadow:0 0 3px #000; }
 .shared-storage-hint { width:0; min-width:100%; margin:8px 0 0; line-height:1.5; word-break:keep-all; font-size:11px; color:#9fc4bd; }
+
+/* 큰 지도: 펼친 채 걸을 수 있게 살짝 비친다. */
+.fullmap-modal { width:min(640px, calc(100vw - 20px), calc(100dvh - 120px)); min-width:min(320px, calc(100vw - 20px)); opacity:.94; }
+.fullmap-canvas { width:min(100%, calc(100dvh - 210px)); min-width:240px; cursor:crosshair; }
+.fullmap-tools { display:flex; align-items:center; gap:8px; font-size:11px; color:#9fc4bd; }
+.fullmap-tools button { min-width:36px; min-height:32px; }
+/* 넓은 화면에서는 왼쪽에 붙여, 걷는 동안 가운데의 내 캐릭터가 보이게 한다. */
+@media (min-width: 900px) {
+  .fullmap-modal { left:12px; top:50%; transform:translateY(-50%); width:min(520px, calc(50vw - 44px), calc(100dvh - 120px)); }
+}
