@@ -23,6 +23,8 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   [TileObjectType.AncientTerminal]: facility(TileObjectType.AncientTerminal, '고대 유적 단말기', 0),
   [TileObjectType.SurveyedWreck]: facility(TileObjectType.SurveyedWreck, '조사한 함선 잔해', 0),
   [TileObjectType.RestoredWreck]: facility(TileObjectType.RestoredWreck, '함선 비상 전원', 0),
+  [TileObjectType.WreckHull]: facility(TileObjectType.WreckHull, '함선 선체', 0),
+  [TileObjectType.CargoCrate]: facility(TileObjectType.CargoCrate, '함선 화물 상자', 0),
   [TileObjectType.SurveyedTerminal]: facility(TileObjectType.SurveyedTerminal, '해독한 단말기', 0),
   [TileObjectType.GeothermalVent]: facility(TileObjectType.GeothermalVent, '지열 간헐천', 0),
   [TileObjectType.None]: {
@@ -471,7 +473,25 @@ function valueNoise(x: number, y: number, layer: number, frequency: number, seed
 }
 
 // Keep the terrain and reward rules for each saved layout stable.
-export type WorldLayout = 'legacy' | 'seeded_scout';
+export type WorldLayout = 'legacy' | 'seeded_scout' | 'crash_site';
+/** 게임에서 새로 만드는 월드의 배치. 저장 월드는 저장된 배치를 따른다. */
+export const NEW_WORLD_LAYOUT: WorldLayout = 'crash_site';
+
+/** 새 월드의 추락 지점: 착륙하자마자 화면에 보이는 거리. [x, y]는 선체 해치 타일이다. */
+const CRASH_SITES = [[0, -3], [-3, -3], [1, -4], [-1, -4]] as const;
+
+/** 화물 상자를 여는 순서대로 나오는 재료. 창 → 곡괭이 → 작업대 몫이다. */
+export const CARGO_LOOT: readonly (readonly { id: ItemId; count: number }[])[] = [
+  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.Fiber, count: 2 }],
+  [{ id: ItemId.Wood, count: 3 }, { id: ItemId.Fiber, count: 2 }],
+  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }],
+];
+
+export function getCargoCrates(seed: number, layout: WorldLayout): { x: number; y: number }[] {
+  if (layout !== 'crash_site') return [];
+  const [x, y] = getEarlyScoutRoute(seed, layout).wreck;
+  return [[-2, 1], [2, 1], [-3, 2]].map(([dx, dy]) => ({ x: x + dx!, y: y + dy! }));
+}
 
 const SCOUT_ROUTES = [
   { wreck: [-12, -6], copper: [26, -15], iron: [49, -23] },
@@ -490,9 +510,12 @@ export function getEarlyScoutRoute(seed: number, layout: WorldLayout) {
   const route = layout === 'legacy'
     ? { wreck: [-10, 5 * sign], copper: [29, -6], iron: [52, -5] } as const
     : pickScoutVariant(SCOUT_ROUTES, hash01(3, 17, 0, Math.imul(seed, 0x9e3779b1)));
+  const wreck = layout === 'crash_site'
+    ? pickScoutVariant(CRASH_SITES, hash01(5, 9, 0, Math.imul(seed, 0xc2b2ae35)))
+    : route.wreck;
   const id = layout === 'legacy' ? ItemId.PowerSwitchItem
     : pickScoutVariant(SCOUT_BONUSES, hash01(21, -4, 0, Math.imul(seed, 0x85ebca6b)));
-  return { ...route, bonus: { id, count: id === ItemId.BasicAmmo ? 10 : 1 } };
+  return { ...route, wreck, bonus: { id, count: id === ItemId.BasicAmmo ? 10 : 1 } };
 }
 
 export function getLandmarkSites(seed: number, layout: WorldLayout = 'seeded_scout') {
@@ -548,6 +571,16 @@ export class ConcentricWorldGenerator {
     if (layer === 0) for (const site of this.landmarks) {
       const dx = x - site.x, dy = y - site.y;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 3) continue;
+      if (site.kind === 'wreck' && this.layout === 'crash_site') {
+        if (getCargoCrates(this.seed, this.layout).some((c) => c.x === x && c.y === y)) {
+          return createTileWithObject(GroundType.Dirt, BiomeType.LandingPlains, TileObjectType.CargoCrate);
+        }
+        if (dy < -2 || dy > 0) continue;
+        const hull = dy <= 0 && Math.abs(dx) <= (dy === -2 ? 2 : 3);
+        const object = dx === 0 && dy === 0 ? TileObjectType.ShipWreck : hull ? TileObjectType.WreckHull : TileObjectType.None;
+        // 선체 둘레는 긁힌 흙바닥. 착륙 지점(0,0)까지는 번지지 않는다.
+        return createTileWithObject(GroundType.Dirt, BiomeType.LandingPlains, object);
+      }
       if (site.kind === 'wreck' && Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
         return createTileWithObject(GroundType.Dirt, BiomeType.LandingPlains, dx === 0 && dy === 0 ? TileObjectType.ShipWreck : TileObjectType.None);
       }

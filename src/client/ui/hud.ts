@@ -38,6 +38,7 @@ import {
   WEATHER_NOTICES,
   type Weather,
   timeLabel as timeLabelFor,
+  getCargoCrates,
 } from '../../core';
 import { getHudIconUrl, getItemIconUrl } from './pixelUiSprites';
 import { formatSignalRadius, SIGNAL_CHANNELS } from './signalPresentation';
@@ -49,6 +50,9 @@ const FURNACE_ORES = [
   [ItemId.IronOre, ItemId.IronIngot],
   [ItemId.RareOre, ItemId.RareIngot],
 ] as const;
+
+const RADIO_INCOMING_SEC = 0.8;
+const RADIO_CHARS_PER_SEC = 42;
 
 export interface HudVisualControls {
   getQualityLabel(): string;
@@ -75,6 +79,8 @@ export interface HudActions {
   onRecoverFromBackup(): void;
   onNewSeed(): Promise<void>;
   onCraftFeedback?(): void;
+  /** 새 무전이 들어오기 시작할 때. */
+  onRadio?(): void;
 }
 
 type CraftFilter = 'all' | 'craftable' | 'gear' | 'defense' | 'industry';
@@ -124,6 +130,9 @@ export class Stage1Hud {
   private readonly missionHint = document.createElement('div');
   private readonly starterCard = document.createElement('section');
   private starterSig = '';
+  /** 지금 받는 무전. 같은 말이면 재료 숫자가 바뀌어도 다시 찍지 않는다. */
+  private radioText = '';
+  private radioElapsed = 0;
   private gearedSeed: number | null = null;
   private geared = false;
   private readonly guideSummary = document.createElement('summary');
@@ -520,6 +529,7 @@ export class Stage1Hud {
     this.renderCenterBanner(sim);
     this.renderFlightGuide(sim);
     this.renderStarterCard(sim);
+    this.tickRadio(dt);
 
     this.minimapTimer += Math.max(dt, 0.08);
     if (this.minimapTimer >= (this.showFullMap ? 0.1 : 0.25) || force) {
@@ -568,6 +578,9 @@ export class Stage1Hud {
       flags: sim.guideFlags, count: (id) => sim.player.inventory.countOf(id),
       players: sim.getConnectedPlayers().length,
       furnaces: sim.furnaces.size,
+      shipBase: sim.hasShipBase,
+      crates: getCargoCrates(sim.world.seed, sim.world.generator.layout)
+        .filter((c) => sim.world.getTile({ ...c, layer: 0 }).object === TileObjectType.CargoCrate).length,
     });
     this.starterCard.hidden = !task || this.showMenu || this.showFullMap || this.hasOpenFacility();
     const sig = JSON.stringify(task);
@@ -580,16 +593,50 @@ export class Stage1Hud {
     const materials = task.materials.map((m) => make('li', `${m.have >= m.need ? '✓' : '·'} ${m.name} ${m.have}/${m.need}`, m.have >= m.need ? 'done' : ''));
     const list = make('ul', '');
     list.append(...materials);
-    this.starterCard.replaceChildren(
-      make('small', `📡 ${RADIO_CALLER} · 교신 ${task.step}/${task.total}`, 'radio-caller'),
-      make('h3', task.title), make('p', isTouchDevice() ? touchWording(task.how) : task.how), ...(materials.length ? [list] : []),
-    );
+    const how = isTouchDevice() ? touchWording(task.how) : task.how;
+    if (how !== this.radioText) { this.radioText = how; this.radioElapsed = 0; }
+    const head = make('div', '', 'radio-head');
+    const face = make('span', '', 'radio-face'); face.setAttribute('aria-hidden', 'true');
+    const who = make('small', '', 'radio-caller');
+    who.append(make('b', RADIO_CALLER), make('span', `교신 ${task.step}/${task.total}`));
+    const signal = make('span', '', 'radio-signal'); signal.setAttribute('aria-hidden', 'true');
+    signal.append(make('i', ''), make('i', ''), make('i', ''));
+    head.append(face, who, signal);
+    const speech = make('p', '');
+    const typed = make('span', '', 'radio-typed'); typed.setAttribute('aria-hidden', 'true');
+    const rest = make('span', how, 'radio-rest'); rest.setAttribute('aria-hidden', 'true');
+    speech.append(typed, rest, make('span', how, 'radio-full'));
+    const bubble = make('div', '', 'radio-bubble');
+    bubble.append(make('span', '수신 중', 'radio-incoming'), make('h3', task.title), speech, ...(materials.length ? [list] : []));
     if (task.craft) {
       const open = make('button', isTouchDevice() ? '제작 창 열기' : '제작 창 열기 (C)', 'hud-control') as HTMLButtonElement;
       open.type = 'button';
       open.onclick = () => { if (!this.showMenu) this.toggleMenu(); };
-      this.starterCard.append(open);
+      bubble.append(open);
     }
+    this.starterCard.replaceChildren(head, bubble);
+    this.paintRadio();
+  }
+
+  /** 수신 표시가 잠깐 뜬 뒤 글자가 차례로 찍힌다. 카드가 가려졌거나 착륙 연출 중에는 기다린다. */
+  private tickRadio(dt: number): void {
+    if (this.starterCard.hidden || !this.radioText || document.querySelector('.intro-cut:not(.out)')) return;
+    if (this.radioElapsed >= RADIO_INCOMING_SEC + this.radioText.length / RADIO_CHARS_PER_SEC) return;
+    if (this.radioElapsed === 0) this.actions.onRadio?.();
+    this.radioElapsed += dt;
+    this.paintRadio();
+  }
+
+  private paintRadio(): void {
+    const typed = this.starterCard.querySelector('.radio-typed');
+    const rest = this.starterCard.querySelector('.radio-rest');
+    if (!typed || !rest) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const count = still ? this.radioText.length : Math.max(0, Math.floor((this.radioElapsed - RADIO_INCOMING_SEC) * RADIO_CHARS_PER_SEC));
+    typed.textContent = this.radioText.slice(0, count);
+    rest.textContent = this.radioText.slice(count);
+    this.starterCard.classList.toggle('incoming', !still && this.radioElapsed < RADIO_INCOMING_SEC);
+    this.starterCard.classList.toggle('talking', count < this.radioText.length);
   }
 
   private renderFlightGuide(sim: GameSimulation): void {
@@ -602,8 +649,8 @@ export class Stage1Hud {
     const scout = ['move', 'gather', 'found:wreck'].filter((x) => f.has(x)).length;
     const [wreckX, wreckY] = sim.world.generator.scoutRoute.wreck;
     const steps: Array<[boolean, string, string]> = [
-      [!!sim.coreCoord && scout === 3, '정찰하고 코어 설치',
-        `WASD 이동 · Shift 구르기 · 채집 · 착륙지 ${directionLabel(Math.atan2(wreckY, wreckX))} 함선 잔해 · 코어 설치`],
+      [!!sim.coreCoord && scout === 3, sim.hasShipBase ? '함선을 기지로 바꾸기' : '정찰하고 코어 설치',
+        `WASD 이동 · Shift 구르기 · 채집 · 착륙지 ${directionLabel(Math.atan2(wreckY, wreckX))} 함선 잔해 · ${sim.hasShipBase ? '함선 우클릭으로 기지 가동' : '코어 설치'}`],
       [builtBasic === basic.length, '기초 도구와 설비 제작', `돌 곡괭이·창·작업대·용광로 (${builtBasic}/${basic.length})`],
       [f.has('generator-running') && f.has('switch-used') && f.has('turret-supply'), '전력망과 방어선', '발전기에 연료를 넣고 포탑 옆에 상자를 두세요. F1로 배선을 보고 스위치는 우클릭으로 작동해요.'],
       [f.has('night') && (f.has('light-built') || sim.electricLamps.size > 0), '첫 야간 대비', '조명을 설치하세요. 밤에는 신호가 1.4배 넓어지고 외곽에서 배회 개체가 나타나요.'],
@@ -915,7 +962,9 @@ export class Stage1Hud {
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner safe starter';
       const subText =
-        playerCount >= 2
+        sim.hasShipBase
+          ? '추락한 함선을 우클릭 · 기지 가동'
+          : playerCount >= 2
           ? `<b>1</b>번 코어 키트로 빈 땅을 클릭해요. 후보 ${BALANCE.CORE_PROPOSAL_OK_RADIUS}타일 안에서 모두 동의하면 설치돼요.`
           : sim.player.selectedHotbarIndex === 0 && sim.player.activeHotbarSet === 0
             ? '가까운 빈 땅 클릭 · 코어 설치'

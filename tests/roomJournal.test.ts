@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptyInput, type HostToClientMessage } from '../src/core';
+import { GameSimulation, createEmptyInput, serializeSimulation, type HostToClientMessage } from '../src/core';
 import { RoomHub, type HubClient } from '../src/server/roomHub';
 import { RoomJournal } from '../src/server/roomJournal';
 
@@ -33,7 +33,8 @@ describe('persistent room journal', () => {
     }
     const host = client('host');
     const scout = client('scout');
-    await host.send(hub, { type: 'ws_create', accessCode: code, seed: 707, playerId: 'host', playerName: '방장' });
+    await host.send(hub, { type: 'ws_create', accessCode: code, seed: 707, playerId: 'host', playerName: '방장',
+      initialSnapshot: serializeSimulation(new GameSimulation(707, 256, { localPlayerId: 'host' }), { worldId: 'w', worldName: 'w', reason: 'manual' }) });
     const roomCode = host.welcome().roomCode;
     const join = { type: 'ws_join', accessCode: code, roomCode, playerId: 'scout', playerName: '정찰대' };
     await scout.send(hub, join);

@@ -135,6 +135,7 @@ export class PixiRenderer {
   private furnaceParticleTimer = 0;
   private shakeIntensity = 0;
   public shakeEnabled = true;
+  public onShipTransform?: (stage: number) => void;
 
   private damagedTile: TileCoord | null = null;
   private damagedHp = 0;
@@ -166,6 +167,7 @@ export class PixiRenderer {
     this.atlas = new PixelSpriteAtlas();
     this.chunkLayer = new ChunkLayer(sim.world, this.atlas);
     this.objectLayer = new ObjectLayer(this.atlas);
+    this.objectLayer.onShipTransform = (stage) => this.onShipTransform?.(stage);
 
     this.playerSprite = new Sprite(this.atlas.playerTexture);
     this.playerSprite.anchor.set(0.5, 0.88);

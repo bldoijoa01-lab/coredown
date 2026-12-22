@@ -28,7 +28,7 @@ export function buildIntroTimeline(info: IntroInfo): IntroBeat[] {
       id: 'goal',
       start: 11000,
       end: 14000,
-      line: `잔해 신호 ${info.wreckDirection}. 구리 광맥 ${info.copperDirection}. 나무와 돌부터 모으세요.`,
+      line: `잔해 신호 ${info.wreckDirection}. 구리 광맥 ${info.copperDirection}. 함선 화물부터 챙기세요.`,
     },
   ];
 }

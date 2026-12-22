@@ -75,6 +75,10 @@ export enum TileObjectType {
   GeothermalVent = 37,
   /** 38 is reserved for the removed personal locker (see worldSave). */
   RestoredWreck = 39,
+  /** 대형 함선 선체. 통과·채굴할 수 없고 그림은 해치 타일이 한 번에 그린다. */
+  WreckHull = 40,
+  /** 추락 지점의 화물 상자. 열면 첫 장비 재료가 나오고 사라진다. */
+  CargoCrate = 41,
 }
 
 export interface TileObjectDefinition {
