@@ -537,15 +537,16 @@ async function bootstrap(): Promise<void> {
       copperDirection: directionLabel(Math.atan2(route.copper[1], route.copper[0])),
     };
     cinematic = true;
-    const scene = title.root.querySelector('.flight-land')!.cloneNode(true) as HTMLElement;
-    // 마우스를 따라 움직인 풍경 위치까지 그대로 넘겨받는다.
-    for (const name of ['--fx', '--fy']) scene.style.setProperty(name, title.root.style.getPropertyValue(name));
+    let woke = false;
     sfx.unlock();
-    playIntroCutscene(hudRoot, scene, info, !profile.shake, {
-      onBeat: (id) => sfx.playIntroBeat(id),
+    playIntroCutscene(hudRoot, info, !profile.shake, {
+      onBeat: (id) => {
+        sfx.playIntroBeat(id);
+        if (id === 'wake') { woke = true; arrive(); }
+      },
       onFinish: () => {
         cinematic = false;
-        arrive();
+        if (!woke) arrive();
         hud.showToast(`착륙 완료 · 착륙지 ${info.wreckDirection}에서 함선 잔해 신호가 잡혀요.`, 4);
       },
     });

@@ -174,8 +174,10 @@ export class SoundFx {
     this.tone(660, 440, 0.28, 'sawtooth', 0.075, 0.32);
   }
 
-  public playIntroBeat(beat: 'alarm' | 'fall' | 'impact' | 'wake' | 'goal'): void {
-    if (beat === 'alarm') {
+  public playIntroBeat(beat: 'cruise' | 'alarm' | 'fall' | 'impact' | 'wake' | 'goal'): void {
+    if (beat === 'cruise') {
+      this.noiseBurst(2.6, 300, 0.05, 'lowpass');
+    } else if (beat === 'alarm') {
       this.tone(440, 660, 0.28, 'sawtooth', 0.075);
       this.tone(660, 440, 0.28, 'sawtooth', 0.075, 0.4);
       this.tone(440, 660, 0.28, 'sawtooth', 0.075, 0.8);
