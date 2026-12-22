@@ -767,6 +767,15 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
       p(ctx, 6, 3, 4, 2, '#9aa8b5');
       p(ctx, 10, 3, 2, 2, '#ff6859');
       break;
+    case ItemId.Molotov:
+      p(ctx, 5, 7, 6, 7, '#2f6b4a');
+      p(ctx, 6, 8, 2, 5, '#6fc08a');
+      p(ctx, 7, 4, 2, 3, '#2f6b4a');
+      p(ctx, 5, 10, 6, 1, '#d98a3a');
+      p(ctx, 7, 2, 2, 2, '#f1ead8');
+      p(ctx, 8, 0, 2, 3, '#ff9c54');
+      p(ctx, 9, 1, 1, 1, '#ffe9a8');
+      break;
     case ItemId.WoodWallItem:
       p(ctx, 2, 3, 12, 10, '#85532b');
       p(ctx, 2, 3, 12, 3, '#b57b45');

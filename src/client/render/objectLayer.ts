@@ -103,6 +103,8 @@ export class ObjectLayer {
     }
   }
   private readonly lights: VisibleLight[] = [];
+  /** '꺼진 불' 카드가 있으면 불빛이 좁아진다. */
+  public lightScale = 1;
   private animTime = 0;
   private transformAt: number | null = null;
   private transformStage = -1;
@@ -117,7 +119,7 @@ export class ObjectLayer {
   }
 
   public get visibleLights(): readonly VisibleLight[] {
-    return this.lights;
+    return this.lightScale === 1 ? this.lights : this.lights.map((l) => ({ ...l, radiusTiles: l.radiusTiles * this.lightScale }));
   }
 
   public update(

@@ -1238,7 +1238,7 @@ export class Stage1Hud {
 
     const phaseIcon = getHudIconUrl(sim.isNight() ? 'moon' : 'sun');
     if (nights && nextPrologueWave(sim.guideFlags) === null && sim.phase === GamePhase.ActiveDefense) {
-      const dawnIn = Math.ceil((((0.2 - sim.timeOfDay + 1) % 1) * BALANCE.DAY_CYCLE_SECONDS) / 10) * 10;
+      const dawnIn = Math.ceil((((0.2 - sim.timeOfDay + 1) % 1) * BALANCE.DAY_CYCLE_SECONDS) / sim.nightPace / 10) * 10;
       const duskIn = Math.ceil((Math.max(0, NIGHT.DUSK - sim.timeOfDay) * BALANCE.DAY_CYCLE_SECONDS) / 10) * 10;
       const clock = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
       const noise = Math.round(nights.noise * 100);

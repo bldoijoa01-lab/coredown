@@ -188,7 +188,10 @@ describe('밤마다 오는 습격', () => {
 
 describe('새벽 보상 카드', () => {
   it('never offers owned cards and picks by votes, captain breaking ties', () => {
-    expect(drawCards(CARD_IDS.slice(0, 7), 4, () => 0.5)).toHaveLength(2);
+    const owned = CARD_IDS.slice(0, 7);
+    const drawn = drawCards(owned, 4, () => 0.5);
+    expect(drawn).toHaveLength(4);
+    expect(drawn.some((id) => owned.includes(id))).toBe(false);
     expect(tallyVotes({}, 'a')).toBeNull();
     expect(tallyVotes({ a: 2, b: 0 }, 'a')).toBe(2);
     expect(tallyVotes({ a: 2, b: 0 }, 'b')).toBe(0);

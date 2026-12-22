@@ -25,6 +25,8 @@ export interface WeaponDefinition {
   /** 전설 무기의 효과. */
   readonly chain?: { readonly targets: number; readonly radius: number; readonly damage: number };
   readonly slowSeconds?: number;
+  /** 터진 자리의 적을 태우는 초. */
+  readonly burnSeconds?: number;
   readonly burst?: { readonly radius: number; readonly damage: number };
 }
 
@@ -142,6 +144,10 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
     blastRadius: 2.8,
     friendlyFire: true, // v0.5 §4-4: explosive environmental damage affects teammates too
     color: '#ff7059',
+  },
+  {
+    id: 'molotov', itemId: ItemId.Molotov, displayName: '화염병', kind: 'thrown_explosive', damage: 10, cooldown: 0.85, range: 7.5, arcRad: 0, knockback: 0,
+    projectileSpeed: 0, ammoId: ItemId.None, consumable: true, fuseSeconds: 0.7, blastRadius: 2.6, friendlyFire: false, burnSeconds: 6, color: '#ff9c54',
   },
   {
     id: 'shock_mine',

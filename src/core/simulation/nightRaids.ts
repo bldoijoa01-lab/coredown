@@ -65,6 +65,16 @@ export interface NightState {
   killsAt: number;
   cards: CardId[];
   dawn: DawnState | null;
+  /** 마지막으로 정해진 카드와, 그 자리에서 일어난 일. */
+  lastPick?: { readonly id: CardId; readonly note: string } | null;
+  /** 오늘 밤 이중 벽을 이미 쓴 자리. */
+  braced?: string[];
+  /** 오늘 불사조를 이미 쓴 사람. */
+  phoenix?: string[];
+  /** 오늘 밤 비상 발전을 쓴 초. */
+  backupUsed?: number;
+  /** 외다리 방어가 키우는 쪽(라디안). */
+  stance?: number | null;
 }
 
 export const createNights = (): NightState => ({
@@ -73,7 +83,7 @@ export const createNights = (): NightState => ({
 });
 
 export const cloneNights = (n: NightState): NightState => ({
-  ...n, attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards],
+  ...n, attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],
   dawn: n.dawn ? { ...n.dawn, options: [...n.dawn.options], votes: { ...n.dawn.votes } } : null,
 });
 

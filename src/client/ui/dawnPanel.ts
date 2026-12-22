@@ -1,9 +1,10 @@
-import { CARDS, CARD_IDS, type CardGroup, type CardId, type GameSimulation } from '../../core';
+import { CARDS, LASTING_CARDS, directionLabel, type CardGroup, type CardId, type CardRarity, type GameSimulation } from '../../core';
 import { CARD_ART_H, CARD_ART_W, cardArtUrl } from './cardArt';
 
 const GROUPS: Record<CardGroup, { readonly color: string; readonly mark: string }> = {
   화력: { color: '#ff9c54', mark: '✦' }, 기지: { color: '#62d88a', mark: '■' }, 개척자: { color: '#5ecbff', mark: '●' }, 도박: { color: '#d98aff', mark: '◆' },
 };
+const RARITIES: Record<CardRarity, string> = { common: '일반', rare: '희귀', legend: '전설' };
 /** 카드가 다 펼쳐지기 전의 클릭은 받지 않는다. 채굴하던 손이 카드를 고르지 않게 한다. */
 const ARM_MS = 700;
 const PICKED_MS = 1500;
@@ -14,19 +15,21 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
 /** 효과 문장에서 숫자를 강조해 카드끼리 한눈에 견준다. */
 function effectText(text: string): HTMLElement {
   const p = el('p', 'card-effect');
-  for (const [i, part] of text.split(/(\d+(?:\.\d+)?(?:배|%|마리|개)?)/).entries()) p.append(i % 2 ? el('em', '', part) : part);
+  for (const [i, part] of text.split(/(\d+(?:\.\d+)?(?:배|%|마리|개|칸|초|분|장|W)?)/).entries()) p.append(i % 2 ? el('em', '', part) : part);
   return p;
 }
 
 function cardFace(id: CardId, tag: 'button' | 'article'): HTMLElement {
-  const { name, group, effect } = CARDS[id];
+  const { name, group, rarity, effect } = CARDS[id];
   const { color, mark } = GROUPS[group];
-  const card = el(tag, 'dawn-card');
+  const card = el(tag, `dawn-card ${rarity}`);
   card.style.setProperty('--card', color);
   const art = el('img', 'card-art');
   Object.assign(art, { src: cardArtUrl(id), alt: '', width: CARD_ART_W, height: CARD_ART_H, draggable: false });
   const face = el('span', 'card-face');
-  face.append(el('span', 'card-group', `${mark} ${group}`), art, el('b', 'card-name', name), effectText(effect));
+  const label = el('span', 'card-group', `${mark} ${group}`);
+  label.append(el('b', 'card-rarity', RARITIES[rarity]));
+  face.append(label, art, el('b', 'card-name', name), effectText(effect));
   card.append(face);
   return card;
 }
@@ -43,7 +46,6 @@ export class DawnPanel {
   private armedAt = 0;
   private cards: HTMLElement[] = [];
   private footer: HTMLElement | null = null;
-  private owned: readonly CardId[] = [];
   /** 방금 정해진 카드를 보여 주는 시간의 끝. */
   private pickedUntil = 0;
 
@@ -80,7 +82,7 @@ export class DawnPanel {
   public update(sim: GameSimulation, busy: boolean): void {
     const n = sim.nights;
     const dawn = n?.dawn ?? null;
-    if (this.world !== sim.world) { this.world = sim.world; this.seenNight = null; this.owned = n?.cards ?? []; this.close(); }
+    if (this.world !== sim.world) { this.world = sim.world; this.seenNight = null; this.close(); }
     this.button.hidden = !n || (!dawn && !n.cards.length);
     const label = dawn ? '★ 보상 카드 고르기' : `보상 카드 ${n?.cards.length ?? 0}`;
     if (this.button.textContent !== label) this.button.textContent = label;
@@ -90,9 +92,8 @@ export class DawnPanel {
     if (dawn && this.seenNight !== dawn.night && !busy) { this.seenNight = dawn.night; this.open(); }
     if (!dawn && this.seenNight !== null) {
       this.seenNight = null;
-      if (this.isOpen) this.celebrate(n.cards[n.cards.length - 1]!);
+      if (this.isOpen) this.celebrate(n.lastPick ?? null);
     }
-    if (dawn) this.owned = n.cards.slice();
     if (!this.isOpen) return;
     if (this.pickedUntil) { if (performance.now() >= this.pickedUntil) this.close(); return; }
 
@@ -113,13 +114,14 @@ export class DawnPanel {
     const header = el('header');
     header.append(
       el('small', '', dawn ? '새벽이 밝았어요' : '이 월드에서 계속되는 효과'),
-      el('h2', '', dawn ? `${dawn.night}번째 밤을 버텼어요` : `모은 카드 ${n.cards.length}/${CARD_IDS.length}`),
+      el('h2', '', dawn ? `${dawn.night}번째 밤을 버텼어요` : `모은 카드 ${n.cards.filter((id) => !CARDS[id].once).length}/${LASTING_CARDS.length}`),
     );
     if (dawn) {
       const chips = el('div', 'dawn-chips');
       chips.append(el('span', '', `처치 ${dawn.kills}`),
         dawn.clean ? el('span', 'good', '기지 피해 없음 · 카드 1장 더!')
           : dawn.lost ? el('span', 'bad', `부서진 구조물 ${dawn.lost}개 · 위치는 피해 보고에서`) : el('span', 'bad', '기지가 다쳤어요 · 렌치로 고쳐요'));
+      if ((dawn.picks ?? 1) > 1) chips.append(el('span', 'good', `카드 ${dawn.picks}장을 골라요`));
       header.append(chips);
     }
     const list = el('div', 'dawn-cards');
@@ -130,7 +132,8 @@ export class DawnPanel {
       if (dawn) {
         card.append(el('span', 'dawn-votes'), el('kbd', '', String(i + 1)));
         card.onclick = () => { if (performance.now() >= this.armedAt) this.on.vote(i); };
-      }
+      } else if (id === 'oneleg' && typeof n.stance === 'number') card.querySelector('.card-effect')!.append(` (지금: ${directionLabel(n.stance)})`);
+      else if (CARDS[id].once) card.querySelector('.card-effect')!.append(' (다음 밤까지)');
       return card;
     });
     list.append(...this.cards);
@@ -173,15 +176,17 @@ export class DawnPanel {
   }
 
   /** 정해진 카드만 남겨 잠깐 보여 준 뒤 닫는다. */
-  private celebrate(id: CardId): void {
+  private celebrate(pick: { readonly id: CardId; readonly note: string } | null): void {
+    if (!pick) { this.close(); return; }
+    const { id, note } = pick;
     const index = this.cards.findIndex((card) => card.querySelector('.card-name')?.textContent === CARDS[id].name);
-    if (index < 0 || this.owned.includes(id)) { this.close(); return; }
-    this.pickedUntil = performance.now() + PICKED_MS;
+    if (index < 0) { this.close(); return; }
+    this.pickedUntil = performance.now() + (note ? PICKED_MS * 2 : PICKED_MS);
     this.root.classList.add('picked');
     this.cards.forEach((card, i) => {
       card.classList.toggle('won', i === index);
       if (card instanceof HTMLButtonElement) { card.disabled = true; card.blur(); }
     });
-    this.root.querySelector('h2')!.textContent = `${CARDS[id].name} 획득!`;
+    this.root.querySelector('h2')!.textContent = note ? `${CARDS[id].name}: ${note}` : `${CARDS[id].name} 획득!`;
   }
 }

@@ -130,6 +130,8 @@ export enum ItemId {
   SporeMask = 95,
   GuardianHeart = 96,
   SwiftGloves = 97,
+  /** 보상 카드로만 받는 던지는 불. */
+  Molotov = 98,
 }
 
 export interface ItemDefinition {
@@ -432,6 +434,10 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     miningPower: 10,
     placesObject: TileObjectType.None,
     color: '#e85f4d',
+  },
+  [ItemId.Molotov]: {
+    id: ItemId.Molotov, displayName: '화염병', category: ItemCategory.Weapon, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    miningPower: 10, placesObject: TileObjectType.None, color: '#ff9c54',
   },
   // Placeables
   [ItemId.WoodWallItem]: {

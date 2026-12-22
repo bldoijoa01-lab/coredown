@@ -93,7 +93,7 @@ import {
   type PlayerInputState,
 } from './playerState';
 import { ThreatSystem, directionLabel } from './threatSystem';
-import { CARD_FX, CARDS, drawCards, tallyVotes, type CardId } from './dawnCards';
+import { CARD_FX, CARDS, LASTING_CARDS, drawCards, tallyVotes, type CardId } from './dawnCards';
 import { NIGHT, attackCount, bossStrength, createNights, isBossNight, noiseBonus, planAttacks, waveShare, waveTimes, type NightState } from './nightRaids';
 import { evaluateAdvancements } from './advancements';
 import { evaluateLore } from './lore';
@@ -240,6 +240,7 @@ const RECIPE_MATERIALS: ReadonlySet<ItemId> = new Set([ItemId.GrainSeed, ItemId.
 /** 습격 길찾기를 하는 코어 주변 반경과, 밤 습격이 나타나는 가장 먼 거리. */
 const RAID_FIELD_RADIUS = 56;
 const RAID_SPAWN_MAX = 45;
+const ORES: ReadonlySet<ItemId> = new Set([ItemId.CopperOre, ItemId.IronOre, ItemId.RareOre, ItemId.Coal, ItemId.TinOre, ItemId.Quartz]);
 const WALLS: ReadonlySet<TileObjectType> = new Set([TileObjectType.WoodWall, TileObjectType.StoneWallBuilt, TileObjectType.ReinforcedWall, TileObjectType.GlassWall]);
 
 export class GameSimulation {
@@ -338,6 +339,7 @@ export class GameSimulation {
   public latestRaidReport: RaidReport | null = null; // Session only; mirrored by StatePacket, not stored in saves.
   private readonly lastFogByPlayer = new Map<string, string>();
   private readonly pendingExploredCells: string[] = [];
+  private backupOn = false;
 
   private readonly toastListeners = new Set<(message: string, targetPlayerId?: string) => void>();
   private readonly tileDamagedListeners = new Set<(event: TileDamagedEvent) => void>();
@@ -709,6 +711,9 @@ export class GameSimulation {
       y,
       color: p?.color ?? '#ffe066',
     };
+    if (this.hasCard('commander')) {
+      for (const e of this.enemies) if (e.layer === (p?.layer ?? 0) && Math.hypot(e.x - x, e.y - y) <= CARD_FX.MARK_RADIUS) e.markSeconds = CARD_FX.MARK_SECONDS;
+    }
     for (const l of this.pingListeners) l(ev);
   }
 
@@ -758,7 +763,7 @@ export class GameSimulation {
     if (this.phase === GamePhase.GameOver || this.phase === GamePhase.Victory) {
       return;
     }
-    const nextTime = this.timeOfDay + safeDt / BALANCE.DAY_CYCLE_SECONDS;
+    const nextTime = this.timeOfDay + (safeDt * this.nightPace) / BALANCE.DAY_CYCLE_SECONDS;
     this.day += Math.floor(nextTime);
     this.timeOfDay = nextTime % 1;
     isNight = this.isNight();
@@ -792,7 +797,10 @@ export class GameSimulation {
     for (const p of connected) {
       const inp = inputs.get(p.id) ?? createEmptyInput(p.selectedHotbarIndex);
       if (inp.moveX || inp.moveY) this.guideFlags.add('move');
-      if (inp.dashPressed && p.dashCooldownTimer <= 0 && p.isAlive) this.guideFlags.add('dash');
+      if (inp.dashPressed && p.dashCooldownTimer <= 0 && p.isAlive) {
+        this.guideFlags.add('dash');
+        if (!p.isDashing && this.hasCard('bombbag')) this.dropBomb(p);
+      }
       if (typeof inp.suitColor === 'string' && /^#[a-f0-9]{6}$/i.test(inp.suitColor)) p.color = inp.suitColor;
       if (typeof inp.visorColor === 'string' && /^#[a-f0-9]{6}$/i.test(inp.visorColor)) p.visorColor = inp.visorColor;
       if (inp.toggleHotbarSetPressed) {
@@ -1335,7 +1343,7 @@ export class GameSimulation {
         if (n.planned && (night || this.timeOfDay >= NIGHT.PLAN_UNTIL)) n.hold = NIGHT.LATE_WARN_SECONDS;
       }
       if (n.planned) {
-        n.noise = noiseBonus(n.night, extraSignal);
+        n.noise = noiseBonus(n.night, extraSignal) * (this.hasCard('dim') ? CARD_FX.DIM_NOISE : 1);
         if (night) {
           n.started = true;
           n.killsAt = this.stats.enemiesKilled;
@@ -1369,7 +1377,7 @@ export class GameSimulation {
     }
 
     if (!n.planned || !n.attacks.length || n.sent >= n.waves) return this.showNextWave(n, null);
-    const seconds = n.started ? Math.max(n.hold, times[n.sent]! - elapsed) : BALANCE.DAY_CYCLE_SECONDS - elapsed + times[0]!;
+    const seconds = n.started ? Math.max(n.hold, (times[n.sent]! - elapsed) / this.nightPace) : BALANCE.DAY_CYCLE_SECONDS - elapsed + times[0]!;
     this.showNextWave(n, seconds, n.started ? !n.remaining || seconds <= 10 : seconds <= NIGHT.WARN_SECONDS + times[0]!);
   }
 
@@ -1408,15 +1416,24 @@ export class GameSimulation {
     if (n.attacks.length) this.emitToast(`함선 AI · 오늘 밤(${n.night}번째)은 ${this.describeAttacks(n)}. 지도(M)에서 방향을 확인하세요.`);
   }
 
+  /** 카드가 바꾼 오늘 밤의 적 수 배율. */
+  private get nightEnemyScale(): number {
+    return this.threat.getEnemyScaleMultiplier() * (this.hasCard('blood') ? CARD_FX.BLOOD_ENEMIES : 1)
+      * (this.hasCard('silence') ? CARD_FX.SILENCE_ENEMIES : 1) * (this.hasCard('greed') ? CARD_FX.GREED_ENEMIES : 1);
+  }
+
+  /** 밤에 시간이 흐르는 빠르기. 1보다 작으면 밤이 길다. */
+  public get nightPace(): number { return this.isNight() && this.hasCard('greed') ? CARD_FX.GREED_NIGHT_PACE : 1; }
+
   /** 방향마다 k번째 차수에 오는 수. */
   private nightWaveCounts(n: NightState, k: number): number[] {
-    return n.attacks.map((a) => waveShare(attackCount(a, this.threat.getEnemyScaleMultiplier(), n.noise, n.attacks.length), n.waves, k));
+    return n.attacks.map((a) => waveShare(attackCount(a, this.nightEnemyScale, n.noise, n.attacks.length), n.waves, k));
   }
 
   /** 오늘 밤 모두 몇 마리가 오는지. */
   public get nightEnemyTotal(): number {
     const n = this.nights;
-    return n ? n.attacks.reduce((sum, a) => sum + attackCount(a, this.threat.getEnemyScaleMultiplier(), n.noise, n.attacks.length), 0) : 0;
+    return n ? n.attacks.reduce((sum, a) => sum + attackCount(a, this.nightEnemyScale, n.noise, n.attacks.length), n.attacks.length && this.hasCard('black') ? 1 : 0) : 0;
   }
 
   private sendNightWave(n: NightState): void {
@@ -1435,6 +1452,11 @@ export class GameSimulation {
       if (a.raid) this.guideFlags.add(`raid-seen:${a.raid}`);
       if (n.sent === 0) nest.wavesDispatched += 1;
     });
+    const extra = last ? n.attacks[0] : undefined;
+    if (extra && this.hasCard('black')) {
+      this.spawnWave(1, extra.directionRad + 0.3, 1, this.nests.find((nest) => nest.id === extra.nestId)!, this.coreCoord, 'siege', Math.max(0.5, bossStrength(n.night)));
+      this.emitToast('검은 결정에 이끌려 대장이 하나 더 나타났어요!');
+    }
     n.sent += 1;
     n.hold = NIGHT.WAVE_GAP_SECONDS;
     this.emitToast(`${n.night}번째 밤 · ${n.sent}/${n.waves}차 습격! ${this.describeAttacks(n)} ×${counts.reduce((a, b) => a + b, 0)}`);
@@ -1445,17 +1467,25 @@ export class GameSimulation {
     const lost = this.nightLosses;
     this.nightLosses = [];
     const { night, damaged, raided } = n;
-    Object.assign(n, { planned: false, started: false, sent: 0, remaining: 0, noise: 0 });
+    Object.assign(n, { planned: false, started: false, sent: 0, remaining: 0, noise: 0, braced: [], phoenix: [], backupUsed: 0 });
     n.attacks = [];
     if (n.lost) { this.emitToast('날이 밝았어요. 같은 밤을 다시 준비해요.'); return; }
     n.night += 1;
     if (n.cards.includes('mend')) this.mendWalls(lost);
-    if (n.cards.includes('mines')) this.giveMines();
+    this.giveDawnGifts();
     if (!raided) return;
-    const options = drawCards(n.cards, damaged ? 3 : 4, (i) => this.nestRand(i + 301, night));
+    if (n.cards.includes('silence')) {
+      n.cards = n.cards.filter((id) => id !== 'silence');
+      this.emitToast(`${night}번째 밤을 버텼어요! 침묵의 대가로 이번 새벽에는 카드가 없어요.`);
+      for (const listener of this.milestoneListeners) listener();
+      return;
+    }
+    const picks = n.cards.includes('blood') ? 2 : 1;
+    n.cards = n.cards.filter((id) => id !== 'blood');
+    const options = drawCards(n.cards, damaged ? 3 : 4, (i) => this.nestRand(i + 301, night), [], night, this.players.size < 2);
     if (options.length) {
-      n.dawn = { night, options, votes: {}, rerolled: false, clean: !damaged, kills: this.stats.enemiesKilled - n.killsAt, lost: lost.length, voteTimer: null };
-      this.emitToast(`${night}번째 밤을 버텼어요! 보상 카드를 고르세요.`);
+      n.dawn = { night, options, votes: {}, rerolled: false, clean: !damaged, kills: this.stats.enemiesKilled - n.killsAt, lost: lost.length, picks, voteTimer: null };
+      this.emitToast(`${night}번째 밤을 버텼어요! 보상 카드를 ${picks > 1 ? `${picks}장 ` : ''}고르세요.`);
     } else if (this.coreCoord) {
       this.dropBags.push({ id: this.nextEntityId++, x: this.coreCoord.x + 0.5, y: this.coreCoord.y + 1.5, layer: this.coreCoord.layer, items: [{ id: ItemId.RareIngot, count: 2 }] });
       this.emitToast(`${night}번째 밤을 버텼어요! 카드를 모두 모아서 희귀 주괴 2개를 코어 앞에 뒀어요.`);
@@ -1480,16 +1510,92 @@ export class GameSimulation {
     }
   }
 
-  private giveMines(): void {
-    for (const p of this.getConnectedPlayers()) {
-      const left = p.inventory.addItem(ItemId.ShockMine, CARD_FX.MINES_PER_PLAYER);
-      if (left > 0) this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: [{ id: ItemId.ShockMine, count: left }] });
-      this.emitToast(`지뢰 공장에서 충격 지뢰 ${CARD_FX.MINES_PER_PLAYER}개를 받았어요.`, p.id);
+  /** 새벽마다 물건을 주는 카드. only가 있으면 그 카드만 준다. */
+  private giveDawnGifts(only?: CardId): void {
+    const gifts: ReadonlyArray<readonly [CardId, ItemId, number]> = [
+      ['mines', ItemId.ShockMine, CARD_FX.MINES_PER_PLAYER], ['decoy', ItemId.DecoyBeaconItem, CARD_FX.DECOYS_PER_PLAYER], ['molotov', ItemId.Molotov, CARD_FX.MOLOTOVS_PER_PLAYER],
+    ];
+    for (const [card, item, count] of gifts) {
+      if (only ? card !== only : !this.hasCard(card)) continue;
+      for (const p of this.getConnectedPlayers()) {
+        const left = p.inventory.addItem(item, count);
+        if (left > 0) this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: [{ id: item, count: left }] });
+        this.emitToast(`${CARDS[card].name} 카드로 ${getItemDefinition(item).displayName} ${count}개를 받았어요.`, p.id);
+      }
     }
   }
 
   public hasCard(id: CardId): boolean { return !!this.nights?.cards.includes(id); }
-  public get turretRange(): number { return BALANCE.TURRET_RANGE * (this.hasCard('tower') ? CARD_FX.TOWER_RANGE : 1); }
+  public get turretRange(): number {
+    return BALANCE.TURRET_RANGE * (this.hasCard('tower') ? CARD_FX.TOWER_RANGE : 1) * (this.hasCard('glass') ? CARD_FX.GLASS_RANGE : 1);
+  }
+  /** 쓰러진 팀원을 일으키는 데 걸리는 초. */
+  public get reviveSeconds(): number { return this.hasCard('rescue') ? CARD_FX.RESCUE_SECONDS : BALANCE.REVIVE_HOLD_SECONDS; }
+  /** 최후의 저항이 켜진 상태. */
+  public get lastStand(): boolean {
+    const core = this.coreState;
+    return !!core && core.hp > 0 && core.hp < core.maxHp * CARD_FX.LAST_STAND_BELOW && this.hasCard('laststand');
+  }
+
+  private turretInterval(): number {
+    return BALANCE.TURRET_FIRE_INTERVAL * (this.hasCard('twin') ? CARD_FX.TWIN_INTERVAL : 1) * (this.hasCard('glass') ? CARD_FX.GLASS_INTERVAL : 1);
+  }
+
+  private turretDamage(coord: TileCoord): number {
+    let damage = BALANCE.TURRET_DAMAGE * (this.hasCard('overcharge') ? CARD_FX.OVERCHARGE_DAMAGE : 1);
+    const stance = this.nights?.stance;
+    if (this.hasCard('oneleg') && typeof stance === 'number' && this.coreCoord) {
+      const gap = Math.abs(angleDiff(Math.atan2(coord.y - this.coreCoord.y, coord.x - this.coreCoord.x), stance));
+      damage *= gap <= Math.PI / 4 ? CARD_FX.ONE_LEG_FRONT : gap >= (Math.PI * 3) / 4 ? CARD_FX.ONE_LEG_BACK : 1;
+    }
+    return damage;
+  }
+
+  /** 동서남북 가운데 포탑이 가장 많은 쪽. */
+  private busiestSide(): number {
+    const sides = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+    const core = this.coreCoord!;
+    const count = (side: number): number => [...this.turrets.values()]
+      .filter((t) => Math.abs(angleDiff(Math.atan2(t.coord.y - core.y, t.coord.x - core.x), side)) <= Math.PI / 4).length;
+    return sides.reduce((best, side) => (count(side) > count(best) ? side : best));
+  }
+
+  /** 가끔 탄약을 아끼는 카드. */
+  private savesAmmo(): boolean { return this.hasCard('recycle') && this.nestRand(this.nextEntityId, 911) < CARD_FX.RECYCLE_CHANCE; }
+
+  private dropBomb(p: PlayerState): void {
+    const { radius, damage, fuse } = CARD_FX.BOMB;
+    this.grenades.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, startX: p.x, startY: p.y, targetX: p.x, targetY: p.y,
+      fuseTimer: fuse, maxFuse: fuse, damage, blastRadius: radius, knockback: 2, ownerPlayerId: p.id, safe: true });
+  }
+
+  /** 미끼 인형 카드가 있으면 전기 없이도 켜져 있다. */
+  private isDecoyOn(key: string): boolean {
+    return this.hasCard('decoy') || this.power.satisfactionOf(key) >= BALANCE.POWER_MIN_OPERATING_SATISFACTION;
+  }
+
+  /** 끈끈이 바닥이 붙는 함정 자리. */
+  private stickySpots(): Array<{ x: number; y: number; layer: number }> {
+    if (!this.hasCard('sticky')) return [];
+    const spots: Array<{ x: number; y: number; layer: number }> = this.mines.map((m) => ({ x: m.x, y: m.y, layer: m.layer }));
+    for (const n of this.power.nodes.values()) if (n.kind === 'fence' || n.kind === 'coil') spots.push({ x: n.x, y: n.y, layer: Number(n.id.split(',')[2]) });
+    return spots;
+  }
+
+  /** 불타는 적에게 1초마다 피해를 주고, 표시와 냉기를 줄인다. */
+  private tickAfflictions(dt: number): void {
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i]!;
+      if (e.markSeconds) e.markSeconds = Math.max(0, e.markSeconds - dt);
+      if (e.chillSeconds) e.chillSeconds = Math.max(0, e.chillSeconds - dt);
+      if (!e.burnSeconds) continue;
+      e.burnTick = (e.burnTick ?? 1) - dt;
+      e.burnSeconds = Math.max(0, e.burnSeconds - dt);
+      if (e.burnTick > 0 && e.burnSeconds > 0) continue;
+      e.burnTick = 1;
+      this.damageEnemy(e, CARD_FX.BURN_DPS, 0, 0, true);
+    }
+  }
   public get turretWatts(): number { return BALANCE.POWER_TURRET_WATTS * (this.hasCard('overcharge') ? CARD_FX.OVERCHARGE_WATTS : 1); }
   /** 동점일 때 정하는 사람. */
   public get captain(): string | null { return this.captainId ?? this.players.keys().next().value ?? null; }
@@ -1509,7 +1615,7 @@ export class GameSimulation {
     const p = this.players.get(playerId);
     if (!n?.dawn || n.dawn.rerolled || !p?.connected) return;
     const old = n.dawn.options;
-    n.dawn.options = drawCards(n.cards, old.length, (i) => this.nestRand(i + 501, n.dawn!.night), old);
+    n.dawn.options = drawCards(n.cards, old.length, (i) => this.nestRand(i + 501 + n.cards.length, n.dawn!.night), old, n.dawn.night, this.players.size < 2);
     n.dawn.rerolled = true;
     n.dawn.votes = {};
     n.dawn.voteTimer = null;
@@ -1532,12 +1638,63 @@ export class GameSimulation {
     const n = this.nights;
     if (!n?.dawn) return;
     const id = n.dawn.options[tallyVotes(n.dawn.votes, this.captain) ?? 0]!;
-    n.dawn = null;
-    n.cards.push(id);
-    if (id === 'mines') this.giveMines();
-    if (id === 'overcharge') for (const turret of this.turrets.values()) this.power.setDemand(tileKey(turret.coord), this.turretWatts);
-    this.emitToast(`★ 보상 카드: ${CARDS[id].name}. ${CARDS[id].effect}`);
+    const dawn = n.dawn;
+    const note = CARDS[id].once === 'now' ? this.playInstantCard(id, dawn.night) : this.gainCard(id);
+    n.lastPick = { id, note };
+    this.emitToast(`★ 보상 카드: ${CARDS[id].name}. ${note || CARDS[id].effect}`);
+    // 피의 신호: 남은 카드에서 한 장 더 고른다.
+    const rest = dawn.options.filter((other) => other !== id && !n.cards.includes(other));
+    if ((dawn.picks ?? 1) > 1 && rest.length) Object.assign(dawn, { options: rest, picks: dawn.picks! - 1, votes: {}, voteTimer: null });
+    else n.dawn = null;
     for (const listener of this.milestoneListeners) listener();
+  }
+
+  /** 카드를 갖고, 바로 일어나는 일을 처리한다. 알릴 말이 있으면 돌려준다. */
+  private gainCard(id: CardId): string {
+    const n = this.nights!;
+    n.cards.push(id);
+    this.giveDawnGifts(id);
+    if (id === 'overcharge') for (const turret of this.turrets.values()) this.power.setDemand(tileKey(turret.coord), this.turretWatts);
+    if (id === 'oneleg' && this.coreCoord) {
+      n.stance = this.busiestSide();
+      return `${directionLabel(n.stance)} 포탑이 강해졌어요.`;
+    }
+    return '';
+  }
+
+  private playInstantCard(id: CardId, night: number): string {
+    const n = this.nights!;
+    const pick = (salt: number, ok: (card: CardId) => boolean): CardId | undefined => {
+      const pool = LASTING_CARDS.filter((card) => !n.cards.includes(card) && ok(card) && !(this.players.size < 2 && CARDS[card].coop));
+      return pool[Math.min(pool.length - 1, Math.floor(this.nestRand(salt, night) * pool.length))];
+    };
+    const gain = (cards: ReadonlyArray<CardId | undefined>): string =>
+      cards.filter((card) => card !== undefined).map((card) => { this.gainCard(card); return CARDS[card].name; }).join(', ');
+    if (id === 'allin') {
+      const got = gain([pick(801, (card) => CARDS[card].rarity === 'legend')]);
+      this.halveDefenses();
+      return `${got} 획득! 코어와 벽의 체력이 절반이 됐어요.`;
+    }
+    const roll = this.nestRand(802, night);
+    if (roll < 0.75) {
+      const first = pick(803, (card) => CARDS[card].group !== '도박' && (roll >= 0.4 || CARDS[card].rarity !== 'common'));
+      const second = roll < 0.4 ? undefined : pick(804, (card) => card !== first && CARDS[card].group !== '도박');
+      const got = gain([first, second]);
+      if (got) return `${got} 획득!`;
+    }
+    for (const p of this.getConnectedPlayers()) p.satiety = 0;
+    return '배탈이 났어요! 모두 배가 텅 비었어요.';
+  }
+
+  private halveDefenses(): void {
+    if (this.coreState) this.coreState.hp = Math.max(1, Math.ceil(this.coreState.hp / 2));
+    for (const { coord, newTile } of this.world.getModifiedTiles()) {
+      if (!WALLS.has(newTile.object)) continue;
+      const tile = this.world.getTile(coord);
+      tile.objectHp = Math.max(1, Math.ceil(tile.objectHp / 2));
+      this.world.setTile(coord, tile);
+      this.emitTileDamaged({ coord, hp: tile.objectHp, maxHp: tile.objectMaxHp });
+    }
   }
 
   private updatePlayerLifecycleFor(
@@ -1549,7 +1706,7 @@ export class GameSimulation {
     if (p.lifeState === 'downed') {
       if (reviver) {
         p.reviveProgress += dt;
-        if (p.reviveProgress >= BALANCE.REVIVE_HOLD_SECONDS) {
+        if (p.reviveProgress >= this.reviveSeconds) {
           p.lifeState = 'alive';
           p.hp = Math.max(1, Math.round(p.maxHp * BALANCE.REVIVE_HP_RATIO));
           p.oxygen = p.maxOxygen;
@@ -1678,6 +1835,12 @@ export class GameSimulation {
       return;
     }
     if (p.foodBuff === 'pot' && !bypassInvuln) amount *= POT_DAMAGE_MULT;
+    if (!bypassInvuln) {
+      if (this.lastStand) amount *= CARD_FX.LAST_STAND_HURT;
+      if (this.hasCard('comrade') && this.getConnectedPlayers().some((o) => o.id !== p.id && o.isAlive && o.layer === p.layer && Math.hypot(o.x - p.x, o.y - p.y) <= CARD_FX.COMRADE_RADIUS)) {
+        amount *= CARD_FX.COMRADE_DAMAGE;
+      }
+    }
     p.calmSeconds = 0;
     if (amount >= p.hp && p.heartCooldown <= 0 && p.inventory.countOf(ItemId.GuardianHeart) > 0) {
       p.heartCooldown = HEART_COOLDOWN_SECONDS;
@@ -1685,6 +1848,14 @@ export class GameSimulation {
       p.invulnTimer = 2;
       p.hurtFlashTimer = 0.2;
       this.emitToast('수호자의 심장이 크게 뛰었어요! 한 번 버텼어요.', p.id);
+      return;
+    }
+    if (amount >= p.hp && this.hasCard('phoenix') && !this.nights!.phoenix?.includes(p.id)) {
+      (this.nights!.phoenix ??= []).push(p.id);
+      p.hp = Math.round(p.maxHp * CARD_FX.PHOENIX_HP);
+      p.invulnTimer = 2;
+      p.hurtFlashTimer = 0.2;
+      this.emitToast('불사조! 쓰러지지 않고 다시 일어섰어요.', p.id);
       return;
     }
     p.hp = Math.max(0, p.hp - amount);
@@ -1709,7 +1880,7 @@ export class GameSimulation {
       p.reviveProgress = 0;
       const others = this.getConnectedPlayers().filter((o) => o.id !== p.id).length;
       if (others > 0) {
-        this.emitToast(`${p.name}님이 쓰러졌습니다! 근처에서 E키를 3초간 눌러 구조하세요.`);
+        this.emitToast(`${p.name}님이 쓰러졌습니다! 근처에서 상호작용(우클릭)을 ${this.reviveSeconds}초간 눌러 구조하세요.`);
       } else {
         this.emitToast('쓰러졌습니다! (구조 제한 30초 · 솔로는 R키로 코어 부활)', p.id);
       }
@@ -1789,7 +1960,7 @@ export class GameSimulation {
       p.moveEpoch++;
       return;
     }
-    if (this.overlapsSolid(x, y, p.radius, p.layer)) {
+    if (this.overlapsSolid(x, y, p.radius, p.layer, this.hasCard('door'))) {
       // 벽 소식이 늦게 닿는 동안은 기다리고, 계속 겹쳐 있으면 서버 위치로 되돌린다.
       p.claimBlocked += dt;
       if (p.claimBlocked > CLAIM_BLOCKED_SECONDS) { p.claimBlocked = 0; p.moveEpoch++; }
@@ -1805,19 +1976,20 @@ export class GameSimulation {
   private movePlayerWithCollision(p: PlayerState, dx: number, dy: number): void {
     if (dx !== 0) {
       const nextX = p.x + dx;
-      if (!this.overlapsSolid(nextX, p.y, p.radius, p.layer)) {
+      if (!this.overlapsSolid(nextX, p.y, p.radius, p.layer, this.hasCard('door'))) {
         p.x = nextX;
       }
     }
     if (dy !== 0) {
       const nextY = p.y + dy;
-      if (!this.overlapsSolid(p.x, nextY, p.radius, p.layer)) {
+      if (!this.overlapsSolid(p.x, nextY, p.radius, p.layer, this.hasCard('door'))) {
         p.y = nextY;
       }
     }
   }
 
-  private overlapsSolid(centerX: number, centerY: number, radius: number, layer: number): boolean {
+  /** throughWalls: 자동문 카드가 있는 팀은 직접 지은 벽을 지나간다. */
+  private overlapsSolid(centerX: number, centerY: number, radius: number, layer: number, throughWalls = false): boolean {
     const eps = 0.001;
     const minX = Math.floor(centerX - radius + eps);
     const maxX = Math.floor(centerX + radius - eps);
@@ -1826,7 +1998,8 @@ export class GameSimulation {
 
     for (let ty = minY; ty <= maxY; ty++) {
       for (let tx = minX; tx <= maxX; tx++) {
-        if (this.world.isSolid({ x: tx, y: ty, layer })) {
+        const at = { x: tx, y: ty, layer };
+        if (this.world.isSolid(at) && !(throughWalls && WALLS.has(this.world.getTile(at).object))) {
           return true;
         }
       }
@@ -2203,7 +2376,8 @@ export class GameSimulation {
     }
 
     if (weapon.kind === 'ranged') {
-      if (weapon.ammoId !== ItemId.None && !p.inventory.removeItem(weapon.ammoId, 1)) {
+      const free = p.inventory.countOf(weapon.ammoId) > 0 && this.savesAmmo();
+      if (weapon.ammoId !== ItemId.None && !free && !p.inventory.removeItem(weapon.ammoId, 1)) {
         this.emitToast(`${getItemDefinition(weapon.ammoId).displayName}이 부족합니다!`, p.id);
         p.attackCooldownTimer = 0.35;
         return;
@@ -2298,6 +2472,7 @@ export class GameSimulation {
         blastRadius: weapon.blastRadius,
         knockback: weapon.knockback,
         ownerPlayerId: p.id,
+        ...(weapon.burnSeconds ? { safe: true, burn: weapon.burnSeconds } : {}),
       });
     }
   }
@@ -2879,6 +3054,7 @@ export class GameSimulation {
         byPlayer.inventory.addItem(ItemId.BasicAmmo, t.ammo);
       }
       this.turrets.delete(key);
+      if (!byPlayer && this.hasCard('lastblast')) this.burstAt(target.x + 0.5, target.y + 0.5, target.layer, CARD_FX.LAST_BLAST, -1);
     }
 
     if (broken === TileObjectType.RocketPad) {
@@ -2929,8 +3105,9 @@ export class GameSimulation {
         }
       } else {
         if (def.primaryDrop !== ItemId.None && def.primaryDropCount > 0) {
-          const left = byPlayer.inventory.addItem(def.primaryDrop, def.primaryDropCount);
-          const gained = def.primaryDropCount - left;
+          const amount = def.primaryDropCount * (ORES.has(def.primaryDrop) && this.hasCard('greed') ? CARD_FX.GREED_ORE : 1);
+          const left = byPlayer.inventory.addItem(def.primaryDrop, amount);
+          const gained = amount - left;
           if (gained > 0) drops.push({ id: def.primaryDrop, count: gained });
           if (left > 0) this.emitToast('인벤토리가 가득 차 일부 아이템을 놓쳤습니다!', byPlayer.id);
         }
@@ -3664,6 +3841,20 @@ export class GameSimulation {
     return { ok: true };
   }
 
+  /** 비상 발전: 밤에 코어 연결망이 모자라면 잠깐 전기를 보탠다. */
+  private runBackupPower(dt: number): void {
+    const n = this.nights;
+    const used = n?.backupUsed ?? 0;
+    if (!n || !this.coreCoord || !this.isNight() || !this.hasCard('backup') || used >= CARD_FX.BACKUP_SECONDS) return;
+    const grid = this.getCorePowerStats();
+    const node = this.power.nodes.get(tileKey(this.coreCoord));
+    if (!grid || !node || grid.demandWatts <= grid.supplyWatts - (this.backupOn ? CARD_FX.BACKUP_WATTS : 0)) { this.backupOn = false; return; }
+    if (!this.backupOn) this.emitToast('비상 발전이 켜졌어요. 잠깐 전기를 보태요.');
+    this.backupOn = true;
+    this.power.setSupply(node.id, node.supplyWatts + CARD_FX.BACKUP_WATTS);
+    n.backupUsed = used + dt;
+  }
+
   private tickPower(dt: number): void {
     for (const [key, gen] of this.generators) {
       if (gen.fuelSeconds > 0) gen.fuelSeconds = Math.max(0, gen.fuelSeconds - dt);
@@ -3680,6 +3871,7 @@ export class GameSimulation {
     this.syncCorePowerNode();
     this.syncRocketPowerNode();
     this.syncAttractedPowerDrain();
+    this.runBackupPower(dt);
 
     const events = this.power.tick(dt);
     for (const ev of events) {
@@ -4241,7 +4433,7 @@ export class GameSimulation {
   /** 발광수나 전력이 들어온 전기 조명이 곁에 있으면 밤에도 곡물이 자란다. */
   public hasGrowLight(coord: TileCoord): boolean {
     for (const [key, lamp] of this.electricLamps) {
-      if (lamp.layer === coord.layer && this.power.satisfactionOf(key) > 0 && Math.hypot(lamp.x - coord.x, lamp.y - coord.y) <= BALANCE.ELECTRIC_LAMP_LIGHT_RADIUS) return true;
+      if (lamp.layer === coord.layer && this.power.satisfactionOf(key) > 0 && Math.hypot(lamp.x - coord.x, lamp.y - coord.y) <= BALANCE.ELECTRIC_LAMP_LIGHT_RADIUS * (this.hasCard('dim') ? CARD_FX.DIM_LIGHT : 1)) return true;
     }
     for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
       if (this.world.getTile({ x: coord.x + dx, y: coord.y + dy, layer: coord.layer }).object === TileObjectType.GlowTree) return true;
@@ -4308,7 +4500,7 @@ export class GameSimulation {
 
   private tickFood(p: PlayerState, dt: number, input: PlayerInputState | undefined): void {
     if (!p.isAlive) { p.eatTimer = 0; return; }
-    p.satiety = Math.max(0, p.satiety - SATIETY.DRAIN_PER_SECOND * dt);
+    if (!(this.isNight() && this.hasCard('snack'))) p.satiety = Math.max(0, p.satiety - SATIETY.DRAIN_PER_SECOND * dt);
     if (p.satiety >= SATIETY.FULL_AT) p.hp = Math.min(p.maxHp, p.hp + SATIETY.FULL_REGEN_PER_SECOND * dt);
     p.calmSeconds += dt;
     p.heartCooldown = Math.max(0, p.heartCooldown - dt);
@@ -4793,8 +4985,8 @@ export class GameSimulation {
         t.targetEnemyId = target.id;
         t.aimAngleRad = Math.atan2(target.y - ty, target.x - tx);
         if (t.ammo > 0 && t.fireTimer <= 0) {
-          t.ammo -= 1;
-          t.fireTimer = (BALANCE.TURRET_FIRE_INTERVAL * (this.hasCard('twin') ? CARD_FX.TWIN_INTERVAL : 1)) / Math.min(1, powerSat);
+          if (!this.savesAmmo()) t.ammo -= 1;
+          t.fireTimer = this.turretInterval() / Math.min(1, powerSat);
           this.spawnProjectile(
             'turret',
             tx,
@@ -4802,7 +4994,7 @@ export class GameSimulation {
             t.coord.layer,
             t.aimAngleRad,
             BALANCE.TURRET_PROJECTILE_SPEED,
-            BALANCE.TURRET_DAMAGE * (this.hasCard('overcharge') ? CARD_FX.OVERCHARGE_DAMAGE : 1),
+            this.turretDamage(t.coord),
             1.4,
             this.turretRange + 1.5,
             '#ffe37a',
@@ -5537,6 +5729,9 @@ export class GameSimulation {
           const speed = Math.max(0.01, Math.hypot(p.vx, p.vy));
           this.damageEnemy(e, p.damage * (p.rifle && e.leader && this.hasCard('marksman') ? CARD_FX.MARKSMAN_DAMAGE : 1), (p.vx / speed) * p.knockback, (p.vy / speed) * p.knockback);
           if (p.burst) this.burstAt(p.x, p.y, p.layer, p.burst, e.id);
+          if (this.hasCard('fire')) e.burnSeconds = Math.max(e.burnSeconds ?? 0, CARD_FX.BURN_SECONDS);
+          if (this.hasCard('frost')) e.chillSeconds = CARD_FX.FROST_SECONDS;
+          if (p.source === 'turret' && this.hasCard('chain')) this.chainLightning([e], { ...CARD_FX.CHAIN, damage: Math.round(p.damage * CARD_FX.CHAIN.share) });
           hit = !p.pierce;
           if (p.pierce) { p.pierce -= 1; p.hitIds!.push(e.id); }
           break;
@@ -5572,7 +5767,14 @@ export class GameSimulation {
       g.y = g.startY + (g.targetY - g.startY) * progress;
 
       if (g.fuseTimer <= 0) {
-        this.detonateBlast(g.targetX, g.targetY, g.layer, g.damage, g.blastRadius, g.knockback, g.ownerPlayerId);
+        if (g.safe) {
+          if (g.burn) {
+            for (const e of this.enemies) {
+              if (e.layer === g.layer && !e.burrowed && Math.hypot(e.x - g.targetX, e.y - g.targetY) <= g.blastRadius) e.burnSeconds = Math.max(e.burnSeconds ?? 0, g.burn);
+            }
+          }
+          this.burstAt(g.targetX, g.targetY, g.layer, { radius: g.blastRadius, damage: g.damage }, -1);
+        } else this.detonateBlast(g.targetX, g.targetY, g.layer, g.damage, g.blastRadius, g.knockback, g.ownerPlayerId);
         this.grenades.splice(i, 1);
       }
     }
@@ -5601,7 +5803,8 @@ export class GameSimulation {
       }
       if (triggered) {
         this.detonateBlast(m.x, m.y, m.layer, m.damage, m.blastRadius, m.knockback, m.ownerPlayerId);
-        this.mines.splice(i, 1);
+        if (this.hasCard('rearm') && !m.rearmed) Object.assign(m, { rearmed: true, armed: false, armTimer: CARD_FX.REARM_SECONDS });
+        else this.mines.splice(i, 1);
       }
     }
   }
@@ -5685,6 +5888,9 @@ export class GameSimulation {
 
   /** pierce: 폭발·감전처럼 방향이 없어 중장갑의 앞판이 막지 못하는 피해. */
   private damageEnemy(enemy: EnemyEntity, rawDamage: number, kx: number, ky: number, pierce = false, arcFrom?: { x: number; y: number }): void {
+    const boost = (this.hasCard('black') ? CARD_FX.BLACK_DAMAGE : 1) * (this.lastStand ? CARD_FX.LAST_STAND_DAMAGE : 1)
+      * (enemy.markSeconds ? CARD_FX.MARK_DAMAGE : 1) * (enemy.hp >= enemy.maxHp && this.hasCard('firstshot') ? CARD_FX.FIRST_SHOT : 1);
+    if (boost !== 1) rawDamage = Math.round(rawDamage * boost);
     const push = Math.hypot(kx, ky);
     const blocked = enemy.kind === 'tank' && !pierce && push > 0 &&
       (kx * Math.cos(enemy.heading ?? 0) + ky * Math.sin(enemy.heading ?? 0)) / push < -0.35;
@@ -5693,6 +5899,7 @@ export class GameSimulation {
       ? Math.max(1, Math.round(rawDamage * (blocked ? BALANCE.TANK_FRONT_DAMAGE_MULT : 1) * (enemy.modifiers?.includes('armored') ? BALANCE.NEST_MOD_ARMORED_DAMAGE_MULT : 1)))
       : rawDamage;
     enemy.hp -= damage;
+    if (!enemy.leader && enemy.hp > 0 && enemy.hp < enemy.maxHp * CARD_FX.EXECUTE_BELOW && this.hasCard('execute')) enemy.hp = 0;
     enemy.hurtFlashTimer = 0.16;
     enemy.lastDamagedTimer = BALANCE.NEST_REGEN_DELAY_SECONDS;
     enemy.vx += kx;
@@ -6071,6 +6278,9 @@ export class GameSimulation {
   private tickEnemies(dt: number): void {
     const alivePlayers = this.getConnectedPlayers().filter((pl) => pl.isAlive);
     const night = this.isNight();
+    this.tickAfflictions(dt);
+    const sticky = this.stickySpots();
+    const sight = this.hasCard('dim') ? CARD_FX.DIM_SIGHT : 1;
 
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
@@ -6087,7 +6297,8 @@ export class GameSimulation {
       const nocMult = e.modifiers?.includes('nocturnal') && night ? BALANCE.NEST_MOD_NOCTURNAL_MULT : 1.0;
       e.shockSeconds = Math.max(0, (e.shockSeconds ?? 0) - dt);
       if (e.shockSeconds > 0 && e.shockStun) continue;
-      const moveSpeed = e.speed * nocMult * (e.shockSeconds > 0 ? .45 : 1);
+      const stuck = e.kind !== 'flyer' && !e.burrowed && sticky.some((s) => s.layer === e.layer && Math.hypot(s.x - e.x, s.y - e.y) <= CARD_FX.STICKY_RADIUS);
+      const moveSpeed = e.speed * nocMult * (e.shockSeconds > 0 ? .45 : 1) * (e.chillSeconds ? CARD_FX.FROST_SPEED : 1) * (stuck ? CARD_FX.STICKY_SPEED : 1);
       const effDamage = Math.max(1, Math.round(e.attackDamage * nocMult));
 
       if (!e.burrowed && (Math.abs(e.vx) > 0.01 || Math.abs(e.vy) > 0.01)) {
@@ -6132,7 +6343,7 @@ export class GameSimulation {
         const prey = alivePlayers.filter((p) => p.layer === e.layer && this.world.getTile(p.currentTileCoord).biome !== BiomeType.LandingPlains)
           .reduce<PlayerState | null>((best, p) => {
             const d = Math.hypot(p.x - e.x, p.y - e.y);
-            return d < (best ? Math.hypot(best.x - e.x, best.y - e.y) : 8) ? p : best;
+            return d < (best ? Math.hypot(best.x - e.x, best.y - e.y) : 8 * sight) ? p : best;
           }, null);
         const angle = prey ? Math.atan2(prey.y - e.y, prey.x - e.x) : this.threat.elapsedActiveTime * .38 + e.id;
         if (prey && Math.hypot(prey.x - e.x, prey.y - e.y) <= BALANCE.CHARGER_ATTACK_RANGE) {
@@ -6148,7 +6359,7 @@ export class GameSimulation {
       if (e.isNestGuard && e.homeNestId !== null && e.homeNestId !== undefined) {
         const homeNest = this.nests.find((n) => n.id === e.homeNestId) ?? null;
         let guardTarget: PlayerState | null = null;
-        let bestSq = 9 * 9;
+        let bestSq = (9 * sight) ** 2;
         for (const pl of alivePlayers) {
           if (pl.layer !== e.layer) continue;
           const dSq = (pl.x - e.x) * (pl.x - e.x) + (pl.y - e.y) * (pl.y - e.y);
@@ -6242,7 +6453,7 @@ export class GameSimulation {
         const lureRSq = BALANCE.DECOY_BEACON_LURE_RADIUS * BALANCE.DECOY_BEACON_LURE_RADIUS;
         for (const [key, dc] of this.decoyBeacons) {
           if (dc.layer !== e.layer) continue;
-          if (this.power.satisfactionOf(key) < BALANCE.POWER_MIN_OPERATING_SATISFACTION) continue;
+          if (!this.isDecoyOn(key)) continue;
           const n = this.power.nodes.get(key);
           if (!n) continue;
           const dSq = (n.x - e.x) * (n.x - e.x) + (n.y - e.y) * (n.y - e.y);
@@ -6337,7 +6548,7 @@ export class GameSimulation {
               : this.player.y;
       let targetPlayer: PlayerState | null = null;
       if (e.kind === 'charger' || e.kind === 'attracted') {
-        let bestAggroSq = BALANCE.CHARGER_PLAYER_AGGRO_RANGE * BALANCE.CHARGER_PLAYER_AGGRO_RANGE;
+        let bestAggroSq = (BALANCE.CHARGER_PLAYER_AGGRO_RANGE * sight) ** 2;
         for (const pl of alivePlayers) {
           if (pl.layer !== e.layer) continue;
           const pdx = pl.x - e.x;
@@ -6352,12 +6563,21 @@ export class GameSimulation {
         }
       }
 
+      let lured = false;
+      if (!targetPlayer && e.kind === 'charger' && this.hasCard('decoy')) {
+        let near: number = BALANCE.DECOY_BEACON_LURE_RADIUS;
+        for (const dc of this.decoyBeacons.values()) {
+          const d = dc.layer === e.layer ? Math.hypot(dc.x + 0.5 - e.x, dc.y + 0.5 - e.y) : Infinity;
+          if (d < near) { near = d; tx = dc.x + 0.5; ty = dc.y + 0.5; lured = true; }
+        }
+      }
+
       const dx = tx - e.x;
       const dy = ty - e.y;
       const dist = Math.hypot(dx, dy);
       if (dx !== 0) e.facingX = dx > 0 ? 1 : -1;
 
-      if (!targetPlayer && targetRocket && dist <= 1.1) {
+      if (!targetPlayer && !lured && targetRocket && dist <= 1.1) {
         if (e.attackTimer <= 0) { e.attackTimer = e.attackCooldown; this.enemyAttackStructure(targetRocket, effDamage, e); }
         continue;
       }
@@ -6371,7 +6591,7 @@ export class GameSimulation {
       }
 
       if (dist > 0.05) {
-        const [mx, my] = targetPlayer ? [dx / dist, dy / dist] : this.raidHeading(e, tx, ty);
+        const [mx, my] = targetPlayer || lured ? [dx / dist, dy / dist] : this.raidHeading(e, tx, ty);
         const stepX = mx * moveSpeed * dt;
         const stepY = my * moveSpeed * dt;
         const canX = !this.overlapsSolid(e.x + stepX, e.y, e.radius, e.layer);
@@ -6409,7 +6629,7 @@ export class GameSimulation {
     const coreTile = this.coreCoord;
     const raidTile = e.raidTarget && this.world.getTile(e.raidTarget).object !== TileObjectType.None ? e.raidTarget : coreTile;
     const goal = home || e.nightRoamer ? null : e.kind === 'flyer' ? this.findNearestPerch(e) ?? coreTile : raidTile;
-    let sight = home ? 10 : e.kind === 'spore' || e.nightRoamer ? 8 : 4.5;
+    let sight = (home ? 10 : e.kind === 'spore' || e.nightRoamer ? 8 : 4.5) * (this.hasCard('dim') ? CARD_FX.DIM_SIGHT : 1);
     let prey: PlayerState | null = null;
     for (const p of alive) {
       if (p.layer !== e.layer || (e.nightRoamer && !outside(p)) || (home && Math.hypot(p.x - home.x, p.y - home.y) > 14)) continue;
@@ -6620,7 +6840,14 @@ export class GameSimulation {
 
   private enemyAttackStructure(coord: TileCoord, damage: number, by?: EnemyEntity): void {
     const tile = this.world.getTile(coord);
-    if (by && WALLS.has(tile.object) && this.hasCard('thorns')) this.damageEnemy(by, CARD_FX.THORNS_DAMAGE, 0, 0, true);
+    const isWall = WALLS.has(tile.object);
+    if (by && isWall && this.hasCard('thorns')) this.damageEnemy(by, CARD_FX.THORNS_DAMAGE, 0, 0, true);
+    if (by && isWall && by.hp > 0 && this.hasCard('shockwall')) {
+      by.shockSeconds = Math.max(by.shockSeconds ?? 0, CARD_FX.SHOCK_WALL_SECONDS);
+      by.shockStun = false;
+      this.damageEnemy(by, CARD_FX.SHOCK_WALL_DAMAGE, 0, 0, true);
+    }
+    if (isWall && this.hasCard('glass')) damage *= CARD_FX.GLASS_WALL_HURT;
     const core = this.coreState;
 
     // Core Emergency Shield makes the Core completely invulnerable for 10s
@@ -6693,6 +6920,10 @@ export class GameSimulation {
     }
 
     tile.objectHp -= remainingDamage;
+    if (tile.objectHp <= 0 && isWall && this.hasCard('double') && !this.nights!.braced?.includes(tileKey(coord))) {
+      (this.nights!.braced ??= []).push(tileKey(coord));
+      tile.objectHp = Math.ceil(tile.objectMaxHp / 2);
+    }
     if (tile.objectHp <= 0) {
       this.destroyTileObject(coord, null);
     } else {
