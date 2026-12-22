@@ -470,8 +470,8 @@ export class WebRtcHostTransport implements IGameTransport {
   public requestRecoverFromGameOver(): void {
     this.sim.recoverFromGameOver();
   }
-  public requestLoadFurnaceFuel(woodCount = 1): boolean {
-    return this.sim.tryLoadFurnaceFuel(woodCount);
+  public requestLoadFurnaceFuel(count = 1, coal = false): boolean {
+    return this.sim.tryLoadFurnaceFuel(count, undefined, coal);
   }
   public requestLoadFurnaceOre(oreId: ItemId, count = 1): boolean {
     return this.sim.tryLoadFurnaceOre(oreId, count);
@@ -849,8 +849,8 @@ export class WebRtcClientTransport implements IGameTransport {
   public requestRecoverFromGameOver(): void {
     this.sendAction({ type: 'recover_game_over' });
   }
-  public requestLoadFurnaceFuel(woodCount = 1): boolean {
-    this.sendAction({ type: 'load_furnace_fuel', woodCount });
+  public requestLoadFurnaceFuel(count = 1, coal = false): boolean {
+    this.sendAction({ type: 'load_furnace_fuel', woodCount: count, coal });
     return true;
   }
   public requestLoadFurnaceOre(oreId: ItemId, count = 1): boolean {

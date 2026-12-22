@@ -30,7 +30,7 @@ export interface IGameTransport {
   requestTriggerWaveSoon(): void;
   requestPracticeRaid(): void;
   requestRecoverFromGameOver(): void;
-  requestLoadFurnaceFuel(woodCount?: number): boolean;
+  requestLoadFurnaceFuel(count?: number, coal?: boolean): boolean;
   requestLoadFurnaceOre(oreId: ItemId, count?: number): boolean;
   requestCollectFurnaceOutput(): number;
   requestCloseChest(): void;
@@ -129,8 +129,8 @@ export class LocalTransport implements IGameTransport {
     this.sim.recoverFromGameOver();
   }
 
-  public requestLoadFurnaceFuel(woodCount = 1): boolean {
-    return this.sim.tryLoadFurnaceFuel(woodCount);
+  public requestLoadFurnaceFuel(count = 1, coal = false): boolean {
+    return this.sim.tryLoadFurnaceFuel(count, undefined, coal);
   }
 
   public requestLoadFurnaceOre(oreId: ItemId, count = 1): boolean {

@@ -82,7 +82,7 @@ export type PlayerAction =
   | { type: 'trigger_wave_soon' }
   | { type: 'practice_raid' }
   | { type: 'recover_game_over' }
-  | { type: 'load_furnace_fuel'; woodCount: number }
+  | { type: 'load_furnace_fuel'; woodCount: number; coal?: boolean }
   | { type: 'load_furnace_ore'; oreId: ItemId; count: number }
   | { type: 'collect_furnace_output' }
   | { type: 'close_chest' }

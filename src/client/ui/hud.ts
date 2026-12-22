@@ -1,4 +1,5 @@
 import { BUFF_NAMES } from '../../core/simulation/farming';
+import { COAL_FUEL_MULT } from '../../core/simulation/industry';
 import { AntennaPanel } from './antennaPanel';
 import { NAMED_RAIDS } from '../../core/simulation/namedRaids';
 import { NIGHT } from '../../core/simulation/nightRaids';
@@ -1803,7 +1804,7 @@ export class Stage1Hud {
       }
     } else if (furnace) {
       const { x, y, layer } = furnace.coord;
-      const materials = [ItemId.Wood, ...FURNACE_ORES.map(([ore]) => ore)];
+      const materials = [ItemId.Wood, ItemId.Coal, ...FURNACE_ORES.map(([ore]) => ore)];
       sig += `${x},${y},${layer}|${furnace.fuel}|${furnace.inputOre}:${furnace.inputCount}|${furnace.outputIngot}:${furnace.outputCount}|`;
       sig += materials.map((id) => sim.player.inventory.countOf(id)).join(',');
       const progress = this.sideModalEl.querySelector<HTMLProgressElement>('.furnace-progress');
@@ -2376,7 +2377,7 @@ export class Stage1Hud {
 
       const smeltsPerWood = BALANCE.FURNACE_WOOD_FUEL_SMELTS;
       const queued = furnace.inputCount > 0;
-      const status = !queued ? '광석을 넣어 주세요' : furnace.fuel <= 0 ? '목재 연료가 필요해요' : '제련 중';
+      const status = !queued ? '광석을 넣어 주세요' : furnace.fuel <= 0 ? '목재나 석탄 연료가 필요해요' : '제련 중';
       const info = document.createElement('div');
       info.innerHTML =
         `<div class="status-row"><span>대기 광석</span><strong>${queued ? `${getItemDefinition(furnace.inputOre).displayName} ×${furnace.inputCount}` : '없음'}</strong></div>` +
@@ -2416,10 +2417,14 @@ export class Stage1Hud {
       const wood = sim.player.inventory.countOf(ItemId.Wood);
       const needed = Math.min(wood, Math.ceil(Math.max(0, furnace.inputCount - furnace.fuel) / smeltsPerWood));
       row('목재', wood, true, needed > 0 ? `연료 ${needed}개 채우기` : '연료 채우기', needed, (amount) => this.transport.requestLoadFurnaceFuel(amount));
+      const smeltsPerCoal = smeltsPerWood * COAL_FUEL_MULT;
+      const coal = sim.player.inventory.countOf(ItemId.Coal);
+      const coalNeeded = Math.min(coal, Math.ceil(Math.max(0, furnace.inputCount - furnace.fuel) / smeltsPerCoal));
+      row('석탄', coal, true, coalNeeded > 0 ? `연료 ${coalNeeded}개 채우기` : '연료 채우기', coalNeeded, (amount) => this.transport.requestLoadFurnaceFuel(amount, true));
 
       const note = document.createElement('p');
       note.className = 'furnace-note';
-      note.textContent = `목재 1개로 광석 ${smeltsPerWood}개를 제련해요. 다른 광석을 넣으려면 제련을 마치고 주괴를 수령하세요.`;
+      note.textContent = `목재 1개로 광석 ${smeltsPerWood}개, 석탄 1개로 ${smeltsPerCoal}개를 제련해요. 다른 광석을 넣으려면 제련을 마치고 주괴를 수령하세요.`;
 
       const takeBtn = document.createElement('button');
       takeBtn.className = 'btn btn-primary furnace-take';

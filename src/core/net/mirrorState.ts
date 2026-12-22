@@ -500,7 +500,7 @@ export function applyClientAction(
       sim.recoverFromGameOver();
       break;
     case 'load_furnace_fuel':
-      sim.tryLoadFurnaceFuel(action.woodCount, playerId);
+      sim.tryLoadFurnaceFuel(action.woodCount, playerId, action.coal === true);
       break;
     case 'load_furnace_ore':
       sim.tryLoadFurnaceOre(action.oreId, action.count, playerId);

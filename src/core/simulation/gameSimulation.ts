@@ -4583,16 +4583,19 @@ export class GameSimulation {
     }
   }
 
-  public tryLoadFurnaceFuel(woodCount = 1, playerId = this.localPlayerId): boolean {
+  /** 용광로 연료. 석탄 한 개는 목재의 세 배를 제련한다. */
+  public tryLoadFurnaceFuel(count = 1, playerId = this.localPlayerId, coal = false): boolean {
     const p = this.players.get(playerId);
     const f = this.getOpenFurnaceState(playerId);
-    if (!Number.isInteger(woodCount) || woodCount <= 0) return false;
-    if (!p || !f || !p.inventory.removeItem(ItemId.Wood, woodCount)) {
-      this.emitToast('연료로 넣을 목재가 부족합니다.', playerId);
+    if (!Number.isInteger(count) || count <= 0) return false;
+    const name = coal ? '석탄' : '목재';
+    if (!p || !f || !p.inventory.removeItem(coal ? ItemId.Coal : ItemId.Wood, count)) {
+      this.emitToast(`연료로 넣을 ${name}${coal ? '이' : '가'} 부족합니다.`, playerId);
       return false;
     }
-    f.fuel += woodCount * BALANCE.FURNACE_WOOD_FUEL_SMELTS;
-    this.emitToast(`용광로 연료 투입 (+${woodCount * BALANCE.FURNACE_WOOD_FUEL_SMELTS}회 제련)`, playerId);
+    const smelts = count * BALANCE.FURNACE_WOOD_FUEL_SMELTS * (coal ? COAL_FUEL_MULT : 1);
+    f.fuel += smelts;
+    this.emitToast(`용광로에 ${name} 투입 (+${smelts}회 제련)`, playerId);
     return true;
   }
 

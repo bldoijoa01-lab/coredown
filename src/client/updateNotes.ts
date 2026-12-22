@@ -7,6 +7,7 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 58, date: '2026-12-22', title: '석탄 연료', items: ['용광로에 석탄을 연료로 넣을 수 있어요. 석탄 1개가 목재 3개만큼 타요.'] },
   { id: 57, date: '2026-12-22', title: '선명한 전투 글씨', items: [
     "'처치!'와 피해 숫자, 얻은 물건 이름이 흐릿하지 않고 또렷하게 보여요.",
   ] },

@@ -421,8 +421,8 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'recover_game_over' });
   }
 
-  public requestLoadFurnaceFuel(woodCount = 1): boolean {
-    this.sendAction({ type: 'load_furnace_fuel', woodCount });
+  public requestLoadFurnaceFuel(count = 1, coal = false): boolean {
+    this.sendAction({ type: 'load_furnace_fuel', woodCount: count, coal });
     return true;
   }
 
