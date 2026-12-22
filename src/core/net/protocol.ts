@@ -56,6 +56,7 @@ import type {
 } from '../simulation/gameSimulation';
 import type { PlayerInputState, PlayerLifeState } from '../simulation/playerState';
 import type { WorldSaveSnapshot } from '../persistence/worldSave';
+import type { NightState } from '../simulation/nightRaids';
 import type { TileCoord } from '../world/coords';
 import type { TileDelta } from '../world/types';
 
@@ -92,6 +93,8 @@ export type PlayerAction =
   | { type: 'chat'; text: string }
   | { type: 'upgrade_core' }
   | { type: 'antenna_signal'; direction: SignalDirection }
+  | { type: 'vote_card'; index: number }
+  | { type: 'reroll_cards' }
   | { type: 'install_core_module'; moduleId: CoreModuleId }
   | { type: 'uninstall_core_module'; moduleId: CoreModuleId }
   | { type: 'activate_emergency_shield' }
@@ -234,6 +237,8 @@ export interface StatePacket {
   readonly geothermalGenerators?: readonly TileCoord[];
   readonly timeOfDay: number;
   readonly day?: number;
+  readonly nights?: NightState | null;
+  readonly captainId?: string | null;
   readonly power: PowerSnapshot;
   readonly openChestSlots?: readonly ItemStack[] | null;
   readonly openChestCoord?: TileCoord | null;

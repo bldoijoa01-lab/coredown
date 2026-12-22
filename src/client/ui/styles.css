@@ -1769,3 +1769,28 @@ body {
 @keyframes relic-in { from { opacity:0; transform:translateX(-50%) scale(.6); } }
 .recipe-more { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:2px 0 6px; padding:6px 8px; background:#0b1f27; border-radius:6px; font-size:12px; line-height:1.4; color:#c5e4dc; word-break:keep-all; }
 .recipe-more .btn { flex:none; }
+
+/* 새벽 보상 카드 */
+.top-right-stack .dawn-button { min-height:34px; width:clamp(100px,calc(11vw + 10px),132px); color:#ffe6a3; touch-action:manipulation; }
+.dawn-button[hidden], .dawn-panel[hidden] { display:none; }
+.dawn-button.pending { background:#5a4413; border-color:#ffd96a; animation:dawn-glow 1.6s ease-in-out infinite alternate; }
+@keyframes dawn-glow { to { box-shadow:0 0 14px #ffd96a99; } }
+.dawn-panel { box-sizing:border-box; position:fixed; z-index:26; top:50%; left:50%; transform:translate(-50%,-50%); width:max-content; max-width:min(760px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto; padding:14px 16px; pointer-events:auto; background:#0c1722f7; border:2px solid #c9a24d; color:#f1ead8; word-break:keep-all; overscroll-behavior:contain; }
+.dawn-panel :is(header,footer) { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.dawn-panel h2 { margin:0; font-size:18px; }
+.dawn-panel footer { margin-top:10px; font-size:12px; color:#c6d6d3; }
+.dawn-panel .hud-control { flex:none; min-height:34px; padding:4px 12px; touch-action:manipulation; }
+.dawn-panel .hud-control:disabled { opacity:.5; }
+.dawn-summary { margin:4px 0 10px; font-size:13px; color:#ffdda3; }
+.dawn-cards { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
+.dawn-card { box-sizing:border-box; flex:none; width:164px; min-height:176px; padding:10px; display:flex; flex-direction:column; align-items:center; gap:5px; font:inherit; text-align:center; color:inherit; background:#132431; border:2px solid color-mix(in srgb,var(--card) 55%,#132431); border-radius:8px; }
+button.dawn-card { cursor:pointer; touch-action:manipulation; }
+button.dawn-card:is(:hover,:focus-visible) { border-color:var(--card); background:#1b3345; }
+.dawn-card.mine { border-color:#ffd96a; box-shadow:0 0 0 2px #ffd96a; }
+.dawn-card small { color:var(--card); font-size:11px; }
+.dawn-card img { width:40px; height:40px; image-rendering:pixelated; }
+.dawn-card b { font-size:16px; }
+.dawn-card p { margin:0; font-size:12px; line-height:1.45; color:#d6e2df; }
+.dawn-votes { margin-top:auto; min-height:16px; display:flex; flex-wrap:wrap; justify-content:center; gap:6px; font-size:11px; }
+.dawn-votes i { font-style:normal; }
+@media (prefers-reduced-motion:reduce) { .dawn-button.pending { animation:none; } }

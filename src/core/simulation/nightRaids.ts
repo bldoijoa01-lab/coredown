@@ -1,0 +1,159 @@
+import { BALANCE } from '../config/balance';
+import type { NestEntity } from './entities';
+import type { CardId, DawnState } from './dawnCards';
+import { RAID_FIRST_TIME_SCALE, nestRaid, type RaidTypeId } from './namedRaids';
+import { directionLabel } from './threatSystem';
+
+/** 새 월드의 밤마다 오는 습격. 수치는 초안이며 플레이테스트로 조정한다. */
+export const NIGHT = {
+  DUSK: 0.8,
+  SECONDS: 0.4 * BALANCE.DAY_CYCLE_SECONDS,
+  /** 이 시각까지 준비가 끝나야 그날 밤부터 습격이 온다. */
+  PLAN_UNTIL: 0.77,
+  WARN_SECONDS: 60,
+  /** 해가 진 뒤 각 차수가 출발하는 초. */
+  WAVES_TWO: [10, 110],
+  WAVES_THREE: [10, 80, 150],
+  /** 해가 떠도 남은 적은 이만큼 더 싸우다 물러난다. */
+  RETREAT_SECONDS: 60,
+  /** 처음 며칠은 일부러 약하다. */
+  GENTLE_NIGHTS: 3,
+  NOISE_PER_TILE: 0.015,
+  NOISE_MAX: 0.5,
+  NOISE_MAX_GENTLE: 0.2,
+  MAX_ENEMIES: 60,
+  VOTE_SECONDS: 45,
+  /** 이 시각까지 고르지 않으면 표대로(없으면 첫 카드로) 정한다. */
+  PICK_UNTIL: 0.7,
+} as const;
+
+export interface NightAttack {
+  readonly nestId: number;
+  readonly directionRad: number;
+  readonly directionLabel: string;
+  /** 첫날 밤은 이름 없는 약한 돌격형이다. */
+  readonly raid: RaidTypeId | null;
+  readonly firstTime: boolean;
+  /** 소음을 더하기 전, 혼자·보통 난이도의 적 수. */
+  readonly size: number;
+}
+
+export interface NightState {
+  /** 지금 준비하거나 치르는 밤. 기지를 켠 뒤 겪은 밤만 센다. */
+  night: number;
+  planned: boolean;
+  started: boolean;
+  attacks: NightAttack[];
+  waves: number;
+  sent: number;
+  /** 소음으로 늘어난 비율(0~). 해가 지면 굳는다. */
+  noise: number;
+  /** 남은 습격대. 저장을 불러오면 이 값이 있을 때 마지막 차수를 다시 보낸다. */
+  remaining: number;
+  /** 다음 차수를 잠깐 미루는 초(저장을 불러온 직후). */
+  hold: number;
+  damaged: boolean;
+  /** 습격이 잡혀 있던 밤인지. 둥지가 하나도 없는 밤에는 보상도 없다. */
+  raided: boolean;
+  /** 이 밤에 코어를 잃었다. 보상 없이 같은 밤을 다시 겪는다. */
+  lost: boolean;
+  killsAt: number;
+  cards: CardId[];
+  dawn: DawnState | null;
+}
+
+export const createNights = (): NightState => ({
+  night: 1, planned: false, started: false, attacks: [], waves: 0, sent: 0, noise: 0, remaining: 0, hold: 0,
+  damaged: false, raided: false, lost: false, killsAt: 0, cards: [], dawn: null,
+});
+
+export const cloneNights = (n: NightState): NightState => ({
+  ...n, attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards],
+  dawn: n.dawn ? { ...n.dawn, options: [...n.dawn.options], votes: { ...n.dawn.votes } } : null,
+});
+
+/** 저장을 불러온다. 싸우던 적은 저장되지 않으므로 마지막 차수를 다시 보낸다. */
+export function resumeNights(saved: NightState): NightState {
+  const n = cloneNights(saved);
+  if (n.started && n.remaining > 0 && n.sent > 0) { n.sent -= 1; n.hold = 10; }
+  n.remaining = 0;
+  return n;
+}
+
+export const isBossNight = (night: number): boolean => night % 5 === 0;
+export const waveTimes = (waves: number): readonly number[] => (waves >= 3 ? NIGHT.WAVES_THREE : NIGHT.WAVES_TWO);
+export const bossStrength = (night: number): number => 1 + (night / 5 - 1) * 0.6;
+
+const SIZE_BY_RAID: Record<RaidTypeId, number> = { rush: 1.6, tunnel: 0.7, blackout: 1, siege: 0.8, swoop: 1.2, breach: 0.7, miasma: 0.8 };
+const LESSONS: Record<number, readonly [RaidTypeId | null, number]> = { 1: [null, 4], 2: ['rush', 10], 3: ['tunnel', 4], 4: ['blackout', 5] };
+
+const angleGap = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+/** 그 밤에 올 방향과 유형. 남은 둥지에서만 오므로 둥지가 없으면 빈 목록이다. */
+export function planAttacks(
+  night: number,
+  nests: readonly NestEntity[],
+  core: { readonly x: number; readonly y: number; readonly layer: number },
+  seen: (raid: RaidTypeId) => boolean,
+  rand: (i: number) => number,
+): NightAttack[] {
+  const near = nests.filter((n) => n.layer === core.layer);
+  if (!near.length) return [];
+  const angleOf = (n: NestEntity): number => Math.atan2(n.y - core.y - 0.5, n.x - core.x - 0.5);
+  const pick = (list: readonly NestEntity[], salt: number): NestEntity => list[Math.min(list.length - 1, Math.floor(rand(salt) * list.length))]!;
+  const attack = (nest: NestEntity, raid: RaidTypeId | null, base: number): NightAttack => {
+    const firstTime = night > 5 && raid !== null && !seen(raid);
+    const directionRad = angleOf(nest);
+    return { nestId: nest.id, directionRad, directionLabel: directionLabel(directionRad), raid, firstTime,
+      size: base * (firstTime ? RAID_FIRST_TIME_SCALE : 1) * (night > 5 && nest.modifiers.includes('swarm') ? BALANCE.NEST_MOD_SWARM_COUNT_MULT : 1) };
+  };
+
+  const lesson = LESSONS[night];
+  if (lesson) {
+    const [raid, size] = lesson;
+    const own = near.filter((n) => nestRaid(n) === raid);
+    return [attack(pick(own.length ? own : near, night), raid, size)];
+  }
+
+  const growth = 9 + (night - 6) * 1.3;
+  const boss = isBossNight(night);
+  const attacks: NightAttack[] = [];
+  if (boss) {
+    const order = { small: 0, medium: 1, large: 2 } as Record<string, number>;
+    const biggest = Math.max(...near.map((n) => order[n.sizeTier] ?? 0));
+    attacks.push(attack(pick(near.filter((n) => (order[n.sizeTier] ?? 0) === biggest), night), 'siege', night === 5 ? 7 : growth * 0.7));
+    if (night === 5) return attacks;
+  } else {
+    const nest = pick(near, night);
+    const raid = nestRaid(nest);
+    attacks.push(attack(nest, raid, (growth / 2) * SIZE_BY_RAID[raid]));
+  }
+  // 두 번째 방향은 첫 방향과 가장 멀리 떨어진 둥지 가운데서 고른다.
+  const first = attacks[0]!;
+  const others = near.filter((n) => n.id !== first.nestId)
+    .sort((a, b) => angleGap(angleOf(b), first.directionRad) - angleGap(angleOf(a), first.directionRad));
+  if (others.length) {
+    const nest = pick(others.slice(0, Math.max(1, Math.ceil(others.length / 2))), night + 50);
+    let raid = nestRaid(nest);
+    if (raid === first.raid) {
+      const rest = (['rush', 'tunnel', 'blackout'] as const).filter((r) => r !== first.raid);
+      raid = rest[Math.min(rest.length - 1, Math.floor(rand(night + 90) * rest.length))]!;
+    }
+    attacks.push(attack(nest, raid, (growth / 2) * (boss ? 0.8 : 1) * SIZE_BY_RAID[raid]));
+  }
+  return attacks;
+}
+
+/** 신호가 기본 반경보다 넓어진 만큼 적이 늘어난다. */
+export function noiseBonus(night: number, extraTiles: number): number {
+  return Math.min(night <= NIGHT.GENTLE_NIGHTS ? NIGHT.NOISE_MAX_GENTLE : NIGHT.NOISE_MAX, Math.max(0, extraTiles) * NIGHT.NOISE_PER_TILE);
+}
+
+/** 한 방향에서 밤새 오는 수. 인원과 난이도, 소음을 더한다. */
+export function attackCount(attack: NightAttack, scale: number, noise: number, attacks = 1): number {
+  const minimum = attack.raid === 'siege' ? 3 : 2;
+  return Math.min(Math.floor(NIGHT.MAX_ENEMIES / attacks), Math.max(minimum, Math.round(attack.size * scale * (1 + noise))));
+}
+
+/** k번째 차수의 몫. 나머지는 뒤 차수로 몰려 마지막이 가장 크다. */
+export const waveShare = (total: number, waves: number, k: number): number => Math.floor(total / waves) + (k >= waves - (total % waves) ? 1 : 0);

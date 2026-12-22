@@ -46,7 +46,7 @@ const RULES: readonly Rule[] = [
   { id: 'modules', title: '새 자리 두 곳', entry: 'module:antenna', when: (s) => s.hangarBuilt,
     pc: '왼쪽엔 통신 안테나, 아래엔 온실 자리가 생겼어. 안테나는 새 원정지를 찾아 줘.' },
   { id: 'signal', title: '신호 원인 보기', entry: 'signal', when: (s) => s.turrets > 0,
-    pc: '뭘 켰길래 그놈들이 오나 궁금하면 F4를 눌러 색 타일을 가리켜 봐.', touch: '그놈들은 설비와 작업 소리를 듣고 와. 가방 화면의 신호 버튼으로 원인을 볼 수 있어.' },
+    pc: '시끄러울수록 놈들이 많이 와. F4를 누르고 색 타일을 가리키면 뭐가 시끄러운지 보여.', touch: '시끄러울수록 놈들이 많이 와. 가방 화면의 신호 버튼으로 원인을 볼 수 있어.' },
   { id: 'map', title: '지도와 핀', entry: 'map', when: (s) => s.night || s.turrets > 0,
     pc: 'M으로 지도를 열고 핀을 꽂아 둬. 어두워도 방향을 안 잃어.', touch: '지도를 열고 핀을 꽂아 둬. 어두워도 방향을 안 잃어.' },
 ];

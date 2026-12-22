@@ -1,6 +1,8 @@
 import { BUFF_NAMES } from '../../core/simulation/farming';
 import { AntennaPanel } from './antennaPanel';
 import { NAMED_RAIDS } from '../../core/simulation/namedRaids';
+import { NIGHT } from '../../core/simulation/nightRaids';
+import { nextPrologueWave } from '../../core/simulation/prologue';
 import { SATIETY } from '../../core/simulation/farming';
 import { isTouchDevice, keyLabel, touchWording } from '../input/touchControls';
 import { AdvancementTree } from './advancementTree';
@@ -8,6 +10,7 @@ import { Handbook } from './handbook';
 import { itemEntryId } from './handbookData';
 import { TipCard } from './tipCard';
 import { RelicCard } from './relicCard';
+import { DawnPanel } from './dawnPanel';
 import { isRecipeRevealed, nextMaterial } from '../../core/items/recipeReveal';
 import { findRelic } from '../../core/simulation/relics';
 
@@ -121,6 +124,21 @@ interface HeldSlot extends SlotRef {
   readonly take: number | null;
 }
 
+/** 지도에 그릴 습격 방향. 밤 습격은 낮부터 오늘 밤의 방향을 모두 보여 준다. */
+function raidDirections(sim: GameSimulation): { angle: number; name: string }[] {
+  const n = sim.nights;
+  if (n?.planned) return n.sent < n.waves ? n.attacks.map((a) => ({ angle: a.directionRad, name: a.raid ? NAMED_RAIDS[a.raid].name : '돌격형' })) : [];
+  return sim.threat.isWarningActive ? [{ angle: sim.threat.upcomingDirectionRad, name: '' }] : [];
+}
+
+const nightAttackText = (sim: GameSimulation): string =>
+  (sim.nights?.attacks ?? []).map((a) => `${a.directionLabel} ${a.raid ? NAMED_RAIDS[a.raid].name : '돌격형'}`).join(' + ');
+
+function raidMapLabel(sim: GameSimulation): string {
+  if (sim.nights?.planned) return raidDirections(sim).length ? `오늘 밤 ${nightAttackText(sim)}` : '';
+  return sim.threat.isWarningActive ? `${sim.threat.upcomingDirectionLabel} 방향 습격 예고` : '';
+}
+
 export class Stage1Hud {
   private readonly root: HTMLElement;
   private transport: IGameTransport;
@@ -167,6 +185,7 @@ export class Stage1Hud {
   private readonly handbook: Handbook;
   private readonly tips: TipCard;
   private readonly relicCard: RelicCard;
+  private readonly dawnPanel: DawnPanel;
   /** 아직 안 열린 제작법까지 펼쳐 볼지. */
   private showAllRecipes = false;
   private gearedSeed: number | null = null;
@@ -395,6 +414,12 @@ export class Stage1Hud {
     handbookButton.textContent = keyLabel('안내서 B');
     handbookButton.onclick = () => this.toggleHandbook();
     this.tips = new TipCard(this.root, (entry) => this.openHandbook(entry));
+    this.dawnPanel = new DawnPanel(this.root, {
+      vote: (index) => { this.transport.requestVoteCard(index); this.update(0, true); },
+      reroll: () => { this.transport.requestRerollCards(); this.update(0, true); },
+      beforeOpen: () => this.closePanels(),
+    });
+    topRight.append(this.dawnPanel.button);
     this.relicCard = new RelicCard(this.root, () => this.actions.onRelicFound?.());
     this.dockActions.append(handbookButton, advancementButton, this.bagButton, menuButton);
     this.root.append(this.dockActions);
@@ -466,6 +491,7 @@ export class Stage1Hud {
 
   public toggleMenu(): void {
     this.hideRaidReport();
+    this.dawnPanel.close();
     if (this.showFullMap) this.toggleFullMap();
     this.showMenu = !this.showMenu;
     this.lastMenuSig = '';
@@ -477,6 +503,7 @@ export class Stage1Hud {
     const hadFocus = this.fullMapModalEl.contains(document.activeElement);
     this.showFullMap = !this.showFullMap;
     this.hideRaidReport();
+    this.dawnPanel.close();
     this.mapFocus = null;
     this.fullMapModalEl.style.display = this.showFullMap ? '' : 'none';
     if (this.showFullMap) {
@@ -511,6 +538,7 @@ export class Stage1Hud {
 
   public dismissOverlay(): boolean {
     if (this.handbook.isOpen) this.handbook.close();
+    else if (this.dawnPanel.isOpen) this.dawnPanel.close();
     else if (this.advancements.isOpen) this.advancements.close();
     else if (this.showFullMap) this.toggleFullMap();
     else if (!this.reportPanel.hidden) { this.hideRaidReport(); this.reportButton.focus(); }
@@ -521,7 +549,7 @@ export class Stage1Hud {
 
   /** 가방·설비·지도 창이 열려 있으면 터치 조작을 감춘다. */
   public hasBlockingPanel(): boolean {
-    return this.showMenu || this.showFullMap || this.advancements.isOpen || this.handbook.isOpen || this.hasOpenFacility();
+    return this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.advancements.isOpen || this.handbook.isOpen || this.hasOpenFacility();
   }
 
   public toggleAdvancements(): void {
@@ -555,6 +583,7 @@ export class Stage1Hud {
 
   public closePanels(): void {
     this.handbook.close();
+    this.dawnPanel.close();
     this.advancements.close();
     this.hideRaidReport();
     this.showMenu = false;
@@ -596,6 +625,8 @@ export class Stage1Hud {
     this.renderThreatBanner(sim);
     this.renderSignalInspector(sim, signalTarget);
     this.renderRaidReport(sim);
+    this.dawnPanel.update(sim, sim.phase !== GamePhase.ActiveDefense || !this.reportPanel.hidden || (this.hasBlockingPanel() && !this.dawnPanel.isOpen) ||
+      sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer));
     this.advancements.update(sim.world, sim.guideFlags);
     this.root.classList.toggle('show-dock', this.showMenu || sim.player.hp < sim.player.maxHp || !!(sim.coreState && sim.coreState.hp < sim.coreState.maxHp));
     this.renderBottomDock(sim);
@@ -732,11 +763,11 @@ export class Stage1Hud {
     });
     const level = sim.coreState?.level ?? 1;
     const task = early ?? laterRadio({
-      flags: sim.guideFlags, coreLevel: level, lamps: sim.electricLamps.size, rocketBuilt: !!sim.rocketState,
+      flags: sim.guideFlags, coreLevel: level, lamps: sim.electricLamps.size, nightly: !!sim.nights, rocketBuilt: !!sim.rocketState,
       growth: level >= 3 ? this.getRocketBuildHint(sim) : level === 2 ? this.getOutpostHint(sim) : this.getGrowthHint(sim),
     });
     this.radioLater = !early;
-    this.starterCard.hidden = !task || this.showMenu || this.showFullMap || this.hasOpenFacility();
+    this.starterCard.hidden = !task || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
     const sig = JSON.stringify(task);
     if (sig === this.starterSig) return;
     this.starterSig = sig;
@@ -1137,7 +1168,22 @@ export class Stage1Hud {
       this.bannerEl.className = 'panel threat-banner warning';
       this.bannerEl.innerHTML =
         `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('combat')}" alt="" />습격 교전 중 — 남은 적 ${raiders}마리</div>` +
-        `<div class="threat-sub">${timeLabel} · 위협도 ${sim.threat.threatLevel.toFixed(1)} · 처치 ${sim.stats.enemiesKilled}</div>`;
+        `<div class="threat-sub">${sim.nights?.started ? `${sim.nights.night}번째 밤 · ${sim.nights.sent}/${sim.nights.waves}차` : `${timeLabel} · 위협도 ${sim.threat.threatLevel.toFixed(1)}`} · 처치 ${sim.stats.enemiesKilled}</div>`;
+      return;
+    }
+
+    const nights = sim.nights;
+    if (nights?.planned && sim.threat.isWarningActive && nights.attacks.length) {
+      const sec = Math.ceil(Math.max(0, sim.threat.timeUntilNextWave));
+      const clock = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      const sig = `night-warn|${nights.night}|${nights.sent}|${clock}|${sim.threat.upcomingEnemyCount}|${nights.attacks.length}`;
+      if (sig === this.lastBannerSig) return;
+      this.lastBannerSig = sig;
+      this.bannerEl.className = 'panel threat-banner warning';
+      const hint = nights.attacks.length === 1 && nights.attacks[0]!.raid ? NAMED_RAIDS[nights.attacks[0]!.raid].hint : '방향마다 막을 자리를 나눠요.';
+      this.bannerEl.innerHTML =
+        `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('warn')}" alt="" />${nights.night}번째 밤 · ${nights.sent + 1}/${nights.waves}차 — ${clock}</div>` +
+        `<div class="threat-sub">${nightAttackText(sim)} ×${sim.threat.upcomingEnemyCount}${nights.started ? '' : ` · ${hint}`}</div>`;
       return;
     }
 
@@ -1164,6 +1210,24 @@ export class Stage1Hud {
     }
 
     const phaseIcon = getHudIconUrl(sim.isNight() ? 'moon' : 'sun');
+    if (nights && nextPrologueWave(sim.guideFlags) === null && sim.phase === GamePhase.ActiveDefense) {
+      const dawnIn = Math.ceil((((0.2 - sim.timeOfDay + 1) % 1) * BALANCE.DAY_CYCLE_SECONDS) / 10) * 10;
+      const duskIn = Math.ceil((Math.max(0, NIGHT.DUSK - sim.timeOfDay) * BALANCE.DAY_CYCLE_SECONDS) / 10) * 10;
+      const clock = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      const noise = Math.round(nights.noise * 100);
+      const [title, detail] = sim.isNight()
+        ? [`${nights.night}번째 밤 · ${nights.started && nights.raided ? '오늘 습격을 다 막았어요' : '조용한 밤이에요'}`, `새벽까지 ${clock(dawnIn)}`]
+        : !nights.planned ? [`${timeLabel} · 오늘 밤은 조용해요`, '다음 날부터 밤마다 습격이 와요']
+        : !nights.attacks.length ? [`${timeLabel} · 오늘 밤은 조용해요`, sim.nests.length ? '오늘 밤 올 둥지를 없앴어요' : '남은 둥지가 없어요']
+        : [`오늘 밤: ${nightAttackText(sim)}`, `약 ${sim.nightEnemyTotal}마리${noise ? ` (소음 +${noise}%)` : ''} · 해질녘까지 ${clock(duskIn)}`];
+      const sig = `night|${title}|${detail}|${phaseIcon}`;
+      if (sig === this.lastBannerSig) return;
+      this.lastBannerSig = sig;
+      this.bannerEl.className = 'panel threat-banner minimal';
+      this.bannerEl.innerHTML =
+        `<div class="threat-title"><img class="hud-px-icon" src="${phaseIcon}" width="16" height="16" alt="" />${title}</div><div class="threat-sub">${detail}</div>`;
+      return;
+    }
     const radius = (sim.threat.signalCircles[0]?.radius ?? 0).toFixed(1);
     const agitated = sim.nests.filter((n) => (n.agitation ?? 0) > 0).length;
     const sig = `min|${timeLabel}|${sim.isNight() ? 1 : 0}|${radius}|${agitated}|${sim.threat.threatLevel.toFixed(1)}`;
@@ -1268,7 +1332,7 @@ export class Stage1Hud {
       case ItemId.ResearchStationItem:
         return `소비 ${BALANCE.POWER_RESEARCH_STATION_WATTS}W · 연구 해금`;
       case ItemId.TurretItem:
-        return `소비 ${BALANCE.POWER_TURRET_WATTS}W · 사거리 ${BALANCE.TURRET_RANGE}`;
+        return `소비 ${this.transport.getSimulation().turretWatts}W · 사거리 ${this.transport.getSimulation().turretRange}`;
       case ItemId.GeneratorItem:
         return `발전 ${BALANCE.POWER_GENERATOR_WATTS}W (나무)`;
       case ItemId.SolarPanelItem:
@@ -2670,7 +2734,7 @@ export class Stage1Hud {
 
   private renderRaidReport(sim: GameSimulation): void {
     const report = sim.latestRaidReport;
-    const warningDirection = sim.threat.isWarningActive ? `${sim.threat.upcomingDirectionLabel} 방향 습격 예고` : '';
+    const warningDirection = raidMapLabel(sim);
     const mapLabel = warningDirection ? `전체 지도 열기 (M) · ${warningDirection}` : '전체 지도 열기 (M)';
     if (this.minimapButton.getAttribute('aria-label') !== mapLabel) this.minimapButton.setAttribute('aria-label', mapLabel);
     const combat = sim.threat.isWarningActive || sim.enemies.some(e => !e.isNestGuard && !e.nightRoamer);
@@ -2685,7 +2749,7 @@ export class Stage1Hud {
     ] as const;
     const wave = document.createElement('p');
     wave.className = 'raid-report-wave';
-    wave.textContent = `${report.wave}차 습격 · 방어 완료`;
+    wave.textContent = sim.nights ? '지난 습격 · 방어 완료' : `${report.wave}차 습격 · 방어 완료`;
     this.reportBody.replaceChildren(wave);
     if (!report.entries.length) {
       const empty = document.createElement('p');
@@ -2914,8 +2978,7 @@ export class Stage1Hud {
     }
 
     // Use the same bearing and shape on both maps; it indicates the incoming side, not the nest location.
-    if (sim.threat.isWarningActive) {
-      const angle = sim.threat.upcomingDirectionRad;
+    for (const { angle, name } of raidDirections(sim)) {
       const dx = Math.cos(angle), dy = Math.sin(angle);
       const inset = ctx === this.minimapCtx ? 16 : 10;
       const r = (half - inset) / Math.max(Math.abs(dx), Math.abs(dy));
@@ -2937,6 +3000,14 @@ export class Stage1Hud {
       ctx.fillStyle = '#ff9c54';
       ctx.fill();
       ctx.restore();
+      if (full && name) {
+        ctx.font = '7px system-ui';
+        ctx.fillStyle = '#ff9c54'; ctx.strokeStyle = '#281507'; ctx.lineWidth = 2;
+        const width = ctx.measureText(name).width;
+        const tx = Math.min(size - width - 3, Math.max(3, half + dx * r - width / 2));
+        const ty = half + dy * r + (dy < 0 ? 15 : -9);
+        ctx.strokeText(name, tx, ty); ctx.fillText(name, tx, ty);
+      }
     }
 
     // Local player beacon
@@ -3013,7 +3084,7 @@ export class Stage1Hud {
   }
 
   private renderFullMap(sim: GameSimulation): void {
-    const label = this.mapFocus?.label || (sim.threat.isWarningActive ? `${sim.threat.upcomingDirectionLabel} 방향 습격 예고` : '');
+    const label = this.mapFocus?.label || raidMapLabel(sim);
     if (this.mapFocusLabel.textContent !== label) this.mapFocusLabel.textContent = label;
     const canvasLabel = label ? `행성 탐사 지도 · ${label}` : '행성 탐사 지도';
     if (this.fullMapCanvas.getAttribute('aria-label') !== canvasLabel) this.fullMapCanvas.setAttribute('aria-label', canvasLabel);

@@ -1,6 +1,6 @@
 import {
   ADVANCEMENTS, ANTENNA_COST, ELEVATOR_COST, ASSEMBLER_RECIPES, BALANCE, CORE_UPGRADE_COSTS, CraftingSystem, DRONE_COST,
-  GREENHOUSE_COST, ITEM_REGISTRY, ItemCategory, ItemId, NAMED_RAIDS, RESEARCH_CATALOG, ROCKET_STAGE_SPECS,
+  GREENHOUSE_COST, ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, RESEARCH_CATALOG, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, getTierDisplayName, ToolTier,
 } from '../../core';
 
@@ -267,8 +267,10 @@ const topic = (chapter: Chapter, id: string, title: string, t: TopicInit): Entry
   id, chapter, title, icon: t.icon, what: t.what, from: t.from ?? [], uses: t.uses ?? [], tips: t.tips ?? [],
   legend: t.legend ? { lore: t.legend[0], text: t.legend[1] } : undefined,
 });
+/** 새 월드에서 그 습격을 처음 만나는 밤. */
+const RAID_NIGHTS: Partial<Record<keyof typeof NAMED_RAIDS, string>> = { rush: '둘', tunnel: '셋', blackout: '넷', siege: '다섯' };
 const raid = (type: keyof typeof NAMED_RAIDS, legend: string): Entry => topic('적과 습격', `raid-${type}`, NAMED_RAIDS[type].name, {
-  what: [[NAMED_RAIDS[type].hint], [`코어 Lv${NAMED_RAIDS[type].minCoreLevel}부터 두 번째 습격 이후에 올 수 있어요. 처음 만나면 규모가 작아요.`]],
+  what: [[NAMED_RAIDS[type].hint], [RAID_NIGHTS[type] ? `${RAID_NIGHTS[type]}째 밤에 처음 와요.` : '여섯째 밤부터 와요. 처음 만나면 규모가 작아요.']],
   legend: [`raid-${type}`, legend],
 });
 const module = (id: string, title: string, list: readonly { id: ItemId; need: number }[], what: string, legend?: string): Entry =>
@@ -313,12 +315,23 @@ const topics: Entry[] = [
   }),
   topic('살아남기', 'day-night', '낮과 밤·날씨', {
     what: [['하루는 10분(낮 6분·밤 4분)이에요.'], [`밤에는 활동 신호 반경이 ${BALANCE.SIGNAL_NIGHT_MULTIPLIER}배가 되고 밤 배회 개체가 나와요.`],
-      ['비가 오면 태양광이 줄고 둥지가 덜 자극돼요.']],
+      ['비가 오면 태양광이 줄어요.']],
     tips: [['어두워지기 전에 ', link(ItemId.TorchItem), '이나 조명을 세워 둬요.']],
     legend: ['day-night', '이 행성의 밤은 소리를 더 멀리 실어 나른다고 한다.'],
   }),
+  topic('살아남기', 'nights', '밤마다 오는 습격', {
+    what: [['낮에 화면 위와 지도(M)에서 오늘 밤의 방향과 습격 이름을 봐요. 밤에는 2~3번에 나눠 와요.'],
+      ['첫 밤은 약하고, 둘째~넷째 밤에 하나씩 새 습격을 만나요. 다섯째 밤마다 공성 행렬이 와요. 여섯째 밤부터는 두 방향이에요.'],
+      ['해가 떠도 남은 적은 1분 뒤 물러가요.']],
+    tips: [['낮에 그쪽 ', goto('nest', '외계 둥지'), '를 부수면 그 방향은 오지 않아요.'], ['예전에 시작한 월드는 둥지가 신호에 자극받아 습격하는 규칙 그대로예요.']],
+  }),
+  topic('살아남기', 'cards', '새벽 보상 카드', {
+    what: [['밤을 버티면 카드 3장 중 1장을 골라요. 기지가 안 다쳤으면 4장이에요. 효과는 그 월드에서 계속돼요.'],
+      ['새벽마다 한 번 다시 뽑을 수 있어요. 협동은 투표로 정하고 동점이면 방장이 고른 카드예요.'],
+      ...CARD_IDS.map((id): Line => [`${CARDS[id].name}: ${CARDS[id].effect}`])],
+  }),
   topic('살아남기', 'signal', '활동 신호', {
-    what: [['가동 설비·전력 소비·작업 소음이 활동 신호를 키워요. 신호가 둥지에 닿으면 둥지가 자극되고 습격을 보내요.']],
+    what: [['가동 설비·전력 소비·작업 소음이 활동 신호를 키워요. 신호가 클수록 그날 밤에 적이 더 많이 와요.']],
     tips: [['F4를 켜고 색 타일을 가리키면 원인별로 반경이 얼마나 늘었는지 나와요.'], ['안 쓰는 설비는 ', link(ItemId.PowerSwitchItem), '로 꺼 둬요.']],
     legend: ['signal', '땅이 귀를 가지고 있다고 전해진다.'],
   }),
@@ -357,7 +370,7 @@ const topics: Entry[] = [
     tips: [[link(ItemId.PlanterItem), '은 어디서나, ', goto('module:greenhouse', '온실'), '은 밤에도 자라요.']],
   }),
   topic('적과 습격', 'nest', '외계 둥지', {
-    what: [['신호에 자극받으면 출격을 예고해요. 부수면 결정체를 주고, 기본 모드에서는 다시 생기지 않아요.'], ['큰 둥지일수록 튼튼하고 보상이 많아요.']],
+    what: [['밤이 되면 여기서 습격대가 출발해요. 부수면 결정체를 주고 그 방향의 습격이 없어져요. 다시 생기지 않아요.'], ['큰 둥지일수록 튼튼하고 보상이 많아요.']],
   }),
   topic('적과 습격', 'charger', '돌격형', {
     what: [['가까운 목표로 곧장 달려와요.']], tips: [['벽으로 막고 ', link(ItemId.TurretItem), '으로 쏴요.']],
@@ -429,7 +442,7 @@ const topics: Entry[] = [
   topic('함선과 귀환', 'rocket', '탈출 로켓', {
     icon: ItemId.RocketPadItem,
     what: [['코어 Lv3에서 발사대를 세우고 5단계로 조립한 뒤 전력을 채워 떠나요.'],
-      [`충전에는 ${BALANCE.ROCKET_CHARGE_WATTS}W로 ${BALANCE.ROCKET_CHARGE_SECONDS / 60}분이 걸리고 그동안 습격이 이어져요.`]],
+      [`충전에는 ${BALANCE.ROCKET_CHARGE_WATTS}W로 ${BALANCE.ROCKET_CHARGE_SECONDS / 60}분이 걸리고 소음이 커서 그날 밤 적이 늘어요.`]],
     from: ROCKET_STAGE_SPECS.map((s): Line => [`${s.stage}단계 ${s.displayName}: `, ...cost(s.ingredients)]),
     tips: [['발사자는 자동 탑승하고 팀원은 이륙 전에 직접 타야 해요.']],
     legend: ['ending', '배가 다시 떠오르는 날, 첫 개척단이 왜 돌아가지 않았는지 알게 된다.'],

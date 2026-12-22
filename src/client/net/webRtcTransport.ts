@@ -213,6 +213,7 @@ export class WebRtcHostTransport implements IGameTransport {
 
   private bindSimEvents(): void {
     for (const u of this.simUnsubs) u();
+    this.sim.captainId = this.localPlayerId;
     const broadcastEv = (event: SimEventPacket): void => {
       this.broadcastMsg({ type: 'event', event });
     };
@@ -495,6 +496,12 @@ export class WebRtcHostTransport implements IGameTransport {
   }
   public requestPing(x: number, y: number): void {
     this.sim.emitPing(x, y);
+  }
+  public requestVoteCard(index: number): void {
+    this.sim.voteCard(index);
+  }
+  public requestRerollCards(): void {
+    this.sim.rerollCards();
   }
   public requestAntennaSignal(direction: SignalDirection): void {
     this.sim.chooseSignal(direction);
@@ -873,6 +880,12 @@ export class WebRtcClientTransport implements IGameTransport {
   }
   public requestPing(x: number, y: number): void {
     this.sendAction({ type: 'ping', x, y });
+  }
+  public requestVoteCard(index: number): void {
+    this.sendAction({ type: 'vote_card', index });
+  }
+  public requestRerollCards(): void {
+    this.sendAction({ type: 'reroll_cards' });
   }
   public requestAntennaSignal(direction: SignalDirection): void {
     this.sendAction({ type: 'antenna_signal', direction });

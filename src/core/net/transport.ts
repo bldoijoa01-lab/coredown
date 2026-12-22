@@ -41,6 +41,8 @@ export interface IGameTransport {
   requestChat(text: string): void;
   requestUpgradeCore(): void;
   requestAntennaSignal(direction: SignalDirection): void;
+  requestVoteCard(index: number): void;
+  requestRerollCards(): void;
   requestInstallCoreModule(moduleId: CoreModuleId): void;
   requestUninstallCoreModule(moduleId: CoreModuleId): void;
   requestActivateEmergencyShield(): void;
@@ -161,6 +163,14 @@ export class LocalTransport implements IGameTransport {
 
   public requestPing(x: number, y: number): void {
     this.sim.emitPing(x, y);
+  }
+
+  public requestVoteCard(index: number): void {
+    this.sim.voteCard(index);
+  }
+
+  public requestRerollCards(): void {
+    this.sim.rerollCards();
   }
 
   public requestAntennaSignal(direction: SignalDirection): void {
