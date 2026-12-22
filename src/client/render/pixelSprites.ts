@@ -504,6 +504,27 @@ function buildShipBase(stage: number): Texture {
   return toNearestTexture(addGroundShadow(addOutline(c, '#171d29'), 32, 60, 28, 5, 0.34));
 }
 
+/** 화물칸 벽 한 칸: 윗면과 앞면, 오른쪽 아래로 떨어지는 그림자로 높이를 보여 준다. */
+function buildBulkhead(variant: number): Texture {
+  const [c, ctx] = makeCanvas(30, 60);
+  const height = [50, 44, 56, 36][variant]!;
+  const top = 58 - height;
+  px(ctx, 16, 36, 12, 23, 'rgba(4,14,14,0.38)'); px(ctx, 6, 58, 24, 2, 'rgba(4,14,14,0.38)');
+  // 윗면
+  px(ctx, 0, top, 16, 11, '#a9bcae'); px(ctx, 0, top, 16, 2, '#dbe6d3'); px(ctx, 0, top + 10, 16, 1, '#e8f3ef');
+  px(ctx, 3, top + 3, 4, 5, '#8a9d96'); px(ctx, 10, top + 5, 3, 3, '#8a9d96');
+  // 앞면: 골이 진 외판과 도색 띠
+  px(ctx, 0, top + 11, 16, height - 11, '#56747a'); px(ctx, 0, top + 11, 2, height - 11, '#769699');
+  px(ctx, 14, top + 11, 2, height - 11, '#34505a');
+  for (let y = top + 15; y < 46; y += 7) { px(ctx, 3, y, 10, 3, '#43616a'); px(ctx, 3, y, 10, 1, '#2b444d'); }
+  px(ctx, 0, 47, 16, 4, '#e08347'); px(ctx, 0, 51, 16, 7, '#27404a');
+  if (variant === 1) { px(ctx, 5, top + 17, 6, 5, '#152b35'); px(ctx, 6, top + 18, 4, 3, '#92f9e7'); }
+  if (variant === 2) { px(ctx, 5, top + 16, 2, 16, '#1a2c33'); px(ctx, 7, top + 25, 4, 2, '#1a2c33'); px(ctx, 1, top - 2, 2, 4, '#596877'); }
+  // 뜯겨 나간 윗모서리
+  if (variant === 3) { ctx.clearRect(9, top, 7, 8); px(ctx, 9, top + 8, 3, 3, '#dbe6d3'); px(ctx, 12, top + 10, 4, 2, '#8a9d96'); }
+  return toNearestTexture(c);
+}
+
 function buildCargoCrate(): Texture {
   const [c, ctx] = makeCanvas(16, 20);
   px(ctx, 2, 8, 12, 10, '#a66a3c'); px(ctx, 2, 8, 12, 3, '#d29a5c'); px(ctx, 2, 13, 12, 2, '#5d6f78');
@@ -1261,6 +1282,13 @@ export class PixelSpriteAtlas {
       case TileObjectType.RocketPad: {
         const idx = Math.max(0, Math.min(this.rocketPadTextures.length - 1, Math.floor(animFrame)));
         return this.rocketPadTextures[idx];
+      }
+      case TileObjectType.CargoBulkhead: {
+        const variant = Math.abs(wx * 7 + wy * 13) % 4;
+        const key = `bulkhead/${variant}`;
+        let texture = this.surveyTextures.get(key);
+        if (!texture) { texture = buildBulkhead(variant); this.surveyTextures.set(key, texture); }
+        return texture;
       }
       case TileObjectType.CargoCrate: {
         let texture = this.surveyTextures.get('crate');

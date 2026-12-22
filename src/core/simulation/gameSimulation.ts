@@ -35,7 +35,7 @@ import {
   type TileCoord,
 } from '../world/coords';
 import { BiomeType, GroundType, TileObjectType, isObjectSolid } from '../world/types';
-import { CARGO_LOOT, createTileWithObject, getCargoCrates, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
+import { CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
 import { PowerGrid, wireCapacityWatts, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
 import { WorldMap } from '../world/worldMap';
 import type {
@@ -915,7 +915,7 @@ export class GameSimulation {
     for (const site of this.landmarkSites) {
       if (this.guideFlags.has(`found:${site.kind}`)) continue;
       const near = this.getConnectedPlayers().some((p) => p.isAlive && p.layer === 0 && Math.hypot(p.x - site.x - .5, p.y - site.y - .5) <= 5);
-      if (near) this.guideOnce(`found:${site.kind}`, `${site.label} 발견. ${site.kind === 'wreck' && this.hasShipBase ? '함선을 우클릭하면 비상 기지가 돼요.' : site.kind === 'wreck' || site.kind === 'ruins' ? '가까이에서 우클릭해 조사하세요.' : '지도에 위치를 기록했어요.'}`);
+      if (near) this.guideOnce(`found:${site.kind}`, `${site.label} 발견. ${site.kind === 'wreck' && this.hasShipBase ? '함선을 우클릭하면 비상 기지가 돼요.' : site.kind === 'cargo' ? '안으로 들어가 상자를 우클릭해 보세요.' : site.kind === 'wreck' || site.kind === 'ruins' ? '가까이에서 우클릭해 조사하세요.' : '지도에 위치를 기록했어요.'}`);
     }
     if (!this.guideFlags.has('nest-signal') && this.nests.some((n) => (n.agitation ?? 0) > 0)) {
       this.guideOnce('nest-signal', '둥지가 활동 신호에 반응해요. F4에서 신호 반경을 확인하세요.');
@@ -3249,10 +3249,12 @@ export class GameSimulation {
 
   /** 화물 상자는 처음 열 때 내용물이 채워진다. 꺼내는 건 일반 상자와 같다. */
   private fillCargoCrate(coord: TileCoord): void {
-    const index = getCargoCrates(this.world.seed, this.world.generator.layout)
-      .findIndex((c) => c.x === coord.x && c.y === coord.y);
+    const at = (c: { x: number; y: number }) => c.x === coord.x && c.y === coord.y;
+    const start = getCargoCrates(this.world.seed, this.world.generator.layout).findIndex(at);
+    const loot = start >= 0 ? CARGO_LOOT[start]
+      : FIELD_CARGO_LOOT[getFieldCargoCrates(this.world.seed, this.world.generator.layout).findIndex(at)];
     const chest = this.chests.get(tileKey(coord))!;
-    for (const { id, count } of CARGO_LOOT[index] ?? []) chest.addItem(id, count);
+    for (const { id, count } of loot ?? []) chest.addItem(id, count);
     this.guideFlags.add('gather');
     for (const listener of this.milestoneListeners) listener();
   }

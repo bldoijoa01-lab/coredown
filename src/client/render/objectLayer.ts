@@ -376,7 +376,13 @@ export class ObjectLayer {
       type === TileObjectType.CrystalTree;
     const isGroundProp = type === TileObjectType.AlienGrass;
 
-    if (isTree) {
+    if (type === TileObjectType.CargoBulkhead) {
+      // 벽 칸의 왼쪽 아래를 타일에 맞춘다. 그림자는 오른쪽으로 삐져나온다.
+      sp.anchor.set(0, 1);
+      sp.x = wx * TILE_PX;
+      sp.y = (wy + 1.0) * TILE_PX + 2;
+      sp.zIndex = (wy + 0.82) * 100 + wx * 0.01;
+    } else if (isTree) {
       sp.anchor.set(0.5, 0.9);
       sp.x = (wx + 0.5) * TILE_PX;
       sp.y = (wy + 0.95) * TILE_PX;

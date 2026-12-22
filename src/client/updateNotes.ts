@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 31, date: '2026-12-22', title: '첫 원정지: 추락한 화물칸', items: [
+    '전체 지도(M)의 노란 ? 를 따라가면 멀리 떨어진 화물칸이 있어요.',
+    '높은 벽으로 둘러싸인 안쪽 상자에 부품·탄약·주괴가 들어 있어요.',
+  ] },
   { id: 30, date: '2026-12-22', title: '협동 교신과 조작 안내 수정', items: [
     '협동에서 동료가 비운 화물 상자가 내 교신에도 비운 것으로 나와요. 말풍선에도 옛 내용물이 보이지 않아요.',
     'WebRTC 방에서 방장 화면의 팀원이 더 부드럽게 움직여요.',
