@@ -1,4 +1,4 @@
-import { starterTask } from './starterTask';
+import { RADIO_CALLER, starterTask } from './starterTask';
 import { loadPins, savePins, togglePin, type MapPin } from './mapPins';
 import type { SlotRef } from '../../core/simulation/playerState';
 import {
@@ -202,7 +202,7 @@ export class Stage1Hud {
     });
     this.missionHint.className = 'mission-hint';
     this.starterCard.className = 'panel starter-card';
-    this.starterCard.setAttribute('aria-label', '지금 할 일');
+    this.starterCard.setAttribute('aria-label', '관제사 무전 · 지금 할 일');
     this.starterCard.hidden = true;
     this.root.append(this.starterCard);
     guide.append(guideSummary, this.missionHint, this.guideList);
@@ -546,7 +546,7 @@ export class Stage1Hud {
     const list = make('ul', '');
     list.append(...materials);
     this.starterCard.replaceChildren(
-      make('small', `지금 할 일 ${task.step}/${task.total}`),
+      make('small', `📡 ${RADIO_CALLER} · 교신 ${task.step}/${task.total}`, 'radio-caller'),
       make('h3', task.title), make('p', task.how), ...(materials.length ? [list] : []),
     );
     if (task.craft) {
