@@ -54,6 +54,8 @@ const FURNACE_ORES = [
   [ItemId.RareOre, ItemId.RareIngot],
 ] as const;
 
+/** 키보드 기준 문구를 지금 기기에 맞춘다. */
+const deviceWording = (text: string): string => (isTouchDevice() ? touchWording(text) : text);
 const RADIO_INCOMING_SEC = 0.8;
 const RADIO_TUCK_SEC = 10;
 const RADIO_CHARS_PER_SEC = 42;
@@ -411,7 +413,7 @@ export class Stage1Hud {
 
   /** 긴 안내는 읽을 시간을 더 준다. */
   public showToast(message: string, duration = Math.min(9, Math.max(2.8, message.length * 0.07))): void {
-    this.toastEl.textContent = isTouchDevice() ? touchWording(message) : message;
+    this.toastEl.textContent = deviceWording(message);
     this.toastEl.style.opacity = '1';
     this.toastTimer = duration;
   }
@@ -620,9 +622,11 @@ export class Stage1Hud {
     const hints = this.showFullMap ? [{ key: 'M', action: '지도 닫기' }] : keyGuide({
       panel: p.openChestCoord ? 'chest' : this.showMenu || this.hasOpenFacility() ? 'other' : null,
       downed: p.lifeState === 'downed',
+      respawning: p.lifeState === 'respawning',
       canRevive: sim.getConnectedPlayers().some((o) => o.id !== p.id && o.lifeState === 'downed' &&
         o.layer === p.layer && Math.hypot(o.x - p.x, o.y - p.y) <= 2),
       target, mineable: def.primaryDrop !== ItemId.None && !def.isPlayerBuilt,
+      removable: def.isPlayerBuilt && target !== TileObjectType.Core,
       category: held.category, tool: held.toolKind,
       placeable: held.placesObject !== TileObjectType.None,
       shipIdle: sim.hasShipBase && !sim.coreCoord,
@@ -680,7 +684,7 @@ export class Stage1Hud {
     const materials = task.materials.map((m) => make('li', `${m.have >= m.need ? '✓' : '·'} ${m.name} ${m.have}/${m.need}`, m.have >= m.need ? 'done' : ''));
     const list = make('ul', '');
     list.append(...materials);
-    const how = isTouchDevice() ? touchWording(task.how) : task.how;
+    const how = deviceWording(task.how);
     if (how !== this.radioText) { this.radioText = how; this.radioElapsed = 0; this.radioIdle = 0; this.starterCard.classList.remove('tucked'); }
     const head = make('div', '', 'radio-head');
     const face = make('span', '', 'radio-face'); face.setAttribute('aria-hidden', 'true');
@@ -819,7 +823,7 @@ export class Stage1Hud {
         tr.classList.toggle('rescue', p.lifeState !== 'alive');
         const stateTxt =
           p.lifeState === 'downed'
-            ? `<span class="ing-missing">쓰러짐! ${Math.ceil(p.downedTimer)}s (우클릭 길게 구조)</span>`
+            ? `<span class="ing-missing">쓰러짐! ${Math.ceil(p.downedTimer)}s (${deviceWording('우클릭 길게')} 구조)</span>`
             : p.lifeState === 'respawning'
               ? `<span style="color:#8ee8ff">부활 ${Math.ceil(p.respawnTimer)}s</span>`
               : `<span class="muted">${Math.ceil(p.hp)}/${p.maxHp}</span>`;
@@ -945,7 +949,7 @@ export class Stage1Hud {
         const hint = boarded ? '탑승 중 · 발사대 가까이에 머무르세요.' : '발사대 앞에서 우클릭해 로켓에 탑승하세요.';
         this.bannerEl.innerHTML =
           `<div class="threat-title"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" width="12" height="12" alt="" />${title} · ${r.boardedPlayerIds.length}/${crewSize}명 탑승</div>` +
-          `<div class="threat-sub">${hint}</div>`;
+          `<div class="threat-sub">${deviceWording(hint)}</div>`;
         return;
       }
       if (r.status === 'charging' && !sim.threat.isWarningActive && !sim.isWaveInProgress) {
@@ -1034,7 +1038,7 @@ export class Stage1Hud {
             : sim.player.activeHotbarSet === 0 ? '1번 · 코어 키트 선택' : 'Q · 작업 세트 전환';
       this.bannerEl.innerHTML =
         `<div class="threat-title">${timeLabel} · 기지 선정</div>` +
-        `<div class="threat-sub">${subText}</div>`;
+        `<div class="threat-sub">${deviceWording(subText)}</div>`;
       return;
     }
 
