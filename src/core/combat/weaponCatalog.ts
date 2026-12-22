@@ -92,8 +92,8 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
     itemId: ItemId.BoltRifle,
     displayName: '볼트 소총',
     kind: 'ranged',
-    damage: 28,
-    cooldown: 0.48,
+    damage: 40,
+    cooldown: 0.4,
     range: 14,
     arcRad: 0,
     knockback: 1.6,
@@ -110,8 +110,8 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
     itemId: ItemId.Shotgun,
     displayName: '산탄총',
     kind: 'ranged',
-    damage: 14,
-    cooldown: 0.72,
+    damage: 20,
+    cooldown: 0.62,
     range: 7.5,
     arcRad: 0,
     knockback: 3.4,
@@ -175,9 +175,9 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
   },
   {
     id: 'burst_rifle', itemId: ItemId.BurstRifle, displayName: '파열 소총', kind: 'ranged',
-    damage: 30, cooldown: 0.55, range: 14, arcRad: 0, knockback: 2.2, projectileSpeed: 22, ammoId: ItemId.BasicAmmo,
+    damage: 44, cooldown: 0.46, range: 14, arcRad: 0, knockback: 2.2, projectileSpeed: 22, ammoId: ItemId.BasicAmmo,
     consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#ff9a5c',
-    burst: { radius: 1.7, damage: 20 },
+    burst: { radius: 1.7, damage: 30 },
   },
 ];
 
