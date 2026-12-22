@@ -578,7 +578,7 @@ function buildTorchCanvas(frame: number): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#24150e'), 8, 17, 4.0, 1.6, 0.28);
 }
 
-function buildPlayerCanvas(suit?: string, visor?: string): HTMLCanvasElement {
+export function buildPlayerCanvas(suit?: string, visor?: string): HTMLCanvasElement {
   // 16x20 charming outlined orange explorer with cyan visor & backpack
   const [c, ctx] = makeCanvas(16, 20);
   // Backpack peeking slightly behind shoulders

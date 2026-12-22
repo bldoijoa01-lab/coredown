@@ -18,3 +18,11 @@ export interface CrewRoomView {
 export const CREW_OWNED_LIMIT = 3;
 /** 한 사람의 목록에 담기는 방. */
 export const CREW_LIST_LIMIT = 10;
+
+/** 대기실 안의 위치(0~1)와 우주복 색. */
+export interface CrewAvatar {
+  readonly x: number;
+  readonly y: number;
+  readonly suit: string;
+  readonly visor: string;
+}
