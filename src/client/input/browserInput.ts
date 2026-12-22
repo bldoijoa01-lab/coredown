@@ -3,7 +3,6 @@ import { HOTBAR_SLOT_COUNT, type PlayerInputState } from '../../core';
 export interface HudHotkeys {
   toggleCrafting: boolean;
   toggleInventory: boolean;
-  toggleHelp: boolean;
   toggleFullMap: boolean;
   togglePowerOverlay: boolean;
   toggleBuildOverlay: boolean;
@@ -36,7 +35,6 @@ export class BrowserInput {
   private readonly hotkeys: HudHotkeys = {
     toggleCrafting: false,
     toggleInventory: false,
-    toggleHelp: false,
     toggleFullMap: false,
     togglePowerOverlay: false,
     toggleBuildOverlay: false,
@@ -123,8 +121,6 @@ export class BrowserInput {
           this.hotkeys.toggleInventory = true;
         } else if (code === 'KeyM') {
           this.hotkeys.toggleFullMap = true;
-        } else if (code === 'KeyH') {
-          this.hotkeys.toggleHelp = true;
         } else if (code === 'F1') {
           this.hotkeys.togglePowerOverlay = true;
         } else if (code === 'F2') {
@@ -290,7 +286,6 @@ export class BrowserInput {
     const hotkeys: HudHotkeys = { ...this.hotkeys };
     this.hotkeys.toggleCrafting = false;
     this.hotkeys.toggleInventory = false;
-    this.hotkeys.toggleHelp = false;
     this.hotkeys.toggleFullMap = false;
     this.hotkeys.togglePowerOverlay = false;
     this.hotkeys.toggleBuildOverlay = false;

@@ -703,7 +703,6 @@ async function bootstrap(): Promise<void> {
       if (hotkeys.toggleInventory && hud.hasOpenFacility()) hud.closePanels();
       else if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
       if (hotkeys.toggleFullMap) hud.toggleFullMap();
-      if (hotkeys.toggleHelp) hud.toggleHelp();
       if (hotkeys.toggleFocus) hud.toggleFocus();
       if (hotkeys.togglePowerOverlay) {
         renderer.showPowerOverlay = !renderer.showPowerOverlay;

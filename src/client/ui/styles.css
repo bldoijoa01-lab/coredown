@@ -491,15 +491,6 @@ body {
   background: #080d14;
 }
 
-.help-panel {
-  width: 262px;
-  max-height: 260px;
-  overflow-y: auto;
-  font-size: 10.5px;
-  line-height: 1.44;
-  word-break: keep-all;
-  color: #d2deed;
-}
 
 /* Toast */
 .toast-bar {
@@ -892,9 +883,6 @@ body {
     height: 72px;
   }
 
-  .help-panel.compact {
-    width: auto;
-  }
 
   .toast-bar,
   #hud-root:has(.furnace-panel, .core-console, .rocket-console) .toast-bar {
@@ -1383,7 +1371,7 @@ body {
 .status-panel .bar-label { width:16px; }
 .status-panel .bar-wrap, .status-panel .status-row, .status-panel .team-row { text-shadow:0 1px 2px #000; }
 .status-panel .power-readout { justify-content:flex-start; gap:8px; margin:0; }
-.hud-control, .help-panel.compact .btn, .bottom-meta .btn {
+.hud-control, .bottom-meta .btn {
   font:inherit; font-size:12px; cursor:pointer; color:#e2f3f1; border:0; border-image:none;
   min-height:25px; padding:3px 7px; background:#83bcca1f; box-shadow:none; filter:none; white-space:nowrap;
 }
@@ -1395,7 +1383,7 @@ body {
 .hud-settings :is(.overlay-row,.visual-row) { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
 .session-menu .hud-settings .btn { flex:1; width:auto; min-height:32px; margin:0; white-space:nowrap; color:#def3ef; background:#19373b; }
 .session-menu .hud-settings .btn-active { background:#2f6158; border-color:#a1fbce; }
-.hud-control:hover,.help-panel.compact .btn:hover,.bottom-meta .btn:hover { background:#43766d; color:white; }
+.hud-control:hover,.bottom-meta .btn:hover { background:#43766d; color:white; }
 #hud-root :is(button,summary):focus-visible { outline:2px solid #f6dc83; outline-offset:2px; }
 .team-row { overflow-wrap:anywhere; }
 .top-right-stack { gap:5px; }
@@ -1403,9 +1391,6 @@ body {
 .minimap-wrap .sky-caption { font-size:10px; color:#d5f3ec; padding:1px 0 3px; white-space:nowrap; text-align:center; }
 .minimap-wrap .muted { position:absolute; bottom:5px; right:5px; font-size:10px; color:#c0e1df; padding:2px 4px; background:#081521d6; }
 .minimap-canvas { width:clamp(90px,11vw,122px); height:auto; aspect-ratio:1; outline:0; border:1px solid #699e99; }
-.help-panel.compact .btn { display:block; text-align:center; padding:7px 4px; line-height:1.1; width:100%; font-size:12px; color:#d5f3ec; background:none; }
-.top-right-stack > .help-panel.compact { width:clamp(100px,calc(11vw + 10px),132px); padding:0; }
-.top-right-stack > .help-panel:not(.compact) { width:min(248px,calc(100vw - 20px)); max-height:calc(100dvh - 265px); overflow:auto; background:#071623f5; font-size:12px; }
 .threat-banner:is(.minimal,.safe) { width:max-content; min-width:0; max-width:calc(100vw - 445px); top:10px; bottom:auto; padding:7px 12px; pointer-events:none; }
 .threat-banner:is(.minimal,.safe) .threat-title { color:#d9f5eb; font-size:13px; font-weight:400; }
 .threat-banner:is(.warning,.proposal) { z-index:9; max-width:calc(100vw - 20px); min-width:min(330px,calc(100vw - 20px)); word-break:keep-all; }
@@ -1440,7 +1425,6 @@ body {
   .threat-banner:is(.minimal,.safe,.warning,.proposal) { top:130px; bottom:auto; max-width:calc(100vw - 22px); }
   .threat-banner:is(.safe,.minimal) { top:108px; left:10px; transform:none; max-width:calc(100vw - 125px); text-align:left; padding:6px; }
   .status-panel:has(.team-list,.low-power,.bar-fill-o2) ~ .threat-banner:is(.safe,.minimal) { display:none; }
-  .top-right-stack:has(.help-panel:not(.compact)) { z-index:10; }
   .hotbar-panel .slot-btn { height:40px; }
   .hotbar-panel .slot-key { font-size:9px; left:1px; top:1px; }
   .bottom-dock { bottom:8px; }
@@ -1574,8 +1558,6 @@ body {
   .starter-card { max-height:calc(100dvh - 222px); overflow:auto; }
   .chat-box { left:50%; transform:translateX(-50%); bottom:104px; align-items:center; }
 }
-/* 터치 기기에는 키보드 조작 안내가 필요 없고 구르기 버튼 자리와 겹친다. */
-@media (pointer: coarse) { .top-right-stack > .help-panel { display:none; } }
 
 .flight-sound-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); margin: 0; padding: 4px 12px; font-size: 13px; color: #bfeede; background: #061a20cc; pointer-events: none; z-index: 2; white-space: nowrap; }
 
