@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 61, date: '2026-12-22', title: '초반 먹을거리', items: [
+    '첫 화물 상자에 곡물빵 4개가 들어 있어요. (이미 연 상자에는 새로 생기지 않아요.)',
+    '착륙지 남동쪽에 야생 열매 덤불이 모여 자라요.',
+  ] },
   { id: 60, date: '2026-12-22', title: '편해진 용광로', items: [
     '광석 버튼 하나로 전부 넣고 모자란 연료까지 채워요.',
     '광석 → 진행 → 주괴가 한눈에 보이고, 주괴 칸을 누르면 바로 받아요.',
