@@ -347,8 +347,8 @@ export class Stage1Hud {
     this.settingsElement.className = 'hud-settings';
     this.dockActions.className = 'dock-actions';
     this.bagButton.className = 'hud-control';
-    this.bagButton.textContent = '가방 I';
-    this.bagButton.title = '가방·제작 (I/C)';
+    this.bagButton.textContent = '가방 E';
+    this.bagButton.title = '가방·제작 (E/C)';
     this.bagButton.onclick = () => this.toggleMenu();
     const menuButton = document.createElement('button');
     menuButton.className = 'hud-control';
@@ -479,7 +479,7 @@ export class Stage1Hud {
     this.update(0, true);
   }
 
-  private hasOpenFacility(): boolean {
+  public hasOpenFacility(): boolean {
     const p = this.transport.getSimulation().player;
     return (
       p.openChestCoord !== null ||
@@ -1153,12 +1153,12 @@ export class Stage1Hud {
     body.innerHTML = [
       '<b>WASD/방향키</b> 이동 · <b>Space/Shift</b> 구르기',
       '<b>좌클릭</b> 채굴·설치·수리/철거(렌치)·공격',
-      '<b>우클릭(E)</b> 상호작용 · 설비·스위치 · 전선 강화(철/희귀×2)',
+      '<b>우클릭</b> 상호작용 · 설비·스위치 · 전선 강화(철/희귀×2)',
       '<b>우클릭 길게(3초)</b> 팀원 구조 · <b>P/휠클릭</b> 협동 핑',
       '<b>1~0/휠</b> 핫바 · <b>Q</b> 작업↔전투 · <b>[ ]</b> 줌',
       '<b>F1~F4</b> 전력·영역·산소·신호 오버레이',
       '<b>V</b> 몰입 모드 켜기·끄기',
-      '<b>I/C/Tab</b> 가방·제작 · <b>M</b> 지도 · <b>R</b> 부활 · <b>Esc</b> 메뉴',
+      '<b>E/I/Tab</b> 가방 · <b>C</b> 제작 · <b>M</b> 지도 · <b>R</b> 부활 · <b>Esc</b> 메뉴',
     ].join('<br>');
     this.helpPanelEl.append(header, body);
   }

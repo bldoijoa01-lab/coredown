@@ -31,12 +31,10 @@ export function touchWording(text: string): string {
   return text
     .replaceAll('WASD로 움직여', '왼쪽 조이스틱으로 움직여')
     .replaceAll('마우스로 꾹', '손가락으로 꾹')
-    .replaceAll('우클릭(E)', '상호작용 버튼')
     .replaceAll('Shift+클릭으로 가방에 담아', '터치해서 집고 가방 칸에 놓아')
     .replaceAll('우클릭', '상호작용 버튼')
     .replaceAll('클릭', '터치')
-    .replaceAll('C를 눌러', '가방을 열어')
-    .replaceAll('E를 눌러', '상호작용 버튼을 눌러');
+    .replaceAll('C를 눌러', '가방을 열어');
 }
 
 /** 폰·태블릿용 이동 조이스틱과 상호작용·구르기 버튼. */

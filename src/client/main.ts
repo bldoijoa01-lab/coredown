@@ -554,12 +554,11 @@ async function bootstrap(): Promise<void> {
     const route = transport.getSimulation().world.generator.scoutRoute;
     const info = {
       wreckDirection: directionLabel(Math.atan2(route.wreck[1], route.wreck[0])),
-      copperDirection: directionLabel(Math.atan2(route.copper[1], route.copper[0])),
     };
     cinematic = true;
     let woke = false;
     sfx.unlock();
-    playIntroCutscene(hudRoot, info, !profile.shake, {
+    playIntroCutscene(hudRoot, !profile.shake, {
       onBeat: (id) => {
         // 흔들림을 켠 사람은 게임 화면 안에서 함선이 떨어지고, 충돌음은 닿는 순간에 낸다.
         if (id === 'impact' && profile.shake) {
@@ -700,7 +699,9 @@ async function bootstrap(): Promise<void> {
       if (lobby.isOpen) lobby.close();
       else if (inSession && !hud.dismissOverlay()) openSession();
     } else if (inSession && !lobby.isOpen && !session.open && !title.dialogOpen && !cinematic && !hud.isRoomDialogOpen) {
-      if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
+      // 설비 창이 열려 있으면 가방 키(E)는 그 창을 닫는다.
+      if (hotkeys.toggleInventory && hud.hasOpenFacility()) hud.closePanels();
+      else if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
       if (hotkeys.toggleFullMap) hud.toggleFullMap();
       if (hotkeys.toggleHelp) hud.toggleHelp();
       if (hotkeys.toggleFocus) hud.toggleFocus();

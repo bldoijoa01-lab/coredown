@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 26, date: '2026-12-22', title: '착륙 장면 정리와 가방 E', items: [
+    '함선에서 걸어 나올 때 화면을 가리던 함선 AI 안내 문구를 뺐어요.',
+    'PC에서 E가 가방 열기·닫기 키가 됐어요. 상호작용은 우클릭이에요.',
+  ] },
   { id: 25, date: '2026-12-22', title: '함선에서 걸어 나오기', items: [
     '불시착하면 해치가 열리고 내 캐릭터가 함선에서 걸어 나와요.',
   ] },
