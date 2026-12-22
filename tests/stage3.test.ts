@@ -24,6 +24,8 @@ import {
 } from '../src/core';
 import { CoredownServer } from '../src/server/coredownServer';
 
+const freePlacementSave = () => serializeSimulation(new GameSimulation(777, 256, { localPlayerId: 'host-1' }), { worldId: 'free', worldName: '자유 배치', reason: 'manual' });
+
 function waitForJsonMessage<T>(
   ws: WebSocket,
   predicate: (msg: T) => boolean,
@@ -298,6 +300,8 @@ describe('Coredown Stage 3 (Multiplayer, Co-op Consensus & Persistence)', () => 
       );
       ws1.send(JSON.stringify({
         type: 'ws_create',
+        // 코어 위치 동의는 자유 설치 배치의 저장 월드에서 쓴다.
+        initialSnapshot: freePlacementSave(),
         accessCode,
         playerId: 'host-1',
         playerName: '방장',

@@ -285,6 +285,14 @@ export class SoundFx {
     this.noiseBurst(0.045, 720, 0.035, 'lowpass');
   }
 
+  /** 함선이 접히는 철컥 소리. 마지막 단계에는 가동음이 붙는다. */
+  public playShipTransform(stage: number): void {
+    this.noiseBurst(0.14, 1800, 0.12, 'highpass');
+    this.tone(160 + stage * 30, 60, 0.16, 'square', 0.11);
+    this.tone(1200, 500, 0.05, 'square', 0.05, 0.1);
+    if (stage >= 3) this.tone(220, 880, 0.7, 'triangle', 0.09, 0.2);
+  }
+
   public playCraft(): void {
     this.tone(520, 740, 0.065, 'triangle', 0.055);
     this.tone(740, 980, 0.08, 'sine', 0.045, 0.04);

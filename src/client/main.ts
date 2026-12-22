@@ -11,6 +11,7 @@ import {
   PlaytestRecorder,
   type PlayLog,
   LocalTransport,
+  NEW_WORLD_LAYOUT,
   TileObjectType,
   serializeSimulation,
   type Difficulty,
@@ -60,6 +61,7 @@ async function bootstrap(): Promise<void> {
 
   const renderer = new PixiRenderer();
   const sfx = new SoundFx();
+  renderer.onShipTransform = (stage) => sfx.playShipTransform(stage);
   await renderer.init(gameRoot, transport.getSimulation());
 
   let simUnsubs: Array<() => void> = [];
@@ -333,6 +335,7 @@ async function bootstrap(): Promise<void> {
     const local = new LocalTransport(opts.seed, 256, {
       difficulty: opts.difficulty,
       hardcore: opts.hardcore,
+      worldLayout: NEW_WORLD_LAYOUT,
       localPlayerId: identity.playerId,
       localPlayerName: identity.playerName,
     });

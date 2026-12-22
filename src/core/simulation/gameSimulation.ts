@@ -35,7 +35,7 @@ import {
   type TileCoord,
 } from '../world/coords';
 import { BiomeType, GroundType, TileObjectType, isObjectSolid } from '../world/types';
-import { createTileWithObject, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
+import { CARGO_LOOT, createTileWithObject, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
 import { PowerGrid, wireCapacityWatts, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
 import { WorldMap } from '../world/worldMap';
 import type {
@@ -321,7 +321,7 @@ export class GameSimulation {
       this.localPlayerId,
       options.localPlayerName ?? '개척자 1',
       PLAYER_COLORS[0],
-      true,
+      options.worldLayout !== 'crash_site',
     );
     this.players.set(localPlayer.id, localPlayer);
 
@@ -337,7 +337,7 @@ export class GameSimulation {
     if (existing) return existing;
     const first = this.players.values().next().value;
     if (first) return first;
-    const fallback = new PlayerState(this.localPlayerId, '개척자 1', PLAYER_COLORS[0], this.coreCoord === null);
+    const fallback = new PlayerState(this.localPlayerId, '개척자 1', PLAYER_COLORS[0], this.coreCoord === null && !this.hasShipBase);
     this.players.set(fallback.id, fallback);
     return fallback;
   }
@@ -419,7 +419,7 @@ export class GameSimulation {
         break;
       }
     }
-    const giveCoreKit = this.coreCoord === null && !anyHasCoreKit;
+    const giveCoreKit = this.coreCoord === null && !anyHasCoreKit && !this.hasShipBase;
     const displayName = name && name.trim() ? name.trim().slice(0, 20) : `개척자 ${idx}`;
     const color = PLAYER_COLORS[(idx - 1) % PLAYER_COLORS.length];
     const p = new PlayerState(id, displayName, color, giveCoreKit);
@@ -908,7 +908,7 @@ export class GameSimulation {
     for (const site of this.landmarkSites) {
       if (this.guideFlags.has(`found:${site.kind}`)) continue;
       const near = this.getConnectedPlayers().some((p) => p.isAlive && p.layer === 0 && Math.hypot(p.x - site.x - .5, p.y - site.y - .5) <= 5);
-      if (near) this.guideOnce(`found:${site.kind}`, `${site.label} 발견. ${site.kind === 'wreck' || site.kind === 'ruins' ? '가까이에서 우클릭해 조사하세요.' : '지도에 위치를 기록했어요.'}`);
+      if (near) this.guideOnce(`found:${site.kind}`, `${site.label} 발견. ${site.kind === 'wreck' && this.hasShipBase ? '함선을 우클릭하면 비상 기지가 돼요.' : site.kind === 'wreck' || site.kind === 'ruins' ? '가까이에서 우클릭해 조사하세요.' : '지도에 위치를 기록했어요.'}`);
     }
     if (!this.guideFlags.has('nest-signal') && this.nests.some((n) => (n.agitation ?? 0) > 0)) {
       this.guideOnce('nest-signal', '둥지가 활동 신호에 반응해요. F4에서 신호 반경을 확인하세요.');
@@ -2400,6 +2400,14 @@ export class GameSimulation {
 
     if (this.isWithinReach(aimed, p.id)) {
       const aimedObj = this.world.getTile(aimed).object;
+      if (this.hasShipBase && !this.coreCoord && (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.WreckHull)) {
+        this.closeModals(p.id);
+        this.activateShipBase(p); return;
+      }
+      if (aimedObj === TileObjectType.CargoCrate) {
+        this.closeModals(p.id);
+        this.openCargoCrate(p, aimed); return;
+      }
       if (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.AncientTerminal || aimedObj === TileObjectType.SurveyedWreck || aimedObj === TileObjectType.SurveyedTerminal) {
         this.closeModals(p.id);
         this.interactLandmark(p, aimed, aimedObj); return;
@@ -2644,12 +2652,52 @@ export class GameSimulation {
     this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, wreck ? TileObjectType.SurveyedWreck : TileObjectType.SurveyedTerminal));
     this.guideFlags.add(wreck ? 'found:wreck' : 'found:ruins');
     const bonus = this.world.generator.scoutRoute.bonus;
-    const rewards = wreck ? [{ id: ItemId.MechanicalPart, count: 2 }, { id: ItemId.BatteryItem, count: 1 }, bonus]
-      : [{ id: ItemId.ScannerModuleItem, count: 1 }, { id: ItemId.RareIngot, count: 2 }];
-    const leftovers = rewards.flatMap(({ id, count }) => { const left = p.inventory.addItem(id, count); return left ? [{ id, count: left }] : []; });
-    if (leftovers.length) this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: leftovers });
+    this.grantRewards(p, wreck ? this.wreckRewards() : [{ id: ItemId.ScannerModuleItem, count: 1 }, { id: ItemId.RareIngot, count: 2 }]);
     if (!wreck) this.unlockedTechs.add('fortified_defense');
     this.emitToast(`함선 AI · ${wreck ? `기계 부품·배터리·${getItemDefinition(bonus.id).displayName} ${bonus.count}개를 회수했어요.` : '스캐너와 방어 기술 설계도를 해독했어요.'} ${log}${wreck ? ` 목재·돌·구리 광석을 손에 들고 다시 우클릭하면 함선을 복원해요.` : ''}`, p.id);
+    for (const listener of this.milestoneListeners) listener();
+  }
+
+  /** 새 월드에서는 기지 위치가 추락한 함선으로 정해져 있다. */
+  public get hasShipBase(): boolean {
+    return this.world.generator.layout === 'crash_site';
+  }
+
+  private wreckRewards(): { id: ItemId; count: number }[] {
+    return [{ id: ItemId.MechanicalPart, count: 2 }, { id: ItemId.BatteryItem, count: 1 }, this.world.generator.scoutRoute.bonus];
+  }
+
+  private grantRewards(p: PlayerState, rewards: readonly { id: ItemId; count: number }[]): void {
+    const leftovers = rewards.flatMap(({ id, count }) => { const left = p.inventory.addItem(id, count); return left ? [{ id, count: left }] : []; });
+    if (leftovers.length) this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: leftovers });
+  }
+
+  /** 함선이 접혀 기지가 된다. 선체 자리는 비우고 해치 자리에 코어가 선다. */
+  private activateShipBase(p: PlayerState): void {
+    const [x, y] = this.world.generator.scoutRoute.wreck;
+    for (let dy = -2; dy <= 0; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const coord = { x: x + dx, y: y + dy, layer: 0 };
+      const tile = this.world.getTile(coord);
+      if (tile.object === TileObjectType.WreckHull) this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.None));
+    }
+    this.guideFlags.add('found:wreck');
+    this.grantRewards(p, this.wreckRewards());
+    this.commitCorePlacement({ x, y, layer: 0 });
+    this.emitToast('함선 AI · 철컥, 철컥. 함선을 비상 기지로 전환했어요. 쓸 만한 부품도 회수했어요.');
+    for (const listener of this.milestoneListeners) listener();
+  }
+
+  private openCargoCrate(p: PlayerState, coord: TileCoord): void {
+    const opened = CARGO_LOOT.findIndex((_, i) => !this.guideFlags.has(`salvage:${i}`));
+    const loot = CARGO_LOOT[opened];
+    if (!loot) return;
+    this.guideFlags.add(`salvage:${opened}`);
+    this.guideFlags.add('gather');
+    const tile = this.world.getTile(coord);
+    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.None));
+    const leftovers = loot.flatMap(({ id, count }) => { const left = p.inventory.addItem(id, count); return left ? [{ id, count: left }] : []; });
+    if (leftovers.length) this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: leftovers });
+    this.emitToast(`화물 회수 · ${loot.map(({ id, count }) => `${getItemDefinition(id).displayName} ${count}`).join(' · ')}`, p.id);
     for (const listener of this.milestoneListeners) listener();
   }
 
