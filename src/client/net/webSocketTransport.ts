@@ -247,6 +247,8 @@ export class WebSocketTransport implements IGameTransport {
         break;
       case 'state':
         applyStatePacket(this.sim, msg.packet);
+        // 늦게 도착한 상태가 방금 고른 핫바 칸을 되돌리지 않게 한다.
+        if (this.hotbar !== null) this.sim.player.selectedHotbarIndex = this.hotbar;
         break;
       case 'tile_deltas':
         this.sim.world.applyModifiedTiles(msg.deltas, true);
@@ -278,7 +280,10 @@ export class WebSocketTransport implements IGameTransport {
     return this.sim.getConnectedPlayers().length;
   }
 
+  private hotbar: number | null = null;
+
   public sendInput(input: PlayerInputState): void {
+    this.hotbar = input.selectedHotbarSlot;
     this.latestInput = { ...input };
     if (
       input.dashPressed ||
@@ -331,6 +336,8 @@ export class WebSocketTransport implements IGameTransport {
   }
 
   public requestSelectHotbar(slotIndex: number): void {
+    this.hotbar = slotIndex;
+    if (this.latestInput) this.latestInput.selectedHotbarSlot = slotIndex;
     this.sim.player.selectedHotbarIndex = slotIndex;
     this.sendAction({ type: 'select_hotbar', slotIndex });
   }

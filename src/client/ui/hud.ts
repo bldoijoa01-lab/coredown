@@ -69,6 +69,8 @@ export interface HudVisualControls {
 
 export interface HudActions {
   onOpenLobby(): void;
+  /** 화면에서 고른 칸을 키보드·휠 입력과 맞춘다. */
+  onHotbarPicked?(slot: number): void;
   onCopyInviteLink(): void;
   onRecoverFromBackup(): void;
   onNewSeed(): Promise<void>;
@@ -321,6 +323,12 @@ export class Stage1Hud {
     this.hotbarEl = document.createElement('div');
     this.hotbarEl.className = 'panel hotbar-panel';
     this.bottomDockEl.append(this.bottomMetaEl, this.hotbarEl);
+    // 마우스가 핫바 위에 있어도 휠로 칸을 넘긴다.
+    this.hotbarEl.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      const current = this.transport.getSimulation().player.selectedHotbarIndex;
+      this.pickHotbar((current + (event.deltaY > 0 ? 1 : -1) + HOTBAR_SLOT_COUNT) % HOTBAR_SLOT_COUNT);
+    }, { passive: false });
 
     this.settingsElement.className = 'hud-settings';
     this.dockActions.className = 'dock-actions';
@@ -446,6 +454,13 @@ export class Stage1Hud {
   /** 가방·설비·지도 창이 열려 있으면 터치 조작을 감춘다. */
   public hasBlockingPanel(): boolean {
     return this.showMenu || this.showFullMap || this.hasOpenFacility();
+  }
+
+  private pickHotbar(slot: number): void {
+    this.transport.requestSelectHotbar(slot);
+    this.actions.onHotbarPicked?.(slot);
+    this.lastHotbarSig = '';
+    this.update(0, true);
   }
 
   private hasOpenFacility(): boolean {
@@ -1243,11 +1258,7 @@ export class Stage1Hud {
         stack.count,
         sim.player.selectedHotbarIndex === i,
         keyLabel,
-        () => {
-          this.transport.requestSelectHotbar(i);
-          this.lastHotbarSig = '';
-          this.update(0, true);
-        },
+        () => this.pickHotbar(i),
         sim,
       );
       this.hotbarEl.appendChild(btn);
