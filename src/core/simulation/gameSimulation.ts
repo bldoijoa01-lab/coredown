@@ -1,3 +1,4 @@
+import { PREDICTION_SNAP_TILES } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
 import { getWeaponByItemId, type WeaponDefinition } from '../combat/weaponCatalog';
@@ -751,6 +752,7 @@ export class GameSimulation {
         }
 
         this.updateMovementAndDashFor(p, safeDt, inp);
+        this.acceptClaimedPosition(p, inp);
         const curKey = tileKey(p.currentTileCoord);
         if (curKey !== this.lastFogByPlayer.get(p.id)) {
           this.lastFogByPlayer.set(p.id, curKey);
@@ -1296,6 +1298,21 @@ export class GameSimulation {
     }
 
     this.movePlayerWithCollision(p, vx * dt, vy * dt);
+  }
+
+  /** 참가자 화면용: 내 캐릭터의 이동·구르기만 먼저 계산한다. */
+  public predictMovement(input: PlayerInputState, dt: number): void {
+    const p = this.player;
+    p.aimAngleRad = Math.atan2(input.aimWorldY - p.y, input.aimWorldX - p.x);
+    this.updateMovementAndDashFor(p, Math.min(0.05, dt), input);
+  }
+
+  private acceptClaimedPosition(p: PlayerState, input: PlayerInputState): void {
+    const { claimX: x, claimY: y } = input;
+    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (Math.hypot(x - p.x, y - p.y) > PREDICTION_SNAP_TILES || this.overlapsSolid(x, y, p.radius, p.layer)) return;
+    p.x = x;
+    p.y = y;
   }
 
   private movePlayerWithCollision(p: PlayerState, dx: number, dy: number): void {

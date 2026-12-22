@@ -21,6 +21,7 @@ interface CfDurableObjectStorage {
 }
 
 interface CfDurableObjectState {
+  readonly id: unknown;
   readonly storage: CfDurableObjectStorage;
 }
 
@@ -30,7 +31,7 @@ interface CfDurableObjectStub {
 
 interface CfDurableObjectNamespace {
   idFromName(name: string): unknown;
-  get(id: unknown): CfDurableObjectStub;
+  get(id: unknown, options?: { locationHint?: string }): CfDurableObjectStub;
 }
 
 // 빌드 중 scripts/embed-assets.mjs 가 만드는 모듈 (게임 화면 파일을 Worker 안에 담는다)

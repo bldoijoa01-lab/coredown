@@ -32,6 +32,9 @@ export interface PlayerInputState {
   selectedHotbarSlot: number; // 0..9 index within active hotbar set
   toggleHotbarSetPressed?: boolean;
   skipBleedoutPressed?: boolean;
+  /** 협동 참가자가 화면에서 먼저 움직인 위치. 서버가 검사한 뒤 받아들인다. */
+  claimX?: number;
+  claimY?: number;
 }
 
 export function createEmptyInput(selectedHotbarSlot = 0): PlayerInputState {
