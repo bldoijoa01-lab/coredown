@@ -65,6 +65,8 @@ export function playIntroCutscene(
   skip.textContent = '건너뛰기 (Space)';
   card.append(scene, fx, caption, skip);
   root.append(card);
+  // 메인 화면과 같은 밝기를 한 번 계산해 둬야 첫 비트가 부드럽게 어두워진다.
+  void scene.offsetWidth;
   skip.focus();
 
   const timers: number[] = [];
@@ -74,7 +76,8 @@ export function playIntroCutscene(
     done = true;
     timers.forEach((id) => clearTimeout(id));
     window.removeEventListener('keydown', onKey, true);
-    card.remove();
+    card.classList.add('out');
+    window.setTimeout(() => card.remove(), 900);
     hooks.onFinish();
   };
   const onKey = (event: KeyboardEvent) => {

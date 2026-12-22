@@ -28,6 +28,7 @@ export class TitleScreen {
   private readonly pilot = document.createElement('strong');
   private readonly avatar = document.createElement('div');
   private readonly panel = document.createElement('dialog');
+  private leaveTimer = 0;
   constructor(host: HTMLElement, readonly profile: FlightProfile, private readonly callbacks: {
     open(tab: LobbyTab): void; load(meta: WorldSlotMeta): Promise<void>; name(): string; rename(name: string): void; apply(): void;
   }) {
@@ -60,7 +61,16 @@ export class TitleScreen {
   }
   get isOpen(): boolean { return !this.root.hidden; }
   get dialogOpen(): boolean { return this.panel.open; }
-  show(open: boolean): void { this.root.hidden = !open; if (!open) this.panel.close(); this.sync(); }
+  /** 닫을 때는 메뉴가 먼저 빠지고 풍경이 게임 화면으로 녹아든다. */
+  show(open: boolean): void {
+    clearTimeout(this.leaveTimer);
+    const leaving = !open && !this.root.hidden;
+    this.root.classList.toggle('leaving', leaving);
+    if (leaving) this.leaveTimer = window.setTimeout(() => { this.root.hidden = true; this.root.classList.remove('leaving'); }, 900);
+    else this.root.hidden = !open;
+    if (!open) this.panel.close();
+    this.sync();
+  }
   setRecent(meta?: WorldSlotMeta, subline?: string): void {
     const label = document.createElement('small'); label.textContent = '최근 출격 기록';
     const title = document.createElement('h2'); title.textContent = meta?.worldName ?? '아직 착륙 기록이 없어요';

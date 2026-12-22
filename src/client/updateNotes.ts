@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 12, date: '2026-12-22', title: '이어지는 게임 시작', items: [
+    '게임을 시작하면 메인 화면 풍경이 게임 화면으로 자연스럽게 이어져요.',
+  ] },
   { id: 11, date: '2026-12-22', title: '멀티 입력 지연 개선', items: [
     '협동에서 내 캐릭터가 키를 누르는 즉시 움직여요.',
     '상시 협동 서버를 아시아로 옮겼어요. 저장한 방은 그대로 열려요.',

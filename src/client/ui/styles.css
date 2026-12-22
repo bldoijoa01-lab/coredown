@@ -1481,9 +1481,20 @@ body {
 .hotbar-panel .slot-btn:nth-last-child(-n+3) .slot-name { right:0; }
 #hud-root:has(.toast-bar[style*="opacity: 1"]) .hotbar-panel .slot-name { display:none; }
 
+/* 메인 화면 → 게임 화면 전환 */
+.flight-title.leaving { pointer-events: none; animation: screen-out .9s ease-in both; }
+.flight-title.leaving :is(.flight-shell, footer) { transition: opacity .3s; opacity: 0; }
+.intro-cut.out { pointer-events: none; animation: screen-out .9s ease-in-out both; }
+@keyframes screen-out { 40% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  #game-root.arriving { animation: game-arrive 1.4s cubic-bezier(.2,.7,.2,1) both; }
+}
+@keyframes game-arrive { from { transform: scale(1.18); } to { transform: none; } }
+
 /* 시작 컷신 (5비트) */
 .intro-cut { position: fixed; inset: 0; z-index: 38; background: #02080c; color: #fff; overflow: hidden; }
-.intro-cut .flight-land { position: absolute; inset: 0; transition: filter 1.6s ease, transform 3s ease; filter: brightness(.35) hue-rotate(-30deg); }
+.intro-cut .flight-land { position: absolute; inset: 0; transition: filter 1.6s ease, transform 3s ease; }
+.intro-cut[data-beat=alarm] .flight-land { filter: brightness(.35) hue-rotate(-30deg); }
 .intro-cut .flight-land::after { background: linear-gradient(#02080c33, #02080cb0); }
 .intro-fx { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
 .intro-skip { position: absolute; right: 18px; bottom: 18px; z-index: 3; }

@@ -239,6 +239,13 @@ async function bootstrap(): Promise<void> {
     ];
   };
 
+  /** 게임 화면이 살짝 확대된 상태에서 내려앉아 앞 화면과 이어진다. */
+  const arrive = (): void => {
+    gameRoot.classList.remove('arriving');
+    void gameRoot.offsetWidth;
+    gameRoot.classList.toggle('arriving', profile.shake);
+  };
+
   const switchTransport = (
     nextTransport: IGameTransport,
     worldId: string,
@@ -256,6 +263,7 @@ async function bootstrap(): Promise<void> {
     const sim = transport.getSimulation();
     renderer.bindSimulation(sim);
     inSession = true;
+    if (title.isOpen) arrive();
     title.show(false);
     hud.setTransport(transport);
     if (nextTransport instanceof WebSocketTransport) {
@@ -530,11 +538,14 @@ async function bootstrap(): Promise<void> {
     };
     cinematic = true;
     const scene = title.root.querySelector('.flight-land')!.cloneNode(true) as HTMLElement;
+    // 마우스를 따라 움직인 풍경 위치까지 그대로 넘겨받는다.
+    for (const name of ['--fx', '--fy']) scene.style.setProperty(name, title.root.style.getPropertyValue(name));
     sfx.unlock();
     playIntroCutscene(hudRoot, scene, info, !profile.shake, {
       onBeat: (id) => sfx.playIntroBeat(id),
       onFinish: () => {
         cinematic = false;
+        arrive();
         hud.showToast(`착륙 완료 · 착륙지 ${info.wreckDirection}에서 함선 잔해 신호가 잡혀요.`, 4);
       },
     });
