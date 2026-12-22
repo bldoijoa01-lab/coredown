@@ -1,22 +1,21 @@
-export type BgmMode = 'silent' | 'day' | 'night' | 'combat' | 'rocket';
+import { Ambience, type Surroundings } from './ambience';
+import { createMixer, type Mixer } from './mixer';
+import { MusicPlayer } from './music';
 
-/**
- * Lightweight Web Audio procedural synthesizer & dynamic BGM engine (zero external assets).
- * Lazily initializes AudioContext on first user gesture and safely ignores headless/blocked contexts.
- */
+export type BgmMode = 'silent' | 'title' | 'day' | 'night' | 'combat' | 'rocket';
+
+/** 효과음·음악·환경음을 코드로 합성한다(외부 파일 없음). 첫 입력 때 오디오를 연다. */
 export class SoundFx {
   public masterVolume = 1;
   public effectVolume = 1;
   public ambientVolume = 1;
-  private ctx: AudioContext | null = null;
-  private noiseBuffer: AudioBuffer | null = null;
-  private bgmGain: GainNode | null = null;
-  private bgmStepTimer = 0;
-  private bgmStepIndex = 0;
-  private currentBgmMode: BgmMode = 'silent';
-
   public sfxEnabled = true;
   public bgmEnabled = true;
+  private ctx: AudioContext | null = null;
+  private mixer: Mixer | null = null;
+  private music: MusicPlayer | null = null;
+  private ambience: Ambience | null = null;
+  private stepTimer = 0;
 
   public get enabled(): boolean {
     return this.sfxEnabled;
@@ -28,109 +27,101 @@ export class SoundFx {
 
   public unlock(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
-      }
+      if (this.ctx.state === 'suspended') void this.ctx.resume();
       return;
     }
     if (typeof window === 'undefined') return;
     try {
       const AudioCtor =
         window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtor) {
-        this.ctx = new AudioCtor();
-        this.bgmGain = this.ctx.createGain();
-        this.bgmGain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
-        this.bgmGain.connect(this.ctx.destination);
-      }
+      if (!AudioCtor) return;
+      this.ctx = new AudioCtor();
+      this.mixer = createMixer(this.ctx);
+      this.music = new MusicPlayer(this.mixer);
+      this.ambience = new Ambience(this.mixer);
     } catch {
       this.ctx = null;
-      this.bgmGain = null;
+      this.mixer = null;
     }
   }
 
-  private getNoiseBuffer(): AudioBuffer | null {
-    if (!this.ctx) return null;
-    if (this.noiseBuffer) return this.noiseBuffer;
-    try {
-      const sampleRate = this.ctx.sampleRate || 44100;
-      const length = Math.floor(sampleRate * 0.6);
-      const buffer = this.ctx.createBuffer(1, length, sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < length; i++) {
-        data[i] = Math.random() * 2 - 1;
-      }
-      this.noiseBuffer = buffer;
-      return buffer;
-    } catch {
-      return null;
-    }
+  public updateBgm(_dt: number, mode: BgmMode, around: Surroundings | null = null): void {
+    if (!this.ctx || !this.mixer || this.ctx.state !== 'running') return;
+    const volume = this.masterVolume * this.ambientVolume * (this.bgmEnabled ? 1 : 0);
+    const now = this.ctx.currentTime;
+    this.mixer.music.gain.setTargetAtTime(volume, now, 0.2);
+    this.mixer.ambient.gain.setTargetAtTime(volume, now, 0.2);
+    this.music!.play(mode === 'silent' || volume <= 0 ? null : mode);
+    // 브라우저가 화면을 늦게 그려도 끊기지 않을 만큼 앞서 예약한다.
+    this.music!.schedule(now + 0.4);
+    this.ambience!.update(volume > 0 && mode !== 'silent' && mode !== 'title' ? around : null, now + 0.4);
   }
 
-  private tone(
-    freqStart: number,
-    freqEnd: number,
-    duration: number,
-    type: OscillatorType,
-    volume: number,
-    delay = 0,
-    destination?: AudioNode,
-  ): void {
-    if (!this.ctx) return;
-    if (!destination && (!this.sfxEnabled || this.masterVolume <= 0 || this.effectVolume <= 0)) return;
+  /** 걷는 동안 발소리를 낸다. */
+  public updateSteps(dt: number, walking: boolean): void {
+    this.stepTimer = walking ? this.stepTimer - dt : 0.08;
+    if (this.stepTimer > 0) return;
+    this.stepTimer = 0.31;
+    this.noiseBurst(0.07, 520 + Math.random() * 260, 0.035, 'lowpass');
+  }
+
+  private get effectLevel(): number {
+    return this.sfxEnabled ? this.masterVolume * this.effectVolume : 0;
+  }
+
+  /** 짧은 시작 경사로 '딱' 소리를 없애고, 매번 음높이를 조금 달리한다. */
+  private tone(freqStart: number, freqEnd: number, duration: number, type: OscillatorType, volume: number, delay = 0): void {
+    if (!this.ctx || !this.mixer || this.effectLevel <= 0) return;
     try {
-      if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
-      }
       const start = this.ctx.currentTime + delay;
+      const vary = 0.96 + Math.random() * 0.08;
       const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
       osc.type = type;
-      osc.frequency.setValueAtTime(Math.max(20, freqStart), start);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), start + duration);
-      gain.gain.setValueAtTime(Math.max(0.0001, volume * (destination ? 1 : this.masterVolume * this.effectVolume)), start);
-      gain.gain.exponentialRampToValueAtTime(0.0008, start + duration);
-      osc.connect(gain);
-      gain.connect(destination ?? this.ctx.destination);
+      osc.frequency.setValueAtTime(Math.max(20, freqStart * vary), start);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd * vary), start + duration);
+      const soften = this.ctx.createBiquadFilter();
+      soften.type = 'lowpass';
+      soften.frequency.value = type === 'sine' ? 8000 : 2200;
+      osc.connect(soften);
+      this.shape(soften, start, duration, volume * this.effectLevel);
       osc.start(start);
-      osc.stop(start + duration + 0.03);
+      osc.stop(start + duration + 0.05);
     } catch {
-      // Ignore audio failures gracefully.
+      // 소리 오류가 게임을 멈추지 않게 한다.
     }
   }
 
-  private noiseBurst(
-    duration: number,
-    filterFreq: number,
-    volume: number,
-    filterType: BiquadFilterType = 'bandpass',
-    delay = 0,
-  ): void {
-    if (!this.sfxEnabled || !this.ctx || this.masterVolume <= 0 || this.effectVolume <= 0) return;
-    const buffer = this.getNoiseBuffer();
-    if (!buffer) return;
+  private noiseBurst(duration: number, filterFreq: number, volume: number, filterType: BiquadFilterType = 'bandpass', delay = 0): void {
+    if (!this.ctx || !this.mixer || this.effectLevel <= 0) return;
     try {
-      if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
-      }
       const start = this.ctx.currentTime + delay;
       const src = this.ctx.createBufferSource();
-      src.buffer = buffer;
+      src.buffer = this.mixer.noise;
+      src.loop = true;
       const filter = this.ctx.createBiquadFilter();
       filter.type = filterType;
-      filter.frequency.setValueAtTime(filterFreq, start);
-      filter.Q.setValueAtTime(filterType === 'bandpass' ? 2.2 : 0.8, start);
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(Math.max(0.0001, volume * this.masterVolume * this.effectVolume), start);
-      gain.gain.exponentialRampToValueAtTime(0.0008, start + duration);
+      filter.frequency.setValueAtTime(filterFreq * (0.9 + Math.random() * 0.2), start);
+      filter.Q.setValueAtTime(filterType === 'bandpass' ? 1.6 : 0.7, start);
       src.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.ctx.destination);
-      src.start(start);
-      src.stop(start + duration + 0.03);
+      this.shape(filter, start, duration, volume * this.effectLevel);
+      src.start(start, Math.random());
+      src.stop(start + duration + 0.05);
     } catch {
-      // Ignore audio failures gracefully.
+      // 소리 오류가 게임을 멈추지 않게 한다.
     }
+  }
+
+  private shape(from: AudioNode, start: number, duration: number, peak: number): void {
+    const gain = this.ctx!.createGain();
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), start + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0002, start + duration);
+    from.connect(gain);
+    gain.connect(this.mixer!.sfx);
+    const send = this.ctx!.createGain();
+    send.gain.value = 0.18;
+    gain.connect(send);
+    send.connect(this.mixer!.reverb);
   }
 
   // ── Core & Combat SFX ──
@@ -308,70 +299,5 @@ export class SoundFx {
   public playMinePlace(): void {
     this.tone(760, 920, 0.08, 'square', 0.045);
     this.tone(920, 1080, 0.07, 'sine', 0.04, 0.07);
-  }
-
-  // ── Procedural Dynamic BGM ──
-
-  public updateBgm(dt: number, mode: BgmMode): void {
-    if (!this.ctx || !this.bgmGain) return;
-    const targetMode: BgmMode = this.bgmEnabled ? mode : 'silent';
-    const targetGain =
-      targetMode === 'silent'
-        ? 0.0001
-        : targetMode === 'rocket'
-          ? 0.048
-          : targetMode === 'combat'
-            ? 0.042
-            : targetMode === 'night'
-              ? 0.032
-              : 0.03;
-
-    try {
-      this.bgmGain.gain.setTargetAtTime(targetGain * this.masterVolume * this.ambientVolume, this.ctx.currentTime, 0.35);
-    } catch {
-      return;
-    }
-
-    if (targetMode !== this.currentBgmMode) {
-      this.currentBgmMode = targetMode;
-      this.bgmStepTimer = 0;
-    }
-    if (targetMode === 'silent' || this.ctx.state !== 'running') return;
-
-    this.bgmStepTimer -= dt;
-    if (this.bgmStepTimer > 0) return;
-
-    const i = this.bgmStepIndex++;
-    if (targetMode === 'day') {
-      const melody = [261.63, 293.66, 329.63, 392.0, 440.0, 392.0, 329.63, 293.66];
-      const f = melody[i % melody.length];
-      this.tone(f, f, 0.65, 'sine', 0.45, 0, this.bgmGain);
-      if (i % 4 === 0) this.tone(f * 0.5, f * 0.5, 0.9, 'triangle', 0.3, 0, this.bgmGain);
-      this.bgmStepTimer = 0.9;
-    } else if (targetMode === 'night') {
-      const bass = [130.81, 123.47, 110.0, 116.54];
-      const top = [261.63, 311.13, 246.94, 220.0];
-      const bf = bass[i % bass.length];
-      this.tone(bf, bf * 0.99, 1.05, 'triangle', 0.42, 0, this.bgmGain);
-      if (i % 2 === 1) {
-        const tf = top[(i >> 1) % top.length];
-        this.tone(tf, tf * 0.98, 0.7, 'sine', 0.28, 0, this.bgmGain);
-      }
-      this.bgmStepTimer = 1.2;
-    } else if (targetMode === 'combat') {
-      const riff = [110, 110, 130.81, 110, 146.83, 130.81, 110, 98];
-      const f = riff[i % riff.length];
-      this.tone(f, f * 0.98, 0.19, 'sawtooth', 0.42, 0, this.bgmGain);
-      if (i % 4 === 0) this.tone(f * 2, f * 2, 0.12, 'square', 0.22, 0, this.bgmGain);
-      this.bgmStepTimer = 0.24;
-    } else if (targetMode === 'rocket') {
-      const bass = [110, 110, 130.81, 146.83, 164.81, 146.83, 130.81, 123.47];
-      const arp = [220, 261.63, 329.63, 440, 392, 329.63, 261.63, 246.94];
-      const bf = bass[i % bass.length];
-      const af = arp[i % arp.length];
-      this.tone(bf, bf, 0.18, 'sawtooth', 0.36, 0, this.bgmGain);
-      this.tone(af, af * 1.01, 0.15, 'triangle', 0.34, 0, this.bgmGain);
-      this.bgmStepTimer = 0.2;
-    }
   }
 }
