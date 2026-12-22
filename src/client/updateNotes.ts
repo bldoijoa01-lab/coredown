@@ -7,6 +7,11 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 19, date: '2026-12-22', title: '불시착·교신 소리 새 단장', items: [
+    '불시착 경보, 추락, 충돌 소리를 새로 만들었어요.',
+    '도담이 말할 때 글자에 맞춰 옹알옹알 목소리가 들려요.',
+    '버튼, 상자 여닫기, 아이템 줍기에도 소리가 나요.',
+  ] },
   { id: 18, date: '2026-12-22', title: '끊김 없는 불시착', items: [
     '컷신이 검게 끊기지 않고, 함선이 게임 화면으로 떨어져 그 자리에 박혀요.',
   ] },
