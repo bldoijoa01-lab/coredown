@@ -100,6 +100,20 @@ describe('밤마다 오는 습격', () => {
     expect(raiders(sim)).toHaveLength(2);
   });
 
+  it('still raids the first night when the base is powered on late', () => {
+    for (const at of [20, 120, 200, 260]) {
+      const sim = new GameSimulation(7, 256, { worldLayout: NEW_WORLD_LAYOUT });
+      const alive = () => { sim.player.hp = sim.player.maxHp; if (sim.coreState) sim.coreState.hp = sim.coreState.maxHp; };
+      run(sim, at);
+      sim['activateShipBase'](sim.player);
+      let raided = -1;
+      run(sim, 560 - at, () => { alive(); if (sim.nights!.sent && raided < 0) raided = sim.timeOfDay; });
+      expect(raided, `${at}s`).not.toBe(-1);
+      run(sim, 60, alive);
+      expect(sim.nights!.night, `${at}s`).toBe(2);
+    }
+  });
+
   it('drops an attack when its nest dies and stays quiet with no nests', () => {
     const sim = base();
     sim.timeOfDay = 0.5;

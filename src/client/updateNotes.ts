@@ -7,6 +7,7 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 60, date: '2026-12-22', title: '첫날 밤부터 습격', items: ['새 월드에서 기지를 조금 늦게 켜도 첫날 밤부터 습격이 와요.'] },
   { id: 59, date: '2026-12-22', title: '총 강화', items: [
     '볼트 소총 피해 28 → 40, 산탄총 알당 14 → 20, 파열 소총 30 → 44(폭발 20 → 30).',
     '세 총 모두 더 빨리 쏴요.',
