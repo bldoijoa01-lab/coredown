@@ -17,6 +17,9 @@ const RAID_BY_NEST: Record<NestEntity['archetypeId'], RaidTypeId> = {
   canyon_nest: 'swoop', armored_nest: 'breach', spore_nest: 'miasma',
 };
 
+/** 이 둥지에서 주로 오는 습격. */
+export const nestRaid = (nest: Pick<NestEntity, 'archetypeId'>): RaidTypeId => RAID_BY_NEST[nest.archetypeId];
+
 /** 습격대의 i번째 개체. */
 export function raidEnemy(type: RaidTypeId, i: number, count: number): EnemyKind {
   switch (type) {

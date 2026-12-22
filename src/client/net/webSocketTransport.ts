@@ -461,6 +461,14 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'ping', x, y });
   }
 
+  public requestVoteCard(index: number): void {
+    this.sendAction({ type: 'vote_card', index });
+  }
+
+  public requestRerollCards(): void {
+    this.sendAction({ type: 'reroll_cards' });
+  }
+
   public requestAntennaSignal(direction: SignalDirection): void {
     this.sendAction({ type: 'antenna_signal', direction });
   }

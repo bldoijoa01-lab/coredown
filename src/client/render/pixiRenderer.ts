@@ -764,7 +764,7 @@ export class PixiRenderer {
       const tx = (hovered.x + 0.5) * TILE_PX;
       const ty = (hovered.y + 0.5) * TILE_PX;
       this.buildAreaGraphics
-        .circle(tx, ty, BALANCE.TURRET_RANGE * TILE_PX)
+        .circle(tx, ty, sim.turretRange * TILE_PX)
         .fill({ color: 0x45e8ff, alpha: 0.05 })
         .stroke({ width: 1.2, color: 0x45e8ff, alpha: 0.45 });
 
@@ -1659,6 +1659,9 @@ export class PixiRenderer {
     if (sim.enemies.length > 0) {
       const e = sim.enemies[0];
       targetAngle = Math.atan2(e.y - sim.player.y, e.x - sim.player.x);
+    } else {
+      // 두 방향에서 오는 밤에는 화살표도 두 개다.
+      for (const a of sim.nights?.attacks.slice(1) ?? []) this.drawEdgeArrow(viewW, viewH, a.directionRad, 0xff574a, 0xffe0b2);
     }
     this.drawEdgeArrow(viewW, viewH, targetAngle, 0xff574a, 0xffe0b2);
   }

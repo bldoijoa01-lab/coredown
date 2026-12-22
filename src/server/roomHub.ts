@@ -695,6 +695,7 @@ export class RoomHub {
   }
 
   private wireRoomEvents(room: GameRoom): void {
+    if (room.crew) room.sim.captainId = crewPlayerId(room.crew.owner);
     const emitEvent = (ev: SimEventPacket): void => {
       this.broadcastRoom(room, { type: 'event', event: ev });
     };
