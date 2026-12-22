@@ -56,6 +56,9 @@ export class TitleScreen {
     this.root.querySelector('.flight-side')!.append(profileCard, this.recent);
     this.panel.className = 'flight-dialog';
     host.append(this.root, this.panel);
+    const hint = document.createElement('p'); hint.className = 'flight-sound-hint'; hint.textContent = '아무 곳이나 누르면 소리가 켜져요';
+    this.root.append(hint);
+    for (const type of ['pointerdown', 'keydown'] as const) document.addEventListener(type, () => hint.remove(), { once: true, capture: true });
     this.root.addEventListener('pointermove', (event) => {
       this.root.style.setProperty('--fx', `${(event.clientX / window.innerWidth - .5) * 24}px`);
       this.root.style.setProperty('--fy', `${(event.clientY / window.innerHeight - .5) * 16}px`);

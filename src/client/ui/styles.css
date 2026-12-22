@@ -1600,3 +1600,5 @@ body {
 }
 /* 터치 기기에는 키보드 조작 안내가 필요 없고 구르기 버튼 자리와 겹친다. */
 @media (pointer: coarse) { .top-right-stack > .help-panel { display:none; } }
+
+.flight-sound-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); margin: 0; padding: 4px 12px; font-size: 13px; color: #bfeede; background: #061a20cc; pointer-events: none; z-index: 2; white-space: nowrap; }

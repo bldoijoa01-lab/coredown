@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 22, date: '2026-12-22', title: '메인 화면 음악과 버튼 소리', items: [
+    '메인 화면에서도 처음 누르는 순간부터 음악이 나와요.',
+    '버튼을 누르거나 마우스를 올리면 소리가 나요.',
+  ] },
   { id: 21, date: '2026-12-22', title: '첫 화면에서 방 만들기', items: [
     "첫 화면의 '방 만들기'를 누르면 친구와 함께 하는 상시 서버 방을 바로 만들 수 있어요. 공용 접속 코드 4자리가 필요해요.",
   ] },
