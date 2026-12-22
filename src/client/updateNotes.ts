@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 12, date: '2026-12-22', title: '이어지는 게임 시작', items: [
+    '새 게임은 우주선이 날아오다 고장 나 추락하고, 떨어진 자리에서 바로 시작해요.',
+    '이어하기와 참가는 메인 화면이 게임 화면으로 자연스럽게 녹아들어요.',
+  ] },
   { id: 11, date: '2026-12-22', title: '멀티 입력 지연 개선', items: [
     '협동에서 내 캐릭터가 키를 누르는 즉시 움직여요.',
     '상시 협동 서버를 아시아로 옮겼어요. 저장한 방은 그대로 열려요.',

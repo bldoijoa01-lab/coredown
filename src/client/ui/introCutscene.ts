@@ -1,4 +1,4 @@
-export type IntroBeatId = 'alarm' | 'fall' | 'impact' | 'wake' | 'goal';
+export type IntroBeatId = 'cruise' | 'alarm' | 'fall' | 'impact' | 'wake' | 'goal';
 
 export interface IntroBeat {
   id: IntroBeatId;
@@ -14,23 +14,24 @@ export interface IntroInfo {
   copperDirection: string;
 }
 
-/** 시작 컷신의 5비트 타임라인(약 13초). 순수 데이터라 테스트할 수 있다. */
+/** 시작 컷신의 6비트 타임라인(약 14초). 순수 데이터라 테스트할 수 있다. */
 export function buildIntroTimeline(info: IntroInfo): IntroBeat[] {
   return [
-    { id: 'alarm', start: 0, end: 2000, line: '주 추진기 이상. 궤도 이탈.' },
-    { id: 'fall', start: 2000, end: 5000, line: '비상 착륙을 시도합니다.' },
-    { id: 'impact', start: 5000, end: 7000, line: '' },
-    { id: 'wake', start: 7000, end: 10000, line: '' },
+    { id: 'cruise', start: 0, end: 2800, line: '목표 행성 접근 중.' },
+    { id: 'alarm', start: 2800, end: 4800, line: '주 추진기 이상. 궤도 이탈.' },
+    { id: 'fall', start: 4800, end: 7600, line: '비상 착륙을 시도합니다.' },
+    { id: 'impact', start: 7600, end: 9000, line: '' },
+    { id: 'wake', start: 9000, end: 11000, line: '' },
     {
       id: 'goal',
-      start: 10000,
-      end: 13000,
+      start: 11000,
+      end: 14000,
       line: `잔해 신호 ${info.wreckDirection}. 구리 광맥 ${info.copperDirection}. 나무와 돌부터 모으세요.`,
     },
   ];
 }
 
-export const INTRO_TOTAL_MS = 13000;
+export const INTRO_TOTAL_MS = 14000;
 
 export interface IntroHooks {
   onBeat?: (id: IntroBeatId) => void;
@@ -43,7 +44,6 @@ export interface IntroHooks {
  */
 export function playIntroCutscene(
   root: HTMLElement,
-  scene: HTMLElement,
   info: IntroInfo,
   steady: boolean,
   hooks: IntroHooks,
@@ -54,6 +54,10 @@ export function playIntroCutscene(
   if (steady) card.classList.add('steady');
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-label', '불시착 컷신');
+  const space = document.createElement('div');
+  space.className = 'intro-space';
+  space.setAttribute('aria-hidden', 'true');
+  space.innerHTML = '<i class="intro-stars"></i><i class="intro-planet"></i><div class="intro-ship"><i></i></div>';
   const fx = document.createElement('div');
   fx.className = 'intro-fx';
   fx.setAttribute('aria-hidden', 'true');
@@ -63,7 +67,7 @@ export function playIntroCutscene(
   const skip = document.createElement('button');
   skip.className = 'btn intro-skip';
   skip.textContent = '건너뛰기 (Space)';
-  card.append(scene, fx, caption, skip);
+  card.append(space, fx, caption, skip);
   root.append(card);
   skip.focus();
 
@@ -74,7 +78,8 @@ export function playIntroCutscene(
     done = true;
     timers.forEach((id) => clearTimeout(id));
     window.removeEventListener('keydown', onKey, true);
-    card.remove();
+    card.classList.add('out');
+    window.setTimeout(() => card.remove(), 900);
     hooks.onFinish();
   };
   const onKey = (event: KeyboardEvent) => {
