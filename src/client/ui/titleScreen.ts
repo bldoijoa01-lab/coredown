@@ -38,6 +38,7 @@ export class TitleScreen {
   private readonly avatar = document.createElement('div');
   private readonly panel = document.createElement('dialog');
   private leaveTimer = 0;
+  private invites = 0;
   private readonly inviteNotice = document.createElement('section');
   private readonly accountButton = button('계정', () => this.account());
   constructor(host: HTMLElement, readonly profile: FlightProfile, private readonly callbacks: {
@@ -46,22 +47,19 @@ export class TitleScreen {
     this.root.className = 'flight-title';
     this.root.innerHTML = `<div class="flight-land" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="flight-shell"><header class="flight-wordmark"><span>개척 원정대 / 07</span><h1>COREDOWN<span>.</span></h1><p>외계 행성 협동 생존 디펜스</p><nav aria-label="메인 메뉴"></nav></header><aside class="flight-side"></aside></div><footer>비상 주파수 01 <span>●</span> 지표면 통신 대기 중 <b>v0.7</b></footer>`;
     const nav = this.root.querySelector('nav')!;
-    const menus: [string, LobbyTab][] = [['새 게임 시작', 'create'], ['이어하기', 'continue'], ['멀티 참가', 'join'], ['월드 관리', 'manage']];
-    const menuButton = (label: string, index: number, action: () => void) => {
+    const menus: [string, () => void][] = [
+      ['새 게임 시작', () => callbacks.open('create')],
+      ['이어하기', () => callbacks.open('continue')],
+      ['함께하기', () => this.together()],
+      ['설정', () => this.settings()],
+    ];
+    menus.forEach(([label, action], i) => {
       const control = button(label, action, 'flight-menu');
-      control.dataset.index = String(index).padStart(2, '0');
+      control.dataset.index = String(i + 1).padStart(2, '0');
       control.setAttribute('aria-label', label);
       nav.append(control);
-    };
-    menus.forEach(([label, tab], i) => {
-      if (tab === 'join') {
-        menuButton('우리 방', i + 1, () => callbacks.crew());
-        menuButton('방 만들기', i + 2, () => callbacks.createRoom());
-      }
-      menuButton(label, tab === 'join' || tab === 'manage' ? i + 3 : i + 1, () => callbacks.open(tab));
     });
-    menuButton('설정', 7, () => this.settings());
-    menuButton('업데이트 내역', 8, () => this.updates(UPDATE_NOTES));
+    this.root.querySelector('footer')!.append(button('업데이트 내역', () => this.updates(UPDATE_NOTES), 'flight-footlink'));
     const profileCard = document.createElement('section'); profileCard.className = 'flight-card flight-pilot';
     this.avatar.className = 'flight-avatar'; this.avatar.setAttribute('aria-hidden', 'true');
     const detail = document.createElement('div'); detail.append(this.pilot, button('외형 변경', () => this.appearance()), this.accountButton);
@@ -86,8 +84,9 @@ export class TitleScreen {
   get isOpen(): boolean { return !this.root.hidden; }
   /** 확인하지 않은 초대를 메뉴 숫자와 알림 카드로 보여 준다. */
   setInvites(invites: readonly { owner: string; name: string }[]): void {
-    const menu = this.root.querySelector<HTMLButtonElement>('.flight-menu[aria-label^="우리 방"]')!;
-    menu.textContent = invites.length ? `우리 방 · 새 초대 ${invites.length}` : '우리 방';
+    this.invites = invites.length;
+    const menu = this.root.querySelector<HTMLButtonElement>('.flight-menu[aria-label^="함께하기"]')!;
+    menu.textContent = invites.length ? `함께하기 · 새 초대 ${invites.length}` : '함께하기';
     menu.setAttribute('aria-label', menu.textContent);
     menu.classList.toggle('has-invite', invites.length > 0);
     const [first] = invites;
@@ -118,6 +117,21 @@ export class TitleScreen {
         load.disabled = true;
         void this.callbacks.load(meta).catch(() => { detail.textContent = '바로 이어가지 못했어요. 이어하기에서 이 월드를 다시 선택해 주세요.'; }).finally(() => { load.disabled = false; });
       }); this.recent.append(load);
+    }
+  }
+  /** 친구와 하는 세 가지 길을 한곳에 모은다. */
+  private together(): void {
+    this.open('함께하기');
+    const choices: [string, string, () => void][] = [
+      [this.invites ? `우리 방 · 새 초대 ${this.invites}` : '우리 방', '닉네임으로 초대한 친구만 들어오고 항상 열려 있어요.', () => this.callbacks.crew()],
+      ['방 만들기', '방 코드나 초대 링크를 보내 바로 같이 해요.', () => this.callbacks.createRoom()],
+      ['코드로 참가', '친구에게 받은 방 코드로 들어가요.', () => this.callbacks.open('join')],
+    ];
+    for (const [label, note, action] of choices) {
+      const choice = button(label, () => { this.panel.close(); action(); }, 'btn flight-choice');
+      const detail = document.createElement('small'); detail.textContent = note;
+      choice.append(detail);
+      this.panel.append(choice);
     }
   }
   account(): void {
@@ -220,6 +234,6 @@ export class TitleScreen {
     select.value = this.profile.graphics;
     select.addEventListener('change', () => { this.profile.graphics = select.value as GraphicsQuality; this.save(); });
     quality.append(select); this.panel.append(quality);
-    const help = document.createElement('p'); help.textContent = isTouchDevice() ? '왼쪽 조이스틱으로 이동 · 화면을 꾹 눌러 채굴·공격 · 오른쪽 버튼으로 상호작용·구르기' : '이동 WASD · 구르기 Shift · 상호작용 우클릭 · 가방 E · 지도 M · 안내서 B · 오버레이 F1~F4 · 메뉴 Esc'; this.panel.append(help);
+    const help = document.createElement('p'); help.textContent = isTouchDevice() ? '왼쪽 조이스틱으로 이동 · 화면을 꾹 눌러 채굴·공격 · 오른쪽 버튼으로 상호작용·구르기' : '이동 WASD · 구르기 Shift · 상호작용 우클릭(G) · 채집·공격 좌클릭(F) · 가방 E · 지도 M · 안내서 B · 오버레이 F1~F4 · 메뉴 Esc'; this.panel.append(help);
   }
 }

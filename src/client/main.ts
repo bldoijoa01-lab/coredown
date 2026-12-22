@@ -152,7 +152,7 @@ async function bootstrap(): Promise<void> {
   const isCrew = (): boolean => transport instanceof WebSocketTransport && !!transport.crew;
   const copyInviteLink = async (): Promise<boolean> => {
     if (isCrew()) {
-      hud.showToast("우리 방은 메인 화면의 '우리 방'에서 친구 닉네임으로 초대해요.", 3.2);
+      hud.showToast("우리 방은 메인 화면의 '함께하기 → 우리 방'에서 친구 닉네임으로 초대해요.", 3.2);
       return false;
     }
     const link = buildInviteLink();
@@ -782,7 +782,7 @@ async function bootstrap(): Promise<void> {
       title.setInvites(unseen);
       crewPanel.refresh(rooms);
       // 게임 중에는 한 번만 짧게 알린다.
-      if (inSession && fresh[0]) hud.showToast(`${fresh[0].owner}님이 '${fresh[0].name}'에 초대했어요. 메인 화면의 '우리 방'에서 확인해요.`, 6);
+      if (inSession && fresh[0]) hud.showToast(`${fresh[0].owner}님이 '${fresh[0].name}'에 초대했어요. 메인 화면의 '함께하기 → 우리 방'에서 확인해요.`, 6);
     },
   });
   inviteWatch.start();
