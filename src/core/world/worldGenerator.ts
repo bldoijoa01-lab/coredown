@@ -527,7 +527,8 @@ const CRASH_SITES = [[0, -3], [-3, -3], [1, -4], [-1, -4]] as const;
 export const CARGO_LOOT: readonly (readonly { id: ItemId; count: number }[])[] = [
   [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.Fiber, count: 2 }],
   [{ id: ItemId.Wood, count: 3 }, { id: ItemId.Fiber, count: 2 }],
-  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }],
+  // 첫 습격에 쓸 비상 포탑.
+  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.TurretItem, count: 1 }, { id: ItemId.BasicAmmo, count: 30 }],
 ];
 
 /** 원정지 '추락한 화물칸'. 착륙지에서 멀리 떨어진 네 곳 중 하나이며 새 배치의 월드에만 있다. */

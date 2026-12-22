@@ -47,3 +47,19 @@ describe('starter task', () => {
     expect(at({ moved: true, crates: 0, hasCore: true }, { [ItemId.WoodSpear]: 1 })?.step).toBe(5);
   });
 });
+
+describe('opening raids radio', () => {
+  const at = (items: Items, flags: string[], extra: Partial<StarterState> = {}) =>
+    starterTask(state(items, { hasCore: true, shipBase: true, flags: new Set(flags), ...extra }));
+  it('teaches the spear, then the turret, then returns to the usual steps', () => {
+    expect(at({}, ['prologue:start'])?.title).toBe('첫 습격: 창부터 만들기');
+    expect(at(gear, ['prologue:start'])?.title).toBe('첫 습격: 창으로 막기');
+    expect(at(gear, ['prologue:start', 'prologue:wave1'], { underAttack: true })?.title).toBe('첫 습격: 창으로 막기');
+    expect(at(gear, ['prologue:start', 'prologue:wave1'])?.title).toBe('두 번째 습격: 포탑 세우기');
+    expect(at(gear, ['prologue:start', 'prologue:wave1', 'prologue:wave2'], { underAttack: true, turrets: 1 })?.title).toBe('두 번째 습격: 포탑에 탄약 넣기');
+    // 선물 받은 포탑을 세웠어도 작업대와 용광로 안내는 이어진다.
+    const done = ['prologue:start', 'prologue:wave1', 'prologue:wave2'];
+    expect(at(gear, done, { turrets: 1 })?.title).toBe('작업대 만들기');
+    expect(at(gear, [...done, 'built:furnace'], { turrets: 1 })).toBeNull();
+  });
+});
