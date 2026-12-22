@@ -3,6 +3,7 @@ import {
   GREENHOUSE_COST, ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, RESEARCH_CATALOG, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, getTierDisplayName, ToolTier,
 } from '../../core';
+import { POWER_USE } from './materialHints';
 
 /** 본문 한 줄. 문자열 사이에 다른 항목으로 가는 링크를 끼운다. */
 export type Segment = string | { readonly text: string; readonly to: string };
@@ -361,7 +362,10 @@ const topics: Entry[] = [
     legend: ['core', '코어가 뛰는 한 함선은 죽지 않은 것이라고 한다.'],
   }),
   topic('설비와 전력', 'power', '전선과 전력', {
-    what: [[`전선은 버티는 전력이 달라요. 구리선 ${BALANCE.POWER_COPPER_WIRE_WATTS}W, 철선 ${BALANCE.POWER_IRON_WIRE_WATTS}W, 고급선 ${BALANCE.POWER_ADVANCED_WIRE_WATTS}W.`],
+    what: [['전기가 있어야 돌아가는 것: ', ...(Object.keys(POWER_USE).map(Number) as ItemId[]).flatMap((id, i) => [...(i ? [', '] : []), link(id), ` ${POWER_USE[id]}W`]), '. 로켓을 충전할 때도 써요.'],
+      [`기지가 처음에 ${BALANCE.POWER_CORE_AUX_WATTS_LV1}W를 그냥 줘요. 포탑 두 대만큼이에요. 더 지으려면 발전 설비가 필요해요.`],
+      ['화면 왼쪽 위 숫자는 쓰는 전기/만드는 전기예요. 모자라면 설비가 느려지거나 멈춰요.'],
+      [`전선은 버티는 전력이 달라요. 구리선 ${BALANCE.POWER_COPPER_WIRE_WATTS}W, 철선 ${BALANCE.POWER_IRON_WIRE_WATTS}W, 고급선 ${BALANCE.POWER_ADVANCED_WIRE_WATTS}W.`],
       ['넘치면 전선이 끊어져요. ', link(ItemId.FuseItem), '가 있으면 대신 끊어져요.']],
     tips: [['철 주괴 2개를 고른 채 연결하면 철선을 써요.'], [link(ItemId.GeneratorItem), ' · ', link(ItemId.SolarPanelItem), ' · ', link(ItemId.GeothermalGeneratorItem)]],
   }),

@@ -13,6 +13,7 @@ import { itemEntryId } from './handbookData';
 import { TipCard } from './tipCard';
 import { RelicCard } from './relicCard';
 import { DawnPanel } from './dawnPanel';
+import { POWER_MAKE, POWER_USE, TIP_MATERIALS, materialUse } from './materialHints';
 import { isRecipeRevealed, nextMaterial } from '../../core/items/recipeReveal';
 import { findRelic } from '../../core/simulation/relics';
 
@@ -830,6 +831,8 @@ export class Stage1Hud {
       achieved: ADVANCEMENTS.some((a) => a.id !== 'start' && sim.guideFlags.has(advancementFlag(a.id))),
       satiety: sim.player.satiety, players: sim.getConnectedPlayers().length, night: sim.isNight(),
       hangarSite: !sim.hangar, hangarBuilt: !!sim.hangar, touch: isTouchDevice(),
+      powerShort: sim.turrets.size > 0 && [...sim.turrets.keys()].some((key) => sim.power.satisfactionOf(key) < 1),
+      materials: new Set(TIP_MATERIALS.filter((id) => sim.player.inventory.countOf(id) > 0)),
     }, busy);
   }
 
@@ -925,7 +928,10 @@ export class Stage1Hud {
       rowPower.classList.toggle('low-power', sat < 100);
       const color = sat >= 100 ? '#9be564' : sat >= 50 ? '#ffe27a' : '#ff7a6e';
       const batt = pw.capacityWs > 0 ? ` · ${Math.round(pw.storedWs)}/${pw.capacityWs}Ws` : '';
-      rowPower.innerHTML = `<strong style="color:${color};display:inline-flex;align-items:center;gap:3px"><img class="hud-px-icon-sm" src="${getHudIconUrl('power')}" alt="" />${Math.round(pw.supplyWatts)}/${Math.round(pw.demandWatts)}W</strong><span class="muted">${sat}%${batt}</span>`;
+      rowPower.innerHTML = `<strong style="color:${color};display:inline-flex;align-items:center;gap:3px"><img class="hud-px-icon-sm" src="${getHudIconUrl('power')}" alt="" />전기 ${Math.round(pw.demandWatts)}/${Math.round(pw.supplyWatts)}W</strong><span class="muted">${sat < 100 ? '부족!' : '쓰는 중'}${batt}</span>`;
+      rowPower.title = `쓰는 전기 ${Math.round(pw.demandWatts)}W / 만드는 전기 ${Math.round(pw.supplyWatts)}W. 눌러서 설명 보기`;
+      rowPower.style.cursor = 'pointer';
+      rowPower.onclick = () => this.openHandbook('power');
     }
     this.statusEl.append(hpBar, dashBar);
     if (showO2) {
@@ -1344,35 +1350,35 @@ export class Stage1Hud {
 
     switch (itemId) {
       case ItemId.AssemblerItem:
-        return `소비 ${BALANCE.POWER_ASSEMBLER_WATTS}W · 반경 ${BALANCE.ASSEMBLER_IO_RADIUS} 자동생산`;
+        return `전기 ${BALANCE.POWER_ASSEMBLER_WATTS}W 사용 · 반경 ${BALANCE.ASSEMBLER_IO_RADIUS} 자동생산`;
       case ItemId.ResearchStationItem:
-        return `소비 ${BALANCE.POWER_RESEARCH_STATION_WATTS}W · 연구 해금`;
+        return `전기 ${BALANCE.POWER_RESEARCH_STATION_WATTS}W 사용 · 연구 해금`;
       case ItemId.TurretItem:
-        return `소비 ${this.transport.getSimulation().turretWatts}W · 사거리 ${this.transport.getSimulation().turretRange}`;
+        return `전기 ${this.transport.getSimulation().turretWatts}W 사용 · 사거리 ${this.transport.getSimulation().turretRange}`;
       case ItemId.GeneratorItem:
-        return `발전 ${BALANCE.POWER_GENERATOR_WATTS}W (나무)`;
+        return `전기 ${BALANCE.POWER_GENERATOR_WATTS}W 생산 (연료 필요)`;
       case ItemId.SolarPanelItem:
-        return `낮 발전 ${BALANCE.POWER_SOLAR_DAY_WATTS}W`;
+        return `낮에 전기 ${BALANCE.POWER_SOLAR_DAY_WATTS}W 생산`;
       case ItemId.GeothermalGeneratorItem:
-        return `상시 ${BALANCE.POWER_GEOTHERMAL_WATTS}W (분출구)`;
+        return `항상 전기 ${BALANCE.POWER_GEOTHERMAL_WATTS}W 생산 (분출구 위)`;
       case ItemId.BatteryItem:
-        return `저장 ${BALANCE.POWER_BATTERY_CAPACITY_WS}Ws`;
+        return '남는 전기를 모아 뒀다 써요';
       case ItemId.RelayItem:
-        return `소비 ${BALANCE.POWER_RELAY_WATTS}W · 반경 ${BALANCE.RELAY_BUILD_RADIUS}`;
+        return `전기 ${BALANCE.POWER_RELAY_WATTS}W 사용 · 반경 ${BALANCE.RELAY_BUILD_RADIUS}`;
       case ItemId.PowerSwitchItem:
-        return '소비 0W · 우클릭으로 하위 차단';
+        return '우클릭으로 하위 차단';
       case ItemId.ElectricFenceItem:
-        return `소비 ${BALANCE.POWER_FENCE_WATTS}W · 접촉 감전`;
+        return `전기 ${BALANCE.POWER_FENCE_WATTS}W 사용 · 접촉 감전`;
       case ItemId.DischargeCoilItem:
-        return `소비 ${BALANCE.POWER_COIL_WATTS}W · 반경 ${BALANCE.COIL_SHOCK_RADIUS} 방전 (아군 주의)`;
+        return `전기 ${BALANCE.POWER_COIL_WATTS}W 사용 · 반경 ${BALANCE.COIL_SHOCK_RADIUS} 방전 (아군 주의)`;
       case ItemId.OxygenGeneratorItem:
-        return `소비 ${BALANCE.POWER_OXYGEN_GENERATOR_WATTS}W · 산소 ${BALANCE.OXYGEN_GENERATOR_RADIUS}타일`;
+        return `전기 ${BALANCE.POWER_OXYGEN_GENERATOR_WATTS}W 사용 · 산소 ${BALANCE.OXYGEN_GENERATOR_RADIUS}타일`;
       case ItemId.ElectricLampItem:
-        return `소비 ${BALANCE.POWER_ELECTRIC_LAMP_WATTS}W · 조명 ${BALANCE.ELECTRIC_LAMP_LIGHT_RADIUS}타일`;
+        return `전기 ${BALANCE.POWER_ELECTRIC_LAMP_WATTS}W 사용 · 조명 ${BALANCE.ELECTRIC_LAMP_LIGHT_RADIUS}타일`;
       case ItemId.VibrationSensorItem:
-        return `소비 ${BALANCE.POWER_VIBRATION_SENSOR_WATTS}W · 감지 ${BALANCE.VIBRATION_SENSOR_RADIUS}/노출 ${BALANCE.VIBRATION_SENSOR_FORCE_SURFACE_RADIUS}`;
+        return `전기 ${BALANCE.POWER_VIBRATION_SENSOR_WATTS}W 사용 · 감지 ${BALANCE.VIBRATION_SENSOR_RADIUS}/노출 ${BALANCE.VIBRATION_SENSOR_FORCE_SURFACE_RADIUS}`;
       case ItemId.DecoyBeaconItem:
-        return `소비 ${BALANCE.POWER_DECOY_BEACON_WATTS}W · 유인 ${BALANCE.DECOY_BEACON_LURE_RADIUS}타일`;
+        return `전기 ${BALANCE.POWER_DECOY_BEACON_WATTS}W 사용 · 유인 ${BALANCE.DECOY_BEACON_LURE_RADIUS}타일`;
       case ItemId.ReinforcedWallItem:
         return `방벽 HP ${BALANCE.REINFORCED_WALL_MAX_HP}`;
       case ItemId.RocketPadItem:
@@ -1383,8 +1389,10 @@ export class Stage1Hud {
         return '전선에 우클릭으로 장착 (0.5초 차단)';
       case ItemId.OxygenTank:
         return '저산소 소모 감소';
-      default:
-        return '';
+      default: {
+        const use = materialUse(itemId);
+        return use && `쓰는 곳: ${use}`;
+      }
     }
   }
 
@@ -1682,9 +1690,11 @@ export class Stage1Hud {
           status === CraftResult.TechLocked && r.requiredTech
             ? ` <span class="ing-missing">[연구 필요: ${getTechDefinition(r.requiredTech)?.displayName ?? r.requiredTech}]</span>`
             : '';
+        const uses = POWER_USE[r.outputId], makes = POWER_MAKE[r.outputId];
+        const powerTag = uses ? ` <span class="power-tag">전기 ${uses}W 사용</span>` : makes ? ` <span class="power-tag makes">전기 ${makes}W 생산</span>` : '';
         const info = document.createElement('div');
         info.innerHTML =
-          `<div class="recipe-name">${r.displayName} ×${r.outputCount}${lockTag}</div>` +
+          `<div class="recipe-name">${r.displayName} ×${r.outputCount}${powerTag}${lockTag}</div>` +
           `<div class="recipe-ings">${r.ingredients
             .map((ing) => {
               const owned = sim.player.inventory.countOf(ing.id);
