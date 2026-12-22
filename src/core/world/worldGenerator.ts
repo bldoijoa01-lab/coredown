@@ -126,6 +126,25 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
     refundItem: ItemId.None,
     regrowSeconds: 0,
   },
+  [TileObjectType.CoalWall]: {
+    type: TileObjectType.CoalWall, displayName: '석탄 광맥', maxHp: 60, requiredToolTier: ToolTier.Stone,
+    primaryDrop: ItemId.Coal, primaryDropCount: 2, secondaryDrop: ItemId.Stone, secondaryDropCount: 1,
+    isPlayerBuilt: false, refundItem: ItemId.None, regrowSeconds: 0,
+  },
+  [TileObjectType.TinWall]: {
+    type: TileObjectType.TinWall, displayName: '주석 광맥', maxHp: 70, requiredToolTier: ToolTier.Stone,
+    primaryDrop: ItemId.TinOre, primaryDropCount: 2, secondaryDrop: ItemId.Stone, secondaryDropCount: 1,
+    isPlayerBuilt: false, refundItem: ItemId.None, regrowSeconds: 0,
+  },
+  [TileObjectType.QuartzWall]: {
+    type: TileObjectType.QuartzWall, displayName: '석영 광맥', maxHp: 70, requiredToolTier: ToolTier.Stone,
+    primaryDrop: ItemId.Quartz, primaryDropCount: 2, secondaryDrop: ItemId.Stone, secondaryDropCount: 1,
+    isPlayerBuilt: false, refundItem: ItemId.None, regrowSeconds: 0,
+  },
+  [TileObjectType.AlloyFurnace]: facility(TileObjectType.AlloyFurnace, '합금로', 120, ItemId.AlloyFurnaceItem),
+  [TileObjectType.AutoMiner]: facility(TileObjectType.AutoMiner, '자동 채굴기', 100, ItemId.MinerItem),
+  [TileObjectType.Pipe]: facility(TileObjectType.Pipe, '파이프', 30, ItemId.PipeItem),
+  [TileObjectType.GlassWall]: facility(TileObjectType.GlassWall, '유리창 벽', 80, ItemId.GlassWallItem),
   [TileObjectType.CopperOreWall]: {
     type: TileObjectType.CopperOreWall,
     displayName: '구리 광맥',
@@ -601,6 +620,13 @@ export class ConcentricWorldGenerator {
   /** 착륙지 주변의 빈 풀밭에 다시 자라는 야생 작물을 더한다. */
   public generateTile(x: number, y: number, layer: number): TileData {
     const tile = this.generateTerrain(x, y, layer);
+    // 암석 지대의 돌벽 일부는 석탄·주석·석영 광맥이다. 지형의 막힘은 그대로다.
+    if (layer === 0 && tile.object === TileObjectType.StoneWall && (tile.biome === BiomeType.ShallowRocks || tile.biome === BiomeType.DeepRocks)
+        && !this.landmarks.some((site) => Math.abs(x - site.x) <= 4 && Math.abs(y - site.y) <= 3)) {
+      const vein = hash01(x, y, layer, this.seed + 1201);
+      const ore = vein < 0.08 ? TileObjectType.CoalWall : vein < 0.13 ? TileObjectType.TinWall : vein < 0.18 ? TileObjectType.QuartzWall : null;
+      if (ore !== null) return createTileWithObject(tile.ground, tile.biome, ore);
+    }
     if (layer !== 0 || tile.object !== TileObjectType.None || tile.ground !== GroundType.Grass) return tile;
     const dist = Math.hypot(x, y);
     // 씨앗을 처음 얻는 곳이 반드시 있도록 세 칸은 고정한다.

@@ -461,8 +461,8 @@ export class PixiRenderer {
       this.zoom,
       sim.player.x,
       sim.player.y,
-      // 버섯 스튜의 밤눈: 내 캐릭터 둘레가 밝아진다.
-      sim.player.foodBuff === 'stew'
+      // 버섯 스튜의 밤눈과 광부 헬멧의 머리등: 내 캐릭터 둘레가 밝아진다.
+      sim.player.foodBuff === 'stew' || sim.player.inventory.countOf(ItemId.MinerHelmet) > 0
         ? [...this.objectLayer.visibleLights, { worldX: sim.player.x, worldY: sim.player.y, radiusTiles: 8, colorHex: '#9ff5df', bloomHex: 0x6fe8cc, intensity: 0.75, flickerSeed: 1 }]
         : this.objectLayer.visibleLights,
     );

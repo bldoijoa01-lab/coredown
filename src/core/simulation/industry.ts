@@ -1,0 +1,26 @@
+import { ItemId } from '../items/itemTypes';
+import type { TileCoord } from '../world/coords';
+import { TileObjectType } from '../world/types';
+
+/** 채굴기를 올릴 수 있는 광맥과 거기서 나오는 광석. */
+export const VEIN_ORES: Partial<Record<TileObjectType, ItemId>> = {
+  [TileObjectType.CopperOreWall]: ItemId.CopperOre,
+  [TileObjectType.IronOreWall]: ItemId.IronOre,
+  [TileObjectType.RareOreWall]: ItemId.RareOre,
+  [TileObjectType.CoalWall]: ItemId.Coal,
+  [TileObjectType.TinWall]: ItemId.TinOre,
+  [TileObjectType.QuartzWall]: ItemId.Quartz,
+};
+export const MINER_SECONDS = 5;
+export const MINER_STORE_MAX = 50;
+export const MINER_WATTS = 20;
+/** 석탄 한 개는 발전기를 목재의 세 배 오래 돌린다. */
+export const COAL_FUEL_MULT = 3;
+
+export interface MinerState {
+  readonly coord: TileCoord;
+  /** 채굴기가 올라앉은 광맥. 철거하면 되돌린다. */
+  readonly vein: TileObjectType;
+  progress: number;
+  stored: number;
+}
