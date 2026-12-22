@@ -84,6 +84,7 @@ import {
   type PlayerInputState,
 } from './playerState';
 import { ThreatSystem } from './threatSystem';
+import { evaluateAdvancements } from './advancements';
 
 export const CHEST_INVENTORY_SLOTS = 16;
 
@@ -913,6 +914,7 @@ export class GameSimulation {
     if (!this.guideFlags.has('nest-signal') && this.nests.some((n) => (n.agitation ?? 0) > 0)) {
       this.guideOnce('nest-signal', '둥지가 활동 신호에 반응해요. F4에서 신호 반경을 확인하세요.');
     }
+    evaluateAdvancements(this);
   }
 
   private tickNightRoamers(dt: number, night: boolean): void {
@@ -2063,6 +2065,7 @@ export class GameSimulation {
       this.threat.addActivity(0.25);
     }
 
+    this.guideFlags.add(`placed:${objType}`);
     if (objType === TileObjectType.Workbench) this.guideFlags.add('built:workbench');
     if (objType === TileObjectType.Furnace) this.guideFlags.add('built:furnace');
     if (objType === TileObjectType.Torch || objType === TileObjectType.ElectricLamp) this.guideFlags.add('light-built');
@@ -4191,6 +4194,7 @@ export class GameSimulation {
             pl.openResearchCoord = null;
           }
           this.phase = GamePhase.Victory;
+          evaluateAdvancements(this);
           this.emitRocketEvent({ kind: 'launched' });
           this.emitToast('🎉 탈출 로켓 이륙 성공! 행성 탈출에 성공했습니다!');
         } else {

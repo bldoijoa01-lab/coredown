@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 28, date: '2026-12-22', title: '월드 도전과제', items: [
+    'L 키나 도전과제 버튼으로 나무 모양 도전과제를 열어요. 따라가면 로켓 탈출(엔딩)까지 갈 수 있어요.',
+    '달성하면 오른쪽에 알림이 떠요. 기록은 월드마다 저장되고 팀이 함께 채워요.',
+  ] },
   { id: 27, date: '2026-12-22', title: '화면 정리', items: [
     '조작 (H) 버튼과 조작 안내 창을 없앴어요. 지금 쓸 수 있는 키는 오른쪽 아래에 보여요.',
   ] },
