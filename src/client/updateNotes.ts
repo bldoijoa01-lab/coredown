@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 19, date: '2026-12-22', title: '화물 상자를 직접 열어요', items: [
+    '추락 지점의 화물 상자가 사라지지 않고, 상자처럼 열려요. 안의 재료를 직접 꺼내 담으세요.',
+  ] },
   { id: 18, date: '2026-12-22', title: '끊김 없는 불시착', items: [
     '컷신이 검게 끊기지 않고, 함선이 게임 화면으로 떨어져 그 자리에 박혀요.',
   ] },

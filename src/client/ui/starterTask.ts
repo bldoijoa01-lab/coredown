@@ -36,7 +36,7 @@ export interface StarterTask {
 
 const GATHER = '2번 칸을 누르고 나무·돌·풀을 마우스로 꾹 눌러 캐.';
 const CRATE_COUNT = 3;
-const SALVAGE = '추락한 함선 옆 화물 상자를 가리키고 우클릭(E)을 눌러 열어. 쓸 만한 게 남아 있을 거야.';
+const SALVAGE = '추락한 함선 옆 화물 상자를 가리키고 우클릭(E)을 눌러 열어. 안에 든 건 Shift+클릭으로 가방에 담아.';
 const NAMES: Partial<Record<ItemId, string>> = {
   [ItemId.Wood]: '목재', [ItemId.Stone]: '돌', [ItemId.Fiber]: '섬유', [ItemId.CopperIngot]: '구리 주괴',
 };
@@ -83,7 +83,7 @@ export function starterTask(s: StarterState): StarterTask | null {
     if (!s.moved) return radio(1, '몸부터 움직여 보기', '들려? 살아 있구나! 일단 WASD로 움직여 봐. 다친 데 없는지 보자.');
     if (crates > 0) {
       return {
-        ...radio(2, '화물 상자 열기', `좋아, 멀쩡하네. ${SALVAGE}`),
+        ...radio(2, '화물 상자 비우기', `좋아, 멀쩡하네. ${SALVAGE}`),
         materials: [{ name: '화물 상자', have: CRATE_COUNT - crates, need: CRATE_COUNT }],
       };
     }
