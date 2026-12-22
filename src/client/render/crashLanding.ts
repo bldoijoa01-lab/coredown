@@ -1,0 +1,108 @@
+import { Container, Graphics, Sprite } from 'pixi.js';
+import { TILE_PX } from './pixelSprites';
+
+/** 화면에 내려앉기까지, 먼지가 가라앉기까지, 카메라가 플레이어에게 돌아오기까지(초). */
+const FALL = 1.6;
+const SETTLE = 1.5;
+const RETURN = 0.9;
+
+const clamp = (v: number): number => Math.min(1, Math.max(0, v));
+const rand = (n: number): number => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+const smooth = (p: number): number => p * p * (3 - 2 * p);
+
+export interface LandingFrame {
+  /** 카메라가 함선을 보는 정도(1이면 함선, 0이면 플레이어) */
+  readonly focus: number;
+  readonly zoomScale: number;
+  readonly shake: number;
+  readonly landed: boolean;
+}
+
+/** 게임 화면 안에서 함선이 떨어져 원래 자리에 박히는 연출. 함선 그림은 실제 물체를 그대로 쓴다. */
+export class CrashLanding {
+  public readonly container = new Container();
+  private readonly under = new Graphics();
+  private readonly over = new Graphics();
+  private readonly ship: Sprite;
+  private time = 0;
+  private touched = false;
+
+  constructor(private readonly source: Sprite, private readonly onTouchdown: () => void) {
+    this.ship = new Sprite(source.texture);
+    this.ship.anchor.copyFrom(source.anchor);
+    this.container.addChild(this.under, this.ship, this.over);
+    source.visible = false;
+  }
+
+  public get done(): boolean { return this.time >= FALL + SETTLE + RETURN; }
+  /** 함선 몸통의 중심(타일 좌표) */
+  public get center(): { x: number; y: number } {
+    return { x: this.source.x / TILE_PX, y: (this.source.y - this.source.height * (this.source.anchor.y - 0.5)) / TILE_PX };
+  }
+
+  public destroy(): void {
+    this.source.visible = true;
+    this.container.destroy({ children: true });
+  }
+
+  public update(dt: number): LandingFrame {
+    this.time += dt;
+    const t = this.time;
+    const p = clamp(t / FALL);
+    const after = t - FALL;
+    const { x, y } = this.source;
+    // 왼쪽 위에서 비스듬히 내려와 점점 가파르게 꽂힌다.
+    const dx = -(1 - p) * TILE_PX * 15;
+    const dy = -(1 - p * p) * TILE_PX * 11;
+    const slide = after > 0 ? Math.sin(clamp(after / 0.35) * Math.PI) * 6 : 0;
+    this.ship.x = x + dx + slide;
+    this.ship.y = y + dy - Math.abs(slide) * 0.4;
+    this.ship.rotation = (1 - p) * 0.4;
+    this.under.clear();
+    this.over.clear();
+    const ground = this.center.y * TILE_PX + 20;
+    this.under.ellipse(x + dx, ground, 22 + p * 36, 6 + p * 12).fill({ color: '#04100d', alpha: 0.15 + p * 0.4 });
+
+    if (after < 0) {
+      for (let i = 0; i < 46; i++) {
+        const age = (t * 2.2 + rand(i)) % 1;
+        const color = age < 0.15 ? '#fff6c8' : age < 0.35 ? '#ffb347' : age < 0.6 ? '#d95a2c' : '#3a3038';
+        this.under.circle(
+          this.ship.x - 40 - age * 130 + (rand(i + 9) - 0.5) * 18 * age,
+          this.ship.y - 30 - age * 90 + (rand(i + 5) - 0.5) * 18 * age,
+          10 * (1 - age * 0.6),
+        ).fill({ color, alpha: 0.95 - age * 0.4 });
+      }
+    } else {
+      if (!this.touched) { this.touched = true; this.onTouchdown(); }
+      const cy = this.center.y * TILE_PX + 8;
+      const ring = clamp(after / 0.5);
+      if (ring < 1) this.over.ellipse(x, cy, 30 + ring * 190, 14 + ring * 100).stroke({ color: '#fff0c4', width: 4 * (1 - ring) + 1, alpha: 1 - ring });
+      const fade = clamp(1 - after / SETTLE);
+      for (let i = 0; i < 70; i++) {
+        const angle = rand(i) * Math.PI * 2;
+        const far = (30 + rand(i + 3) * 90) * (1 - (1 - clamp(after / 0.7)) ** 3);
+        const hop = Math.sin(clamp(after / 0.7) * Math.PI) * (10 + rand(i + 4) * 40);
+        this.over.rect(x + Math.cos(angle) * far, cy + Math.sin(angle) * far * 0.55 - hop, 3, 3)
+          .fill({ color: ['#5a3b26', '#33231a', '#ff9a3a', '#3f8a5c'][i % 4]!, alpha: fade });
+      }
+      for (let i = 0; i < 30; i++) {
+        const angle = (i / 30) * Math.PI * 2;
+        const far = 46 + clamp(after) * (18 + rand(i + 20) * 40);
+        this.over.circle(x + Math.cos(angle) * far, cy + Math.sin(angle) * far * 0.5 - after * 10, 8 + rand(i + 21) * 10 + after * 5)
+          .fill({ color: i % 2 ? '#9a8d70' : '#6d685a', alpha: 0.6 * fade });
+      }
+      const flash = 1 - clamp(after / 0.22);
+      if (flash > 0) this.over.circle(x, cy, 130).fill({ color: '#fff8e0', alpha: flash * 0.8 });
+    }
+
+    const back = smooth(clamp((t - FALL - SETTLE) / RETURN));
+    return {
+      focus: 1 - back,
+      // 멀리서 내려다보다가 충돌 순간 원래 거리로 다가선다.
+      zoomScale: 1 - 0.3 * (1 - smooth(p)),
+      shake: after > 0 ? 10 * clamp(1 - after / 0.9) : 0,
+      landed: after >= 0,
+    };
+  }
+}

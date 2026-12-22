@@ -4,7 +4,6 @@ export const SCENE_WIDTH = 384;
 const ALARM = 2800;
 const FALL = 4800;
 const IMPACT = 7600;
-const HIT = IMPACT + 260;
 
 /** 0..1 구간의 진행도. */
 const span = (t: number, from: number, to: number): number => Math.min(1, Math.max(0, (t - from) / (to - from)));
@@ -197,64 +196,17 @@ function fall(g: Draw, art: SceneArt, w: number, h: number, t: number): void {
   }
 }
 
-function impact(g: Draw, art: SceneArt, w: number, h: number, t: number): void {
-  const ground = h * 0.74;
-  const after = span(t, HIT, IMPACT + 1400);
-  const before = span(t, IMPACT, HIT);
-  sky(g, w, h, t, 1);
-  land(g, w, h, 560, ground);
-  const hitX = w * 0.56;
-  const x = t < HIT ? mix(w * 0.26, hitX, before) : hitX + (1 - (1 - after) ** 3) * w * 0.12;
-  const y = t < HIT ? mix(h * 0.24, ground - 10, before * before) : ground - 8;
-  if (t >= HIT) {
-    // 미끄러지며 판 고랑.
-    rect(g, '#2a1d17', hitX - 30, ground, x - hitX + 30, 7);
-    rect(g, '#4a3022', hitX - 30, ground + 7, x - hitX + 20, 3);
-    const ring = span(t, HIT, HIT + 420);
-    if (ring < 1) {
-      g.strokeStyle = `rgba(255,236,190,${1 - ring})`;
-      g.lineWidth = 3;
-      g.beginPath();
-      g.ellipse(hitX, ground, 12 + ring * w * 0.34, 5 + ring * h * 0.14, 0, 0, Math.PI * 2);
-      g.stroke();
-    }
-  }
-  if (t < HIT) trail(g, t, x, y, -80, -56, 46, 300, ['#fff6c8', '#ffb347', '#c9502c', '#33282c'], 7);
-  ship(g, art, x, y, t < HIT ? 0.55 : mix(0.3, 0.12, span(t, HIT, HIT + 300)), 88);
-  if (t >= HIT) {
-    for (let i = 0; i < 80; i++) {
-      const a = -Math.PI * (0.08 + rand(i) * 0.84), speed = 40 + rand(i + 7) * 120;
-      const s = after * 1.3;
-      const dx = Math.cos(a) * speed * s, dy = Math.sin(a) * speed * s + 110 * s * s;
-      if (dy < 6) rect(g, ['#4a3022', '#2a1d17', '#ff9a3a', '#2f7456'][i % 4]!, hitX + dx, ground + dy, 3, 3);
-    }
-    for (let i = 0; i < 24; i++) {
-      const side = (rand(i + 60) - 0.5) * 2;
-      g.globalAlpha = 0.75 * (1 - after * 0.7);
-      disc(g, i % 2 ? '#8a8069' : '#5d5a50', x - 20 + side * (20 + after * 90), ground - rand(i + 70) * 30 * after, 6 + rand(i + 75) * 14 * (0.4 + after));
-      g.globalAlpha = 1;
-    }
-    trail(g, t, x - 26, y - 4, -20, -70, 14, 700, ['#ff9a3a', '#4b3a3d', '#26272e'], 6);
-    const flash = 1 - span(t, HIT, HIT + 240);
-    if (flash > 0) rect(g, `rgba(255,248,224,${flash})`, 0, 0, w, h);
-  }
-  const dark = span(t, IMPACT + 1100, IMPACT + 1400);
-  if (dark > 0) rect(g, `rgba(0,0,0,${dark})`, 0, 0, w, h);
-}
-
 /** `t`(ms) 시점의 장면. steady면 흔들림과 번쩍임 없이 그린다. */
 export function drawIntroScene(g: Draw, art: SceneArt, w: number, h: number, t: number, steady: boolean): void {
   g.save();
   g.imageSmoothingEnabled = false;
   if (!steady) {
-    const shake = t >= HIT ? 9 * (1 - span(t, HIT, HIT + 900))
-      : t >= FALL ? 1 + span(t, FALL, IMPACT) * 2.5
+    const shake = t >= FALL ? 1 + span(t, FALL, IMPACT) * 2.5
       : t >= ALARM ? 4 * (1 - span(t, ALARM, ALARM + 1200)) + 0.6 : 0;
     if (shake > 0) g.translate(Math.round((rand(Math.floor(t / 40)) - 0.5) * shake * 2), Math.round((rand(Math.floor(t / 40) + 5) - 0.5) * shake * 2));
   }
   if (t < FALL) space(g, art, w, h, t);
-  else if (t < IMPACT) fall(g, art, w, h, t);
-  else impact(g, art, w, h, t);
+  else fall(g, art, w, h, t);
   g.restore();
   if (!steady && t >= ALARM && t < FALL) {
     const pulse = 0.5 + 0.5 * Math.sin((t - ALARM) / 90);

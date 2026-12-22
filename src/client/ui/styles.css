@@ -1498,12 +1498,12 @@ body {
 .intro-skip { position: absolute; right: 18px; bottom: 18px; z-index: 3; }
 .intro-line { position: absolute; left: 50%; bottom: 14%; transform: translateX(-50%); width: max-content; box-sizing: border-box; max-width: min(720px, 90vw); margin: 0; padding: 10px 18px; text-align: center; background: #061a20d9; border: 1px solid #a1fbce; opacity: 0; transition: opacity .3s; z-index: 2; font-size: clamp(15px, 2.2vw, 22px); }
 .intro-line.on { opacity: 1; }
+.intro-cut:is([data-beat=impact], [data-beat=wake], [data-beat=goal]) .intro-space { opacity: 0; transition: opacity .7s .45s; }
+.intro-playing > :not(.intro-cut) { opacity: 0 !important; }
+.intro-done > :not(.intro-cut) { animation: intro-in .8s; }
 /* 충돌 뒤에는 컷신 배경을 걷고 실제 게임 화면에서 눈을 뜬다. */
-.intro-cut:is([data-beat=wake], [data-beat=goal]) .intro-space { display: none; }
-.intro-cut[data-beat=wake] .intro-fx { opacity: 1; background: radial-gradient(circle, transparent 30%, #000d); animation: intro-eye 2s both; }
-@keyframes intro-eye { 0% { opacity: 1; background: #000; } 100% { opacity: .15; } }
 @media (prefers-reduced-motion: no-preference) {
-  .intro-cut:not(.steady) .intro-space { animation: intro-in .6s both; }
+  .intro-cut:not(.steady) .intro-space { animation: intro-in .6s backwards; }
 }
 @keyframes intro-in { from { opacity: 0; } }
 

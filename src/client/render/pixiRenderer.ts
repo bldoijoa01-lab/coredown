@@ -36,6 +36,7 @@ import { ChunkLayer } from './chunkLayer';
 import { HeldEquipment, hasHeldEquipmentArt } from './heldEquipment';
 import { ObjectLayer } from './objectLayer';
 import { PixelSpriteAtlas, TILE_PX } from './pixelSprites';
+import { CrashLanding } from './crashLanding';
 import { wireCapacityWatts } from '../../core/simulation/powerSystem';
 import { SIGNAL_CHANNELS } from '../ui/signalPresentation';
 
@@ -136,6 +137,9 @@ export class PixiRenderer {
   private shakeIntensity = 0;
   public shakeEnabled = true;
   public onShipTransform?: (stage: number) => void;
+  private landing: CrashLanding | null = null;
+  private landingRequest: (() => void) | null = null;
+  private hiddenBeforeLanding = false;
 
   private damagedTile: TileCoord | null = null;
   private damagedHp = 0;
@@ -211,7 +215,20 @@ export class PixiRenderer {
     this.bindSimulation(sim);
   }
 
+  /** 다음 화면부터 함선이 떨어지는 연출을 시작한다. 함선이 없는 월드에서는 아무 일도 없다. */
+  public playCrashLanding(onTouchdown: () => void): void {
+    this.landingRequest = onTouchdown;
+  }
+
+  public stopCrashLanding(): void {
+    this.landingRequest = null;
+    this.landing?.destroy();
+    this.landing = null;
+  }
+
   public bindSimulation(sim: GameSimulation): void {
+    this.stopCrashLanding();
+    this.objectLayer.bigShip = null;
     for (const unsub of this.unsubscribers) {
       unsub();
     }
@@ -287,9 +304,31 @@ export class PixiRenderer {
 
     const viewW = this.app.screen.width;
     const viewH = this.app.screen.height;
-    this.worldContainer.scale.set(this.zoom);
-    this.worldContainer.x = Math.round(viewW * 0.5 - this.camX * TILE_PX * this.zoom + shakeX);
-    this.worldContainer.y = Math.round(viewH * 0.5 - this.camY * TILE_PX * this.zoom + shakeY);
+    if (this.landingRequest && this.objectLayer.bigShip) {
+      this.landing = new CrashLanding(this.objectLayer.bigShip, this.landingRequest);
+      this.landingRequest = null;
+      this.worldContainer.addChild(this.landing.container);
+    }
+    let viewX = this.camX;
+    let viewY = this.camY;
+    let zoom = this.zoom;
+    let landed = true;
+    if (this.landing) {
+      const frame = this.landing.update(dt);
+      viewX += (this.landing.center.x - viewX) * frame.focus;
+      viewY += (this.landing.center.y - viewY) * frame.focus;
+      zoom *= frame.zoomScale;
+      landed = frame.landed;
+      if (this.shakeEnabled) {
+        shakeX += (Math.random() - 0.5) * frame.shake * 2;
+        shakeY += (Math.random() - 0.5) * frame.shake * 2;
+      }
+      if (this.landing.done) this.stopCrashLanding();
+    }
+    this.worldContainer.scale.set(zoom);
+    this.worldContainer.x = Math.round(viewW * 0.5 - viewX * TILE_PX * zoom + shakeX);
+    this.worldContainer.y = Math.round(viewH * 0.5 - viewY * TILE_PX * zoom + shakeY);
+    this.hiddenBeforeLanding = !landed;
 
     this.chunkLayer.updateAround(sim.player.currentTileCoord);
 
@@ -936,7 +975,7 @@ export class PixiRenderer {
     }
 
     const bob = sim.player.isMoving ? Math.sin(this.walkAnimTime) * 1.15 : 0;
-    this.playerSprite.visible = sim.player.lifeState !== 'respawning';
+    this.playerSprite.visible = sim.player.lifeState !== 'respawning' && !this.hiddenBeforeLanding && !this.landingRequest;
     this.playerSprite.texture = this.atlas.getPlayerTexture(sim.player.color, sim.player.visorColor);
     this.playerSprite.x = sim.player.x * TILE_PX;
     this.playerSprite.y = (sim.player.y + 0.15) * TILE_PX + bob;
