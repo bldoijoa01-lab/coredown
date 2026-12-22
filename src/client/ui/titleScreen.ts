@@ -1,3 +1,4 @@
+import { UPDATE_NOTES, unseenNotes, type UpdateNote } from '../updateNotes';
 import { DIFFICULTY_MODIFIERS, type WorldSlotMeta } from '../../core';
 import type { LobbyTab } from './lobbyModal';
 import type { GraphicsQuality } from '../render/atmosphereLayer';
@@ -42,6 +43,7 @@ export class TitleScreen {
     };
     menus.forEach(([label, tab], i) => menuButton(label, i + 1, () => callbacks.open(tab)));
     menuButton('설정', 5, () => this.settings());
+    menuButton('업데이트 내역', 6, () => this.updates(UPDATE_NOTES));
     const profileCard = document.createElement('section'); profileCard.className = 'flight-card flight-pilot';
     this.avatar.className = 'flight-avatar'; this.avatar.setAttribute('aria-hidden', 'true');
     const detail = document.createElement('div'); detail.append(this.pilot, button('외형 변경', () => this.appearance()));
@@ -77,6 +79,23 @@ export class TitleScreen {
     this.avatar.style.setProperty('--visor', this.profile.visor);
   }
   save(): void { localStorage.setItem('coredown-flight', JSON.stringify(this.profile)); this.callbacks.apply(); this.sync(); }
+  /** 마지막으로 본 뒤에 나온 내역이 있으면 한 번만 띄운다. */
+  showNewUpdates(): void {
+    let seen = 0;
+    try { seen = Number(localStorage.getItem('coredown-seen-update')) || 0; } catch { /* 저장소를 못 쓰면 매번 보여 준다. */ }
+    const notes = unseenNotes(seen);
+    if (notes.length > 0) this.updates(notes);
+  }
+  private updates(notes: readonly UpdateNote[]): void {
+    this.open('업데이트 내역');
+    for (const note of notes) {
+      const heading = document.createElement('h3'); heading.textContent = `${note.title} · ${note.date}`;
+      const list = document.createElement('ul');
+      for (const text of note.items) { const item = document.createElement('li'); item.textContent = text; list.append(item); }
+      this.panel.append(heading, list);
+    }
+    try { localStorage.setItem('coredown-seen-update', String(UPDATE_NOTES[0].id)); } catch { /* 다음에 다시 보여 준다. */ }
+  }
   private open(label: string): void {
     const heading = document.createElement('h2'); heading.id = 'flight-dialog-title'; heading.textContent = label;
     this.panel.setAttribute('aria-labelledby', heading.id);

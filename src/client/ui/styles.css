@@ -1506,3 +1506,6 @@ body {
 }
 .intro-cut.steady .intro-fx, .intro-cut.steady .flight-land { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .intro-fx, .intro-cut .flight-land { animation: none !important; } }
+
+.flight-dialog ul { margin:6px 0 14px; padding-left:20px; line-height:1.6; }
+.flight-dialog h3 { margin:12px 0 0; font-size:15px; }

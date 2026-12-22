@@ -599,6 +599,8 @@ async function bootstrap(): Promise<void> {
   if (inviteCode) {
     lobby.prefillJoin(inviteCode, inviteMode);
     await lobby.open('join');
+  } else {
+    title.showNewUpdates();
   }
   window.addEventListener('keydown', (event) => {
     if (event.code === 'Escape' && lobby.isOpen) { event.preventDefault(); lobby.close(); }
