@@ -1536,3 +1536,13 @@ body {
 .starter-card button { margin-top:8px; }
 @media (max-width:620px), (max-height:520px) { .starter-card { top:78px; width:min(190px, 52vw); padding:6px 8px; } .starter-card p { font-size:11px; } }
 .starter-card .radio-caller { display:block; color:#62f5c8; border-bottom:1px dashed #2f6f66; padding-bottom:4px; }
+
+/* 폰·태블릿은 가로로만 플레이한다. main.ts의 PORTRAIT_TOUCH와 같은 조건을 쓴다. */
+#rotate-notice { display:none; }
+@media (orientation: portrait) and (pointer: coarse) {
+  body > :not(#rotate-notice), body > :not(#rotate-notice) * { visibility:hidden !important; }
+  dialog::backdrop { background:transparent !important; }
+  #rotate-notice { display:flex; position:fixed; inset:0; z-index:10000; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:24px; background:#071317; color:#d6eee6; text-align:center; word-break:keep-all; }
+  #rotate-notice strong { font-size:20px; color:#ffe4a3; }
+  #rotate-notice::before { content:'⟳'; font-size:56px; color:#62f5c8; }
+}

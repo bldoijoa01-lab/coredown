@@ -533,6 +533,8 @@ export class Stage1Hud {
     const task = starterTask({
       hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: sim.coreState?.level ?? 1,
       flags: sim.guideFlags, count: (id) => sim.player.inventory.countOf(id),
+      players: sim.getConnectedPlayers().length,
+      furnaces: sim.furnaces.size,
     });
     this.starterCard.hidden = !task || this.showMenu || this.showFullMap || this.hasOpenFacility();
     const sig = JSON.stringify(task);
