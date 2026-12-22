@@ -79,6 +79,8 @@ export enum TileObjectType {
   WreckHull = 40,
   /** 추락 지점의 화물 상자. 열면 첫 장비 재료가 나오고 사라진다. */
   CargoCrate = 41,
+  /** 원정지의 부서진 화물칸 벽. 부술 수 없고 지나갈 수 없다. */
+  CargoBulkhead = 42,
 }
 
 export interface TileObjectDefinition {
