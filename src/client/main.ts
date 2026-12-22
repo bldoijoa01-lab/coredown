@@ -768,7 +768,8 @@ async function bootstrap(): Promise<void> {
 
     if (inSession) renderer.render(dt, frameInput.aimWorldX, frameInput.aimWorldY);
     hud.update(dt, false, inSession && !blocked && renderer.showSignalOverlay
-      ? sim.getAimedTile(frameInput.aimWorldX, frameInput.aimWorldY) : undefined);
+      ? sim.getAimedTile(frameInput.aimWorldX, frameInput.aimWorldY) : undefined,
+      inSession ? sim.getAimedTile(frameInput.aimWorldX, frameInput.aimWorldY) : undefined);
 
     requestAnimationFrame(loop);
   };

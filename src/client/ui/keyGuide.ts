@@ -1,0 +1,49 @@
+import { ItemCategory, ToolKind } from '../../core/items/itemTypes';
+import { TileObjectType } from '../../core/world/types';
+
+export interface KeyHint { readonly key: string; readonly action: string }
+
+export interface KeyGuideState {
+  readonly panel: 'chest' | 'other' | null;
+  readonly downed: boolean;
+  /** 손이 닿는 곳에 쓰러진 팀원이 있는지. */
+  readonly canRevive: boolean;
+  /** 조준한 칸 중 손이 닿는 것만. 없으면 None. */
+  readonly target: TileObjectType;
+  readonly mineable: boolean;
+  readonly category: ItemCategory;
+  readonly tool: ToolKind;
+  readonly placeable: boolean;
+  /** 함선을 아직 기지로 바꾸지 않았는지. */
+  readonly shipIdle: boolean;
+}
+
+const OPEN = [TileObjectType.Chest, TileObjectType.RestoredWreck, TileObjectType.CargoCrate];
+const USE = [TileObjectType.Workbench, TileObjectType.Furnace, TileObjectType.Core, TileObjectType.Assembler,
+  TileObjectType.ResearchStation, TileObjectType.RocketPad, TileObjectType.Turret, TileObjectType.Generator,
+  TileObjectType.PowerSwitch];
+const SURVEY = [TileObjectType.ShipWreck, TileObjectType.SurveyedWreck, TileObjectType.AncientTerminal, TileObjectType.SurveyedTerminal];
+
+/** 지금 누르면 뭔가 되는 키만 위에서부터 보여 준다. */
+export function keyGuide(s: KeyGuideState): KeyHint[] {
+  const hint = (key: string, action: string): KeyHint => ({ key, action });
+  if (s.panel === 'chest') {
+    return [hint('클릭', '집기·놓기'), hint('우클릭', '반 집기·1개 놓기'), hint('Shift+클릭', '바로 옮기기'), hint('Esc', '닫기')];
+  }
+  if (s.panel) return [hint('Esc', '닫기')];
+  if (s.downed) return [hint('R', '구조 포기하고 부활')];
+  const hints: KeyHint[] = [];
+  if (s.canRevive) hints.push(hint('우클릭 꾹', '팀원 구조'));
+  if (s.shipIdle && (s.target === TileObjectType.WreckHull || s.target === TileObjectType.ShipWreck || s.target === TileObjectType.SurveyedWreck)) {
+    hints.push(hint('우클릭', '함선 기지 가동'));
+  } else if (OPEN.includes(s.target)) hints.push(hint('우클릭', '상자 열기'));
+  else if (USE.includes(s.target)) hints.push(hint('우클릭', '사용'));
+  else if (SURVEY.includes(s.target)) hints.push(hint('우클릭', '조사'));
+  if (s.category === ItemCategory.Weapon) hints.push(hint('좌클릭', '공격'));
+  else if (s.tool === ToolKind.Wrench) hints.push(hint('좌클릭', '수리'), hint('우클릭', '회수'));
+  else if (s.placeable) hints.push(hint('좌클릭', '설치'));
+  else if (s.mineable) hints.push(hint('좌클릭 꾹', '채집'));
+  hints.push(hint('WASD', '이동'), hint('Shift', '구르기'), hint('Q', '작업·전투 전환'), hint('C', '제작'),
+    hint('I', '가방'), hint('M', '지도'));
+  return hints;
+}

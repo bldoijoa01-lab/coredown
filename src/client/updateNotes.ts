@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 23, date: '2026-12-22', title: '상황별 키 안내', items: [
+    'PC 화면 오른쪽 아래에 지금 쓸 수 있는 키가 보여요. 상자, 채집, 설치, 구조처럼 상황에 따라 바뀌어요.',
+  ] },
   { id: 22, date: '2026-12-22', title: '메인 화면 음악과 버튼 소리', items: [
     '메인 화면에서도 처음 누르는 순간부터 음악이 나와요.',
     '버튼을 누르거나 마우스를 올리면 소리가 나요.',
