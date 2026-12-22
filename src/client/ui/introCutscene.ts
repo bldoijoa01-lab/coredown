@@ -1,3 +1,5 @@
+import { createPlanet, drawIntroScene, SCENE_WIDTH } from './introScene';
+
 export type IntroBeatId = 'cruise' | 'alarm' | 'fall' | 'impact' | 'wake' | 'goal';
 
 export interface IntroBeat {
@@ -54,10 +56,9 @@ export function playIntroCutscene(
   if (steady) card.classList.add('steady');
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-label', '불시착 컷신');
-  const space = document.createElement('div');
+  const space = document.createElement('canvas');
   space.className = 'intro-space';
   space.setAttribute('aria-hidden', 'true');
-  space.innerHTML = '<i class="intro-stars"></i><i class="intro-planet"></i><div class="intro-ship"><i></i></div>';
   const fx = document.createElement('div');
   fx.className = 'intro-fx';
   fx.setAttribute('aria-hidden', 'true');
@@ -71,12 +72,33 @@ export function playIntroCutscene(
   root.append(card);
   skip.focus();
 
+  const ship = new Image();
+  ship.src = new URL('./ship.svg', import.meta.url).href;
+  const art = { ship, planet: createPlanet() };
+  const painter = space.getContext('2d')!;
+  const started = performance.now();
+  let frame = 0;
+  const paint = () => {
+    const t = performance.now() - started;
+    const wake = beats.find((beat) => beat.id === 'wake')!.start;
+    if (t >= wake) return;
+    const height = Math.round(SCENE_WIDTH * (window.innerHeight / Math.max(1, window.innerWidth)));
+    if (space.width !== SCENE_WIDTH || space.height !== height) { space.width = SCENE_WIDTH; space.height = height; }
+    // 흔들림을 끈 사람에게는 장면마다 한 컷만 보여 준다.
+    const beat = beats.find((item) => t >= item.start && t < item.end) ?? beats[0]!;
+    const at = steady ? beat.start + (beat.id === 'impact' ? 700 : 1600) : t;
+    if (ship.complete) drawIntroScene(painter, art, space.width, space.height, at, steady);
+    frame = requestAnimationFrame(paint);
+  };
+  frame = requestAnimationFrame(paint);
+
   const timers: number[] = [];
   let done = false;
   const finish = () => {
     if (done) return;
     done = true;
     timers.forEach((id) => clearTimeout(id));
+    cancelAnimationFrame(frame);
     window.removeEventListener('keydown', onKey, true);
     card.classList.add('out');
     window.setTimeout(() => card.remove(), 900);
