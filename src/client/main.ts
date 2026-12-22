@@ -68,6 +68,7 @@ async function bootstrap(): Promise<void> {
   const renderer = new PixiRenderer();
   const sfx = new SoundFx();
   renderer.onShipTransform = (stage) => sfx.playShipTransform(stage);
+  renderer.onLootArrived = (step) => sfx.playCollect(step);
   await renderer.init(gameRoot, transport.getSimulation());
 
   let simUnsubs: Array<() => void> = [];
@@ -225,7 +226,7 @@ async function bootstrap(): Promise<void> {
           t === TileObjectType.CrystalTree ||
           t === TileObjectType.AlienGrass ||
           t === TileObjectType.WoodWall;
-        if (ev.hp > 0) sfx.playMineHit(isWood);
+        if (ev.hp > 0) sfx.playMineHit(isWood, 1 - ev.hp / ev.maxHp);
       }),
       sim.onTileBroken((ev) => {
         const t = ev.objectType;
