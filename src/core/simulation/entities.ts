@@ -43,6 +43,14 @@ export interface NestEntity {
 export interface EnemyEntity {
   shockSeconds?: number;
   shockStun?: boolean;
+  /** 불타는 남은 초. */
+  burnSeconds?: number;
+  /** 다음 불 피해까지. */
+  burnTick?: number;
+  /** 냉기탄으로 느려진 남은 초. */
+  chillSeconds?: number;
+  /** 지휘관이 찍은 표시가 남은 초. */
+  markSeconds?: number;
   raidTarget?: TileCoord;
   nightRoamer?: boolean;
   /** 연습 습격 개체. */
@@ -105,6 +113,8 @@ export interface MineEntity {
   damage: number;
   knockback: number;
   ownerPlayerId?: string;
+  /** 함정 재장전으로 이미 한 번 터졌다. */
+  rearmed?: boolean;
 }
 
 export type AssemblerStatus = 'idle' | 'no_power' | 'waiting_input' | 'output_full' | 'working';
@@ -156,6 +166,10 @@ export interface GrenadeEntity {
   blastRadius: number;
   knockback: number;
   ownerPlayerId?: string;
+  /** 적만 다치는 폭발. */
+  safe?: boolean;
+  /** 터진 자리의 적을 이만큼 태운다. */
+  burn?: number;
 }
 
 export interface TurretState {

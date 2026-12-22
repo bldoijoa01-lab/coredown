@@ -24,6 +24,7 @@ import {
   type ExplosionEvent,
   type GameSimulation,
   type MeleeSwingEvent,
+  CARD_FX,
   type PingEvent,
   type PlayerDamagedEvent,
   type PlayerRevivedEvent,
@@ -544,6 +545,7 @@ export class PixiRenderer {
     this.drawBarsAndReviveArcs(sim, dt);
 
     this.atmosphere.timeOfDay = sim.timeOfDay;
+    this.objectLayer.lightScale = sim.hasCard('dim') ? CARD_FX.DIM_LIGHT : 1;
     this.atmosphere.weather = sim.weather;
     this.atmosphere.underground = sim.player.layer < 0;
     this.atmosphere.update(
@@ -1020,7 +1022,7 @@ export class PixiRenderer {
           .circle(px, py, 10)
           .stroke({ width: 1.4, color: 0xff6b63, alpha: pulse });
         if (p.reviveProgress > 0) {
-          const pct = Math.min(1, p.reviveProgress / BALANCE.REVIVE_HOLD_SECONDS);
+          const pct = Math.min(1, p.reviveProgress / sim.reviveSeconds);
           this.hpBarGraphics
             .arc(px, py, 12, -Math.PI * 0.5, -Math.PI * 0.5 + pct * Math.PI * 2)
             .stroke({ width: 2.2, color: 0x62f58a, alpha: 1 });
@@ -1348,7 +1350,7 @@ export class PixiRenderer {
       const size = e.leader ? 1.7 : 1;
       vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
       vis.sprite.zIndex = e.burrowed ? (vis.y - 0.2) * 100 : (vis.y + (lift ? 1.2 : 0.18)) * 100;
-      vis.sprite.tint = e.hurtFlashTimer > 0 ? 0xffb3b3 : e.leader ? 0xff9d7a : 0xffffff;
+      vis.sprite.tint = e.hurtFlashTimer > 0 ? 0xffb3b3 : e.burnSeconds ? 0xffb070 : e.chillSeconds ? 0x9fd8ff : e.leader ? 0xff9d7a : 0xffffff;
     }
 
     for (const [id, vis] of this.enemyVisuals) {
@@ -1654,6 +1656,13 @@ export class PixiRenderer {
       const vis = this.enemyVisuals.get(e.id);
       const ex = (vis?.x ?? e.x) * TILE_PX;
       const ey = (vis?.y ?? e.y) * TILE_PX;
+      if (e.burnSeconds && !e.burrowed) {
+        for (let k = 0; k < 3; k++) {
+          const t = (this.animTime * 1.8 + k / 3 + e.id * 0.17) % 1;
+          this.entityFxGraphics.rect(ex - 5 + k * 4, ey - 11 - t * 9, 2, 3).fill({ color: k % 2 ? 0xffe066 : 0xff7a3c, alpha: 1 - t });
+        }
+      }
+      if (e.markSeconds) this.entityFxGraphics.poly([ex - 4, ey - 22, ex + 4, ey - 22, ex, ey - 16]).fill({ color: 0xffd659, alpha: 0.95 });
       if (e.kind === 'flyer') this.entityFxGraphics.ellipse(ex, ey + 3, 5.5, 2).fill({ color: 0x000000, alpha: 0.3 });
       // 앞판이 막는 쪽을 보여 준다.
       if (e.kind === 'tank' && e.heading !== undefined) {

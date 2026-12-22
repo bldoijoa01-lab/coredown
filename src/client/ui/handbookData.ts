@@ -97,6 +97,7 @@ const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.Grain]: [[goto('farm', '텃밭·온실'), '에서 재배']],
   [ItemId.Mushroom]: [[goto('farm', '텃밭·온실'), '에서 재배']],
   [ItemId.CoreKit]: [['예전 배치의 월드에서만 시작할 때 받아요. 새 월드는 함선이 그대로 기지가 돼요']],
+  [ItemId.Molotov]: [[goto('cards', '새벽 보상 카드'), ' 화염병을 고르면 새벽마다 받아요. 만들 수는 없어요']],
   [ItemId.ScannerModuleItem]: [['유적 단말기를 처음 조사하면 하나 받아요']],
 };
 
@@ -132,6 +133,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.CopperSword]: '앞을 넓게 베는 검이에요.',
   [ItemId.BoltRifle]: '멀리서 쏘는 소총이에요. 기본 탄약을 써요.',
   [ItemId.FragGrenade]: '던지면 잠시 뒤 터져요.',
+  [ItemId.Molotov]: '던지면 깨지며 둘레의 적을 6초 동안 태워요. 우리 편과 설비는 다치지 않아요.',
   [ItemId.FurnaceItem]: `광석을 주괴로 구워요. 목재 1개로 ${BALANCE.FURNACE_WOOD_FUEL_SMELTS}번, 석탄 1개로 ${BALANCE.FURNACE_WOOD_FUEL_SMELTS * 3}번 제련해요.`,
   [ItemId.TurretItem]: '전력과 탄약이 있으면 가까운 적을 스스로 쏴요.',
   [ItemId.RelayItem]: '코어에 전선으로 이으면 건설할 수 있는 땅이 넓어져요.',
@@ -329,6 +331,8 @@ const topics: Entry[] = [
   }),
   topic('살아남기', 'cards', '새벽 보상 카드', {
     what: [['밤을 버티면 카드 3장 중 1장을 골라요. 기지가 안 다쳤으면 4장이에요. 효과는 그 월드에서 계속돼요.'],
+      ['흰색은 일반, 파란색은 희귀, 금색은 전설이에요. 밤이 갈수록 희귀와 전설이 잘 나와요.'],
+      ['도박 카드 가운데 올인·여섯 번째 그릇은 고르는 순간, 피의 신호·침묵은 다음 밤에만 쓰이고 사라져요.'],
       ['새벽마다 한 번 다시 뽑을 수 있어요. 협동은 투표로 정하고 동점이면 방장이 고른 카드예요.'],
       ...CARD_IDS.map((id): Line => [`${CARDS[id].name}: ${CARDS[id].effect}`])],
   }),

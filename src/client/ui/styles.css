@@ -1838,3 +1838,13 @@ button.dawn-card:active { transform:translateY(-4px); }
 
 .power-tag { margin-left:4px; padding:0 5px; border:1px solid #ffe27a66; border-radius:4px; font-size:11px; font-weight:400; color:#ffe27a; white-space:nowrap; }
 .power-tag.makes { border-color:#9be56466; color:#9be564; }
+
+.card-group { position:relative; }
+.card-rarity { position:absolute; right:6px; top:5px; font-size:11px; font-weight:400; }
+.dawn-card.rare .card-rarity, .dawn-card.legend .card-rarity { top:3px; padding:2px 5px; color:#eaf5ff; background:#1f5fae; }
+.dawn-card.legend .card-rarity { color:#2a1a00; background:#ffd659; }
+.dawn-card.rare { --edge:#4a9be8; }
+.dawn-card.legend { --edge:#ffd659; }
+.dawn-card.rare .card-name { color:#a9d8ff; }
+.dawn-card.legend .card-name { color:#ffe08a; }
+.dawn-card.legend .card-face { background:linear-gradient(#4a3a12,#0d1722 62%); }
