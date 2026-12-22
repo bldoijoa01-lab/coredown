@@ -43,7 +43,7 @@ const NAMES: Partial<Record<ItemId, string>> = {
   [ItemId.Wood]: '목재', [ItemId.Stone]: '돌', [ItemId.Fiber]: '섬유', [ItemId.CopperIngot]: '구리 주괴',
 };
 
-const SPEARS = [ItemId.WoodSpear, ItemId.CopperSword, ItemId.IronSword, ItemId.BoltRifle, ItemId.Shotgun];
+const SPEARS = [ItemId.WoodSpear, ItemId.CopperSword, ItemId.IronSword, ItemId.BoltRifle, ItemId.Shotgun, ItemId.StormSpear, ItemId.FrostBlade, ItemId.BurstRifle];
 const PICKAXES = [ItemId.StonePickaxe, ItemId.CopperPickaxe, ItemId.IronPickaxe];
 
 export function hasStarterGear(count: (id: ItemId) => number): boolean {

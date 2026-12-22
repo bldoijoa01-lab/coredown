@@ -2,6 +2,7 @@ import { BALANCE } from '../config/balance';
 import { ROCKET_STAGE_SPECS } from '../items/craftingSystem';
 import { ItemId } from '../items/itemTypes';
 import { TileObjectType } from '../world/types';
+import { RELICS, relicFoundFlag } from './relics';
 import { GamePhase, type GameSimulation } from './gameSimulation';
 
 /** 월드 도전과제. 팀이 함께 달성하며 저장·동기화되는 guideFlags에 `adv:<id>`로 남는다. */
@@ -130,6 +131,8 @@ export const ADVANCEMENTS: readonly Advancement[] = [
   ...tab('탐사·생존',
     [['dash', ItemId.OxygenTank, '데굴데굴', 'Shift로 구르기', flag('dash')], found('ore', ItemId.IronOre, '철의 땅', '고밀도 철 광맥 발견하기'),
       found('grove', ItemId.GlowWood, '빛의 숲', '발광수 군락 발견하기'), found('vent', ItemId.GeothermalGeneratorItem, '끓는 땅', '지열 간헐천 발견하기')],
+    count('relics', ItemId.StormSpear, (s) => RELICS.filter((r) => s.guideFlags.has(relicFoundFlag(r.id))).length,
+      [[1, '이거 봐!'], [4, '수집가'], [RELICS.length, '전설의 개척단']], (n) => `전설 장비 ${n}개 찾기`),
     count('day', ItemId.TorchItem, (s) => s.day, [[2, '이틀째'], [3, '적응'], [5, '개척자'], [7, '일주일'], [10, '원주민'], [20, '행성 시민']], (n) => `${n}일째 맞기`),
     count('minutes', ItemId.BatteryItem, (s) => s.stats.survivedSeconds / 60, [[30, '30분'], [60, '한 시간'], [180, '장기 체류']], (n) => `기지를 켠 뒤 ${n}분 버티기`),
     count('team', ItemId.CoreKit, (s) => s.getConnectedPlayers().length, [[2, '동료'], [BALANCE.MAX_PLAYERS, '한 팀']], (n) => `${n}명이 함께 접속하기`),

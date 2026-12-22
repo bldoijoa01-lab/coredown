@@ -22,6 +22,10 @@ export interface WeaponDefinition {
   readonly blastRadius: number;
   readonly friendlyFire: boolean;
   readonly color: string;
+  /** 전설 무기의 효과. */
+  readonly chain?: { readonly targets: number; readonly radius: number; readonly damage: number };
+  readonly slowSeconds?: number;
+  readonly burst?: { readonly radius: number; readonly damage: number };
 }
 
 /**
@@ -156,6 +160,24 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
     blastRadius: BALANCE.SHOCK_MINE_BLAST_RADIUS,
     friendlyFire: true, // v0.5 §4-4: trap explosion affects teammates too
     color: '#ff944d',
+  },
+  {
+    id: 'storm_spear', itemId: ItemId.StormSpear, displayName: '천둥 창', kind: 'melee_thrust',
+    damage: 34, cooldown: 0.45, range: 2.6, arcRad: 0.72, knockback: 4.5, projectileSpeed: 0, ammoId: ItemId.None,
+    consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#9ad8ff',
+    chain: { targets: 3, radius: 3.5, damage: 16 },
+  },
+  {
+    id: 'frost_blade', itemId: ItemId.FrostBlade, displayName: '서리 검', kind: 'melee_arc',
+    damage: 36, cooldown: 0.38, range: 2.2, arcRad: 2.1, knockback: 2.4, projectileSpeed: 0, ammoId: ItemId.None,
+    consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#bff4ff',
+    slowSeconds: 2,
+  },
+  {
+    id: 'burst_rifle', itemId: ItemId.BurstRifle, displayName: '파열 소총', kind: 'ranged',
+    damage: 30, cooldown: 0.55, range: 14, arcRad: 0, knockback: 2.2, projectileSpeed: 22, ammoId: ItemId.BasicAmmo,
+    consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#ff9a5c',
+    burst: { radius: 1.7, damage: 20 },
   },
 ];
 

@@ -22,6 +22,42 @@ const art: ReadonlyMap<ItemId, readonly string[]> = new Map([
     '......oao.....',
     '.......oo.....',
   ]],
+  [ItemId.ResonantPickaxe, [
+    '.......oooo...',
+    '......ohhao...',
+    'oogg..oaaoao..',
+    'owgGwwwaaoao..',
+    'oogg..oaaoo...',
+    '.....oaao.....',
+    '......oo......',
+  ]],
+  [ItemId.FrostBlade, [
+    '....oo...........',
+    '...oao..oooooo...',
+    'oogaaoooahhhhhoo.',
+    'owgGahaaaaaaahhho',
+    'oogaaoooaaaaaaoo.',
+    '...oao..oooooo...',
+    '....oo...........',
+  ]],
+  [ItemId.StormSpear, [
+    '..............oo...',
+    '.............ohao..',
+    'oogg.......ooaahoo.',
+    'owgGwwwwwwwaahhhhho',
+    'oogg.......ooaahoo.',
+    '.............ohao..',
+    '..............oo...',
+  ]],
+  [ItemId.BurstRifle, [
+    '......ooo.........',
+    '.ooo.ohhho........',
+    'oaaoohaaaaoooooo..',
+    'owgGaaahtttaaahhao',
+    '.oggooooaaaooooo..',
+    '........oaao......',
+    '.........oo.......',
+  ]],
   [ItemId.StoneAxe, [
     '........ooo...',
     '.......ohhao..',
@@ -53,6 +89,13 @@ const art: ReadonlyMap<ItemId, readonly string[]> = new Map([
 const colors: Record<string, string> = {
   o: '#15232e', w: '#b1764a', a: '#718f99', h: '#c9dce0', t: '#78e3d1', g: '#547e85', G: '#c9eee4',
 };
+/** 전설 무기는 같은 실루엣에 제 색을 입혀 멀리서도 알아본다. */
+const tints: ReadonlyMap<ItemId, Record<string, string>> = new Map<ItemId, Record<string, string>>([
+  [ItemId.StormSpear, { w: '#7a66b0', a: '#5fb8ff', h: '#f2fbff' }],
+  [ItemId.FrostBlade, { w: '#3d5a78', a: '#8fe4ff', h: '#ffffff' }],
+  [ItemId.BurstRifle, { w: '#6b2f2a', a: '#c0603f', h: '#ffd08a', t: '#ffe066' }],
+  [ItemId.ResonantPickaxe, { w: '#4a3a63', a: '#b06cff', h: '#f3e2ff' }],
+]);
 
 export function hasHeldEquipmentArt(id: ItemId): boolean { return art.has(id); }
 
@@ -70,7 +113,7 @@ export class HeldEquipment {
       canvas.height = rows.length;
       const ctx = canvas.getContext('2d')!;
       rows.forEach((row, y) => [...row].forEach((ch, x) => {
-        const color = colors[ch];
+        const color = tints.get(id)?.[ch] ?? colors[ch];
         if (color) { ctx.fillStyle = color; ctx.fillRect(x, y, 1, 1); }
       }));
       const texture = Texture.from(canvas);
@@ -100,11 +143,11 @@ export class HeldEquipment {
     const aim = player.aimAngleRad;
     let angle = aim;
     let extension = 0;
-    if (id === ItemId.BoltRifle) {
+    if (id === ItemId.BoltRifle || id === ItemId.BurstRifle) {
       // The full weapon cooldown also fires on an empty chamber; only the shot event kicks back.
       this.recoil = Math.max(0, this.recoil - dt);
       extension = -2.1 * this.recoil / 0.12;
-    } else if (id === ItemId.WoodSpear) {
+    } else if (id === ItemId.WoodSpear || id === ItemId.StormSpear) {
       if (player.attackCooldownTimer > this.attackTimer + 0.001) this.recoil = 0.19;
       this.recoil = Math.max(0, this.recoil - dt);
       extension = 4 * Math.sin(Math.PI * this.recoil / 0.19);
@@ -125,7 +168,7 @@ export class HeldEquipment {
     sprite.tint = body.tint;
   }
 
-  public kickRifle(): void { if (this.selected === ItemId.BoltRifle) this.recoil = 0.12; }
+  public kickRifle(): void { if (this.selected === ItemId.BoltRifle || this.selected === ItemId.BurstRifle) this.recoil = 0.12; }
 
   public dispose(): void {
     this.sprite.destroy();

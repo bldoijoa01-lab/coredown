@@ -4,7 +4,7 @@ import type { ItemId, ItemStack } from '../items/itemTypes';
 import type { TileCoord } from '../world/coords';
 import type { NestArchetypeId, NestModifierId, NestSizeTier } from './nestCatalog';
 
-export type EnemyKind = 'charger' | 'burrower' | 'attracted';
+export type EnemyKind = 'charger' | 'burrower' | 'attracted' | 'flyer' | 'tank' | 'spore';
 
 export type CoreModuleId = 'scanner' | 'barrier' | 'repair_drone';
 
@@ -74,6 +74,23 @@ export interface EnemyEntity {
   raid?: RaidTypeId;
   /** 공성 행렬의 대장. */
   leader?: boolean;
+  /** 중장갑이 바라보는 방향. 이쪽에서 맞으면 거의 안 다친다. */
+  heading?: number;
+  /** 원정지 파수꾼이 지키는 자리. */
+  guardAt?: { readonly x: number; readonly y: number; readonly key: string };
+}
+
+/** 포자형이 던진 포자. 땅에 닿으면(fly 0) 독구름이 된다. */
+export interface SporeCloud {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly layer: number;
+  readonly fromX: number;
+  readonly fromY: number;
+  /** 날아가는 남은 시간. */
+  fly: number;
+  life: number;
 }
 
 export interface MineEntity {
@@ -116,6 +133,8 @@ export interface ProjectileEntity {
   remainingDistance: number;
   color: string;
   ownerPlayerId?: string;
+  /** 맞은 자리에서 터지는 탄. */
+  burst?: { readonly radius: number; readonly damage: number };
 }
 
 export interface GrenadeEntity {
@@ -207,6 +226,10 @@ export interface EnemyDamagedEvent {
   readonly damage: number;
   readonly killed: boolean;
   readonly remainingHp: number;
+  /** 중장갑의 앞판에 막힌 공격. */
+  readonly blocked?: boolean;
+  /** 번개가 튀어 온 자리. */
+  readonly arcFrom?: { readonly x: number; readonly y: number };
 }
 
 export interface PlayerDamagedEvent {

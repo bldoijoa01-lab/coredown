@@ -31,3 +31,5 @@ export * from './simulation/industry';
 export * from './simulation/underground';
 export * from './net/crew';
 export * from './simulation/prologue';
+export * from './simulation/relics';
+export * from './items/recipeReveal';

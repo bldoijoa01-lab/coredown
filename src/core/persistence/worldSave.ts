@@ -1,3 +1,4 @@
+import { SEEN_ALL, SEEN_TRACKING } from '../items/recipeReveal';
 import type { ElevatorState } from '../simulation/underground';
 import type { MinerState } from '../simulation/industry';
 import type { AntennaState } from '../simulation/antenna';
@@ -413,6 +414,8 @@ export function deserializeSimulation(
 
   sim.stats.survivedSeconds = snapshot.stats.survivedSeconds;
   for (const flag of snapshot.guideFlags ?? []) sim.guideFlags.add(flag);
+  // 제작 목록이 차례로 열리기 전에 시작한 월드는 전부 열어 둔다.
+  if (!snapshot.guideFlags?.includes(SEEN_TRACKING)) sim.guideFlags.add(SEEN_ALL);
   sim.stats.enemiesKilled = snapshot.stats.enemiesKilled;
   sim.stats.wavesCleared = snapshot.stats.wavesCleared;
   sim.stats.structuresBuilt = snapshot.stats.structuresBuilt;

@@ -1246,7 +1246,13 @@ export class PixiRenderer {
             : this.atlas.burrowerTextures[frame]
           : e.kind === 'attracted'
             ? this.atlas.attractedTextures[frame]
-            : this.atlas.chargerTextures[frame];
+            : e.kind === 'flyer'
+              ? this.atlas.flyerTextures[Math.floor(this.animTime * 11 + e.id) & 1]
+              : e.kind === 'tank'
+                ? this.atlas.tankTextures[Math.floor(this.animTime * 3) & 1]
+                : e.kind === 'spore'
+                  ? this.atlas.sporeTextures[Math.floor(this.animTime * 3) & 1]
+                  : this.atlas.chargerTextures[frame];
 
       let vis = this.enemyVisuals.get(e.id);
       if (!vis) {
@@ -1271,11 +1277,13 @@ export class PixiRenderer {
 
       vis.sprite.texture = tex;
       vis.sprite.x = vis.x * TILE_PX;
-      vis.sprite.y = (vis.y + 0.18) * TILE_PX;
+      // 비행형은 땅에서 떠 있고 쪼을 때 내려온다.
+      const lift = e.kind === 'flyer' ? 11 + Math.sin(this.animTime * 4 + e.id) * 2 - Math.max(0, e.attackTimer - e.attackCooldown + 0.3) * 30 : 0;
+      vis.sprite.y = (vis.y + 0.18) * TILE_PX - lift;
       // 공성 대장은 크고 붉게 보인다.
       const size = e.leader ? 1.7 : 1;
       vis.sprite.scale.set(e.facingX >= 0 ? size : -size, size);
-      vis.sprite.zIndex = e.burrowed ? (vis.y - 0.2) * 100 : (vis.y + 0.18) * 100;
+      vis.sprite.zIndex = e.burrowed ? (vis.y - 0.2) * 100 : (vis.y + (lift ? 1.2 : 0.18)) * 100;
       vis.sprite.tint = e.hurtFlashTimer > 0 ? 0xffb3b3 : e.leader ? 0xff9d7a : 0xffffff;
     }
 
@@ -1492,6 +1500,41 @@ export class PixiRenderer {
         .fill({ color: blink ? 0xffe066 : 0xff5240 });
     }
 
+    for (const e of sim.enemies) {
+      if (e.layer !== sim.player.layer) continue;
+      const vis = this.enemyVisuals.get(e.id);
+      const ex = (vis?.x ?? e.x) * TILE_PX;
+      const ey = (vis?.y ?? e.y) * TILE_PX;
+      if (e.kind === 'flyer') this.entityFxGraphics.ellipse(ex, ey + 3, 5.5, 2).fill({ color: 0x000000, alpha: 0.3 });
+      // 앞판이 막는 쪽을 보여 준다.
+      if (e.kind === 'tank' && e.heading !== undefined) {
+        const r = 15;
+        this.entityFxGraphics.moveTo(ex + Math.cos(e.heading - 0.95) * r, ey - 4 + Math.sin(e.heading - 0.95) * r)
+          .arc(ex, ey - 4, r, e.heading - 0.95, e.heading + 0.95).stroke({ width: 2, color: 0xdbe3ea, alpha: 0.5 });
+      }
+    }
+
+    for (const c of sim.sporeClouds) {
+      if (c.layer !== sim.player.layer) continue;
+      const cx = c.x * TILE_PX;
+      const cy = c.y * TILE_PX;
+      const r = BALANCE.SPORE_CLOUD_RADIUS * TILE_PX;
+      if (c.fly > 0) {
+        const t = 1 - c.fly / BALANCE.SPORE_FLY_SECONDS;
+        this.entityFxGraphics.circle(cx, cy, r).fill({ color: 0xb8e35a, alpha: 0.1 }).stroke({ width: 1.2, color: 0xd8f07a, alpha: 0.85 });
+        this.entityFxGraphics.circle((c.fromX + (c.x - c.fromX) * t) * TILE_PX, (c.fromY + (c.y - c.fromY) * t) * TILE_PX - Math.sin(t * Math.PI) * 24, 3.4)
+          .fill({ color: 0xb8e35a }).stroke({ width: 1, color: 0x3d4c2a });
+        continue;
+      }
+      const fade = Math.min(1, c.life / 1.2);
+      this.entityFxGraphics.circle(cx, cy, r).fill({ color: 0x7f9c2c, alpha: 0.22 * fade });
+      for (let i = 0; i < 6; i++) {
+        const a = this.animTime * 0.5 + i * 1.05 + c.id;
+        const d = r * (0.45 + 0.2 * Math.sin(this.animTime + i * 2));
+        this.entityFxGraphics.circle(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.8, r * 0.38).fill({ color: i % 2 ? 0xa9c94a : 0x8aa838, alpha: 0.26 * fade });
+      }
+    }
+
     // Stage 7: Shock Mines
     for (const m of sim.mines) {
       if (m.layer !== sim.player.layer) continue;
@@ -1681,7 +1724,17 @@ export class PixiRenderer {
   }
 
   private handleEnemyDamaged(ev: EnemyDamagedEvent): void {
-    this.spawnFloatingText(ev.x * TILE_PX, ev.y * TILE_PX - 12, `-${ev.damage}`, '#ffb366', 0.65);
+    this.spawnFloatingText(ev.x * TILE_PX, ev.y * TILE_PX - 12, ev.blocked ? `막힘 -${ev.damage}` : `-${ev.damage}`, ev.blocked ? '#c3cad2' : '#ffb366', 0.65);
+    if (ev.arcFrom) {
+      const g = new Graphics();
+      const x0 = ev.arcFrom.x * TILE_PX, y0 = ev.arcFrom.y * TILE_PX - 6;
+      const x1 = ev.x * TILE_PX, y1 = ev.y * TILE_PX - 6;
+      g.moveTo(x0, y0);
+      for (let i = 1; i < 4; i++) g.lineTo(x0 + (x1 - x0) * i / 4 + (Math.random() - 0.5) * 9, y0 + (y1 - y0) * i / 4 + (Math.random() - 0.5) * 9);
+      g.lineTo(x1, y1).stroke({ width: 2, color: 0x9ad8ff, alpha: 0.95 });
+      this.fxContainer.addChild(g);
+      this.meleeVfx.push({ graphic: g, life: 0.2, maxLife: 0.2 });
+    }
     if (ev.killed) {
       this.spawnFloatingText(ev.x * TILE_PX, ev.y * TILE_PX - 21, '처치!', '#ffe066', 0.85);
       for (let i = 0; i < 10; i++) {

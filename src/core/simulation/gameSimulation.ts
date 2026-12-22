@@ -3,7 +3,7 @@ import type { CraftStation } from '../items/craftingSystem';
 import { COAL_FUEL_MULT, MINER_SECONDS, MINER_STORE_MAX, MINER_WATTS, VEIN_ORES, type MinerState } from './industry';
 import { ANTENNA_COST, ANTENNA_OFFSET, ANTENNA_RAID_SIZE, SIGNAL_DIRECTIONS, SIGNAL_SITES, SIGNAL_SITE_ORDER, signalCrates, signalSiteTiles, type AntennaState, type SignalDirection, type SignalSite } from './antenna';
 import { DRONE_COST, DRONE_GOODS, HANGAR_OFFSET, advanceDrones, droneTotal, type DroneHangarState } from './droneHangar';
-import { NAMED_RAIDS, SIEGE_LEADER, raidSize, raidTypeFor, type RaidTypeId } from './namedRaids';
+import { NAMED_RAIDS, SIEGE_LEADER, raidEnemy, raidSize, raidTypeFor, type RaidTypeId } from './namedRaids';
 import { BUFF_TOASTS, CROPS, FOODS, GREENHOUSE_COST, GREENHOUSE_OFFSET, GREENHOUSE_SLOTS, HARVEST_YIELD, LUNCH_DASH_MULT, PIE_MINING_MULT, POT_DAMAGE_MULT, POT_FULLNESS, POT_SERVINGS, SATIETY, SOUP_CALM_SECONDS, SOUP_REGEN_PER_SECOND, TRAY_SPEED, TRAY_WATTS, advanceGreenhouse, satietyMultiplier, type GreenhouseState, type PlanterState, type PotState } from './farming';
 import { CLAIM_BLOCKED_SECONDS, CLAIM_BUDGET } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
@@ -62,6 +62,7 @@ import type {
   GameStats,
   GrenadeEntity,
   MineEntity,
+  SporeCloud,
   NestEntity,
   PingEvent,
   ChatEvent,
@@ -94,6 +95,8 @@ import {
 import { ThreatSystem, directionLabel } from './threatSystem';
 import { evaluateAdvancements } from './advancements';
 import { evaluateLore } from './lore';
+import { DASH_BOOTS_MULT, GLOVES_COOLDOWN_MULT, HEART_COOLDOWN_SECONDS, HEART_HP_RATIO, MASK_OXYGEN_MULT, RELICS, RELIC_FALLBACK, pickRelic, relicFlag, relicFoundFlag, type RelicSource } from './relics';
+import { SEEN_ALL, SEEN_TRACKING, seenFlag } from '../items/recipeReveal';
 
 export const CHEST_INVENTORY_SLOTS = 16;
 
@@ -229,6 +232,9 @@ function crateFlag(coord: TileCoord): string {
   return `crate-emptied:${coord.x},${coord.y}`;
 }
 
+/** 제작 목록이 열리는 기준이 되는 재료. */
+const RECIPE_MATERIALS: ReadonlySet<ItemId> = new Set([ItemId.GrainSeed, ItemId.Spore, ...new CraftingSystem().recipes.flatMap((r) => r.ingredients.map((i) => i.id))]);
+
 export class GameSimulation {
   public readonly world: WorldMap;
   public readonly players = new Map<string, PlayerState>();
@@ -283,6 +289,10 @@ export class GameSimulation {
   public readonly enemies: EnemyEntity[] = [];
   public readonly projectiles: ProjectileEntity[] = [];
   public readonly grenades: GrenadeEntity[] = [];
+  public readonly sporeClouds: SporeCloud[] = [];
+  private sporeDamageTimer = 0;
+  /** 파수꾼이 이미 깨어난 원정지. 모두 쓰러지면 guideFlags에 남는다. */
+  private readonly wokenSites = new Set<string>();
   public readonly mines: MineEntity[] = [];
   public readonly dropBags: DeathDropBag[] = [];
 
@@ -366,6 +376,7 @@ export class GameSimulation {
     this.threat = new ThreatSystem(seed, this.difficulty);
     this.threat.setScaling(1, this.difficulty);
     this.crafting = new CraftingSystem();
+    this.guideFlags.add(SEEN_TRACKING);
     this.world.ensureChunksAround(localPlayer.currentTileCoord, 2);
     this.revealFogAround(localPlayer.x, localPlayer.y, localPlayer.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
   }
@@ -808,7 +819,13 @@ export class GameSimulation {
         if (!inp.primaryHeld || inp.primaryPressed) p.primaryLocked = false;
 
         if (inp.primaryHeld || inp.primaryPressed) {
+          const wasReady = p.attackCooldownTimer <= 0;
+          const couldSwing = p.swingCooldownTimer <= 0;
           this.handlePrimaryActionFor(p, inp);
+          if (p.inventory.countOf(ItemId.SwiftGloves) > 0) {
+            if (wasReady) p.attackCooldownTimer *= GLOVES_COOLDOWN_MULT;
+            if (couldSwing) p.swingCooldownTimer *= GLOVES_COOLDOWN_MULT;
+          }
         }
       } else {
         p.isMoving = false;
@@ -858,6 +875,7 @@ export class GameSimulation {
     this.tickProjectiles(safeDt);
     this.tickGrenades(safeDt);
     this.tickMines(safeDt);
+    this.tickSporeClouds(safeDt);
     this.tickNightRoamers(safeDt, isNight);
     this.tickElectricalDefenses(safeDt);
     this.tickEnemies(safeDt);
@@ -968,8 +986,65 @@ export class GameSimulation {
     if (!this.guideFlags.has('nest-signal') && this.nests.some((n) => (n.agitation ?? 0) > 0)) {
       this.guideOnce('nest-signal', '둥지가 활동 신호에 반응해요. F4에서 신호 반경을 확인하세요.');
     }
+    this.tickSiteGuards();
+    this.noteFinds();
     evaluateAdvancements(this);
     evaluateLore(this);
+  }
+
+  /** 처음 만난 재료(제작 목록이 열린다)와 전설 장비를 월드에 적어 둔다. */
+  private noteFinds(): void {
+    const trackAll = !this.guideFlags.has(SEEN_ALL);
+    for (const p of this.getConnectedPlayers()) {
+      for (let i = 0; i < p.inventory.slotCount; i++) {
+        const { id } = p.inventory.getSlot(i);
+        if (id === ItemId.None) continue;
+        if (trackAll && RECIPE_MATERIALS.has(id)) this.guideFlags.add(seenFlag(id));
+        const relic = RELICS.find((r) => r.id === id);
+        if (!relic || this.guideFlags.has(relicFoundFlag(id))) continue;
+        this.guideFlags.add(relicFoundFlag(id));
+        this.guideFlags.add(relicFlag(id));
+        this.emitToast(`★ ${p.name}님이 전설 장비를 찾았어요: ${getItemDefinition(id).displayName}`);
+        for (const listener of this.milestoneListeners) listener();
+      }
+    }
+  }
+
+  /** 이 장소에서 나올 전설 장비 하나. 다 나온 월드에서는 희귀 주괴를 준다. */
+  private takeRelic(source: RelicSource, x: number, y: number): ItemStack {
+    const relic = pickRelic(source, this.guideFlags, this.nestRand(x + this.world.seed, y));
+    if (!relic) return { ...RELIC_FALLBACK };
+    this.guideFlags.add(relicFlag(relic.id));
+    return { id: relic.id, count: 1 };
+  }
+
+  /** 아직 다 비우지 않은 원정지에 다가가면 파수꾼이 깨어난다. */
+  private tickSiteGuards(): void {
+    if (!this.coreCoord) return;
+    const field = getFieldCargoSite(this.world.seed, this.world.generator.layout);
+    const signal = this.antenna?.signal;
+    const sites = [...(field ? [{ ...field, kind: 'hold' as const }] : []), ...(signal ? [signal] : [])];
+    for (const site of sites) {
+      const key = `guards:${site.x},${site.y}`;
+      if (this.guideFlags.has(key) || this.enemies.some((e) => e.guardAt?.key === key)) continue;
+      if (this.wokenSites.has(key)) {
+        this.guideFlags.add(key);
+        this.emitToast('원정지의 파수꾼을 모두 쓰러뜨렸어요. 이제 상자를 살펴보세요.');
+        continue;
+      }
+      const near = this.getConnectedPlayers().some((p) => p.isAlive && p.layer === 0 && Math.hypot(p.x - site.x, p.y - site.y) <= BALANCE.SITE_GUARD_WAKE_RADIUS);
+      if (!near || signalCrates(site).every((c) => this.chests.get(tileKey({ ...c, layer: 0 }))?.isEmpty)) continue;
+      const kinds: EnemyKind[] = site.kind === 'greenhouse' ? ['spore', 'spore'] : site.kind === 'mine' ? ['tank', 'charger', 'charger']
+        : (this.coreState?.level ?? 1) >= 2 ? ['flyer', 'flyer', 'flyer'] : ['flyer', 'flyer'];
+      const at = { x: site.x + 0.5, y: site.y + 4.5, key };
+      kinds.forEach((kind, i) => {
+        const x = at.x + (i - (kinds.length - 1) / 2) * 1.8;
+        const y = this.overlapsSolid(x, at.y, 0.42, 0) ? at.y + 1.5 : at.y;
+        this.spawnEnemy(kind, x, y, 0, { isNestGuard: true }).guardAt = at;
+      });
+      this.wokenSites.add(key);
+      this.emitToast('⚠ 원정지를 지키는 파수꾼이 있어요!');
+    }
   }
 
   private tickNightRoamers(dt: number, night: boolean): void {
@@ -994,11 +1069,20 @@ export class GameSimulation {
         const y = p.y + Math.sin(angle + i * Math.PI / 4) * 8;
         const tile = { x: Math.floor(x), y: Math.floor(y), layer: p.layer };
         if (!this.world.isInBounds(tile) || this.world.getTile(tile).biome === BiomeType.LandingPlains || this.overlapsSolid(x, y, .4, p.layer) || this.isInBuildArea(tile)) continue;
-        this.spawnEnemy('charger', x, y, p.layer).nightRoamer = true;
+        this.spawnEnemy(this.roamerKind(tile), x, y, p.layer).nightRoamer = true;
         this.guideOnce('roamer', '야행성 개체가 나타났어요. 착륙 평원은 배회 개체가 들어오지 않아요.');
         break;
       }
     }
+  }
+
+  /** 코어 Lv2부터는 지형에 맞는 다른 종도 돌아다닌다. */
+  private roamerKind(tile: TileCoord): EnemyKind {
+    if ((this.coreState?.level ?? 1) < 2) return 'charger';
+    const { biome } = this.world.getTile(tile);
+    const roll = this.nestRand(tile.x, tile.y + this.day);
+    if (roll < 0.4) return 'charger';
+    return biome === BiomeType.DeepRocks ? 'tank' : biome === BiomeType.GlowingForest ? 'spore' : 'flyer';
   }
 
   private tickElectricalDefenses(dt: number): void {
@@ -1009,7 +1093,7 @@ export class GameSimulation {
       const coil = n.kind === 'coil';
       const layer = Number(n.id.split(',')[2]);
       const radius = coil ? BALANCE.COIL_SHOCK_RADIUS : BALANCE.FENCE_SHOCK_RADIUS;
-      const targets = this.enemies.filter((e) => e.layer === layer && !e.burrowed && Math.hypot(n.x - e.x, n.y - e.y) <= radius + (coil ? 0 : e.radius));
+      const targets = this.enemies.filter((e) => e.layer === layer && !e.burrowed && (coil || e.kind !== 'flyer') && Math.hypot(n.x - e.x, n.y - e.y) <= radius + (coil ? 0 : e.radius));
       if (!targets.length) continue;
       n.pulseCooldown = coil ? BALANCE.COIL_SHOCK_COOLDOWN : BALANCE.FENCE_SHOCK_COOLDOWN;
       for (const e of targets) {
@@ -1347,6 +1431,14 @@ export class GameSimulation {
     }
     if (p.foodBuff === 'pot' && !bypassInvuln) amount *= POT_DAMAGE_MULT;
     p.calmSeconds = 0;
+    if (amount >= p.hp && p.heartCooldown <= 0 && p.inventory.countOf(ItemId.GuardianHeart) > 0) {
+      p.heartCooldown = HEART_COOLDOWN_SECONDS;
+      p.hp = Math.round(p.maxHp * HEART_HP_RATIO);
+      p.invulnTimer = 2;
+      p.hurtFlashTimer = 0.2;
+      this.emitToast('수호자의 심장이 크게 뛰었어요! 한 번 버텼어요.', p.id);
+      return;
+    }
     p.hp = Math.max(0, p.hp - amount);
     p.hurtFlashTimer = 0.2;
     if (!bypassInvuln) {
@@ -1403,7 +1495,7 @@ export class GameSimulation {
         p.dashDirX = mx;
         p.dashDirY = my;
       }
-      p.dashTimer = p.dashDuration;
+      p.dashTimer = p.dashDuration * (p.inventory.countOf(ItemId.JetBoots) > 0 ? DASH_BOOTS_MULT : 1);
       p.dashCooldownTimer = p.dashCooldown * (p.foodBuff === 'lunch' ? LUNCH_DASH_MULT : 1);
       p.invulnTimer = Math.max(p.invulnTimer, BALANCE.PLAYER_DASH_INVULN_DURATION);
     }
@@ -1751,7 +1843,15 @@ export class GameSimulation {
       }
     }
 
+    const struck = this.world.getTile(target).object;
     this.tryMineTileFor(p, target, tier, power, toolKind);
+    if (held.id === ItemId.ResonantPickaxe && (struck === TileObjectType.StoneWall || struck === TileObjectType.IronOreWall ||
+      struck === TileObjectType.CopperOreWall || struck === TileObjectType.RareOreWall || VEIN_ORES[struck] !== undefined)) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const next = offsetTile(target, dx, dy);
+        if (this.world.getTile(next).object === struck) this.tryMineTileFor(p, next, tier, power, toolKind);
+      }
+    }
     p.swingCooldownTimer = p.swingInterval;
   }
 
@@ -1821,6 +1921,7 @@ export class GameSimulation {
       }
 
       const halfArc = weapon.arcRad * 0.5;
+      const struck: EnemyEntity[] = [];
       for (let i = this.enemies.length - 1; i >= 0; i--) {
         const e = this.enemies[i];
         if (e.burrowed) continue;
@@ -1831,9 +1932,12 @@ export class GameSimulation {
           const toEnemy = Math.atan2(dy, dx);
           if (Math.abs(angleDiff(toEnemy, angle)) <= halfArc) {
             this.damageEnemy(e, weapon.damage, Math.cos(toEnemy) * weapon.knockback, Math.sin(toEnemy) * weapon.knockback);
+            if (weapon.slowSeconds) { e.shockSeconds = weapon.slowSeconds; e.shockStun = false; }
+            struck.push(e);
           }
         }
       }
+      if (weapon.chain && struck[0]) this.chainLightning(struck, weapon.chain);
       for (let i = this.nests.length - 1; i >= 0; i--) {
         const n = this.nests[i];
         if (n.layer !== p.layer) continue;
@@ -1876,6 +1980,7 @@ export class GameSimulation {
           p.id,
           i === 0,
           weapon.id,
+          weapon.burst,
         );
       }
       return;
@@ -1964,8 +2069,10 @@ export class GameSimulation {
     ownerPlayerId?: string,
     emitSound = true,
     weaponId?: string,
+    burst?: ProjectileEntity['burst'],
   ): void {
     this.projectiles.push({
+      ...(burst ? { burst } : {}),
       id: this.nextEntityId++,
       source,
       x: x + Math.cos(angleRad) * 0.45,
@@ -3293,6 +3400,7 @@ export class GameSimulation {
           BALANCE.CORE_EMERGENCY_SHIELD_DAMAGE,
           (dx / dist) * BALANCE.CORE_EMERGENCY_SHIELD_KNOCKBACK,
           (dy / dist) * BALANCE.CORE_EMERGENCY_SHIELD_KNOCKBACK,
+          true,
         );
         hits += 1;
       }
@@ -3386,10 +3494,18 @@ export class GameSimulation {
     return false;
   }
 
+  private isInSporeCloud(p: PlayerState): boolean {
+    return this.sporeClouds.some((c) => c.fly <= 0 && c.layer === p.layer && Math.hypot(p.x - c.x, p.y - c.y) <= BALANCE.SPORE_CLOUD_RADIUS);
+  }
+
   private updateOxygenFor(p: PlayerState, dt: number): void {
     const tile = this.world.getTile(p.currentTileCoord);
-    const safe = !this.isLowOxygenBiome(tile.biome) || this.isInPoweredOxygenZone(p.x, p.y, p.layer);
-    if (!safe) this.guideOnce(`oxygen:${p.id}`, '저산소 구역이에요. 산소 탱크를 챙기거나 전력으로 산소를 공급하세요.', p.id);
+    const mask = p.inventory.countOf(ItemId.SporeMask) > 0;
+    const lowAir = this.isLowOxygenBiome(tile.biome);
+    const supplied = (lowAir || this.sporeClouds.length > 0) && this.isInPoweredOxygenZone(p.x, p.y, p.layer);
+    const gas = !supplied && !mask && this.isInSporeCloud(p);
+    const safe = !gas && (!lowAir || supplied);
+    if (!safe && !gas) this.guideOnce(`oxygen:${p.id}`, '저산소 구역이에요. 산소 탱크를 챙기거나 전력으로 산소를 공급하세요.', p.id);
     if (safe) {
       p.inLowOxygenZone = false;
       p.oxygen = Math.min(p.maxOxygen, p.oxygen + BALANCE.OXYGEN_RECOVERY_PER_SEC * dt);
@@ -3398,7 +3514,7 @@ export class GameSimulation {
     }
     p.inLowOxygenZone = true;
     const hasTank = p.inventory.countOf(ItemId.OxygenTank) > 0;
-    const drain = hasTank ? BALANCE.OXYGEN_TANK_DRAIN_PER_SEC : BALANCE.OXYGEN_LOW_ZONE_DRAIN_PER_SEC;
+    const drain = gas ? BALANCE.SPORE_OXYGEN_DRAIN : (hasTank ? BALANCE.OXYGEN_TANK_DRAIN_PER_SEC : BALANCE.OXYGEN_LOW_ZONE_DRAIN_PER_SEC) * (mask ? MASK_OXYGEN_MULT : 1);
     p.oxygen = Math.max(0, p.oxygen - drain * dt);
     if (p.oxygen <= 0) {
       p.oxygenDamageTimer += dt;
@@ -3618,6 +3734,10 @@ export class GameSimulation {
     signalCrates(site).forEach((c, i) => {
       const chest = new Inventory(CHEST_INVENTORY_SLOTS);
       for (const { id, count } of SIGNAL_SITES[kind].loot[i]!) chest.addItem(id, count);
+      if (i === 1) {
+        const relic = this.takeRelic(kind, site.x, site.y);
+        chest.addItem(relic.id, relic.count);
+      }
       this.chests.set(tileKey({ ...c, layer: 0 }), chest);
     });
     antenna.signal = site;
@@ -3788,6 +3908,8 @@ export class GameSimulation {
     for (const t of caveTiles(elevator, this.world.seed)) this.world.setTile({ x: t.x, y: t.y, layer: -1 }, createTileWithObject(t.ground, t.biome, t.object));
     const chest = new Inventory(CHEST_INVENTORY_SLOTS);
     for (const { id, count } of OLD_CHEST_LOOT) chest.addItem(id, count);
+    const relic = this.takeRelic('old_chest', elevator.x, elevator.y);
+    chest.addItem(relic.id, relic.count);
     this.chests.set(tileKey({ x: elevator.x + OLD_CHEST_OFFSET.x, y: elevator.y + OLD_CHEST_OFFSET.y, layer: -1 }), chest);
     // 도관: 지상 전력망이 닿으면 지하까지 흐른다.
     this.addPowerNodeFor(coord, 'relay', 0);
@@ -3938,6 +4060,7 @@ export class GameSimulation {
     p.satiety = Math.max(0, p.satiety - SATIETY.DRAIN_PER_SECOND * dt);
     if (p.satiety >= SATIETY.FULL_AT) p.hp = Math.min(p.maxHp, p.hp + SATIETY.FULL_REGEN_PER_SECOND * dt);
     p.calmSeconds += dt;
+    p.heartCooldown = Math.max(0, p.heartCooldown - dt);
     if (p.foodBuff === 'soup' && p.calmSeconds >= SOUP_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + SOUP_REGEN_PER_SECOND * dt);
     if (p.foodBuffTimer > 0) {
       p.foodBuffTimer = Math.max(0, p.foodBuffTimer - dt);
@@ -3959,10 +4082,14 @@ export class GameSimulation {
   private fillCargoCrate(coord: TileCoord): void {
     const at = (c: { x: number; y: number }) => c.x === coord.x && c.y === coord.y;
     const start = getCargoCrates(this.world.seed, this.world.generator.layout).findIndex(at);
-    const loot = start >= 0 ? CARGO_LOOT[start]
-      : FIELD_CARGO_LOOT[getFieldCargoCrates(this.world.seed, this.world.generator.layout).findIndex(at)];
+    const fieldIndex = getFieldCargoCrates(this.world.seed, this.world.generator.layout).findIndex(at);
+    const loot = start >= 0 ? CARGO_LOOT[start] : FIELD_CARGO_LOOT[fieldIndex];
     const chest = this.chests.get(tileKey(coord))!;
     for (const { id, count } of loot ?? []) chest.addItem(id, count);
+    if (start < 0 && fieldIndex === 1) {
+      const relic = this.takeRelic('hold', coord.x, coord.y);
+      chest.addItem(relic.id, relic.count);
+    }
     this.guideFlags.add('gather');
     for (const listener of this.milestoneListeners) listener();
   }
@@ -4582,6 +4709,7 @@ export class GameSimulation {
             BALANCE.CORE_PULSE_DAMAGE,
             (dx / dist) * BALANCE.CORE_PULSE_KNOCKBACK,
             (dy / dist) * BALANCE.CORE_PULSE_KNOCKBACK,
+            true,
           );
         }
       }
@@ -4970,6 +5098,13 @@ export class GameSimulation {
       radius = BALANCE.ATTRACTED_RADIUS;
       speed = BALANCE.ATTRACTED_SPEED;
       cooldown = BALANCE.ATTRACTED_ATTACK_COOLDOWN;
+    } else if (kind === 'flyer' || kind === 'tank' || kind === 'spore') {
+      const k = kind.toUpperCase() as 'FLYER' | 'TANK' | 'SPORE';
+      baseHp = BALANCE[`${k}_MAX_HP`];
+      baseDmg = BALANCE[`${k}_DAMAGE`];
+      radius = BALANCE[`${k}_RADIUS`];
+      speed = BALANCE[`${k}_SPEED`];
+      cooldown = BALANCE[`${k}_ATTACK_COOLDOWN`];
     }
 
     const maxHp = Math.max(10, Math.round(baseHp * hpMult * swarmHpMult));
@@ -5066,7 +5201,9 @@ export class GameSimulation {
       let kind: EnemyKind = 'charger';
       if (waveNumber >= 2 && sourceNest && i >= effectiveCount - Math.max(1, Math.floor(effectiveCount * 0.3))) {
         const pool = NEST_ARCHETYPES[sourceNest.archetypeId].enemyPool;
-        kind = pool[i % pool.length];
+        const pick = pool[i % pool.length];
+        // 새 종은 코어 Lv2부터 만난다.
+        kind = (this.coreState?.level ?? 1) < 2 && (pick === 'flyer' || pick === 'tank' || pick === 'spore') ? 'charger' : pick;
       } else if (i >= effectiveCount - attractedCount) {
         kind = 'attracted';
       } else if (i >= effectiveCount - attractedCount - burrowerCount) {
@@ -5074,7 +5211,7 @@ export class GameSimulation {
       }
 
       // 이름 붙은 습격은 구성이 정해져 있다.
-      if (raid) kind = raid === 'tunnel' ? 'burrower' : raid === 'blackout' ? 'attracted' : 'charger';
+      if (raid) kind = raidEnemy(raid, i, effectiveCount);
 
       if (kind !== 'burrower') {
         for (let step = 0; step < 8; step++) {
@@ -5140,6 +5277,7 @@ export class GameSimulation {
         if (dx * dx + dy * dy <= r * r) {
           const speed = Math.max(0.01, Math.hypot(p.vx, p.vy));
           this.damageEnemy(e, p.damage, (p.vx / speed) * p.knockback, (p.vy / speed) * p.knockback);
+          if (p.burst) this.burstAt(p.x, p.y, p.layer, p.burst, e.id);
           hit = true;
           break;
         }
@@ -5192,7 +5330,7 @@ export class GameSimulation {
       }
       let triggered = false;
       for (const e of this.enemies) {
-        if (e.layer !== m.layer || e.burrowed) continue;
+        if (e.layer !== m.layer || e.burrowed || e.kind === 'flyer') continue;
         const r = m.triggerRadius + e.radius;
         const dx = e.x - m.x;
         const dy = e.y - m.y;
@@ -5226,8 +5364,14 @@ export class GameSimulation {
       if (dSq <= rSq) {
         if (e.burrowed) e.burrowed = false;
         const dist = Math.max(0.01, Math.sqrt(dSq));
-        this.damageEnemy(e, damage, (dx / dist) * knockback, (dy / dist) * knockback);
+        this.damageEnemy(e, damage, (dx / dist) * knockback, (dy / dist) * knockback, true);
       }
+    }
+
+    // 폭발은 독구름을 흩어 버린다.
+    for (let i = this.sporeClouds.length - 1; i >= 0; i--) {
+      const c = this.sporeClouds[i]!;
+      if (c.fly <= 0 && c.layer === layer && Math.hypot(c.x - tx, c.y - ty) <= blastRadius) this.sporeClouds.splice(i, 1);
     }
 
     const attacker = ownerPlayerId ? this.players.get(ownerPlayerId) ?? null : null;
@@ -5259,9 +5403,34 @@ export class GameSimulation {
     }
   }
 
-  private damageEnemy(enemy: EnemyEntity, rawDamage: number, kx: number, ky: number): void {
-    const damage = enemy.modifiers?.includes('armored')
-      ? Math.max(1, Math.round(rawDamage * BALANCE.NEST_MOD_ARMORED_DAMAGE_MULT))
+  /** 맞은 적들에서 가까운 다른 적으로 번개가 튄다. */
+  private chainLightning(struck: readonly EnemyEntity[], chain: { targets: number; radius: number; damage: number }): void {
+    const from = struck[0]!;
+    const near = this.enemies
+      .filter((e) => !e.burrowed && e.layer === from.layer && !struck.includes(e) && Math.hypot(e.x - from.x, e.y - from.y) <= chain.radius)
+      .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))
+      .slice(0, chain.targets);
+    for (const e of near) this.damageEnemy(e, chain.damage, 0, 0, true, { x: from.x, y: from.y });
+  }
+
+  private burstAt(x: number, y: number, layer: number, burst: { radius: number; damage: number }, skipId: number): void {
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i]!;
+      const d = Math.hypot(e.x - x, e.y - y);
+      if (e.id === skipId || e.layer !== layer || e.burrowed || d > burst.radius) continue;
+      this.damageEnemy(e, burst.damage, ((e.x - x) / Math.max(0.01, d)) * 2, ((e.y - y) / Math.max(0.01, d)) * 2, true);
+    }
+    for (const l of this.explosionListeners) l({ x, y, radius: burst.radius });
+  }
+
+  /** pierce: 폭발·감전처럼 방향이 없어 중장갑의 앞판이 막지 못하는 피해. */
+  private damageEnemy(enemy: EnemyEntity, rawDamage: number, kx: number, ky: number, pierce = false, arcFrom?: { x: number; y: number }): void {
+    const push = Math.hypot(kx, ky);
+    const blocked = enemy.kind === 'tank' && !pierce && push > 0 &&
+      (kx * Math.cos(enemy.heading ?? 0) + ky * Math.sin(enemy.heading ?? 0)) / push < -0.35;
+    if (enemy.kind === 'tank') { kx *= 0.25; ky *= 0.25; }
+    const damage = blocked || enemy.modifiers?.includes('armored')
+      ? Math.max(1, Math.round(rawDamage * (blocked ? BALANCE.TANK_FRONT_DAMAGE_MULT : 1) * (enemy.modifiers?.includes('armored') ? BALANCE.NEST_MOD_ARMORED_DAMAGE_MULT : 1)))
       : rawDamage;
     enemy.hp -= damage;
     enemy.hurtFlashTimer = 0.16;
@@ -5276,6 +5445,7 @@ export class GameSimulation {
         this.stats.enemiesKilled += 1;
         this.threat.addActivity(0.1);
         killed = true;
+        if (enemy.kind === 'spore') this.addSporeCloud(enemy, enemy.x, enemy.y, 0, BALANCE.SPORE_DEATH_CLOUD_SECONDS);
         if (enemy.leader) {
           this.dropBags.push({ id: this.nextEntityId++, x: enemy.x, y: enemy.y, layer: enemy.layer,
             items: [{ id: ItemId.MechanicalPart, count: SIEGE_LEADER.REWARD_PARTS }] });
@@ -5290,6 +5460,8 @@ export class GameSimulation {
       damage,
       killed,
       remainingHp: Math.max(0, enemy.hp),
+      ...(blocked ? { blocked } : {}),
+      ...(arcFrom ? { arcFrom } : {}),
     };
     for (const l of this.enemyDamagedListeners) l(ev);
   }
@@ -5453,9 +5625,14 @@ export class GameSimulation {
       }
       if (!placedCoord) continue;
       const tile = this.world.getTile(placedCoord);
+      // 네 번째는 늘 협곡, 다섯 번째는 숲이면 포자·아니면 중장갑이라 어느 월드든 새 종을 만난다.
       const archetype =
         i < 2
           ? 'plains_nest'
+          : i === 3
+          ? 'canyon_nest'
+          : i === 4
+          ? (tile.biome === BiomeType.GlowingForest || this.nestRand(placedCoord.x, placedCoord.y) < 0.5 ? 'spore_nest' : 'armored_nest')
           : resolveArchetypeForBiome(
               tile.biome,
               i % 3 === 1 ? 'burrow_nest' : i % 3 === 2 ? 'thermal_nest' : 'plains_nest',
@@ -5555,6 +5732,10 @@ export class GameSimulation {
       };
       give(ItemId.NestCrystal, cfg.crystalDrops);
       give(ItemId.RareOre, cfg.rareOreDrops);
+      if (nest.sizeTier === 'large') {
+        const relic = this.takeRelic('nest', nest.coord.x, nest.coord.y);
+        give(relic.id, relic.count);
+      }
       if (dropItems.length > 0) {
         this.dropBags.push({
           id: this.nextEntityId++,
@@ -5679,6 +5860,11 @@ export class GameSimulation {
             e.burrowed = false;
           }
         }
+      }
+
+      if (e.kind === 'flyer' || e.kind === 'tank' || e.kind === 'spore') {
+        this.tickSpecialEnemy(e, dt, moveSpeed, effDamage, alivePlayers);
+        continue;
       }
 
       // Nest guard patrol AI (stays around home nest unless player enters 9-tile aggro range)
@@ -5954,6 +6140,133 @@ export class GameSimulation {
     }
   }
 
+  /** 비행형·중장갑·포자형. 습격·둥지·배회·원정지 어디서든 같은 규칙으로 움직인다. */
+  private tickSpecialEnemy(e: EnemyEntity, dt: number, speed: number, damage: number, alive: readonly PlayerState[]): void {
+    const home = e.guardAt ?? (e.isNestGuard ? this.nests.find((n) => n.id === e.homeNestId) : undefined);
+    const outside = (p: PlayerState): boolean => this.world.getTile(p.currentTileCoord).biome !== BiomeType.LandingPlains;
+    const coreTile = this.coreCoord;
+    const raidTile = e.raidTarget && this.world.getTile(e.raidTarget).object !== TileObjectType.None ? e.raidTarget : coreTile;
+    const goal = home || e.nightRoamer ? null : e.kind === 'flyer' ? this.findNearestPerch(e) ?? coreTile : raidTile;
+    let sight = home ? 10 : e.kind === 'spore' || e.nightRoamer ? 8 : 4.5;
+    let prey: PlayerState | null = null;
+    for (const p of alive) {
+      if (p.layer !== e.layer || (e.nightRoamer && !outside(p)) || (home && Math.hypot(p.x - home.x, p.y - home.y) > 14)) continue;
+      const d = Math.hypot(p.x - e.x, p.y - e.y);
+      if (d <= sight) { sight = d; prey = p; }
+    }
+
+    const wander = this.threat.elapsedActiveTime * 0.38 + e.id;
+    const tx = prey ? prey.x : goal ? goal.x + 0.5 : home ? home.x : e.x + Math.cos(wander) * 3;
+    const ty = prey ? prey.y : goal ? goal.y + 0.5 : home ? home.y : e.y + Math.sin(wander) * 3;
+    const dist = Math.hypot(tx - e.x, ty - e.y);
+    const angle = Math.atan2(ty - e.y, tx - e.x);
+    if (!prey && !goal && home && dist <= 2.5) return;
+    if (!prey && e.nightRoamer) speed *= 0.4;
+    const hit = (range: number): boolean => (!!prey || !!goal) && dist <= range;
+    const strike = (amount: number): void => {
+      e.attackTimer = e.attackCooldown;
+      if (prey) this.damagePlayer(damage, prey.id);
+      else if (goal) this.enemyAttackStructure(goal, amount);
+    };
+    if (e.kind !== 'tank' && Math.abs(tx - e.x) > 0.05) e.facingX = tx > e.x ? 1 : -1;
+
+    if (e.kind === 'flyer') {
+      // 쪼고 나서 비스듬히 물러났다가 다시 내려온다. 벽과 울타리는 넘어간다.
+      const away = e.attackTimer > e.attackCooldown * 0.45;
+      if (!away && hit(BALANCE.FLYER_ATTACK_RANGE)) { if (e.attackTimer <= 0) strike(damage); return; }
+      const a = away ? angle + Math.PI + (e.id % 2 ? 0.7 : -0.7) : angle;
+      const step = Math.min(speed * dt, away ? Infinity : dist);
+      const nx = e.x + Math.cos(a) * step, ny = e.y + Math.sin(a) * step;
+      if (e.nightRoamer && this.world.getTile({ x: Math.floor(nx), y: Math.floor(ny), layer: e.layer }).biome === BiomeType.LandingPlains) return;
+      e.x = nx;
+      e.y = ny;
+      return;
+    }
+
+    if (e.kind === 'tank') {
+      // 천천히 돌기 때문에 뒤로 돌아갈 틈이 있다.
+      e.heading ??= angle;
+      const turn = angleDiff(angle, e.heading);
+      e.heading += Math.max(-BALANCE.TANK_TURN_PER_SEC * dt, Math.min(BALANCE.TANK_TURN_PER_SEC * dt, turn));
+      e.facingX = Math.cos(e.heading) >= 0 ? 1 : -1;
+      if (Math.abs(turn) > 0.6) return;
+      if (hit(BALANCE.TANK_ATTACK_RANGE)) { if (e.attackTimer <= 0) strike(damage); return; }
+      this.stepGround(e, e.heading, speed * dt, damage * BALANCE.TANK_WALL_DAMAGE_MULT);
+      return;
+    }
+
+    if (prey) {
+      if (e.attackTimer <= 0 && dist <= BALANCE.SPORE_THROW_RANGE) {
+        e.attackTimer = e.attackCooldown;
+        this.addSporeCloud(e, prey.x, prey.y, BALANCE.SPORE_FLY_SECONDS, BALANCE.SPORE_CLOUD_SECONDS);
+      }
+      if (dist < 3.5) this.stepGround(e, angle + Math.PI, speed * dt, 0);
+      else if (dist > 5.5) this.stepGround(e, angle, speed * dt, damage);
+      return;
+    }
+    if (hit(1.4)) {
+      if (e.attackTimer <= 0) { strike(damage); e.attackTimer = 1.2; }
+      return;
+    }
+    this.stepGround(e, angle, speed * dt, damage);
+  }
+
+  /** 땅으로 걷는다. 사람이 지은 것에 막히면 부수고, 지형에 막히면 옆으로 비켜 간다. */
+  private stepGround(e: EnemyEntity, angle: number, step: number, structureDamage: number): void {
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    const free = (x: number, y: number): boolean => !this.overlapsSolid(x, y, e.radius, e.layer) &&
+      (!e.nightRoamer || this.world.getTile({ x: Math.floor(x), y: Math.floor(y), layer: e.layer }).biome !== BiomeType.LandingPlains);
+    const canX = free(e.x + dx * step, e.y);
+    const canY = free(e.x, e.y + dy * step);
+    if (canX) e.x += dx * step;
+    if (canY && free(e.x, e.y + dy * step)) e.y += dy * step;
+    if (canX && canY) return;
+    const block = { x: Math.floor(e.x + dx * (e.radius + 0.35)), y: Math.floor(e.y + dy * (e.radius + 0.35)), layer: e.layer };
+    if (structureDamage > 0 && isPlayerBuiltStructure(this.world.getTile(block).object)) {
+      if (e.attackTimer <= 0) { e.attackTimer = Math.min(e.attackCooldown, 1.6); this.enemyAttackStructure(block, structureDamage); }
+      return;
+    }
+    const side = (e.id % 2 ? 1 : -1) * step * 0.8;
+    if (free(e.x - dy * side, e.y + dx * side)) { e.x -= dy * side; e.y += dx * side; }
+    else if (free(e.x + dy * side, e.y - dx * side)) { e.x += dy * side; e.y -= dx * side; }
+  }
+
+  /** 비행형이 노리는 포탑과 발전 설비 중 가장 가까운 것. */
+  private findNearestPerch(e: EnemyEntity): TileCoord | null {
+    let best: TileCoord | null = null;
+    let bestDist = Infinity;
+    const consider = (c: TileCoord): void => {
+      const d = Math.hypot(c.x + 0.5 - e.x, c.y + 0.5 - e.y);
+      if (c.layer === e.layer && d < bestDist) { bestDist = d; best = c; }
+    };
+    for (const t of this.turrets.values()) consider(t.coord);
+    for (const g of this.generators.values()) consider(g.coord);
+    for (const c of this.solarPanels.values()) consider(c);
+    for (const c of this.geothermalGenerators.values()) consider(c);
+    return best;
+  }
+
+  private addSporeCloud(e: EnemyEntity, x: number, y: number, fly: number, life: number): void {
+    if (this.sporeClouds.length >= 24) this.sporeClouds.shift();
+    this.sporeClouds.push({ id: this.nextEntityId++, x, y, layer: e.layer, fromX: e.x, fromY: e.y, fly, life });
+  }
+
+  private tickSporeClouds(dt: number): void {
+    for (let i = this.sporeClouds.length - 1; i >= 0; i--) {
+      const c = this.sporeClouds[i]!;
+      if (c.fly > 0) { c.fly = Math.max(0, c.fly - dt); continue; }
+      // 산소 발생기 곁에서는 금세 걷힌다.
+      c.life -= dt * (this.isInPoweredOxygenZone(c.x, c.y, c.layer) ? 5 : 1);
+      if (c.life <= 0) this.sporeClouds.splice(i, 1);
+    }
+    this.sporeDamageTimer -= dt;
+    if (this.sporeDamageTimer > 0) return;
+    this.sporeDamageTimer = BALANCE.SPORE_CLOUD_TICK;
+    for (const p of this.getConnectedPlayers()) {
+      if (p.isAlive && p.inventory.countOf(ItemId.SporeMask) === 0 && this.isInSporeCloud(p)) this.damagePlayer(BALANCE.SPORE_CLOUD_DAMAGE, p.id, true);
+    }
+  }
+
   private enemyAttackStructure(coord: TileCoord, damage: number): void {
     const tile = this.world.getTile(coord);
     const core = this.coreState;
@@ -6058,6 +6371,8 @@ export class GameSimulation {
     this.enemies.length = 0;
     this.projectiles.length = 0;
     this.grenades.length = 0;
+    this.sporeClouds.length = 0;
+    this.wokenSites.clear();
     this.activeWaveInProgress = false;
     this.raidEntries = [];
     this.threat.isWarningActive = false;

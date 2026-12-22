@@ -143,6 +143,7 @@ export function buildStatePacket(
     projectiles: sim.projectiles.map((p) => ({ ...p })),
     grenades: sim.grenades.map((g) => ({ ...g })),
     mines: sim.mines.map((m) => ({ ...m })),
+    sporeClouds: sim.sporeClouds.map((c) => ({ ...c })),
     dropBags: sim.dropBags.map((b) => ({ ...b, items: b.items.map((it) => ({ ...it })) })),
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
     planters: Array.from(sim.planters.values()).map((c) => ({ ...c, coord: { ...c.coord } })),
@@ -332,6 +333,9 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   for (const g of packet.grenades) {
     mirrorSim.grenades.push({ ...g });
   }
+
+  mirrorSim.sporeClouds.length = 0;
+  for (const c of packet.sporeClouds ?? []) mirrorSim.sporeClouds.push({ ...c });
 
   mirrorSim.mines.length = 0;
   for (const m of packet.mines ?? []) {

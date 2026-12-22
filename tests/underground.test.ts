@@ -43,6 +43,9 @@ describe('underground level 1', () => {
   it('gives the old blueprint once and draws burrowers to noisy miners', () => {
     const { sim, lift, hold, use } = atMine();
     for (const { id, need } of core.ELEVATOR_COST) { hold(id, need); use(); }
+    // 지상 원정지의 파수꾼은 이미 물리친 상태로 본다.
+    sim.enemies.length = 0;
+    sim.guideFlags.add(`guards:${lift.x},${lift.y}`);
     use();
     const p = sim.player;
     p.x = lift.x + core.OLD_CHEST_OFFSET.x + .5; p.y = lift.y + core.OLD_CHEST_OFFSET.y + 1.5;

@@ -7,6 +7,10 @@ import { AdvancementTree } from './advancementTree';
 import { Handbook } from './handbook';
 import { itemEntryId } from './handbookData';
 import { TipCard } from './tipCard';
+import { RelicCard } from './relicCard';
+import { isRecipeRevealed, nextMaterial } from '../../core/items/recipeReveal';
+import { findRelic } from '../../core/simulation/relics';
+
 import { laterRadio } from './laterRadio';
 import { interactPrompt, type Prompt } from './interactPrompt';
 import { keyGuide } from './keyGuide';
@@ -86,6 +90,12 @@ export interface HudVisualControls {
   toggleBgm?(): void;
 }
 
+/** 받침이 있으면 '을', 없으면 '를'. */
+const objectParticle = (word: string): string => {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return code >= 0 && code < 11172 && code % 28 === 0 ? '를' : '을';
+};
+
 export interface HudActions {
   onOpenLobby(): void;
   /** 화면에서 고른 칸을 키보드·휠 입력과 맞춘다. */
@@ -94,6 +104,8 @@ export interface HudActions {
   onRecoverFromBackup(): void;
   onNewSeed(): Promise<void>;
   onCraftFeedback?(): void;
+  /** 팀이 전설 장비를 처음 찾았을 때. */
+  onRelicFound?(): void;
   /** 새 무전이 들어오기 시작할 때. */
   onRadio?(): void;
   /** 교신 글자가 새로 찍힐 때(두 글자마다 한 번) */
@@ -154,6 +166,9 @@ export class Stage1Hud {
   private readonly advancements: AdvancementTree;
   private readonly handbook: Handbook;
   private readonly tips: TipCard;
+  private readonly relicCard: RelicCard;
+  /** 아직 안 열린 제작법까지 펼쳐 볼지. */
+  private showAllRecipes = false;
   private gearedSeed: number | null = null;
   private geared = false;
   private readonly keyGuideEl = document.createElement('ul');
@@ -380,6 +395,7 @@ export class Stage1Hud {
     handbookButton.textContent = keyLabel('안내서 B');
     handbookButton.onclick = () => this.toggleHandbook();
     this.tips = new TipCard(this.root, (entry) => this.openHandbook(entry));
+    this.relicCard = new RelicCard(this.root, () => this.actions.onRelicFound?.());
     this.dockActions.append(handbookButton, advancementButton, this.bagButton, menuButton);
     this.root.append(this.dockActions);
     this.keyGuideEl.className = 'key-guide';
@@ -553,6 +569,8 @@ export class Stage1Hud {
 
   public update(dt: number, force = false, signalTarget?: TileCoord, aim?: TileCoord): void {
     this.advancements.tick(dt);
+    const live = this.transport.getSimulation();
+    this.relicCard.update(dt, live.world, live.guideFlags, this.hasBlockingPanel());
     if (this.toastTimer > 0) {
       this.toastTimer = Math.max(0, this.toastTimer - dt);
       if (this.toastTimer <= 0) {
@@ -1392,7 +1410,7 @@ export class Stage1Hud {
 
     const nearWb = sim.isNearWorkbench();
     const techSig = Array.from(sim.unlockedTechs).sort().join(',');
-    let sig = `${nearWb ? 1 : 0}|${sim.player.selectedHotbarSlot}|${techSig}|${this.craftFilter}|`;
+    let sig = `${nearWb ? 1 : 0}|${sim.player.selectedHotbarSlot}|${techSig}|${this.craftFilter}|${this.showAllRecipes}|${[...sim.guideFlags].filter((f) => f.startsWith('seen:') || f.startsWith('placed:')).length}|`;
     for (let i = 0; i < sim.player.inventory.slotCount; i++) {
       const s = sim.player.inventory.getSlot(i);
       sig += `${s.id}:${s.count},`;
@@ -1533,6 +1551,8 @@ export class Stage1Hud {
     };
 
     let totalRendered = 0;
+    const revealed = new Set(sim.crafting.recipes.filter((r) => isRecipeRevealed(r, sim.guideFlags, sim.unlockedTechs)).map((r) => r.id));
+    const hiddenCount = sim.crafting.recipes.length - revealed.size;
     const renderGroup = (
       title: string,
       predicate: (r: (typeof sim.crafting.recipes)[number]) => boolean,
@@ -1543,6 +1563,7 @@ export class Stage1Hud {
           recipe: r,
           status: sim.crafting.canCraft(r.id, sim.player.inventory, nearWb, sim.unlockedTechs, sim.nearStations()),
         }))
+        .filter(({ recipe, status }) => this.showAllRecipes || revealed.has(recipe.id) || status === CraftResult.Success)
         .filter(({ recipe, status }) => matchesFilter(recipe, status));
       if (matched.length === 0) return;
       totalRendered += matched.length;
@@ -1612,6 +1633,25 @@ export class Stage1Hud {
     renderGroup('조리대 요리', (r) => r.station === 'cook');
     renderGroup('합금로 (곁에서)', (r) => r.station === 'alloy');
     renderGroup('용광로 (곁에서)', (r) => r.station === 'furnace');
+
+    if (hiddenCount > 0 && this.craftFilter !== 'craftable') {
+      const more = document.createElement('div');
+      more.className = 'recipe-more';
+      const next = nextMaterial(sim.crafting.recipes, sim.guideFlags, sim.unlockedTechs);
+      const text = document.createElement('span');
+      text.textContent = this.showAllRecipes ? '아직 안 만난 제작법까지 모두 보고 있어요.'
+        : next ? `${next.name}${objectParticle(next.name)} 얻으면 제작법 ${next.opens}개가 더 열려요.` : '새 설비를 지으면 제작법이 더 열려요.';
+      const toggle = document.createElement('button');
+      toggle.className = 'btn';
+      toggle.textContent = this.showAllRecipes ? '지금 쓸 것만' : `모두 보기 (+${hiddenCount})`;
+      toggle.addEventListener('click', () => {
+        this.showAllRecipes = !this.showAllRecipes;
+        this.lastMenuSig = '';
+        this.update(0, true);
+      });
+      more.append(text, toggle);
+      craftPanel.insertBefore(more, filterRow.nextSibling);
+    }
 
     if (totalRendered === 0) {
       const empty = document.createElement('div');
@@ -2591,7 +2631,7 @@ export class Stage1Hud {
   ): HTMLButtonElement {
     const def = getItemDefinition(id);
     const btn = document.createElement('button');
-    btn.className = `slot-btn${selected ? ' selected' : ''}`;
+    btn.className = `slot-btn${selected ? ' selected' : ''}${findRelic(id) ? ' relic' : ''}`;
     if (keyLabel) {
       btn.innerHTML = `<span class="slot-key">${keyLabel}</span>`;
     }

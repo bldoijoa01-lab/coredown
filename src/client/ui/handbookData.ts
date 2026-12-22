@@ -1,7 +1,7 @@
 import {
   ADVANCEMENTS, ANTENNA_COST, ELEVATOR_COST, ASSEMBLER_RECIPES, BALANCE, CORE_UPGRADE_COSTS, CraftingSystem, DRONE_COST,
   GREENHOUSE_COST, ITEM_REGISTRY, ItemCategory, ItemId, NAMED_RAIDS, RESEARCH_CATALOG, ROCKET_STAGE_SPECS,
-  SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, getTierDisplayName, ToolTier,
+  RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, getTierDisplayName, ToolTier,
 } from '../../core';
 
 /** 본문 한 줄. 문자열 사이에 다른 항목으로 가는 링크를 끼운다. */
@@ -21,7 +21,7 @@ export interface Entry {
   readonly legend?: { readonly lore: string; readonly text: string };
 }
 
-export const CHAPTERS = ['살아남기', '자원과 광물', '도구·무기', '설비와 전력', '농사와 요리', '적과 습격', '원정지', '함선과 귀환', '첫 개척단의 수첩'] as const;
+export const CHAPTERS = ['살아남기', '자원과 광물', '도구·무기', '전설 장비', '설비와 전력', '농사와 요리', '적과 습격', '원정지', '함선과 귀환', '첫 개척단의 수첩'] as const;
 type Chapter = typeof CHAPTERS[number];
 
 export const itemEntryId = (id: ItemId): string => `item:${id}`;
@@ -59,6 +59,8 @@ function sourcesOf(id: ItemId): Line[] {
   for (const r of ASSEMBLER_RECIPES.filter((r) => r.outputId === id)) {
     lines.push([goto(itemEntryId(ItemId.AssemblerItem), '조립기'), ` 자동 생산 ${r.outputCount}개: `, ...cost(r.ingredients)]);
   }
+  const relic = findRelic(id);
+  if (relic) lines.push([`${RELIC_PLACES[relic.from]}에서 먼저 나와요. 만들 수 없고 월드마다 하나뿐이에요.`], [goto('relics', '전설 장비가 나오는 곳')]);
   for (const extra of EXTRA_SOURCES[id] ?? []) lines.push(extra);
   return lines;
 }
@@ -80,6 +82,8 @@ function usesOf(id: ItemId): Line[] {
   if (stages.length) lines.push([goto('rocket', '탈출 로켓'), ` ${stages.join('·')}단계 조립`]);
   return lines;
 }
+
+const RELIC_PLACES = { greenhouse: '야생 온실', mine: '폐광', hold: '추락한 화물칸', old_chest: '지하 1층의 옛 광부 상자', nest: '대형 둥지' } as const;
 
 const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.Coal]: [[goto(`item:${ItemId.MinerItem}`, '자동 채굴기'), '를 광맥 위에 놓아도 캐요']],
@@ -186,6 +190,14 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.GlassWallItem]: '창이 달린 벽이에요.',
   [ItemId.BronzePickaxe]: '청동으로 만든 곡괭이예요.',
   [ItemId.MinerHelmet]: '가방에 있으면 주위가 밝아져요.',
+  [ItemId.StormSpear]: '끝에서 번개가 치는 창이에요.',
+  [ItemId.FrostBlade]: '날에 서리가 낀 검이에요.',
+  [ItemId.BurstRifle]: '터지는 탄을 쏘는 소총이에요.',
+  [ItemId.ResonantPickaxe]: '바위를 울려 깨는 곡괭이예요.',
+  [ItemId.JetBoots]: '발바닥에서 불을 뿜는 신발이에요.',
+  [ItemId.SporeMask]: '이끼가 숨을 걸러 주는 방독면이에요.',
+  [ItemId.GuardianHeart]: '멈추지 않는 기계 심장이에요.',
+  [ItemId.SwiftGloves]: '손이 저절로 움직이는 장갑이에요.',
 };
 
 /** 전설이 붙는 아이템. 값은 [열리는 조건, 전설]. */
@@ -220,6 +232,7 @@ const RESOURCE_ITEMS = new Set<ItemId>([ItemId.Bronze, ItemId.SteelPlate, ItemId
 
 function chapterOf(id: ItemId): Chapter {
   const { category } = ITEM_REGISTRY[id];
+  if (findRelic(id)) return '전설 장비';
   if (FARM_ITEMS.has(id) || category === ItemCategory.Food) return '농사와 요리';
   if (RESOURCE_ITEMS.has(id) || category === ItemCategory.Resource) return '자원과 광물';
   if (category === ItemCategory.Tool || category === ItemCategory.Weapon || category === ItemCategory.Ammo) return '도구·무기';
@@ -228,6 +241,8 @@ function chapterOf(id: ItemId): Chapter {
 
 function itemTips(id: ItemId): Line[] {
   const tips: Line[] = [];
+  const relic = findRelic(id);
+  if (relic) tips.push([relic.effect]);
   const weapon = WEAPON_CATALOG.find((w) => w.itemId === id);
   if (weapon) tips.push([`피해 ${weapon.damage}${weapon.pelletCount ? `×${weapon.pelletCount}` : ''}${weapon.blastRadius ? ` · 폭발 반경 ${weapon.blastRadius}` : ''}`]);
   const food = FOODS[id];
@@ -356,10 +371,35 @@ const topics: Entry[] = [
     what: [['전력에 끌려와 달라붙어 전기를 빨아요.']], tips: [[link(ItemId.DecoyBeaconItem), '로 따돌려요.']],
     legend: ['attracted', '빛을 먹으러 오는 것이 아니라 그리워서 온다는 말이 있다.'],
   }),
+  topic('적과 습격', 'flyer', '비행형', {
+    what: [['벽과 울타리를 넘어와 포탑과 발전기를 쪼고 물러나요.'], ['땅에 묻은 지뢰와 전기 울타리는 닿지 않아요.']],
+    tips: [[link(ItemId.TurretItem), '을 서로 가까이 두고 ', link(ItemId.BoltRifle), '으로 떨어뜨려요.']],
+    legend: ['flyer', '이 행성의 새는 땅에 내려앉은 적이 없다고 한다.'],
+  }),
+  topic('적과 습격', 'tank', '중장갑', {
+    what: [['앞에서 맞으면 피해가 4분의 1만 들어가고, 벽을 아주 빨리 부숴요.'], ['몸을 천천히 돌려서 뒤로 돌아갈 틈이 있어요.']],
+    tips: [['한 명이 앞에서 끌고 다른 사람이 뒤를 쳐요.'], [link(ItemId.FragGrenade), '과 ', link(ItemId.DischargeCoilItem), '은 앞판도 뚫어요.']],
+    legend: ['tank', '등에 난 틈은 태어날 때부터 있던 것이 아니라고 한다.'],
+  }),
+  topic('적과 습격', 'spore', '포자형', {
+    what: [['멀리서 독 포자를 던져요. 떨어질 자리가 먼저 보여요.'], ['독구름 안에서는 산소가 빨리 줄고 조금씩 다쳐요. 죽은 자리에도 구름이 남아요.']],
+    tips: [[link(ItemId.OxygenGeneratorItem), ' 곁에서는 구름이 안 통하고 금세 걷혀요. 폭발로도 흩어져요.']],
+    legend: ['spore', '구름이 걷힌 자리에는 이듬해 꽃이 핀다고 한다.'],
+  }),
   raid('rush', '발소리가 비처럼 들리면 이미 늦었다고 한다.'),
   raid('tunnel', '첫 개척단의 창고가 하룻밤에 비었다는 이야기가 있다.'),
   raid('blackout', '어둠을 만들 줄 아는 것들이라 한다.'),
   raid('siege', '대장에게는 오래전 상처가 있고, 그날을 잊지 않았다고 한다.'),
+  raid('swoop', '하늘이 조용해지면 고개를 숙이라고 배웠다고 한다.'),
+  raid('breach', '성벽이 무너지는 소리는 하나였지만 발소리는 여럿이었다고 한다.'),
+  raid('miasma', '안개 속에서 부르는 이름에는 답하지 말라고 전해진다.'),
+  topic('전설 장비', 'relics', '전설 장비', {
+    icon: ItemId.StormSpear,
+    what: [[`만들 수 없는 장비 ${RELICS.length}종이에요. 월드마다 하나씩만 나와요.`], RELICS.flatMap((r, i): Segment[] => [...(i ? [' · '] : []), link(r.id)])],
+    from: [[goto('site-cargo', '추락한 화물칸'), ', ', goto('module:antenna', '안테나 신호'), '로 찾은 원정지마다 하나'],
+      [goto('site-underground', '지하 1층'), '의 옛 광부 상자, 대형 ', goto('nest', '외계 둥지')]],
+    tips: [['원정지에는 파수꾼이 있어요. 한 번 쓰러뜨리면 다시 나오지 않아요.'], ['모두 찾은 월드에서는 대신 희귀 주괴를 줘요.']],
+  }),
   topic('원정지', 'site-wreck', '함선 잔해와 유적', {
     what: [['탐사하면 지도에 기록되고 팀이 함께 봐요. 우클릭해 조사하면 보상을 월드당 한 번 받아요.']],
     legend: ['site-wreck', '조사한 사람마다 잔해에서 다른 목소리를 들었다고 한다.'],
