@@ -1,3 +1,4 @@
+import type { BossKind } from './bosses';
 import type { RaidTypeId } from './namedRaids';
 import type { CoreLevel } from '../config/balance';
 import type { ItemId, ItemStack } from '../items/itemTypes';
@@ -76,6 +77,15 @@ export interface EnemyEntity {
   hurtFlashTimer: number;
   /** 마지막으로 때린 것이 사람인지. 그럴 때만 사체가 남는다. */
   hunted?: boolean;
+  /** 보스와 지금 하는 일. */
+  boss?: BossKind;
+  bossPhase?: 'walk' | 'aim' | 'charge' | 'stun' | 'dig' | 'rest';
+  bossTimer?: number;
+  /** 돌진 방향, 또는 솟는 자리. */
+  bossX?: number;
+  bossY?: number;
+  bossHit?: boolean;
+  brood?: number;
   facingX: number;
   burrowed?: boolean;
   drainingNodeId?: string | null;

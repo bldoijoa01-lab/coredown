@@ -48,7 +48,8 @@ import {
 import { BiomeType, GroundType, TileObjectType, footprint, footprintCenter, isObjectSolid, type TileSize } from '../world/types';
 import { FIRST_DAY, FIRST_DAY_DONE, FIRST_DAY_START, isFirstDay } from './firstDay';
 import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
-import { CARCASS_NAMES, FINE_OF, GATHER, carcassYields, isGatherable, type Carcass, type GatherState, type Yield } from './gathering';
+import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, type BossKind } from './bosses';
+import { FINE_OF, GATHER, carcassName, carcassYields, isGatherable, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
 import { CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
 import { PowerGrid, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
@@ -1587,7 +1588,7 @@ export class GameSimulation {
       const nest = this.nests.find((other) => other.id === a.nestId) ?? null;
       const cap = 5 + (n.tier ?? 0) * 5;
       const boss = !last ? 0 : n.great ? bossStrength(cap) * GREAT_BOSS_MULT : bossStrength(Math.max(5, nightStrength(n.night, cap)));
-      if (counts[i]) this.spawnWave(counts[i]!, a.directionRad, n.night > 5 || n.great ? 2 : 1, nest, this.coreCoord, a.raid, boss);
+      if (counts[i]) this.spawnWave(counts[i]!, a.directionRad, n.night > 5 || n.great ? 2 : 1, nest, this.coreCoord, a.raid, boss, n.great ? null : bossForNight(n.night));
       if (a.raid) this.guideFlags.add(`raid-seen:${a.raid}`);
       if (n.sent === 0 && nest) nest.wavesDispatched += 1;
     });
@@ -3070,8 +3071,8 @@ export class GameSimulation {
   }
 
   private leaveCarcass(enemy: EnemyEntity): void {
-    if (this.carcasses.length >= GATHER.CARCASS_MAX) this.carcasses.shift();
-    this.carcasses.push({ id: this.nextEntityId++, kind: enemy.kind, ...(enemy.leader ? { leader: true } : {}), x: enemy.x, y: enemy.y, layer: enemy.layer, left: GATHER.CARCASS_LIFE });
+    if (this.carcasses.length >= GATHER.CARCASS_MAX) this.carcasses.splice(Math.max(0, this.carcasses.findIndex((c) => !c.boss)), 1);
+    this.carcasses.push({ id: this.nextEntityId++, kind: enemy.kind, ...(enemy.leader ? { leader: true } : {}), ...(enemy.boss ? { boss: enemy.boss } : {}), x: enemy.x, y: enemy.y, layer: enemy.layer, left: enemy.boss ? BOSS.CARCASS_LIFE : GATHER.CARCASS_LIFE });
   }
 
   /** 겨눈 곳이나 발밑의 사체. 화면의 안내와 채집이 같이 쓴다. */
@@ -3116,7 +3117,7 @@ export class GameSimulation {
   public gatherInfo(gather: GatherState): { title: string; items: Yield[] } | null {
     if (gather.carcass !== null) {
       const body = this.carcasses.find((c) => c.id === gather.carcass);
-      return body ? { title: body.leader ? '공성 대장 사체' : `${CARCASS_NAMES[body.kind]} 사체`, items: carcassYields(body.kind, body.leader) } : null;
+      return body ? { title: carcassName(body), items: carcassYields(body.kind, body.leader, body.boss) } : null;
     }
     const def = getObjectDefinition(gather.object);
     const items: Yield[] = [];
@@ -3139,7 +3140,7 @@ export class GameSimulation {
     const roll = (chance: number): boolean => this.nestRand(++this.gatherRolls + 977, this.day) < chance;
     if (body) {
       this.carcasses.splice(this.carcasses.indexOf(body), 1);
-      const got = carcassYields(body.kind, body.leader).filter((y) => y.chance === undefined || roll(y.chance));
+      const got = carcassYields(body.kind, body.leader, body.boss).filter((y) => y.chance === undefined || roll(y.chance));
       for (const y of got) this.addStock(y.id, y.count);
       this.emitToast(`채집 · ${got.map((y) => `${getItemDefinition(y.id).displayName} ${y.count}`).join(', ')} (팀 창고)`, p.id);
       return;
@@ -6426,6 +6427,7 @@ return;
     raid: RaidTypeId | null = null,
     /** 공성 대장의 세기. 0이면 대장 없이 호위만 온다. */
     leaderScale = 1,
+    boss: BossKind | null = null,
   ): void {
     if (!this.coreCoord || !target) return;
     const cx = target.x + 0.5;
@@ -6469,6 +6471,9 @@ return;
 
       // 이름 붙은 습격은 구성이 정해져 있다.
       if (raid) kind = raidEnemy(raid, i, effectiveCount);
+      // 가운데 한 마리가 대장이다.
+      const leads = raid === 'siege' && leaderScale > 0 && i === Math.floor(effectiveCount / 2);
+      if (leads && boss) kind = boss === 'queen' ? 'burrower' : 'charger';
 
       if (kind !== 'burrower') {
         for (let step = 0; step < 8; step++) {
@@ -6490,12 +6495,12 @@ return;
       if (raid) enemy.raid = raid;
       if (this.nights?.started && this.nights.night === 1 && !this.nights.great) enemy.attackDamage = Math.ceil(enemy.attackDamage / 2);
       if (raid === 'rush') enemy.hp = enemy.maxHp = Math.max(10, Math.round(enemy.maxHp * 0.6));
-      // 가운데 한 마리가 대장이다.
-      if (raid === 'siege' && leaderScale > 0 && i === Math.floor(effectiveCount / 2)) {
+      if (leads) {
         enemy.leader = true;
         enemy.hp = enemy.maxHp = Math.round(enemy.maxHp * SIEGE_LEADER.HP * leaderScale);
         enemy.attackDamage = Math.round(enemy.attackDamage * SIEGE_LEADER.DAMAGE);
         enemy.speed *= SIEGE_LEADER.SPEED;
+        if (boss) this.crownBoss(enemy, boss);
       }
     }
   }
@@ -6715,6 +6720,7 @@ return;
   /** pierce: 폭발·감전처럼 방향이 없어 중장갑의 앞판이 막지 못하는 피해. */
   private damageEnemy(enemy: EnemyEntity, rawDamage: number, kx: number, ky: number, pierce = false, arcFrom?: { x: number; y: number }, hunter = false): void {
     enemy.hunted = hunter;
+    if (enemy.bossPhase === 'stun') rawDamage = Math.round(rawDamage * BOSS.STUN_HURT);
     const boost = (this.hasCard('black') ? CARD_FX.BLACK_DAMAGE : 1) * (this.lastStand ? CARD_FX.LAST_STAND_DAMAGE : 1)
       * (enemy.markSeconds ? CARD_FX.MARK_DAMAGE : 1) * (enemy.hp >= enemy.maxHp && this.hasCard('firstshot') ? CARD_FX.FIRST_SHOT : 1);
     if (boost !== 1) rawDamage = Math.round(rawDamage * boost);
@@ -6739,12 +6745,12 @@ return;
         this.stats.enemiesKilled += 1;
         this.threat.addActivity(0.1);
         killed = true;
-        if (enemy.hunted) this.leaveCarcass(enemy);
+        if (enemy.hunted || enemy.boss) this.leaveCarcass(enemy);
         if (enemy.kind === 'spore') this.addSporeCloud(enemy, enemy.x, enemy.y, 0, BALANCE.SPORE_DEATH_CLOUD_SECONDS);
         if (enemy.leader) {
           this.dropBags.push({ id: this.nextEntityId++, x: enemy.x, y: enemy.y, layer: enemy.layer,
             items: [{ id: ItemId.MechanicalPart, count: SIEGE_LEADER.REWARD_PARTS }, { id: ItemId.NestCrystal, count: 1 }] });
-          this.emitToast('공성 대장을 쓰러뜨렸어요! 괴수 핵과 기계 부품을 떨어뜨렸어요.');
+          this.emitToast(enemy.boss ? `${BOSS_NAMES[enemy.boss]}을 쓰러뜨렸어요! 사체를 우클릭해 채집하세요.` : '공성 대장을 쓰러뜨렸어요! 괴수 핵과 기계 부품을 떨어뜨렸어요.');
         }
       }
     }
@@ -7131,6 +7137,12 @@ return;
         * (this.underfoot(e) === TileObjectType.StickyBog ? DEFENSE.BOG_SPEED : 1);
       const effDamage = Math.max(1, Math.round(e.attackDamage * nocMult));
 
+      if (e.boss) {
+        e.vx = e.vy = 0;
+        this.tickBoss(e, dt, e.speed * nocMult * (e.chillSeconds ? CARD_FX.FROST_SPEED : 1) * (this.underfoot(e) === TileObjectType.StickyBog ? DEFENSE.BOG_SPEED : 1), Math.max(1, Math.round(e.attackDamage * nocMult)), alivePlayers);
+        continue;
+      }
+
       if (!e.burrowed && (Math.abs(e.vx) > 0.01 || Math.abs(e.vy) > 0.01)) {
         const kx = e.vx * dt;
         const ky = e.vy * dt;
@@ -7450,6 +7462,152 @@ return;
         }
       }
     }
+  }
+
+  private crownBoss(e: EnemyEntity, boss: BossKind): void {
+    const team = Math.max(1, this.getConnectedPlayers().length);
+    e.boss = boss;
+    e.hp = e.maxHp = Math.round(e.maxHp * BOSS.HP[boss] * (1 + (team - 1) * BOSS.HP_PER_PLAYER));
+    e.radius = 0.6;
+    e.burrowed = false;
+    e.bossPhase = 'walk';
+    e.bossTimer = boss === 'queen' ? BOSS.QUEEN_WALK : BOSS.CHARGE_EVERY;
+    this.emitToast(`⚠ ${BOSS_NAMES[boss]}이 나타났어요! ${BOSS_HINTS[boss]}`);
+  }
+
+  private tickBoss(e: EnemyEntity, dt: number, speed: number, damage: number, alive: readonly PlayerState[]): void {
+    const near = alive.filter((p) => p.layer === e.layer)
+      .reduce<PlayerState | null>((best, p) => (Math.hypot(p.x - e.x, p.y - e.y) < (best ? Math.hypot(best.x - e.x, best.y - e.y) : 10) ? p : best), null);
+    const core = this.coreCoord;
+    const tx = near ? near.x : core ? core.x + 0.5 : e.x;
+    const ty = near ? near.y : core ? core.y + 0.5 : e.y;
+    const dist = Math.hypot(tx - e.x, ty - e.y);
+    e.bossTimer = (e.bossTimer ?? 0) - dt;
+    if (e.boss === 'charge') {
+      if (e.bossPhase === 'aim') {
+        if (e.bossTimer <= 0) { e.bossPhase = 'charge'; e.bossTimer = BOSS.CHARGE_DISTANCE / BOSS.CHARGE_SPEED; e.bossHit = false; }
+        return;
+      }
+      if (e.bossPhase === 'charge') { this.tickCharge(e, dt, damage, alive); return; }
+      if (e.bossPhase === 'stun') {
+        if (e.bossTimer <= 0) { e.bossPhase = 'walk'; e.bossTimer = BOSS.CHARGE_EVERY; }
+        return;
+      }
+      if (e.bossTimer <= 0 && dist <= BOSS.CHARGE_DISTANCE && dist > 0.1) {
+        e.bossPhase = 'aim';
+        e.bossTimer = BOSS.CHARGE_AIM;
+        e.bossX = (tx - e.x) / dist;
+        e.bossY = (ty - e.y) / dist;
+        e.facingX = e.bossX >= 0 ? 1 : -1;
+        return;
+      }
+    } else {
+      if (e.bossPhase === 'dig') {
+        if (e.bossTimer <= 0) this.queenEmerge(e, damage, alive);
+        return;
+      }
+      if (e.bossPhase === 'rest') {
+        if (e.bossTimer <= 0) { e.bossPhase = 'walk'; e.bossTimer = BOSS.QUEEN_WALK; }
+        return;
+      }
+      if (e.bossTimer <= 0 && core && e.layer === core.layer && Math.hypot(e.x - core.x, e.y - core.y) <= 20) {
+        const spot = this.queenSpot(e, alive);
+        e.bossPhase = 'dig';
+        e.bossTimer = BOSS.QUEEN_DIG;
+        e.bossX = spot.x;
+        e.bossY = spot.y;
+        e.burrowed = true;
+        return;
+      }
+    }
+    // 걸어서 다가가 문다. 막히면 앞을 부순다.
+    if (near && dist <= BALANCE.CHARGER_ATTACK_RANGE + 0.3) {
+      if (e.attackTimer <= 0) { e.attackTimer = e.attackCooldown; this.damagePlayer(damage, near.id); }
+      return;
+    }
+    if (dist <= 0.1) return;
+    const [mx, my] = near ? [(tx - e.x) / dist, (ty - e.y) / dist] : this.raidHeading(e, tx, ty);
+    const canX = !this.overlapsSolid(e.x + mx * speed * dt, e.y, e.radius, e.layer);
+    const canY = !this.overlapsSolid(e.x, e.y + my * speed * dt, e.radius, e.layer);
+    if (canX) e.x += mx * speed * dt;
+    if (canY) e.y += my * speed * dt;
+    if (Math.abs(mx) > 0.05) e.facingX = mx > 0 ? 1 : -1;
+    if ((!canX || !canY) && e.attackTimer <= 0) {
+      const at = { x: Math.floor(e.x + mx * (e.radius + 0.35)), y: Math.floor(e.y + my * (e.radius + 0.35)), layer: e.layer };
+      if (isPlayerBuiltStructure(this.world.getTile(at).object)) { e.attackTimer = e.attackCooldown; this.enemyAttackStructure(at, damage, e); }
+    }
+  }
+
+  /** 돌진: 곧게 달리며 부딪힌 사람을 치고, 벽이나 건물에 박으면 부수고 기절한다. 구르는 순간은 맞지 않는다. */
+  private tickCharge(e: EnemyEntity, dt: number, damage: number, alive: readonly PlayerState[]): void {
+    const dx = e.bossX ?? 0, dy = e.bossY ?? 0;
+    // 한 번에 멀리 건너뛰면 벽을 지나치므로 잘게 나눠 간다.
+    for (let left = BOSS.CHARGE_SPEED * dt; left > 0; left -= 0.3) {
+      const step = Math.min(0.3, left);
+      const ahead = { x: Math.floor(e.x + dx * (step + e.radius)), y: Math.floor(e.y + dy * (step + e.radius)), layer: e.layer };
+      const built = isPlayerBuiltStructure(this.world.getTile(ahead).object);
+      if (this.overlapsSolid(e.x + dx * step, e.y + dy * step, e.radius, e.layer)) {
+        if (built) this.enemyAttackStructure(ahead, damage * BOSS.CHARGE_WALL_DAMAGE, e);
+        e.bossPhase = 'stun';
+        e.bossTimer = BOSS.STUN;
+        return;
+      }
+      e.x += dx * step;
+      e.y += dy * step;
+      if (!e.bossHit) {
+        for (const p of alive) {
+          if (p.layer !== e.layer || p.invulnTimer > 0 || Math.hypot(p.x - e.x, p.y - e.y) > BOSS.CHARGE_HIT) continue;
+          e.bossHit = true;
+          this.damagePlayer(Math.round(damage * BOSS.CHARGE_DAMAGE), p.id);
+        }
+      }
+    }
+    if ((e.bossTimer ?? 0) <= 0) { e.bossPhase = 'walk'; e.bossTimer = BOSS.CHARGE_EVERY; }
+  }
+
+  /** 여왕이 솟을 자리: 기지에 있는 사람 곁, 없으면 코어 둘레의 빈 땅. */
+  private queenSpot(e: EnemyEntity, alive: readonly PlayerState[]): { x: number; y: number } {
+    const core = this.coreCoord!;
+    const home = alive.filter((p) => p.layer === core.layer && Math.hypot(p.x - core.x, p.y - core.y) <= 14);
+    const roll = (i: number): number => this.nestRand(e.id * 31 + Math.floor(this.threat.elapsedActiveTime * 10) + i, this.day);
+    if (home.length) {
+      const p = home[Math.floor(roll(1) * home.length)]!;
+      return { x: p.x, y: p.y };
+    }
+    for (let i = 0; i < 12; i++) {
+      const angle = roll(i * 2) * Math.PI * 2, r = 2 + roll(i * 2 + 1) * 3;
+      const x = core.x + 0.5 + Math.cos(angle) * r, y = core.y + 0.5 + Math.sin(angle) * r;
+      if (!this.overlapsSolid(x, y, e.radius, core.layer)) return { x, y };
+    }
+    return { x: e.x, y: e.y };
+  }
+
+  private queenEmerge(e: EnemyEntity, damage: number, alive: readonly PlayerState[]): void {
+    e.x = e.bossX ?? e.x;
+    e.y = e.bossY ?? e.y;
+    e.burrowed = false;
+    e.bossPhase = 'rest';
+    e.bossTimer = BOSS.QUEEN_REST;
+    for (const p of alive) {
+      if (p.layer === e.layer && p.invulnTimer <= 0 && Math.hypot(p.x - e.x, p.y - e.y) <= BOSS.QUEEN_HIT) this.damagePlayer(damage, p.id);
+    }
+    const hit = new Set<string>();
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const at = this.world.anchorOf({ x: Math.floor(e.x) + dx, y: Math.floor(e.y) + dy, layer: e.layer });
+      if (hit.has(tileKey(at)) || !isPlayerBuiltStructure(this.world.getTile(at).object)) continue;
+      hit.add(tileKey(at));
+      this.enemyAttackStructure(at, damage, e);
+    }
+    const brood = Math.min(BOSS.QUEEN_BROOD + this.getConnectedPlayers().length - 1, BOSS.QUEEN_BROOD_MAX - (e.brood ?? 0));
+    for (let i = 0; i < brood; i++) {
+      const angle = (i / Math.max(1, brood)) * Math.PI * 2;
+      const x = e.x + Math.cos(angle) * 1.2, y = e.y + Math.sin(angle) * 1.2;
+      const open = !this.overlapsSolid(x, y, BALANCE.CHARGER_RADIUS, e.layer);
+      const child = this.spawnEnemy('charger', open ? x : e.x, open ? y : e.y, e.layer, { homeNestId: e.homeNestId ?? null });
+      child.hp = child.maxHp = Math.max(10, Math.round(child.maxHp * 0.6));
+      if (this.coreCoord) child.raidTarget = { ...this.coreCoord };
+    }
+    e.brood = (e.brood ?? 0) + Math.max(0, brood);
   }
 
   /** 감시탑이 하나라도 이어져 있는지. 방어 건물 틱에서 갱신한다. */

@@ -171,6 +171,8 @@ export enum ItemId {
   FineCrystal = 133,
   FineIron = 134,
   FineTitanium = 135,
+  ChargeHorn = 136,
+  QueenSac = 137,
 }
 
 export interface ItemDefinition {
@@ -717,6 +719,8 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.FineCrystal]: { id: ItemId.FineCrystal, displayName: '순수 크리스탈', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ff6b8a' },
   [ItemId.FineIron]: { id: ItemId.FineIron, displayName: '좋은 철광석', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d8b08c' },
   [ItemId.FineTitanium]: { id: ItemId.FineTitanium, displayName: '좋은 티타늄', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b8c8ff' },
+  [ItemId.ChargeHorn]: { id: ItemId.ChargeHorn, displayName: '돌진 왕의 뿔', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ff9d5c' },
+  [ItemId.QueenSac]: { id: ItemId.QueenSac, displayName: '여왕의 독샘', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#c58aff' },
   [ItemId.RocketBoots]: { id: ItemId.RocketBoots, displayName: '제트 부츠', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ff8a4a' },
   [ItemId.GathererItem]: {
     id: ItemId.GathererItem,
