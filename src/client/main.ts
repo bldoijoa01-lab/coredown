@@ -1,7 +1,7 @@
 import { Presence } from './ui/presence';
 import { AccountSync } from './storage/accountSync';
 import { advanceDrones } from '../core/simulation/droneHangar';
-import { TouchControls, isTouchDevice, keyLabel, nearestInteractable } from './input/touchControls';
+import { TouchControls, isInteractable, isTouchDevice, keyLabel, nearestInteractable } from './input/touchControls';
 import { keyboardAim } from './input/keyboardAim';
 import { ToolKind, getItemDefinition, DRAG_BUILDINGS, tileLine } from '../core';
 import { ChatBox } from './ui/chat';
@@ -906,7 +906,12 @@ async function bootstrap(): Promise<void> {
     let frameInput = autoAim ? { ...polled, aimWorldX: autoAim.x, aimWorldY: autoAim.y } : polled;
     // 건물을 고른 동안에는 땅 누르기가 짓기다. 채굴·공격·사용은 하지 않는다.
     const building = inSession ? hud.buildBar.selected : null;
-    if (inSession && !building && frameInput.interactPressed) hud.buildingPanel.open(sim, Math.floor(frameInput.aimWorldX), Math.floor(frameInput.aimWorldY));
+    if (inSession && !building && frameInput.interactPressed) {
+      const at = { x: Math.floor(frameInput.aimWorldX), y: Math.floor(frameInput.aimWorldY), layer: sim.player.layer };
+      const near = sim.world.isInBounds(at) && !isInteractable(sim.world.getTile(at).object) ? hud.promptBuilding(sim) : null;
+      if (near) frameInput = { ...frameInput, aimWorldX: near.x + .5, aimWorldY: near.y + .5 };
+      hud.buildingPanel.open(sim, Math.floor(frameInput.aimWorldX), Math.floor(frameInput.aimWorldY));
+    }
     renderer.buildPreview = building ? { buildingId: building, x: Math.floor(polled.aimWorldX), y: Math.floor(polled.aimWorldY) } : null;
     if (building) {
       if (polled.interactPressed) hud.buildBar.selected = null;

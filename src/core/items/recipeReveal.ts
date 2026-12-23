@@ -19,6 +19,8 @@ const EXTRA_NEED: Partial<Record<ItemId, readonly ItemId[]>> = {
   [ItemId.PlanterItem]: [ItemId.GrainSeed, ItemId.Spore],
 };
 
+const LATE: ReadonlySet<ItemId> = new Set([ItemId.IronIngot, ItemId.MechanicalPart, ItemId.Grain, ItemId.Mushroom]);
+
 /** 이 제작법이 목록에 보이는지. 만들 수 있는지와는 다르다. */
 export function isRecipeRevealed(recipe: CraftingRecipe, flags: ReadonlySet<string>, techs: ReadonlySet<string>): boolean {
   if (flags.has(SEEN_ALL)) return true;
@@ -27,7 +29,8 @@ export function isRecipeRevealed(recipe: CraftingRecipe, flags: ReadonlySet<stri
   const extra = EXTRA_NEED[recipe.outputId];
   if (extra && !extra.some((id) => flags.has(seenFlag(id)))) return false;
   // 맨손 제작은 처음에 할 일이라 재료를 못 봤어도 보여 준다.
-  if (!recipe.requiresWorkbench && !recipe.station) return true;
+  // 작업대가 없는 규칙에서도 기계 부품·작물이 드는 것은 만난 뒤에 보여 준다.
+  if (!recipe.requiresWorkbench && !recipe.station && !recipe.ingredients.some((i) => LATE.has(i.id))) return true;
   return recipe.ingredients.every((i) => flags.has(seenFlag(i.id)));
 }
 

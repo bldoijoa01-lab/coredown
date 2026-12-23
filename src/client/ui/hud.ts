@@ -672,6 +672,12 @@ export class Stage1Hud {
     }
   }
 
+  /** 말풍선이 가리키는 건물. 정확히 겨누지 않아도 안내대로 열리게 한다. */
+  public promptBuilding(sim: GameSimulation): { x: number; y: number } | null {
+    const at = this.prompt && { x: Math.floor(this.prompt.x), y: Math.floor(this.prompt.y) };
+    return at && this.buildingPanel.canOpen(sim, at.x, at.y) ? at : null;
+  }
+
   private renderPrompt(sim: GameSimulation): void {
     this.prompt = this.hasBlockingPanel() || !this.buildingPanel.element.hidden ? null : interactPrompt(sim, this.lastAim);
     const prompt = this.prompt;
@@ -985,6 +991,8 @@ export class Stage1Hud {
       }
       this.statusEl.appendChild(teamList);
     }
+    // 창고 종류나 팀원이 늘어 상태판이 길어지면 교신이 그 아래로 내려간다.
+    this.starterCard.style.setProperty('--status-bottom', `${Math.round(this.statusEl.getBoundingClientRect().bottom) + 8}px`);
   }
 
   private stockText(sim: GameSimulation): string {
@@ -1606,7 +1614,7 @@ return this.greatRaidHint();
     const cHeader = document.createElement('div');
     cHeader.className = 'panel-header';
     const cTitle = document.createElement('span');
-    cTitle.textContent = '제작 (무기·도구)';
+    cTitle.textContent = '제작 (무기·도구·요리)';
     const closeBtn = document.createElement('button');
     closeBtn.className = 'btn';
     closeBtn.textContent = 'X';
@@ -1774,7 +1782,9 @@ return this.greatRaidHint();
       }
     };
 
-    renderGroup('무기·도구', (r) => !r.requiresWorkbench && !r.station);
+    const isFood = (r: { readonly outputId: ItemId }): boolean => getItemDefinition(r.outputId).category === ItemCategory.Food;
+    renderGroup('무기·도구', (r) => !r.requiresWorkbench && !r.station && !isFood(r));
+    renderGroup('요리', isFood);
     renderGroup('1단계: 기본 작업대', (r) => r.requiresWorkbench && !r.requiredTech);
     renderGroup('2단계: 연구·모듈 해금 (작업대)', (r) => Boolean(r.requiredTech));
     renderGroup('조리대 요리', (r) => r.station === 'cook');

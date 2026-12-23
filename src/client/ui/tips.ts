@@ -71,7 +71,7 @@ const RULES: readonly Rule[] = [
 export function nextTip(state: TipState, seen: ReadonlySet<string>): Tip | null {
   const rule = RULES.find((r) => !seen.has(r.id) && r.when(state));
   if (!rule) {
-    const found = TIP_MATERIALS.find((id) => state.materials.has(id) && !seen.has(`material:${id}`));
+    const found = TIP_MATERIALS.find((id) => state.materials.has(id) && materialUse(id) && !seen.has(`material:${id}`));
     if (found === undefined) return null;
     return { id: `material:${found}`, title: `${getItemDefinition(found).displayName} 얻었네`, entry: `item:${found}`, text: `이런 데 써: ${materialUse(found)}. 손에 들면 아래에 쓰는 곳이 나와.` };
   }

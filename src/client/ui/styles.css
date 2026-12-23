@@ -1473,7 +1473,7 @@ body {
 }
 
 /* 지금 할 일: 처음 하는 사람이 다음 한 걸음을 바로 보게 한다. */
-.starter-card { position:fixed; left:10px; top:120px; width:min(270px, 66vw); word-break:keep-all; z-index:5; }
+.starter-card { position:fixed; left:10px; top:max(120px, var(--status-bottom, 0px)); width:min(270px, 66vw); word-break:keep-all; z-index:5; }
 .starter-card.panel { padding:0; background:none; border:0; border-image:none; box-shadow:none; filter:none; }
 .starter-card[hidden] { display:none; }
 .starter-card small { color:#9fc4bd; font-size:11px; }
@@ -1482,7 +1482,7 @@ body {
 .starter-card ul { margin:6px 0 0; padding:0; list-style:none; font-size:12px; line-height:1.6; }
 .starter-card li.done { color:#62f58a; }
 .starter-card button { margin-top:8px; }
-@media (max-width:620px), (max-height:520px) { .starter-card { top:78px; width:min(190px, 52vw); padding:6px 8px; } .starter-card p { font-size:11px; } }
+@media (max-width:620px), (max-height:520px) { .starter-card { top:max(78px, var(--status-bottom, 0px)); width:min(190px, 52vw); padding:6px 8px; } .starter-card p { font-size:11px; } }
 .radio-head { display:flex; align-items:center; gap:8px; margin-bottom:9px; }
 .radio-face { flex:none; width:40px; height:40px; background:url('./dodam.svg') center / cover; image-rendering:pixelated; border:2px solid #62f5c8; border-radius:6px; }
 .starter-card .radio-caller { display:flex; flex-direction:column; line-height:1.4; text-shadow:0 1px 3px #000; }
@@ -1553,7 +1553,7 @@ body {
   #hud-root button { touch-action:manipulation; }
   .dock-actions .hud-control { min-height:44px; padding:6px 12px; font-size:13px; }
   .hotbar-panel .slot-key { display:none; }
-  .starter-card { top:96px; width:270px; max-height:calc(100dvh - 270px); padding:0; overflow:auto; }
+  .starter-card { top:clamp(96px, var(--status-bottom, 0px), 132px); width:270px; max-height:calc(100dvh - 174px - clamp(96px, var(--status-bottom, 0px), 132px)); padding:0; overflow:auto; }
   .starter-card p { font-size:12px; }
   .chat-box { left:178px; bottom:92px; }
 }

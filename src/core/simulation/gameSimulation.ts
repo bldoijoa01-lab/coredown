@@ -1037,7 +1037,6 @@ export class GameSimulation {
     this.emitToast(`함선 AI · ${text}`, playerId);
   }
 
-
   private tickSurvey(dt: number): void {
     this.nextSurvey -= dt;
     if (this.nextSurvey > 0) return;
@@ -1068,6 +1067,8 @@ export class GameSimulation {
   /** 처음 만난 재료(제작 목록이 열린다)와 전설 장비를 월드에 적어 둔다. */
   private noteFinds(): void {
     const trackAll = !this.guideFlags.has(SEEN_ALL);
+    // 채굴기·용광로가 창고로 바로 넣은 재료도 만난 것이다.
+    if (trackAll) for (const [id, count] of this.stock) if (count > 0 && RECIPE_MATERIALS.has(id)) this.guideFlags.add(seenFlag(id));
     for (const p of this.getConnectedPlayers()) {
       for (let i = 0; i < p.inventory.slotCount; i++) {
         const { id } = p.inventory.getSlot(i);
@@ -3878,6 +3879,11 @@ export class GameSimulation {
 
     if (this.isWithinReach(aimed, p.id)) {
       const aimedObj = this.world.getTile(aimed).object;
+      // 알아서 돌아가는 설비는 화면의 건물 창만 쓴다. 옛 창을 열면 보이지 않는 창이 조작을 막는다.
+      if (aimedObj === TileObjectType.Furnace || aimedObj === TileObjectType.Assembler || aimedObj === TileObjectType.ResearchStation) {
+        this.closeModals(p.id);
+        return;
+      }
       if (this.hasShipBase && !this.coreCoord && (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.WreckHull)) {
         this.closeModals(p.id);
         this.activateShipBase(p); return;
@@ -3981,50 +3987,6 @@ export class GameSimulation {
         p.openRocketConsole = !p.openRocketConsole;
         return;
       }
-      if (aimedObj === TileObjectType.Assembler) {
-        const id = tileKey(aimed);
-        if (held.id === ItemId.FuseItem && held.count > 0) {
-          for (const l of this.power.links.values()) {
-            if ((l.a === id || l.b === id) && !l.fuse) {
-              p.inventory.removeAt(p.selectedHotbarSlot, 1);
-              this.power.setLinkFuse(l.id, true);
-              this.emitToast('⚡ 조립기 전선에 퓨즈(0.5초 차단)를 장착했습니다.', p.id);
-              return;
-            }
-          }
-        }
-        this.tryRelinkPowerNode(aimed, p);
-        const same = p.openAssemblerCoord && tileEquals(p.openAssemblerCoord, aimed);
-        p.openChestCoord = null;
-        p.openFurnaceCoord = null;
-        p.openCoreConsole = false;
-        p.openRocketConsole = false;
-        p.openResearchCoord = null;
-        p.openAssemblerCoord = same ? null : { ...aimed };
-        return;
-      }
-      if (aimedObj === TileObjectType.ResearchStation) {
-        const id = tileKey(aimed);
-        if (held.id === ItemId.FuseItem && held.count > 0) {
-          for (const l of this.power.links.values()) {
-            if ((l.a === id || l.b === id) && !l.fuse) {
-              p.inventory.removeAt(p.selectedHotbarSlot, 1);
-              this.power.setLinkFuse(l.id, true);
-              this.emitToast('⚡ 연구대 전선에 퓨즈(0.5초 차단)를 장착했습니다.', p.id);
-              return;
-            }
-          }
-        }
-        this.tryRelinkPowerNode(aimed, p);
-        const same = p.openResearchCoord && tileEquals(p.openResearchCoord, aimed);
-        p.openChestCoord = null;
-        p.openFurnaceCoord = null;
-        p.openCoreConsole = false;
-        p.openRocketConsole = false;
-        p.openAssemblerCoord = null;
-        p.openResearchCoord = same ? null : { ...aimed };
-        return;
-      }
       if (isStorageObject(aimedObj)) {
         p.openFurnaceCoord = null;
         p.openCoreConsole = false;
@@ -4032,15 +3994,6 @@ export class GameSimulation {
         p.openAssemblerCoord = null;
         p.openResearchCoord = null;
         this.toggleChestFor(p, aimed);
-        return;
-      }
-      if (aimedObj === TileObjectType.Furnace) {
-        p.openChestCoord = null;
-        p.openCoreConsole = false;
-        p.openRocketConsole = false;
-        p.openAssemblerCoord = null;
-        p.openResearchCoord = null;
-        this.toggleFurnaceFor(p, aimed);
         return;
       }
       if (aimedObj === TileObjectType.Turret) {
@@ -4068,13 +4021,7 @@ export class GameSimulation {
 
     const center = p.currentTileCoord;
     let bestChest: TileCoord | null = null;
-    let bestFurnace: TileCoord | null = null;
-    let bestAssembler: TileCoord | null = null;
-    let bestResearch: TileCoord | null = null;
     let bestChestSq = 2.5 * 2.5;
-    let bestFurnaceSq = 2.5 * 2.5;
-    let bestAssemblerSq = 2.5 * 2.5;
-    let bestResearchSq = 2.5 * 2.5;
 
     for (let dy = -3; dy <= 3; dy++) {
       for (let dx = -3; dx <= 3; dx++) {
@@ -4086,43 +4033,18 @@ export class GameSimulation {
         if (isStorageObject(obj) && dSq <= bestChestSq) {
           bestChestSq = dSq;
           bestChest = tc;
-        } else if (obj === TileObjectType.Furnace && dSq <= bestFurnaceSq) {
-          bestFurnaceSq = dSq;
-          bestFurnace = tc;
-        } else if (obj === TileObjectType.Assembler && dSq <= bestAssemblerSq) {
-          bestAssemblerSq = dSq;
-          bestAssembler = tc;
-        } else if (obj === TileObjectType.ResearchStation && dSq <= bestResearchSq) {
-          bestResearchSq = dSq;
-          bestResearch = tc;
         }
       }
     }
 
-    const candidates: Array<{ kind: 'chest' | 'furnace' | 'assembler' | 'research'; coord: TileCoord; dSq: number }> = [];
-    if (bestChest) candidates.push({ kind: 'chest', coord: bestChest, dSq: bestChestSq });
-    if (bestFurnace) candidates.push({ kind: 'furnace', coord: bestFurnace, dSq: bestFurnaceSq });
-    if (bestAssembler) candidates.push({ kind: 'assembler', coord: bestAssembler, dSq: bestAssemblerSq });
-    if (bestResearch) candidates.push({ kind: 'research', coord: bestResearch, dSq: bestResearchSq });
-    candidates.sort((a, b) => a.dSq - b.dSq);
-
-    if (candidates.length > 0) {
-      const pick = candidates[0];
+    // 용광로·조립기·연구소는 업그레이드 창(buildingPanel)이 맡는다.
+    if (bestChest) {
       p.openCoreConsole = false;
       p.openRocketConsole = false;
-      if (pick.kind !== 'chest') p.openChestCoord = null;
-      if (pick.kind !== 'furnace') p.openFurnaceCoord = null;
-      if (pick.kind !== 'assembler') p.openAssemblerCoord = null;
-      if (pick.kind !== 'research') p.openResearchCoord = null;
-      if (pick.kind === 'chest') this.toggleChestFor(p, pick.coord);
-      else if (pick.kind === 'furnace') this.toggleFurnaceFor(p, pick.coord);
-      else if (pick.kind === 'assembler') {
-        const same = p.openAssemblerCoord && tileEquals(p.openAssemblerCoord, pick.coord);
-        p.openAssemblerCoord = same ? null : { ...pick.coord };
-      } else {
-        const same = p.openResearchCoord && tileEquals(p.openResearchCoord, pick.coord);
-        p.openResearchCoord = same ? null : { ...pick.coord };
-      }
+      p.openFurnaceCoord = null;
+      p.openAssemblerCoord = null;
+      p.openResearchCoord = null;
+      this.toggleChestFor(p, bestChest);
     } else if (this.rocketState && Math.hypot(this.rocketState.coord.x + 0.5 - p.x, this.rocketState.coord.y + 0.5 - p.y) <= 3.0) {
       p.openChestCoord = null;
       p.openFurnaceCoord = null;
@@ -4308,7 +4230,6 @@ export class GameSimulation {
     gen.fuelSeconds += seconds;
     this.emitToast(`발전기에 ${coal ? '석탄' : '나무'} 1개 투입 (연료 ${Math.ceil(gen.fuelSeconds)}초)`, p.id);
   }
-
 
   private interactPowerNodeFor(p: PlayerState, coord: TileCoord): void {
     const id = tileKey(coord);
@@ -4695,7 +4616,6 @@ return;
     return this.power.componentOf(tileKey(this.coreCoord));
   }
 
-
   private ensureModuleFrames(): void {
     if (!this.hasShipBase || !this.coreCoord) return;
     this.ensureModuleFrame(HANGAR_OFFSET, TileObjectType.HangarFrame, TileObjectType.DroneHangar, '드론 격납고');
@@ -5007,7 +4927,6 @@ return;
     if (!this.guideFlags.has('old-blueprint') && this.getConnectedPlayers().some((p) => p.layer < 0 && Math.hypot(p.x - chestX - .5, p.y - chestY - .5) <= 3)) {
       this.guideFlags.add('old-blueprint');
       this.unlockedTechs.add('industrial_tools');
-      this.emitToast('옛 광부의 설계도를 찾았어요! 산업 공구·전력 조명이 해금됐어요.');
     }
     const running = [...this.miners].filter(([key, m]) => m.coord.layer < 0 && this.power.satisfactionOf(key) > 0 && m.stored < MINER_STORE_MAX);
     this.caveNoise += running.length * dt;
@@ -5069,7 +4988,7 @@ return;
     this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.Greenhouse));
     this.greenhouse = { coord: { ...coord }, slots: Array.from({ length: GREENHOUSE_SLOTS }, () => ({ crop: ItemId.None, progress: 0 })) };
     this.unlockedTechs.add('greenhouse_farming');
-    this.emitToast('함선 AI · 온실 완성! 씨앗을 심어 두면 자리를 비워도 자라요. 작업대에서 재배판과 조리대도 만들 수 있어요.');
+    this.emitToast('함선 AI · 온실 완성! 씨앗을 심어 두면 자리를 비워도 자라요.' + (' 거둔 것은 C에서 요리해요.'));
     for (const listener of this.milestoneListeners) listener();
   }
 
@@ -5186,26 +5105,6 @@ return;
       if (this.world.getTile(coord).object === TileObjectType.CargoCrate) this.fillCargoCrate(coord);
     }
     p.openChestCoord = { ...coord };
-  }
-
-  private toggleFurnaceFor(p: PlayerState, coord: TileCoord): void {
-    if (p.openFurnaceCoord && tileEquals(p.openFurnaceCoord, coord)) {
-      p.openFurnaceCoord = null;
-      return;
-    }
-    const key = tileKey(coord);
-    if (!this.furnaces.has(key)) {
-      this.furnaces.set(key, {
-        coord: { ...coord },
-        fuel: 0,
-        inputOre: ItemId.None,
-        inputCount: 0,
-        outputIngot: ItemId.None,
-        outputCount: 0,
-        progress: 0,
-      });
-    }
-    p.openFurnaceCoord = { ...coord };
   }
 
   public getOpenChestInventory(playerId = this.localPlayerId): Inventory | null {
@@ -5348,7 +5247,6 @@ return;
     }
     return out;
   }
-
 
 
 
