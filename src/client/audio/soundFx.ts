@@ -1,10 +1,11 @@
 import { Ambience, type Surroundings } from './ambience';
 import { createMixer, type Mixer } from './mixer';
 import { MusicPlayer } from './music';
+import type { Mood } from './songs';
 import { CrashSounds } from './crashSounds';
 import { syllable, vowelOf } from './voice';
 
-export type BgmMode = 'silent' | 'title' | 'day' | 'night' | 'combat' | 'rocket';
+export type BgmMode = 'silent' | Mood;
 
 /** 효과음·음악·환경음을 코드로 합성한다(외부 파일 없음). 첫 입력 때 오디오를 연다. */
 export class SoundFx {
@@ -54,12 +55,14 @@ export class SoundFx {
     if (this.ctx) void (hidden ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
   }
 
-  public updateBgm(_dt: number, mode: BgmMode, around: Surroundings | null = null): void {
+  /** `intensity`는 싸움이 얼마나 거센지(0~1)다. */
+  public updateBgm(mode: BgmMode, around: Surroundings | null = null, intensity = 0.5): void {
     if (!this.ctx || !this.mixer || this.ctx.state !== 'running') return;
     const volume = this.masterVolume * this.ambientVolume * (this.bgmEnabled ? 1 : 0);
     const now = this.ctx.currentTime;
     this.mixer.music.gain.setTargetAtTime(volume, now, 0.2);
     this.mixer.ambient.gain.setTargetAtTime(volume, now, 0.2);
+    this.music!.intensity = intensity;
     this.music!.play(mode === 'silent' || volume <= 0 ? null : mode);
     // 브라우저가 화면을 늦게 그려도 끊기지 않을 만큼 앞서 예약한다.
     this.music!.schedule(now + 0.4);

@@ -23,7 +23,8 @@ import {
   type SaveReason,
   type WorldSaveSnapshot,
 } from '../core';
-import { SoundFx, type BgmMode } from './audio/soundFx';
+import { SoundFx } from './audio/soundFx';
+import { MoodPicker } from './audio/mood';
 import { playIntroCutscene } from './ui/introCutscene';
 import { BrowserInput } from './input/browserInput';
 import { SystemNotice, findNewerBuild, reloadInto, retryBoot, takeResumePoint, type ResumePoint } from './appUpdate';
@@ -68,6 +69,7 @@ async function bootstrap(): Promise<void> {
 
   const renderer = new PixiRenderer();
   const sfx = new SoundFx();
+  const moods = new MoodPicker();
   renderer.onShipTransform = (stage) => sfx.playShipTransform(stage);
   renderer.onLootArrived = (step) => sfx.playCollect(step);
   await renderer.init(gameRoot, transport.getSimulation());
@@ -988,18 +990,19 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    const bgmMode: BgmMode =
-      !inSession
-        ? 'title'
-        : sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory || cinematic
-        ? 'silent'
-        : sim.rocketState && (sim.rocketState.status === 'charging' || sim.rocketState.status === 'launching')
-          ? 'rocket'
-          : sim.threat.isWarningActive || sim.enemies.some((e) => !e.isNestGuard)
-            ? 'combat'
-            : sim.isNight()
-              ? 'night'
-              : 'day';
+    // 멀리서 혼자 떠도는 놈이나 둥지 지킴이는 곁에 왔을 때만 싸움으로 친다.
+    const near = (e: (typeof sim.enemies)[number]) => e.layer === sim.player.layer && Math.hypot(e.x - sim.player.x, e.y - sim.player.y) < 11;
+    const foes = inSession ? sim.enemies.filter((e) => (!e.isNestGuard && !e.nightRoamer) || near(e)) : [];
+    const bgmMode = moods.pick({
+      inSession,
+      silent: sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory || cinematic,
+      rocket: sim.rocketState?.status === 'charging' || sim.rocketState?.status === 'launching',
+      warning: sim.threat.isWarningActive && sim.threat.timeUntilNextWave <= 25,
+      foes: foes.length,
+      boss: foes.length > 0 && (!!sim.nights?.great && sim.nights.started || foes.some((e) => e.leader)),
+      night: sim.isNight(),
+      timeOfDay: sim.timeOfDay,
+    }, dt);
     // 상자를 열고 닫는 소리, 가방에 새 물건이 들어오는 소리.
     const opened = inSession && !!sim.player.openChestCoord;
     if (opened !== containerOpen) { containerOpen = opened; sfx.playContainer(opened); }
@@ -1009,7 +1012,7 @@ async function bootstrap(): Promise<void> {
     if (inSession && sim === carriedSim && carried > carriedCount && !opened) sfx.playPickup();
     carriedSim = sim;
     carriedCount = carried;
-    sfx.updateBgm(dt, bgmMode, inSession ? { night: sim.isNight(), rain: sim.weather === 'rain' } : null);
+    sfx.updateBgm(bgmMode, inSession ? { night: sim.isNight(), rain: sim.weather === 'rain' } : null, Math.min(1, 0.25 + foes.length / 16));
     sfx.updateSteps(dt, inSession && !blocked && sim.player.isMoving && !sim.player.isDashing && sim.player.lifeState === 'alive');
 
     if (inSession) renderer.render(dt, frameInput.aimWorldX, frameInput.aimWorldY);
