@@ -589,7 +589,7 @@ export class PixiRenderer {
     this.atmosphere.timeOfDay = sim.timeOfDay;
     this.objectLayer.lightScale = sim.hasCard('dim') ? CARD_FX.DIM_LIGHT : 1;
     this.atmosphere.weather = sim.weather;
-    this.atmosphere.underground = sim.player.layer < 0;
+    this.atmosphere.underground = sim.player.layer < 0 || sim.inDarkCave();
     this.atmosphere.update(
       dt,
       viewW,
@@ -1047,11 +1047,14 @@ export class PixiRenderer {
         const [x, y, layer] = key.split(',').map(Number) as [number, number, number];
         if (mod.kind === 'armored' && layer === sim.player.layer) this.hpBarGraphics.rect(x * TILE_PX + 1, y * TILE_PX + 1, TILE_PX - 2, TILE_PX - 2).stroke({ width: 2.5, color: 0xb8b8c8, alpha: 0.9 });
       }
-      // 추락선의 격벽과 상자. 파수꾼이 있으면 흐리다.
+      // 추락선의 격벽과 상자(파수꾼이 있으면 흐리다), 동굴의 광맥.
       for (const m of sim.player.layer === 0 ? sim.siteMarks : []) {
         const x = m.x * TILE_PX, y = m.y * TILE_PX, g = this.hpBarGraphics;
         const alpha = m.locked ? 0.45 : 1;
-        if (m.kind === 'hatch') {
+        if (m.kind === 'vein') {
+          g.poly([x - 9, y + 6, x - 5, y - 5, x - 1, y + 2, x + 2, y - 10, x + 6, y, x + 9, y + 6]).fill(0xd8ccff).stroke({ width: 1.5, color: 0x5a4a9a });
+          g.circle(x, y - 2, TILE_PX * 0.8).stroke({ width: 1.5, color: 0xf4f0ff, alpha: 0.45 });
+        } else if (m.kind === 'hatch') {
           g.rect(x - 7, y - 7, 14, 14).fill({ color: 0xffa23a, alpha }).stroke({ width: 2, color: 0x3a2a12 });
           g.rect(x - 1, y - 5, 2, 10).fill({ color: 0x3a2a12, alpha });
         } else {
