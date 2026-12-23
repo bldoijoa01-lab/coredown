@@ -3,7 +3,7 @@ import { AccountSync } from './storage/accountSync';
 import { advanceDrones } from '../core/simulation/droneHangar';
 import { TouchControls, isTouchDevice, keyLabel, nearestInteractable } from './input/touchControls';
 import { keyboardAim } from './input/keyboardAim';
-import { ToolKind, getItemDefinition, FEATURES } from '../core';
+import { ToolKind, getItemDefinition, FEATURES, DRAG_BUILDINGS, tileLine } from '../core';
 import { ChatBox } from './ui/chat';
 import './ui/styles.css';
 import {
@@ -884,6 +884,7 @@ async function bootstrap(): Promise<void> {
   const portraitTouch = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
 
   let lastTime = performance.now();
+  let dragFrom: { x: number; y: number } | null = null;
   const loop = (now: number): void => {
     const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
@@ -906,7 +907,18 @@ async function bootstrap(): Promise<void> {
     renderer.buildPreview = building ? { buildingId: building, x: Math.floor(polled.aimWorldX), y: Math.floor(polled.aimWorldY) } : null;
     if (building) {
       if (polled.interactPressed) hud.buildBar.selected = null;
-      else if (polled.primaryPressed) transport.requestBuild(building, Math.floor(polled.aimWorldX), Math.floor(polled.aimWorldY));
+      else if (polled.primaryPressed) {
+        dragFrom = { x: Math.floor(polled.aimWorldX), y: Math.floor(polled.aimWorldY) };
+        transport.requestBuild(building, dragFrom.x, dragFrom.y);
+      } else if (polled.primaryHeld && dragFrom && DRAG_BUILDINGS.has(building)) {
+        // 끌면 지나간 칸을 이어서 짓는다. 못 짓는 칸은 조용히 건너뛴다.
+        const to = { x: Math.floor(polled.aimWorldX), y: Math.floor(polled.aimWorldY) };
+        for (const at of tileLine(dragFrom, to)) {
+          if (!sim.buildProblem(building, { ...at, layer: sim.player.layer })) transport.requestBuild(building, at.x, at.y);
+        }
+        dragFrom = to;
+      }
+      if (!polled.primaryHeld) dragFrom = null;
       frameInput = { ...polled, primaryPressed: false, primaryHeld: false, interactPressed: false, interactHeld: false };
     }
 

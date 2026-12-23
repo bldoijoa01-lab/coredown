@@ -85,6 +85,8 @@ export interface NightState {
   weak?: number;
   /** 코어를 잃고 아직 새 밤이 오지 않았다. 도담이 설명한다. */
   fell?: boolean;
+  /** 이번 밤에 모두 쓰러진 적이 있다. 새벽 카드가 없다. */
+  wiped?: boolean;
   /** 외다리 방어가 키우는 쪽(라디안). */
   stance?: number | null;
 }

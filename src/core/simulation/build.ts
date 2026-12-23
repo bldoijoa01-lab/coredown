@@ -27,6 +27,29 @@ export const HAND_REPAIR = { SECONDS: 0.4, HP: 16 } as const;
 export const FAST_FORWARD_STEPS = 12;
 export const GREAT_BOSS_MULT = 1.6;
 
+/** 자동 용광로: 창고의 원료 하나를 SECONDS마다 산물 하나로. */
+export const SMELTING = { SECONDS: 4, RECIPES: [
+  [ItemId.CopperOre, ItemId.CopperIngot], [ItemId.IronOre, ItemId.IronIngot],
+  [ItemId.RareOre, ItemId.RareIngot], [ItemId.Quartz, ItemId.Glass],
+] as readonly (readonly [ItemId, ItemId])[] } as const;
+/** 자동 조립기: SECONDS마다 PARTS를 써서 기계 부품 하나. */
+export const ASSEMBLY = { SECONDS: 10, PARTS: [{ id: ItemId.IronIngot, count: 2 }, { id: ItemId.CopperIngot, count: 1 }] } as const;
+
+/** 끌어서 지을 수 있는 것. */
+export const DRAG_BUILDINGS: ReadonlySet<string> = new Set(['connector', 'wood_wall', 'stone_wall', 'reinforced_wall', 'torch']);
+
+/** from 다음 칸부터 to까지, 대각선 틈 없이 상하좌우로 잇는 칸들. */
+export function tileLine(from: { x: number; y: number }, to: { x: number; y: number }): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  let { x, y } = from;
+  while (x !== to.x || y !== to.y) {
+    if (Math.abs(to.x - x) >= Math.abs(to.y - y)) x += Math.sign(to.x - x);
+    else y += Math.sign(to.y - y);
+    out.push({ x, y });
+  }
+  return out;
+}
+
 const c = (id: ItemId, count: number) => ({ id, count });
 
 export const BUILDINGS: readonly BuildingSpec[] = [
@@ -38,7 +61,8 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'reinforced_wall', object: TileObjectType.ReinforcedWall, name: '강화 벽', icon: ItemId.ReinforcedWallItem, cost: [c(ItemId.Stone, 10), c(ItemId.IronIngot, 1)], desc: '가장 튼튼한 벽' },
   { id: 'torch', object: TileObjectType.Torch, name: '횃불', icon: ItemId.TorchItem, cost: [c(ItemId.Wood, 2)], desc: '밤을 밝혀요' },
   { id: 'chest', object: TileObjectType.Chest, name: '상자', icon: ItemId.ChestItem, cost: [c(ItemId.Wood, 10)], desc: '장비를 보관해요' },
-  { id: 'furnace', object: TileObjectType.Furnace, name: '용광로', icon: ItemId.FurnaceItem, cost: [c(ItemId.Stone, 30)], desc: '광석을 주괴로 구워요' },
+  { id: 'furnace', object: TileObjectType.Furnace, name: '용광로', icon: ItemId.FurnaceItem, cost: [c(ItemId.Stone, 30)], desc: '이어 두면 창고의 광석을 알아서 구워요' },
+  { id: 'assembler', object: TileObjectType.Assembler, name: '조립기', icon: ItemId.AssemblerItem, cost: [c(ItemId.Stone, 30), c(ItemId.IronIngot, 10)], desc: `이어 두면 ${ASSEMBLY.PARTS.map((p) => `${getItemDefinition(p.id).displayName} ${p.count}`).join('·')}로 기계 부품을 만들어요` },
   { id: 'planter', object: TileObjectType.Planter, name: '텃밭', icon: ItemId.PlanterItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 5)], desc: '씨앗을 심어요' },
 ];
 

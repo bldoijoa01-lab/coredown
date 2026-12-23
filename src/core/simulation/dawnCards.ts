@@ -108,9 +108,9 @@ const rarityWeight = (rarity: CardRarity, night: number): number =>
 
 /** 아직 없는 카드에서 뽑는다. 다시 뽑을 때는 방금 나온 카드를 되도록 피한다. */
 export function drawCards(
-  owned: readonly CardId[], count: number, rand: (i: number) => number, avoid: readonly CardId[] = [], night = 1, solo = false,
+  owned: readonly CardId[], count: number, rand: (i: number) => number, avoid: readonly CardId[] = [], night = 1, solo = false, only?: CardRarity,
 ): CardId[] {
-  const left = CARD_IDS.filter((id) => !owned.includes(id) && !isParkedCard(id) && !(solo && CARDS[id].coop));
+  const left = CARD_IDS.filter((id) => !owned.includes(id) && !isParkedCard(id) && !(solo && CARDS[id].coop) && (!only || CARDS[id].rarity === only));
   // 남는 카드를 다 모았으면 한 번짜리 카드만 되풀이해 권하지 않는다.
   if (!left.some((id) => !CARDS[id].once)) return [];
   return left

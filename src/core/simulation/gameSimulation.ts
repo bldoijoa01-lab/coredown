@@ -1,4 +1,4 @@
-import { CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP } from './build';
+import { ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP } from './build';
 import { FEATURES } from '../config/features';
 import { isParkedCard } from './dawnCards';
 import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
@@ -339,6 +339,8 @@ export class GameSimulation {
   /** 이번 틱에 코어가 깨졌다. 적을 도는 중에는 치우지 않는다. */
   private coreFell = false;
   private readonly repairTimers = new Map<string, number>();
+  /** 자동 용광로·조립기가 이번 산물에 들인 초. 저장하지 않는다. */
+  private readonly workSeconds = new Map<string, number>();
   /** 투표가 동점일 때 정하는 사람. 없으면 월드를 만든 사람. */
   public captainId: string | null = null;
   /** 첫 습격까지 남은 시간. 저장을 불러오면 처음부터 다시 센다. */
@@ -777,6 +779,7 @@ export class GameSimulation {
   ): void {
     const steps = this.fastForward ? FAST_FORWARD_STEPS : 1;
     for (let i = 0; i < steps; i++) {
+      if (steps > 1 && this.nights?.started) this.nights.wiped = true;
       const wasNight = this.isNight();
       this.stepWorld(dt, inputs, isNight);
       if (this.coreFell) this.loseCore();
@@ -1384,6 +1387,7 @@ export class GameSimulation {
         if (night) {
           n.started = true;
           n.fell = false;
+          n.wiped = false;
           n.killsAt = this.stats.enemiesKilled;
           this.nightLosses = [];
         }
@@ -1507,6 +1511,11 @@ export class GameSimulation {
     this.emitToast(`${n.great ? '대습격' : `${n.night}번째 밤`} · ${n.sent}/${n.waves}차 습격! ${this.describeAttacks(n)} ×${counts.reduce((a, b) => a + b, 0)}`);
   }
 
+  /** 카드를 드물게 주는 만큼 높은 등급이 더 잘 나온다. */
+  private cardLuck(night: number): number {
+    return FEATURES.tech ? night + 6 : night;
+  }
+
   private endNight(n: NightState): void {
     n.hold = 0;
     const lost = this.nightLosses;
@@ -1522,7 +1531,13 @@ export class GameSimulation {
     n.night += 1;
     if (n.cards.includes('mend')) this.mendWalls(lost);
     this.giveDawnGifts();
-    if (!raided) return;
+    if (!raided && !won) return;
+    // 카드는 첫 밤, 5의 배수 밤, 대습격 승리에만 준다. 모두 쓰러진 밤에는 없다.
+    if (FEATURES.tech && !won && (n.wiped || (night !== 1 && night % 5 !== 0))) {
+      this.emitToast(`${night}번째 밤을 버텼어요!`);
+      for (const listener of this.milestoneListeners) listener();
+      return;
+    }
     if (n.cards.includes('silence')) {
       n.cards = n.cards.filter((id) => id !== 'silence');
       this.emitToast(`${night}번째 밤을 버텼어요! 침묵의 대가로 이번 새벽에는 카드가 없어요.`);
@@ -1531,7 +1546,8 @@ export class GameSimulation {
     }
     const picks = n.cards.includes('blood') ? 2 : 1;
     n.cards = n.cards.filter((id) => id !== 'blood');
-    const options = drawCards(n.cards, damaged ? 3 : 4, (i) => this.nestRand(i + 301, night), [], night, this.players.size < 2);
+    const options = drawCards(n.cards, damaged ? 3 : 4, (i) => this.nestRand(i + 301, night), [], this.cardLuck(night), this.players.size < 2,
+      FEATURES.tech && won ? 'legend' : undefined);
     if (options.length) {
       n.dawn = { night, options, votes: {}, rerolled: false, clean: !damaged, kills: this.stats.enemiesKilled - n.killsAt, lost: lost.length, picks, voteTimer: null };
       this.emitToast(`${night}번째 밤을 버텼어요! 보상 카드를 ${picks > 1 ? `${picks}장 ` : ''}고르세요.`);
@@ -1664,7 +1680,8 @@ export class GameSimulation {
     const p = this.players.get(playerId);
     if (!n?.dawn || n.dawn.rerolled || !p?.connected) return;
     const old = n.dawn.options;
-    n.dawn.options = drawCards(n.cards, old.length, (i) => this.nestRand(i + 501 + n.cards.length, n.dawn!.night), old, n.dawn.night, this.players.size < 2);
+    n.dawn.options = drawCards(n.cards, old.length, (i) => this.nestRand(i + 501 + n.cards.length, n.dawn!.night), old, this.cardLuck(n.dawn.night), this.players.size < 2,
+      old.every((id) => CARDS[id].rarity === 'legend') ? 'legend' : undefined);
     n.dawn.rerolled = true;
     n.dawn.votes = {};
     n.dawn.voteTimer = null;
@@ -4792,6 +4809,7 @@ export class GameSimulation {
   }
 
   public getOpenFurnaceState(playerId = this.localPlayerId): FurnaceState | null {
+    if (FEATURES.tech) return null;
     const p = this.players.get(playerId);
     if (!p?.openFurnaceCoord) return null;
     return this.furnaces.get(tileKey(p.openFurnaceCoord)) ?? null;
@@ -4816,6 +4834,7 @@ export class GameSimulation {
   }
 
   public getOpenAssemblerState(playerId = this.localPlayerId): AssemblerState | null {
+    if (FEATURES.tech) return null;
     const p = this.players.get(playerId);
     if (!p?.openAssemblerCoord) return null;
     return this.assemblers.get(tileKey(p.openAssemblerCoord)) ?? null;
@@ -5041,11 +5060,42 @@ export class GameSimulation {
     return taken;
   }
 
+  /** 산물이 가장 적게 쌓인 것부터 굽는다. */
+  private tickAutoFurnaces(dt: number): void {
+    const hubs = this.connectorHubs();
+    const count = (id: ItemId): number => this.stock.get(id) ?? 0;
+    for (const [key, f] of this.furnaces) {
+      const next = SMELTING.RECIPES.filter(([ore, made]) => count(ore) > 0 && count(made) < STOCK_CAP).sort((a, b) => count(a[1]) - count(b[1]))[0];
+      if (!next || !this.isLinked(f.coord, hubs)) { this.workSeconds.delete(key); continue; }
+      const time = (this.workSeconds.get(key) ?? 0) + dt;
+      if (time < SMELTING.SECONDS) { this.workSeconds.set(key, time); continue; }
+      this.workSeconds.set(key, 0);
+      this.stock.set(next[0], count(next[0]) - 1);
+      this.addStock(next[1], 1);
+    }
+  }
+
+  private tickAutoAssemblers(dt: number): void {
+    const hubs = this.connectorHubs();
+    const count = (id: ItemId): number => this.stock.get(id) ?? 0;
+    for (const [key, a] of this.assemblers) {
+      const ready = ASSEMBLY.PARTS.every((part) => count(part.id) >= part.count) && count(ItemId.MechanicalPart) < STOCK_CAP;
+      if (!ready || !this.isLinked(a.coord, hubs)) { this.workSeconds.delete(key); continue; }
+      const time = (this.workSeconds.get(key) ?? 0) + dt;
+      if (time < ASSEMBLY.SECONDS) { this.workSeconds.set(key, time); continue; }
+      this.workSeconds.set(key, 0);
+      for (const part of ASSEMBLY.PARTS) this.stock.set(part.id, count(part.id) - part.count);
+      this.addStock(ItemId.MechanicalPart, 1);
+    }
+  }
+
   private tickFurnaces(dt: number): void {
+    if (FEATURES.tech) { this.tickAutoFurnaces(dt); return; }
     for (const f of this.furnaces.values()) advanceFurnace(f, dt);
   }
 
   private tickAssemblers(dt: number): void {
+    if (FEATURES.tech) { this.tickAutoAssemblers(dt); return; }
     for (const a of this.assemblers.values()) {
       if (!a.recipeId) {
         a.status = 'idle';
@@ -7180,6 +7230,7 @@ export class GameSimulation {
       const key = tileKey(coord);
       this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, object));
       if (object === TileObjectType.Chest) this.chests.set(key, new Inventory(CHEST_INVENTORY_SLOTS));
+      else if (object === TileObjectType.Assembler) this.assemblers.set(key, { coord: { ...coord }, recipeId: null, progress: 0, craftSeconds: 0, outputId: ItemId.None, outputCount: 0, outputMaxStack: BALANCE.ASSEMBLER_OUTPUT_MAX, status: 'idle' });
       else if (object === TileObjectType.Furnace) this.furnaces.set(key, { coord: { ...coord }, fuel: 0, inputOre: ItemId.None, inputCount: 0, outputIngot: ItemId.None, outputCount: 0, progress: 0 });
       else if (object === TileObjectType.Turret) {
         this.turrets.set(key, { coord: { ...coord }, ammo: 0, maxAmmo: BALANCE.TURRET_MAX_AMMO, fireTimer: 0, aimAngleRad: 0, targetEnemyId: null });

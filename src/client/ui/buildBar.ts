@@ -1,4 +1,4 @@
-import { BUILDINGS, ItemId, getItemDefinition, type GameSimulation } from '../../core';
+import { BUILDINGS, DRAG_BUILDINGS, ItemId, getItemDefinition, type GameSimulation } from '../../core';
 import { getItemIconUrl } from './pixelUiSprites';
 
 /** 아래 건물 목록. 하나를 고른 채 땅을 누르면 바로 지어진다. */
@@ -57,7 +57,7 @@ export class BuildBar {
     }
     const hint = document.createElement('p');
     const picked = BUILDINGS.find((b) => b.id === this.selected);
-    hint.textContent = picked ? `${picked.desc}. 땅을 눌러 지어요. 우클릭·Esc로 그만둬요.` : '지을 것을 골라요. 재료는 팀 창고에서 먼저 빠져요.';
+    hint.textContent = picked ? `${picked.desc}. 땅을 ${DRAG_BUILDINGS.has(picked.id) ? '누르거나 끌어서' : '눌러'} 지어요. 우클릭·Esc로 그만둬요.` : '지을 것을 골라요. 재료는 팀 창고에서 먼저 빠져요.';
     this.element.append(list, hint);
   }
 }

@@ -133,6 +133,10 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
+  if (FEATURES.tech && (object === TileObjectType.Furnace || object === TileObjectType.Assembler)) {
+    const made = object === TileObjectType.Furnace ? '광석을 알아서 구워요' : '기계 부품을 알아서 만들어요';
+    return { ...at, key: '', action: sim.isLinked(coord) ? made : '연결기가 닿지 않아 멈췄어요' };
+  }
   if (object === TileObjectType.Turret && FEATURES.teamBuild && !sim.isLinked(coord)) return { ...at, key: '', action: '연결기가 닿지 않아 멈췄어요' };
   if (object === TileObjectType.Workbench) return { ...at, key: 'C', action: '제작' };
   if (object === TileObjectType.Turret && !FEATURES.turretAmmo) action = undefined;
