@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 72, date: '2026-12-23', title: '팀 창고에서 재료 꺼내기', items: [
+    '코어를 우클릭해 연 창에서 재료를 누르면 10개씩 가방으로 꺼내요. Shift+클릭은 한 묶음을 꺼내요.',
+  ] },
   { id: 71, date: '2026-12-23', title: '대규모 개편 4단계 ③: 연결기', items: [
     '코어에서 뻗은 연결기 줄 하나는 포탑 6개까지 먹여요. 더 달려면 줄을 하나 더 내세요. (코어 바로 곁 포탑은 세지 않아요.)',
     '두 줄이 만나게 이으면 한쪽이 끊겨도 계속 돌아가요.',

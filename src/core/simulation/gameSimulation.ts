@@ -2693,6 +2693,22 @@ export class GameSimulation {
     return total;
   }
 
+  /** 코어 곁에서 창고의 재료를 가방으로 꺼낸다. 가방에 들어간 만큼만 빠진다. */
+  public withdrawStock(id: ItemId, count: number, playerId = this.localPlayerId): number {
+    const p = this.players.get(playerId);
+    const core = this.coreCoord;
+    const want = Math.min(Math.floor(count), this.stock.get(id) ?? 0);
+    if (!p || !core || !p.isAlive || p.layer !== core.layer || !(want > 0)) return 0;
+    if (Math.hypot(core.x + 0.5 - p.x, core.y + 0.5 - p.y) > BALANCE.ROCKET_BOARD_RADIUS) {
+      this.emitToast('코어 곁에서 꺼낼 수 있어요.', playerId);
+      return 0;
+    }
+    const taken = want - p.inventory.addItem(id, want);
+    if (taken) this.stock.set(id, this.stock.get(id)! - taken);
+    this.emitToast(taken ? `${getItemDefinition(id).displayName} ${taken}개를 꺼냈어요.` : '가방이 가득 찼어요.', playerId);
+    return taken;
+  }
+
   /** 지을 수 있는지. 못 지으면 까닭을 돌려준다. */
   public buildProblem(buildingId: string, target: TileCoord, playerId = this.localPlayerId): string | null {
     const spec = findBuilding(buildingId);

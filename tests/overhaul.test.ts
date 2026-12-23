@@ -105,6 +105,26 @@ describe('overhaul stage 2', () => {
     expect(p.inventory.countOf(core.ItemId.StonePickaxe)).toBe(1);
   });
 
+  it('takes materials back out of the stock beside the core, never more than fits', () => {
+    const { sim, base } = world();
+    const p = sim.player, wood = core.ItemId.Wood;
+    p.inventory.replaceAllSlots(p.inventory.getSlotsSnapshot().map(() => ({ id: core.ItemId.None, count: 0 })));
+    sim.stock.set(wood, 25);
+    p.x = base.x + 1.5; p.y = base.y + .5;
+    core.applyClientAction(sim, p.id, { type: 'withdraw_stock', itemId: wood, count: 10 });
+    expect([p.inventory.countOf(wood), sim.stock.get(wood)]).toEqual([10, 15]);
+    for (const bad of [-5, 0, NaN]) expect(sim.withdrawStock(wood, bad)).toBe(0);
+    expect(sim.withdrawStock(core.ItemId.RareOre, 10)).toBe(0);
+    expect(sim.withdrawStock(wood, 99)).toBe(15);
+    expect([p.inventory.countOf(wood), sim.stock.get(wood)]).toEqual([25, 0]);
+    sim.stock.set(wood, 25);
+    p.inventory.replaceAllSlots(p.inventory.getSlotsSnapshot().map(() => ({ id: core.ItemId.StonePickaxe, count: 1 })));
+    expect(sim.withdrawStock(wood, 10)).toBe(0);
+    expect(sim.stock.get(wood)).toBe(25);
+    p.x = base.x + 40;
+    expect(sim.withdrawStock(wood, 10)).toBe(0);
+  });
+
   it('keeps the stock through a save', () => {
     const { sim } = world();
     const back = core.deserializeSimulation(core.serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' }));

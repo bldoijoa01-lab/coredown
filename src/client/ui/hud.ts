@@ -977,7 +977,7 @@ export class Stage1Hud {
     if (FEATURES.teamBuild && sim.coreCoord) {
       const row = document.createElement('div');
       row.className = 'status-row stock-row';
-      row.title = '팀 창고. 코어에서 가방의 재료를 넣어요.';
+      row.title = '팀 창고. 코어에서 재료를 넣고 꺼내요.';
       row.innerHTML = `<strong>창고</strong>${this.stockText(sim)}`;
       this.statusEl.appendChild(row);
     }
@@ -2388,9 +2388,19 @@ export class Stage1Hud {
       panel.appendChild(statsDiv);
       if (FEATURES.teamBuild) {
         const box = document.createElement('div');
-        box.className = 'status-row stock-row';
-        box.style.maxWidth = 'none';
-        box.innerHTML = `<strong>팀 창고</strong>${this.stockText(sim)}`;
+        box.className = 'stock-box';
+        const items = Array.from(sim.stock).filter(([, count]) => count > 0);
+        box.innerHTML = `<div class="status-row"><strong>팀 창고</strong><span class="muted">${items.length ? '누르면 10개씩 가방으로' : '비어 있어요'}</span></div>`;
+        const grid = this.createEl('div', 'stock-grid');
+        for (const [id, count] of items) {
+          const { displayName, maxStack } = getItemDefinition(id);
+          const take = this.createEl('button', 'btn stock-item');
+          take.title = `${displayName} 꺼내기 (Shift+클릭: 한 묶음)`;
+          take.innerHTML = `<img src="${getItemIconUrl(id)}" alt="" /><span>${displayName}</span><b>${count}</b>`;
+          take.onclick = (e) => { this.transport.requestWithdrawStock(id, e.shiftKey ? maxStack : 10); this.forceRefresh(); };
+          grid.append(take);
+        }
+        box.append(grid);
         const deposit = document.createElement('button');
         deposit.className = 'btn btn-primary';
         deposit.style.width = '100%';

@@ -526,6 +526,10 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.depositStock();
   }
 
+  public requestWithdrawStock(itemId: ItemId, count: number): void {
+    this.sim.withdrawStock(itemId, count);
+  }
+
   public requestUpgradeCore(): void {
     this.sim.tryUpgradeCore();
   }
@@ -928,6 +932,10 @@ export class WebRtcClientTransport implements IGameTransport {
 
   public requestDepositStock(): void {
     this.sendAction({ type: 'deposit_stock' });
+  }
+
+  public requestWithdrawStock(itemId: ItemId, count: number): void {
+    this.sendAction({ type: 'withdraw_stock', itemId, count });
   }
 
   public requestUpgradeCore(): void {
