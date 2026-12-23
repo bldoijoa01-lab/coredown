@@ -5,7 +5,7 @@ import { TouchControls, isInteractable, isTouchDevice, keyLabel, nearestInteract
 import { KEY_GATHER_RANGE, keyboardAim } from './input/keyboardAim';
 import { GatherWalk, nearestGatherable } from './input/gatherWalk';
 import { isGatherable } from '../core/simulation/gathering';
-import { buildingForItem, ToolKind, getItemDefinition } from '../core';
+import { buildingForItem, ToolKind, getItemDefinition, ROCKET_STAGE_SPECS } from '../core';
 import { ChatBox } from './ui/chat';
 import './ui/styles.css';
 import {
@@ -247,6 +247,8 @@ async function bootstrap(): Promise<void> {
       sim.onRocketEvent((ev) => {
         if (ev.kind === 'stage_complete') {
           sfx.playRocketStage(ev.stage ?? 1);
+          const built = ROCKET_STAGE_SPECS[(ev.stage ?? 1) - 1], next = ROCKET_STAGE_SPECS[ev.stage ?? 1];
+          hud.celebrate(`🚀 ${ev.stage}/5 ${built?.displayName ?? ''} 완성!`, next ? `다음 목표: ${next.displayName}` : '이제 발사할 수 있어요');
           void saveCurrentWorld('auto', true);
         } else if (ev.kind === 'charge_start') {
           sfx.playWarningSiren();

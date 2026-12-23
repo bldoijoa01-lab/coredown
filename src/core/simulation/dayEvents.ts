@@ -24,6 +24,8 @@ export interface DayEvent {
   y: number;
   /** 씨앗과 운석을 몇 번 더 쳐야 하는지. */
   hp: number;
+  /** 지키거나 덮치는 놈들이 이미 나왔다. */
+  woke?: boolean;
   /** 로봇이 따라가는 팀원. */
   follow?: string;
   offers?: Offer[];

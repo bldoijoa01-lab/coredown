@@ -4,7 +4,7 @@ import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost, type Region }
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
 import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, BENCH_NAMES, DEFENSE, PLATE_ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS, DRAG_BUILDINGS, buildingForItem, openedByCore, openedByEra } from './build';
 import { isParkedCard } from './dawnCards';
-import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, ELEVATOR_TIER, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
+import { CAVE_ROOMS, caveRoomTiles, CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, ELEVATOR_TIER, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
 import { COAL_FUEL_MULT, MINER_SECONDS, GATHER_REACH, GATHER_SOURCES, MINER_STORE_MAX, MINER_WATTS, VEIN_ORES, type MinerState } from './industry';
 import { NAMED_RAIDS, SIEGE_LEADER, raidEnemy, raidSize, raidTypeFor, type RaidTypeId } from './namedRaids';
@@ -50,7 +50,7 @@ import { BiomeType, GroundType, TileObjectType, footprint, footprintCenter, isOb
 import { FIRST_DAY, FIRST_DAY_DONE, FIRST_DAY_START, isFirstDay } from './firstDay';
 import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
 import { WILD } from './wildlife';
-import { CAVE, DEN, HIVE, HIVE_NAME, SITE_NAMES, WRECK, caveLayout, hiveLayout, hiveReward, hiveStage, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark } from './expeditions';
+import { CAVE, DEN, HIVE, HIVE_NAME, SITE_NAMES, WRECK, caveLayout, hiveLayout, hiveReward, hiveStage, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark, ROAD, TRAP, trapSpots } from './expeditions';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
 import { FINE_OF, GATHER, carcassName, carcassYields, isGatherable, pickSeconds, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
@@ -1158,6 +1158,90 @@ export class GameSimulation {
     this.tickWreck(n);
     this.tickCrystalCave(n);
     this.tickHive(n);
+    this.tickSiteExtras(n);
+    this.tickCaveRooms();
+  }
+
+  /** 가는 길의 짐과 그것을 지키는 놈들, 다시 생긴 원정지의 함정. */
+  private tickSiteExtras(n: NightState): void {
+    const core = this.coreCoord!;
+    const players = this.getConnectedPlayers().filter((p) => p.isAlive && p.layer === 0);
+    for (const site of n.sites ?? []) {
+      if (site.cleared !== undefined) continue;
+      site.road ??= this.roadSpot(core, site);
+      const road = site.road;
+      if (!site.stash && !site.roadQuiet) {
+        const key = `road:${site.kind}:${site.visit}`;
+        if (!this.enemies.some((e) => e.guardAt?.key === key)) {
+          if (this.wokenSites.has(key)) {
+            site.roadQuiet = true;
+            this.emitToast('길목의 놈들을 쓰러뜨렸어요. 버려진 짐을 우클릭하세요.');
+          } else if (players.some((p) => Math.hypot(p.x - road.x, p.y - road.y) <= ROAD.WAKE)) {
+            this.spawnGuards({ x: road.x, y: road.y, key }, ROAD.GUARDS + Math.max(0, players.length - 1), 2);
+            this.wokenSites.add(key);
+            this.emitToast('⚠ 가는 길에 버려진 짐을 놈들이 뒤지고 있어요!');
+          }
+        }
+      }
+      trapSpots(site, this.siteRoll(site)).forEach((spot, index) => {
+        if ((site.sprung ?? 0) & (1 << index)) return;
+        const x = site.x + spot.dx + 0.5, y = site.y + spot.dy + 0.5;
+        const victim = players.find((p) => Math.hypot(p.x - x, p.y - y) <= TRAP.REACH);
+        if (!victim) return;
+        site.sprung = (site.sprung ?? 0) | (1 << index);
+        this.damagePlayer(TRAP.DAMAGE, victim.id);
+        this.emitToast('💥 함정을 밟았어요! 바닥의 가시를 살펴요.', victim.id);
+        for (const l of this.explosionListeners) l({ x, y, radius: 1.2 });
+      });
+    }
+  }
+
+  private spawnGuards(at: { x: number; y: number; key: string }, count: number, spread: number, layer = 0): void {
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2;
+      const x = at.x + Math.cos(angle) * spread, y = at.y + Math.sin(angle) * spread;
+      const open = !this.overlapsSolid(x, y, 0.42, layer);
+      this.spawnEnemy(i % 4 === 3 ? 'spore' : 'charger', open ? x : at.x, open ? y : at.y, layer, { isNestGuard: true }).guardAt = at;
+    }
+  }
+
+  /** 코어와 원정지 사이의 빈 땅. 저장해 두고 다시 고르지 않는다. */
+  private roadSpot(core: TileCoord, site: ExpeditionSite): { x: number; y: number } {
+    const x = Math.floor(core.x + (site.x - core.x) * ROAD.AT), y = Math.floor(core.y + (site.y - core.y) * ROAD.AT);
+    for (let r = 0; r <= 8; r++) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const at = { x: x + dx, y: y + dy, layer: 0 };
+        if (Math.max(Math.abs(dx), Math.abs(dy)) === r && this.world.isInBounds(at) && this.world.getTile(at).object === TileObjectType.None) return { x: at.x + 0.5, y: at.y + 0.5 };
+      }
+    }
+    return { x: x + 0.5, y: y + 0.5 };
+  }
+
+  /** 지하의 잠긴 방 둘. 승강기를 고친 월드에 한 번 만들고, 다가가면 지키는 놈이 깨어난다. */
+  private tickCaveRooms(): void {
+    const elevator = this.elevator;
+    if (!elevator?.open) return;
+    if (!this.guideFlags.has('cave_rooms')) {
+      this.guideFlags.add('cave_rooms');
+      CAVE_ROOMS.forEach((room) => {
+        for (const t of caveRoomTiles(elevator, room)) {
+          const at = { x: t.x, y: t.y, layer: -1 };
+          const tile = this.world.getTile(at);
+          if (!isPlayerBuiltStructure(tile.object) && tile.object !== TileObjectType.Bedrock) this.world.setTile(at, createTileWithObject(tile.ground, tile.biome, t.object));
+        }
+        const chest = new Inventory(CHEST_INVENTORY_SLOTS);
+        for (const { id, count } of room.loot) chest.addItem(id, count);
+        this.chests.set(tileKey({ x: elevator.x + room.x, y: elevator.y + room.y, layer: -1 }), chest);
+      });
+    }
+    CAVE_ROOMS.forEach((room, i) => {
+      if (this.guideFlags.has(`cave_room:${i}`)) return;
+      const x = elevator.x + room.x + 0.5, y = elevator.y + room.y + 0.5;
+      if (!this.getConnectedPlayers().some((p) => p.isAlive && p.layer === -1 && Math.hypot(p.x - x, p.y - y) <= 7)) return;
+      this.guideFlags.add(`cave_room:${i}`);
+      this.spawnGuards({ x, y, key: `cave_room:${i}` }, 3, 1.5, -1);
+      this.emitToast('⚠ 잠겨 있던 방에서 뭔가 깨어났어요!');
+    });
   }
 
   private tickDen(n: NightState): void {
@@ -1298,6 +1382,7 @@ export class GameSimulation {
     site.visit += 1;
     if (site.kind === 'wreck') Object.assign(site, { opened: 0, quiet: 0, taken: 0 });
     if (site.kind === 'cave') delete site.mined;
+    Object.assign(site, { stash: false, roadQuiet: false, sprung: 0, cache: false });
     this.shapeSite(site);
     this.emitToast(`도담 · ${this.sideOf({ ...site, layer: 0 })}에 ${what}어. 지도(M)를 봐.`);
     this.news(`${what}어`);
@@ -1369,11 +1454,15 @@ export class GameSimulation {
           if (left > 0) marks.push({ kind: 'vein', index, ...at(o), locked: false, left });
         });
       }
+      if (site.road && !site.stash) marks.push({ kind: 'stash', index: 0, x: site.road.x, y: site.road.y, locked: !site.roadQuiet });
+      if (site.visit > 0 && !site.cache) marks.push({ kind: 'stash', index: 1, ...at(site.kind === 'wreck' ? { dx: 0, dy: 0 } : { dx: 0, dy: -2 }), locked: false });
+      trapSpots(site, this.siteRoll(site)).forEach((o, index) => { if (!((site.sprung ?? 0) & (1 << index))) marks.push({ kind: 'trap', index: index + { den: 0, wreck: 10, cave: 20, hive: 30 }[site.kind], ...at(o), locked: false }); });
     }
     return marks;
   }
 
   private useSiteMark(p: PlayerState, mark: SiteMark): void {
+    if (mark.kind === 'stash') { this.takeStash(p, mark); return; }
     const site = this.nights?.sites?.find((s) => s.kind === (mark.kind === 'vein' ? 'cave' : 'wreck'));
     const core = this.coreCoord;
     if (!site || !core) return;
@@ -1401,6 +1490,21 @@ export class GameSimulation {
       this.emitToast(`추락선을 다 뒤졌어요. ${WRECK.RESPAWN_DAYS}일 뒤 새 배가 떨어져요.`);
       this.news('추락선을 다 뒤졌어');
     }
+  }
+
+  private takeStash(p: PlayerState, mark: SiteMark): void {
+    const site = this.nights?.sites?.find((s) => s.cleared === undefined && (mark.index === 0
+      ? !s.stash && s.road && s.road.x === mark.x && s.road.y === mark.y
+      : !s.cache && Math.hypot(s.x + 0.5 - mark.x, s.y + 0.5 - mark.y) <= 2.5));
+    if (!site) return;
+    if (mark.locked) { this.emitToast('지키는 놈들을 먼저 쓰러뜨려야 해요.', p.id); return; }
+    if (mark.index === 0) site.stash = true;
+    else site.cache = true;
+    this.addStock(ItemId.Wood, 40);
+    this.addStock(ItemId.Stone, 40);
+    this.addStock(ItemId.IronIngot, 6);
+    this.addStock(ItemId.MechanicalPart, mark.index === 0 ? 3 : 6);
+    this.emitToast(`${mark.index === 0 ? '버려진 짐' : '숨겨진 짐'}에서 목재 40·돌 40·철 주괴 6·기계 부품 ${mark.index === 0 ? 3 : 6}개를 챙겼어요.`);
   }
 
   private wakeRoom(site: ExpeditionSite, room: number, key: string): void {
@@ -2700,6 +2804,12 @@ export class GameSimulation {
     }
     const alive = this.getConnectedPlayers().filter((p) => p.isAlive && p.layer === 0);
     for (const e of [...(n.events ?? [])]) {
+      // 화물은 가까이 가면 지키는 놈이, 로봇은 데려가기 시작하면 덮치는 놈이 나온다.
+      if (!e.woke && ((e.kind === 'cargo' && alive.some((p) => Math.hypot(p.x - e.x, p.y - e.y) <= 7)) || (e.kind === 'robot' && e.follow))) {
+        e.woke = true;
+        this.spawnGuards({ x: e.x, y: e.y, key: `event:${e.id}` }, 3, e.kind === 'robot' ? 4 : 1.8);
+        this.emitToast(e.kind === 'cargo' ? '⚠ 화물을 지키는 놈들이 있어요!' : '⚠ 로봇 신호를 듣고 놈들이 덮쳐요!');
+      }
       if (e.kind === 'bug') {
         const near = alive.map((p) => ({ p, d: Math.hypot(p.x - e.x, p.y - e.y) })).sort((a, b) => a.d - b.d)[0];
         if (near && near.d < 6 && near.d > 0.05) this.moveEvent(e, (e.x - near.p.x) / near.d, (e.y - near.p.y) / near.d, BUG_SPEED * dt);
@@ -2752,7 +2862,13 @@ export class GameSimulation {
       this.emitToast('로봇이 따라와요. 코어까지 데려가 주세요.', p.id);
       return;
     }
+    if (e.kind === 'cargo' && this.enemies.some((other) => other.guardAt?.key === `event:${e.id}`)) {
+      this.emitToast('지키는 놈들을 먼저 쓰러뜨려야 해요.', p.id);
+      return;
+    }
     e.hp -= 1;
+    // 씨앗과 운석은 칠 때마다 시끄러워 한 마리씩 튀어나온다.
+    if ((e.kind === 'seed' || e.kind === 'meteor') && e.hp > 0) this.spawnGuards({ x: e.x, y: e.y, key: `event:${e.id}` }, 1, 2.5);
     if (e.hp > 0) return;
     this.removeEvent(e);
     const roll = this.nestRand(e.id + 1301, this.day);
@@ -4826,7 +4942,7 @@ export class GameSimulation {
     const heldDef = getItemDefinition(held.id);
     const aimed = this.getAimedTile(aimWorldX, aimWorldY, p.id);
 
-    const mark = p.layer === 0 ? this.siteMarks.find((m) => Math.hypot(m.x - aimWorldX, m.y - aimWorldY) < 0.9 && Math.hypot(m.x - p.x, m.y - p.y) <= 2.5) : undefined;
+    const mark = p.layer === 0 ? this.siteMarks.find((m) => m.kind !== 'trap' && Math.hypot(m.x - aimWorldX, m.y - aimWorldY) < 0.9 && Math.hypot(m.x - p.x, m.y - p.y) <= 2.5) : undefined;
     if (mark) {
       this.useSiteMark(p, mark);
       return;
@@ -6714,7 +6830,17 @@ return;
       this.stock.set(need.id, have - take);
       paid[need.id] = (paid[need.id] ?? 0) + take;
     }
-    if (spec.ingredients.some((need) => (paid[need.id] ?? 0) < need.count)) return;
+    if (spec.ingredients.some((need) => (paid[need.id] ?? 0) < need.count)) {
+      const total = spec.ingredients.reduce((sum, need) => sum + need.count, 0);
+      const done = spec.ingredients.reduce((sum, need) => sum + (paid[need.id] ?? 0), 0);
+      const quarter = Math.floor((done / total) * 4);
+      const key = `rocketmark:${spec.stage}:${quarter}`;
+      if (quarter >= 1 && !this.workSeconds.has(key)) {
+        this.workSeconds.set(key, 1);
+        this.emitToast(`🚀 ‘${spec.displayName}’ ${quarter * 25}% — ${quarter === 3 ? '거의 다 됐어요!' : '계속 쌓여요.'}`);
+      }
+      return;
+    }
     Object.assign(rocket, { stage: spec.stage, filling: false, paid: {} });
     this.emitRocketEvent({ kind: 'stage_complete', stage: spec.stage });
     this.emitToast(spec.stage < BALANCE.ROCKET_MAX_STAGE ? `🚀 ${spec.stage}/5 ‘${spec.displayName}’ 조립 완료!` : '🚀 로켓 완성! 준비가 되면 로켓에서 발사를 시작하세요.');

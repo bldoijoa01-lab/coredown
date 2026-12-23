@@ -352,6 +352,7 @@ export class PixiRenderer {
       sim.onStructureRepaired((ev) => this.handleStructureRepaired(ev)),
       sim.onPlayerRevived((ev) => this.handlePlayerRevived(ev)),
       sim.onPing((ev) => this.handlePing(ev)),
+      sim.onRocketEvent((ev) => { if (ev.kind === 'stage_complete' && sim.rocketState) this.fireworks(sim.rocketState.coord); }),
     );
   }
 
@@ -1099,7 +1100,14 @@ export class PixiRenderer {
       for (const m of sim.player.layer === 0 ? sim.siteMarks : []) {
         const x = m.x * TILE_PX, y = m.y * TILE_PX, g = this.hpBarGraphics;
         const alpha = m.locked ? 0.45 : 1;
-        if (m.kind === 'vein') {
+        if (m.kind === 'trap') {
+          // 바닥의 가시. 눈여겨보면 피할 수 있다.
+          for (const [ox, oy] of [[-5, 2], [0, -3], [5, 3]] as const) g.poly([x + ox - 2.5, y + oy + 3, x + ox, y + oy - 3, x + ox + 2.5, y + oy + 3]).fill({ color: 0x9a8f86, alpha: 0.75 }).stroke({ width: 1, color: 0x3a2420, alpha: 0.7 });
+        } else if (m.kind === 'stash') {
+          g.circle(x, y, TILE_PX * 0.75).stroke({ width: 1.5, color: 0xffd76a, alpha: alpha * 0.6 });
+          g.roundRect(x - 7, y - 6, 14, 13, 4).fill({ color: 0xb98a4a, alpha }).stroke({ width: 2, color: 0x3a2a12 });
+          g.rect(x - 7, y - 1, 14, 2).fill({ color: 0x3a2a12, alpha });
+        } else if (m.kind === 'vein') {
           g.poly([x - 9, y + 6, x - 5, y - 5, x - 1, y + 2, x + 2, y - 10, x + 6, y, x + 9, y + 6]).fill(0xd8ccff).stroke({ width: 1.5, color: 0x5a4a9a });
           g.circle(x, y - 2, TILE_PX * 0.8).stroke({ width: 1.5, color: 0xf4f0ff, alpha: 0.45 });
         } else if (m.kind === 'hatch') {
@@ -2201,6 +2209,18 @@ export class PixiRenderer {
         }
       }
     }
+  }
+
+  /** 로켓 부품 하나가 끝나면 불꽃이 연달아 터진다. */
+  private fireworks(at: TileCoord): void {
+    const colors = [0xffd76a, 0xff6ad5, 0x6fd6ff, 0x62f58a, 0xff8a5a];
+    for (let i = 0; i < 14; i++) {
+      const g = new Graphics();
+      this.fxContainer.addChild(g);
+      this.ringWaves.push({ graphic: g, x: (at.x + 0.5 + (Math.random() - 0.5) * 7) * TILE_PX, y: (at.y - 1.5 + (Math.random() - 0.5) * 5) * TILE_PX,
+        maxRadius: (0.8 + Math.random() * 1.6) * TILE_PX, color: colors[i % colors.length]!, life: 0.5 + i * 0.09, maxLife: 0.5 + i * 0.09 });
+    }
+    this.shakeIntensity = Math.max(this.shakeIntensity, 3);
   }
 
   private handlePing(ev: PingEvent): void {

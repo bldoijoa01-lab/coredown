@@ -48,3 +48,22 @@ export function caveTiles(center: { x: number; y: number }, seed: number): { x: 
   }
   return tiles;
 }
+
+/** 동굴 안의 잠겨 있던 방 둘(승강기에서의 자리). 값은 초안이다. */
+export const CAVE_ROOMS: readonly { readonly x: number; readonly y: number; readonly loot: readonly { id: ItemId; count: number }[] }[] = [
+  { x: -12, y: -9, loot: [{ id: ItemId.IronIngot, count: 16 }, { id: ItemId.RareOre, count: 8 }] },
+  { x: -8, y: 13, loot: [{ id: ItemId.MechanicalPart, count: 8 }, { id: ItemId.NestCrystal, count: 1 }] },
+];
+
+/** 방 하나: 7×7 돌벽에 승강기 쪽 입구 하나, 가운데 상자, 구석의 발광 버섯. */
+export function caveRoomTiles(center: { x: number; y: number }, room: { x: number; y: number }): { x: number; y: number; object: TileObjectType }[] {
+  const tiles: { x: number; y: number; object: TileObjectType }[] = [];
+  const door = room.y < 0 ? 3 : -3;
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+    const wall = (Math.abs(dx) === 3 || Math.abs(dy) === 3) && !(dy === door && Math.abs(dx) <= 1);
+    const object = dx === 0 && dy === 0 ? TileObjectType.CargoCrate : wall ? TileObjectType.StoneWall
+      : Math.abs(dx) === 2 && Math.abs(dy) === 2 ? TileObjectType.WildMushroom : TileObjectType.None;
+    tiles.push({ x: center.x + room.x + dx, y: center.y + room.y + dy, object });
+  }
+  return tiles;
+}
