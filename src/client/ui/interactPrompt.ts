@@ -22,7 +22,7 @@ export interface Prompt {
 }
 
 /** 손에 무엇도 겨누지 않아도 우클릭이 먹히는 설비. */
-const NEARBY = [TileObjectType.Furnace, TileObjectType.Assembler, TileObjectType.ResearchStation, TileObjectType.Core, TileObjectType.RocketPad];
+const NEARBY = [TileObjectType.OutpostCore, TileObjectType.Furnace, TileObjectType.Assembler, TileObjectType.ResearchStation, TileObjectType.Core, TileObjectType.RocketPad];
 const ACTIONS: Partial<Record<TileObjectType, string>> = {
   [TileObjectType.Chest]: '상자 열기', [TileObjectType.RestoredWreck]: '창고 열기', [TileObjectType.CargoCrate]: '상자 열기',
   [TileObjectType.Furnace]: '용광로 열기', [TileObjectType.Assembler]: '조립기 열기', [TileObjectType.ResearchStation]: '연구대 열기',
@@ -143,6 +143,9 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     return { ...at, key: '', action: '줄이 꽉 찼어요 · 코어에서 연결기 줄을 하나 더 내 주세요' };
   }
   if (kind && inReach) return { ...at, title: buildingFor(object, kind)!.name, key: '우클릭', action: sim.isLinked(coord) ? '업그레이드' : '연결기가 닿지 않아 멈췄어요' };
+  if (object === TileObjectType.OutpostCore) {
+    return inReach ? { ...at, title: '전초기지', key: '우클릭', action: '전초기지 열기' } : hovered ? { ...at, title: '전초기지', key: '', action: '가까이 가면 열 수 있어요' } : null;
+  }
   if (FEATURES.tech && object === TileObjectType.ResearchStation) {
     if (!sim.isLinked(coord)) return { ...at, title: '연구소', key: '', action: '연결기가 닿지 않아 멈췄어요' };
     return inReach ? { ...at, title: '연구소', key: '우클릭', action: '연구 고르기' } : hovered ? { ...at, title: '연구소', key: '', action: '가까이 가면 연구를 골라요' } : null;

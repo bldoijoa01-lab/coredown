@@ -19,6 +19,8 @@ export interface NestEntity {
   signalWarning?: number;
   signalCooldown?: number;
   signalTarget?: TileCoord;
+  /** 무너진 전초기지 자리에 생긴 날. */
+  born?: number;
   readonly id: number;
   archetypeId: NestArchetypeId;
   sizeTier: NestSizeTier;
