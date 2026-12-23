@@ -65,7 +65,7 @@ export class BuildBar {
       button.type = 'button';
       const ready = direct ? !locked && affordable : have > 0;
       button.className = `build-item${this.selected === b.id ? ' selected' : ''}${ready ? '' : ' short'}`;
-      button.title = `${b.name}: ${b.desc}${direct ? '' : ` (만들기 ${duration(BUILD_SECONDS[b.id] ?? 10)})`}`;
+      button.title = `${b.name}: ${b.desc}${b.size ? ` (${b.size.w}×${b.size.h}칸)` : ''}${direct ? '' : ` (만들기 ${duration(BUILD_SECONDS[b.id] ?? 10)})`}`;
       const cost = b.cost.map((c) => `${getItemDefinition(c.id).displayName} ${c.count}`).join(' · ');
       const note = locked && !have ? (locked.startsWith('코어') || locked.endsWith(' 시대') ? `${locked} 필요` : `연구 필요: ${locked}`)
         : direct ? cost : `가진 것 ${have}${queued ? ` · 만드는 중 ${queued}` : ''}<br />${cost}`;
@@ -94,7 +94,7 @@ export class BuildBar {
     const hint = document.createElement('p');
     const picked = BUILDINGS.find((b) => b.id === this.selected);
     const status = making.length ? ` 만드는 중: ${making.join(', ')}${orders.length > making.length ? ` 외 ${orders.length - making.length}개` : ''}` : '';
-    hint.textContent = picked ? `${picked.desc}. 땅을 ${DRAG_BUILDINGS.has(picked.id) ? '누르거나 끌어서' : '눌러'} 놓아요. 우클릭·Esc로 그만둬요.`
+    hint.textContent = picked ? `${picked.desc}.${picked.size ? ` ${picked.size.w}×${picked.size.h}칸.` : ''} 땅을 ${DRAG_BUILDINGS.has(picked.id) ? '누르거나 끌어서' : '눌러'} 놓아요. 우클릭·Esc로 그만둬요.`
       : `${near ? '‘만들기’로 예약하고, 다 되면 골라서 땅에 놓아요.' : '건물은 제작소 곁에서 만들어요. 만든 것은 어디서든 놓을 수 있어요.'}${status}`;
     this.element.append(list, hint);
   }

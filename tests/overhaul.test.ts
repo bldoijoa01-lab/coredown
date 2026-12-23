@@ -69,7 +69,8 @@ describe('overhaul stage 2', () => {
     // 제작소를 놓고 연결기를 예약하면, 창고에 모자란 나무는 가방에서 나간다.
     sim.stock.set(core.ItemId.Wood, 22);
     sim.stock.set(core.ItemId.Stone, 20);
-    sim.player.x = at.x - .5; sim.player.y = at.y + .5;
+    for (let i = 0; i < 6; i++) clear(sim, { x: at.x - 1 + (i % 3), y: at.y - Math.floor(i / 3), layer: 0 });
+    sim.player.x = at.x - 1.5; sim.player.y = at.y + .5;
     expect(sim.tryBuild('workshop', at.x, at.y)).toBe(true);
     expect([sim.stock.get(core.ItemId.Wood), sim.stock.get(core.ItemId.Stone)]).toEqual([2, 0]);
     expect(sim.orderBuilding('connector', 2)).toBe(2);

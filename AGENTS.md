@@ -12,6 +12,13 @@
 - 6단계 남은 일: 농사·지하 → 안내서·도전과제 정리.
 - 안내서와 재료 안내는 건물 목록·연구·제작법 데이터에서 지금 쓰임을 읽는다(`currentUses`). 규칙을 바꾸면 `tests/currentRules.test.ts`가 옛 말이 남았는지 본다.
 
+건물 크기 적용(2026-12-23 사용자 요청). 크기는 초안이다.
+
+- 크기는 `build.ts`의 `size`(가로×세로, 없으면 1칸)다. 누른 칸이 맨 아랫줄 가운데(짝수면 왼쪽)인 기준 칸이고, 진짜 건물·체력·종류는 모두 기준 칸에 있다. 나머지 칸은 `TileObjectType.BuildingPart`이며 `part`가 기준 칸을 가리킨다.
+- `WorldMap.setTile`이 기준 칸을 바꿀 때 나머지 칸을 함께 만들고 지운다. 땅의 좌표로 건물을 찾을 때는 `world.anchorOf`, 거리는 `sim.distanceTo`, 한가운데는 `sim.buildingCenter`를 쓴다.
+- 여러 칸 건물의 그림은 `src/client/render/buildingArt.ts`에 있다. 크기를 새로 주면 그림도 그려야 한다.
+- 크기가 없던 저장은 불러올 때 한 번 키운다(`adoptBuildingSizes`). 곁이 막힌 건물은 1칸으로 남는다. 전초기지는 나무와 바위를 밀어내고 앉는다.
+
 제작소 적용(2026-12-23, 구조도 1단계). 값은 초안이다. **아래 설명의 'T로 바로 짓기'와 '공방'은 지금 게임과 다르다.**
 
 - 제작소(예전 공방, `workshop`)와 로켓만 재료로 바로 놓는다(`DIRECT_BUILDINGS`). 나머지는 제작소 곁에서 예약(`orderBuilding`)해 `BUILD_SECONDS` 뒤 주문한 사람의 `nights.kits`에 들어오고, `tryBuild`는 그것을 하나 쓴다.

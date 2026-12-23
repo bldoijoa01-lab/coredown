@@ -94,11 +94,11 @@ describe('overhaul stage 3', () => {
     const { sim, base } = world();
     const put = (id: string, dx: number) => {
       const at = { x: base.x + dx, y: base.y + 4, layer: 0 };
-      clear(sim, at);
+      for (let i = 0; i < 6; i++) clear(sim, { x: at.x - 1 + (i % 3), y: at.y - Math.floor(i / 3), layer: 0 });
       expect(sim.tryBuild(id, at.x, at.y)).toBe(true);
     };
     sim.stock.set(core.ItemId.Stone, 100); sim.stock.set(core.ItemId.IronIngot, 20);
-    put('furnace', 3); put('assembler', 4);
+    put('furnace', 3); put('assembler', 6);
     sim.stock.set(core.ItemId.IronOre, 5); sim.stock.set(core.ItemId.CopperOre, 5);
     for (let i = 0; i < 300; i++) sim.tick(.1, idle());
     expect(sim.stock.get(core.ItemId.IronOre)).toBe(0);
