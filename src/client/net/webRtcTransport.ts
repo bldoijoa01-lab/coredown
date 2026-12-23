@@ -506,6 +506,14 @@ export class WebRtcHostTransport implements IGameTransport {
   public requestAntennaSignal(direction: SignalDirection): void {
     this.sim.chooseSignal(direction);
   }
+  public requestBuild(buildingId: string, x: number, y: number): void {
+    this.sim.tryBuild(buildingId, x, y);
+  }
+
+  public requestDepositStock(): void {
+    this.sim.depositStock();
+  }
+
   public requestUpgradeCore(): void {
     this.sim.tryUpgradeCore();
   }
@@ -890,6 +898,14 @@ export class WebRtcClientTransport implements IGameTransport {
   public requestAntennaSignal(direction: SignalDirection): void {
     this.sendAction({ type: 'antenna_signal', direction });
   }
+  public requestBuild(buildingId: string, x: number, y: number): void {
+    this.sendAction({ type: 'build', buildingId, x, y });
+  }
+
+  public requestDepositStock(): void {
+    this.sendAction({ type: 'deposit_stock' });
+  }
+
   public requestUpgradeCore(): void {
     this.sendAction({ type: 'upgrade_core' });
   }

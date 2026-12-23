@@ -28,7 +28,7 @@ const ACTIONS: Partial<Record<TileObjectType, string>> = {
   [TileObjectType.Chest]: '상자 열기', [TileObjectType.RestoredWreck]: '창고 열기', [TileObjectType.CargoCrate]: '상자 열기',
   [TileObjectType.Furnace]: '용광로 열기', [TileObjectType.Assembler]: '조립기 열기', [TileObjectType.ResearchStation]: '연구대 열기',
   [TileObjectType.Core]: '코어 열기', [TileObjectType.RocketPad]: '로켓 콘솔', [TileObjectType.Turret]: '탄약 넣기',
-  [TileObjectType.Generator]: '연료 넣기', [TileObjectType.PowerSwitch]: '켜기·끄기', [TileObjectType.Relay]: FEATURES.power ? '전선 잇기' : '다시 잇기',
+  [TileObjectType.Generator]: '연료 넣기', [TileObjectType.PowerSwitch]: '켜기·끄기', [TileObjectType.Relay]: FEATURES.power ? '전선 잇기' : FEATURES.teamBuild ? undefined : '다시 잇기',
   [TileObjectType.ShipWreck]: '조사', [TileObjectType.SurveyedWreck]: '복원 재료 넣기', [TileObjectType.AncientTerminal]: '조사',
   [TileObjectType.SurveyedTerminal]: '조사',
 };
@@ -109,8 +109,8 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   if (object === TileObjectType.AutoMiner) {
     const miner = sim.miners.get(tileKey(coord));
     const ore = miner ? VEIN_ORES[miner.vein] : undefined;
-    const items = miner && ore !== undefined && miner.stored > 0 ? [{ id: ore, count: miner.stored }] : [];
-    const status = items.length ? '꺼내기' : '상태 확인';
+    const items = !FEATURES.teamBuild && miner && ore !== undefined && miner.stored > 0 ? [{ id: ore, count: miner.stored }] : [];
+    const status = FEATURES.teamBuild && !sim.isLinked(coord) ? '연결 끊김' : items.length ? '꺼내기' : '상태 확인';
     if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
@@ -127,6 +127,7 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
+  if (object === TileObjectType.Turret && FEATURES.teamBuild && !sim.isLinked(coord)) return { ...at, key: '', action: '연결기가 닿지 않아 멈췄어요' };
   if (object === TileObjectType.Workbench) return { ...at, key: 'C', action: '제작' };
   if (object === TileObjectType.Turret && !FEATURES.turretAmmo) action = undefined;
   if (action) {

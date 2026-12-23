@@ -900,7 +900,15 @@ async function bootstrap(): Promise<void> {
     // 렌치는 상호작용이 철거라서, 자동으로 가까운 설비를 고르지 않는다.
     const autoAim = touchInteract && getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind !== ToolKind.Wrench
       ? nearestInteractable(sim) : null;
-    const frameInput = autoAim ? { ...polled, aimWorldX: autoAim.x, aimWorldY: autoAim.y } : polled;
+    let frameInput = autoAim ? { ...polled, aimWorldX: autoAim.x, aimWorldY: autoAim.y } : polled;
+    // 건물을 고른 동안에는 땅 누르기가 짓기다. 채굴·공격·사용은 하지 않는다.
+    const building = inSession ? hud.buildBar.selected : null;
+    renderer.buildPreview = building ? { buildingId: building, x: Math.floor(polled.aimWorldX), y: Math.floor(polled.aimWorldY) } : null;
+    if (building) {
+      if (polled.interactPressed) hud.buildBar.selected = null;
+      else if (polled.primaryPressed) transport.requestBuild(building, Math.floor(polled.aimWorldX), Math.floor(polled.aimWorldY));
+      frameInput = { ...polled, primaryPressed: false, primaryHeld: false, interactPressed: false, interactHeld: false };
+    }
 
     if (hotkeys.escape && !title.dialogOpen && !session.open && !cinematic && !hud.isRoomDialogOpen) {
       if (lobby.isOpen) lobby.close();
@@ -909,12 +917,13 @@ async function bootstrap(): Promise<void> {
       if (hotkeys.toggleHandbook) hud.toggleHandbook();
       // 안내서를 읽는 동안에는 다른 게임 키를 받지 않는다.
       const playKeys = !hud.isHandbookOpen;
-      if (!playKeys) Object.assign(hotkeys, { toggleCrafting: false, toggleInventory: false, toggleFullMap: false, toggleAdvancements: false,
+      if (!playKeys) Object.assign(hotkeys, { toggleBuild: false, toggleCrafting: false, toggleInventory: false, toggleFullMap: false, toggleAdvancements: false,
         toggleFocus: false, togglePowerOverlay: false, toggleBuildOverlay: false, toggleOxygenOverlay: false, toggleSignalOverlay: false, pingPressed: false });
       // 설비 창이 열려 있으면 가방 키(E)는 그 창을 닫는다.
       if (hotkeys.toggleInventory && hud.hasOpenFacility()) hud.closePanels();
       else if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
       if (hotkeys.toggleFullMap) hud.toggleFullMap();
+      if (hotkeys.toggleBuild) hud.buildBar.toggle();
       if (hotkeys.toggleAdvancements) hud.toggleAdvancements();
       if (hotkeys.toggleFocus) hud.toggleFocus();
       if (hotkeys.togglePowerOverlay) {

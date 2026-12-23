@@ -107,7 +107,7 @@ const ALL_ADVANCEMENTS: readonly Advancement[] = [
     [build(TileObjectType.Generator, ItemId.GeneratorItem, '발전소', '발전기 놓기'), build(TileObjectType.Battery, ItemId.BatteryItem, '저축', '배터리 놓기'),
       build(TileObjectType.SolarPanel, ItemId.SolarPanelItem, '햇빛', '태양광 패널 놓기'),
       ...count('solar', ItemId.SolarPanelItem, (s) => s.solarPanels.size, [[4, '태양 농장']], (n) => `태양광 패널 ${n}개 놓기`)],
-    [build(TileObjectType.Relay, ItemId.RelayItem, '전봇대', '중계기 놓기'), build(TileObjectType.PowerSwitch, ItemId.FuseItem, '스위치', '전력 스위치 놓기'),
+    [build(TileObjectType.Relay, ItemId.RelayItem, '전봇대', '연결기 놓기'), build(TileObjectType.PowerSwitch, ItemId.FuseItem, '스위치', '전력 스위치 놓기'),
       build(TileObjectType.OxygenGenerator, ItemId.OxygenGeneratorItem, '맑은 공기', '산소 발생기 놓기')],
     [build(TileObjectType.ResearchStation, ItemId.ResearchStationItem, '연구실', '연구대 놓기'),
       ...count('assemblers', ItemId.AssemblerItem, (s) => s.assemblers.size, [[3, '공장장']], (n) => `조립기 ${n}대 놓기`),
@@ -156,6 +156,10 @@ const PARKED = new Set([
   ...(FEATURES.power ? [] : ['전기가 온다', '두꺼비집', '전선 너머', '땅의 열기', '발전소', '저축', '햇빛', '태양 농장', '스위치', '안전제일']),
   ...(FEATURES.oxygen ? [] : ['맑은 공기', '숨 쉴 준비']),
   ...(FEATURES.turretAmmo ? [] : ['자동 장전']),
+  // 2단계 규칙에는 작업대·로켓·연구·조립기가 아직 없다.
+  ...(FEATURES.teamBuild ? ['작업 시작', '발사대', '귀환', '자동화', '연구원', '코어 개조', '연구실', '공장장', '스위치', '산업 혁명', '방벽 공학', '중화기',
+    '스캐너 제작', '천리안', '방벽 제작', '보호막', '드론 제작', '작은 일꾼', '험난한 귀환', '목숨은 하나',
+    ...ROCKET_STAGE_SPECS.map((_, i) => `로켓 ${i + 1}단계`)] : []),
 ]);
 const parentOf = (id: string | null): string | null => {
   const parent = ALL_ADVANCEMENTS.find((a) => a.id === id);

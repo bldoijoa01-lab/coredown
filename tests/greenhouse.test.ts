@@ -1,3 +1,4 @@
+import './classicRules';
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
 import { settleIdleProduction } from '../src/server/idleProduction';

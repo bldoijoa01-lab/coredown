@@ -37,3 +37,4 @@ export * from './simulation/relics';
 export * from './items/recipeReveal';
 export * from './config/features';
 export * from './items/parked';
+export * from './simulation/build';

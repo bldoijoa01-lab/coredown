@@ -40,6 +40,8 @@ export interface IGameTransport {
   requestPing(x: number, y: number): void;
   requestChat(text: string): void;
   requestUpgradeCore(): void;
+  requestBuild(buildingId: string, x: number, y: number): void;
+  requestDepositStock(): void;
   requestAntennaSignal(direction: SignalDirection): void;
   requestVoteCard(index: number): void;
   requestRerollCards(): void;
@@ -179,6 +181,14 @@ export class LocalTransport implements IGameTransport {
 
   public requestUpgradeCore(): void {
     this.sim.tryUpgradeCore();
+  }
+
+  public requestBuild(buildingId: string, x: number, y: number): void {
+    this.sim.tryBuild(buildingId, x, y);
+  }
+
+  public requestDepositStock(): void {
+    this.sim.depositStock();
   }
 
   public requestInstallCoreModule(moduleId: CoreModuleId): void {

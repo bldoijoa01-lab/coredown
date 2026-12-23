@@ -640,7 +640,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.MinerItem]: {
     id: ItemId.MinerItem,
-    displayName: '자동 채굴기',
+    displayName: '채굴기',
     category: ItemCategory.Placeable,
     maxStack: 10,
     toolTier: ToolTier.Hand,
@@ -848,7 +848,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.RelayItem]: {
     id: ItemId.RelayItem,
-    displayName: '중계기(파일런)',
+    displayName: '연결기',
     category: ItemCategory.Placeable,
     maxStack: 20,
     toolTier: ToolTier.Hand,

@@ -161,6 +161,7 @@ export function buildStatePacket(
     vibrationSensors: Array.from(sim.vibrationSensors.values()).map((c) => ({ ...c })),
     decoyBeacons: Array.from(sim.decoyBeacons.values()).map((c) => ({ ...c })),
     unlockedTechs: Array.from(sim.unlockedTechs),
+    stock: Array.from(sim.stock),
     turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
     timeOfDay: sim.timeOfDay,
     day: sim.day,
@@ -398,6 +399,8 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     mirrorSim.decoyBeacons.set(tileKey(c), { ...c });
   }
 
+  mirrorSim.stock.clear();
+  for (const [id, count] of packet.stock ?? []) mirrorSim.stock.set(id, count);
   mirrorSim.unlockedTechs.clear();
   for (const t of packet.unlockedTechs ?? []) {
     mirrorSim.unlockedTechs.add(t);
@@ -534,6 +537,12 @@ export function applyClientAction(
       break;
     case 'reroll_cards':
       sim.rerollCards(playerId);
+      break;
+    case 'build':
+      sim.tryBuild(action.buildingId, action.x, action.y, playerId);
+      break;
+    case 'deposit_stock':
+      sim.depositStock(playerId);
       break;
     case 'upgrade_core':
       sim.tryUpgradeCore(playerId);

@@ -92,6 +92,8 @@ export type PlayerAction =
   | { type: 'ping'; x: number; y: number }
   | { type: 'chat'; text: string }
   | { type: 'upgrade_core' }
+  | { type: 'build'; buildingId: string; x: number; y: number }
+  | { type: 'deposit_stock' }
   | { type: 'antenna_signal'; direction: SignalDirection }
   | { type: 'vote_card'; index: number }
   | { type: 'reroll_cards' }
@@ -234,6 +236,7 @@ export interface StatePacket {
   readonly vibrationSensors?: readonly TileCoord[];
   readonly decoyBeacons?: readonly TileCoord[];
   readonly unlockedTechs?: readonly TechId[];
+  readonly stock?: readonly (readonly [ItemId, number])[];
   readonly turrets: readonly TurretState[];
   readonly generators: readonly GeneratorState[];
   readonly solarPanels?: readonly TileCoord[];

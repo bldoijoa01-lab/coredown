@@ -25,6 +25,10 @@ export interface StarterState {
   readonly geared: boolean;
   /** 지금 첫 습격을 막는 중인지(적이 남아 있음). */
   readonly underAttack?: boolean;
+  /** 건물 목록으로 짓는 규칙인지. */
+  readonly teamBuild?: boolean;
+  /** 첫 밤을 넘겼는지. */
+  readonly firstNightDone?: boolean;
 }
 
 export interface StarterTask {
@@ -55,6 +59,7 @@ export function starterTask(s: StarterState): StarterTask | null {
   const prologue = s.flags.has(PROLOGUE_START);
   const defense = prologue ? prologueTask(s) : null;
   if (defense) return defense;
+  if (s.teamBuild && s.shipBase) return teamTask(s);
   // 팀이 첫 포탑을 넘어선 뒤에는, 늦게 온 사람의 개인 장비만 챙긴다.
   const teamAhead = s.coreLevel > 1 || (prologue ? s.furnaces > 0 || s.flags.has('built:furnace') : s.turrets > 0);
   if (teamAhead && (!s.shared || s.geared || hasStarterGear((id) => s.count(id)))) return null;
@@ -83,18 +88,7 @@ export function starterTask(s: StarterState): StarterTask | null {
   const step = done.indexOf(false) < 0 ? done.length : done.indexOf(false);
   // 함선 월드는 움직이기 → 화물 상자 → 기지 가동으로 조작부터 익힌 뒤 장비를 만든다.
   const total = s.shipBase ? 8 : done.length + 1;
-  if (s.shipBase && !s.hasCore && !teamAhead) {
-    const radio = (order: number, title: string, how: string): StarterTask => ({ step: order, total, title, how, materials: [], craft: false });
-    const crates = s.crates ?? 0;
-    if (!s.moved) return radio(1, '몸부터 움직여 보기', '들려? 살아 있구나! 여긴 놈들의 땅이야. 버티면서 탈출 로켓을 만들어야 해. 일단 WASD로 움직여 봐.');
-    if (crates > 0) {
-      return {
-        ...radio(2, '화물 상자 비우기', `좋아, 멀쩡하네. 무기 재료랑 비상 포탑, 먹을 빵이 상자에 있어. ${SALVAGE}`),
-        materials: [{ name: '화물 상자', have: CRATE_COUNT - crates, need: CRATE_COUNT }],
-      };
-    }
-    return radio(3, '함선을 기지로 바꾸기', `이제 버틸 자리가 필요해. 추락한 함선을 가리키고 우클릭을 눌러. 그대로 비상 기지로 접힐 거야.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
-  }
+  if (s.shipBase && !s.hasCore && !teamAhead) return landingTask(s, total);
 
   const task = (title: string, how: string, needs: readonly [ItemId, number][] = [], ready = how): StarterTask => {
     const materials = needs.map(([id, need]) => ({ name: NAMES[id] ?? '', have: Math.min(need, s.count(id)), need }));
@@ -133,6 +127,41 @@ export function starterTask(s: StarterState): StarterTask | null {
   }
 }
 
+/** 함선 월드의 첫 걸음: 움직이기 → 화물 상자 → 기지 가동. */
+function landingTask(s: StarterState, total: number): StarterTask {
+  const radio = (order: number, title: string, how: string): StarterTask => ({ step: order, total, title, how, materials: [], craft: false });
+  const crates = s.crates ?? 0;
+  if (!s.moved) return radio(1, '몸부터 움직여 보기', '들려? 살아 있구나! 여긴 놈들의 땅이야. 버티면서 기지를 키워야 해. 일단 WASD로 움직여 봐.');
+  if (crates > 0) {
+    return {
+      ...radio(2, '화물 상자 비우기', `좋아, 멀쩡하네. 무기 재료랑 비상 포탑, 먹을 빵이 상자에 있어. ${SALVAGE}`),
+      materials: [{ name: '화물 상자', have: CRATE_COUNT - crates, need: CRATE_COUNT }],
+    };
+  }
+  return radio(3, '함선을 기지로 바꾸기', `이제 버틸 자리가 필요해. 추락한 함선을 가리키고 우클릭을 눌러. 그대로 비상 기지로 접힐 거야.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
+}
+
+/** 건물 목록으로 짓는 규칙의 처음 네 가지: 채굴기 → 연결기 → 포탑 → 첫 밤. */
+function teamTask(s: StarterState): StarterTask | null {
+  const total = 7;
+  if (!s.hasCore) return landingTask(s, total);
+  if (s.firstNightDone || s.coreLevel > 1) return null;
+  const say = (step: number, title: string, how: string, needs: readonly [ItemId, number][] = []): StarterTask => {
+    const materials = needs.map(([id, need]) => ({ name: NAMES[id] ?? '', have: Math.min(need, s.count(id)), need }));
+    return { step, total, title, how, materials, craft: false };
+  };
+  if (!s.flags.has('build:miner')) {
+    return say(4, '채굴기 놓기', '북동쪽에 구리 광맥이 있어. T를 눌러 ‘채굴기’를 고르고 광맥 위를 눌러. 재료는 팀 창고에 있어.', [[ItemId.Wood, 30], [ItemId.Stone, 20]]);
+  }
+  if (!s.flags.has('build:connector')) {
+    return say(5, '연결기 잇기', 'T에서 ‘연결기’를 골라 놓아 봐. 둘레 8칸이 코어와 이어져. 이어진 설비만 움직이고, 연결기를 따라가면 더 멀리 지을 수 있어.', [[ItemId.Wood, 5]]);
+  }
+  if (!s.flags.has('build:turret')) {
+    return say(6, '포탑 짓기', '이제 지킬 차례야. T에서 ‘화살 포탑’을 골라 코어 곁에 지어. 이어져 있으면 알아서 쏴. 재료가 모자라면 캐서 코어에 넣어.', [[ItemId.Wood, 20], [ItemId.Stone, 10]]);
+  }
+  return say(7, '첫 밤 막기', '밤이 오면 놈들이 몰려와. 위쪽 알림의 방향에 벽이랑 포탑을 세워. 손으로 캔 건 코어를 우클릭해 창고에 넣을 수 있어.');
+}
+
 /** 첫 두 번의 습격 동안의 교신. 창으로 한 번, 포탑으로 한 번 막는다. */
 function prologueTask(s: StarterState): StarterTask | null {
   const next = nextPrologueWave(s.flags);
@@ -150,7 +179,7 @@ function prologueTask(s: StarterState): StarterTask | null {
   }
   if (second) {
     return s.turrets === 0
-      ? say('두 번째 습격: 포탑 세우기', '더 온다! 화물 상자에서 챙긴 포탑을 골라 기지 옆 땅에 클릭해 세워.')
+      ? say('두 번째 습격: 포탑 세우기', s.teamBuild ? '더 온다! 화물 상자의 포탑을 골라 기지 옆에 세우거나, T를 눌러 ‘화살 포탑’을 지어.' : '더 온다! 화물 상자에서 챙긴 포탑을 골라 기지 옆 땅에 클릭해 세워.')
       : say('두 번째 습격: 포탑 곁에서 버티기', '좋아! 포탑은 알아서 쏴. 새는 놈은 창으로 막아.');
   }
   return null;

@@ -3,6 +3,7 @@ import { isKeyboardMode, setKeyboardMode, type KeyAimKind } from './keyboardAim'
 
 export interface HudHotkeys {
   toggleCrafting: boolean;
+  toggleBuild: boolean;
   toggleInventory: boolean;
   toggleFullMap: boolean;
   togglePowerOverlay: boolean;
@@ -44,6 +45,7 @@ export class BrowserInput {
 
   private readonly hotkeys: HudHotkeys = {
     toggleCrafting: false,
+    toggleBuild: false,
     toggleInventory: false,
     toggleFullMap: false,
     togglePowerOverlay: false,
@@ -132,6 +134,8 @@ export class BrowserInput {
           this.toggleSetQueued = true;
         } else if (code === 'KeyR') {
           this.skipBleedoutQueued = true;
+        } else if (code === 'KeyT') {
+          this.hotkeys.toggleBuild = true;
         } else if (code === 'KeyC') {
           this.hotkeys.toggleCrafting = true;
         } else if (code === 'KeyE' || code === 'KeyI' || code === 'Tab') {
@@ -321,6 +325,7 @@ export class BrowserInput {
 
     const hotkeys: HudHotkeys = { ...this.hotkeys };
     this.hotkeys.toggleCrafting = false;
+    this.hotkeys.toggleBuild = false;
     this.hotkeys.toggleInventory = false;
     this.hotkeys.toggleFullMap = false;
     this.hotkeys.togglePowerOverlay = false;

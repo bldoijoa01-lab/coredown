@@ -1,3 +1,4 @@
+import { BuildBar } from './buildBar';
 import { BUFF_NAMES } from '../../core/simulation/farming';
 import { COAL_FUEL_MULT } from '../../core/simulation/industry';
 import { AntennaPanel } from './antennaPanel';
@@ -151,6 +152,7 @@ export class Stage1Hud {
   private readonly visualControls?: HudVisualControls;
 
   private readonly statusEl: HTMLElement;
+  public readonly buildBar = new BuildBar();
   private readonly bannerEl: HTMLElement;
   private readonly minimapCanvas: HTMLCanvasElement;
   private readonly minimapButton = document.createElement('button');
@@ -392,7 +394,7 @@ export class Stage1Hud {
     this.bottomMetaEl.className = 'bottom-meta';
     this.hotbarEl = document.createElement('div');
     this.hotbarEl.className = 'panel hotbar-panel';
-    this.bottomDockEl.append(this.bottomMetaEl, this.hotbarEl);
+    this.bottomDockEl.append(...(FEATURES.teamBuild ? [this.buildBar.element] : []), this.bottomMetaEl, this.hotbarEl);
     // 마우스가 핫바 위에 있어도 휠로 칸을 넘긴다.
     this.hotbarEl.addEventListener('wheel', (event) => {
       event.preventDefault();
@@ -549,6 +551,7 @@ export class Stage1Hud {
 
   public dismissOverlay(): boolean {
     if (this.handbook.isOpen) this.handbook.close();
+    else if (this.buildBar.close()) return true;
     else if (this.dawnPanel.isOpen) this.dawnPanel.close();
     else if (this.advancements.isOpen) this.advancements.close();
     else if (this.showFullMap) this.toggleFullMap();
@@ -768,7 +771,8 @@ export class Stage1Hud {
     const early = starterTask({
       shared: this.transport.mode !== 'local', geared: this.geared,
       hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: sim.coreState?.level ?? 1,
-      flags: sim.guideFlags, count: (id) => sim.player.inventory.countOf(id),
+      flags: sim.guideFlags, count: (id) => sim.teamCount(id),
+      teamBuild: FEATURES.teamBuild, firstNightDone: (sim.nights?.night ?? 1) > 1,
       players: sim.getConnectedPlayers().length,
       furnaces: sim.furnaces.size,
       shipBase: sim.hasShipBase,
@@ -909,7 +913,8 @@ export class Stage1Hud {
     const caption = keyLabel(`${BIOME_NAMES[tile.biome]} · M`);
     if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
     this.renderSettings(sim, visualSig);
-    const sig = `${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}|${Math.round(sim.player.satiety)}|${sim.player.eatTimer > 0 ? 1 : 0}|${sim.player.foodBuff ? Math.ceil(sim.player.foodBuffTimer / 60) : 0}`;
+    if (FEATURES.teamBuild) this.buildBar.update(sim, !!sim.coreCoord && sim.player.isAlive && !this.showMenu && !this.showFullMap && !this.hasOpenFacility());
+    const sig = `${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}|${Math.round(sim.player.satiety)}|${sim.player.eatTimer > 0 ? 1 : 0}|${sim.player.foodBuff ? Math.ceil(sim.player.foodBuffTimer / 60) : 0}|${Array.from(sim.stock).join()}`;
     if (sig === this.lastStatusSig) {
       return;
     }
@@ -959,6 +964,13 @@ export class Stage1Hud {
     // 포만감 줄이 없어도 요리 효과는 보여 준다.
     else if (buff) { const row = document.createElement('div'); row.className = 'status-row'; row.innerHTML = buff; this.statusEl.appendChild(row); }
     if (FEATURES.power && pw) this.statusEl.appendChild(rowPower);
+    if (FEATURES.teamBuild && sim.coreCoord) {
+      const row = document.createElement('div');
+      row.className = 'status-row stock-row';
+      row.title = '팀 창고. 코어에서 가방의 재료를 넣어요.';
+      row.innerHTML = `<strong>창고</strong>${this.stockText(sim)}`;
+      this.statusEl.appendChild(row);
+    }
 
     // Compact teammate list when 2+ players connected
     if (connected.length >= 2) {
@@ -982,6 +994,12 @@ export class Stage1Hud {
       }
       this.statusEl.appendChild(teamList);
     }
+  }
+
+  private stockText(sim: GameSimulation): string {
+    const items = Array.from(sim.stock).filter(([, count]) => count > 0)
+      .map(([id, count]) => `<span>${getItemDefinition(id).displayName} ${count}</span>`);
+    return items.join('') || '<span class="muted">비어 있어요</span>';
   }
 
   private renderSettings(sim: GameSimulation, visualSig: string): void {
@@ -1272,14 +1290,14 @@ export class Stage1Hud {
   private getOutpostHint(sim: GameSimulation): { title: string; how: string } {
     // 전력을 끈 규칙에서는 지열 전초기지 없이 바로 올린다.
     if (!FEATURES.power) {
-      return CORE_UPGRADE_COSTS[3].every(({ id, count }) => sim.player.inventory.countOf(id) >= count)
+      return CORE_UPGRADE_COSTS[3].every(({ id, count }) => sim.teamCount(id) >= count)
         ? { title: '로켓 건설 해금', how: '코어에서 우클릭해 Lv.3으로 업그레이드해.' }
         : { title: '코어 Lv.3 준비', how: '철·희귀 주괴는 용광로에서, 결정체는 둥지를 파괴해 모아. 필요한 수량은 코어에서 확인해.' };
     }
     if (sim.geothermalGenerators.size > 0) {
       const coreGrid = sim.getCorePowerStats();
       if ([...sim.geothermalGenerators.keys()].some((id) => coreGrid?.nodeIds.includes(id))) {
-        const canUpgrade = CORE_UPGRADE_COSTS[3].every(({ id, count }) => sim.player.inventory.countOf(id) >= count);
+        const canUpgrade = CORE_UPGRADE_COSTS[3].every(({ id, count }) => sim.teamCount(id) >= count);
         return canUpgrade
           ? { title: '로켓 건설 해금', how: '코어에서 우클릭해 Lv.3으로 업그레이드해.' }
           : { title: '코어 Lv.3 준비', how: '철·희귀 주괴는 용광로에서, 결정체는 둥지를 파괴해 모아. 필요한 수량은 코어에서 확인해.' };
@@ -1297,6 +1315,7 @@ export class Stage1Hud {
   }
 
   private getRocketBuildHint(sim: GameSimulation): { title: string; how: string } {
+    if (FEATURES.teamBuild) return { title: '기지 넓히기', how: '코어가 다 자랐어. 연결기로 넓히고 채굴기랑 포탑을 늘리자. 탈출 로켓은 아직 준비 중이야.' };
     return sim.player.inventory.countOf(ItemId.RocketPadItem) > 0
       ? { title: '로켓 발사대 설치', how: '지키기 쉬운 코어 가까이에 설치해. 발사대를 우클릭하면 조립 재료가 보여.' }
       : { title: '로켓 발사대 제작', how: '작업대에서 철 주괴·돌·기계 부품으로 발사대를 만들어.' };
@@ -1305,10 +1324,17 @@ export class Stage1Hud {
   private getGrowthHint(sim: GameSimulation): { title: string; how: string } {
     const inventory = sim.player.inventory;
     const upgrade = CORE_UPGRADE_COSTS[2];
-    const missing = upgrade.filter(({ id, count }) => inventory.countOf(id) < count);
+    const missing = upgrade.filter(({ id, count }) => sim.teamCount(id) < count);
     if (missing.length === 0) return { title: '코어 Lv.2로 올리기', how: '재료 다 모았네. 코어를 보고 우클릭해 Lv.2로 업그레이드해.' };
     if (missing.every(({ id }) => id === ItemId.NestCrystal)) {
       return { title: '코어 Lv.2 준비', how: '외계 둥지를 파괴해 부족한 둥지 결정체를 모아.' };
+    }
+    if (FEATURES.teamBuild) {
+      if (sim.furnaces.size === 0) return { title: '용광로 짓기', how: 'T를 눌러 용광로를 지어. 코어를 키우려면 주괴가 필요해.' };
+      if (!inventory.countOf(ItemId.CopperPickaxe) && !inventory.countOf(ItemId.IronPickaxe)) {
+        return { title: '구리 곡괭이 만들기', how: '용광로(우클릭)에서 구리 주괴를 굽고, C를 눌러 구리 곡괭이를 만들어. 철을 캘 수 있어.' };
+      }
+      return { title: '코어 Lv.2 준비', how: '철 광맥에도 채굴기를 지어. 주괴를 굽고 코어를 우클릭하면 필요한 수량이 보여.' };
     }
     if (!inventory.countOf(ItemId.CopperPickaxe) && !inventory.countOf(ItemId.IronPickaxe)) {
       const [x, y] = sim.world.generator.scoutRoute.copper;
@@ -1339,7 +1365,7 @@ export class Stage1Hud {
       case ItemId.AssemblerItem: return `반경 ${BALANCE.ASSEMBLER_IO_RADIUS} 자동생산`;
       case ItemId.ResearchStationItem: return '연구 해금';
       case ItemId.TurretItem: return `사거리 ${sim.turretRange}`;
-      case ItemId.RelayItem: return `건설 영역 반경 ${BALANCE.RELAY_BUILD_RADIUS}`;
+      case ItemId.RelayItem: return FEATURES.teamBuild ? '설비를 코어와 이어요' : `건설 영역 반경 ${BALANCE.RELAY_BUILD_RADIUS}`;
       case ItemId.ElectricFenceItem: return '접촉 감전';
       case ItemId.DischargeCoilItem: return `반경 ${BALANCE.COIL_SHOCK_RADIUS} 방전 (아군 주의)`;
       case ItemId.ElectricLampItem: return `조명 ${BALANCE.ELECTRIC_LAMP_LIGHT_RADIUS}타일`;
@@ -1595,7 +1621,7 @@ export class Stage1Hud {
     const cHeader = document.createElement('div');
     cHeader.className = 'panel-header';
     const cTitle = document.createElement('span');
-    cTitle.textContent = nearWb ? '제작 (맨손 + 작업대)' : '제작 (맨손 기초)';
+    cTitle.textContent = FEATURES.teamBuild ? '제작 (무기·도구)' : nearWb ? '제작 (맨손 + 작업대)' : '제작 (맨손 기초)';
     const closeBtn = document.createElement('button');
     closeBtn.className = 'btn';
     closeBtn.textContent = 'X';
@@ -1612,8 +1638,8 @@ export class Stage1Hud {
       ['all', '전체'],
       ['craftable', '제작가능'],
       ['gear', '도구·무기'],
-      ['defense', '건축·방어'],
-      ['industry', FEATURES.power ? '전력·설비' : '설비'],
+      // 2단계 규칙의 설비는 건물 목록에서 짓는다.
+      ...(FEATURES.teamBuild ? [] : [['defense', '건축·방어'], ['industry', FEATURES.power ? '전력·설비' : '설비']] as Array<[CraftFilter, string]>),
     ];
     for (const [id, label] of filters) {
       const fBtn = document.createElement('button');
@@ -1695,7 +1721,9 @@ export class Stage1Hud {
         .filter(predicate)
         .map((r) => ({
           recipe: r,
-          status: sim.crafting.canCraft(r.id, sim.player.inventory, nearWb, sim.unlockedTechs, sim.nearStations()),
+          status: !FEATURES.teamBuild ? sim.crafting.canCraft(r.id, sim.player.inventory, nearWb, sim.unlockedTechs, sim.nearStations())
+            : r.requiredTech && !sim.unlockedTechs.has(r.requiredTech) ? CraftResult.TechLocked
+            : r.ingredients.some((i) => sim.teamCount(i.id) < i.count) ? CraftResult.MissingIngredients : CraftResult.Success,
         }))
         .filter(({ recipe, status }) => this.showAllRecipes || revealed.has(recipe.id) || status === CraftResult.Success)
         .filter(({ recipe, status }) => matchesFilter(recipe, status));
@@ -1730,7 +1758,7 @@ export class Stage1Hud {
           `<div class="recipe-name">${r.displayName} ×${r.outputCount}${powerTag}${lockTag}</div>` +
           `<div class="recipe-ings">${r.ingredients
             .map((ing) => {
-              const owned = sim.player.inventory.countOf(ing.id);
+              const owned = sim.teamCount(ing.id);
               const cls = owned >= ing.count ? 'ing-ok' : 'ing-missing';
               return `<span class="${cls}">${getItemDefinition(ing.id).displayName} ${owned}/${ing.count}</span>`;
             })
@@ -1763,7 +1791,7 @@ export class Stage1Hud {
       }
     };
 
-    renderGroup('0단계: 맨손 제작', (r) => !r.requiresWorkbench && !r.station);
+    renderGroup(FEATURES.teamBuild ? '무기·도구' : '0단계: 맨손 제작', (r) => !r.requiresWorkbench && !r.station);
     renderGroup('1단계: 기본 작업대', (r) => r.requiresWorkbench && !r.requiredTech);
     renderGroup('2단계: 연구·모듈 해금 (작업대)', (r) => Boolean(r.requiredTech));
     renderGroup('조리대 요리', (r) => r.station === 'cook');
@@ -1849,7 +1877,7 @@ export class Stage1Hud {
       const { x, y, layer } = furnace.coord;
       const materials = [ItemId.Wood, ItemId.Coal, ...FURNACE_ORES.map(([ore]) => ore)];
       sig += `${x},${y},${layer}|${furnace.fuel}|${furnace.inputOre}:${furnace.inputCount}|${furnace.outputIngot}:${furnace.outputCount}|`;
-      sig += materials.map((id) => sim.player.inventory.countOf(id)).join(',');
+      sig += materials.map((id) => sim.teamCount(id)).join(',');
       const progress = this.sideModalEl.querySelector<HTMLProgressElement>('.furnace-progress');
       if (progress) progress.value = furnace.progress;
     } else if (assembler) {
@@ -1862,7 +1890,7 @@ export class Stage1Hud {
       sig += `${key}|${sat}|${Array.from(sim.unlockedTechs).sort().join(',')}|`;
       for (const tech of RESEARCH_CATALOG.filter((t) => !(t.id === 'greenhouse_farming' && sim.hasShipBase))) {
         for (const c of tech.cost) {
-          sig += `${sim.player.inventory.countOf(c.id)},`;
+          sig += `${sim.teamCount(c.id)},`;
         }
       }
     } else if (rocketOpen && sim.rocketState) {
@@ -1878,7 +1906,7 @@ export class Stage1Hud {
         ItemId.MechanicalPart,
         ItemId.NestCrystal,
       ]) {
-        sig += `${sim.player.inventory.countOf(reqId)},`;
+        sig += `${sim.teamCount(reqId)},`;
       }
     } else if (coreOpen && sim.coreState) {
       const c = sim.coreState;
@@ -1893,7 +1921,7 @@ export class Stage1Hud {
         ItemId.BarrierModuleItem,
         ItemId.RepairDroneModuleItem,
       ]) {
-        sig += `${sim.player.inventory.countOf(reqId)},`;
+        sig += `${sim.teamCount(reqId)},`;
       }
     }
     if (sig === this.lastSideSig) return;
@@ -2034,7 +2062,7 @@ export class Stage1Hud {
 
       for (const tech of RESEARCH_CATALOG.filter((t) => !(t.id === 'greenhouse_farming' && sim.hasShipBase))) {
         const unlocked = sim.unlockedTechs.has(tech.id);
-        const canAfford = tech.cost.every((c) => sim.player.inventory.countOf(c.id) >= c.count);
+        const canAfford = tech.cost.every((c) => sim.teamCount(c.id) >= c.count);
         const card = document.createElement('div');
         card.className = 'recipe-row';
         card.style.flexDirection = 'column';
@@ -2043,7 +2071,7 @@ export class Stage1Hud {
 
         const costHtml = tech.cost
           .map((c) => {
-            const owned = sim.player.inventory.countOf(c.id);
+            const owned = sim.teamCount(c.id);
             const cls = owned >= c.count ? 'ing-ok' : 'ing-missing';
             return `<span class="${cls}">${getItemDefinition(c.id).displayName} ${owned}/${c.count}</span>`;
           })
@@ -2152,7 +2180,7 @@ export class Stage1Hud {
           box.style.marginBottom = '6px';
           const ingHtml = spec.ingredients
             .map((ing) => {
-              const have = sim.player.inventory.countOf(ing.id);
+              const have = sim.teamCount(ing.id);
               const cls = have >= ing.count ? 'ing-ok' : 'ing-missing';
               return `<span class="${cls}">${getItemDefinition(ing.id).displayName} ${have}/${ing.count}</span>`;
             })
@@ -2269,6 +2297,19 @@ export class Stage1Hud {
           `<div class="bar-wrap" style="margin:4px 0"><span class="bar-label" style="color:#68d0ff">방벽</span><div class="bar-track"><div class="bar-fill-dash" style="width:${bpct}%"></div></div><span style="width:62px;text-align:right">${Math.round(core.barrierHp)}/${core.barrierMaxHp}</span></div>`;
       }
       panel.appendChild(statsDiv);
+      if (FEATURES.teamBuild) {
+        const box = document.createElement('div');
+        box.className = 'status-row stock-row';
+        box.style.maxWidth = 'none';
+        box.innerHTML = `<strong>팀 창고</strong>${this.stockText(sim)}`;
+        const deposit = document.createElement('button');
+        deposit.className = 'btn btn-primary';
+        deposit.style.width = '100%';
+        deposit.style.marginBottom = '6px';
+        deposit.textContent = '가방 재료 창고에 넣기';
+        deposit.onclick = () => { this.transport.requestDepositStock(); this.forceRefresh(); };
+        panel.append(box, deposit);
+      }
 
       // Emergency Shield button
       const shieldBtn = document.createElement('button');
@@ -2304,13 +2345,13 @@ export class Stage1Hud {
       if (core.level < 3) {
         const nextLevel = (core.level + 1) as 2 | 3;
         const cost = CORE_UPGRADE_COSTS[nextLevel];
-        const canUp = cost.every((req) => sim.player.inventory.countOf(req.id) >= req.count);
+        const canUp = cost.every((req) => sim.teamCount(req.id) >= req.count);
         const costRow = document.createElement('div');
         costRow.className = 'recipe-ings';
         costRow.style.marginBottom = '4px';
         costRow.innerHTML = cost
           .map((req) => {
-            const owned = sim.player.inventory.countOf(req.id);
+            const owned = sim.teamCount(req.id);
             const cls = owned >= req.count ? 'ing-ok' : 'ing-missing';
             return `<span class="${cls}">${getItemDefinition(req.id).displayName} ${owned}/${req.count}</span>`;
           })
@@ -2329,7 +2370,7 @@ export class Stage1Hud {
         const guide = document.createElement('p');
         guide.className = 'core-upgrade-guide';
         guide.textContent = !FEATURES.power
-          ? nextLevel === 2 ? `Lv.2가 되면 건설 반경 ${next.buildRadius}타일, 모듈 ${next.moduleSlots}칸으로 늘어요. 주괴는 용광로에서 만들고, 결정체는 외계 둥지를 파괴해 얻어요.` : 'Lv.3이 되면 탈출 로켓을 설치할 수 있어요.'
+          ? nextLevel === 2 ? `Lv.2가 되면 건설 반경 ${next.buildRadius}타일, ${FEATURES.teamBuild ? '' : `, 모듈 ${next.moduleSlots}칸`}으로 늘어요. 주괴는 용광로에서 만들고, 결정체는 외계 둥지를 파괴해 얻어요.` : FEATURES.teamBuild ? `Lv.3이 되면 건설 반경 ${next.buildRadius}타일로 늘어요.` : 'Lv.3이 되면 탈출 로켓을 설치할 수 있어요.'
           : nextLevel === 2
           ? `Lv.2가 되면 건설 반경 ${next.buildRadius}타일, 보조 발전 ${next.auxWatts}W, 모듈 ${next.moduleSlots}칸으로 늘어요. 주괴는 용광로에서 만들고, 결정체는 외계 둥지를 파괴해 얻어요.`
           : `Lv.3이 되면 탈출 로켓을 설치할 수 있어요. 코어는 ${next.auxWatts}W를 발전하므로, ${BALANCE.ROCKET_CHARGE_WATTS}W 충전을 위해 지열 발전소 같은 추가 전원이 필요해요.`;
@@ -2340,6 +2381,12 @@ export class Stage1Hud {
         maxMsg.className = 'muted';
         maxMsg.textContent = '최고 등급 도달 (Lv.3)';
         panel.appendChild(maxMsg);
+      }
+
+      // 모듈 아이템은 지금 만들 수 없다.
+      if (FEATURES.teamBuild) {
+        this.sideModalEl.appendChild(panel);
+        return;
       }
 
       // Modules section
@@ -2423,7 +2470,7 @@ export class Stage1Hud {
       const smeltsPerWood = BALANCE.FURNACE_WOOD_FUEL_SMELTS;
       const queued = furnace.inputCount > 0;
       const status = !queued ? '광석을 넣어 주세요' : furnace.fuel <= 0 ? '목재나 석탄 연료가 필요해요' : '제련 중';
-      const have = (id: ItemId) => sim.player.inventory.countOf(id);
+      const have = (id: ItemId) => sim.teamCount(id);
       const smeltsPerCoal = smeltsPerWood * COAL_FUEL_MULT;
       const progress = document.createElement('progress');
       progress.className = 'furnace-progress';
