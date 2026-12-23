@@ -136,7 +136,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.Molotov]: '던지면 깨지며 둘레의 적을 6초 동안 태워요. 우리 편과 설비는 다치지 않아요.',
   [ItemId.FurnaceItem]: `광석을 주괴로 구워요. 목재 1개로 ${BALANCE.FURNACE_WOOD_FUEL_SMELTS}번, 석탄 1개로 ${BALANCE.FURNACE_WOOD_FUEL_SMELTS * 3}번 제련해요.`,
   [ItemId.TurretItem]: '전력과 탄약이 있으면 가까운 적을 스스로 쏴요.',
-  [ItemId.RelayItem]: '코어에 전선으로 이으면 건설할 수 있는 땅이 넓어져요.',
+  [ItemId.RelayItem]: FEATURES.teamBuild ? '둘레 8칸의 설비를 코어와 이어요. 연결기를 따라가면 기지가 넓어져요.' : '코어에 전선으로 이으면 건설할 수 있는 땅이 넓어져요.',
   [ItemId.GeneratorItem]: `목재를 태워 ${BALANCE.POWER_GENERATOR_WATTS}W를 만들어요.`,
   [ItemId.BatteryItem]: '남는 전력을 모았다가 모자랄 때 내줘요.',
   [ItemId.SolarPanelItem]: `낮에 ${BALANCE.POWER_SOLAR_DAY_WATTS}W를 만들어요. 밤에는 0이고 비가 오면 줄어요.`,
@@ -188,7 +188,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.SteelPlate]: '철을 석탄으로 단련한 판이에요.',
   [ItemId.Glass]: '석영을 구워 만든 유리예요.',
   [ItemId.AlloyFurnaceItem]: '곁에서 청동 합금과 강철판을 만드는 설비예요.',
-  [ItemId.MinerItem]: '광맥 위에 놓으면 5초마다 1개씩 캐요. 상자를 붙이거나 파이프로 이어요.',
+  [ItemId.MinerItem]: FEATURES.teamBuild ? '광맥 위에 지으면 5초마다 1개씩 팀 창고로 들어와요. 연결기로 코어까지 이어야 해요. 광맥은 마르지 않아요.' : '광맥 위에 놓으면 5초마다 1개씩 캐요. 상자를 붙이거나 파이프로 이어요.',
   [ItemId.PipeItem]: '자동 채굴기에서 상자까지 광물을 옮겨요.',
   [ItemId.GlassWallItem]: '창이 달린 벽이에요.',
   [ItemId.BronzePickaxe]: '청동으로 만든 곡괭이예요.',
@@ -302,7 +302,7 @@ const NOTEBOOK: readonly (readonly [string, string, string])[] = [
 
 if (!FEATURES.power) Object.assign(ITEM_TEXT, {
   [ItemId.Wood]: '가장 먼저 모으는 재료예요. 건축, 도구, 용광로 연료로 써요.',
-  [ItemId.RelayItem]: '코어 가까이에 놓으면 건설할 수 있는 땅이 넓어져요.',
+  [ItemId.RelayItem]: FEATURES.teamBuild ? '둘레 8칸의 설비를 코어와 이어요.' : '코어 가까이에 놓으면 건설할 수 있는 땅이 넓어져요.',
   [ItemId.ElectricLampItem]: '넓게 밝히는 조명이에요.',
   [ItemId.ElectricFenceItem]: '닿은 적을 감전시켜요.',
   [ItemId.DischargeCoilItem]: '주변에 큰 전기를 뿜어요. 아군도 맞아요.',
@@ -324,8 +324,8 @@ const topics: Entry[] = [
       ['왼쪽에서 항목을 고르거나 위에서 검색해요. 밑줄 친 낱말을 누르면 그 항목으로 가요.']],
   }),
   topic('살아남기', 'first-day', '첫날', {
-    what: [['움직이기 → 화물 상자 → 함선 기지 가동 → 창·곡괭이·작업대·용광로 → 첫 포탑 순서로 해요.']],
-    tips: [['첫 구리 광맥은 착륙지 북동쪽에 있어요.'], [link(ItemId.WorkbenchItem), ' → ', link(ItemId.FurnaceItem), ' → ', link(ItemId.TurretItem)]],
+    what: [[FEATURES.teamBuild ? '움직이기 → 화물 상자 → 함선 기지 가동 → 채굴기 → 연결기 → 포탑 → 첫 밤 순서로 해요.' : '움직이기 → 화물 상자 → 함선 기지 가동 → 창·곡괭이·작업대·용광로 → 첫 포탑 순서로 해요.']],
+    tips: [['첫 구리 광맥은 착륙지 북동쪽에 있어요.'], FEATURES.teamBuild ? ['T로 짓기: ', link(ItemId.MinerItem), ' → ', link(ItemId.RelayItem), ' → ', link(ItemId.TurretItem)] : [link(ItemId.WorkbenchItem), ' → ', link(ItemId.FurnaceItem), ' → ', link(ItemId.TurretItem)]],
     legend: ['first-day', '첫 개척단은 첫날 밤 불을 끄지 않아 살았다고도, 그래서 들켰다고도 한다.'],
   }),
   topic('살아남기', 'controls', '조작', {

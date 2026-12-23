@@ -37,9 +37,77 @@ describe('overhaul stage 1', () => {
   it('keeps parked items out of crafting and parked cards out of the draw', () => {
     const outputs = new core.CraftingSystem().recipes.map((r) => r.outputId);
     for (const id of [core.ItemId.GeneratorItem, core.ItemId.SolarPanelItem, core.ItemId.OxygenTank, core.ItemId.Bread]) expect(outputs).not.toContain(id);
-    expect(outputs).toContain(core.ItemId.TurretItem);
+    expect(outputs).toContain(core.ItemId.WoodSpear);
+    expect(outputs).not.toContain(core.ItemId.TurretItem);
     for (let night = 1; night < 30; night++) {
       for (const id of core.drawCards([], 4, (salt) => ((salt * 37 + night * 11) % 97) / 97, [], night)) expect(core.isParkedCard(id)).toBe(false);
     }
+  });
+});
+
+/** 개편 2단계: 건물 목록에서 짓고, 팀 창고를 쓰고, 연결기로 잇는다. */
+describe('overhaul stage 2', () => {
+  const world = () => {
+    const sim = new core.GameSimulation(42, 256, { worldLayout: 'crash_site' });
+    const [x, y] = sim.world.generator.scoutRoute.wreck;
+    sim.player.x = x + .5; sim.player.y = y + 1.5;
+    sim.tick(1.1, { ...core.createEmptyInput(), aimWorldX: x + .5, aimWorldY: y + .5, interactPressed: true });
+    return { sim, base: sim.coreCoord! };
+  };
+  const clear = (sim: core.GameSimulation, at: core.TileCoord, object = core.TileObjectType.None) =>
+    sim.world.setTile(at, { ...sim.world.getTile(at), ground: core.GroundType.Grass, object, objectHp: 100, objectMaxHp: 100 });
+
+  it('builds from the team stock and takes the rest from the bag', () => {
+    const { sim, base } = world();
+    expect(sim.stock.get(core.ItemId.Wood)).toBe(60);
+    const at = { x: base.x + 3, y: base.y + 3, layer: 0 };
+    clear(sim, at);
+    sim.stock.set(core.ItemId.Wood, 2);
+    sim.player.inventory.addItem(core.ItemId.Wood, 10);
+    expect(sim.tryBuild('connector', at.x, at.y)).toBe(true);
+    expect([sim.stock.get(core.ItemId.Wood), sim.player.inventory.countOf(core.ItemId.Wood)]).toEqual([0, 7]);
+    expect(sim.tryBuild('connector', at.x, at.y)).toBe(false);
+  });
+
+  it('a turret out of reach waits for a connector', () => {
+    const { sim, base } = world();
+    const at = { x: base.x + 14, y: base.y, layer: 0 };
+    const mid = { x: base.x + 7, y: base.y, layer: 0 };
+    clear(sim, at); clear(sim, mid);
+    expect(sim.tryBuild('turret', at.x, at.y)).toBe(true);
+    expect(sim.isLinked(at)).toBe(false);
+    expect(sim.tryBuild('connector', mid.x, mid.y)).toBe(true);
+    expect(sim.isLinked(at)).toBe(true);
+  });
+
+  it('a linked miner fills the stock and a hand-mined vein stays', () => {
+    const { sim, base } = world();
+    const at = { x: base.x + 4, y: base.y + 4, layer: 0 };
+    clear(sim, at, core.TileObjectType.CopperOreWall);
+    sim.stock.set(core.ItemId.Wood, 60);
+    expect(sim.tryBuild('miner', at.x, at.y)).toBe(true);
+    for (let i = 0; i < 30; i++) sim.tick(.5, core.createEmptyInput());
+    expect(sim.stock.get(core.ItemId.CopperOre)).toBeGreaterThan(0);
+
+    const vein = { x: base.x - 4, y: base.y + 4, layer: 0 };
+    clear(sim, vein, core.TileObjectType.CopperOreWall);
+    const p = sim.player;
+    p.inventory.replaceAllSlots(p.inventory.getSlotsSnapshot().map((_, i) =>
+      i === p.selectedHotbarSlot ? { id: core.ItemId.StonePickaxe, count: 1 } : { id: core.ItemId.None, count: 0 }));
+    p.x = vein.x + 1.5; p.y = vein.y + .5;
+    for (let i = 0; i < 40; i++) sim.tick(.5, { ...core.createEmptyInput(), aimWorldX: vein.x + .5, aimWorldY: vein.y + .5, primaryPressed: true, primaryHeld: true });
+    expect(p.inventory.countOf(core.ItemId.CopperOre)).toBeGreaterThan(1);
+    expect(sim.world.getTile(vein).object).toBe(core.TileObjectType.CopperOreWall);
+    p.x = base.x + 1.5; p.y = base.y + .5;
+    const before = sim.stock.get(core.ItemId.CopperOre)!;
+    expect(sim.depositStock()).toBeGreaterThan(0);
+    expect(sim.stock.get(core.ItemId.CopperOre)).toBeGreaterThan(before);
+    expect(p.inventory.countOf(core.ItemId.StonePickaxe)).toBe(1);
+  });
+
+  it('keeps the stock through a save', () => {
+    const { sim } = world();
+    const back = core.deserializeSimulation(core.serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' }));
+    expect([...back.stock]).toEqual([...sim.stock]);
   });
 });

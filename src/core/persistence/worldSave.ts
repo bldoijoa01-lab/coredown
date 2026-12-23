@@ -132,6 +132,7 @@ export interface WorldSaveSnapshot {
   readonly vibrationSensors?: readonly TileCoord[];
   readonly decoyBeacons?: readonly TileCoord[];
   readonly unlockedTechs?: readonly TechId[];
+  readonly stock?: readonly (readonly [ItemId, number])[];
   readonly mines?: readonly MineEntity[];
   readonly turrets: readonly TurretState[];
   /** 4단계에서 추가. 이전 세이브에는 없을 수 있다. */
@@ -279,6 +280,7 @@ export function serializeSimulation(
     vibrationSensors: Array.from(sim.vibrationSensors.values()).map((c) => ({ ...c })),
     decoyBeacons: Array.from(sim.decoyBeacons.values()).map((c) => ({ ...c })),
     unlockedTechs: Array.from(sim.unlockedTechs),
+    stock: Array.from(sim.stock),
     mines: sim.mines.map((m) => ({ ...m })),
     turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
     timeOfDay: sim.timeOfDay,
@@ -489,6 +491,8 @@ export function deserializeSimulation(
     sim.decoyBeacons.set(tileKey(c), { ...c });
   }
 
+  sim.stock.clear();
+  for (const [id, count] of snapshot.stock ?? []) sim.stock.set(id, count);
   sim.unlockedTechs.clear();
   for (const t of snapshot.unlockedTechs ?? []) {
     sim.unlockedTechs.add(t);

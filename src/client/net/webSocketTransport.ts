@@ -473,6 +473,14 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'antenna_signal', direction });
   }
 
+  public requestBuild(buildingId: string, x: number, y: number): void {
+    this.sendAction({ type: 'build', buildingId, x, y });
+  }
+
+  public requestDepositStock(): void {
+    this.sendAction({ type: 'deposit_stock' });
+  }
+
   public requestUpgradeCore(): void {
     this.sendAction({ type: 'upgrade_core' });
   }

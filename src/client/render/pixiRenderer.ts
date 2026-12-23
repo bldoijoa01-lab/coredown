@@ -34,6 +34,7 @@ import {
   type TileCoord,
   type TileDamagedEvent,
   FEATURES,
+  CONNECT_RADIUS,
 } from '../../core';
 import { AtmosphereLayer } from './atmosphereLayer';
 import { ChunkLayer } from './chunkLayer';
@@ -105,6 +106,8 @@ export class PixiRenderer {
   public showPowerOverlay = false;
   public showSignalOverlay = false;
   public showBuildOverlay = false;
+  /** 짓기로 고른 건물과 겨눈 칸. */
+  public buildPreview: { buildingId: string; x: number; y: number } | null = null;
   public showOxygenOverlay = false;
 
   private readonly worldContainer = new Container();
@@ -697,6 +700,7 @@ export class PixiRenderer {
 
     const buildOverlayOn =
       this.showBuildOverlay ||
+      this.buildPreview !== null ||
       heldDef.id === ItemId.CoreKit ||
       heldDef.id === ItemId.RelayItem ||
       heldDef.category === ItemCategory.Placeable ||
@@ -717,9 +721,19 @@ export class PixiRenderer {
           .fill({ color: 0x4be0ff, alpha: this.showBuildOverlay ? 0.05 : 0.02 })
           .stroke({ width: 1.5, color: 0x4be0ff, alpha: this.showBuildOverlay ? 0.65 : 0.42 });
       }
+      if (FEATURES.teamBuild) {
+        const hubs = sim.connectorHubs();
+        // 코어와 이어진 연결기의 연결 거리. 끊긴 연결기는 붉게 둔다.
+        for (const n of sim.power.nodes.values()) {
+          if (n.kind !== 'relay' && n.kind !== 'core') continue;
+          const linked = hubs.some((h) => h.x === n.x && h.y === n.y);
+          this.buildAreaGraphics.circle(n.x * TILE_PX, n.y * TILE_PX, CONNECT_RADIUS * TILE_PX)
+            .fill({ color: linked ? 0x58e6ff : 0xff6859, alpha: 0.05 }).stroke({ width: 1.2, color: linked ? 0x58e6ff : 0xff6859, alpha: 0.55 });
+        }
+      }
       const coreNodeId = sim.coreCoord ? tileKey(sim.coreCoord) : null;
       for (const n of sim.power.nodes.values()) {
-        if (n.kind !== 'relay') continue;
+        if (n.kind !== 'relay' || FEATURES.teamBuild) continue;
         const connectedToCore = coreNodeId ? sim.power.isConnected(n.id, coreNodeId) : false;
         const col = connectedToCore ? 0x58e6ff : 0xff6859;
         this.buildAreaGraphics
@@ -727,7 +741,7 @@ export class PixiRenderer {
           .fill({ color: col, alpha: this.showBuildOverlay ? 0.04 : 0.02 })
           .stroke({ width: 1.2, color: col, alpha: this.showBuildOverlay ? 0.62 : 0.35 });
       }
-      if (heldDef.id === ItemId.RelayItem && inReach) {
+      if (!FEATURES.teamBuild && heldDef.id === ItemId.RelayItem && inReach) {
         this.buildAreaGraphics
           .circle((hovered.x + 0.5) * TILE_PX, (hovered.y + 0.5) * TILE_PX, BALANCE.RELAY_BUILD_RADIUS * TILE_PX)
           .stroke({ width: 1.2, color: 0x7fd1ff, alpha: 0.45 });
@@ -780,7 +794,7 @@ export class PixiRenderer {
 
     // Turret range & chest supply link preview (when placing Turret or hovering existing Turret)
     const hoveringTurret = sim.turrets.has(tileKey(hovered));
-    const placingTurret = heldDef.id === ItemId.TurretItem && inReach;
+    const placingTurret = this.buildPreview?.buildingId === 'turret' || (heldDef.id === ItemId.TurretItem && inReach);
     if (placingTurret || hoveringTurret) {
       const tx = (hovered.x + 0.5) * TILE_PX;
       const ty = (hovered.y + 0.5) * TILE_PX;
@@ -789,8 +803,9 @@ export class PixiRenderer {
         .fill({ color: 0x45e8ff, alpha: 0.05 })
         .stroke({ width: 1.2, color: 0x45e8ff, alpha: 0.45 });
 
-      const sr = BALANCE.TURRET_SUPPLY_RADIUS;
-      for (let dy = -sr; dy <= sr; dy++) {
+      // 탄약을 끄면 상자와 잇는 선도 없다.
+      const sr = FEATURES.turretAmmo ? BALANCE.TURRET_SUPPLY_RADIUS : -1;
+      for (let dy = -sr; sr >= 0 && dy <= sr; dy++) {
         for (let dx = -sr; dx <= sr; dx++) {
           const nc = offsetTile(hovered, dx, dy);
           if (isStorageObject(sim.world.getTile(nc).object)) {
@@ -949,6 +964,22 @@ export class PixiRenderer {
         this.hpBarGraphics
           .rect(bx + 0.5, cy + 0.5, (w - 1) * cRatio, 1.6)
           .fill({ color: r.powerPaused ? 0xff9f43 : 0x4be8ff, alpha: 0.96 });
+      }
+    }
+
+    if (this.buildPreview) {
+      const { buildingId, x, y } = this.buildPreview;
+      const ok = !sim.buildProblem(buildingId, { x, y, layer: sim.player.layer });
+      const color = ok ? 0x7dff9a : 0xff5a4d;
+      this.hpBarGraphics.rect(x * TILE_PX, y * TILE_PX, TILE_PX, TILE_PX).fill({ color, alpha: 0.25 }).stroke({ width: 1.5, color, alpha: 0.95 });
+      if (buildingId === 'connector') this.hpBarGraphics.circle((x + .5) * TILE_PX, (y + .5) * TILE_PX, CONNECT_RADIUS * TILE_PX).stroke({ width: 1.2, color, alpha: 0.6 });
+    }
+    if (FEATURES.teamBuild) {
+      // 연결이 끊긴 포탑·채굴기는 붉은 표시가 깜빡인다.
+      const hubs = sim.connectorHubs();
+      for (const coord of [...sim.turrets.values(), ...sim.miners.values()].map((s) => s.coord)) {
+        if (coord.layer !== sim.player.layer || sim.isLinked(coord, hubs) || (Math.floor(this.animTime * 3) & 1)) continue;
+        this.hpBarGraphics.circle((coord.x + .5) * TILE_PX, coord.y * TILE_PX - 3, 4).fill({ color: 0xff4d42 }).stroke({ width: 1, color: 0x2a0a08 });
       }
     }
 

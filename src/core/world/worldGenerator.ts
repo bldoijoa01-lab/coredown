@@ -142,7 +142,7 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
     isPlayerBuilt: false, refundItem: ItemId.None, regrowSeconds: 0,
   },
   [TileObjectType.AlloyFurnace]: facility(TileObjectType.AlloyFurnace, '합금로', 120, ItemId.AlloyFurnaceItem),
-  [TileObjectType.AutoMiner]: facility(TileObjectType.AutoMiner, '자동 채굴기', 100, ItemId.MinerItem),
+  [TileObjectType.AutoMiner]: facility(TileObjectType.AutoMiner, '채굴기', 100, ItemId.MinerItem),
   [TileObjectType.Pipe]: facility(TileObjectType.Pipe, '파이프', 30, ItemId.PipeItem),
   [TileObjectType.GlassWall]: facility(TileObjectType.GlassWall, '유리창 벽', 80, ItemId.GlassWallItem),
   [TileObjectType.ElevatorBroken]: facility(TileObjectType.ElevatorBroken, '고장 난 승강기', 0),
@@ -280,7 +280,7 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   },
   [TileObjectType.Relay]: {
     type: TileObjectType.Relay,
-    displayName: '중계기(파일런)',
+    displayName: '연결기',
     maxHp: 60,
     requiredToolTier: ToolTier.Hand,
     primaryDrop: ItemId.None,

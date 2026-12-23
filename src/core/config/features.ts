@@ -9,6 +9,8 @@ export const FEATURES = {
   /** 포만감 감소와 그에 따른 이동·채굴 증감. */
   hunger: false,
   turretAmmo: false,
+  /** 2단계: 건물 목록에서 바로 짓기, 팀 창고, 연결기, 마르지 않는 광맥. */
+  teamBuild: true,
 };
 
-export const CLASSIC_FEATURES = { power: true, oxygen: true, hunger: true, turretAmmo: true } as const;
+export const CLASSIC_FEATURES = { power: true, oxygen: true, hunger: true, turretAmmo: true, teamBuild: false } as const;
