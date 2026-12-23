@@ -45,6 +45,8 @@ describe('추락 지점', () => {
       open(c);
       const chest = sim.getOpenChestInventory()!;
       for (const { id, count } of CARGO_LOOT[i]!) {
+        // 비상 포탑은 옛 규칙에만 있다.
+        if (id === ItemId.TurretItem) { expect(chest.countOf(id)).toBe(0); continue; }
         expect(chest.countOf(id)).toBe(count);
         chest.removeItem(id, count);
       }

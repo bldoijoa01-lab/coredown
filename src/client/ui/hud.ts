@@ -774,6 +774,7 @@ export class Stage1Hud {
       hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: sim.coreState?.level ?? 1,
       flags: sim.guideFlags, count: (id) => sim.teamCount(id),
       teamBuild: FEATURES.teamBuild, firstNightDone: (sim.nights?.night ?? 1) > 1,
+      minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked, ammoReady: (sim.nights?.ammo?.charges ?? 0) > 0,
       players: sim.getConnectedPlayers().length,
       furnaces: sim.furnaces.size,
       shipBase: sim.hasShipBase,
@@ -789,7 +790,10 @@ export class Stage1Hud {
         ? '괜찮아, 이번엔 함선이 전부 되살렸어. 놈들이 온 쪽에 벽을 두르고 포탑을 늘려. 다친 건물은 우클릭을 꾹 눌러 고치면 돼. 다음부터는 창고랑 건물을 잃어.'
         : '코어가 또 깨져서 창고와 건물을 잃었어. 며칠은 놈들이 약하니까 채굴기부터 다시 짓자.')
       : nights?.great && !nights.started ? word('대습격 준비', '오늘 밤 세 방향에서 대장이 끼어 온다. 지도에서 방향을 보고 벽과 포탑을 채워. 다친 건 우클릭 꾹으로 고쳐.') : null;
-    const task = alarm ?? early ?? laterRadio({
+    // 첫 밤을 넘기면 하나씩 시키지 않고, 할 수 있는 것만 한 번 알려 준 뒤 맡긴다.
+    const handover = FEATURES.teamBuild && nights && sim.coreCoord && nights.night > 1
+      ? word('이제부턴 네 마음대로', '첫 밤을 넘겼어! 이제 알아서 키워 봐. 연구소를 지으면 새 건물이 열리고, 자신 있으면 코어에서 대습격을 불러. 막히면 안내서(B)를 펼쳐.') : null;
+    const task = alarm ?? early ?? handover ?? laterRadio({
       flags: sim.guideFlags, coreLevel: level, lamps: sim.electricLamps.size, nightly: !!sim.nights,
       power: {
         making: sim.guideFlags.has('generator-running') || sim.solarPanels.size > 0 || sim.geothermalGenerators.size > 0,
@@ -1028,7 +1032,7 @@ export class Stage1Hud {
     button.className = `btn ${ready ? 'btn-danger' : 'btn-disabled'}`;
     button.style.width = '100%';
     button.disabled = !ready;
-    button.textContent = done ? '대습격을 모두 막았어요' : n.great ? '오늘 밤 대습격이 와요' : sim.practicing ? '연습 습격을 먼저 막아 주세요' : !ready ? '대습격은 낮에 부를 수 있어요'
+    button.textContent = done ? '대습격을 모두 막았어요' : n.great ? '오늘 밤 대습격이 와요' : sim.practicing ? '첫 밤 준비를 먼저 마쳐 주세요' : !ready ? '대습격은 낮에 부를 수 있어요'
       : players > 1 ? `${mine ? '동의 취소' : '대습격 호출 동의'} (${votes}/${Math.floor(players / 2) + 1})` : '대습격 호출';
     button.onclick = () => { this.transport.requestCallGreatRaid(); this.forceRefresh(); };
     panel.append(label, guide, button);
@@ -1345,6 +1349,7 @@ export class Stage1Hud {
       const noise = Math.round(nights.noise * 100);
       const [title, detail] = sim.isNight()
         ? [`${nights.night}번째 밤 · ${nights.started && nights.raided ? '오늘 습격을 다 막았어요' : '조용한 밤이에요'}`, `새벽까지 ${clock(dawnIn)}`]
+        : sim.practicing ? [`${timeLabel} · 첫 밤 준비`, '회로를 다 이으면 해가 져요. 천천히 해요']
         : !nights.planned ? [`${timeLabel} · 오늘 밤은 조용해요`, '다음 날부터 밤마다 습격이 와요']
         : !nights.attacks.length ? [`${timeLabel} · 오늘 밤은 조용해요`, sim.nests.length ? '오늘 밤 올 둥지를 없앴어요' : '남은 둥지가 없어요']
         : [`오늘 밤: ${nightAttackText(sim)}`, `${nights.great ? '대습격 · ' : ''}약 ${sim.nightEnemyTotal}마리${noise ? ` (소음 +${noise}%)` : ''} · 해질녘까지 ${clock(duskIn)}`];
