@@ -1624,8 +1624,8 @@ export class PixelSpriteAtlas {
         if (!texture) { texture = buildHangar(built, animFrame & 1); this.surveyTextures.set(key, texture); }
         return texture;
       }
-      case TileObjectType.AntennaFrame: case TileObjectType.Antenna: {
-        const built = obj === TileObjectType.Antenna;
+      case TileObjectType.OutpostCore: case TileObjectType.AntennaFrame: case TileObjectType.Antenna: {
+        const built = obj !== TileObjectType.AntennaFrame;
         const key = `antenna/${built ? 1 : 0}/${built ? animFrame & 1 : 0}`;
         let texture = this.surveyTextures.get(key);
         if (!texture) { texture = buildAntenna(built, animFrame & 1); this.surveyTextures.set(key, texture); }

@@ -490,6 +490,14 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'pick_research', id });
   }
 
+  public requestTravelOutpost(to: number | null): void {
+    this.sendAction({ type: 'travel_outpost', to });
+  }
+
+  public requestManageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect'): void {
+    this.sendAction({ type: 'manage_outpost', x, y, op });
+  }
+
   public requestCallGreatRaid(): void {
     this.sendAction({ type: 'call_great_raid' });
   }

@@ -1,7 +1,7 @@
 /** 개편 4단계 ④: 연구와 다섯 시대. 한 번 연 연구와 시대는 잃지 않는다. */
 import { ItemId } from '../items/itemTypes';
 
-export type ResearchId = 'furnace' | 'planter' | 'better_miner' | 'assembler' | 'cannon' | 'ammo' | 'frost_flame' | 'turret_tune' | 'sniper' | 'long_link';
+export type ResearchId = 'furnace' | 'planter' | 'better_miner' | 'assembler' | 'cannon' | 'ammo' | 'frost_flame' | 'turret_tune' | 'sniper' | 'long_link' | 'outpost';
 export interface ResearchSpec {
   readonly id: ResearchId;
   readonly era: number;
@@ -21,6 +21,7 @@ export const RESEARCH: readonly ResearchSpec[] = [
   { id: 'assembler', era: 2, name: '조립기', desc: '주괴로 기계 부품을 만들어요', cost: [c(ItemId.Stone, 400), c(ItemId.IronIngot, 80)], unlocks: ['assembler'] },
   { id: 'cannon', era: 2, name: '강철 포탄', desc: '대포의 피해 +25%', cost: [c(ItemId.Stone, 400), c(ItemId.CopperIngot, 120), c(ItemId.IronIngot, 60)], unlocks: [] },
   { id: 'ammo', era: 2, name: '특수탄', desc: '탄약 공장에서 화염탄·냉기탄을 골라요', cost: [c(ItemId.CopperIngot, 100), c(ItemId.IronIngot, 120)], unlocks: [] },
+  { id: 'outpost', era: 2, name: '전초기지', desc: '먼 곳에 기지를 세워 새 자원을 캐요', cost: [c(ItemId.Wood, 300), c(ItemId.Stone, 300), c(ItemId.IronIngot, 40)], unlocks: ['outpost'] },
   { id: 'frost_flame', era: 3, name: '냉각·화염 포탑', desc: '느리게 하고 태워요', cost: [c(ItemId.IronIngot, 300), c(ItemId.Glass, 150)], unlocks: ['frost', 'flame'] },
   { id: 'turret_tune', era: 3, name: '포탑 조율', desc: '모든 포탑의 피해 +15%', cost: [c(ItemId.CopperIngot, 300), c(ItemId.MechanicalPart, 80)], unlocks: [] },
   { id: 'sniper', era: 4, name: '저격 포탑', desc: '대장과 중장갑을 뚫어요', cost: [c(ItemId.MechanicalPart, 250), c(ItemId.Glass, 200)], unlocks: ['sniper'] },

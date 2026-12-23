@@ -541,6 +541,12 @@ export function applyClientAction(
     case 'build':
       sim.tryBuild(action.buildingId, action.x, action.y, playerId);
       break;
+    case 'travel_outpost':
+      sim.travelOutpost(action.to, playerId);
+      break;
+    case 'manage_outpost':
+      sim.manageOutpost(action.x, action.y, action.op, playerId);
+      break;
     case 'upgrade_building':
       sim.upgradeBuilding(action.x, action.y, playerId);
       break;

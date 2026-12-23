@@ -1,4 +1,4 @@
-import { AMMO_COST, AMMO_NAMES, ERA_NAMES, RESEARCH, FEATURES, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
+import { AMMO_COST, AMMO_NAMES, ERA_NAMES, OUTPOST, RESEARCH, FEATURES, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
   type AmmoKind, type GameSimulation, type IGameTransport } from '../../core';
 
 /** 곁의 건물을 우클릭하면 뜨는 업그레이드 창. */
@@ -14,7 +14,7 @@ export class BuildingPanel {
 
   public open(sim: GameSimulation, x: number, y: number): void {
     const object = sim.world.getTile({ x, y, layer: sim.player.layer }).object;
-    const usable = FEATURES.tech && (upgradeCost(object, sim.buildingMod({ x, y, layer: sim.player.layer })) || object === TileObjectType.Assembler || object === TileObjectType.ResearchStation);
+    const usable = FEATURES.tech && (upgradeCost(object, sim.buildingMod({ x, y, layer: sim.player.layer })) || object === TileObjectType.Assembler || object === TileObjectType.ResearchStation || object === TileObjectType.OutpostCore);
     this.at = usable && Math.hypot(x + .5 - sim.player.x, y + .5 - sim.player.y) <= 5 ? { x, y } : null;
     this.sig = '';
   }
@@ -24,6 +24,31 @@ export class BuildingPanel {
     this.at = null;
     this.element.hidden = true;
     return was;
+  }
+
+  private renderOutpost(sim: GameSimulation, x: number, y: number): void {
+    const post = sim.outposts.find((o) => o.x === x && o.y === y);
+    if (!post) { this.close(); return; }
+    const region = sim.outpostRegion(post);
+    const stored = Object.entries(post.store).filter(([, n]) => n).map(([id, n]) => `${getItemDefinition(Number(id)).displayName} ${n}`).join(' · ');
+    const sig = JSON.stringify(['outpost', x, y, post.kind, post.link, stored, Math.round(sim.outpostYield({ x, y, layer: 0 }) * 100)]);
+    this.element.hidden = false;
+    if (sig === this.sig) return;
+    this.sig = sig;
+    const line = (tag: string, text: string): HTMLElement => Object.assign(document.createElement(tag), { textContent: text });
+    const button = (text: string, onClick: () => void): HTMLElement => Object.assign(line('button', text), { type: 'button', className: 'btn', onclick: () => { onClick(); this.sig = ''; } });
+    const rows = [
+      line('strong', `${region?.name ?? ''} 전초기지${post.kind ? ` · ${post.kind === 'mine' ? '채굴형' : '요새형'}` : ''}`),
+      line('p', `${region?.trouble ?? ''}. 채굴 속도 ${Math.round(sim.outpostYield({ x, y, layer: 0 }) * 100)}%`),
+      line('p', post.link ? '캔 광물이 바로 창고로 가요.' : `쌓인 광물: ${stored || '없음'}`),
+    ];
+    if (!post.link && stored) rows.push(button('가방에 담기', () => this.transport().requestManageOutpost(x, y, 'collect')));
+    if (!post.link) rows.push(button(`장거리 전송 (${OUTPOST.LINK_COST.map((c) => `${getItemDefinition(c.id).displayName} ${c.count}`).join(' · ')})`, () => this.transport().requestManageOutpost(x, y, 'link')));
+    if (!post.kind) rows.push(
+      button('채굴형: 50% 더 캠', () => this.transport().requestManageOutpost(x, y, 'mine')),
+      button('요새형: 코어 체력 2배, 포탑 +25%', () => this.transport().requestManageOutpost(x, y, 'fort')));
+    rows.push(button('본진으로 순간이동', () => { this.transport().requestTravelOutpost(null); this.close(); }), button('닫기', () => this.close()));
+    this.element.replaceChildren(...rows);
   }
 
   private renderResearch(sim: GameSimulation): void {
@@ -56,6 +81,10 @@ export class BuildingPanel {
     const coord = { ...this.at, layer: sim.player.layer };
     const object = sim.world.getTile(coord).object;
     const mod = sim.buildingMod(coord);
+    if (object === TileObjectType.OutpostCore && sim.player.isAlive && Math.hypot(coord.x + .5 - sim.player.x, coord.y + .5 - sim.player.y) <= 6) {
+      this.renderOutpost(sim, coord.x, coord.y);
+      return;
+    }
     const spec = buildingFor(object, mod?.kind);
     if (!spec || !sim.player.isAlive || Math.hypot(coord.x + .5 - sim.player.x, coord.y + .5 - sim.player.y) > 5) { this.close(); return; }
     const cost = upgradeCost(object, mod);

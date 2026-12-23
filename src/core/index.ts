@@ -41,3 +41,4 @@ export * from './items/parked';
 export * from './simulation/build';
 export * from './simulation/connectors';
 export * from './simulation/research';
+export * from './simulation/outposts';
