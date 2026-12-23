@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   FIRST_DAY_DONE,
   BALANCE, BiomeType, CARD_IDS, GamePhase, GameSimulation, GroundType, ItemId, NEW_WORLD_LAYOUT, NIGHT, TileObjectType, applyClientAction, applyStatePacket, attackCount,
-  buildStatePacket, createEmptyInput, createTileWithObject, deserializeSimulation, drawCards, noiseBonus, planAttacks, prologueWaveFlag,
+  buildStatePacket, createEmptyInput, createTileWithObject, deserializeSimulation, drawCards, nightStrength, noiseBonus, planAttacks, strengthCap, wildAttacks, prologueWaveFlag,
   serializeSimulation, tallyVotes, waveShare, type CardId,
 } from '../src/core';
 
@@ -48,6 +48,52 @@ describe('밤 계획', () => {
     expect(attackCount(attack, 1, 0.5)).toBe(15);
     expect(attackCount(attack, 1.9, 0)).toBe(19);
     expect([0, 1, 2].map((k) => waveShare(10, 3, k))).toEqual([3, 3, 4]);
+  });
+});
+
+describe('날짜에 따른 난이도와 대습격 기한', () => {
+  it('keeps growing slowly past the tier cap', () => {
+    expect([1, 6, 7, 8, 10, 24].map((n) => nightStrength(n, strengthCap(0)))).toEqual([1, 6, 6, 7, 8, 15]);
+    expect(nightStrength(10, strengthCap(1))).toBe(10);
+  });
+
+  it('still sends a smaller raid from anywhere when no nest is left', () => {
+    const sim = base();
+    const wild = wildAttacks(8, sim.coreCoord!, () => true, () => 0.3, 7);
+    expect(wild).toHaveLength(2);
+    expect(wild.every((a) => a.nestId < 0)).toBe(true);
+    sim.nests.length = 0;
+    sim.timeOfDay = 0.5;
+    run(sim, 1);
+    expect(sim.nights!.attacks.length).toBeGreaterThan(0);
+    pass(sim);
+    expect(sim.nights!.night).toBe(2);
+  });
+
+  it('forces a great raid on the deadline night and counts 25 more after it', () => {
+    const sim = base();
+    sim.nights!.night = NIGHT.GREAT_DEADLINE - 1;
+    sim.timeOfDay = 0.5;
+    run(sim, 1);
+    expect(sim.nights!.great).toBeFalsy();
+    pass(sim);
+    sim.timeOfDay = 0.5;
+    run(sim, 1);
+    expect(sim.nights!.night).toBe(NIGHT.GREAT_DEADLINE);
+    expect(sim.nights!.forced).toBe(true);
+    expect(sim.nights!.attacks).toHaveLength(3);
+    pass(sim);
+    expect(sim.nights!.great).toBeFalsy();
+    expect(sim.nights!.greatDue).toBe(NIGHT.GREAT_DEADLINE * 2);
+  });
+
+  it('gives an old world past the deadline a few nights of warning', () => {
+    const sim = base();
+    sim.nights!.night = 40;
+    sim.timeOfDay = 0.5;
+    run(sim, 1);
+    expect(sim.nights!.great).toBeFalsy();
+    expect(sim.nights!.greatDue).toBe(40 + NIGHT.GREAT_GRACE);
   });
 });
 

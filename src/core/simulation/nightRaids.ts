@@ -31,6 +31,14 @@ export const NIGHT = {
   NOISE_MAX: 0.5,
   NOISE_MAX_GENTLE: 0.2,
   MAX_ENEMIES: 60,
+  /** 대습격으로 올린 상한을 넘으면 이만큼의 밤마다 1밤어치씩 더 세진다. */
+  DRIFT_NIGHTS: 2,
+  /** 이 밤까지 대습격을 치르지 않으면 그날 밤 저절로 온다. 치른 뒤에도 같은 간격이다. */
+  GREAT_DEADLINE: 25,
+  /** 이미 기한이 지난 예전 월드에 주는 말미. */
+  GREAT_GRACE: 3,
+  /** 둥지가 하나도 없을 때 아무 방향에서나 오는 습격의 크기. */
+  NO_NEST_SCALE: 0.7,
   VOTE_SECONDS: 45,
   /** 이 시각까지 고르지 않으면 표대로(없으면 첫 카드로) 정한다. */
   PICK_UNTIL: 0.7,
@@ -79,6 +87,10 @@ export interface NightState {
   backupUsed?: number;
   /** 깬 대습격 수. 밤의 세기와 시대를 정한다. */
   tier?: number;
+  /** 대습격을 치르지 않으면 저절로 오는 밤. */
+  greatDue?: number;
+  /** 이번 대습격이 기한이 되어 저절로 온 것인지. */
+  forced?: boolean;
   /** 대습격 호출에 동의한 사람. */
   greatVotes?: string[];
   /** 이번 밤(또는 다음 밤)이 대습격인지. */
@@ -160,14 +172,14 @@ const LESSONS: Record<number, readonly [RaidTypeId | null, number]> = { 1: [null
 
 const angleGap = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
-/** 그 밤에 올 방향과 유형. 남은 둥지에서만 오므로 둥지가 없으면 빈 목록이다. */
+/** 그 밤에 올 방향과 유형. */
 export function planAttacks(
   night: number,
   nests: readonly NestEntity[],
   core: { readonly x: number; readonly y: number; readonly layer: number },
   seen: (raid: RaidTypeId) => boolean,
   rand: (i: number) => number,
-  /** 적의 수를 정하는 밤. 대습격을 깨지 않으면 여기서 멈춘다. */
+  /** 적의 수를 정하는 밤(nightStrength). */
   strengthNight = night,
 ): NightAttack[] {
   const near = nests.filter((n) => n.layer === core.layer);
@@ -217,8 +229,29 @@ export function planAttacks(
   return attacks;
 }
 
-/** 대습격을 깨지 않았을 때 밤의 세기가 멈추는 밤. */
+/** 대습격을 깬 수가 정하는 밤 세기의 기준. */
 export const strengthCap = (tier: number): number => 6 + tier * 5;
+/** 그 밤의 세기가 몇 번째 밤어치인지. 기준을 넘으면 날짜에 따라 천천히 오른다. */
+export const nightStrength = (night: number, cap: number): number =>
+  night <= cap ? night : cap + Math.floor((night - cap) / NIGHT.DRIFT_NIGHTS);
+
+/** 둥지가 하나도 없는 밤: 아무 방향에서나 작은 규모로 온다. 둥지 번호는 음수라 사라졌다고 지우지 않는다. */
+export function wildAttacks(
+  night: number,
+  core: { readonly x: number; readonly y: number; readonly layer: number },
+  seen: (raid: RaidTypeId) => boolean,
+  rand: (i: number) => number,
+  strengthNight = night,
+): NightAttack[] {
+  const start = rand(3) * Math.PI * 2;
+  const kinds = ['plains_nest', 'burrow_nest', 'thermal_nest'] as const;
+  const stand = [0, Math.PI].map((turn, i) => ({
+    id: -1 - i, layer: core.layer, sizeTier: 'small', modifiers: [],
+    archetypeId: kinds[Math.min(kinds.length - 1, Math.floor(rand(night + 5 + i) * kinds.length))]!,
+    x: core.x + 0.5 + Math.cos(start + turn) * 40, y: core.y + 0.5 + Math.sin(start + turn) * 40,
+  })) as unknown as NestEntity[];
+  return planAttacks(night, stand, core, seen, rand, strengthNight).map((a) => ({ ...a, size: a.size * NIGHT.NO_NEST_SCALE }));
+}
 
 /** 대습격: 서로 먼 세 방향에서 대장과 떼가 함께 온다. 둥지가 없어도 온다. */
 export function planGreatRaid(

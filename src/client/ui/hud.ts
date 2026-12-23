@@ -783,7 +783,7 @@ export class Stage1Hud {
       ? word('코어가 다시 켜졌어', (nights.losses ?? 0) <= 1
         ? '괜찮아, 이번엔 함선이 전부 되살렸어. 놈들이 온 쪽에 벽을 두르고 포탑을 늘려. 다친 건물은 우클릭을 꾹 눌러 고치면 돼. 다음부터는 창고랑 건물을 잃어.'
         : '코어가 또 깨져서 창고와 건물을 잃었어. 며칠은 놈들이 약하니까 채굴기부터 다시 짓자.')
-      : nights?.great && !nights.started ? word('대습격 준비', '오늘 밤 세 방향에서 대장이 끼어 온다. 지도에서 방향을 보고 벽과 포탑을 채워. 다친 건 우클릭 꾹으로 고쳐.') : null;
+      : nights?.great && !nights.started ? word('대습격 준비', `${nights.forced ? '너무 오래 미뤘어. 놈들이 먼저 몰려온다! ' : ''}오늘 밤 세 방향에서 대장이 끼어 온다. 지도에서 방향을 보고 벽과 포탑을 채워. 다친 건 우클릭 꾹으로 고쳐.`) : null;
     // 첫 밤을 넘기면 하나씩 시키지 않고, 할 수 있는 것만 한 번 알려 준 뒤 맡긴다.
     // 첫 밤 뒤에는 코어 업그레이드 두 번으로 포탑을 열고, 그 뒤는 맡긴다.
     const upgradeTask = (next: 2 | 3, title: string, how: string) => ({ ...word(title, how),
@@ -1054,6 +1054,11 @@ export class Stage1Hud {
       : players > 1 ? `${mine ? '동의 취소' : '대습격 호출 동의'} (${votes}/${Math.floor(players / 2) + 1})` : '대습격 호출';
     button.onclick = () => { this.transport.requestCallGreatRaid(); this.forceRefresh(); };
     panel.append(label, guide, button);
+    if (!done && !n.great && n.greatDue !== undefined && (n.tier ?? 0) < MAX_TIER) {
+      const due = this.createEl('p', 'core-upgrade-guide');
+      due.textContent = `${n.greatDue}번째 밤까지 부르지 않으면 저절로 와요. (지금 ${n.night}번째 밤)`;
+      panel.append(due);
+    }
   }
 
 
@@ -1322,7 +1327,7 @@ export class Stage1Hud {
         ? [`${nights.night}번째 밤 · ${nights.started && nights.raided ? '오늘 습격을 다 막았어요' : '조용한 밤이에요'}`, `새벽까지 ${clock(dawnIn)}`]
         : sim.practicing ? [`${timeLabel} · 첫 밤 준비`, '벽·채굴기·연결기를 갖추면 해가 져요. 천천히 해요']
         : !nights.planned ? [`${timeLabel} · 오늘 밤은 조용해요`, '다음 날부터 밤마다 습격이 와요']
-        : !nights.attacks.length ? [`${timeLabel} · 오늘 밤은 조용해요`, sim.nests.length ? '오늘 밤 올 둥지를 없앴어요' : '남은 둥지가 없어요']
+        : !nights.attacks.length ? [`${timeLabel} · 오늘 밤은 조용해요`, '오늘 밤 올 둥지를 없앴어요']
         : [`오늘 밤: ${nightAttackText(sim)}`, `${nights.great ? '대습격 · ' : ''}약 ${sim.nightEnemyTotal}마리${noise ? ` (소음 +${noise}%)` : ''} · 해질녘까지 ${clock(duskIn)}`];
       const sig = `night|${title}|${detail}|${phaseIcon}`;
       if (sig === this.lastBannerSig) return;
@@ -1919,7 +1924,7 @@ return this.greatRaidHint();
         sig += `${sim.teamCount(reqId)},`;
       }
     }
-    if (coreOpen) sig += `|${sim.coreState?.level}|${sim.player.inventory.countOf(ItemId.Wood)}|${sim.player.inventory.countOf(ItemId.Stone)}|${sim.practicing}|${sim.nights?.great}|${sim.nights?.greatVotes?.join()}|${sim.nights?.tier}|${sim.isNight()}|${sim.getConnectedPlayers().length}|${Array.from(sim.stock).join()}`;
+    if (coreOpen) sig += `|${sim.coreState?.level}|${sim.player.inventory.countOf(ItemId.Wood)}|${sim.player.inventory.countOf(ItemId.Stone)}|${sim.practicing}|${sim.nights?.great}|${sim.nights?.greatVotes?.join()}|${sim.nights?.tier}|${sim.nights?.greatDue}|${sim.isNight()}|${sim.getConnectedPlayers().length}|${Array.from(sim.stock).join()}`;
     if (sig === this.lastSideSig) return;
     this.lastSideSig = sig;
     const opening = !this.sideModalEl.childElementCount;
