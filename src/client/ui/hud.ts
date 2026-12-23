@@ -67,6 +67,8 @@ import { play } from './play';
 
 /** 키보드 기준 문구를 지금 기기에 맞춘다. */
 const deviceWording = (text: string): string => (isTouchDevice() ? touchWording(text) : isKeyboardMode() ? keyboardWording(text) : text);
+/** 상태판에 이름을 보여 줄 팀원 수. */
+const TEAM_ROWS = 5;
 const RADIO_INCOMING_SEC = 0.25;
 const RADIO_TUCK_SEC = 10;
 const RADIO_CHARS_PER_SEC = 110;
@@ -973,8 +975,10 @@ export class Stage1Hud {
     if (connected.length >= 2) {
       const teamList = document.createElement('div');
       teamList.className = 'team-list';
-      for (const p of connected) {
-        if (p.id === sim.localPlayerId) continue;
+      // 사람이 많으면 쓰러진 팀원부터 몇 명만 보여 상태판이 화면을 덮지 않게 한다.
+      const mates = connected.filter((p) => p.id !== sim.localPlayerId)
+        .sort((a, b) => Number(a.lifeState === 'alive') - Number(b.lifeState === 'alive'));
+      for (const p of mates.slice(0, TEAM_ROWS)) {
         const tr = document.createElement('div');
         tr.className = 'team-row';
         tr.classList.toggle('rescue', p.lifeState !== 'alive');
@@ -988,6 +992,11 @@ export class Stage1Hud {
         (tr.children[0] as HTMLElement).style.background = p.color;
         tr.children[1].textContent = p.name;
         teamList.appendChild(tr);
+      }
+      if (mates.length > TEAM_ROWS) {
+        const more = this.createEl('div', 'team-row muted');
+        more.textContent = `외 ${mates.length - TEAM_ROWS}명`;
+        teamList.appendChild(more);
       }
       this.statusEl.appendChild(teamList);
     }

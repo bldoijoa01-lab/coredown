@@ -15,7 +15,11 @@ export interface SlotRef {
 
 export const DEFAULT_INVENTORY_SLOTS = 30; // 0..9 work set, 10..19 combat set, 20..29 backpack
 
-export const PLAYER_COLORS = ['#ff9933', '#5ee0ff', '#7cf27c', '#f285e8'] as const;
+/** 들어온 순서대로 쓰고, 다 쓰면 처음 색으로 돌아간다. */
+export const PLAYER_COLORS = [
+  '#ff9933', '#5ee0ff', '#7cf27c', '#f285e8', '#ffe14d', '#ff6b6b',
+  '#8f9bff', '#3fd6a5', '#d9a679', '#c77dff', '#e8f3ef', '#b8d94a',
+] as const;
 
 export type PlayerLifeState = 'alive' | 'downed' | 'respawning';
 

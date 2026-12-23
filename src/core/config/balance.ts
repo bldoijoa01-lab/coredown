@@ -217,7 +217,6 @@ export const BALANCE = {
   CORE_FOG_REVEAL_RADIUS_TILES: 22,
 
   // Stage 3 Multiplayer, Co-op & Persistence (v0.5 §4-1, §4-4, §8-1, §9-1)
-  MAX_PLAYERS: 4,
   CORE_PROPOSAL_OK_RADIUS: 10,
   REVIVE_HOLD_SECONDS: 3.0,
   REVIVE_RADIUS: 2.0,

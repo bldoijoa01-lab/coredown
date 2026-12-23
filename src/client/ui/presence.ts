@@ -1,6 +1,8 @@
-import { BALANCE, type ChatEvent, type GameSimulation } from '../../core';
+import { type ChatEvent, type GameSimulation } from '../../core';
 
 const SETTLE_MS = 1500;
+/** 이름을 보여 줄 사람 수. 넘으면 '외 N명'. */
+const SHOWN = 8;
 
 /** 협동 접속자 목록과, 누가 들어오고 나갈 때의 채팅 알림. 미러된 접속 상태만 보므로 서버 방·WebRTC가 같다. */
 export class Presence {
@@ -52,14 +54,19 @@ export class Presence {
     if (sig === this.sig) return;
     this.sig = sig;
     const title = document.createElement('b');
-    title.textContent = `접속 중 ${players.length}/${BALANCE.MAX_PLAYERS}`;
+    title.textContent = `접속 중 ${players.length}명`;
     const list = document.createElement('ul');
-    for (const p of players) {
+    for (const p of players.slice(0, SHOWN)) {
       const item = document.createElement('li');
       const dot = document.createElement('i'); dot.style.background = p.color;
       const note = `${p.id === sim.localPlayerId ? ' (나)' : ''}${p.lifeState === 'alive' ? '' : ' · 쓰러짐'}`;
       item.append(dot, `${p.name}${note}`);
       list.append(item);
+    }
+    if (players.length > SHOWN) {
+      const more = document.createElement('li');
+      more.textContent = `외 ${players.length - SHOWN}명`;
+      list.append(more);
     }
     this.panel.replaceChildren(title, list);
   }

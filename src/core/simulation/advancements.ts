@@ -1,4 +1,3 @@
-import { BALANCE } from '../config/balance';
 import { ROCKET_STAGE_SPECS } from '../items/craftingSystem';
 import { ItemId } from '../items/itemTypes';
 import { TileObjectType } from '../world/types';
@@ -135,7 +134,7 @@ const ALL_ADVANCEMENTS: readonly Advancement[] = [
       [[1, '이거 봐!'], [4, '수집가'], [RELICS.length, '전설의 개척단']], (n) => `전설 장비 ${n}개 찾기`),
     count('day', ItemId.TorchItem, (s) => s.day, [[2, '이틀째'], [3, '적응'], [5, '개척자'], [7, '일주일'], [10, '원주민'], [20, '행성 시민']], (n) => `${n}일째 맞기`),
     count('minutes', ItemId.BatteryItem, (s) => s.stats.survivedSeconds / 60, [[30, '30분'], [60, '한 시간'], [180, '장기 체류']], (n) => `기지를 켠 뒤 ${n}분 버티기`),
-    count('team', ItemId.CoreKit, (s) => s.getConnectedPlayers().length, [[2, '동료'], [BALANCE.MAX_PLAYERS, '한 팀']], (n) => `${n}명이 함께 접속하기`),
+    count('team', ItemId.CoreKit, (s) => s.getConnectedPlayers().length, [[2, '동료'], [4, '한 팀']], (n) => `${n}명이 함께 접속하기`),
   ),
   ...tab('연구·엔딩',
     [tech('industrial_tools', ItemId.IronWrench, '산업 혁명', '산업 공구·전력 조명 연구'), tech('fortified_defense', ItemId.ReinforcedWallItem, '방벽 공학', '강화 방벽·대응 센서 연구'),
