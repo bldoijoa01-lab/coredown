@@ -808,6 +808,15 @@ function buildSurveyObject(type: TileObjectType, active: boolean): Texture {
     if (type === TileObjectType.RestoredWreck) { px(ctx, 4, 11, 2, 2, '#ffe08a'); px(ctx, 7, 11, 2, 2, '#ffe08a'); px(ctx, 8, 3, 1, 3, '#92f9e7'); }
   } else if (type === TileObjectType.GeothermalVent) {
     px(ctx, 2, 14, 12, 4, '#492a29'); px(ctx, 4, 13, 8, 3, '#c75b3c'); px(ctx, 6, 10, 3, 5, '#ffa16e'); px(ctx, 8, 6, 2, 4, '#edc6a4');
+  } else if (type === TileObjectType.Gate) {
+    px(ctx, 1, 4, 3, 15, '#5f6977'); px(ctx, 12, 4, 3, 15, '#5f6977'); px(ctx, 1, 3, 14, 3, '#8f99a8');
+    px(ctx, 4, 7, 4, 12, '#a66a3c'); px(ctx, 9, 7, 3, 12, '#a66a3c'); px(ctx, 4, 7, 8, 2, '#d29a5c'); px(ctx, 4, 14, 8, 2, '#6e4429'); px(ctx, 8, 7, 1, 12, '#3a2414');
+  } else if (type === TileObjectType.SpikeTrap) {
+    px(ctx, 1, 16, 14, 3, '#4a525f');
+    for (const x of [2, 6, 10]) { px(ctx, x, 13, 3, 3, '#8f99a8'); px(ctx, x + 1, 10, 1, 3, '#dbe4ed'); }
+  } else if (type === TileObjectType.StickyBog) {
+    px(ctx, 2, 11, 12, 8, '#4d6b2a'); px(ctx, 1, 13, 14, 4, '#4d6b2a'); px(ctx, 4, 13, 8, 4, '#77a83a');
+    px(ctx, 5, 14, 2, 2, '#b8e06a'); px(ctx, 10, 15, 2, 1, '#b8e06a'); px(ctx, 3, 12, 2, 1, '#b8e06a');
   } else if (type === TileObjectType.ElectricFence) {
     px(ctx, 2, 6, 3, 12, '#596877'); px(ctx, 11, 6, 3, 12, '#596877'); px(ctx, 4, 9, 8, 1, light); px(ctx, 4, 12, 8, 1, light);
   } else if (type === TileObjectType.DischargeCoil) {
@@ -1665,6 +1674,7 @@ export class PixelSpriteAtlas {
       case TileObjectType.DecoyBeacon:
         return this.decoyBeaconTextures[animFrame & 1];
       case TileObjectType.PowerSwitch: case TileObjectType.ElectricFence: case TileObjectType.DischargeCoil:
+      case TileObjectType.Gate: case TileObjectType.SpikeTrap: case TileObjectType.StickyBog:
       case TileObjectType.ShipWreck: case TileObjectType.SurveyedWreck: case TileObjectType.RestoredWreck:
       case TileObjectType.AncientTerminal: case TileObjectType.SurveyedTerminal: case TileObjectType.GeothermalVent: {
         const key = `${obj}/${animFrame & 1}`;

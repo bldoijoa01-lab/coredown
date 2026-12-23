@@ -68,6 +68,24 @@ const eliteBench: Art = { up: 18, outline: '#171026', draw: (r) => {
   r(38, 29, 9, 5, '#4be8ff'); r(41, 27, 3, 2, '#b8f4ff');
 } };
 
+// 수리 탑: 초록 불이 도는 기둥과 팔. 2×2.
+const repairTower: Art = { up: 18, outline: '#0f1f1a', draw: (r) => {
+  r(2, 20, 28, 11, '#3d4b52'); r(2, 20, 28, 2, '#64787f'); r(6, 14, 20, 8, '#4c5f66');
+  r(12, -10, 8, 26, '#6f858c'); r(12, -10, 2, 26, '#94aab0');
+  r(8, -16, 16, 8, '#2f6f55'); r(10, -18, 12, 3, '#4fae83'); r(13, -14, 6, 4, '#7dffb0'); r(15, -17, 2, 10, '#d5ffe6');
+  r(3, 2, 10, 3, '#8fa0b3'); r(3, 2, 3, 9, '#8fa0b3'); r(19, 8, 10, 3, '#8fa0b3'); r(26, 8, 3, 9, '#8fa0b3');
+  r(8, 25, 4, 4, '#7dffb0'); r(20, 25, 4, 4, '#7dffb0');
+} };
+
+// 감시탑: 높은 다리 위의 망루. 2×2.
+const watchTower: Art = { up: 34, outline: '#1d1409', draw: (r) => {
+  for (const x of [4, 24]) r(x, -8, 4, 39, '#6e4429');
+  for (let y = 0; y < 28; y += 9) { r(8, y, 16, 2, '#8c5a34'); r(14, y + 3, 4, 2, '#8c5a34'); }
+  r(1, -12, 30, 6, '#a66a3c'); r(1, -12, 30, 2, '#d29a5c'); r(4, -24, 24, 12, '#5b3719');
+  r(8, -21, 16, 7, '#ffe08a'); r(15, -21, 2, 7, '#5b3719');
+  r(2, -30, 28, 7, '#8c3f34'); r(8, -34, 16, 4, '#a9503f'); r(14, -32, 4, 2, '#ffd659');
+} };
+
 const furnace: Art = { up: 12, outline: '#191d26', draw: (r, lit) => {
   r(3, 4, 26, 27, '#677080'); r(1, 20, 30, 11, '#565e6d');
   r(6, -4, 20, 9, '#7a8494'); r(6, -4, 20, 2, '#9aa4b5'); r(3, 4, 26, 2, '#9aa4b5');
@@ -143,6 +161,8 @@ function artOf(object: TileObjectType, size: TileSize): Art | undefined {
     case TileObjectType.Assembler: return size.w === 3 ? assembler : ammo;
     case TileObjectType.Workbench: return size.w === 4 ? eliteBench : size.h === 3 ? advancedBench : workshop;
     case TileObjectType.Furnace: return furnace;
+    case TileObjectType.RepairTower: return repairTower;
+    case TileObjectType.WatchTower: return watchTower;
     case TileObjectType.ResearchStation: return lab;
     case TileObjectType.OutpostCore: return outpost;
     case TileObjectType.RocketPad: return rocket;
