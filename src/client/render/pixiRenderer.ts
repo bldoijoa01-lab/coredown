@@ -44,6 +44,7 @@ import { ObjectLayer } from './objectLayer';
 import type { PlayerState } from '../../core/simulation/playerState';
 import { DioramaFilter, HearthLayer } from './diorama';
 import { PondLayer } from './ponds';
+import { RiverLayer, landscape } from './landscape';
 import { CastShadows } from './castShadows';
 import { PixelSpriteAtlas, TILE_PX, facingOf } from './pixelSprites';
 import { ArrivalShip } from './arrivalShip';
@@ -153,6 +154,7 @@ export class PixiRenderer {
   private targetZoom = 3.0;
   private readonly castShadows = new CastShadows();
   private readonly ponds = new PondLayer();
+  private readonly river = new RiverLayer();
   /** 색감과 깊이 효과를 함께 받는 화면. 글자와 체력바는 또렷해야 해서 `crispWorld`에 따로 둔다. */
   private readonly view = new Container();
   private readonly crispWorld = new Container();
@@ -251,7 +253,8 @@ export class PixiRenderer {
 
     this.worldContainer.addChild(this.chunkLayer.container, this.groundTone.container);
     this.worldContainer.addChildAt(this.ponds.container, 1);
-    this.objectLayer.isWater = (x, y) => this.ponds.covers(x, y);
+    this.worldContainer.addChildAt(this.river.container, 2);
+    this.objectLayer.isWater = (x, y) => this.ponds.covers(x, y) || (landscape()?.isWater(x, y) ?? false);
     this.worldContainer.addChild(this.castShadows.container);
     this.worldContainer.addChild(this.buildAreaGraphics);
     this.worldContainer.addChild(this.radarGraphics);
@@ -473,6 +476,7 @@ export class PixiRenderer {
     {
       const halfW = viewW / this.zoom / TILE_PX / 2, halfH = viewH / this.zoom / TILE_PX / 2;
       this.ponds.update(dt, this.camX - halfW, this.camY - halfH, this.camX + halfW, this.camY + halfH, sim.player.layer, this.objectLayer.walkers);
+      this.river.update(dt, this.camX - halfW, this.camY - halfH, this.camX + halfW, this.camY + halfH, sim.player.layer, this.atmosphere.effectsEnabled, this.objectLayer.walkers);
     }
     this.objectLayer.planterFrame = (wx, wy) => {
       const c = sim.planters.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
@@ -2401,6 +2405,7 @@ export class PixiRenderer {
     this.objectLayer.dispose();
     this.castShadows.dispose();
     this.ponds.dispose();
+    this.river.dispose();
     this.hearths.dispose();
     this.diorama?.destroy();
     this.atmosphere.dispose();

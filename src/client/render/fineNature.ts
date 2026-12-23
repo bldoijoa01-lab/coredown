@@ -1,7 +1,7 @@
 import { GroundType } from '../../core';
 import { ART, Brush, ROCK_LINK, TILE_PX, clamp, groundShadow, hash, mix, ramp, rgb, smoothNoise, type Rgb } from './pixelRefine';
 import { DOT, banded, brushed } from './easel';
-import { blades, bush } from './forest';
+import { blades, bush, fern } from './forest';
 import { FLOWERS, meadowTile } from './meadow';
 
 /** 땅·나무·바위. 좌표는 촘촘한 도트(타일 한 칸 = 32)이고, 그림자만 16칸 기준이다. */
@@ -134,10 +134,11 @@ export function fineCrystalTree(): HTMLCanvasElement {
 export const fineBerryBush = (): HTMLCanvasElement => bush(20, 18, 80, [['#d8325c', '#ffb0c0'], ['#b8234c', '#ff7f9c']], 11, 'green');
 
 /** 꾸밈 풀의 그림 번호: 풀잎(그늘 셋, 볕 셋), 고사리 같은 키 큰 풀, 덤불, 꽃 핀 덤불(종류마다 둘). */
-export const TUFT = { grass: 0, reed: 6, shrub: 9, flower: 12, count: 12 + FLOWERS.length * 2 } as const;
+export const TUFT = { grass: 0, reed: 6, shrub: 9, flower: 12, fern: 12 + FLOWERS.length * 2, count: 14 + FLOWERS.length * 2 } as const;
 
 /** 빈 풀밭에 드문드문 난 풀과 덤불. */
 export function fineTuft(kind: number): HTMLCanvasElement {
+  if (kind >= TUFT.fern) return fern(kind);
   if (kind >= TUFT.flower) {
     const at = Math.floor((kind - TUFT.flower) / 2);
     return bush(17 + (kind & 1) * 3, 13 + (kind & 1) * 2, 500 + kind, [FLOWERS[at]!, FLOWERS[at]!, FLOWERS[(at + 1) % FLOWERS.length]!], 7);

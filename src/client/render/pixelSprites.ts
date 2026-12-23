@@ -2,7 +2,8 @@ import { Texture } from 'pixi.js';
 import { TileObjectType } from '../../core';
 import { fineAttracted, fineBeast, fineBurrower, fineGrazer, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
 import { fineBerryBush, fineCrystalTree, fineRock } from './fineNature';
-import { WAVE_FRAMES, birch, frond, glowOak, oak, spruce } from './forest';
+import { WAVE_FRAMES, birch, fir, frond, glowOak, oak, spruce, type Colour } from './forest';
+import { landscape, type Grove } from './landscape';
 import { ROCK_LINK, fineTexture, groundShadow, isFine, refine } from './pixelRefine';
 
 export { ROCK_LINK, TILE_PX, smoothNoise } from './pixelRefine';
@@ -80,6 +81,18 @@ export function addGroundShadow(
   return out;
 }
 
+/** 색 있는 숲의 나무. 처음 보일 때 한 장씩 그리고, 같은 나무는 숲끼리 나눠 쓴다. */
+const GROVES: Record<Grove, readonly string[]> = {
+  teal: ['fir/0', 'fir/1', 'fir/2', 'fir/0', 'oak/1/teal'],
+  green: ['oak/1/moss', 'fir/1', 'oak/0/moss'],
+  lemon: ['oak/0/lemon', 'oak/1/moss', 'fir/1'],
+  amber: ['oak/0/amber', 'oak/1/amber', 'oak/0/lemon', 'fir/0'],
+  plum: ['oak/1/plum', 'oak/0/plum', 'fir/2'],
+};
+function paintGrove(name: string, wave: number | null): HTMLCanvasElement {
+  const [shape, kind, colour] = name.split('/');
+  return shape === 'fir' ? fir(Number(kind), wave) : oak(kind === '1' ? 1 : 0, wave, colour as Colour);
+}
 /** 첫 그림은 고요하고, 나머지는 물결이 왼쪽에서 오른쪽으로 지나간다. */
 const waved = (paint: (wave: number | null) => HTMLCanvasElement): Texture[] =>
   Array.from({ length: WAVE_FRAMES }, (_, i) => toNearestTexture(paint(i ? (i - 0.5) / (WAVE_FRAMES - 1) : null)));
@@ -1087,6 +1100,14 @@ export class PixelSpriteAtlas {
     return texture;
   }
 
+  private readonly groveTextures = new Map<string, Texture>();
+  private groveTexture(grove: Grove, pick: number, frame: number): Texture {
+    const name = GROVES[grove][pick % GROVES[grove].length]!, key = `${name}/${frame}`;
+    let texture = this.groveTextures.get(key);
+    if (!texture) { texture = toNearestTexture(paintGrove(name, frame ? (frame - 0.5) / (WAVE_FRAMES - 1) : null)); this.groveTextures.set(key, texture); }
+    return texture;
+  }
+
   public getObjectTexture(
     obj: TileObjectType,
     wx: number,
@@ -1095,6 +1116,7 @@ export class PixelSpriteAtlas {
   ): Texture | null {
     switch (obj) {
       case TileObjectType.AlienTree:
+        { const grove = landscape()?.grove(wx, wy); if (grove) return this.groveTexture(grove, hash2D(wx, wy, 131), animFrame % WAVE_FRAMES); }
         return this.treeTextures[hash2D(wx, wy, 131) % this.treeTextures.length]![animFrame % WAVE_FRAMES]!;
       case TileObjectType.GlowTree:
         return this.glowTreeTextures[animFrame % WAVE_FRAMES]!;
@@ -1229,7 +1251,7 @@ export class PixelSpriteAtlas {
   public dispose(): void {
     for (const t of this.playerPalettes.values()) t.destroy(true);
     for (const t of this.surveyTextures.values()) t.destroy(true);
-    for (const t of [...this.treeTextures.flat(), ...this.glowTreeTextures]) t.destroy(true);
+    for (const t of [...this.treeTextures.flat(), ...this.glowTreeTextures, ...this.groveTextures.values()]) t.destroy(true);
     this.crystalTreeTexture.destroy(true);
     this.woodWallTexture.destroy(true);
     this.stoneWallBuiltTexture.destroy(true);

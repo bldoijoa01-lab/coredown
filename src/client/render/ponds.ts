@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import { CHUNK_SIZE, GroundType, TileObjectType, floorMod, tileToChunk, type WorldChunk, type WorldMap } from '../../core';
 import { brushed } from './easel';
+import { landscape } from './landscape';
 import { Brush, TILE_PX, clamp, fineTexture, hash, mix, ramp, rgb, smoothNoise } from './pixelRefine';
 
 /** 풀밭의 얕은 연못. 꾸밈일 뿐이라 걸어서 건너고 건물도 놓을 수 있다. 좌표는 타일이다. */
@@ -19,6 +20,7 @@ export function findPond(world: WorldMap, cx: number, cy: number, original: (chu
     if (!world.isInBounds({ x, y, layer: 0 })) return false;
     const at = tileToChunk({ x, y, layer: 0 }, CHUNK_SIZE);
     const tile = original(at.chunkX, at.chunkY).getLocal(floorMod(x, CHUNK_SIZE), floorMod(y, CHUNK_SIZE));
+    if (landscape()?.near(x + 0.5, y + 0.5)) return false;
     return tile.ground === GroundType.Grass && tile.object === TileObjectType.None;
   };
   for (let i = 0; i < TRIES; i++) {
