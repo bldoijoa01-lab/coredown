@@ -41,7 +41,6 @@ import {
   HOTBAR_SLOT_COUNT,
   ItemCategory,
   ItemId,
-  NEST_MODIFIERS,
   ROCKET_STAGE_SPECS,
   ToolKind,
   getItemDefinition,
@@ -1309,49 +1308,11 @@ export class Stage1Hud {
       return;
     }
 
-    const raiders = sim.enemies.filter((e) => !e.isNestGuard && !e.nightRoamer).length;
-    if (raiders > 0 && !sim.threat.isWarningActive) {
-      const sig = `combat|${raiders}|${timeLabel}`;
-      if (sig === this.lastBannerSig) return;
-      this.lastBannerSig = sig;
-      this.bannerEl.className = 'panel threat-banner warning';
-      this.bannerEl.innerHTML =
-        `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('combat')}" alt="" />습격 교전 중 — 남은 적 ${raiders}마리</div>` +
-        `<div class="threat-sub">${sim.nights?.started ? `${sim.nights.night}번째 밤 · ${sim.nights.sent}/${sim.nights.waves}차` : `${timeLabel} · 위협도 ${sim.threat.threatLevel.toFixed(1)}`} · 처치 ${sim.stats.enemiesKilled}</div>`;
-      return;
-    }
-
+    // 습격 중이거나 곧 올 때는 위쪽을 비워 둔다(2026-12-23 사용자 요청). 방향은 지도와 화면 가장자리 화살표가 보여 준다.
     const nights = sim.nights;
-    if (nights?.planned && sim.threat.isWarningActive && nights.attacks.length) {
-      // 남은 초는 보여 주지 않는다(2026-12-23 사용자 요청).
-      const sig = `night-warn|${nights.night}|${nights.sent}|${nights.started ? 1 : 0}|${sim.threat.upcomingEnemyCount}|${nights.attacks.length}`;
-      if (sig === this.lastBannerSig) return;
-      this.lastBannerSig = sig;
-      this.bannerEl.className = 'panel threat-banner warning';
-      const boss = tonightBoss(sim);
-      const hint = boss ? BOSS_HINTS[boss] : nights.attacks.length === 1 && nights.attacks[0]!.raid ? NAMED_RAIDS[nights.attacks[0]!.raid].hint : '방향마다 막을 자리를 나눠요.';
-      this.bannerEl.innerHTML =
-        `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('warn')}" alt="" />${nights.night}번째 밤 · ${nights.sent + 1}/${nights.waves}차</div>` +
-        `<div class="threat-sub">${nightAttackText(sim)} ×${sim.threat.upcomingEnemyCount}${nights.started ? '' : ` · ${hint}`}</div>`;
-      return;
-    }
-
-    if (sim.threat.isWarningActive) {
-      const scannerMods =
-        sim.hasPoweredModule('scanner') && sim.threat.upcomingNestModifiers.length > 0
-          ? sim.threat.upcomingNestModifiers.map((m) => NEST_MODIFIERS[m].displayName).join('·')
-          : '';
-      const sig = `warn|${sim.threat.waveNumber}|${sim.threat.upcomingDirectionLabel}|${sim.threat.upcomingEnemyCount}|${scannerMods}`;
-      if (sig === this.lastBannerSig) return;
-      this.lastBannerSig = sig;
-      this.bannerEl.className = 'panel threat-banner warning';
-      const kindDesc = sim.threat.waveNumber >= 3 ? '혼합 군단' : sim.threat.waveNumber === 2 ? '돌격·굴착형' : '돌격형';
-      const modTag = scannerMods ? ` [${scannerMods}]` : '';
-      const raid = sim.threat.upcomingRaid ? NAMED_RAIDS[sim.threat.upcomingRaid] : null;
-      const warningTitle = sim.nights?.great && !sim.practicing ? '대습격 예고' : raid ? `${raid.name} 예고` : sim.threat.waveNumber === 1 ? '첫 습격 예고' : `웨이브 ${sim.threat.waveNumber} 예고`;
-      this.bannerEl.innerHTML =
-        `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('warn')}" alt="" />${warningTitle}</div>` +
-        `<div class="threat-sub">${sim.threat.upcomingDirectionLabel} 방향 · ${raid ? raid.hint : kindDesc}${modTag} ×${sim.threat.upcomingEnemyCount}</div>`;
+    if (sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer) || (sim.threat.isWarningActive && (sim.isNight() || !nights?.planned))) {
+      this.bannerEl.hidden = true;
+      this.lastBannerSig = '';
       return;
     }
 
@@ -1364,12 +1325,15 @@ export class Stage1Hud {
         : !nights.planned ? [`${timeLabel} · 오늘 밤은 조용해요`, '다음 날부터 밤마다 습격이 와요']
         : !nights.attacks.length ? [`${timeLabel} · 오늘 밤은 조용해요`, '오늘 밤 올 둥지를 없앴어요']
         : [`오늘 밤: ${nightAttackText(sim)}`, `${nights.great ? '대습격 · ' : ''}약 ${sim.nightEnemyTotal}마리${noise ? ` (소음 +${noise}%)` : ''}`];
-      const sig = `night|${title}|${detail}|${phaseIcon}`;
+      // 보스를 어떻게 막는지는 낮에 미리 알려 준다.
+      const boss = sim.isNight() || !nights.attacks.length ? null : tonightBoss(sim);
+      const tip = boss ? BOSS_HINTS[boss] : '';
+      const sig = `night|${title}|${detail}|${tip}|${phaseIcon}`;
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner minimal';
       this.bannerEl.innerHTML =
-        `<div class="threat-title"><img class="hud-px-icon" src="${phaseIcon}" width="16" height="16" alt="" />${title}</div>${detail && `<div class="threat-sub">${detail}</div>`}`;
+        `<div class="threat-title"><img class="hud-px-icon" src="${phaseIcon}" width="16" height="16" alt="" />${title}</div>${detail && `<div class="threat-sub">${detail}</div>`}${tip && `<div class="threat-sub">${tip}</div>`}`;
       return;
     }
     const radius = (sim.threat.signalCircles[0]?.radius ?? 0).toFixed(1);
