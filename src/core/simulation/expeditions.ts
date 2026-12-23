@@ -21,6 +21,13 @@ export interface ExpeditionSite {
   taken?: number;
   /** 결정 동굴: 광맥마다 캔 횟수. */
   mined?: readonly number[];
+  /** 가는 길의 버려진 짐 자리, 챙겼는지, 지키던 놈들을 쓰러뜨렸는지. */
+  road?: { readonly x: number; readonly y: number };
+  stash?: boolean;
+  roadQuiet?: boolean;
+  /** 다시 생긴 원정지: 밟은 함정(비트)과 숨겨진 짐을 챙겼는지. */
+  sprung?: number;
+  cache?: boolean;
 }
 
 export const SITE_NAMES: Record<SiteKind, string> = { den: '괴수 굴', wreck: '추락선', cave: '결정 동굴', hive: '거대 둥지' };
@@ -28,7 +35,8 @@ export const SITE_COLORS: Record<SiteKind, string> = { den: '#c58aff', wreck: '#
 
 /** 추락선의 문·상자와 동굴의 광맥. 타일이 아니라 우클릭하는 표식이다. */
 export interface SiteMark {
-  readonly kind: 'hatch' | 'crate' | 'vein';
+  /** stash: index 0은 길목의 짐, 1은 다시 생긴 곳의 숨긴 짐. trap은 밟으면 터지고 우클릭할 수 없다. */
+  readonly kind: 'hatch' | 'crate' | 'vein' | 'stash' | 'trap';
   readonly index: number;
   readonly x: number;
   readonly y: number;
@@ -84,6 +92,20 @@ export function denLayout(roll: (i: number) => number): { readonly dx: number; r
     tiles.push({ dx, dy, wall: ring || pillar });
   }
   return tiles;
+}
+
+/** 길목의 짐(코어에서 원정지까지의 이 지점), 다시 생긴 곳의 함정. 값은 초안이다. */
+export const ROAD = { AT: 0.55, WAKE: 12, GUARDS: 3 } as const;
+export const TRAP = { DAMAGE: 18, REACH: 0.8, MAX: 5 } as const;
+
+/** 올 때마다 다른 자리의 함정. 첫 번째 원정에는 없다. */
+export function trapSpots(site: ExpeditionSite, roll: (i: number) => number): { dx: number; dy: number }[] {
+  if (site.visit < 1) return [];
+  const reach = site.kind === 'hive' ? 6 : site.kind === 'den' ? 3.6 : site.kind === 'cave' ? 3.8 : 3;
+  return Array.from({ length: Math.min(TRAP.MAX, 1 + site.visit) }, (_, i) => {
+    const a = roll(700 + i * 3) * Math.PI * 2, r = 2 + roll(701 + i * 3) * (reach - 2);
+    return { dx: Math.round(Math.cos(a) * r), dy: Math.round(Math.sin(a) * r) };
+  });
 }
 
 export const WRECK = {

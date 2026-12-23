@@ -1928,3 +1928,9 @@ button.dawn-card:active { transform:translateY(-4px); }
 
 .forge-compare { margin:4px 0; font-size:12px; color:#ffd76a; }
 .forge-name { width:100%; margin:4px 0; padding:6px 8px; background:#04101a; border:1px solid #9fc4bd88; border-radius:6px; color:#e6f4f0; font:inherit; font-size:12px; }
+
+.celebrate { position:fixed; left:50%; top:32%; transform:translate(-50%, -50%); z-index:8; pointer-events:none; text-align:center; padding:16px 32px; background:#0b1f27ee; border:3px solid #ffd76a; border-radius:14px; }
+.celebrate b { display:block; font-size:24px; color:#ffd76a; }
+.celebrate span { display:block; margin-top:6px; font-size:14px; color:#d6eee6; }
+@media (prefers-reduced-motion: no-preference) { .celebrate { animation:celebrate 4.2s ease-out forwards; } }
+@keyframes celebrate { from { transform:translate(-50%, -50%) scale(.6); opacity:0; } 8% { transform:translate(-50%, -50%) scale(1.08); opacity:1; } 14% { transform:translate(-50%, -50%) scale(1); } 85% { opacity:1; } to { opacity:0; } }

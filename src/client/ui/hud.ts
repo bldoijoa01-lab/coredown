@@ -498,6 +498,15 @@ export class Stage1Hud {
   }
 
   /** 긴 안내는 읽을 시간을 더 준다. */
+  /** 큰 일을 해냈을 때 화면 가운데에 잠깐 띄운다. */
+  public celebrate(title: string, detail: string): void {
+    const box = this.createEl('div', 'celebrate');
+    const head = document.createElement('b'); head.textContent = title;
+    const sub = document.createElement('span'); sub.textContent = detail;
+    box.append(head, sub);
+    setTimeout(() => box.remove(), 4200);
+  }
+
   public showToast(message: string, duration = Math.min(9, Math.max(2.8, message.length * 0.07))): void {
     const text = deviceWording(message);
     if (this.toastEl.style.opacity !== '1' || this.toastEl.textContent !== text) {

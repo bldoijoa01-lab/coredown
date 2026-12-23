@@ -90,11 +90,11 @@ describe('추락선', () => {
     expect((sim.nights!.data ?? 0) - chips).toBeGreaterThanOrEqual(2);
     expect(sim.stock.get(ItemId.MechanicalPart)).toBe(4);
     expect(site.cleared).toBe(sim.day);
-    expect(sim.siteMarks).toEqual([]);
+    expect(sim.siteMarks.filter((m) => m.kind === 'hatch' || m.kind === 'crate')).toEqual([]);
     sim.day += WRECK.RESPAWN_DAYS;
     sim['tickExpeditions']();
     expect(site).toMatchObject({ visit: 1, opened: 0, taken: 0 });
-    expect(sim.siteMarks).toHaveLength(5);
+    expect(sim.siteMarks.filter((m) => m.kind === 'hatch' || m.kind === 'crate')).toHaveLength(5);
   });
 
   it('finds room on every seed, apart from the den', () => {
