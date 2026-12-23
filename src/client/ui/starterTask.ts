@@ -161,7 +161,7 @@ function teamTask(s: StarterState): StarterTask | null {
   }
   if (landing) return { ...landing, step: 4 };
   if (!s.flags.has('build:workshop')) {
-    return say(5, '먼저 제작소부터!', '건물은 제작소에서 만들어. T를 눌러 ‘제작소’를 고르고 기지 곁 땅을 눌러. 재료는 팀 창고에 넣어 뒀어.', costs('workshop'));
+    return say(5, '먼저 제작소부터!', '건물은 제작소에서 만들어. T를 눌러 ‘제작소’를 고르고 기지 곁 땅을 눌러. 재료는 팀 창고에 넣어 뒀어(코어를 우클릭하면 보여).', costs('workshop'));
   }
   if (!['wood_wall', 'stone_wall', 'reinforced_wall'].some((id) => s.flags.has(`build:${id}`))) {
     return say(6, '벽부터 둘러!', '제작소 곁에서 T를 눌러 ‘나무 벽’ 아래 ‘×10’을 눌러. 다 만들어지면 ‘나무 벽’을 골라 기지 둘레를 끌어서 둘러.', costs('wood_wall'));
