@@ -1,3 +1,4 @@
+import { ERA_NAMES, LAB_PER_SECOND, MAX_TIER, RESEARCH_EFFECT, createTech, currentEra, findResearch, researchFor, type ResearchId } from './research';
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
 import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP } from './build';
 import { FEATURES } from '../config/features';
@@ -914,6 +915,7 @@ export class GameSimulation {
     this.tickFurnaces(safeDt);
     this.tickPower(safeDt);
     this.tickAssemblers(safeDt);
+    this.tickResearch(safeDt);
     for (const p of this.getConnectedPlayers()) {
       if (!p.isAlive) continue;
       this.updateOxygenFor(p, safeDt);
@@ -1608,7 +1610,7 @@ export class GameSimulation {
   }
 
   private turretDamage(coord: TileCoord): number {
-    let damage = BALANCE.TURRET_DAMAGE * (this.hasCard('overcharge') ? CARD_FX.OVERCHARGE_DAMAGE : 1);
+    let damage = BALANCE.TURRET_DAMAGE * (this.hasCard('overcharge') ? CARD_FX.OVERCHARGE_DAMAGE : 1) * (this.researched('turret_tune') ? RESEARCH_EFFECT.TURRET : 1);
     const stance = this.nights?.stance;
     if (this.hasCard('oneleg') && typeof stance === 'number' && this.coreCoord) {
       const gap = Math.abs(angleDiff(Math.atan2(coord.y - this.coreCoord.y, coord.x - this.coreCoord.x), stance));
@@ -2161,11 +2163,74 @@ export class GameSimulation {
   }
 
   /** 코어에서 연결기를 타고 닿는 자리들. 코어가 맨 앞이다. */
+  public researched(id: ResearchId): boolean {
+    return this.nights?.tech?.done.includes(id) ?? false;
+  }
+
+  public get era(): number {
+    return currentEra(this.nights?.tech?.done ?? [], this.nights?.tier ?? 0);
+  }
+
+  public get connectRadius(): number {
+    return this.researched('long_link') ? RESEARCH_EFFECT.LONG_LINK : CONNECT_RADIUS;
+  }
+
+  /** 아직 연구하지 않아 지을 수 없으면 그 연구 이름. */
+  public lockedBy(buildingId: string): string | null {
+    const need = FEATURES.tech && this.nights ? researchFor(buildingId) : undefined;
+    return need && !this.researched(need.id) ? need.name : null;
+  }
+
+  /** 팀이 연구를 고른다. null이면 멈춘다. */
+  public pickResearch(id: ResearchId | null): boolean {
+    const n = this.nights;
+    if (!FEATURES.tech || !n) return false;
+    const tech = (n.tech ??= createTech());
+    if (id !== null) {
+      const spec = findResearch(id);
+      if (!spec || tech.done.includes(id) || spec.era > this.era) return false;
+    }
+    tech.current = id;
+    return true;
+  }
+
+  /** 이어진 연구소마다 창고에서 자원을 가져다 쓴다. */
+  private tickResearch(dt: number): void {
+    const tech = this.nights?.tech;
+    const spec = tech?.current ? findResearch(tech.current) : undefined;
+    if (!FEATURES.tech || !tech || !spec) return;
+    const hubs = this.connectorHubs();
+    const labs = [...this.researchStations.values()].filter((at) => this.isLinked(at, hubs)).length;
+    if (!labs) return;
+    const time = (this.workSeconds.get('research') ?? 0) + dt;
+    if (time < 1) { this.workSeconds.set('research', time); return; }
+    this.workSeconds.set('research', time - 1);
+    const paid = (tech.paid[spec.id] ??= {});
+    for (const need of spec.cost) {
+      const have = this.stock.get(need.id) ?? 0;
+      const take = Math.min(have, need.count - (paid[need.id] ?? 0), LAB_PER_SECOND * labs);
+      if (take <= 0) continue;
+      this.stock.set(need.id, have - take);
+      paid[need.id] = (paid[need.id] ?? 0) + take;
+    }
+    if (spec.cost.some((need) => (paid[need.id] ?? 0) < need.count)) return;
+    const before = this.era;
+    tech.done.push(spec.id);
+    tech.current = null;
+    delete tech.paid[spec.id];
+    this.emitToast(`연구 완료: ${spec.name}! 연구소에서 다음 연구를 골라 주세요.`);
+    this.announceEra(before);
+  }
+
+  private announceEra(before: number): void {
+    if (this.era > before) this.emitToast(`${ERA_NAMES[this.era - 1]} 시대가 열렸어요!`);
+  }
+
   public connectorHubs(without?: string): Hub[] {
     const core = this.coreCoord;
     if (!core) return [];
     const relays = [...this.power.nodes.values()].filter((n) => n.kind === 'relay' && n.id !== without).map((n) => ({ key: n.id, x: n.x, y: n.y }));
-    return connectorNetwork({ x: core.x + 0.5, y: core.y + 0.5 }, relays, CONNECT_RADIUS);
+    return connectorNetwork({ x: core.x + 0.5, y: core.y + 0.5 }, relays, this.connectRadius);
   }
 
   /** 줄이 꽉 차서 멈춘 포탑. */
@@ -2173,7 +2238,7 @@ export class GameSimulation {
     if (!FEATURES.tech) return new Set();
     const users = [...this.turrets].filter(([, t]) => t.coord.layer === this.coreCoord?.layer)
       .map(([key, t]) => ({ key, x: t.coord.x + 0.5, y: t.coord.y + 0.5 }));
-    return overloadedKeys(hubs, users, CONNECT_RADIUS, LINE_CAPACITY);
+    return overloadedKeys(hubs, users, this.connectRadius, LINE_CAPACITY);
   }
 
   /** 이 연결기가 끊기면 멈추는 건물. */
@@ -2189,7 +2254,7 @@ export class GameSimulation {
   /** 설비가 작동하려면 코어나 이어진 연결기 둘레에 있어야 한다. 지하는 예외다. */
   public isLinked(coord: TileCoord, hubs: readonly { x: number; y: number }[] = this.connectorHubs()): boolean {
     if (!FEATURES.teamBuild || !this.coreCoord || coord.layer !== this.coreCoord.layer) return true;
-    return hubs.some((h) => Math.hypot(h.x - (coord.x + 0.5), h.y - (coord.y + 0.5)) <= CONNECT_RADIUS);
+    return hubs.some((h) => Math.hypot(h.x - (coord.x + 0.5), h.y - (coord.y + 0.5)) <= this.connectRadius);
   }
 
   public isInBuildArea(target: TileCoord): boolean {
@@ -2699,6 +2764,8 @@ export class GameSimulation {
     if (!FEATURES.teamBuild || !spec) return '지을 수 없어요.';
     if (!this.coreCoord) return '먼저 함선 기지를 켜 주세요.';
     const short = spec.cost.find((cost) => this.teamCount(cost.id, playerId) < cost.count);
+    const locked = this.lockedBy(spec.id);
+    if (locked) return `연구소에서 '${locked}'을(를) 먼저 연구해 주세요.`;
     if (short) return `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`;
     if (spec.object === TileObjectType.AutoMiner && VEIN_ORES[this.world.getTile(target).object] === undefined) return '채굴기는 광맥 위에만 지을 수 있어요.';
     if (!this.isInBuildArea(target)) return '건설 범위 밖이에요. 연결기로 넓혀 주세요.';
@@ -2889,7 +2956,7 @@ export class GameSimulation {
       const linked = this.power.autoLink(tileKey(target)) !== null;
       this.threat.addActivity(1);
       this.emitToast(
-        FEATURES.teamBuild ? (this.isLinked(target) ? `연결기 설치 완료! 둘레 ${CONNECT_RADIUS}칸의 설비가 이어져요.` : `코어나 이어진 연결기에서 ${CONNECT_RADIUS}칸 안에 놓아야 이어져요.`) : linked ? `중계기 설치 완료! 코어에 연결되면 건설 영역이 ${BALANCE.RELAY_BUILD_RADIUS}타일 넓어져요.` : `중계기를 코어 또는 코어와 연결된 중계기 ${BALANCE.POWER_MAX_LINK_DISTANCE}타일 안에 두세요.`,
+        FEATURES.teamBuild ? (this.isLinked(target) ? `연결기 설치 완료! 둘레 ${this.connectRadius}칸의 설비가 이어져요.` : `코어나 이어진 연결기에서 ${this.connectRadius}칸 안에 놓아야 이어져요.`) : linked ? `중계기 설치 완료! 코어에 연결되면 건설 영역이 ${BALANCE.RELAY_BUILD_RADIUS}타일 넓어져요.` : `중계기를 코어 또는 코어와 연결된 중계기 ${BALANCE.POWER_MAX_LINK_DISTANCE}타일 안에 두세요.`,
         p.id,
       );
     } else if (objType === TileObjectType.Generator) {
@@ -2981,7 +3048,8 @@ export class GameSimulation {
       this.addPowerNodeFor(target, 'consumer', BALANCE.POWER_RESEARCH_STATION_WATTS);
       const linked = this.power.autoLink(tileKey(target)) !== null;
       this.threat.addActivity(2.0);
-      this.emitToast(
+      if (FEATURES.tech) this.emitToast('연구소를 지었어요. 연결기로 잇고 우클릭해 연구를 골라 주세요.', p.id);
+      else this.emitToast(
         linked
           ? `연구대 설치 완료! (우클릭으로 기술 연구 · 소비 ${BALANCE.POWER_RESEARCH_STATION_WATTS}W)`
           : `연구대 설치 완료. 중계기/코어 16타일 안에 두어야 전력이 연결됩니다 (우클릭으로 재연결).`,
@@ -4587,7 +4655,7 @@ export class GameSimulation {
       if (ore === undefined || miner.stored >= MINER_STORE_MAX) continue;
       const power = this.power.satisfactionOf(key);
       if (power <= 0) continue;
-      miner.progress += (dt * power * levelScale(this.buildingMod(miner.coord)?.level)) / MINER_SECONDS;
+      miner.progress += (dt * power * levelScale(this.buildingMod(miner.coord)?.level) * (this.researched('better_miner') ? RESEARCH_EFFECT.MINER : 1)) / MINER_SECONDS;
       if (miner.progress < 1) continue;
       miner.progress = 0;
       if (FEATURES.teamBuild) {
@@ -4920,6 +4988,7 @@ export class GameSimulation {
   }
 
   public getOpenResearchCoord(playerId = this.localPlayerId): TileCoord | null {
+    if (FEATURES.tech) return null;
     const p = this.players.get(playerId);
     if (!p?.openResearchCoord) return null;
     if (!this.researchStations.has(tileKey(p.openResearchCoord))) return null;
@@ -7358,6 +7427,7 @@ export class GameSimulation {
       if (mod?.kind === 'armored') this.armorTile(coord);
       if (object === TileObjectType.Chest) this.chests.set(key, new Inventory(CHEST_INVENTORY_SLOTS));
       else if (object === TileObjectType.Assembler) this.assemblers.set(key, { coord: { ...coord }, recipeId: null, progress: 0, craftSeconds: 0, outputId: ItemId.None, outputCount: 0, outputMaxStack: BALANCE.ASSEMBLER_OUTPUT_MAX, status: 'idle' });
+      else if (object === TileObjectType.ResearchStation) { this.researchStations.set(key, { ...coord }); this.addPowerNodeFor(coord, 'consumer', BALANCE.POWER_RESEARCH_STATION_WATTS); }
       else if (object === TileObjectType.Furnace) this.furnaces.set(key, { coord: { ...coord }, fuel: 0, inputOre: ItemId.None, inputCount: 0, outputIngot: ItemId.None, outputCount: 0, progress: 0 });
       else if (object === TileObjectType.Turret) {
         this.turrets.set(key, { coord: { ...coord }, ammo: 0, maxAmmo: BALANCE.TURRET_MAX_AMMO, fireTimer: 0, aimAngleRad: 0, targetEnemyId: null });
@@ -7386,6 +7456,7 @@ export class GameSimulation {
     const n = this.nights;
     const p = this.players.get(playerId);
     if (!FEATURES.twoNights || !n || !p?.isAlive || !this.coreCoord || n.great) return false;
+    if (FEATURES.tech && (n.tier ?? 0) >= MAX_TIER && (this.coreState?.level ?? 1) >= 3) return false;
     if (this.practicing) {
       this.emitToast('연습 습격을 먼저 막아 주세요.', playerId);
       return false;
@@ -7408,7 +7479,9 @@ export class GameSimulation {
   }
 
   private winGreatRaid(n: NightState): void {
-    n.tier = (n.tier ?? 0) + 1;
+    const before = this.era;
+    n.tier = FEATURES.tech ? Math.min(MAX_TIER, (n.tier ?? 0) + 1) : (n.tier ?? 0) + 1;
+    this.announceEra(before);
     const core = this.coreState!;
     const level = Math.min(3, core.level + 1) as 2 | 3;
     const grown = level > core.level;

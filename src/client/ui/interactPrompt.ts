@@ -143,6 +143,10 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     return { ...at, key: '', action: '줄이 꽉 찼어요 · 코어에서 연결기 줄을 하나 더 내 주세요' };
   }
   if (kind && inReach) return { ...at, title: buildingFor(object, kind)!.name, key: '우클릭', action: sim.isLinked(coord) ? '업그레이드' : '연결기가 닿지 않아 멈췄어요' };
+  if (FEATURES.tech && object === TileObjectType.ResearchStation) {
+    if (!sim.isLinked(coord)) return { ...at, title: '연구소', key: '', action: '연결기가 닿지 않아 멈췄어요' };
+    return inReach ? { ...at, title: '연구소', key: '우클릭', action: '연구 고르기' } : hovered ? { ...at, title: '연구소', key: '', action: '가까이 가면 연구를 골라요' } : null;
+  }
   if (FEATURES.tech && (object === TileObjectType.Furnace || object === TileObjectType.Assembler)) {
     const made = object === TileObjectType.Furnace ? '광석을 알아서 구워요' : '기계 부품을 알아서 만들어요';
     return { ...at, key: '', action: sim.isLinked(coord) ? made : '연결기가 닿지 않아 멈췄어요' };

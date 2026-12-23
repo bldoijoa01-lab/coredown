@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import * as core from '../src/core';
+
+/** 개편 4단계 ④: 연구와 시대. */
+const world = () => {
+  const sim = new core.GameSimulation(42, 256, { worldLayout: 'crash_site' });
+  const [x, y] = sim.world.generator.scoutRoute.wreck;
+  sim.player.x = x + .5; sim.player.y = y + 1.5;
+  sim.tick(.05, { ...core.createEmptyInput(), aimWorldX: x + .5, aimWorldY: y + .5, interactPressed: true });
+  sim.enemies.length = 0;
+  sim.timeOfDay = .3;
+  for (const id of [core.ItemId.Wood, core.ItemId.Stone]) sim.stock.set(id, 500);
+  const at = { x: sim.coreCoord!.x + 3, y: sim.coreCoord!.y + 4, layer: 0 };
+  sim.world.setTile(at, { ...sim.world.getTile(at), ground: core.GroundType.Grass, object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
+  return { sim, at };
+};
+
+describe('overhaul stage 4: research', () => {
+  it('unlocks a building by paying the lab from the team stock and keeps it through a core loss and a save', () => {
+    const { sim, at } = world();
+    expect(sim.tryBuild('furnace', at.x, at.y)).toBe(false);
+    expect(sim.tryBuild('lab', at.x, at.y)).toBe(true);
+    expect(sim.pickResearch('cannon')).toBe(false);
+    expect(sim.pickResearch('furnace')).toBe(true);
+    for (let i = 0; i < 700 && !sim.researched('furnace'); i++) sim.tick(.1, core.createEmptyInput());
+    expect(sim.researched('furnace')).toBe(true);
+    expect(sim.lockedBy('furnace')).toBeNull();
+    sim['enemyAttackStructure'](sim.coreCoord!, 1e9);
+    sim.tick(.05, core.createEmptyInput());
+    const back = core.deserializeSimulation(core.serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' }));
+    expect(back.researched('furnace')).toBe(true);
+  });
+
+  it('needs both the era research and a great raid win to move on', () => {
+    const first = core.RESEARCH.filter((r) => r.era === 1).map((r) => r.id);
+    expect(core.currentEra(first, 0)).toBe(1);
+    expect(core.currentEra([], 3)).toBe(1);
+    expect(core.currentEra(first, 1)).toBe(2);
+    expect(core.currentEra(core.RESEARCH.map((r) => r.id), 4)).toBe(5);
+  });
+});
