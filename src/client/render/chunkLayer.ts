@@ -259,7 +259,8 @@ export class ChunkLayer {
       }
     }
 
-    if (layer === 0) landscape()?.paint(ctx, wx, wy, dx, dy, meadowTone);
+    // 건널 수 없는 진짜 용암 위로는 굳은 용암 줄기가 지나지 않는다.
+    if (layer === 0 && ground !== GroundType.Lava) landscape()?.paint(ctx, wx, wy, dx, dy, meadowTone);
 
     // Grounded ambient occlusion shadow immediately south of solid walls/trees
     if (!isObjectSolid(obj)) {
