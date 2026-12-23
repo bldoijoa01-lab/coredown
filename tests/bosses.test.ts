@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BOSS, GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, bossForNight, createEmptyInput, createTileWithObject,
+  BOSS, GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, bossForNight, bossPatternFor, createEmptyInput, createTileWithObject,
   type BossKind, type EnemyEntity,
 } from '../src/core';
 
@@ -27,8 +27,8 @@ const run = (sim: GameSimulation, seconds: number, until?: () => boolean) => {
 };
 
 describe('보스', () => {
-  it('comes on nights 5 and 10 and again from night 30', () => {
-    expect([5, 10, 15, 25, 30, 35, 7].map(bossForNight)).toEqual(['charge', 'queen', null, null, 'charge', 'queen', null]);
+  it('comes every fifth night and starts over from night 30', () => {
+    expect([5, 10, 15, 20, 25, 30, 7].map(bossForNight)).toEqual(['charge', 'queen', 'storm', 'colossus', 'mother', 'charge', null]);
   });
 
   it('leads the last wave of a boss night', () => {
@@ -72,5 +72,36 @@ describe('보스', () => {
     const c = sim.carcasses[0]!;
     for (let i = 0; i < 80; i++) sim.tick(0.05, { ...createEmptyInput(), interactPressed: i === 0, aimWorldX: c.x, aimWorldY: c.y, selectedHotbarSlot: 9 });
     expect(sim.stock.get(ItemId.ChargeHorn)).toBe(1);
+  });
+
+  it('knocks people back with the storm, then lands where a spear can reach', () => {
+    const sim = arena();
+    const storm = summon(sim, 'storm', 3);
+    run(sim, BOSS.STORM_EVERY + 2, () => storm.bossPhase === 'aim');
+    expect(storm.bossPhase).toBe('aim');
+    sim.player.hp = sim.player.maxHp;
+    sim.player.invulnTimer = 0;
+    const before = { x: sim.player.x, epoch: sim.player.moveEpoch };
+    run(sim, BOSS.GUST_AIM + 0.2, () => storm.bossPhase === 'land');
+    expect(storm.bossPhase).toBe('land');
+    expect(sim.player.moveEpoch).toBe(before.epoch + 1);
+    expect(Math.abs(sim.player.x - before.x)).toBeGreaterThan(2);
+  });
+
+  it('shrugs off hits from the front as the colossus', () => {
+    const sim = arena();
+    const giant = summon(sim, 'colossus', 3);
+    giant.heading = Math.PI; // 사람 쪽(서쪽)을 본다.
+    const hp = giant.hp;
+    sim['damageEnemy'](giant, 100, 1, 0);
+    expect(hp - giant.hp).toBe(100 * BOSS.COLOSSUS_FRONT);
+    sim['damageEnemy'](giant, 100, -1, 0);
+    expect(hp - giant.hp).toBe(100 * BOSS.COLOSSUS_FRONT + 100);
+  });
+
+  it('changes tricks as the mother weakens, and mixes them when a boss returns', () => {
+    expect([1, 0.7, 0.4, 0.1].map((hp) => bossPatternFor('mother', hp, false, 0))).toEqual(['charge', 'queen', 'storm', 'colossus']);
+    expect([0, 1, 2].map((turn) => bossPatternFor('charge', 1, true, turn))).toEqual(['charge', 'queen', 'charge']);
+    expect([0, 1].map((turn) => bossPatternFor('charge', 1, false, turn))).toEqual(['charge', 'charge']);
   });
 });
