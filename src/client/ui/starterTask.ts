@@ -1,4 +1,4 @@
-import { ItemId, findBuilding, nextPrologueWave, PROLOGUE_START, prologueWaveFlag } from '../../core';
+import { CORE_UPGRADE_COSTS, ItemId, findBuilding, getItemDefinition, nextPrologueWave, PROLOGUE_START, prologueWaveFlag } from '../../core';
 
 /** 불시착한 개척자에게 관제사가 무전으로 지금 할 일 하나만 알려 준다. */
 export const RADIO_CALLER = '관제사 도담';
@@ -27,9 +27,8 @@ export interface StarterState {
   readonly underAttack?: boolean;
   /** 건물 목록으로 짓는 규칙인지. */
   readonly teamBuild?: boolean;
-  /** 채굴기를 놓았는지, 하나라도 이어졌는지. */
-  readonly minerBuilt?: boolean;
-  readonly minerLinked?: boolean;
+  /** 지금 밤인지. */
+  readonly night?: boolean;
   /** 첫 밤을 넘겼는지. */
   readonly firstNightDone?: boolean;
 }
@@ -144,38 +143,60 @@ function landingTask(s: StarterState, total: number): StarterTask {
   return radio(3, '함선을 기지로 바꾸기', `이제 버틸 자리가 필요해. 추락한 함선을 가리키고 우클릭을 눌러. 그대로 비상 기지로 접힐 거야.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
 }
 
-/** 건물 목록으로 짓는 규칙의 첫날: 창 → 제작소 → 벽 → 연결기 → 채굴기를 배우고, 첫 밤은 창으로 직접 막는다. */
+const taskOf = (s: Pick<StarterState, 'count'>, step: number, total: number, title: string, how: string, needs: readonly { id: ItemId; count: number }[] = [], craft = false): StarterTask => {
+  const materials = needs.map(({ id, count }) => ({ name: getItemDefinition(id).displayName, have: Math.min(count, s.count(id)), need: count }));
+  return { step, total, title, how, materials, craft: craft && materials.every((m) => m.have >= m.need) };
+};
+const costs = (id: string): readonly { id: ItemId; count: number }[] => findBuilding(id)?.cost ?? [];
+
+/** 첫날에는 짓는 것을 시키지 않는다: 창을 만들고 기지를 켠 뒤, 재료를 모으다가 첫 밤을 창으로 직접 막는다. */
 function teamTask(s: StarterState): StarterTask | null {
-  const total = 9;
+  const total = 6;
   if (s.firstNightDone || s.coreLevel > 1) return null;
-  const say = (step: number, title: string, how: string, needs: readonly [ItemId, number][] = [], craft = false): StarterTask => {
-    const materials = needs.map(([id, need]) => ({ name: NAMES[id] ?? '', have: Math.min(need, s.count(id)), need }));
-    return { step, total, title, how, materials, craft: craft && materials.every((m) => m.have >= m.need) };
-  };
-  const costs = (id: string): [ItemId, number][] => (findBuilding(id)?.cost ?? []).map((c) => [c.id, c.count]);
   const landing = s.hasCore ? null : landingTask(s, total);
   if (landing && landing.step < 3) return landing;
   if (!SPEARS.some((id) => s.count(id) > 0)) {
-    return say(3, '몸을 지킬 창 만들기', '서두를 것 없어. 준비가 끝날 때까지 해는 안 져. C를 눌러 ‘목재/돌 창’부터 만들어. 재료는 화물 상자에서 챙긴 걸로 충분해.',
-      [[ItemId.Wood, 4], [ItemId.Stone, 2], [ItemId.Fiber, 2]], true);
+    return taskOf(s, 3, total, '몸을 지킬 창 만들기', '서두를 것 없어. 창을 만들 때까지 해는 안 져. C를 눌러 ‘목재/돌 창’부터 만들어. 재료는 화물 상자에서 챙긴 걸로 충분해.',
+      [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.Fiber, count: 2 }], true);
   }
   if (landing) return { ...landing, step: 4 };
-  if (!s.flags.has('build:workshop')) {
-    return say(5, '먼저 제작소부터!', 'C를 눌러 ‘제작소’를 만들어. 가방에 들어오면 손에 들고 기지 곁 땅을 눌러 놓아. 재료는 팀 창고에 넣어 뒀어(코어를 우클릭하면 보여).', costs('workshop'));
+  if (s.night) return taskOf(s, 6, total, '첫 밤은 창으로!', '온다! 화살표가 가리키는 쪽이야. 창을 들고 놈을 향해 클릭해서 찔러. 기지 곁에서 싸우면 기지도 같이 쏴 줘.');
+  if (!PICKAXES.some((id) => s.count(id) > 0)) {
+    return taskOf(s, 5, total, '돌 곡괭이 만들기', '오늘 밤은 창 하나로 버틸 거야. 해 지기 전에 곡괭이부터 챙기자. C를 눌러 ‘돌 곡괭이’를 만들어.',
+      [{ id: ItemId.Wood, count: 3 }, { id: ItemId.Fiber, count: 2 }], true);
   }
-  if (!['wood_wall', 'stone_wall', 'reinforced_wall'].some((id) => s.flags.has(`build:${id}`))) {
-    return say(6, '벽부터 둘러!', '제작소 곁에서 C를 눌러 ‘나무 벽’의 ‘×10’을 눌러. 가방에 들어온 벽을 손에 들고 기지 둘레를 누른 채 끌어서 둘러.', costs('wood_wall'));
+  return taskOf(s, 5, total, '해 지기 전에 재료 모으기', '함선 옆 붉은 크리스탈을 캐 둬. 내일 이걸로 기지를 올리면 대포가 열려. 첫 밤은 약하니까 창으로 막을 수 있어.', CORE_UPGRADE_COSTS[2]);
+}
+
+export interface GrowthState {
+  readonly coreLevel: number;
+  readonly turrets: number;
+  readonly labs: number;
+  readonly flags: ReadonlySet<string>;
+  readonly minerBuilt: boolean;
+  readonly minerLinked: boolean;
+  count(id: ItemId): number;
+}
+
+/** 첫 밤 뒤: 기지를 올려 하나가 열릴 때마다 그것을 짓게 하고, 연구소까지 지으면 맡긴다. */
+export function growthTask(s: GrowthState): StarterTask {
+  const say = (title: string, how: string, needs?: readonly { id: ItemId; count: number }[]): StarterTask => taskOf(s, 0, 0, title, how, needs);
+  const built = (...ids: string[]): boolean => ids.some((id) => s.flags.has(`build:${id}`));
+  if (s.coreLevel <= 1) return say('기지 올리기', '첫 밤을 넘겼어! 이제 창만으론 벅차. 재료를 모아 코어를 우클릭하고 ‘올리기’를 눌러. 그러면 대포가 열려.', CORE_UPGRADE_COSTS[2]);
+  if (s.turrets === 0) {
+    if (!built('workshop')) return say('제작소 짓기', '대포가 열렸어! 만들려면 제작소가 있어야 해. C를 눌러 ‘제작소’를 만들고, 손에 들고 기지 곁 땅을 눌러 놓아.', costs('workshop'));
+    return say('첫 대포 세우기', '제작소 곁에서 C를 눌러 ‘대포’를 만들어. 기지 가까이에 놓으면 알아서 쏴.', costs('cannon'));
   }
-  if (!s.flags.has('build:connector')) {
-    return say(7, '연결기 놓기', '기계는 연결기로 이어야 돌아가. 제작소에서 ‘연결기’를 만들어 손에 들고 함선 옆 붉은 광맥 가까이에 놓아. 기지에서 8칸까지 닿아.', costs('connector'));
+  if (s.coreLevel === 2) {
+    if (!built('wood_wall', 'stone_wall', 'reinforced_wall')) return say('벽으로 막아 주기', '대포가 쏘는 동안 놈들을 붙잡아 둘 벽이 필요해. 제작소에서 ‘나무 벽’의 ‘×10’을 눌러 만들고, 손에 들고 대포 앞을 끌어서 둘러.', costs('wood_wall'));
+    if (!built('connector')) return say('연결기 놓기', '이제 캐는 건 기계한테 맡기자. 기계는 연결기로 이어야 돌아가. ‘연결기’를 만들어 함선 옆 붉은 광맥 가까이에 놓아. 기지에서 8칸까지 닿아.', costs('connector'));
+    if (!s.minerBuilt) return say('채굴기 놓기', '제작소에서 ‘채굴기’를 만들고, 손에 들고 붉은 광맥 바로 옆 칸을 눌러. 네 면에 다 붙일 수 있어.', costs('miner'));
+    if (!s.minerLinked) return say('연결기로 잇기', '채굴기가 아직 끊겨 있어. 기지에서부터 8칸 안에 하나, 거기서 또 8칸 안에 하나씩 채굴기까지 이어 놔.', costs('connector'));
+    return say('기지 한 번 더 올리기', '이제부턴 날아오는 놈도 와. 대포는 그런 놈한테 약해. 코어를 한 번 더 올리면 화살 포탑이 열려.', CORE_UPGRADE_COSTS[3]);
   }
-  if (!s.minerBuilt) {
-    return say(8, '채굴기 놓기', '캐는 건 기계한테 맡기자. 제작소에서 ‘채굴기’를 만들고, 손에 들고 붉은 광맥 바로 옆 칸을 눌러. 네 면에 다 붙일 수 있어.', costs('miner'));
-  }
-  if (!s.minerLinked) {
-    return say(8, '연결기로 잇기', '아직 끊겨 있어. 기지에서부터 8칸 안에 하나, 거기서 또 8칸 안에 하나씩 채굴기까지 이어 놔. 놓을 때 보이는 원이 닿는 거리야.', costs('connector'));
-  }
-  return say(9, '첫 밤 막기', '준비 끝! 이제 해가 져. 창을 들고 벽 뒤에서 위쪽 알림의 방향을 막아. 다친 건 우클릭을 꾹 눌러 고쳐.');
+  if (!built('turret') && s.turrets < 2) return say('화살 포탑 세우기', '화살 포탑이 열렸어! 날아오는 놈은 이게 잡아. 제작소에서 만들어 기지 곁에 세워.', costs('turret'));
+  if (!s.labs) return say('연구소 짓기', '더 센 건 연구해야 열려. 제작소에서 ‘연구소’를 만들어 기지 곁에 놓고, 우클릭해서 연구를 골라.', costs('lab'));
+  return say('이제부턴 네 마음대로', '이제 알아서 키워 봐. 연구를 하면 새 건물이 열리고, 자신 있으면 코어에서 대습격을 불러. 막히면 안내서(B)를 펼쳐.');
 }
 
 /** 첫 두 번의 습격 동안의 교신. 창으로 한 번, 포탑으로 한 번 막는다. */

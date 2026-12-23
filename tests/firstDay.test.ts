@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
 import { touchWording } from '../src/client/input/touchControls';
-import { starterTask, type StarterState } from '../src/client/ui/starterTask';
+import { growthTask, starterTask, type StarterState } from '../src/client/ui/starterTask';
 
 const { ItemId, TileObjectType } = core;
 const run = (sim: core.GameSimulation, seconds: number) => { for (let t = 0; t < seconds; t += .1) sim.tick(.1, core.createEmptyInput()); };
@@ -21,7 +21,7 @@ const build = (sim: core.GameSimulation, id: string, spots: readonly { x: number
   for (let t = 0; t < 1200 && !sim.kitCount(id); t++) sim.tick(.1, core.createEmptyInput());
   const spot = spots.find((c) => !sim.buildProblem(id, { ...c, layer: 0 }));
   expect(spot, id).toBeDefined();
-  sim.player.x = spot!.x + (id === 'workshop' ? 2.5 : 1.5); sim.player.y = spot!.y + .5;
+  sim.player.x = spot!.x + (['workshop', 'cannon', 'lab'].includes(id) ? 2.6 : 1.5); sim.player.y = spot!.y + .5;
   expect(sim.tryBuild(id, spot!.x, spot!.y), id).toBe(true);
 };
 const around = (c: { x: number; y: number }, r: number) => {
@@ -29,14 +29,18 @@ const around = (c: { x: number; y: number }, r: number) => {
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) out.push({ x: c.x + dx, y: c.y + dy });
   return out.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y));
 };
-const step = (sim: core.GameSimulation, spear = true) => starterTask({
-  hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: 1, flags: sim.guideFlags, players: 1, furnaces: 0, shared: false, geared: false,
-  count: (id) => (id === ItemId.WoodSpear && spear ? 1 : sim.teamCount(id)), shipBase: true, moved: true, crates: 0, teamBuild: true,
-  firstNightDone: (sim.nights?.night ?? 1) > 1, minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked,
+const step = (sim: core.GameSimulation) => starterTask({
+  hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: sim.coreState!.level, flags: sim.guideFlags, players: 1, furnaces: 0, shared: false, geared: false,
+  count: (id) => sim.teamCount(id), shipBase: true, moved: true, crates: 0, teamBuild: true, night: sim.isNight(),
+  firstNightDone: (sim.nights?.night ?? 1) > 1,
 } satisfies StarterState);
+const grow = (sim: core.GameSimulation) => growthTask({
+  coreLevel: sim.coreState!.level, turrets: sim.turrets.size, labs: sim.researchStations.size, flags: sim.guideFlags,
+  minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked, count: (id) => sim.teamCount(id),
+}).title;
 
 describe('천천히 배우는 첫날', () => {
-  it('waits in daylight with no raid until the circuit is done', () => {
+  it('waits in daylight with no raid until someone has a spear', () => {
     const sim = world(7);
     run(sim, 900);
     expect(sim.timeOfDay).toBeLessThan(core.NIGHT.DUSK);
@@ -49,39 +53,61 @@ describe('천천히 배우는 첫날', () => {
     expect(back.practicing).toBe(true);
   });
 
-  it('leads wall → connector → miner from the starting stock alone, then survives the first night', () => {
+  it('first night is fought with a spear alone, with nothing built', () => {
     for (const seed of [7919, 7919 * 4, 7919 * 11, 42]) {
       const sim = world(seed);
       const base = sim.coreCoord!;
-      expect(step(sim, false)?.step).toBe(3);
-      expect(step(sim)).toMatchObject({ title: '먼저 제작소부터!' });
-      build(sim, 'workshop', around({ x: base.x - 3, y: base.y + 3 }, 3));
-      expect(step(sim)).toMatchObject({ title: '벽부터 둘러!' });
-      expect(touchWording(step(sim)!.how)).toContain('가방을 열어 ‘나무 벽’');
-      expect(sim.buildProblem('cannon', { x: base.x, y: base.y + 3, layer: 0 })).toContain('Lv.2');
-      build(sim, 'wood_wall', around({ x: base.x, y: base.y + 5 }, 3));
-      expect(step(sim)?.title).toBe('연결기 놓기');
-      build(sim, 'connector', around({ x: base.x + 6, y: base.y }, 2));
-      expect(step(sim)?.title).toBe('채굴기 놓기');
+      expect(step(sim)?.step).toBe(3);
       expect(sim.practicing).toBe(true);
-      // 함선 옆 광맥의 네 면에 붙인다.
-      const faces = around(base, 8).filter((c) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
-        sim.world.getTile({ x: c.x + dx!, y: c.y + dy!, layer: 0 }).object === TileObjectType.CopperOreWall));
-      expect(faces.length).toBeGreaterThan(0);
-      build(sim, 'miner', faces);
-      run(sim, .2);
+      sim.player.inventory.addItem(ItemId.WoodSpear, 1);
+      expect(step(sim)?.title).toBe('돌 곡괭이 만들기');
+      sim.player.inventory.addItem(ItemId.StonePickaxe, 1);
+      expect(step(sim)?.title).toBe('해 지기 전에 재료 모으기');
+      run(sim, .3);
       expect(sim.practicing).toBe(false);
-      run(sim, .2);
       expect(sim.nights!.planned).toBe(true);
-      expect(step(sim)?.title).toBe('첫 밤 막기');
+      sim.timeOfDay = core.NIGHT.DUSK;
+      expect(step(sim)?.title).toBe('첫 밤은 창으로!');
       sim.player.x = base.x + .5; sim.player.y = base.y + 2;
       let met = 0;
       for (let i = 0; i < 9000 && sim.nights!.night === 1; i++) { sim.tick(.1, core.createEmptyInput()); met = Math.max(met, sim.enemies.filter((e) => !e.isNestGuard && !e.nightRoamer).length); }
       expect(met).toBeGreaterThan(0);
       expect(sim.nights!.night).toBe(2);
       expect(sim.nights!.losses ?? 0).toBe(0);
-      expect(sim.coreState!.level).toBe(1);
+      expect(step(sim)).toBeNull();
     }
+  });
+
+  it('then opens one thing at a time: core → cannon → walls and miners → arrow turret → lab', () => {
+    const sim = world(7919);
+    const base = sim.coreCoord!;
+    const near = around({ x: base.x, y: base.y + 5 }, 6);
+    const raise = () => { sim.player.x = base.x + 1.5; sim.player.y = base.y + .5; expect(sim.tryUpgradeCore().ok).toBe(true); };
+    for (const id of [ItemId.CopperOre, ItemId.Wood, ItemId.Stone, ItemId.IronOre]) sim.stock.set(id, 500);
+    expect(sim.lockedBy('cannon')).toBe('코어 Lv.2');
+    expect(grow(sim)).toBe('기지 올리기');
+    raise();
+    expect(grow(sim)).toBe('제작소 짓기');
+    build(sim, 'workshop', around({ x: base.x - 3, y: base.y + 3 }, 3));
+    expect(grow(sim)).toBe('첫 대포 세우기');
+    build(sim, 'cannon', near);
+    expect(grow(sim)).toBe('벽으로 막아 주기');
+    build(sim, 'wood_wall', near);
+    expect(grow(sim)).toBe('연결기 놓기');
+    build(sim, 'connector', around({ x: base.x + 6, y: base.y }, 2));
+    expect(grow(sim)).toBe('채굴기 놓기');
+    // 함선 옆 광맥의 네 면에 붙인다.
+    build(sim, 'miner', around(base, 8).filter((c) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
+      sim.world.getTile({ x: c.x + dx!, y: c.y + dy!, layer: 0 }).object === TileObjectType.CopperOreWall)));
+    run(sim, .2);
+    expect(grow(sim)).toBe('기지 한 번 더 올리기');
+    raise();
+    expect(grow(sim)).toBe('화살 포탑 세우기');
+    build(sim, 'turret', near);
+    expect(grow(sim)).toBe('연구소 짓기');
+    build(sim, 'lab', near);
+    expect(grow(sim)).toBe('이제부턴 네 마음대로');
+    expect(touchWording('제작소 곁에서 C를 눌러')).toContain('가방을 열어');
   });
 
   it('wakes a downed beginner without waiting for a morning that never comes', () => {

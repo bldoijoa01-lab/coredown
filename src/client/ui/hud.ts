@@ -26,7 +26,7 @@ import { findRelic } from '../../core/simulation/relics';
 import { laterRadio } from './laterRadio';
 import { interactPrompt, type Prompt } from './interactPrompt';
 import { keyGuide } from './keyGuide';
-import { RADIO_CALLER, hasStarterGear, starterTask } from './starterTask';
+import { RADIO_CALLER, hasStarterGear, growthTask, starterTask } from './starterTask';
 import { loadPins, savePins, togglePin, type MapPin } from './mapPins';
 import type { SlotRef } from '../../core/simulation/playerState';
 import {
@@ -808,7 +808,7 @@ export class Stage1Hud {
       hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: sim.coreState?.level ?? 1,
       flags: sim.guideFlags, count: (id) => sim.teamCount(id),
       teamBuild: true, firstNightDone: (sim.nights?.night ?? 1) > 1,
-      minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked,
+      night: sim.isNight(),
       players: sim.getConnectedPlayers().length,
       furnaces: sim.furnaces.size,
       shipBase: sim.hasShipBase,
@@ -824,14 +824,11 @@ export class Stage1Hud {
         ? '괜찮아, 이번엔 함선이 전부 되살렸어. 놈들이 온 쪽에 벽을 두르고 포탑을 늘려. 다친 건물은 우클릭을 꾹 눌러 고치면 돼. 다음부터는 창고랑 건물을 잃어.'
         : '코어가 또 깨져서 창고와 건물을 잃었어. 며칠은 놈들이 약하니까 채굴기부터 다시 짓자.')
       : nights?.great && !nights.started ? word('대습격 준비', `${nights.forced ? '너무 오래 미뤘어. 놈들이 먼저 몰려온다! ' : ''}오늘 밤 세 방향에서 대장이 끼어 온다. 지도에서 방향을 보고 벽과 포탑을 채워. 다친 건 우클릭 꾹으로 고쳐.`) : null;
-    // 첫 밤을 넘기면 하나씩 시키지 않고, 할 수 있는 것만 한 번 알려 준 뒤 맡긴다.
-    // 첫 밤 뒤에는 코어 업그레이드 두 번으로 포탑을 열고, 그 뒤는 맡긴다.
-    const upgradeTask = (next: 2 | 3, title: string, how: string) => ({ ...word(title, how),
-      materials: CORE_UPGRADE_COSTS[next].map(({ id, count }) => ({ name: getItemDefinition(id).displayName, have: Math.min(count, sim.teamCount(id)), need: count })) });
-    const handover = !nights || !sim.coreCoord || nights.night <= 1 ? null
-      : level === 1 ? upgradeTask(2, '기지 올리기', '첫 밤을 넘겼어! 이번엔 기지를 올리자. 재료를 모아 코어를 우클릭하고 ‘올리기’를 눌러. 그러면 대포·돌 벽·지뢰·연구소가 열려.')
-      : level === 2 ? upgradeTask(3, '대포를 만들 수 있어!', '이제 제작소에서 ‘대포’를 만들어 벽 뒤에 세워. 날아오는 놈은 화살 포탑이 잘 잡으니, 코어를 한 번 더 올리자.')
-      : word('이제부턴 네 마음대로', '이제 알아서 키워 봐. 연구소를 지으면 새 건물이 열리고, 자신 있으면 코어에서 대습격을 불러. 막히면 안내서(B)를 펼쳐.');
+    // 첫 밤 뒤에는 기지를 올려 열리는 것을 하나씩 알려 주고, 연구소부터는 맡긴다.
+    const handover = !nights || !sim.coreCoord || (nights.night <= 1 && level <= 1) ? null : growthTask({
+      coreLevel: level, turrets: sim.turrets.size, labs: sim.researchStations.size, flags: sim.guideFlags,
+      minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked, count: (id) => sim.teamCount(id),
+    });
     const task = alarm ?? early ?? handover ?? laterRadio({
       flags: sim.guideFlags, coreLevel: level, lamps: sim.electricLamps.size, nightly: !!sim.nights,
       power: {
@@ -1321,7 +1318,7 @@ export class Stage1Hud {
       const noise = Math.round(nights.noise * 100);
       const [title, detail] = sim.isNight()
         ? [`${nights.night}번째 밤 · ${nights.started && nights.raided ? '오늘 습격을 다 막았어요' : '조용한 밤이에요'}`, '']
-        : sim.practicing ? [`${timeLabel} · 첫 밤 준비`, '벽·채굴기·연결기를 갖추면 해가 져요. 천천히 해요']
+        : sim.practicing ? [`${timeLabel} · 첫 밤 준비`, '창을 만들 때까지 해가 지지 않아요. 천천히 해요']
         : !nights.planned ? [`${timeLabel} · 오늘 밤은 조용해요`, '다음 날부터 밤마다 습격이 와요']
         : !nights.attacks.length ? [`${timeLabel} · 오늘 밤은 조용해요`, '오늘 밤 올 둥지를 없앴어요']
         : [`오늘 밤: ${nightAttackText(sim)}`, `${nights.great ? '대습격 · ' : ''}약 ${sim.nightEnemyTotal}마리${noise ? ` (소음 +${noise}%)` : ''}`];
