@@ -1,4 +1,4 @@
-import { AMMO_NAMES, ERA_NAMES, OUTPOST, RESEARCH, FEATURES, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
+import { AMMO_COST, AMMO_NAMES, ERA_NAMES, OUTPOST, RESEARCH, FEATURES, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
   type AmmoKind, type GameSimulation, type IGameTransport } from '../../core';
 
 /** 곁의 건물을 우클릭하면 뜨는 업그레이드 창. */
@@ -92,7 +92,7 @@ export class BuildingPanel {
     const max = MAX_LEVEL[sim.coreState?.level ?? 1];
     const ammo = sim.nights?.ammo;
     const lab = object === TileObjectType.ResearchStation;
-    const sig = JSON.stringify([coord, object, level, max, cost?.map((c) => sim.teamCount(c.id)), mod?.kind === 'ammo' && ammo, lab && [sim.nights?.tech, sim.era]]);
+    const sig = JSON.stringify([coord, object, level, max, cost?.map((c) => sim.teamCount(c.id)), mod?.kind === 'ammo' && [ammo, sim.researched('ammo'), sim.stock.get(AMMO_COST[ammo?.type ?? 'pierce'])], lab && [sim.nights?.tech, sim.era]]);
     if (sig === this.sig) return;
     this.sig = sig;
     this.element.hidden = false;
@@ -112,12 +112,16 @@ export class BuildingPanel {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = `btn${(ammo?.type ?? 'pierce') === type ? ' btn-active' : ''}`;
+        const locked = type !== 'pierce' && !sim.researched('ammo');
         button.textContent = AMMO_NAMES[type];
+        button.disabled = locked;
+        if (locked) button.title = '연구소에서 특수탄을 연구하면 고를 수 있어요';
         button.onclick = () => { this.transport().requestSetAmmo(type); this.sig = ''; };
         row.appendChild(button);
       }
       const left = document.createElement('p');
-      left.textContent = `남은 특수탄 ${ammo?.charges ?? 0}발`;
+      const material = AMMO_COST[ammo?.type ?? 'pierce'];
+      left.textContent = `남은 탄약 ${ammo?.charges ?? 0}발 · 재료: ${getItemDefinition(material).displayName} ${sim.stock.get(material) ?? 0}개`;
       this.element.append(row, left);
     }
 

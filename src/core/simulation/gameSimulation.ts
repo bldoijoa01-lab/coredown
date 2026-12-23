@@ -1,7 +1,7 @@
 import { ERA_NAMES, LAB_PER_SECOND, MAX_TIER, RESEARCH_EFFECT, createTech, currentEra, findResearch, researchFor, type ResearchId } from './research';
 import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost } from './outposts';
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
-import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP } from './build';
+import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP } from './build';
 import { FEATURES } from '../config/features';
 import { isParkedCard } from './dawnCards';
 import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
@@ -49,6 +49,7 @@ import {
   type TileCoord,
 } from '../world/coords';
 import { BiomeType, GroundType, TileObjectType, isObjectSolid } from '../world/types';
+import { FIRST_DAY, FIRST_DAY_DONE, FIRST_DAY_START, isFirstDay } from './firstDay';
 import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
 import { CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
 import { PowerGrid, wireCapacityWatts, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
@@ -771,7 +772,7 @@ export class GameSimulation {
 
   /** 접속한 모두가 쓰러져 아침을 기다리는 중인지. */
   public get fastForward(): boolean {
-    if (!FEATURES.twoNights || !this.coreCoord || !this.nights) return false;
+    if (!FEATURES.twoNights || !this.coreCoord || !this.nights || isFirstDay(this.guideFlags)) return false;
     const connected = this.getConnectedPlayers();
     return connected.length > 0 && connected.every((p) => !p.isAlive);
   }
@@ -806,8 +807,10 @@ export class GameSimulation {
       return;
     }
     const nextTime = this.timeOfDay + (safeDt * this.nightPace) / BALANCE.DAY_CYCLE_SECONDS;
-    this.day += Math.floor(nextTime);
-    this.timeOfDay = nextTime % 1;
+    if (!this.holdsFirstDay(nextTime)) {
+      this.day += Math.floor(nextTime);
+      this.timeOfDay = nextTime % 1;
+    }
     isNight = this.isNight();
 
     if (this.phase === GamePhase.ActiveDefense) {
@@ -917,6 +920,7 @@ export class GameSimulation {
     this.tickFurnaces(safeDt);
     this.tickPower(safeDt);
     this.tickAssemblers(safeDt);
+    this.tickFirstDay();
     this.tickResearch(safeDt);
     this.tickOutposts(safeDt);
     for (const p of this.getConnectedPlayers()) {
@@ -1384,7 +1388,7 @@ export class GameSimulation {
 
     if (!n.started) {
       // 연습 습격이 늦게 끝나도 그 밤을 거르지 않는다. 밤에 정해지면 준비할 시간을 잠깐 준다.
-      if (!n.planned && (!night || elapsed < NIGHT.LATE_PLAN_SECONDS)) {
+      if (!n.planned && !isFirstDay(this.guideFlags) && (!night || elapsed < NIGHT.LATE_PLAN_SECONDS)) {
         this.planNight(n);
         if (n.planned && (night || this.timeOfDay >= NIGHT.PLAN_UNTIL)) n.hold = NIGHT.LATE_WARN_SECONDS;
       }
@@ -1827,6 +1831,11 @@ export class GameSimulation {
 
       p.reviveProgress = Math.max(0, p.reviveProgress - dt * 2);
       if (FEATURES.twoNights && this.coreCoord && this.nights) {
+        if (isFirstDay(this.guideFlags)) {
+          p.downedTimer = Math.min(p.downedTimer, FIRST_DAY.WAKE_SECONDS) - dt;
+          if (p.downedTimer <= 0) this.respawnPlayerAtCore(p);
+          return;
+        }
         // 남은 시간은 아침까지다. 일어나는 것은 wakeDowned가 한다.
         p.downedTimer = ((0.2 - this.timeOfDay + 1) % 1) * BALANCE.DAY_CYCLE_SECONDS;
         return;
@@ -2968,6 +2977,22 @@ export class GameSimulation {
     return total;
   }
 
+  /** 코어 곁에서 창고의 재료를 가방으로 꺼낸다. 가방에 들어간 만큼만 빠진다. */
+  public withdrawStock(id: ItemId, count: number, playerId = this.localPlayerId): number {
+    const p = this.players.get(playerId);
+    const core = this.coreCoord;
+    const want = Math.min(Math.floor(count), this.stock.get(id) ?? 0);
+    if (!p || !core || !p.isAlive || p.layer !== core.layer || !(want > 0)) return 0;
+    if (Math.hypot(core.x + 0.5 - p.x, core.y + 0.5 - p.y) > BALANCE.ROCKET_BOARD_RADIUS) {
+      this.emitToast('코어 곁에서 꺼낼 수 있어요.', playerId);
+      return 0;
+    }
+    const taken = want - p.inventory.addItem(id, want);
+    if (taken) this.stock.set(id, this.stock.get(id)! - taken);
+    this.emitToast(taken ? `${getItemDefinition(id).displayName} ${taken}개를 꺼냈어요.` : '가방이 가득 찼어요.', playerId);
+    return taken;
+  }
+
   /** 지을 수 있는지. 못 지으면 까닭을 돌려준다. */
   public buildProblem(buildingId: string, target: TileCoord, playerId = this.localPlayerId): string | null {
     const spec = findBuilding(buildingId);
@@ -3034,7 +3059,7 @@ export class GameSimulation {
   }
 
   public setAmmo(type: AmmoKind): boolean {
-    if (!FEATURES.tech || !this.nights || !(type in AMMO_NAMES)) return false;
+    if (!FEATURES.tech || !this.nights || !(type in AMMO_NAMES) || (type !== 'pierce' && !this.researched('ammo'))) return false;
     this.nights.ammo = { type, charges: this.nights.ammo?.charges ?? 0 };
     return true;
   }
@@ -4035,7 +4060,7 @@ export class GameSimulation {
     this.guideFlags.add('found:wreck');
     this.grantRewards(p, this.wreckRewards());
     this.commitCorePlacement({ x, y, layer: 0 });
-    this.guideFlags.add(PROLOGUE_START);
+    this.guideFlags.add(FEATURES.teamBuild ? FIRST_DAY_START : PROLOGUE_START);
     this.emitToast('함선 AI · 철컥, 철컥. 함선을 비상 기지로 전환했어요. 쓸 만한 부품도 회수했어요.');
     for (const listener of this.milestoneListeners) listener();
   }
@@ -5119,7 +5144,8 @@ export class GameSimulation {
     const fieldIndex = getFieldCargoCrates(this.world.seed, this.world.generator.layout).findIndex(at);
     const loot = start >= 0 ? CARGO_LOOT[start] : FIELD_CARGO_LOOT[fieldIndex];
     const chest = this.chests.get(tileKey(coord))!;
-    for (const { id, count } of loot ?? []) chest.addItem(id, count);
+    // 건물 목록으로 짓는 규칙에서는 첫 대포를 직접 짓는다.
+    for (const { id, count } of loot ?? []) if (!FEATURES.teamBuild || start < 0 || id !== ItemId.TurretItem) chest.addItem(id, count);
     if (start < 0 && fieldIndex === 1) {
       const relic = this.takeRelic('hold', coord.x, coord.y);
       chest.addItem(relic.id, relic.count);
@@ -5469,13 +5495,14 @@ export class GameSimulation {
 
   private tickAmmoFactory(key: string, coord: TileCoord, dt: number, hubs: Hub[]): void {
     const n = this.nights;
-    const iron = this.stock.get(ItemId.IronIngot) ?? 0;
     const ammo = n && (n.ammo ??= { type: 'pierce', charges: 0 });
-    if (!ammo || iron < 1 || ammo.charges >= AMMO.CAP || !this.isLinked(coord, hubs)) { this.workSeconds.delete(key); return; }
+    const material = AMMO_COST[ammo?.type ?? 'pierce'];
+    const have = this.stock.get(material) ?? 0;
+    if (!ammo || have < 1 || ammo.charges >= AMMO.CAP || !this.isLinked(coord, hubs)) { this.workSeconds.delete(key); return; }
     const time = (this.workSeconds.get(key) ?? 0) + dt;
     if (time < AMMO.SECONDS) { this.workSeconds.set(key, time); return; }
     this.workSeconds.set(key, 0);
-    this.stock.set(ItemId.IronIngot, iron - 1);
+    this.stock.set(material, have - 1);
     ammo.charges = Math.min(AMMO.CAP, ammo.charges + AMMO.SHOTS);
   }
 
@@ -5651,7 +5678,7 @@ export class GameSimulation {
             t.coord.layer,
             t.aimAngleRad,
             BALANCE.TURRET_PROJECTILE_SPEED * (kind === 'sniper' ? 2 : 1),
-            Math.round(this.turretDamage(t.coord) * (stats.damage / TURRET_STATS.arrow.damage) * levelScale(mod?.level) * (special === 'pierce' ? AMMO.PIERCE_DAMAGE : 1)),
+            Math.round(this.turretDamage(t.coord) * (stats.damage / TURRET_STATS.arrow.damage) * levelScale(mod?.level) * (special === 'pierce' ? AMMO.PIERCE_DAMAGE : 1) * (kind === 'cannon' && this.researched('cannon') ? RESEARCH_EFFECT.CANNON : 1)),
             1.4,
             range + 1.5,
             stats.color,
@@ -7678,9 +7705,32 @@ export class GameSimulation {
     }
   }
 
-  /** 함선을 켠 직후의 연습 습격이 남아 있는지. */
+  /** 준비가 끝나기 전에는 첫날의 해가 오후에서 멈춘다. */
+  private holdsFirstDay(nextTime: number): boolean {
+    if (!this.nights || this.timeOfDay >= FIRST_DAY.HOLD_AT || nextTime < FIRST_DAY.HOLD_AT) return false;
+    return isFirstDay(this.guideFlags) || (FEATURES.teamBuild && this.hasShipBase && !this.coreCoord);
+  }
+
+  /** 이어진 채굴기가 하나라도 있는지. */
+  public get minerLinked(): boolean {
+    const hubs = this.connectorHubs();
+    return [...this.miners.values()].some((m) => this.isLinked(m.coord, hubs));
+  }
+
+  /** 대포(포탑)·탄약·이어진 채굴기가 갖춰지면 첫날 준비가 끝나고 해가 다시 움직인다. */
+  private tickFirstDay(): void {
+    if (!isFirstDay(this.guideFlags)) return;
+    // 이미 밤이면(늦게 켠 월드) 배우는 시간은 끝난 것이다.
+    if (this.isNight()) { this.guideFlags.add(FIRST_DAY_DONE); return; }
+    if (!this.turrets.size || !this.nights?.ammo?.charges || !this.minerLinked) return;
+    this.guideFlags.add(FIRST_DAY_DONE);
+    this.emitToast('회로 완성! 구리 → 탄약 → 대포가 알아서 이어져요. 이제 곧 첫 밤이 와요.');
+    for (const listener of this.milestoneListeners) listener();
+  }
+
+  /** 첫 밤 준비(예전 월드는 연습 습격)가 남아 있는지. */
   public get practicing(): boolean {
-    return this.guideFlags.has(PROLOGUE_START) && nextPrologueWave(this.guideFlags) !== null;
+    return isFirstDay(this.guideFlags) || (this.guideFlags.has(PROLOGUE_START) && nextPrologueWave(this.guideFlags) !== null);
   }
 
   /** 낮에 코어에서 대습격에 동의한다. 접속자의 과반이면 그날 밤에 온다. */
@@ -7690,7 +7740,7 @@ export class GameSimulation {
     if (!FEATURES.twoNights || !n || !p?.isAlive || !this.coreCoord || n.great) return false;
     if (FEATURES.tech && (n.tier ?? 0) >= MAX_TIER && (this.coreState?.level ?? 1) >= 3) return false;
     if (this.practicing) {
-      this.emitToast('연습 습격을 먼저 막아 주세요.', playerId);
+      this.emitToast('첫 밤 준비를 먼저 마쳐 주세요.', playerId);
       return false;
     }
     if (n.started || this.isNight()) {

@@ -94,6 +94,7 @@ export type PlayerAction =
   | { type: 'upgrade_core' }
   | { type: 'build'; buildingId: string; x: number; y: number }
   | { type: 'deposit_stock' }
+  | { type: 'withdraw_stock'; itemId: ItemId; count: number }
   | { type: 'call_great_raid' }
   | { type: 'travel_outpost'; to: number | null }
   | { type: 'manage_outpost'; x: number; y: number; op: 'mine' | 'fort' | 'link' | 'collect' }

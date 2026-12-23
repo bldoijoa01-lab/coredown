@@ -1869,3 +1869,9 @@ button.dawn-card:active { transform:translateY(-4px); }
 @media (pointer: coarse) { .build-item { width:104px; padding:10px 2px; } .build-item img { width:30px; height:30px; } .build-item strong { font-size:14px; } .build-open { min-height:44px; min-width:110px; } }
 .build-bar p { margin:0; padding:2px 8px; font-size:11px; background:#081721cc; color:#d8ecf2; }
 .stock-row { font-size:11px; display:flex; flex-wrap:wrap; gap:2px 8px; max-width:270px; }
+
+.stock-box { margin-bottom:6px; }
+.stock-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; margin-top:4px; }
+.stock-item { display:flex; align-items:center; gap:6px; min-height:30px; padding:3px 7px; font-size:12px; text-align:left; }
+.stock-item img { width:18px; height:18px; image-rendering:pixelated; }
+.stock-item span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

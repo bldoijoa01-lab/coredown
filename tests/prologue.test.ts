@@ -1,3 +1,4 @@
+import './classicRules';
 import { describe, expect, it } from 'vitest';
 import { GameSimulation, NEW_WORLD_LAYOUT, createEmptyInput, deserializeSimulation, nextPrologueWave, serializeSimulation } from '../src/core';
 

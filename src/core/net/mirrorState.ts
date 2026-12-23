@@ -562,6 +562,9 @@ export function applyClientAction(
     case 'deposit_stock':
       sim.depositStock(playerId);
       break;
+    case 'withdraw_stock':
+      sim.withdrawStock(action.itemId, action.count, playerId);
+      break;
     case 'upgrade_core':
       sim.tryUpgradeCore(playerId);
       break;

@@ -31,6 +31,7 @@ export * from './simulation/industry';
 export * from './simulation/underground';
 export * from './net/crew';
 export * from './simulation/prologue';
+export * from './simulation/firstDay';
 export * from './simulation/nightRaids';
 export * from './simulation/dawnCards';
 export * from './simulation/relics';
