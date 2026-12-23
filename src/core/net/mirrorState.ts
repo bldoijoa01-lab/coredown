@@ -547,6 +547,9 @@ export function applyClientAction(
     case 'set_ammo':
       sim.setAmmo(action.ammo);
       break;
+    case 'pick_research':
+      sim.pickResearch(action.id as Parameters<typeof sim.pickResearch>[0]);
+      break;
     case 'call_great_raid':
       sim.callGreatRaid(playerId);
       break;

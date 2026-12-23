@@ -1,3 +1,4 @@
+import type { ResearchId } from '../../core';
 import type { SignalDirection } from '../../core/simulation/antenna';
 import { MovementPredictor } from '../../core/net/movementPrediction';
 import type { MoveAmount } from '../../core/items/inventory';
@@ -518,6 +519,10 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.setAmmo(ammo);
   }
 
+  public requestPickResearch(id: ResearchId | null): void {
+    this.sim.pickResearch(id);
+  }
+
   public requestCallGreatRaid(): void {
     this.sim.callGreatRaid();
   }
@@ -924,6 +929,10 @@ export class WebRtcClientTransport implements IGameTransport {
 
   public requestSetAmmo(ammo: 'pierce' | 'flame' | 'frost'): void {
     this.sendAction({ type: 'set_ammo', ammo });
+  }
+
+  public requestPickResearch(id: ResearchId | null): void {
+    this.sendAction({ type: 'pick_research', id });
   }
 
   public requestCallGreatRaid(): void {

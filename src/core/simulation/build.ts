@@ -77,6 +77,7 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'furnace', object: TileObjectType.Furnace, name: '용광로', icon: ItemId.FurnaceItem, cost: [c(ItemId.Stone, 30)], desc: '이어 두면 창고의 광석을 알아서 구워요' },
   { id: 'assembler', object: TileObjectType.Assembler, name: '조립기', icon: ItemId.AssemblerItem, cost: [c(ItemId.Stone, 30), c(ItemId.IronIngot, 10)], desc: `이어 두면 ${ASSEMBLY.PARTS.map((p) => `${getItemDefinition(p.id).displayName} ${p.count}`).join('·')}로 기계 부품을 만들어요` },
   { id: 'ammo', kind: 'ammo', tint: 0xffe066, object: TileObjectType.Assembler, name: '탄약 공장', icon: ItemId.AssemblerItem, cost: [c(ItemId.Stone, 20), c(ItemId.IronIngot, 5)], desc: '특수탄을 만들어 이어진 포탑을 세게 해요' },
+  { id: 'lab', object: TileObjectType.ResearchStation, name: '연구소', icon: ItemId.ResearchStationItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 30)], desc: '이어 두면 자원을 넣어 새 건물을 연구해요' },
   { id: 'planter', object: TileObjectType.Planter, name: '텃밭', icon: ItemId.PlanterItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 5)], desc: '씨앗을 심어요' },
 ];
 

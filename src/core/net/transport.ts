@@ -1,3 +1,4 @@
+import type { ResearchId } from '../simulation/research';
 import type { SignalDirection } from '../simulation/antenna';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from '../simulation/playerState';
@@ -44,6 +45,7 @@ export interface IGameTransport {
   requestDepositStock(): void;
   requestWithdrawStock(itemId: ItemId, count: number): void;
   requestCallGreatRaid(): void;
+  requestPickResearch(id: ResearchId | null): void;
   requestUpgradeBuilding(x: number, y: number): void;
   requestSetAmmo(ammo: 'pierce' | 'flame' | 'frost'): void;
   requestAntennaSignal(direction: SignalDirection): void;
@@ -197,6 +199,10 @@ export class LocalTransport implements IGameTransport {
 
   public requestSetAmmo(ammo: 'pierce' | 'flame' | 'frost'): void {
     this.sim.setAmmo(ammo);
+  }
+
+  public requestPickResearch(id: ResearchId | null): void {
+    this.sim.pickResearch(id);
   }
 
   public requestCallGreatRaid(): void {

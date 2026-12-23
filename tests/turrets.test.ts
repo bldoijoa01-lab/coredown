@@ -9,6 +9,7 @@ const world = () => {
   sim.tick(.05, { ...core.createEmptyInput(), aimWorldX: x + .5, aimWorldY: y + .5, interactPressed: true });
   sim.enemies.length = 0;
   for (const id of [core.ItemId.Wood, core.ItemId.Stone, core.ItemId.IronIngot, core.ItemId.Glass, core.ItemId.MechanicalPart]) sim.stock.set(id, 300);
+  sim.nights!.tech = { done: core.RESEARCH.map((r) => r.id), current: null, paid: {} };
   const at = { x: sim.coreCoord!.x + 3, y: sim.coreCoord!.y + 4, layer: 0 };
   sim.world.setTile(at, { ...sim.world.getTile(at), ground: core.GroundType.Grass, object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
   sim.player.x = at.x + .5; sim.player.y = at.y - 1.5;

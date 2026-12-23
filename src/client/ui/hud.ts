@@ -63,8 +63,7 @@ import {
   timeLabel as timeLabelFor,
   ADVANCEMENTS,
   advancementFlag,
-  FEATURES,
-} from '../../core';
+  FEATURES, MAX_TIER } from '../../core';
 import { getHudIconUrl, getItemIconUrl } from './pixelUiSprites';
 import { formatSignalRadius, SIGNAL_CHANNELS } from './signalPresentation';
 import { RoomJournalPanel } from './roomJournal';
@@ -1017,18 +1016,19 @@ export class Stage1Hud {
     const core = sim.coreState;
     if (!n || !core) return;
     const label = this.createEl('div', 'inv-section-label');
-    label.textContent = `대습격 · 깬 횟수 ${n.tier ?? 0}`;
+    label.textContent = `대습격 · ${n.tier ?? 0}/${MAX_TIER} 승`;
+    const done = (n.tier ?? 0) >= MAX_TIER && core.level >= 3;
     const guide = this.createEl('p', 'core-upgrade-guide');
     guide.textContent = `훨씬 센 습격을 그날 밤에 불러요. 막아 내면 ${core.level < 3 ? `코어가 Lv.${core.level + 1}이 돼요(건설 반경 ${CORE_LEVELS[(core.level + 1) as 2 | 3].buildRadius}타일).` : '다음 단계로 넘어가요.'} 지면 코어가 깨질 수 있어요.`;
     const players = sim.getConnectedPlayers().length;
     const votes = n.greatVotes?.length ?? 0;
     const mine = n.greatVotes?.includes(sim.player.id);
     const button = document.createElement('button');
-    const ready = !n.great && !n.started && !sim.isNight() && !sim.practicing;
+    const ready = !done && !n.great && !n.started && !sim.isNight() && !sim.practicing;
     button.className = `btn ${ready ? 'btn-danger' : 'btn-disabled'}`;
     button.style.width = '100%';
     button.disabled = !ready;
-    button.textContent = n.great ? '오늘 밤 대습격이 와요' : sim.practicing ? '연습 습격을 먼저 막아 주세요' : !ready ? '대습격은 낮에 부를 수 있어요'
+    button.textContent = done ? '대습격을 모두 막았어요' : n.great ? '오늘 밤 대습격이 와요' : sim.practicing ? '연습 습격을 먼저 막아 주세요' : !ready ? '대습격은 낮에 부를 수 있어요'
       : players > 1 ? `${mine ? '동의 취소' : '대습격 호출 동의'} (${votes}/${Math.floor(players / 2) + 1})` : '대습격 호출';
     button.onclick = () => { this.transport.requestCallGreatRaid(); this.forceRefresh(); };
     panel.append(label, guide, button);
@@ -1414,6 +1414,8 @@ export class Stage1Hud {
       return { title: '코어 Lv.2 준비', how: '외계 둥지를 파괴해 부족한 둥지 결정체를 모아.' };
     }
     if (FEATURES.twoNights) {
+      if (FEATURES.tech && sim.researchStations.size === 0) return { title: '연구소 짓기', how: 'T를 눌러 연구소를 지어. 용광로 같은 새 건물은 연구해야 열려.' };
+      if (FEATURES.tech && !sim.researched('furnace')) return { title: '용광로 연구', how: '연구소를 우클릭해 ‘용광로’를 골라. 창고 자원이 알아서 들어가.' };
       if (sim.furnaces.size === 0) return { title: '용광로 짓기', how: 'T를 눌러 용광로를 지어. 주괴가 있으면 더 좋은 곡괭이와 튼튼한 벽을 만들 수 있어.' };
       return this.greatRaidHint();
     }

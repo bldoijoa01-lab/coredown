@@ -34,7 +34,7 @@ import {
   type TileCoord,
   type TileDamagedEvent,
   FEATURES,
-  CONNECT_RADIUS, buildingFor } from '../../core';
+  buildingFor } from '../../core';
 import { AtmosphereLayer } from './atmosphereLayer';
 import { ChunkLayer } from './chunkLayer';
 import { GroundTone } from './groundTone';
@@ -727,7 +727,7 @@ export class PixiRenderer {
         for (const n of sim.power.nodes.values()) {
           if (n.kind !== 'relay' && n.kind !== 'core') continue;
           const linked = hubs.some((h) => h.x === n.x && h.y === n.y);
-          this.buildAreaGraphics.circle(n.x * TILE_PX, n.y * TILE_PX, CONNECT_RADIUS * TILE_PX)
+          this.buildAreaGraphics.circle(n.x * TILE_PX, n.y * TILE_PX, sim.connectRadius * TILE_PX)
             .fill({ color: linked ? 0x58e6ff : 0xff6859, alpha: 0.05 }).stroke({ width: 1.2, color: linked ? 0x58e6ff : 0xff6859, alpha: 0.55 });
         }
       }
@@ -973,7 +973,7 @@ export class PixiRenderer {
       const ok = !sim.buildProblem(buildingId, { x, y, layer: sim.player.layer });
       const color = ok ? 0x7dff9a : 0xff5a4d;
       this.hpBarGraphics.rect(x * TILE_PX, y * TILE_PX, TILE_PX, TILE_PX).fill({ color, alpha: 0.25 }).stroke({ width: 1.5, color, alpha: 0.95 });
-      if (buildingId === 'connector') this.hpBarGraphics.circle((x + .5) * TILE_PX, (y + .5) * TILE_PX, CONNECT_RADIUS * TILE_PX).stroke({ width: 1.2, color, alpha: 0.6 });
+      if (buildingId === 'connector') this.hpBarGraphics.circle((x + .5) * TILE_PX, (y + .5) * TILE_PX, sim.connectRadius * TILE_PX).stroke({ width: 1.2, color, alpha: 0.6 });
     }
     if (FEATURES.teamBuild) {
       // 끊긴 설비는 어두워지고 붉은 점이 깜빡인다. 줄이 꽉 찬 포탑은 주황 점이다.
