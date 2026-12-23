@@ -541,6 +541,12 @@ export function applyClientAction(
     case 'build':
       sim.tryBuild(action.buildingId, action.x, action.y, playerId);
       break;
+    case 'upgrade_building':
+      sim.upgradeBuilding(action.x, action.y, playerId);
+      break;
+    case 'set_ammo':
+      sim.setAmmo(action.ammo);
+      break;
     case 'call_great_raid':
       sim.callGreatRaid(playerId);
       break;

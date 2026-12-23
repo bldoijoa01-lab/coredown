@@ -10,6 +10,10 @@ export interface BuildingSpec {
   readonly icon: ItemId;
   readonly cost: readonly { readonly id: ItemId; readonly count: number }[];
   readonly desc: string;
+  /** 같은 타일을 쓰는 다른 건물(포탑 종류, 탄약 공장). */
+  readonly kind?: BuildingKind;
+  /** 목록 아이콘과 포신의 색. */
+  readonly tint?: number;
 }
 
 /** 연결기와 코어가 설비를 잇는 거리(칸). */
@@ -55,7 +59,11 @@ const c = (id: ItemId, count: number) => ({ id, count });
 export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'connector', object: TileObjectType.Relay, name: '연결기', icon: ItemId.RelayItem, cost: [c(ItemId.Wood, 5)], desc: `${CONNECT_RADIUS}칸 안의 설비를 코어와 이어요` },
   { id: 'miner', object: TileObjectType.AutoMiner, name: '채굴기', icon: ItemId.MinerItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 20)], desc: '광맥 위에 지으면 광석이 창고로 들어와요' },
-  { id: 'turret', object: TileObjectType.Turret, name: '화살 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Wood, 20), c(ItemId.Stone, 10)], desc: '연결되면 알아서 쏴요' },
+  { id: 'turret', object: TileObjectType.Turret, name: '화살 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Wood, 20), c(ItemId.Stone, 10)], desc: '연결되면 알아서 쏴요. 비행형에 강해요' },
+  { id: 'cannon', kind: 'cannon', tint: 0xff9a5c, object: TileObjectType.Turret, name: '대포', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 40), c(ItemId.IronIngot, 5)], desc: '범위 공격. 돌진 떼에 강하고 비행형엔 약해요' },
+  { id: 'frost', kind: 'frost', tint: 0x7fd8ff, object: TileObjectType.Turret, name: '냉각 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 30), c(ItemId.Glass, 5)], desc: '적을 느리게 해요. 땅굴을 붙잡기 좋아요' },
+  { id: 'flame', kind: 'flame', tint: 0xff5f4a, object: TileObjectType.Turret, name: '화염 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 30), c(ItemId.Glass, 5)], desc: '짧은 거리에서 떼를 태워요' },
+  { id: 'sniper', kind: 'sniper', tint: 0xc9a2ff, object: TileObjectType.Turret, name: '저격 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 40), c(ItemId.MechanicalPart, 10)], desc: '멀리서 대장과 중장갑을 뚫어요' },
   { id: 'wood_wall', object: TileObjectType.WoodWall, name: '나무 벽', icon: ItemId.WoodWallItem, cost: [c(ItemId.Wood, 5)], desc: '적을 막아요' },
   { id: 'stone_wall', object: TileObjectType.StoneWallBuilt, name: '돌 벽', icon: ItemId.StoneWallItem, cost: [c(ItemId.Stone, 5)], desc: '더 튼튼한 벽' },
   { id: 'reinforced_wall', object: TileObjectType.ReinforcedWall, name: '강화 벽', icon: ItemId.ReinforcedWallItem, cost: [c(ItemId.Stone, 10), c(ItemId.IronIngot, 1)], desc: '가장 튼튼한 벽' },
@@ -63,11 +71,55 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'chest', object: TileObjectType.Chest, name: '상자', icon: ItemId.ChestItem, cost: [c(ItemId.Wood, 10)], desc: '장비를 보관해요' },
   { id: 'furnace', object: TileObjectType.Furnace, name: '용광로', icon: ItemId.FurnaceItem, cost: [c(ItemId.Stone, 30)], desc: '이어 두면 창고의 광석을 알아서 구워요' },
   { id: 'assembler', object: TileObjectType.Assembler, name: '조립기', icon: ItemId.AssemblerItem, cost: [c(ItemId.Stone, 30), c(ItemId.IronIngot, 10)], desc: `이어 두면 ${ASSEMBLY.PARTS.map((p) => `${getItemDefinition(p.id).displayName} ${p.count}`).join('·')}로 기계 부품을 만들어요` },
+  { id: 'ammo', kind: 'ammo', tint: 0xffe066, object: TileObjectType.Assembler, name: '탄약 공장', icon: ItemId.AssemblerItem, cost: [c(ItemId.Stone, 20), c(ItemId.IronIngot, 5)], desc: '특수탄을 만들어 이어진 포탑을 세게 해요' },
   { id: 'planter', object: TileObjectType.Planter, name: '텃밭', icon: ItemId.PlanterItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 5)], desc: '씨앗을 심어요' },
 ];
 
 export const findBuilding = (id: string): BuildingSpec | undefined => BUILDINGS.find((b) => b.id === id);
-export const buildingFor = (object: TileObjectType): BuildingSpec | undefined => BUILDINGS.find((b) => b.object === object);
+export const buildingFor = (object: TileObjectType, kind?: BuildingKind): BuildingSpec | undefined => BUILDINGS.find((b) => b.object === object && b.kind === kind);
+
+export type BuildingKind = 'cannon' | 'frost' | 'flame' | 'sniper' | 'ammo';
+export type AmmoKind = 'pierce' | 'flame' | 'frost';
+/** 건물 하나의 종류와 등급(없으면 1). */
+export interface BuildingMod { kind?: BuildingKind; level?: number }
+
+export interface TurretStats {
+  readonly damage: number; readonly interval: number; readonly range: number;
+  readonly splash?: number; readonly burn?: number; readonly chill?: number;
+  readonly armorPierce?: boolean; readonly flyerMult?: number; readonly color: string;
+}
+/** 화살 포탑(kind 없음)이 기준이다. 덜 듣는 적에게도 피해는 들어간다. */
+export const TURRET_STATS: Record<'arrow' | Exclude<BuildingKind, 'ammo'>, TurretStats> = {
+  arrow: { damage: 18, interval: 0.65, range: 7.5, color: '#ffe37a' },
+  cannon: { damage: 30, interval: 1.8, range: 6.5, splash: 1.6, flyerMult: 0.35, color: '#ffb066' },
+  frost: { damage: 6, interval: 0.8, range: 6, chill: 2, color: '#8fe0ff' },
+  flame: { damage: 5, interval: 0.35, range: 4.5, burn: 3, splash: 0.9, color: '#ff6a4a' },
+  sniper: { damage: 130, interval: 3, range: 13, armorPierce: true, color: '#d3b0ff' },
+};
+
+/** 코어 등급마다 올릴 수 있는 최고 단계. */
+export const MAX_LEVEL: Record<1 | 2 | 3, number> = { 1: 2, 2: 3, 3: 5 };
+/** 한 단계마다 포탑 피해·설비 속도가 이만큼 는다. */
+export const LEVEL_BONUS = 0.25;
+export const levelScale = (level = 1): number => 1 + LEVEL_BONUS * (level - 1);
+/** 벽은 다음 벽으로 바뀐다. */
+export const WALL_UPGRADES: Partial<Record<TileObjectType, TileObjectType>> = {
+  [TileObjectType.WoodWall]: TileObjectType.StoneWallBuilt,
+  [TileObjectType.StoneWallBuilt]: TileObjectType.ReinforcedWall,
+};
+const LEVELED: ReadonlySet<TileObjectType> = new Set([TileObjectType.Turret, TileObjectType.AutoMiner, TileObjectType.Furnace, TileObjectType.Assembler]);
+/** 다음 단계의 값. 올릴 수 없으면 null. */
+export function upgradeCost(object: TileObjectType, mod: BuildingMod = {}): BuildingSpec['cost'] | null {
+  const wall = WALL_UPGRADES[object];
+  if (wall !== undefined) return buildingFor(wall)!.cost;
+  const spec = buildingFor(object, mod.kind);
+  const level = mod.level ?? 1;
+  return spec && LEVELED.has(object) && level < MAX_LEVEL[3] ? spec.cost.map((x) => ({ id: x.id, count: x.count * level })) : null;
+}
+
+/** 특수탄: 공장이 SECONDS마다 철 주괴 하나로 SHOTS발을 만든다. */
+export const AMMO = { SECONDS: 8, SHOTS: 20, CAP: 200, PIERCE_DAMAGE: 1.25, BURN: 2, CHILL: 1.5 } as const;
+export const AMMO_NAMES: Record<AmmoKind, string> = { pierce: '관통탄', flame: '화염탄', frost: '냉기탄' };
 
 /** 가방에서 팀 창고로 넣는 물건. 재료만 넣고 장비는 남긴다. */
 export function isStockItem(id: ItemId): boolean {

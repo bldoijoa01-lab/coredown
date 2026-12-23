@@ -149,6 +149,12 @@ export interface ProjectileEntity {
   pierce?: number;
   hitIds?: number[];
   rifle?: boolean;
+  /** 포탑 탄의 성질. */
+  splash?: number;
+  burn?: number;
+  chill?: number;
+  armorPierce?: boolean;
+  flyerMult?: number;
 }
 
 export interface GrenadeEntity {

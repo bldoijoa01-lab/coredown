@@ -1,3 +1,4 @@
+import type { AmmoKind, BuildingMod } from './build';
 import { BALANCE } from '../config/balance';
 import type { NestEntity } from './entities';
 import type { CardId, DawnState } from './dawnCards';
@@ -85,6 +86,10 @@ export interface NightState {
   weak?: number;
   /** 코어를 잃고 아직 새 밤이 오지 않았다. 도담이 설명한다. */
   fell?: boolean;
+  /** 건물마다의 종류와 등급. 타일 키가 열쇠다. */
+  mods?: Record<string, BuildingMod>;
+  /** 팀이 고른 특수탄과 남은 발. */
+  ammo?: { type: AmmoKind; charges: number };
   /** 이번 밤에 모두 쓰러진 적이 있다. 새벽 카드가 없다. */
   wiped?: boolean;
   /** 외다리 방어가 키우는 쪽(라디안). */
@@ -97,7 +102,9 @@ export const createNights = (): NightState => ({
 });
 
 export const cloneNights = (n: NightState): NightState => ({
-  ...n, greatVotes: [...(n.greatVotes ?? [])], attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],
+  ...n, greatVotes: [...(n.greatVotes ?? [])],
+  mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo },
+  attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],
   dawn: n.dawn ? { ...n.dawn, options: [...n.dawn.options], votes: { ...n.dawn.votes } } : null,
 });
 

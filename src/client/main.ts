@@ -904,6 +904,7 @@ async function bootstrap(): Promise<void> {
     let frameInput = autoAim ? { ...polled, aimWorldX: autoAim.x, aimWorldY: autoAim.y } : polled;
     // 건물을 고른 동안에는 땅 누르기가 짓기다. 채굴·공격·사용은 하지 않는다.
     const building = inSession ? hud.buildBar.selected : null;
+    if (inSession && !building && frameInput.interactPressed) hud.buildingPanel.open(sim, Math.floor(frameInput.aimWorldX), Math.floor(frameInput.aimWorldY));
     renderer.buildPreview = building ? { buildingId: building, x: Math.floor(polled.aimWorldX), y: Math.floor(polled.aimWorldY) } : null;
     if (building) {
       if (polled.interactPressed) hud.buildBar.selected = null;

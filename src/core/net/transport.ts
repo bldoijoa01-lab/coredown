@@ -43,6 +43,8 @@ export interface IGameTransport {
   requestBuild(buildingId: string, x: number, y: number): void;
   requestDepositStock(): void;
   requestCallGreatRaid(): void;
+  requestUpgradeBuilding(x: number, y: number): void;
+  requestSetAmmo(ammo: 'pierce' | 'flame' | 'frost'): void;
   requestAntennaSignal(direction: SignalDirection): void;
   requestVoteCard(index: number): void;
   requestRerollCards(): void;
@@ -186,6 +188,14 @@ export class LocalTransport implements IGameTransport {
 
   public requestBuild(buildingId: string, x: number, y: number): void {
     this.sim.tryBuild(buildingId, x, y);
+  }
+
+  public requestUpgradeBuilding(x: number, y: number): void {
+    this.sim.upgradeBuilding(x, y);
+  }
+
+  public requestSetAmmo(ammo: 'pierce' | 'flame' | 'frost'): void {
+    this.sim.setAmmo(ammo);
   }
 
   public requestCallGreatRaid(): void {

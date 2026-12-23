@@ -7,8 +7,7 @@ import { CROPS, GREENHOUSE_COST, HARVEST_YIELD, POT_SERVINGS } from '../../core/
 import {
   BALANCE, CARGO_LOOT, ItemId, ToolTier, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
   ToolKind, isStorageObject, type GameSimulation, type TileCoord,
-  FEATURES,
-} from '../../core';
+  FEATURES, buildingFor } from '../../core';
 
 export interface Prompt {
   /** 말풍선이 가리키는 칸(타일 좌표). */
@@ -133,6 +132,8 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
+  const kind = sim.buildingMod(coord)?.kind;
+  if (kind && inReach) return { ...at, title: buildingFor(object, kind)!.name, key: '우클릭', action: sim.isLinked(coord) ? '업그레이드' : '연결기가 닿지 않아 멈췄어요' };
   if (FEATURES.tech && (object === TileObjectType.Furnace || object === TileObjectType.Assembler)) {
     const made = object === TileObjectType.Furnace ? '광석을 알아서 구워요' : '기계 부품을 알아서 만들어요';
     return { ...at, key: '', action: sim.isLinked(coord) ? made : '연결기가 닿지 않아 멈췄어요' };

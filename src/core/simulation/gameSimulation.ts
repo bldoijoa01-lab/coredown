@@ -1,4 +1,4 @@
-import { ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP } from './build';
+import { AMMO, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP } from './build';
 import { FEATURES } from '../config/features';
 import { isParkedCard } from './dawnCards';
 import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
@@ -335,7 +335,7 @@ export class GameSimulation {
   /** 이번 밤에 부서진 구조물. 새벽 결산과 자가 수리에 쓴다. */
   private raidFieldCache: { core: TileCoord; at: number; x0: number; y0: number; steps: Int16Array } | null = null;
   private readonly raidWaypoints = new WeakMap<EnemyEntity, { x: number; y: number; direct: boolean; until: number }>();
-  private nightLosses: Array<{ coord: TileCoord; object: TileObjectType; vein?: TileObjectType }> = [];
+  private nightLosses: Array<{ coord: TileCoord; object: TileObjectType; vein?: TileObjectType; mod?: BuildingMod }> = [];
   /** 이번 틱에 코어가 깨졌다. 적을 도는 중에는 치우지 않는다. */
   private coreFell = false;
   private readonly repairTimers = new Map<string, number>();
@@ -2692,6 +2692,46 @@ export class GameSimulation {
     return this.canPlaceObjectAt(target, spec.object, playerId) ? null : '여기에는 지을 수 없어요.';
   }
 
+  public buildingMod(coord: TileCoord): BuildingMod | undefined {
+    return this.nights?.mods?.[tileKey(coord)];
+  }
+
+  private setBuildingMod(coord: TileCoord, mod: BuildingMod): void {
+    if (this.nights) (this.nights.mods ??= {})[tileKey(coord)] = mod;
+  }
+
+  /** 곁의 건물을 한 단계 올린다. 벽은 다음 벽으로 바뀐다. */
+  public upgradeBuilding(x: number, y: number, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    if (!FEATURES.tech || !this.coreState || !p?.isAlive || !Number.isInteger(x) || !Number.isInteger(y) || Math.hypot(x + .5 - p.x, y + .5 - p.y) > 6) return false;
+    const target = { x, y, layer: p.layer };
+    const tile = this.world.getTile(target);
+    const mod = this.buildingMod(target) ?? {};
+    const cost = upgradeCost(tile.object, mod);
+    if (!cost) return false;
+    const wall = WALL_UPGRADES[tile.object];
+    const level = mod.level ?? 1;
+    if (wall === undefined && level >= MAX_LEVEL[this.coreState.level]) {
+      this.emitToast('대습격을 이겨 코어 등급을 올리면 더 올릴 수 있어요.', playerId);
+      return false;
+    }
+    const short = cost.find((c) => this.teamCount(c.id, playerId) < c.count);
+    if (short) {
+      this.emitToast(`재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`, playerId);
+      return false;
+    }
+    this.spend(p, cost);
+    if (wall !== undefined) this.world.setTile(target, createTileWithObject(tile.ground, tile.biome, wall));
+    else this.setBuildingMod(target, { ...mod, level: level + 1 });
+    return true;
+  }
+
+  public setAmmo(type: AmmoKind): boolean {
+    if (!FEATURES.tech || !this.nights || !(type in AMMO_NAMES)) return false;
+    this.nights.ammo = { type, charges: this.nights.ammo?.charges ?? 0 };
+    return true;
+  }
+
   public tryBuild(buildingId: string, x: number, y: number, playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
     if (!p || !p.isAlive || !Number.isInteger(x) || !Number.isInteger(y)) return false;
@@ -2703,7 +2743,10 @@ export class GameSimulation {
     }
     const spec = findBuilding(buildingId)!;
     const built = this.tryPlaceItemFor(p, target, spec.object, () => this.spend(p, spec.cost));
-    if (built) this.guideFlags.add(`build:${spec.id}`);
+    if (built) {
+      this.guideFlags.add(`build:${spec.id}`);
+      if (spec.kind) this.setBuildingMod(target, { kind: spec.kind });
+    }
     return built;
   }
 
@@ -2793,7 +2836,7 @@ export class GameSimulation {
         progress: 0,
       });
       this.threat.addActivity(2.5);
-      this.emitToast('용광로를 설치했습니다. (우클릭으로 연료와 광석 투입)', p.id);
+      this.emitToast(FEATURES.tech ? '설치했어요. 연결기로 이어 두면 알아서 일해요.' : '용광로를 설치했습니다. (우클릭으로 연료와 광석 투입)', p.id);
     } else if (objType === TileObjectType.Turret) {
       this.turrets.set(tileKey(target), {
         coord: { ...target },
@@ -2897,7 +2940,8 @@ export class GameSimulation {
       this.addPowerNodeFor(target, 'consumer', BALANCE.POWER_ASSEMBLER_WATTS);
       const linked = this.power.autoLink(tileKey(target)) !== null;
       this.threat.addActivity(2.5);
-      this.emitToast(
+      if (FEATURES.tech) this.emitToast('설치했어요. 연결기로 이어 두면 알아서 일해요.', p.id);
+      else this.emitToast(
         linked
           ? `조립기 설치 완료! (우클릭으로 레시피 선택 · 소비 ${BALANCE.POWER_ASSEMBLER_WATTS}W · 인접 상자 자동 연동)`
           : `조립기 설치 완료. 중계기/코어 16타일 안에 두어야 전력이 연결됩니다 (우클릭으로 재연결).`,
@@ -3158,7 +3202,7 @@ export class GameSimulation {
     if (this.activeWaveInProgress && !byPlayer && def.isPlayerBuilt) {
       this.raidEntries.push({ kind: 'structure', coord: { ...target }, object: broken });
     }
-    if (this.nights && !byPlayer && def.isPlayerBuilt) this.nightLosses.push({ coord: { ...target }, object: broken, vein: this.miners.get(tileKey(target))?.vein });
+    if (this.nights && !byPlayer && def.isPlayerBuilt) this.nightLosses.push({ coord: { ...target }, object: broken, vein: this.miners.get(tileKey(target))?.vein, mod: this.buildingMod(target) });
 
     tile.object = TileObjectType.None;
     tile.objectHp = 0;
@@ -3272,11 +3316,16 @@ export class GameSimulation {
       this.relinkOrphanPowerNodes();
     }
 
+    const mod = this.buildingMod(target);
+    if (this.nights?.mods) delete this.nights.mods[tileKey(target)];
+
     const drops: Array<{ readonly id: ItemId; readonly count: number }> = [];
     if (byPlayer) {
-      const built = FEATURES.teamBuild ? buildingFor(broken) : undefined;
+      const built = FEATURES.teamBuild ? buildingFor(broken, mod?.kind) : undefined;
       if (built) {
-        for (const { id, count } of built.cost) this.addStock(id, count);
+        // 올린 단계에 낸 것까지 돌려준다(1 + 1 + 2 + …배).
+        const level = mod?.level ?? 1;
+        for (const { id, count } of built.cost) this.addStock(id, count * (1 + (level * (level - 1)) / 2));
         this.emitToast(`${built.name} 철거 · 재료가 창고로 돌아왔어요`, byPlayer.id);
       } else if (def.isPlayerBuilt) {
         if (def.refundItem !== ItemId.None) {
@@ -4263,7 +4312,7 @@ export class GameSimulation {
   private manualLoadTurretFor(p: PlayerState, coord: TileCoord): void {
     const turret = this.turrets.get(tileKey(coord));
     if (!turret) return;
-    if (!FEATURES.turretAmmo) { this.emitToast('포탑은 탄약 없이 알아서 쏴요.', p.id); return; }
+    if (!FEATURES.turretAmmo) { if (!FEATURES.tech) this.emitToast('포탑은 탄약 없이 알아서 쏴요.', p.id); return; }
     const space = turret.maxAmmo - turret.ammo;
     if (space <= 0) {
       this.emitToast(`포탑 탄약이 가득 찼습니다 (${turret.ammo}/${turret.maxAmmo}).`, p.id);
@@ -4508,7 +4557,7 @@ export class GameSimulation {
       if (ore === undefined || miner.stored >= MINER_STORE_MAX) continue;
       const power = this.power.satisfactionOf(key);
       if (power <= 0) continue;
-      miner.progress += (dt * power) / MINER_SECONDS;
+      miner.progress += (dt * power * levelScale(this.buildingMod(miner.coord)?.level)) / MINER_SECONDS;
       if (miner.progress < 1) continue;
       miner.progress = 0;
       if (FEATURES.teamBuild) {
@@ -5067,7 +5116,7 @@ export class GameSimulation {
     for (const [key, f] of this.furnaces) {
       const next = SMELTING.RECIPES.filter(([ore, made]) => count(ore) > 0 && count(made) < STOCK_CAP).sort((a, b) => count(a[1]) - count(b[1]))[0];
       if (!next || !this.isLinked(f.coord, hubs)) { this.workSeconds.delete(key); continue; }
-      const time = (this.workSeconds.get(key) ?? 0) + dt;
+      const time = (this.workSeconds.get(key) ?? 0) + dt * levelScale(this.buildingMod(f.coord)?.level);
       if (time < SMELTING.SECONDS) { this.workSeconds.set(key, time); continue; }
       this.workSeconds.set(key, 0);
       this.stock.set(next[0], count(next[0]) - 1);
@@ -5079,14 +5128,28 @@ export class GameSimulation {
     const hubs = this.connectorHubs();
     const count = (id: ItemId): number => this.stock.get(id) ?? 0;
     for (const [key, a] of this.assemblers) {
+      const mod = this.buildingMod(a.coord);
+      if (mod?.kind === 'ammo') { this.tickAmmoFactory(key, a.coord, dt * levelScale(mod.level), hubs); continue; }
       const ready = ASSEMBLY.PARTS.every((part) => count(part.id) >= part.count) && count(ItemId.MechanicalPart) < STOCK_CAP;
       if (!ready || !this.isLinked(a.coord, hubs)) { this.workSeconds.delete(key); continue; }
-      const time = (this.workSeconds.get(key) ?? 0) + dt;
+      const time = (this.workSeconds.get(key) ?? 0) + dt * levelScale(mod?.level);
       if (time < ASSEMBLY.SECONDS) { this.workSeconds.set(key, time); continue; }
       this.workSeconds.set(key, 0);
       for (const part of ASSEMBLY.PARTS) this.stock.set(part.id, count(part.id) - part.count);
       this.addStock(ItemId.MechanicalPart, 1);
     }
+  }
+
+  private tickAmmoFactory(key: string, coord: TileCoord, dt: number, hubs: { x: number; y: number }[]): void {
+    const n = this.nights;
+    const iron = this.stock.get(ItemId.IronIngot) ?? 0;
+    const ammo = n && (n.ammo ??= { type: 'pierce', charges: 0 });
+    if (!ammo || iron < 1 || ammo.charges >= AMMO.CAP || !this.isLinked(coord, hubs)) { this.workSeconds.delete(key); return; }
+    const time = (this.workSeconds.get(key) ?? 0) + dt;
+    if (time < AMMO.SECONDS) { this.workSeconds.set(key, time); return; }
+    this.workSeconds.set(key, 0);
+    this.stock.set(ItemId.IronIngot, iron - 1);
+    ammo.charges = Math.min(AMMO.CAP, ammo.charges + AMMO.SHOTS);
   }
 
   private tickFurnaces(dt: number): void {
@@ -5170,9 +5233,14 @@ export class GameSimulation {
     }
   }
 
+  /** 이 자리 포탑의 사거리. */
+  public turretRangeAt(coord: TileCoord): number {
+    const kind = this.buildingMod(coord)?.kind;
+    return this.turretRange * (kind && kind !== 'ammo' ? TURRET_STATS[kind].range / TURRET_STATS.arrow.range : 1);
+  }
+
   private tickTurrets(dt: number): void {
     const supplyR = BALANCE.TURRET_SUPPLY_RADIUS;
-    const rangeSq = this.turretRange * this.turretRange;
 
     const hubs = this.connectorHubs();
     for (const t of this.turrets.values()) {
@@ -5203,16 +5271,25 @@ export class GameSimulation {
         continue;
       }
 
+      const mod = this.buildingMod(t.coord);
+      const kind = mod?.kind && mod.kind !== 'ammo' ? mod.kind : 'arrow';
+      const stats = TURRET_STATS[kind];
+      const range = this.turretRangeAt(t.coord);
       const tx = t.coord.x + 0.5;
       const ty = t.coord.y + 0.5;
       let target: { id: number; x: number; y: number } | null = null;
-      let bestDistSq = rangeSq;
+      let bestDistSq = range * range;
+      let toughest = -1;
       for (const e of this.enemies) {
         if (e.layer !== t.coord.layer || e.burrowed) continue;
         const dx = e.x - tx;
         const dy = e.y - ty;
         const dSq = dx * dx + dy * dy;
-        if (dSq <= bestDistSq) {
+        if (kind === 'sniper') {
+          // 저격은 대장, 그다음 가장 튼튼한 적을 고른다.
+          const weight = e.leader ? Infinity : e.maxHp;
+          if (dSq <= range * range && weight > toughest) { toughest = weight; target = e; }
+        } else if (dSq <= bestDistSq) {
           bestDistSq = dSq;
           target = e;
         }
@@ -5235,20 +5312,30 @@ export class GameSimulation {
         t.aimAngleRad = Math.atan2(target.y - ty, target.x - tx);
         if ((!FEATURES.turretAmmo || t.ammo > 0) && t.fireTimer <= 0) {
           if (FEATURES.turretAmmo && !this.savesAmmo()) t.ammo -= 1;
-          t.fireTimer = this.turretInterval() / Math.min(1, powerSat);
+          t.fireTimer = (this.turretInterval() * (stats.interval / TURRET_STATS.arrow.interval)) / Math.min(1, powerSat);
+          const ammo = this.nights?.ammo;
+          const special = ammo && ammo.charges > 0 ? ammo.type : null;
+          if (special) ammo!.charges -= 1;
           this.spawnProjectile(
             'turret',
             tx,
             ty,
             t.coord.layer,
             t.aimAngleRad,
-            BALANCE.TURRET_PROJECTILE_SPEED,
-            this.turretDamage(t.coord),
+            BALANCE.TURRET_PROJECTILE_SPEED * (kind === 'sniper' ? 2 : 1),
+            Math.round(this.turretDamage(t.coord) * (stats.damage / TURRET_STATS.arrow.damage) * levelScale(mod?.level) * (special === 'pierce' ? AMMO.PIERCE_DAMAGE : 1)),
             1.4,
-            this.turretRange + 1.5,
-            '#ffe37a',
+            range + 1.5,
+            stats.color,
             t.coord,
           );
+          Object.assign(this.projectiles[this.projectiles.length - 1]!, {
+            splash: stats.splash,
+            burn: special === 'flame' ? Math.max(stats.burn ?? 0, AMMO.BURN) : stats.burn,
+            chill: special === 'frost' ? Math.max(stats.chill ?? 0, AMMO.CHILL) : stats.chill,
+            armorPierce: special === 'pierce' || stats.armorPierce,
+            flyerMult: stats.flyerMult,
+          });
         }
       } else {
         t.targetEnemyId = null;
@@ -5974,10 +6061,17 @@ export class GameSimulation {
         const r = e.radius + 0.22;
         if (dx * dx + dy * dy <= r * r) {
           const speed = Math.max(0.01, Math.hypot(p.vx, p.vy));
-          this.damageEnemy(e, p.damage * (p.rifle && e.leader && this.hasCard('marksman') ? CARD_FX.MARKSMAN_DAMAGE : 1), (p.vx / speed) * p.knockback, (p.vy / speed) * p.knockback);
+          const flying = (other: EnemyEntity): number => other.kind === 'flyer' ? p.flyerMult ?? 1 : 1;
+          const near = p.splash ? this.enemies.filter((o) => o !== e && o.layer === p.layer && !o.burrowed && Math.hypot(o.x - e.x, o.y - e.y) <= p.splash!) : [];
+          for (const hurt of [e, ...near]) {
+            if (p.burn) hurt.burnSeconds = Math.max(hurt.burnSeconds ?? 0, p.burn);
+            if (p.chill) hurt.chillSeconds = Math.max(hurt.chillSeconds ?? 0, p.chill);
+          }
+          for (const other of near) this.damageEnemy(other, Math.round(p.damage * flying(other)), 0, 0);
+          this.damageEnemy(e, Math.round(p.damage * flying(e) * (p.rifle && e.leader && this.hasCard('marksman') ? CARD_FX.MARKSMAN_DAMAGE : 1)), (p.vx / speed) * p.knockback, (p.vy / speed) * p.knockback, p.armorPierce);
           if (p.burst) this.burstAt(p.x, p.y, p.layer, p.burst, e.id);
           if (this.hasCard('fire')) e.burnSeconds = Math.max(e.burnSeconds ?? 0, CARD_FX.BURN_SECONDS);
-          if (this.hasCard('frost')) e.chillSeconds = CARD_FX.FROST_SECONDS;
+          if (this.hasCard('frost')) e.chillSeconds = Math.max(e.chillSeconds ?? 0, CARD_FX.FROST_SECONDS);
           if (p.source === 'turret' && this.hasCard('chain')) this.chainLightning([e], { ...CARD_FX.CHAIN, damage: Math.round(p.damage * CARD_FX.CHAIN.share) });
           hit = !p.pierce;
           if (p.pierce) { p.pierce -= 1; p.hitIds!.push(e.id); }
@@ -7193,7 +7287,7 @@ export class GameSimulation {
     } else {
       for (const [id, count] of this.stock) this.stock.set(id, Math.floor(count * (1 - CORE_LOSS.STOCK)));
       this.setCoreLevel(Math.max(1, core.level - 1) as 1 | 2 | 3);
-      const buildings = this.world.getModifiedTiles().filter(({ newTile }) => newTile.object !== TileObjectType.Chest && buildingFor(newTile.object));
+      const buildings = this.world.getModifiedTiles().filter(({ coord, newTile }) => newTile.object !== TileObjectType.Chest && buildingFor(newTile.object, this.buildingMod(coord)?.kind));
       for (const { coord } of buildings) this.destroyTileObject(coord, null);
     }
     core.hp = core.maxHp;
@@ -7224,11 +7318,12 @@ export class GameSimulation {
 
   /** 그 밤에 부서진 건물을 되세우고 다친 건물을 모두 고친다. */
   private restoreLosses(): void {
-    for (const { coord, object, vein } of this.nightLosses) {
+    for (const { coord, object, vein, mod } of this.nightLosses) {
       const tile = this.world.getTile(coord);
       if (object === TileObjectType.AutoMiner ? vein === undefined : tile.object !== TileObjectType.None) continue;
       const key = tileKey(coord);
       this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, object));
+      if (mod) this.setBuildingMod(coord, { ...mod });
       if (object === TileObjectType.Chest) this.chests.set(key, new Inventory(CHEST_INVENTORY_SLOTS));
       else if (object === TileObjectType.Assembler) this.assemblers.set(key, { coord: { ...coord }, recipeId: null, progress: 0, craftSeconds: 0, outputId: ItemId.None, outputCount: 0, outputMaxStack: BALANCE.ASSEMBLER_OUTPUT_MAX, status: 'idle' });
       else if (object === TileObjectType.Furnace) this.furnaces.set(key, { coord: { ...coord }, fuel: 0, inputOre: ItemId.None, inputCount: 0, outputIngot: ItemId.None, outputCount: 0, progress: 0 });
