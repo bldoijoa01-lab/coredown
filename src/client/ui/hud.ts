@@ -182,6 +182,8 @@ export class Stage1Hud {
   private readonly hotbarEl: HTMLElement;
   private readonly integratedModalEl: HTMLElement;
   private readonly sideModalEl: HTMLElement;
+  /** 상자 창을 다시 그릴 때 이전 이름 표시 이벤트를 끊는다. */
+  private storageEvents = new AbortController();
   private shownHotbar: { set: number; index: number; counts: readonly number[] } | null = null;
   private shownHp = 0;
   private readonly centerBannerEl: HTMLElement;
@@ -2071,6 +2073,8 @@ export class Stage1Hud {
     const opening = !this.sideModalEl.childElementCount;
     this.sideModalEl.classList.toggle('opening', opening);
     this.sideModalEl.innerHTML = '';
+    this.storageEvents.abort();
+    this.storageEvents = new AbortController();
 
 
 
@@ -2286,10 +2290,12 @@ return;
 
     if (chest) {
       const chestPanel = document.createElement('div');
-      chestPanel.className = 'panel shared-storage-panel';
-      chestPanel.setAttribute('role', 'region');
       const coord = sim.player.openChestCoord;
       const stored = coord && sim.world.getTile(coord).object;
+      // 맵에 놓인 물건과 같은 재질로 보이게 한다(그림은 `storageArt.ts`).
+      const look = stored === TileObjectType.RestoredWreck ? 'ship' : stored === TileObjectType.CargoCrate ? 'crate' : 'chest';
+      chestPanel.className = `panel shared-storage-panel store-${look}`;
+      chestPanel.setAttribute('role', 'region');
       const storageName = stored === TileObjectType.RestoredWreck ? '함선 창고' : stored === TileObjectType.CargoCrate ? '함선 화물 상자' : '보급 상자';
       chestPanel.setAttribute('aria-label', storageName);
       const header = document.createElement('div');
@@ -2312,11 +2318,22 @@ return;
       }
       const hint = document.createElement('p');
       hint.className = 'shared-storage-hint';
-      hint.textContent = isTouchDevice() ? '터치해서 집고, 원하는 칸을 터치해 놓기' : '클릭: 집기·놓기 · 우클릭: 반 집기·1개 놓기 · Shift+클릭: 바로 옮기기';
+      const usage = isTouchDevice() ? '터치해서 집고, 원하는 칸을 터치해 놓기' : '클릭: 집기·놓기 · 우클릭: 반 집기·1개 놓기 · Shift+클릭: 바로 옮기기';
+      // 칸에는 이름을 적지 않으므로 가리킨 것, 없으면 집은 것의 이름을 여기에 보인다.
+      const nameSlot = (target: EventTarget | null): void => {
+        const slot = target instanceof Element ? target.closest('.slot-btn') : null;
+        const name = slot?.querySelector('.slot-icon') ? slot.getAttribute('aria-label') : null;
+        const held = this.heldSlot && getItemDefinition(this.heldSlot.id).displayName;
+        hint.textContent = name ?? (held ? `${held} 집음` : usage);
+        hint.classList.toggle('naming', !!(name ?? held));
+      };
+      nameSlot(null);
+      for (const type of ['pointerover', 'focusin'] as const) this.sideModalEl.addEventListener(type, (event) => nameSlot(event.target), { signal: this.storageEvents.signal });
+      this.sideModalEl.addEventListener('pointerleave', () => nameSlot(null), { signal: this.storageEvents.signal });
       chestPanel.append(header, grid, hint);
 
       const invPanel = document.createElement('div');
-      invPanel.className = 'panel';
+      invPanel.className = 'panel storage-bag';
       invPanel.setAttribute('role', 'region');
       invPanel.setAttribute('aria-label', '보관용 내 가방');
       invPanel.innerHTML = '<div class="panel-header"><span>내 가방</span></div>';

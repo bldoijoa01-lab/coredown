@@ -1,4 +1,5 @@
 import { ItemId } from '../../core';
+import { storageThemeVars } from './storageArt';
 
 export type HudIconKind =
   | 'hp'
@@ -487,6 +488,7 @@ export function installPixelUiTheme(): void {
   for (const [k, url] of Object.entries(vars)) {
     root.style.setProperty(k, `url("${url}")`);
   }
+  for (const [k, value] of Object.entries(storageThemeVars())) root.style.setProperty(k, value);
 }
 
 function drawPickaxe(ctx: CanvasRenderingContext2D, head: string, hi: string, dark: string): void {

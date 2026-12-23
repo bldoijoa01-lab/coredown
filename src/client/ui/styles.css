@@ -749,16 +749,6 @@ body {
   overscroll-behavior: contain;
 }
 
-.side-modal:has(.shared-storage-panel) button { touch-action: manipulation; }
-.side-modal:has(.shared-storage-panel) button:disabled { cursor: default; }
-@media (max-width: 700px) {
-  .side-modal:has(.shared-storage-panel) { left:10px; bottom:max(100px, env(safe-area-inset-bottom)); flex-direction:column; }
-  .side-modal:has(.shared-storage-panel) > .panel { min-width:0; max-height:max(100px, calc((100dvh - 160px) / 2)); }
-  .side-modal:has(.shared-storage-panel) :is(.grid-4,.grid-5) { grid-template-columns:repeat(4,minmax(0,1fr)); }
-  .side-modal:has(.shared-storage-panel) .grid-5 { grid-template-columns:repeat(5,minmax(0,1fr)); }
-  .side-modal:has(.shared-storage-panel) .slot-btn { width:100%; min-width:0; min-height:44px; }
-}
-
 .craft-filter-row {
   display: flex;
   flex-wrap: wrap;
@@ -1470,7 +1460,6 @@ body {
 .held-item { position:fixed; left:0; top:0; z-index:9999; pointer-events:none; }
 .held-item img { width:32px; height:32px; image-rendering:pixelated; }
 .held-item span { position:absolute; right:-6px; bottom:-4px; color:#fff; font:700 12px monospace; text-shadow:0 0 3px #000; }
-.shared-storage-hint { width:0; min-width:100%; margin:8px 0 0; line-height:1.5; word-break:keep-all; font-size:11px; color:#9fc4bd; }
 
 /* 큰 지도: 펼친 채 걸을 수 있게 살짝 비친다. */
 .fullmap-modal { width:min(640px, calc(100vw - 20px), calc(100dvh - 120px)); min-width:min(320px, calc(100vw - 20px)); opacity:.94; }
@@ -1591,14 +1580,8 @@ body {
 
 /* 낮은 화면의 상자·설비 창: 옆으로 나란히 두고 화면 높이를 다 쓴다. */
 @media (max-height: 560px) and (orientation: landscape) {
-  .side-modal, .side-modal:has(.shared-storage-panel) { bottom:6px; flex-direction:row; align-items:flex-end; }
-  .side-modal:has(.shared-storage-panel) { align-items:stretch; }
-  .side-modal > .panel, .side-modal:has(.shared-storage-panel) > .panel { box-sizing:border-box; max-height:calc(100dvh - 12px); }
-  .side-modal:has(.shared-storage-panel) { left:6px; right:6px; justify-content:center; }
-  .side-modal:has(.shared-storage-panel) > .panel { flex:1 1 0; min-width:0; max-width:380px; }
-  .side-modal:has(.shared-storage-panel) .grid-4 { grid-template-columns:repeat(4, minmax(0, 1fr)); }
-  .side-modal:has(.shared-storage-panel) .grid-5 { grid-template-columns:repeat(5, minmax(0, 1fr)); }
-  .side-modal:has(.shared-storage-panel) .slot-btn { width:100%; min-width:0; }
+  .side-modal { bottom:6px; flex-direction:row; align-items:flex-end; }
+  .side-modal > .panel { box-sizing:border-box; max-height:calc(100dvh - 12px); }
 }
 /* 낮은 터치 화면의 오른쪽 위: 상호작용 버튼까지 내려오지 않게 일지와 보드를 나란히 둔다. */
 @media (pointer: coarse) and (max-height: 560px) {
@@ -1936,3 +1919,46 @@ button.dawn-card:active { transform:translateY(-4px); }
 @keyframes celebrate { from { transform:translate(-50%, -50%) scale(.6); opacity:0; } 8% { transform:translate(-50%, -50%) scale(1.08); opacity:1; } 14% { transform:translate(-50%, -50%) scale(1); } 85% { opacity:1; } to { opacity:0; } }
 
 .stock-ledger { margin:4px 0; padding:0; list-style:none; font-size:12px; line-height:1.6; color:#d6eee6; }
+
+/* 상자 창: 맵에 놓인 상자·함선·배낭의 질감을 얇게 입힌다(그림은 storageArt.ts, 도트 하나 3px). 창은 작게, 안쪽 여백은 넉넉하게.
+   이름은 칸마다 적지 않고 가리키거나 집은 것만 아래 한 줄에 보인다. */
+.side-modal:has(.shared-storage-panel) { gap:8px; align-items:stretch; }
+.side-modal > :is(.shared-storage-panel, .storage-bag) {
+  --cell:45px; --latch:#a1fbce; --edge:var(--store-crate); --fill:var(--fill-crate); --hole:var(--hole-crate);
+  flex:none; min-width:0; padding:3px 9px 9px; display:flex; flex-direction:column; color:#fff0cf;
+  border:12px solid transparent; border-image:var(--edge) 12 / 12px round; background:var(--fill) padding-box; image-rendering:pixelated;
+  filter:drop-shadow(0 4px 0 #0d090580); scrollbar-width:thin; scrollbar-color:#a3714a transparent;
+}
+.side-modal > .store-chest { --latch:#ffd954; --edge:var(--store-chest); --fill:var(--fill-chest); --hole:var(--hole-chest); }
+.side-modal > .store-ship { --latch:#92f9e7; --edge:var(--store-ship); --fill:var(--fill-ship); --hole:var(--hole-ship); }
+.side-modal > .storage-bag { --latch:#efcf98; --edge:var(--store-bag); --fill:var(--fill-bag); --hole:var(--hole-bag); }
+.side-modal > :is(.shared-storage-panel, .storage-bag) .panel-header { height:27px; margin:0 0 9px; padding:0; border:0; color:#fff0cf; font-size:14px; font-weight:400; text-shadow:0 2px #1d120ccc; }
+/* 이름 앞의 걸쇠: 맵의 상자에 달린 불빛·자물쇠 */
+.side-modal > :is(.shared-storage-panel, .storage-bag) .panel-header > span::before { content:''; display:inline-block; width:6px; height:9px; margin:0 10px 0 3px; background:var(--latch); box-shadow:0 0 0 3px #1d120c; }
+.shared-storage-panel .panel-header .btn { width:27px; height:27px; min-height:0; padding:0; border:0; border-image:none; box-shadow:none; background:var(--hole) 0 0 / 100% 100%; color:#fff0cf; font-size:13px; }
+.shared-storage-panel .panel-header .btn:hover { filter:brightness(1.35); }
+.side-modal :is(.shared-storage-panel, .storage-bag) :is(.grid-4, .grid-5) { gap:3px; grid-template-columns:repeat(4, var(--cell)); }
+.side-modal .storage-bag .grid-5 { grid-template-columns:repeat(5, var(--cell)); }
+.side-modal :is(.shared-storage-panel, .storage-bag) .slot-btn { width:var(--cell); height:var(--cell); padding:0; justify-content:center; border:0; border-image:none; background:none; touch-action:manipulation; }
+.side-modal :is(.shared-storage-panel, .storage-bag) .slot-btn::before { content:''; position:absolute; inset:0; z-index:-1; border:6px solid transparent; border-image:var(--hole) 6 fill / 6px stretch; }
+.side-modal :is(.shared-storage-panel, .storage-bag) .slot-btn { isolation:isolate; }
+.side-modal :is(.shared-storage-panel, .storage-bag) .slot-btn:hover::before { filter:brightness(1.4); }
+.side-modal :is(.shared-storage-panel, .storage-bag) .slot-btn.selected { transform:none; box-shadow:0 0 0 3px #ffdb75; }
+.side-modal :is(.shared-storage-panel, .storage-bag) .slot-btn:is(.forged, .relic) { box-shadow:none; outline:2px solid #8fe8c8; outline-offset:-5px; }
+.side-modal :is(.shared-storage-panel, .storage-bag) .slot-btn.relic { outline-color:#ffd96a; }
+.side-modal :is(.shared-storage-panel, .storage-bag) .slot-btn.selected:is(.forged, .relic) { box-shadow:0 0 0 3px #ffdb75; }
+.side-modal :is(.shared-storage-panel, .storage-bag) .slot-btn.selected::before { filter:brightness(1.6); }
+.side-modal :is(.shared-storage-panel, .storage-bag) .slot-count { top:auto; bottom:4px; right:5px; font-size:12px; font-weight:400; color:#fff4d6; }
+.side-modal :is(.shared-storage-panel, .storage-bag) :is(.slot-name, .muted) { display:none; }
+.shared-storage-hint { width:0; min-width:100%; min-height:42px; margin:auto 0 0; padding:4px 8px; display:grid; align-items:center; background:#1d120cb8; line-height:1.5; word-break:keep-all; font-size:11px; color:#f3ddb4; }
+.shared-storage-hint.naming { color:#ffe9a8; font-size:13px; }
+/* 창이 가운데·아래를 쓰는 동안 알림은 위로, 키 안내는 숨긴다. */
+#hud-root:has(.shared-storage-panel) .toast-bar { top:64px; bottom:auto; }
+#hud-root:has(.shared-storage-panel) .key-guide { visibility:hidden; }
+@media (max-width: 560px) { .side-modal:has(.shared-storage-panel) { flex-direction:column; } .side-modal > :is(.shared-storage-panel, .storage-bag) { --cell:38px; max-height:calc((100dvh - 170px) / 2); } }
+@media (max-height: 560px) and (orientation: landscape) {
+  .side-modal:has(.shared-storage-panel) { left:0; right:0; justify-content:center; }
+  /* 단축칸의 물건은 가방 칸에 그대로 있다. */
+  #hud-root:has(.shared-storage-panel) .bottom-dock { visibility:hidden; }
+}
+@media (pointer: coarse) { .shared-storage-panel .panel-header .btn { width:39px; height:39px; margin:-6px 0 -6px; } }
