@@ -1,5 +1,5 @@
 import {
-  ADVANCEMENTS, FEATURES, isParkedItem, ANTENNA_COST, ELEVATOR_COST, ASSEMBLER_RECIPES, BALANCE, CORE_UPGRADE_COSTS, CraftingSystem, DRONE_COST,
+  ADVANCEMENTS, isParkedItem, ANTENNA_COST, ELEVATOR_COST, ASSEMBLER_RECIPES, BALANCE, CORE_UPGRADE_COSTS, CraftingSystem, DRONE_COST,
   GREENHOUSE_COST, ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, RESEARCH_CATALOG, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, getTierDisplayName, ToolTier,
 } from '../../core';
@@ -136,7 +136,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.Molotov]: '던지면 깨지며 둘레의 적을 6초 동안 태워요. 우리 편과 설비는 다치지 않아요.',
   [ItemId.FurnaceItem]: `광석을 주괴로 구워요. 목재 1개로 ${BALANCE.FURNACE_WOOD_FUEL_SMELTS}번, 석탄 1개로 ${BALANCE.FURNACE_WOOD_FUEL_SMELTS * 3}번 제련해요.`,
   [ItemId.TurretItem]: '전력과 탄약이 있으면 가까운 적을 스스로 쏴요.',
-  [ItemId.RelayItem]: FEATURES.teamBuild ? '둘레 8칸의 설비를 코어와 이어요. 연결기를 따라가면 기지가 넓어져요.' : '코어에 전선으로 이으면 건설할 수 있는 땅이 넓어져요.',
+  [ItemId.RelayItem]: '둘레 8칸의 설비를 코어와 이어요. 연결기를 따라가면 기지가 넓어져요.',
   [ItemId.GeneratorItem]: `목재를 태워 ${BALANCE.POWER_GENERATOR_WATTS}W를 만들어요.`,
   [ItemId.BatteryItem]: '남는 전력을 모았다가 모자랄 때 내줘요.',
   [ItemId.SolarPanelItem]: `낮에 ${BALANCE.POWER_SOLAR_DAY_WATTS}W를 만들어요. 밤에는 0이고 비가 오면 줄어요.`,
@@ -173,7 +173,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.Grain]: '빵과 요리의 재료예요.',
   [ItemId.Mushroom]: '밤에도 자라는 버섯이에요. 스튜와 요리에 써요.',
   [ItemId.Berry]: '따서 바로 먹는 열매예요.',
-  [ItemId.Bread]: FEATURES.hunger ? '포만감을 채우는 빵이에요.' : '체력을 회복하는 빵이에요.',
+  [ItemId.Bread]: '체력을 회복하는 빵이에요.',
   [ItemId.Stew]: '먹으면 5분 동안 밤눈이 밝아져요.',
   [ItemId.GrowTrayItem]: '텃밭보다 30% 빠른 재배판이에요. 전력이 필요해요.',
   [ItemId.CookTableItem]: '더 좋은 요리를 만드는 곳이에요.',
@@ -188,7 +188,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.SteelPlate]: '철을 석탄으로 단련한 판이에요.',
   [ItemId.Glass]: '석영을 구워 만든 유리예요.',
   [ItemId.AlloyFurnaceItem]: '곁에서 청동 합금과 강철판을 만드는 설비예요.',
-  [ItemId.MinerItem]: FEATURES.teamBuild ? '광맥 위에 지으면 5초마다 1개씩 팀 창고로 들어와요. 연결기로 코어까지 이어야 해요. 광맥은 마르지 않아요.' : '광맥 위에 놓으면 5초마다 1개씩 캐요. 상자를 붙이거나 파이프로 이어요.',
+  [ItemId.MinerItem]: '광맥 위에 지으면 5초마다 1개씩 팀 창고로 들어와요. 연결기로 코어까지 이어야 해요. 광맥은 마르지 않아요.',
   [ItemId.PipeItem]: '자동 채굴기에서 상자까지 광물을 옮겨요.',
   [ItemId.GlassWallItem]: '창이 달린 벽이에요.',
   [ItemId.BronzePickaxe]: '청동으로 만든 곡괭이예요.',
@@ -249,7 +249,7 @@ function itemTips(id: ItemId): Line[] {
   const weapon = WEAPON_CATALOG.find((w) => w.itemId === id);
   if (weapon) tips.push([`피해 ${weapon.damage}${weapon.pelletCount ? `×${weapon.pelletCount}` : ''}${weapon.blastRadius ? ` · 폭발 반경 ${weapon.blastRadius}` : ''}`]);
   const food = FOODS[id];
-  if (food) tips.push([`${FEATURES.hunger ? '포만감' : '체력'} +${food.fullness}. 손에 들고 좌클릭을 눌러 1.5초 동안 먹어요. 맞으면 끊겨요.`]);
+  if (food) tips.push([`체력 +${food.fullness}. 손에 들고 좌클릭을 눌러 1.5초 동안 먹어요. 맞으면 끊겨요.`]);
   return tips;
 }
 
@@ -300,9 +300,9 @@ const NOTEBOOK: readonly (readonly [string, string, string])[] = [
   ['이름 없음', '이륙에 성공한 뒤', '마지막 쪽에 이름이 적혀 있다. 그 아래에 이름이 하나 더 있다.'],
 ];
 
-if (!FEATURES.power) Object.assign(ITEM_TEXT, {
+Object.assign(ITEM_TEXT, {
   [ItemId.Wood]: '가장 먼저 모으는 재료예요. 건축, 도구, 용광로 연료로 써요.',
-  [ItemId.RelayItem]: FEATURES.teamBuild ? '둘레 8칸의 설비를 코어와 이어요.' : '코어 가까이에 놓으면 건설할 수 있는 땅이 넓어져요.',
+  [ItemId.RelayItem]: '둘레 8칸의 설비를 코어와 이어요.',
   [ItemId.ElectricLampItem]: '넓게 밝히는 조명이에요.',
   [ItemId.ElectricFenceItem]: '닿은 적을 감전시켜요.',
   [ItemId.DischargeCoilItem]: '주변에 큰 전기를 뿜어요. 아군도 맞아요.',
@@ -310,7 +310,7 @@ if (!FEATURES.power) Object.assign(ITEM_TEXT, {
   [ItemId.GrowTrayItem]: '텃밭보다 30% 빠른 재배판이에요.',
   [ItemId.Coal]: '암석 지대의 광맥에서 캐요. 용광로·합금로 연료로 써요.',
 });
-if (!FEATURES.turretAmmo) Object.assign(ITEM_TEXT, {
+Object.assign(ITEM_TEXT, {
   [ItemId.ChestItem]: '팀 누구나 여는 상자예요.',
   [ItemId.CopperIngot]: '탄약·포탑에 쓰는 핵심 금속이에요.',
   [ItemId.BasicAmmo]: '볼트 소총이 쓰는 탄약이에요.',
@@ -324,8 +324,8 @@ const topics: Entry[] = [
       ['왼쪽에서 항목을 고르거나 위에서 검색해요. 밑줄 친 낱말을 누르면 그 항목으로 가요.']],
   }),
   topic('살아남기', 'first-day', '첫날', {
-    what: [[FEATURES.teamBuild ? '움직이기 → 화물 상자 → 함선 기지 가동 → 채굴기 → 연결기 → 포탑 → 첫 밤 순서로 해요. 다친 건물은 우클릭을 꾹 눌러 고치고, 코어에서 대습격을 불러 이기면 코어가 자라요.' : '움직이기 → 화물 상자 → 함선 기지 가동 → 창·곡괭이·작업대·용광로 → 첫 포탑 순서로 해요.']],
-    tips: [['첫 구리 광맥은 착륙지 북동쪽에 있어요.'], FEATURES.teamBuild ? ['T로 짓기: ', link(ItemId.MinerItem), ' → ', link(ItemId.RelayItem), ' → ', link(ItemId.TurretItem)] : [link(ItemId.WorkbenchItem), ' → ', link(ItemId.FurnaceItem), ' → ', link(ItemId.TurretItem)]],
+    what: [['움직이기 → 화물 상자 → 함선 기지 가동 → 채굴기 → 연결기 → 포탑 → 첫 밤 순서로 해요. 다친 건물은 우클릭을 꾹 눌러 고치고, 코어에서 대습격을 불러 이기면 코어가 자라요.']],
+    tips: [['첫 구리 광맥은 착륙지 북동쪽에 있어요.'], ['T로 짓기: ', link(ItemId.MinerItem), ' → ', link(ItemId.RelayItem), ' → ', link(ItemId.TurretItem)]],
     legend: ['first-day', '첫 개척단은 첫날 밤 불을 끄지 않아 살았다고도, 그래서 들켰다고도 한다.'],
   }),
   topic('살아남기', 'controls', '조작', {
@@ -354,8 +354,8 @@ const topics: Entry[] = [
       ...CARD_IDS.map((id): Line => [`${CARDS[id].name}: ${CARDS[id].effect}`])],
   }),
   topic('살아남기', 'signal', '활동 신호', {
-    what: [[`가동 설비·${FEATURES.power ? '전력 소비·' : ''}작업 소음이 활동 신호를 키워요. 신호가 클수록 그날 밤에 적이 더 많이 와요.`]],
-    tips: [['F4를 켜고 색 타일을 가리키면 원인별로 반경이 얼마나 늘었는지 나와요.'], ...(FEATURES.power ? [['안 쓰는 설비는 ', link(ItemId.PowerSwitchItem), '로 꺼 둬요.']] : [])],
+    what: [[`가동 설비·작업 소음이 활동 신호를 키워요. 신호가 클수록 그날 밤에 적이 더 많이 와요.`]],
+    tips: [['F4를 켜고 색 타일을 가리키면 원인별로 반경이 얼마나 늘었는지 나와요.'], ...([])],
     legend: ['signal', '땅이 귀를 가지고 있다고 전해진다.'],
   }),
   topic('살아남기', 'downed', '쓰러짐과 구조', {
@@ -407,11 +407,11 @@ const topics: Entry[] = [
     legend: ['burrower', '바닥이 조용할 때가 가장 가깝다고 한다.'],
   }),
   topic('적과 습격', 'attracted', '끌림형', {
-    what: [[FEATURES.power ? '전력에 끌려와 달라붙어 전기를 빨아요.' : '설비에 끌려와 달라붙어요.']], tips: [[link(ItemId.DecoyBeaconItem), '로 따돌려요.']],
+    what: [['설비에 끌려와 달라붙어요.']], tips: [[link(ItemId.DecoyBeaconItem), '로 따돌려요.']],
     legend: ['attracted', '빛을 먹으러 오는 것이 아니라 그리워서 온다는 말이 있다.'],
   }),
   topic('적과 습격', 'flyer', '비행형', {
-    what: [[`벽과 울타리를 넘어와 포탑${FEATURES.power ? '과 발전기' : ''}을 쪼고 물러나요.`], ['땅에 묻은 지뢰와 전기 울타리는 닿지 않아요.']],
+    what: [[`벽과 울타리를 넘어와 포탑을 쪼고 물러나요.`], ['땅에 묻은 지뢰와 전기 울타리는 닿지 않아요.']],
     tips: [[link(ItemId.TurretItem), '을 서로 가까이 두고 ', link(ItemId.BoltRifle), '으로 떨어뜨려요.']],
     legend: ['flyer', '이 행성의 새는 땅에 내려앉은 적이 없다고 한다.'],
   }),
@@ -421,7 +421,7 @@ const topics: Entry[] = [
     legend: ['tank', '등에 난 틈은 태어날 때부터 있던 것이 아니라고 한다.'],
   }),
   topic('적과 습격', 'spore', '포자형', {
-    what: [['멀리서 독 포자를 던져요. 떨어질 자리가 먼저 보여요.'], [`독구름 안에서는 ${FEATURES.oxygen ? '산소가 빨리 줄고 ' : ''}조금씩 다쳐요. 죽은 자리에도 구름이 남아요.`]],
+    what: [['멀리서 독 포자를 던져요. 떨어질 자리가 먼저 보여요.'], [`독구름 안에서는 조금씩 다쳐요. 죽은 자리에도 구름이 남아요.`]],
     tips: [[link(ItemId.OxygenGeneratorItem), ' 곁에서는 구름이 안 통하고 금세 걷혀요. 폭발로도 흩어져요.']],
     legend: ['spore', '구름이 걷힌 자리에는 이듬해 꽃이 핀다고 한다.'],
   }),
@@ -456,10 +456,10 @@ const topics: Entry[] = [
     legend: ['site-mine', '마지막 교대조는 올라오지 않았고, 곡괭이 소리만 가끔 들린다고 한다.'],
   }),
   topic('원정지', 'site-underground', '지하 1층', {
-    what: [['폐광의 승강기 아래에 있는 동굴이에요. 어둡고 ' + (FEATURES.oxygen ? '산소가 부족해요. 태양광·' : '위험해요. ') + '코어·발사대는 놓을 수 없어요.']],
+    what: [['폐광의 승강기 아래에 있는 동굴이에요. 어둡고 ' + ('위험해요. ') + '코어·발사대는 놓을 수 없어요.']],
     from: [['고장 난 승강기를 한 번 고치면 팀이 계속 써요: ', ...cost(ELEVATOR_COST)]],
     uses: [['희귀 광맥, 발광 버섯, 옛 광부의 상자(처음 찾으면 산업 공구 연구가 열려요)']],
-    tips: [...(FEATURES.oxygen ? [[link(ItemId.TorchItem), '과 ', link(ItemId.OxygenTank), '를 챙겨요.'], ['전력은 지상 승강기까지 중계기로 이으면 내려와요.']] : [[link(ItemId.TorchItem), '을 챙겨요.']]),
+    tips: [...([[link(ItemId.TorchItem), '을 챙겨요.']]),
       ['채굴기 소음이 쌓이면 ', goto('burrower', '굴착형'), '이 나오고, 지하를 비워 두면 지상으로 올라와요.']],
   }),
   module('hangar', '드론 격납고', DRONE_COST, '함선 기지 오른쪽에 자리가 생겨요. 드론이 목재·돌·섬유를 분당 2개씩 200개까지 모아요. 구리는 모으지 않아요.'),
@@ -468,7 +468,7 @@ const topics: Entry[] = [
   topic('함선과 귀환', 'rocket', '탈출 로켓', {
     icon: ItemId.RocketPadItem,
     what: [['코어 Lv3에서 발사대를 세우고 5단계로 조립한 뒤 충전해서 떠나요.'],
-      [`충전에는 ${FEATURES.power ? `${BALANCE.ROCKET_CHARGE_WATTS}W로 ` : ''}${BALANCE.ROCKET_CHARGE_SECONDS / 60}분이 걸리고 소음이 커서 그날 밤 적이 늘어요.`]],
+      [`충전에는 ${BALANCE.ROCKET_CHARGE_SECONDS / 60}분이 걸리고 소음이 커서 그날 밤 적이 늘어요.`]],
     from: ROCKET_STAGE_SPECS.map((s): Line => [`${s.stage}단계 ${s.displayName}: `, ...cost(s.ingredients)]),
     tips: [['발사자는 자동 탑승하고 팀원은 이륙 전에 직접 타야 해요.']],
     legend: ['ending', '배가 다시 떠오르는 날, 첫 개척단이 왜 돌아가지 않았는지 알게 된다.'],
@@ -488,8 +488,13 @@ const topics: Entry[] = [
 ];
 
 /** 끈 규칙의 항목은 펼치지 않는다. */
-const PARKED_TOPICS = new Set([...(FEATURES.power ? [] : ['power']), ...(FEATURES.hunger ? [] : ['satiety'])]);
-export const ENTRIES: readonly Entry[] = [...topics.filter((t) => !PARKED_TOPICS.has(t.id)), ...items];
+const PARKED_TOPICS = new Set(['power', 'satiety']);
+const shown = [...topics.filter((t) => !PARKED_TOPICS.has(t.id)), ...items];
+const shownIds = new Set(shown.map((e) => e.id));
+/** 숨긴 항목으로 가는 링크가 든 줄은 뺀다. */
+const linked = <T extends Entry['what']>(lines: T): T =>
+  lines.filter((line) => line.every((s) => typeof s === 'string' || shownIds.has(s.to))) as unknown as T;
+export const ENTRIES: readonly Entry[] = shown.map((e) => ({ ...e, what: linked(e.what), from: linked(e.from), uses: linked(e.uses), tips: linked(e.tips) }));
 const BY_ID = new Map(ENTRIES.map((e) => [e.id, e]));
 export const findEntry = (id: string): Entry | undefined => BY_ID.get(id);
 

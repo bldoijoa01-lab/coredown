@@ -1,4 +1,4 @@
-import { AMMO_COST, AMMO_NAMES, ERA_DATA, ERA_NAMES, OUTPOST, RESEARCH, FEATURES, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
+import { AMMO_COST, AMMO_NAMES, ERA_DATA, ERA_NAMES, OUTPOST, RESEARCH, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
   type AmmoKind, type GameSimulation, type IGameTransport } from '../../core';
 
 /** 곁의 건물을 우클릭하면 뜨는 업그레이드 창. */
@@ -19,7 +19,7 @@ export class BuildingPanel {
     this.merchant = trader?.id ?? null;
     if (trader) { this.at = null; this.sig = ''; return; }
     const object = sim.world.getTile({ x, y, layer: sim.player.layer }).object;
-    const usable = FEATURES.tech && (upgradeCost(object, sim.buildingMod({ x, y, layer: sim.player.layer })) || object === TileObjectType.Assembler || object === TileObjectType.ResearchStation || object === TileObjectType.OutpostCore);
+    const usable = (upgradeCost(object, sim.buildingMod({ x, y, layer: sim.player.layer })) || object === TileObjectType.Assembler || object === TileObjectType.ResearchStation || object === TileObjectType.OutpostCore);
     this.at = usable && Math.hypot(x + .5 - sim.player.x, y + .5 - sim.player.y) <= 5 ? { x, y } : null;
     this.sig = '';
   }

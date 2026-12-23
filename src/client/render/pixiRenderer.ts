@@ -10,7 +10,6 @@ import {
   NEST_ARCHETYPES,
   NEST_MODIFIERS,
   TileObjectType,
-  ToolKind,
   getItemDefinition,
   getObjectDefinition,
   getWeaponByItemId,
@@ -33,7 +32,7 @@ import {
   type TileBrokenEvent,
   type TileCoord,
   type TileDamagedEvent,
-  FEATURES,
+  
   buildingFor } from '../../core';
 import { AtmosphereLayer } from './atmosphereLayer';
 import { ChunkLayer } from './chunkLayer';
@@ -46,7 +45,6 @@ import { PixelSpriteAtlas, TILE_PX, facingOf } from './pixelSprites';
 import { ArrivalShip } from './arrivalShip';
 import { MiningFx } from './miningFx';
 import { CrashLanding } from './crashLanding';
-import { wireCapacityWatts } from '../../core/simulation/powerSystem';
 import { SIGNAL_CHANNELS } from '../ui/signalPresentation';
 
 interface BurstParticle {
@@ -479,7 +477,6 @@ export class PixiRenderer {
         return Boolean(a && a.status === 'working');
       },
     );
-    this.drawPowerLinks(sim, heldDef);
 
     if (this.atmosphere.effectsEnabled) {
       this.spawnFurnaceParticles(sim, dt);
@@ -723,7 +720,7 @@ export class PixiRenderer {
           .fill({ color: 0x4be0ff, alpha: this.showBuildOverlay ? 0.05 : 0.02 })
           .stroke({ width: 1.5, color: 0x4be0ff, alpha: this.showBuildOverlay ? 0.65 : 0.42 });
       }
-      if (FEATURES.teamBuild) {
+      {
         const hubs = sim.connectorHubs();
         // 코어와 이어진 연결기의 연결 거리. 끊긴 연결기는 붉게 둔다.
         for (const n of sim.power.nodes.values()) {
@@ -733,21 +730,7 @@ export class PixiRenderer {
             .fill({ color: linked ? 0x58e6ff : 0xff6859, alpha: 0.05 }).stroke({ width: 1.2, color: linked ? 0x58e6ff : 0xff6859, alpha: 0.55 });
         }
       }
-      const coreNodeId = sim.coreCoord ? tileKey(sim.coreCoord) : null;
-      for (const n of sim.power.nodes.values()) {
-        if (n.kind !== 'relay' || FEATURES.teamBuild) continue;
-        const connectedToCore = coreNodeId ? sim.power.isConnected(n.id, coreNodeId) : false;
-        const col = connectedToCore ? 0x58e6ff : 0xff6859;
-        this.buildAreaGraphics
-          .circle(n.x * TILE_PX, n.y * TILE_PX, BALANCE.RELAY_BUILD_RADIUS * TILE_PX)
-          .fill({ color: col, alpha: this.showBuildOverlay ? 0.04 : 0.02 })
-          .stroke({ width: 1.2, color: col, alpha: this.showBuildOverlay ? 0.62 : 0.35 });
-      }
-      if (!FEATURES.teamBuild && heldDef.id === ItemId.RelayItem && inReach) {
-        this.buildAreaGraphics
-          .circle((hovered.x + 0.5) * TILE_PX, (hovered.y + 0.5) * TILE_PX, BALANCE.RELAY_BUILD_RADIUS * TILE_PX)
-          .stroke({ width: 1.2, color: 0x7fd1ff, alpha: 0.45 });
-      }
+      
     }
 
     if (oxygenOverlayOn) {
@@ -807,7 +790,7 @@ export class PixiRenderer {
         .stroke({ width: 1.2, color: 0x45e8ff, alpha: 0.45 });
 
       // 탄약을 끄면 상자와 잇는 선도 없다.
-      const sr = FEATURES.turretAmmo ? BALANCE.TURRET_SUPPLY_RADIUS : -1;
+      const sr = -1;
       for (let dy = -sr; sr >= 0 && dy <= sr; dy++) {
         for (let dx = -sr; dx <= sr; dx++) {
           const nc = offsetTile(hovered, dx, dy);
@@ -977,7 +960,7 @@ export class PixiRenderer {
       this.hpBarGraphics.rect(x * TILE_PX, y * TILE_PX, TILE_PX, TILE_PX).fill({ color, alpha: 0.25 }).stroke({ width: 1.5, color, alpha: 0.95 });
       if (buildingId === 'connector') this.hpBarGraphics.circle((x + .5) * TILE_PX, (y + .5) * TILE_PX, sim.connectRadius * TILE_PX).stroke({ width: 1.2, color, alpha: 0.6 });
     }
-    if (FEATURES.teamBuild) {
+    {
       // 끊긴 설비는 어두워지고 붉은 점이 깜빡인다. 줄이 꽉 찬 포탑은 주황 점이다.
       const hubs = sim.connectorHubs();
       const full = sim.overloadedTurrets(hubs);
@@ -1006,28 +989,14 @@ export class PixiRenderer {
         else g.circle(x, y - 6, 4).fill(0xf0c9a0).rect(x - 6, y - 2, 12, 12).fill(color);
       }
       // 연결기를 가리키면, 끊길 때 멈추는 건물을 미리 보여 준다.
-      if (FEATURES.tech && this.hoveredRelay && sim.world.getTile(this.hoveredRelay).object === TileObjectType.Relay) {
+      if (this.hoveredRelay && sim.world.getTile(this.hoveredRelay).object === TileObjectType.Relay) {
         for (const at of sim.dependentsOf(this.hoveredRelay)) this.hpBarGraphics.rect(at.x * TILE_PX, at.y * TILE_PX, TILE_PX, TILE_PX).stroke({ width: 2, color: 0xffd25a, alpha: 0.95 });
       }
     }
 
     // Turret ammo bar under placed turrets
     const blinkEmpty = (Math.floor(this.animTime * 4) & 1) === 0;
-    for (const t of FEATURES.turretAmmo ? sim.turrets.values() : []) {
-      const ratio = Math.max(0, Math.min(1, t.ammo / Math.max(1, t.maxAmmo)));
-      const bx = t.coord.x * TILE_PX + 2;
-      const by = t.coord.y * TILE_PX + TILE_PX - 2;
-      this.hpBarGraphics.rect(bx, by, TILE_PX - 4, 2.6).fill({ color: 0x000000, alpha: 0.78 });
-      if (t.ammo > 0) {
-        this.hpBarGraphics
-          .rect(bx + 0.5, by + 0.5, (TILE_PX - 5) * ratio, 1.6)
-          .fill({ color: 0x5be8ff, alpha: 0.95 });
-      } else if (blinkEmpty) {
-        this.hpBarGraphics
-          .rect(bx + 0.5, by + 0.5, TILE_PX - 5, 1.6)
-          .fill({ color: 0xff4d42, alpha: 0.95 });
-      }
-    }
+    
 
     // Active Furnace smelt progress bars
     for (const f of sim.furnaces.values()) {
@@ -1252,94 +1221,6 @@ export class PixiRenderer {
     }
   }
 
-  private drawPowerLinks(
-    sim: GameSimulation,
-    heldDef: ReturnType<typeof getItemDefinition>,
-  ): void {
-    const g = this.powerGraphics;
-    g.clear();
-    const powerOverlayOn =
-      this.showPowerOverlay ||
-      heldDef.toolKind === ToolKind.Wrench ||
-      heldDef.id === ItemId.RelayItem ||
-      heldDef.id === ItemId.GeneratorItem ||
-      heldDef.id === ItemId.SolarPanelItem ||
-      heldDef.id === ItemId.GeothermalGeneratorItem ||
-      heldDef.id === ItemId.BatteryItem ||
-      heldDef.id === ItemId.TurretItem ||
-      heldDef.id === ItemId.OxygenGeneratorItem ||
-      heldDef.id === ItemId.FuseItem ||
-      heldDef.id === ItemId.AssemblerItem ||
-      heldDef.id === ItemId.ResearchStationItem ||
-      heldDef.id === ItemId.ElectricLampItem ||
-      heldDef.id === ItemId.VibrationSensorItem ||
-      heldDef.id === ItemId.DecoyBeaconItem || heldDef.id === ItemId.PowerSwitchItem ||
-      heldDef.id === ItemId.ElectricFenceItem || heldDef.id === ItemId.DischargeCoilItem;
-
-    for (const link of FEATURES.power ? sim.power.links.values() : []) {
-      const a = sim.power.nodes.get(link.a);
-      const b = sim.power.nodes.get(link.b);
-      if (!a || !b) continue;
-      const cap = wireCapacityWatts(link.tier);
-      const load = cap > 0 ? Math.min(1.5, Math.abs(link.flowWatts) / cap) : 0;
-      const base =
-        link.tier === 'advanced' ? 0x68f0ff : link.tier === 'iron' ? 0xb8c4d0 : 0xd98a4a;
-      const color = powerOverlayOn
-        ? load > 0.9
-          ? 0xff4d4d
-          : load > 0.6
-            ? 0xffe27a
-            : 0x5ef282
-        : load > 0.9
-          ? 0xff4d4d
-          : load > 0.01
-            ? 0xffe27a
-            : base;
-      const wireWidth = powerOverlayOn
-        ? link.tier === 'advanced'
-          ? 3.5
-          : link.tier === 'iron'
-            ? 3
-            : 2.2
-        : link.tier === 'advanced'
-          ? 2.5
-          : link.tier === 'iron'
-            ? 2
-            : 1.5;
-      g.moveTo(a.x * TILE_PX, a.y * TILE_PX)
-        .lineTo(b.x * TILE_PX, b.y * TILE_PX)
-        .stroke({
-          width: wireWidth,
-          color,
-          alpha: powerOverlayOn ? 0.95 : 0.78,
-        });
-      if (link.fuse) {
-        const mx = ((a.x + b.x) / 2) * TILE_PX;
-        const my = ((a.y + b.y) / 2) * TILE_PX;
-        g.rect(mx - 2.5, my - 2.5, 5, 5)
-          .fill(0xffe066)
-          .stroke({ width: 1, color: 0x101822, alpha: 1 });
-      }
-    }
-
-    // Violet energy siphon beams from attached 'attracted' enemies
-    for (const e of sim.enemies) {
-      if (e.layer !== sim.player.layer || e.kind !== 'attracted' || !e.drainingNodeId) continue;
-      const node = sim.power.nodes.get(e.drainingNodeId);
-      if (!node) continue;
-      const jitter = Math.sin(this.animTime * 28 + e.id) * 2.2;
-      const mx = ((e.x + node.x) * 0.5) * TILE_PX + jitter;
-      const my = ((e.y + node.y) * 0.5) * TILE_PX - jitter;
-      g.moveTo(node.x * TILE_PX, node.y * TILE_PX)
-        .lineTo(mx, my)
-        .lineTo(e.x * TILE_PX, e.y * TILE_PX)
-        .stroke({ width: 2.2, color: 0xc96eff, alpha: 0.92 });
-      g.moveTo(node.x * TILE_PX, node.y * TILE_PX)
-        .lineTo(mx, my)
-        .lineTo(e.x * TILE_PX, e.y * TILE_PX)
-        .stroke({ width: 0.9, color: 0x7cf7ff, alpha: 0.95 });
-    }
-  }
 
   private syncEnemies(sim: GameSimulation, dt: number): void {
     const frame = Math.floor(this.animTime * 7) & 1;

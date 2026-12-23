@@ -1,4 +1,4 @@
-import { FEATURES, ItemId, findBuilding, nextPrologueWave, PROLOGUE_START, prologueWaveFlag } from '../../core';
+import { ItemId, findBuilding, nextPrologueWave, PROLOGUE_START, prologueWaveFlag } from '../../core';
 
 /** 불시착한 개척자에게 관제사가 무전으로 지금 할 일 하나만 알려 준다. */
 export const RADIO_CALLER = '관제사 도담';
@@ -138,7 +138,7 @@ function landingTask(s: StarterState, total: number): StarterTask {
   if (!s.moved) return radio(1, '몸부터 움직여 보기', '들려? 살아 있구나! 여긴 놈들의 땅이야. 버티면서 기지를 키워야 해. 일단 WASD로 움직여 봐.');
   if (crates > 0) {
     return {
-      ...radio(2, '화물 상자 비우기', `좋아, 멀쩡하네. ${FEATURES.teamBuild ? '창을 만들 재료가' : '무기 재료랑 비상 포탑, 먹을 빵이'} 상자에 있어. ${SALVAGE}`),
+      ...radio(2, '화물 상자 비우기', `좋아, 멀쩡하네. ${'창을 만들 재료가'} 상자에 있어. ${SALVAGE}`),
       materials: [{ name: '화물 상자', have: CRATE_COUNT - crates, need: CRATE_COUNT }],
     };
   }

@@ -1,4 +1,3 @@
-import './classicRules';
 import { describe, expect, it } from 'vitest';
 import { ItemId } from '../src/core';
 import { starterTask, type StarterState } from '../src/client/ui/starterTask';

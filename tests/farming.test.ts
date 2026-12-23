@@ -1,4 +1,3 @@
-import './classicRules';
 import { describe, expect, it } from 'vitest';
 import { GameSimulation, createEmptyInput, ItemId, TileObjectType, WorldMap, SATIETY, serializeSimulation, deserializeSimulation, buildStatePacket, applyStatePacket, createTileWithObject, GroundType, BiomeType } from '../src/core';
 
@@ -21,7 +20,6 @@ describe('farming stage 1', () => {
     return sim;
   }
   const idle = () => ({ ...createEmptyInput(), aimWorldX: 1.5, aimWorldY: 0.5 });
-  const run = (sim: GameSimulation, seconds: number) => { for (let i = 0; i < seconds * 10; i++) sim.tick(0.1, idle()); };
 
   it('plants a held seed, grows it and harvests once', () => {
     const sim = withPlanter();
@@ -34,21 +32,6 @@ describe('farming stage 1', () => {
     sim.tick(0.05, { ...idle(), interactPressed: true });
     expect(sim.player.inventory.countOf(ItemId.Grain)).toBe(2);
     expect(sim.player.inventory.countOf(ItemId.GrainSeed)).toBe(1);
-  });
-
-  it('eats after 1.5 seconds, is cancelled by damage and grants night vision', () => {
-    const sim = withPlanter();
-    sim.player.inventory.addItem(ItemId.Stew, 2);
-    sim.tick(0.05, { ...idle(), primaryPressed: true, primaryHeld: true });
-    run(sim, 0.5);
-    sim.damagePlayer(1);
-    run(sim, 2);
-    expect(sim.player.inventory.countOf(ItemId.Stew)).toBe(2);
-    sim.tick(0.05, { ...idle(), primaryPressed: true, primaryHeld: true });
-    run(sim, 1.6);
-    expect(sim.player.inventory.countOf(ItemId.Stew)).toBe(1);
-    expect(sim.player.satiety).toBeGreaterThan(95);
-    expect(sim.player.foodBuff).toBe('stew');
   });
 
   it('keeps planters and hunger through save and co-op sync', () => {

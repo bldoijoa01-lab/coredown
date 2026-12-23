@@ -1,5 +1,4 @@
-import { FEATURES } from '../core/config/features';
-import { BALANCE, GamePhase, GroundType, type GameSimulation, type TileBrokenEvent, type TileCoord, tileKey, TileObjectType } from '../core';
+import { GamePhase, GroundType, type GameSimulation, type TileBrokenEvent, type TileCoord, tileKey, TileObjectType } from '../core';
 import { MINING_CONTRACT, OUTPOST_RADIUS, OUTPOST_STEPS, RUIN_EXPEDITION, SUPPLY_ITEMS, SUPPLY_ORDER_LIMIT, SUPPLY_ORDER_MAX, type ExpeditionView, type OutpostStep,
   type RoomBoardCommand, type RoomBoardView, type SupplyOrder } from '../core/net/roomBoard';
 import type { JournalChange } from '../core/net/roomJournal';
@@ -178,11 +177,7 @@ export class RoomBoard {
 
   private outpostProgress(sim: GameSimulation, site: TileCoord): OutpostStep[] {
     const relay = sim.world.getTile(site).object === TileObjectType.Relay;
-    const relayKey = tileKey(site);
-    const coreNetwork = sim.coreCoord ? sim.power.componentOf(tileKey(sim.coreCoord)) : null;
-    const powered = (key: string) => !FEATURES.power || (!!coreNetwork?.nodeIds.includes(key) &&
-      sim.power.satisfactionOf(key) >= BALANCE.POWER_MIN_OPERATING_SATISFACTION);
-    let turret = false, turretPowered = false, stocked = false, lit = false;
+    let turret = false, lit = false;
     for (let dx = -OUTPOST_RADIUS; dx <= OUTPOST_RADIUS; dx++) for (let dy = -OUTPOST_RADIUS; dy <= OUTPOST_RADIUS; dy++) {
       if (dx * dx + dy * dy > OUTPOST_RADIUS * OUTPOST_RADIUS) continue;
       const coord = { ...site, x: site.x + dx, y: site.y + dy };
@@ -190,18 +185,15 @@ export class RoomBoard {
       const gun = sim.turrets.get(key);
       if (gun) {
         turret = true;
-        if (powered(key)) { turretPowered = true; stocked ||= !FEATURES.turretAmmo || gun.ammo > 0; }
       }
       if (!lit) {
         const object = sim.world.getTile(coord).object;
-        lit = object === TileObjectType.Torch || (object === TileObjectType.ElectricLamp && powered(key));
+        lit = object === TileObjectType.Torch || (object === TileObjectType.ElectricLamp);
       }
     }
     const result: OutpostStep[] = [];
     if (relay && turret) result.push('built');
-    if (relay && powered(relayKey) && turretPowered) result.push('wired');
     if (lit) result.push('lit');
-    if (stocked) result.push('stocked');
     return result.filter((id) => OUTPOST_STEPS.some((step) => step.id === id));
   }
 }

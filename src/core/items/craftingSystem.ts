@@ -1,4 +1,3 @@
-import { FEATURES } from '../config/features';
 import { ItemCategory, getItemDefinition } from './itemTypes';
 import { isParkedItem } from './parked';
 import { Inventory } from './inventory';
@@ -891,7 +890,7 @@ export class CraftingSystem {
   constructor(recipes: readonly CraftingRecipe[] = DEFAULT_RECIPES) {
     const listed = recipes.filter((recipe) => !isParkedItem(recipe.outputId));
     // 2단계 규칙의 제작은 무기·도구·탄약뿐이고 작업대가 필요 없다. 설비는 건물 목록에서 짓는다.
-    this.recipes = !FEATURES.teamBuild ? listed : listed.filter((recipe) => isGear(recipe.outputId)
+    this.recipes = listed.filter((recipe) => isGear(recipe.outputId)
       // 연구대와 합금로가 없으니 그것들이 있어야 하는 제작법은 4단계까지 숨긴다.
       && !recipe.requiredTech && !recipe.ingredients.some((i) => i.id === ItemId.Bronze || i.id === ItemId.SteelPlate))
       .map((recipe) => ({ ...recipe, requiresWorkbench: false }));

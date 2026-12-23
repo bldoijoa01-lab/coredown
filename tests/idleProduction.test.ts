@@ -1,8 +1,7 @@
-import './classicRules';
 import { describe, expect, it, vi } from 'vitest';
-import { BALANCE, BiomeType, GameSimulation, GroundType, ItemId, TileObjectType, createEmptyInput,
+import { BiomeType, GameSimulation, GroundType, ItemId, TileObjectType, createEmptyInput,
   createTileWithObject, serializeSimulation, tileKey, type HostToClientMessage } from '../src/core';
-import { IDLE_PRODUCTION_LIMIT_SECONDS, settleIdleProduction } from '../src/server/idleProduction';
+import { settleIdleProduction } from '../src/server/idleProduction';
 import { RoomHub, type HubClient } from '../src/server/roomHub';
 
 const point = (x: number, y = 0) => ({ x, y, layer: 0 });
@@ -23,27 +22,6 @@ function fixture() {
 const save = (sim: GameSimulation) => serializeSimulation(sim, { worldName: '정산 검증', worldId: 'idle-test', reason: 'manual' });
 
 describe('idle production', () => {
-  it('caps furnace time at eight hours, uses existing progress and never runs the world sim', () => {
-    const { sim, furnace } = fixture();
-    furnace.progress = 1.25;
-    furnace.fuel = furnace.inputCount = 20_000;
-    sim.threat.isWarningActive = true;
-    sim.spawnEnemy('charger', 8, 2);
-    const before = save(sim);
-    const linkBefore = sim.power.exportSnapshot().links;
-    const enemiesBefore = structuredClone(sim.enemies);
-    const result = settleIdleProduction(sim, 60 * 60 * 1000 * 48);
-    const expected = Math.floor((IDLE_PRODUCTION_LIMIT_SECONDS + 1.25) / BALANCE.FURNACE_SMELT_SECONDS);
-    expect(result).toMatchObject({ seconds: IDLE_PRODUCTION_LIMIT_SECONDS, ingots: expected, batteries: 1, chargedWs: 6000 });
-    expect(furnace).toMatchObject({ outputIngot: ItemId.CopperIngot, outputCount: expected, inputCount: 20_000 - expected, fuel: 20_000 - expected, progress: 1.25 });
-    const after = save(sim);
-    expect(after.threat).toEqual(before.threat);
-    expect(after.timeOfDay).toBe(before.timeOfDay);
-    expect(after.players).toEqual(before.players);
-    expect(after.modifiedTiles).toEqual(before.modifiedTiles);
-    expect(sim.enemies).toEqual(enemiesBefore);
-    expect(sim.power.exportSnapshot().links).toEqual(linkBefore);
-  });
 
   it('stops at the loaded fuel and ore, never mixes output, and does not bank unusable time', () => {
     const { sim, furnace } = fixture();

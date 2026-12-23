@@ -1,4 +1,3 @@
-import './classicRules';
 import { describe, expect, it } from 'vitest';
 import { BiomeType, GameSimulation, GroundType, ItemId, TileObjectType, createEmptyInput,
   createTileWithObject, serializeSimulation, tileKey, type HostToClientMessage } from '../src/core';
@@ -33,16 +32,16 @@ describe('SMP cooperative board', () => {
     const turret = sim.turrets.get(tileKey(point(0, 1)))!;
     expect(turret).toBeDefined();
     turret.ammo = 5;
-    expect(board.evaluate(sim, log).outpost?.current).toEqual(['built', 'wired', 'lit', 'stocked']);
-    expect(entries.filter(entry => entry.kind === 'outpost_step')).toHaveLength(4);
+    expect(board.evaluate(sim, log).outpost?.current).toEqual(['built', 'lit']);
+    expect(entries.filter(entry => entry.kind === 'outpost_step')).toHaveLength(2);
 
     const link = [...sim.power.links.values()].find(l => [l.a, l.b].includes(tileKey(site)))!;
     sim.power.removeLink(link.id);
     sim.power.tick(0);
     turret.ammo = 0;
     const restored = new RoomBoard(JSON.parse(JSON.stringify(board.save())));
-    expect(restored.evaluate(sim, log).outpost).toEqual({ site, earned: ['built', 'wired', 'lit', 'stocked'], current: ['built', 'lit'] });
-    expect(entries.filter(entry => entry.kind === 'outpost_step')).toHaveLength(4);
+    expect(restored.evaluate(sim, log).outpost).toEqual({ site, earned: ['built', 'lit'], current: ['built', 'lit'] });
+    expect(entries.filter(entry => entry.kind === 'outpost_step')).toHaveLength(2);
   });
 
   it('shares a project and a chest request across clients and new room instances without consuming stock', async () => {

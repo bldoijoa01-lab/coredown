@@ -1,4 +1,3 @@
-import './classicRules';
 import { expect, it } from 'vitest';
 import { BiomeType, GameSimulation, GroundType, ItemId, TileObjectType, createEmptyInput,
   createTileWithObject, serializeSimulation, tileKey, type HostToClientMessage } from '../src/core';
@@ -50,28 +49,22 @@ it('resumes an optional ruin expedition, requires an alive teammate at the termi
 
   expect(host.latest('welcome').board?.expedition).toMatchObject({ stage: 'locked', site: null });
   await host.command(open, { kind: 'start_outpost' });
-  expect(host.latest('room_board').board.outpost?.current).toHaveLength(4);
+  expect(host.latest('room_board').board.outpost?.current).toHaveLength(2);
   await host.command(open, { kind: 'start_expedition' });
   expect(host.latest('board_result').error).toMatch(/조사/);
   move(open, 'host', coord.x - 1, coord.y);
   await inspect(open);
   expect(simulation(open).world.getTile(coord).object).toBe(TileObjectType.SurveyedTerminal);
   expect(simulation(open).player.inventory.countOf(ItemId.RareIngot)).toBe(2);
-  const turret = simulation(open).turrets.get(tileKey(point(0, 1)))!;
-  turret.ammo = 0;
-  await host.command(open, { kind: 'start_expedition' });
-  expect(host.latest('board_result').error).toMatch(/전초기지/);
-  turret.ammo = 5;
   await host.command(open, { kind: 'start_expedition' });
   expect(host.latest('room_board').board.expedition).toMatchObject({ stage: 'active', site: coord });
   await inspect(open);
   expect(host.latest('event').event).toMatchObject({ type: 'toast', message: expect.stringContaining('다른 팀원') });
-  turret.ammo = 0; // Once accepted, the team doesn't lose its expedition if the outpost needs repair.
   await open.shutdown();
 
   const restored = new RoomHub({ store });
   await host.join(restored, roomCode);
-  expect(host.latest('welcome').board?.expedition).toEqual({ stage: 'active', site: coord, outpostReady: false });
+  expect(host.latest('welcome').board?.expedition).toEqual({ stage: 'active', site: coord, outpostReady: true });
   await peer.join(restored, roomCode);
   await peer.command(restored, { kind: 'claim_expedition' });
   expect(peer.latest('board_result').error).toMatch(/먼저/);

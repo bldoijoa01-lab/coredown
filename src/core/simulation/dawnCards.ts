@@ -1,4 +1,3 @@
-import { FEATURES } from '../config/features';
 /** 밤을 버티면 고르는 보상 카드. 효과는 그 월드에서 계속 유지된다. */
 export type CardId =
   | 'pierce' | 'twin' | 'tower' | 'lastblast' | 'chain' | 'execute' | 'recycle' | 'firstshot' | 'fire' | 'frost'
@@ -59,15 +58,15 @@ export const CARDS: Record<CardId, CardInfo> = {
   oneleg: { name: '외다리 방어', group: '도박', rarity: 'rare', effect: '지금 포탑이 가장 많은 쪽의 포탑 피해가 60% 늘고, 반대쪽은 20% 줄어요.' },
   greed: { name: '광부의 욕심', group: '도박', rarity: 'rare', effect: '캐는 광석이 2배예요. 대신 밤이 1분 20초 길어지고 적이 20% 늘어요.' },
   silence: { name: '침묵', group: '도박', rarity: 'common', effect: '다음 밤의 적이 30% 줄어요. 대신 그 새벽에는 카드가 없어요.', once: 'night' },
-  bowl: { name: '여섯 번째 그릇', group: '도박', rarity: 'common', effect: '고르기 전에는 아무도 몰라요. 좋은 카드일 수도, 배탈일 수도 있어요.', once: 'now' },
+  bowl: { name: '여섯 번째 그릇', group: '도박', rarity: 'common', effect: '고르기 전에는 아무도 몰라요. 좋은 카드일 수도, 빈 그릇일 수도 있어요.', once: 'now' },
 };
 export const CARD_IDS = Object.keys(CARDS) as CardId[];
 
 /** 끈 규칙에 기대는 카드는 뽑기에서 뺀다. */
 export function isParkedCard(id: CardId): boolean {
-  if (!FEATURES.power && (id === 'backup' || id === 'overcharge')) return true;
-  if (!FEATURES.hunger && id === 'snack') return true;
-  return !FEATURES.turretAmmo && id === 'recycle';
+  if ((id === 'backup' || id === 'overcharge')) return true;
+  if (id === 'snack') return true;
+  return id === 'recycle';
 }
 /** 한 번 얻으면 계속 남는 카드. */
 export const LASTING_CARDS = CARD_IDS.filter((id) => !CARDS[id].once);
