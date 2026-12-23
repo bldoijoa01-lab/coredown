@@ -1,4 +1,5 @@
 import { BuildBar } from './buildBar';
+import { BuildingPanel } from './buildingPanel';
 import { BUFF_NAMES } from '../../core/simulation/farming';
 import { COAL_FUEL_MULT } from '../../core/simulation/industry';
 import { AntennaPanel } from './antennaPanel';
@@ -153,6 +154,7 @@ export class Stage1Hud {
 
   private readonly statusEl: HTMLElement;
   public readonly buildBar = new BuildBar();
+  public readonly buildingPanel = new BuildingPanel(() => this.transport);
   private readonly bannerEl: HTMLElement;
   private readonly minimapCanvas: HTMLCanvasElement;
   private readonly minimapButton = document.createElement('button');
@@ -394,7 +396,7 @@ export class Stage1Hud {
     this.bottomMetaEl.className = 'bottom-meta';
     this.hotbarEl = document.createElement('div');
     this.hotbarEl.className = 'panel hotbar-panel';
-    this.bottomDockEl.append(...(FEATURES.teamBuild ? [this.buildBar.element] : []), this.bottomMetaEl, this.hotbarEl);
+    this.bottomDockEl.append(...(FEATURES.teamBuild ? [this.buildingPanel.element, this.buildBar.element] : []), this.bottomMetaEl, this.hotbarEl);
     // 마우스가 핫바 위에 있어도 휠로 칸을 넘긴다.
     this.hotbarEl.addEventListener('wheel', (event) => {
       event.preventDefault();
@@ -551,7 +553,7 @@ export class Stage1Hud {
 
   public dismissOverlay(): boolean {
     if (this.handbook.isOpen) this.handbook.close();
-    else if (this.buildBar.close()) return true;
+    else if (this.buildBar.close() || this.buildingPanel.close()) return true;
     else if (this.dawnPanel.isOpen) this.dawnPanel.close();
     else if (this.advancements.isOpen) this.advancements.close();
     else if (this.showFullMap) this.toggleFullMap();
@@ -920,6 +922,7 @@ export class Stage1Hud {
     const caption = keyLabel(`${BIOME_NAMES[tile.biome]} · M`);
     if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
     this.renderSettings(sim, visualSig);
+    this.buildingPanel.update(sim);
     if (FEATURES.teamBuild) this.buildBar.update(sim, !!sim.coreCoord && sim.player.isAlive && !this.showMenu && !this.showFullMap && !this.hasOpenFacility());
     const sig = `${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}|${Math.round(sim.player.satiety)}|${sim.player.eatTimer > 0 ? 1 : 0}|${sim.player.foodBuff ? Math.ceil(sim.player.foodBuffTimer / 60) : 0}|${Array.from(sim.stock).join()}`;
     if (sig === this.lastStatusSig) {

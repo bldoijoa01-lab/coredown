@@ -52,6 +52,7 @@ export class BuildBar {
       button.title = `${b.name}: ${b.desc}`;
       const cost = b.cost.map((c) => `${getItemDefinition(c.id).displayName} ${c.count}`).join(' · ');
       button.innerHTML = `<img src="${getItemIconUrl(b.icon)}" alt="" /><strong>${b.name}</strong><span>${cost}</span>`;
+      if (b.tint !== undefined) button.querySelector('img')!.style.filter = `drop-shadow(0 0 3px #${b.tint.toString(16).padStart(6, '0')}) drop-shadow(0 0 2px #${b.tint.toString(16).padStart(6, '0')})`;
       button.onclick = () => { this.selected = this.selected === b.id ? null : b.id; this.sig = ''; };
       list.appendChild(button);
     }

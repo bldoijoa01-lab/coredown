@@ -34,8 +34,7 @@ import {
   type TileCoord,
   type TileDamagedEvent,
   FEATURES,
-  CONNECT_RADIUS,
-} from '../../core';
+  CONNECT_RADIUS, buildingFor } from '../../core';
 import { AtmosphereLayer } from './atmosphereLayer';
 import { ChunkLayer } from './chunkLayer';
 import { GroundTone } from './groundTone';
@@ -799,7 +798,7 @@ export class PixiRenderer {
       const tx = (hovered.x + 0.5) * TILE_PX;
       const ty = (hovered.y + 0.5) * TILE_PX;
       this.buildAreaGraphics
-        .circle(tx, ty, sim.turretRange * TILE_PX)
+        .circle(tx, ty, (hoveringTurret ? sim.turretRangeAt(hovered) : sim.turretRange) * TILE_PX)
         .fill({ color: 0x45e8ff, alpha: 0.05 })
         .stroke({ width: 1.2, color: 0x45e8ff, alpha: 0.45 });
 
@@ -1599,7 +1598,9 @@ export class PixiRenderer {
       sp.x = (t.coord.x + 0.5) * TILE_PX - Math.cos(angle) * kickPx;
       sp.y = (t.coord.y + 0.42) * TILE_PX - Math.sin(angle) * kickPx;
       sp.rotation = angle;
-      sp.scale.set(this.objectLayer.popScaleAt(t.coord.x, t.coord.y));
+      const mod = sim.buildingMod(t.coord);
+      sp.tint = (mod?.kind && buildingFor(TileObjectType.Turret, mod.kind)?.tint) || 0xffffff;
+      sp.scale.set(this.objectLayer.popScaleAt(t.coord.x, t.coord.y) * (1 + .08 * ((mod?.level ?? 1) - 1)));
       sp.zIndex = (t.coord.y + 0.96) * 100;
     }
 

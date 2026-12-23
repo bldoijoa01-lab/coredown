@@ -1,0 +1,90 @@
+import { AMMO_NAMES, FEATURES, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
+  type AmmoKind, type GameSimulation, type IGameTransport } from '../../core';
+
+/** 곁의 건물을 우클릭하면 뜨는 업그레이드 창. */
+export class BuildingPanel {
+  public readonly element = document.createElement('div');
+  private at: { x: number; y: number } | null = null;
+  private sig = '';
+
+  constructor(private readonly transport: () => IGameTransport) {
+    this.element.className = 'panel building-panel';
+    this.element.hidden = true;
+  }
+
+  public open(sim: GameSimulation, x: number, y: number): void {
+    const object = sim.world.getTile({ x, y, layer: sim.player.layer }).object;
+    const usable = FEATURES.tech && (upgradeCost(object, sim.buildingMod({ x, y, layer: sim.player.layer })) || object === TileObjectType.Assembler);
+    this.at = usable && Math.hypot(x + .5 - sim.player.x, y + .5 - sim.player.y) <= 5 ? { x, y } : null;
+    this.sig = '';
+  }
+
+  public close(): boolean {
+    const was = this.at !== null;
+    this.at = null;
+    this.element.hidden = true;
+    return was;
+  }
+
+  public update(sim: GameSimulation): void {
+    if (!this.at) return;
+    const coord = { ...this.at, layer: sim.player.layer };
+    const object = sim.world.getTile(coord).object;
+    const mod = sim.buildingMod(coord);
+    const spec = buildingFor(object, mod?.kind);
+    if (!spec || !sim.player.isAlive || Math.hypot(coord.x + .5 - sim.player.x, coord.y + .5 - sim.player.y) > 5) { this.close(); return; }
+    const cost = upgradeCost(object, mod);
+    const level = mod?.level ?? 1;
+    const max = MAX_LEVEL[sim.coreState?.level ?? 1];
+    const ammo = sim.nights?.ammo;
+    const sig = JSON.stringify([coord, object, level, max, cost?.map((c) => sim.teamCount(c.id)), mod?.kind === 'ammo' && ammo]);
+    if (sig === this.sig) return;
+    this.sig = sig;
+    this.element.hidden = false;
+
+    const wall = WALL_UPGRADES[object] !== undefined;
+    const title = document.createElement('strong');
+    title.textContent = wall || !cost ? spec.name : `${spec.name} ${level}단계`;
+    const desc = document.createElement('p');
+    desc.textContent = spec.desc;
+    this.element.replaceChildren(title, desc);
+
+    if (mod?.kind === 'ammo') {
+      const row = document.createElement('div');
+      row.className = 'building-ammo';
+      for (const type of Object.keys(AMMO_NAMES) as AmmoKind[]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `btn${(ammo?.type ?? 'pierce') === type ? ' btn-active' : ''}`;
+        button.textContent = AMMO_NAMES[type];
+        button.onclick = () => { this.transport().requestSetAmmo(type); this.sig = ''; };
+        row.appendChild(button);
+      }
+      const left = document.createElement('p');
+      left.textContent = `남은 특수탄 ${ammo?.charges ?? 0}발`;
+      this.element.append(row, left);
+    }
+
+    if (cost && (wall || level < max)) {
+      const price = document.createElement('p');
+      price.textContent = cost.map((c) => `${getItemDefinition(c.id).displayName} ${sim.teamCount(c.id)}/${c.count}`).join(' · ');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `btn ${cost.every((c) => sim.teamCount(c.id) >= c.count) ? 'btn-primary' : 'btn-disabled'}`;
+      button.textContent = wall ? `${buildingFor(WALL_UPGRADES[object]!)!.name}(으)로 바꾸기`
+        : `${level + 1}단계로 (${object === TileObjectType.Turret ? '피해' : '속도'} +${Math.round((levelScale(level + 1) - 1) * 100)}%)`;
+      button.onclick = () => { this.transport().requestUpgradeBuilding(coord.x, coord.y); this.sig = ''; };
+      this.element.append(price, button);
+    } else if (cost) {
+      const capped = document.createElement('p');
+      capped.textContent = max < MAX_LEVEL[3] ? '대습격을 이기면 더 올릴 수 있어요.' : '최고 단계예요.';
+      this.element.appendChild(capped);
+    }
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'btn building-close';
+    close.textContent = '닫기';
+    close.onclick = () => this.close();
+    this.element.appendChild(close);
+  }
+}

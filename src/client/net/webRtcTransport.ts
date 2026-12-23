@@ -510,6 +510,14 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.tryBuild(buildingId, x, y);
   }
 
+  public requestUpgradeBuilding(x: number, y: number): void {
+    this.sim.upgradeBuilding(x, y);
+  }
+
+  public requestSetAmmo(ammo: 'pierce' | 'flame' | 'frost'): void {
+    this.sim.setAmmo(ammo);
+  }
+
   public requestCallGreatRaid(): void {
     this.sim.callGreatRaid();
   }
@@ -904,6 +912,14 @@ export class WebRtcClientTransport implements IGameTransport {
   }
   public requestBuild(buildingId: string, x: number, y: number): void {
     this.sendAction({ type: 'build', buildingId, x, y });
+  }
+
+  public requestUpgradeBuilding(x: number, y: number): void {
+    this.sendAction({ type: 'upgrade_building', x, y });
+  }
+
+  public requestSetAmmo(ammo: 'pierce' | 'flame' | 'frost'): void {
+    this.sendAction({ type: 'set_ammo', ammo });
   }
 
   public requestCallGreatRaid(): void {
