@@ -1875,8 +1875,14 @@ button.dawn-card:active { transform:translateY(-4px); }
 .research-list { display:flex; flex-direction:column; gap:3px; max-height:38vh; overflow-y:auto; align-self:stretch; }
 .research-list .btn { display:block; font-size:inherit; line-height:1.4; flex-shrink:0; }
 @media (pointer: coarse) { .building-panel { font-size:14px; } .building-panel .btn { min-height:44px; } }
+.build-cell { display:flex; flex-direction:column; gap:2px; }
+.build-cell .build-item { flex:1; }
+.build-make { display:flex; flex-wrap:wrap; gap:2px; justify-content:center; max-width:84px; }
+.build-make button { flex:1; white-space:nowrap; font:inherit; font-size:10px; padding:2px 3px; color:#eef4fa; background:#1d5a40; border:1px solid #6fbf95; cursor:pointer; }
+.build-make button:disabled { background:#24323a; border-color:#47606a; color:#8aa0a8; cursor:default; }
+@media (pointer: coarse) { .build-make button { min-height:36px; font-size:13px; } }
 .build-item.selected { border:2px solid #ffdb75; background:#3c371cdd; }
-@media (pointer: coarse) { .build-item { width:104px; padding:10px 2px; } .build-item img { width:30px; height:30px; } .build-item strong { font-size:14px; } .build-open { min-height:44px; min-width:110px; } }
+@media (pointer: coarse) { .build-item { width:104px; padding:10px 2px; } .build-make { max-width:104px; } .build-item img { width:30px; height:30px; } .build-item strong { font-size:14px; } .build-open { min-height:44px; min-width:110px; } }
 .build-bar p { margin:0; padding:2px 8px; font-size:11px; background:#081721cc; color:#d8ecf2; }
 .stock-row { font-size:11px; display:flex; flex-wrap:wrap; gap:2px 8px; max-width:270px; }
 

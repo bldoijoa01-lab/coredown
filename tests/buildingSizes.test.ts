@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
+import { giveKits } from './helpers/kits';
 
 const T = core.TileObjectType;
 const world = () => {
@@ -12,6 +13,7 @@ const world = () => {
   sim.nights!.tech = { done: core.RESEARCH.map((r) => r.id), current: null, paid: {} };
   sim['setCoreLevel'](3);
   for (const id of [core.ItemId.Wood, core.ItemId.Stone, core.ItemId.CopperOre, core.ItemId.IronIngot]) sim.stock.set(id, 400);
+  giveKits(sim);
   const c = sim.coreCoord!;
   const at = { x: c.x + 4, y: c.y + 5, layer: 0 };
   for (let dy = -4; dy <= 3; dy++) for (let dx = -4; dx <= 4; dx++) {
@@ -96,5 +98,18 @@ describe('건물 크기', () => {
     expect(object(grown, tight, 1, 0)).toBe(T.WoodWall);
     // 한 번 키운 뒤에는 다시 건드리지 않는다.
     expect(grown.guideFlags.has(core.SIZED_FLAG)).toBe(true);
+  });
+
+  it('reaches a teammate tile by tile and is cleared there too', () => {
+    const { sim, at } = world();
+    const copy = new core.GameSimulation(42, 256, { worldLayout: 'crash_site' });
+    sim.world.onTileChanged((delta) => copy.world.applyModifiedTiles([JSON.parse(JSON.stringify(delta))], true));
+    sim.tryBuild('furnace', at.x, at.y);
+    const corner = { x: at.x + 1, y: at.y - 1, layer: 0 };
+    expect(copy.world.getTile(at).size).toEqual({ w: 2, h: 2 });
+    expect(copy.world.anchorOf(corner)).toEqual(at);
+    expect(copy.world.isSolid(corner)).toBe(true);
+    sim['destroyTileObject'](at, sim.player);
+    expect([object(copy, at, 0, 0), object(copy, at, 1, -1)]).toEqual([T.None, T.None]);
   });
 });

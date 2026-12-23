@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
+import { giveKits } from './helpers/kits';
 
 /** 개편 4단계 ②: 새 포탑, 업그레이드, 특수탄. */
 const world = () => {
@@ -17,6 +18,7 @@ const world = () => {
     sim.world.setTile(c, { ...sim.world.getTile(c), ground: core.GroundType.Grass, object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
   }
   sim.player.x = at.x + .5; sim.player.y = at.y - 2.5;
+  giveKits(sim);
   return { sim, at };
 };
 

@@ -92,6 +92,8 @@ export type PlayerAction =
   | { type: 'ping'; x: number; y: number }
   | { type: 'chat'; text: string }
   | { type: 'upgrade_core' }
+  | { type: 'order_building'; buildingId: string; count: number }
+  | { type: 'cancel_order'; buildingId: string }
   | { type: 'build'; buildingId: string; x: number; y: number }
   | { type: 'deposit_stock' }
   | { type: 'withdraw_stock'; itemId: ItemId; count: number }

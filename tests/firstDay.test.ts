@@ -12,9 +12,16 @@ const world = (seed: number) => {
 };
 /** 기지 곁 dx,dy부터 지을 수 있는 자리를 찾아 짓는다. */
 const build = (sim: core.GameSimulation, id: string, spots: readonly { x: number; y: number }[]) => {
+  if (id !== 'workshop') {
+    // 제작소에서 만든 뒤 놓는다.
+    const shop = [...sim.nights!.workshops!][0]!.split(',').map(Number);
+    sim.player.x = shop[0]! + 2.5; sim.player.y = shop[1]! + .5;
+    expect(sim.orderBuilding(id), id).toBe(1);
+    for (let t = 0; t < 1200 && !sim.kitCount(id); t++) sim.tick(.1, core.createEmptyInput());
+  }
   const spot = spots.find((c) => !sim.buildProblem(id, { ...c, layer: 0 }));
   expect(spot, id).toBeDefined();
-  sim.player.x = spot!.x + 1.5; sim.player.y = spot!.y + .5;
+  sim.player.x = spot!.x + (id === 'workshop' ? 2.5 : 1.5); sim.player.y = spot!.y + .5;
   expect(sim.tryBuild(id, spot!.x, spot!.y), id).toBe(true);
 };
 const around = (c: { x: number; y: number }, r: number) => {
@@ -47,7 +54,9 @@ describe('천천히 배우는 첫날', () => {
       const sim = world(seed);
       const base = sim.coreCoord!;
       expect(step(sim, false)?.step).toBe(3);
-      expect(step(sim)).toMatchObject({ step: 5, title: '벽부터 둘러!' });
+      expect(step(sim)).toMatchObject({ title: '먼저 제작소부터!' });
+      build(sim, 'workshop', around({ x: base.x - 3, y: base.y + 3 }, 3));
+      expect(step(sim)).toMatchObject({ title: '벽부터 둘러!' });
       expect(touchWording(step(sim)!.how)).toContain('‘짓기’ 버튼을 눌러 ‘나무 벽’');
       expect(sim.buildProblem('cannon', { x: base.x, y: base.y + 3, layer: 0 })).toContain('Lv.2');
       build(sim, 'wood_wall', around({ x: base.x, y: base.y + 5 }, 3));

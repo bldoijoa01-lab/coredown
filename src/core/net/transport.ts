@@ -41,6 +41,8 @@ export interface IGameTransport {
   requestPing(x: number, y: number): void;
   requestChat(text: string): void;
   requestUpgradeCore(): void;
+  requestOrderBuilding(buildingId: string, count: number): void;
+  requestCancelOrder(buildingId: string): void;
   requestBuild(buildingId: string, x: number, y: number): void;
   requestDepositStock(): void;
   requestWithdrawStock(itemId: ItemId, count: number): void;
@@ -185,6 +187,14 @@ export class LocalTransport implements IGameTransport {
 
   public requestAntennaSignal(direction: SignalDirection): void {
     this.sim.chooseSignal(direction);
+  }
+
+  public requestOrderBuilding(buildingId: string, count: number): void {
+    this.sim.orderBuilding(buildingId, count);
+  }
+
+  public requestCancelOrder(buildingId: string): void {
+    this.sim.cancelOrder(buildingId);
   }
 
   public requestUpgradeCore(): void {

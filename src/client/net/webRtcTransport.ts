@@ -546,6 +546,14 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.withdrawStock(itemId, count);
   }
 
+  public requestOrderBuilding(buildingId: string, count: number): void {
+    this.sim.orderBuilding(buildingId, count);
+  }
+
+  public requestCancelOrder(buildingId: string): void {
+    this.sim.cancelOrder(buildingId);
+  }
+
   public requestUpgradeCore(): void {
     this.sim.tryUpgradeCore();
   }
@@ -964,6 +972,14 @@ export class WebRtcClientTransport implements IGameTransport {
 
   public requestWithdrawStock(itemId: ItemId, count: number): void {
     this.sendAction({ type: 'withdraw_stock', itemId, count });
+  }
+
+  public requestOrderBuilding(buildingId: string, count: number): void {
+    this.sendAction({ type: 'order_building', buildingId, count });
+  }
+
+  public requestCancelOrder(buildingId: string): void {
+    this.sendAction({ type: 'cancel_order', buildingId });
   }
 
   public requestUpgradeCore(): void {
