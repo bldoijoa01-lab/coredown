@@ -1,7 +1,19 @@
 import { Texture } from 'pixi.js';
-import { GroundType, TileObjectType } from '../../core';
+import { TileObjectType } from '../../core';
+import { fineAttracted, fineBurrower, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
+import { fineAlienGrass, fineBerryBush, fineBroadleaf, fineCrystalTree, fineGlowTree, finePine, fineRock } from './fineNature';
+import { ROCK_LINK, fineTexture, groundShadow, isFine, refine } from './pixelRefine';
 
-export const TILE_PX = 16;
+export { ROCK_LINK, TILE_PX, smoothNoise } from './pixelRefine';
+
+
+/** 카드 그림은 예전처럼 거친 도트로 그린다. 게임 화면의 그림은 모두 촘촘하게 다듬는다. */
+let coarse = false;
+export function coarseArt<R>(draw: () => R): R {
+  const before = coarse;
+  coarse = true;
+  try { return draw(); } finally { coarse = before; }
+}
 
 export function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement('canvas');
@@ -23,18 +35,8 @@ function hash2D(x: number, y: number, salt: number): number {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-/** 0~1 사이로 부드럽게 이어지는 잡음. 타일 경계에서도 끊기지 않는다. */
-export function smoothNoise(x: number, y: number, salt: number, period = 0): number {
-  const ix = Math.floor(x), iy = Math.floor(y);
-  const at = (a: number, b: number) => (hash2D(period ? ((a % period) + period) % period : a, period ? ((b % period) + period) % period : b, salt) & 1023) / 1023;
-  const fx = x - ix, fy = y - iy;
-  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-  const top = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * sx;
-  const bottom = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * sx;
-  return top + (bottom - top) * sy;
-}
-
-export function addOutline(canvas: HTMLCanvasElement, color: string, skipBottomY?: number): HTMLCanvasElement {
+export function addOutline(canvas: HTMLCanvasElement, color: string): HTMLCanvasElement {
+  if (!coarse) return refine(canvas, color);
   const w = canvas.width;
   const h = canvas.height;
   const srcCtx = canvas.getContext('2d')!;
@@ -42,8 +44,7 @@ export function addOutline(canvas: HTMLCanvasElement, color: string, skipBottomY
   const [out, outCtx] = makeCanvas(w, h);
 
   outCtx.fillStyle = color;
-  const maxY = skipBottomY !== undefined ? skipBottomY : h;
-  for (let y = 0; y < maxY; y++) {
+  for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const idx = (y * w + x) * 4 + 3;
       if (src[idx] > 20) continue;
@@ -68,6 +69,7 @@ export function addGroundShadow(
   ry: number,
   alpha = 0.28,
 ): HTMLCanvasElement {
+  if (isFine(canvas)) return groundShadow(canvas, cx, cy, rx, ry, alpha);
   const [out, outCtx] = makeCanvas(canvas.width, canvas.height);
   outCtx.fillStyle = `rgba(10, 22, 16, ${alpha})`;
   outCtx.beginPath();
@@ -78,215 +80,7 @@ export function addGroundShadow(
 }
 
 export function toNearestTexture(canvas: HTMLCanvasElement): Texture {
-  const tex = Texture.from(canvas);
-  tex.source.scaleMode = 'nearest';
-  return tex;
-}
-
-function buildGroundVariant(
-  base: string,
-  light: string,
-  midLight: string,
-  dark: string,
-  detail: string,
-  salt: number,
-  style: 'grass' | 'dirt' | 'rock' | 'volcanic' | 'lava',
-): HTMLCanvasElement {
-  const [c, ctx] = makeCanvas(TILE_PX, TILE_PX);
-  px(ctx, 0, 0, TILE_PX, TILE_PX, base);
-  for (let y = 0; y < TILE_PX; y++) {
-    for (let x = 0; x < TILE_PX; x++) {
-      const v = hash2D(x, y, salt) & 31;
-      if (v === 0) px(ctx, x, y, 1, 1, light);
-      else if (v === 1 || v === 2) px(ctx, x, y, 1, 1, midLight);
-      else if (v === 30 || v === 31) px(ctx, x, y, 1, 1, dark);
-    }
-  }
-
-  if (style === 'grass') {
-    // Organic tiny grass blade flecks
-    const count = 2 + (salt & 1);
-    for (let i = 0; i < count; i++) {
-      const h = hash2D(i * 7, salt * 13, 19);
-      const bx = 2 + (h % 11);
-      const by = 3 + ((h >>> 4) % 11);
-      px(ctx, bx, by, 1, 2, dark);
-      px(ctx, bx, by - 1, 1, 1, light);
-      if ((h & 256) !== 0 && bx + 1 < 15) {
-        px(ctx, bx + 1, by, 1, 1, detail);
-      }
-    }
-  } else if (style === 'dirt') {
-    const h = hash2D(salt, 41, 7);
-    const bx = 3 + (h % 10);
-    const by = 3 + ((h >>> 4) % 10);
-    px(ctx, bx, by, 2, 1, light);
-    px(ctx, bx, by + 1, 2, 1, dark);
-  } else if (style === 'rock') {
-    const h = hash2D(salt, 53, 11);
-    const bx = 2 + (h % 9);
-    const by = 2 + ((h >>> 4) % 9);
-    px(ctx, bx, by, 3, 1, detail);
-    px(ctx, bx + 1, by + 1, 2, 1, dark);
-  } else if (style === 'volcanic') {
-    const h = hash2D(salt, 73, 13);
-    const bx = 2 + (h % 10);
-    const by = 2 + ((h >>> 4) % 10);
-    px(ctx, bx, by, 3, 1, dark);
-    if ((salt & 1) === 0) px(ctx, bx + 1, by, 1, 1, detail);
-  } else if (style === 'lava') {
-    for (let y = 0; y < TILE_PX; y++) {
-      for (let x = 0; x < TILE_PX; x++) {
-        const v = hash2D(x, y, salt + 9) & 15;
-        if (v === 0 || v === 1) px(ctx, x, y, 2, 1, detail);
-        else if (v === 2) px(ctx, x, y, 1, 2, light);
-      }
-    }
-  }
-  return c;
-}
-
-function buildVentCanvas(): HTMLCanvasElement {
-  const c = buildGroundVariant('#3b2b29', '#573d37', '#483430', '#241a18', '#e86825', 99, 'volcanic');
-  const ctx = c.getContext('2d')!;
-  for (let y = 3; y <= 12; y++) {
-    for (let x = 3; x <= 12; x++) {
-      const d = Math.abs(x - 7.5) + Math.abs(y - 7.5);
-      if (d <= 2.1) px(ctx, x, y, 1, 1, '#fff29c');
-      else if (d <= 3.6) px(ctx, x, y, 1, 1, '#ff982b');
-      else if (d <= 4.7) px(ctx, x, y, 1, 1, '#a83619');
-    }
-  }
-  return c;
-}
-
-function buildPineTreeCanvas(): HTMLCanvasElement {
-  // 24x28 crisp outlined layered evergreen pine tree (reference style)
-  const [c, ctx] = makeCanvas(24, 28);
-  const darkLeaf = '#1f5e42';
-  const midLeaf = '#2f7f4f';
-  const lightLeaf = '#65b357';
-  const sunRim = '#a8d968';
-  const trunk = '#6b4326';
-  const trunkDark = '#4a2d18';
-
-  // Trunk
-  px(ctx, 10, 20, 4, 6, trunk);
-  px(ctx, 12, 20, 2, 6, trunkDark);
-  px(ctx, 10, 21, 1, 4, '#8a5832');
-
-  // 3 layered jagged pine tiers (bottom -> top)
-  const tiers: Array<{ topY: number; h: number; halfBase: number }> = [
-    { topY: 11, h: 10, halfBase: 9.5 },
-    { topY: 6, h: 9, halfBase: 7.5 },
-    { topY: 2, h: 8, halfBase: 5.2 },
-  ];
-
-  for (const tier of tiers) {
-    for (let dy = 0; dy < tier.h; dy++) {
-      const y = tier.topY + dy;
-      const t = dy / (tier.h - 1);
-      const span = Math.round(1 + t * tier.halfBase);
-      for (let x = 12 - span; x <= 11 + span; x++) {
-        // Subtle ragged tip silhouette
-        const edgeDist = Math.min(x - (12 - span), (11 + span) - x);
-        let col = midLeaf;
-        if (dy >= tier.h - 2) col = darkLeaf;
-        else if (x <= 11 && dy <= 2) col = sunRim;
-        else if (x <= 12 && edgeDist <= 2 && dy <= 4) col = lightLeaf;
-        else if (x >= 13) col = dy >= tier.h - 3 ? '#184a34' : '#266d46';
-        px(ctx, x, y, 1, 1, col);
-      }
-    }
-  }
-  return addGroundShadow(addOutline(c, '#12261e'), 12, 25, 7, 2.5, 0.32);
-}
-
-function buildBroadleafTreeCanvas(): HTMLCanvasElement {
-  // 24x28 lush rounded alien broadleaf tree with sunlit crown clusters
-  const [c, ctx] = makeCanvas(24, 28);
-  px(ctx, 10, 18, 4, 8, '#6e4527');
-  px(ctx, 12, 18, 2, 8, '#4d2e18');
-  px(ctx, 10, 19, 1, 6, '#946138');
-  px(ctx, 9, 24, 2, 2, '#5c381f');
-  px(ctx, 13, 24, 2, 2, '#4a2b17');
-
-  const blobs: Array<[number, number, number, string]> = [
-    [12, 13, 7.2, '#1f593b'],
-    [7.5, 11.5, 4.8, '#286f44'],
-    [16.5, 12, 4.6, '#1c4f35'],
-    [12, 8.8, 6.4, '#368d4b'],
-    [8.8, 8.2, 4.6, '#4da851'],
-    [15.2, 9.2, 4.3, '#2e7c44'],
-    [11, 6.2, 4.0, '#78c259'],
-    [9.2, 5.8, 2.5, '#b2de6f'],
-  ];
-
-  for (const [bx, by, r, col] of blobs) {
-    const rSq = r * r;
-    for (let y = Math.floor(by - r); y <= Math.ceil(by + r); y++) {
-      for (let x = Math.floor(bx - r); x <= Math.ceil(bx + r); x++) {
-        if ((x - bx) * (x - bx) + (y - by) * (y - by) <= rSq) {
-          px(ctx, x, y, 1, 1, col);
-        }
-      }
-    }
-  }
-  // Tiny warm berry/blossom dots
-  px(ctx, 7, 10, 1, 1, '#ffcf61');
-  px(ctx, 15, 8, 1, 1, '#ffcf61');
-  px(ctx, 12, 12, 1, 1, '#ff8f73');
-  return addGroundShadow(addOutline(c, '#12261e'), 12, 25, 7.5, 2.5, 0.32);
-}
-
-function buildGlowTreeCanvas(): HTMLCanvasElement {
-  const [c, ctx] = makeCanvas(24, 28);
-  px(ctx, 10, 18, 4, 8, '#2d4e59');
-  px(ctx, 12, 18, 2, 8, '#1e363f');
-
-  const blobs: Array<[number, number, number, string]> = [
-    [12, 13, 6.8, '#166a78'],
-    [8, 11, 4.5, '#1d8a96'],
-    [16, 11, 4.5, '#14616e'],
-    [12, 8.5, 6.0, '#2bb3bd'],
-    [9.5, 7.5, 4.0, '#5ce6e6'],
-    [11, 6, 2.4, '#b8fffb'],
-  ];
-  for (const [bx, by, r, col] of blobs) {
-    const rSq = r * r;
-    for (let y = Math.floor(by - r); y <= Math.ceil(by + r); y++) {
-      for (let x = Math.floor(bx - r); x <= Math.ceil(bx + r); x++) {
-        if ((x - bx) * (x - bx) + (y - by) * (y - by) <= rSq) {
-          px(ctx, x, y, 1, 1, col);
-        }
-      }
-    }
-  }
-  // Bioluminescent hanging spores
-  px(ctx, 6, 15, 1, 2, '#7efcf5');
-  px(ctx, 17, 14, 1, 2, '#7efcf5');
-  px(ctx, 14, 16, 1, 1, '#d9fffe');
-  px(ctx, 9, 14, 1, 1, '#d9fffe');
-  return addGroundShadow(addOutline(c, '#0e1f2b'), 12, 25, 7, 2.5, 0.30);
-}
-
-function buildCrystalTreeCanvas(): HTMLCanvasElement {
-  const [c, ctx] = makeCanvas(22, 28);
-  // Central & side crystal spires
-  const spires: Array<[number, number, number, number, string, string]> = [
-    [3, 13, 5, 13, '#6e3db8', '#a972f5'],
-    [14, 12, 5, 14, '#5a3099', '#945ce3'],
-    [8, 3, 6, 23, '#7b45cc', '#c99cff'],
-  ];
-  for (const [sx, sy, sw, sh, base, hi] of spires) {
-    px(ctx, sx, sy + 3, sw, sh - 3, base);
-    px(ctx, sx + 1, sy + 1, sw - 2, 2, hi);
-    px(ctx, sx + 2, sy, Math.max(1, sw - 4), 1, '#f2e0ff');
-    px(ctx, sx, sy + 4, 2, sh - 6, hi);
-    px(ctx, sx + 1, sy + 5, 1, 5, '#ffffff');
-  }
-  px(ctx, 7, 23, 8, 3, '#432d63');
-  return addGroundShadow(addOutline(c, '#1c102e'), 11, 25, 6.5, 2.5, 0.30);
+  return fineTexture(isFine(canvas) ? canvas : refine(canvas));
 }
 
 /** 캐면 없어지는 덩어리: [어두운 면, 밝은 면, 반짝임]. 광맥의 납작한 점과 달리 굵은 결정이 솟아 있다. */
@@ -297,24 +91,6 @@ const ROCK_LUMPS: Partial<Record<TileObjectType, readonly [string, string, strin
   [TileObjectType.GlitterRock]: ['#c98612', '#ffd23f', '#fffbe0'],
 };
 
-/** 바위 윗면에 솟은 결정 세 개. */
-function drawLump(ctx: CanvasRenderingContext2D, variant: number, [dark, light, spark]: readonly [string, string, string]): void {
-  const shift = variant & 1;
-  for (const [x, base, w, h] of [[2 + shift, 13, 3, 6], [10 - shift, 14, 4, 7], [5 + shift, 15, 5, 11]] as const) {
-    for (let row = 0; row < h; row++) {
-      const half = row === 0 ? 1 : Math.min(w, 1 + row);
-      const left = x + Math.floor((w - half) / 2);
-      px(ctx, left - 1, base - h + row, half + 2, 1, '#1b202b');
-      px(ctx, left, base - h + row, half, 1, light);
-      px(ctx, left + Math.ceil(half / 2), base - h + row, Math.floor(half / 2), 1, dark);
-    }
-    px(ctx, x - 1, base, w + 2, 1, '#1b202b');
-    px(ctx, x + Math.floor((w - 1) / 2), base - h + 2, 1, 2, spark);
-  }
-}
-
-/** 이어진 바위의 방향 비트. 붙은 바위끼리는 사이의 테두리를 지워 한 덩어리로 보인다. */
-export const ROCK_LINK = { N: 1, E: 2, S: 4, W: 8, NE: 16, SE: 32, SW: 64, NW: 128 } as const;
 
 export function isRockWall(obj: TileObjectType): boolean {
   return obj === TileObjectType.StoneWall || obj === TileObjectType.CopperOreWall || obj === TileObjectType.IronOreWall ||
@@ -331,86 +107,6 @@ export function simplifyRockLinks(mask: number): number {
   if (!(m & L.S && m & L.W)) m &= ~L.SW;
   if (!(m & L.N && m & L.W)) m &= ~L.NW;
   return m;
-}
-
-const ROCK_EDGE = '#1b202b';
-const ROCK_BOTTOM = 19;
-
-/**
- * 바위 한 칸(16×20). 윗면은 옆 바위와 이어지고, 아래가 트인 칸만 앞면 절벽이 보인다.
- * 그림의 위 16줄이 타일 한 칸이고 나머지는 아래 칸으로 드리운다.
- */
-function buildRockWallCanvas(mask: number, variant: number, oreCol?: string, oreHi?: string, lump?: readonly [string, string, string]): HTMLCanvasElement {
-  const L = ROCK_LINK;
-  const [c, ctx] = makeCanvas(16, 20);
-  const n = !!(mask & L.N), e = !!(mask & L.E), s = !!(mask & L.S), w = !!(mask & L.W);
-  const x0 = w ? 0 : 1, x1 = e ? 15 : 14, y0 = n ? 0 : 1, y1 = s ? 19 : ROCK_BOTTOM - 1;
-  // 드러난 모서리를 둥글게 깎는다. 변마다 깎는 양을 달리해 반듯한 상자로 보이지 않게 한다.
-  const cut = [3, 2, 1];
-  const inset = (row: number, a: boolean) => (a && row < 3 ? cut[(row + variant) % 3 === 0 && row === 2 ? 1 : row]! : 0);
-  const inside = (x: number, y: number): boolean => {
-    if (x < x0 || x > x1 || y < y0 || y > y1) return false;
-    const top = y - y0, bottom = y1 - y;
-    if (!n && !w && x - x0 < inset(top, true)) return false;
-    if (!n && !e && x1 - x < inset(top, true)) return false;
-    if (!s && !w && x - x0 < inset(bottom, true) - 1) return false;
-    if (!s && !e && x1 - x < inset(bottom, true) - 1) return false;
-    return true;
-  };
-  // 트인 쪽에서 안으로 들어갈수록 어두워져, 큰 바위산은 속이 찬 덩어리로 보인다.
-  const depth = (x: number, y: number): number => {
-    let d = 99;
-    if (!n) d = Math.min(d, y); if (!e) d = Math.min(d, 15 - x); if (!s) d = Math.min(d, 11 - y); if (!w) d = Math.min(d, x);
-    if (!(mask & L.NE)) d = Math.min(d, Math.hypot(15 - x, y)); if (!(mask & L.SE)) d = Math.min(d, Math.hypot(15 - x, 15 - y));
-    if (!(mask & L.SW)) d = Math.min(d, Math.hypot(x, 15 - y)); if (!(mask & L.NW)) d = Math.min(d, Math.hypot(x, y));
-    return d;
-  };
-  const lipY = s ? 99 : 11;
-  for (let y = 0; y < 20; y++) for (let x = 0; x < 16; x++) {
-    if (!inside(x, y)) continue;
-    const grain = hash2D(x, y, 211 + variant) & 31;
-    let color: string;
-    if (y >= lipY) {
-      const strata = (y + ((x + variant * 5) >> 2)) % 4 === 0;
-      color = y === lipY ? '#9aa4b4' : grain < 3 ? '#3a404d' : strata ? '#434a58' : '#4e5564';
-    } else {
-      const d = depth(x, y) + (grain - 16) / 7;
-      const shade = d < 6 ? 0 : d < 11 ? 1 : d < 15.5 ? 2 : 3;
-      color = (grain === 0 ? ['#868f9e', '#737c8b', '#5d6473', '#4d5462'] : grain > 29 ? ['#5a6270', '#4d5463', '#3f4553', '#343a46'] : ['#6f7785', '#5e6674', '#4d5463', '#414754'])[shade]!;
-    }
-    px(ctx, x, y, 1, 1, color);
-  }
-  // 윗면에 금과 돌결을 얹는다.
-  const h = hash2D(variant, 7, 503);
-  const kx = 3 + (h % 6), ky = 4 + ((h >>> 4) % 4);
-  px(ctx, kx, ky, 3, 1, '#14182255'); px(ctx, kx + 3, ky + 1, 2, 1, '#14182255'); px(ctx, kx, ky + 1, 2, 1, '#c4d2e02e');
-  if (variant & 1) { px(ctx, 11 - (h % 3), 8, 2, 1, '#14182255'); px(ctx, 11 - (h % 3), 9, 2, 1, '#c4d2e02e'); }
-  // 빛은 위에서 온다: 드러난 윗변은 밝고 옆변은 살짝 어둡다.
-  for (let i = 0; i < 16; i++) {
-    if (!n) for (let y = 0; y < 5; y++) if (inside(i, y)) { px(ctx, i, y, 1, 1, '#a9b3c2'); if (inside(i, y + 1)) px(ctx, i, y + 1, 1, 1, '#8b95a4'); break; }
-    if (!w && i < lipY) for (let x = 0; x < 5; x++) if (inside(x, i)) { if (i > y0 + 1) px(ctx, x, i, 1, 1, '#8b95a4'); break; }
-    if (!e && i < lipY) for (let x = 15; x > 10; x--) if (inside(x, i)) { if (i > y0 + 1) px(ctx, x, i, 1, 1, '#565e6d'); break; }
-  }
-  // 이끼는 윗변이 드러난 곳에만 군데군데 낀다.
-  if (!n && variant !== 2) {
-    const mx = 3 + ((h >>> 8) % 6);
-    px(ctx, mx, y0, 4, 1, '#6fae58'); px(ctx, mx + 1, y0 + 1, 4, 1, '#5a944a'); px(ctx, mx + 1, y0 + 2, 2, 1, '#4b7f40');
-  }
-  if (oreCol && oreHi) {
-    const spots: ReadonlyArray<readonly [number, number, number, number]> = variant & 1
-      ? [[3, 3, 3, 2], [9, 5, 3, 3], [5, 8, 2, 2], [11, 13, 2, 2], [4, 14, 2, 2]]
-      : [[4, 6, 3, 3], [9, 3, 3, 2], [10, 8, 3, 2], [6, 14, 3, 2], [11, 15, 2, 1]];
-    for (const [ox, oy, ow, oh] of spots) {
-      px(ctx, ox - 1, oy, ow + 2, oh, '#2f3541'); px(ctx, ox, oy - 1, ow, oh + 2, '#2f3541');
-      px(ctx, ox, oy, ow, oh, oreCol);
-      px(ctx, ox, oy, Math.max(1, ow - 1), 1, oreHi);
-    }
-  }
-  // 안쪽으로 꺾인 구석은 옆 칸의 테두리와 이어지게 점을 찍는다.
-  if (n && e && !(mask & L.NE)) px(ctx, 15, 0, 1, 1, ROCK_EDGE);
-  if (n && w && !(mask & L.NW)) px(ctx, 0, 0, 1, 1, ROCK_EDGE);
-  if (lump) drawLump(ctx, variant, lump);
-  return addOutline(c, ROCK_EDGE);
 }
 
 const ROCK_ORES: Partial<Record<TileObjectType, readonly [string, string]>> = {
@@ -457,11 +153,9 @@ export function buildStoneWallBuiltCanvas(): HTMLCanvasElement {
 
 /** 야생 작물: 잎 위에 열매·이삭·빛나는 갓을 얹는다. */
 function buildWildPlant(type: TileObjectType): Texture {
+  if (type === TileObjectType.WildBerry) return toNearestTexture(fineBerryBush());
   const [c, ctx] = makeCanvas(16, 18);
-  if (type === TileObjectType.WildBerry) {
-    px(ctx, 2, 9, 12, 8, '#2f7a44'); px(ctx, 4, 6, 8, 4, '#3f9c4e');
-    for (const [x, y] of [[4, 9], [9, 8], [11, 12], [6, 13]] as const) { px(ctx, x, y, 2, 2, '#e0557a'); px(ctx, x, y, 1, 1, '#ffc1d0'); }
-  } else if (type === TileObjectType.WildGrain) {
+  if (type === TileObjectType.WildGrain) {
     for (const [x, h] of [[3, 9], [7, 13], [11, 10]] as const) { px(ctx, x + 1, 17 - h, 1, h, '#8fae4c'); px(ctx, x, 17 - h - 3, 3, 5, '#e8c95a'); px(ctx, x, 17 - h - 3, 1, 2, '#fff0b0'); }
   } else {
     for (const [x, y, w] of [[2, 10, 6], [8, 6, 7]] as const) { px(ctx, x + 2, y + 3, 2, 17 - y - 3, '#cfe9df'); px(ctx, x, y, w, 4, '#2fbfae'); px(ctx, x + 1, y - 1, w - 2, 2, '#5ee6d0'); px(ctx, x + 1, y, 2, 1, '#d8fff6'); }
@@ -565,26 +259,6 @@ function buildCaveProp(kind: 'broken' | 'lift' | 'bedrock'): Texture {
   return toNearestTexture(addOutline(c, '#171d29'));
 }
 
-function buildAlienGrassCanvas(variant = 0): HTMLCanvasElement {
-  const [c, ctx] = makeCanvas(16, 18);
-  // 밑동에서 부채처럼 퍼지는 풀잎: [밑동 x, 끝 x, 높이, 색]
-  const blades: ReadonlyArray<readonly [number, number, number, string]> = variant === 0
-    ? [[6, 2, 7, '#3b8f49'], [9, 13, 7, '#37874a'], [7, 5, 11, '#4aad52'], [8, 11, 10, '#45a34f'], [8, 8, 12, '#5cc060']]
-    : [[6, 3, 9, '#3f9850'], [9, 14, 6, '#37874a'], [7, 7, 9, '#58ba5c'], [9, 11, 11, '#4aad52'], [5, 1, 5, '#37874a']];
-  for (const [from, to, height, color] of blades) {
-    for (let i = 0; i < height; i++) {
-      const t = i / (height - 1);
-      const x = Math.round(from + (to - from) * t * t);
-      px(ctx, x, 16 - i, i < height * 0.55 ? 2 : 1, 1, i > height - 3 ? '#a5e574' : color);
-    }
-  }
-  px(ctx, 5, 16, 6, 1, '#2d7040');
-  for (const [x, y, color] of variant === 0 ? [[4, 5, '#ffe066'], [11, 6, '#ff8f78']] as const : [[11, 5, '#fff5d6'], [3, 7, '#ffb1d0']] as const) {
-    px(ctx, x, y, 2, 2, color); px(ctx, x, y, 1, 1, '#ffffff');
-  }
-  return addGroundShadow(addOutline(c, '#183524'), 8, 16.5, 5, 1.3, 0.24);
-}
-
 function buildWorkbenchCanvas(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 20);
   // Legs
@@ -667,7 +341,7 @@ export function facingOf(aim: number): PlayerFacing {
   return Math.abs(dy) < 0.72 ? 'side' : dy < 0 ? 'up' : 'down';
 }
 
-/** step: 0은 선 자세, 1과 2는 번갈아 내딛는 발. */
+/** 카드에 그리는 거친 캐릭터. 게임 화면의 캐릭터는 fineCreatures가 그린다. */
 export function buildPlayerCanvas(suit?: string, visor?: string, facing: PlayerFacing = 'down', step = 0): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 20);
   const shell = suit ?? '#f0f4f8';
@@ -966,62 +640,6 @@ function buildOxygenGeneratorCanvas(powered: boolean): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#0b131a'), 8, 18, 6, 2, 0.36);
 }
 
-function buildBurrowerMoundCanvas(frame: number): HTMLCanvasElement {
-  const [c, ctx] = makeCanvas(16, 12);
-  px(ctx, 2 + (frame & 1), 6, 11, 4, '#5e4128');
-  px(ctx, 4, 4 + (frame & 1), 8, 3, '#825c39');
-  px(ctx, 6, 5, 4, 2, '#3d2817');
-  px(ctx, 3, 8, 2, 2, '#a3774c');
-  px(ctx, 11, 7, 2, 2, '#a3774c');
-  if (frame & 1) px(ctx, 7, 2, 2, 2, '#c29361');
-  return addOutline(c, '#21150b');
-}
-
-function buildBurrowerCanvas(frame: number): HTMLCanvasElement {
-  const [c, ctx] = makeCanvas(16, 16);
-  const bob = frame & 1;
-  px(ctx, 3, 8 + bob, 10, 5, '#6e4326');
-  px(ctx, 4, 4 + bob, 8, 5, '#995c33');
-  px(ctx, 5, 3 + bob, 6, 2, '#bf7d4b');
-  // Mandibles
-  px(ctx, 11, 5 + bob, 3, 2, '#e6d8c3');
-  px(ctx, 12, 8 + bob, 2, 2, '#e6d8c3');
-  // Glowing amber eye
-  px(ctx, 9, 5 + bob, 2, 2, '#ffae38');
-  // Claws
-  px(ctx, 3, 12, 2, 2 - bob, '#452815');
-  px(ctx, 7, 12, 2, 2 + bob, '#452815');
-  px(ctx, 10, 12, 2, 2 - bob, '#452815');
-  return addGroundShadow(addOutline(c, '#1c0f08'), 8, 14, 5.5, 2, 0.36);
-}
-
-function buildAttractedCanvas(frame: number): HTMLCanvasElement {
-  const [c, ctx] = makeCanvas(16, 16);
-  const bob = frame & 1;
-  px(ctx, 4, 4 + bob, 8, 8, '#5b2d8c');
-  px(ctx, 5, 3 + bob, 6, 2, '#8e4fd1');
-  px(ctx, 5, 6 + bob, 6, 4, '#b866ff');
-  px(ctx, 6, 7 + bob, 4, 2, '#f0d9ff');
-  // Tentacles / arcs
-  px(ctx, 2, 6 + (1 - bob), 2, 4, '#7cf2ff');
-  px(ctx, 12, 6 + bob, 2, 4, '#7cf2ff');
-  px(ctx, 5, 12, 2, 2, '#42e8ff');
-  px(ctx, 9, 12, 2, 2, '#42e8ff');
-  return addGroundShadow(addOutline(c, '#150821'), 8, 14, 5, 2, 0.32);
-}
-
-function buildFlyerCanvas(frame: number): HTMLCanvasElement {
-  const [c, ctx] = makeCanvas(22, 14);
-  const up = frame === 0;
-  // 얇은 막 날개
-  px(ctx, 1, up ? 1 : 7, 6, 3, '#2f6f8f'); px(ctx, 3, up ? 3 : 6, 5, 3, '#58a9cc');
-  px(ctx, 15, up ? 1 : 7, 6, 3, '#2f6f8f'); px(ctx, 14, up ? 3 : 6, 5, 3, '#58a9cc');
-  px(ctx, 8, 4, 6, 6, '#28455c'); px(ctx, 9, 3, 4, 3, '#4a7f9e');
-  px(ctx, 9, 5, 2, 2, '#ffe27a'); px(ctx, 12, 5, 2, 2, '#ffe27a');
-  px(ctx, 13, 8, 4, 2, '#e6c28a'); px(ctx, 9, 10, 1, 2, '#1b2e3d'); px(ctx, 12, 10, 1, 2, '#1b2e3d');
-  return addOutline(c, '#0c1a24');
-}
-
 export function buildTankCanvas(frame: number): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(24, 22);
   const leg = frame & 1;
@@ -1032,18 +650,6 @@ export function buildTankCanvas(frame: number): HTMLCanvasElement {
   px(ctx, 20, 7, 2, 8, '#dbe3ea'); px(ctx, 12, 8, 2, 7, '#3f4750'); px(ctx, 16, 8, 1, 7, '#3f4750');
   px(ctx, 18, 9, 2, 2, '#ff5b3d'); px(ctx, 21, 15, 2, 3, '#e6d8c3');
   return addGroundShadow(addOutline(c, '#12161b'), 12, 20, 9, 2.6, 0.4);
-}
-
-function buildSporeCanvas(frame: number): HTMLCanvasElement {
-  const [c, ctx] = makeCanvas(18, 20);
-  const puff = frame & 1;
-  px(ctx, 5, 14, 3, 4, '#5a5030'); px(ctx, 10, 14, 3, 4, '#5a5030');
-  px(ctx, 5, 9, 8, 7, '#8f8450'); px(ctx, 6, 10, 3, 4, '#b8ab6c');
-  // 포자 갓
-  px(ctx, 2, 5 - puff, 14, 5 + puff, '#6d8a2a'); px(ctx, 4, 2 - puff + 1, 10, 4, '#93b53a'); px(ctx, 5, 3, 3, 2, '#d8f07a');
-  px(ctx, 10, 5, 3, 2, '#d8f07a'); px(ctx, 3, 8, 2, 1, '#d8f07a'); px(ctx, 13, 8, 2, 1, '#d8f07a');
-  px(ctx, 7, 11, 2, 2, '#2a1e10'); px(ctx, 11, 11, 2, 2, '#2a1e10');
-  return addGroundShadow(addOutline(c, '#1a1e0c'), 9, 18, 6, 2, 0.34);
 }
 
 function buildGeothermalGeneratorCanvas(frame: number): HTMLCanvasElement {
@@ -1066,42 +672,6 @@ function buildGeothermalGeneratorCanvas(frame: number): HTMLCanvasElement {
   px(ctx, 2, 9, 1, 3, '#d9823c');
   px(ctx, 13, 9, 1, 3, '#d9823c');
   return addGroundShadow(addOutline(c, '#170d0a'), 8, 18, 6, 2, 0.4);
-}
-
-function buildNestCanvas(sizeTier: 'small' | 'medium' | 'large', frame: number): HTMLCanvasElement {
-  const dim = sizeTier === 'large' ? 32 : sizeTier === 'medium' ? 24 : 18;
-  const [c, ctx] = makeCanvas(dim, dim);
-  const cx = dim / 2;
-  const cy = dim / 2 + 1;
-  const pulse = frame & 1;
-
-  // Base organic mound
-  const baseR = Math.floor(dim * 0.36);
-  for (let y = 0; y < dim; y++) {
-    for (let x = 0; x < dim; x++) {
-      const dx = x - cx + 0.5;
-      const dy = (y - cy + 0.5) * 1.18;
-      const d = Math.hypot(dx, dy);
-      if (d <= baseR) {
-        ctx.fillStyle = d < baseR * 0.55 ? '#592038' : d < baseR * 0.8 ? '#7a2c44' : '#401828';
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }
-  }
-  // Pulsing spore sacs / core
-  const sac = pulse ? '#ff5ed6' : '#c9349f';
-  px(ctx, cx - 2, cy - 3, 4, 3, sac);
-  px(ctx, cx - 1, cy - 2, 2, 1, '#ffd4f6');
-  if (sizeTier !== 'small') {
-    px(ctx, cx - baseR + 2, cy - 1, 2, 2, '#ff7a90');
-    px(ctx, cx + baseR - 4, cy, 2, 2, '#ff7a90');
-  }
-  if (sizeTier === 'large') {
-    px(ctx, cx - 4, cy + 2, 3, 2, pulse ? '#ffb3f0' : '#ff5cd6');
-    px(ctx, cx + 2, cy - 5, 3, 2, pulse ? '#ff5cd6' : '#ffb3f0');
-    px(ctx, cx - 6, cy - 4, 2, 2, '#ff7a90');
-  }
-  return addGroundShadow(addOutline(c, '#170712'), cx, dim - 2, baseR, 3, 0.42);
 }
 
 export function buildRepairDroneCanvas(): HTMLCanvasElement {
@@ -1320,8 +890,6 @@ function buildDecoyBeaconCanvas(active: boolean): HTMLCanvasElement {
 }
 
 export class PixelSpriteAtlas {
-  public readonly groundVariants = new Map<GroundType, HTMLCanvasElement[]>();
-  public readonly ventCanvas: HTMLCanvasElement;
   public readonly treeTextures: readonly Texture[];
   public readonly glowTreeTexture: Texture;
   public readonly crystalTreeTexture: Texture;
@@ -1368,54 +936,21 @@ export class PixelSpriteAtlas {
     const old = this.playerPalettes.get(key);
     if (old) return old;
     if (this.playerPalettes.size >= 720) return this.playerTexture;
-    const next = toNearestTexture(visor ? buildPlayerCanvas(suit, visor, facing, step) : buildPlayerCanvas(undefined, undefined, facing, step));
+    const next = toNearestTexture(visor ? finePlayer(suit, visor, facing, step) : finePlayer(undefined, undefined, facing, step));
     this.playerPalettes.set(key, next);
     return next;
   }
 
   constructor() {
-    this.groundVariants.set(GroundType.Grass, [
-      buildGroundVariant('#2f6e3a', '#4d994d', '#3a7d42', '#24582e', '#63b359', 1, 'grass'),
-      buildGroundVariant('#31723c', '#52a150', '#3d8244', '#265c30', '#6dbf5f', 2, 'grass'),
-      buildGroundVariant('#2d6938', '#4a944a', '#387840', '#23522c', '#5ca854', 3, 'grass'),
-      buildGroundVariant('#30703b', '#4e9c4e', '#3b8042', '#24572d', '#68b85c', 4, 'grass'),
-    ]);
-    this.groundVariants.set(GroundType.Dirt, [
-      buildGroundVariant('#6b4d31', '#8a6642', '#785738', '#523923', '#a37b50', 11, 'dirt'),
-      buildGroundVariant('#6e5033', '#8c6945', '#7b5a3a', '#553b25', '#a67f54', 12, 'dirt'),
-      buildGroundVariant('#66492e', '#85623f', '#735335', '#4e3521', '#9c754b', 13, 'dirt'),
-      buildGroundVariant('#6c4e32', '#876441', '#775637', '#533923', '#a1794e', 14, 'dirt'),
-    ]);
-    this.groundVariants.set(GroundType.RockFloor, [
-      buildGroundVariant('#474f5e', '#636d80', '#525b6c', '#363c48', '#788499', 21, 'rock'),
-      buildGroundVariant('#4a5261', '#677185', '#555e70', '#383f4c', '#7c889e', 22, 'rock'),
-      buildGroundVariant('#444c59', '#5e687a', '#4e5766', '#333945', '#727e91', 23, 'rock'),
-      buildGroundVariant('#48505f', '#646e82', '#535c6e', '#373d4a', '#7a869b', 24, 'rock'),
-    ]);
-    this.groundVariants.set(GroundType.VolcanicFloor, [
-      buildGroundVariant('#332424', '#4d3531', '#3f2b29', '#221717', '#b34724', 31, 'volcanic'),
-      buildGroundVariant('#362625', '#523834', '#422d2b', '#241818', '#c45227', 32, 'volcanic'),
-      buildGroundVariant('#302122', '#4a322f', '#3c2927', '#1f1515', '#a13f20', 33, 'volcanic'),
-      buildGroundVariant('#342524', '#4f3632', '#402c2a', '#231717', '#bd4c26', 34, 'volcanic'),
-    ]);
-    this.groundVariants.set(GroundType.Lava, [
-      buildGroundVariant('#eb4a15', '#ff9f24', '#f5691c', '#b3240b', '#ffe673', 41, 'lava'),
-      buildGroundVariant('#e64714', '#ffa82e', '#f2651b', '#ad220a', '#fff08a', 42, 'lava'),
-      buildGroundVariant('#ed4e18', '#ff981e', '#f76e1f', '#b5270c', '#ffe266', 43, 'lava'),
-      buildGroundVariant('#e84915', '#ffa329', '#f4671c', '#b0240b', '#ffea7a', 44, 'lava'),
-    ]);
-    this.ventCanvas = buildVentCanvas();
-    this.groundVariants.set(GroundType.GeothermalVent, [this.ventCanvas]);
-
     this.treeTextures = [
-      toNearestTexture(buildPineTreeCanvas()),
-      toNearestTexture(buildBroadleafTreeCanvas()),
+      toNearestTexture(finePine()),
+      toNearestTexture(fineBroadleaf()),
     ];
-    this.glowTreeTexture = toNearestTexture(buildGlowTreeCanvas());
-    this.crystalTreeTexture = toNearestTexture(buildCrystalTreeCanvas());
+    this.glowTreeTexture = toNearestTexture(fineGlowTree());
+    this.crystalTreeTexture = toNearestTexture(fineCrystalTree());
     this.woodWallTexture = toNearestTexture(buildWoodWallCanvas());
     this.stoneWallBuiltTexture = toNearestTexture(buildStoneWallBuiltCanvas());
-    this.alienGrassTextures = [0, 1].map((v) => toNearestTexture(buildAlienGrassCanvas(v)));
+    this.alienGrassTextures = [0, 1].map((v) => toNearestTexture(fineAlienGrass(v)));
     this.workbenchTexture = toNearestTexture(buildWorkbenchCanvas());
     this.chestTexture = toNearestTexture(buildChestCanvas());
     this.coreTextures = [
@@ -1478,47 +1013,41 @@ export class PixelSpriteAtlas {
     ];
     this.turretBarrelTexture = toNearestTexture(buildTurretBarrelCanvas());
     this.chargerTextures = [
-      toNearestTexture(buildChargerCanvas(0)),
-      toNearestTexture(buildChargerCanvas(1)),
+      toNearestTexture(fineCharger(0)),
+      toNearestTexture(fineCharger(1)),
     ];
     this.burrowerTextures = [
-      toNearestTexture(buildBurrowerCanvas(0)),
-      toNearestTexture(buildBurrowerCanvas(1)),
+      toNearestTexture(fineBurrower(0)),
+      toNearestTexture(fineBurrower(1)),
     ];
     this.burrowerMoundTextures = [
-      toNearestTexture(buildBurrowerMoundCanvas(0)),
-      toNearestTexture(buildBurrowerMoundCanvas(1)),
+      toNearestTexture(fineMound(0)),
+      toNearestTexture(fineMound(1)),
     ];
-    this.flyerTextures = [0, 1].map((f) => toNearestTexture(buildFlyerCanvas(f)));
-    this.tankTextures = [0, 1].map((f) => toNearestTexture(buildTankCanvas(f)));
-    this.sporeTextures = [0, 1].map((f) => toNearestTexture(buildSporeCanvas(f)));
+    this.flyerTextures = [0, 1].map((f) => toNearestTexture(fineFlyer(f)));
+    this.tankTextures = [0, 1].map((f) => toNearestTexture(fineTank(f)));
+    this.sporeTextures = [0, 1].map((f) => toNearestTexture(fineSpore(f)));
     this.attractedTextures = [
-      toNearestTexture(buildAttractedCanvas(0)),
-      toNearestTexture(buildAttractedCanvas(1)),
+      toNearestTexture(fineAttracted(0)),
+      toNearestTexture(fineAttracted(1)),
     ];
     this.nestTextures = {
       small: [
-        toNearestTexture(buildNestCanvas('small', 0)),
-        toNearestTexture(buildNestCanvas('small', 1)),
+        toNearestTexture(fineNest('small', 0)),
+        toNearestTexture(fineNest('small', 1)),
       ],
       medium: [
-        toNearestTexture(buildNestCanvas('medium', 0)),
-        toNearestTexture(buildNestCanvas('medium', 1)),
+        toNearestTexture(fineNest('medium', 0)),
+        toNearestTexture(fineNest('medium', 1)),
       ],
       large: [
-        toNearestTexture(buildNestCanvas('large', 0)),
-        toNearestTexture(buildNestCanvas('large', 1)),
+        toNearestTexture(fineNest('large', 0)),
+        toNearestTexture(fineNest('large', 1)),
       ],
     };
     this.repairDroneTexture = toNearestTexture(buildRepairDroneCanvas());
     this.dropBagTexture = toNearestTexture(buildDeathDropBagCanvas());
-    this.playerTexture = toNearestTexture(buildPlayerCanvas());
-  }
-
-  public getGroundCanvas(ground: GroundType, wx: number, wy: number): HTMLCanvasElement {
-    const arr = this.groundVariants.get(ground) ?? this.groundVariants.get(GroundType.Grass)!;
-    if (arr.length === 1) return arr[0];
-    return arr[hash2D(wx, wy, 97) % arr.length];
+    this.playerTexture = toNearestTexture(finePlayer());
   }
 
   /** 착륙지에 박힌 대형 함선(7×4타일). 해치 타일의 아래 가운데에 맞춰 놓는다. */
@@ -1544,7 +1073,7 @@ export class PixelSpriteAtlas {
     const variant = hash2D(wx, wy, 173) & 3;
     const key = `rock/${obj}/${mask}/${variant}`;
     let texture = this.surveyTextures.get(key);
-    if (!texture) { texture = toNearestTexture(buildRockWallCanvas(mask, variant, ROCK_ORES[obj]?.[0], ROCK_ORES[obj]?.[1], ROCK_LUMPS[obj])); this.surveyTextures.set(key, texture); }
+    if (!texture) { texture = toNearestTexture(fineRock(mask, variant, ROCK_ORES[obj], ROCK_LUMPS[obj])); this.surveyTextures.set(key, texture); }
     return texture;
   }
 

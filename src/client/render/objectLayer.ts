@@ -1,9 +1,12 @@
 import { isWildPlant } from '../../core/world/types';
 import { Container, Sprite, type Texture } from 'pixi.js';
 import { GroundType, TileObjectType, footprintCenter, type TileSize, type WorldMap } from '../../core';
-import { ART_BASE, bigBuildingTexture } from './buildingArt';
+import { ART_BASE, bigBuildingTexture, buildingGlow } from './buildingArt';
+import { hearthAt, type Hearth } from './diorama';
+import { SHRUBS, TUFTS, fineTuft } from './fineNature';
+import { hash, smoothNoise } from './pixelRefine';
 import { POP_SEC, popScale } from './motion';
-import { PixelSpriteAtlas, ROCK_LINK, TILE_PX, isRockWall } from './pixelSprites';
+import { PixelSpriteAtlas, ROCK_LINK, TILE_PX, isRockWall, toNearestTexture } from './pixelSprites';
 
 export interface VisibleLight {
   readonly worldX: number;
@@ -107,6 +110,59 @@ export class ObjectLayer {
     }
   }
   private readonly lights: VisibleLight[] = [];
+  /** 빈 풀밭의 풀포기. 꾸밈일 뿐이라 캐거나 막히지 않는다. */
+  private readonly tufts = new Map<string, Sprite>();
+  private readonly tuftTextures = Array.from({ length: TUFTS + SHRUBS }, (_, i) => toNearestTexture(fineTuft(i)));
+  /** 굴뚝과 창문이 있는 건물. */
+  public readonly hearths: Hearth[] = [];
+  /** 그림자를 드리우지 않는 그림(풀포기). */
+  public readonly flat = new Set<unknown>();
+  /** 풀을 밟고 지나가는 사람과 적의 자리(타일). 렌더러가 매 프레임 넣는다. */
+  public walkers: ReadonlyArray<{ readonly x: number; readonly y: number }> = [];
+
+  /** 바람은 물결처럼 지나가고, 풀은 지나가는 쪽에서 바깥으로 눕는다. */
+  private wind(x: number, y: number): number {
+    const gust = 0.5 + 0.5 * Math.sin(this.animTime * 0.9 - x * 0.22 - y * 0.12);
+    return Math.sin(this.animTime * 2.3 + x * 0.7 + y * 0.4) * (0.05 + gust * 0.1) + gust * 0.1;
+  }
+
+  private growTufts(wx: number, wy: number, seen: Set<string>): void {
+    const thick = smoothNoise(wx / 4, wy / 4, 951);
+    for (let i = 0; i < 2; i++) {
+      if (hash(wx * 2 + i, wy, 952) > thick * 0.95 - i * 0.12) continue;
+      const key = `${wx},${wy},${i}`;
+      seen.add(key);
+      let sprite = this.tufts.get(key);
+      if (!sprite) {
+        const pick = hash(wx * 2 + i, wy, 953);
+        // 꽃덤불은 끼리끼리 모여 핀다.
+        const bloom = i === 0 && smoothNoise(wx / 5, wy / 5, 956) > 0.52 && hash(wx, wy, 957) < 0.4;
+        const kind = bloom ? TUFTS + Math.floor((smoothNoise(wx / 9, wy / 9, 958) * 2 + pick * 0.5) * SHRUBS) % SHRUBS : Math.floor(pick * TUFTS);
+        sprite = new Sprite(this.tuftTextures[kind]!);
+        sprite.anchor.set(0.5, 0.92);
+        sprite.position.set((wx + 0.15 + hash(wx * 2 + i, wy, 954) * 0.7) * TILE_PX, (wy + 0.25 + hash(wx * 2 + i, wy, 955) * 0.7) * TILE_PX);
+        sprite.scale.set(pick > 0.5 ? 1 : -1, 1);
+        sprite.zIndex = sprite.y / TILE_PX * 100;
+        this.container.addChild(sprite);
+        this.tufts.set(key, sprite);
+        this.flat.add(sprite);
+      }
+      const x = sprite.x / TILE_PX, y = sprite.y / TILE_PX;
+      let lean = this.wind(x, y);
+      for (const w of this.walkers) {
+        const d = Math.hypot(x - w.x, y - w.y);
+        if (d < 0.8) lean += Math.sign(x - w.x || 1) * (0.8 - d) * 1.1;
+      }
+      sprite.skew.x = -Math.max(-0.9, Math.min(0.9, lean)) * Math.sign(sprite.scale.x);
+    }
+  }
+
+  private dropTuft(key: string, sprite: Sprite): void {
+    this.flat.delete(sprite);
+    sprite.destroy();
+    this.tufts.delete(key);
+  }
+
   /** '꺼진 불' 카드가 있으면 불빛이 좁아진다. */
   public lightScale = 1;
   private animTime = 0;
@@ -151,7 +207,9 @@ export class ObjectLayer {
     const maxY = Math.ceil(camY + halfTilesY) + 4;
 
     const seen = new Set<string>();
+    const grown = new Set<string>();
     this.lights.length = 0;
+    this.hearths.length = 0;
 
     for (let wy = minY; wy <= maxY; wy++) {
       for (let wx = minX; wx <= maxX; wx++) {
@@ -184,6 +242,7 @@ export class ObjectLayer {
         }
 
         if (tile.object === TileObjectType.None || tile.object === TileObjectType.BuildingPart) {
+          if (effectsEnabled && tile.object === TileObjectType.None && tile.ground === GroundType.Grass) this.growTufts(wx, wy, grown);
           continue;
         }
 
@@ -233,6 +292,8 @@ export class ObjectLayer {
         const midX = wx + mid.x;
         const firstLight = this.lights.length;
         const big = size ? bigBuildingTexture(tile.object, size, objFrame) : null;
+        const glow = size ? buildingGlow(tile.object, size, objFrame) : null;
+        if (glow) this.hearths.push(hearthAt(wx, wy, mid.x - size!.w / 2, 1 - size!.h, glow));
         const tex = big ? big : rock ? rock : shipBase ? this.atlas.getShipBaseTexture(stage)
           : bigWreck ? this.atlas.getCrashedShipTexture(tile.object) : this.atlas.getObjectTexture(tile.object, wx, wy, objFrame);
         if (!tex) {
@@ -292,8 +353,8 @@ export class ObjectLayer {
             tile.object === TileObjectType.GlowTree ||
             tile.object === TileObjectType.AlienGrass)
         ) {
-          const amp = tile.object === TileObjectType.AlienGrass ? 0.08 : 0.032;
-          entry.sprite.skew.x = Math.sin(this.animTime * 1.9 + wx * 0.65 + wy * 0.35) * amp;
+          const amp = tile.object === TileObjectType.AlienGrass ? 0.9 : 0.28;
+          entry.sprite.skew.x = -this.wind(wx, wy) * amp;
         } else {
           entry.sprite.skew.x = 0;
         }
@@ -477,6 +538,7 @@ export class ObjectLayer {
         this.sprites.delete(key);
       }
     }
+    for (const [key, sprite] of this.tufts) if (!grown.has(key)) this.dropTuft(key, sprite);
     this.updatePops(dt);
   }
 
@@ -541,6 +603,7 @@ export class ObjectLayer {
       entry.sprite.destroy();
     }
     this.sprites.clear();
+    for (const [key, sprite] of this.tufts) this.dropTuft(key, sprite);
     this.pops.clear();
     this.jolts.clear();
     this.lights.length = 0;
@@ -549,5 +612,6 @@ export class ObjectLayer {
   public dispose(): void {
     this.clear();
     this.container.destroy({ children: true });
+    for (const texture of this.tuftTextures) texture.destroy(true);
   }
 }

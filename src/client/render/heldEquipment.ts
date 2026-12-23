@@ -1,6 +1,7 @@
-import { Sprite, Texture } from 'pixi.js';
+import { Sprite, type Texture } from 'pixi.js';
 import { ItemId } from '../../core/items/itemTypes';
 import type { PlayerState } from '../../core/simulation/playerState';
+import { fineTexture, refine } from './pixelRefine';
 import { getItemSprite } from '../ui/pixelUiSprites';
 
 type Palette = Readonly<Record<string, string>>;
@@ -166,8 +167,7 @@ function heldTexture(id: ItemId): HeldTexture {
       if (ch === 'G') { anchorX = (x + 0.5) / canvas.width; anchorY = (y + 0.5) / canvas.height; }
     }));
   } else canvas = getItemSprite(id);
-  const texture = Texture.from(canvas);
-  texture.source.scaleMode = 'nearest';
+  const texture = fineTexture(refine(canvas));
   const made = { texture, anchorX, anchorY };
   textures.set(id, made);
   return made;

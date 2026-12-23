@@ -51,13 +51,14 @@ export class AtmosphereLayer {
   /** 지하: 시간과 날씨 없이 어둡다. 빛이 닿는 곳만 보인다. */
   public underground = false;
 
-  private readonly bloomTexture: Texture;
+  public readonly bloomTexture: Texture;
   private readonly bloomSprites: Sprite[] = [];
   private readonly lightmapCanvas: HTMLCanvasElement;
   private readonly lightmapCtx: CanvasRenderingContext2D;
   private readonly lightmapTexture: Texture;
   private readonly lightmapSprite: Sprite;
-  private readonly godRayGraphics = new Graphics();
+  private readonly godRays = new Container();
+  private readonly rayTexture: Texture;
   private readonly particleGraphics = new Graphics();
   private readonly rainGraphics = new Graphics();
   private readonly fogSprite: Sprite;
@@ -94,7 +95,24 @@ export class AtmosphereLayer {
     this.lightmapSprite = new Sprite(this.lightmapTexture);
     this.lightmapSprite.blendMode = 'multiply';
 
-    this.godRayGraphics.blendMode = 'add';
+    // 가장자리가 풀어지고 아래로 갈수록 옅어지는 빛줄기 한 장을 늘이고 기울여 쓴다.
+    const rayCanvas = document.createElement('canvas');
+    rayCanvas.width = rayCanvas.height = 64;
+    const rctx = rayCanvas.getContext('2d')!;
+    const ray = rctx.createImageData(64, 64);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+      const across = Math.sin((x + 0.5) / 64 * Math.PI) ** 2;
+      ray.data.set([255, 255, 255, 255 * across * (1 - y / 64) ** 0.7], (y * 64 + x) * 4);
+    }
+    rctx.putImageData(ray, 0, 0);
+    this.rayTexture = Texture.from(rayCanvas);
+    this.rayTexture.source.scaleMode = 'linear';
+    for (let i = 0; i < 6; i++) {
+      const beam = new Sprite(this.rayTexture);
+      beam.anchor.set(0.5, 0);
+      beam.blendMode = 'add';
+      this.godRays.addChild(beam);
+    }
     this.particleGraphics.blendMode = 'add';
 
     // Subtle edge vignette
@@ -129,7 +147,7 @@ export class AtmosphereLayer {
 
     this.screenFxContainer.addChild(
       this.lightmapSprite,
-      this.godRayGraphics,
+      this.godRays,
       this.fogSprite,
       this.vignetteSprite,
     );
@@ -140,6 +158,13 @@ export class AtmosphereLayer {
   public get effectsEnabled(): boolean {
     return this.quality !== 'low';
   }
+
+  /** 0(낮)~1(밤). 지하는 늘 밤이다. */
+  public get darkness(): number { return this.underground ? 1 : this.computeNightWeight(this.timeOfDay); }
+  /** 노을빛의 세기(0~1). */
+  public get golden(): number { return this.underground ? 0 : this.computeGoldenWeight(this.timeOfDay); }
+  /** 비나 안개로 해가 가려진 정도(0~1). */
+  public get overcast(): number { return Math.min(1, this.rainAmount + this.fogAmount); }
 
   public update(
     dt: number,
@@ -237,7 +262,7 @@ export class AtmosphereLayer {
     this.lightmapSprite.height = viewH;
 
     // 3. Diagonal Golden-Hour Volumetric God Rays
-    this.godRayGraphics.clear();
+    this.godRays.visible = false;
     const rayStrength = goldenWeight * 1.0 + (1 - nightWeight) * 0.14;
     if (this.quality === 'high' && rayStrength > 0.02 && this.rainAmount + this.fogAmount < 0.3) {
       const rayColor = goldenWeight > 0.3 ? 0xffd584 : 0xfff3cf;
@@ -256,26 +281,16 @@ export class AtmosphereLayer {
         const topX = frac * viewW + Math.sin(this.elapsed * 0.25 + i) * 18;
         const alpha = baseAlpha * rayStrength * shimmer;
 
-        // Soft outer beam
-        this.godRayGraphics
-          .poly([
-            topX - bw * 0.65, -20,
-            topX + bw * 0.65, -20,
-            topX + slant + bw * 0.95, viewH + 20,
-            topX + slant - bw * 0.35, viewH + 20,
-          ])
-          .fill({ color: rayColor, alpha: alpha * 0.55 });
-
-        // Brighter inner core beam
-        this.godRayGraphics
-          .poly([
-            topX - bw * 0.25, -20,
-            topX + bw * 0.25, -20,
-            topX + slant + bw * 0.45, viewH + 20,
-            topX + slant - bw * 0.05, viewH + 20,
-          ])
-          .fill({ color: 0xfff1bf, alpha: alpha * 0.55 });
+        const beam = this.godRays.children[i] as Sprite;
+        beam.position.set(topX, -20);
+        beam.width = bw * 2.6;
+        beam.height = viewH + 40;
+        beam.skew.x = -Math.atan2(slant, viewH + 40);
+        beam.scale.y /= Math.cos(beam.skew.x);
+        beam.tint = rayColor;
+        beam.alpha = Math.min(1, alpha * 1.9);
       }
+      this.godRays.visible = true;
     }
 
     // Cull by world bounds, but never generate positions relative to the screen.
@@ -414,6 +429,7 @@ export class AtmosphereLayer {
 
   public dispose(): void {
     this.bloomTexture.destroy(true);
+    this.rayTexture.destroy(true);
     this.lightmapTexture.destroy(true);
     this.vignetteTexture.destroy(true);
     this.fogTexture.destroy(true);

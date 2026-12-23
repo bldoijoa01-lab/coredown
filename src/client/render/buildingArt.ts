@@ -198,6 +198,22 @@ function artOf(object: TileObjectType, size: TileSize): Art | undefined {
   }
 }
 
+/** 굴뚝 끝과, 밤에 불이 새어 나오는 창문. 좌표는 차지하는 땅의 왼쪽 위가 (0, 0)이다. */
+export interface BuildingGlow { readonly smoke?: readonly [number, number]; readonly windows: ReadonlyArray<readonly [number, number, number, number]> }
+
+export function buildingGlow(object: TileObjectType, size: TileSize, frame: number): BuildingGlow | null {
+  switch (artOf(object, size)) {
+    case workshop: return { smoke: [38, -15], windows: [[23, 13, 7, 5], [8, 15, 8, 12]] };
+    case advancedBench: return { smoke: [38, -16], windows: [[10, 15, 8, 5], [20, 15, 8, 5], [30, 15, 8, 5]] };
+    case eliteBench: return { windows: [[30, 16, 24, 9]] };
+    case furnace: return frame ? { smoke: [16, -13], windows: [[12, 18, 8, 9]] } : null;
+    case watchTower: return { windows: [[8, -21, 7, 7], [17, -21, 7, 7]] };
+    case lab: return { windows: [[5, 18, 4, 3], [23, 18, 2, 3]] };
+    case outpost: return { windows: [[10, 23, 4, 4], [34, 23, 4, 4], [20, 29, 8, 12]] };
+    default: return null;
+  }
+}
+
 const cache = new Map<string, Texture>();
 
 export function bigBuildingCanvas(object: TileObjectType, size: TileSize, frame: number): HTMLCanvasElement | null {

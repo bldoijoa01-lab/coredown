@@ -1,7 +1,7 @@
 import { ItemId, type CardId } from '../../core';
 import {
   buildChargerCanvas, buildPlayerCanvas, buildRepairDroneCanvas, buildStoneWallBuiltCanvas, buildTankCanvas, buildTurretBarrelCanvas, buildTurretBaseCanvas,
-  buildWoodWallCanvas, smoothNoise,
+  buildWoodWallCanvas, coarseArt, smoothNoise,
 } from '../render/pixelSprites';
 import { getItemSprite } from './pixelUiSprites';
 
@@ -327,7 +327,7 @@ export function cardArtUrl(id: CardId): string {
     ctx.imageSmoothingEnabled = false;
     const [sky, draw] = SCENES[id];
     backdrop(ctx, sky, id.length * 7 + id.charCodeAt(0));
-    draw(ctx);
+    coarseArt(() => draw(ctx));
     url = canvas.toDataURL('image/png');
     cache.set(id, url);
   }

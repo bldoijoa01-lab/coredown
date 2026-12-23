@@ -11,13 +11,17 @@ import {
   type TileDelta,
   type WorldMap,
 } from '../../core';
+import { drawGround } from './fineNature';
+import { ART } from './pixelRefine';
 import { PixelSpriteAtlas, TILE_PX, isRockWall, smoothNoise } from './pixelSprites';
 
 const RENDER_CHUNK_RADIUS = 3;
 /** 화면에 바로 보이는 둘레. 그 바깥은 한 프레임에 하나씩 미리 구워 이동이 끊기지 않는다. */
 const NEAR_CHUNK_RADIUS = 2;
 const UNLOAD_CHUNK_RADIUS = 5;
-const CHUNK_PX = CHUNK_SIZE * TILE_PX;
+/** 땅은 촘촘한 도트로 굽고, 화면에는 타일 크기(TILE_PX)에 맞춰 올린다. */
+const DOTS = TILE_PX * ART;
+const CHUNK_PX = CHUNK_SIZE * DOTS;
 
 /** 높은 쪽이 낮은 쪽 위로 번진다. 지열 분출구는 제 그림이 있어 뺀다. */
 const GROUND_RANK: Partial<Record<GroundType, number>> = {
@@ -25,11 +29,11 @@ const GROUND_RANK: Partial<Record<GroundType, number>> = {
 };
 
 const GROUND_BY_RANK = [GroundType.Lava, GroundType.VolcanicFloor, GroundType.RockFloor, GroundType.Dirt, GroundType.Grass] as const;
-/** 경계가 번지는 깊이(px). 크기만큼 반복해도 이어지게 미리 구해 둔다. */
-const NOISE_SIZE = 160;
+/** 경계가 번지는 깊이(도트). 크기만큼 반복해도 이어지게 미리 구해 둔다. */
+const NOISE_SIZE = 320;
 const EDGE_REACH = new Float32Array(NOISE_SIZE * NOISE_SIZE);
-for (let y = 0; y < NOISE_SIZE; y++) for (let x = 0; x < NOISE_SIZE; x++) EDGE_REACH[y * NOISE_SIZE + x] = 1.5 + smoothNoise(x / 5, y / 5, 887, NOISE_SIZE / 5) * 5.5;
-const COVER = new Int8Array(TILE_PX * TILE_PX);
+for (let y = 0; y < NOISE_SIZE; y++) for (let x = 0; x < NOISE_SIZE; x++) EDGE_REACH[y * NOISE_SIZE + x] = 3 + smoothNoise(x / 10, y / 10, 887, NOISE_SIZE / 10) * 9 + smoothNoise(x / 3.2, y / 3.2, 888, NOISE_SIZE / 3.2) * 3;
+const COVER = new Int8Array(DOTS * DOTS);
 
 interface BakedChunk {
   readonly key: string;
@@ -45,15 +49,13 @@ interface BakedChunk {
 export class ChunkLayer {
   public readonly container = new Container();
   private world: WorldMap;
-  private readonly atlas: PixelSpriteAtlas;
   private readonly baked = new Map<string, BakedChunk>();
   private unsubscribeTile: () => void;
   private lastCenterKey = '';
   private readonly pending: Array<{ chunkX: number; chunkY: number; layer: number }> = [];
 
-  constructor(world: WorldMap, atlas: PixelSpriteAtlas) {
+  constructor(world: WorldMap) {
     this.world = world;
-    this.atlas = atlas;
     this.unsubscribeTile = world.onTileChanged((delta) => this.onTileChanged(delta));
   }
 
@@ -116,7 +118,7 @@ export class ChunkLayer {
         const wy = baseY + ly;
         if (!this.world.isInBounds({ x: wx, y: wy, layer })) {
           ctx.fillStyle = '#080c14';
-          ctx.fillRect(lx * TILE_PX, ly * TILE_PX, TILE_PX, TILE_PX);
+          ctx.fillRect(lx * DOTS, ly * DOTS, DOTS, DOTS);
           continue;
         }
         const tile = chunk.getLocal(lx, ly);
@@ -124,8 +126,7 @@ export class ChunkLayer {
       }
     }
 
-    const texture = Texture.from(canvas);
-    texture.source.scaleMode = 'nearest';
+    const texture = Texture.from({ resource: canvas, resolution: ART, scaleMode: 'linear' });
     const sprite = new Sprite(texture);
     sprite.x = baseX * TILE_PX;
     sprite.y = baseY * TILE_PX;
@@ -151,7 +152,7 @@ export class ChunkLayer {
     if (!any) return;
     const rank = (i: number): number => { const g = around[i]; return g == null ? -1 : GROUND_RANK[g]!; };
     const nw = rank(0), n = rank(1), ne = rank(2), w = rank(3), e = rank(5), sw = rank(6), so = rank(7), se = rank(8);
-    const T = TILE_PX;
+    const T = DOTS;
     // 칸마다 가장 높은 땅의 순위(-1은 원래 땅). 매번 새로 만들지 않고 돌려쓴다.
     const cover = COVER.fill(-1);
     const ox = (((wx * T) % NOISE_SIZE) + NOISE_SIZE) % NOISE_SIZE, oy = (((wy * T) % NOISE_SIZE) + NOISE_SIZE) % NOISE_SIZE;
@@ -164,7 +165,7 @@ export class ChunkLayer {
       if (n > best && t < reach) best = n;
       if (so > best && b < reach) best = so;
       // 두 변이 만나는 구석은 둥글게 메우고, 대각선만 닿은 구석은 둥글게 파고든다.
-      const wide = reach + 6.5, sq = reach * reach;
+      const wide = reach + 13, sq = reach * reach;
       if (w >= 0 && n >= 0) { if (w > best && l + t < wide) best = w; } else if (nw > best && l * l + t * t < sq) best = nw;
       if (e >= 0 && n >= 0) { if (e > best && r + t < wide) best = e; } else if (ne > best && r * r + t * t < sq) best = ne;
       if (w >= 0 && so >= 0) { if (w > best && l + b < wide) best = w; } else if (sw > best && l * l + b * b < sq) best = sw;
@@ -176,7 +177,7 @@ export class ChunkLayer {
       const v = cover[y * T + x]!;
       let end = x + 1;
       while (end < T && cover[y * T + end] === v) end++;
-      if (v >= 0) ctx.drawImage(this.atlas.getGroundCanvas(GROUND_BY_RANK[v]!, wx, wy), x, y, end - x, 1, dx + x, dy + y, end - x, 1);
+      if (v >= 0) drawGround(ctx, GROUND_BY_RANK[v]!, wx, wy, x, y, end - x, 1, dx + x, dy + y);
       x = end;
     }
     const lava = ground === GroundType.Lava;
@@ -204,10 +205,9 @@ export class ChunkLayer {
     ground: GroundType,
     obj: TileObjectType,
   ): void {
-    const dx = lx * TILE_PX;
-    const dy = ly * TILE_PX;
-    const gCanvas = this.atlas.getGroundCanvas(ground, wx, wy);
-    ctx.drawImage(gCanvas, dx, dy);
+    const dx = lx * DOTS;
+    const dy = ly * DOTS;
+    drawGround(ctx, ground, wx, wy, 0, 0, DOTS, DOTS, dx, dy);
 
     this.drawGroundEdges(ctx, dx, dy, wx, wy, layer, ground);
 
@@ -218,26 +218,17 @@ export class ChunkLayer {
         const petal = flower === 1 ? '#ffe26a' : flower === 2 ? '#ff8b78' : '#f2f7ff';
         const centerCol = flower === 1 ? '#fffad1' : '#ffe066';
         const stem = '#22592e';
-        const ox = dx + 4 + (Math.abs(wx * 5 + wy * 3) % 5);
-        const oy = dy + 5 + (Math.abs(wx * 3 + wy * 7) % 5);
-        // Flower 1 (cute 3x3 cross blossom)
-        ctx.fillStyle = stem;
-        ctx.fillRect(ox, oy + 2, 1, 2);
-        ctx.fillStyle = petal;
-        ctx.fillRect(ox, oy - 1, 1, 3);
-        ctx.fillRect(ox - 1, oy, 3, 1);
-        ctx.fillStyle = centerCol;
-        ctx.fillRect(ox, oy, 1, 1);
-        // Flower 2 (companion tiny bud)
-        const ox2 = ox + 4;
-        const oy2 = oy + 2;
-        if (ox2 < dx + 14 && oy2 < dy + 14) {
-          ctx.fillStyle = stem;
-          ctx.fillRect(ox2, oy2 + 1, 1, 2);
-          ctx.fillStyle = petal;
-          ctx.fillRect(ox2, oy2, 1, 1);
-          ctx.fillRect(ox2 + 1, oy2 - 1, 1, 1);
-        }
+        const spot = (x: number, y: number, w: number, h: number, color: string) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+        // 줄기와 잎, 다섯 장 꽃잎, 가운데 꽃술. 곁에 작은 꽃과 봉오리가 붙는다.
+        const bloom = (x: number, y: number, r: number, h: number) => {
+          spot(x, y + r, 1, h, stem); spot(x + 1, y + r + 2, 2, 1, '#4c9549');
+          spot(x - r, y, r * 2 + 1, 1, petal); spot(x, y - r, 1, r * 2 + 1, petal); spot(x - 1, y - 1, 3, 3, petal);
+          spot(x + 1, y + 1, 1, 1, '#00000030'); spot(x, y, 1, 1, centerCol);
+        };
+        const ox = dx + 8 + (Math.abs(wx * 5 + wy * 3) % 10);
+        const oy = dy + 9 + (Math.abs(wx * 3 + wy * 7) % 10);
+        bloom(ox, oy, 2, 4); bloom(ox + 7, oy + 3, 1, 3);
+        if (flower !== 2) { spot(ox - 4, oy + 5, 1, 3, stem); spot(ox - 4, oy + 3, 1, 2, petal); }
       }
     }
 
@@ -252,9 +243,9 @@ export class ChunkLayer {
         north === TileObjectType.Core
       ) {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-        ctx.fillRect(dx, dy, TILE_PX, 4);
+        ctx.fillRect(dx, dy, DOTS, 8);
         ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
-        ctx.fillRect(dx, dy + 4, TILE_PX, 2);
+        ctx.fillRect(dx, dy + 8, DOTS, 4);
       }
     }
   }
