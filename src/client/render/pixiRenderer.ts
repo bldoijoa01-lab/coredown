@@ -41,6 +41,7 @@ import { Clips, HIT_SEC, LUNGE_SEC, PlayerMotion, easeOutBack, easeOutCubic, ene
 import { HeldEquipment } from './heldEquipment';
 import { ObjectLayer } from './objectLayer';
 import type { PlayerState } from '../../core/simulation/playerState';
+import { CastShadows } from './castShadows';
 import { PixelSpriteAtlas, TILE_PX, facingOf } from './pixelSprites';
 import { ArrivalShip } from './arrivalShip';
 import { MiningFx } from './miningFx';
@@ -143,6 +144,7 @@ export class PixiRenderer {
 
   private zoom = 3.0;
   private targetZoom = 3.0;
+  private readonly castShadows = new CastShadows();
   private camX = 0.5;
   private camY = 0.5;
   private walkAnimTime = 0;
@@ -207,7 +209,7 @@ export class PixiRenderer {
     container.appendChild(this.canvas);
 
     this.atlas = new PixelSpriteAtlas();
-    this.chunkLayer = new ChunkLayer(sim.world, this.atlas);
+    this.chunkLayer = new ChunkLayer(sim.world);
     this.objectLayer = new ObjectLayer(this.atlas);
     this.objectLayer.onShipTransform = (stage) => this.onShipTransform?.(stage);
 
@@ -231,6 +233,7 @@ export class PixiRenderer {
     this.overlayLabelContainer.addChild(this.proposalBannerText);
 
     this.worldContainer.addChild(this.chunkLayer.container, this.groundTone.container);
+    this.worldContainer.addChild(this.castShadows.container);
     this.worldContainer.addChild(this.buildAreaGraphics);
     this.worldContainer.addChild(this.radarGraphics);
     this.worldContainer.addChild(this.hoverGraphics);
@@ -438,6 +441,7 @@ export class PixiRenderer {
     const held = sim.player.inventory.getSlot(sim.player.selectedHotbarSlot);
     const heldDef = getItemDefinition(held.id);
 
+    this.objectLayer.walkers = [sim.player, ...sim.enemies];
     this.objectLayer.planterFrame = (wx, wy) => {
       const c = sim.planters.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
       if (!c || !CROPS[c.crop]) return 0;
@@ -568,6 +572,10 @@ export class PixiRenderer {
         ? [...this.objectLayer.visibleLights, { worldX: sim.player.x, worldY: sim.player.y, radiusTiles: 8, colorHex: '#9ff5df', bloomHex: 0x6fe8cc, intensity: 0.75, flickerSeed: 1 }]
         : this.objectLayer.visibleLights,
     );
+    if (this.atmosphere.effectsEnabled) {
+      this.castShadows.update(this.objectLayer.container, this.objectLayer.visibleLights, sim.timeOfDay, this.atmosphere.darkness,
+        this.atmosphere.overcast, sim.player.layer < 0, this.objectLayer.flat);
+    } else this.castShadows.hide();
 
     this.updateFx(dt);
   }
@@ -2272,6 +2280,7 @@ export class PixiRenderer {
     this.heldEquipment.dispose();
     this.groundTone.dispose();
     this.objectLayer.dispose();
+    this.castShadows.dispose();
     this.atmosphere.dispose();
     this.atlas.dispose();
     this.app.destroy(true, { children: true });

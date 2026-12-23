@@ -1,5 +1,5 @@
 import type { CrewAvatar } from '../../core/net/crew';
-import { buildPlayerCanvas } from '../render/pixelSprites';
+import { finePlayer } from '../render/fineCreatures';
 
 const WIDTH = 480;
 const HEIGHT = 240;
@@ -85,7 +85,7 @@ export class WaitingDeck {
       return;
     }
     this.walkers.set(name, { x: before?.x ?? toX, y: before?.y ?? toY, toX, toY, suit: avatar.suit, visor: avatar.visor,
-      sprite: buildPlayerCanvas(avatar.suit, avatar.visor), step: 0 });
+      sprite: finePlayer(avatar.suit, avatar.visor), step: 0 });
   }
 
   /** 대기실을 나간 사람을 지우고, 새로 온 사람이 나를 볼 수 있게 위치를 다시 보낸다. */

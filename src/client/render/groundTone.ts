@@ -32,7 +32,7 @@ export class GroundTone {
   constructor() {
     this.tone = new TilingSprite({ width: 1, height: 1, texture: blotches(611, (v) => v > 0.5
       ? [255, 226, 130, Math.min(1, (v - 0.5) * 3) * 46]
-      : [6, 20, 44, Math.min(1, (0.5 - v) * 3) * 92]) });
+      : [6, 20, 44, Math.min(1, (0.5 - v) * 3) * 62]) });
     this.clouds = new TilingSprite({ width: 1, height: 1, texture: blotches(733, (v) => [10, 22, 48, Math.max(0, Math.min(1, (v - 0.54) * 8)) * 70]) });
     this.tone.tileScale.set(TONE_SCALE);
     this.clouds.tileScale.set(CLOUD_SCALE);
