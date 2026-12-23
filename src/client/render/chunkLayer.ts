@@ -49,8 +49,8 @@ interface BakedChunk {
   readonly sprite: Sprite;
 }
 
-/** 굽는 중인 땅 한 조각. `row`번째 줄부터 남았다. */
-interface BakeJob { readonly chunkX: number; readonly chunkY: number; readonly layer: number; readonly canvas: HTMLCanvasElement; readonly ctx: CanvasRenderingContext2D; row: number }
+/** 굽는 중인 땅 한 조각. `at`번째 타일부터 남았다. */
+interface BakeJob { readonly chunkX: number; readonly chunkY: number; readonly layer: number; readonly canvas: HTMLCanvasElement; readonly ctx: CanvasRenderingContext2D; at: number }
 const AHEAD_MS = 3;
 
 export class ChunkLayer {
@@ -60,6 +60,7 @@ export class ChunkLayer {
   private unsubscribeTile: () => void;
   private lastCenterKey = '';
   private job: BakeJob | null = null;
+  private lastAhead = 0;
   private readonly pending: Array<{ chunkX: number; chunkY: number; layer: number }> = [];
 
   constructor(world: WorldMap) {
@@ -114,7 +115,7 @@ export class ChunkLayer {
   private bakeChunk(chunkX: number, chunkY: number, layer: number): void {
     const job = this.job?.chunkX === chunkX && this.job.chunkY === chunkY && this.job.layer === layer ? this.job : this.startJob(chunkX, chunkY, layer);
     if (this.job === job) this.job = null;
-    while (job.row < CHUNK_SIZE) this.bakeRow(job);
+    while (job.at < CHUNK_SIZE * CHUNK_SIZE) this.bakeSome(job);
     this.finishJob(job);
   }
 
@@ -124,13 +125,15 @@ export class ChunkLayer {
     canvas.height = CHUNK_PX;
     const ctx = canvas.getContext('2d')!;
     ctx.imageSmoothingEnabled = false;
-    return { chunkX, chunkY, layer, canvas, ctx, row: 0 };
+    return { chunkX, chunkY, layer, canvas, ctx, at: 0 };
   }
 
-  private bakeRow(job: BakeJob): void {
+  /** 타일 네 칸씩 굽는다. */
+  private bakeSome(job: BakeJob): void {
     const { chunkX, chunkY, layer, ctx } = job, chunk = this.world.getOrCreateChunk({ chunkX, chunkY, layer });
-    const ly = job.row++, wy = chunkY * CHUNK_SIZE + ly;
-    for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    const from = job.at % CHUNK_SIZE, ly = (job.at - from) / CHUNK_SIZE, wy = chunkY * CHUNK_SIZE + ly;
+    job.at += 4;
+    for (let lx = from; lx < from + 4; lx++) {
       const wx = chunkX * CHUNK_SIZE + lx;
       if (!this.world.isInBounds({ x: wx, y: wy, layer })) {
         ctx.fillStyle = '#080c14';
@@ -155,7 +158,9 @@ export class ChunkLayer {
 
   /** 화면 밖의 땅을 프레임마다 조금씩만 굽는다. 폰에서도 걷다가 끊기지 않는다. */
   private bakeAhead(): void {
-    const until = performance.now() + AHEAD_MS;
+    // 화면이 느리게 도는 기기에서는 한 번에 조금 더 구워, 걸어가는 속도를 따라잡는다.
+    const now = performance.now(), until = now + Math.min(AHEAD_MS * 3, Math.max(AHEAD_MS, (now - this.lastAhead) * 0.15));
+    this.lastAhead = now;
     do {
       if (!this.job) {
         const next = this.pending.shift();
@@ -163,8 +168,8 @@ export class ChunkLayer {
         if (this.baked.has(chunkKey(next))) continue;
         this.job = this.startJob(next.chunkX, next.chunkY, next.layer);
       }
-      this.bakeRow(this.job);
-      if (this.job.row >= CHUNK_SIZE) { this.finishJob(this.job); this.job = null; }
+      this.bakeSome(this.job);
+      if (this.job.at >= CHUNK_SIZE * CHUNK_SIZE) { this.finishJob(this.job); this.job = null; }
     } while (performance.now() < until);
   }
 
@@ -276,7 +281,7 @@ export class ChunkLayer {
 
   private onTileChanged(delta: TileDelta): void {
     // 땅의 가장자리는 둘레 여덟 칸에 걸쳐 있고, 벽 그림자는 바로 아래 칸에, 물가 턱은 두 칸 아래까지 있다.
-    if (this.job) this.job.row = 0;
+    if (this.job) this.job.at = 0;
     const touched = new Set<BakedChunk>();
     for (let oy = -1; oy <= 2; oy++) for (let ox = -1; ox <= 1; ox++) {
       const entry = this.redrawTile(delta.coord.x + ox, delta.coord.y + oy, delta.coord.layer);
