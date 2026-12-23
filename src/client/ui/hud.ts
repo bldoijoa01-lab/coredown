@@ -1011,7 +1011,24 @@ export class Stage1Hud {
     return items.join('') || '<span class="muted">비어 있어요</span>';
   }
 
+  private renderTravel(sim: GameSimulation, panel: HTMLElement): void {
+    if (!sim.outposts.length || !sim.coreCoord) return;
+    const label = this.createEl('div', 'inv-section-label');
+    label.textContent = '전초기지로 순간이동';
+    panel.appendChild(label);
+    sim.outposts.forEach((o, i) => {
+      const button = this.createEl('button', 'btn') as HTMLButtonElement;
+      button.type = 'button';
+      const far = Math.round(Math.hypot(o.x - sim.coreCoord!.x, o.y - sim.coreCoord!.y));
+      const hit = sim.nights?.raidOn?.includes(`${o.x},${o.y},0`);
+      button.textContent = `${sim.outpostRegion(o)?.name ?? ''} · ${far}칸${hit ? ' · 오늘 밤 노려짐!' : ''}`;
+      button.onclick = () => this.transport.requestTravelOutpost(i);
+      panel.appendChild(button);
+    });
+  }
+
   private renderGreatRaid(sim: GameSimulation, panel: HTMLElement): void {
+    this.renderTravel(sim, panel);
     const n = sim.nights;
     const core = sim.coreState;
     if (!n || !core) return;
@@ -1417,6 +1434,7 @@ export class Stage1Hud {
       if (FEATURES.tech && sim.researchStations.size === 0) return { title: '연구소 짓기', how: 'T를 눌러 연구소를 지어. 용광로 같은 새 건물은 연구해야 열려.' };
       if (FEATURES.tech && !sim.researched('furnace')) return { title: '용광로 연구', how: '연구소를 우클릭해 ‘용광로’를 골라. 창고 자원이 알아서 들어가.' };
       if (sim.furnaces.size === 0) return { title: '용광로 짓기', how: 'T를 눌러 용광로를 지어. 주괴가 있으면 더 좋은 곡괭이와 튼튼한 벽을 만들 수 있어.' };
+      if (FEATURES.tech && sim.researched('outpost') && !sim.outposts.length) return { title: '전초기지 세우기', how: '코어에서 40칸 넘게 떨어진 암석 지대·발광 숲·화산에 T로 전초기지를 지어. 거기서만 나는 자원이 있어.' };
       return this.greatRaidHint();
     }
     if (FEATURES.teamBuild) {
@@ -3091,6 +3109,14 @@ export class Stage1Hud {
       ctx.lineTo(nx - r, ny);
       ctx.closePath();
       ctx.fill();
+    }
+
+    // 전초기지: 주황 네모, 오늘 밤 노려지면 빨강.
+    for (const o of center.layer === 0 ? sim.outposts : []) {
+      const ox = Math.min(size - 4, Math.max(4, half + (o.x - center.x) / step));
+      const oy = Math.min(size - 4, Math.max(4, half + (o.y - center.y) / step));
+      ctx.fillStyle = sim.nights?.raidOn?.includes(`${o.x},${o.y},0`) ? '#ff4d4d' : '#ffc46b';
+      ctx.fillRect(ox - 3, oy - 3, 6, 6);
     }
 
     // Turrets & Furnaces on full map

@@ -523,6 +523,14 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.pickResearch(id);
   }
 
+  public requestTravelOutpost(to: number | null): void {
+    this.sim.travelOutpost(to);
+  }
+
+  public requestManageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect'): void {
+    this.sim.manageOutpost(x, y, op);
+  }
+
   public requestCallGreatRaid(): void {
     this.sim.callGreatRaid();
   }
@@ -929,6 +937,14 @@ export class WebRtcClientTransport implements IGameTransport {
 
   public requestPickResearch(id: ResearchId | null): void {
     this.sendAction({ type: 'pick_research', id });
+  }
+
+  public requestTravelOutpost(to: number | null): void {
+    this.sendAction({ type: 'travel_outpost', to });
+  }
+
+  public requestManageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect'): void {
+    this.sendAction({ type: 'manage_outpost', x, y, op });
   }
 
   public requestCallGreatRaid(): void {

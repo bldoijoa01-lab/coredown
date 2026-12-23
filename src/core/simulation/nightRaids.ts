@@ -1,3 +1,4 @@
+import { cloneOutposts, type Outpost } from './outposts';
 import { cloneTech, type TechState } from './research';
 import type { AmmoKind, BuildingMod } from './build';
 import { BALANCE } from '../config/balance';
@@ -89,6 +90,9 @@ export interface NightState {
   fell?: boolean;
   /** 건물마다의 종류와 등급. 타일 키가 열쇠다. */
   mods?: Record<string, BuildingMod>;
+  outposts?: Outpost[];
+  /** 오늘 밤 노려지는 전초기지의 타일 키. */
+  raidOn?: string[];
   /** 연구. 코어가 깨져도 남는다. */
   tech?: TechState;
   /** 팀이 고른 특수탄과 남은 발. */
@@ -107,6 +111,7 @@ export const createNights = (): NightState => ({
 export const cloneNights = (n: NightState): NightState => ({
   ...n, greatVotes: [...(n.greatVotes ?? [])],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
+    outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn],
   attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],
   dawn: n.dawn ? { ...n.dawn, options: [...n.dawn.options], votes: { ...n.dawn.votes } } : null,
 });

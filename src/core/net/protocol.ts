@@ -95,6 +95,8 @@ export type PlayerAction =
   | { type: 'build'; buildingId: string; x: number; y: number }
   | { type: 'deposit_stock' }
   | { type: 'call_great_raid' }
+  | { type: 'travel_outpost'; to: number | null }
+  | { type: 'manage_outpost'; x: number; y: number; op: 'mine' | 'fort' | 'link' | 'collect' }
   | { type: 'pick_research'; id: string | null }
   | { type: 'upgrade_building'; x: number; y: number }
   | { type: 'set_ammo'; ammo: 'pierce' | 'flame' | 'frost' }
