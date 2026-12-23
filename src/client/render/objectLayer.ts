@@ -5,6 +5,7 @@ import { ART_BASE, bigBuildingTexture, buildingGlow } from './buildingArt';
 import { hearthAt, type Hearth } from './diorama';
 import { TUFT, fineTuft } from './fineNature';
 import { WAVE_FRAMES } from './forest';
+import { landscape } from './landscape';
 import { flowerDrift, flowerKind, meadowTone } from './meadow';
 import { hash, smoothNoise } from './pixelRefine';
 import { POP_SEC, popScale } from './motion';
@@ -140,8 +141,8 @@ export class ObjectLayer {
   }
 
   /** 우거진 가지 뒤에 사람·적이나 겨눈 것이 있으면 나무가 비친다. */
-  private hides(wx: number, wy: number): boolean {
-    const behind = (x: number, y: number) => y < wy + 0.7 && y > wy - 2.7 && Math.abs(x - wx - 0.5) < 1.5;
+  private hides(wx: number, wy: number, tall: number): boolean {
+    const behind = (x: number, y: number) => y < wy + 0.7 && y > wy + 1.1 - tall && Math.abs(x - wx - 0.5) < 1.5;
     const p = this.peek;
     return this.walkers.some((w) => behind(w.x, w.y)) || (!!p && p.y < wy && behind(p.x + 0.5, p.y + 0.5));
   }
@@ -149,20 +150,37 @@ export class ObjectLayer {
   /** 물 위인지(타일). 연못에는 풀이 자라지 않는다. */
   public isWater: (x: number, y: number) => boolean = () => false;
 
+  /** 풀포기가 나는 자리(비트마다 하나). 자리는 바뀌지 않으므로 칸마다 한 번만 정한다. */
+  private readonly sown = new Map<string, number>();
+  private sownFor: unknown = null;
+
   /** 자리의 빛깔(`meadow.ts`)에 맞는 풀이 자란다: 꽃 무리, 그늘의 덤불, 볕의 키 큰 풀, 나머지는 풀포기. */
   private growTufts(wx: number, wy: number, seen: Set<string>): void {
-    const [bloom, red] = flowerDrift(wx + 0.5, wy + 0.5);
+    if (this.sownFor !== landscape() || this.sown.size > 6000) { this.sown.clear(); this.sownFor = landscape(); }
+    const tile = `${wx},${wy}`;
+    let spots = this.sown.get(tile);
+    if (spots === 0) return;
+    if (spots === undefined) {
+      // 강가에는 고사리가 우거진다.
+      const lush = (landscape()?.flow(wx + 0.5, wy + 0.5) ?? -9) > -1.6 ? 0.35 : 0;
+      const [bloom] = flowerDrift(wx + 0.5, wy + 0.5);
+      spots = 0;
+      for (let i = 0; i < 3; i++) if (hash(wx * 4 + i, wy, 952) - lush <= (bloom > 0 ? 0.42 : 0.2) - i * 0.08) spots |= 1 << i;
+      this.sown.set(tile, spots);
+    }
     for (let i = 0; i < 3; i++) {
+      if (!(spots & (1 << i))) continue;
       const roll = (salt: number) => hash(wx * 4 + i, wy, salt);
-      if (roll(952) > (bloom > 0 ? 0.42 : 0.2) - i * 0.08) continue;
       const key = `${wx},${wy},${i}`;
       seen.add(key);
       let sprite = this.tufts.get(key);
       if (!sprite) {
         const pick = roll(953), px = wx + 0.1 + roll(954) * 0.8, py = wy + 0.25 + roll(955) * 0.8;
-        if (this.isWater(px, py)) continue;
-        const tone = meadowTone(px, py), reeds = smoothNoise(wx / 3.5, wy / 2.5, 956);
-        const kind = roll(957) < bloom * 0.85 ? TUFT.flower + flowerKind(red, pick, roll(958)) * 2 + (roll(959) > 0.5 ? 1 : 0)
+        if (this.isWater(px, py) || landscape()?.isFace(px, py)) { this.sown.set(tile, spots &= ~(1 << i)); seen.delete(key); continue; }
+        const [bloom, red] = flowerDrift(wx + 0.5, wy + 0.5), tone = meadowTone(px, py), reeds = smoothNoise(wx / 3.5, wy / 2.5, 956);
+        const land = landscape(), bank = land ? land.flow(px, py) : -9;
+        const kind = bank > -1.1 && roll(960) < 0.7 ? TUFT.fern + (roll(959) > 0.5 ? 1 : 0)
+          : roll(957) < bloom * 0.85 ? TUFT.flower + flowerKind(red, pick, roll(958)) * 2 + (roll(959) > 0.5 ? 1 : 0)
           : i === 0 && tone < 0.5 && pick < 0.34 ? TUFT.shrub + Math.floor(roll(959) * 3)
           : reeds > 0.6 && pick < 0.6 ? TUFT.reed + Math.floor(roll(959) * 3)
           : TUFT.grass + (tone > 0.5 ? 3 : 0) + Math.floor(roll(959) * 3);
@@ -239,7 +257,7 @@ export class ObjectLayer {
     const minX = Math.floor(camX - halfTilesX) - 4;
     const maxX = Math.ceil(camX + halfTilesX) + 4;
     const minY = Math.floor(camY - halfTilesY) - 2;
-    const maxY = Math.ceil(camY + halfTilesY) + 4;
+    const maxY = Math.ceil(camY + halfTilesY) + 5;
 
     const seen = new Set<string>();
     const grown = new Set<string>();
@@ -383,7 +401,7 @@ export class ObjectLayer {
 
         const leafy = tile.object === TileObjectType.AlienTree || tile.object === TileObjectType.GlowTree;
         if (leafy) entry.sprite.texture = this.atlas.getObjectTexture(tile.object, wx, wy, effectsEnabled ? this.waveFrame(wx, wy) : 0)!;
-        if (leafy || tile.object === TileObjectType.CrystalTree) entry.sprite.alpha += ((this.hides(wx, wy) ? 0.42 : 1) - entry.sprite.alpha) * Math.min(1, dt * 9);
+        if (leafy || tile.object === TileObjectType.CrystalTree) entry.sprite.alpha += ((this.hides(wx, wy, entry.sprite.texture.height / TILE_PX) ? 0.42 : 1) - entry.sprite.alpha) * Math.min(1, dt * 9);
         else entry.sprite.alpha = 1;
 
         // Organic gentle breeze sway on trees and wildflower grass tufts
