@@ -1,3 +1,5 @@
+import { NEW_WORLD_LAYOUT } from '../src/core';
+import { FARM } from '../src/core/simulation/farming';
 import { describe, expect, it } from 'vitest';
 import { GameSimulation, createEmptyInput, ItemId, TileObjectType, WorldMap, SATIETY, serializeSimulation, deserializeSimulation, buildStatePacket, applyStatePacket, createTileWithObject, GroundType, BiomeType } from '../src/core';
 
@@ -46,5 +48,23 @@ describe('farming stage 1', () => {
     expect(mirror.planters.get('1,0,0')?.crop).toBe(ItemId.Spore);
     expect(mirror.player.satiety).toBe(33);
     expect(SATIETY.START).toBe(60);
+  });
+});
+
+describe('밤 규칙의 텃밭', () => {
+  it('grows on its own into the stock and feeds the team for the night', () => {
+    const sim = new GameSimulation(42, 256, { worldLayout: NEW_WORLD_LAYOUT });
+    sim['activateShipBase'](sim.player);
+    const c = sim.coreCoord!, spot = { x: c.x, y: c.y + 4, layer: 0 };
+    sim.world.setTile(spot, createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.Planter));
+    sim['tickDefenseBuildings'](2);
+    const planter = [...sim.planters.values()][0]!;
+    expect(planter.crop).toBe(ItemId.GrainSeed);
+    planter.progress = 0.999;
+    sim['tickPlanters'](10, false);
+    expect([sim.stock.get(ItemId.Grain), planter.progress]).toEqual([FARM.YIELD, 0]);
+    const n = sim['nights']!;
+    sim['serveNightMeal'](n);
+    expect([n.meal, sim.stock.get(ItemId.Grain)]).toEqual([{ grain: true, mushroom: false }, FARM.YIELD - FARM.MEAL]);
   });
 });

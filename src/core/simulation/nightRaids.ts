@@ -101,6 +101,8 @@ export interface NightState {
   data?: number;
   /** 제작에 쓴 고대 칩. 시대는 찾은 수(data)로 보므로 쓴 수를 따로 센다. */
   chipsSpent?: number;
+  /** 오늘 밤의 밤참: 곡물이면 덜 아프고 버섯이면 빨리 낫는다. */
+  meal?: { grain: boolean; mushroom: boolean };
   /** 보호막이 켜져 있는 끝과 다시 켤 수 있는 때(습격 시계 기준). */
   shield?: { until: number; ready: number };
   /** 노려진 전초기지 가운데 팀원이 곁에서 지킨 곳. */
@@ -133,7 +135,7 @@ export const createNights = (): NightState => ({
 });
 
 export const cloneNights = (n: NightState): NightState => ({
-  ...n, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
+  ...n, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
     kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o })), workshops: n.workshops && [...n.workshops],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
     outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events),

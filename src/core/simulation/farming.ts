@@ -14,6 +14,9 @@ export const CROPS: Partial<Record<ItemId, { name: string; yield: ItemId; second
 };
 export const HARVEST_YIELD = 2;
 
+/** 밤 규칙의 텃밭: 심지 않아도 자라 창고에 쌓이고, 해가 지면 팀이 밤참을 먹는다. 값은 초안이다. */
+export const FARM = { YIELD: 4, MEAL: 2, GUARD: 0.9, REST: 2 } as const;
+
 export type FoodBuff = 'stew' | 'pie' | 'lunch' | 'soup' | 'pot';
 export const FOODS: Partial<Record<ItemId, { fullness: number; buff?: FoodBuff }>> = {
   [ItemId.Berry]: { fullness: 15 },

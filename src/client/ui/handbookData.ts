@@ -3,6 +3,8 @@ import {
   ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, getTierDisplayName, ToolTier,
 } from '../../core';
+import { FARM } from '../../core/simulation/farming';
+import { TOOL_GEAR } from '../../core/simulation/tools';
 import { POWER_USE, currentUses } from './materialHints';
 
 /** 본문 한 줄. 문자열 사이에 다른 항목으로 가는 링크를 끼운다. */
@@ -323,7 +325,7 @@ Object.assign(ITEM_TEXT, {
   [ItemId.ElectricLampItem]: '넓게 밝히는 조명이에요.',
   [ItemId.ElectricFenceItem]: '닿은 적을 감전시켜요.',
   [ItemId.DischargeCoilItem]: '주변에 큰 전기를 뿜어요. 아군도 맞아요.',
-  [ItemId.PlanterItem]: '씨앗이나 포자를 심는 밭이에요.',
+  [ItemId.PlanterItem]: '연결기로 이어 두면 작물이 저절로 창고에 쌓여요.',
   [ItemId.GrowTrayItem]: '텃밭보다 30% 빠른 재배판이에요.',
   [ItemId.Coal]: '암석 지대의 광맥에서 캐요.',
 });
@@ -363,7 +365,7 @@ const topics: Entry[] = [
   topic('살아남기', 'controls', '조작', {
     what: [['PC: WASD 이동 · Shift 구르기 · 좌클릭 채집·공격·설치 · 우클릭 사용 · E 가방 · C 제작 · Q 작업·전투 전환'],
       ['마우스 없이: F 꾹 채집·공격·설치(좌클릭) · G 사용(우클릭). 바라보는 쪽을 알아서 겨누고, 마우스를 움직이면 마우스 조준으로 돌아와요.'],
-      ['M 지도 · L 도전과제 · B 안내서 · F4 신호 원인 · V 몰입 모드 · P 핑 · Enter 팀 채팅 · Esc 메뉴'],
+      ['M 지도 · H 기지 귀환(신호기) · L 도전과제 · B 안내서 · F4 신호 원인 · V 몰입 모드 · P 핑 · Enter 팀 채팅 · Esc 메뉴'],
       ['폰·태블릿: 조이스틱으로 움직이고 화면을 터치해요. 상호작용·구르기 버튼이 따로 있어요. 가로 화면에서 해요.']],
   }),
   topic('살아남기', 'day-night', '낮과 밤·날씨', {
@@ -402,6 +404,13 @@ const topics: Entry[] = [
   topic('살아남기', 'map', '지도와 핀', {
     what: [['M으로 큰 지도를 열어요. 연 채로 걸을 수 있고 확대·축소할 수 있어요.'], ['지도에 개인 핀을 꽂으면 화면 밖에서도 방향과 거리가 보여요.']],
   }),
+  topic('살아남기', 'tools', '탐험 도구와 고대 칩', {
+    icon: ItemId.Backpack,
+    what: [['고급·첨단 제작대에서 만들어 손에 들고 좌클릭해 착용해요. 두 개까지이고 가방 화면 맨 위에서 벗어요.'],
+      TOOL_GEAR.flatMap((t, i): Segment[] => [...(i ? [' · '] : []), link(t.id)])],
+    from: [['고대 칩: 추락한 화물칸 상자 두 곳, 낮의 추락 화물, 조난 로봇 데려오기, 둥지 부수기, 상인 거래']],
+    uses: [['시대 열기(모은 수), 첨단 제작대, 탐험 도구(쓴 만큼 줄어요)']],
+  }),
   topic('살아남기', 'advancements', '도전과제', {
     what: [['L 또는 도전과제 버튼으로 열어요. 노란 테두리가 지금 노릴 수 있는 과제예요.'],
       [`'이야기' 탭 윗줄이 로켓 탈출까지의 줄기예요. 모두 ${ADVANCEMENTS.length}개이고 팀이 함께 채워요.`]],
@@ -421,8 +430,8 @@ const topics: Entry[] = [
       ['코어 Lv.2: ', unlockList((b) => CORE_LEVEL_LOCKS[b.id] === 2), ', 소총, 지뢰'],
       ['코어 Lv.3: ', unlockList((b) => CORE_LEVEL_LOCKS[b.id] === 3)],
       ...RESEARCH.filter((r) => r.unlocks.length).map((r) => [`${r.era}시대 연구 ‘${r.name}’: `, unlockList((b) => r.unlocks.includes(b.id))]),
-      ['2시대: ', unlockList((b) => ERA_LOCKS[b.id] === 2), ', 전투검, 산탄총, 철 갑옷'],
-      ['4시대: ', unlockList((b) => ERA_LOCKS[b.id] === 4), ', 핵 대검, 관통총, 핵 갑옷, 합금판'],
+      ['2시대: ', unlockList((b) => ERA_LOCKS[b.id] === 2), ', 전투검, 산탄총, 철 갑옷, 원정 배낭, 탐지기'],
+      ['4시대: ', unlockList((b) => ERA_LOCKS[b.id] === 4), ', 핵 대검, 관통총, 핵 갑옷, 합금판, 귀환 신호기, 제트 부츠'],
       ['5시대: 탈출 로켓'],
       ['고급 제작대에서 만드는 건물: ', unlockList((b) => b.bench === 2)],
       ['첨단 제작대에서 만드는 건물: ', unlockList((b) => b.bench === 3)],
@@ -446,8 +455,10 @@ const topics: Entry[] = [
   }),
   topic('농사와 요리', 'farm', '텃밭', {
     icon: ItemId.PlanterItem,
-    what: [['야생 곡물·버섯에서 씨앗과 포자를 얻어 심어요.'], ['곡물은 낮에만 6분, 발광 버섯은 언제나 8분이 걸려요.']],
-    tips: [[link(ItemId.PlanterItem), '은 어디에나 둘 수 있어요.']],
+    what: [['1시대 연구 뒤에 만들어요. 연결기로 이어 두면 작물이 저절로 자라 창고에 ', `${FARM.YIELD}개씩 쌓여요. 우클릭하면 곡물과 버섯을 바꿔요.`],
+      ['곡물은 낮에만 6분, 발광 버섯은 언제나 8분이 걸려요.'],
+      [`해가 지면 접속한 사람마다 ${FARM.MEAL}개씩 창고에서 밤참을 먹어요. 곡물은 그 밤에 받는 피해를 줄이고, 버섯은 쉴 때 두 배로 빨리 낫게 해요.`]],
+    tips: [['요리에도 같은 작물을 써요. 밤참을 먹고 남은 것으로 만들어요.']],
   }),
   topic('적과 습격', 'nest', '외계 둥지', {
     what: [['밤이 되면 여기서 습격대가 출발해요. 부수면 괴수 핵을 주고 그 방향의 습격이 없어져요. 다시 생기지 않아요.'], ['큰 둥지일수록 튼튼하고 보상이 많아요.']],

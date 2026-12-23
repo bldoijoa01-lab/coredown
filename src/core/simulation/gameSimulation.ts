@@ -8,7 +8,7 @@ import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, ELEVATOR_TIER, OLD_CHE
 import type { CraftStation } from '../items/craftingSystem';
 import { COAL_FUEL_MULT, MINER_SECONDS, GATHER_REACH, GATHER_SOURCES, MINER_STORE_MAX, MINER_WATTS, VEIN_ORES, type MinerState } from './industry';
 import { NAMED_RAIDS, SIEGE_LEADER, raidEnemy, raidSize, raidTypeFor, type RaidTypeId } from './namedRaids';
-import { BUFF_TOASTS, CROPS, FOODS, HARVEST_YIELD, LUNCH_DASH_MULT, PIE_MINING_MULT, POT_DAMAGE_MULT, POT_FULLNESS, POT_SERVINGS, REST_CALM_SECONDS, REST_REGEN_PER_SECOND, SATIETY, SOUP_CALM_SECONDS, SOUP_REGEN_PER_SECOND, TRAY_SPEED, TRAY_WATTS, satietyMultiplier, type PlanterState, type PotState } from './farming';
+import { BUFF_TOASTS, CROPS, FARM, FOODS, HARVEST_YIELD, LUNCH_DASH_MULT, PIE_MINING_MULT, POT_DAMAGE_MULT, POT_FULLNESS, POT_SERVINGS, REST_CALM_SECONDS, REST_REGEN_PER_SECOND, SATIETY, SOUP_CALM_SECONDS, SOUP_REGEN_PER_SECOND, TRAY_SPEED, TRAY_WATTS, satietyMultiplier, type PlanterState, type PotState } from './farming';
 import { CLAIM_BLOCKED_SECONDS, CLAIM_BUDGET } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
@@ -1388,6 +1388,24 @@ export class GameSimulation {
     return { warningStarted: !!pending && !triggered && previousId !== pending.id, waveTriggered: !!triggered };
   }
 
+  /** 창고에 작물이 넉넉하면 해가 질 때 모두 먹고 그 밤 동안 힘을 낸다. */
+  private serveNightMeal(n: NightState): void {
+    const need = FARM.MEAL * Math.max(1, this.getConnectedPlayers().length);
+    const eat = (id: ItemId): boolean => {
+      if ((this.stock.get(id) ?? 0) < need) return false;
+      this.stock.set(id, this.stock.get(id)! - need);
+      return true;
+    };
+    n.meal = { grain: eat(ItemId.Grain), mushroom: eat(ItemId.Mushroom) };
+    if (n.meal.grain || n.meal.mushroom) this.guideFlags.add('meal');
+    const effects = [n.meal.grain ? '덜 아프고' : '', n.meal.mushroom ? '쉬면 빨리 나아요' : ''].filter(Boolean);
+    if (effects.length) this.emitToast(`밤참을 먹었어요. 오늘 밤은 ${effects.join(' ')}${n.meal.mushroom ? '' : ' 버텨요'}.`);
+  }
+
+  private nightMeal(kind: 'grain' | 'mushroom'): boolean {
+    return !!this.nights?.started && !!this.nights.meal?.[kind];
+  }
+
   private tickNights(n: NightState, dt: number, extraSignal: number): void {
     const t = this.threat;
     if (t.debugWaveDelay !== null) {
@@ -1415,6 +1433,7 @@ export class GameSimulation {
           n.killsAt = this.stats.enemiesKilled;
           this.nightLosses = [];
           this.raidOutposts(n);
+          this.serveNightMeal(n);
         }
       }
     }
@@ -1976,6 +1995,7 @@ export class GameSimulation {
       return;
     }
     if (p.foodBuff === 'pot' && !bypassInvuln) amount *= POT_DAMAGE_MULT;
+    if (this.nightMeal('grain') && !bypassInvuln) amount *= FARM.GUARD;
     if (!bypassInvuln) {
       if (this.lastStand) amount *= CARD_FX.LAST_STAND_HURT;
       if (this.hasCard('comrade') && this.getConnectedPlayers().some((o) => o.id !== p.id && o.isAlive && o.layer === p.layer && Math.hypot(o.x - p.x, o.y - p.y) <= CARD_FX.COMRADE_RADIUS)) {
@@ -4977,6 +4997,13 @@ return;
     const key = tileKey(coord);
     const planter = this.planters.get(key) ?? { coord: { ...coord }, crop: ItemId.None, progress: 0 };
     const growing = CROPS[planter.crop];
+    if (this.nights && this.world.getTile(coord).object === TileObjectType.Planter) {
+      // 우클릭하면 곡물과 버섯을 바꾼다.
+      const next = planter.crop === ItemId.GrainSeed ? ItemId.Spore : ItemId.GrainSeed;
+      this.planters.set(key, { coord: { ...coord }, crop: next, progress: 0 });
+      this.emitToast(`이제 ${CROPS[next]!.name}을(를) 키워요.`, p.id);
+      return;
+    }
     if (growing) {
       if (planter.progress < 1) {
         const rest = growing.dayOnly && this.isNight() ? ' · 낮에만 자라요' : '';
@@ -5238,8 +5265,10 @@ return;
       const tray = this.world.getTile(planter.coord).object === TileObjectType.GrowTray;
       if (tray) {
         if (this.power.satisfactionOf(key) <= 0 || (night && crop.dayOnly && !this.hasGrowLight(planter.coord))) continue;
-      } else if (night && crop.dayOnly) continue;
+      } else if ((night && crop.dayOnly) || (this.nights && !this.isLinked(planter.coord))) continue;
       planter.progress = Math.min(1, planter.progress + (dt * (tray ? TRAY_SPEED : 1)) / crop.seconds);
+      // 다 자라면 창고에 넣고 다시 자란다. 창고가 가득하면 기다린다.
+      if (this.nights && !tray && planter.progress >= 1 && this.addStock(crop.yield, FARM.YIELD) > 0) planter.progress = 0;
     }
   }
 
@@ -5288,7 +5317,7 @@ return;
     p.calmSeconds += dt;
     p.heartCooldown = Math.max(0, p.heartCooldown - dt);
     p.recallCooldown = Math.max(0, p.recallCooldown - dt);
-    if (p.calmSeconds >= REST_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + REST_REGEN_PER_SECOND * dt);
+    if (p.calmSeconds >= REST_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + REST_REGEN_PER_SECOND * (this.nightMeal('mushroom') ? FARM.REST : 1) * dt);
     if (p.foodBuff === 'soup' && p.calmSeconds >= SOUP_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + SOUP_REGEN_PER_SECOND * dt);
     if (p.foodBuffTimer > 0) {
       p.foodBuffTimer = Math.max(0, p.foodBuffTimer - dt);
@@ -7340,6 +7369,11 @@ return;
     const linked = (object: TileObjectType) => built.filter((t) => t.newTile.object === object && this.isLinked(t.coord, hubs));
     this.watching = linked(TileObjectType.WatchTower).length > 0;
     this.shielding = linked(TileObjectType.ShieldTower).length > 0;
+    // 새로 놓은 텃밭은 곡물부터 키운다.
+    for (const t of linked(TileObjectType.Planter)) {
+      const key = tileKey(t.coord);
+      if (!CROPS[this.planters.get(key)?.crop ?? ItemId.None]) this.planters.set(key, { coord: { ...t.coord }, crop: ItemId.GrainSeed, progress: 0 });
+    }
     const towers = linked(TileObjectType.RepairTower);
     if (!towers.length) return;
     for (const { coord, newTile } of built) {
