@@ -5,11 +5,12 @@ export interface Surroundings {
   readonly rain: boolean;
 }
 
-/** 바람·빗소리를 계속 깔고, 낮에는 낯선 새소리, 밤에는 벌레 소리를 가끔 낸다. */
+/** 바람·빗소리를 계속 깔고, 낮에는 낯선 새소리, 밤에는 벌레 소리와 드물게 먼 울음을 낸다. */
 export class Ambience {
   private readonly wind: GainNode;
   private readonly rain: GainNode;
   private next = 0;
+  private nextHowl = 0;
 
   constructor(private readonly mixer: Mixer) {
     const { ctx } = mixer;
@@ -52,7 +53,12 @@ export class Ambience {
     const now = this.mixer.ctx.currentTime;
     this.wind.gain.setTargetAtTime(around ? (around.night ? 0.05 : 0.035) : 0, now, 1);
     this.rain.gain.setTargetAtTime(around?.rain ? 0.09 : 0, now, 1.5);
-    if (!around || around.rain) return;
+    if (!around) return;
+    if (this.nextHowl < now) {
+      if (this.nextHowl > 0 && around.night) this.howl(now + 0.1);
+      this.nextHowl = now + 28 + Math.random() * 50;
+    }
+    if (around.rain) return;
     if (this.next < now) this.next = now + 1 + Math.random() * 3;
     while (this.next < until) {
       if (around.night) this.crickets(this.next);
@@ -85,6 +91,38 @@ export class Ambience {
     const pan = Math.random() * 1.6 - 0.8;
     const calls = 2 + Math.floor(Math.random() * 3);
     for (let i = 0; i < calls; i++) this.chirp(time + i * 0.16, base * (1 + i * 0.06), base * 1.35, 0.11, 0.018, pan);
+  }
+
+  /** 안개 너머 어딘가에서 길게 우는 소리. */
+  private howl(time: number): void {
+    const { ctx, ambient, reverb } = this.mixer;
+    const length = 2.2 + Math.random() * 1.6;
+    const base = 150 + Math.random() * 110;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.exponentialRampToValueAtTime(0.03, time + length * 0.35);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + length);
+    const throat = ctx.createBiquadFilter();
+    throat.type = 'bandpass';
+    throat.frequency.value = 620;
+    throat.Q.value = 2.5;
+    const place = ctx.createStereoPanner();
+    place.pan.value = Math.random() * 1.8 - 0.9;
+    for (const detune of [-14, 17]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.detune.value = detune;
+      osc.frequency.setValueAtTime(base, time);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.7, time + length * 0.35);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.8, time + length);
+      osc.connect(throat);
+      osc.start(time);
+      osc.stop(time + length + 0.1);
+    }
+    throat.connect(gain);
+    gain.connect(place);
+    place.connect(ambient);
+    place.connect(reverb);
   }
 
   private crickets(time: number): void {
