@@ -50,6 +50,7 @@ function sourcesOf(id: ItemId): Line[] {
   const spec = BUILDINGS.find((b) => b.icon === id && !b.kind && b.id !== 'outpost');
   if (spec) lines.push([`${DIRECT_BUILDINGS.has(spec.id) ? '가방 화면(C)에서 만들기' : '제작소에서 만들기'}${researchFor(spec.id) ? ` (${researchFor(spec.id)!.name} 연구 필요)` : ''}: `, ...cost(spec.cost)]);
   if (id === ItemId.MechanicalPart) lines.push(['연결된 조립기가 알아서 만들어요']);
+  if (id === ItemId.AlloyPlate) lines.push(['‘첨단’ 시대부터 연결된 조립기가 만들어요 (철 주괴 2·티타늄 주괴 1)']);
   if (id === ItemId.Glass) lines.push(['연결된 용광로가 창고의 ', link(ItemId.Quartz), '으로 구워요']);
   for (const [ore, ingot] of SMELT) {
     if (ingot === id) lines.push(['연결된 ', goto(itemEntryId(ItemId.FurnaceItem), '용광로'), '가 창고의 ', link(ore), '을 구워요']);
@@ -156,6 +157,9 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.FlameTurretItem]: '짧은 거리에서 떼를 태우는 포탑이에요. 들고 땅을 눌러 놓아요.',
   [ItemId.SniperTurretItem]: '멀리서 대장과 중장갑을 뚫는 포탑이에요. 들고 땅을 눌러 놓아요.',
   [ItemId.AmmoFactoryItem]: '총알과 특수탄을 만드는 공장이에요. 들고 땅을 눌러 놓아요.',
+  [ItemId.AdvancedBenchItem]: '2단계 제작대예요. 들고 땅을 눌러 놓아요.',
+  [ItemId.EliteBenchItem]: '3단계 제작대예요. 들고 땅을 눌러 놓아요.',
+  [ItemId.AlloyPlate]: '첨단 시대의 조립기가 만드는 판이에요. 마지막 단계 건물과 장비에 써요.',
   [ItemId.OutpostItem]: '먼 지역에 놓으면 새 기지가 돼요. 코어에서 40칸 넘게 떨어져야 해요.',
   [ItemId.GathererItem]: '나무나 바위 2칸 안에 지으면 목재·돌이 팀 창고로 들어와요. 연결기로 코어까지 이어야 해요.',
   [ItemId.BossHeart]: '대습격 대장의 심장이에요. 로켓 엔진에 들어가요.',
@@ -245,7 +249,7 @@ const ITEM_LEGEND: Partial<Record<ItemId, readonly [string, string]>> = {
 
 const FARM_ITEMS = new Set<ItemId>([ItemId.PlanterItem, ItemId.GrainSeed, ItemId.Spore, ItemId.Grain, ItemId.Mushroom,
   ItemId.GrowTrayItem, ItemId.CookTableItem, ItemId.PotItem]);
-const RESOURCE_ITEMS = new Set<ItemId>([ItemId.Bronze, ItemId.SteelPlate, ItemId.Glass, ItemId.CopperIngot, ItemId.IronIngot, ItemId.RareIngot, ItemId.NestCrystal, ItemId.MechanicalPart]);
+const RESOURCE_ITEMS = new Set<ItemId>([ItemId.Bronze, ItemId.SteelPlate, ItemId.AlloyPlate, ItemId.Glass, ItemId.CopperIngot, ItemId.IronIngot, ItemId.RareIngot, ItemId.NestCrystal, ItemId.MechanicalPart]);
 
 function chapterOf(id: ItemId): Chapter {
   const { category } = ITEM_REGISTRY[id];
@@ -405,8 +409,12 @@ const topics: Entry[] = [
       ['코어 Lv.2: ', unlockList((b) => CORE_LEVEL_LOCKS[b.id] === 2), ', 소총, 지뢰'],
       ['코어 Lv.3: ', unlockList((b) => CORE_LEVEL_LOCKS[b.id] === 3)],
       ...RESEARCH.filter((r) => r.unlocks.length).map((r) => [`${r.era}시대 연구 ‘${r.name}’: `, unlockList((b) => r.unlocks.includes(b.id))]),
-      ['2시대: ', unlockList((b) => ERA_LOCKS[b.id] === 2)],
+      ['2시대: ', unlockList((b) => ERA_LOCKS[b.id] === 2), ', 전투검, 산탄총, 철 갑옷'],
+      ['4시대: ', unlockList((b) => ERA_LOCKS[b.id] === 4), ', 핵 대검, 관통총, 핵 갑옷, 합금판'],
       ['5시대: 탈출 로켓'],
+      ['고급 제작대에서 만드는 건물: ', unlockList((b) => b.bench === 2)],
+      ['첨단 제작대에서 만드는 건물: ', unlockList((b) => b.bench === 3)],
+      ['위 단계 제작대는 아래 단계 것도 만들어요. 첨단 제작대에는 고대 칩 1개가 들어요.'],
     ],
   }),
   topic('설비', 'core', '기지 코어', {

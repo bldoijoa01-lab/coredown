@@ -27,7 +27,7 @@ export const materialUse = (id: ItemId): string => (HINTED.has(id) ? briefUse(id
 
 /** 처음 손에 넣으면 쓰임을 팁으로 알려 줄 귀한 재료. 앞에 있을수록 먼저 알린다. */
 export const TIP_MATERIALS: readonly ItemId[] = [
-  ItemId.RareIngot, ItemId.NestCrystal, ItemId.MechanicalPart, ItemId.IronIngot, ItemId.CopperOre,
+  ItemId.RareIngot, ItemId.NestCrystal, ItemId.MechanicalPart, ItemId.AlloyPlate, ItemId.IronIngot, ItemId.CopperOre,
   ItemId.Bronze, ItemId.SteelPlate, ItemId.GlowWood, ItemId.Coal, ItemId.TinOre, ItemId.Quartz,
 ];
 

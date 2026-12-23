@@ -1690,6 +1690,7 @@ return this.greatRaidHint();
       ItemId.AssemblerItem,
       ItemId.ResearchStationItem,
       ItemId.MechanicalPart,
+      ItemId.AlloyPlate,
     ]);
 
     const matchesFilter = (
@@ -1799,7 +1800,9 @@ return this.greatRaidHint();
       });
     };
     if (atWorkshop) renderBuildings();
-    renderGroup('제작소 (곁에서) · 무기와 갑옷', (r) => r.station === 'workshop');
+    renderGroup('제작소 (곁에서) · 무기·도구·갑옷', (r) => r.station === 'workshop');
+    renderGroup('고급 제작대 (곁에서)', (r) => r.station === 'advanced');
+    renderGroup('첨단 제작대 (곁에서)', (r) => r.station === 'elite');
     renderGroup('무기·도구', (r) => !r.requiresWorkbench && !r.station && !isFood(r));
     if (!atWorkshop) renderBuildings();
     renderGroup('요리', isFood);
