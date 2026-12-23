@@ -36,7 +36,7 @@ import {
   type TileCoord,
   type TileDamagedEvent,
   
-  SMELTING, buildingFor, DEFENSE, findBuilding, footprintCenter } from '../../core';
+  SMELTING, buildingFor, DEFENSE, findBuilding, footprintCenter, buildingForItem, TURRET_STATS, VEIN_ORES } from '../../core';
 import { AtmosphereLayer } from './atmosphereLayer';
 import { ChunkLayer } from './chunkLayer';
 import { GroundTone } from './groundTone';
@@ -774,6 +774,7 @@ export class PixiRenderer {
     inReach: boolean,
     heldDef: ReturnType<typeof getItemDefinition>,
   ): void {
+    const planned = this.buildPreview ? findBuilding(this.buildPreview.buildingId) : inReach ? buildingForItem(heldDef.id) : undefined;
     this.buildAreaGraphics.clear();
     if (this.showSignalOverlay) {
       for (const c of sim.threat.signalCircles) {
@@ -875,16 +876,21 @@ export class PixiRenderer {
         .stroke({ width: 3, color: 0x9fe4ff, alpha: 0.85 });
     }
 
+    // 광맥은 손이 닿지 않는 거리에 있어도 미리 보여 준다.
+    if (this.buildPreview?.buildingId === 'miner' || buildingForItem(heldDef.id)?.id === 'miner') this.drawMinerFaces(sim);
+
     // Turret range & chest supply link preview (when placing Turret or hovering existing Turret)
     this.hoveredRelay = sim.world.isInBounds(hovered) ? hovered : null;
     const hoveringTurret = sim.turrets.has(tileKey(hovered));
-    const placingTurret = this.buildPreview?.buildingId === 'turret' || (heldDef.id === ItemId.TurretItem && inReach);
+    const placingTurret = !!planned && (planned.id === 'turret' || (planned.kind ?? '') in TURRET_STATS);
     if (placingTurret || hoveringTurret) {
-      const mid = hoveringTurret ? sim.buildingCenter(hovered) : { x: hovered.x + 0.5, y: hovered.y + 0.5 };
+      const offset = footprintCenter(planned?.size);
+      const mid = hoveringTurret ? sim.buildingCenter(hovered) : { x: hovered.x + offset.x, y: hovered.y + offset.y };
+      const planRange = sim.turretRange * TURRET_STATS[(planned?.kind ?? 'arrow') as keyof typeof TURRET_STATS]?.range / TURRET_STATS.arrow.range;
       const tx = mid.x * TILE_PX;
       const ty = mid.y * TILE_PX;
       this.buildAreaGraphics
-        .circle(tx, ty, (hoveringTurret ? sim.turretRangeAt(hovered) : sim.turretRange) * TILE_PX)
+        .circle(tx, ty, (hoveringTurret ? sim.turretRangeAt(hovered) : planRange) * TILE_PX)
         .fill({ color: 0x45e8ff, alpha: 0.05 })
         .stroke({ width: 1.2, color: 0x45e8ff, alpha: 0.45 });
 
@@ -2144,6 +2150,25 @@ export class PixiRenderer {
     this.spawnFloatingText(ev.x * TILE_PX, ev.y * TILE_PX - 18, '구조 완료!', '#62f58a', 1.1);
   }
 
+  /** 채굴기를 들면 둘레 광맥의 네 면을 보여 준다. 초록은 놓을 수 있는 칸. */
+  private drawMinerFaces(sim: GameSimulation): void {
+    const at = { x: Math.floor(sim.player.x), y: Math.floor(sim.player.y), layer: sim.player.layer };
+    for (let dy = -12; dy <= 12; dy++) {
+      for (let dx = -16; dx <= 16; dx++) {
+        const vein = { x: at.x + dx, y: at.y + dy, layer: at.layer };
+        if (!sim.world.isInBounds(vein) || VEIN_ORES[sim.world.getTile(vein).object] === undefined) continue;
+        for (const [sx, sy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const face = { x: vein.x + sx, y: vein.y + sy, layer: vein.layer };
+          if (!sim.world.isInBounds(face) || sim.world.getTile(face).object !== TileObjectType.None) continue;
+          this.buildAreaGraphics
+            .rect(face.x * TILE_PX + 2, face.y * TILE_PX + 2, TILE_PX - 4, TILE_PX - 4)
+            .fill({ color: 0x62f58a, alpha: 0.18 })
+            .stroke({ width: 1.2, color: 0x62f58a, alpha: 0.9 });
+        }
+      }
+    }
+  }
+
   private handlePing(ev: PingEvent): void {
     const g = new Graphics();
     this.fxContainer.addChild(g);
@@ -2156,6 +2181,7 @@ export class PixiRenderer {
       life: 0.8,
       maxLife: 0.8,
     });
+    if (ev.kind === 'help') this.spawnFloatingText(ev.x * TILE_PX, ev.y * TILE_PX - 14, '도와줘!', '#ff8a6a', 3);
   }
 
   private handleExplosion(ev: ExplosionEvent): void {

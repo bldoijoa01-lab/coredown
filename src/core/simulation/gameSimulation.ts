@@ -416,6 +416,7 @@ export class GameSimulation {
   private readonly structureRepairedListeners = new Set<(event: StructureRepairedEvent) => void>();
   private readonly playerRevivedListeners = new Set<(event: PlayerRevivedEvent) => void>();
   private readonly pingListeners = new Set<(event: PingEvent) => void>();
+  private duskMemo: { stamp: string; lines: string[] } | null = null;
   private readonly chatListeners = new Set<(event: ChatEvent) => void>();
   private readonly lastChatAt = new Map<string, number>();
   private readonly powerEventListeners = new Set<(event: PowerAlertEvent) => void>();
@@ -764,9 +765,17 @@ export class GameSimulation {
     return true;
   }
 
-  public emitPing(x: number, y: number, playerId = this.localPlayerId): void {
+  public emitPing(x: number, y: number, playerId = this.localPlayerId, kind?: 'help'): void {
     const p = this.players.get(playerId);
+    // 도와달라는 핑은 가리킨 곳이 아니라 내 자리를 알린다.
+    if (kind === 'help' && p) {
+      x = p.x;
+      y = p.y;
+      const where = this.coreCoord && p.layer === this.coreCoord.layer ? ` (${directionLabel(Math.atan2(y - this.coreCoord.y, x - this.coreCoord.x))}쪽)` : '';
+      this.emitToast(`🆘 ${p.name}님이 도움을 청해요${where}`);
+    }
     const ev: PingEvent = {
+      ...(kind ? { kind } : {}),
       playerId,
       x,
       y,
@@ -3578,7 +3587,19 @@ export class GameSimulation {
     const time = (this.repairTimers.get(p.id) ?? 0) + dt;
     if (time < HAND_REPAIR.SECONDS) { this.repairTimers.set(p.id, time); return; }
     this.repairTimers.set(p.id, 0);
-    this.tryRepairStructure(target, HAND_REPAIR.HP * (this.hasCard('mechanic') ? CARD_FX.MECHANIC_REPAIR : 1), p.id, true);
+    const amount = HAND_REPAIR.HP * (this.hasCard('mechanic') ? CARD_FX.MECHANIC_REPAIR : 1);
+    this.tryRepairStructure(target, amount, p.id, true);
+    // 벽이나 문을 가리키면 둘레 8칸의 벽·문도 함께 고친다.
+    const aimed = this.world.getTile(target).object;
+    if (!WALLS.has(aimed) && aimed !== TileObjectType.Gate) return;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const near = offsetTile(target, dx, dy);
+        const object = this.world.getTile(near).object;
+        if (WALLS.has(object) || object === TileObjectType.Gate) this.tryRepairStructure(near, amount, p.id, true);
+      }
+    }
   }
 
   private tryRepairStructure(target: TileCoord, amount: number, playerId: string, quiet = false): boolean {
@@ -4574,6 +4595,7 @@ export class GameSimulation {
     if (this.activeWaveInProgress && !byPlayer && def.isPlayerBuilt) {
       this.raidEntries.push({ kind: 'structure', coord: { ...target }, object: broken });
     }
+    if (!byPlayer) this.alertBreach(target, broken);
     if (this.nights && !byPlayer && def.isPlayerBuilt) this.nightLosses.push({ coord: { ...target }, object: broken, vein: this.miners.get(tileKey(target))?.vein, mod: this.buildingMod(target), size: tile.size });
 
     tile.object = TileObjectType.None;
@@ -8586,6 +8608,40 @@ return;
       this.world.setTile(coord, tile);
       this.emitTileDamaged({ coord, hp: tile.objectHp, maxHp: tile.objectMaxHp });
     }
+  }
+
+  /** 적이 벽·문·포탑·채굴기를 부수면 방향을 알리고 자리를 짚어 준다. 밤마다 방향·종류별로 한 번. */
+  private alertBreach(at: TileCoord, broken: TileObjectType): void {
+    if (!this.nights || !this.coreCoord || at.layer !== this.coreCoord.layer) return;
+    const wall = WALLS.has(broken) || broken === TileObjectType.Gate;
+    const what = wall ? '벽이 뚫렸어요' : broken === TileObjectType.Turret ? '포탑이 부서졌어요' : broken === TileObjectType.AutoMiner ? '채굴기가 부서졌어요' : null;
+    if (!what) return;
+    const side = this.sideOf(at);
+    const key = `breach:${this.nights.night}:${side}:${wall ? 'wall' : broken}`;
+    if (this.workSeconds.has(key)) return;
+    this.workSeconds.set(key, 1);
+    this.emitToast(`⚠ ${side}쪽 ${what}!`);
+    for (const l of this.pingListeners) l({ playerId: '', x: at.x + 0.5, y: at.y + 0.5, color: '#ff5a4a' });
+  }
+
+  /** 해 지기 전에 챙길 것. 1초에 한 번만 다시 센다. */
+  public duskCheck(): string[] {
+    const stamp = `${this.day}:${Math.floor(this.timeOfDay * 600)}`;
+    if (this.duskMemo?.stamp === stamp) return this.duskMemo.lines;
+    const hubs = this.connectorHubs();
+    const full = this.overloadedTurrets(hubs);
+    const cut = [...this.turrets.values(), ...this.miners.values(), ...this.furnaces.values(), ...this.assemblers.values()]
+      .filter((m) => !this.isLinked(m.coord, hubs) || full.has(tileKey(m.coord))).length;
+    const hurt = this.world.getModifiedTiles().filter(({ newTile }) => isPlayerBuiltStructure(newTile.object) && newTile.objectHp < newTile.objectMaxHp).length;
+    const guns = [...this.players.values()].flatMap((p) => p.inventory.getSlotsSnapshot()
+      .map((slot) => getWeaponByItemId(slot.id)?.ammoId).filter((id): id is ItemId => !!id).map((id) => p.inventory.countOf(id)));
+    const lines = [
+      cut ? `멈춘 설비 ${cut}개(연결기)` : '',
+      hurt ? `다친 건물 ${hurt}개(우클릭 꾹)` : '',
+      guns.includes(0) && !(this.nights?.bullets ?? 0) ? '총알 없음(탄약 공장)' : '',
+    ].filter(Boolean);
+    this.duskMemo = { stamp, lines };
+    return lines;
   }
 
   /** 코어가 깨졌다. 게임은 이어지고 아침에 함선에서 다시 켜진다. */

@@ -497,8 +497,8 @@ export class WebRtcHostTransport implements IGameTransport {
   public requestChat(text: string): void {
     this.sim.sendChat(text);
   }
-  public requestPing(x: number, y: number): void {
-    this.sim.emitPing(x, y);
+  public requestPing(x: number, y: number, kind?: 'help'): void {
+    this.sim.emitPing(x, y, undefined, kind);
   }
   public requestVoteCard(index: number): void {
     this.sim.voteCard(index);
@@ -938,8 +938,8 @@ export class WebRtcClientTransport implements IGameTransport {
   public requestChat(text: string): void {
     this.sendAction({ type: 'chat', text });
   }
-  public requestPing(x: number, y: number): void {
-    this.sendAction({ type: 'ping', x, y });
+  public requestPing(x: number, y: number, kind?: 'help'): void {
+    this.sendAction({ type: 'ping', x, y, kind });
   }
   public requestVoteCard(index: number): void {
     this.sendAction({ type: 'vote_card', index });

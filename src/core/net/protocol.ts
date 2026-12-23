@@ -89,7 +89,7 @@ export type PlayerAction =
   | { type: 'close_modals' }
   | { type: 'approve_core_proposal' }
   | { type: 'reject_core_proposal' }
-  | { type: 'ping'; x: number; y: number }
+  | { type: 'ping'; x: number; y: number; kind?: 'help' }
   | { type: 'chat'; text: string }
   | { type: 'upgrade_core' }
   | { type: 'order_building'; buildingId: string; count: number }
