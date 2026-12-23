@@ -1,9 +1,7 @@
 import type { ElevatorState } from '../simulation/underground';
 import type { MinerState } from '../simulation/industry';
-import type { AntennaState, SignalDirection } from '../simulation/antenna';
-import type { DroneHangarState } from '../simulation/droneHangar';
 import type { RaidTypeId } from '../simulation/namedRaids';
-import type { FoodBuff, GreenhouseState, PlanterState, PotState } from '../simulation/farming';
+import type { FoodBuff, PlanterState, PotState } from '../simulation/farming';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from '../simulation/playerState';
 import type { Difficulty } from '../config/balance';
@@ -104,7 +102,6 @@ export type PlayerAction =
   | { type: 'pick_research'; id: string | null }
   | { type: 'upgrade_building'; x: number; y: number }
   | { type: 'set_ammo'; ammo: 'pierce' | 'flame' | 'frost' }
-  | { type: 'antenna_signal'; direction: SignalDirection }
   | { type: 'vote_card'; index: number }
   | { type: 'reroll_cards' }
   | { type: 'install_core_module'; moduleId: CoreModuleId }
@@ -172,7 +169,6 @@ export interface SerializedPlayerLiveState {
   readonly respawnCoord: TileCoord;
   readonly openChestCoord: TileCoord | null;
   readonly openFurnaceCoord: TileCoord | null;
-  readonly openAntenna?: boolean;
   readonly openCoreConsole?: boolean;
   readonly openRocketConsole?: boolean;
   readonly openAssemblerCoord?: TileCoord | null;
@@ -233,12 +229,6 @@ export interface StatePacket {
   readonly miners?: readonly MinerState[];
   readonly elevator?: ElevatorState | null;
   readonly elevatorContributions?: readonly (readonly [ItemId, number])[];
-  readonly greenhouse?: GreenhouseState | null;
-  readonly greenhouseContributions?: readonly (readonly [ItemId, number])[];
-  readonly hangar?: DroneHangarState | null;
-  readonly antenna?: AntennaState | null;
-  readonly antennaContributions?: readonly (readonly [ItemId, number])[];
-  readonly hangarContributions?: readonly (readonly [ItemId, number])[];
   readonly assemblers?: readonly AssemblerState[];
   readonly researchStations?: readonly TileCoord[];
   readonly electricLamps?: readonly TileCoord[];

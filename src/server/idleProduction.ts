@@ -1,4 +1,3 @@
-import { advanceDrones } from '../core/simulation/droneHangar';
 import { GamePhase, type GameSimulation, tileKey } from '../core';
 import { advanceFurnace } from '../core/simulation/furnaceProduction';
 import { PowerGrid, type PowerComponentStats, wireCapacityWatts } from '../core/simulation/powerSystem';
@@ -12,7 +11,6 @@ export function settleIdleProduction(sim: GameSimulation, offlineMs: number): Ex
   const seconds = Math.min(IDLE_PRODUCTION_LIMIT_SECONDS, Math.floor(offlineMs / 1000));
   if (seconds < 1) return;
 
-  const drones = sim.hangar ? advanceDrones(sim.hangar, seconds) : 0;
 
   const crops = sim.settleCrops(seconds);
 
@@ -50,5 +48,5 @@ export function settleIdleProduction(sim: GameSimulation, offlineMs: number): Ex
       chargedWs += charge;
     }
   }
-  if (ingots || batteries || drones || crops) return { kind: 'idle_production', seconds, ingots, batteries, chargedWs, ...(drones ? { drones } : {}), ...(crops ? { crops } : {}) };
+  if (ingots || batteries || crops) return { kind: 'idle_production', seconds, ingots, batteries, chargedWs, ...(crops ? { crops } : {}) };
 }

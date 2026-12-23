@@ -46,30 +46,9 @@ export const POT_SERVINGS = 4;
 /** 온실 재배판은 텃밭보다 30% 빠르다. */
 export const TRAY_SPEED = 1.3;
 export const TRAY_WATTS = 5;
-export const GREENHOUSE_COST = [
-  { id: ItemId.Wood, need: 60 },
-  { id: ItemId.IronIngot, need: 10 },
-] as const;
-/** 온실 모듈 자리는 코어에서 아래로 세 칸이다. */
-export const GREENHOUSE_OFFSET = { x: 0, y: 3 } as const;
-export const GREENHOUSE_SLOTS = 4;
 
-export interface GreenhouseSlot { crop: ItemId; progress: number }
-export interface GreenhouseState { readonly coord: TileCoord; slots: GreenhouseSlot[] }
 /** 든든 냄비 한 솥. 한 사람이 한 번씩 먹는다. */
 export interface PotState { readonly coord: TileCoord; eaters: string[] }
-
-/** 온실 모듈은 불이 켜져 있어 밤낮 없이 자란다. 다 자라면 거둘 때까지 기다린다. */
-export function advanceGreenhouse(greenhouse: GreenhouseState, seconds: number): number {
-  let ripened = 0;
-  for (const slot of greenhouse.slots) {
-    const crop = CROPS[slot.crop];
-    if (!crop || slot.progress >= 1) continue;
-    slot.progress = Math.min(1, slot.progress + seconds / crop.seconds);
-    if (slot.progress >= 1) ripened++;
-  }
-  return ripened;
-}
 
 export const SATIETY = {
   MAX: 100,

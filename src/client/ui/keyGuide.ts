@@ -25,8 +25,7 @@ const OPEN = [TileObjectType.Chest, TileObjectType.RestoredWreck, TileObjectType
 const USE = [TileObjectType.Workbench, TileObjectType.Furnace, TileObjectType.Core, TileObjectType.Assembler,
   TileObjectType.ResearchStation, TileObjectType.RocketPad, TileObjectType.Turret, TileObjectType.Generator,
   TileObjectType.PowerSwitch, TileObjectType.Planter,
-  TileObjectType.HangarFrame, TileObjectType.DroneHangar, TileObjectType.AntennaFrame, TileObjectType.Antenna,
-  TileObjectType.GreenhouseFrame, TileObjectType.Greenhouse, TileObjectType.GrowTray, TileObjectType.CookTable, TileObjectType.HeartyPot, TileObjectType.AutoMiner, TileObjectType.Gatherer, TileObjectType.ElevatorBroken, TileObjectType.Elevator];
+  TileObjectType.GrowTray, TileObjectType.CookTable, TileObjectType.HeartyPot, TileObjectType.AutoMiner, TileObjectType.Gatherer, TileObjectType.ElevatorBroken, TileObjectType.Elevator];
 const SURVEY = [TileObjectType.ShipWreck, TileObjectType.SurveyedWreck, TileObjectType.AncientTerminal, TileObjectType.SurveyedTerminal];
 
 /** 지금 누르면 뭔가 되는 키만 위에서부터 보여 준다. */

@@ -123,7 +123,6 @@ export class PlayerState {
   public openChestCoord: TileCoord | null = null;
   public openFurnaceCoord: TileCoord | null = null;
   public openCoreConsole = false;
-  public openAntenna = false;
   /** 마지막으로 맞은 뒤 지난 시간. 회복 수프가 본다. */
   public calmSeconds = 0;
   /** 수호자의 심장이 다시 뛸 때까지 남은 시간. */

@@ -21,9 +21,6 @@ export interface TipState {
   readonly hurt?: boolean;
   readonly players: number;
   readonly night: boolean;
-  /** 드론 격납고 자리가 있고 아직 안 지었는지. */
-  readonly hangarSite: boolean;
-  readonly hangarBuilt: boolean;
   readonly touch: boolean;
   /** 전기가 모자란 포탑이 있는지. */
   readonly powerShort: boolean;
@@ -56,11 +53,6 @@ const RULES: readonly Rule[] = [
     pc: '모르는 게 생기면 B를 눌러. 먼저 온 사람들이 남긴 안내서야.', touch: '모르는 게 생기면 안내서 버튼을 눌러. 먼저 온 사람들이 남긴 거야.' },
   { id: 'chat', title: '팀 채팅', entry: 'controls', when: (s) => s.players > 1,
     pc: 'Enter를 누르면 팀에게 말할 수 있어.', touch: '채팅 버튼으로 팀에게 말할 수 있어.' },
-  { id: 'hangar', title: '드론 격납고 자리', entry: 'module:hangar', when: (s) => s.shipBase && s.hasCore && s.hangarSite,
-    pc: '함선 오른쪽에 자리가 생겼어. 재료를 들고 우클릭해 넣으면 드론이 자원을 대신 모아 줘.',
-    touch: '함선 오른쪽에 자리가 생겼어. 재료를 들고 상호작용하면 드론이 자원을 대신 모아 줘.' },
-  { id: 'modules', title: '새 자리 두 곳', entry: 'module:antenna', when: (s) => s.hangarBuilt,
-    pc: '왼쪽엔 통신 안테나, 아래엔 온실 자리가 생겼어. 안테나는 새 원정지를 찾아 줘.' },
   { id: 'signal', title: '신호 원인 보기', entry: 'signal', when: (s) => s.turrets > 0,
     pc: '시끄러울수록 놈들이 많이 와. F4를 누르고 색 타일을 가리키면 뭐가 시끄러운지 보여.', touch: '시끄러울수록 놈들이 많이 와. 가방 화면의 신호 버튼으로 원인을 볼 수 있어.' },
   { id: 'map', title: '지도와 핀', entry: 'map', when: (s) => s.night || s.turrets > 0,

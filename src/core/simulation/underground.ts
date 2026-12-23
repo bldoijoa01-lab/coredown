@@ -5,6 +5,8 @@ export const ELEVATOR_COST = [
   { id: ItemId.IronIngot, need: 20 },
   { id: ItemId.MechanicalPart, need: 4 },
 ] as const;
+/** 대습격을 이만큼 이기면 승강기가 나타난다. */
+export const ELEVATOR_TIER = 2;
 export const CAVE_RADIUS = 22;
 /** 채굴기 소음이 이만큼(대·초) 쌓이면 굴착형이 나온다. */
 export const CAVE_NOISE_LIMIT = 180;
@@ -16,7 +18,7 @@ export const OLD_CHEST_LOOT: readonly { id: ItemId; count: number }[] = [
   { id: ItemId.MinerItem, count: 1 },
 ];
 
-/** 폐광의 승강기. 고치면 open이 된다. 지상과 지하의 좌표는 같다. */
+/** 기지 근처의 승강기. 고치면 open이 된다. 지상과 지하의 좌표는 같다. */
 export interface ElevatorState { readonly x: number; readonly y: number; open: boolean }
 
 const noise = (x: number, y: number, seed: number): number => {

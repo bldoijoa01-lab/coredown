@@ -1,5 +1,4 @@
 import type { ResearchId } from '../../core';
-import type { SignalDirection } from '../../core/simulation/antenna';
 import { MovementPredictor } from '../../core/net/movementPrediction';
 import type { MoveAmount } from '../../core/items/inventory';
 import type { SlotRef } from '../../core/simulation/playerState';
@@ -503,9 +502,6 @@ export class WebRtcHostTransport implements IGameTransport {
   public requestRerollCards(): void {
     this.sim.rerollCards();
   }
-  public requestAntennaSignal(direction: SignalDirection): void {
-    this.sim.chooseSignal(direction);
-  }
   public requestBuild(buildingId: string, x: number, y: number): void {
     this.sim.tryBuild(buildingId, x, y);
   }
@@ -930,9 +926,6 @@ export class WebRtcClientTransport implements IGameTransport {
   }
   public requestRerollCards(): void {
     this.sendAction({ type: 'reroll_cards' });
-  }
-  public requestAntennaSignal(direction: SignalDirection): void {
-    this.sendAction({ type: 'antenna_signal', direction });
   }
   public requestBuild(buildingId: string, x: number, y: number): void {
     this.sendAction({ type: 'build', buildingId, x, y });
