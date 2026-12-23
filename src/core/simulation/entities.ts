@@ -106,6 +106,8 @@ export interface EnemyEntity {
   lastDamagedTimer?: number;
   homeNestId?: number | null;
   isNestGuard?: boolean;
+  /** 괴수 굴의 주인. 쓰러뜨리면 굴이 빈다. */
+  den?: boolean;
   detectedBySensor?: boolean;
   /** 이름 붙은 습격으로 온 개체. */
   raid?: RaidTypeId;
