@@ -771,7 +771,7 @@ export class Stage1Hud {
       hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: sim.coreState?.level ?? 1,
       flags: sim.guideFlags, count: (id) => sim.teamCount(id),
       teamBuild: true, firstNightDone: (sim.nights?.night ?? 1) > 1,
-      minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked, ammoReady: (sim.nights?.ammo?.charges ?? 0) > 0,
+      minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked,
       players: sim.getConnectedPlayers().length,
       furnaces: sim.furnaces.size,
       shipBase: sim.hasShipBase,
@@ -788,8 +788,13 @@ export class Stage1Hud {
         : '코어가 또 깨져서 창고와 건물을 잃었어. 며칠은 놈들이 약하니까 채굴기부터 다시 짓자.')
       : nights?.great && !nights.started ? word('대습격 준비', '오늘 밤 세 방향에서 대장이 끼어 온다. 지도에서 방향을 보고 벽과 포탑을 채워. 다친 건 우클릭 꾹으로 고쳐.') : null;
     // 첫 밤을 넘기면 하나씩 시키지 않고, 할 수 있는 것만 한 번 알려 준 뒤 맡긴다.
-    const handover = nights && sim.coreCoord && nights.night > 1
-      ? word('이제부턴 네 마음대로', '첫 밤을 넘겼어! 이제 알아서 키워 봐. 연구소를 지으면 새 건물이 열리고, 자신 있으면 코어에서 대습격을 불러. 막히면 안내서(B)를 펼쳐.') : null;
+    // 첫 밤 뒤에는 코어 업그레이드 두 번으로 포탑을 열고, 그 뒤는 맡긴다.
+    const upgradeTask = (next: 2 | 3, title: string, how: string) => ({ ...word(title, how),
+      materials: CORE_UPGRADE_COSTS[next].map(({ id, count }) => ({ name: getItemDefinition(id).displayName, have: Math.min(count, sim.teamCount(id)), need: count })) });
+    const handover = !nights || !sim.coreCoord || nights.night <= 1 ? null
+      : level === 1 ? upgradeTask(2, '기지 올리기', '첫 밤을 넘겼어! 이번엔 기지를 올리자. 재료를 모아 코어를 우클릭하고 ‘올리기’를 눌러. 그러면 대포를 만들 수 있어.')
+      : level === 2 ? upgradeTask(3, '대포를 만들 수 있어!', '이제 T에서 ‘대포’를 골라 벽 뒤에 세워. 날아오는 놈은 화살 포탑이 잘 잡으니, 코어를 한 번 더 올리자.')
+      : word('이제부턴 네 마음대로', '이제 알아서 키워 봐. 연구소를 지으면 새 건물이 열리고, 자신 있으면 코어에서 대습격을 불러. 막히면 안내서(B)를 펼쳐.');
     const task = alarm ?? early ?? handover ?? laterRadio({
       flags: sim.guideFlags, coreLevel: level, lamps: sim.electricLamps.size, nightly: !!sim.nights,
       power: {
@@ -1026,16 +1031,35 @@ export class Stage1Hud {
     });
   }
 
+  private renderCoreUpgrade(sim: GameSimulation, panel: HTMLElement, level: number): void {
+    const label = this.createEl('div', 'inv-section-label');
+    label.textContent = `기지 업그레이드 · 코어 Lv.${level}`;
+    if (level >= 3) { panel.append(label); return; }
+    const next = (level + 1) as 2 | 3;
+    const cost = CORE_UPGRADE_COSTS[next];
+    const guide = this.createEl('p', 'core-upgrade-guide');
+    guide.textContent = `${next === 2 ? '대포' : '화살 포탑'}이 열리고 건설 반경이 ${CORE_LEVELS[next].buildRadius}타일이 돼요. ${cost.map(({ id, count }) => `${getItemDefinition(id).displayName} ${Math.min(count, sim.teamCount(id))}/${count}`).join(' · ')}`;
+    const button = document.createElement('button');
+    const ready = cost.every(({ id, count }) => sim.teamCount(id) >= count);
+    button.className = `btn ${ready ? 'btn-primary' : 'btn-disabled'}`;
+    button.style.width = '100%';
+    button.disabled = !ready;
+    button.textContent = ready ? `코어 Lv.${next}로 올리기` : '재료가 더 필요해요';
+    button.onclick = () => { this.transport.requestUpgradeCore(); this.forceRefresh(); };
+    panel.append(label, guide, button);
+  }
+
   private renderGreatRaid(sim: GameSimulation, panel: HTMLElement): void {
     this.renderTravel(sim, panel);
     const n = sim.nights;
     const core = sim.coreState;
     if (!n || !core) return;
+    this.renderCoreUpgrade(sim, panel, core.level);
     const label = this.createEl('div', 'inv-section-label');
     label.textContent = `대습격 · ${n.tier ?? 0}/${MAX_TIER} 승`;
-    const done = (n.tier ?? 0) >= MAX_TIER && core.level >= 3;
+    const done = sim.greatRaidDone;
     const guide = this.createEl('p', 'core-upgrade-guide');
-    guide.textContent = `훨씬 센 습격을 그날 밤에 불러요. 막아 내면 ${core.level < 3 ? `코어가 Lv.${core.level + 1}이 돼요(건설 반경 ${CORE_LEVELS[(core.level + 1) as 2 | 3].buildRadius}타일).` : '다음 단계로 넘어가요.'} 지면 코어가 깨질 수 있어요.`;
+    guide.textContent = '훨씬 센 습격을 그날 밤에 불러요. 막아 내면 다음 시대가 가까워지고 보스의 심장을 얻어요. 지면 코어가 깨질 수 있어요.';
     const players = sim.getConnectedPlayers().length;
     const votes = n.greatVotes?.length ?? 0;
     const mine = n.greatVotes?.includes(sim.player.id);
@@ -1314,7 +1338,7 @@ export class Stage1Hud {
       const noise = Math.round(nights.noise * 100);
       const [title, detail] = sim.isNight()
         ? [`${nights.night}번째 밤 · ${nights.started && nights.raided ? '오늘 습격을 다 막았어요' : '조용한 밤이에요'}`, `새벽까지 ${clock(dawnIn)}`]
-        : sim.practicing ? [`${timeLabel} · 첫 밤 준비`, '회로를 다 이으면 해가 져요. 천천히 해요']
+        : sim.practicing ? [`${timeLabel} · 첫 밤 준비`, '벽·채굴기·연결기를 갖추면 해가 져요. 천천히 해요']
         : !nights.planned ? [`${timeLabel} · 오늘 밤은 조용해요`, '다음 날부터 밤마다 습격이 와요']
         : !nights.attacks.length ? [`${timeLabel} · 오늘 밤은 조용해요`, sim.nests.length ? '오늘 밤 올 둥지를 없앴어요' : '남은 둥지가 없어요']
         : [`오늘 밤: ${nightAttackText(sim)}`, `${nights.great ? '대습격 · ' : ''}약 ${sim.nightEnemyTotal}마리${noise ? ` (소음 +${noise}%)` : ''} · 해질녘까지 ${clock(duskIn)}`];
@@ -1339,7 +1363,7 @@ export class Stage1Hud {
 
 
   private greatRaidHint(): { title: string; how: string } {
-    return { title: '대습격 도전', how: '벽과 포탑이 든든하면 낮에 코어를 우클릭해 대습격을 불러. 막아 내면 코어가 자라.' };
+    return { title: '대습격 도전', how: '벽과 포탑이 든든하면 낮에 코어를 우클릭해 대습격을 불러. 막아 내면 다음 시대가 가까워져.' };
   }
 
   private getRocketBuildHint(sim: GameSimulation): { title: string; how: string } {
@@ -1349,12 +1373,6 @@ export class Stage1Hud {
   }
 
   private getGrowthHint(sim: GameSimulation): { title: string; how: string } {
-    const upgrade = CORE_UPGRADE_COSTS[2];
-    const missing = upgrade.filter(({ id, count }) => sim.teamCount(id) < count);
-    if (missing.length === 0) return { title: '코어 Lv.2로 올리기', how: '재료 다 모았네. 코어를 보고 우클릭해 Lv.2로 업그레이드해.' };
-    if (missing.every(({ id }) => id === ItemId.NestCrystal)) {
-      return { title: '코어 Lv.2 준비', how: '외계 둥지를 파괴해 부족한 괴수 핵를 모아.' };
-    }
     if (sim.researchStations.size === 0) return { title: '연구소 짓기', how: 'T를 눌러 연구소를 지어. 용광로 같은 새 건물은 연구해야 열려.' };
 if (!sim.researched('furnace')) return { title: '용광로 연구', how: '연구소를 우클릭해 ‘용광로’를 골라. 창고 자원이 알아서 들어가.' };
 if (sim.furnaces.size === 0) return { title: '용광로 짓기', how: 'T를 눌러 용광로를 지어. 주괴가 있으면 더 좋은 곡괭이와 튼튼한 벽을 만들 수 있어.' };
@@ -1886,7 +1904,7 @@ return this.greatRaidHint();
         sig += `${sim.teamCount(reqId)},`;
       }
     }
-    if (coreOpen) sig += `|${sim.practicing}|${sim.nights?.great}|${sim.nights?.greatVotes?.join()}|${sim.nights?.tier}|${sim.isNight()}|${sim.getConnectedPlayers().length}|${Array.from(sim.stock).join()}`;
+    if (coreOpen) sig += `|${sim.coreState?.level}|${sim.player.inventory.countOf(ItemId.Wood)}|${sim.player.inventory.countOf(ItemId.Stone)}|${sim.practicing}|${sim.nights?.great}|${sim.nights?.greatVotes?.join()}|${sim.nights?.tier}|${sim.isNight()}|${sim.getConnectedPlayers().length}|${Array.from(sim.stock).join()}`;
     if (sig === this.lastSideSig) return;
     this.lastSideSig = sig;
     const opening = !this.sideModalEl.childElementCount;

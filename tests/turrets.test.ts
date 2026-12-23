@@ -19,7 +19,9 @@ const world = () => {
 describe('overhaul stage 4: turrets', () => {
   it('upgrades up to the core limit and keeps kind and level through a save', () => {
     const { sim, at } = world();
+    sim['setCoreLevel'](2);
     expect(sim.tryBuild('cannon', at.x, at.y)).toBe(true);
+    sim['setCoreLevel'](1);
     expect(sim.upgradeBuilding(at.x, at.y)).toBe(true);
     expect(sim.upgradeBuilding(at.x, at.y)).toBe(false);
     const back = core.deserializeSimulation(core.serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' }));

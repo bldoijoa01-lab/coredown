@@ -74,6 +74,7 @@ describe('overhaul stage 2', () => {
     const at = { x: base.x + 14, y: base.y, layer: 0 };
     const mid = { x: base.x + 7, y: base.y, layer: 0 };
     clear(sim, at); clear(sim, mid);
+    sim['setCoreLevel'](3);
     expect(sim.tryBuild('turret', at.x, at.y)).toBe(true);
     expect(sim.isLinked(at)).toBe(false);
     expect(sim.tryBuild('connector', mid.x, mid.y)).toBe(true);
