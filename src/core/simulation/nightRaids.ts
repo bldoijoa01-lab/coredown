@@ -1,3 +1,4 @@
+import type { ExpeditionSite } from './expeditions';
 import { cloneEvents, type DayEvent } from './dayEvents';
 import { cloneOutposts, type Outpost } from './outposts';
 import { cloneTech, type TechState } from './research';
@@ -107,6 +108,8 @@ export interface NightState {
   /** 낮 사건과 그것을 굴린 날. */
   events?: DayEvent[];
   eventDay?: number;
+  /** 반복 원정지. */
+  sites?: ExpeditionSite[];
   /** 둥지 씨앗을 부순 방향. 그 밤은 약하다. */
   calm?: number | null;
   /** 원정에서 찾은 고대 칩 수. 잃지 않는다. (예전 연구 자료 칸을 그대로 쓴다.) */
@@ -150,7 +153,7 @@ export const cloneNights = (n: NightState): NightState => ({
   ...n, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
     kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o })), workshops: n.workshops && [...n.workshops],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
-    outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events),
+    outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events), sites: n.sites?.map((s) => ({ ...s })),
   attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],
   dawn: n.dawn ? { ...n.dawn, options: [...n.dawn.options], votes: { ...n.dawn.votes } } : null,
 });

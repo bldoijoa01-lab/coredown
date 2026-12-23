@@ -1,3 +1,4 @@
+import { SITE_NAMES } from '../../core/simulation/expeditions';
 import { FORGEABLE, FORGE_SLOTS, MATERIALS, TRAIT_EFFECTS, TRAIT_NAMES, forgeText, traitPoints, type Trait } from '../../core/combat/forge';
 import type { Forge, ItemStack } from '../../core/items/itemTypes';
 import { BOSS_HINTS, BOSS_NAMES, bossForNight } from '../../core/simulation/bosses';
@@ -2749,6 +2750,21 @@ return;
       ctx.fill();
     }
 
+    // 원정지: 보라 마름모. 비어 있으면 지운다.
+    for (const site of center.layer === 0 ? sim.expeditions : []) {
+      if (site.cleared !== undefined) continue;
+      const ex = Math.min(size - 5, Math.max(5, half + (site.x - center.x) / step));
+      const ey = Math.min(size - 5, Math.max(5, half + (site.y - center.y) / step));
+      ctx.fillStyle = '#c58aff';
+      ctx.beginPath();
+      ctx.moveTo(ex, ey - 4.5);
+      ctx.lineTo(ex + 4.5, ey);
+      ctx.lineTo(ex, ey + 4.5);
+      ctx.lineTo(ex - 4.5, ey);
+      ctx.closePath();
+      ctx.fill();
+    }
+
     // 전초기지: 주황 네모, 오늘 밤 노려지면 빨강.
     for (const o of center.layer === 0 ? sim.outposts : []) {
       const ox = Math.min(size - 4, Math.max(4, half + (o.x - center.x) / step));
@@ -2902,6 +2918,7 @@ return;
       if (sim.coreCoord) places.push({ ...sim.coreCoord, name: '코어', color: '#38e8ff', pin: false });
       const wreck = sim.landmarkSites.find((site) => site.kind === 'wreck');
       if (wreck && sim.guideFlags.has('found:wreck')) places.push({ x: wreck.x, y: wreck.y, name: '함선', color: '#ffd98a', pin: false });
+      for (const site of sim.expeditions) if (site.cleared === undefined) places.push({ x: site.x, y: site.y, name: SITE_NAMES[site.kind], color: '#c58aff', pin: true });
       if (sim.player.tools.includes(ItemId.Detector)) {
         for (const site of sim.landmarkSites) if (site.kind !== 'wreck') places.push({ x: site.x, y: site.y, name: site.label, color: '#6fe0a0', pin: true });
         for (const e of sim.dayEvents) places.push({ x: e.x, y: e.y, name: DAY_EVENTS[e.kind].name, color: '#ffe14a', pin: true });
