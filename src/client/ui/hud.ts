@@ -14,6 +14,8 @@ import { TipCard } from './tipCard';
 import { RelicCard } from './relicCard';
 import { DawnPanel } from './dawnPanel';
 import { TIP_MATERIALS, materialUse } from './materialHints';
+import { DAY_EVENTS } from '../../core/simulation/dayEvents';
+import { TOOL_GEAR, TOOL_GEAR_FX } from '../../core/simulation/tools';
 import { isRecipeRevealed, nextMaterial } from '../../core/items/recipeReveal';
 import { findRelic } from '../../core/simulation/relics';
 
@@ -1572,7 +1574,7 @@ return this.greatRaidHint();
 
     const nearWb = sim.isNearWorkbench();
     const techSig = Array.from(sim.unlockedTechs).sort().join(',');
-    let sig = `${(sim.nights?.orders ?? []).map((o) => `${o.id}${o.owner}${Math.ceil(o.left)}`).join()}|${sim.coreState?.level ?? 0}|${sim.era}|${Array.from(sim.stock).join()}|${nearWb ? 1 : 0}|${[...sim.nearStations()].join()}|${sim.player.selectedHotbarSlot}|${techSig}|${this.craftFilter}|${this.showAllRecipes}|${[...sim.guideFlags].filter((f) => f.startsWith('seen:') || f.startsWith('placed:')).length}|`;
+    let sig = `${(sim.nights?.orders ?? []).map((o) => `${o.id}${o.owner}${Math.ceil(o.left)}`).join()}|${sim.coreState?.level ?? 0}|${sim.era}|${sim.chips}|${sim.player.tools.join()}|${Math.ceil(sim.player.recallCooldown)}|${Array.from(sim.stock).join()}|${nearWb ? 1 : 0}|${[...sim.nearStations()].join()}|${sim.player.selectedHotbarSlot}|${techSig}|${this.craftFilter}|${this.showAllRecipes}|${[...sim.guideFlags].filter((f) => f.startsWith('seen:') || f.startsWith('placed:')).length}|`;
     for (let i = 0; i < sim.player.inventory.slotCount; i++) {
       const s = sim.player.inventory.getSlot(i);
       sig += `${s.id}:${s.count},`;
@@ -1587,6 +1589,31 @@ return this.greatRaidHint();
     invHeader.className = 'panel-header';
     invHeader.innerHTML = `<span>${deviceWording('통합 인벤토리 (클릭→현재 핫바 교체)')}</span>`;
     invPanel.appendChild(invHeader);
+
+    // 착용 칸은 착용 중이거나 가방에 탐험 도구가 있을 때만 맨 위에 보인다.
+    if (sim.player.tools.length || TOOL_GEAR.some((t) => sim.player.inventory.countOf(t.id) > 0)) {
+      const worn = sim.player.tools;
+      const gearLabel = document.createElement('div');
+      gearLabel.className = 'inv-section-label';
+      gearLabel.textContent = `착용한 탐험 도구 ${worn.length}/${TOOL_GEAR_FX.SLOTS} (누르면 벗기)`;
+      const gearGrid = document.createElement('div');
+      gearGrid.className = 'grid-5';
+      for (let i = 0; i < TOOL_GEAR_FX.SLOTS; i++) {
+        gearGrid.appendChild(this.makeSlotButton(worn[i] ?? ItemId.None, worn[i] === undefined ? 0 : 1, false, '', () => {
+          this.transport.requestTakeOff(i);
+          this.forceRefresh();
+        }, sim));
+      }
+      invPanel.append(gearLabel, gearGrid);
+      if (worn.includes(ItemId.SignalBeacon)) {
+        const recall = document.createElement('button');
+        recall.className = 'btn btn-primary';
+        const wait = Math.ceil(sim.player.recallCooldown);
+        recall.textContent = wait > 0 ? `신호기 충전 중 ${wait}초` : deviceWording('기지로 귀환 (H)');
+        recall.addEventListener('click', () => { this.transport.requestRecall(); this.forceRefresh(); });
+        invPanel.appendChild(recall);
+      }
+    }
 
     const sections: Array<[string, number, number]> = [
       ['작업 핫바 (세트 1 · 1~0)', 0, 10],
@@ -1726,7 +1753,7 @@ return this.greatRaidHint();
           recipe: r,
           status: (r.requiredTech && !sim.unlockedTechs.has(r.requiredTech)) || sim.coreLockedRecipe(r) ? CraftResult.TechLocked
             : r.station && !sim.nearStations().has(r.station) ? CraftResult.RequiresStation
-            : r.ingredients.some((i) => sim.teamCount(i.id) < i.count) ? CraftResult.MissingIngredients : CraftResult.Success,
+            : r.ingredients.some((i) => sim.teamCount(i.id) < i.count) || sim.chips < (r.chips ?? 0) ? CraftResult.MissingIngredients : CraftResult.Success,
         }))
         .filter(({ recipe, status }) => this.showAllRecipes || revealed.has(recipe.id) || status === CraftResult.Success)
         .filter(({ recipe, status }) => status !== CraftResult.TechLocked && matchesFilter(recipe, status));
@@ -1760,7 +1787,7 @@ return this.greatRaidHint();
               const cls = owned >= ing.count ? 'ing-ok' : 'ing-missing';
               return `<span class="${cls}">${getItemDefinition(ing.id).displayName} ${owned}/${ing.count}</span>`;
             })
-            .join(' · ')}</div>`;
+            .join(' · ')}${r.chips ? ` · <span class="${sim.chips >= r.chips ? 'ing-ok' : 'ing-missing'}">고대 칩 ${sim.chips}/${r.chips}</span>` : ''}</div>`;
         const help = document.createElement('button');
         help.type = 'button';
         help.className = 'recipe-help';
@@ -2754,6 +2781,10 @@ return;
       if (sim.coreCoord) places.push({ ...sim.coreCoord, name: '코어', color: '#38e8ff', pin: false });
       const wreck = sim.landmarkSites.find((site) => site.kind === 'wreck');
       if (wreck && sim.guideFlags.has('found:wreck')) places.push({ x: wreck.x, y: wreck.y, name: '함선', color: '#ffd98a', pin: false });
+      if (sim.player.tools.includes(ItemId.Detector)) {
+        for (const site of sim.landmarkSites) if (site.kind !== 'wreck') places.push({ x: site.x, y: site.y, name: site.label, color: '#6fe0a0', pin: true });
+        for (const e of sim.dayEvents) places.push({ x: e.x, y: e.y, name: DAY_EVENTS[e.kind].name, color: '#ffe14a', pin: true });
+      }
     }
     for (const place of places) {
       const dx = (place.x - center.x) / step, dy = (place.y - center.y) / step;

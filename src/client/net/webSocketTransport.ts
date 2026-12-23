@@ -490,6 +490,14 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'trade', event, index });
   }
 
+  public requestTakeOff(index: number): void {
+    this.sendAction({ type: 'take_off', index });
+  }
+
+  public requestRecall(): void {
+    this.sendAction({ type: 'recall' });
+  }
+
   public requestTravelOutpost(to: number | null): void {
     this.sendAction({ type: 'travel_outpost', to });
   }
