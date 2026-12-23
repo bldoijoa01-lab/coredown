@@ -1,3 +1,4 @@
+import { DayBanner } from './ui/dayBanner';
 import { Presence } from './ui/presence';
 import { AccountSync } from './storage/accountSync';
 import { TouchControls, isInteractable, isTouchDevice, keyLabel, nearestInteractable } from './input/touchControls';
@@ -687,6 +688,7 @@ async function bootstrap(): Promise<void> {
 
   wireSimEvents(transport.getSimulation());
 
+  const dayBanner = new DayBanner(hudRoot);
   const playLanding = () => {
     cinematic = true;
     let woke = false;
@@ -708,14 +710,7 @@ async function bootstrap(): Promise<void> {
         sfx.stopIntro();
         if (!woke) arrive();
         hud.showToast('착륙 완료 · 관제사 교신을 확인하세요.', 4);
-        // 무슨 게임인지 착륙하자마자 한 문장으로 보여 준다.
-        const mission = document.createElement('div');
-        mission.className = 'mission-banner';
-        mission.setAttribute('role', 'status');
-        mission.innerHTML = `<small>생존 목표</small><strong>${'밤을 막고 기지를 키워라'}</strong>`;
-        hudRoot.append(mission);
-        // 다른 화면 전환 애니메이션이 먼저 끝날 수 있어 시간으로 지운다.
-        window.setTimeout(() => mission.remove(), 7000);
+        dayBanner.show(transport.getSimulation());
       },
     });
   };
@@ -948,6 +943,7 @@ async function bootstrap(): Promise<void> {
 
     const blocked = portraitTouch.matches || lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen || hud.isHandbookOpen;
     chat.setEnabled(inSession && !blocked && transport.mode !== 'local');
+    dayBanner.update(inSession ? transport.getSimulation() : null, dt, blocked || hud.hasBlockingPanel());
     presence.update(transport.getSimulation(), inSession && transport.mode !== 'local', !blocked);
     touchControls?.setEnabled(inSession && !blocked && !hud.hasBlockingPanel());
     renderer.holdArrivals = hud.isRoomDialogOpen;
