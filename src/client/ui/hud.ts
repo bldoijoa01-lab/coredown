@@ -2751,7 +2751,7 @@ return;
     // Enemies (red)
     ctx.fillStyle = '#ff5252';
     for (const e of sim.enemies) {
-      if (e.layer !== center.layer || !sim.isWorldExplored(Math.floor(e.x), Math.floor(e.y), e.layer)) continue;
+      if (e.wild || e.layer !== center.layer || !sim.isWorldExplored(Math.floor(e.x), Math.floor(e.y), e.layer)) continue;
       const ex = half + (e.x - center.x) / step;
       const ey = half + (e.y - center.y) / step;
       ctx.fillRect(ex - 1.5, ey - 1.5, 3, 3);
