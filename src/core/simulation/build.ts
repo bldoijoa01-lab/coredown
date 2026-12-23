@@ -1,6 +1,7 @@
 import { ItemCategory, ItemId, getItemDefinition } from '../items/itemTypes';
 import { TileObjectType, type TileSize } from '../world/types';
 import { findRelic } from './relics';
+import { isToolGear } from './tools';
 
 /** 개편 2단계: 아래 목록에서 골라 땅을 누르면 바로 짓는다. 재료는 팀 창고에서 먼저 빠진다. */
 export interface BuildingSpec {
@@ -193,5 +194,5 @@ export const AMMO_NAMES: Record<AmmoKind, string> = { pierce: '관통탄', flame
 
 /** 가방에서 팀 창고로 넣는 물건. 재료만 넣고 장비는 남긴다. */
 export function isStockItem(id: ItemId): boolean {
-  return id !== ItemId.None && id !== ItemId.SporeMask && !findRelic(id) && getItemDefinition(id).category === ItemCategory.Resource;
+  return id !== ItemId.None && id !== ItemId.SporeMask && !findRelic(id) && !isToolGear(id) && getItemDefinition(id).category === ItemCategory.Resource;
 }

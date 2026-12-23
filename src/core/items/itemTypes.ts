@@ -159,6 +159,10 @@ export enum ItemId {
   MortarItem = 121,
   LaserItem = 122,
   ShieldTowerItem = 123,
+  Backpack = 124,
+  Detector = 125,
+  SignalBeacon = 126,
+  RocketBoots = 127,
 }
 
 export interface ItemDefinition {
@@ -694,6 +698,10 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.MortarItem]: { id: ItemId.MortarItem, displayName: '박격포', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Turret, color: '#d8a35c' },
   [ItemId.LaserItem]: { id: ItemId.LaserItem, displayName: '레이저 포탑', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Turret, color: '#ff4ad0' },
   [ItemId.ShieldTowerItem]: { id: ItemId.ShieldTowerItem, displayName: '보호막 발생기', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.ShieldTower, color: '#58c8ff' },
+  [ItemId.Backpack]: { id: ItemId.Backpack, displayName: '원정 배낭', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b07a4a' },
+  [ItemId.Detector]: { id: ItemId.Detector, displayName: '탐지기', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#6fe0a0' },
+  [ItemId.SignalBeacon]: { id: ItemId.SignalBeacon, displayName: '귀환 신호기', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#58c8ff' },
+  [ItemId.RocketBoots]: { id: ItemId.RocketBoots, displayName: '제트 부츠', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ff8a4a' },
   [ItemId.GathererItem]: {
     id: ItemId.GathererItem,
     displayName: '채집기',
@@ -777,7 +785,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     miningPower: 60, placesObject: TileObjectType.None, color: '#d59bff',
   },
   [ItemId.JetBoots]: {
-    id: ItemId.JetBoots, displayName: '제트 부츠', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    id: ItemId.JetBoots, displayName: '도약 장화', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
     miningPower: 10, placesObject: TileObjectType.None, color: '#ffb347',
   },
   [ItemId.SporeMask]: {

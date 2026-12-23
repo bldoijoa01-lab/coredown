@@ -104,6 +104,7 @@ import { NIGHT, attackCount, bossStrength, createNights, isBossNight, noiseBonus
 import { evaluateAdvancements } from './advancements';
 import { evaluateLore } from './lore';
 import { DASH_BOOTS_MULT, GLOVES_COOLDOWN_MULT, HEART_COOLDOWN_SECONDS, HEART_HP_RATIO, RELICS, RELIC_FALLBACK, pickRelic, relicFlag, relicFoundFlag, type RelicSource } from './relics';
+import { TOOL_GEAR_FX, isToolGear } from './tools';
 import { SEEN_ALL, SEEN_TRACKING, seenFlag } from '../items/recipeReveal';
 
 export const CHEST_INVENTORY_SLOTS = 16;
@@ -2065,7 +2066,7 @@ export class GameSimulation {
         p.dashDirX = mx;
         p.dashDirY = my;
       }
-      p.dashTimer = p.dashDuration * (p.inventory.countOf(ItemId.JetBoots) > 0 ? DASH_BOOTS_MULT : 1);
+      p.dashTimer = p.dashDuration * (p.inventory.countOf(ItemId.JetBoots) > 0 ? DASH_BOOTS_MULT : 1) * (p.tools.includes(ItemId.RocketBoots) ? TOOL_GEAR_FX.BOOTS_DASH : 1);
       p.dashCooldownTimer = p.dashCooldown * (p.foodBuff === 'lunch' ? LUNCH_DASH_MULT : 1);
       p.invulnTimer = Math.max(p.invulnTimer, BALANCE.PLAYER_DASH_INVULN_DURATION);
     }
@@ -2078,7 +2079,7 @@ export class GameSimulation {
       p.dashTimer = Math.max(0, p.dashTimer - dt);
       p.isMoving = true;
     } else {
-      const speedMult = (p.oxygen <= 0 ? BALANCE.OXYGEN_ZERO_SPEED_MULT : 1) * satietyMultiplier(p.satiety, SATIETY.FULL_MOVE_MULT);
+      const speedMult = (p.oxygen <= 0 ? BALANCE.OXYGEN_ZERO_SPEED_MULT : 1) * satietyMultiplier(p.satiety, SATIETY.FULL_MOVE_MULT) * (p.tools.includes(ItemId.RocketBoots) ? TOOL_GEAR_FX.BOOTS_SPEED : 1);
       vx = mx * p.moveSpeed * speedMult;
       vy = my * p.moveSpeed * speedMult;
     }
@@ -2327,6 +2328,7 @@ export class GameSimulation {
     if (this.coreState) this.coreState.hp = this.coreState.maxHp;
     this.removeEvent(e);
     this.emitToast('로봇이 기지의 건물을 모두 고쳐 줬어요!');
+    this.addChips(1);
   }
 
   /** 가진 것을 가방에 넣고 넘치면 창고에 넣는다. */
@@ -2353,17 +2355,17 @@ export class GameSimulation {
       return;
     }
     if (e.kind === 'meteor') {
-      this.gift(p, ItemId.RareOre, 6);
-      this.gift(p, ItemId.Quartz, 8);
+      this.gift(p, ItemId.RareOre, this.withBackpack(p, 6));
+      this.gift(p, ItemId.Quartz, this.withBackpack(p, 8));
       this.emitToast('운석에서 티타늄 광석 6개와 석영 8개를 캤어요.');
     } else {
-      this.gift(p, ItemId.Wood, 60);
-      this.gift(p, ItemId.Stone, 60);
+      this.gift(p, ItemId.Wood, this.withBackpack(p, 60));
+      this.gift(p, ItemId.Stone, this.withBackpack(p, 60));
       if (e.kind === 'cargo') {
-        this.gift(p, ItemId.IronIngot, 8);
+        this.gift(p, ItemId.IronIngot, this.withBackpack(p, 8));
         this.addChips(1);
       }
-      else this.gift(p, ItemId.CopperOre, 8);
+      else this.gift(p, ItemId.CopperOre, this.withBackpack(p, 8));
       if (e.kind === 'cargo' && roll < 0.1) {
         const relic = this.takeRelic('hold', Math.floor(e.x), Math.floor(e.y));
         this.gift(p, relic.id, relic.count);
@@ -2392,7 +2394,8 @@ export class GameSimulation {
     }
     this.spend(p, offer.cost);
     if (!offer.repeat) offer.sold = true;
-    if (gain.kind === 'item') this.gift(p, gain.id, gain.count);
+    if (gain.kind === 'chip') this.addChips(1);
+    else if (gain.kind === 'item') this.gift(p, gain.id, gain.count);
     else if (gain.kind === 'ammo') n.ammo = { type: gain.ammo, charges: (n.ammo?.type === gain.ammo ? n.ammo.charges : 0) + gain.shots };
     else if (gain.kind === 'relic') {
       const relic = this.takeRelic('hold', Math.floor(e.x), Math.floor(e.y));
@@ -2483,6 +2486,54 @@ export class GameSimulation {
 
   private playersNear(p: PlayerState, at: { x: number; y: number }): boolean {
     return p.layer === 0 && Math.hypot(at.x + 0.5 - p.x, at.y + 0.5 - p.y) <= 6;
+  }
+
+  /** 손에 든 탐험 도구를 착용한다. 자리가 차 있으면 가장 먼저 찬 것과 바꾼다. */
+  private wearTool(p: PlayerState): void {
+    const id = p.inventory.getSlot(p.selectedHotbarSlot).id;
+    if (p.tools.includes(id)) {
+      this.emitToast('같은 도구를 이미 착용했어요.', p.id);
+      return;
+    }
+    p.inventory.removeAt(p.selectedHotbarSlot, 1);
+    const old = p.tools.length >= TOOL_GEAR_FX.SLOTS ? p.tools.shift() : undefined;
+    if (old !== undefined) p.inventory.addItem(old, 1);
+    p.tools.push(id);
+    this.emitToast(`${getItemDefinition(id).displayName} 착용!`, p.id);
+  }
+
+  public takeOffTool(index: number, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId), id = p?.tools[index];
+    if (!p?.isAlive || id === undefined) return false;
+    if (!p.inventory.canFit(id, 1)) {
+      this.emitToast('가방에 자리가 없어요.', playerId);
+      return false;
+    }
+    p.tools.splice(index, 1);
+    p.inventory.addItem(id, 1);
+    return true;
+  }
+
+  /** 신호기: 어디서든 기지로. */
+  public recallBase(playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId), core = this.coreCoord;
+    if (!p?.isAlive || !core || !p.tools.includes(ItemId.SignalBeacon)) return false;
+    if (p.recallCooldown > 0) {
+      this.emitToast(`신호기가 충전 중이에요. ${Math.ceil(p.recallCooldown)}초`, playerId);
+      return false;
+    }
+    this.closeModals(playerId);
+    p.layer = core.layer;
+    p.x = core.x + 0.5;
+    p.y = core.y + 1.5;
+    p.moveEpoch++;
+    p.recallCooldown = TOOL_GEAR_FX.RECALL_COOLDOWN;
+    this.emitToast('기지로 돌아왔어요.', playerId);
+    return true;
+  }
+
+  private withBackpack(p: PlayerState, count: number): number {
+    return p.tools.includes(ItemId.Backpack) ? Math.round(count * TOOL_GEAR_FX.BACKPACK) : count;
   }
 
   /** 코어와 전초기지 사이의 순간이동. to가 null이면 본진이다. */
@@ -2881,6 +2932,11 @@ export class GameSimulation {
       if (weapon && (weapon.kind === 'thrown_explosive' ? input.primaryPressed : true)) {
         this.useWeaponFor(p, weapon, input.aimWorldX, input.aimWorldY);
       }
+      return;
+    }
+
+    if (!isStackEmpty(held) && isToolGear(held.id)) {
+      if (input.primaryPressed) this.wearTool(p);
       return;
     }
 
@@ -4076,7 +4132,9 @@ export class GameSimulation {
         }
       } else {
         if (def.primaryDrop !== ItemId.None && def.primaryDropCount > 0) {
-          const amount = def.primaryDropCount * (ORES.has(def.primaryDrop) && this.hasCard('greed') ? CARD_FX.GREED_ORE : 1);
+          const far = !!this.coreCoord && (target.layer !== this.coreCoord.layer || Math.hypot(target.x - this.coreCoord.x, target.y - this.coreCoord.y) > TOOL_GEAR_FX.FAR);
+          const base = def.primaryDropCount * (ORES.has(def.primaryDrop) && this.hasCard('greed') ? CARD_FX.GREED_ORE : 1);
+          const amount = far ? this.withBackpack(byPlayer, base) : base;
           const left = byPlayer.inventory.addItem(def.primaryDrop, amount);
           const gained = amount - left;
           if (gained > 0) drops.push({ id: def.primaryDrop, count: gained });
@@ -5229,6 +5287,7 @@ return;
     if (!p.isAlive) { p.eatTimer = 0; return; }
     p.calmSeconds += dt;
     p.heartCooldown = Math.max(0, p.heartCooldown - dt);
+    p.recallCooldown = Math.max(0, p.recallCooldown - dt);
     if (p.calmSeconds >= REST_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + REST_REGEN_PER_SECOND * dt);
     if (p.foodBuff === 'soup' && p.calmSeconds >= SOUP_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + SOUP_REGEN_PER_SECOND * dt);
     if (p.foodBuffTimer > 0) {
@@ -5260,7 +5319,8 @@ return;
       const relic = this.takeRelic('hold', coord.x, coord.y);
       chest.addItem(relic.id, relic.count);
     }
-    if (start < 0) this.addChips(1);
+    // 화물칸은 두 상자에 하나씩.
+    if (fieldIndex === 0 || fieldIndex === 2) this.addChips(1);
     this.guideFlags.add('gather');
     for (const listener of this.milestoneListeners) listener();
   }
@@ -6805,6 +6865,7 @@ return;
       const idx = this.nests.indexOf(nest);
       if (idx !== -1) this.nests.splice(idx, 1);
       this.stats.nestsDestroyed = (this.stats.nestsDestroyed ?? 0) + 1;
+      this.addChips(1);
 
       const dropItems: ItemStack[] = [];
       const give = (itemId: ItemId, count: number): void => {
@@ -7829,9 +7890,10 @@ return;
     if (recipe.requiredTech && !this.unlockedTechs.has(recipe.requiredTech)) return CraftResult.TechLocked;
     if (this.coreLockedRecipe(recipe)) return CraftResult.TechLocked;
     if (recipe.station && !this.nearStations(p.id).has(recipe.station)) return CraftResult.RequiresStation;
-    if (recipe.ingredients.some((i) => this.teamCount(i.id, p.id) < i.count)) return CraftResult.MissingIngredients;
+    if (recipe.ingredients.some((i) => this.teamCount(i.id, p.id) < i.count) || this.chips < (recipe.chips ?? 0)) return CraftResult.MissingIngredients;
     if (!p.inventory.canFit(recipe.outputId, recipe.outputCount)) return CraftResult.InventoryFull;
     this.spend(p, recipe.ingredients);
+    this.spendChips(recipe.chips ?? 0);
     p.inventory.addItem(recipe.outputId, recipe.outputCount);
     return CraftResult.Success;
   }

@@ -104,6 +104,7 @@ const ALL_ADVANCEMENTS: readonly Advancement[] = [
       build(TileObjectType.StickyBog, ItemId.StickyBogItem, '질척질척', '끈끈이 늪 놓기'), build(TileObjectType.RepairTower, ItemId.RepairTowerItem, '알아서 고침', '수리 탑 놓기'),
       build(TileObjectType.WatchTower, ItemId.WatchTowerItem, '망보기', '감시탑 놓기')],
     [get(ItemId.MortarItem, '쾅', '박격포 만들기'), get(ItemId.LaserItem, '지지직', '레이저 포탑 만들기'), get(ItemId.ShieldTowerItem, '철벽', '보호막 발생기 만들기')],
+    [get(ItemId.Backpack, '짐꾼', '원정 배낭 만들기'), get(ItemId.Detector, '삐삐', '탐지기 만들기'), get(ItemId.SignalBeacon, '집으로', '귀환 신호기 만들기'), get(ItemId.RocketBoots, '슈웅', '제트 부츠 만들기')],
     [get(ItemId.AdvancedBenchItem, '한 단계 위', '고급 제작대 만들기'), get(ItemId.EliteBenchItem, '마지막 작업대', '첨단 제작대 만들기'),
       ['alloy-plate', ItemId.AlloyPlate, '합금판', '조립기로 합금판 만들기', (s) => (s.stock.get(ItemId.AlloyPlate) ?? 0) > 0]],
     [build(TileObjectType.Torch, ItemId.TorchItem, '횃불', '횃불 놓기'), build(TileObjectType.ElectricLamp, ItemId.ElectricLampItem, '전등', '전기 조명 놓기'),

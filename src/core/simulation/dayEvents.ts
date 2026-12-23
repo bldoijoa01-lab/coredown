@@ -7,6 +7,7 @@ export type OfferGain =
   | { kind: 'item'; id: ItemId; count: number }
   | { kind: 'ammo'; ammo: AmmoKind; shots: number }
   | { kind: 'blueprint' }
+  | { kind: 'chip' }
   | { kind: 'relic' };
 export interface Offer {
   readonly name: string;
@@ -55,12 +56,14 @@ const TRADES: readonly Offer[] = [
 const BLUEPRINT: Offer = { name: '설계도 (지금 연구의 남은 자원 절반)', cost: [c(ItemId.Wood, 80), c(ItemId.Stone, 80), c(ItemId.IronIngot, 10)], gain: { kind: 'blueprint' } };
 const RELIC: Offer = { name: '전설 장비', cost: [c(ItemId.IronIngot, 60), c(ItemId.MechanicalPart, 30)], gain: { kind: 'relic' } };
 
+const CHIP: Offer = { name: '고대 칩 1개', cost: [c(ItemId.IronIngot, 30), c(ItemId.MechanicalPart, 8)], gain: { kind: 'chip' } };
+
 /** 올 때마다 다른 물건: 바꾸기 둘, 특수탄 하나, 설계도. 가끔 전설 장비. */
 export function merchantOffers(rand: (i: number) => number): Offer[] {
   const pick = <T>(list: readonly T[], i: number): T => list[Math.min(list.length - 1, Math.floor(rand(i) * list.length))]!;
   const first = pick(TRADES, 1);
   const second = pick(TRADES.filter((t) => t !== first), 2);
-  const list = [first, second, pick(AMMO_OFFERS, 3), BLUEPRINT, ...(rand(4) < 0.15 ? [RELIC] : [])];
+  const list = [first, second, pick(AMMO_OFFERS, 3), BLUEPRINT, CHIP, ...(rand(4) < 0.15 ? [RELIC] : [])];
   return list.map((o) => ({ ...o }));
 }
 export const cloneEvents = (list: readonly DayEvent[]): DayEvent[] => list.map((e) => ({ ...e, offers: e.offers?.map((o) => ({ ...o })) }));

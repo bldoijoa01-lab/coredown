@@ -522,6 +522,14 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.trade(event, index);
   }
 
+  public requestTakeOff(index: number): void {
+    this.sim.takeOffTool(index);
+  }
+
+  public requestRecall(): void {
+    this.sim.recallBase();
+  }
+
   public requestTravelOutpost(to: number | null): void {
     this.sim.travelOutpost(to);
   }
@@ -945,6 +953,14 @@ export class WebRtcClientTransport implements IGameTransport {
 
   public requestTrade(event: number, index: number): void {
     this.sendAction({ type: 'trade', event, index });
+  }
+
+  public requestTakeOff(index: number): void {
+    this.sendAction({ type: 'take_off', index });
+  }
+
+  public requestRecall(): void {
+    this.sendAction({ type: 'recall' });
   }
 
   public requestTravelOutpost(to: number | null): void {

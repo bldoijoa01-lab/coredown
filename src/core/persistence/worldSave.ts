@@ -53,6 +53,7 @@ export interface SerializedPlayerState {
   readonly oxygen?: number;
   readonly satiety?: number;
   readonly foodBuff?: FoodBuff | null;
+  readonly tools?: readonly ItemId[];
   readonly foodBuffTimer?: number;
   readonly maxOxygen?: number;
   readonly inLowOxygenZone?: boolean;
@@ -193,6 +194,7 @@ export function serializeSimulation(
       oxygen: p.oxygen,
       satiety: p.satiety,
       foodBuff: p.foodBuff,
+      tools: [...p.tools],
       foodBuffTimer: p.foodBuffTimer,
       maxOxygen: p.maxOxygen,
       inLowOxygenZone: p.inLowOxygenZone,
@@ -548,6 +550,7 @@ export function deserializeSimulation(
     p.oxygen = sp.oxygen ?? p.maxOxygen;
     p.satiety = sp.satiety ?? p.satiety;
     p.foodBuff = sp.foodBuff ?? null;
+    p.tools = [...(sp.tools ?? [])];
     p.foodBuffTimer = sp.foodBuffTimer ?? 0;
     p.maxOxygen = sp.maxOxygen ?? p.maxOxygen;
     p.inLowOxygenZone = sp.inLowOxygenZone ?? false;

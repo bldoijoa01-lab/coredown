@@ -1,3 +1,4 @@
+import { isToolGear } from '../simulation/tools';
 import type { RegionId } from '../simulation/outposts';
 import { ItemCategory, getItemDefinition } from './itemTypes';
 import { isParkedItem } from './parked';
@@ -23,6 +24,8 @@ export interface CraftingRecipe {
   readonly requiredCoreLevel?: number;
   /** 이 시대가 되어야 만들 수 있다. */
   readonly requiredEra?: number;
+  /** 함께 드는 고대 칩 수. 팀이 찾은 것에서 쓴다. */
+  readonly chips?: number;
   readonly ingredients: readonly RecipeIngredient[];
 }
 
@@ -228,6 +231,26 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     id: 'core_armor', displayName: '핵 갑옷', outputId: ItemId.CoreArmor, outputCount: 1,
     requiresWorkbench: true, station: 'elite', requiredEra: 4,
     ingredients: [{ id: ItemId.IronArmor, count: 1 }, { id: ItemId.AlloyPlate, count: 8 }, { id: ItemId.BossHeart, count: 1 }],
+  },
+  {
+    id: 'backpack', displayName: '원정 배낭', outputId: ItemId.Backpack, outputCount: 1,
+    requiresWorkbench: true, station: 'advanced', requiredEra: 2, chips: 1,
+    ingredients: [{ id: ItemId.Wood, count: 60 }, { id: ItemId.IronIngot, count: 8 }],
+  },
+  {
+    id: 'detector', displayName: '탐지기', outputId: ItemId.Detector, outputCount: 1,
+    requiresWorkbench: true, station: 'advanced', requiredEra: 2, chips: 1,
+    ingredients: [{ id: ItemId.IronIngot, count: 10 }, { id: ItemId.Glass, count: 4 }],
+  },
+  {
+    id: 'signal_beacon', displayName: '귀환 신호기', outputId: ItemId.SignalBeacon, outputCount: 1,
+    requiresWorkbench: true, station: 'elite', requiredEra: 4, chips: 2,
+    ingredients: [{ id: ItemId.Wood, count: 60 }, { id: ItemId.MechanicalPart, count: 8 }],
+  },
+  {
+    id: 'rocket_boots', displayName: '제트 부츠', outputId: ItemId.RocketBoots, outputCount: 1,
+    requiresWorkbench: true, station: 'elite', requiredEra: 4, chips: 2,
+    ingredients: [{ id: ItemId.MechanicalPart, count: 6 }, { id: ItemId.AlloyPlate, count: 4 }],
   },
   {
     id: 'torch',
@@ -757,7 +780,7 @@ export function getAssemblerRecipe(id: string): AssemblerRecipeSpec | undefined 
   return ASSEMBLER_RECIPE_BY_ID.get(id);
 }
 
-const isGear = (id: ItemId): boolean => id === ItemId.ShockMine || id === ItemId.IronArmor || id === ItemId.CoreArmor ||
+const isGear = (id: ItemId): boolean => isToolGear(id) || id === ItemId.ShockMine || id === ItemId.IronArmor || id === ItemId.CoreArmor ||
   [ItemCategory.Tool, ItemCategory.Weapon, ItemCategory.Ammo].includes(getItemDefinition(id).category);
 
 export class CraftingSystem {

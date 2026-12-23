@@ -47,6 +47,8 @@ export interface IGameTransport {
   requestWithdrawStock(itemId: ItemId, count: number): void;
   requestCallGreatRaid(): void;
   requestTravelOutpost(to: number | null): void;
+  requestTakeOff(index: number): void;
+  requestRecall(): void;
   requestTrade(event: number, index: number): void;
   requestManageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect'): void;
   requestPickResearch(id: ResearchId | null): void;
@@ -213,6 +215,14 @@ export class LocalTransport implements IGameTransport {
 
   public requestTrade(event: number, index: number): void {
     this.sim.trade(event, index);
+  }
+
+  public requestTakeOff(index: number): void {
+    this.sim.takeOffTool(index);
+  }
+
+  public requestRecall(): void {
+    this.sim.recallBase();
   }
 
   public requestTravelOutpost(to: number | null): void {

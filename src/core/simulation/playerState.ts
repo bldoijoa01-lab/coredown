@@ -126,6 +126,9 @@ export class PlayerState {
   /** 마지막으로 맞은 뒤 지난 시간. 회복 수프가 본다. */
   public calmSeconds = 0;
   /** 수호자의 심장이 다시 뛸 때까지 남은 시간. */
+  /** 착용한 탐험 도구. 가방에서 빠져 여기에 있다. */
+  public tools: ItemId[] = [];
+  public recallCooldown = 0;
   public heartCooldown = 0;
   public openRocketConsole = false;
   public openAssemblerCoord: TileCoord | null = null;

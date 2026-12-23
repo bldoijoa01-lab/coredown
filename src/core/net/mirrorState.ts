@@ -28,6 +28,8 @@ export function buildStatePacket(
       oxygen: p.oxygen,
       satiety: p.satiety,
       foodBuff: p.foodBuff,
+      tools: [...p.tools],
+      recallCooldown: p.recallCooldown,
       foodBuffTimer: p.foodBuffTimer,
       eatTimer: p.eatTimer,
       maxOxygen: p.maxOxygen,
@@ -257,6 +259,8 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.oxygen = sp.oxygen ?? p.maxOxygen;
     p.satiety = sp.satiety ?? p.satiety;
     p.foodBuff = sp.foodBuff ?? null;
+    p.tools = [...(sp.tools ?? [])];
+    p.recallCooldown = sp.recallCooldown ?? 0;
     p.foodBuffTimer = sp.foodBuffTimer ?? 0;
     p.eatTimer = sp.eatTimer ?? 0;
     p.maxOxygen = sp.maxOxygen ?? p.maxOxygen;
@@ -528,6 +532,12 @@ export function applyClientAction(
       break;
     case 'travel_outpost':
       sim.travelOutpost(action.to, playerId);
+      break;
+    case 'take_off':
+      sim.takeOffTool(action.index, playerId);
+      break;
+    case 'recall':
+      sim.recallBase(playerId);
       break;
     case 'manage_outpost':
       sim.manageOutpost(action.x, action.y, action.op, playerId);
