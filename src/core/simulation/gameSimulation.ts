@@ -271,6 +271,11 @@ const RAID_FIELD_RADIUS = 56;
 const RAID_SPAWN_MAX = 45;
 const RARE_MATERIALS: ReadonlySet<ItemId> = new Set([ItemId.NestCrystal, ItemId.BossHeart, ItemId.Crystal]);
 const ORES: ReadonlySet<ItemId> = new Set([ItemId.CopperOre, ItemId.IronOre, ItemId.RareOre, ItemId.Coal, ItemId.TinOre, ItemId.Quartz]);
+/** 기지 둘레의 바위 능선(초안): 거리, 개수, 호의 절반(라디안). */
+const RIDGE = { RADIUS: 15, COUNT: 3, HALF: 0.45 } as const;
+/** 제작소 곁에서 거들 때(초안). */
+export const HELP = { REACH: 3.5, SPEED: 1.5 } as const;
+const LEDGER_MAX = 80;
 /** 아슬아슬 구르기 보상(초안): 다음 공격 배수, 남는 시간, 구르기 대기 배수. */
 export const DODGE = { DAMAGE: 1.8, SECONDS: 3, COOLDOWN: 0.4 } as const;
 
@@ -4026,7 +4031,7 @@ export class GameSimulation {
   private spend(p: PlayerState, cost: readonly { id: ItemId; count: number }[]): void {
     for (const { id, count } of cost) {
       const fromStock = Math.min(count, this.stock.get(id) ?? 0);
-      if (fromStock) this.stock.set(id, this.stock.get(id)! - fromStock);
+      if (fromStock) { this.stock.set(id, this.stock.get(id)! - fromStock); this.logStock(p.name, id, fromStock); }
       if (count > fromStock) p.inventory.removeItem(id, count - fromStock);
     }
   }
@@ -4036,6 +4041,17 @@ export class GameSimulation {
     if (this.teamCount(id, p.id) < count) return false;
     this.spend(p, [{ id, count }]);
     return true;
+  }
+
+  /** 누가 창고에서 무엇을 썼는지. 같은 날 같은 사람·재료는 합친다. */
+  private logStock(name: string, id: ItemId, count: number): void {
+    const n = this.nights;
+    if (!n) return;
+    const ledger = (n.ledger ??= []);
+    const at = ledger.findIndex((l) => l.day === this.day && l.name === name && l.id === id);
+    const before = at < 0 ? 0 : ledger.splice(at, 1)[0]!.count;
+    ledger.push({ day: this.day, name, id, count: before + count });
+    if (ledger.length > LEDGER_MAX) ledger.splice(0, ledger.length - LEDGER_MAX);
   }
 
   private addStock(id: ItemId, count: number): number {
@@ -4075,7 +4091,7 @@ export class GameSimulation {
       return 0;
     }
     const taken = want - p.inventory.addItem(id, want);
-    if (taken) this.stock.set(id, this.stock.get(id)! - taken);
+    if (taken) { this.stock.set(id, this.stock.get(id)! - taken); this.logStock(p.name, id, taken); }
     this.emitToast(taken ? `${getItemDefinition(id).displayName} ${taken}개를 꺼냈어요.` : '가방이 가득 찼어요.', playerId);
     return taken;
   }
@@ -4191,7 +4207,10 @@ export class GameSimulation {
     const done = new Set<number>();
     for (let i = 0; i < Math.min(n.workshops.length, n.orders.length); i++) {
       const order = n.orders[i]!;
-      order.left -= dt;
+      // 누가 그 제작소 곁에서 거들면 빨리 끝난다.
+      const [x, y, layer] = n.workshops[i]!.split(',').map(Number) as [number, number, number];
+      const helped = this.getConnectedPlayers().some((p) => p.isAlive && p.layer === layer && Math.hypot(p.x - x - 0.5, p.y - y - 0.5) <= HELP.REACH);
+      order.left -= dt * (helped ? HELP.SPEED : 1);
       if (order.left > 0) continue;
       done.add(i);
     }
@@ -5197,9 +5216,31 @@ export class GameSimulation {
     this.guideFlags.add('found:wreck');
     this.grantRewards(p, this.wreckRewards());
     this.commitCorePlacement({ x, y, layer: 0 });
+    this.raiseRidges({ x, y, layer: 0 });
     this.guideFlags.add(FIRST_DAY_START);
     this.emitToast('함선 AI · 철컥, 철컥. 함선을 비상 기지로 전환했어요. 쓸 만한 부품도 회수했어요.');
     for (const listener of this.milestoneListeners) listener();
+  }
+
+  /**
+   * 기지 둘레에 바위 능선 셋을 세워 길목을 만든다. 적은 돌아서 오고, 사람은 캐서 뚫을 수 있다.
+   * 기지를 켤 때 한 번만 하므로 이미 켠 월드의 지형은 바뀌지 않는다.
+   */
+  private raiseRidges(core: TileCoord): void {
+    const first = this.nestRand(8801, 1) * Math.PI * 2;
+    for (let i = 0; i < RIDGE.COUNT; i++) {
+      const mid = first + (i / RIDGE.COUNT) * Math.PI * 2 + (this.nestRand(8803 + i, 1) - 0.5) * 0.5;
+      for (let a = -RIDGE.HALF; a <= RIDGE.HALF; a += 1 / RIDGE.RADIUS / 1.5) {
+        for (const r of [RIDGE.RADIUS, RIDGE.RADIUS + 1]) {
+          const at = { x: Math.floor(core.x + 0.5 + Math.cos(mid + a) * r), y: Math.floor(core.y + 0.5 + Math.sin(mid + a) * r), layer: core.layer };
+          if (!this.world.isInBounds(at)) continue;
+          const tile = this.world.getTile(at);
+          if (tile.ground === GroundType.Lava || (tile.object !== TileObjectType.None && tile.object !== TileObjectType.AlienGrass)) continue;
+          if ([...this.players.values()].some((p) => Math.hypot(p.x - at.x - 0.5, p.y - at.y - 0.5) < 1.5)) continue;
+          this.world.setTile(at, createTileWithObject(tile.ground, tile.biome, TileObjectType.StoneWall));
+        }
+      }
+    }
   }
 
   /** 함선 복원 1단계: 가방과 창고의 재료를 필요한 만큼만 넣는다. */
