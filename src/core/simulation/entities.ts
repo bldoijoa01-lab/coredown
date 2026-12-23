@@ -1,3 +1,4 @@
+import type { OnHit } from '../combat/weaponCatalog';
 import type { BossKind } from './bosses';
 import type { RaidTypeId } from './namedRaids';
 import type { CoreLevel } from '../config/balance';
@@ -81,6 +82,9 @@ export interface EnemyEntity {
   wild?: boolean;
   /** 맞아서 달아나거나(초식) 화난(맹수) 남은 초. */
   angrySeconds?: number;
+  poisonSeconds?: number;
+  poisonTick?: number;
+  poisonDps?: number;
   /** 보스와 지금 하는 일. */
   boss?: BossKind;
   bossPhase?: 'walk' | 'aim' | 'charge' | 'stun' | 'dig' | 'rest';
@@ -177,6 +181,9 @@ export interface ProjectileEntity {
   chill?: number;
   armorPierce?: boolean;
   flyerMult?: number;
+  /** 재료 특성 무기의 효과. */
+  onHit?: OnHit;
+  chain?: { readonly targets: number; readonly radius: number; readonly damage: number };
 }
 
 export interface GrenadeEntity {
