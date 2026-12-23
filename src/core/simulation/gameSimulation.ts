@@ -1084,6 +1084,8 @@ export class GameSimulation {
   /** 처음 만난 재료(제작 목록이 열린다)와 전설 장비를 월드에 적어 둔다. */
   private noteFinds(): void {
     const trackAll = !this.guideFlags.has(SEEN_ALL);
+    // 채굴기·용광로가 창고로 바로 넣은 재료도 만난 것이다.
+    if (trackAll) for (const [id, count] of this.stock) if (count > 0 && RECIPE_MATERIALS.has(id)) this.guideFlags.add(seenFlag(id));
     for (const p of this.getConnectedPlayers()) {
       for (let i = 0; i < p.inventory.slotCount; i++) {
         const { id } = p.inventory.getSlot(i);
@@ -3922,6 +3924,11 @@ export class GameSimulation {
 
     if (this.isWithinReach(aimed, p.id)) {
       const aimedObj = this.world.getTile(aimed).object;
+      // 알아서 돌아가는 설비는 화면의 건물 창만 쓴다. 옛 창을 열면 보이지 않는 창이 조작을 막는다.
+      if (FEATURES.tech && (aimedObj === TileObjectType.Furnace || aimedObj === TileObjectType.Assembler || aimedObj === TileObjectType.ResearchStation)) {
+        this.closeModals(p.id);
+        return;
+      }
       if (this.hasShipBase && !this.coreCoord && (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.WreckHull)) {
         this.closeModals(p.id);
         this.activateShipBase(p); return;
@@ -4131,6 +4138,8 @@ export class GameSimulation {
         if (isStorageObject(obj) && dSq <= bestChestSq) {
           bestChestSq = dSq;
           bestChest = tc;
+        } else if (FEATURES.tech) {
+          continue;
         } else if (obj === TileObjectType.Furnace && dSq <= bestFurnaceSq) {
           bestFurnaceSq = dSq;
           bestFurnace = tc;
@@ -5189,7 +5198,7 @@ export class GameSimulation {
     if (!this.guideFlags.has('old-blueprint') && this.getConnectedPlayers().some((p) => p.layer < 0 && Math.hypot(p.x - chestX - .5, p.y - chestY - .5) <= 3)) {
       this.guideFlags.add('old-blueprint');
       this.unlockedTechs.add('industrial_tools');
-      this.emitToast('옛 광부의 설계도를 찾았어요! 산업 공구·전력 조명이 해금됐어요.');
+      if (!FEATURES.teamBuild) this.emitToast('옛 광부의 설계도를 찾았어요! 산업 공구·전력 조명이 해금됐어요.');
     }
     const running = [...this.miners].filter(([key, m]) => m.coord.layer < 0 && this.power.satisfactionOf(key) > 0 && m.stored < MINER_STORE_MAX);
     this.caveNoise += running.length * dt;
@@ -5251,7 +5260,7 @@ export class GameSimulation {
     this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.Greenhouse));
     this.greenhouse = { coord: { ...coord }, slots: Array.from({ length: GREENHOUSE_SLOTS }, () => ({ crop: ItemId.None, progress: 0 })) };
     this.unlockedTechs.add('greenhouse_farming');
-    this.emitToast('함선 AI · 온실 완성! 씨앗을 심어 두면 자리를 비워도 자라요. 작업대에서 재배판과 조리대도 만들 수 있어요.');
+    this.emitToast('함선 AI · 온실 완성! 씨앗을 심어 두면 자리를 비워도 자라요.' + (FEATURES.teamBuild ? ' 거둔 것은 C에서 요리해요.' : ' 작업대에서 재배판과 조리대도 만들 수 있어요.'));
     for (const listener of this.milestoneListeners) listener();
   }
 

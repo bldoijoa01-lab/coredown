@@ -14,13 +14,21 @@ export class BuildingPanel {
 
   private merchant: number | null = null;
 
+  /** 이 칸의 건물이 창을 띄우는지. */
+  public canOpen(sim: GameSimulation, x: number, y: number): boolean {
+    const at = { x, y, layer: sim.player.layer };
+    if (!FEATURES.tech || !sim.world.isInBounds(at) || Math.hypot(x + .5 - sim.player.x, y + .5 - sim.player.y) > 5) return false;
+    const object = sim.world.getTile(at).object;
+    return !!upgradeCost(object, sim.buildingMod(at)) || object === TileObjectType.Assembler || object === TileObjectType.ResearchStation || object === TileObjectType.OutpostCore;
+  }
+
   public open(sim: GameSimulation, x: number, y: number): void {
     const trader = sim.player.layer === 0 ? sim.dayEvents.find((e) => e.kind === 'merchant' && Math.hypot(e.x - x - .5, e.y - y - .5) < 1.5 && Math.hypot(e.x - sim.player.x, e.y - sim.player.y) <= 3.5) : undefined;
     this.merchant = trader?.id ?? null;
     if (trader) { this.at = null; this.sig = ''; return; }
-    const object = sim.world.getTile({ x, y, layer: sim.player.layer }).object;
-    const usable = FEATURES.tech && (upgradeCost(object, sim.buildingMod({ x, y, layer: sim.player.layer })) || object === TileObjectType.Assembler || object === TileObjectType.ResearchStation || object === TileObjectType.OutpostCore);
-    this.at = usable && Math.hypot(x + .5 - sim.player.x, y + .5 - sim.player.y) <= 5 ? { x, y } : null;
+    this.at = this.canOpen(sim, x, y) ? { x, y } : null;
+    // 다른 곳을 누르면 열려 있던 창은 닫는다.
+    if (!this.at) this.element.hidden = true;
     this.sig = '';
   }
 

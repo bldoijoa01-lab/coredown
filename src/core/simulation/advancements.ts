@@ -25,7 +25,7 @@ const flag = (name: string) => (sim: GameSimulation): boolean => sim.guideFlags.
 const placed = (...types: TileObjectType[]) => (sim: GameSimulation): boolean => types.some((t) => sim.guideFlags.has(`placed:${t}`));
 
 /** 누구든 가방·상자·용광로에 한 번이라도 가지고 있으면 달성이다. */
-const holds = (...ids: ItemId[]) => (sim: GameSimulation): boolean => ids.some((id) =>
+const holds = (...ids: ItemId[]) => (sim: GameSimulation): boolean => ids.some((id) => (sim.stock.get(id) ?? 0) > 0 ||
   [...sim.players.values()].some((p) => p.inventory.countOf(id) > 0) ||
   [...sim.chests.values()].some((c) => c.countOf(id) > 0) ||
   [...sim.furnaces.values()].some((f) => f.outputIngot === id && f.outputCount > 0));
@@ -50,7 +50,7 @@ const STORY: readonly Advancement[] = [
   node('light', 'base', 3, 1, ItemId.TorchItem, '빛이 있으라', '횃불이나 조명 켜 두기', flag('light-built')),
   node('night', 'light', 4, 1, ItemId.ElectricLampItem, '첫날 밤', '기지를 켜고 밤 맞기', flag('night')),
   node('ruins', 'base', 3, 2, ItemId.CrystalWood, '고대의 흔적', '유적 발견하기', flag('found:ruins')),
-  node('chest', 'bench', 4, 2, ItemId.ChestItem, '창고지기', '보급 상자 놓기', placed(TileObjectType.Chest)),
+  node('chest', 'bench', 4, 2, ItemId.ChestItem, '창고지기', '상자 놓기', placed(TileObjectType.Chest)),
   node('wrench', 'bench', 4, 3, ItemId.StoneWrench, '수리공', '렌치 만들기', holds(ItemId.StoneWrench, ItemId.CopperWrench, ItemId.IronWrench)),
   node('iron', 'copper', 6, 1, ItemId.IronIngot, '철기 시대', '철 주괴 굽기', holds(ItemId.IronIngot)),
   node('supply', 'turret', 7, 1, ItemId.BasicAmmo, '자동 장전', '포탑 옆에 상자 붙이기', flag('turret-supply')),
@@ -61,7 +61,7 @@ const STORY: readonly Advancement[] = [
   node('relay', 'power', 9, 4, ItemId.RelayItem, '전선 너머', '중계기를 코어에 연결하기', flag('relay-linked')),
   node('geo', 'relay', 10, 4, ItemId.GeothermalGeneratorItem, '땅의 열기', '지열 발전기 설치하기', (s) => s.geothermalGenerators.size > 0),
   node('assembler', 'core2', 9, 1, ItemId.AssemblerItem, '자동화', '조립기 놓기', (s) => s.assemblers.size > 0),
-  node('research', 'assembler', 10, 1, ItemId.ResearchStationItem, '연구원', '기술 하나 연구하기', (s) => s.unlockedTechs.size > 0),
+  node('research', 'assembler', 10, 1, ItemId.ResearchStationItem, '연구원', '기술 하나 연구하기', (s) => s.unlockedTechs.size > 0 || (s.nights?.tech?.done.length ?? 0) > 0),
   node('module', 'research', 11, 1, ItemId.BarrierModuleItem, '코어 개조', '코어 모듈 장착하기', (s) => (s.coreState?.modules.length ?? 0) > 0),
 ];
 
@@ -94,9 +94,9 @@ const ALL_ADVANCEMENTS: readonly Advancement[] = [
       get(ItemId.RareOre, '희귀한 빛', '희귀 광석 캐기'), get(ItemId.RareIngot, '희귀 주괴', '희귀 주괴 굽기')],
     [get(ItemId.Fiber, '풀 뜯기', '섬유 얻기'), get(ItemId.NestCrystal, '둥지의 심장', '둥지 결정체 얻기'), get(ItemId.MechanicalPart, '톱니바퀴', '기계 부품 얻기')],
     [get(ItemId.StonePickaxe, '돌 곡괭이', '돌 곡괭이 만들기'), get(ItemId.CopperPickaxe, '구리 곡괭이', '구리 곡괭이 만들기'), get(ItemId.IronPickaxe, '철 곡괭이', '철 곡괭이 만들기')],
-    [get(ItemId.StoneAxe, '돌 도끼', '돌 도끼 만들기'), get(ItemId.CopperAxe, '구리 도끼', '구리 도끼 만들기'), get(ItemId.IronAxe, '철 도끼', '철 도끼 만들기 (산업 공구 연구)')],
-    [get(ItemId.StoneShovel, '돌 삽', '돌 삽 만들기'), get(ItemId.CopperShovel, '구리 삽', '구리 삽 만들기'), get(ItemId.IronShovel, '철 삽', '철 삽 만들기 (산업 공구 연구)')],
-    [get(ItemId.StoneWrench, '돌 렌치', '돌 렌치 만들기'), get(ItemId.CopperWrench, '구리 렌치', '구리 렌치 만들기'), get(ItemId.IronWrench, '철 렌치', '철 렌치 만들기 (산업 공구 연구)')],
+    [get(ItemId.StoneAxe, '돌 도끼', '돌 도끼 만들기'), get(ItemId.CopperAxe, '구리 도끼', '구리 도끼 만들기'), get(ItemId.IronAxe, '철 도끼', FEATURES.teamBuild ? '철 도끼 만들기' : '철 도끼 만들기 (산업 공구 연구)')],
+    [get(ItemId.StoneShovel, '돌 삽', '돌 삽 만들기'), get(ItemId.CopperShovel, '구리 삽', '구리 삽 만들기'), get(ItemId.IronShovel, '철 삽', FEATURES.teamBuild ? '철 삽 만들기' : '철 삽 만들기 (산업 공구 연구)')],
+    [get(ItemId.StoneWrench, '돌 렌치', '돌 렌치 만들기'), get(ItemId.CopperWrench, '구리 렌치', '구리 렌치 만들기'), get(ItemId.IronWrench, '철 렌치', FEATURES.teamBuild ? '철 렌치 만들기' : '철 렌치 만들기 (산업 공구 연구)')],
     [get(ItemId.OxygenTank, '숨 쉴 준비', '산소 탱크 만들기'), get(ItemId.FuseItem, '안전제일', '퓨즈 만들기')],
   ),
   ...tab('건설',
@@ -109,7 +109,7 @@ const ALL_ADVANCEMENTS: readonly Advancement[] = [
       ...count('solar', ItemId.SolarPanelItem, (s) => s.solarPanels.size, [[4, '태양 농장']], (n) => `태양광 패널 ${n}개 놓기`)],
     [build(TileObjectType.Relay, ItemId.RelayItem, '전봇대', '연결기 놓기'), build(TileObjectType.PowerSwitch, ItemId.FuseItem, '스위치', '전력 스위치 놓기'),
       build(TileObjectType.OxygenGenerator, ItemId.OxygenGeneratorItem, '맑은 공기', '산소 발생기 놓기')],
-    [build(TileObjectType.ResearchStation, ItemId.ResearchStationItem, '연구실', '연구대 놓기'),
+    [build(TileObjectType.ResearchStation, ItemId.ResearchStationItem, '연구실', FEATURES.tech ? '연구소 짓기' : '연구대 놓기'),
       ...count('assemblers', ItemId.AssemblerItem, (s) => s.assemblers.size, [[3, '공장장']], (n) => `조립기 ${n}대 놓기`),
       ...count('furnaces', ItemId.FurnaceItem, (s) => s.furnaces.size, [[3, '제철소']], (n) => `용광로 ${n}개 놓기`)],
     count('chests', ItemId.ChestItem, (s) => s.chests.size, [[5, '정리 정돈'], [10, '대창고']], (n) => `상자 ${n}개 쓰기`),
@@ -156,8 +156,11 @@ const PARKED = new Set([
   ...(FEATURES.power ? [] : ['전기가 온다', '두꺼비집', '전선 너머', '땅의 열기', '발전소', '저축', '햇빛', '태양 농장', '스위치', '안전제일']),
   ...(FEATURES.oxygen ? [] : ['맑은 공기', '숨 쉴 준비']),
   ...(FEATURES.turretAmmo ? [] : ['자동 장전']),
-  // 2단계 규칙에는 작업대·로켓·연구·조립기가 아직 없다.
-  ...(FEATURES.teamBuild ? ['작업 시작', '발사대', '귀환', '자동화', '연구원', '코어 개조', '연구실', '공장장', '스위치', '산업 혁명', '방벽 공학', '중화기',
+  // 2단계 규칙에는 작업대·로켓이 없다.
+  ...(FEATURES.teamBuild ? ['작업 시작', '발사대', '귀환', '코어 개조', '스위치',
+    ...(FEATURES.tech ? [] : ['자동화', '연구원', '연구실', '공장장']),
+    // 건물 목록에 없는 설비
+    '전등', '불야성', '감전 주의', '찌릿', '번개 탑', '발밑 감시', '속임수', '산업 혁명', '방벽 공학', '중화기',
     '스캐너 제작', '천리안', '방벽 제작', '보호막', '드론 제작', '작은 일꾼', '험난한 귀환', '목숨은 하나',
     ...ROCKET_STAGE_SPECS.map((_, i) => `로켓 ${i + 1}단계`)] : []),
 ]);

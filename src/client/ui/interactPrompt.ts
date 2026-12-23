@@ -143,30 +143,32 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   if (object === TileObjectType.Turret && sim.overloadedTurrets().has(`${coord.x},${coord.y},${coord.layer}`)) {
     return { ...at, key: '', action: '줄이 꽉 찼어요 · 코어에서 연결기 줄을 하나 더 내 주세요' };
   }
-  if (kind && inReach) return { ...at, title: buildingFor(object, kind)!.name, key: '우클릭', action: sim.isLinked(coord) ? '업그레이드' : '연결기가 닿지 않아 멈췄어요' };
+  if (kind && inReach) return { ...at, title: buildingFor(object, kind)?.name ?? at.title, key: '우클릭', action: sim.isLinked(coord) ? '업그레이드' : '연결기가 닿지 않아 멈췄어요' };
   if (object === TileObjectType.OutpostCore) {
     return inReach ? { ...at, title: '전초기지', key: '우클릭', action: '전초기지 열기' } : hovered ? { ...at, title: '전초기지', key: '', action: '가까이 가면 열 수 있어요' } : null;
   }
   if (FEATURES.tech && object === TileObjectType.ResearchStation) {
-    if (!sim.isLinked(coord)) return { ...at, title: '연구소', key: '', action: '연결기가 닿지 않아 멈췄어요' };
+    if (!sim.isLinked(coord)) return { ...at, title: '연구소', key: inReach ? '우클릭' : '', action: '연결기가 닿지 않아 멈췄어요' };
     return inReach ? { ...at, title: '연구소', key: '우클릭', action: '연구 고르기' } : hovered ? { ...at, title: '연구소', key: '', action: '가까이 가면 연구를 골라요' } : null;
   }
   if (FEATURES.tech && (object === TileObjectType.Furnace || object === TileObjectType.Assembler)) {
     const made = object === TileObjectType.Furnace ? '광석을 알아서 구워요' : '기계 부품을 알아서 만들어요';
-    return { ...at, key: '', action: sim.isLinked(coord) ? made : '연결기가 닿지 않아 멈췄어요' };
+    if (!sim.isLinked(coord)) return { ...at, key: inReach ? '우클릭' : '', action: '연결기가 닿지 않아 멈췄어요' };
+    return { ...at, key: inReach ? '우클릭' : '', action: inReach && object === TileObjectType.Furnace ? `${made} · 업그레이드` : made };
   }
   if (object === TileObjectType.Turret && FEATURES.teamBuild && !sim.isLinked(coord)) return { ...at, key: '', action: '연결기가 닿지 않아 멈췄어요' };
   if (object === TileObjectType.Workbench) return { ...at, key: 'C', action: '제작' };
-  if (object === TileObjectType.Turret && !FEATURES.turretAmmo) action = undefined;
+  if (object === TileObjectType.Turret && !FEATURES.turretAmmo) action = FEATURES.tech ? '업그레이드' : undefined;
   if (action) {
     if (!inReach) return hovered ? { ...at, key: '', action: `가까이 가면 ${action}` } : null;
     const items = isStorageObject(object) ? contents(sim, coord, object) : [];
+    if (object === TileObjectType.Turret && FEATURES.teamBuild) return { ...at, title: buildingFor(object)!.name, key: '우클릭', action };
     if (object === TileObjectType.Turret) {
       const turret = sim.turrets.get(`${coord.x},${coord.y},${coord.layer}`);
       if (turret && FEATURES.turretAmmo) action = `${action} (${turret.ammo}/${turret.maxAmmo})`;
     }
     // 겨누지 않으면 못 쓰는 설비는 그렇게 알려 준다.
-    const aim = !hovered && !isStorageObject(object) && !NEARBY.includes(object);
+    const aim = !hovered && !isStorageObject(object) && !NEARBY.includes(object) && !(FEATURES.tech && object === TileObjectType.Turret);
     return { ...at, items, key: '우클릭', action: aim ? `가리키고 ${action}` : action };
   }
   // 채집물은 마우스를 댔을 때만 알려 준다.

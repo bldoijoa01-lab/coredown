@@ -1,3 +1,4 @@
+import { FEATURES } from '../config/features';
 import { ItemId } from '../items/itemTypes';
 import { TileObjectType } from '../world/types';
 import type { EnemyKind } from './entities';
@@ -68,7 +69,7 @@ export const LORE: Readonly<Record<string, Condition>> = {
   tin: holds(ItemId.TinOre),
   quartz: holds(ItemId.Quartz),
   'page-1': () => true,
-  'page-2': (s) => s.generators.size > 0,
+  'page-2': (s) => s.generators.size > 0 || (!FEATURES.power && s.furnaces.size > 0),
   'page-3': holds(ItemId.Grain, ItemId.Mushroom),
   'page-4': (s) => s.stats.wavesCleared >= 1,
   'page-5': (s) => s.guideFlags.has('found:cargo') || nearSignal('hold')(s),
