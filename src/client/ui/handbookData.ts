@@ -324,7 +324,7 @@ const topics: Entry[] = [
       ['왼쪽에서 항목을 고르거나 위에서 검색해요. 밑줄 친 낱말을 누르면 그 항목으로 가요.']],
   }),
   topic('살아남기', 'first-day', '첫날', {
-    what: [[FEATURES.teamBuild ? '움직이기 → 화물 상자 → 함선 기지 가동 → 채굴기 → 연결기 → 포탑 → 첫 밤 순서로 해요.' : '움직이기 → 화물 상자 → 함선 기지 가동 → 창·곡괭이·작업대·용광로 → 첫 포탑 순서로 해요.']],
+    what: [[FEATURES.teamBuild ? '움직이기 → 화물 상자 → 함선 기지 가동 → 채굴기 → 연결기 → 포탑 → 첫 밤 순서로 해요. 다친 건물은 우클릭을 꾹 눌러 고치고, 코어에서 대습격을 불러 이기면 코어가 자라요.' : '움직이기 → 화물 상자 → 함선 기지 가동 → 창·곡괭이·작업대·용광로 → 첫 포탑 순서로 해요.']],
     tips: [['첫 구리 광맥은 착륙지 북동쪽에 있어요.'], FEATURES.teamBuild ? ['T로 짓기: ', link(ItemId.MinerItem), ' → ', link(ItemId.RelayItem), ' → ', link(ItemId.TurretItem)] : [link(ItemId.WorkbenchItem), ' → ', link(ItemId.FurnaceItem), ' → ', link(ItemId.TurretItem)]],
     legend: ['first-day', '첫 개척단은 첫날 밤 불을 끄지 않아 살았다고도, 그래서 들켰다고도 한다.'],
   }),

@@ -73,6 +73,18 @@ export interface NightState {
   phoenix?: string[];
   /** 오늘 밤 비상 발전을 쓴 초. */
   backupUsed?: number;
+  /** 깬 대습격 수. 밤의 세기와 코어 등급을 정한다. */
+  tier?: number;
+  /** 대습격 호출에 동의한 사람. */
+  greatVotes?: string[];
+  /** 이번 밤(또는 다음 밤)이 대습격인지. */
+  great?: boolean;
+  /** 코어를 잃은 횟수. 첫 번째는 모두 되살린다. */
+  losses?: number;
+  /** 코어를 잃은 뒤 약해지는 남은 밤 수. */
+  weak?: number;
+  /** 코어를 잃고 아직 새 밤이 오지 않았다. 도담이 설명한다. */
+  fell?: boolean;
   /** 외다리 방어가 키우는 쪽(라디안). */
   stance?: number | null;
 }
@@ -83,7 +95,7 @@ export const createNights = (): NightState => ({
 });
 
 export const cloneNights = (n: NightState): NightState => ({
-  ...n, attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],
+  ...n, greatVotes: [...(n.greatVotes ?? [])], attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],
   dawn: n.dawn ? { ...n.dawn, options: [...n.dawn.options], votes: { ...n.dawn.votes } } : null,
 });
 
@@ -111,6 +123,8 @@ export function planAttacks(
   core: { readonly x: number; readonly y: number; readonly layer: number },
   seen: (raid: RaidTypeId) => boolean,
   rand: (i: number) => number,
+  /** 적의 수를 정하는 밤. 대습격을 깨지 않으면 여기서 멈춘다. */
+  strengthNight = night,
 ): NightAttack[] {
   const near = nests.filter((n) => n.layer === core.layer);
   if (!near.length) return [];
@@ -130,7 +144,7 @@ export function planAttacks(
     return [attack(pick(own.length ? own : near, night), raid, size)];
   }
 
-  const growth = 9 + (night - 6) * 1.3;
+  const growth = 9 + (Math.max(6, strengthNight) - 6) * 1.3;
   const boss = isBossNight(night);
   const attacks: NightAttack[] = [];
   if (boss) {
@@ -157,6 +171,28 @@ export function planAttacks(
     attacks.push(attack(nest, raid, (growth / 2) * (boss ? 0.8 : 1) * SIZE_BY_RAID[raid]));
   }
   return attacks;
+}
+
+/** 대습격을 깨지 않았을 때 밤의 세기가 멈추는 밤. */
+export const strengthCap = (tier: number): number => 6 + tier * 5;
+
+/** 대습격: 서로 먼 세 방향에서 대장과 떼가 함께 온다. 둥지가 없어도 온다. */
+export function planGreatRaid(
+  tier: number,
+  nests: readonly NestEntity[],
+  core: { readonly x: number; readonly y: number; readonly layer: number },
+  rand: (i: number) => number,
+): NightAttack[] {
+  const near = nests.filter((n) => n.layer === core.layer);
+  const scale = 1 + tier * 0.5;
+  const start = rand(7) * Math.PI * 2;
+  return ([['siege', 8], ['rush', 16], ['blackout', 8]] as const).map(([raid, size], i) => {
+    const wanted = start + (i * Math.PI * 2) / 3;
+    const angleOf = (n: NestEntity): number => Math.atan2(n.y - core.y - 0.5, n.x - core.x - 0.5);
+    const nest = [...near].sort((a, b) => angleGap(angleOf(a), wanted) - angleGap(angleOf(b), wanted))[0];
+    const directionRad = nest ? angleOf(nest) : Math.atan2(Math.sin(wanted), Math.cos(wanted));
+    return { nestId: nest?.id ?? -1, directionRad, directionLabel: directionLabel(directionRad), raid, firstTime: false, size: size * scale };
+  });
 }
 
 /** 신호가 기본 반경보다 넓어진 만큼 적이 늘어난다. */

@@ -1,3 +1,4 @@
+import './classicRules';
 import { describe, expect, it } from 'vitest';
 import { keyGuide, type KeyGuideState } from '../src/client/ui/keyGuide';
 import { ItemCategory, ToolKind } from '../src/core/items/itemTypes';

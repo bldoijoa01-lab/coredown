@@ -67,6 +67,12 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   const shipIdle = sim.hasShipBase && !sim.coreCoord;
   const isShip = object === TileObjectType.ShipWreck || object === TileObjectType.WreckHull || object === TileObjectType.SurveyedWreck;
   let action = shipIdle && isShip ? '비상 기지 가동' : ACTIONS[object];
+  // 다친 건물은 우클릭을 누르고 있으면 고쳐진다. 코어는 누르는 순간 창도 열린다.
+  const tile = sim.world.getTile(coord);
+  const [hp, maxHp] = object === TileObjectType.Core && sim.coreState ? [sim.coreState.hp, sim.coreState.maxHp] : [tile.objectHp, tile.objectMaxHp];
+  if (FEATURES.twoNights && hovered && inReach && def.isPlayerBuilt && hp < maxHp) {
+    return { ...at, items: [], key: '우클릭 꾹', action: `수리 ${Math.floor(hp)}/${maxHp}` };
+  }
   // 렌치를 들고 겨누면 우클릭은 사용이 아니라 회수다. 코어는 회수할 수 없다.
   if (hovered && inReach && def.isPlayerBuilt && object !== TileObjectType.Core &&
     getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind === ToolKind.Wrench) {

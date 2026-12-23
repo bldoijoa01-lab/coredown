@@ -781,14 +781,21 @@ export class Stage1Hud {
       underAttack: sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer),
     });
     const level = sim.coreState?.level ?? 1;
-    const task = early ?? laterRadio({
+    const nights = FEATURES.twoNights ? sim.nights : null;
+    const word = (title: string, how: string) => ({ step: 0, total: 0, title, how, materials: [], craft: false });
+    const alarm = nights?.fell
+      ? word('코어가 다시 켜졌어', (nights.losses ?? 0) <= 1
+        ? '괜찮아, 이번엔 함선이 전부 되살렸어. 놈들이 온 쪽에 벽을 두르고 포탑을 늘려. 다친 건물은 우클릭을 꾹 눌러 고치면 돼. 다음부터는 창고랑 건물을 잃어.'
+        : '코어가 또 깨져서 창고와 건물을 잃었어. 며칠은 놈들이 약하니까 채굴기부터 다시 짓자.')
+      : nights?.great && !nights.started ? word('대습격 준비', '오늘 밤 세 방향에서 대장이 끼어 온다. 지도에서 방향을 보고 벽과 포탑을 채워. 다친 건 우클릭 꾹으로 고쳐.') : null;
+    const task = alarm ?? early ?? laterRadio({
       flags: sim.guideFlags, coreLevel: level, lamps: sim.electricLamps.size, nightly: !!sim.nights,
       power: {
         making: sim.guideFlags.has('generator-running') || sim.solarPanels.size > 0 || sim.geothermalGenerators.size > 0,
         generatorBuilt: sim.generators.size > 0, count: (id) => sim.player.inventory.countOf(id),
       },
       rocketBuilt: !!sim.rocketState,
-      growth: level >= 3 ? this.getRocketBuildHint(sim) : level === 2 ? this.getOutpostHint(sim) : this.getGrowthHint(sim),
+      growth: level >= 3 ? this.getRocketBuildHint(sim) : level === 2 ? (FEATURES.twoNights ? this.greatRaidHint() : this.getOutpostHint(sim)) : this.getGrowthHint(sim),
     });
     this.radioLater = !early;
     this.starterCard.hidden = !task || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
@@ -983,7 +990,7 @@ export class Stage1Hud {
         tr.classList.toggle('rescue', p.lifeState !== 'alive');
         const stateTxt =
           p.lifeState === 'downed'
-            ? `<span class="ing-missing">쓰러짐! ${Math.ceil(p.downedTimer)}s (${deviceWording('우클릭 길게')} 구조)</span>`
+            ? `<span class="ing-missing">쓰러짐! ${FEATURES.twoNights && sim.nights ? '' : `${Math.ceil(p.downedTimer)}s `}(${deviceWording('우클릭 길게')} 구조)</span>`
             : p.lifeState === 'respawning'
               ? `<span style="color:#8ee8ff">부활 ${Math.ceil(p.respawnTimer)}s</span>`
               : `<span class="muted">${Math.ceil(p.hp)}/${p.maxHp}</span>`;
@@ -1000,6 +1007,76 @@ export class Stage1Hud {
     const items = Array.from(sim.stock).filter(([, count]) => count > 0)
       .map(([id, count]) => `<span>${getItemDefinition(id).displayName} ${count}</span>`);
     return items.join('') || '<span class="muted">비어 있어요</span>';
+  }
+
+  private renderGreatRaid(sim: GameSimulation, panel: HTMLElement): void {
+    const n = sim.nights;
+    const core = sim.coreState;
+    if (!n || !core) return;
+    const label = this.createEl('div', 'inv-section-label');
+    label.textContent = `대습격 · 깬 횟수 ${n.tier ?? 0}`;
+    const guide = this.createEl('p', 'core-upgrade-guide');
+    guide.textContent = `훨씬 센 습격을 그날 밤에 불러요. 막아 내면 ${core.level < 3 ? `코어가 Lv.${core.level + 1}이 돼요(건설 반경 ${CORE_LEVELS[(core.level + 1) as 2 | 3].buildRadius}타일).` : '다음 단계로 넘어가요.'} 지면 코어가 깨질 수 있어요.`;
+    const players = sim.getConnectedPlayers().length;
+    const votes = n.greatVotes?.length ?? 0;
+    const mine = n.greatVotes?.includes(sim.player.id);
+    const button = document.createElement('button');
+    const ready = !n.great && !n.started && !sim.isNight() && !sim.practicing;
+    button.className = `btn ${ready ? 'btn-danger' : 'btn-disabled'}`;
+    button.style.width = '100%';
+    button.disabled = !ready;
+    button.textContent = n.great ? '오늘 밤 대습격이 와요' : sim.practicing ? '연습 습격을 먼저 막아 주세요' : !ready ? '대습격은 낮에 부를 수 있어요'
+      : players > 1 ? `${mine ? '동의 취소' : '대습격 호출 동의'} (${votes}/${Math.floor(players / 2) + 1})` : '대습격 호출';
+    button.onclick = () => { this.transport.requestCallGreatRaid(); this.forceRefresh(); };
+    panel.append(label, guide, button);
+  }
+
+  private renderUpgrade(sim: GameSimulation, core: NonNullable<GameSimulation['coreState']>, panel: HTMLElement): void {
+    const upLabel = document.createElement('div');
+    upLabel.className = 'inv-section-label';
+    upLabel.textContent = core.level < 3 ? `등급 업그레이드 (Lv.${core.level} → Lv.${core.level + 1})` : '등급 업그레이드';
+    panel.appendChild(upLabel);
+
+    if (core.level < 3) {
+      const nextLevel = (core.level + 1) as 2 | 3;
+      const cost = CORE_UPGRADE_COSTS[nextLevel];
+      const canUp = cost.every((req) => sim.teamCount(req.id) >= req.count);
+      const costRow = document.createElement('div');
+      costRow.className = 'recipe-ings';
+      costRow.style.marginBottom = '4px';
+      costRow.innerHTML = cost
+        .map((req) => {
+          const owned = sim.teamCount(req.id);
+          const cls = owned >= req.count ? 'ing-ok' : 'ing-missing';
+          return `<span class="${cls}">${getItemDefinition(req.id).displayName} ${owned}/${req.count}</span>`;
+        })
+        .join(' · ');
+      const upBtn = document.createElement('button');
+      upBtn.className = `btn ${canUp ? 'btn-primary' : 'btn-disabled'}`;
+      upBtn.style.width = '100%';
+      upBtn.textContent = `Lv.${nextLevel} 업그레이드`;
+      upBtn.disabled = !canUp;
+      upBtn.addEventListener('click', () => {
+        this.transport.requestUpgradeCore();
+        this.forceRefresh();
+      });
+      panel.appendChild(costRow);
+      const next = CORE_LEVELS[nextLevel];
+      const guide = document.createElement('p');
+      guide.className = 'core-upgrade-guide';
+      guide.textContent = !FEATURES.power
+        ? nextLevel === 2 ? `Lv.2가 되면 건설 반경 ${next.buildRadius}타일, ${FEATURES.teamBuild ? '' : `, 모듈 ${next.moduleSlots}칸`}으로 늘어요. 주괴는 용광로에서 만들고, 결정체는 외계 둥지를 파괴해 얻어요.` : FEATURES.teamBuild ? `Lv.3이 되면 건설 반경 ${next.buildRadius}타일로 늘어요.` : 'Lv.3이 되면 탈출 로켓을 설치할 수 있어요.'
+        : nextLevel === 2
+        ? `Lv.2가 되면 건설 반경 ${next.buildRadius}타일, 보조 발전 ${next.auxWatts}W, 모듈 ${next.moduleSlots}칸으로 늘어요. 주괴는 용광로에서 만들고, 결정체는 외계 둥지를 파괴해 얻어요.`
+        : `Lv.3이 되면 탈출 로켓을 설치할 수 있어요. 코어는 ${next.auxWatts}W를 발전하므로, ${BALANCE.ROCKET_CHARGE_WATTS}W 충전을 위해 지열 발전소 같은 추가 전원이 필요해요.`;
+      panel.appendChild(guide);
+      panel.appendChild(upBtn);
+    } else {
+      const maxMsg = document.createElement('div');
+      maxMsg.className = 'muted';
+      maxMsg.textContent = '최고 등급 도달 (Lv.3)';
+      panel.appendChild(maxMsg);
+    }
   }
 
   private renderSettings(sim: GameSimulation, visualSig: string): void {
@@ -1250,7 +1327,7 @@ export class Stage1Hud {
       const kindDesc = sim.threat.waveNumber >= 3 ? '혼합 군단' : sim.threat.waveNumber === 2 ? '돌격·굴착형' : '돌격형';
       const modTag = scannerMods ? ` [${scannerMods}]` : '';
       const raid = sim.threat.upcomingRaid ? NAMED_RAIDS[sim.threat.upcomingRaid] : null;
-      const warningTitle = raid ? `${raid.name} 예고` : sim.threat.waveNumber === 1 ? '첫 습격 예고' : `웨이브 ${sim.threat.waveNumber} 예고`;
+      const warningTitle = sim.nights?.great && !sim.practicing ? '대습격 예고' : raid ? `${raid.name} 예고` : sim.threat.waveNumber === 1 ? '첫 습격 예고' : `웨이브 ${sim.threat.waveNumber} 예고`;
       this.bannerEl.innerHTML =
         `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('warn')}" alt="" />${warningTitle} — ${mm}:${ss}</div>` +
         `<div class="threat-sub">${sim.threat.upcomingDirectionLabel} 방향 · ${raid ? raid.hint : kindDesc}${modTag} ×${sim.threat.upcomingEnemyCount}</div>`;
@@ -1267,7 +1344,7 @@ export class Stage1Hud {
         ? [`${nights.night}번째 밤 · ${nights.started && nights.raided ? '오늘 습격을 다 막았어요' : '조용한 밤이에요'}`, `새벽까지 ${clock(dawnIn)}`]
         : !nights.planned ? [`${timeLabel} · 오늘 밤은 조용해요`, '다음 날부터 밤마다 습격이 와요']
         : !nights.attacks.length ? [`${timeLabel} · 오늘 밤은 조용해요`, sim.nests.length ? '오늘 밤 올 둥지를 없앴어요' : '남은 둥지가 없어요']
-        : [`오늘 밤: ${nightAttackText(sim)}`, `약 ${sim.nightEnemyTotal}마리${noise ? ` (소음 +${noise}%)` : ''} · 해질녘까지 ${clock(duskIn)}`];
+        : [`오늘 밤: ${nightAttackText(sim)}`, `${nights.great ? '대습격 · ' : ''}약 ${sim.nightEnemyTotal}마리${noise ? ` (소음 +${noise}%)` : ''} · 해질녘까지 ${clock(duskIn)}`];
       const sig = `night|${title}|${detail}|${phaseIcon}`;
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
@@ -1314,6 +1391,10 @@ export class Stage1Hud {
     return { title: '화산 전초기지 준비', how: '작업대에서 중계기와 철 곡괭이를 만들어. 외곽의 희귀 광석을 제련하면 지열 발전기를 만들 수 있어.' };
   }
 
+  private greatRaidHint(): { title: string; how: string } {
+    return { title: '대습격 도전', how: '벽과 포탑이 든든하면 낮에 코어를 우클릭해 대습격을 불러. 막아 내면 코어가 자라.' };
+  }
+
   private getRocketBuildHint(sim: GameSimulation): { title: string; how: string } {
     if (FEATURES.teamBuild) return { title: '기지 넓히기', how: '코어가 다 자랐어. 연결기로 넓히고 채굴기랑 포탑을 늘리자. 탈출 로켓은 아직 준비 중이야.' };
     return sim.player.inventory.countOf(ItemId.RocketPadItem) > 0
@@ -1328,6 +1409,10 @@ export class Stage1Hud {
     if (missing.length === 0) return { title: '코어 Lv.2로 올리기', how: '재료 다 모았네. 코어를 보고 우클릭해 Lv.2로 업그레이드해.' };
     if (missing.every(({ id }) => id === ItemId.NestCrystal)) {
       return { title: '코어 Lv.2 준비', how: '외계 둥지를 파괴해 부족한 둥지 결정체를 모아.' };
+    }
+    if (FEATURES.twoNights) {
+      if (sim.furnaces.size === 0) return { title: '용광로 짓기', how: 'T를 눌러 용광로를 지어. 주괴가 있으면 더 좋은 곡괭이와 튼튼한 벽을 만들 수 있어.' };
+      return this.greatRaidHint();
     }
     if (FEATURES.teamBuild) {
       if (sim.furnaces.size === 0) return { title: '용광로 짓기', how: 'T를 눌러 용광로를 지어. 코어를 키우려면 주괴가 필요해.' };
@@ -1924,6 +2009,7 @@ export class Stage1Hud {
         sig += `${sim.teamCount(reqId)},`;
       }
     }
+    if (coreOpen) sig += `|${sim.practicing}|${sim.nights?.great}|${sim.nights?.greatVotes?.join()}|${sim.nights?.tier}|${sim.isNight()}|${sim.getConnectedPlayers().length}|${Array.from(sim.stock).join()}`;
     if (sig === this.lastSideSig) return;
     this.lastSideSig = sig;
     const opening = !this.sideModalEl.childElementCount;
@@ -2336,52 +2422,8 @@ export class Stage1Hud {
       shieldBtn.style.marginBottom = '6px';
       panel.appendChild(shieldBtn);
 
-      // Upgrade section
-      const upLabel = document.createElement('div');
-      upLabel.className = 'inv-section-label';
-      upLabel.textContent = core.level < 3 ? `등급 업그레이드 (Lv.${core.level} → Lv.${core.level + 1})` : '등급 업그레이드';
-      panel.appendChild(upLabel);
-
-      if (core.level < 3) {
-        const nextLevel = (core.level + 1) as 2 | 3;
-        const cost = CORE_UPGRADE_COSTS[nextLevel];
-        const canUp = cost.every((req) => sim.teamCount(req.id) >= req.count);
-        const costRow = document.createElement('div');
-        costRow.className = 'recipe-ings';
-        costRow.style.marginBottom = '4px';
-        costRow.innerHTML = cost
-          .map((req) => {
-            const owned = sim.teamCount(req.id);
-            const cls = owned >= req.count ? 'ing-ok' : 'ing-missing';
-            return `<span class="${cls}">${getItemDefinition(req.id).displayName} ${owned}/${req.count}</span>`;
-          })
-          .join(' · ');
-        const upBtn = document.createElement('button');
-        upBtn.className = `btn ${canUp ? 'btn-primary' : 'btn-disabled'}`;
-        upBtn.style.width = '100%';
-        upBtn.textContent = `Lv.${nextLevel} 업그레이드`;
-        upBtn.disabled = !canUp;
-        upBtn.addEventListener('click', () => {
-          this.transport.requestUpgradeCore();
-          this.forceRefresh();
-        });
-        panel.appendChild(costRow);
-        const next = CORE_LEVELS[nextLevel];
-        const guide = document.createElement('p');
-        guide.className = 'core-upgrade-guide';
-        guide.textContent = !FEATURES.power
-          ? nextLevel === 2 ? `Lv.2가 되면 건설 반경 ${next.buildRadius}타일, ${FEATURES.teamBuild ? '' : `, 모듈 ${next.moduleSlots}칸`}으로 늘어요. 주괴는 용광로에서 만들고, 결정체는 외계 둥지를 파괴해 얻어요.` : FEATURES.teamBuild ? `Lv.3이 되면 건설 반경 ${next.buildRadius}타일로 늘어요.` : 'Lv.3이 되면 탈출 로켓을 설치할 수 있어요.'
-          : nextLevel === 2
-          ? `Lv.2가 되면 건설 반경 ${next.buildRadius}타일, 보조 발전 ${next.auxWatts}W, 모듈 ${next.moduleSlots}칸으로 늘어요. 주괴는 용광로에서 만들고, 결정체는 외계 둥지를 파괴해 얻어요.`
-          : `Lv.3이 되면 탈출 로켓을 설치할 수 있어요. 코어는 ${next.auxWatts}W를 발전하므로, ${BALANCE.ROCKET_CHARGE_WATTS}W 충전을 위해 지열 발전소 같은 추가 전원이 필요해요.`;
-        panel.appendChild(guide);
-        panel.appendChild(upBtn);
-      } else {
-        const maxMsg = document.createElement('div');
-        maxMsg.className = 'muted';
-        maxMsg.textContent = '최고 등급 도달 (Lv.3)';
-        panel.appendChild(maxMsg);
-      }
+      if (FEATURES.twoNights) this.renderGreatRaid(sim, panel);
+      else this.renderUpgrade(sim, core, panel);
 
       // 모듈 아이템은 지금 만들 수 없다.
       if (FEATURES.teamBuild) {
@@ -2801,13 +2843,16 @@ export class Stage1Hud {
     if (sim.player.lifeState === 'downed') {
       const sec = Math.ceil(Math.max(0, sim.player.downedTimer));
       const revPct = Math.round((sim.player.reviveProgress / BALANCE.REVIVE_HOLD_SECONDS) * 100);
-      const sig = `downed|${sec}|${revPct}`;
+      const waiting = FEATURES.twoNights && !!sim.coreCoord && !!sim.nights;
+      const sig = `downed|${sec}|${revPct}|${sim.fastForward}`;
       if (sig === this.lastCenterSig) return;
       this.lastCenterSig = sig;
       this.centerBannerEl.style.display = 'block';
       this.centerBannerEl.innerHTML =
-        `<div class="threat-title" style="color:#ff9e94">쓰러짐! 구조 제한 ${sec}초</div>` +
-        `<div class="threat-sub" style="margin:6px 0">${revPct > 0 ? `팀원 구조 중... ${revPct}%` : '장착 도구·무기는 100% 보존, 자원 50% 드롭'}</div>`;
+        `<div class="threat-title" style="color:#ff9e94">${waiting ? '쓰러짐!' : `쓰러짐! 구조 제한 ${sec}초`}</div>` +
+        `<div class="threat-sub" style="margin:6px 0">${revPct > 0 ? `팀원 구조 중... ${revPct}%` : !waiting ? '장착 도구·무기는 100% 보존, 자원 50% 드롭'
+          : sim.fastForward ? '모두 쓰러졌어요. 아침까지 빠르게 넘어가요.' : '팀원이 구조하지 않으면 아침에 기지에서 일어나요. 채팅과 핑은 쓸 수 있어요.'}</div>`;
+      if (waiting) return;
       const skipBtn = document.createElement('button');
       skipBtn.className = 'btn btn-danger';
       skipBtn.textContent = '즉시 코어 부활 대기 (R)';

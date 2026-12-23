@@ -19,7 +19,8 @@ export function nearestInteractable(sim: GameSimulation): { x: number; y: number
     for (let x = Math.floor(p.x) - reach; x <= Math.floor(p.x) + reach; x++) {
       if (!sim.world.isInBounds({ x, y, layer: p.layer })) continue;
       const object = sim.world.getTile({ x, y, layer: p.layer }).object;
-      if (!isInteractable(object)) continue;
+      const tile = sim.world.getTile({ x, y, layer: p.layer });
+      if (!isInteractable(object) && !(tile.objectHp < tile.objectMaxHp && getObjectDefinition(object).isPlayerBuilt)) continue;
       const distance = (x + .5 - p.x) ** 2 + (y + .5 - p.y) ** 2;
       if (distance <= bestDistance) { best = { x: x + .5, y: y + .5 }; bestDistance = distance; }
     }

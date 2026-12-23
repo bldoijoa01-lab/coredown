@@ -477,6 +477,10 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'build', buildingId, x, y });
   }
 
+  public requestCallGreatRaid(): void {
+    this.sendAction({ type: 'call_great_raid' });
+  }
+
   public requestDepositStock(): void {
     this.sendAction({ type: 'deposit_stock' });
   }

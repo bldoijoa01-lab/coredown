@@ -94,6 +94,7 @@ export type PlayerAction =
   | { type: 'upgrade_core' }
   | { type: 'build'; buildingId: string; x: number; y: number }
   | { type: 'deposit_stock' }
+  | { type: 'call_great_raid' }
   | { type: 'antenna_signal'; direction: SignalDirection }
   | { type: 'vote_card'; index: number }
   | { type: 'reroll_cards' }
