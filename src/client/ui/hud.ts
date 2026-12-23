@@ -868,7 +868,9 @@ export class Stage1Hud {
     const early = starterTask({
       shared: this.transport.mode !== 'local', geared: this.geared,
       hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: sim.coreState?.level ?? 1,
-      flags: sim.guideFlags, count: (id) => sim.teamCount(id),
+      flags: sim.guideFlags,
+      // 제작대에서 만드는 중인 무기도 가진 것으로 본다. 앞 단계를 재료로 쓴 동안 '창 만들기'로 돌아가지 않는다.
+      count: (id) => sim.teamCount(id) + (sim.nights?.orders ?? []).filter((o) => o.owner === sim.player.id && sim.orderSpec(o.id)?.item === id).length,
       teamBuild: true, firstNightDone: (sim.nights?.night ?? 1) > 1,
       night: sim.isNight(),
       players: sim.getConnectedPlayers().length,
