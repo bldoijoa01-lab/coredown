@@ -103,7 +103,7 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
-  if (object === TileObjectType.AutoMiner) {
+  if (object === TileObjectType.AutoMiner || object === TileObjectType.Gatherer) {
     const items: Prompt['items'] = [];
     const status = !sim.isLinked(coord) ? '연결 끊김' : '상태 확인';
     if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;

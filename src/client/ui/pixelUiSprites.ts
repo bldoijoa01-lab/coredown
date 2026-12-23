@@ -639,6 +639,7 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
     case ItemId.AlloyFurnaceItem:
       p(ctx, 3, 5, 10, 9, '#8a5a46'); p(ctx, 9, 1, 3, 5, '#6c7784'); p(ctx, 6, 9, 4, 4, '#ff9a3c');
       break;
+    case ItemId.GathererItem:
     case ItemId.MinerItem:
       p(ctx, 2, 8, 12, 6, '#e0b23c'); p(ctx, 6, 2, 4, 7, '#98a4b0'); p(ctx, 7, 9, 2, 3, '#cbd8de');
       break;

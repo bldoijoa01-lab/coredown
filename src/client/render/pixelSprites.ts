@@ -545,7 +545,7 @@ function buildFarmProp(kind: 'frame' | 'dome' | 'tray' | 'cook' | 'pot'): Textur
 }
 
 /** 합금로·채굴기·파이프·유리창 벽. 채굴기는 두 장을 번갈아 그려 움직인다. */
-function buildIndustryProp(kind: 'alloy' | 'miner' | 'pipe' | 'glass', frame: number): Texture {
+function buildIndustryProp(kind: 'alloy' | 'miner' | 'gather' | 'pipe' | 'glass', frame: number): Texture {
   const [c, ctx] = makeCanvas(16, kind === 'alloy' ? 28 : kind === 'glass' ? 24 : 18);
   if (kind === 'pipe') {
     px(ctx, 1, 9, 14, 5, '#7f97a5'); px(ctx, 1, 9, 14, 1, '#cbd8de'); px(ctx, 3, 8, 2, 7, '#56747a'); px(ctx, 11, 8, 2, 7, '#56747a');
@@ -553,6 +553,9 @@ function buildIndustryProp(kind: 'alloy' | 'miner' | 'pipe' | 'glass', frame: nu
     px(ctx, 0, 0, 16, 5, '#a9bcae'); px(ctx, 0, 5, 16, 19, '#56747a'); px(ctx, 2, 7, 12, 14, '#bfeee6'); px(ctx, 4, 8, 2, 11, '#f2fff9'); px(ctx, 7, 5, 2, 19, '#56747a');
   } else if (kind === 'alloy') {
     px(ctx, 1, 10, 14, 17, '#8a5a46'); px(ctx, 1, 10, 14, 3, '#b98150'); px(ctx, 10, 2, 4, 9, '#6c7784'); px(ctx, 4, 17, 8, 7, '#2b1a14'); px(ctx, 6, 20, 4, 4, '#ff9a3c'); px(ctx, 7, 18, 2, 2, '#ffe58a');
+  } else if (kind === 'gather') {
+    px(ctx, 2, 9, 12, 8, '#6f9a55'); px(ctx, 2, 9, 12, 2, '#a8d57e'); px(ctx, 4, 12, 8, 4, '#8a6a46');
+    px(ctx, 7, 4, 2, 6, '#98a4b0'); px(ctx, frame ? 1 : 3, 3, 12, 2, '#cbd8de');
   } else {
     px(ctx, 1, 8, 14, 9, '#e0b23c'); px(ctx, 1, 8, 14, 2, '#ffe58a'); px(ctx, 3, 12, 10, 4, '#6c7784');
     px(ctx, 6, frame ? 1 : 3, 4, 8, '#98a4b0'); px(ctx, 7, frame ? 9 : 11, 2, 3, '#cbd8de'); px(ctx, 12, 10, 2, 2, '#5ef2ff');
@@ -1570,9 +1573,9 @@ export class PixelSpriteAtlas {
         if (!texture) { texture = buildCaveProp(kind); this.surveyTextures.set(`cave/${kind}`, texture); }
         return texture;
       }
-      case TileObjectType.AlloyFurnace: case TileObjectType.AutoMiner: case TileObjectType.Pipe: case TileObjectType.GlassWall: {
-        const kind = obj === TileObjectType.AlloyFurnace ? 'alloy' : obj === TileObjectType.AutoMiner ? 'miner' : obj === TileObjectType.Pipe ? 'pipe' : 'glass';
-        const frame = kind === 'miner' ? animFrame & 1 : 0;
+      case TileObjectType.AlloyFurnace: case TileObjectType.AutoMiner: case TileObjectType.Gatherer: case TileObjectType.Pipe: case TileObjectType.GlassWall: {
+        const kind = obj === TileObjectType.AlloyFurnace ? 'alloy' : obj === TileObjectType.AutoMiner ? 'miner' : obj === TileObjectType.Gatherer ? 'gather' : obj === TileObjectType.Pipe ? 'pipe' : 'glass';
+        const frame = kind === 'miner' || kind === 'gather' ? animFrame & 1 : 0;
         let texture = this.surveyTextures.get(`industry/${kind}/${frame}`);
         if (!texture) { texture = buildIndustryProp(kind, frame); this.surveyTextures.set(`industry/${kind}/${frame}`, texture); }
         return texture;

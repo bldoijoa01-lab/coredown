@@ -88,7 +88,9 @@ const RELIC_PLACES = { greenhouse: '야생 온실', mine: '폐광', hold: '추�
 const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.Coal]: [[goto(`item:${ItemId.MinerItem}`, '자동 채굴기'), '를 광맥 위에 놓아도 캐요']],
   [ItemId.MechanicalPart]: [['함선 잔해를 처음 열 때, 화물칸 상자, ', goto('raid-siege', '공성 행렬'), ' 대장 처치']],
-  [ItemId.NestCrystal]: [[goto('nest', '외계 둥지'), ' 파괴 (클수록 많이 나와요)']],
+  [ItemId.NestCrystal]: [[goto('nest', '외계 둥지'), ' 파괴 (클수록 많이 나와요), 대습격 승리, 공성 대장']],
+  [ItemId.BossHeart]: [['대습격을 이기면 창고에 1개 들어와요']],
+  [ItemId.Crystal]: [['밤에 노려진 전초기지를 곁에서 지키면 새벽에 창고로 들어와요']],
   [ItemId.RareOre]: [[goto('nest', '큰 외계 둥지'), ' 파괴']],
   [ItemId.BatteryItem]: [['함선 잔해 보상, 화물칸 상자']],
   [ItemId.GrainSeed]: [['야생 곡물을 거둘 때']],
@@ -111,7 +113,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.IronOre]: '제련하면 철 주괴가 돼요. 암석 지대에 있어요.',
   [ItemId.StonePickaxe]: '광석을 캐는 첫 도구예요.',
   [ItemId.CopperPickaxe]: '철 광맥까지 캘 수 있는 곡괭이예요.',
-  [ItemId.IronPickaxe]: '희귀 광맥까지 캘 수 있는 곡괭이예요.',
+  [ItemId.IronPickaxe]: '티타늄 광맥까지 캘 수 있는 곡괭이예요.',
   [ItemId.WoodWallItem]: '가장 값싼 벽이에요. 적의 길을 늦춰요.',
   [ItemId.StoneWallItem]: '나무 벽보다 두 배 튼튼한 벽이에요.',
   [ItemId.WorkbenchItem]: '놓아 두면 곁에서 더 많은 것을 만들 수 있어요.',
@@ -142,13 +144,16 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.OxygenTank]: '가방에 있으면 산소가 옅은 곳에서 훨씬 오래 버텨요.',
   [ItemId.OxygenGeneratorItem]: '주변에 산소를 채우는 설비예요.',
   [ItemId.FuseItem]: '전선이 과부하될 때 전선 대신 끊어져요.',
-  [ItemId.NestCrystal]: '둥지에서 나오는 결정이에요. 코어를 키울 때 필요해요.',
-  [ItemId.RareOre]: '제련하면 희귀 주괴가 돼요.',
+  [ItemId.NestCrystal]: '직접 싸워서 얻어요. 철 전투검과 산탄총에 들어가요.',
+  [ItemId.RareOre]: '제련하면 티타늄 주괴가 돼요.',
   [ItemId.RareIngot]: '코어 Lv3와 로켓에 쓰는 귀한 금속이에요.',
   [ItemId.GeothermalGeneratorItem]: `지열 간헐천 위에 놓으면 밤낮 없이 ${BALANCE.POWER_GEOTHERMAL_WATTS}W를 만들어요.`,
   [ItemId.ScannerModuleItem]: '코어에 달면 멀리 있는 둥지와 습격을 일찍 알아채요.',
   [ItemId.BarrierModuleItem]: '코어에 달면 방벽이 피해를 대신 받아요.',
   [ItemId.RepairDroneModuleItem]: '코어에 달면 드론이 설비를 스스로 고쳐요.',
+  [ItemId.GathererItem]: '나무나 바위 2칸 안에 지으면 목재·돌이 팀 창고로 들어와요. 연결기로 코어까지 이어야 해요.',
+  [ItemId.BossHeart]: '대습격 대장의 심장이에요. 로켓 엔진에 들어가요.',
+  [ItemId.Crystal]: '전초기지를 지켜야 얻는 결정이에요. 로켓 연료에 들어가요.',
   [ItemId.MechanicalPart]: '고급 설비와 로켓에 들어가는 부품이에요.',
   [ItemId.RocketPadItem]: '행성을 떠나는 로켓의 발사대예요.',
   [ItemId.AssemblerItem]: '옆 상자의 재료로 물건을 자동 생산해요.',
@@ -302,7 +307,7 @@ Object.assign(ITEM_TEXT, {
 });
 Object.assign(ITEM_TEXT, {
   [ItemId.FurnaceItem]: '연결기로 이어 두면 4초마다 창고의 광석을 알아서 구워요. 재료를 넣는 창은 없어요.',
-  [ItemId.NestCrystal]: '둥지에서 나오는 결정이에요. 로켓에 들어가요.',
+  [ItemId.NestCrystal]: '직접 싸워서 얻어요. 철 전투검과 산탄총에 들어가요.',
   [ItemId.RareIngot]: '로켓에 쓰는 귀한 금속이에요.',
 });
 Object.assign(ITEM_TEXT, {
@@ -400,7 +405,7 @@ const topics: Entry[] = [
     tips: [[link(ItemId.PlanterItem), '은 어디서나, ', goto('module:greenhouse', '온실'), '은 밤에도 자라요.']],
   }),
   topic('적과 습격', 'nest', '외계 둥지', {
-    what: [['밤이 되면 여기서 습격대가 출발해요. 부수면 결정체를 주고 그 방향의 습격이 없어져요. 다시 생기지 않아요.'], ['큰 둥지일수록 튼튼하고 보상이 많아요.']],
+    what: [['밤이 되면 여기서 습격대가 출발해요. 부수면 괴수 핵을 주고 그 방향의 습격이 없어져요. 다시 생기지 않아요.'], ['큰 둥지일수록 튼튼하고 보상이 많아요.']],
   }),
   topic('적과 습격', 'charger', '돌격형', {
     what: [['가까운 목표로 곧장 달려와요.']], tips: [['벽으로 막고 ', link(ItemId.TurretItem), '으로 쏴요.']],
@@ -441,7 +446,7 @@ const topics: Entry[] = [
     what: [[`만들 수 없는 장비 ${RELICS.length}종이에요. 월드마다 하나씩만 나와요.`], RELICS.flatMap((r, i): Segment[] => [...(i ? [' · '] : []), link(r.id)])],
     from: [[goto('site-cargo', '추락한 화물칸'), ', ', goto('module:antenna', '안테나 신호'), '로 찾은 원정지마다 하나'],
       [goto('site-underground', '지하 1층'), '의 옛 광부 상자, 대형 ', goto('nest', '외계 둥지')]],
-    tips: [['원정지에는 파수꾼이 있어요. 한 번 쓰러뜨리면 다시 나오지 않아요.'], ['모두 찾은 월드에서는 대신 희귀 주괴를 줘요.']],
+    tips: [['원정지에는 파수꾼이 있어요. 한 번 쓰러뜨리면 다시 나오지 않아요.'], ['모두 찾은 월드에서는 대신 티타늄 주괴를 줘요.']],
   }),
   topic('원정지', 'site-wreck', '함선 잔해와 유적', {
     what: [['탐사하면 지도에 기록되고 팀이 함께 봐요. 우클릭해 조사하면 보상을 월드당 한 번 받아요.']],
@@ -462,7 +467,7 @@ const topics: Entry[] = [
   topic('원정지', 'site-underground', '지하 1층', {
     what: [['폐광의 승강기 아래에 있는 동굴이에요. 어둡고 위험해요. 코어·발사대는 놓을 수 없어요.']],
     from: [['고장 난 승강기를 한 번 고치면 팀이 계속 써요: ', ...cost(ELEVATOR_COST)]],
-    uses: [['희귀 광맥, 발광 버섯, 옛 광부의 상자']],
+    uses: [['티타늄 광맥, 발광 버섯, 옛 광부의 상자']],
     tips: [...([[link(ItemId.TorchItem), '을 챙겨요.']]),
       ['채굴기 소음이 쌓이면 ', goto('burrower', '굴착형'), '이 나오고, 지하를 비워 두면 지상으로 올라와요.']],
   }),

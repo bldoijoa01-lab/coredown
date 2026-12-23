@@ -64,6 +64,7 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'connector', object: TileObjectType.Relay, name: '연결기', icon: ItemId.RelayItem, cost: [c(ItemId.Wood, 5)], desc: `${CONNECT_RADIUS}칸 안의 설비를 코어와 이어요` },
   { id: 'armored_connector', kind: 'armored', object: TileObjectType.Relay, name: '벽 속 연결기', icon: ItemId.RelayItem, tint: 0xb8b8c8, cost: [c(ItemId.Stone, 20), c(ItemId.IronIngot, 2)], desc: '벽 속에 숨겨 잘 부서지지 않는 연결기' },
   { id: 'miner', object: TileObjectType.AutoMiner, name: '채굴기', icon: ItemId.MinerItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 20)], desc: '광맥 위에 지으면 광석이 창고로 들어와요' },
+  { id: 'gatherer', object: TileObjectType.Gatherer, name: '채집기', icon: ItemId.GathererItem, cost: [c(ItemId.Wood, 20)], desc: '2칸 안의 나무·바위에서 목재·돌이 창고로 들어와요' },
   { id: 'turret', object: TileObjectType.Turret, name: '화살 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Wood, 20), c(ItemId.Stone, 10)], desc: '연결되면 알아서 쏴요. 비행형에 강해요' },
   { id: 'cannon', kind: 'cannon', tint: 0xff9a5c, object: TileObjectType.Turret, name: '대포', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 40), c(ItemId.CopperOre, 5)], desc: '범위 공격. 돌진 떼에 강하고 비행형엔 약해요' },
   { id: 'frost', kind: 'frost', tint: 0x7fd8ff, object: TileObjectType.Turret, name: '냉각 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 30), c(ItemId.Glass, 5)], desc: '적을 느리게 해요. 땅굴을 붙잡기 좋아요' },
@@ -116,7 +117,7 @@ export const WALL_UPGRADES: Partial<Record<TileObjectType, TileObjectType>> = {
   [TileObjectType.WoodWall]: TileObjectType.StoneWallBuilt,
   [TileObjectType.StoneWallBuilt]: TileObjectType.ReinforcedWall,
 };
-const LEVELED: ReadonlySet<TileObjectType> = new Set([TileObjectType.Turret, TileObjectType.AutoMiner, TileObjectType.Furnace, TileObjectType.Assembler]);
+const LEVELED: ReadonlySet<TileObjectType> = new Set([TileObjectType.Turret, TileObjectType.AutoMiner, TileObjectType.Gatherer, TileObjectType.Furnace, TileObjectType.Assembler]);
 /** 다음 단계의 값. 올릴 수 없으면 null. */
 export function upgradeCost(object: TileObjectType, mod: BuildingMod = {}): BuildingSpec['cost'] | null {
   const wall = WALL_UPGRADES[object];

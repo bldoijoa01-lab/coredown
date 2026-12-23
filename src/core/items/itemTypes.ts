@@ -132,6 +132,11 @@ export enum ItemId {
   SwiftGloves = 97,
   /** 보상 카드로만 받는 던지는 불. */
   Molotov = 98,
+  /** 채집기 설치 아이템(건물 목록의 그림). */
+  GathererItem = 99,
+  /** 희귀 재료. 자동으로는 나오지 않는다. */
+  BossHeart = 100,
+  Crystal = 101,
 }
 
 export interface ItemDefinition {
@@ -649,6 +654,39 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     placesObject: TileObjectType.AutoMiner,
     color: '#e0b23c',
   },
+  [ItemId.GathererItem]: {
+    id: ItemId.GathererItem,
+    displayName: '채집기',
+    category: ItemCategory.Placeable,
+    maxStack: 10,
+    toolTier: ToolTier.Hand,
+    toolKind: ToolKind.None,
+    miningPower: 10,
+    placesObject: TileObjectType.Gatherer,
+    color: '#8fbf6a',
+  },
+  [ItemId.BossHeart]: {
+    id: ItemId.BossHeart,
+    displayName: '보스의 심장',
+    category: ItemCategory.Resource,
+    maxStack: 99,
+    toolTier: ToolTier.Hand,
+    toolKind: ToolKind.None,
+    miningPower: 10,
+    placesObject: TileObjectType.None,
+    color: '#ff5f7a',
+  },
+  [ItemId.Crystal]: {
+    id: ItemId.Crystal,
+    displayName: '결정',
+    category: ItemCategory.Resource,
+    maxStack: 99,
+    toolTier: ToolTier.Hand,
+    toolKind: ToolKind.None,
+    miningPower: 10,
+    placesObject: TileObjectType.None,
+    color: '#8ff0ff',
+  },
   [ItemId.PipeItem]: {
     id: ItemId.PipeItem,
     displayName: '파이프',
@@ -925,7 +963,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.NestCrystal]: {
     id: ItemId.NestCrystal,
-    displayName: '둥지 결정체',
+    displayName: '괴수 핵',
     category: ItemCategory.Resource,
     maxStack: 99,
     toolTier: ToolTier.Hand,
@@ -936,7 +974,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.RareOre]: {
     id: ItemId.RareOre,
-    displayName: '희귀 광석',
+    displayName: '티타늄 광석',
     category: ItemCategory.Resource,
     maxStack: 99,
     toolTier: ToolTier.Hand,
@@ -947,7 +985,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.RareIngot]: {
     id: ItemId.RareIngot,
-    displayName: '희귀 주괴',
+    displayName: '티타늄 주괴',
     category: ItemCategory.Resource,
     maxStack: 99,
     toolTier: ToolTier.Hand,

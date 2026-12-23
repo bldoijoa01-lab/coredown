@@ -6,7 +6,7 @@ import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURR
 import { isParkedCard } from './dawnCards';
 import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
-import { COAL_FUEL_MULT, MINER_SECONDS, MINER_STORE_MAX, MINER_WATTS, VEIN_ORES, type MinerState } from './industry';
+import { COAL_FUEL_MULT, MINER_SECONDS, GATHER_REACH, GATHER_SOURCES, MINER_STORE_MAX, MINER_WATTS, VEIN_ORES, type MinerState } from './industry';
 import { ANTENNA_COST, ANTENNA_OFFSET, ANTENNA_RAID_SIZE, SIGNAL_DIRECTIONS, SIGNAL_SITES, SIGNAL_SITE_ORDER, signalCrates, signalSiteTiles, type AntennaState, type SignalDirection, type SignalSite } from './antenna';
 import { DRONE_COST, DRONE_GOODS, HANGAR_OFFSET, advanceDrones, droneTotal, type DroneHangarState } from './droneHangar';
 import { NAMED_RAIDS, SIEGE_LEADER, raidEnemy, raidSize, raidTypeFor, type RaidTypeId } from './namedRaids';
@@ -212,6 +212,7 @@ function isPlayerBuiltStructure(obj: TileObjectType): boolean {
     case TileObjectType.HeartyPot:
     case TileObjectType.AlloyFurnace:
     case TileObjectType.AutoMiner:
+    case TileObjectType.Gatherer:
     case TileObjectType.Pipe:
     case TileObjectType.GlassWall:
     case TileObjectType.VibrationSensor:
@@ -247,6 +248,7 @@ const RECIPE_MATERIALS: ReadonlySet<ItemId> = new Set([ItemId.GrainSeed, ItemId.
 /** 습격 길찾기를 하는 코어 주변 반경과, 밤 습격이 나타나는 가장 먼 거리. */
 const RAID_FIELD_RADIUS = 56;
 const RAID_SPAWN_MAX = 45;
+const RARE_MATERIALS: ReadonlySet<ItemId> = new Set([ItemId.NestCrystal, ItemId.BossHeart, ItemId.Crystal]);
 const ORES: ReadonlySet<ItemId> = new Set([ItemId.CopperOre, ItemId.IronOre, ItemId.RareOre, ItemId.Coal, ItemId.TinOre, ItemId.Quartz]);
 const WALLS: ReadonlySet<TileObjectType> = new Set([TileObjectType.WoodWall, TileObjectType.StoneWallBuilt, TileObjectType.ReinforcedWall, TileObjectType.GlassWall]);
 
@@ -1084,7 +1086,7 @@ export class GameSimulation {
     }
   }
 
-  /** 이 장소에서 나올 전설 장비 하나. 다 나온 월드에서는 희귀 주괴를 준다. */
+  /** 이 장소에서 나올 전설 장비 하나. 다 나온 월드에서는 티타늄 주괴를 준다. */
   private takeRelic(source: RelicSource, x: number, y: number): ItemStack {
     const relic = pickRelic(source, this.guideFlags, this.nestRand(x + this.world.seed, y));
     if (!relic) return { ...RELIC_FALLBACK };
@@ -1558,10 +1560,12 @@ export class GameSimulation {
     n.night += 1;
     n.raidOn = [];
     n.calm = null;
-    if (this.outposts.length) {
-      const before = this.era;
-      n.data = (n.data ?? 0) + this.outposts.length;
-      this.announceEra(before);
+    // 결정은 노려진 전초기지를 곁에서 지킨 밤에만 나온다.
+    const defended = (n.held ?? []).length;
+    n.held = [];
+    if (defended) {
+      this.addStock(ItemId.Crystal, defended);
+      this.emitToast(`전초기지를 지켜 냈어요! 결정 ${defended}개를 창고에 넣었어요.`);
     }
     if (raided || won) {
       const sides = [...new Set(lost.map(({ coord }) => (this.coreCoord ? this.sideOf(coord) : '')))].filter(Boolean);
@@ -1599,7 +1603,7 @@ export class GameSimulation {
       this.emitToast(`${night}번째 밤을 버텼어요! 보상 카드를 ${picks > 1 ? `${picks}장 ` : ''}고르세요.`);
     } else if (this.coreCoord) {
       this.dropBags.push({ id: this.nextEntityId++, x: this.coreCoord.x + 0.5, y: this.coreCoord.y + 1.5, layer: this.coreCoord.layer, items: [{ id: ItemId.RareIngot, count: 2 }] });
-      this.emitToast(`${night}번째 밤을 버텼어요! 카드를 모두 모아서 희귀 주괴 2개를 코어 앞에 뒀어요.`);
+      this.emitToast(`${night}번째 밤을 버텼어요! 카드를 모두 모아서 티타늄 주괴 2개를 코어 앞에 뒀어요.`);
     }
     for (const listener of this.milestoneListeners) listener();
   }
@@ -2316,11 +2320,14 @@ export class GameSimulation {
     if (e.kind === 'meteor') {
       this.gift(p, ItemId.RareOre, 6);
       this.gift(p, ItemId.Quartz, 8);
-      this.emitToast('운석에서 희귀 광석 6개와 석영 8개를 캤어요.');
+      this.emitToast('운석에서 티타늄 광석 6개와 석영 8개를 캤어요.');
     } else {
       this.gift(p, ItemId.Wood, 60);
       this.gift(p, ItemId.Stone, 60);
-      if (e.kind === 'cargo') this.gift(p, ItemId.IronIngot, 8);
+      if (e.kind === 'cargo') {
+        this.gift(p, ItemId.IronIngot, 8);
+        this.addChips(1);
+      }
       else this.gift(p, ItemId.CopperIngot, 8);
       if (e.kind === 'cargo' && roll < 0.1) {
         const relic = this.takeRelic('hold', Math.floor(e.x), Math.floor(e.y));
@@ -2432,7 +2439,10 @@ export class GameSimulation {
     this.news(`${name} 전초기지를 뺏겼어`);
     this.enemies.splice(0, this.enemies.length, ...this.enemies.filter((e) => !(e.raidTarget?.x === at.x && e.raidTarget.y === at.y)));
     this.spawnNest('plains_nest', 'small', at).born = this.day;
-    if (this.nights?.raidOn) this.nights.raidOn = this.nights.raidOn.filter((k) => k !== tileKey(at));
+    if (this.nights?.raidOn) {
+      this.nights.raidOn = this.nights.raidOn.filter((k) => k !== tileKey(at));
+      this.nights.held = this.nights.held?.filter((k) => k !== tileKey(at));
+    }
     this.emitToast(`${name} 전초기지를 빼앗겼어요. 그 자리에 둥지가 생겼어요. 커지기 전에 부수세요!`);
   }
 
@@ -2489,6 +2499,24 @@ export class GameSimulation {
   }
 
   /** 낮에 그 밤 노려지는 전초기지를 정한다. 세운 날에는 노리지 않는다. */
+  private addChips(count: number): void {
+    const n = this.nights;
+    if (!n) return;
+    const before = this.era;
+    n.data = (n.data ?? 0) + count;
+    this.emitToast(`고대 칩 ${count}개를 찾았어요. (모두 ${n.data}개)`);
+    this.announceEra(before);
+  }
+
+  /** 노려진 전초기지 곁에 팀원이 있으면 지킨 것으로 적어 둔다. 무너지면 raidOn에서 빠진다. */
+  private markHeldOutposts(n: NightState): void {
+    for (const o of this.outposts) {
+      const key = tileKey({ x: o.x, y: o.y, layer: 0 });
+      if (!n.raidOn?.includes(key) || n.held?.includes(key)) continue;
+      if (this.getConnectedPlayers().some((p) => p.isAlive && p.layer === 0 && Math.hypot(p.x - o.x, p.y - o.y) <= OUTPOST.RADIUS)) (n.held ??= []).push(key);
+    }
+  }
+
   private planOutpostRaids(n: NightState): void {
     const ready = this.outposts.filter((o) => o.born < this.day);
     const count = outpostTargets(ready.length, this.nestRand(n.night + 911, this.day));
@@ -2527,6 +2555,7 @@ export class GameSimulation {
   /** 화산 전초기지의 건물은 조금씩 닳는다. 닳아서 부서지지는 않는다. */
   private tickOutposts(dt: number): void {
     if (!this.outposts.length) return;
+    if (this.nights?.started && this.isNight()) this.markHeldOutposts(this.nights);
     const time = (this.workSeconds.get('wear') ?? 0) + dt;
     if (time < 20) { this.workSeconds.set('wear', time); return; }
     this.workSeconds.set('wear', 0);
@@ -3162,6 +3191,7 @@ export class GameSimulation {
     if (spec.id === 'rocket' && this.rocketState) return '탈출 로켓은 하나만 지을 수 있어요.';
     if (short) return `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`;
     if (spec.object === TileObjectType.AutoMiner && VEIN_ORES[this.world.getTile(target).object] === undefined) return '채굴기는 광맥 위에만 지을 수 있어요.';
+    if (spec.object === TileObjectType.Gatherer && !this.gatherSources(target).length) return `채집기는 나무나 바위 ${GATHER_REACH}칸 안에 지어야 해요.`;
     if (spec.id !== 'outpost' && !this.isInBuildArea(target)) return '건설 범위 밖이에요. 연결기로 넓혀 주세요.';
     return this.canPlaceObjectAt(target, spec.object, playerId) ? null : '여기에는 지을 수 없어요.';
   }
@@ -3429,6 +3459,11 @@ export class GameSimulation {
       this.power.autoLink(tileKey(target));
       this.threat.addActivity(2.0);
       this.emitToast('연구소를 지었어요. 연결기로 잇고 우클릭해 연구를 골라 주세요.', p.id);
+    } else if (objType === TileObjectType.Gatherer) {
+      this.miners.set(tileKey(target), { coord: { ...target }, vein: TileObjectType.None, progress: 0, stored: 0 });
+      this.addPowerNodeFor(target, 'consumer', MINER_WATTS);
+      this.power.autoLink(tileKey(target));
+      this.emitToast('채집기를 지었어요. 연결기로 이으면 모으기 시작해요.', p.id);
     } else if (objType === TileObjectType.AutoMiner) {
       this.miners.set(tileKey(target), { coord: { ...target }, vein: existing.object, progress: 0, stored: 0 });
       this.addPowerNodeFor(target, 'consumer', MINER_WATTS);
@@ -3724,7 +3759,7 @@ export class GameSimulation {
           pl.openResearchCoord = null;
         }
       }
-    } else if (broken === TileObjectType.AutoMiner) {
+    } else if (broken === TileObjectType.AutoMiner || broken === TileObjectType.Gatherer) {
       const miner = this.miners.get(key);
       const ore = miner ? VEIN_ORES[miner.vein] : undefined;
       if (miner && ore !== undefined && byPlayer && miner.stored > 0) byPlayer.inventory.addItem(ore, miner.stored);
@@ -3920,7 +3955,7 @@ export class GameSimulation {
         this.closeModals(p.id);
         this.rideElevator(p); return;
       }
-      if (aimedObj === TileObjectType.AutoMiner) {
+      if (aimedObj === TileObjectType.AutoMiner || aimedObj === TileObjectType.Gatherer) {
         this.closeModals(p.id);
         this.useMiner(p, aimed); return;
       }
@@ -4552,7 +4587,7 @@ return;
       } else if (obj === TileObjectType.ResearchStation) {
         this.researchStations.set(key, { ...delta.coord });
         if (!this.power.nodes.has(key)) this.addPowerNodeFor(delta.coord, 'consumer', BALANCE.POWER_RESEARCH_STATION_WATTS);
-      } else if (obj === TileObjectType.AutoMiner) {
+      } else if (obj === TileObjectType.AutoMiner || obj === TileObjectType.Gatherer) {
         if (!this.power.nodes.has(key)) this.addPowerNodeFor(delta.coord, 'consumer', MINER_WATTS);
       } else if (obj === TileObjectType.GrowTray) {
         if (!this.power.nodes.has(key)) this.addPowerNodeFor(delta.coord, 'consumer', TRAY_WATTS);
@@ -4814,7 +4849,9 @@ return;
     const hubs = this.connectorHubs();
     for (const [key, miner] of this.miners) {
       if (!this.isLinked(miner.coord, hubs)) continue;
-      const ore = VEIN_ORES[miner.vein];
+      // 채집기는 광맥이 없고, 곁에 있는 것(나무·바위)을 종류마다 하나씩 모은다.
+      const gathered = miner.vein === TileObjectType.None ? this.gatherSources(miner.coord) : [];
+      const ore = miner.vein === TileObjectType.None ? gathered[0] : VEIN_ORES[miner.vein];
       if (ore === undefined || miner.stored >= MINER_STORE_MAX) continue;
       const power = this.power.satisfactionOf(key);
       if (power <= 0) continue;
@@ -4822,6 +4859,10 @@ return;
       if (miner.progress < 1) continue;
       miner.progress = 0;
       const post = this.outpostAt(miner.coord);
+      for (const extra of gathered.slice(1)) {
+        if (post && !post.link) post.store[extra] = Math.min(OUTPOST.STORE_MAX, (post.store[extra] ?? 0) + 1);
+        else this.addStock(extra, 1);
+      }
       if (post && !post.link) {
         miner.stored += 1;
         const have = post.store[ore] ?? 0;
@@ -4836,10 +4877,22 @@ continue;
     }
   }
 
+  /** 채집기가 닿는 곳에서 모을 수 있는 것. */
+  private gatherSources(at: TileCoord): ItemId[] {
+    const near = new Set<TileObjectType>();
+    for (let dy = -GATHER_REACH; dy <= GATHER_REACH; dy++) for (let dx = -GATHER_REACH; dx <= GATHER_REACH; dx++) near.add(this.world.getTile({ x: at.x + dx, y: at.y + dy, layer: at.layer }).object);
+    return GATHER_SOURCES.filter((source) => source.objects.some((object) => near.has(object))).map((source) => source.id);
+  }
+
   private useMiner(p: PlayerState, coord: TileCoord): void {
     const miner = this.miners.get(tileKey(coord));
     const ore = miner ? VEIN_ORES[miner.vein] : undefined;
     this.tryRelinkPowerNode(coord, p);
+    if (miner?.vein === TileObjectType.None) {
+      const names = this.gatherSources(coord).map((id) => getItemDefinition(id).displayName).join('·');
+      this.emitToast(!this.isLinked(coord) ? '연결기가 닿지 않아 멈춰 있어요.' : names ? `채집기 · ${names}을(를) 모으는 중` : '곁에 나무나 바위가 없어 쉬고 있어요.', p.id);
+      return;
+    }
     if (!miner || ore === undefined) return;
     const name = getItemDefinition(ore).displayName;
     this.emitToast(!this.isLinked(coord) ? '연결기가 닿지 않아 멈춰 있어요.' : `${name} 채굴기 · 창고에 ${this.stock.get(ore) ?? 0}개`, p.id);
@@ -5049,6 +5102,7 @@ return;
       const relic = this.takeRelic('hold', coord.x, coord.y);
       chest.addItem(relic.id, relic.count);
     }
+    if (start < 0) this.addChips(1);
     this.guideFlags.add('gather');
     for (const listener of this.milestoneListeners) listener();
   }
@@ -6270,8 +6324,8 @@ return;
         if (enemy.kind === 'spore') this.addSporeCloud(enemy, enemy.x, enemy.y, 0, BALANCE.SPORE_DEATH_CLOUD_SECONDS);
         if (enemy.leader) {
           this.dropBags.push({ id: this.nextEntityId++, x: enemy.x, y: enemy.y, layer: enemy.layer,
-            items: [{ id: ItemId.MechanicalPart, count: SIEGE_LEADER.REWARD_PARTS }] });
-          this.emitToast('공성 대장을 쓰러뜨렸어요! 기계 부품을 떨어뜨렸어요.');
+            items: [{ id: ItemId.MechanicalPart, count: SIEGE_LEADER.REWARD_PARTS }, { id: ItemId.NestCrystal, count: 1 }] });
+          this.emitToast('공성 대장을 쓰러뜨렸어요! 괴수 핵과 기계 부품을 떨어뜨렸어요.');
         }
       }
     }
@@ -6571,7 +6625,7 @@ return;
       const expEv: ExplosionEvent = { x: nest.x, y: nest.y, radius: nest.radius + 1.8 };
       for (const l of this.explosionListeners) l(expEv);
       this.emitToast(
-        `${cfg.label} ${NEST_ARCHETYPES[nest.archetypeId].displayName} 영구 제거 · 결정체 ×${cfg.crystalDrops}`,
+        `${cfg.label} ${NEST_ARCHETYPES[nest.archetypeId].displayName} 영구 제거 · 괴수 핵 ×${cfg.crystalDrops}`,
       );
 
       if (this.threat.upcomingNestId === nest.id) {
@@ -7300,7 +7354,8 @@ return;
     if (first) {
       this.restoreLosses();
     } else {
-      for (const [id, count] of this.stock) this.stock.set(id, Math.floor(count * (1 - CORE_LOSS.STOCK)));
+      // 직접 가져온 희귀 재료는 남는다.
+      for (const [id, count] of this.stock) if (!RARE_MATERIALS.has(id)) this.stock.set(id, Math.floor(count * (1 - CORE_LOSS.STOCK)));
       this.setCoreLevel(Math.max(1, core.level - 1) as 1 | 2 | 3);
       const buildings = this.world.getModifiedTiles().filter(({ coord, newTile }) => newTile.object !== TileObjectType.Chest && newTile.object !== TileObjectType.OutpostCore && newTile.object !== TileObjectType.RocketPad && !this.outpostAt(coord) && buildingFor(newTile.object, this.buildingMod(coord)?.kind));
       for (const { coord } of buildings) this.destroyTileObject(coord, null);
@@ -7348,7 +7403,10 @@ return;
         this.turrets.set(key, { coord: { ...coord }, ammo: 0, maxAmmo: BALANCE.TURRET_MAX_AMMO, fireTimer: 0, aimAngleRad: 0, targetEnemyId: null });
         this.addPowerNodeFor(coord, 'consumer', this.turretWatts);
       } else if (object === TileObjectType.Relay) this.addPowerNodeFor(coord, 'relay', BALANCE.POWER_RELAY_WATTS);
-      else if (object === TileObjectType.AutoMiner) {
+      else if (object === TileObjectType.Gatherer) {
+        this.miners.set(key, { coord: { ...coord }, vein: TileObjectType.None, progress: 0, stored: 0 });
+        this.addPowerNodeFor(coord, 'consumer', MINER_WATTS);
+      } else if (object === TileObjectType.AutoMiner) {
         this.miners.set(key, { coord: { ...coord }, vein: vein!, progress: 0, stored: 0 });
         this.addPowerNodeFor(coord, 'consumer', MINER_WATTS);
       }
@@ -7370,7 +7428,7 @@ return;
   /** 이어진 채굴기가 하나라도 있는지. */
   public get minerLinked(): boolean {
     const hubs = this.connectorHubs();
-    return [...this.miners.values()].some((m) => this.isLinked(m.coord, hubs));
+    return [...this.miners.values()].some((m) => m.vein !== TileObjectType.None && this.isLinked(m.coord, hubs));
   }
 
   /** 대포(포탑)·탄약·이어진 채굴기가 갖춰지면 첫날 준비가 끝나고 해가 다시 움직인다. */
@@ -7394,7 +7452,9 @@ return;
     const n = this.nights;
     const p = this.players.get(playerId);
     if (!n || !p?.isAlive || !this.coreCoord || n.great) return false;
-    if ((n.tier ?? 0) >= MAX_TIER && (this.coreState?.level ?? 1) >= 3) return false;
+    // 엔진에 넣을 심장이 모자라면 5승 뒤에도 부를 수 있다.
+    const needsHeart = !!this.rocketState && this.rocketState.stage < 2 && (this.stock.get(ItemId.BossHeart) ?? 0) < 2;
+    if ((n.tier ?? 0) >= MAX_TIER && (this.coreState?.level ?? 1) >= 3 && !needsHeart) return false;
     if (this.practicing) {
       this.emitToast('첫 밤 준비를 먼저 마쳐 주세요.', playerId);
       return false;
@@ -7424,6 +7484,9 @@ return;
     const level = Math.min(3, core.level + 1) as 2 | 3;
     const grown = level > core.level;
     this.setCoreLevel(level);
+    this.addStock(ItemId.BossHeart, 1);
+    this.addStock(ItemId.NestCrystal, 3);
+    this.emitToast('대습격 대장에게서 보스의 심장 1개와 괴수 핵 3개를 얻었어요.');
     this.emitToast(grown ? `대습격을 막아 냈어요! 코어가 Lv.${level}이 됐어요.` : '대습격을 막아 냈어요! 밤이 더 거세지고 그만큼 더 버틸 만해졌어요.');
   }
 

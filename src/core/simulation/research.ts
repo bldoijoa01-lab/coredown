@@ -49,11 +49,11 @@ export const findResearch = (id: string): ResearchSpec | undefined => RESEARCH.f
 export const researchFor = (buildingId: string): ResearchSpec | undefined => RESEARCH.find((r) => r.unlocks.includes(buildingId));
 
 /** 지금 시대(1~5). 앞 시대의 연구를 모두 마치고 그만큼 대습격을 이겨야 넘어간다. */
-/** 그 시대에서 넘어가려면 필요한 연구 자료. 전초기지가 열리기 전(1시대)에는 없다. */
-export const ERA_DATA = [0, 0, 3, 6, 10] as const;
+/** 그 시대에서 넘어가려면 지금까지 찾았어야 하는 고대 칩 수. 원정에서만 나오고 쓰이지 않고 남는다. */
+export const ERA_CHIPS = [0, 0, 1, 3, 5] as const;
 
 export function currentEra(done: readonly ResearchId[], tier: number, data = 0): number {
   let era = 1;
-  while (era < ERA_NAMES.length && tier >= era && data >= ERA_DATA[era]! && RESEARCH.filter((r) => r.era === era).every((r) => done.includes(r.id))) era += 1;
+  while (era < ERA_NAMES.length && tier >= era && data >= ERA_CHIPS[era]! && RESEARCH.filter((r) => r.era === era).every((r) => done.includes(r.id))) era += 1;
   return era;
 }
