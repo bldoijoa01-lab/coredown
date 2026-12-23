@@ -2750,7 +2750,7 @@ return;
       ctx.fill();
     }
 
-    // 원정지: 마름모(괴수 굴 보라, 추락선 하늘색). 비어 있으면 지운다.
+    // 원정지: 마름모(괴수 굴 보라, 추락선 하늘색, 결정 동굴 흰색). 비어 있으면 지운다.
     for (const site of center.layer === 0 ? sim.expeditions : []) {
       if (site.cleared !== undefined) continue;
       const ex = Math.min(size - 5, Math.max(5, half + (site.x - center.x) / step));

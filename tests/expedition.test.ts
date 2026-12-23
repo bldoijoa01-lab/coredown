@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEN, GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, WRECK, deserializeSimulation, serializeSimulation,
+  CAVE, DEN, GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, WRECK, deserializeSimulation, serializeSimulation,
 } from '../src/core';
 
 const found = () => {
@@ -104,6 +104,64 @@ describe('추락선', () => {
       sim.day = WRECK.DAY;
       sim['tickExpeditions']();
       expect(sim.expeditions.map((s) => s.kind)).toEqual(['den', 'wreck']);
+    }
+  });
+});
+
+describe('원정지 부하', () => {
+  it('stay at their post instead of marching on the base', () => {
+    const { sim, site } = found();
+    visit(sim, site.x, site.y);
+    Object.assign(sim.player, { x: sim.coreCoord!.x + 0.5, y: sim.coreCoord!.y + 2 });
+    for (let t = 0; t < 30; t += 0.05) sim['tickEnemies'](0.05);
+    for (const e of sim.enemies.filter((o) => o.guardAt)) expect(Math.hypot(e.x - e.guardAt!.x, e.y - e.guardAt!.y)).toBeLessThan(3);
+  });
+});
+
+describe('결정 동굴', () => {
+  const dig = () => {
+    const sim = new GameSimulation(7, 256, { worldLayout: NEW_WORLD_LAYOUT });
+    sim['activateShipBase'](sim.player);
+    Object.defineProperty(sim, 'era', { get: () => CAVE.ERA });
+    sim['tickExpeditions']();
+    return { sim, site: sim.expeditions.find((s) => s.kind === 'cave')! };
+  };
+  const hit = (sim: GameSimulation, index: number) => {
+    const m = sim.siteMarks.find((o) => o.kind === 'vein' && o.index === index)!;
+    Object.assign(sim.player, { x: m.x, y: m.y, attackCooldownTimer: 0 });
+    sim['handleInteractFor'](sim.player, m.x, m.y);
+  };
+
+  it('is dark inside, brings a swarm with every swing, and pays crystals', () => {
+    const { sim, site } = dig();
+    Object.assign(sim.player, { x: site.x + 0.5, y: site.y + 0.5 });
+    expect(sim.inDarkCave()).toBe(true);
+    const before = sim.stock.get(ItemId.Crystal) ?? 0;
+    hit(sim, 0);
+    expect(sim.enemies.filter((e) => e.guardAt)).toHaveLength(CAVE.SWARM);
+    for (let vein = 0; vein < CAVE.VEINS; vein++) while (sim.siteMarks.some((m) => m.kind === 'vein' && m.index === vein)) hit(sim, vein);
+    expect((sim.stock.get(ItemId.Crystal) ?? 0) - before).toBeGreaterThanOrEqual(CAVE.VEINS);
+    expect(sim.enemies.filter((e) => e.guardAt).length).toBeLessThanOrEqual(CAVE.SWARM_MAX);
+    expect(site.cleared).toBe(sim.day);
+    sim.day += CAVE.RESPAWN_DAYS;
+    sim['tickExpeditions']();
+    expect(site.cleared).toBeUndefined();
+    expect(sim.siteMarks.filter((m) => m.kind === 'vein')).toHaveLength(CAVE.VEINS);
+  });
+
+  it('waits for the second era and finds room on every seed', () => {
+    const early = new GameSimulation(7, 256, { worldLayout: NEW_WORLD_LAYOUT });
+    early['activateShipBase'](early.player);
+    early.day = 20;
+    early['tickExpeditions']();
+    expect(early.expeditions.some((s) => s.kind === 'cave')).toBe(false);
+    for (let seed = 1; seed <= 20; seed++) {
+      const sim = new GameSimulation(seed, 256, { worldLayout: NEW_WORLD_LAYOUT });
+      sim['activateShipBase'](sim.player);
+      Object.defineProperty(sim, 'era', { get: () => CAVE.ERA });
+      sim.day = 5;
+      sim['tickExpeditions']();
+      expect(sim.expeditions.map((s) => s.kind)).toEqual(['den', 'wreck', 'cave']);
     }
   });
 });

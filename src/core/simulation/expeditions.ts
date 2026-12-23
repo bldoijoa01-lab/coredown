@@ -1,8 +1,8 @@
 /**
  * 반복 원정지(docs/GAME_DESIGN.md '반복 원정지'). 비워도 며칠 뒤 다시 생긴다.
- * 괴수 굴(괴수 핵)과 추락선(고대 칩)이 있다. 값은 초안이다.
+ * 괴수 굴(괴수 핵), 추락선(고대 칩), 결정 동굴(결정)이 있다. 값은 초안이다.
  */
-export type SiteKind = 'den' | 'wreck';
+export type SiteKind = 'den' | 'wreck' | 'cave';
 
 export interface ExpeditionSite {
   readonly kind: SiteKind;
@@ -19,19 +19,23 @@ export interface ExpeditionSite {
   opened?: number;
   quiet?: number;
   taken?: number;
+  /** 결정 동굴: 광맥마다 캔 횟수. */
+  mined?: readonly number[];
 }
 
-export const SITE_NAMES: Record<SiteKind, string> = { den: '괴수 굴', wreck: '추락선' };
-export const SITE_COLORS: Record<SiteKind, string> = { den: '#c58aff', wreck: '#6fd6ff' };
+export const SITE_NAMES: Record<SiteKind, string> = { den: '괴수 굴', wreck: '추락선', cave: '결정 동굴' };
+export const SITE_COLORS: Record<SiteKind, string> = { den: '#c58aff', wreck: '#6fd6ff', cave: '#f4f0ff' };
 
-/** 추락선의 문과 상자. 타일이 아니라 우클릭하는 표식이다. */
+/** 추락선의 문·상자와 동굴의 광맥. 타일이 아니라 우클릭하는 표식이다. */
 export interface SiteMark {
-  readonly kind: 'hatch' | 'crate';
+  readonly kind: 'hatch' | 'crate' | 'vein';
   readonly index: number;
   readonly x: number;
   readonly y: number;
   /** 그 방의 파수꾼이 살아 있다. */
   readonly locked: boolean;
+  /** 광맥을 몇 번 더 쳐야 하는지. */
+  readonly left?: number;
 }
 
 export const DEN = {
@@ -126,4 +130,46 @@ export function wreckLayout(roll: (i: number) => number): WreckLayout {
     crates: [{ dx: -4 * side, dy: corner(5) }, { dx: 0, dy: corner(6) }, { dx: 5 * side, dy: 0 }],
     rooms: [{ dx: -4 * side, dy: 0 }, { dx: 0, dy: 0 }, { dx: 5 * side, dy: 0 }],
   };
+}
+
+export const CAVE = {
+  /** 열리는 시대. */
+  ERA: 2,
+  NEAR: 40,
+  FAR: 62,
+  FAR_BONUS_AT: 50,
+  RADIUS: 6,
+  RESPAWN_DAYS: 4,
+  VEINS: 4,
+  /** 광맥 하나를 쳐야 하는 횟수와 다음에 칠 때까지의 초. */
+  HITS: 3,
+  HIT_SECONDS: 1,
+  /** 칠 때마다 몰려오는 수와 한꺼번에 있을 수 있는 수. */
+  SWARM: 2,
+  SWARM_MAX: 12,
+} as const;
+
+/**
+ * 두꺼운 바위 둔덕 속의 빈 굴. 좁은 입구가 하나 있고 안쪽에 결정 광맥이 있다.
+ * 올 때마다 입구의 방향과 광맥 자리가 달라진다.
+ */
+export function caveLayout(roll: (i: number) => number): {
+  readonly tiles: readonly { readonly dx: number; readonly dy: number; readonly wall: boolean }[];
+  readonly veins: readonly { readonly dx: number; readonly dy: number }[];
+} {
+  const r = CAVE.RADIUS;
+  const gate = roll(1) * Math.PI * 2;
+  const tiles: { dx: number; dy: number; wall: boolean }[] = [];
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const d = Math.hypot(dx, dy);
+    if (d > r + 0.5) continue;
+    // 입구는 폭 두 칸 남짓의 통로다.
+    const along = dx * Math.cos(gate) + dy * Math.sin(gate), off = Math.abs(dy * Math.cos(gate) - dx * Math.sin(gate));
+    tiles.push({ dx, dy, wall: d > r - 1.6 && !(along > 0 && off <= 1.2) });
+  }
+  const veins = [0.45, 0.8, 1.2, 1.55].map((turn, i) => {
+    const a = gate + Math.PI * turn, far = 2.6 + roll(2 + i) * 0.8;
+    return { dx: Math.round(Math.cos(a) * far), dy: Math.round(Math.sin(a) * far) };
+  });
+  return { tiles, veins };
 }
