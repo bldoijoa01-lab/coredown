@@ -100,7 +100,7 @@ import {
 } from './playerState';
 import { ThreatSystem, directionLabel } from './threatSystem';
 import { CARD_FX, CARDS, LASTING_CARDS, drawCards, tallyVotes, type CardId } from './dawnCards';
-import { NIGHT, attackCount, bossStrength, createNights, isBossNight, noiseBonus, planAttacks, planGreatRaid, strengthCap, waveShare, waveTimes, type NightState } from './nightRaids';
+import { NIGHT, attackCount, bossStrength, createNights, isBossNight, nightStrength, noiseBonus, planAttacks, planGreatRaid, strengthCap, wildAttacks, waveShare, waveTimes, type NightState } from './nightRaids';
 import { evaluateAdvancements } from './advancements';
 import { evaluateLore } from './lore';
 import { DASH_BOOTS_MULT, GLOVES_COOLDOWN_MULT, HEART_COOLDOWN_SECONDS, HEART_HP_RATIO, RELICS, RELIC_FALLBACK, pickRelic, relicFlag, relicFoundFlag, type RelicSource } from './relics';
@@ -1499,9 +1499,15 @@ export class GameSimulation {
   private planNight(n: NightState): void {
     Object.assign(n, { planned: true, sent: 0, waves: n.night > 5 || isBossNight(n.night) ? 3 : 2, damaged: false, lost: false, hold: 0 });
     const rand = (i: number): number => this.nestRand(i + 701, n.night);
-    n.attacks = n.great ? planGreatRaid(n.tier ?? 0, this.nests, this.coreCoord!, rand)
-      : planAttacks(n.night, this.nests, this.coreCoord!, (raid) => this.guideFlags.has(`raid-seen:${raid}`), rand,
-        Math.min(n.night, strengthCap(n.tier ?? 0)));
+    this.checkGreatDeadline(n);
+    const seen = (raid: RaidTypeId): boolean => this.guideFlags.has(`raid-seen:${raid}`);
+    const strength = nightStrength(n.night, strengthCap(n.tier ?? 0));
+    if (n.great) n.attacks = planGreatRaid(n.tier ?? 0, this.nests, this.coreCoord!, rand);
+    else {
+      const hasNest = this.nests.some((nest) => nest.layer === this.coreCoord!.layer);
+      n.attacks = hasNest ? planAttacks(n.night, this.nests, this.coreCoord!, seen, rand, strength)
+        : wildAttacks(n.night, this.coreCoord!, seen, rand, strength);
+    }
     if (n.great) n.waves = 3;
     this.planOutpostRaids(n);
     // 오래 둔 둥지는 본진으로도 습격대를 보낸다.
@@ -1512,6 +1518,17 @@ export class GameSimulation {
     }
     n.raided = n.attacks.length > 0 || !!n.raidOn?.length;
     if (n.attacks.length) this.emitToast(`함선 AI · 오늘 밤(${n.great ? '대습격' : `${n.night}번째`})은 ${this.describeAttacks(n)}. 지도(M)에서 방향을 확인하세요.`);
+  }
+
+  /** 대습격을 너무 오래 미루면 그날 밤 저절로 온다. 계획을 세우는 낮에 알린다. */
+  private checkGreatDeadline(n: NightState): void {
+    // 처음 보는 월드: 새 월드는 25번째 밤, 기한이 지난 예전 월드는 며칠 뒤, 이미 깬 팀은 지금부터 다시 센다.
+    n.greatDue ??= (n.tier ?? 0) > 0 ? n.night + NIGHT.GREAT_DEADLINE
+      : n.night < NIGHT.GREAT_DEADLINE ? NIGHT.GREAT_DEADLINE : n.night + NIGHT.GREAT_GRACE;
+    if (n.great || (n.tier ?? 0) >= MAX_TIER || n.night < n.greatDue) return;
+    Object.assign(n, { great: true, forced: true, greatVotes: [] });
+    this.news('대습격을 오래 미뤄서 저절로 몰려왔어');
+    this.emitToast('⚠ 더는 미룰 수 없어요! 오늘 밤 대습격이 저절로 와요.');
   }
 
   /** 카드가 바꾼 오늘 밤의 적 수 배율. */
@@ -1560,7 +1577,7 @@ export class GameSimulation {
     n.attacks.forEach((a, i) => {
       const nest = this.nests.find((other) => other.id === a.nestId) ?? null;
       const cap = 5 + (n.tier ?? 0) * 5;
-      const boss = !last ? 0 : n.great ? bossStrength(cap) * GREAT_BOSS_MULT : bossStrength(Math.min(Math.max(5, n.night), cap));
+      const boss = !last ? 0 : n.great ? bossStrength(cap) * GREAT_BOSS_MULT : bossStrength(Math.max(5, nightStrength(n.night, cap)));
       if (counts[i]) this.spawnWave(counts[i]!, a.directionRad, n.night > 5 || n.great ? 2 : 1, nest, this.coreCoord, a.raid, boss);
       if (a.raid) this.guideFlags.add(`raid-seen:${a.raid}`);
       if (n.sent === 0 && nest) nest.wavesDispatched += 1;
@@ -1587,8 +1604,9 @@ export class GameSimulation {
     const { night, damaged, raided } = n;
     const won = !!n.great && !n.lost;
     if (won) this.winGreatRaid(n);
+    if (n.great) n.greatDue = n.night + NIGHT.GREAT_DEADLINE;
     if (!n.lost) n.weak = Math.max(0, (n.weak ?? 0) - 1);
-    Object.assign(n, { great: false, greatVotes: [] });
+    Object.assign(n, { great: false, forced: false, greatVotes: [] });
     Object.assign(n, { planned: false, started: false, sent: 0, remaining: 0, noise: 0, braced: [], phoenix: [], backupUsed: 0 });
     n.attacks = [];
     if (n.lost) { this.emitToast('날이 밝았어요. 같은 밤을 다시 준비해요.'); return; }
@@ -2637,7 +2655,7 @@ export class GameSimulation {
   private raidOutposts(n: NightState): void {
     const online = Math.max(1, this.getConnectedPlayers().length);
     const scale = online === 1 ? 0.7 : 0.7 + online * 0.3;
-    const count = Math.max(3, Math.round((4 + Math.min(n.night, strengthCap(n.tier ?? 0)) * 0.6) * scale * (n.weak ? CORE_LOSS.WEAK_SCALE : 1)));
+    const count = Math.max(3, Math.round((4 + nightStrength(n.night, strengthCap(n.tier ?? 0)) * 0.6) * scale * (n.weak ? CORE_LOSS.WEAK_SCALE : 1)));
     for (const o of this.outposts) {
       const at = { x: o.x, y: o.y, layer: 0 };
       if (!n.raidOn?.includes(tileKey(at))) continue;
@@ -6368,7 +6386,7 @@ return;
         isNestGuard: false,
       });
       enemy.facingX = Math.cos(ang) > 0 ? -1 : 1;
-      if (sourceNest) enemy.raidTarget = { ...target };
+      if (sourceNest || this.nights?.started) enemy.raidTarget = { ...target };
       if (raid) enemy.raid = raid;
       if (this.nights?.started && this.nights.night === 1 && !this.nights.great) enemy.attackDamage = Math.ceil(enemy.attackDamage / 2);
       if (raid === 'rush') enemy.hp = enemy.maxHp = Math.max(10, Math.round(enemy.maxHp * 0.6));
@@ -7718,6 +7736,8 @@ return;
     const n = this.nights!, core = this.coreState!;
     const first = !n.losses;
     n.losses = (n.losses ?? 0) + 1;
+    // 코어를 잃어도 대습격은 치른 것이다. 다음 기한을 다시 센다.
+    if (n.great && n.started) n.greatDue = n.night + NIGHT.GREAT_DEADLINE;
     this.news('코어가 깨졌다가 다시 켜졌어');
     this.clearRaid();
     // 발사 준비는 처음부터. 조립한 부품은 남는다.
@@ -7736,7 +7756,7 @@ return;
     if (tile.object === TileObjectType.Core) { tile.objectHp = tile.objectMaxHp; this.world.setTile(core.coord, tile); }
     this.nightLosses = [];
     Object.assign(n, { planned: false, started: false, sent: 0, remaining: 0, noise: 0, hold: 0, attacks: [], braced: [], phoenix: [], backupUsed: 0,
-      great: false, greatVotes: [], weak: CORE_LOSS.WEAK_NIGHTS, fell: true });
+      great: false, forced: false, greatVotes: [], weak: CORE_LOSS.WEAK_NIGHTS, fell: true });
     if (this.timeOfDay >= 0.2) this.day += 1;
     this.timeOfDay = 0.2;
     for (const p of this.players.values()) this.respawnPlayerAtCore(p, '코어가 다시 켜졌어요. 기지에서 일어났어요.');
