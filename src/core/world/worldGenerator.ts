@@ -15,6 +15,14 @@ function facility(type: TileObjectType, displayName: string, maxHp: number, refu
     secondaryDrop: ItemId.None, secondaryDropCount: 0, isPlayerBuilt: refundItem !== ItemId.None, refundItem, regrowSeconds: 0 };
 }
 
+/** 캐면 없어지는 광석 덩어리. */
+function lump(type: TileObjectType, displayName: string, maxHp: number, requiredToolTier: ToolTier, primaryDrop: ItemId, primaryDropCount: number): TileObjectDefinition {
+  return {
+    type, displayName, maxHp, requiredToolTier, primaryDrop, primaryDropCount, secondaryDrop: ItemId.Stone, secondaryDropCount: 1,
+    isPlayerBuilt: false, refundItem: ItemId.None, regrowSeconds: 0,
+  };
+}
+
 function wildPlant(type: TileObjectType, displayName: string, primaryDrop: ItemId, count: number, secondaryDrop = ItemId.None): TileObjectDefinition {
   return { type, displayName, maxHp: 12, requiredToolTier: ToolTier.Hand, primaryDrop, primaryDropCount: count,
     secondaryDrop, secondaryDropCount: secondaryDrop === ItemId.None ? 0 : 1, isPlayerBuilt: false, refundItem: ItemId.None, regrowSeconds: 240 };
@@ -156,6 +164,10 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   [TileObjectType.ElevatorBroken]: facility(TileObjectType.ElevatorBroken, '고장 난 승강기', 0),
   [TileObjectType.Elevator]: facility(TileObjectType.Elevator, '승강기', 0),
   [TileObjectType.Bedrock]: facility(TileObjectType.Bedrock, '암반', 0),
+  [TileObjectType.CrystalLump]: lump(TileObjectType.CrystalLump, '크리스탈 덩어리', 60, ToolTier.Stone, ItemId.CopperOre, 5),
+  [TileObjectType.IronLump]: lump(TileObjectType.IronLump, '철 덩어리', 90, ToolTier.Stone, ItemId.IronOre, 5),
+  [TileObjectType.TitaniumLump]: lump(TileObjectType.TitaniumLump, '티타늄 덩어리', 130, ToolTier.Iron, ItemId.RareOre, 4),
+  [TileObjectType.GlitterRock]: lump(TileObjectType.GlitterRock, '반짝이는 바위', 70, ToolTier.Hand, ItemId.CopperOre, 15),
   [TileObjectType.CopperOreWall]: {
     type: TileObjectType.CopperOreWall,
     displayName: '붉은 크리스탈 광맥',
@@ -504,7 +516,7 @@ export function createTileWithObject(
   };
 }
 
-function hash01(x: number, y: number, layer: number, seed: number): number {
+export function hash01(x: number, y: number, layer: number, seed: number): number {
   let h = seed >>> 0;
   h ^= Math.imul(x, 374761393);
   h = ((h << 13) | (h >>> 19)) >>> 0;
@@ -516,7 +528,7 @@ function hash01(x: number, y: number, layer: number, seed: number): number {
   return (h & 0x00ffffff) / 16777215;
 }
 
-function valueNoise(x: number, y: number, layer: number, frequency: number, seed: number): number {
+export function valueNoise(x: number, y: number, layer: number, frequency: number, seed: number): number {
   const sx = x * frequency;
   const sy = y * frequency;
   const x0 = Math.floor(sx);

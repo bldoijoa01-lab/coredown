@@ -2138,7 +2138,9 @@ export class PixiRenderer {
       else this.crumble(fallen, 0.24);
     }
     const mine = this.isNearPlayer(ev.coord);
-    if (mine) this.shakeIntensity = Math.max(this.shakeIntensity, 2.6);
+    const jackpot = ev.objectType === TileObjectType.GlitterRock;
+    if (jackpot) for (const color of [0xffd23f, 0xfffbe0, 0xff4d72]) this.miningFx.burst(cx, cy, cx, cy + 1, color, 24, 3.4);
+    if (mine) this.shakeIntensity = Math.max(this.shakeIntensity, jackpot ? 6 : 2.6);
 
     ev.drops.forEach((drop, idx) => {
       const itemDef = getItemDefinition(drop.id);

@@ -111,6 +111,12 @@ export enum TileObjectType {
   OutpostCore = 68,
   /** 곁의 나무·바위에서 목재·돌을 자동으로 모은다. */
   Gatherer = 69,
+  /** 바위산 속에 숨은 광석 덩어리. 광맥과 달리 캐면 없어진다. */
+  CrystalLump = 90,
+  IronLump = 91,
+  TitaniumLump = 92,
+  /** 캐면 광석이 한꺼번에 쏟아지는 반짝이는 바위. */
+  GlitterRock = 93,
   /** 큰 건물이 차지하는 나머지 칸. 진짜 건물은 `part`가 가리키는 기준 칸에 있다. */
   BuildingPart = 70,
   /** 방어 건물. 문은 우리만 지나가고, 가시·늪은 밟고 지나갈 수 있다. */

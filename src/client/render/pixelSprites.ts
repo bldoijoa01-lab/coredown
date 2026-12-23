@@ -289,13 +289,37 @@ function buildCrystalTreeCanvas(): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#1c102e'), 11, 25, 6.5, 2.5, 0.30);
 }
 
+/** 캐면 없어지는 덩어리: [어두운 면, 밝은 면, 반짝임]. 광맥의 납작한 점과 달리 굵은 결정이 솟아 있다. */
+const ROCK_LUMPS: Partial<Record<TileObjectType, readonly [string, string, string]>> = {
+  [TileObjectType.CrystalLump]: ['#c4204a', '#ff4d72', '#ffd0da'],
+  [TileObjectType.IronLump]: ['#7f95b3', '#c3d6ee', '#ffffff'],
+  [TileObjectType.TitaniumLump]: ['#7a3fd0', '#b678ff', '#f3d6ff'],
+  [TileObjectType.GlitterRock]: ['#c98612', '#ffd23f', '#fffbe0'],
+};
+
+/** 바위 윗면에 솟은 결정 세 개. */
+function drawLump(ctx: CanvasRenderingContext2D, variant: number, [dark, light, spark]: readonly [string, string, string]): void {
+  const shift = variant & 1;
+  for (const [x, base, w, h] of [[2 + shift, 13, 3, 6], [10 - shift, 14, 4, 7], [5 + shift, 15, 5, 11]] as const) {
+    for (let row = 0; row < h; row++) {
+      const half = row === 0 ? 1 : Math.min(w, 1 + row);
+      const left = x + Math.floor((w - half) / 2);
+      px(ctx, left - 1, base - h + row, half + 2, 1, '#1b202b');
+      px(ctx, left, base - h + row, half, 1, light);
+      px(ctx, left + Math.ceil(half / 2), base - h + row, Math.floor(half / 2), 1, dark);
+    }
+    px(ctx, x - 1, base, w + 2, 1, '#1b202b');
+    px(ctx, x + Math.floor((w - 1) / 2), base - h + 2, 1, 2, spark);
+  }
+}
+
 /** 이어진 바위의 방향 비트. 붙은 바위끼리는 사이의 테두리를 지워 한 덩어리로 보인다. */
 export const ROCK_LINK = { N: 1, E: 2, S: 4, W: 8, NE: 16, SE: 32, SW: 64, NW: 128 } as const;
 
 export function isRockWall(obj: TileObjectType): boolean {
   return obj === TileObjectType.StoneWall || obj === TileObjectType.CopperOreWall || obj === TileObjectType.IronOreWall ||
     obj === TileObjectType.RareOreWall || obj === TileObjectType.CoalWall || obj === TileObjectType.TinWall ||
-    obj === TileObjectType.QuartzWall || obj === TileObjectType.Bedrock;
+    obj === TileObjectType.QuartzWall || obj === TileObjectType.Bedrock || ROCK_LUMPS[obj] !== undefined;
 }
 
 /** 모서리 대각선은 양옆이 모두 바위일 때만 뜻이 있다. 그림 가짓수를 줄이려고 나머지는 지운다. */
@@ -316,7 +340,7 @@ const ROCK_BOTTOM = 19;
  * 바위 한 칸(16×20). 윗면은 옆 바위와 이어지고, 아래가 트인 칸만 앞면 절벽이 보인다.
  * 그림의 위 16줄이 타일 한 칸이고 나머지는 아래 칸으로 드리운다.
  */
-function buildRockWallCanvas(mask: number, variant: number, oreCol?: string, oreHi?: string): HTMLCanvasElement {
+function buildRockWallCanvas(mask: number, variant: number, oreCol?: string, oreHi?: string, lump?: readonly [string, string, string]): HTMLCanvasElement {
   const L = ROCK_LINK;
   const [c, ctx] = makeCanvas(16, 20);
   const n = !!(mask & L.N), e = !!(mask & L.E), s = !!(mask & L.S), w = !!(mask & L.W);
@@ -385,6 +409,7 @@ function buildRockWallCanvas(mask: number, variant: number, oreCol?: string, ore
   // 안쪽으로 꺾인 구석은 옆 칸의 테두리와 이어지게 점을 찍는다.
   if (n && e && !(mask & L.NE)) px(ctx, 15, 0, 1, 1, ROCK_EDGE);
   if (n && w && !(mask & L.NW)) px(ctx, 0, 0, 1, 1, ROCK_EDGE);
+  if (lump) drawLump(ctx, variant, lump);
   return addOutline(c, ROCK_EDGE);
 }
 
@@ -1519,7 +1544,7 @@ export class PixelSpriteAtlas {
     const variant = hash2D(wx, wy, 173) & 3;
     const key = `rock/${obj}/${mask}/${variant}`;
     let texture = this.surveyTextures.get(key);
-    if (!texture) { texture = toNearestTexture(buildRockWallCanvas(mask, variant, ...(ROCK_ORES[obj] ?? []))); this.surveyTextures.set(key, texture); }
+    if (!texture) { texture = toNearestTexture(buildRockWallCanvas(mask, variant, ROCK_ORES[obj]?.[0], ROCK_ORES[obj]?.[1], ROCK_LUMPS[obj])); this.surveyTextures.set(key, texture); }
     return texture;
   }
 
@@ -1538,6 +1563,7 @@ export class PixelSpriteAtlas {
         return this.crystalTreeTexture;
       case TileObjectType.StoneWall: case TileObjectType.CopperOreWall: case TileObjectType.IronOreWall: case TileObjectType.RareOreWall:
       case TileObjectType.CoalWall: case TileObjectType.TinWall: case TileObjectType.QuartzWall:
+      case TileObjectType.CrystalLump: case TileObjectType.IronLump: case TileObjectType.TitaniumLump: case TileObjectType.GlitterRock:
         return this.getRockTexture(obj, wx, wy, 0);
       case TileObjectType.ElevatorBroken: case TileObjectType.Elevator: case TileObjectType.Bedrock: {
         const kind = obj === TileObjectType.ElevatorBroken ? 'broken' : obj === TileObjectType.Elevator ? 'lift' : 'bedrock';
