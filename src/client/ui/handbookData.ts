@@ -92,6 +92,8 @@ const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.ShotgunAmmo]: [['탄약 공장이 만들어요. 산탄총을 갖고 코어 곁에 가면 저절로 차요']],
   [ItemId.NestCrystal]: [[goto('nest', '외계 둥지'), ' 파괴 (클수록 많이 나와요), 대습격 승리, 공성 대장']],
   [ItemId.BossHeart]: [['대습격을 이기면 창고에 1개 들어와요']],
+  [ItemId.ChargeHorn]: [['5번째 밤의 돌진 왕 사체를 우클릭해 채집']],
+  [ItemId.QueenSac]: [['10번째 밤의 땅굴 여왕 사체를 우클릭해 채집']],
   [ItemId.Carapace]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
   [ItemId.VenomSac]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
   [ItemId.BigBone]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
@@ -185,6 +187,8 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.OutpostItem]: '먼 지역에 놓으면 새 기지가 돼요. 코어에서 40칸 넘게 떨어져야 해요.',
   [ItemId.GathererItem]: '나무나 바위 2칸 안에 지으면 목재·돌이 팀 창고로 들어와요. 연결기로 코어까지 이어야 해요.',
   [ItemId.BossHeart]: '대습격 대장의 심장이에요. 로켓 엔진에 들어가요.',
+  [ItemId.ChargeHorn]: '돌진 왕에게서 채집해요. 무기에 ‘밀치기’ 특성을 줘요.',
+  [ItemId.QueenSac]: '땅굴 여왕에게서 채집해요. 무기에 강한 ‘독’ 특성을 줘요.',
   [ItemId.Carapace]: '사람이 잡은 벌레에게서 채집해요. 무기에 ‘방어’ 특성을 줘요.',
   [ItemId.VenomSac]: '벌레에게서 가끔, 포자 괴수에게서 늘 나와요. 무기에 ‘독’ 특성을 줘요.',
   [ItemId.BigBone]: '중장갑 괴수와 공성 대장에게서 채집해요. 무기에 ‘묵직함’ 특성을 줘요.',
@@ -280,7 +284,7 @@ const ITEM_LEGEND: Partial<Record<ItemId, readonly [string, string]>> = {
 const FARM_ITEMS = new Set<ItemId>([ItemId.PlanterItem, ItemId.GrainSeed, ItemId.Spore, ItemId.Grain, ItemId.Mushroom,
   ItemId.GrowTrayItem, ItemId.CookTableItem, ItemId.PotItem]);
 const RESOURCE_ITEMS = new Set<ItemId>([ItemId.Bronze, ItemId.SteelPlate, ItemId.AlloyPlate, ItemId.Glass, ItemId.CopperIngot, ItemId.IronIngot, ItemId.RareIngot, ItemId.NestCrystal, ItemId.MechanicalPart,
-  ItemId.Carapace, ItemId.VenomSac, ItemId.BigBone, ItemId.FineWood, ItemId.FineStone, ItemId.FineCrystal, ItemId.FineIron, ItemId.FineTitanium]);
+  ItemId.Carapace, ItemId.VenomSac, ItemId.BigBone, ItemId.FineWood, ItemId.FineStone, ItemId.FineCrystal, ItemId.FineIron, ItemId.FineTitanium, ItemId.ChargeHorn, ItemId.QueenSac]);
 
 function chapterOf(id: ItemId): Chapter {
   const { category } = ITEM_REGISTRY[id];

@@ -1,5 +1,6 @@
 /** 채집과 사냥: 우클릭하면 얻는 재료와 특성이 보이는 창이 뜨고, 게이지가 차면 챙긴다. 값은 초안이다. */
 import { ItemId } from '../items/itemTypes';
+import { BOSS_NAMES, type BossKind } from './bosses';
 import type { TileCoord } from '../world/coords';
 import { TileObjectType, isWildPlant } from '../world/types';
 import type { EnemyKind } from './entities';
@@ -24,6 +25,7 @@ export interface Carcass {
   readonly id: number;
   readonly kind: EnemyKind;
   readonly leader?: boolean;
+  readonly boss?: BossKind;
   x: number;
   y: number;
   layer: number;
@@ -46,7 +48,9 @@ export interface GatherState {
 export const TRAITS: Partial<Record<ItemId, string>> = {
   [ItemId.Wood]: '가벼움', [ItemId.Stone]: '묵직함', [ItemId.CopperOre]: '뜨거움', [ItemId.IronOre]: '단단함',
   [ItemId.RareOre]: '예리함', [ItemId.Crystal]: '전기', [ItemId.NestCrystal]: '흡혈',
-  [ItemId.Carapace]: '방어', [ItemId.VenomSac]: '독', [ItemId.BigBone]: '묵직함',
+  [ItemId.Carapace]: '방어', [ItemId.VenomSac]: '독',
+  [ItemId.ChargeHorn]: '밀치기',
+  [ItemId.QueenSac]: '아주 독', [ItemId.BigBone]: '묵직함',
   [ItemId.FineWood]: '아주 가벼움', [ItemId.FineStone]: '아주 묵직함', [ItemId.FineCrystal]: '아주 뜨거움',
   [ItemId.FineIron]: '아주 단단함', [ItemId.FineTitanium]: '아주 예리함',
 };
@@ -68,7 +72,8 @@ export const isGatherable = (object: TileObjectType): boolean => NODES.has(objec
 export interface Yield { readonly id: ItemId; readonly count: number; /** 늘 나오지는 않는다. */ readonly chance?: number }
 
 /** 사체에서 나오는 것. */
-export function carcassYields(kind: EnemyKind, leader = false): Yield[] {
+export function carcassYields(kind: EnemyKind, leader = false, boss?: BossKind): Yield[] {
+  if (boss) return [{ id: boss === 'charge' ? ItemId.ChargeHorn : ItemId.QueenSac, count: 1 }, { id: ItemId.Carapace, count: 3 }, { id: ItemId.BigBone, count: 2 }];
   if (leader) return [{ id: ItemId.BigBone, count: 2 }, { id: ItemId.Carapace, count: 2 }];
   if (kind === 'tank') return [{ id: ItemId.Carapace, count: 2 }, { id: ItemId.BigBone, count: 1 }, { id: ItemId.NestCrystal, count: 1, chance: 0.1 }];
   if (kind === 'spore') return [{ id: ItemId.Carapace, count: 1 }, { id: ItemId.VenomSac, count: 1 }];
@@ -78,3 +83,6 @@ export function carcassYields(kind: EnemyKind, leader = false): Yield[] {
 export const CARCASS_NAMES: Record<EnemyKind, string> = {
   charger: '돌격 벌레', burrower: '땅굴 벌레', attracted: '배회 벌레', flyer: '비행 벌레', tank: '중장갑 괴수', spore: '포자 괴수',
 };
+
+export const carcassName = (c: Pick<Carcass, 'kind' | 'leader' | 'boss'>): string =>
+  `${c.boss ? BOSS_NAMES[c.boss] : c.leader ? '공성 대장' : CARCASS_NAMES[c.kind]} 사체`;

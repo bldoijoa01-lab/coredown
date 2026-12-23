@@ -1,3 +1,4 @@
+import { BOSS_HINTS, BOSS_NAMES, bossForNight } from '../../core/simulation/bosses';
 import { TRAITS } from '../../core/simulation/gathering';
 import { renderBuildingRows } from './buildingRows';
 import { BuildingPanel } from './buildingPanel';
@@ -129,8 +130,13 @@ function raidDirections(sim: GameSimulation): { angle: number; name: string }[] 
   return sim.threat.isWarningActive ? [{ angle: sim.threat.upcomingDirectionRad, name: '' }] : [];
 }
 
-const nightAttackText = (sim: GameSimulation): string =>
-  (sim.nights?.attacks ?? []).map((a) => `${a.directionLabel} ${a.raid ? NAMED_RAIDS[a.raid].name : '돌격형'}`).join(' + ');
+/** 오늘 밤에 오는 보스. 대습격 밤은 공성 대장이 이끈다. */
+const tonightBoss = (sim: GameSimulation) => (sim.nights && !sim.nights.great ? bossForNight(sim.nights.night) : null);
+const nightAttackText = (sim: GameSimulation): string => {
+  const boss = tonightBoss(sim);
+  const attacks = (sim.nights?.attacks ?? []).map((a) => `${a.directionLabel} ${a.raid ? NAMED_RAIDS[a.raid].name : '돌격형'}`).join(' + ');
+  return boss ? `보스 ${BOSS_NAMES[boss]} · ${attacks}` : attacks;
+};
 
 function raidMapLabel(sim: GameSimulation): string {
   if (sim.nights?.planned) return raidDirections(sim).length ? `오늘 밤 ${nightAttackText(sim)}` : '';
@@ -1322,7 +1328,8 @@ export class Stage1Hud {
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner warning';
-      const hint = nights.attacks.length === 1 && nights.attacks[0]!.raid ? NAMED_RAIDS[nights.attacks[0]!.raid].hint : '방향마다 막을 자리를 나눠요.';
+      const boss = tonightBoss(sim);
+      const hint = boss ? BOSS_HINTS[boss] : nights.attacks.length === 1 && nights.attacks[0]!.raid ? NAMED_RAIDS[nights.attacks[0]!.raid].hint : '방향마다 막을 자리를 나눠요.';
       this.bannerEl.innerHTML =
         `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('warn')}" alt="" />${nights.night}번째 밤 · ${nights.sent + 1}/${nights.waves}차 — ${clock}</div>` +
         `<div class="threat-sub">${nightAttackText(sim)} ×${sim.threat.upcomingEnemyCount}${nights.started ? '' : ` · ${hint}`}</div>`;
