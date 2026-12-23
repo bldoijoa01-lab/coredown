@@ -121,7 +121,7 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     if (!sim.isLinked(coord)) return { ...at, key: inReach ? '우클릭' : '', action: '연결기가 닿지 않아 멈췄어요' };
     return { ...at, key: inReach ? '우클릭' : '', action: inReach && object === TileObjectType.Furnace ? `${made} · 업그레이드` : made };
   }
-  if ((object === TileObjectType.RepairTower || object === TileObjectType.WatchTower || object === TileObjectType.ElectricFence) && !sim.isLinked(coord)) {
+  if ((object === TileObjectType.RepairTower || object === TileObjectType.WatchTower || object === TileObjectType.ElectricFence || object === TileObjectType.DischargeCoil || object === TileObjectType.ShieldTower) && !sim.isLinked(coord)) {
     return { ...at, key: '', action: '연결기가 닿지 않아 멈췄어요' };
   }
   if (object === TileObjectType.Turret && !sim.isLinked(coord)) return { ...at, key: '', action: '연결기가 닿지 않아 멈췄어요' };

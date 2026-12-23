@@ -42,6 +42,7 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   [TileObjectType.StickyBog]: facility(TileObjectType.StickyBog, '끈끈이 늪', 30, ItemId.StickyBogItem),
   [TileObjectType.RepairTower]: facility(TileObjectType.RepairTower, '수리 탑', 90, ItemId.RepairTowerItem),
   [TileObjectType.WatchTower]: facility(TileObjectType.WatchTower, '감시탑', 100, ItemId.WatchTowerItem),
+  [TileObjectType.ShieldTower]: facility(TileObjectType.ShieldTower, '보호막 발생기', 120, ItemId.ShieldTowerItem),
   [TileObjectType.ElectricFence]: facility(TileObjectType.ElectricFence, '전기 울타리', 85, ItemId.ElectricFenceItem),
   [TileObjectType.DischargeCoil]: facility(TileObjectType.DischargeCoil, '방전 코일', 140, ItemId.DischargeCoilItem),
   [TileObjectType.ShipWreck]: facility(TileObjectType.ShipWreck, '불시착 함선 잔해', 0),

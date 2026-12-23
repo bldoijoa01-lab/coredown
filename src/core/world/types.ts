@@ -119,6 +119,7 @@ export enum TileObjectType {
   StickyBog = 73,
   RepairTower = 74,
   WatchTower = 75,
+  ShieldTower = 76,
 }
 
 export interface TileObjectDefinition {

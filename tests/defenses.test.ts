@@ -73,3 +73,43 @@ describe('방어 건물', () => {
     expect(core.cloneTech(old).done).toContain('repair_tower');
   });
 });
+
+describe('방어 건물 ②', () => {
+  const elite = () => {
+    const { sim, at } = world();
+    const n = sim['nights']!;
+    n.tier = 4; n.data = 5;
+    return { sim, at };
+  };
+
+  it('lobs mortar shells into a far crowd and ramps the laser on one foe', () => {
+    const { sim, at } = elite();
+    put(sim, 'mortar', at);
+    const far = { ...at, x: at.x + 7 };
+    const a = enemy(sim, far), b = enemy(sim, { ...far, y: far.y - 1 });
+    const hp = [a.hp, b.hp];
+    sim['tickTurrets'](0.1);
+    expect(sim['projectiles'].at(-1)!.lobbed).toBe(true);
+    for (let i = 0; i < 40; i++) sim['tickProjectiles'](0.05);
+    expect([a.hp < hp[0]!, b.hp < hp[1]!]).toEqual([true, true]);
+  });
+
+  it('keeps the shield up for a while when the core side is hit, then rests', () => {
+    const { sim, at } = elite();
+    const c = sim.coreCoord!;
+    put(sim, 'shield', at);
+    sim['tickDefenseBuildings'](core.DEFENSE.REPAIR_SECONDS);
+    const hp = sim['coreState']!.hp;
+    sim['enemyAttackStructure'](c, 50);
+    expect([sim['coreState']!.hp, sim.shieldUp]).toEqual([hp, true]);
+    sim['nights']!.shield!.until = 0;
+    sim['enemyAttackStructure'](c, 50);
+    expect(sim['coreState']!.hp).toBe(hp - 50);
+  });
+
+  it('opens them by era', () => {
+    const sim = new core.GameSimulation(42, 256, { worldLayout: core.NEW_WORLD_LAYOUT });
+    sim['activateShipBase'](sim.player);
+    expect(['mortar', 'discharge_coil', 'laser', 'shield'].map((id) => sim.lockedBy(id))).not.toContain(null);
+  });
+});

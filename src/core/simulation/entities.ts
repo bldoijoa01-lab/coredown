@@ -135,6 +135,8 @@ export interface AssemblerState {
 }
 
 export interface ProjectileEntity {
+  /** 박격포 탄: 가다가 맞지 않고 이 거리를 다 가면 터진다. */
+  lobbed?: boolean;
   readonly id: number;
   readonly source: 'player' | 'turret';
   x: number;
@@ -183,6 +185,9 @@ export interface GrenadeEntity {
 }
 
 export interface TurretState {
+  /** 레이저가 같은 적을 지진 횟수. */
+  ramp?: number;
+  rampTarget?: number;
   readonly coord: TileCoord;
   ammo: number;
   maxAmmo: number;
