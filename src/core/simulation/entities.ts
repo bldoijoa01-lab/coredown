@@ -1,5 +1,5 @@
 import type { OnHit } from '../combat/weaponCatalog';
-import type { BossKind } from './bosses';
+import type { BossKind, BossPattern } from './bosses';
 import type { RaidTypeId } from './namedRaids';
 import type { CoreLevel } from '../config/balance';
 import type { ItemId, ItemStack } from '../items/itemTypes';
@@ -62,7 +62,7 @@ export interface EnemyEntity {
   /** 연습 습격 개체. */
   practice?: boolean;
   readonly id: number;
-  readonly kind: EnemyKind;
+  kind: EnemyKind; // 보스만 겉모습에 맞춰 바꾼다.
   x: number;
   y: number;
   layer: number;
@@ -87,7 +87,12 @@ export interface EnemyEntity {
   poisonDps?: number;
   /** 보스와 지금 하는 일. */
   boss?: BossKind;
-  bossPhase?: 'walk' | 'aim' | 'charge' | 'stun' | 'dig' | 'rest';
+  bossPattern?: BossPattern;
+  /** 30번째 밤부터 되돌아온 보스. */
+  bossReturns?: boolean;
+  /** 지금까지 쓴 패턴 수. */
+  bossTurn?: number;
+  bossPhase?: 'walk' | 'aim' | 'charge' | 'stun' | 'dig' | 'rest' | 'land';
   bossTimer?: number;
   /** 돌진 방향, 또는 솟는 자리. */
   bossX?: number;

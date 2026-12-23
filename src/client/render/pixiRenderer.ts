@@ -1301,7 +1301,10 @@ export class PixiRenderer {
     for (const e of sim.enemies) {
       if (!e.boss || e.layer !== sim.player.layer) continue;
       const x = e.x * TILE_PX, y = e.y * TILE_PX;
-      if (e.bossPhase === 'aim') {
+      if (e.bossPhase === 'aim' && (e.bossPattern === 'storm' || e.bossPattern === 'colossus')) {
+        const radius = (e.bossPattern === 'storm' ? BOSS.GUST_RADIUS : BOSS.SLAM_RADIUS) * TILE_PX;
+        g.circle(x, y, radius).fill({ color: 0xff3b30, alpha: pulse }).stroke({ width: 2, color: 0xff3b30, alpha: 0.9 });
+      } else if (e.bossPhase === 'aim') {
         const length = BOSS.CHARGE_DISTANCE * TILE_PX;
         g.moveTo(x, y).lineTo(x + (e.bossX ?? 0) * length, y + (e.bossY ?? 0) * length)
           .stroke({ width: BOSS.CHARGE_HIT * 1.6 * TILE_PX, color: 0xff3b30, alpha: pulse });
@@ -1382,10 +1385,10 @@ export class PixiRenderer {
       const lift = e.kind === 'flyer' ? 11 + Math.sin(this.animTime * 4 + e.id) * 2 - Math.max(0, e.attackTimer - e.attackCooldown + 0.3) * 30 : 0;
       vis.sprite.y = (vis.y + 0.18) * TILE_PX - lift + pose.y;
       // 공성 대장은 크고 붉게 보인다.
-      const size = e.boss ? 2.4 : e.leader ? 1.7 : 1;
+      const size = e.boss === 'mother' ? 3.2 : e.boss ? 2.4 : e.leader ? 1.7 : 1;
       vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
       vis.sprite.zIndex = e.burrowed ? (vis.y - 0.2) * 100 : (vis.y + (lift ? 1.2 : 0.18)) * 100;
-      vis.sprite.tint = e.hurtFlashTimer > 0 ? 0xffb3b3 : e.burnSeconds ? 0xffb070 : e.chillSeconds ? 0x9fd8ff : e.bossPhase === 'stun' ? 0xfff08a : e.boss === 'queen' ? 0xc99bff : e.boss ? 0xff7a5c : e.leader ? 0xff9d7a : 0xffffff;
+      vis.sprite.tint = e.hurtFlashTimer > 0 ? 0xffb3b3 : e.burnSeconds ? 0xffb070 : e.chillSeconds ? 0x9fd8ff : e.bossPhase === 'stun' || e.bossPhase === 'land' ? 0xfff08a : e.boss === 'queen' ? 0xc99bff : e.boss === 'storm' ? 0x8fd8ff : e.boss === 'colossus' ? 0xb8c4d0 : e.boss === 'mother' ? 0xff6ad5 : e.boss ? 0xff7a5c : e.leader ? 0xff9d7a : 0xffffff;
     }
 
     for (const [id, vis] of this.enemyVisuals) {

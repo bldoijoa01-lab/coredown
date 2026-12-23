@@ -35,6 +35,7 @@ export const MATERIALS: Partial<Record<ItemId, { trait: Trait; points: number; c
   [ItemId.Carapace]: m('guard'), [ItemId.VenomSac]: m('poison'), [ItemId.BigBone]: m('knock'),
   [ItemId.Hide]: m('tough'), [ItemId.Meat]: m('mend'), [ItemId.Claw]: m('crit'), [ItemId.Fang]: m('crit'),
   [ItemId.ChargeHorn]: m('knock', 3), [ItemId.QueenSac]: m('poison', 2),
+  [ItemId.StormFeather]: m('speed', 3), [ItemId.ColossusPlate]: m('guard', 3), [ItemId.MotherCore]: m('leech', 3),
 };
 
 export function traitPoints(forge: Forge | undefined): Partial<Record<Trait, number>> {

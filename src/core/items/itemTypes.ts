@@ -177,6 +177,9 @@ export enum ItemId {
   Meat = 139,
   Claw = 140,
   Fang = 141,
+  StormFeather = 142,
+  ColossusPlate = 143,
+  MotherCore = 144,
 }
 
 export interface ItemDefinition {
@@ -732,6 +735,9 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.FineTitanium]: { id: ItemId.FineTitanium, displayName: '좋은 티타늄', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b8c8ff' },
   [ItemId.ChargeHorn]: { id: ItemId.ChargeHorn, displayName: '돌진 왕의 뿔', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ff9d5c' },
   [ItemId.QueenSac]: { id: ItemId.QueenSac, displayName: '여왕의 독샘', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#c58aff' },
+  [ItemId.StormFeather]: { id: ItemId.StormFeather, displayName: '폭풍 깃', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#8fd8ff' },
+  [ItemId.ColossusPlate]: { id: ItemId.ColossusPlate, displayName: '거신 갑각', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b8c4d0' },
+  [ItemId.MotherCore]: { id: ItemId.MotherCore, displayName: '모체의 핵', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ff6ad5' },
   [ItemId.Hide]: { id: ItemId.Hide, displayName: '가죽', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b07a48' },
   [ItemId.Meat]: { id: ItemId.Meat, displayName: '고기', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d8656a' },
   [ItemId.Claw]: { id: ItemId.Claw, displayName: '발톱', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#dcd6c4' },
