@@ -50,7 +50,7 @@ import { BiomeType, GroundType, TileObjectType, footprint, footprintCenter, isOb
 import { FIRST_DAY, FIRST_DAY_DONE, FIRST_DAY_START, isFirstDay } from './firstDay';
 import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
 import { WILD } from './wildlife';
-import { DEN, SITE_NAMES, WRECK, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark } from './expeditions';
+import { CAVE, DEN, SITE_NAMES, WRECK, caveLayout, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark } from './expeditions';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
 import { FINE_OF, GATHER, carcassName, carcassYields, isGatherable, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
@@ -1139,6 +1139,7 @@ export class GameSimulation {
     if (!n || !this.coreCoord) return;
     this.tickDen(n);
     this.tickWreck(n);
+    this.tickCrystalCave(n);
   }
 
   private tickDen(n: NightState): void {
@@ -1175,6 +1176,57 @@ export class GameSimulation {
     }
   }
 
+  private tickCrystalCave(n: NightState): void {
+    if (this.era < CAVE.ERA) return;
+    const site = n.sites?.find((s) => s.kind === 'cave');
+    if (!site) { this.foundSite('cave'); return; }
+    if (site.cleared !== undefined && this.day >= site.cleared + CAVE.RESPAWN_DAYS) this.reopenSite(site, '결정 동굴에 결정이 다시 자랐');
+  }
+
+  /** 동굴 안은 낮에도 어둡다. */
+  public inDarkCave(playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    const site = this.nights?.sites?.find((s) => s.kind === 'cave');
+    return !!p && !!site && p.layer === 0 && Math.hypot(p.x - site.x - 0.5, p.y - site.y - 0.5) <= CAVE.RADIUS - 0.5;
+  }
+
+  /** 광맥을 한 번 친다. 칠 때마다 무언가 몰려온다. */
+  private digCaveVein(p: PlayerState, site: ExpeditionSite, mark: SiteMark): void {
+    const core = this.coreCoord;
+    if (!core || p.attackCooldownTimer > 0) return;
+    p.attackCooldownTimer = CAVE.HIT_SECONDS;
+    const mined = [...(site.mined ?? [0, 0, 0, 0])];
+    mined[mark.index] = (mined[mark.index] ?? 0) + 1;
+    site.mined = mined;
+    this.wakeSwarm(site, mark.index * CAVE.HITS + mined[mark.index]!);
+    if (mined[mark.index]! < CAVE.HITS) return;
+    const done = mined.filter((hits) => hits >= CAVE.HITS).length;
+    const bonus = done === CAVE.VEINS && Math.hypot(site.x - core.x, site.y - core.y) >= CAVE.FAR_BONUS_AT ? 1 : 0;
+    this.addStock(ItemId.Crystal, 1 + bonus);
+    this.emitToast(`결정 ${1 + bonus}개가 창고로 갔어요.`);
+    if (done === CAVE.VEINS) {
+      site.cleared = this.day;
+      this.emitToast(`동굴의 결정을 다 캤어요. ${CAVE.RESPAWN_DAYS}일 뒤 다시 자라요.`);
+      this.news('결정 동굴을 다 캤어');
+    }
+  }
+
+  private wakeSwarm(site: ExpeditionSite, salt: number): void {
+    const team = Math.max(1, this.getConnectedPlayers().length);
+    const key = `cave:${site.visit}`;
+    const alive = this.enemies.filter((e) => e.guardAt?.key === key).length;
+    const count = Math.min(CAVE.SWARM + team - 1, CAVE.SWARM_MAX - alive);
+    const at = { x: site.x + 0.5, y: site.y + 0.5, key };
+    const roll = this.siteRoll(site);
+    for (let i = 0; i < count; i++) {
+      const angle = roll(300 + salt * 7 + i) * Math.PI * 2;
+      const x = at.x + Math.cos(angle) * 3.8, y = at.y + Math.sin(angle) * 3.8;
+      const open = !this.overlapsSolid(x, y, 0.42, 0);
+      this.spawnEnemy((salt + i) % 4 === 0 ? 'spore' : 'charger', open ? x : at.x, open ? y : at.y, 0, { isNestGuard: true }).guardAt = at;
+    }
+    if (count > 0) this.emitToast('⚠ 곡괭이 소리를 듣고 무언가 몰려와요!');
+  }
+
   private someoneNear(site: ExpeditionSite, reach: number): boolean {
     return this.getConnectedPlayers().some((p) => p.isAlive && p.layer === 0 && Math.hypot(p.x - site.x - 0.5, p.y - site.y - 0.5) <= reach);
   }
@@ -1184,6 +1236,7 @@ export class GameSimulation {
     site.born = this.day;
     site.visit += 1;
     if (site.kind === 'wreck') Object.assign(site, { opened: 0, quiet: 0, taken: 0 });
+    if (site.kind === 'cave') delete site.mined;
     this.shapeSite(site);
     this.emitToast(`도담 · ${this.sideOf({ ...site, layer: 0 })}쪽에 ${what}어. 지도(M)를 봐.`);
     this.news(`${what}어`);
@@ -1191,9 +1244,10 @@ export class GameSimulation {
 
   private foundSite(kind: SiteKind): void {
     const n = this.nights!, core = this.coreCoord!;
-    const cfg = kind === 'den' ? DEN : WRECK;
-    const halfW = kind === 'den' ? DEN.RADIUS : WRECK.HALF_W, halfH = kind === 'den' ? DEN.RADIUS : WRECK.HALF_H;
-    const roll = (i: number): number => this.nestRand(i + (kind === 'den' ? 4211 : 5323), 7);
+    const cfg = { den: DEN, wreck: WRECK, cave: CAVE }[kind];
+    const halfW = { den: DEN.RADIUS, wreck: WRECK.HALF_W, cave: CAVE.RADIUS }[kind];
+    const halfH = { den: DEN.RADIUS, wreck: WRECK.HALF_H, cave: CAVE.RADIUS }[kind];
+    const roll = (i: number): number => this.nestRand(i + { den: 4211, wreck: 5323, cave: 6421 }[kind], 7);
     // 바위산 속이면 들어갈 길이 없으므로 탁 트인 곳을 먼저 찾고, 없으면 조건을 늦춘다.
     for (let i = 0; i < 400; i++) {
       const angle = roll(i) * Math.PI * 2, far = cfg.NEAR + roll(i + 500) * (cfg.FAR - cfg.NEAR);
@@ -1213,9 +1267,11 @@ export class GameSimulation {
       (n.sites ??= []).push(site);
       this.shapeSite(site);
       const where = this.sideOf({ x, y, layer: 0 });
-      this.emitToast(kind === 'den'
-        ? `도담 · ${where}쪽에 괴수 굴이 보여. 주인을 잡으면 괴수 핵이 나와. 지도(M)를 봐.`
-        : `도담 · ${where}쪽에 추락선이 있어. 방마다 상자가 있고 고대 칩이 나와. 파수꾼 조심해.`);
+      this.emitToast({
+        den: `도담 · ${where}쪽에 괴수 굴이 보여. 주인을 잡으면 괴수 핵이 나와. 지도(M)를 봐.`,
+        wreck: `도담 · ${where}쪽에 추락선이 있어. 방마다 상자가 있고 고대 칩이 나와. 파수꾼 조심해.`,
+        cave: `도담 · ${where}쪽에 결정 동굴을 찾았어. 캐면 시끄러워서 뭔가 몰려올 거야.`,
+      }[kind]);
       this.news(`${SITE_NAMES[kind]}을 찾았어`);
       return;
     }
@@ -1231,27 +1287,35 @@ export class GameSimulation {
   }
 
   private siteRoll(site: ExpeditionSite): (i: number) => number {
-    return (i) => this.nestRand(i + 977 * (site.visit + 1), site.kind === 'den' ? 11 : 13);
+    return (i) => this.nestRand(i + 977 * (site.visit + 1), { den: 11, wreck: 13, cave: 17 }[site.kind]);
   }
 
-  /** 추락선의 아직 안 연 문과 상자. */
+  /** 추락선의 아직 안 연 문과 상자, 동굴의 남은 광맥. */
   public get siteMarks(): readonly SiteMark[] {
-    const site = this.nights?.sites?.find((s) => s.kind === 'wreck');
-    if (!site || site.cleared !== undefined) return [];
-    const layout = wreckLayout(this.siteRoll(site));
-    const at = (kind: SiteMark['kind'], index: number, o: { dx: number; dy: number }): SiteMark => ({
-      kind, index, x: site.x + o.dx + 0.5, y: site.y + o.dy + 0.5, locked: !((site.quiet ?? 0) & (1 << index)),
-    });
-    return [
-      ...layout.hatches.map((o, i) => at('hatch', i, o)).filter((m) => m.index >= (site.opened ?? 0)),
-      ...layout.crates.map((o, i) => at('crate', i, o)).filter((m) => !((site.taken ?? 0) & (1 << m.index))),
-    ];
+    const marks: SiteMark[] = [];
+    for (const site of this.nights?.sites ?? []) {
+      if (site.cleared !== undefined) continue;
+      const at = (o: { dx: number; dy: number }) => ({ x: site.x + o.dx + 0.5, y: site.y + o.dy + 0.5 });
+      if (site.kind === 'wreck') {
+        const layout = wreckLayout(this.siteRoll(site));
+        const locked = (index: number): boolean => !((site.quiet ?? 0) & (1 << index));
+        layout.hatches.forEach((o, index) => { if (index >= (site.opened ?? 0)) marks.push({ kind: 'hatch', index, ...at(o), locked: locked(index) }); });
+        layout.crates.forEach((o, index) => { if (!((site.taken ?? 0) & (1 << index))) marks.push({ kind: 'crate', index, ...at(o), locked: locked(index) }); });
+      } else if (site.kind === 'cave') {
+        caveLayout(this.siteRoll(site)).veins.forEach((o, index) => {
+          const left = CAVE.HITS - (site.mined?.[index] ?? 0);
+          if (left > 0) marks.push({ kind: 'vein', index, ...at(o), locked: false, left });
+        });
+      }
+    }
+    return marks;
   }
 
   private useSiteMark(p: PlayerState, mark: SiteMark): void {
-    const site = this.nights?.sites?.find((s) => s.kind === 'wreck');
+    const site = this.nights?.sites?.find((s) => s.kind === (mark.kind === 'vein' ? 'cave' : 'wreck'));
     const core = this.coreCoord;
     if (!site || !core) return;
+    if (mark.kind === 'vein') { this.digCaveVein(p, site, mark); return; }
     if (mark.locked) { this.emitToast('파수꾼을 먼저 쓰러뜨려야 해요.', p.id); return; }
     if (mark.kind === 'hatch') {
       const at = { x: Math.floor(mark.x), y: Math.floor(mark.y), layer: 0 };
@@ -1298,7 +1362,8 @@ export class GameSimulation {
   /** 굴의 바위나 배의 선체를 다시 쌓는다. 광맥과 사람이 지은 것은 건드리지 않는다. */
   private shapeSite(site: ExpeditionSite): void {
     const roll = this.siteRoll(site);
-    const [tiles, hull] = site.kind === 'den' ? [denLayout(roll), TileObjectType.StoneWall] : [wreckLayout(roll).tiles, TileObjectType.CargoBulkhead];
+    const tiles = site.kind === 'den' ? denLayout(roll) : site.kind === 'cave' ? caveLayout(roll).tiles : wreckLayout(roll).tiles;
+    const hull = site.kind === 'wreck' ? TileObjectType.CargoBulkhead : TileObjectType.StoneWall;
     for (const { dx, dy, wall } of tiles) {
       const at = { x: site.x + dx, y: site.y + dy, layer: 0 };
       const tile = this.world.getTile(at);
@@ -7470,7 +7535,7 @@ return;
         continue;
       }
 
-      if (e.kind === 'flyer' || e.kind === 'tank' || e.kind === 'spore') {
+      if (e.kind === 'flyer' || e.kind === 'tank' || e.kind === 'spore' || e.guardAt) {
         this.tickSpecialEnemy(e, dt, moveSpeed, effDamage, alivePlayers);
         continue;
       }
@@ -8148,6 +8213,13 @@ return;
       if (Math.abs(turn) > 0.6) return;
       if (hit(BALANCE.TANK_ATTACK_RANGE)) { if (e.attackTimer <= 0) strike(damage); return; }
       this.stepGround(e, e.heading, speed * dt, damage * BALANCE.TANK_WALL_DAMAGE_MULT);
+      return;
+    }
+
+    // 자리를 지키는 나머지(돌격 벌레)는 다가가 문다.
+    if (e.kind !== 'spore') {
+      if (hit(BALANCE.CHARGER_ATTACK_RANGE)) { if (e.attackTimer <= 0) strike(damage); return; }
+      this.stepGround(e, angle, speed * dt, damage);
       return;
     }
 
