@@ -108,6 +108,8 @@ export interface EnemyEntity {
   isNestGuard?: boolean;
   /** 괴수 굴의 주인. 쓰러뜨리면 굴이 빈다. */
   den?: boolean;
+  /** 거대 둥지의 여왕. 모체의 패턴을 쓰되 둥지를 떠나지 않는다. */
+  hive?: boolean;
   detectedBySensor?: boolean;
   /** 이름 붙은 습격으로 온 개체. */
   raid?: RaidTypeId;

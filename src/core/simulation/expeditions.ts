@@ -1,8 +1,8 @@
 /**
  * 반복 원정지(docs/GAME_DESIGN.md '반복 원정지'). 비워도 며칠 뒤 다시 생긴다.
- * 괴수 굴(괴수 핵), 추락선(고대 칩), 결정 동굴(결정)이 있다. 값은 초안이다.
+ * 괴수 굴(괴수 핵), 추락선(고대 칩), 결정 동굴(결정), 거대 둥지(보스의 심장)가 있다. 값은 초안이다.
  */
-export type SiteKind = 'den' | 'wreck' | 'cave';
+export type SiteKind = 'den' | 'wreck' | 'cave' | 'hive';
 
 export interface ExpeditionSite {
   readonly kind: SiteKind;
@@ -23,8 +23,8 @@ export interface ExpeditionSite {
   mined?: readonly number[];
 }
 
-export const SITE_NAMES: Record<SiteKind, string> = { den: '괴수 굴', wreck: '추락선', cave: '결정 동굴' };
-export const SITE_COLORS: Record<SiteKind, string> = { den: '#c58aff', wreck: '#6fd6ff', cave: '#f4f0ff' };
+export const SITE_NAMES: Record<SiteKind, string> = { den: '괴수 굴', wreck: '추락선', cave: '결정 동굴', hive: '거대 둥지' };
+export const SITE_COLORS: Record<SiteKind, string> = { den: '#c58aff', wreck: '#6fd6ff', cave: '#f4f0ff', hive: '#ff6ad5' };
 
 /** 추락선의 문·상자와 동굴의 광맥. 타일이 아니라 우클릭하는 표식이다. */
 export interface SiteMark {
@@ -172,4 +172,50 @@ export function caveLayout(roll: (i: number) => number): {
     return { dx: Math.round(Math.cos(a) * far), dy: Math.round(Math.sin(a) * far) };
   });
   return { tiles, veins };
+}
+
+export const HIVE = {
+  /** 열리는 시대. */
+  ERA: 3,
+  NEAR: 44,
+  FAR: 66,
+  FAR_BONUS_AT: 55,
+  RADIUS: 8,
+  WAKE: 16,
+  /** 여왕이 쫓아 나오는 거리. */
+  LEASH: 16,
+  RESPAWN_DAYS: 7,
+  /** 이 날수마다 주인이 한 단계 커진다. */
+  GROW_DAYS: 4,
+  MAX_STAGE: 3,
+  /** 공성 대장 체력에 모체 보스 배수를 곱한 뒤 더 곱한다. */
+  BOSS_HP: 1.6,
+  BOSS_HP_PER_STAGE: 0.25,
+  GUARDS: 6,
+} as const;
+
+export const HIVE_NAME = '둥지 여왕';
+
+export function hiveStage(site: ExpeditionSite, day: number): number {
+  return Math.min(HIVE.MAX_STAGE, Math.floor(Math.max(0, day - site.born) / HIVE.GROW_DAYS));
+}
+
+/** 먼 둥지와 두 단계 넘게 큰 여왕은 심장을 하나씩 더 준다. */
+export function hiveReward(distance: number, stage: number): number {
+  return 1 + (distance >= HIVE.FAR_BONUS_AT ? 1 : 0) + (stage >= 2 ? 1 : 0);
+}
+
+/** 넓은 바위 고리. 입구가 셋이라 여럿이 나눠 들어갈 수 있다. */
+export function hiveLayout(roll: (i: number) => number): readonly { readonly dx: number; readonly dy: number; readonly wall: boolean }[] {
+  const r = HIVE.RADIUS;
+  const gate = roll(1) * Math.PI * 2;
+  const tiles: { dx: number; dy: number; wall: boolean }[] = [];
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const d = Math.hypot(dx, dy);
+    if (d > r + 0.5) continue;
+    const a = Math.atan2(dy, dx);
+    const open = [0, 1, 2].some((i) => Math.abs(Math.atan2(Math.sin(a - gate - (i * Math.PI * 2) / 3), Math.cos(a - gate - (i * Math.PI * 2) / 3))) < 0.22);
+    tiles.push({ dx, dy, wall: d > r - 0.7 && !open });
+  }
+  return tiles;
 }
