@@ -2,7 +2,7 @@ import { Texture } from 'pixi.js';
 import { TileObjectType } from '../../core';
 import { fineAttracted, fineBeast, fineBurrower, fineGrazer, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
 import { fineBerryBush, fineCrystalTree, fineRock } from './fineNature';
-import { WAVE_FRAMES, birch, fir, frond, glowOak, oak, spruce, type Colour } from './forest';
+import { WAVE_FRAMES, birch, crag, fir, frond, glowCap, glowOak, glowWillow, oak, spruce, type Colour, type Glow } from './forest';
 import { landscape, type Grove } from './landscape';
 import { ROCK_LINK, fineTexture, groundShadow, isFine, refine } from './pixelRefine';
 
@@ -89,8 +89,18 @@ const GROVES: Record<Grove, readonly string[]> = {
   amber: ['oak/0/amber', 'oak/1/amber', 'oak/0/lemon', 'fir/0'],
   plum: ['oak/1/plum', 'oak/0/plum', 'fir/2'],
 };
+/** 발광수의 모양. 발광 숲에는 여러 모양과 빛깔이 섞이고, 암석 지대에는 붉은 나무와 굽은 소나무가 선다. */
+const GLOW_GROVES = {
+  forest: ['willow/0/glow', 'glow/1/glow', 'cap/0/violet', 'glow/0/azure', 'willow/0/violet', 'cap/1/azure', 'glow/1/violet'],
+  rocks: ['crag/0/ember', 'glow/0/ember', 'crag/1/ember', 'glow/1/ember', 'glow/1/glow'],
+} as const;
 function paintGrove(name: string, wave: number | null): HTMLCanvasElement {
   const [shape, kind, colour] = name.split('/');
+  const glow = colour as Glow;
+  if (shape === 'willow') return glowWillow(wave, glow);
+  if (shape === 'cap') return glowCap(wave, glow, Number(kind));
+  if (shape === 'crag') return crag(wave, Number(kind));
+  if (shape === 'glow') return glowOak(wave, glow, Number(kind));
   return shape === 'fir' ? fir(Number(kind), wave) : oak(kind === '1' ? 1 : 0, wave, colour as Colour);
 }
 /** 첫 그림은 고요하고, 나머지는 물결이 왼쪽에서 오른쪽으로 지나간다. */
@@ -1093,17 +1103,20 @@ export class PixelSpriteAtlas {
   /** 이웃과 이어진 모양의 바위. links는 ROCK_LINK를 더한 값이다. */
   public getRockTexture(obj: TileObjectType, wx: number, wy: number, links: number): Texture {
     const mask = simplifyRockLinks(links);
-    const variant = hash2D(wx, wy, 173) & 3;
-    const key = `rock/${obj}/${mask}/${variant}`;
+    const variant = (wx & 1) | ((wy & 1) << 1), kind = landscape()?.rock(wx, wy) ?? 'stone';
+    const key = `rock/${kind}/${obj}/${mask}/${variant}`;
     let texture = this.surveyTextures.get(key);
-    if (!texture) { texture = toNearestTexture(fineRock(mask, variant, ROCK_ORES[obj], ROCK_LUMPS[obj])); this.surveyTextures.set(key, texture); }
+    if (!texture) { texture = toNearestTexture(fineRock(mask, variant, kind, ROCK_ORES[obj], ROCK_LUMPS[obj])); this.surveyTextures.set(key, texture); }
     return texture;
   }
 
   private readonly groveTextures = new Map<string, Texture>();
   private groveMade = 0;
-  private groveTexture(grove: Grove, pick: number, frame: number): Texture {
-    const name = GROVES[grove][pick % GROVES[grove].length]!, key = `${name}/${frame}`;
+  private groveTexture(names: readonly string[], pick: number, frame: number): Texture {
+    const name = names[pick % names.length]!;
+    // 발광수는 종류가 많아 물결 그림을 세 장만 둔다(폰의 메모리).
+    if (frame && !/^(oak|fir)/.test(name)) frame |= 1;
+    const key = `${name}/${frame}`;
     let texture = this.groveTextures.get(key);
     // 흔들리는 그림은 한 장씩 틈을 두고 만든다. 그동안은 가만히 선 그림을 쓴다.
     if (!texture && frame) {
@@ -1123,9 +1136,10 @@ export class PixelSpriteAtlas {
   ): Texture | null {
     switch (obj) {
       case TileObjectType.AlienTree:
-        { const grove = landscape()?.grove(wx, wy); if (grove) return this.groveTexture(grove, hash2D(wx, wy, 131), animFrame % WAVE_FRAMES); }
+        { const grove = landscape()?.grove(wx, wy); if (grove) return this.groveTexture(GROVES[grove], hash2D(wx, wy, 131), animFrame % WAVE_FRAMES); }
         return this.treeTextures[hash2D(wx, wy, 131) % this.treeTextures.length]![animFrame % WAVE_FRAMES]!;
       case TileObjectType.GlowTree:
+        { const land = landscape(); if (land) return this.groveTexture(GLOW_GROVES[land.glowing(wx, wy) > 0.5 ? 'forest' : 'rocks'], hash2D(wx, wy, 137) >>> 3, animFrame % WAVE_FRAMES); }
         return this.glowTreeTextures[animFrame % WAVE_FRAMES]!;
       case TileObjectType.CrystalTree:
         return this.crystalTreeTexture;

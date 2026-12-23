@@ -18,7 +18,7 @@ describe('착륙지 풍경', () => {
     });
   }
 
-  it('큰 강은 착륙지 밖으로 끊기지 않고 이어지고, 화산에는 물이 없다', () => {
+  it('큰 강은 착륙지 밖으로 끊기지 않고 이어지고, 화산에는 물 대신 굳은 용암 줄기만 있다', () => {
     for (const seed of [5, 77, 2026]) {
       const world = new WorldMap(seed, 256, 'crash_groves'), land = new Landscape(world);
       const biome = (x: number, y: number) => world.generator.generateTile(Math.floor(x), Math.floor(y), 0).biome;
@@ -27,9 +27,12 @@ describe('착륙지 풍경', () => {
       for (let y = -160; y <= 160; y += 5) for (let x = -160; x <= 160; x += 5) {
         if ([[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].some(([i, j]) => biome(x + i!, y + j!) !== BiomeType.VolcanicZone)) continue;
         hot++;
-        expect(land.flow(x, y)).toBeLessThan(0);
+        expect(land.burnt(x, y)).toBe(true);
+        expect(land.rock(x, y)).toBe('basalt');
       }
       expect(hot).toBeGreaterThan(20);
+      // 물과 용암이 맞닿지 않도록 화산의 문턱에서는 끊긴다.
+      for (let y = -150; y <= 150; y += 3) for (let x = -150; x < 150; x++) if (land.burnt(x, y) !== land.burnt(x + 1, y)) expect(Math.min(land.flow(x, y), land.flow(x + 1, y))).toBeLessThan(0);
     }
   });
 
