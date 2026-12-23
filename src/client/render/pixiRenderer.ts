@@ -33,7 +33,7 @@ import {
   type TileCoord,
   type TileDamagedEvent,
   
-  SMELTING, buildingFor, findBuilding, footprintCenter } from '../../core';
+  SMELTING, buildingFor, DEFENSE, findBuilding, footprintCenter } from '../../core';
 import { AtmosphereLayer } from './atmosphereLayer';
 import { ChunkLayer } from './chunkLayer';
 import { GroundTone } from './groundTone';
@@ -778,6 +778,13 @@ export class PixiRenderer {
       this.buildAreaGraphics
         .circle(px, py, sim.coreBuildRadius * TILE_PX)
         .stroke({ width: 1.2, color: 0x58e6ff, alpha: 0.32 });
+    }
+
+    if (sim.shieldUp && sim.coreCoord && sim.coreCoord.layer === sim.player.layer) {
+      this.buildAreaGraphics
+        .circle((sim.coreCoord.x + 0.5) * TILE_PX, (sim.coreCoord.y + 0.5) * TILE_PX, DEFENSE.SHIELD_RADIUS * TILE_PX)
+        .fill({ color: 0x58c8ff, alpha: 0.14 })
+        .stroke({ width: 3, color: 0x9fe4ff, alpha: 0.85 });
     }
 
     // Turret range & chest supply link preview (when placing Turret or hovering existing Turret)
@@ -1529,7 +1536,7 @@ export class PixiRenderer {
       const kickPx = (recoil / 0.12) * 2.5;
       // 큰 포탑은 포신도 크고, 저격 탑은 꼭대기에 단다.
       const size = sim.world.getTile(t.coord).size;
-      const mid = sim.buildingCenter(t.coord), lift = size ? (size.w > 1 ? 0.2 : 1.8) : 0.08;
+      const mid = sim.buildingCenter(t.coord), lift = size ? (size.w > 1 ? (size.h > size.w ? 1.4 : 0.2) : 1.8) : 0.08;
       sp.x = mid.x * TILE_PX - Math.cos(angle) * kickPx;
       sp.y = (mid.y - lift) * TILE_PX - Math.sin(angle) * kickPx;
       sp.rotation = angle;
