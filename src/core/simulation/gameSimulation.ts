@@ -52,7 +52,7 @@ import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './
 import { WILD } from './wildlife';
 import { CAVE, DEN, SITE_NAMES, WRECK, caveLayout, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark } from './expeditions';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
-import { FINE_OF, GATHER, carcassName, carcassYields, isGatherable, type Carcass, type GatherState, type Yield } from './gathering';
+import { FINE_OF, GATHER, carcassName, carcassYields, isGatherable, pickSeconds, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
 import { CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
 import { PowerGrid, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
@@ -130,6 +130,8 @@ export interface GameSimulationOptions {
 }
 
 export interface TileBrokenEvent {
+  /** 재료 한 칸만 챙겼고 물건은 그대로 서 있다. */
+  readonly partial?: boolean;
   readonly coord: TileCoord;
   readonly objectType: TileObjectType;
   readonly drops: ReadonlyArray<{ readonly id: ItemId; readonly count: number }>;
@@ -349,6 +351,8 @@ export class GameSimulation {
   /** 사람이 잡은 적의 사체. 저장하지 않는다. */
   public readonly carcasses: Carcass[] = [];
   private gatherRolls = 0;
+  /** 일부만 챙긴 나무·바위. 저장하지 않는다. */
+  private readonly gatherTaken = new Map<string, { readonly object: TileObjectType; readonly ids: ItemId[] }>();
 
   public readonly exploredCells = new Set<string>();
   public readonly stats: GameStats = {
@@ -3386,13 +3390,38 @@ export class GameSimulation {
 
   private beginGather(p: PlayerState, carcass: number | null, tile: TileCoord | null, object: TileObjectType, seconds: number): void {
     this.closeModals(p.id);
-    p.gather = { carcass, tile, object, left: seconds, total: seconds, x: p.x, y: p.y, hp: p.hp };
+    p.gather = { carcass, tile, object, pick: null, taken: this.takenOf(carcass, tile, object), base: seconds, left: seconds, total: seconds, x: p.x, y: p.y, hp: p.hp };
+  }
+
+  private takenOf(carcass: number | null, tile: TileCoord | null, object: TileObjectType): ItemId[] {
+    if (!tile) return [...(this.carcasses.find((c) => c.id === carcass)?.taken ?? [])];
+    const known = this.gatherTaken.get(tileKey(tile));
+    return known?.object === object ? [...known.ids] : [];
+  }
+
+  /** 채집 창에서 누른 칸의 재료를 캐기 시작한다. */
+  public pickGather(id: ItemId, playerId = this.localPlayerId): boolean {
+    const g = this.getPlayer(playerId)?.gather;
+    const items = g && this.gatherInfo(g)?.items;
+    if (!g || !items || g.pick === id || g.taken.includes(id) || !items.some((y) => y.id === id)) return false;
+    g.pick = id;
+    g.left = g.total = pickSeconds(items, id, g.base);
+    return true;
+  }
+
+  /** 창이 열린 채 다시 우클릭하면 늘 나오는 것부터 차례로 캔다. */
+  private pickNext(p: PlayerState): void {
+    const g = p.gather;
+    if (!g || g.pick !== null) return;
+    const next = this.gatherInfo(g)?.items.find((y) => y.chance === undefined && !g.taken.includes(y.id));
+    if (next) this.pickGather(next.id, p.id);
   }
 
   private startCarcassGather(p: PlayerState, aimX: number, aimY: number): boolean {
     const body = this.carcassNear(p, aimX, aimY);
     if (!body) return false;
-    if (p.gather?.carcass !== body.id) this.beginGather(p, body.id, null, TileObjectType.None, GATHER.CARCASS_SECONDS);
+    if (p.gather?.carcass === body.id) this.pickNext(p);
+    else this.beginGather(p, body.id, null, TileObjectType.None, GATHER.CARCASS_SECONDS);
     return true;
   }
 
@@ -3401,7 +3430,7 @@ export class GameSimulation {
     const object = tile.object;
     if (!isGatherable(object) || !this.isWithinReach(target, p.id)) return false;
     const current = p.gather?.tile;
-    if (current && current.x === target.x && current.y === target.y && current.layer === target.layer) return true;
+    if (current && current.x === target.x && current.y === target.y && current.layer === target.layer) { this.pickNext(p); return true; }
     const def = getObjectDefinition(object);
     const held = p.inventory.getSlot(p.selectedHotbarSlot);
     const tool = !isStackEmpty(held) && getItemDefinition(held.id).category === ItemCategory.Tool ? getItemDefinition(held.id) : null;
@@ -3436,23 +3465,59 @@ export class GameSimulation {
     const body = g.carcass === null ? null : this.carcasses.find((c) => c.id === g.carcass);
     const gone = g.tile ? this.world.getTile(g.tile).object !== g.object : !body;
     if (gone || p.hp < g.hp || Math.hypot(p.x - g.x, p.y - g.y) > GATHER.MOVE_CANCEL) { p.gather = null; return; }
+    g.taken = this.takenOf(g.carcass, g.tile, g.object);
+    // 팀원이 먼저 챙겼으면 다시 고른다.
+    if (g.pick !== null && g.taken.includes(g.pick)) g.pick = null;
+    if (g.pick === null) return;
     g.left -= dt;
     if (g.left > 0) return;
-    p.gather = null;
-    const roll = (chance: number): boolean => this.nestRand(++this.gatherRolls + 977, this.day) < chance;
+    const items = this.gatherInfo(g)!.items, id = g.pick, picked = items.find((y) => y.id === id)!;
+    g.pick = null;
+    g.left = g.total = g.base;
+    const name = getItemDefinition(id).displayName;
+    const vein = !!g.tile && VEIN_ORES[g.object] !== undefined && !DIGGABLE.has(g.object);
+    if (picked.chance !== undefined) {
+      const found = this.nestRand(++this.gatherRolls + 977, this.day) < picked.chance;
+      if (found) this.addStock(id, picked.count);
+      this.emitToast(found ? `${name}을(를) 찾았어요! 팀 창고에 넣었어요.` : `이번에는 ${name}이(가) 없었어요.`, p.id);
+    } else if (body) {
+      this.addStock(id, picked.count);
+      this.emitToast(`채집 · ${name} ${picked.count} (팀 창고)`, p.id);
+    }
+    const taken = [...g.taken, id];
+    const last = picked.chance === undefined && items.every((y) => y.chance !== undefined || taken.includes(y.id));
     if (body) {
-      this.carcasses.splice(this.carcasses.indexOf(body), 1);
-      const got = carcassYields(body.kind, body.leader, body.boss).filter((y) => y.chance === undefined || roll(y.chance));
-      for (const y of got) this.addStock(y.id, y.count);
-      this.emitToast(`채집 · ${got.map((y) => `${getItemDefinition(y.id).displayName} ${y.count}`).join(', ')} (팀 창고)`, p.id);
-      return;
+      // 늘 나오는 것을 다 챙기면 사체가 사라진다.
+      if (last) { this.carcasses.splice(this.carcasses.indexOf(body), 1); p.gather = null; } else body.taken = taken;
+    } else if (vein) {
+      // 마르지 않는 광맥은 칸이 비지 않아 몇 번이고 누를 수 있다.
+      if (picked.chance === undefined) this.destroyTileObject(g.tile!, p, items.filter((y) => y.id !== id).map((y) => y.id));
+    } else if (last) {
+      p.gather = null;
+      this.destroyTileObject(g.tile!, p);
+    } else {
+      this.gatherTaken.set(tileKey(g.tile!), { object: g.object, ids: taken });
+      if (picked.chance === undefined) {
+        const count = this.giveDrop(p, g.tile!, id, picked.count, id === getObjectDefinition(g.object).primaryDrop);
+        this.guideFlags.add('gather');
+        for (const listener of this.tileBrokenListeners) listener({ coord: g.tile!, objectType: g.object, partial: true, drops: count > 0 ? [{ id, count }] : [] });
+      }
     }
-    const fine = FINE_OF[getObjectDefinition(g.object).primaryDrop];
-    this.destroyTileObject(g.tile!, p);
-    if (fine !== undefined && roll(GATHER.FINE_CHANCE)) {
-      this.addStock(fine, 1);
-      this.emitToast(`${getItemDefinition(fine).displayName}을(를) 찾았어요! 팀 창고에 넣었어요.`, p.id);
+    if (p.gather) g.taken = this.takenOf(g.carcass, g.tile, g.object);
+  }
+
+  /** 땅에서 캔 재료를 가방에 넣고 실제로 넣은 수를 돌려준다. */
+  private giveDrop(p: PlayerState, target: TileCoord, id: ItemId, count: number, primary: boolean, spill = false): number {
+    let amount = count;
+    if (primary) {
+      const far = !!this.coreCoord && (target.layer !== this.coreCoord.layer || Math.hypot(target.x - this.coreCoord.x, target.y - this.coreCoord.y) > TOOL_GEAR_FX.FAR);
+      const base = count * (ORES.has(id) && this.hasCard('greed') ? CARD_FX.GREED_ORE : 1);
+      amount = far ? this.withBackpack(p, base) : base;
     }
+    const left = p.inventory.addItem(id, amount);
+    if (left > 0 && spill) this.addStock(id, left);
+    else if (left > 0 && primary) this.emitToast('인벤토리가 가득 차 일부 아이템을 놓쳤습니다!', p.id);
+    return amount - left;
   }
 
   private tickCarcasses(dt: number): void {
@@ -4451,7 +4516,8 @@ export class GameSimulation {
     return true;
   }
 
-  private destroyTileObject(target: TileCoord, byPlayer: PlayerState | null): void {
+  /** skip: 이미 챙겨서(또는 누르지 않아서) 주지 않을 재료. */
+  private destroyTileObject(target: TileCoord, byPlayer: PlayerState | null, skip: readonly ItemId[] = this.takenOf(null, target, this.world.getTile(target).object)): void {
     const tile = this.world.getTile(target);
     const broken = tile.object;
     if (broken === TileObjectType.None || broken === TileObjectType.Core) {
@@ -4459,6 +4525,7 @@ export class GameSimulation {
     }
     const def = getObjectDefinition(broken);
     const key = tileKey(target);
+    this.gatherTaken.delete(key);
     if (this.activeWaveInProgress && !byPlayer && def.isPlayerBuilt) {
       this.raidEntries.push({ kind: 'structure', coord: { ...target }, object: broken });
     }
@@ -4599,15 +4666,9 @@ export class GameSimulation {
           this.emitToast(`${def.displayName} 회수 완료`, byPlayer.id);
         }
       } else {
-        if (def.primaryDrop !== ItemId.None && def.primaryDropCount > 0) {
-          const far = !!this.coreCoord && (target.layer !== this.coreCoord.layer || Math.hypot(target.x - this.coreCoord.x, target.y - this.coreCoord.y) > TOOL_GEAR_FX.FAR);
-          const base = def.primaryDropCount * (ORES.has(def.primaryDrop) && this.hasCard('greed') ? CARD_FX.GREED_ORE : 1);
-          const amount = far ? this.withBackpack(byPlayer, base) : base;
-          const left = byPlayer.inventory.addItem(def.primaryDrop, amount);
-          const gained = amount - left;
+        if (def.primaryDrop !== ItemId.None && def.primaryDropCount > 0 && !skip.includes(def.primaryDrop)) {
+          const gained = this.giveDrop(byPlayer, target, def.primaryDrop, def.primaryDropCount, true, broken === TileObjectType.GlitterRock);
           if (gained > 0) drops.push({ id: def.primaryDrop, count: gained });
-          if (left > 0 && broken === TileObjectType.GlitterRock) this.addStock(def.primaryDrop, left);
-          else if (left > 0) this.emitToast('인벤토리가 가득 차 일부 아이템을 놓쳤습니다!', byPlayer.id);
         }
         if (broken === TileObjectType.GlitterRock) {
           for (const { id, count } of glitterLoot(tile.biome)) {
@@ -4618,9 +4679,8 @@ export class GameSimulation {
           }
           this.emitToast('대박! 광석이 쏟아졌어요!', byPlayer.id);
         }
-        if (def.secondaryDrop !== ItemId.None && def.secondaryDropCount > 0) {
-          const left = byPlayer.inventory.addItem(def.secondaryDrop, def.secondaryDropCount);
-          const gained = def.secondaryDropCount - left;
+        if (def.secondaryDrop !== ItemId.None && def.secondaryDropCount > 0 && !skip.includes(def.secondaryDrop)) {
+          const gained = this.giveDrop(byPlayer, target, def.secondaryDrop, def.secondaryDropCount, false);
           if (gained > 0) drops.push({ id: def.secondaryDrop, count: gained });
         }
         this.threat.addActivity(0.15);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GATHER, GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, applyStatePacket, buildStatePacket, createEmptyInput, createTileWithObject,
+  GATHER, GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, applyClientAction, applyStatePacket, buildStatePacket, createEmptyInput, createTileWithObject,
 } from '../src/core';
 
 const base = () => {
@@ -29,16 +29,56 @@ describe('채집', () => {
     step(sim, 0.5, { interactPressed: true });
     expect(sim.player.gather).toBeTruthy();
     expect(sim.gatherInfo(sim.player.gather!)!.items.map((i) => i.id)).toContain(ItemId.FineWood);
-    step(sim, GATHER.MIN_SECONDS + 0.2);
+    // 누르기 전에는 아무것도 캐지 않는다.
+    step(sim, 4);
+    expect(sim.player.inventory.countOf(ItemId.Wood)).toBe(wood);
+    expect(sim.pickGather(ItemId.Wood)).toBe(true);
+    step(sim, 4);
+    // 목재만 챙겼으므로 나무는 남고, 같은 칸은 다시 못 누른다.
+    expect(sim.player.inventory.countOf(ItemId.Wood)).toBeGreaterThan(wood);
+    expect(sim.world.getTile(tree).object).toBe(TileObjectType.AlienTree);
+    expect(sim.pickGather(ItemId.Wood)).toBe(false);
+    const got = sim.player.inventory.countOf(ItemId.Wood);
+    // 다시 우클릭하면 남은 것을 캐고, 다 챙기면 나무가 사라진다.
+    step(sim, 4, { interactPressed: true });
     expect(sim.player.gather).toBeNull();
     expect(sim.world.getTile(tree).object).toBe(TileObjectType.None);
-    expect(sim.player.inventory.countOf(ItemId.Wood)).toBeGreaterThan(wood);
+    expect(sim.player.inventory.countOf(ItemId.Wood)).toBe(got);
+  });
+
+  it('does not pay twice when a half-picked tree is chopped', () => {
+    const sim = base();
+    const tree = put(sim, TileObjectType.AlienTree);
+    step(sim, 0.1, { interactPressed: true });
+    sim.pickGather(ItemId.Wood);
+    step(sim, 4);
+    const wood = sim.player.inventory.countOf(ItemId.Wood), fiber = sim.player.inventory.countOf(ItemId.Fiber);
+    sim['destroyTileObject'](tree, sim.player);
+    expect(sim.player.inventory.countOf(ItemId.Wood)).toBe(wood);
+    expect(sim.player.inventory.countOf(ItemId.Fiber)).toBeGreaterThan(fiber);
+  });
+
+  it('keeps an endless vein open and gives only the pressed material', () => {
+    const sim = base();
+    const vein = put(sim, TileObjectType.CopperOreWall);
+    sim.player.inventory.setSlot(9, { id: ItemId.IronPickaxe, count: 1 });
+    const ore = sim.player.inventory.countOf(ItemId.CopperOre), stone = sim.player.inventory.countOf(ItemId.Stone);
+    step(sim, 0.1, { interactPressed: true });
+    expect(sim.player.gather).toBeTruthy();
+    for (let i = 1; i <= 2; i++) {
+      expect(sim.pickGather(ItemId.CopperOre)).toBe(true);
+      step(sim, 7);
+    }
+    expect(sim.world.getTile(vein).object).toBe(TileObjectType.CopperOreWall);
+    expect(sim.player.inventory.countOf(ItemId.CopperOre)).toBeGreaterThanOrEqual(ore + 2);
+    expect(sim.player.inventory.countOf(ItemId.Stone)).toBe(stone);
   });
 
   it('stops when the player walks away', () => {
     const sim = base();
     const rock = put(sim, TileObjectType.StoneWall);
     step(sim, 0.2, { interactPressed: true });
+    sim.pickGather(ItemId.Stone);
     sim.player.x -= 1;
     step(sim, 3);
     expect(sim.player.gather).toBeNull();
@@ -53,7 +93,11 @@ describe('채집', () => {
     sim['damageEnemy'](foe(), 9999, 0, 0, true, undefined, true);
     expect(sim.carcasses).toHaveLength(1);
     const bone = sim.stock.get(ItemId.BigBone) ?? 0;
-    step(sim, GATHER.CARCASS_SECONDS + 0.3, { interactPressed: true });
+    step(sim, 0.1, { interactPressed: true });
+    sim.pickGather(ItemId.BigBone);
+    step(sim, GATHER.CARCASS_SECONDS);
+    expect(sim.carcasses).toHaveLength(1);
+    step(sim, GATHER.CARCASS_SECONDS, { interactPressed: true });
     expect(sim.carcasses).toHaveLength(0);
     expect(sim.stock.get(ItemId.BigBone)).toBe(bone + 1);
   });
@@ -62,9 +106,10 @@ describe('채집', () => {
     const sim = base();
     sim['damageEnemy'](sim.spawnEnemy('charger', sim.player.x + 1, sim.player.y, 0, { modifiers: [], homeNestId: null, isNestGuard: true }), 9999, 0, 0, true, undefined, true);
     step(sim, 0.2, { interactPressed: true });
+    applyClientAction(sim, sim.player.id, { type: 'pick_gather', itemId: ItemId.Carapace });
     const mirror = base();
     applyStatePacket(mirror, JSON.parse(JSON.stringify(buildStatePacket(sim, 1, sim.player.id))));
     expect(mirror.carcasses).toHaveLength(1);
-    expect(mirror.getPlayer(sim.player.id)?.gather?.carcass).toBe(sim.carcasses[0]!.id);
+    expect(mirror.getPlayer(sim.player.id)?.gather).toMatchObject({ carcass: sim.carcasses[0]!.id, pick: ItemId.Carapace });
   });
 });

@@ -530,6 +530,10 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'cancel_order', buildingId });
   }
 
+  public requestPickGather(itemId: ItemId): void {
+    this.sendAction({ type: 'pick_gather', itemId });
+  }
+
   public requestUpgradeCore(): void {
     this.sendAction({ type: 'upgrade_core' });
   }

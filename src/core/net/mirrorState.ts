@@ -575,6 +575,9 @@ export function applyClientAction(
     case 'cancel_order':
       sim.cancelOrder(action.buildingId, playerId);
       break;
+    case 'pick_gather':
+      sim.pickGather(action.itemId, playerId);
+      break;
     case 'upgrade_core':
       sim.tryUpgradeCore(playerId);
       break;
