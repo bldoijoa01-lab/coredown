@@ -8680,15 +8680,15 @@ return;
     return [...this.miners.values()].some((m) => m.vein !== TileObjectType.None && this.isLinked(m.coord, hubs));
   }
 
-  /** 벽·이어진 채굴기·연결기를 갖추면 첫날 준비가 끝나고 해가 다시 움직인다. */
+  /** 누구든 창을 만들면 첫날 준비가 끝나고 해가 다시 움직인다. */
   private tickFirstDay(): void {
     if (!isFirstDay(this.guideFlags)) return;
     // 이미 밤이면(늦게 켠 월드) 배우는 시간은 끝난 것이다.
     if (this.isNight()) { this.guideFlags.add(FIRST_DAY_DONE); return; }
-    const walled = ['wood_wall', 'stone_wall', 'reinforced_wall'].some((id) => this.guideFlags.has(`build:${id}`));
-    if (!walled || !this.minerLinked || !this.guideFlags.has('build:connector')) return;
+    const armed = this.guideFlags.has('craft:wood_spear') || [...this.players.values()].some((p) => FIRST_DAY.WEAPONS.some((id) => p.inventory.countOf(id) > 0));
+    if (!armed) return;
     this.guideFlags.add(FIRST_DAY_DONE);
-    this.emitToast('준비 끝! 이제 곧 첫 밤이 와요. 창을 들고 벽을 지켜요.');
+    this.emitToast('창이 생겼어요! 해가 지면 첫 밤이 와요.');
     for (const listener of this.milestoneListeners) listener();
   }
 
