@@ -2,7 +2,7 @@ import type { Texture } from 'pixi.js';
 import { TileObjectType, type TileSize } from '../../core';
 import { TILE_PX, addGroundShadow, addOutline, makeCanvas, px, toNearestTexture } from './pixelSprites';
 
-/** 여러 칸을 차지하는 건물의 그림. 한 칸 건물은 pixelSprites가 그린다. */
+/** 여러 칸을 차지하거나 높이 솟은 건물의 그림. 한 칸 건물은 pixelSprites가 그린다. */
 type Draw = (r: (x: number, y: number, w: number, h: number, color: string) => void, frame: number) => void;
 interface Art { readonly up: number; readonly outline: string; readonly draw: Draw }
 
@@ -20,7 +20,9 @@ const cannon: Art = { up: 4, outline: '#141b26', draw: (r) => {
   for (const [x, y] of [[4, 5], [26, 5], [4, 19], [26, 19]] as const) r(x, y, 2, 2, '#ffd659');
 } };
 
-const sniper: Art = { up: 14, outline: '#141b26', draw: (r) => {
+// 땅은 한 칸만 차지하고 탑만 위로 솟는다.
+const sniper: Art = { up: 30, outline: '#141b26', draw: (put) => {
+  const r: typeof put = (x, y, w, h, color) => put(x, y - 16, w, h, color);
   r(2, 26, 12, 5, '#3b4859'); r(1, 28, 14, 3, '#2c3644');
   for (const x of [3, 11]) r(x, -2, 2, 29, '#5c728a');
   for (let y = 2; y < 26; y += 7) { r(4, y, 8, 1, '#7d93ab'); r(5, y + 3, 6, 1, '#465a70'); }

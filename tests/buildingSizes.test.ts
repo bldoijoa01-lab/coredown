@@ -112,4 +112,18 @@ describe('건물 크기', () => {
     sim['destroyTileObject'](at, sim.player);
     expect([object(copy, at, 0, 0), object(copy, at, 1, -1)]).toEqual([T.None, T.None]);
   });
+
+  it('stands the tall sniper tower on one tile and shrinks the two-tile ones of earlier saves', () => {
+    const { sim, at } = world();
+    sim.stock.set(core.ItemId.MechanicalPart, 50);
+    expect(sim.tryBuild('sniper', at.x, at.y)).toBe(true);
+    expect(object(sim, at, 0, -1)).toBe(T.None);
+    expect(sim.tryBuild('wood_wall', at.x, at.y - 1)).toBe(true);
+    sim['destroyTileObject']({ ...at, y: at.y - 1 }, sim.player);
+    sim.world.setTile(at, { ...sim.world.getTile(at), size: { w: 1, h: 2 } });
+    expect(object(sim, at, 0, -1)).toBe(T.BuildingPart);
+    const back = core.deserializeSimulation(save(sim));
+    expect(back.world.getTile(at).size).toEqual({ w: 1, h: 1 });
+    expect(object(back, at, 0, -1)).toBe(T.None);
+  });
 });
