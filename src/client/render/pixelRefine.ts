@@ -21,7 +21,7 @@ const SHADE: Rgb = [18, 20, 52], GLOW: Rgb = [255, 246, 208];
 /** 만화처럼 색을 맑고 밝게 끌어올린다. 회색은 거의 그대로다. */
 export function vivid([r, g, b]: Rgb): Rgb {
   const mid = r * 0.3 + g * 0.59 + b * 0.11;
-  const up = (v: number) => { const c = clamp(mid + (v - mid) * 1.08, 0, 255) / 255; return 255 * (c + c * (1 - c) * 0.2); };
+  const up = (v: number) => { const c = clamp(mid + (v - mid) * 1.16, 0, 255) / 255; return 255 * (c + c * (1 - c) * 0.26); };
   return [up(r), up(g), up(b)];
 }
 
@@ -126,7 +126,7 @@ function strokeEdge(data: Uint32Array, w: number, h: number, [r, g, b]: Rgb): vo
     if (solid[i]) {
       // 빛을 등진 아래와 오른쪽은 선이 한 도트 더 굵다.
       if ((y + 1 < h && !solid[i + w]) || (x + 1 < w && !solid[i + 1])) {
-        const c = data[i]!, [cr, cg, cb] = mix([c & 255, (c >> 8) & 255, (c >> 16) & 255], [r, g, b], 0.62);
+        const c = data[i]!, [cr, cg, cb] = mix([c & 255, (c >> 8) & 255, (c >> 16) & 255], [r, g, b], 0.85);
         data[i] = ((255 << 24) | (Math.round(cb) << 16) | (Math.round(cg) << 8) | Math.round(cr)) >>> 0;
       }
     } else if (data[i]! >>> 24 <= 20 && ((x > 0 && solid[i - 1]) || (x + 1 < w && solid[i + 1]) || (y > 0 && solid[i - w]) || (y + 1 < h && solid[i + w]))) data[i] = ink;
