@@ -473,7 +473,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.WorkbenchItem]: {
     id: ItemId.WorkbenchItem,
-    displayName: '공방',
+    displayName: '제작소',
     category: ItemCategory.Placeable,
     maxStack: 10,
     toolTier: ToolTier.Hand,

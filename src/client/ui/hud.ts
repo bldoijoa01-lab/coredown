@@ -386,6 +386,8 @@ export class Stage1Hud {
     this.bottomMetaEl.className = 'bottom-meta';
     this.hotbarEl = document.createElement('div');
     this.hotbarEl.className = 'panel hotbar-panel';
+    this.buildBar.onOrder = (id, count) => this.transport.requestOrderBuilding(id, count);
+    this.buildBar.onCancel = (id) => this.transport.requestCancelOrder(id);
     this.bottomDockEl.append(...([this.buildingPanel.element, this.buildBar.element]), this.bottomMetaEl, this.hotbarEl);
     // 마우스가 핫바 위에 있어도 휠로 칸을 넘긴다.
     this.hotbarEl.addEventListener('wheel', (event) => {
@@ -793,7 +795,7 @@ export class Stage1Hud {
       materials: CORE_UPGRADE_COSTS[next].map(({ id, count }) => ({ name: getItemDefinition(id).displayName, have: Math.min(count, sim.teamCount(id)), need: count })) });
     const handover = !nights || !sim.coreCoord || nights.night <= 1 ? null
       : level === 1 ? upgradeTask(2, '기지 올리기', '첫 밤을 넘겼어! 이번엔 기지를 올리자. 재료를 모아 코어를 우클릭하고 ‘올리기’를 눌러. 그러면 대포를 만들 수 있어.')
-      : level === 2 ? upgradeTask(3, '대포를 만들 수 있어!', '이제 T에서 ‘대포’를 골라 벽 뒤에 세워. 날아오는 놈은 화살 포탑이 잘 잡으니, 코어를 한 번 더 올리자.')
+      : level === 2 ? upgradeTask(3, '대포를 만들 수 있어!', '이제 제작소에서 ‘대포’를 만들어 벽 뒤에 세워. 날아오는 놈은 화살 포탑이 잘 잡으니, 코어를 한 번 더 올리자.')
       : word('이제부턴 네 마음대로', '이제 알아서 키워 봐. 연구소를 지으면 새 건물이 열리고, 자신 있으면 코어에서 대습격을 불러. 막히면 안내서(B)를 펼쳐.');
     const task = alarm ?? early ?? handover ?? laterRadio({
       flags: sim.guideFlags, coreLevel: level, lamps: sim.electricLamps.size, nightly: !!sim.nights,
@@ -1373,10 +1375,10 @@ export class Stage1Hud {
   }
 
   private getGrowthHint(sim: GameSimulation): { title: string; how: string } {
-    if (sim.researchStations.size === 0) return { title: '연구소 짓기', how: 'T를 눌러 연구소를 지어. 용광로 같은 새 건물은 연구해야 열려.' };
+    if (sim.researchStations.size === 0) return { title: '연구소 짓기', how: '제작소에서 연구소를 만들어 놓아. 용광로 같은 새 건물은 연구해야 열려.' };
 if (!sim.researched('furnace')) return { title: '용광로 연구', how: '연구소를 우클릭해 ‘용광로’를 골라. 창고 자원이 알아서 들어가.' };
-if (sim.furnaces.size === 0) return { title: '용광로 짓기', how: 'T를 눌러 용광로를 지어. 주괴가 있으면 더 좋은 곡괭이와 튼튼한 벽을 만들 수 있어.' };
-if (sim.researched('outpost') && !sim.outposts.length) return { title: '전초기지 세우기', how: '코어에서 40칸 넘게 떨어진 암석 지대·발광 숲·화산에 T로 전초기지를 지어. 거기서만 나는 자원이 있어.' };
+if (sim.furnaces.size === 0) return { title: '용광로 짓기', how: '제작소에서 용광로를 만들어 놓아. 주괴가 있으면 더 좋은 곡괭이와 튼튼한 벽을 만들 수 있어.' };
+if (sim.researched('outpost') && !sim.outposts.length) return { title: '전초기지 세우기', how: '코어에서 40칸 넘게 떨어진 암석 지대·발광 숲·화산에 전초기지를 만들어 놓아. 거기서만 나는 자원이 있어.' };
 return this.greatRaidHint();
   }
 
@@ -1799,7 +1801,7 @@ return this.greatRaidHint();
           status === CraftResult.TechLocked
             ? '연구 필요'
             : status === CraftResult.RequiresStation
-              ? '공방 곁에서'
+              ? '제작소 곁에서'
               : status === CraftResult.RequiresWorkbench
               ? '작업대'
               : '제작';
@@ -1815,7 +1817,7 @@ return this.greatRaidHint();
     };
 
     const isFood = (r: { readonly outputId: ItemId }): boolean => getItemDefinition(r.outputId).category === ItemCategory.Food;
-    renderGroup('공방 (곁에서) · 무기와 갑옷', (r) => r.station === 'workshop');
+    renderGroup('제작소 (곁에서) · 무기와 갑옷', (r) => r.station === 'workshop');
     renderGroup('무기·도구', (r) => !r.requiresWorkbench && !r.station && !isFood(r));
     renderGroup('요리', isFood);
     renderGroup('1단계: 기본 작업대', (r) => r.requiresWorkbench && !r.requiredTech && !r.station);

@@ -107,6 +107,12 @@ export interface NightState {
   tech?: TechState;
   /** 팀이 고른 특수탄과 남은 발. */
   ammo?: { type: AmmoKind; charges: number };
+  /** 만들어 둔 건물(사람마다, 건물 id별). */
+  kits?: Record<string, Record<string, number>>;
+  /** 제작소 예약. 앞에서부터 제작소 수만큼 동시에 만든다. */
+  orders?: { id: string; owner: string; left: number }[];
+  /** 제작소가 놓인 칸. */
+  workshops?: string[];
   /** 핵 갑옷이 마지막으로 버틴 날(사람마다). */
   armorUsed?: Record<string, number>;
   /** 탄약 공장이 만들어 둔 내 총알. */
@@ -124,6 +130,7 @@ export const createNights = (): NightState => ({
 
 export const cloneNights = (n: NightState): NightState => ({
   ...n, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
+    kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o })), workshops: n.workshops && [...n.workshops],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
     outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events),
   attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],

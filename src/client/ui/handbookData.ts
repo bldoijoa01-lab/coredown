@@ -1,5 +1,5 @@
 import {
-  ADVANCEMENTS, BUILDINGS, isParkedCard, isParkedItem, researchFor, ANTENNA_COST, ELEVATOR_COST, BALANCE, CraftingSystem, DRONE_COST,
+  ADVANCEMENTS, BUILDINGS, DIRECT_BUILDINGS, isParkedCard, isParkedItem, researchFor, ANTENNA_COST, ELEVATOR_COST, BALANCE, CraftingSystem, DRONE_COST,
   GREENHOUSE_COST, ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, getTierDisplayName, ToolTier,
 } from '../../core';
@@ -48,7 +48,7 @@ function sourcesOf(id: ItemId): Line[] {
     lines.push([`채집: ${def.displayName} (${tool})`]);
   }
   const spec = BUILDINGS.find((b) => b.icon === id && !b.kind && b.id !== 'outpost');
-  if (spec) lines.push([`T로 짓기${researchFor(spec.id) ? ` (${researchFor(spec.id)!.name} 연구 필요)` : ''}: `, ...cost(spec.cost)]);
+  if (spec) lines.push([`${DIRECT_BUILDINGS.has(spec.id) ? 'T로 짓기' : '제작소에서 만들기'}${researchFor(spec.id) ? ` (${researchFor(spec.id)!.name} 연구 필요)` : ''}: `, ...cost(spec.cost)]);
   if (id === ItemId.MechanicalPart) lines.push(['연결된 조립기가 알아서 만들어요']);
   if (id === ItemId.Glass) lines.push(['연결된 용광로가 창고의 ', link(ItemId.Quartz), '으로 구워요']);
   for (const [ore, ingot] of SMELT) {
@@ -167,7 +167,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.Shotgun]: '가까운 적 여럿을 한 번에 맞히는 총이에요.',
   [ItemId.ShotgunAmmo]: '산탄총의 총알이에요. 탄약 공장이 만들고, 코어 곁에 가면 24발까지 저절로 차요.',
   [ItemId.ShockMine]: '밟으면 터지는 지뢰예요.',
-  [ItemId.IronSword]: '앞을 넓게 베는 검이에요. 공방에서 핵 대검으로 키울 수 있어요.',
+  [ItemId.IronSword]: '앞을 넓게 베는 검이에요. 제작소에서 핵 대검으로 키울 수 있어요.',
   [ItemId.GreatSword]: '가장 강한 검이에요. 맞은 적을 멀리 밀쳐요.',
   [ItemId.PierceRifle]: '중장갑의 앞면도 뚫는 총이에요. 소총 탄약을 써요.',
   [ItemId.IronArmor]: '가방에 있으면 받는 피해가 25% 줄어요. 갑옷은 겹치지 않아요.',
@@ -340,8 +340,8 @@ const topics: Entry[] = [
       ['왼쪽에서 항목을 고르거나 위에서 검색해요. 밑줄 친 낱말을 누르면 그 항목으로 가요.']],
   }),
   topic('살아남기', 'first-day', '첫날', {
-    what: [['움직이기 → 화물 상자 → 함선 기지 가동 → 창 → 벽 → 채굴기 → 연결기 → 첫 밤 순서로 해요. 첫 밤은 창으로 직접 막아요. 다친 건물은 우클릭을 꾹 눌러 고치고, 코어를 자원으로 올리면 대포(Lv2)와 화살 포탑(Lv3)이 열려요.']],
-    tips: [['첫 붉은 크리스탈 광맥은 함선 바로 옆에 있어요.'], ['T로 짓기: ', link(ItemId.WoodWallItem), ' → ', link(ItemId.MinerItem), ' → ', link(ItemId.RelayItem)]],
+    what: [['움직이기 → 화물 상자 → 함선 기지 가동 → 창 → 제작소 → 벽 → 채굴기 → 연결기 → 첫 밤 순서로 해요. 첫 밤은 창으로 직접 막아요. 다친 건물은 우클릭을 꾹 눌러 고치고, 코어를 자원으로 올리면 대포(Lv2)와 화살 포탑(Lv3)이 열려요.']],
+    tips: [['첫 붉은 크리스탈 광맥은 함선 바로 옆에 있어요.'], ['제작소에서 만들기: ', link(ItemId.WoodWallItem), ' → ', link(ItemId.MinerItem), ' → ', link(ItemId.RelayItem)]],
     legend: ['first-day', '첫 개척단은 첫날 밤 불을 끄지 않아 살았다고도, 그래서 들켰다고도 한다.'],
   }),
   topic('살아남기', 'controls', '조작', {
@@ -390,12 +390,12 @@ const topics: Entry[] = [
     what: [['L 또는 도전과제 버튼으로 열어요. 노란 테두리가 지금 노릴 수 있는 과제예요.'],
       [`'이야기' 탭 윗줄이 로켓 탈출까지의 줄기예요. 모두 ${ADVANCEMENTS.length}개이고 팀이 함께 채워요.`]],
   }),
-  topic('설비', 'workshop', '공방', {
+  topic('설비', 'workshop', '제작소', {
     icon: ItemId.WorkbenchItem,
-    what: [['개인 장비를 만드는 곳이에요. 곁에서 C를 눌러요. 무기는 근접(창 → 전투검 → 핵 대검)과 원거리(소총 → 산탄총 → 관통총), 갑옷은 철 → 핵이에요.'], ['2단계는 괴수 핵, 3단계는 보스의 심장이 들어요. 앞 단계 장비를 재료로 써요.']],
-    from: [['T로 짓기: 목재 40·돌 40·붉은 크리스탈 20']],
-    uses: [['갑옷은 가방에 있으면 입은 거예요. 장비는 코어가 깨져도 남아요.']],
-    legend: ['workshop', '공방의 망치 소리가 나면 누군가 밖에서 살아 돌아온 것이라고 한다.'],
+    what: [['건물을 만드는 곳이에요. 곁에서 T를 눌러 ‘만들기’로 예약해요. 시간이 걸리고, 다 되면 T 목록의 ‘가진 것’에 들어와요.'], ['개인 장비도 여기서 만들어요. 곁에서 C를 눌러요. 2단계는 괴수 핵, 3단계는 보스의 심장이 들고 앞 단계를 재료로 써요.']],
+    from: [['T로 짓기: 목재 20·돌 20. 제작소만 재료로 바로 놓아요.']],
+    uses: [['제작소를 더 지으면 그만큼 동시에 만들어요. 예약을 물리면 재료가 창고로 돌아와요.'], ['갑옷은 가방에 있으면 입은 거예요. 장비는 코어가 깨져도 남아요.']],
+    legend: ['workshop', '제작소의 망치 소리가 나면 누군가 밖에서 살아 돌아온 것이라고 한다.'],
   }),
   topic('설비', 'core', '기지 코어', {
     icon: ItemId.CoreKit,

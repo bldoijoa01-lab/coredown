@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
+import { giveKits } from './helpers/kits';
 
 /** 개편 3단계: 두 가지 밤. */
 const world = () => {
@@ -15,6 +16,7 @@ const world = () => {
   sim.guideFlags.add(core.FIRST_DAY_DONE);
   sim['setCoreLevel'](3);
   sim.nights!.tech = { done: ['furnace', 'assembler'], current: null, paid: {} };
+  giveKits(sim);
   return { sim, base: sim.coreCoord! };
 };
 const idle = () => core.createEmptyInput();

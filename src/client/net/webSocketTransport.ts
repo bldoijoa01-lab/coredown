@@ -514,6 +514,14 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'withdraw_stock', itemId, count });
   }
 
+  public requestOrderBuilding(buildingId: string, count: number): void {
+    this.sendAction({ type: 'order_building', buildingId, count });
+  }
+
+  public requestCancelOrder(buildingId: string): void {
+    this.sendAction({ type: 'cancel_order', buildingId });
+  }
+
   public requestUpgradeCore(): void {
     this.sendAction({ type: 'upgrade_core' });
   }

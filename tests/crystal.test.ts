@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
+import { giveKits } from './helpers/kits';
 import { getStarterCrystal } from '../src/core/world/worldGenerator';
 
 /** 붉은 크리스탈, 광맥 옆 채굴, 창고 가득. */
@@ -10,6 +11,7 @@ const world = (seed = 42) => {
   sim.tick(.05, { ...core.createEmptyInput(), aimWorldX: x + .5, aimWorldY: y + .5, interactPressed: true });
   sim.enemies.length = 0;
   sim.timeOfDay = .3;
+  giveKits(sim);
   return sim;
 };
 const run = (sim: core.GameSimulation, seconds: number) => { for (let i = 0; i < seconds * 10; i++) sim.tick(.1, core.createEmptyInput()); };

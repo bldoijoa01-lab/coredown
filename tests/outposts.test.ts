@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
+import { giveKits } from './helpers/kits';
 
 /** 개편 5단계 ①: 전초기지. */
 const world = () => {
@@ -18,6 +19,7 @@ const world = () => {
     sim.world.setTile(c, { ...sim.world.getTile(c), ground: core.GroundType.RockFloor, biome: core.BiomeType.ShallowRocks, object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
   }
   sim.player.x = at.x - .5; sim.player.y = at.y + .5;
+  giveKits(sim);
   return { sim, at };
 };
 const run = (sim: core.GameSimulation, seconds: number) => { for (let i = 0; i < seconds * 10; i++) sim.tick(.1, core.createEmptyInput()); };

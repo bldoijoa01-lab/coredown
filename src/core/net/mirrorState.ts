@@ -570,6 +570,12 @@ export function applyClientAction(
     case 'withdraw_stock':
       sim.withdrawStock(action.itemId, action.count, playerId);
       break;
+    case 'order_building':
+      sim.orderBuilding(action.buildingId, action.count, playerId);
+      break;
+    case 'cancel_order':
+      sim.cancelOrder(action.buildingId, playerId);
+      break;
     case 'upgrade_core':
       sim.tryUpgradeCore(playerId);
       break;

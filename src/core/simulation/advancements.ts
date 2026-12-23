@@ -115,7 +115,7 @@ const ALL_ADVANCEMENTS: readonly Advancement[] = [
       [[10, '뚝딱뚝딱'], [30, '건축가'], [60, '마을'], [100, '도시 계획'], [200, '거대 기지'], [300, '행성 개조']], (n) => `구조물 ${n}개 짓기`),
   ),
   ...tab('전투',
-    [get(ItemId.WoodSpear, '창잡이', '목재/돌 창 만들기'), get(ItemId.IronSword, '전투검', '공방에서 전투검 만들기'), get(ItemId.GreatSword, '핵 대검', '핵 대검 만들기')],
+    [get(ItemId.WoodSpear, '창잡이', '목재/돌 창 만들기'), get(ItemId.IronSword, '전투검', '제작소에서 전투검 만들기'), get(ItemId.GreatSword, '핵 대검', '핵 대검 만들기')],
     [get(ItemId.BasicAmmo, '탄약 제조', '기본 탄약 만들기'), get(ItemId.BoltRifle, '저격수', '볼트 소총 만들기'), get(ItemId.ShotgunAmmo, '산탄 장전', '산탄 탄약 만들기'), get(ItemId.Shotgun, '산탄총', '산탄총 만들기')],
     [get(ItemId.FragGrenade, '펑!', '파편 수류탄 만들기'), get(ItemId.ShockMine, '지뢰밭', '충격 지뢰 만들기')],
     [build(TileObjectType.VibrationSensor, ItemId.VibrationSensorItem, '발밑 감시', '진동 센서 놓기'), build(TileObjectType.DecoyBeacon, ItemId.DecoyBeaconItem, '속임수', '미끼 설비 놓기'),

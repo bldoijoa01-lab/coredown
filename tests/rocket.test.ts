@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as core from '../src/core';
+import { giveKits } from './helpers/kits';
 
 /** 개편 6단계: 탈출 로켓. */
 const world = () => {
@@ -14,6 +15,7 @@ const world = () => {
   sim.world.setTile(at, { ...sim.world.getTile(at), object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
   sim.player.x = at.x - 1; sim.player.y = at.y + .5;
   for (const id of [core.ItemId.Stone, core.ItemId.IronIngot]) sim.stock.set(id, 500);
+  giveKits(sim);
   return { sim, at };
 };
 const space = (sim: core.GameSimulation) => {

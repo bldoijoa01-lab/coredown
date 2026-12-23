@@ -144,9 +144,9 @@ function landingTask(s: StarterState, total: number): StarterTask {
   return radio(3, '함선을 기지로 바꾸기', `이제 버틸 자리가 필요해. 추락한 함선을 가리키고 우클릭을 눌러. 그대로 비상 기지로 접힐 거야.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
 }
 
-/** 건물 목록으로 짓는 규칙의 첫날: 창 → 벽 → 채굴기 → 연결기를 배우고, 첫 밤은 창으로 직접 막는다. */
+/** 건물 목록으로 짓는 규칙의 첫날: 창 → 제작소 → 벽 → 채굴기 → 연결기를 배우고, 첫 밤은 창으로 직접 막는다. */
 function teamTask(s: StarterState): StarterTask | null {
-  const total = 8;
+  const total = 9;
   if (s.firstNightDone || s.coreLevel > 1) return null;
   const say = (step: number, title: string, how: string, needs: readonly [ItemId, number][] = [], craft = false): StarterTask => {
     const materials = needs.map(([id, need]) => ({ name: NAMES[id] ?? '', have: Math.min(need, s.count(id)), need }));
@@ -160,19 +160,22 @@ function teamTask(s: StarterState): StarterTask | null {
       [[ItemId.Wood, 4], [ItemId.Stone, 2], [ItemId.Fiber, 2]], true);
   }
   if (landing) return { ...landing, step: 4 };
+  if (!s.flags.has('build:workshop')) {
+    return say(5, '먼저 제작소부터!', '건물은 제작소에서 만들어. T를 눌러 ‘제작소’를 고르고 기지 곁 땅을 눌러. 재료는 팀 창고에 넣어 뒀어.', costs('workshop'));
+  }
   if (!['wood_wall', 'stone_wall', 'reinforced_wall'].some((id) => s.flags.has(`build:${id}`))) {
-    return say(5, '벽부터 둘러!', '놈들이 곧 와. T를 눌러 ‘나무 벽’을 고르고 기지 둘레를 끌어서 둘러. 재료는 팀 창고에 넣어 뒀어.', costs('wood_wall'));
+    return say(6, '벽부터 둘러!', '제작소 곁에서 T를 눌러 ‘나무 벽’ 아래 ‘×10’을 눌러. 다 만들어지면 ‘나무 벽’을 골라 기지 둘레를 끌어서 둘러.', costs('wood_wall'));
   }
   if (!s.minerBuilt) {
-    return say(6, '채굴기 놓기', '캐는 건 기계한테 맡기자. 함선 옆 붉은 광맥에 가서 T에서 ‘채굴기’를 고르고 광맥 바로 옆 칸을 눌러. 네 면에 다 붙일 수 있어.', costs('miner'));
+    return say(7, '채굴기 놓기', '캐는 건 기계한테 맡기자. 제작소에서 ‘채굴기’를 만들고, 함선 옆 붉은 광맥에 가서 골라 광맥 바로 옆 칸을 눌러. 네 면에 다 붙일 수 있어.', costs('miner'));
   }
   if (!s.flags.has('build:connector')) {
-    return say(7, '연결기 놓기', '기지 8칸 안은 저절로 이어지지만, 그 밖은 ‘연결기’가 있어야 돌아가. T에서 골라 기지에서 조금 떨어진 곳에 하나 놔 봐.', costs('connector'));
+    return say(8, '연결기 놓기', '기지 8칸 안은 저절로 이어지지만, 그 밖은 ‘연결기’가 있어야 돌아가. 제작소에서 만들어 기지에서 조금 떨어진 곳에 하나 놔 봐.', costs('connector'));
   }
   if (!s.minerLinked) {
-    return say(7, '연결기로 잇기', '아직 끊겨 있어. 기지에서부터 8칸 안에 하나, 거기서 또 8칸 안에 하나씩 채굴기까지 이어 놔. 놓을 때 보이는 원이 닿는 거리야.', costs('connector'));
+    return say(8, '연결기로 잇기', '아직 끊겨 있어. 기지에서부터 8칸 안에 하나, 거기서 또 8칸 안에 하나씩 채굴기까지 이어 놔. 놓을 때 보이는 원이 닿는 거리야.', costs('connector'));
   }
-  return say(8, '첫 밤 막기', '준비 끝! 이제 해가 져. 창을 들고 벽 뒤에서 위쪽 알림의 방향을 막아. 다친 건 우클릭을 꾹 눌러 고쳐.');
+  return say(9, '첫 밤 막기', '준비 끝! 이제 해가 져. 창을 들고 벽 뒤에서 위쪽 알림의 방향을 막아. 다친 건 우클릭을 꾹 눌러 고쳐.');
 }
 
 /** 첫 두 번의 습격 동안의 교신. 창으로 한 번, 포탑으로 한 번 막는다. */
@@ -192,7 +195,7 @@ function prologueTask(s: StarterState): StarterTask | null {
   }
   if (second) {
     return s.turrets === 0
-      ? say('두 번째 습격: 포탑 세우기', s.teamBuild ? '더 온다! 화물 상자의 포탑을 골라 기지 옆에 세우거나, T를 눌러 ‘화살 포탑’을 지어.' : '더 온다! 화물 상자에서 챙긴 포탑을 골라 기지 옆 땅에 클릭해 세워.')
+      ? say('두 번째 습격: 포탑 세우기', s.teamBuild ? '더 온다! 화물 상자의 포탑을 골라 기지 옆에 세우거나, 제작소에서 ‘화살 포탑’을 만들어.' : '더 온다! 화물 상자에서 챙긴 포탑을 골라 기지 옆 땅에 클릭해 세워.')
       : say('두 번째 습격: 포탑 곁에서 버티기', '좋아! 포탑은 알아서 쏴. 새는 놈은 창으로 막아.');
   }
   return null;

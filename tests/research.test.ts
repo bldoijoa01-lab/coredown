@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
+import { giveKits } from './helpers/kits';
 
 /** 개편 4단계 ④: 연구와 시대. */
 const world = () => {
@@ -12,12 +13,14 @@ const world = () => {
   for (const id of [core.ItemId.Wood, core.ItemId.Stone]) sim.stock.set(id, 500);
   const at = { x: sim.coreCoord!.x + 3, y: sim.coreCoord!.y + 4, layer: 0 };
   sim.world.setTile(at, { ...sim.world.getTile(at), ground: core.GroundType.Grass, object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
+  giveKits(sim);
   return { sim, at };
 };
 
 describe('overhaul stage 4: research', () => {
   it('unlocks a building by paying the lab from the team stock and keeps it through a core loss and a save', () => {
     const { sim, at } = world();
+    sim.nights!.kits![sim.player.id]!.furnace = 0;
     expect(sim.tryBuild('furnace', at.x, at.y)).toBe(false);
     expect(sim.tryBuild('lab', at.x, at.y)).toBe(true);
     expect(sim.pickResearch('cannon')).toBe(false);
@@ -25,6 +28,7 @@ describe('overhaul stage 4: research', () => {
     for (let i = 0; i < 700 && !sim.researched('furnace'); i++) sim.tick(.1, core.createEmptyInput());
     expect(sim.researched('furnace')).toBe(true);
     expect(sim.lockedBy('furnace')).toBeNull();
+    sim.nights!.kits![sim.player.id]!.furnace = 1;
     sim['enemyAttackStructure'](sim.coreCoord!, 1e9);
     sim.tick(.05, core.createEmptyInput());
     const back = core.deserializeSimulation(core.serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' }));
