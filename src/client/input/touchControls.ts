@@ -52,9 +52,7 @@ export function touchWording(text: string): string {
     .replaceAll('우클릭 ·', '상호작용 ·')
     .replaceAll('우클릭', '상호작용 버튼')
     .replaceAll('클릭', '터치')
-    .replaceAll('C를 눌러', '가방을 열어')
-    .replaceAll('T를 눌러', '‘짓기’ 버튼을 눌러')
-    .replaceAll('T에서', '‘짓기’에서');
+    .replaceAll('C를 눌러', '가방을 열어');
 }
 
 /** 마우스 안내를 F·G 키로 바꾼다. 상자 화면의 Shift+클릭은 터치패드로 하므로 그대로 둔다. */

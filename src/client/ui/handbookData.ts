@@ -1,5 +1,5 @@
 import {
-  ADVANCEMENTS, BUILDINGS, DIRECT_BUILDINGS, isParkedCard, isParkedItem, researchFor, ANTENNA_COST, ELEVATOR_COST, BALANCE, CraftingSystem, DRONE_COST,
+  ADVANCEMENTS, BUILDINGS, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ANTENNA_COST, ELEVATOR_COST, BALANCE, CraftingSystem, DRONE_COST,
   GREENHOUSE_COST, ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, getTierDisplayName, ToolTier,
 } from '../../core';
@@ -48,7 +48,7 @@ function sourcesOf(id: ItemId): Line[] {
     lines.push([`채집: ${def.displayName} (${tool})`]);
   }
   const spec = BUILDINGS.find((b) => b.icon === id && !b.kind && b.id !== 'outpost');
-  if (spec) lines.push([`${DIRECT_BUILDINGS.has(spec.id) ? 'T로 짓기' : '제작소에서 만들기'}${researchFor(spec.id) ? ` (${researchFor(spec.id)!.name} 연구 필요)` : ''}: `, ...cost(spec.cost)]);
+  if (spec) lines.push([`${DIRECT_BUILDINGS.has(spec.id) ? '가방 화면(C)에서 만들기' : '제작소에서 만들기'}${researchFor(spec.id) ? ` (${researchFor(spec.id)!.name} 연구 필요)` : ''}: `, ...cost(spec.cost)]);
   if (id === ItemId.MechanicalPart) lines.push(['연결된 조립기가 알아서 만들어요']);
   if (id === ItemId.Glass) lines.push(['연결된 용광로가 창고의 ', link(ItemId.Quartz), '으로 구워요']);
   for (const [ore, ingot] of SMELT) {
@@ -153,6 +153,13 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.ScannerModuleItem]: '코어에 달면 멀리 있는 둥지와 습격을 일찍 알아채요.',
   [ItemId.BarrierModuleItem]: '코어에 달면 방벽이 피해를 대신 받아요.',
   [ItemId.RepairDroneModuleItem]: '코어에 달면 드론이 설비를 스스로 고쳐요.',
+  [ItemId.ArmoredConnectorItem]: '벽 속에 숨겨 잘 부서지지 않는 연결기예요. 들고 땅을 눌러 놓아요.',
+  [ItemId.CannonItem]: '범위 공격 포탑이에요. 들고 땅을 눌러 놓아요. 돌진 떼에 강해요.',
+  [ItemId.FrostTurretItem]: '적을 느리게 하는 포탑이에요. 들고 땅을 눌러 놓아요.',
+  [ItemId.FlameTurretItem]: '짧은 거리에서 떼를 태우는 포탑이에요. 들고 땅을 눌러 놓아요.',
+  [ItemId.SniperTurretItem]: '멀리서 대장과 중장갑을 뚫는 포탑이에요. 들고 땅을 눌러 놓아요.',
+  [ItemId.AmmoFactoryItem]: '총알과 특수탄을 만드는 공장이에요. 들고 땅을 눌러 놓아요.',
+  [ItemId.OutpostItem]: '먼 지역에 놓으면 새 기지가 돼요. 코어에서 40칸 넘게 떨어져야 해요.',
   [ItemId.GathererItem]: '나무나 바위 2칸 안에 지으면 목재·돌이 팀 창고로 들어와요. 연결기로 코어까지 이어야 해요.',
   [ItemId.BossHeart]: '대습격 대장의 심장이에요. 로켓 엔진에 들어가요.',
   [ItemId.Crystal]: '전초기지를 지켜야 얻는 결정이에요. 로켓 연료에 들어가요.',
@@ -284,6 +291,8 @@ const module = (id: string, title: string, list: readonly { id: ItemId; need: nu
 
 /** 설계 9-6의 수첩. [쓴 사람, 열리는 때, 내용]. */
 const LATER = '아직 갈 수 없는 곳';
+const unlockList = (pick: (b: (typeof BUILDINGS)[number]) => boolean): string => BUILDINGS.filter(pick).map((b) => b.name).join('·');
+
 const NOTEBOOK: readonly (readonly [string, string, string])[] = [
   ['한서', '처음부터', '"다섯 명 모두 살았다. 세 번 세었다."'],
   ['미르', '첫 용광로', '"발전기 \'뚱이\'가 기침을 한다. 연료를 뺐는데도."'],
@@ -392,10 +401,22 @@ const topics: Entry[] = [
   }),
   topic('설비', 'workshop', '제작소', {
     icon: ItemId.WorkbenchItem,
-    what: [['건물을 만드는 곳이에요. 곁에서 T를 눌러 ‘만들기’로 예약해요. 시간이 걸리고, 다 되면 T 목록의 ‘가진 것’에 들어와요.'], ['개인 장비도 여기서 만들어요. 곁에서 C를 눌러요. 2단계는 괴수 핵, 3단계는 보스의 심장이 들고 앞 단계를 재료로 써요.']],
-    from: [['T로 짓기: 목재 20·돌 20. 제작소만 재료로 바로 놓아요.']],
+    what: [['건물을 만드는 곳이에요. 곁에서 C를 눌러 ‘제작’으로 예약해요. 시간이 걸리고, 다 되면 가방에 들어와요. 손에 들고 땅을 눌러 놓아요.'], ['개인 장비도 여기서 만들어요. 곁에서 C를 눌러요. 2단계는 괴수 핵, 3단계는 보스의 심장이 들고 앞 단계를 재료로 써요.']],
+    from: [['C를 눌러 바로 만들어요: 목재 20·돌 20. 만든 것을 손에 들고 땅을 눌러 놓아요.']],
     uses: [['제작소를 더 지으면 그만큼 동시에 만들어요. 예약을 물리면 재료가 창고로 돌아와요.'], ['갑옷은 가방에 있으면 입은 거예요. 장비는 코어가 깨져도 남아요.']],
     legend: ['workshop', '제작소의 망치 소리가 나면 누군가 밖에서 살아 돌아온 것이라고 한다.'],
+  }),
+  topic('설비', 'unlocks', '열리는 순서', {
+    icon: ItemId.ResearchStationItem,
+    what: [['만들기 화면에는 지금 만들 수 있는 것만 보여요. 나머지는 아래 순서로 열려요.']],
+    uses: [
+      ['처음: ', unlockList((b) => !CORE_LEVEL_LOCKS[b.id] && !ERA_LOCKS[b.id] && !researchFor(b.id) && b.id !== 'rocket'), ', 창'],
+      ['코어 Lv.2: ', unlockList((b) => CORE_LEVEL_LOCKS[b.id] === 2), ', 소총, 지뢰'],
+      ['코어 Lv.3: ', unlockList((b) => CORE_LEVEL_LOCKS[b.id] === 3)],
+      ...RESEARCH.filter((r) => r.unlocks.length).map((r) => [`${r.era}시대 연구 ‘${r.name}’: `, unlockList((b) => r.unlocks.includes(b.id))]),
+      ['2시대: ', unlockList((b) => ERA_LOCKS[b.id] === 2)],
+      ['5시대: 탈출 로켓'],
+    ],
   }),
   topic('설비', 'core', '기지 코어', {
     icon: ItemId.CoreKit,

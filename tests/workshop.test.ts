@@ -11,10 +11,12 @@ const stock = (sim: core.GameSimulation) => {
   for (const id of [ItemId.Wood, ItemId.Stone, ItemId.CopperOre, ItemId.IronOre, ItemId.NestCrystal, ItemId.BossHeart]) sim.stock.set(id, 300);
 };
 const build = (sim: core.GameSimulation) => {
+  for (const id of [ItemId.Wood, ItemId.Stone]) sim.stock.set(id, 300);
   const c = sim.coreCoord!;
   const at = { x: c.x + 3, y: c.y + 4, layer: 0 };
   sim.world.setTile(at, { ...sim.world.getTile(at), object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
   sim.player.x = at.x + 1.5; sim.player.y = at.y + .5;
+  expect(sim.orderBuilding('workshop')).toBe(1);
   expect(sim.tryBuild('workshop', at.x, at.y)).toBe(true);
 };
 

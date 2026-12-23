@@ -141,6 +141,13 @@ export enum ItemId {
   PierceRifle = 103,
   IronArmor = 104,
   CoreArmor = 105,
+  ArmoredConnectorItem = 106,
+  CannonItem = 107,
+  FrostTurretItem = 108,
+  FlameTurretItem = 109,
+  SniperTurretItem = 110,
+  AmmoFactoryItem = 111,
+  OutpostItem = 112,
 }
 
 export interface ItemDefinition {
@@ -658,6 +665,13 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     placesObject: TileObjectType.AutoMiner,
     color: '#e0b23c',
   },
+  [ItemId.ArmoredConnectorItem]: { id: ItemId.ArmoredConnectorItem, displayName: '벽 속 연결기', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Relay, color: '#b8b8c8' },
+  [ItemId.CannonItem]: { id: ItemId.CannonItem, displayName: '대포', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Turret, color: '#ff9a5c' },
+  [ItemId.FrostTurretItem]: { id: ItemId.FrostTurretItem, displayName: '냉각 포탑', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Turret, color: '#7fd8ff' },
+  [ItemId.FlameTurretItem]: { id: ItemId.FlameTurretItem, displayName: '화염 포탑', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Turret, color: '#ff5f4a' },
+  [ItemId.SniperTurretItem]: { id: ItemId.SniperTurretItem, displayName: '저격 포탑', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Turret, color: '#c9a2ff' },
+  [ItemId.AmmoFactoryItem]: { id: ItemId.AmmoFactoryItem, displayName: '탄약 공장', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Assembler, color: '#ffe066' },
+  [ItemId.OutpostItem]: { id: ItemId.OutpostItem, displayName: '전초기지', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.OutpostCore, color: '#ffc46b' },
   [ItemId.GathererItem]: {
     id: ItemId.GathererItem,
     displayName: '채집기',

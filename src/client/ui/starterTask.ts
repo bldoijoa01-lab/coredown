@@ -161,16 +161,16 @@ function teamTask(s: StarterState): StarterTask | null {
   }
   if (landing) return { ...landing, step: 4 };
   if (!s.flags.has('build:workshop')) {
-    return say(5, '먼저 제작소부터!', '건물은 제작소에서 만들어. T를 눌러 ‘제작소’를 고르고 기지 곁 땅을 눌러. 재료는 팀 창고에 넣어 뒀어.', costs('workshop'));
+    return say(5, '먼저 제작소부터!', 'C를 눌러 ‘제작소’를 만들어. 가방에 들어오면 손에 들고 기지 곁 땅을 눌러 놓아. 재료는 팀 창고에 넣어 뒀어.', costs('workshop'));
   }
   if (!['wood_wall', 'stone_wall', 'reinforced_wall'].some((id) => s.flags.has(`build:${id}`))) {
-    return say(6, '벽부터 둘러!', '제작소 곁에서 T를 눌러 ‘나무 벽’ 아래 ‘×10’을 눌러. 다 만들어지면 ‘나무 벽’을 골라 기지 둘레를 끌어서 둘러.', costs('wood_wall'));
+    return say(6, '벽부터 둘러!', '제작소 곁에서 C를 눌러 ‘나무 벽’의 ‘×10’을 눌러. 가방에 들어온 벽을 손에 들고 기지 둘레를 누른 채 끌어서 둘러.', costs('wood_wall'));
   }
   if (!s.flags.has('build:connector')) {
-    return say(7, '연결기 놓기', '기계는 연결기로 이어야 돌아가. 제작소에서 ‘연결기’를 만들어 함선 옆 붉은 광맥 가까이에 놔. 기지에서 8칸까지 닿아.', costs('connector'));
+    return say(7, '연결기 놓기', '기계는 연결기로 이어야 돌아가. 제작소에서 ‘연결기’를 만들어 손에 들고 함선 옆 붉은 광맥 가까이에 놓아. 기지에서 8칸까지 닿아.', costs('connector'));
   }
   if (!s.minerBuilt) {
-    return say(8, '채굴기 놓기', '캐는 건 기계한테 맡기자. 제작소에서 ‘채굴기’를 만들고, 붉은 광맥에 가서 골라 광맥 바로 옆 칸을 눌러. 네 면에 다 붙일 수 있어.', costs('miner'));
+    return say(8, '채굴기 놓기', '캐는 건 기계한테 맡기자. 제작소에서 ‘채굴기’를 만들고, 손에 들고 붉은 광맥 바로 옆 칸을 눌러. 네 면에 다 붙일 수 있어.', costs('miner'));
   }
   if (!s.minerLinked) {
     return say(8, '연결기로 잇기', '아직 끊겨 있어. 기지에서부터 8칸 안에 하나, 거기서 또 8칸 안에 하나씩 채굴기까지 이어 놔. 놓을 때 보이는 원이 닿는 거리야.', costs('connector'));
