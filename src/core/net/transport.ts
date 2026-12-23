@@ -43,6 +43,7 @@ export interface IGameTransport {
   requestUpgradeCore(): void;
   requestBuild(buildingId: string, x: number, y: number): void;
   requestDepositStock(): void;
+  requestWithdrawStock(itemId: ItemId, count: number): void;
   requestCallGreatRaid(): void;
   requestTravelOutpost(to: number | null): void;
   requestTrade(event: number, index: number): void;
@@ -225,6 +226,10 @@ export class LocalTransport implements IGameTransport {
 
   public requestDepositStock(): void {
     this.sim.depositStock();
+  }
+
+  public requestWithdrawStock(itemId: ItemId, count: number): void {
+    this.sim.withdrawStock(itemId, count);
   }
 
   public requestInstallCoreModule(moduleId: CoreModuleId): void {

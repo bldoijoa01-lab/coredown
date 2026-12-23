@@ -510,6 +510,10 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'deposit_stock' });
   }
 
+  public requestWithdrawStock(itemId: ItemId, count: number): void {
+    this.sendAction({ type: 'withdraw_stock', itemId, count });
+  }
+
   public requestUpgradeCore(): void {
     this.sendAction({ type: 'upgrade_core' });
   }

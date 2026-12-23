@@ -1,4 +1,4 @@
-import { ItemId, nextPrologueWave, PROLOGUE_START, prologueWaveFlag } from '../../core';
+import { FEATURES, ItemId, findBuilding, nextPrologueWave, PROLOGUE_START, prologueWaveFlag } from '../../core';
 
 /** 불시착한 개척자에게 관제사가 무전으로 지금 할 일 하나만 알려 준다. */
 export const RADIO_CALLER = '관제사 도담';
@@ -27,6 +27,10 @@ export interface StarterState {
   readonly underAttack?: boolean;
   /** 건물 목록으로 짓는 규칙인지. */
   readonly teamBuild?: boolean;
+  /** 채굴기를 놓았는지, 하나라도 이어졌는지, 만들어 둔 탄약이 있는지. */
+  readonly minerBuilt?: boolean;
+  readonly minerLinked?: boolean;
+  readonly ammoReady?: boolean;
   /** 첫 밤을 넘겼는지. */
   readonly firstNightDone?: boolean;
 }
@@ -44,7 +48,7 @@ const GATHER = '2번 칸을 누르고 나무·돌·풀을 마우스로 꾹 눌�
 const CRATE_COUNT = 3;
 const SALVAGE = '추락한 함선 옆 화물 상자를 가리키고 우클릭을 눌러 열어. 안에 든 건 Shift+클릭으로 가방에 담아.';
 const NAMES: Partial<Record<ItemId, string>> = {
-  [ItemId.Wood]: '목재', [ItemId.Stone]: '돌', [ItemId.Fiber]: '섬유', [ItemId.CopperIngot]: '구리 주괴',
+  [ItemId.Wood]: '목재', [ItemId.Stone]: '돌', [ItemId.Fiber]: '섬유', [ItemId.CopperIngot]: '구리 주괴', [ItemId.CopperOre]: '구리 광석',
 };
 
 const SPEARS = [ItemId.WoodSpear, ItemId.CopperSword, ItemId.IronSword, ItemId.BoltRifle, ItemId.Shotgun, ItemId.StormSpear, ItemId.FrostBlade, ItemId.BurstRifle];
@@ -134,32 +138,49 @@ function landingTask(s: StarterState, total: number): StarterTask {
   if (!s.moved) return radio(1, '몸부터 움직여 보기', '들려? 살아 있구나! 여긴 놈들의 땅이야. 버티면서 기지를 키워야 해. 일단 WASD로 움직여 봐.');
   if (crates > 0) {
     return {
-      ...radio(2, '화물 상자 비우기', `좋아, 멀쩡하네. 무기 재료랑 비상 포탑, 먹을 빵이 상자에 있어. ${SALVAGE}`),
+      ...radio(2, '화물 상자 비우기', `좋아, 멀쩡하네. ${FEATURES.teamBuild ? '창을 만들 재료가' : '무기 재료랑 비상 포탑, 먹을 빵이'} 상자에 있어. ${SALVAGE}`),
       materials: [{ name: '화물 상자', have: CRATE_COUNT - crates, need: CRATE_COUNT }],
     };
   }
   return radio(3, '함선을 기지로 바꾸기', `이제 버틸 자리가 필요해. 추락한 함선을 가리키고 우클릭을 눌러. 그대로 비상 기지로 접힐 거야.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
 }
 
-/** 건물 목록으로 짓는 규칙의 처음 네 가지: 채굴기 → 연결기 → 포탑 → 첫 밤. */
+/** 건물 목록으로 짓는 규칙의 첫날: 창 → 대포 → 탄약 공장 → 채굴기 → 연결기로 회로를 잇고 첫 밤을 맞는다. */
 function teamTask(s: StarterState): StarterTask | null {
-  const total = 7;
-  if (!s.hasCore) return landingTask(s, total);
+  const total = 9;
   if (s.firstNightDone || s.coreLevel > 1) return null;
-  const say = (step: number, title: string, how: string, needs: readonly [ItemId, number][] = []): StarterTask => {
+  const say = (step: number, title: string, how: string, needs: readonly [ItemId, number][] = [], craft = false): StarterTask => {
     const materials = needs.map(([id, need]) => ({ name: NAMES[id] ?? '', have: Math.min(need, s.count(id)), need }));
-    return { step, total, title, how, materials, craft: false };
+    return { step, total, title, how, materials, craft: craft && materials.every((m) => m.have >= m.need) };
   };
-  if (!s.flags.has('build:miner')) {
-    return say(4, '채굴기 놓기', '북동쪽에 구리 광맥이 있어. T를 눌러 ‘채굴기’를 고르고 광맥 위를 눌러. 재료는 팀 창고에 있어.', [[ItemId.Wood, 30], [ItemId.Stone, 20]]);
+  const costs = (id: string): [ItemId, number][] => (findBuilding(id)?.cost ?? []).map((c) => [c.id, c.count]);
+  const landing = s.hasCore ? null : landingTask(s, total);
+  if (landing && landing.step < 3) return landing;
+  if (!SPEARS.some((id) => s.count(id) > 0)) {
+    return say(3, '몸을 지킬 창 만들기', '서두를 것 없어. 준비가 끝날 때까지 해는 안 져. C를 눌러 ‘목재/돌 창’부터 만들어. 재료는 화물 상자에서 챙긴 걸로 충분해.',
+      [[ItemId.Wood, 4], [ItemId.Stone, 2], [ItemId.Fiber, 2]], true);
   }
-  if (!s.flags.has('build:connector')) {
-    return say(5, '연결기 잇기', 'T에서 ‘연결기’를 골라 놓아 봐. 둘레 8칸이 코어와 이어져. 이어진 설비만 움직이고, 연결기를 따라가면 더 멀리 지을 수 있어.', [[ItemId.Wood, 5]]);
+  if (landing) return { ...landing, step: 4 };
+  if (!s.turrets) {
+    return say(5, '대포 깔기', '이제 기지를 지킬 차례야. T를 눌러 ‘대포’를 고르고 기지 곁 땅을 눌러. 재료는 팀 창고에 넣어 뒀어.', costs('cannon'));
   }
-  if (!s.flags.has('build:turret')) {
-    return say(6, '포탑 짓기', '이제 지킬 차례야. T에서 ‘화살 포탑’을 골라 코어 곁에 지어. 이어져 있으면 알아서 쏴. 재료가 모자라면 캐서 코어에 넣어.', [[ItemId.Wood, 20], [ItemId.Stone, 10]]);
+  if (!s.flags.has('build:ammo')) {
+    return say(6, '탄약 공장 짓기', '대포는 그냥도 쏘지만 탄약이 있으면 더 세. T에서 ‘탄약 공장’을 골라 기지 곁에 지어. 기지 8칸 안에 있으면 저절로 이어져.', costs('ammo'));
   }
-  return say(7, '첫 밤 막기', '밤이 오면 놈들이 몰려와. 위쪽 알림의 방향에 벽이랑 포탑을 세워. 손으로 캔 건 코어를 우클릭해 창고에 넣을 수 있어.');
+  if (!s.ammoReady && !s.minerLinked) {
+    return say(6, '탄약 만들기', '공장이 창고의 구리로 탄약을 만들고 있어. 구리가 없으면 멈춰. 공장을 우클릭하면 남은 탄약이 보여.', [[ItemId.CopperOre, 1]]);
+  }
+  if (!s.minerBuilt) {
+    return say(7, '채굴기 놓기', '창고의 구리는 곧 떨어져. 캐는 것도 맡기자. 동쪽 바위의 구리 광맥으로 가서 T에서 ‘채굴기’를 고르고 광맥 위를 눌러.', costs('miner'));
+  }
+  if (!s.minerLinked) {
+    if (s.flags.has('build:connector')) {
+      return say(8, '연결기로 잇기', '아직 끊겨 있어. 기지에서부터 8칸 안에 하나, 거기서 또 8칸 안에 하나씩 채굴기까지 이어 놔. 놓을 때 보이는 원이 닿는 거리야.', costs('connector'));
+    }
+    return say(8, '연결기로 잇기', '채굴기가 멀어서 멈춰 있어. T에서 ‘연결기’를 골라 기지와 채굴기 사이에 놔. 8칸 안에 닿으면 이어져서 구리가 알아서 흘러. 기지 가까운 쪽부터 놔.', costs('connector'));
+  }
+  if (!s.ammoReady) return say(8, '탄약 기다리기', '구리가 들어오고 있어. 공장이 첫 탄약을 만들 때까지 잠깐만 기다려.');
+  return say(9, '첫 밤 막기', '회로 완성! 구리가 탄약이 되고 대포로 가. 이제 해가 져. 위쪽 알림의 방향에 벽이랑 포탑을 더 세워. 재료가 모자라면 캐서 코어(우클릭)에 넣어.');
 }
 
 /** 첫 두 번의 습격 동안의 교신. 창으로 한 번, 포탑으로 한 번 막는다. */

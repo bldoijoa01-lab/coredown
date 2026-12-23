@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FIRST_DAY_DONE,
   BALANCE, BiomeType, CARD_IDS, GamePhase, GameSimulation, GroundType, ItemId, NEW_WORLD_LAYOUT, NIGHT, TileObjectType, applyClientAction, applyStatePacket, attackCount,
   buildStatePacket, createEmptyInput, createTileWithObject, deserializeSimulation, drawCards, noiseBonus, planAttacks, prologueWaveFlag,
   serializeSimulation, tallyVotes, waveShare, type CardId,
@@ -10,6 +11,7 @@ const base = (seed = 7) => {
   sim['activateShipBase'](sim.player);
   sim.guideFlags.add(prologueWaveFlag(0));
   sim.guideFlags.add(prologueWaveFlag(1));
+  sim.guideFlags.add(FIRST_DAY_DONE);
   return sim;
 };
 const run = (sim: GameSimulation, seconds: number, each?: () => void) => {
@@ -92,12 +94,11 @@ describe('밤마다 오는 습격', () => {
     }
   });
 
-  it('runs the two starter raids first', () => {
+  it('sends nothing right after the base starts', () => {
     const sim = new GameSimulation(7, 256, { worldLayout: NEW_WORLD_LAYOUT });
     sim['activateShipBase'](sim.player);
-    run(sim, 32);
-    expect(sim.nights!.planned).toBe(false);
-    expect(raiders(sim)).toHaveLength(2);
+    run(sim, 100);
+    expect(raiders(sim)).toHaveLength(0);
   });
 
   it('still raids the first night when the base is powered on late', () => {
@@ -106,10 +107,11 @@ describe('밤마다 오는 습격', () => {
       const alive = () => { sim.player.hp = sim.player.maxHp; if (sim.coreState) sim.coreState.hp = sim.coreState.maxHp; };
       run(sim, at);
       sim['activateShipBase'](sim.player);
+      sim.guideFlags.add(FIRST_DAY_DONE);
       let raided = -1;
       run(sim, 560 - at, () => { alive(); if (sim.nights!.sent && raided < 0) raided = sim.timeOfDay; });
       expect(raided, `${at}s`).not.toBe(-1);
-      run(sim, 60, alive);
+      run(sim, 130, alive);
       expect(sim.nights!.night, `${at}s`).toBe(2);
     }
   });

@@ -19,8 +19,8 @@ export const RESEARCH: readonly ResearchSpec[] = [
   { id: 'planter', era: 1, name: '텃밭', desc: '작물을 길러요', cost: [c(ItemId.Wood, 120), c(ItemId.Stone, 60)], unlocks: ['planter'] },
   { id: 'better_miner', era: 1, name: '나은 채굴기', desc: '채굴기가 30% 빨라져요', cost: [c(ItemId.Wood, 250), c(ItemId.Stone, 200), c(ItemId.CopperOre, 80)], unlocks: [] },
   { id: 'assembler', era: 2, name: '조립기', desc: '주괴로 기계 부품을 만들어요', cost: [c(ItemId.Stone, 400), c(ItemId.IronIngot, 80)], unlocks: ['assembler'] },
-  { id: 'cannon', era: 2, name: '대포', desc: '돌진 떼를 쓸어요', cost: [c(ItemId.Stone, 400), c(ItemId.CopperIngot, 120), c(ItemId.IronIngot, 60)], unlocks: ['cannon'] },
-  { id: 'ammo', era: 2, name: '탄약 공장', desc: '특수탄을 만들어요', cost: [c(ItemId.CopperIngot, 100), c(ItemId.IronIngot, 120)], unlocks: ['ammo'] },
+  { id: 'cannon', era: 2, name: '강철 포탄', desc: '대포의 피해 +25%', cost: [c(ItemId.Stone, 400), c(ItemId.CopperIngot, 120), c(ItemId.IronIngot, 60)], unlocks: [] },
+  { id: 'ammo', era: 2, name: '특수탄', desc: '탄약 공장에서 화염탄·냉기탄을 골라요', cost: [c(ItemId.CopperIngot, 100), c(ItemId.IronIngot, 120)], unlocks: [] },
   { id: 'outpost', era: 2, name: '전초기지', desc: '먼 곳에 기지를 세워 새 자원을 캐요', cost: [c(ItemId.Wood, 300), c(ItemId.Stone, 300), c(ItemId.IronIngot, 40)], unlocks: ['outpost'] },
   { id: 'frost_flame', era: 3, name: '냉각·화염 포탑', desc: '느리게 하고 태워요', cost: [c(ItemId.IronIngot, 300), c(ItemId.Glass, 150)], unlocks: ['frost', 'flame'] },
   { id: 'turret_tune', era: 3, name: '포탑 조율', desc: '모든 포탑의 피해 +15%', cost: [c(ItemId.CopperIngot, 300), c(ItemId.MechanicalPart, 80)], unlocks: [] },
@@ -31,7 +31,7 @@ export const RESEARCH: readonly ResearchSpec[] = [
 export const ERA_NAMES = ['개척', '제련', '정밀', '첨단', '우주'] as const;
 /** 대습격은 시대에 맞춰 다섯 번이다. */
 export const MAX_TIER = 5;
-export const RESEARCH_EFFECT = { MINER: 1.3, TURRET: 1.15, LONG_LINK: 11 } as const;
+export const RESEARCH_EFFECT = { MINER: 1.3, TURRET: 1.15, CANNON: 1.25, LONG_LINK: 11 } as const;
 /** 연구소 하나가 1초에 자원 종류마다 넣는 양. */
 export const LAB_PER_SECOND = 2;
 
