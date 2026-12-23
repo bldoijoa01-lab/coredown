@@ -1,3 +1,4 @@
+import './classicRules';
 import { describe, expect, it } from 'vitest';
 import { BALANCE, COAL_FUEL_MULT, GameSimulation, ItemId } from '../src/core';
 

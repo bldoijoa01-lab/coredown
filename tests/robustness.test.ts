@@ -43,7 +43,7 @@ describe('malformed co-op messages', () => {
       outputIngot: ItemId.None, outputCount: 0, progress: 0 });
     sim.player.openFurnaceCoord = { x: 1, y: 0, layer: 0 };
     expect(sim.tryLoadFurnaceFuel(-5)).toBe(false);
-    expect(sim.getOpenFurnaceState()?.fuel).toBe(0);
+    expect(sim.furnaces.get('1,0,0')!.fuel).toBe(0);
   });
 
   it('moves only whole positive amounts between bag and chest', () => {

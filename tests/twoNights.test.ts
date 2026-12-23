@@ -86,6 +86,25 @@ describe('overhaul stage 3', () => {
     expect(sim.nights).toMatchObject({ tier: 1, great: false });
   });
 
+  it('smelts and assembles from the team stock once linked', () => {
+    const { sim, base } = world();
+    const put = (id: string, dx: number) => {
+      const at = { x: base.x + dx, y: base.y + 4, layer: 0 };
+      clear(sim, at);
+      expect(sim.tryBuild(id, at.x, at.y)).toBe(true);
+    };
+    sim.stock.set(core.ItemId.Stone, 100); sim.stock.set(core.ItemId.IronIngot, 20);
+    put('furnace', 3); put('assembler', 4);
+    sim.stock.set(core.ItemId.CopperOre, 5);
+    for (let i = 0; i < 300; i++) sim.tick(.1, idle());
+    expect(sim.stock.get(core.ItemId.CopperOre)).toBe(0);
+    expect(sim.stock.get(core.ItemId.MechanicalPart)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('draws a drag line without diagonal gaps', () => {
+    expect(core.tileLine({ x: 0, y: 0 }, { x: 2, y: 1 })).toEqual([{ x: 1, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 1 }]);
+  });
+
   it('keeps the great raid count through a save', () => {
     const { sim } = world();
     sim.callGreatRaid();

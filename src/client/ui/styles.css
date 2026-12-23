@@ -1859,5 +1859,6 @@ button.dawn-card:active { transform:translateY(-4px); }
 .build-item span { font-size:9px; line-height:1.3; color:#b9d4de; }
 .build-item.short span { color:#ff9185; }
 .build-item.selected { border:2px solid #ffdb75; background:#3c371cdd; }
+@media (pointer: coarse) { .build-item { width:104px; padding:10px 2px; } .build-item img { width:30px; height:30px; } .build-item strong { font-size:14px; } .build-open { min-height:44px; min-width:110px; } }
 .build-bar p { margin:0; padding:2px 8px; font-size:11px; background:#081721cc; color:#d8ecf2; }
 .stock-row { font-size:11px; display:flex; flex-wrap:wrap; gap:2px 8px; max-width:220px; }
