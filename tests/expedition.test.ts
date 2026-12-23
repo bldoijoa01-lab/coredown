@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CAVE, DEN, GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, WRECK, deserializeSimulation, serializeSimulation,
+  CAVE, DEN, GameSimulation, HIVE, ItemId, NEW_WORLD_LAYOUT, TileObjectType, WRECK, deserializeSimulation, serializeSimulation,
 } from '../src/core';
 
 const found = () => {
@@ -162,6 +162,51 @@ describe('결정 동굴', () => {
       sim.day = 5;
       sim['tickExpeditions']();
       expect(sim.expeditions.map((s) => s.kind)).toEqual(['den', 'wreck', 'cave']);
+    }
+  });
+});
+
+describe('거대 둥지', () => {
+  const nest = () => {
+    const sim = new GameSimulation(7, 256, { worldLayout: NEW_WORLD_LAYOUT });
+    sim['activateShipBase'](sim.player);
+    Object.defineProperty(sim, 'era', { get: () => HIVE.ERA });
+    sim['tickExpeditions']();
+    const site = sim.expeditions.find((s) => s.kind === 'hive')!;
+    Object.assign(sim.player, { x: site.x + 0.5, y: site.y + 5, hp: 1e9, maxHp: 1e9 });
+    sim['tickExpeditions']();
+    return { sim, site, queen: sim.enemies.find((e) => e.hive)! };
+  };
+
+  it('keeps the queen at home, then pays hearts and brings a new one', () => {
+    const { sim, site, queen } = nest();
+    expect(queen.boss).toBe('mother');
+    for (const hp of [1, 0.7, 0.45, 0.2]) {
+      queen.hp = queen.maxHp * hp;
+      for (let t = 0; t < 15; t += 0.05) sim['tickEnemies'](0.05);
+    }
+    Object.assign(sim.player, { x: sim.coreCoord!.x + 0.5, y: sim.coreCoord!.y + 2 });
+    for (let t = 0; t < 30; t += 0.05) sim['tickEnemies'](0.05);
+    for (const e of sim.enemies.filter((o) => o.guardAt)) expect(Math.hypot(e.x - e.guardAt!.x, e.y - e.guardAt!.y)).toBeLessThan(HIVE.LEASH);
+    const hearts = sim.stock.get(ItemId.BossHeart) ?? 0;
+    sim['damageEnemy'](queen, 1e9, 0, 0, true);
+    expect((sim.stock.get(ItemId.BossHeart) ?? 0) - hearts).toBeGreaterThanOrEqual(1);
+    expect(sim.carcasses.some((c) => c.boss)).toBe(false);
+    expect(site.cleared).toBe(sim.day);
+    sim.day += HIVE.RESPAWN_DAYS;
+    sim['tickExpeditions']();
+    expect(site).toMatchObject({ visit: 1 });
+    expect(site.cleared).toBeUndefined();
+  });
+
+  it('finds room for all four sites on every seed', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const sim = new GameSimulation(seed, 256, { worldLayout: NEW_WORLD_LAYOUT });
+      sim['activateShipBase'](sim.player);
+      Object.defineProperty(sim, 'era', { get: () => HIVE.ERA });
+      sim.day = 5;
+      sim['tickExpeditions']();
+      expect(sim.expeditions.map((s) => s.kind)).toEqual(['den', 'wreck', 'cave', 'hive']);
     }
   });
 });

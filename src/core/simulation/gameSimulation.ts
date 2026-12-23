@@ -50,7 +50,7 @@ import { BiomeType, GroundType, TileObjectType, footprint, footprintCenter, isOb
 import { FIRST_DAY, FIRST_DAY_DONE, FIRST_DAY_START, isFirstDay } from './firstDay';
 import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
 import { WILD } from './wildlife';
-import { CAVE, DEN, SITE_NAMES, WRECK, caveLayout, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark } from './expeditions';
+import { CAVE, DEN, HIVE, HIVE_NAME, SITE_NAMES, WRECK, caveLayout, hiveLayout, hiveReward, hiveStage, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark } from './expeditions';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
 import { FINE_OF, GATHER, carcassName, carcassYields, isGatherable, pickSeconds, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
@@ -1144,6 +1144,7 @@ export class GameSimulation {
     this.tickDen(n);
     this.tickWreck(n);
     this.tickCrystalCave(n);
+    this.tickHive(n);
   }
 
   private tickDen(n: NightState): void {
@@ -1185,6 +1186,49 @@ export class GameSimulation {
     const site = n.sites?.find((s) => s.kind === 'cave');
     if (!site) { this.foundSite('cave'); return; }
     if (site.cleared !== undefined && this.day >= site.cleared + CAVE.RESPAWN_DAYS) this.reopenSite(site, '결정 동굴에 결정이 다시 자랐');
+  }
+
+  private tickHive(n: NightState): void {
+    if (this.era < HIVE.ERA) return;
+    const site = n.sites?.find((s) => s.kind === 'hive');
+    if (!site) { this.foundSite('hive'); return; }
+    if (site.cleared !== undefined) {
+      if (this.day >= site.cleared + HIVE.RESPAWN_DAYS) this.reopenSite(site, '거대 둥지에 새 여왕이 들었');
+      return;
+    }
+    if (!this.enemies.some((e) => e.hive) && this.someoneNear(site, HIVE.WAKE)) this.wakeHive(site);
+  }
+
+  private wakeHive(site: ExpeditionSite): void {
+    const team = Math.max(1, this.getConnectedPlayers().length);
+    const stage = hiveStage(site, this.day);
+    const at = { x: site.x + 0.5, y: site.y + 0.5, key: `hive:${site.visit}` };
+    const queen = this.spawnEnemy('charger', at.x, at.y, 0, { isNestGuard: true });
+    // 대장의 능력치에서 시작하고, 인원 몫은 보스가 될 때 곱해진다.
+    queen.hp = queen.maxHp = Math.round(queen.maxHp * SIEGE_LEADER.HP * HIVE.BOSS_HP * (1 + stage * HIVE.BOSS_HP_PER_STAGE));
+    queen.attackDamage = Math.round(queen.attackDamage * SIEGE_LEADER.DAMAGE);
+    queen.speed *= SIEGE_LEADER.SPEED;
+    this.crownBoss(queen, 'mother', false, HIVE_NAME);
+    queen.hive = true;
+    queen.guardAt = at;
+    const roll = this.siteRoll(site);
+    for (let i = 0; i < HIVE.GUARDS + team - 1; i++) {
+      const angle = (i / (HIVE.GUARDS + team - 1)) * Math.PI * 2 + roll(400);
+      const x = at.x + Math.cos(angle) * 4.5, y = at.y + Math.sin(angle) * 4.5;
+      const open = !this.overlapsSolid(x, y, 0.42, 0);
+      this.spawnEnemy((i + site.visit) % 3 === 0 ? 'spore' : 'charger', open ? x : at.x, open ? y : at.y, 0, { isNestGuard: true }).guardAt = at;
+    }
+  }
+
+  private clearHive(): void {
+    const site = this.nights?.sites?.find((s) => s.kind === 'hive');
+    const core = this.coreCoord;
+    if (!site || !core || site.cleared !== undefined) return;
+    const hearts = hiveReward(Math.hypot(site.x - core.x, site.y - core.y), hiveStage(site, this.day));
+    this.addStock(ItemId.BossHeart, hearts);
+    site.cleared = this.day;
+    this.emitToast(`${HIVE_NAME}을 쓰러뜨렸어요! 보스의 심장 ${hearts}개가 창고로 갔어요. ${HIVE.RESPAWN_DAYS}일 뒤 새 여왕이 들어와요.`);
+    this.news(`거대 둥지에서 보스의 심장 ${hearts}개를 얻었어`);
   }
 
   /** 동굴 안은 낮에도 어둡다. */
@@ -1248,12 +1292,12 @@ export class GameSimulation {
 
   private foundSite(kind: SiteKind): void {
     const n = this.nights!, core = this.coreCoord!;
-    const cfg = { den: DEN, wreck: WRECK, cave: CAVE }[kind];
-    const halfW = { den: DEN.RADIUS, wreck: WRECK.HALF_W, cave: CAVE.RADIUS }[kind];
-    const halfH = { den: DEN.RADIUS, wreck: WRECK.HALF_H, cave: CAVE.RADIUS }[kind];
-    const roll = (i: number): number => this.nestRand(i + { den: 4211, wreck: 5323, cave: 6421 }[kind], 7);
+    const cfg = { den: DEN, wreck: WRECK, cave: CAVE, hive: HIVE }[kind];
+    const halfW = { den: DEN.RADIUS, wreck: WRECK.HALF_W, cave: CAVE.RADIUS, hive: HIVE.RADIUS }[kind];
+    const halfH = { den: DEN.RADIUS, wreck: WRECK.HALF_H, cave: CAVE.RADIUS, hive: HIVE.RADIUS }[kind];
+    const roll = (i: number): number => this.nestRand(i + { den: 4211, wreck: 5323, cave: 6421, hive: 7529 }[kind], 7);
     // 바위산 속이면 들어갈 길이 없으므로 탁 트인 곳을 먼저 찾고, 없으면 조건을 늦춘다.
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < 800; i++) {
       const angle = roll(i) * Math.PI * 2, far = cfg.NEAR + roll(i + 500) * (cfg.FAR - cfg.NEAR);
       const x = Math.floor(core.x + Math.cos(angle) * far), y = Math.floor(core.y + Math.sin(angle) * far);
       if (!this.world.isInBounds({ x: x - halfW - 1, y: y - halfH - 1, layer: 0 }) || !this.world.isInBounds({ x: x + halfW + 1, y: y + halfH + 1, layer: 0 })) continue;
@@ -1263,10 +1307,10 @@ export class GameSimulation {
       for (let dy = -halfH; open && dy <= halfH; dy++) for (let dx = -halfW; open && dx <= halfW; dx++) {
         const at = { x: x + dx, y: y + dy, layer: 0 };
         const object = this.world.getTile(at).object;
-        // 광맥이나 지은 것 위에는 앉지 않는다.
-        open = !isPlayerBuiltStructure(object) && (!this.world.isSolid(at) || DEN_SOFT.has(object));
+        // 광맥이나 지은 것 위에는 앉지 않는다. 끝내 자리가 없으면 광맥은 남겨 둔 채 그 둘레에 앉는다.
+        open = !isPlayerBuiltStructure(object) && (i >= 400 || !this.world.isSolid(at) || DEN_SOFT.has(object));
       }
-      if (!open || this.solidShare(x, y, halfW + 3, halfH + 3) > (i < 250 ? 0.2 : 0.45)) continue;
+      if (!open || this.solidShare(x, y, halfW + 3, halfH + 3) > (i < 250 ? 0.2 : i < 600 ? 0.45 : 0.65)) continue;
       const site: ExpeditionSite = { kind, x, y, born: this.day, visit: 0 };
       (n.sites ??= []).push(site);
       this.shapeSite(site);
@@ -1275,6 +1319,7 @@ export class GameSimulation {
         den: `도담 · ${where}쪽에 괴수 굴이 보여. 주인을 잡으면 괴수 핵이 나와. 지도(M)를 봐.`,
         wreck: `도담 · ${where}쪽에 추락선이 있어. 방마다 상자가 있고 고대 칩이 나와. 파수꾼 조심해.`,
         cave: `도담 · ${where}쪽에 결정 동굴을 찾았어. 캐면 시끄러워서 뭔가 몰려올 거야.`,
+        hive: `도담 · ${where}쪽에 거대 둥지가 있어. 여왕이 보스의 심장을 품고 있어. 혼자 가지 마.`,
       }[kind]);
       this.news(`${SITE_NAMES[kind]}을 찾았어`);
       return;
@@ -1291,7 +1336,7 @@ export class GameSimulation {
   }
 
   private siteRoll(site: ExpeditionSite): (i: number) => number {
-    return (i) => this.nestRand(i + 977 * (site.visit + 1), { den: 11, wreck: 13, cave: 17 }[site.kind]);
+    return (i) => this.nestRand(i + 977 * (site.visit + 1), { den: 11, wreck: 13, cave: 17, hive: 19 }[site.kind]);
   }
 
   /** 추락선의 아직 안 연 문과 상자, 동굴의 남은 광맥. */
@@ -1366,7 +1411,7 @@ export class GameSimulation {
   /** 굴의 바위나 배의 선체를 다시 쌓는다. 광맥과 사람이 지은 것은 건드리지 않는다. */
   private shapeSite(site: ExpeditionSite): void {
     const roll = this.siteRoll(site);
-    const tiles = site.kind === 'den' ? denLayout(roll) : site.kind === 'cave' ? caveLayout(roll).tiles : wreckLayout(roll).tiles;
+    const tiles = site.kind === 'den' ? denLayout(roll) : site.kind === 'hive' ? hiveLayout(roll) : site.kind === 'cave' ? caveLayout(roll).tiles : wreckLayout(roll).tiles;
     const hull = site.kind === 'wreck' ? TileObjectType.CargoBulkhead : TileObjectType.StoneWall;
     for (const { dx, dy, wall } of tiles) {
       const at = { x: site.x + dx, y: site.y + dy, layer: 0 };
@@ -7147,7 +7192,7 @@ return;
       ? Math.max(1, Math.round(rawDamage * (blocked ? (stone ? BOSS.COLOSSUS_FRONT : BALANCE.TANK_FRONT_DAMAGE_MULT) : 1) * (enemy.modifiers?.includes('armored') ? BALANCE.NEST_MOD_ARMORED_DAMAGE_MULT : 1)))
       : rawDamage;
     enemy.hp -= damage;
-    if (!enemy.leader && !enemy.den && enemy.hp > 0 && enemy.hp < enemy.maxHp * CARD_FX.EXECUTE_BELOW && this.hasCard('execute')) enemy.hp = 0;
+    if (!enemy.leader && !enemy.den && !enemy.hive && enemy.hp > 0 && enemy.hp < enemy.maxHp * CARD_FX.EXECUTE_BELOW && this.hasCard('execute')) enemy.hp = 0;
     enemy.hurtFlashTimer = 0.16;
     enemy.lastDamagedTimer = BALANCE.NEST_REGEN_DELAY_SECONDS;
     enemy.vx += kx;
@@ -7159,8 +7204,10 @@ return;
         this.enemies.splice(idx, 1);
         if (!enemy.wild) { this.stats.enemiesKilled += 1; this.threat.addActivity(0.1); }
         killed = true;
-        if (enemy.hunted || enemy.boss || enemy.den) this.leaveCarcass(enemy);
+        // 둥지 여왕은 심장이 바로 창고로 간다. 모체의 전용 재료는 나오지 않는다.
+        if (!enemy.hive && (enemy.hunted || enemy.boss || enemy.den)) this.leaveCarcass(enemy);
         if (enemy.den) this.clearDen();
+        if (enemy.hive) this.clearHive();
         if (enemy.kind === 'spore') this.addSporeCloud(enemy, enemy.x, enemy.y, 0, BALANCE.SPORE_DEATH_CLOUD_SECONDS);
         if (enemy.leader) {
           this.dropBags.push({ id: this.nextEntityId++, x: enemy.x, y: enemy.y, layer: enemy.layer,
@@ -7951,7 +7998,7 @@ return;
     }
   }
 
-  private crownBoss(e: EnemyEntity, boss: BossKind, returns = false): void {
+  private crownBoss(e: EnemyEntity, boss: BossKind, returns = false, name = BOSS_NAMES[boss]): void {
     const team = Math.max(1, this.getConnectedPlayers().length);
     e.boss = boss;
     e.bossReturns = returns;
@@ -7964,7 +8011,7 @@ return;
     e.burrowed = false;
     e.bossTurn = 0;
     this.restBoss(e);
-    this.emitToast(`⚠ ${withParticle(BOSS_NAMES[boss], '이', '가')} 나타났어요! ${BOSS_HINTS[boss]}`);
+    this.emitToast(`⚠ ${withParticle(name, '이', '가')} 나타났어요! ${BOSS_HINTS[boss]}`);
   }
 
   /** 걷는 상태로 돌아가며 다음에 쓸 패턴을 고른다. */
@@ -7977,11 +8024,12 @@ return;
   }
 
   private tickBoss(e: EnemyEntity, dt: number, speed: number, damage: number, alive: readonly PlayerState[]): void {
-    const near = alive.filter((p) => p.layer === e.layer)
+    const home = e.guardAt;
+    const near = alive.filter((p) => p.layer === e.layer && (!home || Math.hypot(p.x - home.x, p.y - home.y) <= HIVE.LEASH))
       .reduce<PlayerState | null>((best, p) => (Math.hypot(p.x - e.x, p.y - e.y) < (best ? Math.hypot(best.x - e.x, best.y - e.y) : 10) ? p : best), null);
-    const core = this.coreCoord;
-    const tx = near ? near.x : core ? core.x + 0.5 : e.x;
-    const ty = near ? near.y : core ? core.y + 0.5 : e.y;
+    const core = home ? null : this.coreCoord;
+    const tx = near ? near.x : core ? core.x + 0.5 : home?.x ?? e.x;
+    const ty = near ? near.y : core ? core.y + 0.5 : home?.y ?? e.y;
     const dist = Math.hypot(tx - e.x, ty - e.y);
     const pattern = e.bossPattern ?? 'charge';
     e.bossTimer = (e.bossTimer ?? 0) - dt;
@@ -8006,12 +8054,12 @@ return;
       e.bossY = (ty - e.y) / Math.max(0.01, dist);
       e.facingX = e.bossX >= 0 ? 1 : -1;
     };
-    if (e.bossTimer <= 0) {
+    if (e.bossTimer <= 0 && (!home || near)) {
       if (pattern === 'charge' && dist <= BOSS.CHARGE_DISTANCE && dist > 0.1) { aim(BOSS.CHARGE_AIM); return; }
       if (pattern === 'storm' && near && dist <= BOSS.GUST_RADIUS && !this.overlapsSolid(e.x, e.y, e.radius, e.layer)) { aim(BOSS.GUST_AIM); return; }
       if (pattern === 'colossus' && dist <= BOSS.SLAM_RADIUS) { aim(BOSS.SLAM_AIM); return; }
-      if (pattern === 'queen' && core && e.layer === core.layer && Math.hypot(e.x - core.x, e.y - core.y) <= 20) {
-        const spot = this.queenSpot(e, alive);
+      if (pattern === 'queen' && (home || (core && e.layer === core.layer && Math.hypot(e.x - core.x, e.y - core.y) <= 20))) {
+        const spot = home ? { x: near!.x, y: near!.y } : this.queenSpot(e, alive);
         e.bossPhase = 'dig';
         e.bossTimer = BOSS.QUEEN_DIG;
         e.bossX = spot.x;
@@ -8147,7 +8195,8 @@ return;
       const open = !this.overlapsSolid(x, y, BALANCE.CHARGER_RADIUS, e.layer);
       const child = this.spawnEnemy('charger', open ? x : e.x, open ? y : e.y, e.layer, { homeNestId: e.homeNestId ?? null });
       child.hp = child.maxHp = Math.max(10, Math.round(child.maxHp * 0.6));
-      if (this.coreCoord) child.raidTarget = { ...this.coreCoord };
+      if (e.guardAt) Object.assign(child, { isNestGuard: true, guardAt: e.guardAt });
+      else if (this.coreCoord) child.raidTarget = { ...this.coreCoord };
     }
     e.brood = (e.brood ?? 0) + Math.max(0, brood);
   }
