@@ -18,6 +18,8 @@ export interface TipState {
   /** '불시착' 말고 달성한 도전과제가 있는지. */
   readonly achieved: boolean;
   readonly satiety: number;
+  /** 체력이 60% 아래인지. */
+  readonly hurt?: boolean;
   readonly players: number;
   readonly night: boolean;
   /** 드론 격납고 자리가 있고 아직 안 지었는지. */
@@ -46,6 +48,9 @@ const RULES: readonly Rule[] = [
   { id: 'satiety', title: '배가 꺼져 가', entry: 'satiety', when: (s) => FEATURES.hunger && s.satiety <= SATIETY_TIP_AT,
     pc: '빵이나 열매를 손에 들고 좌클릭을 누르면 먹어. 텃밭을 만들면 계속 거둘 수 있어.',
     touch: '빵이나 열매를 손에 들고 화면을 길게 눌러 먹어. 텃밭을 만들면 계속 거둘 수 있어.' },
+  { id: 'heal', title: '다쳤을 때', entry: `item:${ItemId.Berry}`, when: (s) => !FEATURES.hunger && s.hurt === true,
+    pc: '잠깐 물러나서 5초만 안 맞으면 체력이 저절로 차. 급하면 열매나 빵을 손에 들고 좌클릭해서 먹어.',
+    touch: '잠깐 물러나서 5초만 안 맞으면 체력이 저절로 차. 급하면 열매나 빵을 손에 들고 화면을 길게 눌러 먹어.' },
   { id: 'achievement', title: '도전과제', entry: 'advancements', when: (s) => s.achieved,
     pc: '방금 뭔가 해냈네. L을 누르면 다음에 노릴 것도 보여.', touch: '방금 뭔가 해냈네. 도전과제 버튼을 누르면 다음에 노릴 것도 보여.' },
   { id: 'handbook', title: '개척자 안내서', entry: 'start', when: (s) => s.hasCore,

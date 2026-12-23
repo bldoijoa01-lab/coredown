@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 77, date: '2026-12-23', title: '체력 회복', items: [
+    '5초 동안 맞지 않으면 체력이 저절로 차요.',
+    '열매·빵 같은 음식을 손에 들고 먹으면 체력이 바로 회복돼요.',
+  ] },
   { id: 76, date: '2026-12-23', title: '천천히 배우는 첫날', items: [
     '새 월드에서는 창 → 대포 → 탄약 공장 → 채굴기 → 연결기 순서로 자동 회로를 만들며 시작해요.',
     '회로를 다 이을 때까지 해가 지지 않아요. 기지를 켜자마자 오던 연습 습격은 없어졌어요.',

@@ -10,7 +10,7 @@ import { COAL_FUEL_MULT, MINER_SECONDS, MINER_STORE_MAX, MINER_WATTS, VEIN_ORES,
 import { ANTENNA_COST, ANTENNA_OFFSET, ANTENNA_RAID_SIZE, SIGNAL_DIRECTIONS, SIGNAL_SITES, SIGNAL_SITE_ORDER, signalCrates, signalSiteTiles, type AntennaState, type SignalDirection, type SignalSite } from './antenna';
 import { DRONE_COST, DRONE_GOODS, HANGAR_OFFSET, advanceDrones, droneTotal, type DroneHangarState } from './droneHangar';
 import { NAMED_RAIDS, SIEGE_LEADER, raidEnemy, raidSize, raidTypeFor, type RaidTypeId } from './namedRaids';
-import { BUFF_TOASTS, CROPS, FOODS, GREENHOUSE_COST, GREENHOUSE_OFFSET, GREENHOUSE_SLOTS, HARVEST_YIELD, LUNCH_DASH_MULT, PIE_MINING_MULT, POT_DAMAGE_MULT, POT_FULLNESS, POT_SERVINGS, SATIETY, SOUP_CALM_SECONDS, SOUP_REGEN_PER_SECOND, TRAY_SPEED, TRAY_WATTS, advanceGreenhouse, satietyMultiplier, type GreenhouseState, type PlanterState, type PotState } from './farming';
+import { BUFF_TOASTS, CROPS, FOODS, GREENHOUSE_COST, GREENHOUSE_OFFSET, GREENHOUSE_SLOTS, HARVEST_YIELD, LUNCH_DASH_MULT, PIE_MINING_MULT, POT_DAMAGE_MULT, POT_FULLNESS, POT_SERVINGS, REST_CALM_SECONDS, REST_REGEN_PER_SECOND, SATIETY, SOUP_CALM_SECONDS, SOUP_REGEN_PER_SECOND, TRAY_SPEED, TRAY_WATTS, advanceGreenhouse, satietyMultiplier, type GreenhouseState, type PlanterState, type PotState } from './farming';
 import { CLAIM_BLOCKED_SECONDS, CLAIM_BUDGET } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
@@ -2591,7 +2591,7 @@ export class GameSimulation {
 
     if (!isStackEmpty(held) && heldDef.category === ItemCategory.Food) {
       if (input.primaryPressed && p.eatTimer <= 0) {
-        if (p.satiety >= SATIETY.MAX - 1) this.emitToast('배가 불러요.', p.id);
+        if (FEATURES.hunger ? p.satiety >= SATIETY.MAX - 1 : p.hp >= p.maxHp && !FOODS[held.id]?.buff) this.emitToast(FEATURES.hunger ? '배가 불러요.' : '체력이 가득해요. 다치면 먹어요.', p.id);
         else { p.eatItem = held.id; p.eatTimer = SATIETY.EAT_SECONDS; }
       }
       return;
@@ -5106,6 +5106,7 @@ export class GameSimulation {
     pot.eaters.push(p.id);
     this.pots.set(key, pot);
     if (FEATURES.hunger) p.satiety = Math.min(SATIETY.MAX, p.satiety + POT_FULLNESS);
+    else p.hp = Math.min(p.maxHp, p.hp + POT_FULLNESS);
     p.foodBuff = 'pot'; p.foodBuffTimer = SATIETY.BUFF_SECONDS;
     this.emitToast(`든든해요! ${BUFF_TOASTS.pot} (${pot.eaters.length}/${POT_SERVINGS}그릇)`, p.id);
     if (pot.eaters.length < POT_SERVINGS) return;
@@ -5120,6 +5121,7 @@ export class GameSimulation {
     if (FEATURES.hunger && p.satiety >= SATIETY.FULL_AT) p.hp = Math.min(p.maxHp, p.hp + SATIETY.FULL_REGEN_PER_SECOND * dt);
     p.calmSeconds += dt;
     p.heartCooldown = Math.max(0, p.heartCooldown - dt);
+    if (!FEATURES.hunger && p.calmSeconds >= REST_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + REST_REGEN_PER_SECOND * dt);
     if (p.foodBuff === 'soup' && p.calmSeconds >= SOUP_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + SOUP_REGEN_PER_SECOND * dt);
     if (p.foodBuffTimer > 0) {
       p.foodBuffTimer = Math.max(0, p.foodBuffTimer - dt);
@@ -5133,8 +5135,9 @@ export class GameSimulation {
     if (p.eatTimer > 0 || !food) return;
     p.inventory.removeAt(p.selectedHotbarSlot, 1);
     if (FEATURES.hunger) p.satiety = Math.min(SATIETY.MAX, p.satiety + food.fullness);
+    else p.hp = Math.min(p.maxHp, p.hp + food.fullness);
     if (food.buff) { p.foodBuff = food.buff; p.foodBuffTimer = SATIETY.BUFF_SECONDS; }
-    this.emitToast(food.buff ? `든든해요! ${BUFF_TOASTS[food.buff]}` : '냠! 배가 찼어요.', p.id);
+    this.emitToast(food.buff ? `든든해요! ${BUFF_TOASTS[food.buff]}` : FEATURES.hunger ? '냠! 배가 찼어요.' : `냠! 체력이 ${food.fullness} 회복됐어요.`, p.id);
   }
 
   /** 화물 상자는 처음 열 때 내용물이 채워진다. 꺼내는 건 일반 상자와 같다. */

@@ -173,7 +173,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.Grain]: '빵과 요리의 재료예요.',
   [ItemId.Mushroom]: '밤에도 자라는 버섯이에요. 스튜와 요리에 써요.',
   [ItemId.Berry]: '따서 바로 먹는 열매예요.',
-  [ItemId.Bread]: '포만감을 채우는 빵이에요.',
+  [ItemId.Bread]: FEATURES.hunger ? '포만감을 채우는 빵이에요.' : '체력을 회복하는 빵이에요.',
   [ItemId.Stew]: '먹으면 5분 동안 밤눈이 밝아져요.',
   [ItemId.GrowTrayItem]: '텃밭보다 30% 빠른 재배판이에요. 전력이 필요해요.',
   [ItemId.CookTableItem]: '더 좋은 요리를 만드는 곳이에요.',
@@ -249,7 +249,7 @@ function itemTips(id: ItemId): Line[] {
   const weapon = WEAPON_CATALOG.find((w) => w.itemId === id);
   if (weapon) tips.push([`피해 ${weapon.damage}${weapon.pelletCount ? `×${weapon.pelletCount}` : ''}${weapon.blastRadius ? ` · 폭발 반경 ${weapon.blastRadius}` : ''}`]);
   const food = FOODS[id];
-  if (food) tips.push([`${FEATURES.hunger ? `포만감 +${food.fullness}. ` : ''}손에 들고 좌클릭을 눌러 1.5초 동안 먹어요. 맞으면 끊겨요.`]);
+  if (food) tips.push([`${FEATURES.hunger ? '포만감' : '체력'} +${food.fullness}. 손에 들고 좌클릭을 눌러 1.5초 동안 먹어요. 맞으면 끊겨요.`]);
   return tips;
 }
 

@@ -851,7 +851,7 @@ export class Stage1Hud {
     this.tips.update(Math.max(dt, 0.08), {
       hasCore: !!sim.coreCoord, shipBase: sim.hasShipBase, turrets: sim.turrets.size,
       achieved: ADVANCEMENTS.some((a) => a.id !== 'start' && sim.guideFlags.has(advancementFlag(a.id))),
-      satiety: sim.player.satiety, players: sim.getConnectedPlayers().length, night: sim.isNight(),
+      satiety: sim.player.satiety, hurt: sim.player.isAlive && sim.player.hp < sim.player.maxHp * 0.6, players: sim.getConnectedPlayers().length, night: sim.isNight(),
       hangarSite: !sim.hangar, hangarBuilt: !!sim.hangar, touch: isTouchDevice(),
       powerShort: sim.turrets.size > 0 && [...sim.turrets.keys()].some((key) => sim.power.satisfactionOf(key) < 1),
       materials: new Set(TIP_MATERIALS.filter((id) => sim.player.inventory.countOf(id) > 0)),
