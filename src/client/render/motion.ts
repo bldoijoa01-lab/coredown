@@ -46,6 +46,8 @@ const GAIT: Record<EnemyKind, { step: number; hop: number; sway: number; squash:
   flyer: { step: 0, hop: 0, sway: 0, squash: 0 },
   tank: { step: 5, hop: 0.8, sway: 0.055, squash: 0.03 },
   spore: { step: 5, hop: 0.8, sway: 0.07, squash: 0.07 },
+  grazer: { step: 7, hop: 1.2, sway: 0.04, squash: 0.05 },
+  beast: { step: 11, hop: 2, sway: 0.05, squash: 0.08 },
 };
 
 /** 걷기·달려들기·맞기를 합친 자세. 가만히 있으면 숨만 쉰다. */

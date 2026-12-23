@@ -48,6 +48,7 @@ import {
 import { BiomeType, GroundType, TileObjectType, footprint, footprintCenter, isObjectSolid, type TileSize } from '../world/types';
 import { FIRST_DAY, FIRST_DAY_DONE, FIRST_DAY_START, isFirstDay } from './firstDay';
 import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
+import { WILD } from './wildlife';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, type BossKind } from './bosses';
 import { FINE_OF, GATHER, carcassName, carcassYields, isGatherable, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
@@ -304,6 +305,8 @@ export class GameSimulation {
   public readonly landmarkSites: ReturnType<typeof getLandmarkSites>;
   private nextSurvey = 0;
   private nightRoamerTimer: number = BALANCE.NIGHT_ROAMER_INTERVAL;
+  private wildTimer: number = WILD.FIRST_SPAWN_SECONDS;
+  private wildRolls = 0;
   public readonly crafting: CraftingSystem;
   public readonly chests = new Map<string, Inventory>();
   /** 함선 복원 1단계에 넣은 재료(아이템 id → 수량). 팀 공용이며 저장된다. */
@@ -1193,7 +1196,7 @@ export class GameSimulation {
       const coil = n.kind === 'coil';
       const layer = Number(n.id.split(',')[2]);
       const radius = coil ? BALANCE.COIL_SHOCK_RADIUS : BALANCE.FENCE_SHOCK_RADIUS;
-      const targets = this.enemies.filter((e) => e.layer === layer && !e.burrowed && (coil || e.kind !== 'flyer') && Math.hypot(n.x - e.x, n.y - e.y) <= radius + (coil ? 0 : e.radius));
+      const targets = this.enemies.filter((e) => e.layer === layer && !e.burrowed && !e.wild && (coil || e.kind !== 'flyer') && Math.hypot(n.x - e.x, n.y - e.y) <= radius + (coil ? 0 : e.radius));
       if (!targets.length) continue;
       n.pulseCooldown = coil ? BALANCE.COIL_SHOCK_COOLDOWN : BALANCE.FENCE_SHOCK_COOLDOWN;
       for (const e of targets) {
@@ -1343,6 +1346,7 @@ export class GameSimulation {
       noise: noise * (anchor.noise > BALANCE.SIGNAL_NOISE_LIMIT ? BALANCE.SIGNAL_NOISE_LIMIT / anchor.noise : 1) * dayScale,
     }));
     this.tickCarcasses(dt);
+    this.tickWildlife(dt);
     if (this.nights) {
       // 소음은 습격을 부르지 않고 그 밤의 적 수만 늘린다.
       const extra = t.signalSources.reduce((sum, s) => sum + s.power + s.machinery + s.noise, 0) / dayScale;
@@ -5821,7 +5825,7 @@ return;
       let bestDistSq = range * range;
       let toughest = -1;
       for (const e of this.enemies) {
-        if (e.layer !== t.coord.layer || e.burrowed) continue;
+        if (e.layer !== t.coord.layer || e.burrowed || e.wild) continue;
         const dx = e.x - tx;
         const dy = e.y - ty;
         const dSq = dx * dx + dy * dy;
@@ -6353,6 +6357,17 @@ return;
       radius = BALANCE.ATTRACTED_RADIUS;
       speed = BALANCE.ATTRACTED_SPEED;
       cooldown = BALANCE.ATTRACTED_ATTACK_COOLDOWN;
+    } else if (kind === 'grazer') {
+      baseHp = WILD.GRAZER_HP;
+      baseDmg = 1;
+      radius = 0.4;
+      speed = WILD.GRAZER_SPEED;
+    } else if (kind === 'beast') {
+      baseHp = WILD.BEAST_HP;
+      baseDmg = WILD.BEAST_DAMAGE;
+      radius = 0.42;
+      speed = WILD.BEAST_SPEED;
+      cooldown = 1.2;
     } else if (kind === 'flyer' || kind === 'tank' || kind === 'spore') {
       const k = kind.toUpperCase() as 'FLYER' | 'TANK' | 'SPORE';
       baseHp = BALANCE[`${k}_MAX_HP`];
@@ -6720,6 +6735,7 @@ return;
   /** pierce: 폭발·감전처럼 방향이 없어 중장갑의 앞판이 막지 못하는 피해. */
   private damageEnemy(enemy: EnemyEntity, rawDamage: number, kx: number, ky: number, pierce = false, arcFrom?: { x: number; y: number }, hunter = false): void {
     enemy.hunted = hunter;
+    if (enemy.wild) enemy.angrySeconds = WILD.ANGRY_SECONDS;
     if (enemy.bossPhase === 'stun') rawDamage = Math.round(rawDamage * BOSS.STUN_HURT);
     const boost = (this.hasCard('black') ? CARD_FX.BLACK_DAMAGE : 1) * (this.lastStand ? CARD_FX.LAST_STAND_DAMAGE : 1)
       * (enemy.markSeconds ? CARD_FX.MARK_DAMAGE : 1) * (enemy.hp >= enemy.maxHp && this.hasCard('firstshot') ? CARD_FX.FIRST_SHOT : 1);
@@ -6742,8 +6758,7 @@ return;
       const idx = this.enemies.indexOf(enemy);
       if (idx !== -1) {
         this.enemies.splice(idx, 1);
-        this.stats.enemiesKilled += 1;
-        this.threat.addActivity(0.1);
+        if (!enemy.wild) { this.stats.enemiesKilled += 1; this.threat.addActivity(0.1); }
         killed = true;
         if (enemy.hunted || enemy.boss) this.leaveCarcass(enemy);
         if (enemy.kind === 'spore') this.addSporeCloud(enemy, enemy.x, enemy.y, 0, BALANCE.SPORE_DEATH_CLOUD_SECONDS);
@@ -7175,6 +7190,11 @@ return;
         }
       }
 
+      if (e.wild) {
+        this.tickAnimal(e, dt, moveSpeed, effDamage, alivePlayers);
+        continue;
+      }
+
       if (e.kind === 'flyer' || e.kind === 'tank' || e.kind === 'spore') {
         this.tickSpecialEnemy(e, dt, moveSpeed, effDamage, alivePlayers);
         continue;
@@ -7461,6 +7481,73 @@ return;
           }
         }
       }
+    }
+  }
+
+  /** 사람 둘레의 들에 동물을 채우고, 멀어진 것은 치운다. */
+  private tickWildlife(dt: number): void {
+    if (!this.nights) return;
+    this.wildTimer -= dt;
+    if (this.wildTimer > 0) return;
+    this.wildTimer = WILD.SPAWN_SECONDS;
+    const players = this.getConnectedPlayers().filter((p) => p.isAlive && p.layer === 0);
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i]!;
+      if (e.wild && !players.some((p) => Math.hypot(p.x - e.x, p.y - e.y) <= WILD.GONE)) this.enemies.splice(i, 1);
+    }
+    const core = this.coreCoord;
+    const roll = (): number => this.nestRand(++this.wildRolls + 4211, this.day);
+    for (const p of players) {
+      const near = (kind: EnemyKind): number => this.enemies.filter((e) => e.kind === kind && Math.hypot(p.x - e.x, p.y - e.y) <= WILD.GONE).length;
+      // 맹수는 기지를 켠 뒤부터 나온다.
+      const kind: EnemyKind | null = near('grazer') < WILD.GRAZERS && (!core || near('beast') >= WILD.BEASTS || roll() < 0.6) ? 'grazer'
+        : core && near('beast') < WILD.BEASTS ? 'beast' : null;
+      if (!kind) continue;
+      const clear = kind === 'beast' ? WILD.BEAST_FROM_CORE : WILD.GRAZER_FROM_CORE;
+      for (let tries = 0; tries < 8; tries++) {
+        const angle = roll() * Math.PI * 2, r = WILD.NEAR + roll() * (WILD.FAR - WILD.NEAR);
+        const x = p.x + Math.cos(angle) * r, y = p.y + Math.sin(angle) * r;
+        const tile = { x: Math.floor(x), y: Math.floor(y), layer: 0 };
+        if (!this.world.isInBounds(tile) || this.overlapsSolid(x, y, 0.45, 0) || this.isInBuildArea(tile)) continue;
+        if (core && Math.hypot(x - core.x, y - core.y) < clear) continue;
+        const animal = this.spawnEnemy(kind, x, y, 0, { isNestGuard: true });
+        animal.wild = true;
+        break;
+      }
+    }
+  }
+
+  private tickAnimal(e: EnemyEntity, dt: number, speed: number, damage: number, alive: readonly PlayerState[]): void {
+    e.angrySeconds = Math.max(0, (e.angrySeconds ?? 0) - dt);
+    const near = alive.filter((p) => p.layer === e.layer)
+      .reduce<PlayerState | null>((best, p) => (!best || Math.hypot(p.x - e.x, p.y - e.y) < Math.hypot(best.x - e.x, best.y - e.y) ? p : best), null);
+    const dist = near ? Math.hypot(near.x - e.x, near.y - e.y) : Infinity;
+    let angle: number;
+    let pace = speed;
+    if (e.kind === 'beast' && near && (dist <= WILD.BEAST_SIGHT || (e.angrySeconds > 0 && dist <= 14))) {
+      if (dist <= BALANCE.CHARGER_ATTACK_RANGE) {
+        if (e.attackTimer <= 0) { e.attackTimer = e.attackCooldown; this.damagePlayer(damage, near.id); }
+        return;
+      }
+      angle = Math.atan2(near.y - e.y, near.x - e.x);
+    } else if (e.kind === 'grazer' && near && e.angrySeconds > 0) {
+      angle = Math.atan2(e.y - near.y, e.x - near.x);
+      pace = WILD.GRAZER_FLEE;
+    } else {
+      // 한가하면 잠깐 걷고 잠깐 선다.
+      const beat = Math.floor((this.threat.elapsedActiveTime + e.id * 1.3) / 3);
+      if ((beat + e.id) % 2) return;
+      angle = this.nestRand(e.id, beat) * Math.PI * 2;
+      pace = speed * 0.45;
+    }
+    // 막히면 비스듬히 돌아간다.
+    for (const turn of [0, 0.8, -0.8, 1.6, -1.6]) {
+      const x = e.x + Math.cos(angle + turn) * pace * dt, y = e.y + Math.sin(angle + turn) * pace * dt;
+      if (this.overlapsSolid(x, y, e.radius, e.layer)) continue;
+      e.x = x;
+      e.y = y;
+      if (Math.abs(Math.cos(angle + turn)) > 0.1) e.facingX = Math.cos(angle + turn) > 0 ? 1 : -1;
+      return;
     }
   }
 

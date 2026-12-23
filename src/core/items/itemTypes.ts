@@ -173,6 +173,10 @@ export enum ItemId {
   FineTitanium = 135,
   ChargeHorn = 136,
   QueenSac = 137,
+  Hide = 138,
+  Meat = 139,
+  Claw = 140,
+  Fang = 141,
 }
 
 export interface ItemDefinition {
@@ -721,6 +725,10 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.FineTitanium]: { id: ItemId.FineTitanium, displayName: '좋은 티타늄', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b8c8ff' },
   [ItemId.ChargeHorn]: { id: ItemId.ChargeHorn, displayName: '돌진 왕의 뿔', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ff9d5c' },
   [ItemId.QueenSac]: { id: ItemId.QueenSac, displayName: '여왕의 독샘', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#c58aff' },
+  [ItemId.Hide]: { id: ItemId.Hide, displayName: '가죽', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b07a48' },
+  [ItemId.Meat]: { id: ItemId.Meat, displayName: '고기', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d8656a' },
+  [ItemId.Claw]: { id: ItemId.Claw, displayName: '발톱', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#dcd6c4' },
+  [ItemId.Fang]: { id: ItemId.Fang, displayName: '송곳니', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#f7f3e6' },
   [ItemId.RocketBoots]: { id: ItemId.RocketBoots, displayName: '제트 부츠', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ff8a4a' },
   [ItemId.GathererItem]: {
     id: ItemId.GathererItem,

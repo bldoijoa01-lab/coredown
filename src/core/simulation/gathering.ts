@@ -49,6 +49,7 @@ export const TRAITS: Partial<Record<ItemId, string>> = {
   [ItemId.Wood]: '가벼움', [ItemId.Stone]: '묵직함', [ItemId.CopperOre]: '뜨거움', [ItemId.IronOre]: '단단함',
   [ItemId.RareOre]: '예리함', [ItemId.Crystal]: '전기', [ItemId.NestCrystal]: '흡혈',
   [ItemId.Carapace]: '방어', [ItemId.VenomSac]: '독',
+  [ItemId.Hide]: '질김', [ItemId.Meat]: '회복', [ItemId.Claw]: '날카로움', [ItemId.Fang]: '날카로움',
   [ItemId.ChargeHorn]: '밀치기',
   [ItemId.QueenSac]: '아주 독', [ItemId.BigBone]: '묵직함',
   [ItemId.FineWood]: '아주 가벼움', [ItemId.FineStone]: '아주 묵직함', [ItemId.FineCrystal]: '아주 뜨거움',
@@ -75,13 +76,15 @@ export interface Yield { readonly id: ItemId; readonly count: number; /** 늘 �
 export function carcassYields(kind: EnemyKind, leader = false, boss?: BossKind): Yield[] {
   if (boss) return [{ id: boss === 'charge' ? ItemId.ChargeHorn : ItemId.QueenSac, count: 1 }, { id: ItemId.Carapace, count: 3 }, { id: ItemId.BigBone, count: 2 }];
   if (leader) return [{ id: ItemId.BigBone, count: 2 }, { id: ItemId.Carapace, count: 2 }];
+  if (kind === 'grazer') return [{ id: ItemId.Hide, count: 2 }, { id: ItemId.Meat, count: 2 }];
+  if (kind === 'beast') return [{ id: ItemId.Claw, count: 2 }, { id: ItemId.Fang, count: 1, chance: 0.6 }, { id: ItemId.Hide, count: 1 }];
   if (kind === 'tank') return [{ id: ItemId.Carapace, count: 2 }, { id: ItemId.BigBone, count: 1 }, { id: ItemId.NestCrystal, count: 1, chance: 0.1 }];
   if (kind === 'spore') return [{ id: ItemId.Carapace, count: 1 }, { id: ItemId.VenomSac, count: 1 }];
   return [{ id: ItemId.Carapace, count: kind === 'burrower' ? 2 : 1 }, { id: ItemId.VenomSac, count: 1, chance: 0.25 }];
 }
 
 export const CARCASS_NAMES: Record<EnemyKind, string> = {
-  charger: '돌격 벌레', burrower: '땅굴 벌레', attracted: '배회 벌레', flyer: '비행 벌레', tank: '중장갑 괴수', spore: '포자 괴수',
+  charger: '돌격 벌레', burrower: '땅굴 벌레', attracted: '배회 벌레', flyer: '비행 벌레', tank: '중장갑 괴수', spore: '포자 괴수', grazer: '풀뜯이', beast: '갈퀴늑대',
 };
 
 export const carcassName = (c: Pick<Carcass, 'kind' | 'leader' | 'boss'>): string =>

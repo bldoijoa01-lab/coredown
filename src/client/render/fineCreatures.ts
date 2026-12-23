@@ -91,6 +91,37 @@ export function fineCharger(frame: number): HTMLCanvasElement {
   return groundShadow(b.done('#1f0d16'), 8, 15.4, 5.6, 1.9, 0.4);
 }
 
+/** 풀뜯이: 통통한 몸에 짧은 뿔, 순한 눈. 오른쪽을 본다. */
+export function fineGrazer(frame: number): HTMLCanvasElement {
+  const b = new Brush(32, 32), fur = ramp('#c99a5b'), belly = ramp('#efd9ab'), leg = ramp('#8a6238'), horn = ramp('#f4efdc'), y = frame & 1;
+  for (const [x, up] of [[8, 0], [11, 1], [18, 0], [21, 1]] as const) { const k = up === y ? 0 : 1; b.line(x, 21, x, 27 - k, leg[1]!, 2); b.rect(x - 1, 27 - k, 3, 2, leg[0]!); }
+  b.ball(14, 17 + y, 9.5, 7.5, fur, 0.12);
+  b.ball(14, 21 + y, 7, 3.5, belly, 0.08);
+  b.ball(5.5, 15 + y, 2.2, 2.2, belly, 0);
+  b.ball(23, 12 + y, 5.5, 5.5, fur, 0.1);
+  b.ball(26.5, 14.5 + y, 3, 2.4, belly, 0); b.dot(28, 14 + y, rgb('#3a2a1c'));
+  for (const x of [20, 25]) { b.line(x, 8 + y, x - 1, 4 + y, horn[2]!, 2); b.dot(x - 1, 3 + y, horn[4]!); }
+  b.line(19, 10 + y, 17, 12 + y, fur[1]!, 2);
+  b.rect(23, 11 + y, 2, 3, rgb('#2a1d12')); b.dot(23, 11 + y, WHITE);
+  for (const [x, dy] of [[10, 13], [15, 11], [12, 17]] as const) b.rect(x, dy + y, 2, 2, fur[4]!);
+  return groundShadow(b.done('#2a1c10'), 8, 14, 6, 1.9, 0.4);
+}
+
+/** 갈퀴늑대: 마른 몸에 곤두선 갈기와 송곳니. 오른쪽을 본다. */
+export function fineBeast(frame: number): HTMLCanvasElement {
+  const b = new Brush(32, 32), fur = ramp('#56607a'), mane = ramp('#2f3650'), claw = ramp('#eee8da'), y = frame & 1;
+  for (const [x, up] of [[7, 0], [11, 1], [18, 1], [22, 0]] as const) { const k = up === y ? 0 : 1; b.line(x, 20, x + 1, 27 - k, fur[1]!, 2); b.rect(x, 27 - k, 4, 2, mane[1]!); b.dot(x + 4, 28 - k, claw[4]!); }
+  b.line(7, 16 + y, 2, 11 + y, mane[2]!, 3);
+  b.ball(12, 18 + y, 8, 6, fur, 0.14);
+  b.ball(18, 16 + y, 7, 7, fur, 0.14, 4);
+  for (const [x, h] of [[10, 9], [13, 7], [16, 6], [19, 7]] as const) { b.line(x + 2, h + 5 + y, x, h + y, mane[2]!, 2); b.dot(x, h - 1 + y, mane[4]!); }
+  b.ball(24, 14 + y, 5.5, 5, fur, 0.1);
+  b.rect(26, 15 + y, 5, 3, fur[2]!); b.rect(26, 18 + y, 4, 1, rgb('#20101a')); b.dot(27, 19 + y, claw[4]!); b.dot(29, 19 + y, claw[4]!); b.dot(30, 15 + y, mane[0]!);
+  for (const x of [21, 25]) { b.line(x, 11 + y, x, 7 + y, mane[2]!, 2); b.dot(x, 6 + y, mane[4]!); }
+  eye(b, 23, 13 + y, '#ffcf3d', 3, 2);
+  return groundShadow(b.done('#12141f'), 8, 14, 6.2, 1.9, 0.4);
+}
+
 /** 땅굴형: 마디진 몸에 삽날 같은 발톱. 오른쪽을 본다. */
 export function fineBurrower(frame: number): HTMLCanvasElement {
   const b = new Brush(32, 32), hide = ramp('#9a5c33'), plate = ramp('#6e4326'), claw = ramp('#e6d8c3'), y = frame & 1;
