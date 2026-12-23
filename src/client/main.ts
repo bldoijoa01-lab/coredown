@@ -31,7 +31,7 @@ import { SystemNotice, findNewerBuild, reloadInto, retryBoot, takeResumePoint, t
 import { WebRtcClientTransport, WebRtcHostTransport } from './net/webRtcTransport';
 import { CrewPanel } from './ui/crewPanel';
 import { InviteWatch } from './ui/inviteWatch';
-import { crewRequest } from './net/crewRequest';
+import { crewRequest, type CrewRooms } from './net/crewRequest';
 import { RoomRefusedError, WebSocketTransport } from './net/webSocketTransport';
 import { PixiRenderer } from './render/pixiRenderer';
 import {
@@ -154,7 +154,7 @@ async function bootstrap(): Promise<void> {
   const isCrew = (): boolean => transport instanceof WebSocketTransport && !!transport.crew;
   const copyInviteLink = async (): Promise<boolean> => {
     if (isCrew()) {
-      hud.showToast("우리 방은 메인 화면의 '함께하기 → 우리 방'에서 친구 닉네임으로 초대해요.", 3.2);
+      hud.showToast("이 방은 누구나 메인 화면의 '함께하기 → 열린 방'에서 보고 들어올 수 있어요.", 3.2);
       return false;
     }
     const link = buildInviteLink();
@@ -777,14 +777,19 @@ async function bootstrap(): Promise<void> {
       hud.showToast(`'${roomName}'에 들어왔어요.`, 3.2);
     },
   });
+  let openRooms: CrewRooms['open'] = [];
   const inviteWatch: InviteWatch = new InviteWatch({
     auth: () => accounts?.credentials ?? null,
-    list: (auth) => crewRequest({ type: 'crew_list', auth }),
+    list: async (auth) => {
+      const found = await crewRequest({ type: 'crew_list', auth });
+      openRooms = found.open;
+      return found.rooms;
+    },
     update: (rooms, unseen, fresh) => {
       title.setInvites(unseen);
-      crewPanel.refresh(rooms);
+      crewPanel.refresh({ rooms, open: openRooms });
       // 게임 중에는 한 번만 짧게 알린다.
-      if (inSession && fresh[0]) hud.showToast(`${fresh[0].owner}님이 '${fresh[0].name}'에 초대했어요. 메인 화면의 '함께하기 → 우리 방'에서 확인해요.`, 6);
+      if (inSession && fresh[0]) hud.showToast(`${fresh[0].owner}님이 '${fresh[0].name}'에 초대했어요. 메인 화면의 '함께하기 → 열린 방'에서 확인해요.`, 6);
     },
   });
   inviteWatch.start();
@@ -801,7 +806,7 @@ async function bootstrap(): Promise<void> {
     hud.closePanels();
     sessionHeading.textContent = transport.mode === 'local' ? '일시정지' : '협동 세션';
     sessionWorld.textContent = `${currentWorldName} · ${transport.mode === 'local' ? '메인 화면으로 나가면 자동 저장돼요.' : '메뉴를 열어도 게임은 계속돼요.'}`;
-    // '우리 방'은 코드 대신 타이틀에서 닉네임으로 초대한다.
+    // '열린 방'은 코드 대신 타이틀의 목록에서 들어온다.
     invite.hidden = !transport.roomCode || isCrew();
     sessionStatus.textContent = '';
     session.showModal();

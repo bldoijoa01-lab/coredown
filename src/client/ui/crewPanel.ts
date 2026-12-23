@@ -1,6 +1,6 @@
 import { DIFFICULTY_MODIFIERS, type Difficulty } from '../../core';
-import type { CrewAuth, CrewRoomView } from '../../core/net/crew';
-import { crewRequest } from '../net/crewRequest';
+import type { CrewAuth, CrewRoomView, OpenRoomView } from '../../core/net/crew';
+import { crewRequest, type CrewRooms } from '../net/crewRequest';
 import { WebSocketTransport } from '../net/webSocketTransport';
 import { WaitingDeck } from './waitingDeck';
 
@@ -9,7 +9,7 @@ export interface CrewPanelHooks {
   login(): void;
   colors(): { suit: string; visor: string };
   /** 방 목록을 화면에 보여 줬다. 새 초대 표시를 지운다. */
-  seen(rooms: readonly CrewRoomView[]): void;
+  seen(rooms: readonly { readonly code: string }[]): void;
   entered(transport: WebSocketTransport, roomName: string): void;
 }
 
@@ -20,12 +20,13 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', css = ''):
   return node;
 }
 
-/** '우리 방' 목록과 시작 전 대기실. */
+/** '열린 방' 목록과 시작 전 대기실. */
 export class CrewPanel {
   private readonly dialog = el('dialog', '', 'flight-dialog crew-dialog');
   private readonly status = el('p');
   private waiting: ReturnType<typeof WebSocketTransport.enterCrew> | null = null;
   private rooms: readonly CrewRoomView[] = [];
+  private others: readonly OpenRoomView[] = [];
   private busy = false;
   private readonly deck = new WaitingDeck();
 
@@ -42,12 +43,14 @@ export class CrewPanel {
   get isOpen(): boolean { return this.dialog.open; }
 
   /** 목록을 보는 중에 방이 새로 생기면 다시 그린다. 입력 중인 칸은 건드리지 않는다. */
-  refresh(rooms: readonly CrewRoomView[]): void {
+  refresh({ rooms, open }: CrewRooms): void {
     const auth = this.hooks.auth();
     if (!auth || !this.dialog.open || this.waiting || this.busy) return;
-    const codes = (list: readonly CrewRoomView[]) => list.map((room) => room.code).join();
-    if (codes(rooms) === codes(this.rooms) || [...this.dialog.querySelectorAll('input')].some((input) => input.value)) return;
+    const sign = (mine: readonly CrewRoomView[], others: readonly OpenRoomView[]) =>
+      JSON.stringify([mine.map((room) => [room.code, room.started, room.present]), others]);
+    if (sign(rooms, open) === sign(this.rooms, this.others) || this.dialog.querySelector('[data-sure]') || [...this.dialog.querySelectorAll('input')].some((input) => input.value)) return;
     this.rooms = rooms;
+    this.others = open;
     this.renderList(auth);
   }
 
@@ -55,11 +58,12 @@ export class CrewPanel {
     const auth = this.hooks.auth();
     this.status.textContent = '';
     if (!auth) {
-      this.frame('우리 방', el('p', '친구를 이름으로 초대하려면 먼저 로그인해 주세요. 친구도 계정이 있어야 해요.'),
+      this.frame('열린 방', el('p', '방을 보고 들어가려면 먼저 로그인해 주세요.'),
         this.button('로그인 · 회원가입', () => { this.dialog.close(); this.hooks.login(); }));
       return;
     }
     this.rooms = [];
+    this.others = [];
     this.renderList(auth);
     this.run({ type: 'crew_list', auth }, auth);
   }
@@ -83,8 +87,9 @@ export class CrewPanel {
     if (this.busy) return;
     this.busy = true;
     this.status.textContent = '연결 중…';
-    void crewRequest(request).then((rooms) => {
+    void crewRequest(request).then(({ rooms, open }) => {
       this.rooms = rooms;
+      this.others = open;
       this.status.textContent = '';
       if (this.dialog.open && !this.waiting) this.renderList(auth);
     }, (error: Error) => { this.status.textContent = error.message; })
@@ -95,8 +100,11 @@ export class CrewPanel {
     this.dialog.classList.remove('in-lobby');
     this.deck.stop();
     this.hooks.seen(this.rooms);
-    const body: HTMLElement[] = [el('p', '초대한 친구만 들어오는 방이에요. 한번 만들면 계속 남아 있어요.')];
+    const body: HTMLElement[] = [el('p', '누구나 보고 들어올 수 있는 방이에요. 한번 만들면 계속 남아 있어요.')];
+    if (this.rooms.length) body.push(el('h3', '내가 하던 방'));
     for (const room of this.rooms) body.push(this.card(auth, room));
+    if (this.others.length) body.push(el('h3', '들어갈 수 있는 방'));
+    for (const room of this.others) body.push(this.openCard(auth, room));
 
     const form = el('form', '', 'crew-form');
     const name = el('input', '', 'lobby-input');
@@ -114,7 +122,7 @@ export class CrewPanel {
       this.run({ type: 'crew_create', auth, worldName: name.value, difficulty: difficulty.value as Difficulty }, auth);
     });
     body.push(form);
-    this.frame('우리 방', ...body);
+    this.frame('열린 방', ...body);
   }
 
   private card(auth: CrewAuth, room: CrewRoomView): HTMLElement {
@@ -131,6 +139,14 @@ export class CrewPanel {
     actions.append(leave);
     card.append(actions);
     if (owner) card.append(this.inviteForm(auth, room));
+    return card;
+  }
+
+  private openCard(auth: CrewAuth, room: OpenRoomView): HTMLElement {
+    const card = el('section', '', 'crew-card');
+    const state = `${room.started ? '진행 중' : '시작 전 · 대기실'} · 방장 ${room.owner} · ${room.online ? `${room.online}명 접속 중` : '지금은 비어 있음'}`;
+    card.append(el('h3', room.name), el('small', state), el('div'));
+    card.lastElementChild!.append(this.button(room.started ? '들어가기' : '대기실 입장', () => this.enter(auth, room)));
     return card;
   }
 
@@ -164,7 +180,7 @@ export class CrewPanel {
     return form;
   }
 
-  private enter(auth: CrewAuth, room: CrewRoomView): void {
+  private enter(auth: CrewAuth, room: CrewRoomView | OpenRoomView): void {
     if (this.waiting) return;
     this.status.textContent = '연결 중…';
     const waiting = WebSocketTransport.enterCrew(auth, room.code, (view) => {
@@ -178,6 +194,7 @@ export class CrewPanel {
       this.waiting = null;
       this.deck.stop();
       this.dialog.close();
+      this.hooks.seen([room]);
       this.hooks.entered(transport, room.name);
     }, (error: Error) => {
       if (this.waiting !== waiting) return;
@@ -188,6 +205,7 @@ export class CrewPanel {
   }
 
   private renderLobby(auth: CrewAuth, room: CrewRoomView): void {
+    this.hooks.seen([room]);
     if (!this.deck.running) this.deck.start(auth.name, this.hooks.colors(), (avatar) => this.waiting?.move(avatar));
     this.deck.keep(room.present);
     const members = this.members(auth, room);

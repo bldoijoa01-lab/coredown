@@ -123,7 +123,7 @@ export class TitleScreen {
   private together(): void {
     this.open('함께하기');
     const choices: [string, string, () => void][] = [
-      [this.invites ? `우리 방 · 새 초대 ${this.invites}` : '우리 방', '닉네임으로 초대한 친구만 들어오고 항상 열려 있어요.', () => this.callbacks.crew()],
+      [this.invites ? `열린 방 · 새 초대 ${this.invites}` : '열린 방', '지금 있는 방을 보고 바로 들어가요. 새로 만들 수도 있어요.', () => this.callbacks.crew()],
       ['방 만들기', '방 코드나 초대 링크를 보내 바로 같이 해요.', () => this.callbacks.createRoom()],
       ['코드로 참가', '친구에게 받은 방 코드로 들어가요.', () => this.callbacks.open('join')],
     ];

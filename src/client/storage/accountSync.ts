@@ -54,7 +54,7 @@ export class AccountSync {
 
   private get session(): Session | null { return this.read<Session | null>(SESSION_KEY, null); }
   public get name(): string | null { return this.session?.name ?? null; }
-  /** '우리 방'에 들어갈 때 서버에 보여 줄 로그인 정보. */
+  /** '열린 방'에 들어갈 때 서버에 보여 줄 로그인 정보. */
   public get credentials(): { name: string; token: string } | null { return this.session; }
 
   private roomKeys(playerId: string): Record<string, string> {

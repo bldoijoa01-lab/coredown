@@ -41,7 +41,7 @@ import type { NestModifierId } from '../simulation/nestCatalog';
 import type { SignalSource } from '../simulation/threatSystem';
 import type { RoomJournalEntry, RoomJournalWelcome } from './roomJournal';
 import type { RoomBoardCommand, RoomBoardView } from './roomBoard';
-import type { CrewAuth, CrewAvatar, CrewRoomView } from './crew';
+import type { CrewAuth, CrewAvatar, CrewRoomView, OpenRoomView } from './crew';
 import type { PowerSnapshot } from '../simulation/powerSystem';
 import type {
   CorePulseEvent,
@@ -266,7 +266,7 @@ export type ClientToHostMessage =
 
 export type HostToClientMessage =
   | { type: 'welcome'; roomCode: string; playerId: string; snapshot: WorldSaveSnapshot; serverTick: number; journal?: RoomJournalWelcome; board?: RoomBoardView; crew?: { landing: boolean } }
-  | { type: 'crew_rooms'; rooms: readonly CrewRoomView[] }
+  | { type: 'crew_rooms'; rooms: readonly CrewRoomView[]; open?: readonly OpenRoomView[] }
   | { type: 'crew_room'; room: CrewRoomView }
   | { type: 'crew_pos'; name: string; avatar: CrewAvatar }
   | { type: 'room_journal'; entry: RoomJournalEntry }
