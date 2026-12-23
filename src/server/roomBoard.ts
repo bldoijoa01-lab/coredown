@@ -48,10 +48,10 @@ export class RoomBoard {
     return 'completed';
   }
 
-  /** Only iron received from breaking a real vein counts, not transfers or stockpiles. */
+  /** Only iron received from breaking a real vein or lump counts, not transfers or stockpiles. */
   public recordMining(event: TileBrokenEvent, log: (change: JournalChange) => void): boolean {
     if (!this.mining || this.mining.claimed || this.mining.quantity >= MINING_CONTRACT.target ||
-      event.objectType !== TileObjectType.IronOreWall) return false;
+      (event.objectType !== TileObjectType.IronOreWall && event.objectType !== TileObjectType.IronLump)) return false;
     const gained = event.drops.find(drop => drop.id === MINING_CONTRACT.item)?.count ?? 0;
     if (gained <= 0) return false;
     this.mining.quantity = Math.min(this.mining.quantity + gained, MINING_CONTRACT.target);

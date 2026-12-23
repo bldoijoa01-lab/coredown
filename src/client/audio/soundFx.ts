@@ -293,6 +293,11 @@ export class SoundFx {
     }
   }
 
+  /** 반짝이는 바위가 터질 때의 짧은 상승음. */
+  public playJackpot(): void {
+    [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, f, 0.16, 'triangle', 0.09, i * 0.07));
+  }
+
   /** 자원이 가방에 들어오는 '뽁'. 연달아 들어오면 음이 올라간다. */
   public playCollect(step: number): void {
     const base = 660 * Math.pow(2, Math.min(step, 10) / 12);

@@ -113,6 +113,12 @@ export enum TileObjectType {
   Gatherer = 69,
   /** 큰 건물이 차지하는 나머지 칸. 진짜 건물은 `part`가 가리키는 기준 칸에 있다. */
   BuildingPart = 70,
+  /** 바위산 속에 숨은 광석 덩어리. 광맥과 달리 캐면 없어진다. */
+  CrystalLump = 71,
+  IronLump = 72,
+  TitaniumLump = 73,
+  /** 캐면 광석이 한꺼번에 쏟아지는 반짝이는 바위. */
+  GlitterRock = 74,
 }
 
 export interface TileObjectDefinition {

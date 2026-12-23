@@ -240,6 +240,7 @@ async function bootstrap(): Promise<void> {
           t === TileObjectType.AlienGrass ||
           t === TileObjectType.WoodWall;
         sfx.playTileBreak(isWood);
+        if (t === TileObjectType.GlitterRock) sfx.playJackpot();
       }),
       sim.onRocketEvent((ev) => {
         if (ev.kind === 'stage_complete') {

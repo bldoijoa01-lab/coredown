@@ -11,7 +11,7 @@ import {
   type TileDelta,
   type WorldMap,
 } from '../../core';
-import { PixelSpriteAtlas, TILE_PX, smoothNoise } from './pixelSprites';
+import { PixelSpriteAtlas, TILE_PX, isRockWall, smoothNoise } from './pixelSprites';
 
 const RENDER_CHUNK_RADIUS = 3;
 /** 화면에 바로 보이는 둘레. 그 바깥은 한 프레임에 하나씩 미리 구워 이동이 끊기지 않는다. */
@@ -245,12 +245,7 @@ export class ChunkLayer {
     if (!isObjectSolid(obj)) {
       const north = this.world.getTile({ x: wx, y: wy - 1, layer }).object;
       if (
-        north === TileObjectType.StoneWall ||
-        north === TileObjectType.CopperOreWall ||
-        north === TileObjectType.IronOreWall ||
-        north === TileObjectType.CoalWall ||
-        north === TileObjectType.TinWall ||
-        north === TileObjectType.QuartzWall ||
+        isRockWall(north) ||
         north === TileObjectType.GlassWall ||
         north === TileObjectType.WoodWall ||
         north === TileObjectType.StoneWallBuilt ||

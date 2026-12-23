@@ -276,6 +276,8 @@ export class ObjectLayer {
           entry.rock = rock;
           entry.sprite.texture = rock;
         }
+        // 반짝이는 바위는 깜빡여 멀리서도 눈에 띈다.
+        entry.sprite.tint = tile.object === TileObjectType.GlitterRock && effectsEnabled && Math.sin(this.animTime * 5 + wx + wy) < 0 ? 0xc8c8c8 : 0xffffff;
         if (shipBase) {
           entry.sprite.texture = tex;
           // 단계가 바뀌는 순간마다 덜컥거린다.
@@ -433,6 +435,10 @@ export class ObjectLayer {
           this.lights.push({
             worldX: wx + 0.5, worldY: wy + 0.4, radiusTiles: tile.object === TileObjectType.Elevator ? 5 : 2.8,
             colorHex: '#8ff0e0', bloomHex: 0x5fe0d0, intensity: 0.7, flickerSeed: wx * 7 + wy * 17,
+          });
+        } else if (tile.object === TileObjectType.GlitterRock) {
+          this.lights.push({
+            worldX: wx + 0.5, worldY: wy + 0.4, radiusTiles: 3, colorHex: '#ffd76a', bloomHex: 0xffd23f, intensity: 0.85, flickerSeed: wx * 19 + wy * 5,
           });
         } else if (tile.object === TileObjectType.RareOreWall) {
           this.lights.push({
