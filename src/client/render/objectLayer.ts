@@ -4,6 +4,7 @@ import { GroundType, TileObjectType, footprintCenter, type TileSize, type WorldM
 import { ART_BASE, bigBuildingTexture, buildingGlow } from './buildingArt';
 import { hearthAt, type Hearth } from './diorama';
 import { TUFT, fineTuft } from './fineNature';
+import { WAVE_FRAMES } from './forest';
 import { flowerDrift, flowerKind, meadowTone } from './meadow';
 import { hash, smoothNoise } from './pixelRefine';
 import { POP_SEC, popScale } from './motion';
@@ -121,10 +122,28 @@ export class ObjectLayer {
   /** 풀을 밟고 지나가는 사람과 적의 자리(타일). 렌더러가 매 프레임 넣는다. */
   public walkers: ReadonlyArray<{ readonly x: number; readonly y: number }> = [];
 
-  /** 바람은 물결처럼 지나가고, 풀은 지나가는 쪽에서 바깥으로 눕는다. */
+  /** 바람 물결이 그 자리를 지나는 때(`GroundTone.gust`). 렌더러가 잇는다. */
+  public gust: (x: number, y: number) => number = () => 0;
+  /** 겨눈 타일. 나무에 가려진 것을 겨누면 그 나무를 비쳐 보이게 한다. */
+  public peek: { readonly x: number; readonly y: number } | null = null;
+
+  /** 풀은 물결이 지나갈 때 눕고, 그 밖에는 조금씩만 흔들린다. */
   private wind(x: number, y: number): number {
-    const gust = 0.5 + 0.5 * Math.sin(this.animTime * 0.9 - x * 0.22 - y * 0.12);
-    return Math.sin(this.animTime * 2.3 + x * 0.7 + y * 0.4) * (0.05 + gust * 0.1) + gust * 0.1;
+    const crest = Math.max(0, 1 - Math.abs(this.gust(x, y) - 0.5) * 5);
+    return Math.sin(this.animTime * 2.3 + x * 0.7 + y * 0.4) * (0.03 + crest * 0.06) + crest * 0.3;
+  }
+
+  /** 물결이 지나가는 동안의 나무 그림 번호. 0은 고요한 그림이다. */
+  private waveFrame(x: number, y: number): number {
+    const at = (this.gust(x + 0.5, y - 1) - 0.34) / 0.32;
+    return at < 0 || at >= 1 ? 0 : 1 + Math.floor(at * (WAVE_FRAMES - 1));
+  }
+
+  /** 우거진 가지 뒤에 사람·적이나 겨눈 것이 있으면 나무가 비친다. */
+  private hides(wx: number, wy: number): boolean {
+    const behind = (x: number, y: number) => y < wy + 0.7 && y > wy - 2.7 && Math.abs(x - wx - 0.5) < 1.5;
+    const p = this.peek;
+    return this.walkers.some((w) => behind(w.x, w.y)) || (!!p && p.y < wy && behind(p.x + 0.5, p.y + 0.5));
   }
 
   /** 물 위인지(타일). 연못에는 풀이 자라지 않는다. */
@@ -135,7 +154,7 @@ export class ObjectLayer {
     const [bloom, red] = flowerDrift(wx + 0.5, wy + 0.5);
     for (let i = 0; i < 3; i++) {
       const roll = (salt: number) => hash(wx * 4 + i, wy, salt);
-      if (roll(952) > (bloom > 0 ? 0.95 : 0.66) - i * 0.2) continue;
+      if (roll(952) > (bloom > 0 ? 0.42 : 0.2) - i * 0.08) continue;
       const key = `${wx},${wy},${i}`;
       seen.add(key);
       let sprite = this.tufts.get(key);
@@ -144,10 +163,11 @@ export class ObjectLayer {
         if (this.isWater(px, py)) continue;
         const tone = meadowTone(px, py), reeds = smoothNoise(wx / 3.5, wy / 2.5, 956);
         const kind = roll(957) < bloom * 0.85 ? TUFT.flower + flowerKind(red, pick, roll(958)) * 2 + (roll(959) > 0.5 ? 1 : 0)
-          : i === 0 && tone < 0.26 && pick < 0.6 ? TUFT.shrub + (roll(959) > 0.5 ? 1 : 0)
-          : reeds > 0.7 && pick < 0.6 ? TUFT.reed + Math.floor(roll(959) * 3)
-          : TUFT.grass + Math.round(tone * 3) * 3 + Math.floor(roll(959) * 3);
+          : i === 0 && tone < 0.5 && pick < 0.34 ? TUFT.shrub + Math.floor(roll(959) * 3)
+          : reeds > 0.6 && pick < 0.6 ? TUFT.reed + Math.floor(roll(959) * 3)
+          : TUFT.grass + (tone > 0.5 ? 3 : 0) + Math.floor(roll(959) * 3);
         sprite = new Sprite(this.tuftTextures[kind]!);
+        sprite.label = kind >= TUFT.shrub ? 'bush' : 'grass';
         sprite.anchor.set(0.5, 0.92);
         sprite.position.set(px * TILE_PX, py * TILE_PX);
         sprite.scale.set(pick > 0.5 ? 1 : -1, 1);
@@ -165,7 +185,10 @@ export class ObjectLayer {
         const d = Math.hypot(x - w.x, y - w.y);
         if (d < 0.8) lean += Math.sign(x - w.x || 1) * (0.8 - d) * 1.1;
       }
-      sprite.skew.x = -Math.max(-0.9, Math.min(0.9, lean)) * Math.sign(sprite.scale.x);
+      // 덤불은 뿌리가 깊어 조금만 기운다.
+      const most = sprite.label === 'bush' ? 0.14 : 0.9;
+      if (most < 0.9) lean *= 0.45;
+      sprite.skew.x = -Math.max(-most, Math.min(most, lean)) * Math.sign(sprite.scale.x);
     }
   }
 
@@ -358,15 +381,18 @@ export class ObjectLayer {
           entry.sprite.x = (wx + 0.5) * TILE_PX + (since < 0.16 ? Math.sin(since * 110) * 2 : 0);
         }
 
+        const leafy = tile.object === TileObjectType.AlienTree || tile.object === TileObjectType.GlowTree;
+        if (leafy) entry.sprite.texture = this.atlas.getObjectTexture(tile.object, wx, wy, effectsEnabled ? this.waveFrame(wx, wy) : 0)!;
+        if (leafy || tile.object === TileObjectType.CrystalTree) entry.sprite.alpha += ((this.hides(wx, wy) ? 0.42 : 1) - entry.sprite.alpha) * Math.min(1, dt * 9);
+        else entry.sprite.alpha = 1;
+
         // Organic gentle breeze sway on trees and wildflower grass tufts
         if (
           effectsEnabled &&
-          (tile.object === TileObjectType.AlienTree ||
-            tile.object === TileObjectType.GlowTree ||
-            tile.object === TileObjectType.AlienGrass)
+          (leafy || tile.object === TileObjectType.AlienGrass)
         ) {
-          const amp = tile.object === TileObjectType.AlienGrass ? 0.9 : 0.28;
-          entry.sprite.skew.x = -this.wind(wx, wy) * amp;
+          // 나무는 줄기째 눕지 않고 잎 덩어리만 물결친다.
+          entry.sprite.skew.x = -this.wind(wx, wy) * (leafy ? 0.05 : 0.9);
         } else {
           entry.sprite.skew.x = 0;
         }

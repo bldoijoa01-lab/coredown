@@ -334,7 +334,9 @@ export class AtmosphereLayer {
           g.circle(x, y, size * 1.6).fill({ color, alpha: twinkle * 0.46 });
           g.circle(x, y, size * 0.68).fill({ color: 0xffffe6, alpha: twinkle * 0.86 });
         } else {
-          g.circle(x, y, size * 1.4).fill({ color: 0xffefd0, alpha: twinkle * (0.22 + golden * 0.28) });
+          // 볕에 뜬 꽃가루와 잎 부스러기는 네모난 도트로 바람을 탄다.
+          const drift = (this.elapsed * (7 + size * 6) + phase * 40) % (cell * 2) - cell;
+          g.rect(Math.round((x + drift) * 2) / 2, Math.round((y + drift * 0.35) * 2) / 2, size > 0.75 ? 2 : 1, 1).fill({ color: size > 0.6 ? 0xf2d98a : 0xc9b85a, alpha: Math.max(0, 1 - Math.abs(drift) / cell) * (0.75 + golden * 0.25) });
         }
       }
     }
