@@ -74,6 +74,8 @@ export interface EnemyEntity {
   attackCooldown: number;
   attackTimer: number;
   hurtFlashTimer: number;
+  /** 마지막으로 때린 것이 사람인지. 그럴 때만 사체가 남는다. */
+  hunted?: boolean;
   facingX: number;
   burrowed?: boolean;
   drainingNodeId?: string | null;

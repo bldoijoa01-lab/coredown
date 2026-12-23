@@ -1,3 +1,4 @@
+import { TRAITS } from '../../core/simulation/gathering';
 import { renderBuildingRows } from './buildingRows';
 import { BuildingPanel } from './buildingPanel';
 import { BUFF_NAMES } from '../../core/simulation/farming';
@@ -194,6 +195,8 @@ export class Stage1Hud {
   private keyGuideSig = '';
   private readonly promptEl = document.createElement('div');
   private promptSig = '';
+  private readonly gatherEl = document.createElement('div');
+  private gatherSig = '';
   private prompt: Prompt | null = null;
   private lastAim: TileCoord | null = null;
   /** 조작 안내용: 이 월드에서 처음 선 자리와, 거기서 걸어 나가 봤는지. */
@@ -429,6 +432,9 @@ export class Stage1Hud {
     this.promptEl.className = 'interact-prompt';
     this.promptEl.hidden = true;
     this.root.append(this.promptEl);
+    this.gatherEl.className = 'gather-panel panel';
+    this.gatherEl.hidden = true;
+    this.root.append(this.gatherEl);
 
     this.centerBannerEl = this.createEl('div', 'panel center-banner');
     this.centerBannerEl.style.display = 'none';
@@ -624,6 +630,7 @@ export class Stage1Hud {
     if (aim) this.lastAim = aim;
     this.renderKeyGuide(sim);
     this.renderPrompt(sim);
+    this.renderGather(sim);
     this.renderStatus(sim);
     this.renderThreatBanner(sim);
     this.renderSignalInspector(sim, signalTarget);
@@ -677,8 +684,35 @@ export class Stage1Hud {
     return at && this.buildingPanel.canOpen(sim, at.x, at.y) ? at : null;
   }
 
+  /** 채집 창: 얻는 재료와 특성, 차오르는 둥근 게이지. */
+  private renderGather(sim: GameSimulation): void {
+    const gather = this.hasBlockingPanel() ? null : sim.player.gather;
+    const info = gather && sim.gatherInfo(gather);
+    this.gatherEl.hidden = !info;
+    if (!gather || !info) { this.gatherSig = ''; return; }
+    const sig = JSON.stringify(info);
+    if (sig !== this.gatherSig) {
+      this.gatherSig = sig;
+      const gauge = document.createElement('div'); gauge.className = 'gather-gauge';
+      const body = document.createElement('div');
+      const title = document.createElement('b'); title.textContent = info.title;
+      body.append(title, ...info.items.map(({ id, count, chance }) => {
+        const row = document.createElement('div'); row.className = 'gather-row';
+        const icon = document.createElement('img'); icon.src = getItemIconUrl(id); icon.alt = '';
+        const name = document.createElement('span'); name.textContent = `${getItemDefinition(id).displayName} ×${count}${chance === undefined ? '' : ' (가끔)'}`;
+        row.append(icon, name);
+        const trait = TRAITS[id];
+        if (trait) { const tag = document.createElement('em'); tag.textContent = trait; row.append(tag); }
+        return row;
+      }));
+      this.gatherEl.replaceChildren(gauge, body);
+    }
+    const done = Math.round((1 - gather.left / gather.total) * 100);
+    (this.gatherEl.firstElementChild as HTMLElement).style.background = `conic-gradient(#ffd659 ${done}%, #24303c 0)`;
+  }
+
   private renderPrompt(sim: GameSimulation): void {
-    this.prompt = this.hasBlockingPanel() || !this.buildingPanel.element.hidden ? null : interactPrompt(sim, this.lastAim);
+    this.prompt = this.hasBlockingPanel() || !this.buildingPanel.element.hidden || sim.player.gather ? null : interactPrompt(sim, this.lastAim);
     const prompt = this.prompt;
     if (!prompt) return;
     const key = !isTouchDevice() ? deviceWording(prompt.key)

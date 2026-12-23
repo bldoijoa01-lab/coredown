@@ -140,6 +140,7 @@ export class PixiRenderer {
   private readonly turretBarrelSprites = new Map<string, Sprite>();
   private readonly turretRecoilTimers = new Map<string, number>();
   private readonly dropBagSprites = new Map<number, Sprite>();
+  private readonly carcassSprites = new Map<number, Sprite>();
   private readonly nestSprites = new Map<number, Sprite>();
   private readonly repairDroneSprites: Sprite[] = [];
 
@@ -524,6 +525,7 @@ export class PixiRenderer {
     this.syncNests(sim);
     this.syncTurretBarrels(sim, dt);
     this.syncDropBags(sim);
+    this.syncCarcasses(sim);
     this.drawProjectilesAndGrenades(sim);
     this.syncCoreModulesAndShieldVfx(sim);
 
@@ -1597,6 +1599,39 @@ export class PixiRenderer {
         this.turretBarrelSprites.delete(key);
         this.turretRecoilTimers.delete(key);
         this.turretAngles.delete(key);
+      }
+    }
+  }
+
+  /** 사체: 적의 그림을 눕혀 어둡게 그린다. */
+  private syncCarcasses(sim: GameSimulation): void {
+    const seen = new Set<number>();
+    for (const c of sim.carcasses) {
+      if (c.layer !== sim.player.layer) continue;
+      seen.add(c.id);
+      let sp = this.carcassSprites.get(c.id);
+      if (!sp) {
+        const frames = c.kind === 'burrower' ? this.atlas.burrowerTextures : c.kind === 'attracted' ? this.atlas.attractedTextures
+          : c.kind === 'flyer' ? this.atlas.flyerTextures : c.kind === 'tank' ? this.atlas.tankTextures
+            : c.kind === 'spore' ? this.atlas.sporeTextures : this.atlas.chargerTextures;
+        sp = new Sprite(frames[0]);
+        sp.anchor.set(0.5, 0.5);
+        sp.rotation = Math.PI / 2;
+        sp.tint = 0x8a8a9a;
+        if (c.leader) sp.scale.set(1.6);
+        this.objectLayer.container.addChild(sp);
+        this.carcassSprites.set(c.id, sp);
+      }
+      sp.x = c.x * TILE_PX;
+      sp.y = c.y * TILE_PX;
+      sp.zIndex = c.y * 100 - 40;
+      sp.alpha = Math.min(1, c.left / 15);
+    }
+    for (const [id, sp] of this.carcassSprites) {
+      if (!seen.has(id)) {
+        this.objectLayer.container.removeChild(sp);
+        sp.destroy();
+        this.carcassSprites.delete(id);
       }
     }
   }

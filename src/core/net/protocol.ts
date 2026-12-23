@@ -1,3 +1,4 @@
+import type { Carcass, GatherState } from '../simulation/gathering';
 import type { ElevatorState } from '../simulation/underground';
 import type { MinerState } from '../simulation/industry';
 import type { RaidTypeId } from '../simulation/namedRaids';
@@ -156,6 +157,7 @@ export interface SerializedPlayerLiveState {
   readonly recallCooldown?: number;
   readonly foodBuffTimer?: number;
   readonly eatTimer?: number;
+  readonly gather?: GatherState | null;
   readonly maxOxygen?: number;
   readonly inLowOxygenZone?: boolean;
   readonly lifeState: PlayerLifeState;
@@ -227,6 +229,7 @@ export interface StatePacket {
   readonly mines?: readonly MineEntity[];
   readonly sporeClouds?: readonly SporeCloud[];
   readonly dropBags: readonly DeathDropBag[];
+  readonly carcasses?: readonly Carcass[];
   readonly furnaces: readonly FurnaceState[];
   readonly planters?: readonly PlanterState[];
   readonly pots?: readonly PotState[];

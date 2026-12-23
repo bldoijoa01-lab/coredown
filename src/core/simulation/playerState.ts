@@ -1,3 +1,4 @@
+import type { GatherState } from './gathering';
 import { CLAIM_BUDGET } from '../net/movementPrediction';
 import { BALANCE } from '../config/balance';
 import { Inventory } from '../items/inventory';
@@ -119,6 +120,8 @@ export class PlayerState {
   /** 먹는 중인 음식과 남은 시간. 저장하지 않는다. */
   public eatItem: ItemId = ItemId.None;
   public eatTimer = 0;
+  /** 채집 중인 것. 저장하지 않는다. */
+  public gather: GatherState | null = null;
 
   public openChestCoord: TileCoord | null = null;
   public openFurnaceCoord: TileCoord | null = null;

@@ -1,3 +1,4 @@
+import { CARCASS_NAMES, isGatherable } from '../../core/simulation/gathering';
 import { DAY_EVENTS } from '../../core';
 import { ELEVATOR_COST } from '../../core/simulation/underground';
 import { tileKey } from '../../core/world/coords';
@@ -163,8 +164,14 @@ export function interactPrompt(sim: GameSimulation, aim: TileCoord | null): Prom
     const status = event.kind === 'robot' && event.follow ? '코어로 데려가는 중' : event.hp > 1 ? `${cfg.verb} (${event.hp}번)` : cfg.verb;
     return { x: event.x, y: event.y - 0.5, title: cfg.name, key: near ? '우클릭' : '', action: near ? status : '가까이 가 주세요', items: [] };
   }
+  const body = sim.carcassNear(p, aim ? aim.x + 0.5 : p.x, aim ? aim.y + 0.5 : p.y);
+  if (body) return { x: body.x, y: body.y - 0.5, title: `${body.leader ? '공성 대장' : CARCASS_NAMES[body.kind]} 사체`, key: '우클릭', action: '채집', items: [] };
   const hovered = aim ? describe(sim, aim, true) : null;
   if (hovered) return hovered;
+  if (aim && aim.layer === p.layer && Math.hypot(aim.x + 0.5 - p.x, aim.y + 0.5 - p.y) <= 2.5) {
+    const object = sim.world.getTile(aim).object;
+    if (isGatherable(object)) return { x: aim.x + 0.5, y: aim.y, title: getObjectDefinition(object).displayName, key: '우클릭', action: '채집', items: [] };
+  }
   const center = p.currentTileCoord;
   let best: Prompt | null = null;
   let bestSq = Infinity;

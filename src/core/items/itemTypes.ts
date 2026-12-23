@@ -163,6 +163,14 @@ export enum ItemId {
   Detector = 125,
   SignalBeacon = 126,
   RocketBoots = 127,
+  Carapace = 128,
+  VenomSac = 129,
+  BigBone = 130,
+  FineWood = 131,
+  FineStone = 132,
+  FineCrystal = 133,
+  FineIron = 134,
+  FineTitanium = 135,
 }
 
 export interface ItemDefinition {
@@ -701,6 +709,14 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.Backpack]: { id: ItemId.Backpack, displayName: '원정 배낭', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b07a4a' },
   [ItemId.Detector]: { id: ItemId.Detector, displayName: '탐지기', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#6fe0a0' },
   [ItemId.SignalBeacon]: { id: ItemId.SignalBeacon, displayName: '귀환 신호기', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#58c8ff' },
+  [ItemId.Carapace]: { id: ItemId.Carapace, displayName: '껍질', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#6b8f4a' },
+  [ItemId.VenomSac]: { id: ItemId.VenomSac, displayName: '독샘', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#9be04a' },
+  [ItemId.BigBone]: { id: ItemId.BigBone, displayName: '큰 뼈', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#e8e0c8' },
+  [ItemId.FineWood]: { id: ItemId.FineWood, displayName: '좋은 목재', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d9a45c' },
+  [ItemId.FineStone]: { id: ItemId.FineStone, displayName: '좋은 돌', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#c9d0da' },
+  [ItemId.FineCrystal]: { id: ItemId.FineCrystal, displayName: '순수 크리스탈', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ff6b8a' },
+  [ItemId.FineIron]: { id: ItemId.FineIron, displayName: '좋은 철광석', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d8b08c' },
+  [ItemId.FineTitanium]: { id: ItemId.FineTitanium, displayName: '좋은 티타늄', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b8c8ff' },
   [ItemId.RocketBoots]: { id: ItemId.RocketBoots, displayName: '제트 부츠', category: ItemCategory.Resource, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ff8a4a' },
   [ItemId.GathererItem]: {
     id: ItemId.GathererItem,

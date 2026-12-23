@@ -32,6 +32,7 @@ export function buildStatePacket(
       recallCooldown: p.recallCooldown,
       foodBuffTimer: p.foodBuffTimer,
       eatTimer: p.eatTimer,
+      gather: p.gather && { ...p.gather },
       maxOxygen: p.maxOxygen,
       inLowOxygenZone: p.inLowOxygenZone,
       lifeState: p.lifeState,
@@ -146,6 +147,7 @@ export function buildStatePacket(
     mines: sim.mines.map((m) => ({ ...m })),
     sporeClouds: sim.sporeClouds.map((c) => ({ ...c })),
     dropBags: sim.dropBags.map((b) => ({ ...b, items: b.items.map((it) => ({ ...it })) })),
+    carcasses: sim.carcasses.map((c) => ({ ...c })),
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
     planters: Array.from(sim.planters.values()).map((c) => ({ ...c, coord: { ...c.coord } })),
     pots: Array.from(sim.pots.values()).map((c) => ({ coord: { ...c.coord }, eaters: [...c.eaters] })),
@@ -263,6 +265,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.recallCooldown = sp.recallCooldown ?? 0;
     p.foodBuffTimer = sp.foodBuffTimer ?? 0;
     p.eatTimer = sp.eatTimer ?? 0;
+    p.gather = sp.gather ? { ...sp.gather } : null;
     p.maxOxygen = sp.maxOxygen ?? p.maxOxygen;
     p.inLowOxygenZone = sp.inLowOxygenZone ?? false;
     p.lifeState = sp.lifeState;
@@ -343,6 +346,9 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   for (const m of packet.mines ?? []) {
     mirrorSim.mines.push({ ...m });
   }
+
+  mirrorSim.carcasses.length = 0;
+  for (const c of packet.carcasses ?? []) mirrorSim.carcasses.push({ ...c });
 
   mirrorSim.dropBags.length = 0;
   for (const b of packet.dropBags) {

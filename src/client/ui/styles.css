@@ -1668,6 +1668,13 @@ body {
 .prompt-line { display:flex; gap:6px; align-items:center; }
 .interact-prompt kbd { padding:1px 6px; font:inherit; font-weight:700; background:#e8f7f3; color:#0a1a24; border-radius:4px; }
 .prompt-items { display:flex; gap:6px; }
+.gather-panel { position:absolute; z-index:5; left:50%; bottom:170px; transform:translateX(-50%); display:flex; gap:12px; align-items:center; padding:10px 14px; pointer-events:none; font-size:13px; white-space:nowrap; }
+.gather-panel[hidden] { display:none; }
+.gather-panel b { color:#ffe4a3; }
+.gather-gauge { width:46px; height:46px; border-radius:50%; flex:none; -webkit-mask:radial-gradient(circle, transparent 55%, #000 57%); mask:radial-gradient(circle, transparent 55%, #000 57%); }
+.gather-row { display:flex; gap:6px; align-items:center; margin-top:3px; }
+.gather-row img { width:18px; height:18px; image-rendering:pixelated; }
+.gather-row em { font-style:normal; color:#8fe8c8; border:1px solid #3d7a68; border-radius:4px; padding:0 5px; }
 .prompt-items i { display:flex; align-items:center; gap:2px; font-style:normal; }
 .prompt-items img { width:20px; height:20px; image-rendering:pixelated; }
 

@@ -48,6 +48,7 @@ import {
 import { BiomeType, GroundType, TileObjectType, footprint, footprintCenter, isObjectSolid, type TileSize } from '../world/types';
 import { FIRST_DAY, FIRST_DAY_DONE, FIRST_DAY_START, isFirstDay } from './firstDay';
 import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
+import { CARCASS_NAMES, FINE_OF, GATHER, carcassYields, isGatherable, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
 import { CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
 import { PowerGrid, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
@@ -336,6 +337,9 @@ export class GameSimulation {
   private readonly wokenSites = new Set<string>();
   public readonly mines: MineEntity[] = [];
   public readonly dropBags: DeathDropBag[] = [];
+  /** 사람이 잡은 적의 사체. 저장하지 않는다. */
+  public readonly carcasses: Carcass[] = [];
+  private gatherRolls = 0;
 
   public readonly exploredCells = new Set<string>();
   public readonly stats: GameStats = {
@@ -911,6 +915,8 @@ export class GameSimulation {
         if (inp.interactPressed) {
           this.handleInteractFor(p, inp.aimWorldX, inp.aimWorldY);
         }
+        if (inp.primaryPressed) p.gather = null;
+        this.tickGather(p, safeDt);
         this.handRepair(p, safeDt, inp, beingRevivedBy);
 
         // 설치에 쓴 클릭은 버튼을 뗄 때까지 채굴로 이어지지 않는다.
@@ -927,6 +933,7 @@ export class GameSimulation {
         }
       } else {
         p.isMoving = false;
+        p.gather = null;
         p.openChestCoord = null;
         p.openFurnaceCoord = null;
         p.openCoreConsole = false;
@@ -958,6 +965,7 @@ export class GameSimulation {
       this.updateOxygenFor(p, safeDt);
       if (!p.isAlive) {
         p.isMoving = false;
+        p.gather = null;
         p.openChestCoord = null;
         p.openFurnaceCoord = null;
         p.openCoreConsole = false;
@@ -1333,6 +1341,7 @@ export class GameSimulation {
       // When noise hits its cap, divide its effective radius among the contributing tiles.
       noise: noise * (anchor.noise > BALANCE.SIGNAL_NOISE_LIMIT ? BALANCE.SIGNAL_NOISE_LIMIT / anchor.noise : 1) * dayScale,
     }));
+    this.tickCarcasses(dt);
     if (this.nights) {
       // 소음은 습격을 부르지 않고 그 밤의 적 수만 늘린다.
       const extra = t.signalSources.reduce((sum, s) => sum + s.power + s.machinery + s.noise, 0) / dayScale;
@@ -1761,7 +1770,7 @@ export class GameSimulation {
       e.burnSeconds = Math.max(0, e.burnSeconds - dt);
       if (e.burnTick > 0 && e.burnSeconds > 0) continue;
       e.burnTick = 1;
-      this.damageEnemy(e, CARD_FX.BURN_DPS, 0, 0, true);
+      this.damageEnemy(e, CARD_FX.BURN_DPS, 0, 0, true, undefined, !!e.hunted);
     }
   }
   public get turretWatts(): number { return BALANCE.POWER_TURRET_WATTS * (this.hasCard('overcharge') ? CARD_FX.OVERCHARGE_WATTS : 1); }
@@ -3060,6 +3069,94 @@ export class GameSimulation {
     p.swingCooldownTimer = p.swingInterval;
   }
 
+  private leaveCarcass(enemy: EnemyEntity): void {
+    if (this.carcasses.length >= GATHER.CARCASS_MAX) this.carcasses.shift();
+    this.carcasses.push({ id: this.nextEntityId++, kind: enemy.kind, ...(enemy.leader ? { leader: true } : {}), x: enemy.x, y: enemy.y, layer: enemy.layer, left: GATHER.CARCASS_LIFE });
+  }
+
+  /** 겨눈 곳이나 발밑의 사체. 화면의 안내와 채집이 같이 쓴다. */
+  public carcassNear(p: PlayerState, aimX: number, aimY: number): Carcass | null {
+    const near = this.carcasses.filter((c) => c.layer === p.layer && Math.hypot(c.x - p.x, c.y - p.y) <= GATHER.REACH);
+    const gap = (c: Carcass): number => Math.min(Math.hypot(c.x - aimX, c.y - aimY), Math.hypot(c.x - p.x, c.y - p.y) + 0.2);
+    return near.filter((c) => gap(c) <= 1.4).sort((a, b) => gap(a) - gap(b))[0] ?? null;
+  }
+
+  private beginGather(p: PlayerState, carcass: number | null, tile: TileCoord | null, object: TileObjectType, seconds: number): void {
+    this.closeModals(p.id);
+    p.gather = { carcass, tile, object, left: seconds, total: seconds, x: p.x, y: p.y, hp: p.hp };
+  }
+
+  private startCarcassGather(p: PlayerState, aimX: number, aimY: number): boolean {
+    const body = this.carcassNear(p, aimX, aimY);
+    if (!body) return false;
+    if (p.gather?.carcass !== body.id) this.beginGather(p, body.id, null, TileObjectType.None, GATHER.CARCASS_SECONDS);
+    return true;
+  }
+
+  private startTileGather(p: PlayerState, target: TileCoord): boolean {
+    const tile = this.world.getTile(target);
+    const object = tile.object;
+    if (!isGatherable(object) || !this.isWithinReach(target, p.id)) return false;
+    const current = p.gather?.tile;
+    if (current && current.x === target.x && current.y === target.y && current.layer === target.layer) return true;
+    const def = getObjectDefinition(object);
+    const held = p.inventory.getSlot(p.selectedHotbarSlot);
+    const tool = !isStackEmpty(held) && getItemDefinition(held.id).category === ItemCategory.Tool ? getItemDefinition(held.id) : null;
+    if ((tool?.toolTier ?? ToolTier.Hand) < def.requiredToolTier) {
+      this.emitToast(`${def.displayName}은 더 좋은 도구가 있어야 해요. (${getTierDisplayName(def.requiredToolTier)} 이상)`, p.id);
+      return true;
+    }
+    const hits = Math.ceil(tile.objectHp / Math.max(10, tool?.miningPower ?? 10));
+    const seconds = Math.min(GATHER.MAX_SECONDS, Math.max(GATHER.MIN_SECONDS, hits * p.swingInterval * GATHER.SLOW));
+    this.beginGather(p, null, { ...target }, object, seconds);
+    return true;
+  }
+
+  /** 채집 창에 보여 줄 이름과 얻는 것. */
+  public gatherInfo(gather: GatherState): { title: string; items: Yield[] } | null {
+    if (gather.carcass !== null) {
+      const body = this.carcasses.find((c) => c.id === gather.carcass);
+      return body ? { title: body.leader ? '공성 대장 사체' : `${CARCASS_NAMES[body.kind]} 사체`, items: carcassYields(body.kind, body.leader) } : null;
+    }
+    const def = getObjectDefinition(gather.object);
+    const items: Yield[] = [];
+    if (def.primaryDrop !== ItemId.None) items.push({ id: def.primaryDrop, count: def.primaryDropCount });
+    if (def.secondaryDrop !== ItemId.None) items.push({ id: def.secondaryDrop, count: def.secondaryDropCount });
+    const fine = FINE_OF[def.primaryDrop];
+    if (fine !== undefined) items.push({ id: fine, count: 1, chance: GATHER.FINE_CHANCE });
+    return { title: def.displayName, items };
+  }
+
+  private tickGather(p: PlayerState, dt: number): void {
+    const g = p.gather;
+    if (!g) return;
+    const body = g.carcass === null ? null : this.carcasses.find((c) => c.id === g.carcass);
+    const gone = g.tile ? this.world.getTile(g.tile).object !== g.object : !body;
+    if (gone || p.hp < g.hp || Math.hypot(p.x - g.x, p.y - g.y) > GATHER.MOVE_CANCEL) { p.gather = null; return; }
+    g.left -= dt;
+    if (g.left > 0) return;
+    p.gather = null;
+    const roll = (chance: number): boolean => this.nestRand(++this.gatherRolls + 977, this.day) < chance;
+    if (body) {
+      this.carcasses.splice(this.carcasses.indexOf(body), 1);
+      const got = carcassYields(body.kind, body.leader).filter((y) => y.chance === undefined || roll(y.chance));
+      for (const y of got) this.addStock(y.id, y.count);
+      this.emitToast(`채집 · ${got.map((y) => `${getItemDefinition(y.id).displayName} ${y.count}`).join(', ')} (팀 창고)`, p.id);
+      return;
+    }
+    const fine = FINE_OF[getObjectDefinition(g.object).primaryDrop];
+    this.destroyTileObject(g.tile!, p);
+    if (fine !== undefined && roll(GATHER.FINE_CHANCE)) {
+      this.addStock(fine, 1);
+      this.emitToast(`${getItemDefinition(fine).displayName}을(를) 찾았어요! 팀 창고에 넣었어요.`, p.id);
+    }
+  }
+
+  private tickCarcasses(dt: number): void {
+    for (const c of this.carcasses) c.left -= dt;
+    for (let i = this.carcasses.length - 1; i >= 0; i--) if (this.carcasses[i]!.left <= 0) this.carcasses.splice(i, 1);
+  }
+
   /** 우클릭을 누르고 있으면 겨눈 건물을 고친다. 재료는 들지 않는다. */
   private handRepair(p: PlayerState, dt: number, inp: PlayerInputState, reviving: ReadonlyMap<string, PlayerState>): void {
     const busy = !inp.interactHeld || [...reviving.values()].includes(p);
@@ -3148,7 +3245,7 @@ export class GameSimulation {
         if (dist <= weapon.range + e.radius) {
           const toEnemy = Math.atan2(dy, dx);
           if (Math.abs(angleDiff(toEnemy, angle)) <= halfArc) {
-            this.damageEnemy(e, weapon.damage, Math.cos(toEnemy) * weapon.knockback, Math.sin(toEnemy) * weapon.knockback);
+            this.damageEnemy(e, weapon.damage, Math.cos(toEnemy) * weapon.knockback, Math.sin(toEnemy) * weapon.knockback, false, undefined, true);
             if (weapon.slowSeconds) { e.shockSeconds = weapon.slowSeconds; e.shockStun = false; }
             struck.push(e);
           }
@@ -4260,6 +4357,9 @@ export class GameSimulation {
       this.useDayEvent(p, event);
       return;
     }
+
+    if (this.startCarcassGather(p, aimWorldX, aimWorldY)) return;
+    if (heldDef.toolKind !== ToolKind.Wrench && this.startTileGather(p, aimed)) return;
 
     if (heldDef.category === ItemCategory.Tool && heldDef.toolKind === ToolKind.Wrench && this.isWithinReach(aimed, p.id)) {
       const tile = this.world.getTile(aimed);
@@ -6452,8 +6552,8 @@ return;
             if (p.burn) hurt.burnSeconds = Math.max(hurt.burnSeconds ?? 0, p.burn);
             if (p.chill) hurt.chillSeconds = Math.max(hurt.chillSeconds ?? 0, p.chill);
           }
-          for (const other of near) this.damageEnemy(other, Math.round(p.damage * flying(other)), 0, 0);
-          this.damageEnemy(e, Math.round(p.damage * flying(e) * (p.rifle && e.leader && this.hasCard('marksman') ? CARD_FX.MARKSMAN_DAMAGE : 1)), (p.vx / speed) * p.knockback, (p.vy / speed) * p.knockback, p.armorPierce);
+          for (const other of near) this.damageEnemy(other, Math.round(p.damage * flying(other)), 0, 0, false, undefined, p.source === 'player');
+          this.damageEnemy(e, Math.round(p.damage * flying(e) * (p.rifle && e.leader && this.hasCard('marksman') ? CARD_FX.MARKSMAN_DAMAGE : 1)), (p.vx / speed) * p.knockback, (p.vy / speed) * p.knockback, p.armorPierce, undefined, p.source === 'player');
           if (p.burst) this.burstAt(p.x, p.y, p.layer, p.burst, e.id);
           if (this.hasCard('fire')) e.burnSeconds = Math.max(e.burnSeconds ?? 0, CARD_FX.BURN_SECONDS);
           if (this.hasCard('frost')) e.chillSeconds = Math.max(e.chillSeconds ?? 0, CARD_FX.FROST_SECONDS);
@@ -6553,7 +6653,7 @@ return;
       if (dSq <= rSq) {
         if (e.burrowed) e.burrowed = false;
         const dist = Math.max(0.01, Math.sqrt(dSq));
-        this.damageEnemy(e, damage, (dx / dist) * knockback, (dy / dist) * knockback, true);
+        this.damageEnemy(e, damage, (dx / dist) * knockback, (dy / dist) * knockback, true, undefined, true);
       }
     }
 
@@ -6599,7 +6699,7 @@ return;
       .filter((e) => !e.burrowed && e.layer === from.layer && !struck.includes(e) && Math.hypot(e.x - from.x, e.y - from.y) <= chain.radius)
       .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))
       .slice(0, chain.targets);
-    for (const e of near) this.damageEnemy(e, chain.damage, 0, 0, true, { x: from.x, y: from.y });
+    for (const e of near) this.damageEnemy(e, chain.damage, 0, 0, true, { x: from.x, y: from.y }, true);
   }
 
   private burstAt(x: number, y: number, layer: number, burst: { radius: number; damage: number }, skipId: number): void {
@@ -6607,13 +6707,14 @@ return;
       const e = this.enemies[i]!;
       const d = Math.hypot(e.x - x, e.y - y);
       if (e.id === skipId || e.layer !== layer || e.burrowed || d > burst.radius) continue;
-      this.damageEnemy(e, burst.damage, ((e.x - x) / Math.max(0.01, d)) * 2, ((e.y - y) / Math.max(0.01, d)) * 2, true);
+      this.damageEnemy(e, burst.damage, ((e.x - x) / Math.max(0.01, d)) * 2, ((e.y - y) / Math.max(0.01, d)) * 2, true, undefined, true);
     }
     for (const l of this.explosionListeners) l({ x, y, radius: burst.radius });
   }
 
   /** pierce: 폭발·감전처럼 방향이 없어 중장갑의 앞판이 막지 못하는 피해. */
-  private damageEnemy(enemy: EnemyEntity, rawDamage: number, kx: number, ky: number, pierce = false, arcFrom?: { x: number; y: number }): void {
+  private damageEnemy(enemy: EnemyEntity, rawDamage: number, kx: number, ky: number, pierce = false, arcFrom?: { x: number; y: number }, hunter = false): void {
+    enemy.hunted = hunter;
     const boost = (this.hasCard('black') ? CARD_FX.BLACK_DAMAGE : 1) * (this.lastStand ? CARD_FX.LAST_STAND_DAMAGE : 1)
       * (enemy.markSeconds ? CARD_FX.MARK_DAMAGE : 1) * (enemy.hp >= enemy.maxHp && this.hasCard('firstshot') ? CARD_FX.FIRST_SHOT : 1);
     if (boost !== 1) rawDamage = Math.round(rawDamage * boost);
@@ -6638,6 +6739,7 @@ return;
         this.stats.enemiesKilled += 1;
         this.threat.addActivity(0.1);
         killed = true;
+        if (enemy.hunted) this.leaveCarcass(enemy);
         if (enemy.kind === 'spore') this.addSporeCloud(enemy, enemy.x, enemy.y, 0, BALANCE.SPORE_DEATH_CLOUD_SECONDS);
         if (enemy.leader) {
           this.dropBags.push({ id: this.nextEntityId++, x: enemy.x, y: enemy.y, layer: enemy.layer,
