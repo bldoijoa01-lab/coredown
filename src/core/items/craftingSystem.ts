@@ -51,16 +51,6 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     ],
   },
   {
-    id: 'grow_tray', displayName: '온실 재배판 (5W)', outputId: ItemId.GrowTrayItem, outputCount: 1,
-    requiresWorkbench: true, requiredTech: 'greenhouse_farming',
-    ingredients: [{ id: ItemId.IronIngot, count: 2 }, { id: ItemId.Wood, count: 6 }, { id: ItemId.CopperOre, count: 2 }],
-  },
-  {
-    id: 'cook_table', displayName: '조리대', outputId: ItemId.CookTableItem, outputCount: 1,
-    requiresWorkbench: true, requiredTech: 'greenhouse_farming',
-    ingredients: [{ id: ItemId.IronIngot, count: 2 }, { id: ItemId.Stone, count: 6 }],
-  },
-  {
     id: 'miner_pie', displayName: '광부의 파이', outputId: ItemId.MinerPie, outputCount: 1,
     requiresWorkbench: false, station: 'cook',
     ingredients: [{ id: ItemId.Grain, count: 3 }, { id: ItemId.Mushroom, count: 1 }],

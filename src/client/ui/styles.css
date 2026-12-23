@@ -1671,19 +1671,6 @@ body {
 .prompt-items i { display:flex; align-items:center; gap:2px; font-style:normal; }
 .prompt-items img { width:20px; height:20px; image-rendering:pixelated; }
 
-.antenna-panel {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  display: grid; gap: 8px; padding: 14px; pointer-events: auto; z-index: 30;
-  grid-template-areas: 'title title title' '. north .' 'west close east' '. south .';
-}
-.antenna-panel[hidden] { display: none; }
-.antenna-panel .btn { min-width: 68px; min-height: 40px; }
-.antenna-title { grid-area: title; text-align: center; font-weight: 700; }
-.antenna-north { grid-area: north; }
-.antenna-south { grid-area: south; }
-.antenna-east { grid-area: east; }
-.antenna-west { grid-area: west; }
-.antenna-close { grid-area: close; }
 
 .flight-pilot button + button { margin-left:12px; }
 
@@ -1838,7 +1825,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 
 /* 창은 열릴 때만 살짝 떠오른다. 자리 잡기에 쓰는 transform과 겹치지 않게 scale·translate를 쓴다. */
 @media (prefers-reduced-motion:no-preference) {
-  .integrated-modal, .fullmap-modal, .adv-panel, .raid-report, .antenna-panel, .side-modal.opening > .panel, .journal-dialog[open] { animation:panel-in .17s cubic-bezier(.2,.9,.3,1.15); }
+  .integrated-modal, .fullmap-modal, .adv-panel, .raid-report, .side-modal.opening > .panel, .journal-dialog[open] { animation:panel-in .17s cubic-bezier(.2,.9,.3,1.15); }
   .handbook { animation:panel-fade .15s; }
   .handbook > * { animation:panel-in .18s cubic-bezier(.2,.9,.3,1.15); }
   .btn:not(:disabled):active { translate:0 1px; }

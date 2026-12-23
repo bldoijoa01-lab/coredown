@@ -1,9 +1,7 @@
 import { DAY_EVENTS } from '../../core';
 import { ELEVATOR_COST } from '../../core/simulation/underground';
 import { tileKey } from '../../core/world/coords';
-import { ANTENNA_COST } from '../../core/simulation/antenna';
-import { DRONE_COST, DRONE_GOODS, droneTotal } from '../../core/simulation/droneHangar';
-import { CROPS, GREENHOUSE_COST, HARVEST_YIELD, POT_SERVINGS } from '../../core/simulation/farming';
+import { CROPS, HARVEST_YIELD, POT_SERVINGS } from '../../core/simulation/farming';
 import {
   BALANCE, CARGO_LOOT, ItemId, ToolTier, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
   ToolKind, isStorageObject, type GameSimulation, type TileCoord,
@@ -72,33 +70,6 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   if (hovered && inReach && def.isPlayerBuilt && object !== TileObjectType.Core &&
     getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind === ToolKind.Wrench) {
     return { ...at, items: isStorageObject(object) ? contents(sim, coord, object) : [], key: '우클릭', action: '회수' };
-  }
-  if (object === TileObjectType.HangarFrame || object === TileObjectType.DroneHangar) {
-    const built = object === TileObjectType.DroneHangar;
-    const items = built
-      ? DRONE_GOODS.map((id, i) => ({ id, count: sim.hangar?.stock[i] ?? 0 })).filter((item) => item.count > 0)
-      : DRONE_COST.map(({ id, need }) => ({ id, count: need - (sim.hangarContributions.get(id) ?? 0) })).filter((item) => item.count > 0);
-    const status = !built ? '재료 넣기' : sim.hangar && droneTotal(sim.hangar) > 0 ? `꺼내기 ${droneTotal(sim.hangar)}/200` : '드론이 모으는 중';
-    if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
-    return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
-  }
-  if (object === TileObjectType.AntennaFrame || object === TileObjectType.Antenna) {
-    const built = object === TileObjectType.Antenna;
-    const items = built ? [] : ANTENNA_COST.map(({ id, need }) => ({ id, count: need - (sim.antennaContributions.get(id) ?? 0) })).filter((item) => item.count > 0);
-    const status = !built ? '재료 넣기' : !sim.antenna?.active ? '가동' : sim.antenna.signal ? '신호 확인' : '신호 찾기';
-    if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
-    return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
-  }
-  if (object === TileObjectType.GreenhouseFrame || object === TileObjectType.Greenhouse) {
-    const built = object === TileObjectType.Greenhouse;
-    const slots = sim.greenhouse?.slots ?? [];
-    const items = built
-      ? slots.filter((s) => CROPS[s.crop] && s.progress >= 1).map((s) => ({ id: CROPS[s.crop]!.yield, count: HARVEST_YIELD }))
-      : GREENHOUSE_COST.map(({ id, need }) => ({ id, count: need - (sim.greenhouseContributions.get(id) ?? 0) })).filter((item) => item.count > 0);
-    const growing = slots.filter((s) => s.crop !== ItemId.None).length;
-    const status = !built ? '재료 넣기' : items.length ? '거두기' : growing ? `자라는 중 ${growing}/${slots.length}` : '씨앗 심기';
-    if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
-    return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
   if (object === TileObjectType.ElevatorBroken || object === TileObjectType.Elevator) {
     const broken = object === TileObjectType.ElevatorBroken;

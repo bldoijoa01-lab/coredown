@@ -4,13 +4,11 @@ import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost, type Region }
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
 import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, BENCH_NAMES, PLATE_ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS, DRAG_BUILDINGS, buildingForItem } from './build';
 import { isParkedCard } from './dawnCards';
-import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
+import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, ELEVATOR_TIER, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
 import { COAL_FUEL_MULT, MINER_SECONDS, GATHER_REACH, GATHER_SOURCES, MINER_STORE_MAX, MINER_WATTS, VEIN_ORES, type MinerState } from './industry';
-import { ANTENNA_COST, ANTENNA_OFFSET, ANTENNA_RAID_SIZE, SIGNAL_DIRECTIONS, SIGNAL_SITES, SIGNAL_SITE_ORDER, signalCrates, signalSiteTiles, type AntennaState, type SignalDirection, type SignalSite } from './antenna';
-import { DRONE_COST, DRONE_GOODS, HANGAR_OFFSET, advanceDrones, droneTotal, type DroneHangarState } from './droneHangar';
 import { NAMED_RAIDS, SIEGE_LEADER, raidEnemy, raidSize, raidTypeFor, type RaidTypeId } from './namedRaids';
-import { BUFF_TOASTS, CROPS, FOODS, GREENHOUSE_COST, GREENHOUSE_OFFSET, GREENHOUSE_SLOTS, HARVEST_YIELD, LUNCH_DASH_MULT, PIE_MINING_MULT, POT_DAMAGE_MULT, POT_FULLNESS, POT_SERVINGS, REST_CALM_SECONDS, REST_REGEN_PER_SECOND, SATIETY, SOUP_CALM_SECONDS, SOUP_REGEN_PER_SECOND, TRAY_SPEED, TRAY_WATTS, advanceGreenhouse, satietyMultiplier, type GreenhouseState, type PlanterState, type PotState } from './farming';
+import { BUFF_TOASTS, CROPS, FOODS, HARVEST_YIELD, LUNCH_DASH_MULT, PIE_MINING_MULT, POT_DAMAGE_MULT, POT_FULLNESS, POT_SERVINGS, REST_CALM_SECONDS, REST_REGEN_PER_SECOND, SATIETY, SOUP_CALM_SECONDS, SOUP_REGEN_PER_SECOND, TRAY_SPEED, TRAY_WATTS, satietyMultiplier, type PlanterState, type PotState } from './farming';
 import { CLAIM_BLOCKED_SECONDS, CLAIM_BUDGET } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
@@ -262,6 +260,18 @@ const WALLS: ReadonlySet<TileObjectType> = new Set([TileObjectType.WoodWall, Til
 
 /** 코어 등급이 올라야 짓는 포탑. */
 
+const RETIRED_MODULES: ReadonlySet<TileObjectType> = new Set([TileObjectType.HangarFrame, TileObjectType.DroneHangar,
+  TileObjectType.AntennaFrame, TileObjectType.Antenna, TileObjectType.GreenhouseFrame, TileObjectType.Greenhouse]);
+
+/** 예전 저장에만 있는 함선 모듈 칸. */
+export interface RemovedModules {
+  readonly hangar?: { readonly stock: readonly number[] } | null;
+  readonly hangarContributions?: readonly (readonly [ItemId, number])[];
+  readonly antennaContributions?: readonly (readonly [ItemId, number])[];
+  readonly greenhouse?: { readonly slots: readonly { readonly crop: ItemId }[] } | null;
+  readonly greenhouseContributions?: readonly (readonly [ItemId, number])[];
+}
+
 export class GameSimulation {
   public readonly world: WorldMap;
   public readonly players = new Map<string, PlayerState>();
@@ -281,8 +291,6 @@ export class GameSimulation {
   public elevator: ElevatorState | null = null;
   public readonly elevatorContributions = new Map<ItemId, number>();
   private caveNoise = 0;
-  public greenhouse: GreenhouseState | null = null;
-  public readonly greenhouseContributions = new Map<ItemId, number>();
   public readonly landmarkSites: ReturnType<typeof getLandmarkSites>;
   private nextSurvey = 0;
   private nightRoamerTimer: number = BALANCE.NIGHT_ROAMER_INTERVAL;
@@ -290,10 +298,6 @@ export class GameSimulation {
   public readonly chests = new Map<string, Inventory>();
   /** 함선 복원 1단계에 넣은 재료(아이템 id → 수량). 팀 공용이며 저장된다. */
   public readonly shipContributions = new Map<ItemId, number>();
-  public hangar: DroneHangarState | null = null;
-  public readonly hangarContributions = new Map<ItemId, number>();
-  public antenna: AntennaState | null = null;
-  public readonly antennaContributions = new Map<ItemId, number>();
   public readonly furnaces = new Map<string, FurnaceState>();
   public readonly assemblers = new Map<string, AssemblerState>();
   public readonly researchStations = new Map<string, TileCoord>();
@@ -931,7 +935,6 @@ export class GameSimulation {
     this.tickWorkshops(safeDt);
     this.refillBullets();
     this.tickCave(safeDt);
-    if (this.hangar) advanceDrones(this.hangar, safeDt);
     for (const p of this.getConnectedPlayers()) this.tickFood(p, safeDt, inputs.get(p.id));
     this.tickFurnaces(safeDt);
     this.tickPower(safeDt);
@@ -1049,8 +1052,6 @@ export class GameSimulation {
     if (this.nextSurvey > 0) return;
     this.nextSurvey = 1;
     // 비운 화물 상자는 기록해 둔다. 참가자 화면은 자기가 연 상자만 받고, 비운 상자는 보관에 다시 쓰이기 때문이다.
-    this.ensureModuleFrames();
-    this.checkSignalCleared();
     this.ensureElevator();
     for (const c of this.uncheckedCrates()) if (this.chests.get(tileKey(c))?.isEmpty) this.guideFlags.add(crateFlag(c));
     if (this.isNight() && this.coreCoord) this.guideFlags.add('night');
@@ -1099,13 +1100,11 @@ export class GameSimulation {
     return { id: relic.id, count: 1 };
   }
 
-  /** 아직 다 비우지 않은 원정지에 다가가면 파수꾼이 깨어난다. */
+  /** 아직 다 비우지 않은 화물칸 원정지에 다가가면 파수꾼이 깨어난다. */
   private tickSiteGuards(): void {
     if (!this.coreCoord) return;
     const field = getFieldCargoSite(this.world.seed, this.world.generator.layout);
-    const signal = this.antenna?.signal;
-    const sites = [...(field ? [{ ...field, kind: 'hold' as const }] : []), ...(signal ? [signal] : [])];
-    for (const site of sites) {
+    for (const site of field ? [field] : []) {
       const key = `guards:${site.x},${site.y}`;
       if (this.guideFlags.has(key) || this.enemies.some((e) => e.guardAt?.key === key)) continue;
       if (this.wokenSites.has(key)) {
@@ -1114,9 +1113,8 @@ export class GameSimulation {
         continue;
       }
       const near = this.getConnectedPlayers().some((p) => p.isAlive && p.layer === 0 && Math.hypot(p.x - site.x, p.y - site.y) <= BALANCE.SITE_GUARD_WAKE_RADIUS);
-      if (!near || signalCrates(site).every((c) => this.chests.get(tileKey({ ...c, layer: 0 }))?.isEmpty)) continue;
-      const kinds: EnemyKind[] = site.kind === 'greenhouse' ? ['spore', 'spore'] : site.kind === 'mine' ? ['tank', 'charger', 'charger']
-        : (this.coreState?.level ?? 1) >= 2 ? ['flyer', 'flyer', 'flyer'] : ['flyer', 'flyer'];
+      if (!near || getFieldCargoCrates(this.world.seed, this.world.generator.layout).every((c) => this.chests.get(tileKey({ ...c, layer: 0 }))?.isEmpty)) continue;
+      const kinds: EnemyKind[] = (this.coreState?.level ?? 1) >= 2 ? ['flyer', 'flyer', 'flyer'] : ['flyer', 'flyer'];
       const at = { x: site.x + 0.5, y: site.y + 4.5, key };
       kinds.forEach((kind, i) => {
         const x = at.x + (i - (kinds.length - 1) / 2) * 1.8;
@@ -2164,10 +2162,6 @@ export class GameSimulation {
       if (dx * dx + dy * dy > 3.5 * 3.5 || this.world.getTile(f).object !== TileObjectType.Furnace) {
         p.openFurnaceCoord = null;
       }
-    }
-    if (p.openAntenna) {
-      const a = this.antenna;
-      if (!a || a.signal || Math.hypot(a.coord.x + 0.5 - p.x, a.coord.y + 0.5 - p.y) > 3.5) p.openAntenna = false;
     }
     if (p.openCoreConsole) {
       if (!this.coreCoord) {
@@ -4147,30 +4141,6 @@ export class GameSimulation {
         this.closeModals(p.id);
         this.interactLandmark(p, aimed, aimedObj); return;
       }
-      if (aimedObj === TileObjectType.HangarFrame) {
-        this.closeModals(p.id);
-        this.contributeToHangar(p, aimed); return;
-      }
-      if (aimedObj === TileObjectType.AntennaFrame) {
-        this.closeModals(p.id);
-        this.contributeToAntenna(p, aimed); return;
-      }
-      if (aimedObj === TileObjectType.Antenna) {
-        this.closeModals(p.id);
-        this.useAntenna(p); return;
-      }
-      if (aimedObj === TileObjectType.DroneHangar) {
-        this.closeModals(p.id);
-        this.useHangar(p); return;
-      }
-      if (aimedObj === TileObjectType.GreenhouseFrame) {
-        this.closeModals(p.id);
-        this.contributeToGreenhouse(p, aimed); return;
-      }
-      if (aimedObj === TileObjectType.Greenhouse) {
-        this.closeModals(p.id);
-        this.useGreenhouse(p); return;
-      }
       if (aimedObj === TileObjectType.ElevatorBroken) {
         this.closeModals(p.id);
         this.repairElevator(p, aimed); return;
@@ -4867,32 +4837,7 @@ return;
     return this.power.componentOf(tileKey(this.coreCoord));
   }
 
-  private ensureModuleFrames(): void {
-    if (!this.hasShipBase || !this.coreCoord) return;
-    this.ensureModuleFrame(HANGAR_OFFSET, TileObjectType.HangarFrame, TileObjectType.DroneHangar, '드론 격납고');
-    // 안테나는 격납고를 지은 뒤에 붙인다.
-    if (this.hangar) {
-      this.ensureModuleFrame(ANTENNA_OFFSET, TileObjectType.AntennaFrame, TileObjectType.Antenna, '통신 안테나');
-      this.ensureModuleFrame(GREENHOUSE_OFFSET, TileObjectType.GreenhouseFrame, TileObjectType.Greenhouse, '온실');
-    }
-  }
-
-  /** 함선 기지 곁에 모듈 자리를 만든다. 사람이 지은 것이 있으면 치울 때까지 기다린다. */
-  private ensureModuleFrame(offset: { x: number; y: number }, frame: TileObjectType, built: TileObjectType, name: string): void {
-    const core = this.coreCoord!;
-    const coord = { x: core.x + offset.x, y: core.y + offset.y, layer: core.layer };
-    const tile = this.world.getTile(coord);
-    if (tile.object === frame || tile.object === built) return;
-    if (isPlayerBuiltStructure(tile.object) || tile.object === TileObjectType.CargoCrate) {
-      this.guideOnce(`${frame}-blocked`, `${name} 자리에 설치물이 있어요. 치우면 지을 수 있어요.`);
-      return;
-    }
-    // 누가 그 칸에 서 있으면 비켜날 때까지 둔다.
-    if (this.getConnectedPlayers().some((p) => p.layer === coord.layer && Math.abs(p.x - coord.x - .5) < .9 && Math.abs(p.y - coord.y - .5) < .9)) return;
-    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, frame));
-  }
-
-  /** 손에 든 모듈 재료를 필요한 만큼 넣는다. 다 모이면 true. */
+  /** 손에 든 수리 재료를 필요한 만큼 넣는다. 다 모이면 true. */
   private contributeToModule(p: PlayerState, name: string, cost: readonly { id: ItemId; need: number }[], given: Map<ItemId, number>): boolean {
     const count = (id: ItemId): number => given.get(id) ?? 0;
     const progress = (): string => cost.map(({ id, need }) => `${getItemDefinition(id).displayName} ${count(id)}/${need}`).join(' · ');
@@ -4907,130 +4852,6 @@ return;
     if (cost.every(({ id, need }) => count(id) >= need)) return true;
     this.emitToast(`${p.name}님이 ${name}에 재료를 넣었어요. ${progress()}`);
     return false;
-  }
-
-  private contributeToHangar(p: PlayerState, coord: TileCoord): void {
-    if (!this.contributeToModule(p, '드론 격납고', DRONE_COST, this.hangarContributions)) return;
-    const tile = this.world.getTile(coord);
-    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.DroneHangar));
-    this.hangar = { coord: { ...coord }, stock: [0, 0, 0], focus: ItemId.None, carry: 0 };
-    this.emitToast('함선 AI · 드론 격납고 완성! 드론이 목재·돌·섬유를 모아 와요. 우클릭해서 꺼내세요.');
-    for (const listener of this.milestoneListeners) listener();
-  }
-
-  private contributeToAntenna(p: PlayerState, coord: TileCoord): void {
-    if (!this.contributeToModule(p, '통신 안테나', ANTENNA_COST, this.antennaContributions)) return;
-    const tile = this.world.getTile(coord);
-    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.Antenna));
-    this.antenna = { coord: { ...coord }, active: false, armed: false, signal: null, cleared: 0 };
-    this.emitToast('함선 AI · 통신 안테나 완성! 우클릭해 가동하면 신호를 잡아요.');
-    for (const listener of this.milestoneListeners) listener();
-  }
-
-  private useAntenna(p: PlayerState): void {
-    const antenna = this.antenna;
-    if (!antenna || !this.coreCoord) return;
-    if (!antenna.active) {
-      if (this.activeWaveInProgress || this.threat.isWarningActive || this.enemies.some((e) => !e.isNestGuard && !e.nightRoamer)) {
-        this.emitToast('지금은 적이 있거나 습격 예고 중이에요. 막고 나서 가동하세요.', p.id); return;
-      }
-      if (!antenna.armed) {
-        antenna.armed = true;
-        this.emitToast('안테나를 켜면 돌진 떼가 와요. 준비됐으면 한 번 더 우클릭하세요.', p.id); return;
-      }
-      antenna.active = true;
-      this.raidEntries = [];
-      this.spawnWave(ANTENNA_RAID_SIZE, (this.timeOfDay * Math.PI * 2) % (Math.PI * 2), 2, null, this.coreCoord, 'rush');
-      this.activeWaveInProgress = true;
-      this.emitToast('⚠ 돌진 떼! 안테나 신호를 듣고 몰려와요. 막아 내세요!');
-      return;
-    }
-    if (antenna.signal) {
-      const dx = antenna.signal.x - this.coreCoord.x, dy = antenna.signal.y - this.coreCoord.y;
-      this.emitToast(`${SIGNAL_SITES[antenna.signal.kind].name} 신호 · ${Math.round(Math.hypot(dx, dy))}타일. 지도(M)의 ? 를 따라가 상자를 비우세요.`, p.id);
-      return;
-    }
-    p.openAntenna = true;
-  }
-
-  /** 안테나 창에서 방향을 고르면 그쪽에 원정지가 하나 생긴다. */
-  public chooseSignal(direction: SignalDirection, playerId = this.localPlayerId): boolean {
-    const p = this.players.get(playerId);
-    const antenna = this.antenna;
-    const dir = SIGNAL_DIRECTIONS[direction];
-    if (!p?.openAntenna || !antenna?.active || antenna.signal || !this.coreCoord || !dir) return false;
-    p.openAntenna = false;
-    const kind = SIGNAL_SITE_ORDER[antenna.cleared % SIGNAL_SITE_ORDER.length]!;
-    const site = this.findSignalSpot(kind, dir);
-    if (!site) { this.emitToast(`${dir.label}에는 신호가 없어요. 다른 방향을 골라 보세요.`, p.id); return false; }
-    for (const t of signalSiteTiles(site)) this.world.setTile({ x: t.x, y: t.y, layer: 0 }, createTileWithObject(t.ground, t.biome, t.object));
-    signalCrates(site).forEach((c, i) => {
-      const chest = new Inventory(CHEST_INVENTORY_SLOTS);
-      for (const { id, count } of SIGNAL_SITES[kind].loot[i]!) chest.addItem(id, count);
-      if (i === 1) {
-        const relic = this.takeRelic(kind, site.x, site.y);
-        chest.addItem(relic.id, relic.count);
-      }
-      this.chests.set(tileKey({ ...c, layer: 0 }), chest);
-    });
-    antenna.signal = site;
-    this.emitToast(`함선 AI · ${dir.label}에서 ${SIGNAL_SITES[kind].name} 신호! 지도(M)에 ? 로 표시했어요.`);
-    return true;
-  }
-
-  /** 사람이 지은 것, 둥지, 다른 장소와 겹치지 않는 자리를 찾는다. */
-  private findSignalSpot(kind: SignalSite['kind'], dir: { x: number; y: number }): SignalSite | null {
-    const core = this.coreCoord!;
-    const limit = this.world.worldRadius - 12;
-    const taken = [...this.landmarkSites, ...(getFieldCargoSite(this.world.seed, this.world.generator.layout) ? [getFieldCargoSite(this.world.seed, this.world.generator.layout)!] : [])];
-    // 산소 없이도 갈 수 있는 자리를 먼저 찾고, 없으면 저산소 지대도 쓴다.
-    for (const needsAir of [true, false]) for (const distance of [100, 80, 60, 120, 140]) for (const side of [0, 24, -24, 48, -48]) {
-      const x = core.x + dir.x * distance + (dir.x ? 0 : side), y = core.y + dir.y * distance + (dir.y ? 0 : side);
-      if (Math.abs(x) > limit || Math.abs(y) > limit) continue;
-      if (taken.some((s) => Math.abs(s.x - x) < 14 && Math.abs(s.y - y) < 12)) continue;
-      if (this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 10)) continue;
-      const site = { kind, x, y };
-      if (needsAir && [[0, 0], [-8, 0], [8, 0], [0, -8], [0, 8]].some(([dx, dy]) => this.isLowOxygenBiome(this.world.getTile({ x: x + dx!, y: y + dy!, layer: 0 }).biome))) continue;
-      if (signalSiteTiles(site).some((t) => {
-        const object = this.world.getTile({ x: t.x, y: t.y, layer: 0 }).object;
-        return isPlayerBuiltStructure(object) || object === TileObjectType.CargoCrate;
-      })) continue;
-      return site;
-    }
-    return null;
-  }
-
-  private checkSignalCleared(): void {
-    const antenna = this.antenna;
-    if (!antenna?.signal || !signalCrates(antenna.signal).every((c) => this.chests.get(tileKey({ ...c, layer: 0 }))?.isEmpty)) return;
-    this.emitToast(`함선 AI · ${SIGNAL_SITES[antenna.signal.kind].name} 보상을 챙겼어요. 안테나에서 다음 신호를 잡을 수 있어요.`);
-    antenna.signal = null;
-    antenna.cleared += 1;
-  }
-
-  /** 자원을 손에 들면 그 자원에 집중시키고, 아니면 모인 것을 꺼낸다. */
-  private useHangar(p: PlayerState): void {
-    const hangar = this.hangar;
-    if (!hangar) return;
-    const held = p.inventory.getSlot(p.selectedHotbarSlot).id;
-    if ((DRONE_GOODS as readonly ItemId[]).includes(held)) {
-      hangar.focus = hangar.focus === held ? ItemId.None : held;
-      this.emitToast(hangar.focus === ItemId.None ? '드론이 골고루 모아요.' : `드론이 ${getItemDefinition(held).displayName}만 모아요. 다시 우클릭하면 골고루.`, p.id);
-      return;
-    }
-    if (droneTotal(hangar) === 0) {
-      this.emitToast('아직 모인 게 없어요. 목재·돌·섬유를 들고 우클릭하면 그것만 모아요.', p.id);
-      return;
-    }
-    const taken: string[] = [];
-    DRONE_GOODS.forEach((id, i) => {
-      const have = hangar.stock[i]!;
-      if (have <= 0) return;
-      const got = have - p.inventory.addItem(id, have);
-      hangar.stock[i] = have - got;
-      if (got > 0) taken.push(`${getItemDefinition(id).displayName} ${got}`);
-    });
-    this.emitToast(taken.length ? `드론이 모은 것: ${taken.join(' · ')}` : '가방이 가득 차 꺼낼 수 없어요.', p.id);
   }
 
   private usePlanter(p: PlayerState, coord: TileCoord): void {
@@ -5138,6 +4959,21 @@ continue;
     return ores.length > 0 && ores.every(full);
   }
 
+  /** 옛 저장: 없앤 드론 격납고·통신 안테나·온실에 넣은 재료와 드론이 모은 것을 창고에 돌려주고 자리를 비운다. */
+  public adoptRemovedModules(old: RemovedModules): void {
+    const refund = (id: ItemId, count: number): void => { if (count > 0) this.stock.set(id, (this.stock.get(id) ?? 0) + count); };
+    for (const given of [old.hangarContributions, old.antennaContributions, old.greenhouseContributions]) for (const [id, count] of given ?? []) refund(id, count);
+    old.hangar?.stock.forEach((count, i) => refund([ItemId.Wood, ItemId.Stone, ItemId.Fiber][i]!, count));
+    for (const slot of old.greenhouse?.slots ?? []) if (slot.crop !== ItemId.None) refund(slot.crop, 1);
+    const core = this.coreCoord;
+    if (!core) return;
+    for (const [dx, dy] of [[3, 0], [-3, 0], [0, 3]] as const) {
+      const at = { x: core.x + dx, y: core.y + dy, layer: core.layer };
+      const tile = this.world.getTile(at);
+      if (RETIRED_MODULES.has(tile.object)) this.world.setTile(at, createTileWithObject(tile.ground, tile.biome, TileObjectType.None));
+    }
+  }
+
   /** 옛 저장: 구리 주괴는 붉은 크리스탈로, 광맥 위 채굴기는 광맥을 남기고 값을 창고에 돌려준다. */
   public adoptCrystalRules(): void {
     const ingots = this.stock.get(ItemId.CopperIngot) ?? 0;
@@ -5185,15 +5021,33 @@ continue;
 return;
   }
 
-  /** 폐광 신호에 승강기가 없으면(예전에 생긴 신호) 하나 놓는다. */
+  /** 대습격을 두 번 이기면 기지 근처에 고장 난 승강기가 나타난다. 자리가 막히면 빌 때까지 기다린다. */
   private ensureElevator(): void {
-    const signal = this.antenna?.signal;
-    if (signal?.kind !== 'mine') return;
-    if (!this.elevator) this.elevator = { x: signal.x, y: signal.y, open: false };
-    if (this.elevator.x !== signal.x || this.elevator.y !== signal.y) return;
-    const coord = { x: signal.x, y: signal.y, layer: 0 };
+    if (!this.elevator) {
+      if (!this.coreCoord || (this.nights?.tier ?? 0) < ELEVATOR_TIER) return;
+      const spot = this.findElevatorSpot(this.coreCoord);
+      if (!spot) return;
+      this.elevator = { ...spot, open: false };
+      this.emitToast('함선 AI · 기지 근처에서 고장 난 승강기를 찾았어요! 철 주괴와 기계 부품을 모아 우클릭해 고치세요.');
+    }
+    const coord = { x: this.elevator.x, y: this.elevator.y, layer: 0 };
     const tile = this.world.getTile(coord);
-    if (tile.object === TileObjectType.None) this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.ElevatorBroken));
+    if (!this.elevator.open && tile.object === TileObjectType.None) this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.ElevatorBroken));
+  }
+
+  /** 코어에서 가까운 빈 땅 가운데, 내려설 자리까지 비어 있는 곳. */
+  private findElevatorSpot(core: TileCoord): { x: number; y: number } | null {
+    for (let r = 6; r <= 20; r++) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const clear = [[0, 0], [0, 1], [-1, 1], [1, 1]].every(([ox, oy]) => {
+          const at = { x: core.x + dx + ox!, y: core.y + dy + oy!, layer: 0 };
+          return this.world.getTile(at).object === TileObjectType.None && !this.overlapsSolid(at.x + 0.5, at.y + 0.5, 0.4, 0);
+        });
+        if (clear) return { x: core.x + dx, y: core.y + dy };
+      }
+    }
+    return null;
   }
 
   private repairElevator(p: PlayerState, coord: TileCoord): void {
@@ -5259,7 +5113,6 @@ return;
   }
 
   private tickPlanters(dt: number, night: boolean): void {
-    if (this.greenhouse) advanceGreenhouse(this.greenhouse, dt);
     for (const [key, planter] of this.planters) {
       const crop = CROPS[planter.crop];
       if (!crop) continue;
@@ -5271,9 +5124,9 @@ return;
     }
   }
 
-  /** 자리를 비운 시간만큼 온실과, 전력·조명이 유지된 재배판을 1회분까지 키운다. 다 자란 칸 수를 돌려준다. */
+  /** 자리를 비운 시간만큼 전력·조명이 유지된 재배판을 1회분까지 키운다. 다 자란 칸 수를 돌려준다. */
   public settleCrops(seconds: number): number {
-    let ripened = this.greenhouse ? advanceGreenhouse(this.greenhouse, seconds) : 0;
+    let ripened = 0;
     const sources = [...(this.coreCoord ? [tileKey(this.coreCoord)] : []), ...this.geothermalGenerators.keys()];
     for (const [key, planter] of this.planters) {
       const crop = CROPS[planter.crop];
@@ -5294,48 +5147,6 @@ return;
       if (this.world.getTile({ x: coord.x + dx, y: coord.y + dy, layer: coord.layer }).object === TileObjectType.GlowTree) return true;
     }
     return false;
-  }
-
-  private contributeToGreenhouse(p: PlayerState, coord: TileCoord): void {
-    if (!this.contributeToModule(p, '온실', GREENHOUSE_COST, this.greenhouseContributions)) return;
-    const tile = this.world.getTile(coord);
-    this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.Greenhouse));
-    this.greenhouse = { coord: { ...coord }, slots: Array.from({ length: GREENHOUSE_SLOTS }, () => ({ crop: ItemId.None, progress: 0 })) };
-    this.unlockedTechs.add('greenhouse_farming');
-    this.emitToast('함선 AI · 온실 완성! 씨앗을 심어 두면 자리를 비워도 자라요.' + (' 거둔 것은 C에서 요리해요.'));
-    for (const listener of this.milestoneListeners) listener();
-  }
-
-  /** 다 자란 칸을 먼저 거두고, 없으면 손에 든 씨앗을 빈 칸에 심는다. */
-  private useGreenhouse(p: PlayerState): void {
-    const greenhouse = this.greenhouse;
-    if (!greenhouse) return;
-    const harvested: string[] = [];
-    let full = false;
-    for (const slot of greenhouse.slots) {
-      const crop = CROPS[slot.crop];
-      if (!crop || slot.progress < 1) continue;
-      const before = p.inventory.getSlotsSnapshot().map((s) => ({ ...s }));
-      if (p.inventory.addItem(crop.yield, HARVEST_YIELD) > 0 || p.inventory.addItem(slot.crop, 1) > 0) {
-        p.inventory.replaceAllSlots(before); full = true; break;
-      }
-      harvested.push(crop.name);
-      slot.crop = ItemId.None; slot.progress = 0;
-    }
-    if (harvested.length) { this.emitToast(`온실 수확 ${harvested.length}칸! 수확물과 씨앗을 챙겼어요.`, p.id); return; }
-    if (full) { this.emitToast('가방이 가득 차 거둘 수 없어요.', p.id); return; }
-    const held = p.inventory.getSlot(p.selectedHotbarSlot);
-    const crop = CROPS[held.id];
-    let planted = 0;
-    if (crop) for (const slot of greenhouse.slots) {
-      if (slot.crop !== ItemId.None || p.inventory.getSlot(p.selectedHotbarSlot).id !== held.id) continue;
-      const id = held.id;
-      p.inventory.removeAt(p.selectedHotbarSlot, 1);
-      slot.crop = id; slot.progress = 0; planted++;
-    }
-    if (planted) { this.emitToast(`${crop!.name} ${planted}칸을 심었어요.`, p.id); return; }
-    const growing = greenhouse.slots.filter((s) => s.crop !== ItemId.None).length;
-    this.emitToast(growing ? `온실 ${growing}/${greenhouse.slots.length}칸이 자라는 중이에요.` : '곡물 씨앗이나 버섯 포자를 손에 들고 심으세요.', p.id);
   }
 
   private usePot(p: PlayerState, coord: TileCoord): void {
@@ -5443,7 +5254,6 @@ return;
       p.openChestCoord = null;
       p.openFurnaceCoord = null;
       p.openCoreConsole = false;
-      p.openAntenna = false;
       p.openRocketConsole = false;
       p.openAssemblerCoord = null;
       p.openResearchCoord = null;
@@ -5516,9 +5326,6 @@ return;
     if (!tech) return { ok: false, reason: 'unknown_tech' };
     if (this.unlockedTechs.has(techId)) {
       return { ok: false, reason: 'already_unlocked' };
-    }
-    if (techId === 'greenhouse_farming' && this.hasShipBase) {
-      return { ok: false, reason: 'needs_greenhouse' };
     }
     let stationCoord: TileCoord | null = this.getOpenResearchCoord(playerId);
     if (!stationCoord) {

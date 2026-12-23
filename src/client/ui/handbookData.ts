@@ -1,6 +1,6 @@
 import {
-  ADVANCEMENTS, BUILDINGS, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ANTENNA_COST, ELEVATOR_COST, BALANCE, CraftingSystem, DRONE_COST,
-  GREENHOUSE_COST, ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
+  ADVANCEMENTS, BUILDINGS, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, BALANCE, CraftingSystem, 
+  ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, getTierDisplayName, ToolTier,
 } from '../../core';
 import { POWER_USE, currentUses } from './materialHints';
@@ -75,16 +75,13 @@ function usesOf(id: ItemId): Line[] {
   if (now.research.length) lines.push([`연구: ${now.research.join(' · ')}`]);
   const made = [...new Set(recipes.filter((r) => has(r.ingredients)).map((r) => r.outputId))];
   if (made.length) lines.push(['재료로 만드는 것: ', ...made.flatMap((m, i) => [...(i ? [', '] : []), link(m)])]);
-  if (has(DRONE_COST)) lines.push([goto('module:hangar', '드론 격납고'), ' 짓기']);
-  if (has(ANTENNA_COST)) lines.push([goto('module:antenna', '통신 안테나'), ' 짓기']);
-  if (has(ELEVATOR_COST)) lines.push([goto('site-underground', '폐광 승강기'), ' 고치기']);
-  if (has(GREENHOUSE_COST)) lines.push([goto('module:greenhouse', '온실'), ' 짓기']);
+  if (has(ELEVATOR_COST)) lines.push([goto('site-underground', '지하 승강기'), ' 고치기']);
   const stages = ROCKET_STAGE_SPECS.filter((s) => has(s.ingredients)).map((s) => s.stage);
   if (stages.length) lines.push([goto('rocket', '탈출 로켓'), ` ${stages.join('·')}단계 조립`]);
   return lines;
 }
 
-const RELIC_PLACES = { greenhouse: '야생 온실', mine: '폐광', hold: '추락한 화물칸', old_chest: '지하 1층의 옛 광부 상자', nest: '대형 둥지' } as const;
+const RELIC_PLACES = { hold: '화물칸·낮 사건·전초기지', old_chest: '지하 1층의 옛 광부 상자', nest: '대형 둥지' } as const;
 
 const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.Coal]: [[goto(`item:${ItemId.MinerItem}`, '자동 채굴기'), '를 광맥 옆에 놓아도 캐요']],
@@ -98,8 +95,8 @@ const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.BatteryItem]: [['함선 잔해 보상, 화물칸 상자']],
   [ItemId.GrainSeed]: [['야생 곡물을 거둘 때']],
   [ItemId.Spore]: [['야생 발광 버섯을 거둘 때']],
-  [ItemId.Grain]: [[goto('farm', '텃밭·온실'), '에서 재배']],
-  [ItemId.Mushroom]: [[goto('farm', '텃밭·온실'), '에서 재배']],
+  [ItemId.Grain]: [[goto('farm', '텃밭'), '에서 재배']],
+  [ItemId.Mushroom]: [[goto('farm', '텃밭'), '에서 재배']],
   [ItemId.CoreKit]: [['예전 배치의 월드에서만 시작할 때 받아요. 새 월드는 함선이 그대로 기지가 돼요']],
   [ItemId.Molotov]: [[goto('cards', '새벽 보상 카드'), ' 화염병을 고르면 새벽마다 받아요. 만들 수는 없어요']],
   [ItemId.ScannerModuleItem]: [['유적 단말기를 처음 조사하면 하나 받아요']],
@@ -189,8 +186,8 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.ElectricFenceItem]: '전력이 있으면 닿은 적을 감전시켜요.',
   [ItemId.DischargeCoilItem]: '전력이 있으면 주변에 큰 전기를 뿜어요. 아군도 맞아요.',
   [ItemId.PlanterItem]: '씨앗이나 포자를 심는 밭이에요. 전력이 필요 없어요.',
-  [ItemId.GrainSeed]: '텃밭과 온실에 심으면 곡물이 돼요.',
-  [ItemId.Spore]: '텃밭과 온실에 심으면 발광 버섯이 돼요.',
+  [ItemId.GrainSeed]: '텃밭에 심으면 곡물이 돼요.',
+  [ItemId.Spore]: '텃밭에 심으면 발광 버섯이 돼요.',
   [ItemId.Grain]: '빵과 요리의 재료예요.',
   [ItemId.Mushroom]: '밤에도 자라는 버섯이에요. 스튜와 요리에 써요.',
   [ItemId.Berry]: '따서 바로 먹는 열매예요.',
@@ -287,12 +284,6 @@ const raid = (type: keyof typeof NAMED_RAIDS, legend: string): Entry => topic('�
   what: [[NAMED_RAIDS[type].hint], [RAID_NIGHTS[type] ? `${RAID_NIGHTS[type]}째 밤에 처음 와요.` : '여섯째 밤부터 와요. 처음 만나면 규모가 작아요.']],
   legend: [`raid-${type}`, legend],
 });
-const module = (id: string, title: string, list: readonly { id: ItemId; need: number }[], what: string, legend?: string): Entry =>
-  topic('함선과 귀환', `module:${id}`, title, {
-    what: [[what]], from: [['필요한 재료: ', ...cost(list)], ['재료를 손에 들고 자리를 우클릭해 팀이 나눠 넣어요.']],
-    legend: legend ? ['ending', legend] : undefined,
-  });
-
 /** 설계 9-6의 수첩. [쓴 사람, 열리는 때, 내용]. */
 const LATER = '아직 갈 수 없는 곳';
 const unlockList = (pick: (b: (typeof BUILDINGS)[number]) => boolean): string => BUILDINGS.filter(pick).map((b) => b.name).join('·');
@@ -303,8 +294,8 @@ const NOTEBOOK: readonly (readonly [string, string, string])[] = [
   ['솔', '첫 수확', '"첫 싹이 텄다. 심지 않은 칸에서."'],
   ['윤', '첫 습격을 막은 뒤', '"밤의 잡음에 박자가 있다. 셋, 하나, 셋."'],
   ['한서', '추락한 화물칸', '"벽 안쪽에 발자국이 있다. 바깥에는 없다."'],
-  ['솔', '야생 온실', '"그릇이 여섯 개 비어 있었다. 모두 배불렀다고 했다."'],
-  ['타오', '폐광', '"돌이 대답했다. 내 목소리였다."'],
+  ['솔', '첫 전초기지', '"그릇이 여섯 개 비어 있었다. 모두 배불렀다고 했다."'],
+  ['타오', '승강기 발견', '"돌이 대답했다. 내 목소리였다."'],
   ['미르', '지하 입구', '"승강기에 탄 건 둘인데, 무게는 셋이다."'],
   ['타오', LATER, '"결정이 내일 내가 할 말을 먼저 했다."'],
   ['윤', LATER, '"박자를 풀었다. 부르는 게 아니다. 세고 있다."'],
@@ -441,10 +432,10 @@ const topics: Entry[] = [
       ['넘치면 전선이 끊어져요. ', link(ItemId.FuseItem), '가 있으면 대신 끊어져요.']],
     tips: [['철 주괴 2개를 고른 채 연결하면 철선을 써요.'], [link(ItemId.GeneratorItem), ' · ', link(ItemId.SolarPanelItem), ' · ', link(ItemId.GeothermalGeneratorItem)]],
   }),
-  topic('농사와 요리', 'farm', '텃밭과 온실', {
+  topic('농사와 요리', 'farm', '텃밭', {
     icon: ItemId.PlanterItem,
     what: [['야생 곡물·버섯에서 씨앗과 포자를 얻어 심어요.'], ['곡물은 낮에만 6분, 발광 버섯은 언제나 8분이 걸려요.']],
-    tips: [[link(ItemId.PlanterItem), '은 어디서나, ', goto('module:greenhouse', '온실'), '은 밤에도 자라요.']],
+    tips: [[link(ItemId.PlanterItem), '은 어디에나 둘 수 있어요.']],
   }),
   topic('적과 습격', 'nest', '외계 둥지', {
     what: [['밤이 되면 여기서 습격대가 출발해요. 부수면 괴수 핵을 주고 그 방향의 습격이 없어져요. 다시 생기지 않아요.'], ['큰 둥지일수록 튼튼하고 보상이 많아요.']],
@@ -486,9 +477,9 @@ const topics: Entry[] = [
   topic('전설 장비', 'relics', '전설 장비', {
     icon: ItemId.StormSpear,
     what: [[`만들 수 없는 장비 ${RELICS.length}종이에요. 월드마다 하나씩만 나와요.`], RELICS.flatMap((r, i): Segment[] => [...(i ? [' · '] : []), link(r.id)])],
-    from: [[goto('site-cargo', '추락한 화물칸'), ', ', goto('module:antenna', '안테나 신호'), '로 찾은 원정지마다 하나'],
+    from: [[goto('site-cargo', '추락한 화물칸'), ' 상자, 낮 사건의 추락 화물과 상인'],
       [goto('site-underground', '지하 1층'), '의 옛 광부 상자, 대형 ', goto('nest', '외계 둥지')]],
-    tips: [['원정지에는 파수꾼이 있어요. 한 번 쓰러뜨리면 다시 나오지 않아요.'], ['모두 찾은 월드에서는 대신 티타늄 주괴를 줘요.']],
+    tips: [['화물칸에는 파수꾼이 있어요. 한 번 쓰러뜨리면 다시 나오지 않아요.'], ['모두 찾은 월드에서는 대신 티타늄 주괴를 줘요.']],
   }),
   topic('원정지', 'site-wreck', '함선 잔해와 유적', {
     what: [['탐사하면 지도에 기록되고 팀이 함께 봐요. 우클릭해 조사하면 보상을 월드당 한 번 받아요.']],
@@ -498,24 +489,13 @@ const topics: Entry[] = [
     what: [['높은 벽 안에 상자 3개가 있어요. 지도에 물음표로 보여요.']],
     legend: ['site-cargo', '상자를 실었던 배의 이름은 지워져 있다.'],
   }),
-  topic('원정지', 'site-greenhouse', '야생 온실', {
-    what: [['안테나 신호로 찾아요. 덩굴을 헤치고 상자를 열어요.']], from: [[goto('module:antenna', '통신 안테나'), '에서 방향을 고르면 지도에 ?로 떠요.']],
-    legend: ['site-greenhouse', '주인이 떠난 뒤에도 누군가를 위해 열매를 맺는다고 한다.'],
-  }),
-  topic('원정지', 'site-mine', '폐광', {
-    what: [['안테나 신호로 찾아요. 광석과 주괴가 남아 있어요.']], from: [[goto('module:antenna', '통신 안테나'), '에서 방향을 고르면 지도에 ?로 떠요.']],
-    legend: ['site-mine', '마지막 교대조는 올라오지 않았고, 곡괭이 소리만 가끔 들린다고 한다.'],
-  }),
   topic('원정지', 'site-underground', '지하 1층', {
-    what: [['폐광의 승강기 아래에 있는 동굴이에요. 어둡고 위험해요. 코어·발사대는 놓을 수 없어요.']],
+    what: [['대습격을 두 번 이기면 기지 근처에 고장 난 승강기가 나타나요. 그 아래 동굴이에요. 어둡고 위험해요. 코어·발사대는 놓을 수 없어요.']],
     from: [['고장 난 승강기를 한 번 고치면 팀이 계속 써요: ', ...cost(ELEVATOR_COST)]],
     uses: [['티타늄 광맥, 발광 버섯, 옛 광부의 상자']],
     tips: [...([[link(ItemId.TorchItem), '을 챙겨요.']]),
       ['채굴기 소음이 쌓이면 ', goto('burrower', '굴착형'), '이 나오고, 지하를 비워 두면 지상으로 올라와요.']],
   }),
-  module('hangar', '드론 격납고', DRONE_COST, '함선 기지 오른쪽에 자리가 생겨요. 드론이 목재·돌·섬유를 분당 2개씩 200개까지 모아요. 구리는 모으지 않아요.'),
-  module('antenna', '통신 안테나', ANTENNA_COST, '격납고를 지으면 왼쪽에 자리가 생겨요. 두 번 우클릭해 가동하면 돌진 떼가 한 번 오고, 그 뒤 원정지 신호를 잡아요.'),
-  module('greenhouse', '온실', GREENHOUSE_COST, '격납고를 지으면 아래에 자리가 생겨요. 4칸이 밤낮 없이 자라요.'),
   topic('함선과 귀환', 'rocket', '탈출 로켓', {
     icon: ItemId.RocketPadItem,
     what: [['다섯 번째 ‘우주’ 시대에 짓기(T)에서 지어요. 코어 Lv.3, 하나만 지을 수 있어요.'],

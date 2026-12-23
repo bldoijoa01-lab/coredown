@@ -77,9 +77,9 @@ describe('새 적', () => {
 describe('전설 장비', () => {
   it('장소의 것부터 겹치지 않게 나오고 다 나오면 비어 있다', () => {
     const given = new Set<string>();
-    const first = core.pickRelic('mine', given, .1)!;
-    expect(first.from).toBe('mine');
-    for (let i = 0; i < core.RELICS.length; i++) given.add(core.relicFlag(core.pickRelic('mine', given, .7)!.id));
+    const first = core.pickRelic('hold', given, .1)!;
+    expect(first.from).toBe('hold');
+    for (let i = 0; i < core.RELICS.length; i++) given.add(core.relicFlag(core.pickRelic('hold', given, .7)!.id));
     expect(given.size).toBe(core.RELICS.length);
     expect(core.pickRelic('hold', given, .5)).toBeNull();
   });

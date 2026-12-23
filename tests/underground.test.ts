@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
 
-function atMine() {
+function atLift() {
   const sim = new core.GameSimulation(42, 256, { worldLayout: 'crash_site' });
   const [x, y] = sim.world.generator.scoutRoute.wreck;
   const p = sim.player;
@@ -9,10 +9,10 @@ function atMine() {
   sim.tick(1.1, { ...core.createEmptyInput(), aimWorldX: x + .5, aimWorldY: y + .5, interactPressed: true });
   // 첫 두 번의 습격은 이미 지난 상태로 본다.
   for (const wave of [0, 1]) sim.guideFlags.add(core.prologueWaveFlag(wave));
-  sim.antenna = { coord: { x: x - 3, y, layer: 0 }, active: true, armed: false, signal: { kind: 'mine', x: x + 40, y }, cleared: 1 };
-  for (const t of core.signalSiteTiles(sim.antenna.signal!)) sim.world.setTile({ x: t.x, y: t.y, layer: 0 }, { ...sim.world.getTile({ x: t.x, y: t.y, layer: 0 }), object: t.object, ground: t.ground, biome: t.biome });
+  // 대습격을 두 번 이기면 기지 근처에 승강기가 나타난다.
+  sim.nights!.tier = core.ELEVATOR_TIER;
   sim.tick(1.1, core.createEmptyInput());
-  const lift = { x: x + 40, y };
+  const lift = { x: sim.elevator!.x, y: sim.elevator!.y };
   const slot = p.selectedHotbarSlot;
   const hold = (id: core.ItemId, count: number) => p.inventory.replaceAllSlots(p.inventory.getSlotsSnapshot().map((_, i) => (i === slot ? { id, count } : { id: core.ItemId.None, count: 0 })));
   const use = () => {
@@ -24,8 +24,29 @@ function atMine() {
 }
 
 describe('underground level 1', () => {
+  it('shows the broken lift only after two great raid wins', () => {
+    const sim = new core.GameSimulation(42, 256, { worldLayout: 'crash_site' });
+    const [x, y] = sim.world.generator.scoutRoute.wreck;
+    sim.player.x = x + .5; sim.player.y = y + 1.5;
+    sim.tick(1.1, { ...core.createEmptyInput(), aimWorldX: x + .5, aimWorldY: y + .5, interactPressed: true });
+    sim.nights!.tier = core.ELEVATOR_TIER - 1;
+    sim.tick(1.1, core.createEmptyInput());
+    expect(sim.elevator).toBeNull();
+  });
+
+  it('returns what old worlds put into the removed ship modules', () => {
+    const { sim } = atLift();
+    const at = { x: sim.coreCoord!.x + 3, y: sim.coreCoord!.y, layer: 0 };
+    sim.world.setTile(at, { ...sim.world.getTile(at), object: core.TileObjectType.DroneHangar });
+    const wood = sim.stock.get(core.ItemId.Wood) ?? 0;
+    const save = core.serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' });
+    const loaded = core.deserializeSimulation({ ...save, hangar: { stock: [7, 0, 0] }, hangarContributions: [[core.ItemId.Wood, 30]] });
+    expect(loaded.stock.get(core.ItemId.Wood)).toBe(wood + 37);
+    expect(loaded.world.getTile(at).object).toBe(core.TileObjectType.None);
+  });
+
   it('repairs the lift with team materials, rides down and back, and survives a save', () => {
-    const { sim, lift, hold, use } = atMine();
+    const { sim, lift, hold, use } = atLift();
     expect(sim.world.getTile({ ...lift, layer: 0 }).object).toBe(core.TileObjectType.ElevatorBroken);
     for (const { id, need } of core.ELEVATOR_COST) { hold(id, need); use(); }
     expect(sim.elevator!.open).toBe(true);
@@ -41,11 +62,9 @@ describe('underground level 1', () => {
   });
 
   it('gives the old blueprint once and draws burrowers to noisy miners', () => {
-    const { sim, lift, hold, use } = atMine();
+    const { sim, lift, hold, use } = atLift();
     for (const { id, need } of core.ELEVATOR_COST) { hold(id, need); use(); }
-    // 지상 원정지의 파수꾼은 이미 물리친 상태로 본다.
     sim.enemies.length = 0;
-    sim.guideFlags.add(`guards:${lift.x},${lift.y}`);
     use();
     const p = sim.player;
     p.x = lift.x + core.OLD_CHEST_OFFSET.x + .5; p.y = lift.y + core.OLD_CHEST_OFFSET.y + 1.5;
