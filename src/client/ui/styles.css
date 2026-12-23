@@ -1907,3 +1907,12 @@ button.dawn-card:active { transform:translateY(-4px); }
 
 .recipe-actions { flex-shrink: 0; }
 .recipe-actions .btn { white-space: nowrap; }
+
+/* 지금 할 일 하나 */
+.starter-card .radio-now { display:block; width:fit-content; max-width:100%; margin:6px 0 4px; padding:4px 10px; font-size:16px; color:#1b1204; background:#ffd76a; border-radius:8px; box-shadow:0 3px 0 #03101577; }
+.starter-card.incoming .radio-now { visibility:hidden; }
+.radio-next { display:block; margin-top:8px; }
+.threat-banner .threat-check { color:#ffd76a; }
+.touch-ping, .touch-help { position:absolute; right:12px; width:64px; height:40px; border-radius:10px; }
+.touch-ping { bottom:196px; }
+.touch-help { bottom:244px; }

@@ -15,6 +15,7 @@ export interface HudHotkeys {
   toggleAdvancements: boolean;
   toggleHandbook: boolean;
   pingPressed: boolean;
+  helpPressed: boolean;
   escape: boolean;
 }
 
@@ -58,6 +59,7 @@ export class BrowserInput {
     toggleAdvancements: false,
     toggleHandbook: false,
     pingPressed: false,
+    helpPressed: false,
     escape: false,
   };
 
@@ -87,6 +89,11 @@ export class BrowserInput {
 
   /** 화면 조이스틱·버튼에서 들어오는 입력. */
   public setTouchMove(x: number, y: number): void { this.touchMove = { x, y }; }
+  public pressTouchPing(help: boolean): void {
+    if (help) this.hotkeys.helpPressed = true;
+    else this.hotkeys.pingPressed = true;
+  }
+
   public pressTouchDash(): void { this.dashQueued = true; }
   public setTouchInteract(down: boolean): void {
     if (down && !this.touchInteractHeld) this.touchInteractQueued = true;
@@ -160,6 +167,8 @@ export class BrowserInput {
           this.hotkeys.recallPressed = true;
         } else if (code === 'KeyV') {
           this.hotkeys.toggleFocus = true;
+        } else if (code === 'KeyN') {
+          this.hotkeys.helpPressed = true;
         } else if (code === 'KeyP') {
           this.hotkeys.pingPressed = true;
         } else if (code === 'Escape') {
@@ -341,6 +350,7 @@ export class BrowserInput {
     this.hotkeys.toggleAdvancements = false;
     this.hotkeys.toggleHandbook = false;
     this.hotkeys.pingPressed = false;
+    this.hotkeys.helpPressed = false;
     this.hotkeys.escape = false;
 
     return { input, hotkeys, touchInteract };

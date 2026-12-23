@@ -121,7 +121,11 @@ export class TouchControls {
     }
     const dash = this.button('구르기', 'touch-dash');
     dash.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchDash(); });
-    this.root.append(stick, interact, dash);
+    const here = this.button('여기', 'touch-ping');
+    here.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchPing(false); });
+    const help = this.button('도와줘', 'touch-help');
+    help.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchPing(true); });
+    this.root.append(stick, interact, dash, here, help);
     this.root.addEventListener('contextmenu', (event) => event.preventDefault());
     parent.append(this.root);
   }

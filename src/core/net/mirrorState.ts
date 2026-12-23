@@ -525,7 +525,7 @@ export function applyClientAction(
       sim.sendChat(action.text, playerId);
       break;
     case 'ping':
-      sim.emitPing(action.x, action.y, playerId);
+      sim.emitPing(action.x, action.y, playerId, action.kind === 'help' ? 'help' : undefined);
       break;
     case 'vote_card':
       sim.voteCard(action.index, playerId);

@@ -34,6 +34,7 @@ import {
   BENCH_NAMES,
   BIOME_NAMES,
   openedByCore,
+  openedByEra,
   CORE_LEVELS,
   CORE_UPGRADE_COSTS,
   CraftResult,
@@ -862,14 +863,20 @@ export class Stage1Hud {
     const rest = make('span', how, 'radio-rest'); rest.setAttribute('aria-hidden', 'true');
     speech.append(typed, rest, make('span', how, 'radio-full'));
     const bubble = make('div', '', 'radio-bubble');
-    bubble.append(make('span', '수신 중', 'radio-incoming'), make('h3', task.title), speech, ...(materials.length ? [list] : []));
+    bubble.append(make('span', '수신 중', 'radio-incoming'), speech, ...(materials.length ? [list] : []));
+    const coreNext = level < 3 ? openedByCore(level + 1) : [];
+    const eraNext = coreNext.length ? [] : openedByEra(sim.era + 1);
+    if (task === handover && (coreNext.length || eraNext.length)) {
+      bubble.append(make('small', `다음에 열리는 것 · ${coreNext.length ? `코어 Lv.${level + 1}` : `${sim.era + 1}시대`}: ${(coreNext.length ? coreNext : eraNext).join(', ')}`, 'radio-next'));
+    }
     if (task.craft) {
       const open = make('button', isTouchDevice() ? '제작 창 열기' : '제작 창 열기 (C)', 'hud-control') as HTMLButtonElement;
       open.type = 'button';
       open.onclick = () => { if (!this.showMenu) this.toggleMenu(); };
       bubble.append(open);
     }
-    this.starterCard.replaceChildren(head, bubble);
+    // 지금 할 일 하나는 말풍선을 접어도 크게 남는다.
+    this.starterCard.replaceChildren(head, make('strong', task.title, 'radio-now'), bubble);
     this.paintRadio();
   }
 
@@ -1319,12 +1326,16 @@ export class Stage1Hud {
       // 보스를 어떻게 막는지는 낮에 미리 알려 준다.
       const boss = sim.isNight() || !nights.attacks.length ? null : tonightBoss(sim);
       const tip = boss ? BOSS_HINTS[boss] : '';
-      const sig = `night|${title}|${detail}|${tip}|${phaseIcon}`;
+      // 해가 기울면 챙길 것을, 대습격 투표 중이면 표를 함께 보여 준다.
+      const check = !sim.isNight() && sim.timeOfDay >= 0.6 && nights.attacks.length ? sim.duskCheck() : [];
+      const votes = !nights.great && nights.greatVotes?.length ? `🗳 대습격 투표 ${nights.greatVotes.length}/${Math.floor(sim.getConnectedPlayers().length / 2) + 1} · 코어에서 동의할 수 있어요` : '';
+      const extra = [check.length ? `해 지기 전 점검: ${check.join(' · ')}` : '', votes].filter(Boolean);
+      const sig = `night|${title}|${detail}|${tip}|${phaseIcon}|${extra.join('|')}`;
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner minimal';
       this.bannerEl.innerHTML =
-        `<div class="threat-title"><img class="hud-px-icon" src="${phaseIcon}" width="16" height="16" alt="" />${title}</div>${detail && `<div class="threat-sub">${detail}</div>`}${tip && `<div class="threat-sub">${tip}</div>`}`;
+        `<div class="threat-title"><img class="hud-px-icon" src="${phaseIcon}" width="16" height="16" alt="" />${title}</div>${detail && `<div class="threat-sub">${detail}</div>`}${tip && `<div class="threat-sub">${tip}</div>`}${extra.map((line) => `<div class="threat-sub threat-check">${line}</div>`).join('')}`;
       return;
     }
     const radius = (sim.threat.signalCircles[0]?.radius ?? 0).toFixed(1);

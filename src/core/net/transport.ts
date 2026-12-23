@@ -38,7 +38,7 @@ export interface IGameTransport {
   requestCloseModals(): void;
   requestApproveCoreProposal(): void;
   requestRejectCoreProposal(): void;
-  requestPing(x: number, y: number): void;
+  requestPing(x: number, y: number, kind?: 'help'): void;
   requestChat(text: string): void;
   requestUpgradeCore(): void;
   requestOrderBuilding(buildingId: string, count: number): void;
@@ -179,8 +179,8 @@ export class LocalTransport implements IGameTransport {
     this.sim.sendChat(text);
   }
 
-  public requestPing(x: number, y: number): void {
-    this.sim.emitPing(x, y);
+  public requestPing(x: number, y: number, kind?: 'help'): void {
+    this.sim.emitPing(x, y, undefined, kind);
   }
 
   public requestVoteCard(index: number): void {

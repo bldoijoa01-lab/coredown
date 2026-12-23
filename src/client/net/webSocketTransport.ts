@@ -461,8 +461,8 @@ export class WebSocketTransport implements IGameTransport {
   public requestChat(text: string): void {
     this.sendAction({ type: 'chat', text });
   }
-  public requestPing(x: number, y: number): void {
-    this.sendAction({ type: 'ping', x, y });
+  public requestPing(x: number, y: number, kind?: 'help'): void {
+    this.sendAction({ type: 'ping', x, y, kind });
   }
 
   public requestVoteCard(index: number): void {

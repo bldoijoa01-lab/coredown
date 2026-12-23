@@ -948,7 +948,7 @@ async function bootstrap(): Promise<void> {
       // 안내서를 읽는 동안에는 다른 게임 키를 받지 않는다.
       const playKeys = !hud.isHandbookOpen;
       if (!playKeys) Object.assign(hotkeys, { toggleBuild: false, toggleCrafting: false, toggleInventory: false, toggleFullMap: false, toggleAdvancements: false,
-        toggleFocus: false, recallPressed: false, togglePowerOverlay: false, toggleBuildOverlay: false, toggleOxygenOverlay: false, toggleSignalOverlay: false, pingPressed: false });
+        toggleFocus: false, recallPressed: false, togglePowerOverlay: false, toggleBuildOverlay: false, toggleOxygenOverlay: false, toggleSignalOverlay: false, pingPressed: false, helpPressed: false });
       // 설비 창이 열려 있으면 가방 키(E)는 그 창을 닫는다.
       if (hotkeys.toggleInventory && hud.hasOpenFacility()) hud.closePanels();
       else if (hotkeys.toggleCrafting || hotkeys.toggleInventory || hotkeys.toggleBuild) hud.toggleMenu();
@@ -969,7 +969,9 @@ async function bootstrap(): Promise<void> {
         hud.forceRefresh();
       }
       if (hotkeys.toggleSignalOverlay) { renderer.showSignalOverlay = !renderer.showSignalOverlay; hud.forceRefresh(); }
-      if (hotkeys.pingPressed) { transport.requestPing(frameInput.aimWorldX, frameInput.aimWorldY); }
+      // 터치에서는 겨눈 곳이 없으므로 '여기'는 내 자리를 알린다.
+      if (hotkeys.pingPressed) { if (touchControls) transport.requestPing(sim.player.x, sim.player.y); else transport.requestPing(frameInput.aimWorldX, frameInput.aimWorldY); }
+      if (hotkeys.helpPressed) transport.requestPing(sim.player.x, sim.player.y, 'help');
     }
 
     const blocked = portraitTouch.matches || lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen || hud.isHandbookOpen;

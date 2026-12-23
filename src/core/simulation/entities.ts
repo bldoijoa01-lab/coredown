@@ -326,6 +326,8 @@ export interface ChatEvent {
 }
 
 export interface PingEvent {
+  /** 'help'는 도와달라는 핑. 없으면 '여기 봐'. */
+  readonly kind?: 'help';
   readonly playerId: string;
   readonly x: number;
   readonly y: number;
