@@ -1047,6 +1047,19 @@ export class PixiRenderer {
         const [x, y, layer] = key.split(',').map(Number) as [number, number, number];
         if (mod.kind === 'armored' && layer === sim.player.layer) this.hpBarGraphics.rect(x * TILE_PX + 1, y * TILE_PX + 1, TILE_PX - 2, TILE_PX - 2).stroke({ width: 2.5, color: 0xb8b8c8, alpha: 0.9 });
       }
+      // 추락선의 격벽과 상자. 파수꾼이 있으면 흐리다.
+      for (const m of sim.player.layer === 0 ? sim.siteMarks : []) {
+        const x = m.x * TILE_PX, y = m.y * TILE_PX, g = this.hpBarGraphics;
+        const alpha = m.locked ? 0.45 : 1;
+        if (m.kind === 'hatch') {
+          g.rect(x - 7, y - 7, 14, 14).fill({ color: 0xffa23a, alpha }).stroke({ width: 2, color: 0x3a2a12 });
+          g.rect(x - 1, y - 5, 2, 10).fill({ color: 0x3a2a12, alpha });
+        } else {
+          g.circle(x, y, TILE_PX * 0.7).stroke({ width: 1.5, color: 0x6fd6ff, alpha: alpha * 0.6 });
+          g.rect(x - 8, y - 6, 16, 12).fill({ color: 0x6fd6ff, alpha }).stroke({ width: 2, color: 0x12303a });
+          g.rect(x - 8, y - 1, 16, 2).fill({ color: 0x12303a, alpha });
+        }
+      }
       // 낮 사건은 색이 다른 표식으로 그린다.
       for (const e of sim.player.layer === 0 ? sim.dayEvents : []) {
         const x = e.x * TILE_PX, y = e.y * TILE_PX, g = this.hpBarGraphics;
