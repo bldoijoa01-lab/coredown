@@ -546,10 +546,6 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'toggle_board_rocket' });
   }
 
-  public requestUpgradeRocketWire(): void {
-    this.sendAction({ type: 'upgrade_rocket_wire' });
-  }
-
   public requestSetAssemblerRecipe(recipeId: string | null): void {
     this.sendAction({ type: 'set_assembler_recipe', recipeId });
   }

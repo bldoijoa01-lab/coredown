@@ -232,12 +232,12 @@ export const BALANCE = {
   // Stage 6 Escape Rocket Ending (v0.6 §6-1)
   ROCKET_MAX_HP: 2000,
   ROCKET_MAX_STAGE: 5,
-  ROCKET_CHARGE_WATTS: 300,
   ROCKET_CHARGE_SECONDS: 300,
-  ROCKET_CHARGE_WAVE_INTERVAL: 45,
+  ROCKET_CHARGE_WAVE_INTERVAL: 60,
   ROCKET_LAUNCH_COUNTDOWN_SECONDS: 15,
   ROCKET_BOARD_RADIUS: 4.5,
-  ROCKET_MIN_POWER_SATISFACTION: 0.95,
+  /** 로켓에 1초마다 자원 종류별로 들어가는 양. */
+  ROCKET_FLOW_PER_SECOND: 3,
 
   // Stage 7 Automation, Research, Arsenal & Defense Facilities (v0.6 §4-5, §6-3, §7, §8-1)
   ASSEMBLER_MAX_HP: 100,

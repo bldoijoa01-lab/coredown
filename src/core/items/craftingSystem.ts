@@ -1,3 +1,4 @@
+import type { RegionId } from '../simulation/outposts';
 import { ItemCategory, getItemDefinition } from './itemTypes';
 import { isParkedItem } from './parked';
 import { Inventory } from './inventory';
@@ -706,69 +707,25 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
 ];
 
 export interface RocketStageSpec {
-  readonly stage: number;
+  readonly stage: 1 | 2 | 3 | 4 | 5;
   readonly displayName: string;
   readonly ingredients: readonly RecipeIngredient[];
-  readonly raidKind: 'mini_charger' | 'mini_attracted' | 'medium_burrower' | 'medium_mixed' | 'none';
-  readonly raidSummary: string;
+  /** 이 부품을 조립하려면 전초기지가 있어야 하는 지역. */
+  readonly regions: readonly RegionId[];
 }
 
+/** 개편 6단계: 탈출 로켓의 부품 다섯. 창고 자원이 천천히 흘러 들어간다. 값은 초안이다. */
 export const ROCKET_STAGE_SPECS: readonly RocketStageSpec[] = [
-  {
-    stage: 1,
-    displayName: '하부 추진체',
-    ingredients: [
-      { id: ItemId.IronIngot, count: 25 },
-      { id: ItemId.CopperIngot, count: 20 },
-      { id: ItemId.MechanicalPart, count: 10 },
-    ],
-    raidKind: 'mini_charger',
-    raidSummary: '소형 습격 (돌격형 4)',
-  },
-  {
-    stage: 2,
-    displayName: '연료 탱크',
-    ingredients: [
-      { id: ItemId.IronIngot, count: 25 },
-      { id: ItemId.RareIngot, count: 10 },
-      { id: ItemId.NestCrystal, count: 3 },
-    ],
-    raidKind: 'mini_attracted',
-    raidSummary: '소형 습격 (돌격 3 + 끌림 2)',
-  },
-  {
-    stage: 3,
-    displayName: '로켓 선체',
-    ingredients: [
-      { id: ItemId.IronIngot, count: 35 },
-      { id: ItemId.RareIngot, count: 12 },
-      { id: ItemId.MechanicalPart, count: 12 },
-    ],
-    raidKind: 'medium_burrower',
-    raidSummary: '중형 습격 (돌격 5 + 굴착 2)',
-  },
-  {
-    stage: 4,
-    displayName: '생명유지장치',
-    ingredients: [
-      { id: ItemId.IronIngot, count: 20 },
-      { id: ItemId.MechanicalPart, count: 10 },
-      { id: ItemId.NestCrystal, count: 4 },
-    ],
-    raidKind: 'medium_mixed',
-    raidSummary: '중형 습격 (돌격 5 + 굴착 2 + 끌림 2)',
-  },
-  {
-    stage: 5,
-    displayName: '항법·제어 모듈',
-    ingredients: [
-      { id: ItemId.RareIngot, count: 18 },
-      { id: ItemId.MechanicalPart, count: 15 },
-      { id: ItemId.NestCrystal, count: 6 },
-    ],
-    raidKind: 'none',
-    raidSummary: '5분(300W) 충전 방어전 해금',
-  },
+  { stage: 1, displayName: '동체', regions: ['volcano'], ingredients: [
+    { id: ItemId.IronIngot, count: 600 }, { id: ItemId.Stone, count: 800 }, { id: ItemId.MechanicalPart, count: 100 } ] },
+  { stage: 2, displayName: '엔진', regions: ['swamp'], ingredients: [
+    { id: ItemId.RareIngot, count: 200 }, { id: ItemId.IronIngot, count: 400 }, { id: ItemId.MechanicalPart, count: 150 } ] },
+  { stage: 3, displayName: '연료', regions: ['canyon', 'swamp'], ingredients: [
+    { id: ItemId.Glass, count: 300 }, { id: ItemId.RareIngot, count: 150 }, { id: ItemId.CopperIngot, count: 500 } ] },
+  { stage: 4, displayName: '항법 장치', regions: ['canyon'], ingredients: [
+    { id: ItemId.Glass, count: 400 }, { id: ItemId.MechanicalPart, count: 200 }, { id: ItemId.CopperIngot, count: 400 } ] },
+  { stage: 5, displayName: '발사대', regions: ['volcano', 'canyon', 'swamp'], ingredients: [
+    { id: ItemId.IronIngot, count: 800 }, { id: ItemId.RareIngot, count: 200 }, { id: ItemId.MechanicalPart, count: 250 } ] },
 ];
 
 export const CORE_UPGRADE_COSTS: Record<2 | 3, readonly RecipeIngredient[]> = {

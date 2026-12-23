@@ -795,7 +795,7 @@ export class Stage1Hud {
         generatorBuilt: sim.generators.size > 0, count: (id) => sim.player.inventory.countOf(id),
       },
       rocketBuilt: !!sim.rocketState,
-      growth: level >= 3 ? this.getRocketBuildHint() : level === 2 ? (this.greatRaidHint()) : this.getGrowthHint(sim),
+      growth: level >= 3 ? this.getRocketBuildHint(sim) : level === 2 ? (this.greatRaidHint()) : this.getGrowthHint(sim),
     });
     this.radioLater = !early;
     this.starterCard.hidden = !task || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
@@ -1151,14 +1151,14 @@ export class Stage1Hud {
         if (sig === this.lastBannerSig) return;
         this.lastBannerSig = sig;
         this.bannerEl.className = `panel threat-banner starter launch-notice ${launching ? 'warning' : 'proposal'}`;
-        const title = launching ? `이륙까지 ${sec}초` : '로켓 충전 완료 · 발사 준비';
+        const title = launching ? `이륙까지 ${sec}초` : '발사 준비 끝';
         const hint = boarded ? '탑승 중 · 발사대 가까이에 머무르세요.' : '발사대 앞에서 우클릭해 로켓에 탑승하세요.';
         this.bannerEl.innerHTML =
           `<div class="threat-title"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" width="12" height="12" alt="" />${title} · ${r.boardedPlayerIds.length}/${crewSize}명 탑승</div>` +
           `<div class="threat-sub">${deviceWording(hint)}</div>`;
         return;
       }
-      if (r.status === 'charging' && !sim.threat.isWarningActive && !sim.isWaveInProgress) {
+      if (r.status === 'charging') {
         const cur = Math.floor(r.chargeSeconds);
         const tgt = Math.floor(r.chargeTargetSeconds);
         const mm = String(Math.floor(cur / 60)).padStart(2, '0');
@@ -1170,8 +1170,8 @@ export class Stage1Hud {
         this.lastBannerSig = sig;
         this.bannerEl.className = `panel threat-banner ${r.powerPaused ? 'warning' : 'proposal'}`;
         this.bannerEl.innerHTML =
-          `<div class="threat-title" style="color:${r.powerPaused ? '#ff9f43' : '#5ef2ff'}"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" width="12" height="12" alt="" />로켓 충전 ${mm}:${ss} / ${tmm}:${tss}${r.powerPaused ? ' · 일시 정지' : ''}</div>` +
-          `<div class="threat-sub">로켓 HP ${Math.round(r.hp)}/${r.maxHp} · ${'활동 신호 증가 · F4로 확인'}</div>`;
+          `<div class="threat-title" style="color:${r.powerPaused ? '#ff9f43' : '#5ef2ff'}"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" width="12" height="12" alt="" />발사 준비 ${mm}:${ss} / ${tmm}:${tss}${r.powerPaused ? ' · 연결 끊김' : ''}</div>` +
+          `<div class="threat-sub">로켓 HP ${Math.round(r.hp)}/${r.maxHp} · 로켓을 지키세요</div>`;
         return;
       }
     }
@@ -1333,8 +1333,10 @@ export class Stage1Hud {
     return { title: '대습격 도전', how: '벽과 포탑이 든든하면 낮에 코어를 우클릭해 대습격을 불러. 막아 내면 코어가 자라.' };
   }
 
-  private getRocketBuildHint(): { title: string; how: string } {
-    return { title: '기지 넓히기', how: '코어가 다 자랐어. 연결기로 넓히고 채굴기랑 포탑을 늘리자. 탈출 로켓은 아직 준비 중이야.' };
+  private getRocketBuildHint(sim: GameSimulation): { title: string; how: string } {
+    return sim.era >= 5
+      ? { title: '탈출 로켓 짓기', how: '우주 시대야! T를 눌러 ‘탈출 로켓’을 지어. 연결기로 잇고 우클릭해서 동체부터 조립하면 돼.' }
+      : { title: '우주 시대로', how: '로켓은 다섯 번째 시대에 지을 수 있어. 연구를 마치고 대습격을 이기고, 전초기지로 연구 자료를 모으자.' };
   }
 
   private getGrowthHint(sim: GameSimulation): { title: string; how: string } {
@@ -1830,7 +1832,6 @@ return this.greatRaidHint();
     const chest = sim.getOpenChestInventory();
     const coreOpen = sim.player.openCoreConsole && sim.coreState !== null;
     const rocketOpen = sim.player.openRocketConsole && sim.rocketState !== null;
-    const rocketGrid = rocketOpen ? sim.getRocketChargeGrid() : null;
     if (!chest && !coreOpen && !rocketOpen) {
       this.sideModalEl.innerHTML = '';
       this.lastSideSig = '';
@@ -1859,19 +1860,7 @@ return this.greatRaidHint();
       }
     } else if (rocketOpen && sim.rocketState) {
       const r = sim.rocketState;
-      const wire = sim.getRocketWireStatus();
-      sig += `${r.stage}|${r.status}|${Math.round(r.hp)}|${Math.floor(r.chargeSeconds)}|${r.powerPaused ? 1 : 0}|${Math.ceil(r.launchCountdown)}|${Math.ceil(r.chargeWaveTimer)}|${r.boardedPlayerIds.join(',')}|${wire}|`;
-      if (r.status === 'ready_to_launch' || r.status === 'launching') sig += `${sim.getConnectedPlayers().length}|`;
-      if (rocketGrid) sig += `${rocketGrid.supplyWatts}/${rocketGrid.demandWatts}|${rocketGrid.overloaded}|`;
-      for (const reqId of [
-        ItemId.IronIngot,
-        ItemId.CopperIngot,
-        ItemId.RareIngot,
-        ItemId.MechanicalPart,
-        ItemId.NestCrystal,
-      ]) {
-        sig += `${sim.teamCount(reqId)},`;
-      }
+      sig += `${r.stage}|${r.status}|${Math.round(r.hp)}|${Math.floor(r.chargeSeconds)}|${r.powerPaused}|${r.filling}|${JSON.stringify(r.paid)}|${r.votes?.join()}|${Math.ceil(r.launchCountdown)}|${r.boardedPlayerIds.join(',')}|${sim.getConnectedPlayers().length}|${Array.from(sim.stock).join()}|${sim.outposts.length}`;
     } else if (coreOpen && sim.coreState) {
       const c = sim.coreState;
       const pw = sim.getCorePowerStats();
@@ -1931,25 +1920,23 @@ return this.greatRaidHint();
         const spec = ROCKET_STAGE_SPECS[r.stage];
         if (spec) {
           const box = document.createElement('div');
-          box.style.padding = '5px';
-          box.style.border = '1px solid rgba(255,212,71,0.35)';
-          box.style.marginBottom = '6px';
-          const ingHtml = spec.ingredients
-            .map((ing) => {
-              const have = sim.teamCount(ing.id);
-              const cls = have >= ing.count ? 'ing-ok' : 'ing-missing';
-              return `<span class="${cls}">${getItemDefinition(ing.id).displayName} ${have}/${ing.count}</span>`;
-            })
-            .join(' · ');
+          box.className = 'rocket-part';
+          const ings = spec.ingredients.map((ing) => {
+            const paid = r.paid?.[ing.id] ?? 0;
+            return `<span class="${paid >= ing.count || sim.teamCount(ing.id) > 0 ? 'ing-ok' : 'ing-missing'}">${getItemDefinition(ing.id).displayName} ${paid}/${ing.count}</span>`;
+          }).join(' · ');
+          const missing = sim.rocketMissingRegions().map((region) => region.name);
+          const state = missing.length ? `${missing.join('·')} 전초기지가 필요해요`
+            : !sim.isLinked(r.coord) ? '연결기가 닿지 않아요'
+              : r.filling ? '창고 자원이 들어가는 중' : '멈춰 있어요';
           box.innerHTML =
-            `<div class="recipe-name">${spec.stage}단계: ${spec.displayName}</div>` +
-            `<div class="muted" style="font-size:10px;margin:2px 0">조립 시: ${spec.raidSummary}</div>` +
-            `<div class="recipe-ings">${ingHtml}</div>`;
+            `<div class="recipe-name">${spec.stage}. ${spec.displayName}</div>` +
+            `<div class="muted">${ROCKET_STAGE_SPECS.map((part) => part.stage <= r.stage ? `✓ ${part.displayName}` : part.displayName).join(' → ')}</div>` +
+            `<div class="recipe-ings">${ings}</div>` +
+            `<div class="muted">${state}</div>`;
           const assembleBtn = document.createElement('button');
           assembleBtn.className = 'btn btn-primary';
-          assembleBtn.style.width = '100%';
-          assembleBtn.style.marginTop = '5px';
-          assembleBtn.textContent = `${spec.stage}단계 조립`;
+          assembleBtn.textContent = r.filling ? '조립 멈추기' : `${spec.displayName} 조립 시작`;
           assembleBtn.addEventListener('click', () => {
             this.transport.requestAdvanceRocketStage();
             this.forceRefresh();
@@ -1957,28 +1944,27 @@ return this.greatRaidHint();
           box.appendChild(assembleBtn);
           panel.appendChild(box);
         }
-      } else if (r.status === 'assembling' && r.stage >= BALANCE.ROCKET_MAX_STAGE) {
+      } else if (r.status === 'assembling') {
+        const box = document.createElement('div');
+        box.className = 'rocket-part';
+        const voted = r.votes?.length ? ` · 동의 ${r.votes.length}/${Math.floor(sim.getConnectedPlayers().length / 2) + 1}` : '';
+        box.innerHTML = `<div class="recipe-name">로켓 완성${voted}</div><div class="muted">발사를 걸면 ${BALANCE.ROCKET_CHARGE_SECONDS / 60}분 동안 사방에서 몰려와요. 포탑과 탄약을 채운 뒤에 시작하세요.</div>`;
         const chargeBtn = document.createElement('button');
-        chargeBtn.className = 'btn btn-primary';
-        chargeBtn.style.width = '100%';
-        chargeBtn.textContent = '5분 충전 방어전 시작';
+        chargeBtn.className = 'btn btn-danger';
+        chargeBtn.textContent = '발사 시작 (마지막 방어전)';
         chargeBtn.addEventListener('click', () => {
           this.transport.requestStartRocketCharging();
           this.forceRefresh();
         });
-        panel.appendChild(chargeBtn);
+        box.appendChild(chargeBtn);
+        panel.appendChild(box);
       } else if (r.status === 'charging') {
-        const cur = Math.floor(r.chargeSeconds);
-        const tgt = Math.floor(r.chargeTargetSeconds);
+        const clock = (n: number): string => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(Math.floor(n) % 60).padStart(2, '0')}`;
         const pct = Math.min(100, Math.round((r.chargeSeconds / Math.max(1, r.chargeTargetSeconds)) * 100));
-        const mm = String(Math.floor(cur / 60)).padStart(2, '0');
-        const ss = String(cur % 60).padStart(2, '0');
-        const tmm = String(Math.floor(tgt / 60)).padStart(2, '0');
-        const tss = String(tgt % 60).padStart(2, '0');
         const box = document.createElement('div');
         box.innerHTML =
-          `<div class="bar-wrap"><span class="bar-label" style="color:${r.powerPaused ? '#ff9f43' : '#5ef2ff'}">충전</span><div class="bar-track"><div class="bar-fill-o2" style="width:${pct}%"></div></div><span>${mm}:${ss}/${tmm}:${tss}</span></div>` +
-          `<div class="muted" style="font-size:10px;margin-top:4px">${r.powerPaused ? '<span class="ing-missing">충전 일시 정지 · 전력이 돌아오면 이어서 충전해요</span>' : `${'충전 중'} · 넓어진 활동 신호에 둥지가 반응해요`}</div>`;
+          `<div class="bar-wrap"><span class="bar-label">준비</span><div class="bar-track"><div class="bar-fill-o2" style="width:${pct}%"></div></div><span>${clock(r.chargeSeconds)}/${clock(r.chargeTargetSeconds)}</span></div>` +
+          `<div class="muted">${r.powerPaused ? '<span class="ing-missing">연결이 끊겨 멈췄어요 · 다시 이어 주세요</span>' : '로켓을 지키세요'}</div>`;
         panel.appendChild(box);
       } else if (r.status === 'ready_to_launch' || r.status === 'launching') {
         const connected = sim.getConnectedPlayers();

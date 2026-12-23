@@ -94,6 +94,8 @@ export function buildStatePacket(
           ...sim.rocketState,
           coord: { ...sim.rocketState.coord },
           boardedPlayerIds: [...sim.rocketState.boardedPlayerIds],
+          paid: { ...sim.rocketState.paid },
+          votes: [...(sim.rocketState.votes ?? [])],
         }
       : null,
     victorySummary: sim.victorySummary
@@ -591,9 +593,6 @@ export function applyClientAction(
       break;
     case 'toggle_board_rocket':
       sim.tryToggleBoardRocket(playerId);
-      break;
-    case 'upgrade_rocket_wire':
-      sim.tryUpgradeRocketWire(playerId);
       break;
     case 'set_assembler_recipe':
       sim.trySetAssemblerRecipe(action.recipeId, playerId);

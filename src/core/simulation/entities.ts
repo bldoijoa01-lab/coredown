@@ -306,7 +306,14 @@ export interface EscapeRocketState {
   chargeWaveTimer: number;
   launchCountdown: number;
   boardedPlayerIds: string[];
+  /** 연결이 끊겨 조립이나 발사 준비가 멈췄다. */
   powerPaused: boolean;
+  /** 지금 부품에 자원이 들어가는 중. */
+  filling?: boolean;
+  /** 지금 부품에 넣은 자원. */
+  paid?: Partial<Record<ItemId, number>>;
+  /** 발사에 동의한 사람. */
+  votes?: string[];
 }
 
 export interface VictorySummary {

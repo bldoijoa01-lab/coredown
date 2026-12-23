@@ -61,7 +61,6 @@ export interface IGameTransport {
   requestStartRocketCharging(): void;
   requestStartRocketLaunch(): void;
   requestToggleBoardRocket(): void;
-  requestUpgradeRocketWire(): void;
   requestSetAssemblerRecipe(recipeId: string | null): void;
   requestCollectAssemblerOutput(): number;
   requestUnlockTech(techId: TechId): void;
@@ -258,10 +257,6 @@ export class LocalTransport implements IGameTransport {
 
   public requestToggleBoardRocket(): void {
     this.sim.tryToggleBoardRocket();
-  }
-
-  public requestUpgradeRocketWire(): void {
-    this.sim.tryUpgradeRocketWire();
   }
 
   public requestSetAssemblerRecipe(recipeId: string | null): void {

@@ -112,7 +112,6 @@ export type PlayerAction =
   | { type: 'start_rocket_charging' }
   | { type: 'start_rocket_launch' }
   | { type: 'toggle_board_rocket' }
-  | { type: 'upgrade_rocket_wire' }
   | { type: 'set_assembler_recipe'; recipeId: string | null }
   | { type: 'collect_assembler_output' }
   | { type: 'unlock_tech'; techId: TechId };
