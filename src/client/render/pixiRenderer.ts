@@ -98,6 +98,8 @@ interface EnemyVisual {
   readonly motion: EnemyMotion;
 }
 
+const EVENT_COLORS = { cargo: 0xd9a24a, seed: 0xd45cd4, robot: 0x9fd8e8, meteor: 0xff8a4a, bug: 0xffd83a, merchant: 0x4ac27a } as const;
+
 export class PixiRenderer {
   public app!: Application;
   public canvas!: HTMLCanvasElement;
@@ -990,6 +992,18 @@ export class PixiRenderer {
       for (const [key, mod] of Object.entries(sim.nights?.mods ?? {})) {
         const [x, y, layer] = key.split(',').map(Number) as [number, number, number];
         if (mod.kind === 'armored' && layer === sim.player.layer) this.hpBarGraphics.rect(x * TILE_PX + 1, y * TILE_PX + 1, TILE_PX - 2, TILE_PX - 2).stroke({ width: 2.5, color: 0xb8b8c8, alpha: 0.9 });
+      }
+      // 낮 사건은 색이 다른 표식으로 그린다.
+      for (const e of sim.player.layer === 0 ? sim.dayEvents : []) {
+        const x = e.x * TILE_PX, y = e.y * TILE_PX, g = this.hpBarGraphics;
+        const color = EVENT_COLORS[e.kind];
+        g.circle(x, y, TILE_PX * 0.75).stroke({ width: 1.5, color, alpha: 0.5 });
+        if (e.kind === 'cargo') g.rect(x - 8, y - 6, 16, 12).fill(color).stroke({ width: 2, color: 0x3a2a12 });
+        else if (e.kind === 'seed') g.circle(x, y, 7).fill(color).circle(x, y, 3).fill(0x2a0a2a);
+        else if (e.kind === 'robot') g.rect(x - 6, y - 7, 12, 13).fill(color).rect(x - 4, y - 4, 3, 3).rect(x + 1, y - 4, 3, 3).fill(0x10202a);
+        else if (e.kind === 'meteor') g.poly([x - 8, y + 4, x - 4, y - 6, x + 5, y - 7, x + 9, y + 3, x + 1, y + 8]).fill(0x5a4a55).circle(x, y, 3).fill(color);
+        else if (e.kind === 'bug') g.ellipse(x, y, 7, 5).fill(color).circle(x + 7, y, 2.5).fill(color);
+        else g.circle(x, y - 6, 4).fill(0xf0c9a0).rect(x - 6, y - 2, 12, 12).fill(color);
       }
       // 연결기를 가리키면, 끊길 때 멈추는 건물을 미리 보여 준다.
       if (FEATURES.tech && this.hoveredRelay && sim.world.getTile(this.hoveredRelay).object === TileObjectType.Relay) {

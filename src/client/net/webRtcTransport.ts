@@ -523,6 +523,10 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.pickResearch(id);
   }
 
+  public requestTrade(event: number, index: number): void {
+    this.sim.trade(event, index);
+  }
+
   public requestTravelOutpost(to: number | null): void {
     this.sim.travelOutpost(to);
   }
@@ -937,6 +941,10 @@ export class WebRtcClientTransport implements IGameTransport {
 
   public requestPickResearch(id: ResearchId | null): void {
     this.sendAction({ type: 'pick_research', id });
+  }
+
+  public requestTrade(event: number, index: number): void {
+    this.sendAction({ type: 'trade', event, index });
   }
 
   public requestTravelOutpost(to: number | null): void {

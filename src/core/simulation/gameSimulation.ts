@@ -1,4 +1,5 @@
 import { ERA_NAMES, LAB_PER_SECOND, MAX_TIER, RESEARCH_EFFECT, createTech, currentEra, findResearch, researchFor, type ResearchId } from './research';
+import { BUG_SPEED, DAY_EVENTS, EVENT_MAX, ROBOT_SPEED, merchantOffers, type DayEvent, type DayEventKind } from './dayEvents';
 import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost } from './outposts';
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
 import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP } from './build';
@@ -360,6 +361,8 @@ export class GameSimulation {
   private readonly tileDamagedListeners = new Set<(event: TileDamagedEvent) => void>();
   private readonly tileBrokenListeners = new Set<(event: TileBrokenEvent) => void>();
   private readonly corePlacedListeners = new Set<(coord: TileCoord) => void>();
+  /** 자리를 비운 사람에게 전할 소식. 서버 일지가 받는다. */
+  private readonly newsListeners = new Set<(text: string) => void>();
   private readonly waveReachedListeners = new Set<(waveNumber: number) => void>();
   private readonly waveWarningListeners = new Set<(event: WaveWarningEvent) => void>();
   private readonly waveClearedListeners = new Set<(waveNumber: number) => void>();
@@ -572,6 +575,15 @@ export class GameSimulation {
     this.tileDamagedListeners.add(listener);
     return () => this.tileDamagedListeners.delete(listener);
   }
+  public onNews(listener: (text: string) => void): () => void {
+    this.newsListeners.add(listener);
+    return () => this.newsListeners.delete(listener);
+  }
+
+  private news(text: string): void {
+    for (const listener of this.newsListeners) listener(text);
+  }
+
   public onTileBroken(listener: (event: TileBrokenEvent) => void): () => void {
     this.tileBrokenListeners.add(listener);
     return () => this.tileBrokenListeners.delete(listener);
@@ -919,6 +931,7 @@ export class GameSimulation {
     this.tickAssemblers(safeDt);
     this.tickResearch(safeDt);
     this.tickOutposts(safeDt);
+    this.tickDayEvents(safeDt);
     for (const p of this.getConnectedPlayers()) {
       if (!p.isAlive) continue;
       this.updateOxygenFor(p, safeDt);
@@ -1504,7 +1517,9 @@ export class GameSimulation {
       const gap = Math.atan2(o.y - core.y, o.x - core.x) - a.directionRad;
       return Math.abs(Math.atan2(Math.sin(gap), Math.cos(gap))) < Math.PI / 8;
     });
-    return attackCount(a, this.nightEnemyScale * (guarded ? 0.8 : 1), n.noise, n.attacks.length);
+    const gap = n.calm == null ? Math.PI : n.calm - a.directionRad;
+    const calmed = Math.abs(Math.atan2(Math.sin(gap), Math.cos(gap))) < Math.PI / 3;
+    return attackCount(a, this.nightEnemyScale * (guarded ? 0.8 : 1) * (calmed ? 0.7 : 1), n.noise, n.attacks.length);
   }
 
   private sendNightWave(n: NightState): void {
@@ -1554,6 +1569,16 @@ export class GameSimulation {
     if (n.lost) { this.emitToast('날이 밝았어요. 같은 밤을 다시 준비해요.'); return; }
     n.night += 1;
     n.raidOn = [];
+    n.calm = null;
+    if (this.outposts.length) {
+      const before = this.era;
+      n.data = (n.data ?? 0) + this.outposts.length;
+      this.announceEra(before);
+    }
+    if (raided || won) {
+      const sides = [...new Set(lost.map(({ coord }) => (this.coreCoord ? this.sideOf(coord) : '')))].filter(Boolean);
+      this.news(won ? '대습격을 막아 냈어!' : lost.length ? `${night}번째 밤: ${sides.join('·')}쪽 건물 ${lost.length}개가 부서졌어` : `${night}번째 밤은 잘 막았어`);
+    }
     for (const nest of this.nests) {
       if (!nest.born || nest.sizeTier !== 'small' || this.day - nest.born < OUTPOST.NEST_ELITE_DAYS) continue;
       const size = NEST_SIZE_CONFIGS.medium;
@@ -2191,6 +2216,161 @@ export class GameSimulation {
   }
 
   /** 코어에서 연결기를 타고 닿는 자리들. 코어가 맨 앞이다. */
+  public get dayEvents(): readonly DayEvent[] {
+    return this.nights?.events ?? [];
+  }
+
+  /** 낮 사건 하나를 코어 둘레의 빈 땅에 만든다. */
+  public spawnDayEvent(kind: DayEventKind, salt = 0): DayEvent | null {
+    const n = this.nights, core = this.coreCoord;
+    if (!n || !core) return null;
+    const cfg = DAY_EVENTS[kind];
+    const roll = (i: number): number => this.nestRand(salt * 97 + i + kind.length * 31 + kind.charCodeAt(0), this.day * 13 + i);
+    for (let i = 0; i < 40; i++) {
+      const angle = roll(i) * Math.PI * 2, far = cfg.near + roll(i + 50) * (cfg.far - cfg.near);
+      const at = { x: Math.floor(core.x + Math.cos(angle) * far), y: Math.floor(core.y + Math.sin(angle) * far), layer: 0 };
+      if (!this.world.isInBounds(at) || this.world.isSolid(at)) continue;
+      const event: DayEvent = { id: this.nextEntityId++, kind, x: at.x + 0.5, y: at.y + 0.5, hp: cfg.hp };
+      if (kind === 'merchant') event.offers = merchantOffers((k) => roll(200 + k));
+      (n.events ??= []).push(event);
+      return event;
+    }
+    return null;
+  }
+
+  /** 낮마다 굴리고, 해가 지면 치운다. */
+  private tickDayEvents(dt: number): void {
+    const n = this.nights;
+    if (!FEATURES.tech || !n || !this.coreCoord) return;
+    if (this.isNight()) {
+      if (n.events?.length) n.events = [];
+      return;
+    }
+    if (n.eventDay !== this.day) {
+      n.eventDay = this.day;
+      n.events = [];
+      // 첫날은 조용하다.
+      if (this.day < 2) return;
+      (Object.keys(DAY_EVENTS) as DayEventKind[]).forEach((kind, i) => {
+        if (this.dayEvents.length >= EVENT_MAX || this.nestRand(i + 1201, this.day) >= DAY_EVENTS[kind].chance) return;
+        if (this.spawnDayEvent(kind, i)) this.emitToast(kind === 'merchant' ? '상인의 우주선이 기지 근처에 추락했어요. 해가 지기 전까지 거래할 수 있어요.' : `${DAY_EVENTS[kind].name} 발견! 지도(M)에서 확인하세요.`);
+      });
+      return;
+    }
+    const alive = this.getConnectedPlayers().filter((p) => p.isAlive && p.layer === 0);
+    for (const e of [...(n.events ?? [])]) {
+      if (e.kind === 'bug') {
+        const near = alive.map((p) => ({ p, d: Math.hypot(p.x - e.x, p.y - e.y) })).sort((a, b) => a.d - b.d)[0];
+        if (near && near.d < 6 && near.d > 0.05) this.moveEvent(e, (e.x - near.p.x) / near.d, (e.y - near.p.y) / near.d, BUG_SPEED * dt);
+      } else if (e.kind === 'robot' && e.follow) {
+        const core = this.coreCoord;
+        if (Math.hypot(core.x + 0.5 - e.x, core.y + 0.5 - e.y) < 6) { this.robotRepairs(e); continue; }
+        const lead = alive.find((p) => p.id === e.follow);
+        if (!lead) continue;
+        const d = Math.hypot(lead.x - e.x, lead.y - e.y);
+        // 순간이동처럼 멀어지면 곁으로 온다.
+        if (d > 14) { e.x = lead.x; e.y = lead.y; } else if (d > 1.5) this.moveEvent(e, (lead.x - e.x) / d, (lead.y - e.y) / d, ROBOT_SPEED * dt);
+      }
+    }
+  }
+
+  private moveEvent(e: DayEvent, dx: number, dy: number, step: number): void {
+    const free = (x: number, y: number): boolean => !this.world.isSolid({ x: Math.floor(x), y: Math.floor(y), layer: 0 });
+    if (free(e.x + dx * step, e.y)) e.x += dx * step;
+    if (free(e.x, e.y + dy * step)) e.y += dy * step;
+  }
+
+  private removeEvent(e: DayEvent): void {
+    if (this.nights?.events) this.nights.events = this.nights.events.filter((other) => other.id !== e.id);
+  }
+
+  private sideOf(coord: TileCoord): string {
+    return directionLabel(Math.atan2(coord.y - this.coreCoord!.y, coord.x - this.coreCoord!.x));
+  }
+
+  private robotRepairs(e: DayEvent): void {
+    for (const { coord, newTile } of this.world.getModifiedTiles()) {
+      if (newTile.objectHp < newTile.objectMaxHp && buildingFor(newTile.object, this.buildingMod(coord)?.kind)) this.world.setTile(coord, { ...newTile, objectHp: newTile.objectMaxHp });
+    }
+    if (this.coreState) this.coreState.hp = this.coreState.maxHp;
+    this.removeEvent(e);
+    this.emitToast('로봇이 기지의 건물을 모두 고쳐 줬어요!');
+  }
+
+  /** 가진 것을 가방에 넣고 넘치면 창고에 넣는다. */
+  private gift(p: PlayerState, id: ItemId, count: number): void {
+    const left = isStockItem(id) ? count - this.addStock(id, count) : count;
+    if (left > 0) p.inventory.addItem(id, left);
+  }
+
+  private useDayEvent(p: PlayerState, e: DayEvent): void {
+    if (e.kind === 'merchant') return;
+    if (e.kind === 'robot') {
+      e.follow = p.id;
+      this.emitToast('로봇이 따라와요. 코어까지 데려가 주세요.', p.id);
+      return;
+    }
+    e.hp -= 1;
+    if (e.hp > 0) return;
+    this.removeEvent(e);
+    const roll = this.nestRand(e.id + 1301, this.day);
+    if (e.kind === 'seed') {
+      const core = this.coreCoord!;
+      this.nights!.calm = Math.atan2(e.y - core.y - 0.5, e.x - core.x - 0.5);
+      this.emitToast('둥지 씨앗을 없앴어요. 오늘 밤 그 방향의 적이 줄어요.');
+      return;
+    }
+    if (e.kind === 'meteor') {
+      this.gift(p, ItemId.RareOre, 6);
+      this.gift(p, ItemId.Quartz, 8);
+      this.emitToast('운석에서 희귀 광석 6개와 석영 8개를 캤어요.');
+    } else {
+      this.gift(p, ItemId.Wood, 60);
+      this.gift(p, ItemId.Stone, 60);
+      if (e.kind === 'cargo') this.gift(p, ItemId.IronIngot, 8);
+      else this.gift(p, ItemId.CopperIngot, 8);
+      if (e.kind === 'cargo' && roll < 0.1) {
+        const relic = this.takeRelic('hold', Math.floor(e.x), Math.floor(e.y));
+        this.gift(p, relic.id, relic.count);
+      }
+      this.emitToast(`${DAY_EVENTS[e.kind].name}에서 자원 한 뭉치를 얻었어요.`);
+    }
+  }
+
+  /** 상인과 거래한다. 값은 창고에서 먼저 낸다. */
+  public trade(eventId: number, index: number, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId), n = this.nights;
+    const e = this.dayEvents.find((other) => other.id === eventId);
+    const offer = e?.offers?.[index];
+    if (!p?.isAlive || !n || !e || !offer || offer.sold || Math.hypot(e.x - p.x, e.y - p.y) > 5) return false;
+    const short = offer.cost.find((c) => this.teamCount(c.id, playerId) < c.count);
+    if (short) {
+      this.emitToast(`재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`, playerId);
+      return false;
+    }
+    const gain = offer.gain;
+    const tech = n.tech;
+    const spec = gain.kind === 'blueprint' && tech?.current ? findResearch(tech.current) : undefined;
+    if (gain.kind === 'blueprint' && !spec) {
+      this.emitToast('연구소에서 연구를 먼저 골라 주세요.', playerId);
+      return false;
+    }
+    this.spend(p, offer.cost);
+    if (!offer.repeat) offer.sold = true;
+    if (gain.kind === 'item') this.gift(p, gain.id, gain.count);
+    else if (gain.kind === 'ammo') n.ammo = { type: gain.ammo, charges: (n.ammo?.type === gain.ammo ? n.ammo.charges : 0) + gain.shots };
+    else if (gain.kind === 'relic') {
+      const relic = this.takeRelic('hold', Math.floor(e.x), Math.floor(e.y));
+      this.gift(p, relic.id, relic.count);
+    } else {
+      // 남은 자원의 절반을 채운다. 연구는 연구소가 이어서 마친다.
+      const paid = (tech!.paid[spec!.id] ??= {});
+      for (const need of spec!.cost) paid[need.id] = (paid[need.id] ?? 0) + Math.ceil((need.count - (paid[need.id] ?? 0)) / 2);
+    }
+    this.emitToast(`상인에게서 ${offer.name}을(를) 샀어요.`, playerId);
+    return true;
+  }
+
   public get outposts(): readonly Outpost[] {
     return this.nights?.outposts ?? [];
   }
@@ -2256,6 +2436,7 @@ export class GameSimulation {
     const near = this.world.getModifiedTiles().filter(({ coord, newTile }) => coord.layer === at.layer &&
       Math.hypot(coord.x - at.x, coord.y - at.y) <= OUTPOST.RADIUS && buildingFor(newTile.object, this.buildingMod(coord)?.kind));
     for (const { coord } of near) this.destroyTileObject(coord, null);
+    this.news(`${name} 전초기지를 뺏겼어`);
     this.enemies.splice(0, this.enemies.length, ...this.enemies.filter((e) => !(e.raidTarget?.x === at.x && e.raidTarget.y === at.y)));
     this.spawnNest('plains_nest', 'small', at).born = this.day;
     if (this.nights?.raidOn) this.nights.raidOn = this.nights.raidOn.filter((k) => k !== tileKey(at));
@@ -2369,7 +2550,7 @@ export class GameSimulation {
   }
 
   public get era(): number {
-    return currentEra(this.nights?.tech?.done ?? [], this.nights?.tier ?? 0);
+    return currentEra(this.nights?.tech?.done ?? [], this.nights?.tier ?? 0, this.nights?.data ?? 0);
   }
 
   public get connectRadius(): number {
@@ -2416,6 +2597,7 @@ export class GameSimulation {
     }
     if (spec.cost.some((need) => (paid[need.id] ?? 0) < need.count)) return;
     const before = this.era;
+    this.news(`연구를 마쳤어: ${spec.name}`);
     tech.done.push(spec.id);
     tech.current = null;
     delete tech.paid[spec.id];
@@ -3683,6 +3865,12 @@ export class GameSimulation {
     const held = p.inventory.getSlot(p.selectedHotbarSlot);
     const heldDef = getItemDefinition(held.id);
     const aimed = this.getAimedTile(aimWorldX, aimWorldY, p.id);
+
+    const event = this.dayEvents.find((e) => p.layer === 0 && Math.hypot(e.x - aimWorldX, e.y - aimWorldY) < 1.2 && Math.hypot(e.x - p.x, e.y - p.y) <= 3.5);
+    if (event) {
+      this.useDayEvent(p, event);
+      return;
+    }
 
     if (heldDef.category === ItemCategory.Tool && heldDef.toolKind === ToolKind.Wrench && this.isWithinReach(aimed, p.id)) {
       const tile = this.world.getTile(aimed);
@@ -7613,6 +7801,7 @@ export class GameSimulation {
     const n = this.nights!, core = this.coreState!;
     const first = !n.losses;
     n.losses = (n.losses ?? 0) + 1;
+    this.news('코어가 깨졌다가 다시 켜졌어');
     this.clearRaid();
     if (first) {
       this.restoreLosses();

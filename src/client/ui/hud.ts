@@ -684,7 +684,7 @@ export class Stage1Hud {
   }
 
   private renderPrompt(sim: GameSimulation): void {
-    this.prompt = this.hasBlockingPanel() ? null : interactPrompt(sim, this.lastAim);
+    this.prompt = this.hasBlockingPanel() || !this.buildingPanel.element.hidden ? null : interactPrompt(sim, this.lastAim);
     const prompt = this.prompt;
     if (!prompt) return;
     const key = !isTouchDevice() ? deviceWording(prompt.key)
@@ -3108,6 +3108,16 @@ export class Stage1Hud {
       ctx.lineTo(nx, ny + r);
       ctx.lineTo(nx - r, ny);
       ctx.closePath();
+      ctx.fill();
+    }
+
+    // 낮 사건: 노란 점, 상인은 초록.
+    for (const e of center.layer === 0 ? sim.dayEvents : []) {
+      const ex = Math.min(size - 4, Math.max(4, half + (e.x - center.x) / step));
+      const ey = Math.min(size - 4, Math.max(4, half + (e.y - center.y) / step));
+      ctx.fillStyle = e.kind === 'merchant' ? '#4ac27a' : '#ffe14a';
+      ctx.beginPath();
+      ctx.arc(ex, ey, 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
 

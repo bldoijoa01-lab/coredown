@@ -8,6 +8,7 @@ const countFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 })
 function journalTitle(entry: RoomJournalEntry): string {
   switch (entry.kind) {
     case 'built': return entry.object === TileObjectType.RestoredWreck ? '함선 비상 전원 복원' : `${getObjectDefinition(entry.object).displayName} 설치`;
+    case 'news': return entry.text;
     case 'raid_cleared': return `${entry.wave}차 습격 방어 완료`;
     case 'outpost_started': return '정찰 전초기지 위치 지정';
     case 'outpost_step': return `정찰 전초기지 · ${OUTPOST_STEPS.find(step => step.id === entry.step)?.label ?? '목표 충족'}`;
@@ -110,7 +111,10 @@ export class RoomJournalPanel {
         : changes.length === 0 ? '지난 방문 이후 기록된 변화가 없어요.'
         : missingOlder || changes.length > 5 ? '지난 방문 이후 주요 변화 중 최근 5건이에요.' : '지난 방문 이후 거점에 생긴 변화예요.';
     this.showAll.hidden = all;
-    const visible = all ? this.entries : changes.slice(-5);
+    // 습격과 전초기지 소식이 설치 기록에 밀리지 않게 먼저 담는다.
+    const news = changes.filter(entry => entry.kind === 'news').slice(-5);
+    const others = news.length < 5 ? changes.filter(entry => entry.kind !== 'news').slice(news.length - 5) : [];
+    const visible = all ? this.entries : [...news, ...others].sort((a, b) => a.id - b.id);
     this.list.replaceChildren(...visible.slice().reverse().map(entry => this.renderEntry(entry)));
     if (!this.isOpen) { this.dialog.showModal(); this.close.focus(); }
   }
