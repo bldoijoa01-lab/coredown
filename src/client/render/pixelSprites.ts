@@ -389,7 +389,7 @@ function buildRockWallCanvas(mask: number, variant: number, oreCol?: string, ore
 }
 
 const ROCK_ORES: Partial<Record<TileObjectType, readonly [string, string]>> = {
-  [TileObjectType.CopperOreWall]: ['#f28b3d', '#ffd4a3'],
+  [TileObjectType.CopperOreWall]: ['#ff3d63', '#ffb3c2'],
   [TileObjectType.IronOreWall]: ['#b8cde8', '#ffffff'],
   [TileObjectType.RareOreWall]: ['#b06cff', '#f0c4ff'],
   [TileObjectType.CoalWall]: ['#14161c', '#6b7482'],

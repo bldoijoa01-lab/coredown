@@ -28,7 +28,8 @@ describe('overhaul stage 5: outposts', () => {
     expect(sim.tryBuild('outpost', at.x, at.y)).toBe(true);
     const vein = { x: at.x + 3, y: at.y, layer: 0 };
     expect(sim.world.getTile(vein).object).toBe(core.TileObjectType.QuartzWall);
-    expect(sim.tryBuild('miner', vein.x, vein.y)).toBe(true);
+    expect(sim.tryBuild('miner', vein.x, vein.y)).toBe(false);
+    expect(sim.tryBuild('miner', vein.x - 1, vein.y)).toBe(true);
     run(sim, 20);
     expect(sim.outposts[0]!.store[core.ItemId.Quartz]).toBeGreaterThan(0);
     expect(sim.stock.get(core.ItemId.Quartz) ?? 0).toBe(0);

@@ -48,7 +48,7 @@ const GATHER = '2번 칸을 누르고 나무·돌·풀을 마우스로 꾹 눌�
 const CRATE_COUNT = 3;
 const SALVAGE = '추락한 함선 옆 화물 상자를 가리키고 우클릭을 눌러 열어. 안에 든 건 Shift+클릭으로 가방에 담아.';
 const NAMES: Partial<Record<ItemId, string>> = {
-  [ItemId.Wood]: '목재', [ItemId.Stone]: '돌', [ItemId.Fiber]: '섬유', [ItemId.CopperIngot]: '구리 주괴', [ItemId.CopperOre]: '구리 광석',
+  [ItemId.Wood]: '목재', [ItemId.Stone]: '돌', [ItemId.Fiber]: '섬유', [ItemId.CopperOre]: '붉은 크리스탈',
 };
 
 const SPEARS = [ItemId.WoodSpear, ItemId.CopperSword, ItemId.IronSword, ItemId.BoltRifle, ItemId.Shotgun, ItemId.StormSpear, ItemId.FrostBlade, ItemId.BurstRifle];
@@ -119,15 +119,15 @@ export function starterTask(s: StarterState): StarterTask | null {
       ? task('작업대 놓기', '아래 칸에서 작업대를 골라 코어 근처 땅에 놔.')
       : task('작업대 만들기', `제대로 된 장비를 만들려면 작업대부터야. ${GATHER}`, [[ItemId.Wood, 4], [ItemId.Stone, 2]], 'C를 눌러 ‘작업대’를 만들어.');
     case 4: if (teammateMade('furnace', ItemId.FurnaceItem)) {
-        return task('용광로 기다리기', '동료가 용광로를 갖고 있어. 북동쪽에서 구리 광석을 캐 둬.');
+        return task('용광로 기다리기', '동료가 용광로를 갖고 있어. 함선 옆에서 붉은 크리스탈을 캐 둬.');
       }
       return s.count(ItemId.FurnaceItem) > 0
       ? task('용광로 놓기', '아래 칸에서 용광로를 골라 땅에 놔.')
       : task('용광로 만들기', `광석을 녹일 불이 필요해. ${GATHER}`, [[ItemId.Stone, 10], [ItemId.Wood, 4]], '작업대 옆에서 C를 눌러 ‘용광로’를 만들어.');
     default: return s.count(ItemId.TurretItem) > 0
       ? task('포탑 세우기', '코어 근처에 세워. 세우면 탄약 없이 알아서 쏴.')
-      : task('첫 포탑 만들기', '북동쪽에 구리 반응이 있어. 곡괭이로 캐 와서 용광로(우클릭)에 광석이랑 목재를 넣고 주괴를 구워.',
-        [[ItemId.CopperIngot, 6], [ItemId.Stone, 5], [ItemId.Wood, 3]], '작업대 옆에서 C를 눌러 ‘기본 포탑’을 만들어. 거의 다 왔어.');
+      : task('첫 포탑 만들기', '함선 옆 붉은 광맥을 곡괭이로 캐 와.',
+        [[ItemId.CopperOre, 6], [ItemId.Stone, 5], [ItemId.Wood, 3]], '작업대 옆에서 C를 눌러 ‘기본 포탑’을 만들어. 거의 다 왔어.');
   }
 }
 
@@ -168,19 +168,19 @@ function teamTask(s: StarterState): StarterTask | null {
     return say(6, '탄약 공장 짓기', '대포는 그냥도 쏘지만 탄약이 있으면 더 세. T에서 ‘탄약 공장’을 골라 기지 곁에 지어. 기지 8칸 안에 있으면 저절로 이어져.', costs('ammo'));
   }
   if (!s.ammoReady && !s.minerLinked) {
-    return say(6, '탄약 만들기', '공장이 창고의 구리로 탄약을 만들고 있어. 구리가 없으면 멈춰. 공장을 우클릭하면 남은 탄약이 보여.', [[ItemId.CopperOre, 1]]);
+    return say(6, '탄약 만들기', '공장이 창고의 크리스탈로 탄약을 만들고 있어. 크리스탈이 없으면 멈춰. 공장을 우클릭하면 남은 탄약이 보여.', [[ItemId.CopperOre, 1]]);
   }
   if (!s.minerBuilt) {
-    return say(7, '채굴기 놓기', '창고의 구리는 곧 떨어져. 캐는 것도 맡기자. 동쪽 바위의 구리 광맥으로 가서 T에서 ‘채굴기’를 고르고 광맥 위를 눌러.', costs('miner'));
+    return say(7, '채굴기 놓기', '창고의 크리스탈은 곧 떨어져. 캐는 것도 맡기자. 함선 옆 붉은 광맥에 가서 T에서 ‘채굴기’를 고르고 광맥 바로 옆 칸을 눌러. 네 면에 다 붙일 수 있어.', costs('miner'));
   }
   if (!s.minerLinked) {
     if (s.flags.has('build:connector')) {
       return say(8, '연결기로 잇기', '아직 끊겨 있어. 기지에서부터 8칸 안에 하나, 거기서 또 8칸 안에 하나씩 채굴기까지 이어 놔. 놓을 때 보이는 원이 닿는 거리야.', costs('connector'));
     }
-    return say(8, '연결기로 잇기', '채굴기가 멀어서 멈춰 있어. T에서 ‘연결기’를 골라 기지와 채굴기 사이에 놔. 8칸 안에 닿으면 이어져서 구리가 알아서 흘러. 기지 가까운 쪽부터 놔.', costs('connector'));
+    return say(8, '연결기로 잇기', '채굴기가 멀어서 멈춰 있어. T에서 ‘연결기’를 골라 기지와 채굴기 사이에 놔. 8칸 안에 닿으면 이어져서 크리스탈이 알아서 흘러. 기지 가까운 쪽부터 놔.', costs('connector'));
   }
-  if (!s.ammoReady) return say(8, '탄약 기다리기', '구리가 들어오고 있어. 공장이 첫 탄약을 만들 때까지 잠깐만 기다려.');
-  return say(9, '첫 밤 막기', '회로 완성! 구리가 탄약이 되고 대포로 가. 이제 해가 져. 위쪽 알림의 방향에 벽이랑 포탑을 더 세워. 재료가 모자라면 캐서 코어(우클릭)에 넣어.');
+  if (!s.ammoReady) return say(8, '탄약 기다리기', '크리스탈이 들어오고 있어. 공장이 첫 탄약을 만들 때까지 잠깐만 기다려.');
+  return say(9, '첫 밤 막기', '회로 완성! 크리스탈이 탄약이 되고 대포로 가. 이제 해가 져. 위쪽 알림의 방향에 벽이랑 포탑을 더 세워. 재료가 모자라면 캐서 코어(우클릭)에 넣어.');
 }
 
 /** 첫 두 번의 습격 동안의 교신. 창으로 한 번, 포탑으로 한 번 막는다. */

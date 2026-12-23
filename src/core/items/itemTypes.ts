@@ -226,14 +226,14 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.CopperOre]: {
     id: ItemId.CopperOre,
-    displayName: '구리 광석',
+    displayName: '붉은 크리스탈',
     category: ItemCategory.Resource,
     maxStack: 99,
     toolTier: ToolTier.Hand,
     toolKind: ToolKind.None,
     miningPower: 10,
     placesObject: TileObjectType.None,
-    color: '#db8547',
+    color: '#ff4d6a',
   },
   [ItemId.IronOre]: {
     id: ItemId.IronOre,
@@ -293,7 +293,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.CopperPickaxe]: {
     id: ItemId.CopperPickaxe,
-    displayName: '구리 곡괭이',
+    displayName: '크리스탈 곡괭이',
     category: ItemCategory.Tool,
     maxStack: 1,
     toolTier: ToolTier.Copper,
@@ -327,7 +327,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.CopperAxe]: {
     id: ItemId.CopperAxe,
-    displayName: '구리 도끼',
+    displayName: '크리스탈 도끼',
     category: ItemCategory.Tool,
     maxStack: 1,
     toolTier: ToolTier.Copper,
@@ -361,7 +361,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.CopperShovel]: {
     id: ItemId.CopperShovel,
-    displayName: '구리 삽',
+    displayName: '크리스탈 삽',
     category: ItemCategory.Tool,
     maxStack: 1,
     toolTier: ToolTier.Copper,
@@ -385,7 +385,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.CopperWrench]: {
     id: ItemId.CopperWrench,
-    displayName: '구리 렌치',
+    displayName: '크리스탈 렌치',
     category: ItemCategory.Tool,
     maxStack: 1,
     toolTier: ToolTier.Copper,
@@ -409,7 +409,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.CopperSword]: {
     id: ItemId.CopperSword,
-    displayName: '구리 전투검',
+    displayName: '크리스탈 전투검',
     category: ItemCategory.Weapon,
     maxStack: 1,
     toolTier: ToolTier.Hand,
@@ -1215,7 +1215,7 @@ export function getTierDisplayName(tier: ToolTier): string {
     case ToolTier.Stone:
       return '돌 도구';
     case ToolTier.Copper:
-      return '구리 도구';
+      return '크리스탈 도구';
     case ToolTier.Iron:
       return '철 도구';
     default:

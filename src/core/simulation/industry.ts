@@ -24,6 +24,8 @@ export const MINER_WATTS = 20;
 export const COAL_FUEL_MULT = 3;
 
 export interface MinerState {
+  /** 광맥 옆에 붙은 채굴기. 없으면 예전의 광맥 위 채굴기라 불러올 때 돌려준다. */
+  face?: boolean;
   readonly coord: TileCoord;
   /** 채굴기가 올라앉은 광맥. 철거하면 되돌린다. */
   readonly vein: TileObjectType;
