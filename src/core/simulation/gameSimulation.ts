@@ -19,6 +19,7 @@ import { weatherAt, type Weather } from './weather';
 import { BALANCE, CORE_LEVELS, getSolarEfficiency, type Difficulty } from '../config/balance';
 import {
   CORE_MODULE_ITEMS,
+  CORE_UPGRADE_COSTS,
   CraftingSystem,
   type CraftingRecipe,
   CraftResult,
@@ -251,6 +252,9 @@ const RAID_SPAWN_MAX = 45;
 const RARE_MATERIALS: ReadonlySet<ItemId> = new Set([ItemId.NestCrystal, ItemId.BossHeart, ItemId.Crystal]);
 const ORES: ReadonlySet<ItemId> = new Set([ItemId.CopperOre, ItemId.IronOre, ItemId.RareOre, ItemId.Coal, ItemId.TinOre, ItemId.Quartz]);
 const WALLS: ReadonlySet<TileObjectType> = new Set([TileObjectType.WoodWall, TileObjectType.StoneWallBuilt, TileObjectType.ReinforcedWall, TileObjectType.GlassWall]);
+
+/** 코어 등급이 올라야 짓는 포탑. */
+const TURRET_CORE_LEVEL: Partial<Record<string, 2 | 3>> = { cannon: 2, turret: 3 };
 
 export class GameSimulation {
   public readonly world: WorldMap;
@@ -2576,6 +2580,9 @@ export class GameSimulation {
   /** 아직 연구하지 않아 지을 수 없으면 그 연구 이름. */
   public lockedBy(buildingId: string): string | null {
     const need = this.nights ? researchFor(buildingId) : undefined;
+    // 대포는 첫 업그레이드, 화살 포탑은 두 번째 업그레이드 뒤에 짓는다.
+    const core = this.nights ? TURRET_CORE_LEVEL[buildingId] : undefined;
+    if (core && (this.coreState?.level ?? 1) < core) return `코어 Lv.${core}`;
     if (buildingId === 'rocket') return this.nights && this.era < ERA_NAMES.length ? '우주 시대' : null;
     return need && !this.researched(need.id) ? need.name : null;
   }
@@ -3180,7 +3187,8 @@ export class GameSimulation {
     const post = spec.id === 'outpost' ? this.outpostProblem(target) : null;
     if (post) return post;
     const locked = this.lockedBy(spec.id);
-    if (locked) return spec.id === 'rocket' ? '다섯 번째 ‘우주’ 시대가 돼야 지을 수 있어요.' : `연구소에서 '${locked}'을(를) 먼저 연구해 주세요.`;
+    if (locked) return spec.id === 'rocket' ? '다섯 번째 ‘우주’ 시대가 돼야 지을 수 있어요.'
+      : locked.startsWith('코어') ? `코어를 우클릭해 ${locked.slice(3)}로 올리면 지을 수 있어요.` : `연구소에서 '${locked}'을(를) 먼저 연구해 주세요.`;
     if (spec.id === 'rocket' && this.rocketState) return '탈출 로켓은 하나만 지을 수 있어요.';
     if (short) return `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`;
     if (spec.object === TileObjectType.AutoMiner && this.veinBeside(target) === undefined) return '채굴기는 광맥 바로 옆(위·아래·양옆)에 지어요.';
@@ -3224,7 +3232,7 @@ export class GameSimulation {
     const wall = WALL_UPGRADES[tile.object];
     const level = mod.level ?? 1;
     if (wall === undefined && level >= MAX_LEVEL[this.coreState.level]) {
-      this.emitToast('대습격을 이겨 코어 등급을 올리면 더 올릴 수 있어요.', playerId);
+      this.emitToast('코어 등급을 올리면 더 올릴 수 있어요.', playerId);
       return false;
     }
     const short = cost.find((c) => this.teamCount(c.id, playerId) < c.count);
@@ -4299,12 +4307,29 @@ export class GameSimulation {
     this.power.setDemand(coreId, modDemand + attractedDrain);
   }
 
+  /** 코어 곁에서 창고(모자라면 가방) 자원으로 등급을 올린다. */
   public tryUpgradeCore(playerId = this.localPlayerId): { ok: boolean; reason?: string } {
     const p = this.players.get(playerId);
     const core = this.coreState;
-    if (!p || !core || !this.coreCoord) return { ok: false, reason: 'no_core' };
-    this.emitToast('코어 등급은 대습격을 이기면 올라가요.', playerId);
-return { ok: false, reason: 'great_raid_only' };
+    const at = this.coreCoord;
+    if (!p?.isAlive || !core || !at) return { ok: false, reason: 'no_core' };
+    if (core.level >= 3) return { ok: false, reason: 'max_level' };
+    if (p.layer !== at.layer || Math.hypot(at.x + 0.5 - p.x, at.y + 0.5 - p.y) > BALANCE.ROCKET_BOARD_RADIUS) {
+      this.emitToast('코어 곁에서 올릴 수 있어요.', playerId);
+      return { ok: false, reason: 'too_far' };
+    }
+    const level = (core.level + 1) as 2 | 3;
+    const cost = CORE_UPGRADE_COSTS[level];
+    const short = cost.find(({ id, count }) => this.teamCount(id, playerId) < count);
+    if (short) {
+      this.emitToast(`재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`, playerId);
+      return { ok: false, reason: 'materials' };
+    }
+    this.spend(p, cost);
+    this.setCoreLevel(level);
+    this.emitToast(level === 2 ? '코어가 Lv.2가 됐어요! 이제 대포를 만들 수 있어요.' : '코어가 Lv.3이 됐어요! 이제 화살 포탑을 만들 수 있어요.');
+    for (const listener of this.milestoneListeners) listener();
+    return { ok: true };
   }
 
   public tryInstallCoreModule(
@@ -7491,14 +7516,15 @@ return;
     return [...this.miners.values()].some((m) => m.vein !== TileObjectType.None && this.isLinked(m.coord, hubs));
   }
 
-  /** 대포(포탑)·탄약·이어진 채굴기가 갖춰지면 첫날 준비가 끝나고 해가 다시 움직인다. */
+  /** 벽·이어진 채굴기·연결기를 갖추면 첫날 준비가 끝나고 해가 다시 움직인다. */
   private tickFirstDay(): void {
     if (!isFirstDay(this.guideFlags)) return;
     // 이미 밤이면(늦게 켠 월드) 배우는 시간은 끝난 것이다.
     if (this.isNight()) { this.guideFlags.add(FIRST_DAY_DONE); return; }
-    if (!this.turrets.size || !this.nights?.ammo?.charges || !this.minerLinked) return;
+    const walled = ['wood_wall', 'stone_wall', 'reinforced_wall'].some((id) => this.guideFlags.has(`build:${id}`));
+    if (!walled || !this.minerLinked || !this.guideFlags.has('build:connector')) return;
     this.guideFlags.add(FIRST_DAY_DONE);
-    this.emitToast('회로 완성! 크리스탈 → 탄약 → 대포가 알아서 이어져요. 이제 곧 첫 밤이 와요.');
+    this.emitToast('준비 끝! 이제 곧 첫 밤이 와요. 창을 들고 벽을 지켜요.');
     for (const listener of this.milestoneListeners) listener();
   }
 
@@ -7507,14 +7533,18 @@ return;
     return isFirstDay(this.guideFlags) || (this.guideFlags.has(PROLOGUE_START) && nextPrologueWave(this.guideFlags) !== null);
   }
 
+  /** 대습격을 더 부를 일이 없는지. 엔진에 넣을 심장이 모자라면 5승 뒤에도 부를 수 있다. */
+  public get greatRaidDone(): boolean {
+    const needsHeart = !!this.rocketState && this.rocketState.stage < 2 && (this.stock.get(ItemId.BossHeart) ?? 0) < 2;
+    return (this.nights?.tier ?? 0) >= MAX_TIER && !needsHeart;
+  }
+
   /** 낮에 코어에서 대습격에 동의한다. 접속자의 과반이면 그날 밤에 온다. */
   public callGreatRaid(playerId = this.localPlayerId): boolean {
     const n = this.nights;
     const p = this.players.get(playerId);
     if (!n || !p?.isAlive || !this.coreCoord || n.great) return false;
-    // 엔진에 넣을 심장이 모자라면 5승 뒤에도 부를 수 있다.
-    const needsHeart = !!this.rocketState && this.rocketState.stage < 2 && (this.stock.get(ItemId.BossHeart) ?? 0) < 2;
-    if ((n.tier ?? 0) >= MAX_TIER && (this.coreState?.level ?? 1) >= 3 && !needsHeart) return false;
+    if (this.greatRaidDone) return false;
     if (this.practicing) {
       this.emitToast('첫 밤 준비를 먼저 마쳐 주세요.', playerId);
       return false;
@@ -7540,14 +7570,10 @@ return;
     const before = this.era;
     n.tier = Math.min(MAX_TIER, (n.tier ?? 0) + 1);
     this.announceEra(before);
-    const core = this.coreState!;
-    const level = Math.min(3, core.level + 1) as 2 | 3;
-    const grown = level > core.level;
-    this.setCoreLevel(level);
     this.addStock(ItemId.BossHeart, 1);
     this.addStock(ItemId.NestCrystal, 3);
     this.emitToast('대습격 대장에게서 보스의 심장 1개와 괴수 핵 3개를 얻었어요.');
-    this.emitToast(grown ? `대습격을 막아 냈어요! 코어가 Lv.${level}이 됐어요.` : '대습격을 막아 냈어요! 밤이 더 거세지고 그만큼 더 버틸 만해졌어요.');
+    this.emitToast('대습격을 막아 냈어요! 밤이 더 거세지고, 다음 시대가 가까워졌어요.');
   }
 
   private setCoreLevel(level: 1 | 2 | 3): void {

@@ -77,7 +77,7 @@ export interface NightState {
   phoenix?: string[];
   /** 오늘 밤 비상 발전을 쓴 초. */
   backupUsed?: number;
-  /** 깬 대습격 수. 밤의 세기와 코어 등급을 정한다. */
+  /** 깬 대습격 수. 밤의 세기와 시대를 정한다. */
   tier?: number;
   /** 대습격 호출에 동의한 사람. */
   greatVotes?: string[];

@@ -25,7 +25,7 @@ const around = (c: { x: number; y: number }, r: number) => {
 const step = (sim: core.GameSimulation, spear = true) => starterTask({
   hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: 1, flags: sim.guideFlags, players: 1, furnaces: 0, shared: false, geared: false,
   count: (id) => (id === ItemId.WoodSpear && spear ? 1 : sim.teamCount(id)), shipBase: true, moved: true, crates: 0, teamBuild: true,
-  firstNightDone: (sim.nights?.night ?? 1) > 1, minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked, ammoReady: (sim.nights?.ammo?.charges ?? 0) > 0,
+  firstNightDone: (sim.nights?.night ?? 1) > 1, minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked,
 } satisfies StarterState);
 
 describe('천천히 배우는 첫날', () => {
@@ -42,39 +42,36 @@ describe('천천히 배우는 첫날', () => {
     expect(back.practicing).toBe(true);
   });
 
-  it('leads cannon → ammo → miner → connector from the starting stock alone, then survives the first night', () => {
+  it('leads wall → miner → connector from the starting stock alone, then survives the first night', () => {
     for (const seed of [7919, 7919 * 4, 7919 * 11, 42]) {
       const sim = world(seed);
       const base = sim.coreCoord!;
       expect(step(sim, false)?.step).toBe(3);
-      expect(step(sim)).toMatchObject({ step: 5, title: '대포 깔기' });
-      expect(touchWording(step(sim)!.how)).toContain('‘짓기’ 버튼을 눌러 ‘대포’');
-      build(sim, 'cannon', around({ x: base.x, y: base.y + 3 }, 3));
-      expect(step(sim)?.title).toBe('탄약 공장 짓기');
-      build(sim, 'ammo', around({ x: base.x + 3, y: base.y + 3 }, 3));
-      expect(step(sim)?.title).toBe('탄약 만들기');
-      run(sim, 9);
-      expect(sim.nights!.ammo!.charges).toBe(core.AMMO.SHOTS);
+      expect(step(sim)).toMatchObject({ step: 5, title: '벽부터 둘러!' });
+      expect(touchWording(step(sim)!.how)).toContain('‘짓기’ 버튼을 눌러 ‘나무 벽’');
+      expect(sim.buildProblem('cannon', { x: base.x, y: base.y + 3, layer: 0 })).toContain('Lv.2');
+      build(sim, 'wood_wall', around({ x: base.x, y: base.y + 5 }, 3));
       expect(step(sim)?.title).toBe('채굴기 놓기');
-      // 함선 옆 광맥의 네 면에 붙인다. 코어 곁이라 바로 이어진다.
+      // 함선 옆 광맥의 네 면에 붙인다.
       const faces = around(base, 8).filter((c) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
         sim.world.getTile({ x: c.x + dx!, y: c.y + dy!, layer: 0 }).object === TileObjectType.CopperOreWall));
       expect(faces.length).toBeGreaterThan(0);
       build(sim, 'miner', faces);
+      expect(sim.practicing).toBe(true);
+      expect(step(sim)?.title).toBe('연결기 놓기');
+      build(sim, 'connector', around({ x: base.x + 6, y: base.y }, 2));
       run(sim, .2);
       expect(sim.practicing).toBe(false);
       run(sim, .2);
       expect(sim.nights!.planned).toBe(true);
       expect(step(sim)?.title).toBe('첫 밤 막기');
-      run(sim, 60);
-      expect(sim.nights!.ammo!.charges).toBeGreaterThan(100);
       sim.player.x = base.x + .5; sim.player.y = base.y + 2;
       let met = 0;
       for (let i = 0; i < 9000 && sim.nights!.night === 1; i++) { sim.tick(.1, core.createEmptyInput()); met = Math.max(met, sim.enemies.filter((e) => !e.isNestGuard && !e.nightRoamer).length); }
       expect(met).toBeGreaterThan(0);
       expect(sim.nights!.night).toBe(2);
       expect(sim.nights!.losses ?? 0).toBe(0);
-      expect(step(sim)).toBeNull();
+      expect(sim.coreState!.level).toBe(1);
     }
   });
 
@@ -90,6 +87,20 @@ describe('천천히 배우는 첫날', () => {
     const sim = world(7);
     expect(sim.setAmmo('flame')).toBe(false);
     expect(sim.setAmmo('pierce')).toBe(true);
-    expect([sim.lockedBy('cannon'), sim.lockedBy('ammo')]).toEqual([null, null]);
+    expect([sim.lockedBy('cannon'), sim.lockedBy('turret'), sim.lockedBy('ammo')]).toEqual(['코어 Lv.2', '코어 Lv.3', null]);
+  });
+
+  it('raises the core with resources beside it, opening cannon then arrow turret', () => {
+    const sim = world(7);
+    const base = sim.coreCoord!;
+    sim.player.x = base.x + 1.5; sim.player.y = base.y + .5;
+    expect(sim.tryUpgradeCore().reason).toBe('materials');
+    for (const id of [ItemId.CopperOre, ItemId.Wood, ItemId.Stone, ItemId.IronOre]) sim.stock.set(id, 200);
+    expect(sim.tryUpgradeCore().ok).toBe(true);
+    expect([sim.coreState!.level, sim.stock.get(ItemId.CopperOre), sim.stock.get(ItemId.Wood)]).toEqual([2, 170, 150]);
+    expect([sim.lockedBy('cannon'), sim.lockedBy('turret')]).toEqual([null, '코어 Lv.3']);
+    expect(sim.tryUpgradeCore().ok).toBe(true);
+    expect([sim.coreState!.level, sim.stock.get(ItemId.IronOre), sim.lockedBy('turret')]).toEqual([3, 160, null]);
+    expect(sim.tryUpgradeCore().reason).toBe('max_level');
   });
 });

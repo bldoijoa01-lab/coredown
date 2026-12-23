@@ -705,16 +705,16 @@ export const ROCKET_STAGE_SPECS: readonly RocketStageSpec[] = [
     { id: ItemId.IronIngot, count: 800 }, { id: ItemId.RareIngot, count: 200 }, { id: ItemId.MechanicalPart, count: 250 } ] },
 ];
 
+/** 코어 등급은 자원으로 올린다(docs/GAME_DESIGN.md '처음 10분'). 수치는 초안. */
 export const CORE_UPGRADE_COSTS: Record<2 | 3, readonly RecipeIngredient[]> = {
   2: [
-    { id: ItemId.CopperOre, count: 20 },
-    { id: ItemId.IronIngot, count: 15 },
-    { id: ItemId.NestCrystal, count: 3 },
+    { id: ItemId.CopperOre, count: 30 },
+    { id: ItemId.Wood, count: 50 },
+    { id: ItemId.Stone, count: 50 },
   ],
   3: [
-    { id: ItemId.IronIngot, count: 40 },
-    { id: ItemId.RareIngot, count: 20 },
-    { id: ItemId.NestCrystal, count: 8 },
+    { id: ItemId.CopperOre, count: 80 },
+    { id: ItemId.IronOre, count: 40 },
   ],
 };
 
