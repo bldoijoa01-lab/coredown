@@ -92,6 +92,14 @@ const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.ShotgunAmmo]: [['탄약 공장이 만들어요. 산탄총을 갖고 코어 곁에 가면 저절로 차요']],
   [ItemId.NestCrystal]: [[goto('nest', '외계 둥지'), ' 파괴 (클수록 많이 나와요), 대습격 승리, 공성 대장']],
   [ItemId.BossHeart]: [['대습격을 이기면 창고에 1개 들어와요']],
+  [ItemId.Carapace]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
+  [ItemId.VenomSac]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
+  [ItemId.BigBone]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
+  [ItemId.FineWood]: [['손으로 우클릭 채집하면 가끔 창고에 들어와요']],
+  [ItemId.FineStone]: [['손으로 우클릭 채집하면 가끔 창고에 들어와요']],
+  [ItemId.FineCrystal]: [['손으로 우클릭 채집하면 가끔 창고에 들어와요']],
+  [ItemId.FineIron]: [['손으로 우클릭 채집하면 가끔 창고에 들어와요']],
+  [ItemId.FineTitanium]: [['손으로 우클릭 채집하면 가끔 창고에 들어와요']],
   [ItemId.Crystal]: [['밤에 노려진 전초기지를 곁에서 지키면 새벽에 창고로 들어와요']],
   [ItemId.RareOre]: [[goto('nest', '큰 외계 둥지'), ' 파괴']],
   [ItemId.BatteryItem]: [['함선 잔해 보상, 화물칸 상자']],
@@ -177,6 +185,14 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.OutpostItem]: '먼 지역에 놓으면 새 기지가 돼요. 코어에서 40칸 넘게 떨어져야 해요.',
   [ItemId.GathererItem]: '나무나 바위 2칸 안에 지으면 목재·돌이 팀 창고로 들어와요. 연결기로 코어까지 이어야 해요.',
   [ItemId.BossHeart]: '대습격 대장의 심장이에요. 로켓 엔진에 들어가요.',
+  [ItemId.Carapace]: '사람이 잡은 벌레에게서 채집해요. 무기에 ‘방어’ 특성을 줘요.',
+  [ItemId.VenomSac]: '벌레에게서 가끔, 포자 괴수에게서 늘 나와요. 무기에 ‘독’ 특성을 줘요.',
+  [ItemId.BigBone]: '중장갑 괴수와 공성 대장에게서 채집해요. 무기에 ‘묵직함’ 특성을 줘요.',
+  [ItemId.FineWood]: '나무를 손으로 채집하면 가끔 나와요. 더 강한 ‘가벼움’ 특성이에요.',
+  [ItemId.FineStone]: '바위를 손으로 채집하면 가끔 나와요. 더 강한 ‘묵직함’ 특성이에요.',
+  [ItemId.FineCrystal]: '크리스탈을 손으로 채집하면 가끔 나와요. 더 강한 ‘뜨거움’ 특성이에요.',
+  [ItemId.FineIron]: '철 광맥을 손으로 채집하면 가끔 나와요. 더 강한 ‘단단함’ 특성이에요.',
+  [ItemId.FineTitanium]: '티타늄 광맥을 손으로 채집하면 가끔 나와요. 더 강한 ‘예리함’ 특성이에요.',
   [ItemId.Crystal]: '전초기지를 지켜야 얻는 결정이에요. 로켓 연료에 들어가요.',
   [ItemId.MechanicalPart]: '고급 설비와 로켓에 들어가는 부품이에요.',
   [ItemId.RocketPadItem]: '행성을 떠나는 로켓의 발사대예요.',
@@ -263,7 +279,8 @@ const ITEM_LEGEND: Partial<Record<ItemId, readonly [string, string]>> = {
 
 const FARM_ITEMS = new Set<ItemId>([ItemId.PlanterItem, ItemId.GrainSeed, ItemId.Spore, ItemId.Grain, ItemId.Mushroom,
   ItemId.GrowTrayItem, ItemId.CookTableItem, ItemId.PotItem]);
-const RESOURCE_ITEMS = new Set<ItemId>([ItemId.Bronze, ItemId.SteelPlate, ItemId.AlloyPlate, ItemId.Glass, ItemId.CopperIngot, ItemId.IronIngot, ItemId.RareIngot, ItemId.NestCrystal, ItemId.MechanicalPart]);
+const RESOURCE_ITEMS = new Set<ItemId>([ItemId.Bronze, ItemId.SteelPlate, ItemId.AlloyPlate, ItemId.Glass, ItemId.CopperIngot, ItemId.IronIngot, ItemId.RareIngot, ItemId.NestCrystal, ItemId.MechanicalPart,
+  ItemId.Carapace, ItemId.VenomSac, ItemId.BigBone, ItemId.FineWood, ItemId.FineStone, ItemId.FineCrystal, ItemId.FineIron, ItemId.FineTitanium]);
 
 function chapterOf(id: ItemId): Chapter {
   const { category } = ITEM_REGISTRY[id];
