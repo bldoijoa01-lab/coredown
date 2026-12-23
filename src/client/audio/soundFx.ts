@@ -372,6 +372,14 @@ export class SoundFx {
     if (stage >= 3) this.tone(220, 880, 0.7, 'triangle', 0.09, 0.2);
   }
 
+  /** 제작소의 망치질. 팀원 것은 작게 들린다. */
+  public playHammer(mine: boolean): void {
+    const pitch = 0.94 + Math.random() * 0.12, loud = mine ? 1 : 0.45;
+    this.tone(1250 * pitch, 900 * pitch, 0.07, 'triangle', 0.035 * loud);
+    this.tone(190 * pitch, 95, 0.06, 'sine', 0.07 * loud);
+    this.noiseBurst(0.035, 2600 * pitch, 0.04 * loud, 'bandpass');
+  }
+
   public playCraft(): void {
     this.tone(520, 740, 0.065, 'triangle', 0.055);
     this.tone(740, 980, 0.08, 'sine', 0.045, 0.04);
