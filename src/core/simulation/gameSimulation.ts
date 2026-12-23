@@ -50,6 +50,7 @@ import { BiomeType, GroundType, TileObjectType, footprint, footprintCenter, isOb
 import { FIRST_DAY, FIRST_DAY_DONE, FIRST_DAY_START, isFirstDay } from './firstDay';
 import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
 import { WILD } from './wildlife';
+import { DEN, denLayout, denReward, siteStage, type ExpeditionSite } from './expeditions';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
 import { FINE_OF, GATHER, carcassName, carcassYields, isGatherable, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
@@ -283,6 +284,9 @@ export interface RemovedModules {
   readonly greenhouse?: { readonly slots: readonly { readonly crop: ItemId }[] } | null;
   readonly greenhouseContributions?: readonly (readonly [ItemId, number])[];
 }
+
+/** 굴을 다시 만들 때 치워도 되는 자연물. */
+const DEN_SOFT: ReadonlySet<TileObjectType> = new Set([TileObjectType.StoneWall, TileObjectType.AlienTree, TileObjectType.GlowTree, TileObjectType.CrystalTree]);
 
 export class GameSimulation {
   public readonly world: WorldMap;
@@ -1091,6 +1095,7 @@ export class GameSimulation {
       this.guideOnce('nest-signal', '둥지가 활동 신호에 반응해요. F4에서 신호 반경을 확인하세요.');
     }
     this.tickSiteGuards();
+    this.tickExpeditions();
     this.noteFinds();
     evaluateAdvancements(this);
     evaluateLore(this);
@@ -1122,6 +1127,106 @@ export class GameSimulation {
     if (!relic) return { ...RELIC_FALLBACK };
     this.guideFlags.add(relicFlag(relic.id));
     return { id: relic.id, count: 1 };
+  }
+
+  public get expeditions(): readonly ExpeditionSite[] {
+    return this.nights?.sites ?? [];
+  }
+
+  /** 괴수 굴: 생기고, 다가가면 깨어나고, 비우면 며칠 뒤 다시 생긴다. */
+  private tickExpeditions(): void {
+    const n = this.nights, core = this.coreCoord;
+    if (!n || !core || this.day < DEN.DAY) return;
+    const site = n.sites?.find((s) => s.kind === 'den');
+    if (!site) { this.foundDen(); return; }
+    if (site.cleared !== undefined) {
+      if (this.day < site.cleared + DEN.RESPAWN_DAYS) return;
+      delete site.cleared;
+      site.born = this.day;
+      site.visit += 1;
+      this.shapeDen(site);
+      this.emitToast(`도담 · ${this.sideOf({ ...site, layer: 0 })}쪽 괴수 굴에 새 주인이 들었어. 지도(M)를 봐.`);
+      this.news('괴수 굴에 새 주인이 들었어');
+      return;
+    }
+    if (this.enemies.some((e) => e.den)) return;
+    const near = this.getConnectedPlayers().some((p) => p.isAlive && p.layer === 0 && Math.hypot(p.x - site.x - 0.5, p.y - site.y - 0.5) <= DEN.WAKE);
+    if (near) this.wakeDen(site);
+  }
+
+  private foundDen(): void {
+    const n = this.nights!, core = this.coreCoord!;
+    const roll = (i: number): number => this.nestRand(i + 4211, 7);
+    // 바위산 속이면 들어갈 길이 없으므로 탁 트인 곳을 먼저 찾고, 없으면 조건을 늦춘다.
+    for (let i = 0; i < 300; i++) {
+      const angle = roll(i) * Math.PI * 2, far = DEN.NEAR + roll(i + 100) * (DEN.FAR - DEN.NEAR);
+      const x = Math.floor(core.x + Math.cos(angle) * far), y = Math.floor(core.y + Math.sin(angle) * far);
+      const reach = DEN.RADIUS + 1;
+      if (!this.world.isInBounds({ x: x - reach, y: y - reach, layer: 0 }) || !this.world.isInBounds({ x: x + reach, y: y + reach, layer: 0 })) continue;
+      if (this.nests.some((nest) => Math.hypot(nest.x - x, nest.y - y) < 14) || this.outposts.some((o) => Math.hypot(o.x - x, o.y - y) < 24)) continue;
+      if (this.landmarkSites.some((mark) => Math.hypot(mark.x - x, mark.y - y) < 14)) continue;
+      const clear = denLayout(() => 1).every(({ dx, dy }) => !isPlayerBuiltStructure(this.world.getTile({ x: x + dx, y: y + dy, layer: 0 }).object));
+      if (!clear || this.solidShare(x, y, DEN.RADIUS + 3) > (i < 200 ? 0.2 : 0.45)) continue;
+      const site: ExpeditionSite = { kind: 'den', x, y, born: this.day, visit: 0 };
+      (n.sites ??= []).push(site);
+      this.shapeDen(site);
+      this.emitToast(`도담 · ${this.sideOf({ x, y, layer: 0 })}쪽에 괴수 굴이 보여. 주인을 잡으면 괴수 핵이 나와. 지도(M)를 봐.`);
+      this.news('괴수 굴을 찾았어');
+      return;
+    }
+  }
+
+  /** 둘레에서 막힌 칸의 비율. */
+  private solidShare(x: number, y: number, reach: number): number {
+    let solid = 0, all = 0;
+    for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++, all++) {
+      if (this.world.isSolid({ x: x + dx, y: y + dy, layer: 0 })) solid++;
+    }
+    return solid / all;
+  }
+
+  /** 굴의 바위를 다시 쌓는다. 광맥과 사람이 지은 것은 건드리지 않는다. */
+  private shapeDen(site: ExpeditionSite): void {
+    for (const { dx, dy, wall } of denLayout((i) => this.nestRand(i + 977 * (site.visit + 1), 11))) {
+      const at = { x: site.x + dx, y: site.y + dy, layer: 0 };
+      const tile = this.world.getTile(at);
+      const loose = tile.object === TileObjectType.None || DEN_SOFT.has(tile.object);
+      if (!loose) continue;
+      const object = wall ? TileObjectType.StoneWall : TileObjectType.None;
+      if (object !== tile.object) this.world.setTile(at, createTileWithObject(tile.ground, tile.biome, object));
+    }
+  }
+
+  private wakeDen(site: ExpeditionSite): void {
+    const team = Math.max(1, this.getConnectedPlayers().length);
+    const stage = siteStage(site, this.day);
+    const at = { x: site.x + 0.5, y: site.y + 0.5, key: `den:${site.x},${site.y}` };
+    const boss = this.spawnEnemy('tank', at.x, at.y, 0, { isNestGuard: true });
+    boss.den = true;
+    boss.guardAt = at;
+    boss.radius = 0.7;
+    boss.hp = boss.maxHp = Math.round(boss.maxHp * DEN.BOSS_HP * (1 + stage * DEN.BOSS_HP_PER_STAGE) * (1 + (team - 1) * DEN.HP_PER_PLAYER));
+    boss.attackDamage = Math.round(boss.attackDamage * DEN.BOSS_DAMAGE);
+    const kinds: EnemyKind[] = ['charger', 'spore', 'flyer', 'charger'];
+    const count = DEN.GUARDS + stage + team - 1;
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2;
+      const x = at.x + Math.cos(angle) * 2, y = at.y + Math.sin(angle) * 2;
+      const open = !this.overlapsSolid(x, y, 0.42, 0);
+      this.spawnEnemy(kinds[(i + site.visit) % kinds.length]!, open ? x : at.x, open ? y : at.y, 0, { isNestGuard: true }).guardAt = at;
+    }
+    this.emitToast('⚠ 굴의 주인이 깨어났어요!');
+  }
+
+  private clearDen(): void {
+    const site = this.nights?.sites?.find((s) => s.kind === 'den');
+    const core = this.coreCoord;
+    if (!site || !core || site.cleared !== undefined) return;
+    const cores = denReward(site, this.day, Math.hypot(site.x - core.x, site.y - core.y));
+    site.cleared = this.day;
+    this.addStock(ItemId.NestCrystal, cores);
+    this.emitToast(`괴수 굴을 비웠어요! 괴수 핵 ${cores}개가 창고로 갔어요. ${DEN.RESPAWN_DAYS}일 뒤 다시 생겨요.`);
+    this.news('괴수 굴을 비웠어');
   }
 
   /** 아직 다 비우지 않은 화물칸 원정지에 다가가면 파수꾼이 깨어난다. */
@@ -6800,7 +6905,7 @@ return;
       ? Math.max(1, Math.round(rawDamage * (blocked ? (stone ? BOSS.COLOSSUS_FRONT : BALANCE.TANK_FRONT_DAMAGE_MULT) : 1) * (enemy.modifiers?.includes('armored') ? BALANCE.NEST_MOD_ARMORED_DAMAGE_MULT : 1)))
       : rawDamage;
     enemy.hp -= damage;
-    if (!enemy.leader && enemy.hp > 0 && enemy.hp < enemy.maxHp * CARD_FX.EXECUTE_BELOW && this.hasCard('execute')) enemy.hp = 0;
+    if (!enemy.leader && !enemy.den && enemy.hp > 0 && enemy.hp < enemy.maxHp * CARD_FX.EXECUTE_BELOW && this.hasCard('execute')) enemy.hp = 0;
     enemy.hurtFlashTimer = 0.16;
     enemy.lastDamagedTimer = BALANCE.NEST_REGEN_DELAY_SECONDS;
     enemy.vx += kx;
@@ -6812,7 +6917,8 @@ return;
         this.enemies.splice(idx, 1);
         if (!enemy.wild) { this.stats.enemiesKilled += 1; this.threat.addActivity(0.1); }
         killed = true;
-        if (enemy.hunted || enemy.boss) this.leaveCarcass(enemy);
+        if (enemy.hunted || enemy.boss || enemy.den) this.leaveCarcass(enemy);
+        if (enemy.den) this.clearDen();
         if (enemy.kind === 'spore') this.addSporeCloud(enemy, enemy.x, enemy.y, 0, BALANCE.SPORE_DEATH_CLOUD_SECONDS);
         if (enemy.leader) {
           this.dropBags.push({ id: this.nextEntityId++, x: enemy.x, y: enemy.y, layer: enemy.layer,

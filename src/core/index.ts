@@ -45,3 +45,4 @@ export * from './simulation/connectors';
 export * from './simulation/research';
 export * from './simulation/outposts';
 export * from './simulation/dayEvents';
+export * from './simulation/expeditions';
