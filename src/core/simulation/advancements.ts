@@ -1,3 +1,4 @@
+import { FEATURES } from '../config/features';
 import { BALANCE } from '../config/balance';
 import { ROCKET_STAGE_SPECS } from '../items/craftingSystem';
 import { ItemId } from '../items/itemTypes';
@@ -85,7 +86,7 @@ const module = (id: 'scanner' | 'barrier' | 'repair_drone', icon: ItemId, name: 
   [`module-${id}`, icon, name, desc, (s) => !!s.coreState?.modules.includes(id)];
 const found = (kind: string, icon: ItemId, name: string, desc: string): Step => [`found-${kind}`, icon, name, desc, flag(`found:${kind}`)];
 
-export const ADVANCEMENTS: readonly Advancement[] = [
+const ALL_ADVANCEMENTS: readonly Advancement[] = [
   ...STORY,
   ...tab('수집',
     [get(ItemId.Wood, '나무꾼', '목재 얻기'), get(ItemId.GlowWood, '빛나는 장작', '발광 목재 얻기'), get(ItemId.CrystalWood, '수정 나무', '수정 목재 얻기')],
@@ -149,6 +150,19 @@ export const ADVANCEMENTS: readonly Advancement[] = [
       ['hardcore', ItemId.NestCrystal, '목숨은 하나', '하드코어로 탈출하기', (s) => s.phase === GamePhase.Victory && s.hardcore]],
   ),
 ];
+
+/** 끈 규칙으로는 이룰 수 없는 과제는 빼고, 그 아래 과제는 위로 잇는다. */
+const PARKED = new Set([
+  ...(FEATURES.power ? [] : ['전기가 온다', '두꺼비집', '전선 너머', '땅의 열기', '발전소', '저축', '햇빛', '태양 농장', '스위치', '안전제일']),
+  ...(FEATURES.oxygen ? [] : ['맑은 공기', '숨 쉴 준비']),
+  ...(FEATURES.turretAmmo ? [] : ['자동 장전']),
+]);
+const parentOf = (id: string | null): string | null => {
+  const parent = ALL_ADVANCEMENTS.find((a) => a.id === id);
+  return parent && PARKED.has(parent.name) ? parentOf(parent.parent) : id;
+};
+export const ADVANCEMENTS: readonly Advancement[] = ALL_ADVANCEMENTS.filter((a) => !PARKED.has(a.name))
+  .map((a) => ({ ...a, parent: parentOf(a.parent) }));
 
 export const advancementFlag = (id: string): string => `adv:${id}`;
 

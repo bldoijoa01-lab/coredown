@@ -1,3 +1,4 @@
+import './classicRules';
 import { describe, expect, it, vi } from 'vitest';
 import { BALANCE, BiomeType, GameSimulation, GroundType, ItemId, TileObjectType, createEmptyInput,
   createTileWithObject, serializeSimulation, tileKey, type HostToClientMessage } from '../src/core';

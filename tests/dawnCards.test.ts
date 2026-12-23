@@ -1,3 +1,4 @@
+import './classicRules';
 import { describe, expect, it } from 'vitest';
 import {
   BALANCE, BiomeType, CARDS, CARD_FX, CARD_IDS, GameSimulation, GroundType, ItemId, LASTING_CARDS, NEW_WORLD_LAYOUT, NIGHT, TileObjectType, applyStatePacket,

@@ -33,6 +33,7 @@ import {
   type TileBrokenEvent,
   type TileCoord,
   type TileDamagedEvent,
+  FEATURES,
 } from '../../core';
 import { AtmosphereLayer } from './atmosphereLayer';
 import { ChunkLayer } from './chunkLayer';
@@ -953,7 +954,7 @@ export class PixiRenderer {
 
     // Turret ammo bar under placed turrets
     const blinkEmpty = (Math.floor(this.animTime * 4) & 1) === 0;
-    for (const t of sim.turrets.values()) {
+    for (const t of FEATURES.turretAmmo ? sim.turrets.values() : []) {
       const ratio = Math.max(0, Math.min(1, t.ammo / Math.max(1, t.maxAmmo)));
       const bx = t.coord.x * TILE_PX + 2;
       const by = t.coord.y * TILE_PX + TILE_PX - 2;
@@ -1216,7 +1217,7 @@ export class PixiRenderer {
       heldDef.id === ItemId.DecoyBeaconItem || heldDef.id === ItemId.PowerSwitchItem ||
       heldDef.id === ItemId.ElectricFenceItem || heldDef.id === ItemId.DischargeCoilItem;
 
-    for (const link of sim.power.links.values()) {
+    for (const link of FEATURES.power ? sim.power.links.values() : []) {
       const a = sim.power.nodes.get(link.a);
       const b = sim.power.nodes.get(link.b);
       if (!a || !b) continue;

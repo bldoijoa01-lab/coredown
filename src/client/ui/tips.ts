@@ -1,3 +1,4 @@
+import { FEATURES } from '../../core/config/features';
 import { ItemId, getItemDefinition } from '../../core';
 import { TIP_MATERIALS, materialUse } from './materialHints';
 
@@ -38,11 +39,11 @@ interface Rule extends Omit<Tip, 'text'> {
 }
 
 const RULES: readonly Rule[] = [
-  { id: 'power-short', title: '전기가 모자라', entry: 'power', when: (s) => s.powerShort,
+  { id: 'power-short', title: '전기가 모자라', entry: 'power', when: (s) => FEATURES.power && s.powerShort,
     pc: '전기가 부족하면 포탑이 느려지거나 멈춰. 기지 곁에 연료 발전기나 태양광 패널을 지으면 저절로 이어져.' },
-  { id: 'power', title: '전기는 왜 필요할까', entry: 'power', when: (s) => s.turrets > 0,
+  { id: 'power', title: '전기는 왜 필요할까', entry: 'power', when: (s) => FEATURES.power && s.turrets > 0,
     pc: '포탑은 전기가 있어야 쏴. 기지가 조금은 그냥 주지만 포탑이 늘면 모자라. 왼쪽 위 전기 숫자는 쓰는 양/만드는 양이야.' },
-  { id: 'satiety', title: '배가 꺼져 가', entry: 'satiety', when: (s) => s.satiety <= SATIETY_TIP_AT,
+  { id: 'satiety', title: '배가 꺼져 가', entry: 'satiety', when: (s) => FEATURES.hunger && s.satiety <= SATIETY_TIP_AT,
     pc: '빵이나 열매를 손에 들고 좌클릭을 누르면 먹어. 텃밭을 만들면 계속 거둘 수 있어.',
     touch: '빵이나 열매를 손에 들고 화면을 길게 눌러 먹어. 텃밭을 만들면 계속 거둘 수 있어.' },
   { id: 'achievement', title: '도전과제', entry: 'advancements', when: (s) => s.achieved,

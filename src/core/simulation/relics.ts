@@ -1,3 +1,4 @@
+import { FEATURES } from '../config/features';
 import { ItemId } from '../items/itemTypes';
 
 /** 전설 장비가 나오는 곳. 원정지 종류, 지하의 옛 상자, 대형 둥지. */
@@ -16,7 +17,7 @@ export const RELICS: readonly Relic[] = [
   { id: ItemId.StormSpear, effect: '찌르면 번개가 곁의 적 셋에게 튀어요.', from: 'hold' },
   { id: ItemId.JetBoots, effect: '가방에 있으면 구르기가 1.6배 멀리 가요.', from: 'hold' },
   { id: ItemId.FrostBlade, effect: '벤 적이 2초 동안 느려져요.', from: 'greenhouse' },
-  { id: ItemId.SporeMask, effect: '가방에 있으면 독 포자가 안 통하고, 산소가 훨씬 천천히 줄어요.', from: 'greenhouse' },
+  { id: ItemId.SporeMask, effect: FEATURES.oxygen ? '가방에 있으면 독 포자가 안 통하고, 산소가 훨씬 천천히 줄어요.' : '가방에 있으면 독 포자가 안 통해요.', from: 'greenhouse' },
   { id: ItemId.ResonantPickaxe, effect: '맞닿은 같은 광맥과 바위까지 한꺼번에 캐요.', from: 'mine' },
   { id: ItemId.SwiftGloves, effect: '가방에 있으면 채굴과 공격이 25% 빨라져요.', from: 'mine' },
   { id: ItemId.GuardianHeart, effect: '가방에 있으면 쓰러질 피해를 2분에 한 번 버텨요.', from: 'old_chest' },

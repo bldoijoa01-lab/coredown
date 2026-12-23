@@ -1,3 +1,4 @@
+import './classicRules';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newerBuild } from '../src/client/appUpdate';
 import { stripKey, touchWording } from '../src/client/input/touchControls';

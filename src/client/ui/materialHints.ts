@@ -1,3 +1,4 @@
+import { FEATURES } from '../../core/config/features';
 import { BALANCE, ItemId, getItemDefinition } from '../../core';
 import { TRAY_WATTS } from '../../core/simulation/farming';
 import { MINER_WATTS } from '../../core/simulation/industry';
@@ -32,7 +33,7 @@ export const TIP_MATERIALS: readonly ItemId[] = [
 ];
 
 /** 놓으면 전기를 쓰는 설비와 쓰는 양. */
-export const POWER_USE: Partial<Record<ItemId, number>> = {
+export const POWER_USE: Partial<Record<ItemId, number>> = !FEATURES.power ? {} : {
   [ItemId.TurretItem]: BALANCE.POWER_TURRET_WATTS,
   [ItemId.ElectricFenceItem]: BALANCE.POWER_FENCE_WATTS,
   [ItemId.DischargeCoilItem]: BALANCE.POWER_COIL_WATTS,
@@ -47,7 +48,7 @@ export const POWER_USE: Partial<Record<ItemId, number>> = {
   [ItemId.GrowTrayItem]: TRAY_WATTS,
 };
 /** 전기를 만드는 설비. */
-export const POWER_MAKE: Partial<Record<ItemId, number>> = {
+export const POWER_MAKE: Partial<Record<ItemId, number>> = !FEATURES.power ? {} : {
   [ItemId.GeneratorItem]: BALANCE.POWER_GENERATOR_WATTS,
   [ItemId.SolarPanelItem]: BALANCE.POWER_SOLAR_DAY_WATTS,
   [ItemId.GeothermalGeneratorItem]: BALANCE.POWER_GEOTHERMAL_WATTS,

@@ -1,3 +1,4 @@
+import { FEATURES } from '../config/features';
 /** 밤을 버티면 고르는 보상 카드. 효과는 그 월드에서 계속 유지된다. */
 export type CardId =
   | 'pierce' | 'twin' | 'tower' | 'lastblast' | 'chain' | 'execute' | 'recycle' | 'firstshot' | 'fire' | 'frost'
@@ -20,7 +21,7 @@ export interface CardInfo {
 
 export const CARDS: Record<CardId, CardInfo> = {
   pierce: { name: '관통탄', group: '화력', rarity: 'rare', effect: '포탑과 총의 탄이 적 2마리를 뚫고 나가요.' },
-  twin: { name: '쌍열 포신', group: '화력', rarity: 'rare', effect: '포탑이 1.6배 빨리 쏴요. 탄약도 그만큼 빨리 써요.' },
+  twin: { name: '쌍열 포신', group: '화력', rarity: 'rare', effect: '포탑이 1.6배 빨리 쏴요.' },
   tower: { name: '망루', group: '화력', rarity: 'common', effect: '포탑 사거리가 25% 늘어요.' },
   lastblast: { name: '폭발 최후', group: '화력', rarity: 'common', effect: '적이 부순 포탑이 터지며 둘레 3칸의 적에게 피해 60을 줘요.' },
   chain: { name: '연쇄 번개', group: '화력', rarity: 'legend', effect: '포탑에 맞은 적에서 가까운 적 2마리로 번개가 튀어 절반 피해를 줘요.' },
@@ -38,7 +39,7 @@ export const CARDS: Record<CardId, CardInfo> = {
   door: { name: '자동문', group: '기지', rarity: 'rare', effect: '우리 팀은 직접 지은 벽을 그냥 지나다녀요. 적은 못 지나가요.' },
   backup: { name: '비상 발전', group: '기지', rarity: 'common', effect: '밤에 전기가 모자라면 기지가 80W를 더 내요. 하룻밤에 90초까지예요.' },
   rearm: { name: '함정 재장전', group: '기지', rarity: 'common', effect: '지뢰가 터진 뒤 그 자리에서 한 번 더 터져요.' },
-  decoy: { name: '미끼 인형', group: '기지', rarity: 'common', effect: '새벽마다 한 사람에 미끼 설비를 1개씩 받아요. 전기 없이도 켜지고 돌격형도 꾀어요.' },
+  decoy: { name: '미끼 인형', group: '기지', rarity: 'common', effect: '새벽마다 한 사람에 미끼 설비를 1개씩 받아요. 돌격형도 꾀어요.' },
   mechanic: { name: '전투 수리공', group: '개척자', rarity: 'common', effect: '렌치 수리량이 2배예요.' },
   marksman: { name: '명사수', group: '개척자', rarity: 'common', effect: '소총이 대장에게 주는 피해가 2.5배예요.' },
   phoenix: { name: '불사조', group: '개척자', rarity: 'legend', effect: '사람마다 하루에 한 번, 쓰러질 피해를 받아도 체력 40%로 일어서요.' },
@@ -61,6 +62,13 @@ export const CARDS: Record<CardId, CardInfo> = {
   bowl: { name: '여섯 번째 그릇', group: '도박', rarity: 'common', effect: '고르기 전에는 아무도 몰라요. 좋은 카드일 수도, 배탈일 수도 있어요.', once: 'now' },
 };
 export const CARD_IDS = Object.keys(CARDS) as CardId[];
+
+/** 끈 규칙에 기대는 카드는 뽑기에서 뺀다. */
+export function isParkedCard(id: CardId): boolean {
+  if (!FEATURES.power && (id === 'backup' || id === 'overcharge')) return true;
+  if (!FEATURES.hunger && id === 'snack') return true;
+  return !FEATURES.turretAmmo && id === 'recycle';
+}
 /** 한 번 얻으면 계속 남는 카드. */
 export const LASTING_CARDS = CARD_IDS.filter((id) => !CARDS[id].once);
 
@@ -102,7 +110,7 @@ const rarityWeight = (rarity: CardRarity, night: number): number =>
 export function drawCards(
   owned: readonly CardId[], count: number, rand: (i: number) => number, avoid: readonly CardId[] = [], night = 1, solo = false,
 ): CardId[] {
-  const left = CARD_IDS.filter((id) => !owned.includes(id) && !(solo && CARDS[id].coop));
+  const left = CARD_IDS.filter((id) => !owned.includes(id) && !isParkedCard(id) && !(solo && CARDS[id].coop));
   // 남는 카드를 다 모았으면 한 번짜리 카드만 되풀이해 권하지 않는다.
   if (!left.some((id) => !CARDS[id].once)) return [];
   return left
