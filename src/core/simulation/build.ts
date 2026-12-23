@@ -42,6 +42,12 @@ export const CORE_LEVEL_LOCKS: Record<string, number> = { cannon: 2, stone_wall:
 /** 연구 없이 시대만 되면 열리는 건물. */
 export const ERA_LOCKS: Record<string, number> = { reinforced_wall: 2, watchtower: 2, electric_fence: 2, mortar: 3, discharge_coil: 3, laser: 4, shield: 4, workshop_adv: 2, workshop_elite: 4 };
 
+/** 그 등급·시대에 새로 만들 수 있게 되는 것의 이름. 알림과 안내가 함께 읽는다. */
+export const openedByCore = (level: number): string[] =>
+  [...BUILDINGS.filter((b) => CORE_LEVEL_LOCKS[b.id] === level).map((b) => b.name), ...(level === 2 ? ['소총', '지뢰'] : [])];
+export const openedByEra = (era: number): string[] =>
+  BUILDINGS.filter((b) => ERA_LOCKS[b.id] === era || (b.id === 'rocket' && era === 5)).map((b) => b.name);
+
 /** 방어 건물 값(초안). */
 export const DEFENSE = {
   SPIKE_DAMAGE: 6, SPIKE_SECONDS: 0.6, BOG_SPEED: 0.5,

@@ -2,7 +2,7 @@ import { ERA_NAMES, LAB_PER_SECOND, MAX_TIER, RESEARCH_EFFECT, createTech, curre
 import { BUG_SPEED, DAY_EVENTS, EVENT_MAX, ROBOT_SPEED, merchantOffers, type DayEvent, type DayEventKind } from './dayEvents';
 import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost, type Region } from './outposts';
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
-import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, BENCH_NAMES, DEFENSE, PLATE_ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS, DRAG_BUILDINGS, buildingForItem } from './build';
+import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, BENCH_NAMES, DEFENSE, PLATE_ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS, DRAG_BUILDINGS, buildingForItem, openedByCore, openedByEra } from './build';
 import { isParkedCard } from './dawnCards';
 import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, ELEVATOR_TIER, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
@@ -1286,7 +1286,7 @@ export class GameSimulation {
     if (site.kind === 'wreck') Object.assign(site, { opened: 0, quiet: 0, taken: 0 });
     if (site.kind === 'cave') delete site.mined;
     this.shapeSite(site);
-    this.emitToast(`도담 · ${this.sideOf({ ...site, layer: 0 })}쪽에 ${what}어. 지도(M)를 봐.`);
+    this.emitToast(`도담 · ${this.sideOf({ ...site, layer: 0 })}에 ${what}어. 지도(M)를 봐.`);
     this.news(`${what}어`);
   }
 
@@ -1316,10 +1316,10 @@ export class GameSimulation {
       this.shapeSite(site);
       const where = this.sideOf({ x, y, layer: 0 });
       this.emitToast({
-        den: `도담 · ${where}쪽에 괴수 굴이 보여. 주인을 잡으면 괴수 핵이 나와. 지도(M)를 봐.`,
-        wreck: `도담 · ${where}쪽에 추락선이 있어. 방마다 상자가 있고 고대 칩이 나와. 파수꾼 조심해.`,
-        cave: `도담 · ${where}쪽에 결정 동굴을 찾았어. 캐면 시끄러워서 뭔가 몰려올 거야.`,
-        hive: `도담 · ${where}쪽에 거대 둥지가 있어. 여왕이 보스의 심장을 품고 있어. 혼자 가지 마.`,
+        den: `도담 · ${where}에 괴수 굴이 보여. 주인을 잡으면 괴수 핵이 나와. 지도(M)를 봐.`,
+        wreck: `도담 · ${where}에 추락선이 있어. 방마다 상자가 있고 고대 칩이 나와. 파수꾼 조심해.`,
+        cave: `도담 · ${where}에 결정 동굴을 찾았어. 캐면 시끄러워서 뭔가 몰려올 거야.`,
+        hive: `도담 · ${where}에 거대 둥지가 있어. 여왕이 보스의 심장을 품고 있어. 혼자 가지 마.`,
       }[kind]);
       this.news(`${SITE_NAMES[kind]}을 찾았어`);
       return;
@@ -1830,7 +1830,7 @@ export class GameSimulation {
     t.upcomingNestModifiers = n.night > 5
       ? [...new Set(n.attacks.flatMap((a) => this.nests.find((nest) => nest.id === a.nestId)?.modifiers ?? []))] : [];
     if (!t.isWarningActive || wasWarning || n.started) return;
-    this.emitToast(`⚠ 곧 밤이에요! ${this.describeAttacks(n)}. ${'포탑과 벽을'} 확인하세요.`);
+    this.emitToast(`⚠ 곧 밤이에요! ${this.describeAttacks(n)}. ${this.turrets.size ? '포탑과 벽을 확인하세요.' : '창을 들고 기지 곁을 지키세요.'}`);
     const ev: WaveWarningEvent = {
       waveNumber: t.waveNumber, directionRad: main.directionRad, directionLabel: t.upcomingDirectionLabel, enemyCount: t.upcomingEnemyCount,
     };
@@ -1967,7 +1967,7 @@ export class GameSimulation {
     }
     if (raided || won) {
       const sides = [...new Set(lost.map(({ coord }) => (this.coreCoord ? this.sideOf(coord) : '')))].filter(Boolean);
-      this.news(won ? '대습격을 막아 냈어!' : lost.length ? `${night}번째 밤: ${sides.join('·')}쪽 건물 ${lost.length}개가 부서졌어` : `${night}번째 밤은 잘 막았어`);
+      this.news(won ? '대습격을 막아 냈어!' : lost.length ? `${night}번째 밤: ${sides.join('·')} 건물 ${lost.length}개가 부서졌어` : `${night}번째 밤은 잘 막았어`);
     }
     for (const nest of this.nests) {
       if (!nest.born || nest.sizeTier !== 'small' || this.day - nest.born < OUTPOST.NEST_ELITE_DAYS) continue;
@@ -3073,7 +3073,7 @@ export class GameSimulation {
   /** 잠긴 까닭을 할 일로 풀어 쓴다. */
   private unlockHint(locked: string, verb: string): string {
     if (locked.startsWith('코어')) return `코어를 우클릭해 ${locked.slice(3)}로 올리면 ${verb} 수 있어요.`;
-    if (locked.endsWith(' 시대')) return `‘${locked}’가 되면 ${verb} 수 있어요. 연구를 마치고 대습격을 이기세요.`;
+    if (locked.endsWith(' 시대')) return `‘${locked}’가 되면 ${verb} 수 있어요. 다음 시대 조건은 연구소에서 볼 수 있어요.`;
     return `연구소에서 '${locked}'을(를) 먼저 연구해 주세요.`;
   }
 
@@ -3120,7 +3120,7 @@ export class GameSimulation {
   }
 
   private announceEra(before: number): void {
-    if (this.era > before) this.emitToast(`${ERA_NAMES[this.era - 1]} 시대가 열렸어요!${this.era === ERA_NAMES.length ? ' 짓기(T)에서 탈출 로켓을 지을 수 있어요.' : ''}`);
+    if (this.era > before) this.emitToast(`${ERA_NAMES[this.era - 1]} 시대가 열렸어요! 새로 만들 수 있는 것: ${openedByEra(this.era).join('·')}`);
   }
 
   public connectorHubs(without?: string): Hub[] {
@@ -4163,7 +4163,7 @@ export class GameSimulation {
       return false;
     }
     if (objType !== TileObjectType.Core && objType !== TileObjectType.OutpostCore && !this.isInBuildArea(target)) {
-      this.emitToast('건설 영역 밖입니다. F2로 영역을 확인하고 코어에 연결된 중계기로 넓히세요.', p.id);
+      this.emitToast('건설 영역 밖입니다. F2로 영역을 확인하고 코어에 이어진 연결기로 넓히세요.', p.id);
       return false;
     }
     if (objType === TileObjectType.RocketPad) {
@@ -5005,7 +5005,7 @@ export class GameSimulation {
     const bonus = this.world.generator.scoutRoute.bonus;
     this.grantRewards(p, wreck ? this.wreckRewards() : [{ id: ItemId.ScannerModuleItem, count: 1 }, { id: ItemId.RareIngot, count: 2 }]);
     if (!wreck) this.unlockedTechs.add('fortified_defense');
-    this.emitToast(`함선 AI · ${wreck ? `기계 부품·배터리·${getItemDefinition(bonus.id).displayName} ${bonus.count}개를 회수했어요.` : '스캐너와 방어 기술 설계도를 해독했어요.'} ${log}${wreck ? ` 목재·돌·구리 광석을 손에 들고 다시 우클릭하면 함선을 복원해요.` : ''}`, p.id);
+    this.emitToast(`함선 AI · ${wreck ? `기계 부품·철 광석·${getItemDefinition(bonus.id).displayName} ${bonus.count}개를 회수했어요.` : '스캐너와 방어 기술 설계도를 해독했어요.'} ${log}${wreck ? ` 목재·돌·붉은 크리스탈을 모아 다시 우클릭하면 함선을 복원해요.` : ''}`, p.id);
     for (const listener of this.milestoneListeners) listener();
   }
 
@@ -5015,7 +5015,7 @@ export class GameSimulation {
   }
 
   private wreckRewards(): { id: ItemId; count: number }[] {
-    return [{ id: ItemId.MechanicalPart, count: 2 }, { id: ItemId.BatteryItem, count: 1 }, this.world.generator.scoutRoute.bonus];
+    return [{ id: ItemId.MechanicalPart, count: 2 }, { id: ItemId.IronOre, count: 5 }, this.world.generator.scoutRoute.bonus];
   }
 
   private grantRewards(p: PlayerState, rewards: readonly { id: ItemId; count: number }[]): void {
@@ -5039,7 +5039,7 @@ export class GameSimulation {
     for (const listener of this.milestoneListeners) listener();
   }
 
-  /** 함선 복원 1단계: 손에 든 재료를 가방에서 필요한 만큼만 넣는다. */
+  /** 함선 복원 1단계: 가방과 창고의 재료를 필요한 만큼만 넣는다. */
   private contributeToShip(p: PlayerState, coord: TileCoord): void {
     const needs = [
       { id: ItemId.Wood, need: BALANCE.SHIP_POWER_WOOD },
@@ -5098,7 +5098,7 @@ export class GameSimulation {
       this.emitToast(withIron ? '철선으로 다시 연결했어요.' : '다시 이었어요.', p.id);
       return 'restored';
     }
-    this.emitToast(`코어 또는 코어에 연결된 중계기가 ${BALANCE.POWER_MAX_LINK_DISTANCE}타일 안에 없어요. F2로 영역을 확인해 중계기를 이어 지으세요.`, p.id);
+    this.emitToast(`코어 또는 코어에 이어진 연결기가 ${BALANCE.POWER_MAX_LINK_DISTANCE}타일 안에 없어요. F2로 영역을 확인해 연결기를 이어 지으세요.`, p.id);
     return 'out_of_range';
   }
 
@@ -5224,7 +5224,7 @@ export class GameSimulation {
     }
     this.spend(p, cost);
     this.setCoreLevel(level);
-    this.emitToast(level === 2 ? '코어가 Lv.2가 됐어요! 대포·돌 벽·지뢰·소총·탄약 공장·연구소가 열렸어요.' : '코어가 Lv.3이 됐어요! 화살 포탑이 열렸어요.');
+    this.emitToast(level === 2 ? `코어가 Lv.2가 됐어요! 새로 만들 수 있는 것: ${openedByCore(2).join('·')}` : `코어가 Lv.3이 됐어요! 새로 만들 수 있는 것: ${openedByCore(3).join('·')}`);
     for (const listener of this.milestoneListeners) listener();
     return { ok: true };
   }
@@ -6612,7 +6612,7 @@ return;
     }
     const dist = Math.hypot(rocket.coord.x + 0.5 - p.x, rocket.coord.y + 0.5 - p.y);
     if (p.layer !== rocket.coord.layer || dist > BALANCE.ROCKET_BOARD_RADIUS) {
-      this.emitToast('로켓 발사대 근처에서만 탑승할 수 있습니다.', playerId);
+      this.emitToast('로켓 곁에서만 탑승할 수 있습니다.', playerId);
       return false;
     }
     const idx = rocket.boardedPlayerIds.indexOf(playerId);
@@ -6636,7 +6636,7 @@ return;
     }
     const dist = Math.hypot(rocket.coord.x + 0.5 - p.x, rocket.coord.y + 0.5 - p.y);
     if (p.layer !== rocket.coord.layer || dist > BALANCE.ROCKET_BOARD_RADIUS) {
-      this.emitToast('로켓 발사대 근처에서만 발사를 시작할 수 있습니다.', playerId);
+      this.emitToast('로켓 곁에서만 발사를 시작할 수 있습니다.', playerId);
       return false;
     }
     rocket.status = 'launching';
@@ -6646,7 +6646,7 @@ return;
       rocket.boardedPlayerIds.push(playerId);
     }
     this.emitRocketEvent({ kind: 'launch_start', countdownSec: BALANCE.ROCKET_LAUNCH_COUNTDOWN_SECONDS });
-    this.emitToast(`🚀 발사 카운트다운 시작! ${BALANCE.ROCKET_LAUNCH_COUNTDOWN_SECONDS}초 후 이륙합니다! 발사대로 집결하세요!`);
+    this.emitToast(`🚀 발사 카운트다운 시작! ${BALANCE.ROCKET_LAUNCH_COUNTDOWN_SECONDS}초 후 이륙합니다! 로켓으로 모이세요!`);
     return true;
   }
 

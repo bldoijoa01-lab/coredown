@@ -36,7 +36,7 @@ describe('early scout layouts', () => {
       bonuses.add(route.bonus.id);
     }
     expect(Object.values(sites).map(site => site.size)).toEqual([4, 4, 4]);
-    expect(bonuses).toEqual(new Set([ItemId.PowerSwitchItem, ItemId.BasicAmmo, ItemId.FuseItem]));
+    expect(bonuses).toEqual(new Set([ItemId.CopperOre, ItemId.BasicAmmo, ItemId.Glass]));
   });
 
   it('reopens an unmarked old save with the old terrain, reward and surveyed state', () => {
@@ -51,12 +51,13 @@ describe('early scout layouts', () => {
     restored.player.x = x + 1.5;
     restored.player.y = y + .5;
     restored.tick(0, surveyInput(x, y));
-    expect(restored.player.inventory.countOf(ItemId.PowerSwitchItem)).toBe(1);
+    expect(restored.player.inventory.countOf(ItemId.CopperOre)).toBe(5);
     expect(save(restored).worldLayout).toBe('legacy');
     const surveyed = deserializeSimulation(withoutLayout(save(restored)));
     surveyed.tick(0, surveyInput(x, y));
     expect(readTile(surveyed, [x, y])).toBe(TileObjectType.SurveyedWreck);
-    expect(surveyed.player.inventory.countOf(ItemId.PowerSwitchItem)).toBe(1);
+    // 보상을 또 주지 않고, 가진 크리스탈 5개를 함선 복원에 넣는다.
+    expect([surveyed.player.inventory.countOf(ItemId.CopperOre), surveyed.shipContributions.get(ItemId.CopperOre)]).toEqual([0, 5]);
   });
 
   it('only awards the seeded bonus once when two teammates survey on the same tick', () => {

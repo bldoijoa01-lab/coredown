@@ -110,7 +110,7 @@ export class BuildingPanel {
     const next = document.createElement('p');
     const left = RESEARCH.filter((x) => x.era === era && !tech?.done.includes(x.id)).length;
     const wins = Math.max(0, era - (sim.nights?.tier ?? 0));
-    next.textContent = era >= ERA_NAMES.length ? '우주 시대예요. 로켓은 다음 업데이트에서 만들어요.'
+    next.textContent = era >= ERA_NAMES.length ? '우주 시대예요. 첨단 제작대에서 탈출 로켓을 만들 수 있어요.'
       : `다음 시대: ${[left ? `연구 ${left}개` : '', wins ? `대습격 ${wins}승` : '', (sim.nights?.data ?? 0) < ERA_CHIPS[era]! ? `고대 칩 ${sim.nights?.data ?? 0}/${ERA_CHIPS[era]}` : ''].filter(Boolean).join(' + ')}`;
     this.element.append(head, list, next);
   }

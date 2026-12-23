@@ -176,7 +176,7 @@ export class RoomBoardPanel {
       const progress = document.createElement('p');
       this.siteSection.replaceChildren(title, progress);
       if (!outpost) {
-        progress.textContent = `코어 건설 범위 안에서 중계기를 놓을 칸을 골라요. 현재 위치: (${here.x}, ${here.y})`;
+        progress.textContent = `코어 건설 범위 안에서 연결기를 놓을 칸을 골라요. 현재 위치: (${here.x}, ${here.y})`;
         const start = control('현재 위치 지정', () => this.submit({ kind: 'start_outpost' }));
         start.dataset.boardSend = '';
         this.siteSection.append(start);

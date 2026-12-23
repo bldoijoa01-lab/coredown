@@ -37,6 +37,7 @@ const step = (sim: core.GameSimulation) => starterTask({
 const grow = (sim: core.GameSimulation) => growthTask({
   coreLevel: sim.coreState!.level, turrets: sim.turrets.size, labs: sim.researchStations.size, flags: sim.guideFlags,
   minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked, count: (id) => sim.teamCount(id),
+  era: sim.era, rocketBuilt: !!sim.rocketState,
 }).title;
 
 describe('천천히 배우는 첫날', () => {
@@ -138,5 +139,19 @@ describe('천천히 배우는 첫날', () => {
     expect(sim.tryUpgradeCore().ok).toBe(true);
     expect([sim.coreState!.level, sim.stock.get(ItemId.IronOre), sim.lockedBy('turret')]).toEqual([3, 160, null]);
     expect(sim.tryUpgradeCore().reason).toBe('max_level');
+  });
+
+  it('연구소 뒤에는 시대마다 새로 열린 것을, 늦게 온 사람에게는 자기 장비를 알려 준다', () => {
+    const say = (era: number, rocketBuilt = false) => growthTask({ coreLevel: 3, turrets: 3, labs: 1, flags: new Set(['build:turret']), minerBuilt: true, minerLinked: true, count: () => 0, era, rocketBuilt });
+    expect(say(2).how).toContain('고급 제작대');
+    expect(say(3).how).toContain('박격포');
+    expect(say(4).how).toContain('첨단 제작대');
+    expect(say(5).how).toContain('탈출 로켓');
+    expect(say(5, true).title).toBe('탈출 로켓 완성하기');
+    expect(new Set([1, 2, 3, 4, 5].map((era) => say(era).title)).size).toBe(5);
+    const late: StarterState = { hasCore: true, turrets: 0, coreLevel: 1, flags: new Set(), players: 2, furnaces: 0, shared: true, geared: false, count: () => 0, shipBase: true, moved: true, crates: 0, teamBuild: true, firstNightDone: true };
+    expect(starterTask(late)?.title).toBe('합류 준비: 창 만들기');
+    expect(starterTask({ ...late, shared: false })).toBeNull();
+    expect(starterTask({ ...late, geared: true })).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ADVANCEMENTS, BUILDINGS, CraftResult, GameSimulation, ItemId, TileObjectType, advancementFlag, evaluateAdvancements, isParkedItem, seenFlag,
+  ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, CraftResult, FIELD_CARGO_LOOT, GameSimulation, ItemId, TileObjectType, advancementFlag, evaluateAdvancements, getItemDefinition, isParkedItem, openedByCore, openedByEra, seenFlag,
 } from '../src/core';
 import { ENTRIES, findEntry, itemEntryId } from '../src/client/ui/handbookData';
 import { TIP_MATERIALS, materialUse } from '../src/client/ui/materialHints';
@@ -56,5 +56,22 @@ describe('지금 규칙', () => {
     for (const id of TIP_MATERIALS) expect(materialUse(id)).not.toMatch(/발전기|태양광|코어 Lv/);
     expect(materialUse(ItemId.IronIngot)).toContain('기계 부품');
     expect(BUILDINGS.every((b) => isParkedItem(b.icon) || findEntry(itemEntryId(b.icon)))).toBe(true);
+  });
+
+  it('안내서가 모든 건물을 어디서 만드는지 말하고, 이름과 열리는 순서가 데이터와 맞다', () => {
+    for (const b of BUILDINGS) {
+      const from = JSON.stringify(findEntry(itemEntryId(b.item))?.from);
+      expect(from, b.name).not.toContain('지금은 만들 수 없어요');
+      expect(from, b.name).toContain(b.id === 'workshop' ? '가방 화면' : BENCH_NAMES[b.bench ?? 1]);
+      expect(getItemDefinition(b.item).displayName, b.id).toBe(b.name);
+    }
+    expect(openedByCore(2)).toEqual(expect.arrayContaining(['대포', '연구소', '소총']));
+    expect(openedByCore(3)).toEqual(expect.arrayContaining(['화살 포탑', '끈끈이 늪']));
+    for (const crate of FIELD_CARGO_LOOT) for (const { id } of crate) expect(isParkedItem(id), ItemId[id]).toBe(false);
+    for (let seed = 1; seed < 20; seed++) expect(isParkedItem(new GameSimulation(seed, 256, { worldLayout: 'crash_site' }).world.generator.scoutRoute.bonus.id)).toBe(false);
+    expect(openedByEra(5)).toEqual(['탈출 로켓']);
+    for (const { id } of [...CORE_UPGRADE_COSTS[2], ...CORE_UPGRADE_COSTS[3]]) expect(text(itemEntryId(id))).toContain('기지 올리기');
+    expect(text(itemEntryId(ItemId.TinOre))).toContain('쓰는 곳이 없어요');
+    expect(JSON.stringify(ENTRIES)).not.toMatch(/짓기\(T\)|기본 포탑|다음 업데이트/);
   });
 });

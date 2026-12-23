@@ -54,7 +54,7 @@ const RULES: readonly Rule[] = [
   { id: 'chat', title: '팀 채팅', entry: 'controls', when: (s) => s.players > 1,
     pc: 'Enter를 누르면 팀에게 말할 수 있어.', touch: '채팅 버튼으로 팀에게 말할 수 있어.' },
   { id: 'signal', title: '신호 원인 보기', entry: 'signal', when: (s) => s.turrets > 0,
-    pc: '시끄러울수록 놈들이 많이 와. F4를 누르고 색 타일을 가리키면 뭐가 시끄러운지 보여.', touch: '시끄러울수록 놈들이 많이 와. 가방 화면의 신호 버튼으로 원인을 볼 수 있어.' },
+    pc: '시끄러울수록 놈들이 많이 와. F4를 누르고 색 타일을 가리키면 뭐가 시끄러운지 보여.', touch: '시끄러울수록 놈들이 많이 와. 메뉴의 신호 버튼으로 원인을 볼 수 있어.' },
   { id: 'map', title: '지도와 핀', entry: 'map', when: (s) => s.night || s.turrets > 0,
     pc: 'M으로 지도를 열고 핀을 꽂아 둬. 어두워도 방향을 안 잃어.', touch: '지도를 열고 핀을 꽂아 둬. 어두워도 방향을 안 잃어.' },
 ];

@@ -357,7 +357,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
   },
   {
     id: 'turret',
-    displayName: '기본 포탑',
+    displayName: '화살 포탑',
     outputId: ItemId.TurretItem,
     outputCount: 1,
     requiresWorkbench: true,
@@ -527,7 +527,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
   },
   {
     id: 'rocket_pad',
-    displayName: '탈출 로켓 발사대',
+    displayName: '탈출 로켓',
     outputId: ItemId.RocketPadItem,
     outputCount: 1,
     requiresWorkbench: true,
@@ -563,7 +563,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
   },
   {
     id: 'research_station',
-    displayName: '연구대',
+    displayName: '연구소',
     outputId: ItemId.ResearchStationItem,
     outputCount: 1,
     requiresWorkbench: true,

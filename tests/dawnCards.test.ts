@@ -252,7 +252,7 @@ describe('도박 카드', () => {
   it('광부의 욕심 doubles ore and lengthens the night; 검은 결정 adds a leader every night', () => {
     const length = (...cards: CardId[]) => { const sim = base(...cards); sim.timeOfDay = 0.8; let t = 0; while (sim.isNight()) { sim.tick(0.1, createEmptyInput()); sim.enemies.length = 0; t += 0.1; } return t; };
     expect(length('greed') - length()).toBeCloseTo(80, -1);
-    const ore = (...cards: CardId[]) => { const sim = base(...cards), c = put(sim, 8, TileObjectType.CopperOreWall); sim['destroyTileObject'](c, sim.player); return sim.player.inventory.countOf(ItemId.CopperOre); };
+    const ore = (...cards: CardId[]) => { const sim = base(...cards), c = put(sim, 8, TileObjectType.CopperOreWall), had = sim.player.inventory.countOf(ItemId.CopperOre); sim['destroyTileObject'](c, sim.player); return sim.player.inventory.countOf(ItemId.CopperOre) - had; };
     expect(ore('greed')).toBe(ore() * 2);
     const sim = base('black');
     run(sim, 0.2); sim.timeOfDay = NIGHT.DUSK - 1 / 600;

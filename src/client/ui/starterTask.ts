@@ -61,9 +61,12 @@ export function starterTask(s: StarterState): StarterTask | null {
   const prologue = s.flags.has(PROLOGUE_START);
   const defense = prologue ? prologueTask(s) : null;
   if (defense) return defense;
-  if (s.teamBuild && s.shipBase) return teamTask(s);
+  if (s.teamBuild && s.shipBase) {
+    const first = teamTask(s);
+    if (first) return first;
+  }
   // 팀이 첫 포탑을 넘어선 뒤에는, 늦게 온 사람의 개인 장비만 챙긴다.
-  const teamAhead = s.coreLevel > 1 || (prologue ? s.furnaces > 0 || s.flags.has('built:furnace') : s.turrets > 0);
+  const teamAhead = (s.teamBuild && s.shipBase) || s.coreLevel > 1 || (prologue ? s.furnaces > 0 || s.flags.has('built:furnace') : s.turrets > 0);
   if (teamAhead && (!s.shared || s.geared || hasStarterGear((id) => s.count(id)))) return null;
   // 팀 설비는 설치 기록으로 본다. 참가자 화면에는 동료의 가방이 전달되지 않는다.
   const furnace = s.furnaces > 0 || s.flags.has('built:furnace');
@@ -175,10 +178,21 @@ export interface GrowthState {
   readonly flags: ReadonlySet<string>;
   readonly minerBuilt: boolean;
   readonly minerLinked: boolean;
+  /** 지금 시대(1~5)와 로켓을 놓았는지. */
+  readonly era: number;
+  readonly rocketBuilt: boolean;
   count(id: ItemId): number;
 }
 
 /** 첫 밤 뒤: 기지를 올려 하나가 열릴 때마다 그것을 짓게 하고, 연구소까지 지으면 맡긴다. */
+/** 연구소 뒤로는 시키지 않고, 시대가 바뀔 때 새로 열린 것과 다음 시대 조건만 알려 준다. */
+const ERA_WORDS: readonly (readonly [string, string])[] = [
+  ['이제부턴 네 마음대로', `급할 것 없이 키워 봐. 연구소의 연구를 다 마치고, 낮에 코어에서 대습격을 불러 이기면 2시대가 열려. 막히면 안내서(B)의 ‘열리는 순서’를 봐.`],
+  ['2시대가 열렸어', '이제 ‘고급 제작대’를 만들 수 있어. 전투검·산탄총·철 갑옷이 거기서 나와. ‘전초기지’를 연구하면 먼 곳에 두 번째 기지도 세울 수 있어. 다음 시대 조건은 연구소에 적혀 있어.'],
+  ['3시대가 열렸어', '박격포와 방전 코일이 열렸어. 이제 먼 곳에 거대 둥지도 생겨. 여왕이 품은 보스의 심장은 3단계 장비와 로켓에 들어가. 다음 시대로 가려면 고대 칩도 모아 둬.'],
+  ['4시대가 열렸어', '고대 칩 하나로 ‘첨단 제작대’를 만들어. 레이저 포탑과 보호막, 핵 대검·관통총·핵 갑옷이 거기서 나와. 이제 조립기가 합금판도 만들어.'],
+  ['로켓을 만들 때야', '드디어 우주 시대야! 첨단 제작대 곁에서 C를 눌러 ‘탈출 로켓’을 만들고, 연결기가 닿는 곳에 놓아. 부품 다섯을 조립하면 집에 갈 수 있어.'],
+];
 export function growthTask(s: GrowthState): StarterTask {
   const say = (title: string, how: string, needs?: readonly { id: ItemId; count: number }[]): StarterTask => taskOf(s, 0, 0, title, how, needs);
   const built = (...ids: string[]): boolean => ids.some((id) => s.flags.has(`build:${id}`));
@@ -192,11 +206,12 @@ export function growthTask(s: GrowthState): StarterTask {
     if (!built('connector')) return say('연결기 놓기', '이제 캐는 건 기계한테 맡기자. 기계는 연결기로 이어야 돌아가. ‘연결기’를 만들어 함선 옆 붉은 광맥 가까이에 놓아. 기지에서 8칸까지 닿아.', costs('connector'));
     if (!s.minerBuilt) return say('채굴기 놓기', '제작소에서 ‘채굴기’를 만들고, 손에 들고 붉은 광맥 바로 옆 칸을 눌러. 네 면에 다 붙일 수 있어.', costs('miner'));
     if (!s.minerLinked) return say('연결기로 잇기', '채굴기가 아직 끊겨 있어. 기지에서부터 8칸 안에 하나, 거기서 또 8칸 안에 하나씩 채굴기까지 이어 놔.', costs('connector'));
-    return say('기지 한 번 더 올리기', '이제부턴 날아오는 놈도 와. 대포는 그런 놈한테 약해. 코어를 한 번 더 올리면 화살 포탑이 열려.', CORE_UPGRADE_COSTS[3]);
+    return say('기지 한 번 더 올리기', '이제부턴 날아오는 놈도 와. 대포는 그런 놈한테 약해. 코어를 한 번 더 올리면 화살 포탑이 열려. 철은 회색 암석 지대에 있어.', CORE_UPGRADE_COSTS[3]);
   }
   if (!built('turret') && s.turrets < 2) return say('화살 포탑 세우기', '화살 포탑이 열렸어! 날아오는 놈은 이게 잡아. 제작소에서 만들어 기지 곁에 세워.', costs('turret'));
   if (!s.labs) return say('연구소 짓기', '더 센 건 연구해야 열려. 제작소에서 ‘연구소’를 만들어 기지 곁에 놓고, 우클릭해서 연구를 골라.', costs('lab'));
-  return say('이제부턴 네 마음대로', '이제 알아서 키워 봐. 연구를 하면 새 건물이 열리고, 자신 있으면 코어에서 대습격을 불러. 막히면 안내서(B)를 펼쳐.');
+  if (s.rocketBuilt) return say('탈출 로켓 완성하기', '로켓 자리를 잡았어! 우클릭해서 부품 조립을 시작해. 부품마다 정해진 지역의 전초기지가 있어야 해.');
+  return say(...ERA_WORDS[Math.min(ERA_WORDS.length, Math.max(1, s.era)) - 1]!);
 }
 
 /** 첫 두 번의 습격 동안의 교신. 창으로 한 번, 포탑으로 한 번 막는다. */

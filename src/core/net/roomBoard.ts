@@ -9,7 +9,7 @@ export const RUIN_EXPEDITION = { partySize: 2, reward: ItemId.MechanicalPart, re
 export const SUPPLY_ITEMS = [ItemId.Wood, ItemId.Stone, ItemId.CopperOre, ItemId.IronIngot, ItemId.MechanicalPart, ItemId.BasicAmmo] as const;
 
 const ALL_OUTPOST_STEPS = [
-  { id: 'built', label: '지정 위치에 중계기, 주변에 포탑 설치' },
+  { id: 'built', label: '지정 위치에 연결기, 주변에 포탑 설치' },
   { id: 'wired', label: '중계기와 포탑에 코어 전력 공급' },
   { id: 'lit', label: '주변에 횃불 또는 켜진 전등 설치' },
   { id: 'stocked', label: '전력이 들어오는 포탑에 탄약 보급' },
