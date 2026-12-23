@@ -4190,6 +4190,18 @@ export class GameSimulation {
     return true;
   }
 
+  /** 제작소마다 지금 만드는 것과, 곁에서 거드는 사람. */
+  public workJobs(): { order: { id: string; owner: string; left: number }; at: TileCoord; helpers: PlayerState[] }[] {
+    const orders = this.nights?.orders ?? [];
+    return (this.nights?.workshops ?? []).slice(0, orders.length).map((key, i) => {
+      const [x, y, layer] = key.split(',').map(Number) as [number, number, number];
+      return { order: orders[i]!, at: { x, y, layer },
+        helpers: this.getConnectedPlayers().filter((p) => p.isAlive && p.layer === layer && Math.hypot(p.x - x - 0.5, p.y - y - 0.5) <= HELP.REACH) };
+    });
+  }
+
+  public get helpSpeed(): number { return HELP.SPEED; }
+
   private tickWorkshops(dt: number): void {
     const n = this.nights;
     // 예전 저장의 '가진 것'은 가방 아이템으로 옮긴다.
@@ -4205,15 +4217,11 @@ export class GameSimulation {
       return this.world.getTile({ x: x!, y: y!, layer: layer! }).object === TileObjectType.Workbench;
     });
     const done = new Set<number>();
-    for (let i = 0; i < Math.min(n.workshops.length, n.orders.length); i++) {
-      const order = n.orders[i]!;
-      // 누가 그 제작소 곁에서 거들면 빨리 끝난다.
-      const [x, y, layer] = n.workshops[i]!.split(',').map(Number) as [number, number, number];
-      const helped = this.getConnectedPlayers().some((p) => p.isAlive && p.layer === layer && Math.hypot(p.x - x - 0.5, p.y - y - 0.5) <= HELP.REACH);
-      order.left -= dt * (helped ? HELP.SPEED : 1);
-      if (order.left > 0) continue;
-      done.add(i);
-    }
+    // 누가 그 제작소 곁에서 거들면 빨리 끝난다.
+    this.workJobs().forEach(({ order, helpers }, i) => {
+      order.left -= dt * (helpers.length ? HELP.SPEED : 1);
+      if (order.left <= 0) done.add(i);
+    });
     if (!done.size) return;
     const finished = n.orders.filter((_, i) => done.has(i));
     n.orders = n.orders.filter((_, i) => !done.has(i));

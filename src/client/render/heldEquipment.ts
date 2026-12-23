@@ -65,6 +65,18 @@ const SHOTGUN = [
   '....oo..ooo.......',
 ];
 
+const HAMMER = [
+  '.........ooooo..',
+  '.........ohhao..',
+  '.ooooooooohaao..',
+  'owwgGwwwwbhaao..',
+  '.ooooooooohaao..',
+  '.........ohaao..',
+  '.........ooooo..',
+];
+/** 제작소 일을 거들 때만 손에 보이는 망치. 가방의 물건이 아니다. */
+const WORK_HAMMER = -1 as ItemId;
+
 const STONE: Palette = { a: '#87939f', h: '#d3dce2' };
 const COPPER: Palette = { a: '#c56a33', h: '#ffb681' };
 const IRON: Palette = { a: '#a9b9c8', h: '#f6fbff' };
@@ -73,6 +85,7 @@ const BRONZE: Palette = { a: '#bf8231', h: '#f7d487' };
 interface Art { readonly rows: readonly string[]; readonly tint?: Palette; readonly motion: Motion }
 
 const art: ReadonlyMap<ItemId, Art> = new Map<ItemId, Art>([
+  [WORK_HAMMER, { rows: HAMMER, tint: IRON, motion: 'tool' }],
   [ItemId.StonePickaxe, { rows: PICKAXE, tint: STONE, motion: 'tool' }],
   [ItemId.CopperPickaxe, { rows: PICKAXE, tint: COPPER, motion: 'tool' }],
   [ItemId.IronPickaxe, { rows: PICKAXE, tint: IRON, motion: 'tool' }],
@@ -182,6 +195,9 @@ function strike(t: number): number {
 
 /** 캐릭터 한 명이 손에 든 물건. 내 캐릭터와 팀원이 같이 쓴다. */
 const RAISE_SEC = 0.16;
+/** 망치질 한 번의 간격과, 그 안에서 닿는 순간. */
+const WORK_BEAT = 0.62;
+const WORK_HIT = 0.156;
 
 export class HeldEquipment {
   public readonly sprite = new Sprite();
@@ -192,6 +208,7 @@ export class HeldEquipment {
   private action = 0;
   /** 새로 꺼내 드는 동작의 남은 시간. */
   private raise = 0;
+  private beat = 0;
 
   constructor() { this.reset(); }
 
@@ -203,8 +220,10 @@ export class HeldEquipment {
     this.lastSwing = 0;
   }
 
-  public update(id: ItemId, player: PlayerState, body: Sprite, dt: number): void {
-    if (id === ItemId.None || !player.isAlive || !body.visible) { this.reset(); return; }
+  /** work: 제작소 일을 거드는 방향(라디안). 그동안은 망치를 두드리고, 내리친 순간 true를 돌려준다. */
+  public update(held: ItemId, player: PlayerState, body: Sprite, dt: number, work?: number): boolean {
+    const id = work === undefined ? held : WORK_HAMMER;
+    if (id === ItemId.None || !player.isAlive || !body.visible) { this.reset(); return false; }
     const sprite = this.sprite;
     const motion = art.get(id)?.motion;
     if (this.selected !== id) {
@@ -227,13 +246,22 @@ export class HeldEquipment {
     this.lastAttack = player.attackCooldownTimer;
     this.lastSwing = player.swingCooldownTimer;
 
-    const aim = player.aimAngleRad;
+    let struck = false;
+    if (work !== undefined) {
+      this.beat += dt;
+      if (this.beat >= WORK_BEAT) { this.beat = 0; this.action = SWING_SEC.tool; }
+      // 내려치는 끝(동작의 60%)에 닿는 순간.
+      struck = this.beat >= WORK_HIT && this.beat - dt < WORK_HIT;
+    } else this.beat = WORK_BEAT - 0.1;
+
+    const aim = work ?? player.aimAngleRad;
     const dx = Math.cos(aim), dy = Math.sin(aim);
     const side = dx < 0 ? -1 : 1;
     // 위나 아래를 볼 때는 오른손 쪽으로 비켜 들어 몸에 가리지 않는다.
     const hand = dy < -0.72 ? 6 : dy > 0.72 ? 3 : 0;
     sprite.visible = true;
-    sprite.zIndex = body.zIndex + (dy < -0.5 ? -0.15 : 0.15);
+    // 제작소 옆에서 두드리는 망치는 건물에 가리지 않게 앞에 그린다. 건물 뒤에 있으면 그대로 가린다.
+    sprite.zIndex = body.zIndex + (work !== undefined && dy < 0.6 ? 120 : dy < -0.5 ? -0.15 : 0.15);
     sprite.alpha = body.alpha;
     sprite.tint = body.tint;
 
@@ -247,7 +275,7 @@ export class HeldEquipment {
         body.x + (eating ? side * 2.5 : dx * (6 + use) + hand),
         body.y - (eating ? 8 + Math.abs(Math.sin(player.eatTimer * 14)) * 1.2 : 4.2 - dy * (2.6 + use)) + low * 4,
       );
-      return;
+      return false;
     }
 
     const left = this.action / SWING_SEC[motion];
@@ -268,6 +296,7 @@ export class HeldEquipment {
     sprite.position.set(body.x + dx * 4.6 + hand + Math.cos(angle) * extension, body.y - 5.1 + dy * 2.8 + Math.sin(angle) * extension + (left > 0 ? 0 : low * 3));
     sprite.rotation = angle;
     sprite.scale.set(1, side);
+    return struck;
   }
 
   /** 총을 실제로 쏜 순간의 반동. */

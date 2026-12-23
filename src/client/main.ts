@@ -502,6 +502,7 @@ async function bootstrap(): Promise<void> {
     hud.showToast(opts.initialSnapshot ? `${opts.worldName} · 이어서 탐사해요.` : `${opts.worldName} · 착륙 준비`, 2.4);
   };
 
+  renderer.onHammer = (mine) => sfx.playHammer(mine);
   hud = new Stage1Hud(
     hudRoot,
     transport,
@@ -548,6 +549,7 @@ async function bootstrap(): Promise<void> {
         }
       },
       onCraftFeedback: () => sfx.playCraft(),
+      onWorkDone: () => sfx.playPlace(),
       onRelicFound: () => sfx.playVictoryFanfare(),
       onRadio: () => sfx.playRadio(),
       onBoss: () => sfx.playWarningSiren(),
