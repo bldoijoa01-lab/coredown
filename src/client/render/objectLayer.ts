@@ -74,7 +74,7 @@ export class ObjectLayer {
   /** 빈 자리에 새로 생겼거나 짓던 것이 완성됐을 때만 튀어나오게 한다. */
   public popIn(x: number, y: number): boolean {
     const old = this.sprites.get(`${x},${y}`)?.type;
-    if (old !== undefined && old !== TileObjectType.HangarFrame && old !== TileObjectType.AntennaFrame && old !== TileObjectType.GreenhouseFrame) return false;
+    if (old !== undefined) return false;
     this.pops.set(`${x},${y}`, 0);
     return true;
   }
@@ -267,7 +267,7 @@ export class ObjectLayer {
           tile.object === TileObjectType.VibrationSensor ||
           tile.object === TileObjectType.DecoyBeacon || tile.object === TileObjectType.PowerSwitch ||
           tile.object === TileObjectType.ElectricFence || tile.object === TileObjectType.DischargeCoil ||
-          tile.object === TileObjectType.Planter || tile.object === TileObjectType.DroneHangar || tile.object === TileObjectType.Antenna || tile.object === TileObjectType.Greenhouse || tile.object === TileObjectType.AutoMiner
+          tile.object === TileObjectType.Planter || tile.object === TileObjectType.AutoMiner
         ) {
           entry.sprite.texture = tex;
         }
@@ -498,7 +498,7 @@ export class ObjectLayer {
       type === TileObjectType.AlienTree ||
       type === TileObjectType.GlowTree ||
       type === TileObjectType.CrystalTree;
-    const isGroundProp = type === TileObjectType.AlienGrass || type === TileObjectType.Planter || type === TileObjectType.HangarFrame || type === TileObjectType.AntennaFrame || type === TileObjectType.GreenhouseFrame || type === TileObjectType.GrowTray || type === TileObjectType.Pipe || isWildPlant(type);
+    const isGroundProp = type === TileObjectType.AlienGrass || type === TileObjectType.Planter || type === TileObjectType.GrowTray || type === TileObjectType.Pipe || isWildPlant(type);
 
     if (type === TileObjectType.CargoBulkhead) {
       // 벽 칸의 왼쪽 아래를 타일에 맞춘다. 그림자는 오른쪽으로 삐져나온다.

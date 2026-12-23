@@ -18,8 +18,6 @@ export * from './simulation/weather';
 export * from './simulation/farming';
 export * from './simulation/mountain';
 export * from './simulation/namedRaids';
-export * from './simulation/droneHangar';
-export * from './simulation/antenna';
 export * from './playtest/playtestRecorder';
 export * from './simulation/gameSimulation';
 export * from './simulation/advancements';

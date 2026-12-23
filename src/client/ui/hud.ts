@@ -1,7 +1,6 @@
 import { renderBuildingRows } from './buildingRows';
 import { BuildingPanel } from './buildingPanel';
 import { BUFF_NAMES } from '../../core/simulation/farming';
-import { AntennaPanel } from './antennaPanel';
 import { NAMED_RAIDS } from '../../core/simulation/namedRaids';
 import { NIGHT } from '../../core/simulation/nightRaids';
 import { nextPrologueWave } from '../../core/simulation/prologue';
@@ -502,7 +501,7 @@ export class Stage1Hud {
   }
 
   public toggleFullMap(): void {
-    if (!this.showFullMap && (this.showMenu || this.sideModalEl.childElementCount || this.transport.getSimulation().player.openAntenna)) this.closePanels();
+    if (!this.showFullMap && (this.showMenu || this.sideModalEl.childElementCount)) this.closePanels();
     const hadFocus = this.fullMapModalEl.contains(document.activeElement);
     this.showFullMap = !this.showFullMap;
     this.hideRaidReport();
@@ -563,7 +562,6 @@ export class Stage1Hud {
     this.update(0, true);
   }
 
-  private antennaPanel: AntennaPanel | null = null;
 
   private pickHotbar(slot: number): void {
     this.transport.requestSelectHotbar(slot);
@@ -580,7 +578,6 @@ export class Stage1Hud {
       p.openAssemblerCoord !== null ||
       p.openResearchCoord !== null ||
       p.openCoreConsole ||
-      p.openAntenna ||
       p.openRocketConsole
     );
   }
@@ -851,8 +848,7 @@ export class Stage1Hud {
     this.tips.update(Math.max(dt, 0.08), {
       hasCore: !!sim.coreCoord, shipBase: sim.hasShipBase, turrets: sim.turrets.size,
       achieved: ADVANCEMENTS.some((a) => a.id !== 'start' && sim.guideFlags.has(advancementFlag(a.id))),
-      satiety: sim.player.satiety, hurt: sim.player.isAlive && sim.player.hp < sim.player.maxHp * 0.6, players: sim.getConnectedPlayers().length, night: sim.isNight(),
-      hangarSite: !sim.hangar, hangarBuilt: !!sim.hangar, touch: isTouchDevice(),
+      satiety: sim.player.satiety, hurt: sim.player.isAlive && sim.player.hp < sim.player.maxHp * 0.6, players: sim.getConnectedPlayers().length, night: sim.isNight(), touch: isTouchDevice(),
       powerShort: sim.turrets.size > 0 && [...sim.turrets.keys()].some((key) => sim.power.satisfactionOf(key) < 1),
       materials: new Set(TIP_MATERIALS.filter((id) => sim.player.inventory.countOf(id) > 0)),
     }, busy);
@@ -1694,6 +1690,7 @@ return this.greatRaidHint();
       ItemId.AssemblerItem,
       ItemId.ResearchStationItem,
       ItemId.MechanicalPart,
+      ItemId.AlloyPlate,
     ]);
 
     const matchesFilter = (
@@ -1803,7 +1800,9 @@ return this.greatRaidHint();
       });
     };
     if (atWorkshop) renderBuildings();
-    renderGroup('제작소 (곁에서) · 무기와 갑옷', (r) => r.station === 'workshop');
+    renderGroup('제작소 (곁에서) · 무기·도구·갑옷', (r) => r.station === 'workshop');
+    renderGroup('고급 제작대 (곁에서)', (r) => r.station === 'advanced');
+    renderGroup('첨단 제작대 (곁에서)', (r) => r.station === 'elite');
     renderGroup('무기·도구', (r) => !r.requiresWorkbench && !r.station && !isFood(r));
     if (!atWorkshop) renderBuildings();
     renderGroup('요리', isFood);
@@ -1845,10 +1844,6 @@ return this.greatRaidHint();
   }
 
   private renderSideModal(sim: GameSimulation): void {
-    this.antennaPanel ??= new AntennaPanel(this.sideModalEl.parentElement!,
-      (direction) => { this.transport.requestAntennaSignal(direction); this.update(0, true); },
-      () => { this.transport.requestCloseModals(); this.update(0, true); });
-    this.antennaPanel.show(sim.player.openAntenna);
     const chest = sim.getOpenChestInventory();
     const coreOpen = sim.player.openCoreConsole && sim.coreState !== null;
     const rocketOpen = sim.player.openRocketConsole && sim.rocketState !== null;
@@ -2615,14 +2610,6 @@ return;
     }
 
     // Turrets & Furnaces on full map
-    const signal = sim.antenna?.signal;
-    if (signal && center.layer === 0 && size >= 120) {
-      // 안테나가 잡은 신호. 지도 밖이면 가장자리에 붙인다.
-      const sx = Math.min(size - 8, Math.max(4, half + (signal.x - center.x) / step));
-      const sy = Math.min(size - 4, Math.max(8, half + (signal.y - center.y) / step));
-      ctx.font = 'bold 11px system-ui'; ctx.strokeStyle = '#152124'; ctx.lineWidth = 3;
-      ctx.strokeText('?', sx - 3, sy + 4); ctx.fillStyle = '#6cf0ff'; ctx.fillText('?', sx - 3, sy + 4);
-    }
     for (const site of sim.landmarkSites) {
       if (center.layer !== 0) continue;
       let sx = half + (site.x - center.x) / step, sy = half + (site.y - center.y) / step;

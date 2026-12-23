@@ -3,7 +3,6 @@ import { TileObjectType } from '../world/types';
 import type { EnemyKind } from './entities';
 import { GamePhase, type GameSimulation } from './gameSimulation';
 import { SATIETY } from './farming';
-import type { SignalSiteKind } from './antenna';
 
 /** 안내서의 전설·수첩을 여는 조건. 팀이 함께 열며 guideFlags에 `lore:<id>`로 남는다. */
 type Condition = (sim: GameSimulation) => boolean;
@@ -15,11 +14,6 @@ const holds = (...ids: ItemId[]): Condition => (s) => ids.some((id) =>
   [...s.chests.values()].some((c) => c.countOf(id) > 0) ||
   [...s.furnaces.values()].some((f) => f.outputIngot === id && f.outputCount > 0));
 const met = (kind: EnemyKind): Condition => (s) => s.enemies.some((e) => e.kind === kind);
-const nearSignal = (kind: SignalSiteKind): Condition => (s) => {
-  const site = s.antenna?.signal;
-  return !!site && site.kind === kind && s.getConnectedPlayers().some((p) => Math.hypot(p.x - site.x, p.y - site.y) <= 8);
-};
-
 export const LORE: Readonly<Record<string, Condition>> = {
   'first-day': (s) => !!s.coreCoord,
   'day-night': flag('night'),
@@ -60,9 +54,7 @@ export const LORE: Readonly<Record<string, Condition>> = {
   'raid-tunnel': flag('raid-seen:tunnel'),
   'raid-blackout': flag('raid-seen:blackout'),
   'raid-siege': flag('raid-seen:siege'),
-  'site-cargo': (s) => s.guideFlags.has('found:cargo') || nearSignal('hold')(s),
-  'site-greenhouse': nearSignal('greenhouse'),
-  'site-mine': nearSignal('mine'),
+  'site-cargo': (s) => s.guideFlags.has('found:cargo') ,
   'site-wreck': flag('found:wreck'),
   ending: (s) => s.phase === GamePhase.Victory,
   coal: holds(ItemId.Coal),
@@ -72,9 +64,9 @@ export const LORE: Readonly<Record<string, Condition>> = {
   'page-2': (s) => s.generators.size > 0 || s.furnaces.size > 0,
   'page-3': holds(ItemId.Grain, ItemId.Mushroom),
   'page-4': (s) => s.stats.wavesCleared >= 1,
-  'page-5': (s) => s.guideFlags.has('found:cargo') || nearSignal('hold')(s),
-  'page-6': nearSignal('greenhouse'),
-  'page-7': nearSignal('mine'),
+  'page-5': (s) => s.guideFlags.has('found:cargo') ,
+  'page-6': (s) => s.outposts.length > 0,
+  'page-7': (s) => !!s.elevator,
   'page-8': (s) => !!s.elevator?.open,
   // 9~12쪽은 그 장소를 구현할 때 연다.
   'page-9': () => false,

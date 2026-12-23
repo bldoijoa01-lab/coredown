@@ -1,9 +1,8 @@
+import type { RemovedModules } from '../simulation/gameSimulation';
 import { SEEN_ALL, SEEN_TRACKING } from '../items/recipeReveal';
 import type { ElevatorState } from '../simulation/underground';
 import type { MinerState } from '../simulation/industry';
-import type { AntennaState } from '../simulation/antenna';
-import type { DroneHangarState } from '../simulation/droneHangar';
-import type { FoodBuff, GreenhouseState, PlanterState, PotState } from '../simulation/farming';
+import type { FoodBuff, PlanterState, PotState } from '../simulation/farming';
 import { cloneNights, createNights, resumeNights, type NightState } from '../simulation/nightRaids';
 import { BALANCE, type Difficulty } from '../config/balance';
 import { Inventory } from '../items/inventory';
@@ -120,10 +119,9 @@ export interface WorldSaveSnapshot {
   readonly miners?: readonly MinerState[];
   readonly elevator?: ElevatorState | null;
   readonly elevatorContributions?: readonly (readonly [ItemId, number])[];
-  readonly greenhouse?: GreenhouseState | null;
+  readonly greenhouse?: RemovedModules['greenhouse'];
   readonly greenhouseContributions?: readonly (readonly [ItemId, number])[];
-  readonly hangar?: DroneHangarState | null;
-  readonly antenna?: AntennaState | null;
+  readonly hangar?: RemovedModules['hangar'];
   readonly antennaContributions?: readonly (readonly [ItemId, number])[];
   readonly hangarContributions?: readonly (readonly [ItemId, number])[];
   readonly assemblers?: readonly AssemblerState[];
@@ -262,15 +260,9 @@ export function serializeSimulation(
     exploredCells: Array.from(sim.exploredCells),
     chests,
     shipContributions: [...sim.shipContributions],
-    hangar: sim.hangar ? { ...sim.hangar, coord: { ...sim.hangar.coord }, stock: [...sim.hangar.stock] } : null,
-    hangarContributions: [...sim.hangarContributions],
-    antenna: sim.antenna ? { ...sim.antenna, armed: false } : null,
-    antennaContributions: [...sim.antennaContributions],
     furnaces: Array.from(sim.furnaces.values()).map((f) => ({ ...f, coord: { ...f.coord } })),
     planters: Array.from(sim.planters.values()).map((c) => ({ ...c, coord: { ...c.coord } })),
     pots: Array.from(sim.pots.values()).map((c) => ({ coord: { ...c.coord }, eaters: [...c.eaters] })),
-    greenhouse: sim.greenhouse ? { coord: { ...sim.greenhouse.coord }, slots: sim.greenhouse.slots.map((s) => ({ ...s })) } : null,
-    greenhouseContributions: [...sim.greenhouseContributions],
     miners: Array.from(sim.miners.values()).map((c) => ({ ...c, coord: { ...c.coord } })),
     elevator: sim.elevator ? { ...sim.elevator } : null,
     elevatorContributions: [...sim.elevatorContributions],
@@ -432,12 +424,6 @@ export function deserializeSimulation(
   sim.stats.structuresBuilt = snapshot.stats.structuresBuilt;
   sim.stats.nestsDestroyed = snapshot.stats.nestsDestroyed ?? 0;
 
-  sim.hangar = snapshot.hangar ? { ...snapshot.hangar, coord: { ...snapshot.hangar.coord }, stock: [...snapshot.hangar.stock] } : null;
-  sim.hangarContributions.clear();
-  for (const [id, count] of snapshot.hangarContributions ?? []) sim.hangarContributions.set(id, count);
-  sim.antenna = snapshot.antenna ? { ...snapshot.antenna } : null;
-  sim.antennaContributions.clear();
-  for (const [id, count] of snapshot.antennaContributions ?? []) sim.antennaContributions.set(id, count);
   sim.shipContributions.clear();
   for (const [id, count] of snapshot.shipContributions ?? []) sim.shipContributions.set(id, count);
   sim.chests.clear();
@@ -460,9 +446,6 @@ export function deserializeSimulation(
   for (const c of snapshot.miners ?? []) sim.miners.set(tileKey(c.coord), { ...c, coord: { ...c.coord } });
   sim.pots.clear();
   for (const c of snapshot.pots ?? []) sim.pots.set(tileKey(c.coord), { coord: { ...c.coord }, eaters: [...c.eaters] });
-  sim.greenhouse = snapshot.greenhouse ? { coord: { ...snapshot.greenhouse.coord }, slots: snapshot.greenhouse.slots.map((s) => ({ ...s })) } : null;
-  sim.greenhouseContributions.clear();
-  for (const [id, count] of snapshot.greenhouseContributions ?? []) sim.greenhouseContributions.set(id, count);
   sim.planters.clear();
   for (const c of snapshot.planters ?? []) sim.planters.set(tileKey(c.coord), { ...c, coord: { ...c.coord } });
 
@@ -597,6 +580,7 @@ export function deserializeSimulation(
   local.connected = true;
   sim.world.ensureChunksAround(local.currentTileCoord, 2);
   sim.threat.setScaling(sim.getConnectedPlayers().length, sim.difficulty);
+  sim.adoptRemovedModules(snapshot);
   sim.adoptCrystalRules();
   sim.adoptBuildingSizes();
 

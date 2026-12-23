@@ -44,6 +44,30 @@ const workshop: Art = { up: 14, outline: '#21150c', draw: (r) => {
   r(37, 13, 6, 9, '#c48138'); r(38, 14, 1, 7, '#dfe8f2'); r(40, 14, 1, 7, '#dfe8f2'); r(38, 25, 6, 6, '#8f5822'); r(38, 25, 6, 1, '#f0be67');
 } };
 
+// 고급: 금속 지붕과 용접 팔. 가로 3·세로 3.
+const advancedBench: Art = { up: 14, outline: '#101a26', draw: (r) => {
+  r(3, 6, 42, 41, '#4f5d6e'); for (let x = 3; x < 45; x += 7) r(x, 6, 1, 41, '#3a4553');
+  r(1, -6, 46, 14, '#2f6f8f'); r(3, -10, 42, 5, '#3f8db0'); r(3, -10, 42, 1, '#7fd8ff');
+  for (let y = -6; y < 7; y += 4) r(1, y, 46, 1, '#245971');
+  r(1, 7, 46, 2, '#232c38'); r(36, -14, 5, 9, '#8fa0b3'); r(36, -14, 5, 2, '#c5d1de');
+  r(6, 26, 13, 21, '#1d2633'); r(8, 28, 9, 17, '#32a8cc'); r(10, 31, 5, 9, '#b8f4ff');
+  r(8, 13, 32, 9, '#1d2633'); r(10, 15, 8, 5, '#7fd8ff'); r(20, 15, 8, 5, '#7fd8ff'); r(30, 15, 8, 5, '#ffe08a');
+  r(22, 36, 21, 4, '#8fa0b3'); r(22, 36, 21, 1, '#dbe4ed'); r(24, 40, 3, 7, '#3a4553'); r(38, 40, 3, 7, '#3a4553');
+  r(37, 26, 3, 10, '#ffb04a'); r(29, 26, 11, 3, '#ffb04a'); r(29, 29, 3, 4, '#c5d1de'); r(29, 34, 3, 2, '#fff7bd');
+} };
+
+// 첨단: 보랏빛 돔과 홀로그램 작업대. 가로 4·세로 3.
+const eliteBench: Art = { up: 18, outline: '#171026', draw: (r) => {
+  r(3, 8, 58, 39, '#4a4266'); for (let x = 3; x < 61; x += 9) r(x, 8, 1, 39, '#352f4c');
+  r(6, -6, 52, 15, '#6c5a9c'); r(12, -12, 40, 7, '#8772bd'); r(20, -16, 24, 5, '#a08cc8'); r(20, -16, 24, 1, '#e3d4ff');
+  r(1, 7, 62, 3, '#241f36'); r(30, -18, 4, 3, '#c9a2ff');
+  for (const x of [5, 55]) { r(x, -10, 4, 18, '#8fa0b3'); r(x, -12, 4, 3, '#4be8ff'); }
+  r(8, 25, 14, 22, '#1b1730'); r(10, 27, 10, 18, '#8a5cff'); r(12, 30, 6, 10, '#e3d4ff');
+  r(28, 14, 28, 13, '#1b1730'); r(30, 16, 24, 9, '#3fd9e8'); r(33, 18, 8, 5, '#b8f4ff'); r(44, 17, 7, 7, '#c9a2ff');
+  r(26, 34, 32, 5, '#dbe4ed'); r(26, 34, 32, 1, '#ffffff'); r(29, 39, 4, 8, '#352f4c'); r(51, 39, 4, 8, '#352f4c');
+  r(38, 29, 9, 5, '#4be8ff'); r(41, 27, 3, 2, '#b8f4ff');
+} };
+
 const furnace: Art = { up: 12, outline: '#191d26', draw: (r, lit) => {
   r(3, 4, 26, 27, '#677080'); r(1, 20, 30, 11, '#565e6d');
   r(6, -4, 20, 9, '#7a8494'); r(6, -4, 20, 2, '#9aa4b5'); r(3, 4, 26, 2, '#9aa4b5');
@@ -117,7 +141,7 @@ function artOf(object: TileObjectType, size: TileSize): Art | undefined {
   switch (object) {
     case TileObjectType.Turret: return size.w === 2 ? cannon : sniper;
     case TileObjectType.Assembler: return size.w === 3 ? assembler : ammo;
-    case TileObjectType.Workbench: return workshop;
+    case TileObjectType.Workbench: return size.w === 4 ? eliteBench : size.h === 3 ? advancedBench : workshop;
     case TileObjectType.Furnace: return furnace;
     case TileObjectType.ResearchStation: return lab;
     case TileObjectType.OutpostCore: return outpost;

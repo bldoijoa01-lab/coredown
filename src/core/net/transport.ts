@@ -1,5 +1,4 @@
 import type { ResearchId } from '../simulation/research';
-import type { SignalDirection } from '../simulation/antenna';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from '../simulation/playerState';
 import { CraftResult } from '../items/craftingSystem';
@@ -53,7 +52,6 @@ export interface IGameTransport {
   requestPickResearch(id: ResearchId | null): void;
   requestUpgradeBuilding(x: number, y: number): void;
   requestSetAmmo(ammo: 'pierce' | 'flame' | 'frost'): void;
-  requestAntennaSignal(direction: SignalDirection): void;
   requestVoteCard(index: number): void;
   requestRerollCards(): void;
   requestInstallCoreModule(moduleId: CoreModuleId): void;
@@ -183,10 +181,6 @@ export class LocalTransport implements IGameTransport {
 
   public requestRerollCards(): void {
     this.sim.rerollCards();
-  }
-
-  public requestAntennaSignal(direction: SignalDirection): void {
-    this.sim.chooseSignal(direction);
   }
 
   public requestOrderBuilding(buildingId: string, count: number): void {

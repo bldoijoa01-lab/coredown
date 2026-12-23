@@ -486,32 +486,9 @@ function buildPlanter(frame: number): Texture {
   return toNearestTexture(addOutline(c, '#171d29'));
 }
 
-/** 격납고 자리(점선 발판)와 완성된 격납고. 드론은 두 장을 번갈아 그려 떠 있게 한다. */
-function buildHangar(built: boolean, frame: number): Texture {
-  const [c, ctx] = makeCanvas(32, 40);
-  if (!built) {
-    for (let x = 3; x < 29; x += 6) { px(ctx, x, 24, 3, 2, '#7ff0d8'); px(ctx, x, 36, 3, 2, '#7ff0d8'); }
-    for (let y = 24; y < 37; y += 5) { px(ctx, 2, y, 2, 3, '#7ff0d8'); px(ctx, 28, y, 2, 3, '#7ff0d8'); }
-    px(ctx, 14, 27, 4, 8, '#7ff0d8'); px(ctx, 12, 29, 8, 4, '#7ff0d8');
-    return toNearestTexture(c);
-  }
-  px(ctx, 3, 20, 26, 17, '#56747a'); px(ctx, 3, 20, 26, 2, '#769699'); px(ctx, 1, 14, 30, 7, '#a9bcae'); px(ctx, 1, 14, 30, 2, '#dbe6d3');
-  px(ctx, 8, 24, 16, 13, '#152b35'); px(ctx, 10, 26, 12, 11, '#20353b'); px(ctx, 3, 31, 5, 3, '#e08347'); px(ctx, 24, 31, 5, 3, '#e08347');
-  // 문 안팎을 드나드는 드론
-  const y = frame === 0 ? 4 : 7;
-  px(ctx, 12, y + 2, 8, 4, '#d9e4ea'); px(ctx, 14, y + 3, 4, 2, '#5ef2ff'); px(ctx, 9, y, 6, 1, '#9fb4bd'); px(ctx, 17, y, 6, 1, '#9fb4bd'); px(ctx, 11, y + 1, 2, 2, '#596877'); px(ctx, 19, y + 1, 2, 2, '#596877');
-  return toNearestTexture(addGroundShadow(addOutline(c, '#171d29'), 16, 37, 15, 3, 0.34));
-}
-
-/** 안테나 자리(점선)와 완성된 안테나. 접시는 두 장을 번갈아 그려 돈다. */
-function buildAntenna(built: boolean, frame: number): Texture {
+/** 전초기지의 안테나. 접시는 두 장을 번갈아 그려 돈다. */
+function buildAntenna(frame: number): Texture {
   const [c, ctx] = makeCanvas(32, 48);
-  if (!built) {
-    for (let x = 3; x < 29; x += 6) { px(ctx, x, 32, 3, 2, '#8fc8ff'); px(ctx, x, 44, 3, 2, '#8fc8ff'); }
-    for (let y = 32; y < 45; y += 5) { px(ctx, 2, y, 2, 3, '#8fc8ff'); px(ctx, 28, y, 2, 3, '#8fc8ff'); }
-    px(ctx, 15, 35, 2, 8, '#8fc8ff'); px(ctx, 12, 35, 8, 2, '#8fc8ff');
-    return toNearestTexture(c);
-  }
   px(ctx, 9, 38, 14, 7, '#56747a'); px(ctx, 9, 38, 14, 2, '#a9bcae'); px(ctx, 14, 16, 4, 23, '#769699'); px(ctx, 14, 16, 1, 23, '#b5c5ad');
   for (let y = 21; y < 38; y += 6) px(ctx, 11, y, 10, 1, '#56747a');
   const wide = frame === 0;
@@ -538,23 +515,9 @@ function buildVine(): Texture {
   return toNearestTexture(addOutline(c, '#152e1e'));
 }
 
-/** 온실 자리와 불 켜진 유리 돔, 재배판, 조리대, 냄비. */
-function buildFarmProp(kind: 'frame' | 'dome' | 'tray' | 'cook' | 'pot'): Texture {
-  const tall = kind === 'dome';
-  const [c, ctx] = makeCanvas(32, tall ? 48 : 32);
-  if (kind === 'frame') {
-    for (let x = 3; x < 29; x += 6) { px(ctx, x, 16, 3, 2, '#8fe0a0'); px(ctx, x, 28, 3, 2, '#8fe0a0'); }
-    for (let y = 16; y < 29; y += 5) { px(ctx, 2, y, 2, 3, '#8fe0a0'); px(ctx, 28, y, 2, 3, '#8fe0a0'); }
-    px(ctx, 15, 19, 2, 8, '#8fe0a0'); px(ctx, 12, 22, 8, 2, '#8fe0a0');
-    return toNearestTexture(c);
-  }
-  if (tall) {
-    px(ctx, 4, 40, 24, 6, '#56747a'); px(ctx, 5, 24, 22, 16, '#8fded2'); px(ctx, 7, 18, 18, 6, '#8fded2'); px(ctx, 11, 14, 10, 4, '#8fded2');
-    px(ctx, 8, 21, 3, 17, '#d8fff5'); px(ctx, 15, 14, 2, 26, '#e8f3ef'); px(ctx, 5, 30, 22, 2, '#e8f3ef');
-    for (const x of [8, 14, 20]) { px(ctx, x + 1, 33, 2, 7, '#3f9c4e'); px(ctx, x, 33, 4, 3, '#99e06c'); }
-    px(ctx, 14, 11, 4, 3, '#ffe58a');
-    return toNearestTexture(addGroundShadow(addOutline(c, '#171d29'), 16, 46, 13, 3, 0.34));
-  }
+/** 재배판, 조리대, 냄비. */
+function buildFarmProp(kind: 'tray' | 'cook' | 'pot'): Texture {
+  const [c, ctx] = makeCanvas(32, 32);
   if (kind === 'tray') {
     px(ctx, 4, 20, 24, 9, '#56747a'); px(ctx, 4, 20, 24, 2, '#a9bcae'); px(ctx, 6, 22, 20, 4, '#5a3d26'); px(ctx, 24, 26, 3, 2, '#5ef2ff');
     return toNearestTexture(addOutline(c, '#171d29'));
@@ -1646,18 +1609,10 @@ export class PixelSpriteAtlas {
         if (!texture) { texture = buildWildPlant(obj); this.surveyTextures.set(key, texture); }
         return texture;
       }
-      case TileObjectType.HangarFrame: case TileObjectType.DroneHangar: {
-        const built = obj === TileObjectType.DroneHangar;
-        const key = `hangar/${built ? 1 : 0}/${built ? animFrame & 1 : 0}`;
+      case TileObjectType.OutpostCore: {
+        const key = `antenna/${animFrame & 1}`;
         let texture = this.surveyTextures.get(key);
-        if (!texture) { texture = buildHangar(built, animFrame & 1); this.surveyTextures.set(key, texture); }
-        return texture;
-      }
-      case TileObjectType.OutpostCore: case TileObjectType.AntennaFrame: case TileObjectType.Antenna: {
-        const built = obj !== TileObjectType.AntennaFrame;
-        const key = `antenna/${built ? 1 : 0}/${built ? animFrame & 1 : 0}`;
-        let texture = this.surveyTextures.get(key);
-        if (!texture) { texture = buildAntenna(built, animFrame & 1); this.surveyTextures.set(key, texture); }
+        if (!texture) { texture = buildAntenna(animFrame & 1); this.surveyTextures.set(key, texture); }
         return texture;
       }
       case TileObjectType.GreenhouseWall: {
@@ -1672,10 +1627,9 @@ export class PixelSpriteAtlas {
         if (!texture) { texture = buildVine(); this.surveyTextures.set('vine', texture); }
         return texture;
       }
-      case TileObjectType.GreenhouseFrame: case TileObjectType.Greenhouse: case TileObjectType.GrowTray:
+      case TileObjectType.GrowTray:
       case TileObjectType.CookTable: case TileObjectType.HeartyPot: {
-        const kind = obj === TileObjectType.GreenhouseFrame ? 'frame' : obj === TileObjectType.Greenhouse ? 'dome'
-          : obj === TileObjectType.GrowTray ? 'tray' : obj === TileObjectType.CookTable ? 'cook' : 'pot';
+        const kind = obj === TileObjectType.GrowTray ? 'tray' : obj === TileObjectType.CookTable ? 'cook' : 'pot';
         let texture = this.surveyTextures.get(`farm/${kind}`);
         if (!texture) { texture = buildFarmProp(kind); this.surveyTextures.set(`farm/${kind}`, texture); }
         return texture;

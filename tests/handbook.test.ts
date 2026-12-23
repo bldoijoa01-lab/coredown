@@ -37,7 +37,7 @@ describe('개척자 안내서', () => {
 
 describe('첫 만남 팁', () => {
   const calm: TipState = { hasCore: false, shipBase: true, turrets: 0, achieved: false, satiety: 60, players: 1,
-    night: false, hangarSite: true, hangarBuilt: false, touch: false, powerShort: false, materials: new Set() };
+    night: false, touch: false, powerShort: false, materials: new Set() };
 
   it('조건이 맞을 때 한 번만 알려 주고 폰에서는 말이 다르다', () => {
     expect(nextTip(calm, new Set())).toBeNull();
