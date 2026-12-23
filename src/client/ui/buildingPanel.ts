@@ -16,8 +16,8 @@ export class BuildingPanel {
 
   /** 이 칸의 건물이 창을 띄우는지. */
   public canOpen(sim: GameSimulation, x: number, y: number): boolean {
-    const at = { x, y, layer: sim.player.layer };
-    if (!sim.world.isInBounds(at) || Math.hypot(x + .5 - sim.player.x, y + .5 - sim.player.y) > 5) return false;
+    const at = sim.world.anchorOf({ x, y, layer: sim.player.layer });
+    if (!sim.world.isInBounds(at) || sim.distanceTo(at) > 5) return false;
     const object = sim.world.getTile(at).object;
     return !!upgradeCost(object, sim.buildingMod(at)) || object === TileObjectType.Assembler || object === TileObjectType.ResearchStation || object === TileObjectType.OutpostCore;
   }
@@ -26,7 +26,8 @@ export class BuildingPanel {
     const trader = sim.player.layer === 0 ? sim.dayEvents.find((e) => e.kind === 'merchant' && Math.hypot(e.x - x - .5, e.y - y - .5) < 1.5 && Math.hypot(e.x - sim.player.x, e.y - sim.player.y) <= 3.5) : undefined;
     this.merchant = trader?.id ?? null;
     if (trader) { this.at = null; this.sig = ''; return; }
-    this.at = this.canOpen(sim, x, y) ? { x, y } : null;
+    const { x: ax, y: ay } = sim.world.anchorOf({ x, y, layer: sim.player.layer });
+    this.at = this.canOpen(sim, x, y) ? { x: ax, y: ay } : null;
     // 다른 곳을 누르면 열려 있던 창은 닫는다.
     if (!this.at) this.element.hidden = true;
     this.sig = '';
@@ -120,12 +121,12 @@ export class BuildingPanel {
     const coord = { ...this.at, layer: sim.player.layer };
     const object = sim.world.getTile(coord).object;
     const mod = sim.buildingMod(coord);
-    if (object === TileObjectType.OutpostCore && sim.player.isAlive && Math.hypot(coord.x + .5 - sim.player.x, coord.y + .5 - sim.player.y) <= 6) {
+    if (object === TileObjectType.OutpostCore && sim.player.isAlive && sim.distanceTo(coord) <= 6) {
       this.renderOutpost(sim, coord.x, coord.y);
       return;
     }
     const spec = buildingFor(object, mod?.kind);
-    if (!spec || !sim.player.isAlive || Math.hypot(coord.x + .5 - sim.player.x, coord.y + .5 - sim.player.y) > 5) { this.close(); return; }
+    if (!spec || !sim.player.isAlive || sim.distanceTo(coord) > 5) { this.close(); return; }
     const cost = upgradeCost(object, mod);
     const level = mod?.level ?? 1;
     const max = MAX_LEVEL[sim.coreState?.level ?? 1];

@@ -14,8 +14,12 @@ const build = (sim: core.GameSimulation) => {
   for (const id of [ItemId.Wood, ItemId.Stone]) sim.stock.set(id, 300);
   const c = sim.coreCoord!;
   const at = { x: c.x + 3, y: c.y + 4, layer: 0 };
-  sim.world.setTile(at, { ...sim.world.getTile(at), object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
-  sim.player.x = at.x + 1.5; sim.player.y = at.y + .5;
+  // 큰 건물이 들어갈 3×3칸을 비운다.
+  for (let i = 0; i < 9; i++) {
+    const c = { x: at.x - 1 + (i % 3), y: at.y - Math.floor(i / 3), layer: 0 };
+    sim.world.setTile(c, { ...sim.world.getTile(c), object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
+  }
+  sim.player.x = at.x + 2.5; sim.player.y = at.y + .5;
   expect(sim.orderBuilding('workshop')).toBe(1);
   expect(sim.tryBuild('workshop', at.x, at.y)).toBe(true);
 };

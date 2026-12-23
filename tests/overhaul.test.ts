@@ -64,12 +64,14 @@ describe('overhaul stage 2', () => {
     fresh['activateShipBase'](fresh.player);
     const sim = fresh, base = sim.coreCoord!;
     const at = { x: base.x + 3, y: base.y + 3, layer: 0 };
-    const spot = { x: at.x + 1, y: at.y, layer: 0 };
+    const spot = { x: at.x + 3, y: at.y, layer: 0 };
     clear(sim, at); clear(sim, spot);
     sim.player.x = at.x - .5; sim.player.y = at.y + .5;
     // 제작소는 손으로 바로 만들어 가방에서 꺼내 놓는다.
     sim.stock.set(core.ItemId.Wood, 22);
     sim.stock.set(core.ItemId.Stone, 20);
+    for (let i = 0; i < 6; i++) clear(sim, { x: at.x - 1 + (i % 3), y: at.y - Math.floor(i / 3), layer: 0 });
+    sim.player.x = at.x - 1.5; sim.player.y = at.y + .5;
     expect(sim.tryBuild('workshop', at.x, at.y)).toBe(false);
     expect(sim.orderBuilding('workshop')).toBe(1);
     expect([sim.kitCount('workshop'), sim.stock.get(core.ItemId.Wood), sim.stock.get(core.ItemId.Stone)]).toEqual([1, 2, 0]);
@@ -87,6 +89,7 @@ describe('overhaul stage 2', () => {
     expect(back.kitCount('connector')).toBe(1);
     // 손에 들고 땅을 누르면 놓인다.
     const p = sim.player;
+    p.x = spot.x + 1.5; p.y = spot.y + .5;
     const slot = p.inventory.getSlotsSnapshot().findIndex((s) => s.id === core.ItemId.RelayItem);
     p.inventory.swapSlots(slot, p.selectedHotbarSlot);
     sim.tick(.1, { ...core.createEmptyInput(), aimWorldX: spot.x + .5, aimWorldY: spot.y + .5, primaryPressed: true, primaryHeld: true });

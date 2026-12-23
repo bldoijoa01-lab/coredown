@@ -15,13 +15,13 @@ const build = (sim: core.GameSimulation, id: string, spots: readonly { x: number
   // 가방 화면에서 만든 뒤(제작소 말고는 제작소 곁에서) 꺼내 놓는다.
   if (id !== 'workshop') {
     const shop = sim.nights!.workshops![0]!.split(',').map(Number);
-    sim.player.x = shop[0]! + 1.5; sim.player.y = shop[1]! + .5;
+    sim.player.x = shop[0]! + 2.5; sim.player.y = shop[1]! + .5;
   }
   expect(sim.orderBuilding(id), id).toBe(1);
   for (let t = 0; t < 1200 && !sim.kitCount(id); t++) sim.tick(.1, core.createEmptyInput());
   const spot = spots.find((c) => !sim.buildProblem(id, { ...c, layer: 0 }));
   expect(spot, id).toBeDefined();
-  sim.player.x = spot!.x + 1.5; sim.player.y = spot!.y + .5;
+  sim.player.x = spot!.x + (id === 'workshop' ? 2.5 : 1.5); sim.player.y = spot!.y + .5;
   expect(sim.tryBuild(id, spot!.x, spot!.y), id).toBe(true);
 };
 const around = (c: { x: number; y: number }, r: number) => {

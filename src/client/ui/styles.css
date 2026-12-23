@@ -1868,8 +1868,6 @@ button.dawn-card:active { transform:translateY(-4px); }
 .research-list { display:flex; flex-direction:column; gap:3px; max-height:38vh; overflow-y:auto; align-self:stretch; }
 .research-list .btn { display:block; font-size:inherit; line-height:1.4; flex-shrink:0; }
 @media (pointer: coarse) { .building-panel { font-size:14px; } .building-panel .btn { min-height:44px; } }
-.stock-row { font-size:11px; display:flex; flex-wrap:wrap; gap:2px 8px; max-width:270px; }
-
 .stock-box { margin-bottom:6px; }
 .stock-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; margin-top:4px; }
 .stock-item { display:flex; align-items:center; gap:6px; min-height:30px; padding:3px 7px; font-size:12px; text-align:left; }

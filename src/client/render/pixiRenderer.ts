@@ -33,7 +33,7 @@ import {
   type TileCoord,
   type TileDamagedEvent,
   
-  buildingFor } from '../../core';
+  SMELTING, buildingFor, findBuilding, footprintCenter } from '../../core';
 import { AtmosphereLayer } from './atmosphereLayer';
 import { ChunkLayer } from './chunkLayer';
 import { GroundTone } from './groundTone';
@@ -300,7 +300,7 @@ export class PixiRenderer {
         if (layer !== sim.player.layer) return;
         this.objectLayer.refreshRocks(x, y);
         const object = delta.newTile.object;
-        if (object === TileObjectType.None || !this.objectLayer.popIn(x, y)) return;
+        if (object === TileObjectType.None || object === TileObjectType.BuildingPart || !this.objectLayer.popIn(x, y)) return;
         if (getObjectDefinition(object).isPlayerBuilt && this.atmosphere.effectsEnabled) this.puffs((x + 0.5) * TILE_PX, (y + 0.95) * TILE_PX, 6, 7, 0xd8d2bd, 0.4);
       }),
       sim.onTileDamaged((ev) => this.handleTileDamaged(ev)),
@@ -443,6 +443,9 @@ export class PixiRenderer {
       if (!c || !CROPS[c.crop]) return 0;
       return (c.crop === ItemId.Spore ? 3 : 0) + (c.progress >= 1 ? 3 : c.progress >= 0.4 ? 2 : 1);
     };
+    // 이어진 용광로·공장은 불이 켜진다.
+    const hubs = sim.connectorHubs();
+    const hasOre = SMELTING.RECIPES.some(([ore]) => (sim.stock.get(ore) ?? 0) > 0);
     this.objectLayer.update(
       dt,
       sim.world,
@@ -454,7 +457,7 @@ export class PixiRenderer {
       this.atmosphere.effectsEnabled,
       (wx, wy) => {
         const f = sim.furnaces.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
-        return Boolean(f && f.fuel > 0 && f.inputCount > 0);
+        return Boolean(f && hasOre && sim.isLinked(f.coord, hubs));
       },
       (wx, wy) => {
         const g = sim.generators.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
@@ -474,7 +477,7 @@ export class PixiRenderer {
       },
       (wx, wy) => {
         const a = sim.assemblers.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
-        return Boolean(a && a.status === 'working');
+        return Boolean(a && sim.isLinked(a.coord, hubs));
       },
     );
 
@@ -535,9 +538,9 @@ export class PixiRenderer {
         }
       }
       // 네 귀퉁이만 그려 가리킨 물건을 덜 가린다. 어두운 밑줄로 밝은 땅에서도 보인다.
-      const hx = hovered.x * TILE_PX, hy = hovered.y * TILE_PX, arm = 4;
+      const box = this.boxOf(sim, hovered), hx = box.x, hy = box.y, arm = 4;
       for (const [grow, color, alpha] of [[0.5, 0x0d1520, boxAlpha * 0.5], [0, boxColor, boxAlpha]] as const) {
-        for (const [cx, sx] of [[hx, 1], [hx + TILE_PX, -1]] as const) for (const [cy, sy] of [[hy, 1], [hy + TILE_PX, -1]] as const) {
+        for (const [cx, sx] of [[hx, 1], [hx + box.w, -1]] as const) for (const [cy, sy] of [[hy, 1], [hy + box.h, -1]] as const) {
           this.hoverGraphics
             .rect(Math.min(cx, cx + sx * arm) - grow, Math.min(cy, cy + sy) - grow, arm + grow * 2, 1 + grow * 2).fill({ color, alpha })
             .rect(Math.min(cx, cx + sx) - grow, Math.min(cy, cy + sy * arm) - grow, 1 + grow * 2, arm + grow * 2).fill({ color, alpha });
@@ -782,8 +785,9 @@ export class PixiRenderer {
     const hoveringTurret = sim.turrets.has(tileKey(hovered));
     const placingTurret = this.buildPreview?.buildingId === 'turret' || (heldDef.id === ItemId.TurretItem && inReach);
     if (placingTurret || hoveringTurret) {
-      const tx = (hovered.x + 0.5) * TILE_PX;
-      const ty = (hovered.y + 0.5) * TILE_PX;
+      const mid = hoveringTurret ? sim.buildingCenter(hovered) : { x: hovered.x + 0.5, y: hovered.y + 0.5 };
+      const tx = mid.x * TILE_PX;
+      const ty = mid.y * TILE_PX;
       this.buildAreaGraphics
         .circle(tx, ty, (hoveringTurret ? sim.turretRangeAt(hovered) : sim.turretRange) * TILE_PX)
         .fill({ color: 0x45e8ff, alpha: 0.05 })
@@ -892,13 +896,14 @@ export class PixiRenderer {
     }
     if (this.damagedTimer <= 0) this.miningFx.clearCracks();
     if (this.damagedTimer > 0 && this.damagedTile && this.damagedMaxHp > 0) {
-      this.miningFx.drawCracks(this.damagedTile.x * TILE_PX, this.damagedTile.y * TILE_PX, this.damagedHp / this.damagedMaxHp);
+      const box = this.boxOf(sim, this.damagedTile);
+      this.miningFx.drawCracks(box.x + (box.w - TILE_PX) / 2, box.y + (box.h - TILE_PX) / 2, this.damagedHp / this.damagedMaxHp);
       this.damagedTimer -= dt;
       const ratio = Math.max(0, Math.min(1, this.damagedHp / this.damagedMaxHp));
-      const bx = this.damagedTile.x * TILE_PX + 1;
-      const by = this.damagedTile.y * TILE_PX - 7;
-      this.hpBarGraphics.rect(bx, by, TILE_PX - 2, 3).fill({ color: 0x000000, alpha: 0.8 });
-      this.hpBarGraphics.rect(bx + 1, by + 1, (TILE_PX - 4) * ratio, 1.4).fill({ color: 0xf7c948, alpha: 1 });
+      const bx = box.x + 1;
+      const by = box.y - 7;
+      this.hpBarGraphics.rect(bx, by, box.w - 2, 3).fill({ color: 0x000000, alpha: 0.8 });
+      this.hpBarGraphics.rect(bx + 1, by + 1, (box.w - 4) * ratio, 1.4).fill({ color: 0xf7c948, alpha: 1 });
     }
 
     for (const e of sim.enemies) {
@@ -939,7 +944,7 @@ export class PixiRenderer {
       const r = sim.rocketState;
       const w = 28;
       const bx = (r.coord.x + 0.5) * TILE_PX - w * 0.5;
-      const by = (r.coord.y - 1.35) * TILE_PX;
+      const by = (r.coord.y - (sim.world.getTile(r.coord).size ? 4.6 : 1.35)) * TILE_PX;
       const hpRatio = Math.max(0, Math.min(1, r.hp / Math.max(1, r.maxHp)));
       this.hpBarGraphics.rect(bx, by, w, 3.2).fill({ color: 0x000000, alpha: 0.82 });
       this.hpBarGraphics.rect(bx + 0.5, by + 0.5, (w - 1) * hpRatio, 2.2).fill({ color: 0xffd447, alpha: 0.96 });
@@ -957,7 +962,9 @@ export class PixiRenderer {
       const { buildingId, x, y } = this.buildPreview;
       const ok = !sim.buildProblem(buildingId, { x, y, layer: sim.player.layer });
       const color = ok ? 0x7dff9a : 0xff5a4d;
-      this.hpBarGraphics.rect(x * TILE_PX, y * TILE_PX, TILE_PX, TILE_PX).fill({ color, alpha: 0.25 }).stroke({ width: 1.5, color, alpha: 0.95 });
+      const size = findBuilding(buildingId)?.size;
+      const mid = footprintCenter(size), w = size?.w ?? 1, h = size?.h ?? 1;
+      this.hpBarGraphics.rect((x + mid.x - w / 2) * TILE_PX, (y + mid.y - h / 2) * TILE_PX, w * TILE_PX, h * TILE_PX).fill({ color, alpha: 0.25 }).stroke({ width: 1.5, color, alpha: 0.95 });
       if (buildingId === 'connector') this.hpBarGraphics.circle((x + .5) * TILE_PX, (y + .5) * TILE_PX, sim.connectRadius * TILE_PX).stroke({ width: 1.2, color, alpha: 0.6 });
     }
     {
@@ -969,8 +976,9 @@ export class PixiRenderer {
         if (coord.layer !== sim.player.layer) continue;
         const cut = !sim.isLinked(coord, hubs);
         if (!cut && !full.has(tileKey(coord))) continue;
-        this.hpBarGraphics.rect(coord.x * TILE_PX, coord.y * TILE_PX, TILE_PX, TILE_PX).fill({ color: 0x05080c, alpha: 0.5 });
-        if (blink) this.hpBarGraphics.circle((coord.x + .5) * TILE_PX, coord.y * TILE_PX - 3, 4).fill({ color: cut ? 0xff4d42 : 0xffa53a }).stroke({ width: 1, color: 0x2a0a08 });
+        const box = this.boxOf(sim, coord);
+        this.hpBarGraphics.rect(box.x, box.y, box.w, box.h).fill({ color: 0x05080c, alpha: 0.5 });
+        if (blink) this.hpBarGraphics.circle(box.x + box.w / 2, box.y - 3, 4).fill({ color: cut ? 0xff4d42 : 0xffa53a }).stroke({ width: 1, color: 0x2a0a08 });
       }
       // 창고가 가득 차 멈춘 채굴기·채집기 위에 가끔 글자를 띄운다.
       if (this.animTime - this.fullNoticeAt > 1.6) {
@@ -997,7 +1005,7 @@ export class PixiRenderer {
       }
       // 연결기를 가리키면, 끊길 때 멈추는 건물을 미리 보여 준다.
       if (this.hoveredRelay && sim.world.getTile(this.hoveredRelay).object === TileObjectType.Relay) {
-        for (const at of sim.dependentsOf(this.hoveredRelay)) this.hpBarGraphics.rect(at.x * TILE_PX, at.y * TILE_PX, TILE_PX, TILE_PX).stroke({ width: 2, color: 0xffd25a, alpha: 0.95 });
+        for (const { x, y, w, h } of sim.dependentsOf(this.hoveredRelay).map((at) => this.boxOf(sim, at))) this.hpBarGraphics.rect(x, y, w, h).stroke({ width: 2, color: 0xffd25a, alpha: 0.95 });
       }
     }
 
@@ -1493,6 +1501,13 @@ export class PixiRenderer {
     }
   }
 
+  /** 건물이 차지하는 땅(픽셀). */
+  private boxOf(sim: GameSimulation, coord: TileCoord): { x: number; y: number; w: number; h: number } {
+    const size = sim.world.getTile(coord).size;
+    const w = size?.w ?? 1, h = size?.h ?? 1, mid = sim.buildingCenter(coord);
+    return { x: (mid.x - w / 2) * TILE_PX, y: (mid.y - h / 2) * TILE_PX, w: w * TILE_PX, h: h * TILE_PX };
+  }
+
   private syncTurretBarrels(sim: GameSimulation, dt: number): void {
     const seen = new Set<string>();
     for (const [key, t] of sim.turrets) {
@@ -1512,12 +1527,16 @@ export class PixiRenderer {
       const angle = recoil > 0 ? t.aimAngleRad : turnToward(this.turretAngles.get(key) ?? t.aimAngleRad, t.aimAngleRad, 1 - Math.exp(-16 * dt));
       this.turretAngles.set(key, angle);
       const kickPx = (recoil / 0.12) * 2.5;
-      sp.x = (t.coord.x + 0.5) * TILE_PX - Math.cos(angle) * kickPx;
-      sp.y = (t.coord.y + 0.42) * TILE_PX - Math.sin(angle) * kickPx;
+      // 큰 포탑은 포신도 크고, 저격 탑은 꼭대기에 단다.
+      const size = sim.world.getTile(t.coord).size;
+      const mid = sim.buildingCenter(t.coord), lift = size ? (size.w > 1 ? 0.2 : 1.3) : 0.08;
+      sp.x = mid.x * TILE_PX - Math.cos(angle) * kickPx;
+      sp.y = (mid.y - lift) * TILE_PX - Math.sin(angle) * kickPx;
       sp.rotation = angle;
       const mod = sim.buildingMod(t.coord);
       sp.tint = (mod?.kind && buildingFor(TileObjectType.Turret, mod.kind)?.tint) || 0xffffff;
-      sp.scale.set(this.objectLayer.popScaleAt(t.coord.x, t.coord.y) * (1 + .08 * ((mod?.level ?? 1) - 1)));
+      const grow = this.objectLayer.popScaleAt(t.coord.x, t.coord.y) * (1 + .08 * ((mod?.level ?? 1) - 1));
+      if (size && size.w === 1) sp.scale.set(grow * 1.6, grow); else sp.scale.set(grow * (size ? 1.7 : 1));
       sp.zIndex = (t.coord.y + 0.96) * 100;
     }
 

@@ -45,9 +45,12 @@ function contents(sim: GameSimulation, coord: TileCoord, object: TileObjectType)
 }
 
 /** 전기를 쓰는 설비면 제목 옆에 전기 상태를 붙인다. */
-function describe(sim: GameSimulation, coord: TileCoord, hovered: boolean): Prompt | null {
+function describe(sim: GameSimulation, at: TileCoord, hovered: boolean): Prompt | null {
+  // 큰 건물은 어느 칸이든 그 건물이고, 말풍선은 건물 한가운데 위에 띄운다.
+  const coord = sim.world.anchorOf(at);
   const found = describeObject(sim, coord, hovered);
-  return found;
+  const size = sim.world.getTile(coord).size;
+  return found && size ? { ...found, x: sim.buildingCenter(coord).x, y: coord.y + 1 - size.h } : found;
 }
 
 function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean): Prompt | null {
@@ -55,7 +58,7 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   if (object === TileObjectType.None) return null;
   const def = getObjectDefinition(object);
   const inReach = sim.isWithinReach(coord);
-  const at = { x: coord.x + 0.5, y: coord.y, title: def.displayName, items: [] as Prompt['items'] };
+  const at = { x: coord.x + 0.5, y: coord.y, title: buildingFor(object, sim.buildingMod(coord)?.kind)?.name ?? def.displayName, items: [] as Prompt['items'] };
   const shipIdle = sim.hasShipBase && !sim.coreCoord;
   const isShip = object === TileObjectType.ShipWreck || object === TileObjectType.WreckHull || object === TileObjectType.SurveyedWreck;
   let action = shipIdle && isShip ? '비상 기지 가동' : ACTIONS[object];

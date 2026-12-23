@@ -1,0 +1,148 @@
+import type { Texture } from 'pixi.js';
+import { TileObjectType, type TileSize } from '../../core';
+import { TILE_PX, addGroundShadow, addOutline, makeCanvas, px, toNearestTexture } from './pixelSprites';
+
+/** 여러 칸을 차지하는 건물의 그림. 한 칸 건물은 pixelSprites가 그린다. */
+type Draw = (r: (x: number, y: number, w: number, h: number, color: string) => void, frame: number) => void;
+interface Art { readonly up: number; readonly outline: string; readonly draw: Draw }
+
+/** 그림 아래의 그림자 여백. */
+export const ART_BASE = 3;
+
+// 좌표는 차지하는 땅의 왼쪽 위가 (0, 0)이고, 위로 솟은 부분은 음수 y다.
+const cannon: Art = { up: 4, outline: '#141b26', draw: (r) => {
+  r(4, 4, 24, 26, '#4a525f'); r(2, 8, 28, 20, '#4a525f');
+  r(4, 2, 24, 22, '#7b8594'); r(2, 6, 28, 15, '#7b8594');
+  r(5, 3, 22, 2, '#a4aebd'); r(3, 7, 2, 12, '#8f99a8');
+  for (let x = 4; x < 28; x += 8) { r(x, 25, 5, 1, '#5f6977'); r(x + 3, 28, 4, 1, '#383f4a'); }
+  r(8, 6, 16, 14, '#4c3a30'); r(9, 5, 14, 16, '#4c3a30');
+  r(9, 7, 14, 12, '#a5633a'); r(10, 7, 12, 2, '#d98f58'); r(11, 11, 10, 6, '#6b3d24');
+  for (const [x, y] of [[4, 5], [26, 5], [4, 19], [26, 19]] as const) r(x, y, 2, 2, '#ffd659');
+} };
+
+const sniper: Art = { up: 14, outline: '#141b26', draw: (r) => {
+  r(2, 26, 12, 5, '#3b4859'); r(1, 28, 14, 3, '#2c3644');
+  for (const x of [3, 11]) r(x, -2, 2, 29, '#5c728a');
+  for (let y = 2; y < 26; y += 7) { r(4, y, 8, 1, '#7d93ab'); r(5, y + 3, 6, 1, '#465a70'); }
+  r(7, -2, 2, 28, '#36475a');
+  r(1, -6, 14, 5, '#4c5c70'); r(1, -6, 14, 1, '#a08cc8'); r(3, -4, 10, 1, '#6f8299');
+  r(5, -10, 6, 4, '#5c728a'); r(6, -10, 4, 1, '#c9a2ff');
+} };
+
+const workshop: Art = { up: 14, outline: '#21150c', draw: (r) => {
+  r(3, 6, 42, 25, '#7a4d26'); for (let x = 3; x < 45; x += 6) r(x, 6, 1, 25, '#5b3719');
+  r(1, -6, 46, 14, '#8c3f34'); r(3, -10, 42, 5, '#a9503f'); r(3, -10, 42, 1, '#d47a5e');
+  for (let y = -6; y < 7; y += 4) r(1, y, 46, 1, '#74322a');
+  r(1, 7, 46, 2, '#4a2a16');
+  r(35, -13, 6, 8, '#677080'); r(35, -13, 6, 2, '#9aa4b5');
+  r(6, 13, 12, 18, '#3a2414'); r(8, 15, 8, 12, '#ff8a38'); r(10, 18, 4, 8, '#ffd866');
+  r(22, 12, 9, 7, '#47301e'); r(23, 13, 7, 5, '#ffe08a'); r(26, 13, 1, 5, '#47301e');
+  r(20, 23, 14, 3, '#c48138'); r(20, 23, 14, 1, '#e6ab5c'); r(21, 26, 2, 5, '#573619'); r(31, 26, 2, 5, '#573619');
+  r(24, 20, 6, 3, '#8fa0b3'); r(26, 19, 6, 1, '#c5d1de');
+  r(37, 13, 6, 9, '#c48138'); r(38, 14, 1, 7, '#dfe8f2'); r(40, 14, 1, 7, '#dfe8f2'); r(38, 25, 6, 6, '#8f5822'); r(38, 25, 6, 1, '#f0be67');
+} };
+
+const furnace: Art = { up: 12, outline: '#191d26', draw: (r, lit) => {
+  r(3, 4, 26, 27, '#677080'); r(1, 20, 30, 11, '#565e6d');
+  r(6, -4, 20, 9, '#7a8494'); r(6, -4, 20, 2, '#9aa4b5'); r(3, 4, 26, 2, '#9aa4b5');
+  r(11, -11, 10, 8, '#585f6e'); r(11, -11, 10, 2, '#8b95a5'); r(13, -10, 6, 1, lit ? '#ff8a38' : '#2c313a');
+  for (let y = 9; y < 30; y += 5) r(3, y, 26, 1, '#4d5563');
+  for (let y = 6; y < 28; y += 10) { r(8, y, 1, 3, '#4d5563'); r(24, y, 1, 3, '#4d5563'); r(4, y + 5, 1, 3, '#4d5563'); r(27, y + 5, 1, 3, '#4d5563'); }
+  r(8, 15, 16, 14, '#353b46'); r(10, 13, 12, 3, '#353b46');
+  r(10, 16, 12, 12, lit ? '#ff6a1a' : '#241b1b');
+  if (lit) { r(12, 19, 8, 9, '#ffbe3d'); r(14, 22, 4, 6, '#fff7bd'); } else { r(11, 25, 10, 2, '#5a2f1c'); r(13, 24, 3, 1, '#a34a1f'); }
+} };
+
+const ammo: Art = { up: 8, outline: '#1f1a0b', draw: (r, on) => {
+  r(1, 2, 30, 13, '#4b4f45'); r(1, 2, 30, 2, '#7f8570'); r(1, 12, 30, 3, '#32352e');
+  r(3, -6, 11, 9, '#5d6355'); r(3, -6, 11, 2, '#8f967e'); r(5, -7, 7, 1, '#2b2e27');
+  r(5, -3, 7, 4, on ? '#ff5468' : '#8f3340'); r(6, -3, 2, 2, '#ffb3bd');
+  r(15, 5, 15, 6, '#1f221d'); for (let x = 16; x < 30; x += 4) { r(x, 6, 2, 4, '#ffd659'); r(x, 6, 2, 1, '#fff3b8'); }
+  r(4, 6, 8, 5, '#2b2e27'); r(5, 7, 6, 3, on ? '#ffe066' : '#6b6233');
+  r(25, -3, 4, 6, '#6e7e91'); r(25, -3, 4, 1, '#b8c9dc');
+} };
+
+const assembler: Art = { up: 10, outline: '#0b0e14', draw: (r, on) => {
+  r(1, 8, 46, 23, '#3c4857'); r(2, 8, 44, 2, '#7d91a8'); r(2, 12, 44, 16, '#556578'); r(1, 28, 46, 3, '#2a333f');
+  r(4, -6, 18, 16, '#2d3745'); r(5, -5, 16, 13, '#465466'); r(5, -5, 16, 1, '#92a7bf');
+  r(8, -1, 10, 5, on ? '#ffb038' : '#a86b24'); r(12, 4, 2, 7, '#b8c9dc');
+  r(29, -2, 15, 11, '#465466'); r(29, -2, 15, 1, '#92a7bf'); r(31, 1, 5, 4, on ? '#4be8ff' : '#2c4252'); r(38, 1, 4, 4, on ? '#62f58a' : '#33503d');
+  r(24, -9, 4, 18, '#6e7e91'); r(24, -9, 4, 2, '#b8c9dc');
+  r(3, 15, 42, 7, '#1b222c'); for (let x = on ? 5 : 3; x < 44; x += 6) r(x, 16, 3, 5, '#2f3a47');
+  r(9, 14, 5, 4, '#9fb0c2'); r(22, 14, 5, 4, '#9fb0c2'); r(35, 14, 5, 4, '#ffd54a');
+  for (const x of [3, 15, 31, 44]) r(x, 25, 1, 1, '#b8c9dc');
+} };
+
+const lab: Art = { up: 16, outline: '#0b0e14', draw: (r, on) => {
+  r(2, 12, 28, 19, '#c9d6e0'); r(2, 12, 28, 2, '#eef6fb'); r(2, 26, 28, 5, '#7f93a5'); r(26, 14, 4, 12, '#a9bac8');
+  r(5, 2, 22, 11, '#2f6f8f'); r(8, -3, 16, 6, '#2f6f8f'); r(11, -5, 10, 3, '#2f6f8f');
+  r(7, 3, 18, 8, on ? '#4be8ff' : '#3a88a6'); r(10, -2, 12, 6, on ? '#7cf2ff' : '#4a9ab8'); r(11, -1, 4, 5, '#d8fbff');
+  r(4, 11, 24, 2, '#8aa0b2');
+  r(15, -14, 2, 10, '#8aa0b2'); r(13, -15, 6, 2, on ? '#62f58a' : '#4d6d5c');
+  r(12, 18, 8, 13, '#243a4f'); r(13, 19, 6, 11, '#365878'); r(17, 24, 1, 2, '#ffe066');
+  r(4, 17, 6, 5, '#0f1c29'); r(5, 18, 4, 3, on ? '#4be8ff' : '#244559'); r(22, 17, 4, 5, '#0f1c29'); r(23, 18, 2, 3, on ? '#62f58a' : '#2f4a3a');
+} };
+
+const outpost: Art = { up: 18, outline: '#171d29', draw: (r, on) => {
+  r(3, 14, 42, 33, '#6b5a45'); r(1, 36, 46, 11, '#56483a'); r(3, 14, 42, 3, '#a98d68');
+  for (let x = 6; x < 44; x += 7) r(x, 17, 1, 19, '#57493a');
+  r(7, 0, 34, 16, '#b0763c'); r(7, 0, 34, 2, '#e0a45c'); for (let y = 4; y < 15; y += 4) r(7, y, 34, 1, '#8f5c2c');
+  for (const x of [1, 41]) { r(x, 8, 6, 39, '#5e6b7c'); r(x, 8, 6, 2, '#9fb0c2'); r(x + 2, 12, 2, 4, '#ffd27a'); }
+  r(18, 27, 12, 20, '#2f251c'); r(20, 29, 8, 18, '#ffb35a'); r(23, 29, 2, 18, '#2f251c');
+  r(9, 22, 6, 6, '#2f251c'); r(10, 23, 4, 4, '#ffe08a'); r(33, 22, 6, 6, '#2f251c'); r(34, 23, 4, 4, '#ffe08a');
+  r(23, -14, 2, 15, '#8aa0b2'); r(20, -16, 8, 3, on ? '#5ef2ff' : '#3a8ea0'); r(16, -9, 16, 2, '#8aa0b2');
+  r(33, -8, 1, 9, '#d9e4ea'); r(34, -8, 8, 5, '#ff8a4a'); r(34, -8, 8, 1, '#ffc46b');
+} };
+
+/** 발사대 바닥과 탑, 그 위에 단계마다 쌓이는 로켓. */
+const rocket: Art = { up: 40, outline: '#0b0e14', draw: (r, frame) => {
+  r(2, 20, 44, 27, '#414a57'); r(2, 20, 44, 3, '#6c7785'); r(2, 43, 44, 4, '#292f38');
+  for (let x = 3; x < 45; x += 8) { r(x, 38, 4, 3, '#f5c542'); r(x + 4, 38, 4, 3, '#1c2129'); }
+  r(12, 26, 24, 9, '#2a313b'); r(14, 27, 20, 7, '#1b2028');
+  r(3, -24, 2, 46, '#5e6b7c'); r(8, -24, 2, 46, '#5e6b7c'); for (let y = -22; y < 20; y += 6) r(3, y, 7, 1, '#8593a5');
+  r(3, -26, 7, 2, '#ffd659');
+  const stage = Math.min(5, frame);
+  if (stage >= 1) { r(16, 26, 5, 6, '#3b424d'); r(27, 26, 5, 6, '#3b424d'); r(21, 24, 6, 7, '#505a69'); r(15, 18, 18, 8, '#7d8a99'); r(17, 19, 14, 3, '#a7b5c4'); }
+  if (stage >= 2) { r(15, 2, 18, 17, '#d6dee6'); r(17, 2, 5, 17, '#f2f6fa'); r(28, 2, 5, 17, '#9aa8b8'); r(15, 9, 18, 3, '#e87838'); r(10, 4, 5, 1, '#8593a5'); }
+  if (stage >= 3) { r(9, 14, 6, 12, '#c74838'); r(33, 14, 6, 12, '#c74838'); r(8, 21, 3, 7, '#ff6d4d'); r(37, 21, 3, 7, '#ff6d4d'); r(15, -12, 18, 15, '#cfd8e3'); r(17, -12, 5, 15, '#edf3f8'); r(28, -12, 5, 15, '#8e9dad'); r(10, -6, 5, 1, '#8593a5'); }
+  if (stage >= 4) { r(16, -23, 16, 12, '#dbe4ed'); r(18, -23, 4, 12, '#f2f6fa'); r(20, -19, 8, 6, '#32a8cc'); r(21, -18, 3, 3, '#b8f4ff'); }
+  if (stage >= 5) { r(17, -29, 14, 6, '#d9483b'); r(19, -33, 10, 5, '#ff6b52'); r(22, -37, 4, 4, '#ffe066'); }
+  if (frame === 6) { r(13, -10, 1, 34, '#4be8ff'); r(34, -10, 1, 34, '#4be8ff'); r(16, 31, 16, 3, '#4be8ff'); }
+  if (frame === 7) { r(14, 28, 20, 8, '#ff7d26'); r(17, 31, 14, 10, '#ffd447'); r(20, 33, 8, 11, '#fff6bd'); r(9, 34, 6, 8, '#ff591f'); r(33, 34, 6, 8, '#ff591f'); }
+} };
+
+function artOf(object: TileObjectType, size: TileSize): Art | undefined {
+  switch (object) {
+    case TileObjectType.Turret: return size.w === 2 ? cannon : sniper;
+    case TileObjectType.Assembler: return size.w === 3 ? assembler : ammo;
+    case TileObjectType.Workbench: return workshop;
+    case TileObjectType.Furnace: return furnace;
+    case TileObjectType.ResearchStation: return lab;
+    case TileObjectType.OutpostCore: return outpost;
+    case TileObjectType.RocketPad: return rocket;
+    default: return undefined;
+  }
+}
+
+const cache = new Map<string, Texture>();
+
+export function bigBuildingCanvas(object: TileObjectType, size: TileSize, frame: number): HTMLCanvasElement | null {
+  const art = artOf(object, size);
+  if (!art) return null;
+  const w = size.w * TILE_PX, h = size.h * TILE_PX + art.up;
+  const [canvas, ctx] = makeCanvas(w, h + ART_BASE);
+  art.draw((x, y, rw, rh, color) => px(ctx, x, y + art.up, rw, rh, color), frame);
+  return addGroundShadow(addOutline(canvas, art.outline), w / 2, h - 1, w / 2 - 0.5, 3.5, 0.36);
+}
+
+export function bigBuildingTexture(object: TileObjectType, size: TileSize, frame: number): Texture | null {
+  const key = `${object}/${size.w}x${size.h}/${frame}`;
+  let texture = cache.get(key) ?? null;
+  if (!texture) {
+    const canvas = bigBuildingCanvas(object, size, frame);
+    if (!canvas) return null;
+    texture = toNearestTexture(canvas);
+    cache.set(key, texture);
+  }
+  return texture;
+}

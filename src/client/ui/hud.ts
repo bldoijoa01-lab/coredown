@@ -926,7 +926,7 @@ export class Stage1Hud {
     if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
     this.renderSettings(sim, visualSig);
     this.buildingPanel.update(sim);
-    const sig = `${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}|${Math.round(sim.player.satiety)}|${sim.player.eatTimer > 0 ? 1 : 0}|${sim.player.foodBuff ? Math.ceil(sim.player.foodBuffTimer / 60) : 0}|${Array.from(sim.stock).join()}`;
+    const sig = `${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}|${Math.round(sim.player.satiety)}|${sim.player.eatTimer > 0 ? 1 : 0}|${sim.player.foodBuff ? Math.ceil(sim.player.foodBuffTimer / 60) : 0}`;
     if (sig === this.lastStatusSig) {
       return;
     }
@@ -965,13 +965,6 @@ export class Stage1Hud {
     const buff = sim.player.foodBuff ? ` <span class="tank-tag">${BUFF_NAMES[sim.player.foodBuff]} ${Math.ceil(sim.player.foodBuffTimer / 60)}분</span>` : '';
     foodRow.innerHTML = `<span class="bar-label"><img class="hud-px-icon-sm" src="${getItemIconUrl(ItemId.Bread)}" alt="포만감" /></span><div class="bar-track"><div class="bar-fill-food${food <= SATIETY.HUNGRY_AT ? ' low' : ''}" style="width:${food}%"></div></div><span style="min-width:46px;white-space:nowrap;text-align:right">${sim.player.eatTimer > 0 ? '냠냠' : foodState || food}${buff}</span>`;
     if (buff) { const row = document.createElement('div'); row.className = 'status-row'; row.innerHTML = buff; this.statusEl.appendChild(row); }
-    if (sim.coreCoord) {
-      const row = document.createElement('div');
-      row.className = 'status-row stock-row';
-      row.title = '팀 창고. 코어에서 재료를 넣고 꺼내요.';
-      row.innerHTML = `<strong>창고</strong>${this.stockText(sim)}`;
-      this.statusEl.appendChild(row);
-    }
 
     // Compact teammate list when 2+ players connected
     if (connected.length >= 2) {
@@ -1002,14 +995,8 @@ export class Stage1Hud {
       }
       this.statusEl.appendChild(teamList);
     }
-    // 창고 종류나 팀원이 늘어 상태판이 길어지면 교신이 그 아래로 내려간다.
+    // 팀원이 늘어 상태판이 길어지면 교신이 그 아래로 내려간다.
     this.starterCard.style.setProperty('--status-bottom', `${Math.round(this.statusEl.getBoundingClientRect().bottom) + 8}px`);
-  }
-
-  private stockText(sim: GameSimulation): string {
-    const items = Array.from(sim.stock).filter(([, count]) => count > 0)
-      .map(([id, count]) => `<span>${getItemDefinition(id).displayName} ${count}</span>`);
-    return items.join('') || '<span class="muted">비어 있어요</span>';
   }
 
   private renderTravel(sim: GameSimulation, panel: HTMLElement): void {

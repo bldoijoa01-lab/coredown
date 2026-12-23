@@ -47,7 +47,7 @@ import {
   tileKey,
   type TileCoord,
 } from '../world/coords';
-import { BiomeType, GroundType, TileObjectType, isObjectSolid } from '../world/types';
+import { BiomeType, GroundType, TileObjectType, footprint, footprintCenter, isObjectSolid, type TileSize } from '../world/types';
 import { FIRST_DAY, FIRST_DAY_DONE, FIRST_DAY_START, isFirstDay } from './firstDay';
 import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
 import { CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
@@ -189,6 +189,7 @@ export function isStorageObject(obj: TileObjectType): boolean {
 
 function isPlayerBuiltStructure(obj: TileObjectType): boolean {
   switch (obj) {
+    case TileObjectType.BuildingPart:
     case TileObjectType.WoodWall:
     case TileObjectType.StoneWallBuilt:
     case TileObjectType.Workbench:
@@ -237,6 +238,12 @@ function angleDiff(a: number, b: number): number {
 
 export const CHAT_MAX_LENGTH = 100;
 
+/** 전초기지를 세울 때 밀려나는 것. */
+const NATURE: ReadonlySet<TileObjectType> = new Set([TileObjectType.AlienTree, TileObjectType.GlowTree, TileObjectType.CrystalTree, TileObjectType.StoneWall]);
+
+/** 건물 크기가 생긴 뒤의 월드. 없으면 불러올 때 한 번 건물을 키운다. */
+export const SIZED_FLAG = 'sized-buildings';
+
 const POWER_SOURCE_KINDS = new Set<string>(['generator', 'battery', 'relay']);
 
 function crateFlag(coord: TileCoord): string {
@@ -265,7 +272,7 @@ export class GameSimulation {
   public readonly threat: ThreatSystem;
   private readonly signalNoise = new Map<string, number>();
   private readonly recentResearch = new Map<string, number>();
-  public readonly guideFlags = new Set<string>();
+  public readonly guideFlags = new Set<string>([SIZED_FLAG]);
   public readonly planters = new Map<string, PlanterState>();
   public readonly pots = new Map<string, PotState>();
   public readonly miners = new Map<string, MinerState>();
@@ -343,7 +350,7 @@ export class GameSimulation {
   /** 이번 밤에 부서진 구조물. 새벽 결산과 자가 수리에 쓴다. */
   private raidFieldCache: { core: TileCoord; at: number; x0: number; y0: number; steps: Int16Array } | null = null;
   private readonly raidWaypoints = new WeakMap<EnemyEntity, { x: number; y: number; direct: boolean; until: number }>();
-  private nightLosses: Array<{ coord: TileCoord; object: TileObjectType; vein?: TileObjectType; mod?: BuildingMod }> = [];
+  private nightLosses: Array<{ coord: TileCoord; object: TileObjectType; vein?: TileObjectType; mod?: BuildingMod; size?: TileSize }> = [];
   /** 이번 틱에 코어가 깨졌다. 적을 도는 중에는 치우지 않는다. */
   private coreFell = false;
   private readonly repairTimers = new Map<string, number>();
@@ -2204,11 +2211,25 @@ export class GameSimulation {
 
   public getAimedTile(aimWorldX: number, aimWorldY: number, playerId = this.localPlayerId): TileCoord {
     const p = this.players.get(playerId) ?? this.player;
-    return {
+    // 큰 건물은 어느 칸을 겨눠도 그 건물이다.
+    return this.world.anchorOf({
       x: Math.floor(aimWorldX),
       y: Math.floor(aimWorldY),
       layer: p.layer,
-    };
+    });
+  }
+
+  /** 건물 한가운데. 큰 포탑은 여기서 쏜다. */
+  public buildingCenter(coord: TileCoord): { x: number; y: number } {
+    const mid = footprintCenter(this.world.getTile(coord).size);
+    return { x: coord.x + mid.x, y: coord.y + mid.y };
+  }
+
+  /** 건물에서 가장 가까운 칸까지의 거리. */
+  public distanceTo(coord: TileCoord, playerId = this.localPlayerId): number {
+    const p = this.players.get(playerId);
+    if (!p) return Infinity;
+    return Math.min(...footprint(this.world.getTile(coord).size).map(({ dx, dy }) => Math.hypot(coord.x + dx + 0.5 - p.x, coord.y + dy + 0.5 - p.y)));
   }
 
   public isWithinReach(target: TileCoord, playerId = this.localPlayerId): boolean {
@@ -2216,9 +2237,7 @@ export class GameSimulation {
     if (!p || target.layer !== p.layer) {
       return false;
     }
-    const dx = target.x + 0.5 - p.x;
-    const dy = target.y + 0.5 - p.y;
-    return dx * dx + dy * dy <= p.reach * p.reach;
+    return this.distanceTo(target, playerId) <= p.reach;
   }
 
   /** 코어에서 연결기를 타고 닿는 자리들. 코어가 맨 앞이다. */
@@ -2715,7 +2734,7 @@ export class GameSimulation {
     if (!p) return found;
     const x = Math.floor(p.x), y = Math.floor(p.y);
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-      const object = this.world.getTile({ x: x + dx, y: y + dy, layer: p.layer }).object;
+      const object = this.world.getTile(this.world.anchorOf({ x: x + dx, y: y + dy, layer: p.layer })).object;
       if (object === TileObjectType.CookTable) found.add('cook');
       else if (object === TileObjectType.AlloyFurnace) found.add('alloy');
       else if (object === TileObjectType.Furnace) found.add('furnace');
@@ -2733,7 +2752,7 @@ export class GameSimulation {
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         const tc = offsetTile(center, dx, dy);
-        if (this.world.getTile(tc).object === TileObjectType.Workbench) {
+        if (this.world.getTile(this.world.anchorOf(tc)).object === TileObjectType.Workbench) {
           const ddx = tc.x + 0.5 - p.x;
           const ddy = tc.y + 0.5 - p.y;
           if (ddx * ddx + ddy * ddy <= rSq) {
@@ -2745,7 +2764,13 @@ export class GameSimulation {
     return false;
   }
 
-  public canPlaceObjectAt(target: TileCoord, objType: TileObjectType, playerId = this.localPlayerId): boolean {
+  public canPlaceObjectAt(target: TileCoord, objType: TileObjectType, playerId = this.localPlayerId, size?: TileSize): boolean {
+    if (size) {
+      // 광맥 노출이나 건설 범위는 기준 칸으로 보고, 나머지 칸은 비어 있기만 하면 된다.
+      for (const { dx, dy } of footprint(size)) {
+        if ((dx || dy) && !this.partFits({ x: target.x + dx, y: target.y + dy, layer: target.layer }, undefined, objType === TileObjectType.OutpostCore)) return false;
+      }
+    }
     if (!this.world.isInBounds(target)) {
       return false;
     }
@@ -2782,6 +2807,31 @@ export class GameSimulation {
       }
     }
     return true;
+  }
+
+  /** 큰 건물의 나머지 칸이 들어갈 수 있는 빈 땅인지. 전초기지는 나무와 바위를 밀어내고 앉는다. */
+  private partFits(at: TileCoord, players: readonly PlayerState[] = this.getConnectedPlayers(), overNature = false): boolean {
+    if (!this.world.isInBounds(at)) return false;
+    const tile = this.world.getTile(at);
+    if (tile.ground === GroundType.Lava || (tile.object !== TileObjectType.None && tile.object !== TileObjectType.AlienGrass && !(overNature && NATURE.has(tile.object)))) return false;
+    return !players.some((p) => p.layer === at.layer && p.x + p.radius > at.x && p.x - p.radius < at.x + 1 && p.y + p.radius > at.y && p.y - p.radius < at.y + 1);
+  }
+
+  /** 이 자리에 들어가면 건물 크기를, 막혀 있으면 undefined(1칸)를 돌려준다. */
+  private sizeThatFits(at: TileCoord, size: TileSize | undefined, players?: readonly PlayerState[]): TileSize | undefined {
+    return size && footprint(size).every(({ dx, dy }) => (!dx && !dy) || this.partFits({ x: at.x + dx, y: at.y + dy, layer: at.layer }, players)) ? size : undefined;
+  }
+
+  /** 옛 저장의 한 칸짜리 건물을 새 크기로 키운다. 곁이 막힌 건물은 그대로 둔다. */
+  public adoptBuildingSizes(): void {
+    if (this.guideFlags.has(SIZED_FLAG)) return;
+    this.guideFlags.add(SIZED_FLAG);
+    const players = [...this.players.values()];
+    for (const { coord, newTile } of this.world.getModifiedTiles()) {
+      if (newTile.size) continue;
+      const size = this.sizeThatFits(coord, buildingFor(newTile.object, this.buildingMod(coord)?.kind)?.size, players);
+      if (size) this.world.setTile(coord, { ...this.world.getTile(coord), size });
+    }
   }
 
   private handlePrimaryActionFor(p: PlayerState, input: PlayerInputState): void {
@@ -3223,11 +3273,13 @@ export class GameSimulation {
     if (locked) return spec.id === 'rocket' ? '다섯 번째 ‘우주’ 시대가 돼야 지을 수 있어요.' : this.unlockHint(locked, '지을');
     if (spec.id === 'rocket' && this.rocketState) return '탈출 로켓은 하나만 지을 수 있어요.';
     if (short) return `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`;
-    if (made && !stocked) return `${spec.name}을(를) 먼저 만들어 주세요.`;
     if (spec.object === TileObjectType.AutoMiner && this.veinBeside(target) === undefined) return '채굴기는 광맥 바로 옆(위·아래·양옆)에 지어요.';
     if (spec.object === TileObjectType.Gatherer && !this.gatherSources(target).length) return `채집기는 나무나 바위 ${GATHER_REACH}칸 안에 지어야 해요.`;
     if (spec.id !== 'outpost' && !this.isInBuildArea(target)) return '건설 범위 밖이에요. 연결기로 넓혀 주세요.';
-    return this.canPlaceObjectAt(target, spec.object, playerId) ? null : '여기에는 지을 수 없어요.';
+    if (!this.canPlaceObjectAt(target, spec.object, playerId, spec.size)) {
+      return spec.size ? `가로 ${spec.size.w}칸·세로 ${spec.size.h}칸의 빈 땅이 필요해요.` : '여기에는 지을 수 없어요.';
+    }
+    return made && !stocked ? `${spec.name}을(를) 먼저 만들어 주세요.` : null;
   }
 
   /** 만들어 가방에 둔 건물 수. */
@@ -3280,7 +3332,7 @@ export class GameSimulation {
     const p = this.players.get(playerId)!;
     const x = Math.floor(p.x), y = Math.floor(p.y);
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-      const at = { x: x + dx, y: y + dy, layer: p.layer };
+      const at = this.world.anchorOf({ x: x + dx, y: y + dy, layer: p.layer });
       if (this.world.getTile(at).object === TileObjectType.Workbench) this.noteWorkshop(tileKey(at));
     }
   }
@@ -3355,8 +3407,9 @@ export class GameSimulation {
   /** 곁의 건물을 한 단계 올린다. 벽은 다음 벽으로 바뀐다. */
   public upgradeBuilding(x: number, y: number, playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
-    if (!this.coreState || !p?.isAlive || !Number.isInteger(x) || !Number.isInteger(y) || Math.hypot(x + .5 - p.x, y + .5 - p.y) > 6) return false;
-    const target = { x, y, layer: p.layer };
+    if (!this.coreState || !p?.isAlive || !Number.isInteger(x) || !Number.isInteger(y)) return false;
+    const target = this.world.anchorOf({ x, y, layer: p.layer });
+    if (this.distanceTo(target, playerId) > 6) return false;
     const tile = this.world.getTile(target);
     const mod = this.buildingMod(target) ?? {};
     const cost = upgradeCost(tile.object, mod);
@@ -3398,7 +3451,7 @@ export class GameSimulation {
       if (!this.nights) this.spend(p, spec.cost);
       else if (p.inventory.getSlot(p.selectedHotbarSlot).id === spec.item) p.inventory.removeAt(p.selectedHotbarSlot, 1);
       else p.inventory.removeItem(spec.item, 1);
-    });
+    }, spec.size);
     if (built) {
       this.guideFlags.add(`build:${spec.id}`);
       if (spec.kind) this.setBuildingMod(target, { kind: spec.kind });
@@ -3410,7 +3463,7 @@ export class GameSimulation {
   }
 
   private tryPlaceItemFor(p: PlayerState, target: TileCoord, objType: TileObjectType,
-    pay: () => void = () => { p.inventory.removeAt(p.selectedHotbarSlot, 1); }): boolean {
+    pay: () => void = () => { p.inventory.removeAt(p.selectedHotbarSlot, 1); }, size?: TileSize): boolean {
     const existing = this.world.getTile(target);
     if (existing.ground === GroundType.Lava) {
       this.emitToast('용암 위에는 설치할 수 없습니다.', p.id);
@@ -3473,7 +3526,7 @@ export class GameSimulation {
     }
 
     const placed = createTileWithObject(existing.ground, existing.biome, objType);
-    this.world.setTile(target, placed);
+    this.world.setTile(target, size ? { ...placed, size } : placed);
     pay();
     this.stats.structuresBuilt += 1;
 
@@ -3845,7 +3898,7 @@ export class GameSimulation {
     if (this.activeWaveInProgress && !byPlayer && def.isPlayerBuilt) {
       this.raidEntries.push({ kind: 'structure', coord: { ...target }, object: broken });
     }
-    if (this.nights && !byPlayer && def.isPlayerBuilt) this.nightLosses.push({ coord: { ...target }, object: broken, vein: this.miners.get(tileKey(target))?.vein, mod: this.buildingMod(target) });
+    if (this.nights && !byPlayer && def.isPlayerBuilt) this.nightLosses.push({ coord: { ...target }, object: broken, vein: this.miners.get(tileKey(target))?.vein, mod: this.buildingMod(target), size: tile.size });
 
     tile.object = TileObjectType.None;
     tile.objectHp = 0;
@@ -5647,8 +5700,7 @@ return;
       const kind = mod?.kind && mod.kind in TURRET_STATS ? mod.kind as TurretKind : 'arrow';
       const stats = TURRET_STATS[kind];
       const range = this.turretRangeAt(t.coord);
-      const tx = t.coord.x + 0.5;
-      const ty = t.coord.y + 0.5;
+      const { x: tx, y: ty } = this.buildingCenter(t.coord);
       let target: { id: number; x: number; y: number } | null = null;
       let bestDistSq = range * range;
       let toughest = -1;
@@ -7469,7 +7521,8 @@ return;
     }
   }
 
-  private enemyAttackStructure(coord: TileCoord, damage: number, by?: EnemyEntity): void {
+  private enemyAttackStructure(at: TileCoord, damage: number, by?: EnemyEntity): void {
+    const coord = this.world.anchorOf(at);
     const tile = this.world.getTile(coord);
     const isWall = WALLS.has(tile.object);
     if (by && isWall && this.hasCard('thorns')) this.damageEnemy(by, CARD_FX.THORNS_DAMAGE, 0, 0, true);
@@ -7610,11 +7663,11 @@ return;
 
   /** 그 밤에 부서진 건물을 되세우고 다친 건물을 모두 고친다. */
   private restoreLosses(): void {
-    for (const { coord, object, vein, mod } of this.nightLosses) {
+    for (const { coord, object, vein, mod, size } of this.nightLosses) {
       const tile = this.world.getTile(coord);
       if (tile.object !== TileObjectType.None || (object === TileObjectType.AutoMiner && vein === undefined)) continue;
       const key = tileKey(coord);
-      this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, object));
+      this.world.setTile(coord, { ...createTileWithObject(tile.ground, tile.biome, object), size: this.sizeThatFits(coord, size, []) });
       if (mod) this.setBuildingMod(coord, { ...mod });
       if (mod?.kind === 'armored') this.armorTile(coord);
       if (object === TileObjectType.Chest) this.chests.set(key, new Inventory(CHEST_INVENTORY_SLOTS));
