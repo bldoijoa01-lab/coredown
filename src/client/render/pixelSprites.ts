@@ -1101,9 +1101,16 @@ export class PixelSpriteAtlas {
   }
 
   private readonly groveTextures = new Map<string, Texture>();
+  private groveMade = 0;
   private groveTexture(grove: Grove, pick: number, frame: number): Texture {
     const name = GROVES[grove][pick % GROVES[grove].length]!, key = `${name}/${frame}`;
     let texture = this.groveTextures.get(key);
+    // 흔들리는 그림은 한 장씩 틈을 두고 만든다. 그동안은 가만히 선 그림을 쓴다.
+    if (!texture && frame) {
+      const still = this.groveTextures.get(`${name}/0`), now = performance.now();
+      if (still && now - this.groveMade < 80) return still;
+      this.groveMade = now;
+    }
     if (!texture) { texture = toNearestTexture(paintGrove(name, frame ? (frame - 0.5) / (WAVE_FRAMES - 1) : null)); this.groveTextures.set(key, texture); }
     return texture;
   }
