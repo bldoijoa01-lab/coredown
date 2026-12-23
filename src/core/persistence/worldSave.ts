@@ -29,7 +29,7 @@ import { PlayerState, type PlayerLifeState } from '../simulation/playerState';
 import type { TileCoord } from '../world/coords';
 import { tileKey } from '../world/coords';
 import { TileObjectType, type TileDelta } from '../world/types';
-import { createTileWithObject, type WorldLayout } from '../world/worldGenerator';
+import { createTileWithObject, isCrashLayout, type WorldLayout } from '../world/worldGenerator';
 
 export const SAVE_FORMAT_VERSION = 1;
 
@@ -636,7 +636,7 @@ export function adoptSoloSave(snapshot: WorldSaveSnapshot, playerId: string, pla
 
 function readWorldLayout(layout: unknown): WorldLayout {
   if (layout === undefined || layout === 'legacy') return 'legacy';
-  if (layout === 'seeded_scout' || layout === 'crash_site') return layout;
+  if (layout === 'seeded_scout' || isCrashLayout(layout as WorldLayout)) return layout as WorldLayout;
   throw new Error('지원하지 않는 월드 배치예요. 저장한 버전에서 열어 주세요.');
 }
 

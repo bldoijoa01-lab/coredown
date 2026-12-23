@@ -2,7 +2,9 @@ import { DayBanner } from './ui/dayBanner';
 import { Presence } from './ui/presence';
 import { AccountSync } from './storage/accountSync';
 import { TouchControls, isInteractable, isTouchDevice, keyLabel, nearestInteractable } from './input/touchControls';
-import { keyboardAim } from './input/keyboardAim';
+import { KEY_GATHER_RANGE, keyboardAim } from './input/keyboardAim';
+import { GatherWalk, nearestGatherable } from './input/gatherWalk';
+import { isGatherable } from '../core/simulation/gathering';
 import { buildingForItem, ToolKind, getItemDefinition } from '../core';
 import { ChatBox } from './ui/chat';
 import './ui/styles.css';
@@ -881,6 +883,22 @@ async function bootstrap(): Promise<void> {
   // 세로로 든 동안에는 안내만 보이므로 입력을 막고 솔로는 멈춘다.
   const portraitTouch = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
 
+  const walk = new GatherWalk();
+  /** 가리킨 채집물. 나무는 줄기 위의 잎을 가리켜도 고른다. 표식·낮 사건·사체가 먼저다. */
+  const pointedGatherable = (sim: GameSimulation, x: number, y: number): { x: number; y: number } | null => {
+    const at = { x: Math.floor(x), y: Math.floor(y), layer: sim.player.layer };
+    if (!sim.world.isInBounds(at)) return null;
+    const object = sim.world.getTile(at).object;
+    if (isGatherable(object)) return at;
+    if (object !== TileObjectType.None || sim.carcassNear(sim.player, x, y)
+      || at.layer === 0 && [...sim.siteMarks, ...sim.dayEvents].some((e) => Math.hypot(e.x - x, e.y - y) < 1.2)) return null;
+    return renderer.gatherableAt(x, y);
+  };
+  const promptTile = (sim: GameSimulation, x: number, y: number) => {
+    const at = pointedGatherable(sim, x, y);
+    return at ? { x: at.x, y: at.y, layer: sim.player.layer } : sim.getAimedTile(x, y);
+  };
+
   let lastTime = performance.now();
   const loop = (now: number): void => {
     const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
@@ -897,16 +915,29 @@ async function bootstrap(): Promise<void> {
 
     // 렌치는 상호작용이 철거라서, 자동으로 가까운 설비를 고르지 않는다.
     const autoAim = touchInteract && getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind !== ToolKind.Wrench
-      ? nearestInteractable(sim) : null;
+      ? nearestInteractable(sim) ?? nearestGatherable(sim, KEY_GATHER_RANGE) : null;
     let frameInput = autoAim ? { ...polled, aimWorldX: autoAim.x, aimWorldY: autoAim.y } : polled;
     // 건물을 들고 있으면 놓을 자리를 미리 보여 준다.
     const holding = inSession ? buildingForItem(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id) : undefined;
     if (inSession && frameInput.interactPressed) {
       const at = { x: Math.floor(frameInput.aimWorldX), y: Math.floor(frameInput.aimWorldY), layer: sim.player.layer };
-      const near = sim.world.isInBounds(at) && !isInteractable(sim.world.getTile(at).object) ? hud.promptBuilding(sim) : null;
+      const wrench = getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind === ToolKind.Wrench;
+      const object = sim.world.isInBounds(at) ? sim.world.getTile(at).object : TileObjectType.None;
+      const near = sim.world.isInBounds(at) && !isInteractable(object) && !isGatherable(object) ? hud.promptBuilding(sim) : null;
+      // 우클릭이 따로 쓰이지 않는 자리라면 잎이나 가지를 눌러도 그 채집물을 고르고, 멀면 걸어간다.
+      const picked = hud.hasBlockingPanel() || near || wrench ? null : pointedGatherable(sim, frameInput.aimWorldX, frameInput.aimWorldY);
+      if (picked) {
+        frameInput = { ...frameInput, aimWorldX: picked.x + .5, aimWorldY: picked.y + .5 };
+        if (walk.start(sim, { x: picked.x, y: picked.y, layer: sim.player.layer })) frameInput = { ...frameInput, interactPressed: false };
+      } else walk.cancel();
       if (near) frameInput = { ...frameInput, aimWorldX: near.x + .5, aimWorldY: near.y + .5 };
       hud.buildingPanel.open(sim, Math.floor(frameInput.aimWorldX), Math.floor(frameInput.aimWorldY));
     }
+    const steady = inSession && !hud.hasBlockingPanel() && !hud.showFullMap && !renderer.isArriving(sim.player.id);
+    if (!steady) walk.cancel();
+    const sent = steady ? walk.apply(sim, frameInput, dt) : frameInput;
+    renderer.gatherGoal = walk.goal;
+    renderer.showGatherables = !holding && !sim.enemies.some((e) => !e.wild && e.layer === sim.player.layer && Math.hypot(e.x - sim.player.x, e.y - sim.player.y) < 8);
     renderer.buildPreview = holding ? { buildingId: holding.id, x: Math.floor(frameInput.aimWorldX), y: Math.floor(frameInput.aimWorldY) } : null;
 
     if (hotkeys.escape && !title.dialogOpen && !session.open && !cinematic && !hud.isRoomDialogOpen) {
@@ -949,7 +980,7 @@ async function bootstrap(): Promise<void> {
     renderer.holdArrivals = hud.isRoomDialogOpen;
     // 수송선에서 내리는 동안에는 내 조작을 잠깐 쉰다.
     if (inSession && renderer.isArriving(sim.player.id)) transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
-    else if (inSession && !blocked && !hud.showFullMap) transport.sendInput({ ...frameInput, suitColor: profile.suit, visorColor: profile.visor });
+    else if (inSession && !blocked && !hud.showFullMap) transport.sendInput({ ...sent, suitColor: profile.suit, visorColor: profile.visor });
     // 지도를 펼친 채로 걸을 수 있다. 이동만 보내고 채굴·사용은 막는다.
     else if (inSession && !blocked && hud.showFullMap) transport.sendInput({ ...createEmptyInput(sim.player.selectedHotbarIndex), moveX: frameInput.moveX, moveY: frameInput.moveY, dashPressed: frameInput.dashPressed, suitColor: profile.suit, visorColor: profile.visor });
     else if (inSession && transport.mode !== 'local') transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));
@@ -1003,7 +1034,7 @@ async function bootstrap(): Promise<void> {
     if (inSession) renderer.render(dt, frameInput.aimWorldX, frameInput.aimWorldY);
     hud.update(dt, false, inSession && !blocked && renderer.showSignalOverlay
       ? sim.getAimedTile(frameInput.aimWorldX, frameInput.aimWorldY) : undefined,
-      inSession ? sim.getAimedTile(frameInput.aimWorldX, frameInput.aimWorldY) : undefined);
+      inSession ? promptTile(sim, frameInput.aimWorldX, frameInput.aimWorldY) : undefined);
     hud.placePrompt(inSession && !blocked ? (x, y) => renderer.screenOf(x, y) : null);
 
     requestAnimationFrame(loop);

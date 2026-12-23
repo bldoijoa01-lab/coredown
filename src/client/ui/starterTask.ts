@@ -42,7 +42,7 @@ export interface StarterTask {
   readonly craft: boolean;
 }
 
-const GATHER = '2번 칸을 누르고 나무·돌·풀을 마우스로 꾹 눌러 캐.';
+const GATHER = '나무·돌·풀을 우클릭해 채집해. 멀리 있어도 걸어가서 캐.';
 const CRATE_COUNT = 3;
 const SALVAGE = '추락한 함선 옆 화물 상자를 가리키고 우클릭을 눌러 열어. 안에 든 건 Shift+클릭으로 가방에 담아.';
 const NAMES: Partial<Record<ItemId, string>> = {

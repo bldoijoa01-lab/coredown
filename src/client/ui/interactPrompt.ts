@@ -145,9 +145,9 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   // 채집물은 마우스를 댔을 때만 알려 준다.
   if (!hovered || def.isPlayerBuilt || def.primaryDrop === ItemId.None) return null;
   const held = getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id);
-  const items = [{ id: def.primaryDrop, count: def.primaryDropCount }];
+  const items = [{ id: def.primaryDrop, count: sim.world.generator.dropsOf(object).primary }];
   if (def.requiredToolTier > ToolTier.Hand && held.toolTier < def.requiredToolTier) return { ...at, items, key: '', action: '더 좋은 곡괭이가 필요해' };
-  return { ...at, items, key: inReach ? '좌클릭 꾹' : '', action: inReach ? '채집' : '가까이 가면 채집' };
+  return { ...at, items, key: '우클릭', action: inReach ? '채집' : '걸어가서 채집' };
 }
 
 /** 지금 머리 위에 띄울 안내. 쓰러진 팀원 → 마우스를 댄 것 → 가장 가까운 설비 순서다. */

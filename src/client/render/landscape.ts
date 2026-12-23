@@ -1,5 +1,5 @@
 import { Container, Graphics } from 'pixi.js';
-import { TileObjectType, getObjectDefinition, type WorldMap } from '../../core';
+import { TileObjectType, isCrashLayout, getObjectDefinition, type WorldMap } from '../../core';
 import { DOT } from './easel';
 import { ART, TILE_PX, clamp, hash, mix, rgb, smoothNoise, type Rgb } from './pixelRefine';
 
@@ -304,7 +304,7 @@ export const landscape = (): Landscape | null => current;
 export function useLandscape(world: WorldMap): void {
   if (made === world) return;
   made = world;
-  current = world.generator.layout === 'crash_site' ? new Landscape(world) : null;
+  current = isCrashLayout(world.generator.layout) ? new Landscape(world) : null;
 }
 
 /** 물살은 1초에 이만큼만 새로 그린다. 도트가 또박또박 움직이고 폰도 가볍다. */

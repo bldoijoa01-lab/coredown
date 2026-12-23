@@ -1,6 +1,7 @@
 import {
   getItemDefinition, getObjectDefinition, ItemCategory, TileObjectType, ToolKind, ToolTier, type GameSimulation,
 } from '../../core';
+import { nearestGatherable } from './gatherWalk';
 import { isInteractable } from './touchControls';
 
 /** 마우스 없이 F·G로 조작하는 중인지. 마우스를 움직이면 꺼진다. */
@@ -12,6 +13,8 @@ export interface Point { readonly x: number; readonly y: number }
 export type KeyAimKind = 'primary' | 'interact' | 'idle';
 
 const WEAPON_AIM_RANGE = 9;
+/** 가리키는 곳 없이 채집할 때 찾는 거리. */
+export const KEY_GATHER_RANGE = 5;
 
 /** 키를 누르고 있는 동안 캐던 칸을 계속 겨누도록 기억한다. */
 let mining: Point | null = null;
@@ -79,7 +82,7 @@ export function keyboardAim(sim: GameSimulation, facing: Point, kind: KeyAimKind
   if (kind === 'primary') return work();
   // 렌치의 상호작용은 회수라서 바로 앞 칸만 고른다.
   if (held.toolKind === ToolKind.Wrench) return front;
-  if (kind === 'interact') return usable() ?? front;
+  if (kind === 'interact') return usable() ?? nearestGatherable(sim, KEY_GATHER_RANGE) ?? front;
   // 아무것도 안 누를 때: 곁에 설비가 있으면 그것을, 아니면 캘 것을 표시한다.
   const near = usable();
   return near && Math.hypot(near.x - p.x, near.y - p.y) <= 2 ? near : work();

@@ -47,11 +47,12 @@ export function keyGuide(s: KeyGuideState): KeyHint[] {
   else if (OPEN.includes(s.target)) hints.push(hint('우클릭', '상자 열기'));
   else if (USE.includes(s.target)) hints.push(hint('우클릭', '사용'));
   else if (SURVEY.includes(s.target)) hints.push(hint('우클릭', '조사'));
+  else if (s.mineable) hints.push(hint('우클릭', '채집'));
   if (s.category === ItemCategory.Weapon) hints.push(hint('좌클릭', '공격'));
   else if (s.category === ItemCategory.Food) hints.push(hint('좌클릭', '먹기'));
   else if (s.tool === ToolKind.Wrench) hints.push(hint('좌클릭', '수리'));
   else if (s.placeable) hints.push(hint('좌클릭', '설치'));
-  else if (s.mineable) hints.push(hint('좌클릭 꾹', '채집'));
+  else if (s.mineable) hints.push(hint('좌클릭 꾹', '때려서 캐기'));
   else hints.push(hint('좌클릭', '적 때리기'));
   hints.push(hint('WASD', '이동'), hint('Shift', '구르기'), hint('Q', '작업·전투 전환'), hint('C', '제작'),
     hint('E', '가방'), hint('M', '지도'), hint('L', '도전과제'), hint('B', '안내서'));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GameSimulation, ItemId, LocalTransport, TileObjectType, ToolTier, createEmptyInput,
+  GameSimulation, ItemId, LocalTransport, NEW_WORLD_LAYOUT, TileObjectType, ToolTier, createEmptyInput,
   decodeSaveFile, deserializeSimulation, encodeSaveFile, getObjectDefinition, serializeSimulation,
   type HostToClientMessage, type SignalMessage, type WorldSaveSnapshot,
 } from '../src/core';
@@ -95,7 +95,7 @@ describe('early scout layouts', () => {
       type: 'ws_join', roomCode: opened.roomCode, playerId: 'peer', playerName: '팀원',
     });
     for (const welcome of [opened, joined]) {
-      expect(welcome.snapshot.worldLayout).toBe(layout);
+      expect(welcome.snapshot.worldLayout).toBe(layout === 'crash_site' ? NEW_WORLD_LAYOUT : layout);
       const mirror = deserializeSimulation(welcome.snapshot, welcome.playerId);
       expect(mirror.landmarkSites).toEqual(solo.landmarkSites);
       expect(mirror.world.generator.scoutRoute).toEqual(solo.world.generator.scoutRoute);
