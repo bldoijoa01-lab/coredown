@@ -1,7 +1,7 @@
 /** 개편 4단계 ④: 연구와 다섯 시대. 한 번 연 연구와 시대는 잃지 않는다. */
 import { ItemId } from '../items/itemTypes';
 
-export type ResearchId = 'furnace' | 'planter' | 'better_miner' | 'assembler' | 'cannon' | 'ammo' | 'frost_flame' | 'turret_tune' | 'sniper' | 'long_link' | 'outpost';
+export type ResearchId = 'furnace' | 'planter' | 'better_miner' | 'assembler' | 'cannon' | 'ammo' | 'frost' | 'flame' | 'turret_tune' | 'sniper' | 'long_link' | 'outpost';
 export interface ResearchSpec {
   readonly id: ResearchId;
   readonly era: number;
@@ -21,8 +21,9 @@ export const RESEARCH: readonly ResearchSpec[] = [
   { id: 'assembler', era: 2, name: '조립기', desc: '주괴로 기계 부품을 만들어요', cost: [c(ItemId.Stone, 400), c(ItemId.IronIngot, 80)], unlocks: ['assembler'] },
   { id: 'cannon', era: 2, name: '강철 포탄', desc: '대포의 피해 +25%', cost: [c(ItemId.Stone, 400), c(ItemId.CopperOre, 120), c(ItemId.IronIngot, 60)], unlocks: [] },
   { id: 'ammo', era: 2, name: '특수탄', desc: '탄약 공장에서 화염탄·냉기탄을 골라요', cost: [c(ItemId.CopperOre, 100), c(ItemId.IronIngot, 120)], unlocks: [] },
+  { id: 'frost', era: 2, name: '냉각 포탑', desc: '적을 느리게 해요', cost: [c(ItemId.IronIngot, 100), c(ItemId.Glass, 50)], unlocks: ['frost'] },
   { id: 'outpost', era: 2, name: '전초기지', desc: '먼 곳에 기지를 세워 새 자원을 캐요', cost: [c(ItemId.Wood, 300), c(ItemId.Stone, 300), c(ItemId.IronIngot, 40)], unlocks: ['outpost'] },
-  { id: 'frost_flame', era: 3, name: '냉각·화염 포탑', desc: '느리게 하고 태워요', cost: [c(ItemId.IronIngot, 300), c(ItemId.Glass, 150)], unlocks: ['frost', 'flame'] },
+  { id: 'flame', era: 3, name: '화염 포탑', desc: '짧은 거리에서 떼를 태워요', cost: [c(ItemId.IronIngot, 200), c(ItemId.Glass, 100)], unlocks: ['flame'] },
   { id: 'turret_tune', era: 3, name: '포탑 조율', desc: '모든 포탑의 피해 +15%', cost: [c(ItemId.CopperOre, 300), c(ItemId.MechanicalPart, 80)], unlocks: [] },
   { id: 'sniper', era: 4, name: '저격 포탑', desc: '대장과 중장갑을 뚫어요', cost: [c(ItemId.MechanicalPart, 250), c(ItemId.Glass, 200)], unlocks: ['sniper'] },
   { id: 'long_link', era: 4, name: '장거리 연결기', desc: '연결 거리가 8칸에서 11칸으로', cost: [c(ItemId.MechanicalPart, 200), c(ItemId.Glass, 150), c(ItemId.IronIngot, 300)], unlocks: [] },
@@ -36,14 +37,22 @@ export const RESEARCH_EFFECT = { MINER: 1.3, TURRET: 1.15, CANNON: 1.25, LONG_LI
 export const LAB_PER_SECOND = 2;
 
 export interface TechState {
+  /** 연구 목록 판. 2부터 냉각·화염이 나뉘었다. */
+  v?: 2;
   done: ResearchId[];
   current: ResearchId | null;
   /** 연구마다 지금까지 넣은 자원. 바꿔도 남는다. */
   paid: Partial<Record<ResearchId, Partial<Record<ItemId, number>>>>;
 }
-export const createTech = (): TechState => ({ done: [], current: null, paid: {} });
-export const cloneTech = (t: TechState): TechState => ({ done: [...t.done], current: t.current,
-  paid: Object.fromEntries(Object.entries(t.paid).map(([k, v]) => [k, { ...v }])) });
+export const createTech = (): TechState => ({ v: 2, done: [], current: null, paid: {} });
+/** 옛 저장의 '냉각·화염'은 둘로 나누고, 이미 넘은 시대를 잃지 않게 한다. */
+export const cloneTech = (t: TechState): TechState => {
+  const old = t.done as string[];
+  let done = old.flatMap((id) => id === 'frost_flame' ? ['frost', 'flame'] : [id]) as ResearchId[];
+  if (!t.v && ['assembler', 'cannon', 'ammo', 'outpost'].every((id) => old.includes(id)) && !done.includes('frost')) done = [...done, 'frost'];
+  return { v: 2, done, current: (t.current as string | null) === 'frost_flame' ? 'frost' : t.current,
+    paid: Object.fromEntries(Object.entries(t.paid).map(([k, v]) => [k, { ...v }])) };
+};
 
 export const findResearch = (id: string): ResearchSpec | undefined => RESEARCH.find((r) => r.id === id);
 export const researchFor = (buildingId: string): ResearchSpec | undefined => RESEARCH.find((r) => r.unlocks.includes(buildingId));

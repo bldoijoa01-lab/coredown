@@ -67,7 +67,7 @@ export class BuildBar {
       button.className = `build-item${this.selected === b.id ? ' selected' : ''}${ready ? '' : ' short'}`;
       button.title = `${b.name}: ${b.desc}${direct ? '' : ` (만들기 ${duration(BUILD_SECONDS[b.id] ?? 10)})`}`;
       const cost = b.cost.map((c) => `${getItemDefinition(c.id).displayName} ${c.count}`).join(' · ');
-      const note = locked && !have ? (locked.startsWith('코어') ? `${locked} 필요` : `연구 필요: ${locked}`)
+      const note = locked && !have ? (locked.startsWith('코어') || locked.endsWith(' 시대') ? `${locked} 필요` : `연구 필요: ${locked}`)
         : direct ? cost : `가진 것 ${have}${queued ? ` · 만드는 중 ${queued}` : ''}<br />${cost}`;
       button.innerHTML = `<img src="${getItemIconUrl(b.icon)}" alt="" /><strong>${b.name}</strong><span>${note}</span>`;
       if (b.tint !== undefined) button.querySelector('img')!.style.filter = `drop-shadow(0 0 3px #${b.tint.toString(16).padStart(6, '0')}) drop-shadow(0 0 2px #${b.tint.toString(16).padStart(6, '0')})`;

@@ -43,4 +43,13 @@ describe('overhaul stage 4: research', () => {
     expect(core.currentEra(core.RESEARCH.map((r) => r.id), 4, 10)).toBe(5);
     expect(core.currentEra(core.RESEARCH.map((r) => r.id), 4, 0)).toBe(2);
   });
+
+  it('splits the old frost and flame research without taking an era away', () => {
+    const old = { done: ['furnace', 'assembler', 'cannon', 'ammo', 'outpost'], current: 'frost_flame', paid: {} } as unknown as Parameters<typeof core.cloneTech>[0];
+    const moved = core.cloneTech(old);
+    expect(moved.done).toContain('frost');
+    expect([moved.current, moved.v]).toEqual(['frost', 2]);
+    expect(core.cloneTech({ done: ['frost_flame'], current: null, paid: {} } as unknown as typeof old).done).toEqual(['frost', 'flame']);
+    expect(core.cloneTech(core.createTech()).done).toEqual([]);
+  });
 });
