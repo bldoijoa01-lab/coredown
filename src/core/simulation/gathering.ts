@@ -51,7 +51,7 @@ export const TRAITS: Partial<Record<ItemId, string>> = {
   [ItemId.Carapace]: '방어', [ItemId.VenomSac]: '독',
   [ItemId.Hide]: '질김', [ItemId.Meat]: '회복', [ItemId.Claw]: '날카로움', [ItemId.Fang]: '날카로움',
   [ItemId.ChargeHorn]: '밀치기',
-  [ItemId.QueenSac]: '아주 독', [ItemId.BigBone]: '묵직함',
+  [ItemId.QueenSac]: '아주 독', [ItemId.StormFeather]: '아주 가벼움', [ItemId.ColossusPlate]: '아주 방어', [ItemId.MotherCore]: '아주 흡혈', [ItemId.BigBone]: '묵직함',
   [ItemId.FineWood]: '아주 가벼움', [ItemId.FineStone]: '아주 묵직함', [ItemId.FineCrystal]: '아주 뜨거움',
   [ItemId.FineIron]: '아주 단단함', [ItemId.FineTitanium]: '아주 예리함',
 };
@@ -72,9 +72,13 @@ export const isGatherable = (object: TileObjectType): boolean => NODES.has(objec
 
 export interface Yield { readonly id: ItemId; readonly count: number; /** 늘 나오지는 않는다. */ readonly chance?: number }
 
+const BOSS_DROP: Record<BossKind, ItemId> = {
+  charge: ItemId.ChargeHorn, queen: ItemId.QueenSac, storm: ItemId.StormFeather, colossus: ItemId.ColossusPlate, mother: ItemId.MotherCore,
+};
+
 /** 사체에서 나오는 것. */
 export function carcassYields(kind: EnemyKind, leader = false, boss?: BossKind): Yield[] {
-  if (boss) return [{ id: boss === 'charge' ? ItemId.ChargeHorn : ItemId.QueenSac, count: 1 }, { id: ItemId.Carapace, count: 3 }, { id: ItemId.BigBone, count: 2 }];
+  if (boss) return [{ id: BOSS_DROP[boss], count: 1 }, { id: ItemId.Carapace, count: 3 }, { id: ItemId.BigBone, count: 2 }];
   if (leader) return [{ id: ItemId.BigBone, count: 2 }, { id: ItemId.Carapace, count: 2 }];
   if (kind === 'grazer') return [{ id: ItemId.Hide, count: 2 }, { id: ItemId.Meat, count: 2 }];
   if (kind === 'beast') return [{ id: ItemId.Claw, count: 2 }, { id: ItemId.Fang, count: 1, chance: 0.6 }, { id: ItemId.Hide, count: 1 }];

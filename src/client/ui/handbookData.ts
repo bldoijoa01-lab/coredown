@@ -98,6 +98,9 @@ const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.Fang]: [['들의 갈퀴늑대 사체를 채집']],
   [ItemId.ChargeHorn]: [['5번째 밤의 돌진 왕 사체를 우클릭해 채집']],
   [ItemId.QueenSac]: [['10번째 밤의 땅굴 여왕 사체를 우클릭해 채집']],
+  [ItemId.StormFeather]: [['15번째 밤의 폭풍 날개 사체를 우클릭해 채집']],
+  [ItemId.ColossusPlate]: [['20번째 밤의 철갑 거신 사체를 우클릭해 채집']],
+  [ItemId.MotherCore]: [['25번째 밤의 모체 사체를 우클릭해 채집']],
   [ItemId.Carapace]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
   [ItemId.VenomSac]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
   [ItemId.BigBone]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
@@ -197,6 +200,9 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.Fang]: '갈퀴늑대에게서 가끔 나와요. 무기에 ‘날카로움’ 특성을 줘요.',
   [ItemId.ChargeHorn]: '돌진 왕에게서 채집해요. 무기에 ‘밀치기’ 특성을 줘요.',
   [ItemId.QueenSac]: '땅굴 여왕에게서 채집해요. 무기에 강한 ‘독’ 특성을 줘요.',
+  [ItemId.StormFeather]: '폭풍 날개에게서 채집해요. 무기에 아주 강한 ‘가벼움’ 특성을 줘요.',
+  [ItemId.ColossusPlate]: '철갑 거신에게서 채집해요. 무기에 강한 ‘방어’ 특성을 줘요.',
+  [ItemId.MotherCore]: '모체에게서 채집해요. 무기에 강한 ‘흡혈’ 특성을 줘요.',
   [ItemId.Carapace]: '사람이 잡은 벌레에게서 채집해요. 무기에 ‘방어’ 특성을 줘요.',
   [ItemId.VenomSac]: '벌레에게서 가끔, 포자 괴수에게서 늘 나와요. 무기에 ‘독’ 특성을 줘요.',
   [ItemId.BigBone]: '중장갑 괴수와 공성 대장에게서 채집해요. 무기에 ‘묵직함’ 특성을 줘요.',
@@ -292,7 +298,7 @@ const ITEM_LEGEND: Partial<Record<ItemId, readonly [string, string]>> = {
 const FARM_ITEMS = new Set<ItemId>([ItemId.PlanterItem, ItemId.GrainSeed, ItemId.Spore, ItemId.Grain, ItemId.Mushroom,
   ItemId.GrowTrayItem, ItemId.CookTableItem, ItemId.PotItem]);
 const RESOURCE_ITEMS = new Set<ItemId>([ItemId.Bronze, ItemId.SteelPlate, ItemId.AlloyPlate, ItemId.Glass, ItemId.CopperIngot, ItemId.IronIngot, ItemId.RareIngot, ItemId.NestCrystal, ItemId.MechanicalPart,
-  ItemId.Carapace, ItemId.VenomSac, ItemId.BigBone, ItemId.FineWood, ItemId.FineStone, ItemId.FineCrystal, ItemId.FineIron, ItemId.FineTitanium, ItemId.ChargeHorn, ItemId.QueenSac, ItemId.Hide, ItemId.Meat, ItemId.Claw, ItemId.Fang]);
+  ItemId.Carapace, ItemId.VenomSac, ItemId.BigBone, ItemId.FineWood, ItemId.FineStone, ItemId.FineCrystal, ItemId.FineIron, ItemId.FineTitanium, ItemId.ChargeHorn, ItemId.QueenSac, ItemId.StormFeather, ItemId.ColossusPlate, ItemId.MotherCore, ItemId.Hide, ItemId.Meat, ItemId.Claw, ItemId.Fang]);
 
 function chapterOf(id: ItemId): Chapter {
   const { category } = ITEM_REGISTRY[id];
@@ -402,6 +408,7 @@ const topics: Entry[] = [
     what: [['제작소 곁에서 C를 누르면 ‘무기 특성’ 칸이 나와요. 창·전투검·핵 대검·소총·산탄총·관통총에 재료 3개를 넣어요.'],
       ['나무 가벼움 · 돌 묵직함 · 크리스탈 뜨거움 · 철 단단함 · 티타늄 예리함 · 결정 전기 · 괴수 핵 흡혈. 이 다섯 기본 재료는 한 칸에 10개, 나머지는 1개가 들어요.'],
       ['껍질 방어 · 가죽 질김 · 고기 회복 · 발톱·송곳니 날카로움 · 독샘 독 · 큰 뼈 묵직함 · 돌진 왕의 뿔 밀치기 · 여왕의 독샘 강한 독.'],
+      ['폭풍 깃 아주 가벼움 · 거신 갑각 강한 방어 · 모체의 핵 강한 흡혈.'],
       ['같은 특성을 겹치면 세져요. 다시 넣으면 전 재료는 사라져요. 윗 단계 무기를 만들면 특성이 따라가요.']],
     tips: [['강화한 무기는 상자에 넣어 친구에게 줄 수 있어요. 만든 사람 이름이 남아요.']],
   }),
