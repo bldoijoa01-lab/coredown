@@ -2292,7 +2292,7 @@ return;
       const chestPanel = document.createElement('div');
       const coord = sim.player.openChestCoord;
       const stored = coord && sim.world.getTile(coord).object;
-      // 창 위쪽 선의 색을 맵에 놓인 물건에 맞춘다.
+      // 맵에 놓인 물건과 같은 재질로 보이게 한다(그림은 `storageArt.ts`).
       const look = stored === TileObjectType.RestoredWreck ? 'ship' : stored === TileObjectType.CargoCrate ? 'crate' : 'chest';
       chestPanel.className = `panel shared-storage-panel store-${look}`;
       chestPanel.setAttribute('role', 'region');
