@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEN, GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, deserializeSimulation, serializeSimulation,
+  DEN, GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, WRECK, deserializeSimulation, serializeSimulation,
 } from '../src/core';
 
 const found = () => {
@@ -52,5 +52,58 @@ describe('괴수 굴', () => {
     sim.enemies.length = 0;
     sim.day += DEN.GROW_DAYS * 2;
     expect(visit(sim, site.x, site.y).maxHp).toBeGreaterThan(young);
+  });
+});
+
+describe('추락선', () => {
+  const crash = () => {
+    const sim = new GameSimulation(7, 256, { worldLayout: NEW_WORLD_LAYOUT });
+    sim['activateShipBase'](sim.player);
+    sim.day = WRECK.DAY;
+    sim['tickExpeditions']();
+    const site = sim.expeditions.find((s) => s.kind === 'wreck')!;
+    Object.assign(sim.player, { x: site.x + 0.5, y: site.y + 0.5 });
+    return { sim, site };
+  };
+  const use = (sim: GameSimulation, kind: 'hatch' | 'crate', index: number) => {
+    const m = sim.siteMarks.find((o) => o.kind === kind && o.index === index)!;
+    Object.assign(sim.player, { x: m.x, y: m.y + 1 });
+    sim['handleInteractFor'](sim.player, m.x, m.y);
+  };
+  const sweep = (sim: GameSimulation) => {
+    sim['tickExpeditions']();
+    for (const e of [...sim.enemies]) if (e.guardAt?.key.startsWith('wreck:')) sim['damageEnemy'](e, 1e9, 0, 0, true);
+    sim['tickExpeditions']();
+  };
+
+  it('opens room by room and pays ancient chips, then falls again', () => {
+    const { sim, site } = crash();
+    const chips = sim.nights!.data ?? 0;
+    sim['tickExpeditions']();
+    use(sim, 'crate', 0);
+    expect(site.taken ?? 0).toBe(0); // 파수꾼이 살아 있다.
+    for (let room = 0; room < WRECK.ROOMS; room++) {
+      sweep(sim);
+      use(sim, 'crate', room);
+      if (room < WRECK.ROOMS - 1) use(sim, 'hatch', room);
+    }
+    expect((sim.nights!.data ?? 0) - chips).toBeGreaterThanOrEqual(2);
+    expect(sim.stock.get(ItemId.MechanicalPart)).toBe(4);
+    expect(site.cleared).toBe(sim.day);
+    expect(sim.siteMarks).toEqual([]);
+    sim.day += WRECK.RESPAWN_DAYS;
+    sim['tickExpeditions']();
+    expect(site).toMatchObject({ visit: 1, opened: 0, taken: 0 });
+    expect(sim.siteMarks).toHaveLength(5);
+  });
+
+  it('finds room on every seed, apart from the den', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const sim = new GameSimulation(seed, 256, { worldLayout: NEW_WORLD_LAYOUT });
+      sim['activateShipBase'](sim.player);
+      sim.day = WRECK.DAY;
+      sim['tickExpeditions']();
+      expect(sim.expeditions.map((s) => s.kind)).toEqual(['den', 'wreck']);
+    }
   });
 });

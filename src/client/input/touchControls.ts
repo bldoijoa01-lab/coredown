@@ -14,7 +14,7 @@ export function nearestInteractable(sim: GameSimulation): { x: number; y: number
   const reach = Math.ceil(p.reach);
   let best: { x: number; y: number } | null = null;
   let bestDistance = p.reach * p.reach;
-  for (const e of p.layer === 0 ? sim.dayEvents : []) {
+  for (const e of p.layer === 0 ? [...sim.dayEvents, ...sim.siteMarks] : []) {
     const distance = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
     if (distance <= Math.min(bestDistance, 9)) { best = { x: e.x, y: e.y }; bestDistance = distance; }
   }

@@ -1,8 +1,8 @@
 /**
  * 반복 원정지(docs/GAME_DESIGN.md '반복 원정지'). 비워도 며칠 뒤 다시 생긴다.
- * 지금은 괴수 굴뿐이다. 값은 초안이다.
+ * 괴수 굴(괴수 핵)과 추락선(고대 칩)이 있다. 값은 초안이다.
  */
-export type SiteKind = 'den';
+export type SiteKind = 'den' | 'wreck';
 
 export interface ExpeditionSite {
   readonly kind: SiteKind;
@@ -15,9 +15,24 @@ export interface ExpeditionSite {
   visit: number;
   /** 비운 날. 비어 있지 않으면 없다. */
   cleared?: number;
+  /** 추락선: 연 문의 수, 파수꾼을 쓰러뜨린 방, 연 상자(둘은 비트). */
+  opened?: number;
+  quiet?: number;
+  taken?: number;
 }
 
-export const SITE_NAMES: Record<SiteKind, string> = { den: '괴수 굴' };
+export const SITE_NAMES: Record<SiteKind, string> = { den: '괴수 굴', wreck: '추락선' };
+export const SITE_COLORS: Record<SiteKind, string> = { den: '#c58aff', wreck: '#6fd6ff' };
+
+/** 추락선의 문과 상자. 타일이 아니라 우클릭하는 표식이다. */
+export interface SiteMark {
+  readonly kind: 'hatch' | 'crate';
+  readonly index: number;
+  readonly x: number;
+  readonly y: number;
+  /** 그 방의 파수꾼이 살아 있다. */
+  readonly locked: boolean;
+}
 
 export const DEN = {
   /** 처음 생기는 날. */
@@ -65,4 +80,50 @@ export function denLayout(roll: (i: number) => number): { readonly dx: number; r
     tiles.push({ dx, dy, wall: ring || pillar });
   }
   return tiles;
+}
+
+export const WRECK = {
+  DAY: 3,
+  NEAR: 38,
+  FAR: 60,
+  FAR_BONUS_AT: 50,
+  HALF_W: 7,
+  HALF_H: 4,
+  WAKE: 12,
+  RESPAWN_DAYS: 3,
+  HP_PER_PLAYER: 0.35,
+  /** 마지막 방의 큰 파수꾼. */
+  KEEPER_HP: 2,
+  ROOMS: 3,
+} as const;
+
+export interface WreckLayout {
+  readonly tiles: readonly { readonly dx: number; readonly dy: number; readonly wall: boolean }[];
+  readonly hatches: readonly { readonly dx: number; readonly dy: number }[];
+  readonly crates: readonly { readonly dx: number; readonly dy: number }[];
+  readonly rooms: readonly { readonly dx: number; readonly dy: number }[];
+}
+
+/**
+ * 긴 선체에 방 셋. 한쪽 끝이 찢어져 들어갈 수 있고, 방 사이 문을 차례로 연다.
+ * 올 때마다 들어가는 쪽과 문·상자 자리가 달라진다.
+ */
+export function wreckLayout(roll: (i: number) => number): WreckLayout {
+  const { HALF_W: w, HALF_H: h } = WRECK;
+  const side = roll(1) < 0.5 ? -1 : 1;
+  const hatches = [-2, 3].map((x, i) => ({ dx: x * side, dy: Math.floor(roll(2 + i) * 5) - 2 }));
+  const tiles: { dx: number; dy: number; wall: boolean }[] = [];
+  for (let dy = -h; dy <= h; dy++) for (let dx = -w; dx <= w; dx++) {
+    const entry = dx === -w * side && (dy === 0 || dy === 1);
+    const hull = Math.abs(dx) === w || Math.abs(dy) === h;
+    const divider = dx === -2 * side || dx === 3 * side;
+    tiles.push({ dx, dy, wall: !entry && (hull || divider) });
+  }
+  const corner = (i: number): number => (roll(i) < 0.5 ? -2 : 2);
+  return {
+    tiles,
+    hatches,
+    crates: [{ dx: -4 * side, dy: corner(5) }, { dx: 0, dy: corner(6) }, { dx: 5 * side, dy: 0 }],
+    rooms: [{ dx: -4 * side, dy: 0 }, { dx: 0, dy: 0 }, { dx: 5 * side, dy: 0 }],
+  };
 }

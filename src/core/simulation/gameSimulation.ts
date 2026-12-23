@@ -50,7 +50,7 @@ import { BiomeType, GroundType, TileObjectType, footprint, footprintCenter, isOb
 import { FIRST_DAY, FIRST_DAY_DONE, FIRST_DAY_START, isFirstDay } from './firstDay';
 import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
 import { WILD } from './wildlife';
-import { DEN, denLayout, denReward, siteStage, type ExpeditionSite } from './expeditions';
+import { DEN, SITE_NAMES, WRECK, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark } from './expeditions';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
 import { FINE_OF, GATHER, carcassName, carcassYields, isGatherable, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
@@ -1133,66 +1133,177 @@ export class GameSimulation {
     return this.nights?.sites ?? [];
   }
 
-  /** 괴수 굴: 생기고, 다가가면 깨어나고, 비우면 며칠 뒤 다시 생긴다. */
+  /** 괴수 굴과 추락선: 생기고, 다가가면 깨어나고, 비우면 며칠 뒤 다시 생긴다. */
   private tickExpeditions(): void {
-    const n = this.nights, core = this.coreCoord;
-    if (!n || !core || this.day < DEN.DAY) return;
+    const n = this.nights;
+    if (!n || !this.coreCoord) return;
+    this.tickDen(n);
+    this.tickWreck(n);
+  }
+
+  private tickDen(n: NightState): void {
+    if (this.day < DEN.DAY) return;
     const site = n.sites?.find((s) => s.kind === 'den');
-    if (!site) { this.foundDen(); return; }
+    if (!site) { this.foundSite('den'); return; }
     if (site.cleared !== undefined) {
       if (this.day < site.cleared + DEN.RESPAWN_DAYS) return;
-      delete site.cleared;
-      site.born = this.day;
-      site.visit += 1;
-      this.shapeDen(site);
-      this.emitToast(`도담 · ${this.sideOf({ ...site, layer: 0 })}쪽 괴수 굴에 새 주인이 들었어. 지도(M)를 봐.`);
-      this.news('괴수 굴에 새 주인이 들었어');
+      this.reopenSite(site, '괴수 굴에 새 주인이 들었');
       return;
     }
     if (this.enemies.some((e) => e.den)) return;
-    const near = this.getConnectedPlayers().some((p) => p.isAlive && p.layer === 0 && Math.hypot(p.x - site.x - 0.5, p.y - site.y - 0.5) <= DEN.WAKE);
-    if (near) this.wakeDen(site);
+    if (this.someoneNear(site, DEN.WAKE)) this.wakeDen(site);
   }
 
-  private foundDen(): void {
+  private tickWreck(n: NightState): void {
+    if (this.day < WRECK.DAY) return;
+    const site = n.sites?.find((s) => s.kind === 'wreck');
+    if (!site) { this.foundSite('wreck'); return; }
+    if (site.cleared !== undefined) {
+      if (this.day < site.cleared + WRECK.RESPAWN_DAYS) return;
+      this.reopenSite(site, '새 추락선이 떨어졌');
+      return;
+    }
+    const near = this.someoneNear(site, WRECK.WAKE);
+    for (let room = 0; room <= (site.opened ?? 0); room++) {
+      if ((site.quiet ?? 0) & (1 << room)) continue;
+      const key = `wreck:${site.visit}:${room}`;
+      if (this.enemies.some((e) => e.guardAt?.key === key)) continue;
+      if (this.wokenSites.has(key)) {
+        site.quiet = (site.quiet ?? 0) | (1 << room);
+        this.emitToast('방의 파수꾼을 모두 쓰러뜨렸어요. 상자와 문이 열려요.');
+      } else if (near) this.wakeRoom(site, room, key);
+    }
+  }
+
+  private someoneNear(site: ExpeditionSite, reach: number): boolean {
+    return this.getConnectedPlayers().some((p) => p.isAlive && p.layer === 0 && Math.hypot(p.x - site.x - 0.5, p.y - site.y - 0.5) <= reach);
+  }
+
+  private reopenSite(site: ExpeditionSite, what: string): void {
+    delete site.cleared;
+    site.born = this.day;
+    site.visit += 1;
+    if (site.kind === 'wreck') Object.assign(site, { opened: 0, quiet: 0, taken: 0 });
+    this.shapeSite(site);
+    this.emitToast(`도담 · ${this.sideOf({ ...site, layer: 0 })}쪽에 ${what}어. 지도(M)를 봐.`);
+    this.news(`${what}어`);
+  }
+
+  private foundSite(kind: SiteKind): void {
     const n = this.nights!, core = this.coreCoord!;
-    const roll = (i: number): number => this.nestRand(i + 4211, 7);
+    const cfg = kind === 'den' ? DEN : WRECK;
+    const halfW = kind === 'den' ? DEN.RADIUS : WRECK.HALF_W, halfH = kind === 'den' ? DEN.RADIUS : WRECK.HALF_H;
+    const roll = (i: number): number => this.nestRand(i + (kind === 'den' ? 4211 : 5323), 7);
     // 바위산 속이면 들어갈 길이 없으므로 탁 트인 곳을 먼저 찾고, 없으면 조건을 늦춘다.
-    for (let i = 0; i < 300; i++) {
-      const angle = roll(i) * Math.PI * 2, far = DEN.NEAR + roll(i + 100) * (DEN.FAR - DEN.NEAR);
+    for (let i = 0; i < 400; i++) {
+      const angle = roll(i) * Math.PI * 2, far = cfg.NEAR + roll(i + 500) * (cfg.FAR - cfg.NEAR);
       const x = Math.floor(core.x + Math.cos(angle) * far), y = Math.floor(core.y + Math.sin(angle) * far);
-      const reach = DEN.RADIUS + 1;
-      if (!this.world.isInBounds({ x: x - reach, y: y - reach, layer: 0 }) || !this.world.isInBounds({ x: x + reach, y: y + reach, layer: 0 })) continue;
+      if (!this.world.isInBounds({ x: x - halfW - 1, y: y - halfH - 1, layer: 0 }) || !this.world.isInBounds({ x: x + halfW + 1, y: y + halfH + 1, layer: 0 })) continue;
       if (this.nests.some((nest) => Math.hypot(nest.x - x, nest.y - y) < 14) || this.outposts.some((o) => Math.hypot(o.x - x, o.y - y) < 24)) continue;
-      if (this.landmarkSites.some((mark) => Math.hypot(mark.x - x, mark.y - y) < 14)) continue;
-      const clear = denLayout(() => 1).every(({ dx, dy }) => !isPlayerBuiltStructure(this.world.getTile({ x: x + dx, y: y + dy, layer: 0 }).object));
-      if (!clear || this.solidShare(x, y, DEN.RADIUS + 3) > (i < 200 ? 0.2 : 0.45)) continue;
-      const site: ExpeditionSite = { kind: 'den', x, y, born: this.day, visit: 0 };
+      if (this.landmarkSites.some((mark) => Math.hypot(mark.x - x, mark.y - y) < 16) || this.expeditions.some((o) => Math.hypot(o.x - x, o.y - y) < 24)) continue;
+      let open = true;
+      for (let dy = -halfH; open && dy <= halfH; dy++) for (let dx = -halfW; open && dx <= halfW; dx++) {
+        const at = { x: x + dx, y: y + dy, layer: 0 };
+        const object = this.world.getTile(at).object;
+        // 광맥이나 지은 것 위에는 앉지 않는다.
+        open = !isPlayerBuiltStructure(object) && (!this.world.isSolid(at) || DEN_SOFT.has(object));
+      }
+      if (!open || this.solidShare(x, y, halfW + 3, halfH + 3) > (i < 250 ? 0.2 : 0.45)) continue;
+      const site: ExpeditionSite = { kind, x, y, born: this.day, visit: 0 };
       (n.sites ??= []).push(site);
-      this.shapeDen(site);
-      this.emitToast(`도담 · ${this.sideOf({ x, y, layer: 0 })}쪽에 괴수 굴이 보여. 주인을 잡으면 괴수 핵이 나와. 지도(M)를 봐.`);
-      this.news('괴수 굴을 찾았어');
+      this.shapeSite(site);
+      const where = this.sideOf({ x, y, layer: 0 });
+      this.emitToast(kind === 'den'
+        ? `도담 · ${where}쪽에 괴수 굴이 보여. 주인을 잡으면 괴수 핵이 나와. 지도(M)를 봐.`
+        : `도담 · ${where}쪽에 추락선이 있어. 방마다 상자가 있고 고대 칩이 나와. 파수꾼 조심해.`);
+      this.news(`${SITE_NAMES[kind]}을 찾았어`);
       return;
     }
   }
 
   /** 둘레에서 막힌 칸의 비율. */
-  private solidShare(x: number, y: number, reach: number): number {
+  private solidShare(x: number, y: number, halfW: number, halfH: number): number {
     let solid = 0, all = 0;
-    for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++, all++) {
+    for (let dy = -halfH; dy <= halfH; dy++) for (let dx = -halfW; dx <= halfW; dx++, all++) {
       if (this.world.isSolid({ x: x + dx, y: y + dy, layer: 0 })) solid++;
     }
     return solid / all;
   }
 
-  /** 굴의 바위를 다시 쌓는다. 광맥과 사람이 지은 것은 건드리지 않는다. */
-  private shapeDen(site: ExpeditionSite): void {
-    for (const { dx, dy, wall } of denLayout((i) => this.nestRand(i + 977 * (site.visit + 1), 11))) {
+  private siteRoll(site: ExpeditionSite): (i: number) => number {
+    return (i) => this.nestRand(i + 977 * (site.visit + 1), site.kind === 'den' ? 11 : 13);
+  }
+
+  /** 추락선의 아직 안 연 문과 상자. */
+  public get siteMarks(): readonly SiteMark[] {
+    const site = this.nights?.sites?.find((s) => s.kind === 'wreck');
+    if (!site || site.cleared !== undefined) return [];
+    const layout = wreckLayout(this.siteRoll(site));
+    const at = (kind: SiteMark['kind'], index: number, o: { dx: number; dy: number }): SiteMark => ({
+      kind, index, x: site.x + o.dx + 0.5, y: site.y + o.dy + 0.5, locked: !((site.quiet ?? 0) & (1 << index)),
+    });
+    return [
+      ...layout.hatches.map((o, i) => at('hatch', i, o)).filter((m) => m.index >= (site.opened ?? 0)),
+      ...layout.crates.map((o, i) => at('crate', i, o)).filter((m) => !((site.taken ?? 0) & (1 << m.index))),
+    ];
+  }
+
+  private useSiteMark(p: PlayerState, mark: SiteMark): void {
+    const site = this.nights?.sites?.find((s) => s.kind === 'wreck');
+    const core = this.coreCoord;
+    if (!site || !core) return;
+    if (mark.locked) { this.emitToast('파수꾼을 먼저 쓰러뜨려야 해요.', p.id); return; }
+    if (mark.kind === 'hatch') {
+      const at = { x: Math.floor(mark.x), y: Math.floor(mark.y), layer: 0 };
+      const tile = this.world.getTile(at);
+      this.world.setTile(at, createTileWithObject(tile.ground, tile.biome, TileObjectType.None));
+      site.opened = mark.index + 1;
+      this.emitToast('⚠ 격벽이 열렸어요. 안쪽에서 무언가 움직여요.');
+      return;
+    }
+    site.taken = (site.taken ?? 0) | (1 << mark.index);
+    if (mark.index === 0) {
+      this.addStock(ItemId.IronIngot, 8);
+      this.addStock(ItemId.MechanicalPart, 4);
+      this.emitToast('상자에서 철 주괴 8개와 기계 부품 4개를 챙겼어요.');
+    } else {
+      const far = Math.hypot(site.x - core.x, site.y - core.y) >= WRECK.FAR_BONUS_AT;
+      this.addChips(mark.index === 2 && far ? 2 : 1);
+    }
+    if (site.taken === (1 << WRECK.ROOMS) - 1) {
+      site.cleared = this.day;
+      this.emitToast(`추락선을 다 뒤졌어요. ${WRECK.RESPAWN_DAYS}일 뒤 새 배가 떨어져요.`);
+      this.news('추락선을 다 뒤졌어');
+    }
+  }
+
+  private wakeRoom(site: ExpeditionSite, room: number, key: string): void {
+    const team = Math.max(1, this.getConnectedPlayers().length);
+    const middle = wreckLayout(this.siteRoll(site)).rooms[room]!;
+    const at = { x: site.x + middle.dx + 0.5, y: site.y + middle.dy + 0.5, key };
+    const odd: EnemyKind = site.visit % 2 ? 'spore' : 'charger';
+    const kinds: EnemyKind[] = [['charger', odd], ['charger', 'spore', odd], ['tank', 'spore']][room] as EnemyKind[];
+    for (let i = 1; i < team; i++) kinds.push('charger');
+    kinds.forEach((kind, i) => {
+      const x = at.x + (i % 2 ? 1 : -1) * 0.8 * (room === 2 ? 0.5 : 1), y = at.y + (i - (kinds.length - 1) / 2) * 0.9;
+      const open = !this.overlapsSolid(x, y, 0.42, 0);
+      const guard = this.spawnEnemy(kind, open ? x : at.x, open ? y : at.y, 0, { isNestGuard: true });
+      guard.guardAt = at;
+      guard.hp = guard.maxHp = Math.round(guard.maxHp * (kind === 'tank' ? WRECK.KEEPER_HP : 1) * (1 + (team - 1) * WRECK.HP_PER_PLAYER));
+    });
+    this.wokenSites.add(key);
+    this.emitToast('⚠ 배를 지키는 파수꾼이 깨어났어요!');
+  }
+
+  /** 굴의 바위나 배의 선체를 다시 쌓는다. 광맥과 사람이 지은 것은 건드리지 않는다. */
+  private shapeSite(site: ExpeditionSite): void {
+    const roll = this.siteRoll(site);
+    const [tiles, hull] = site.kind === 'den' ? [denLayout(roll), TileObjectType.StoneWall] : [wreckLayout(roll).tiles, TileObjectType.CargoBulkhead];
+    for (const { dx, dy, wall } of tiles) {
       const at = { x: site.x + dx, y: site.y + dy, layer: 0 };
       const tile = this.world.getTile(at);
-      const loose = tile.object === TileObjectType.None || DEN_SOFT.has(tile.object);
-      if (!loose) continue;
-      const object = wall ? TileObjectType.StoneWall : TileObjectType.None;
+      if (isPlayerBuiltStructure(tile.object) || (this.world.isSolid(at) && !DEN_SOFT.has(tile.object) && tile.object !== TileObjectType.CargoBulkhead)) continue;
+      const object = wall ? hull : TileObjectType.None;
       if (object !== tile.object) this.world.setTile(at, createTileWithObject(tile.ground, tile.biome, object));
     }
   }
@@ -4508,6 +4619,12 @@ export class GameSimulation {
     const held = p.inventory.getSlot(p.selectedHotbarSlot);
     const heldDef = getItemDefinition(held.id);
     const aimed = this.getAimedTile(aimWorldX, aimWorldY, p.id);
+
+    const mark = p.layer === 0 ? this.siteMarks.find((m) => Math.hypot(m.x - aimWorldX, m.y - aimWorldY) < 0.9 && Math.hypot(m.x - p.x, m.y - p.y) <= 2.5) : undefined;
+    if (mark) {
+      this.useSiteMark(p, mark);
+      return;
+    }
 
     const event = this.dayEvents.find((e) => p.layer === 0 && Math.hypot(e.x - aimWorldX, e.y - aimWorldY) < 1.2 && Math.hypot(e.x - p.x, e.y - p.y) <= 3.5);
     if (event) {
