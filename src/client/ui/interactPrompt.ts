@@ -40,7 +40,8 @@ function contents(sim: GameSimulation, coord: TileCoord, object: TileObjectType)
   // 참가자는 자기가 연 상자의 내용만 받으므로, 동료가 이미 비운 상자는 기록으로 거른다.
   if (object !== TileObjectType.CargoCrate || sim.isCrateEmptied(coord)) return [];
   const index = getCargoCrates(sim.world.seed, sim.world.generator.layout).findIndex((c) => c.x === coord.x && c.y === coord.y);
-  return CARGO_LOOT[index] ?? [];
+  // 비상 포탑은 채울 때 빼므로(fillCargoCrate) 미리보기에도 넣지 않는다.
+  return (CARGO_LOOT[index] ?? []).filter(({ id }) => id !== ItemId.TurretItem);
 }
 
 /** 전기를 쓰는 설비면 제목 옆에 전기 상태를 붙인다. */

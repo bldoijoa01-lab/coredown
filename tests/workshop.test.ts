@@ -26,8 +26,12 @@ describe('공방과 개인 장비', () => {
   it('makes gear only beside the workshop, each tier from the one before', () => {
     const sim = world(), bag = sim.player.inventory;
     stock(sim);
-    expect(sim.tryCraft('bolt_rifle')).toBe(CraftResult.RequiresStation);
+    expect(sim.tryCraft('iron_armor')).toBe(CraftResult.RequiresStation);
     build(sim);
+    // 소총과 지뢰는 코어 Lv.2부터.
+    expect([sim.tryCraft('bolt_rifle'), sim.tryCraft('shock_mine')]).toEqual([CraftResult.TechLocked, CraftResult.TechLocked]);
+    sim['setCoreLevel'](2);
+    expect(sim.tryCraft('shock_mine')).toBe(CraftResult.Success);
     for (const id of ['bolt_rifle', 'shotgun', 'pierce_rifle', 'iron_armor', 'core_armor']) expect(sim.tryCraft(id), id).toBe(CraftResult.Success);
     bag.addItem(ItemId.WoodSpear, 1);
     for (const id of ['iron_sword', 'great_sword']) expect(sim.tryCraft(id), id).toBe(CraftResult.Success);

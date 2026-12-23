@@ -144,7 +144,7 @@ function landingTask(s: StarterState, total: number): StarterTask {
   return radio(3, '함선을 기지로 바꾸기', `이제 버틸 자리가 필요해. 추락한 함선을 가리키고 우클릭을 눌러. 그대로 비상 기지로 접힐 거야.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
 }
 
-/** 건물 목록으로 짓는 규칙의 첫날: 창 → 제작소 → 벽 → 채굴기 → 연결기를 배우고, 첫 밤은 창으로 직접 막는다. */
+/** 건물 목록으로 짓는 규칙의 첫날: 창 → 제작소 → 벽 → 연결기 → 채굴기를 배우고, 첫 밤은 창으로 직접 막는다. */
 function teamTask(s: StarterState): StarterTask | null {
   const total = 9;
   if (s.firstNightDone || s.coreLevel > 1) return null;
@@ -166,11 +166,11 @@ function teamTask(s: StarterState): StarterTask | null {
   if (!['wood_wall', 'stone_wall', 'reinforced_wall'].some((id) => s.flags.has(`build:${id}`))) {
     return say(6, '벽부터 둘러!', '제작소 곁에서 T를 눌러 ‘나무 벽’ 아래 ‘×10’을 눌러. 다 만들어지면 ‘나무 벽’을 골라 기지 둘레를 끌어서 둘러.', costs('wood_wall'));
   }
-  if (!s.minerBuilt) {
-    return say(7, '채굴기 놓기', '캐는 건 기계한테 맡기자. 제작소에서 ‘채굴기’를 만들고, 함선 옆 붉은 광맥에 가서 골라 광맥 바로 옆 칸을 눌러. 네 면에 다 붙일 수 있어.', costs('miner'));
-  }
   if (!s.flags.has('build:connector')) {
-    return say(8, '연결기 놓기', '기지 8칸 안은 저절로 이어지지만, 그 밖은 ‘연결기’가 있어야 돌아가. 제작소에서 만들어 기지에서 조금 떨어진 곳에 하나 놔 봐.', costs('connector'));
+    return say(7, '연결기 놓기', '기계는 연결기로 이어야 돌아가. 제작소에서 ‘연결기’를 만들어 함선 옆 붉은 광맥 가까이에 놔. 기지에서 8칸까지 닿아.', costs('connector'));
+  }
+  if (!s.minerBuilt) {
+    return say(8, '채굴기 놓기', '캐는 건 기계한테 맡기자. 제작소에서 ‘채굴기’를 만들고, 붉은 광맥에 가서 골라 광맥 바로 옆 칸을 눌러. 네 면에 다 붙일 수 있어.', costs('miner'));
   }
   if (!s.minerLinked) {
     return say(8, '연결기로 잇기', '아직 끊겨 있어. 기지에서부터 8칸 안에 하나, 거기서 또 8칸 안에 하나씩 채굴기까지 이어 놔. 놓을 때 보이는 원이 닿는 거리야.', costs('connector'));

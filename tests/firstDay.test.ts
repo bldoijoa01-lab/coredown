@@ -49,7 +49,7 @@ describe('천천히 배우는 첫날', () => {
     expect(back.practicing).toBe(true);
   });
 
-  it('leads wall → miner → connector from the starting stock alone, then survives the first night', () => {
+  it('leads wall → connector → miner from the starting stock alone, then survives the first night', () => {
     for (const seed of [7919, 7919 * 4, 7919 * 11, 42]) {
       const sim = world(seed);
       const base = sim.coreCoord!;
@@ -60,15 +60,15 @@ describe('천천히 배우는 첫날', () => {
       expect(touchWording(step(sim)!.how)).toContain('‘짓기’ 버튼을 눌러 ‘나무 벽’');
       expect(sim.buildProblem('cannon', { x: base.x, y: base.y + 3, layer: 0 })).toContain('Lv.2');
       build(sim, 'wood_wall', around({ x: base.x, y: base.y + 5 }, 3));
+      expect(step(sim)?.title).toBe('연결기 놓기');
+      build(sim, 'connector', around({ x: base.x + 6, y: base.y }, 2));
       expect(step(sim)?.title).toBe('채굴기 놓기');
+      expect(sim.practicing).toBe(true);
       // 함선 옆 광맥의 네 면에 붙인다.
       const faces = around(base, 8).filter((c) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
         sim.world.getTile({ x: c.x + dx!, y: c.y + dy!, layer: 0 }).object === TileObjectType.CopperOreWall));
       expect(faces.length).toBeGreaterThan(0);
       build(sim, 'miner', faces);
-      expect(sim.practicing).toBe(true);
-      expect(step(sim)?.title).toBe('연결기 놓기');
-      build(sim, 'connector', around({ x: base.x + 6, y: base.y }, 2));
       run(sim, .2);
       expect(sim.practicing).toBe(false);
       run(sim, .2);
@@ -96,7 +96,8 @@ describe('천천히 배우는 첫날', () => {
     const sim = world(7);
     expect(sim.setAmmo('flame')).toBe(false);
     expect(sim.setAmmo('pierce')).toBe(true);
-    expect([sim.lockedBy('cannon'), sim.lockedBy('turret'), sim.lockedBy('ammo')]).toEqual(['코어 Lv.2', '코어 Lv.3', null]);
+    expect([sim.lockedBy('cannon'), sim.lockedBy('turret'), sim.lockedBy('miner')]).toEqual(['코어 Lv.2', '코어 Lv.3', null]);
+    expect([sim.lockedBy('stone_wall'), sim.lockedBy('ammo'), sim.lockedBy('lab'), sim.lockedBy('reinforced_wall')]).toEqual(['코어 Lv.2', '코어 Lv.2', '코어 Lv.2', '제련 시대']);
   });
 
   it('raises the core with resources beside it, opening cannon then arrow turret', () => {

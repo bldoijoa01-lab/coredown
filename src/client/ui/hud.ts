@@ -794,7 +794,7 @@ export class Stage1Hud {
     const upgradeTask = (next: 2 | 3, title: string, how: string) => ({ ...word(title, how),
       materials: CORE_UPGRADE_COSTS[next].map(({ id, count }) => ({ name: getItemDefinition(id).displayName, have: Math.min(count, sim.teamCount(id)), need: count })) });
     const handover = !nights || !sim.coreCoord || nights.night <= 1 ? null
-      : level === 1 ? upgradeTask(2, '기지 올리기', '첫 밤을 넘겼어! 이번엔 기지를 올리자. 재료를 모아 코어를 우클릭하고 ‘올리기’를 눌러. 그러면 대포를 만들 수 있어.')
+      : level === 1 ? upgradeTask(2, '기지 올리기', '첫 밤을 넘겼어! 이번엔 기지를 올리자. 재료를 모아 코어를 우클릭하고 ‘올리기’를 눌러. 그러면 대포·돌 벽·지뢰·연구소가 열려.')
       : level === 2 ? upgradeTask(3, '대포를 만들 수 있어!', '이제 제작소에서 ‘대포’를 만들어 벽 뒤에 세워. 날아오는 놈은 화살 포탑이 잘 잡으니, 코어를 한 번 더 올리자.')
       : word('이제부턴 네 마음대로', '이제 알아서 키워 봐. 연구소를 지으면 새 건물이 열리고, 자신 있으면 코어에서 대습격을 불러. 막히면 안내서(B)를 펼쳐.');
     const task = alarm ?? early ?? handover ?? laterRadio({
@@ -1040,7 +1040,7 @@ export class Stage1Hud {
     const next = (level + 1) as 2 | 3;
     const cost = CORE_UPGRADE_COSTS[next];
     const guide = this.createEl('p', 'core-upgrade-guide');
-    guide.textContent = `${next === 2 ? '대포' : '화살 포탑'}이 열리고 건설 반경이 ${CORE_LEVELS[next].buildRadius}타일이 돼요. ${cost.map(({ id, count }) => `${getItemDefinition(id).displayName} ${Math.min(count, sim.teamCount(id))}/${count}`).join(' · ')}`;
+    guide.textContent = `${next === 2 ? '대포·돌 벽·지뢰·소총·탄약 공장·연구소가' : '화살 포탑이'} 열리고 건설 반경이 ${CORE_LEVELS[next].buildRadius}타일이 돼요. ${cost.map(({ id, count }) => `${getItemDefinition(id).displayName} ${Math.min(count, sim.teamCount(id))}/${count}`).join(' · ')}`;
     const button = document.createElement('button');
     const ready = cost.every(({ id, count }) => sim.teamCount(id) >= count);
     button.className = `btn ${ready ? 'btn-primary' : 'btn-disabled'}`;
@@ -1745,7 +1745,7 @@ return this.greatRaidHint();
         .filter(predicate)
         .map((r) => ({
           recipe: r,
-          status: r.requiredTech && !sim.unlockedTechs.has(r.requiredTech) ? CraftResult.TechLocked
+          status: (r.requiredTech && !sim.unlockedTechs.has(r.requiredTech)) || sim.coreLockedRecipe(r) ? CraftResult.TechLocked
             : r.station && !sim.nearStations().has(r.station) ? CraftResult.RequiresStation
             : r.ingredients.some((i) => sim.teamCount(i.id) < i.count) ? CraftResult.MissingIngredients : CraftResult.Success,
         }))
@@ -1772,7 +1772,9 @@ return this.greatRaidHint();
         icon.draggable = false;
 
         const lockTag =
-          status === CraftResult.TechLocked && r.requiredTech
+          status === CraftResult.TechLocked && sim.coreLockedRecipe(r)
+            ? ` <span class="ing-missing">[코어 Lv.${r.requiredCoreLevel} 필요]</span>`
+            : status === CraftResult.TechLocked && r.requiredTech
             ? ` <span class="ing-missing">[연구 필요: ${getTechDefinition(r.requiredTech)?.displayName ?? r.requiredTech}]</span>`
             : '';
         const powerTag = '';
@@ -1799,7 +1801,7 @@ return this.greatRaidHint();
         btn.className = `btn ${status === CraftResult.Success ? 'btn-primary' : 'btn-disabled'}`;
         btn.textContent =
           status === CraftResult.TechLocked
-            ? '연구 필요'
+            ? (sim.coreLockedRecipe(r) ? '코어 필요' : '연구 필요')
             : status === CraftResult.RequiresStation
               ? '제작소 곁에서'
               : status === CraftResult.RequiresWorkbench
