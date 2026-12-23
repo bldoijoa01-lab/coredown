@@ -2,7 +2,7 @@ import { SITE_COLORS, SITE_NAMES } from '../../core/simulation/expeditions';
 import { FORGEABLE, FORGE_SLOTS, MATERIALS, TRAIT_EFFECTS, TRAIT_NAMES, forgeText, traitPoints, type Trait } from '../../core/combat/forge';
 import type { Forge, ItemStack } from '../../core/items/itemTypes';
 import { BOSS_HINTS, BOSS_NAMES, bossForNight } from '../../core/simulation/bosses';
-import { TRAITS } from '../../core/simulation/gathering';
+import { gatherHexes, setGatherProgress } from './gatherHex';
 import { renderBuildingRows } from './buildingRows';
 import { BuildingPanel } from './buildingPanel';
 import { BUFF_NAMES } from '../../core/simulation/farming';
@@ -207,6 +207,7 @@ export class Stage1Hud {
   private readonly forgePick: ItemId[] = [ItemId.None, ItemId.None, ItemId.None];
   private readonly gatherEl = document.createElement('div');
   private gatherSig = '';
+  private gatherAt = { x: 0, y: 0 };
   private prompt: Prompt | null = null;
   private lastAim: TileCoord | null = null;
   /** 조작 안내용: 이 월드에서 처음 선 자리와, 거기서 걸어 나가 봤는지. */
@@ -442,7 +443,7 @@ export class Stage1Hud {
     this.promptEl.className = 'interact-prompt';
     this.promptEl.hidden = true;
     this.root.append(this.promptEl);
-    this.gatherEl.className = 'gather-panel panel';
+    this.gatherEl.className = 'gather-hexes';
     this.gatherEl.hidden = true;
     this.root.append(this.gatherEl);
 
@@ -694,31 +695,23 @@ export class Stage1Hud {
     return at && this.buildingPanel.canOpen(sim, at.x, at.y) ? at : null;
   }
 
-  /** 채집 창: 얻는 재료와 특성, 차오르는 둥근 게이지. */
+  /** 채집 창: 캐는 물건 둘레에 벌집처럼 붙는 재료와 차오르는 테두리. */
   private renderGather(sim: GameSimulation): void {
     const gather = this.hasBlockingPanel() ? null : sim.player.gather;
     const info = gather && sim.gatherInfo(gather);
     this.gatherEl.hidden = !info;
     if (!gather || !info) { this.gatherSig = ''; return; }
-    const sig = JSON.stringify(info);
+    const body = gather.tile ? null : sim.carcasses.find((c) => c.id === gather.carcass);
+    this.gatherAt = gather.tile ? { x: gather.tile.x + 0.5, y: gather.tile.y + 0.5 } : body ? { x: body.x, y: body.y } : { x: gather.x, y: gather.y };
+    const side = this.gatherAt.x < gather.x - 0.2 ? -1 : 1;
+    const sig = JSON.stringify([info, side, gather.pick, gather.taken, gather.base]);
     if (sig !== this.gatherSig) {
       this.gatherSig = sig;
-      const gauge = document.createElement('div'); gauge.className = 'gather-gauge';
-      const body = document.createElement('div');
-      const title = document.createElement('b'); title.textContent = info.title;
-      body.append(title, ...info.items.map(({ id, count, chance }) => {
-        const row = document.createElement('div'); row.className = 'gather-row';
-        const icon = document.createElement('img'); icon.src = getItemIconUrl(id); icon.alt = '';
-        const name = document.createElement('span'); name.textContent = `${getItemDefinition(id).displayName} ×${count}${chance === undefined ? '' : ' (가끔)'}`;
-        row.append(icon, name);
-        const trait = TRAITS[id];
-        if (trait) { const tag = document.createElement('em'); tag.textContent = trait; row.append(tag); }
-        return row;
-      }));
-      this.gatherEl.replaceChildren(gauge, body);
+      // 같은 창에서 고르기만 바뀌면 칸이 다시 튀어나오지 않는다.
+      this.gatherEl.classList.toggle('settled', gather.pick !== null || gather.taken.length > 0);
+      this.gatherEl.replaceChildren(...gatherHexes(info.title, info.items, gather, side, (id) => this.transport.requestPickGather(id)));
     }
-    const done = Math.round((1 - gather.left / gather.total) * 100);
-    (this.gatherEl.firstElementChild as HTMLElement).style.background = `conic-gradient(#ffd659 ${done}%, #24303c 0)`;
+    setGatherProgress(this.gatherEl, gather.pick === null ? null : (1 - gather.left / gather.total) * 100);
   }
 
   private renderPrompt(sim: GameSimulation): void {
@@ -746,6 +739,10 @@ export class Stage1Hud {
 
   /** 카메라가 움직여도 말풍선이 물건을 따라가도록 매 프레임 자리를 잡는다. null이면 숨긴다. */
   public placePrompt(project: ((x: number, y: number) => { x: number; y: number }) | null): void {
+    if (project && !this.gatherEl.hidden) {
+      const at = project(this.gatherAt.x, this.gatherAt.y);
+      this.gatherEl.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+    }
     const show = !!project && !!this.prompt && !this.hasBlockingPanel();
     this.promptEl.hidden = !show;
     if (!show) return;

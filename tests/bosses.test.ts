@@ -70,7 +70,8 @@ describe('보스', () => {
     sim['damageEnemy'](summon(sim, 'charge', 1), 99999, 0, 0, true);
     expect(sim.carcasses[0]).toMatchObject({ boss: 'charge' });
     const c = sim.carcasses[0]!;
-    for (let i = 0; i < 80; i++) sim.tick(0.05, { ...createEmptyInput(), interactPressed: i === 0, aimWorldX: c.x, aimWorldY: c.y, selectedHotbarSlot: 9 });
+    // 첫 우클릭은 칸을 펼치고, 두 번째는 첫 재료를 캔다.
+    for (let i = 0; i < 80; i++) sim.tick(0.05, { ...createEmptyInput(), interactPressed: i < 2, aimWorldX: c.x, aimWorldY: c.y, selectedHotbarSlot: 9 });
     expect(sim.stock.get(ItemId.ChargeHorn)).toBe(1);
   });
 

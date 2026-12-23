@@ -49,6 +49,6 @@ describe('야생 동물', () => {
     const kills = sim.stats.enemiesKilled;
     sim['damageEnemy'](beast, 9999, 0, 0, true, undefined, true);
     expect(sim.stats.enemiesKilled).toBe(kills);
-    expect(sim.gatherInfo({ carcass: sim.carcasses[0]!.id, tile: null, object: TileObjectType.None, left: 1, total: 1, x: 0, y: 0, hp: 1 })!.items.map((i) => i.id)).toContain(ItemId.Claw);
+    expect(sim.gatherInfo({ carcass: sim.carcasses[0]!.id, tile: null, object: TileObjectType.None, pick: null, taken: [], base: 1, left: 1, total: 1, x: 0, y: 0, hp: 1 })!.items.map((i) => i.id)).toContain(ItemId.Claw);
   });
 });

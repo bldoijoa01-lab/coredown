@@ -2256,7 +2256,7 @@ export class PixiRenderer {
     const def = getObjectDefinition(ev.objectType);
     this.miningFx.burst(cx, cy, sim.player.x * TILE_PX, sim.player.y * TILE_PX, this.dropColor(def.primaryDrop), 18, 2.2);
     if (this.damagedTile && this.damagedTile.x === ev.coord.x && this.damagedTile.y === ev.coord.y) this.damagedTimer = 0;
-    const fallen = this.objectLayer.takeSprite(ev.coord.x, ev.coord.y, ev.objectType);
+    const fallen = ev.partial ? null : this.objectLayer.takeSprite(ev.coord.x, ev.coord.y, ev.objectType);
     if (fallen) {
       const tree = ev.objectType === TileObjectType.AlienTree || ev.objectType === TileObjectType.GlowTree || ev.objectType === TileObjectType.CrystalTree;
       if (tree) this.topple(fallen, cx < sim.player.x * TILE_PX ? -1 : 1);
