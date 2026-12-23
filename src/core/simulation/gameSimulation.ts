@@ -2,7 +2,7 @@ import { ERA_NAMES, LAB_PER_SECOND, MAX_TIER, RESEARCH_EFFECT, createTech, curre
 import { BUG_SPEED, DAY_EVENTS, EVENT_MAX, ROBOT_SPEED, merchantOffers, type DayEvent, type DayEventKind } from './dayEvents';
 import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost, type Region } from './outposts';
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
-import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS } from './build';
+import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS, DRAG_BUILDINGS, buildingForItem } from './build';
 import { isParkedCard } from './dawnCards';
 import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
@@ -2869,7 +2869,12 @@ export class GameSimulation {
       heldDef.category === ItemCategory.Placeable &&
       heldDef.placesObject !== TileObjectType.None
     ) {
-      if (input.primaryPressed && this.tryPlaceItemFor(p, target, heldDef.placesObject)) {
+      const building = this.nights ? buildingForItem(held.id) : undefined;
+      if (building) {
+        // 벽·연결기·횃불은 누른 채 끌면 지나간 칸에 이어 놓는다. 못 놓는 칸은 조용히 건너뛴다.
+        const dragging = input.primaryHeld && DRAG_BUILDINGS.has(building.id) && !this.buildProblem(building.id, target, p.id);
+        if ((input.primaryPressed || dragging) && this.tryBuild(building.id, target.x, target.y, p.id)) p.primaryLocked = true;
+      } else if (input.primaryPressed && this.tryPlaceItemFor(p, target, heldDef.placesObject)) {
         p.primaryLocked = true;
       }
       return;
@@ -3262,8 +3267,8 @@ export class GameSimulation {
     const spec = findBuilding(buildingId);
     if (!spec) return '지을 수 없어요.';
     if (!this.coreCoord) return '먼저 함선 기지를 켜 주세요.';
-    // 건물 목록의 나머지는 제작소에서 만든 것을 놓는다(nights가 없는 시험 월드는 재료로 바로).
-    const made = !!this.nights && !DIRECT_BUILDINGS.has(spec.id);
+    // 만든 것을 가방에서 꺼내 놓는다(nights가 없는 시험 월드는 재료로 바로).
+    const made = !!this.nights;
     const short = made ? undefined : spec.cost.find((cost) => this.teamCount(cost.id, playerId) < cost.count);
     const stocked = made && this.kitCount(spec.id, playerId) > 0;
     const post = spec.id === 'outpost' ? this.outpostProblem(target) : null;
@@ -3273,23 +3278,19 @@ export class GameSimulation {
     if (locked) return spec.id === 'rocket' ? '다섯 번째 ‘우주’ 시대가 돼야 지을 수 있어요.' : this.unlockHint(locked, '지을');
     if (spec.id === 'rocket' && this.rocketState) return '탈출 로켓은 하나만 지을 수 있어요.';
     if (short) return `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`;
-    if (made && !stocked) return `${spec.name}을(를) 제작소에서 먼저 만들어 주세요.`;
     if (spec.object === TileObjectType.AutoMiner && this.veinBeside(target) === undefined) return '채굴기는 광맥 바로 옆(위·아래·양옆)에 지어요.';
     if (spec.object === TileObjectType.Gatherer && !this.gatherSources(target).length) return `채집기는 나무나 바위 ${GATHER_REACH}칸 안에 지어야 해요.`;
     if (spec.id !== 'outpost' && !this.isInBuildArea(target)) return '건설 범위 밖이에요. 연결기로 넓혀 주세요.';
-    return this.canPlaceObjectAt(target, spec.object, playerId, spec.size) ? null
-      : spec.size && spec.size.w * spec.size.h > 1 ? `가로 ${spec.size.w}칸·세로 ${spec.size.h}칸의 빈 땅이 필요해요.` : '여기에는 지을 수 없어요.';
+    if (!this.canPlaceObjectAt(target, spec.object, playerId, spec.size)) {
+      return spec.size && spec.size.w * spec.size.h > 1 ? `가로 ${spec.size.w}칸·세로 ${spec.size.h}칸의 빈 땅이 필요해요.` : '여기에는 지을 수 없어요.';
+    }
+    return made && !stocked ? `${spec.name}을(를) 먼저 만들어 주세요.` : null;
   }
 
-  /** 만들어 둔 건물 수. */
+  /** 만들어 가방에 둔 건물 수. */
   public kitCount(buildingId: string, playerId = this.localPlayerId): number {
-    return this.nights?.kits?.[playerId]?.[buildingId] ?? 0;
-  }
-
-  private addKit(buildingId: string, playerId: string, delta: number): void {
-    const n = this.nights!;
-    const mine = ((n.kits ??= {})[playerId] ??= {});
-    mine[buildingId] = Math.max(0, (mine[buildingId] ?? 0) + delta);
+    const spec = findBuilding(buildingId);
+    return spec ? this.players.get(playerId)?.inventory.countOf(spec.item) ?? 0 : 0;
   }
 
   private noteWorkshop(key: string): void {
@@ -3301,10 +3302,11 @@ export class GameSimulation {
   public orderProblem(buildingId: string, playerId = this.localPlayerId): string | null {
     const spec = findBuilding(buildingId);
     const p = this.players.get(playerId);
-    if (!this.nights || !spec || DIRECT_BUILDINGS.has(buildingId) || !p?.isAlive) return '만들 수 없어요.';
-    if (!this.nearStations(playerId).has('workshop')) return '제작소 곁에서 만들 수 있어요.';
+    if (!this.nights || !spec || !p?.isAlive) return '만들 수 없어요.';
+    if (!DIRECT_BUILDINGS.has(buildingId) && !this.nearStations(playerId).has('workshop')) return '제작소 곁에서 만들 수 있어요.';
     const locked = this.lockedBy(buildingId);
     if (locked) return this.unlockHint(locked, '만들');
+    if (buildingId === 'rocket' && this.rocketState) return '탈출 로켓은 하나만 지을 수 있어요.';
     if ((this.nights.orders?.length ?? 0) >= ORDER_CAP) return `예약은 ${ORDER_CAP}개까지예요.`;
     const short = spec.cost.find((cost) => this.teamCount(cost.id, playerId) < cost.count);
     return short ? `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요` : null;
@@ -3320,8 +3322,11 @@ export class GameSimulation {
         if (!done) this.emitToast(problem, playerId);
         break;
       }
-      this.spend(this.players.get(playerId)!, findBuilding(buildingId)!.cost);
-      (this.nights!.orders ??= []).push({ id: buildingId, owner: playerId, left: BUILD_SECONDS[buildingId] ?? 10 });
+      const player = this.players.get(playerId)!, spec = findBuilding(buildingId)!;
+      this.spend(player, spec.cost);
+      // 제작소와 로켓은 손으로 바로 만든다.
+      if (DIRECT_BUILDINGS.has(buildingId)) this.grantRewards(player, [{ id: spec.item, count: 1 }]);
+      else (this.nights!.orders ??= []).push({ id: buildingId, owner: playerId, left: BUILD_SECONDS[buildingId] ?? 10 });
     }
     // 예전에 지은 작업대도 제작소로 센다.
     if (done) this.noteNearWorkshops(playerId);
@@ -3349,6 +3354,13 @@ export class GameSimulation {
 
   private tickWorkshops(dt: number): void {
     const n = this.nights;
+    // 예전 저장의 '가진 것'은 가방 아이템으로 옮긴다.
+    for (const [id, mine] of Object.entries(n?.kits ?? {})) {
+      const owner = this.players.get(id);
+      if (!owner) continue;
+      this.grantRewards(owner, Object.entries(mine).flatMap(([building, count]) => count > 0 ? [{ id: findBuilding(building)!.item, count }] : []));
+      delete n!.kits![id];
+    }
     if (!n?.orders?.length) return;
     n.workshops = (n.workshops ?? []).filter((key) => {
       const [x, y, layer] = key.split(',').map(Number);
@@ -3360,15 +3372,16 @@ export class GameSimulation {
       order.left -= dt;
       if (order.left > 0) continue;
       done.add(i);
-      this.addKit(order.id, order.owner, 1);
     }
     if (!done.size) return;
     const finished = n.orders.filter((_, i) => done.has(i));
     n.orders = n.orders.filter((_, i) => !done.has(i));
     for (const o of finished) {
+      const owner = this.players.get(o.owner);
+      if (owner) this.grantRewards(owner, [{ id: findBuilding(o.id)!.item, count: 1 }]);
       // 같은 것을 여러 개 예약했으면 마지막 것이 끝날 때 한 번만 알린다.
       if (!n.orders.some((left) => left.id === o.id && left.owner === o.owner)) {
-        this.emitToast(`${findBuilding(o.id)!.name} 제작이 끝났어요. T에서 골라 놓으세요.`, o.owner);
+        this.emitToast(`${findBuilding(o.id)!.name} 제작이 끝나 가방에 들어왔어요. 들고 땅을 눌러 놓으세요.`, o.owner);
       }
     }
   }
@@ -3440,8 +3453,9 @@ export class GameSimulation {
     }
     const spec = findBuilding(buildingId)!;
     const built = this.tryPlaceItemFor(p, target, spec.object, () => {
-      if (this.nights && !DIRECT_BUILDINGS.has(spec.id)) this.addKit(spec.id, playerId, -1);
-      else this.spend(p, spec.cost);
+      if (!this.nights) this.spend(p, spec.cost);
+      else if (p.inventory.getSlot(p.selectedHotbarSlot).id === spec.item) p.inventory.removeAt(p.selectedHotbarSlot, 1);
+      else p.inventory.removeItem(spec.item, 1);
     }, spec.size);
     if (built) {
       this.guideFlags.add(`build:${spec.id}`);
@@ -3526,7 +3540,7 @@ export class GameSimulation {
       this.emitToast('보관·보급 상자를 설치했습니다.', p.id);
     } else if (objType === TileObjectType.Workbench) {
       this.threat.addActivity(2);
-      this.emitToast('제작소를 놓았어요. 곁에서 T로 건물을, C로 장비를 만드세요.', p.id);
+      this.emitToast('제작소를 놓았어요. 곁에서 C를 눌러 건물과 장비를 만드세요.', p.id);
     } else if (objType === TileObjectType.Furnace) {
       this.furnaces.set(tileKey(target), {
         coord: { ...target },

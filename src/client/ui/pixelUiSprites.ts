@@ -1211,9 +1211,36 @@ const itemSpriteCache = new Map<ItemId, HTMLCanvasElement>();
 const itemIconCache = new Map<ItemId, string>();
 
 /** 아이콘 그림 원본(16×16). 게임 화면과 카드 그림이 같이 쓴다. */
+/** 같은 그림을 쓰는 건물은 색을 입혀 구별한다. */
+const ITEM_VARIANTS: Partial<Record<ItemId, readonly [ItemId, string]>> = {
+  [ItemId.ArmoredConnectorItem]: [ItemId.RelayItem, '#b8b8c8'],
+  [ItemId.CannonItem]: [ItemId.TurretItem, '#ff9a5c'],
+  [ItemId.FrostTurretItem]: [ItemId.TurretItem, '#7fd8ff'],
+  [ItemId.FlameTurretItem]: [ItemId.TurretItem, '#ff5f4a'],
+  [ItemId.SniperTurretItem]: [ItemId.TurretItem, '#c9a2ff'],
+  [ItemId.AmmoFactoryItem]: [ItemId.AssemblerItem, '#ffe066'],
+  [ItemId.OutpostItem]: [ItemId.RelayItem, '#ffc46b'],
+};
+
+function drawVariantSprite(id: ItemId): HTMLCanvasElement | null {
+  const variant = ITEM_VARIANTS[id];
+  if (!variant) return null;
+  const base = getItemSprite(variant[0]);
+  const canvas = document.createElement('canvas');
+  canvas.width = base.width;
+  canvas.height = base.height;
+  const g = canvas.getContext('2d')!;
+  g.drawImage(base, 0, 0);
+  g.globalCompositeOperation = 'source-atop';
+  g.globalAlpha = 0.5;
+  g.fillStyle = variant[1];
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
 export function getItemSprite(id: ItemId): HTMLCanvasElement {
   let sprite = itemSpriteCache.get(id);
-  if (!sprite) { sprite = drawItemSprite(id); itemSpriteCache.set(id, sprite); }
+  if (!sprite) { sprite = drawVariantSprite(id) ?? drawItemSprite(id); itemSpriteCache.set(id, sprite); }
   return sprite;
 }
 const hudIconCache = new Map<HudIconKind, string>();

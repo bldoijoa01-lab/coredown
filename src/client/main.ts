@@ -3,7 +3,7 @@ import { AccountSync } from './storage/accountSync';
 import { advanceDrones } from '../core/simulation/droneHangar';
 import { TouchControls, isInteractable, isTouchDevice, keyLabel, nearestInteractable } from './input/touchControls';
 import { keyboardAim } from './input/keyboardAim';
-import { ToolKind, getItemDefinition, DRAG_BUILDINGS, tileLine } from '../core';
+import { buildingForItem, ToolKind, getItemDefinition } from '../core';
 import { ChatBox } from './ui/chat';
 import './ui/styles.css';
 import {
@@ -891,7 +891,6 @@ async function bootstrap(): Promise<void> {
   const portraitTouch = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
 
   let lastTime = performance.now();
-  let dragFrom: { x: number; y: number } | null = null;
   const loop = (now: number): void => {
     const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
@@ -909,31 +908,15 @@ async function bootstrap(): Promise<void> {
     const autoAim = touchInteract && getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind !== ToolKind.Wrench
       ? nearestInteractable(sim) : null;
     let frameInput = autoAim ? { ...polled, aimWorldX: autoAim.x, aimWorldY: autoAim.y } : polled;
-    // 건물을 고른 동안에는 땅 누르기가 짓기다. 채굴·공격·사용은 하지 않는다.
-    const building = inSession ? hud.buildBar.selected : null;
-    if (inSession && !building && frameInput.interactPressed) {
+    // 건물을 들고 있으면 놓을 자리를 미리 보여 준다.
+    const holding = inSession ? buildingForItem(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id) : undefined;
+    if (inSession && frameInput.interactPressed) {
       const at = { x: Math.floor(frameInput.aimWorldX), y: Math.floor(frameInput.aimWorldY), layer: sim.player.layer };
       const near = sim.world.isInBounds(at) && !isInteractable(sim.world.getTile(at).object) ? hud.promptBuilding(sim) : null;
       if (near) frameInput = { ...frameInput, aimWorldX: near.x + .5, aimWorldY: near.y + .5 };
       hud.buildingPanel.open(sim, Math.floor(frameInput.aimWorldX), Math.floor(frameInput.aimWorldY));
     }
-    renderer.buildPreview = building ? { buildingId: building, x: Math.floor(polled.aimWorldX), y: Math.floor(polled.aimWorldY) } : null;
-    if (building) {
-      if (polled.interactPressed) hud.buildBar.selected = null;
-      else if (polled.primaryPressed) {
-        dragFrom = { x: Math.floor(polled.aimWorldX), y: Math.floor(polled.aimWorldY) };
-        transport.requestBuild(building, dragFrom.x, dragFrom.y);
-      } else if (polled.primaryHeld && dragFrom && DRAG_BUILDINGS.has(building)) {
-        // 끌면 지나간 칸을 이어서 짓는다. 못 짓는 칸은 조용히 건너뛴다.
-        const to = { x: Math.floor(polled.aimWorldX), y: Math.floor(polled.aimWorldY) };
-        for (const at of tileLine(dragFrom, to)) {
-          if (!sim.buildProblem(building, { ...at, layer: sim.player.layer })) transport.requestBuild(building, at.x, at.y);
-        }
-        dragFrom = to;
-      }
-      if (!polled.primaryHeld) dragFrom = null;
-      frameInput = { ...polled, primaryPressed: false, primaryHeld: false, interactPressed: false, interactHeld: false };
-    }
+    renderer.buildPreview = holding ? { buildingId: holding.id, x: Math.floor(frameInput.aimWorldX), y: Math.floor(frameInput.aimWorldY) } : null;
 
     if (hotkeys.escape && !title.dialogOpen && !session.open && !cinematic && !hud.isRoomDialogOpen) {
       if (lobby.isOpen) lobby.close();
@@ -946,9 +929,8 @@ async function bootstrap(): Promise<void> {
         toggleFocus: false, togglePowerOverlay: false, toggleBuildOverlay: false, toggleOxygenOverlay: false, toggleSignalOverlay: false, pingPressed: false });
       // 설비 창이 열려 있으면 가방 키(E)는 그 창을 닫는다.
       if (hotkeys.toggleInventory && hud.hasOpenFacility()) hud.closePanels();
-      else if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
+      else if (hotkeys.toggleCrafting || hotkeys.toggleInventory || hotkeys.toggleBuild) hud.toggleMenu();
       if (hotkeys.toggleFullMap) hud.toggleFullMap();
-      if (hotkeys.toggleBuild) hud.buildBar.toggle();
       if (hotkeys.toggleAdvancements) hud.toggleAdvancements();
       if (hotkeys.toggleFocus) hud.toggleFocus();
       if (hotkeys.togglePowerOverlay) {

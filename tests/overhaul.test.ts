@@ -60,31 +60,40 @@ describe('overhaul stage 2', () => {
     sim.world.setTile(at, { ...sim.world.getTile(at), ground: core.GroundType.Grass, object, objectHp: 100, objectMaxHp: 100 });
 
   it('builds from the team stock and takes the rest from the bag', () => {
-    const { sim, base } = world();
-    expect(sim.stock.get(core.ItemId.Wood)).toBe(80);
+    const fresh = new core.GameSimulation(42, 256, { worldLayout: 'crash_site' });
+    fresh['activateShipBase'](fresh.player);
+    const sim = fresh, base = sim.coreCoord!;
     const at = { x: base.x + 3, y: base.y + 3, layer: 0 };
-    clear(sim, at);
-    sim.player.inventory.addItem(core.ItemId.Wood, 10);
-    giveKits(sim, 0);
-    // 제작소를 놓고 연결기를 예약하면, 창고에 모자란 나무는 가방에서 나간다.
+    const spot = { x: at.x + 3, y: at.y, layer: 0 };
+    clear(sim, at); clear(sim, spot);
+    sim.player.x = at.x - .5; sim.player.y = at.y + .5;
+    // 제작소는 손으로 바로 만들어 가방에서 꺼내 놓는다.
     sim.stock.set(core.ItemId.Wood, 22);
     sim.stock.set(core.ItemId.Stone, 20);
     for (let i = 0; i < 6; i++) clear(sim, { x: at.x - 1 + (i % 3), y: at.y - Math.floor(i / 3), layer: 0 });
     sim.player.x = at.x - 1.5; sim.player.y = at.y + .5;
+    expect(sim.tryBuild('workshop', at.x, at.y)).toBe(false);
+    expect(sim.orderBuilding('workshop')).toBe(1);
+    expect([sim.kitCount('workshop'), sim.stock.get(core.ItemId.Wood), sim.stock.get(core.ItemId.Stone)]).toEqual([1, 2, 0]);
     expect(sim.tryBuild('workshop', at.x, at.y)).toBe(true);
-    expect([sim.stock.get(core.ItemId.Wood), sim.stock.get(core.ItemId.Stone)]).toEqual([2, 0]);
+    // 연결기는 제작소 곁에서 예약하고, 창고에 모자란 나무는 가방에서 나간다.
+    sim.player.inventory.addItem(core.ItemId.Wood, 10);
     expect(sim.orderBuilding('connector', 2)).toBe(2);
     expect([sim.stock.get(core.ItemId.Wood), sim.player.inventory.countOf(core.ItemId.Wood)]).toEqual([0, 2]);
     expect(sim.cancelOrder('connector')).toBe(true);
     expect(sim.stock.get(core.ItemId.Wood)).toBe(5);
-    const spot = { x: at.x + 1, y: at.y, layer: 0 };
-    clear(sim, spot);
     expect(sim.tryBuild('connector', spot.x, spot.y)).toBe(false);
     for (let i = 0; i < 40; i++) sim.tick(.1, core.createEmptyInput());
     expect(sim.kitCount('connector')).toBe(1);
     const back = core.deserializeSimulation(core.serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' }));
     expect(back.kitCount('connector')).toBe(1);
-    expect(sim.tryBuild('connector', spot.x, spot.y)).toBe(true);
+    // 손에 들고 땅을 누르면 놓인다.
+    const p = sim.player;
+    p.x = spot.x + 1.5; p.y = spot.y + .5;
+    const slot = p.inventory.getSlotsSnapshot().findIndex((s) => s.id === core.ItemId.RelayItem);
+    p.inventory.swapSlots(slot, p.selectedHotbarSlot);
+    sim.tick(.1, { ...core.createEmptyInput(), aimWorldX: spot.x + .5, aimWorldY: spot.y + .5, primaryPressed: true, primaryHeld: true });
+    expect(sim.world.getTile(spot).object).toBe(core.TileObjectType.Relay);
     expect(sim.kitCount('connector')).toBe(0);
   });
 

@@ -1,4 +1,4 @@
-import { BuildBar } from './buildBar';
+import { renderBuildingRows } from './buildingRows';
 import { BuildingPanel } from './buildingPanel';
 import { BUFF_NAMES } from '../../core/simulation/farming';
 import { AntennaPanel } from './antennaPanel';
@@ -41,7 +41,6 @@ import {
   ToolKind,
   getItemDefinition,
   getObjectDefinition,
-  getTechDefinition,
   getWeaponByItemId,
   isStackEmpty,
   type GameSimulation,
@@ -143,7 +142,6 @@ export class Stage1Hud {
   private readonly visualControls?: HudVisualControls;
 
   private readonly statusEl: HTMLElement;
-  public readonly buildBar = new BuildBar();
   public readonly buildingPanel = new BuildingPanel(() => this.transport);
   private readonly bannerEl: HTMLElement;
   private readonly minimapCanvas: HTMLCanvasElement;
@@ -386,9 +384,7 @@ export class Stage1Hud {
     this.bottomMetaEl.className = 'bottom-meta';
     this.hotbarEl = document.createElement('div');
     this.hotbarEl.className = 'panel hotbar-panel';
-    this.buildBar.onOrder = (id, count) => this.transport.requestOrderBuilding(id, count);
-    this.buildBar.onCancel = (id) => this.transport.requestCancelOrder(id);
-    this.bottomDockEl.append(...([this.buildingPanel.element, this.buildBar.element]), this.bottomMetaEl, this.hotbarEl);
+    this.bottomDockEl.append(...([this.buildingPanel.element]), this.bottomMetaEl, this.hotbarEl);
     // 마우스가 핫바 위에 있어도 휠로 칸을 넘긴다.
     this.hotbarEl.addEventListener('wheel', (event) => {
       event.preventDefault();
@@ -545,7 +541,7 @@ export class Stage1Hud {
 
   public dismissOverlay(): boolean {
     if (this.handbook.isOpen) this.handbook.close();
-    else if (this.buildBar.close() || this.buildingPanel.close()) return true;
+    else if (this.buildingPanel.close()) return true;
     else if (this.dawnPanel.isOpen) this.dawnPanel.close();
     else if (this.advancements.isOpen) this.advancements.close();
     else if (this.showFullMap) this.toggleFullMap();
@@ -930,7 +926,6 @@ export class Stage1Hud {
     if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
     this.renderSettings(sim, visualSig);
     this.buildingPanel.update(sim);
-    this.buildBar.update(sim, !!sim.coreCoord && sim.player.isAlive && !this.showMenu && !this.showFullMap && !this.hasOpenFacility());
     const sig = `${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}|${Math.round(sim.player.satiety)}|${sim.player.eatTimer > 0 ? 1 : 0}|${sim.player.foodBuff ? Math.ceil(sim.player.foodBuffTimer / 60) : 0}`;
     if (sig === this.lastStatusSig) {
       return;
@@ -1357,7 +1352,7 @@ export class Stage1Hud {
 
   private getRocketBuildHint(sim: GameSimulation): { title: string; how: string } {
     return sim.era >= 5
-      ? { title: '탈출 로켓 짓기', how: '우주 시대야! T를 눌러 ‘탈출 로켓’을 지어. 연결기로 잇고 우클릭해서 동체부터 조립하면 돼.' }
+      ? { title: '탈출 로켓 짓기', how: '우주 시대야! C를 눌러 ‘탈출 로켓’을 만들어 놓아. 연결기로 잇고 우클릭해서 동체부터 조립하면 돼.' }
       : { title: '우주 시대로', how: '로켓은 다섯 번째 시대에 지을 수 있어. 연구를 마치고 대습격을 이기고, 원정에서 고대 칩을 모으자.' };
   }
 
@@ -1581,7 +1576,7 @@ return this.greatRaidHint();
 
     const nearWb = sim.isNearWorkbench();
     const techSig = Array.from(sim.unlockedTechs).sort().join(',');
-    let sig = `${nearWb ? 1 : 0}|${[...sim.nearStations()].join()}|${sim.player.selectedHotbarSlot}|${techSig}|${this.craftFilter}|${this.showAllRecipes}|${[...sim.guideFlags].filter((f) => f.startsWith('seen:') || f.startsWith('placed:')).length}|`;
+    let sig = `${(sim.nights?.orders ?? []).map((o) => `${o.id}${o.owner}${Math.ceil(o.left)}`).join()}|${sim.coreState?.level ?? 0}|${sim.era}|${Array.from(sim.stock).join()}|${nearWb ? 1 : 0}|${[...sim.nearStations()].join()}|${sim.player.selectedHotbarSlot}|${techSig}|${this.craftFilter}|${this.showAllRecipes}|${[...sim.guideFlags].filter((f) => f.startsWith('seen:') || f.startsWith('placed:')).length}|`;
     for (let i = 0; i < sim.player.inventory.slotCount; i++) {
       const s = sim.player.inventory.getSlot(i);
       sig += `${s.id}:${s.count},`;
@@ -1632,7 +1627,7 @@ return this.greatRaidHint();
     const cHeader = document.createElement('div');
     cHeader.className = 'panel-header';
     const cTitle = document.createElement('span');
-    cTitle.textContent = '제작 (무기·도구·요리)';
+    cTitle.textContent = '제작 (건물·장비·요리)';
     const closeBtn = document.createElement('button');
     closeBtn.className = 'btn';
     closeBtn.textContent = 'X';
@@ -1737,7 +1732,7 @@ return this.greatRaidHint();
             : r.ingredients.some((i) => sim.teamCount(i.id) < i.count) ? CraftResult.MissingIngredients : CraftResult.Success,
         }))
         .filter(({ recipe, status }) => this.showAllRecipes || revealed.has(recipe.id) || status === CraftResult.Success)
-        .filter(({ recipe, status }) => matchesFilter(recipe, status));
+        .filter(({ recipe, status }) => status !== CraftResult.TechLocked && matchesFilter(recipe, status));
       if (matched.length === 0) return;
       totalRendered += matched.length;
 
@@ -1758,16 +1753,10 @@ return this.greatRaidHint();
         icon.alt = '';
         icon.draggable = false;
 
-        const lockTag =
-          status === CraftResult.TechLocked && sim.coreLockedRecipe(r)
-            ? ` <span class="ing-missing">[코어 Lv.${r.requiredCoreLevel} 필요]</span>`
-            : status === CraftResult.TechLocked && r.requiredTech
-            ? ` <span class="ing-missing">[연구 필요: ${getTechDefinition(r.requiredTech)?.displayName ?? r.requiredTech}]</span>`
-            : '';
         const powerTag = '';
         const info = document.createElement('div');
         info.innerHTML =
-          `<div class="recipe-name">${r.displayName} ×${r.outputCount}${powerTag}${lockTag}</div>` +
+          `<div class="recipe-name">${r.displayName} ×${r.outputCount}${powerTag}</div>` +
           `<div class="recipe-ings">${r.ingredients
             .map((ing) => {
               const owned = sim.teamCount(ing.id);
@@ -1787,9 +1776,7 @@ return this.greatRaidHint();
         const btn = document.createElement('button');
         btn.className = `btn ${status === CraftResult.Success ? 'btn-primary' : 'btn-disabled'}`;
         btn.textContent =
-          status === CraftResult.TechLocked
-            ? (sim.coreLockedRecipe(r) ? '코어 필요' : '연구 필요')
-            : status === CraftResult.RequiresStation
+          status === CraftResult.RequiresStation
               ? '제작소 곁에서'
               : status === CraftResult.RequiresWorkbench
               ? '작업대'
@@ -1806,8 +1793,19 @@ return this.greatRaidHint();
     };
 
     const isFood = (r: { readonly outputId: ItemId }): boolean => getItemDefinition(r.outputId).category === ItemCategory.Food;
+    // 제작소 곁에서는 건물을 맨 위에, 그 밖에서는 도구·무기(창) 아래에 둔다.
+    const atWorkshop = sim.nearStations().has('workshop');
+    const renderBuildings = (): void => {
+      totalRendered += renderBuildingRows(craftPanel, sim, this.craftFilter, {
+        order: (id, count) => { this.transport.requestOrderBuilding(id, count); this.forceRefresh(); },
+        cancel: (id) => { this.transport.requestCancelOrder(id); this.forceRefresh(); },
+        help: (item) => this.openHandbook(itemEntryId(item)),
+      });
+    };
+    if (atWorkshop) renderBuildings();
     renderGroup('제작소 (곁에서) · 무기와 갑옷', (r) => r.station === 'workshop');
     renderGroup('무기·도구', (r) => !r.requiresWorkbench && !r.station && !isFood(r));
+    if (!atWorkshop) renderBuildings();
     renderGroup('요리', isFood);
     renderGroup('1단계: 기본 작업대', (r) => r.requiresWorkbench && !r.requiredTech && !r.station);
     renderGroup('2단계: 연구·모듈 해금 (작업대)', (r) => Boolean(r.requiredTech));

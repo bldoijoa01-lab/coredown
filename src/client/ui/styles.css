@@ -1860,14 +1860,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 .dawn-card.legend .card-face { background:linear-gradient(#4a3a12,#0d1722 62%); }
 
 /* 건물 목록 */
-.build-bar { display:flex; flex-direction:column; align-items:center; gap:4px; pointer-events:none; }
-.build-bar > * { pointer-events:auto; }
-.build-bar[hidden] { display:none; }
-.build-list { position:static; width:max-content; display:flex; flex-wrap:wrap; justify-content:center; gap:4px; max-width:min(880px, calc(100vw - 260px)); padding:4px; }
-.build-item { display:flex; flex-direction:column; align-items:center; gap:1px; width:84px; padding:3px 1px; font:inherit; color:#eef4fa; background:#0e2330; border:1px solid #47707e; cursor:pointer; }
-.build-item img { width:20px; height:20px; image-rendering:pixelated; }
-.build-item span { font-size:9px; line-height:1.3; color:#b9d4de; }
-.build-item.short span { color:#ff9185; }
+.recipe-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px; max-width:150px; }
 .building-panel { position:static; align-self:center; display:flex; flex-direction:column; align-items:center; gap:3px; min-width:240px; max-width:340px; padding:6px 10px; font-size:11px; pointer-events:auto; }
 .building-panel[hidden] { display:none; }
 .building-panel p { margin:0; }
@@ -1875,15 +1868,6 @@ button.dawn-card:active { transform:translateY(-4px); }
 .research-list { display:flex; flex-direction:column; gap:3px; max-height:38vh; overflow-y:auto; align-self:stretch; }
 .research-list .btn { display:block; font-size:inherit; line-height:1.4; flex-shrink:0; }
 @media (pointer: coarse) { .building-panel { font-size:14px; } .building-panel .btn { min-height:44px; } }
-.build-cell { display:flex; flex-direction:column; gap:2px; }
-.build-cell .build-item { flex:1; }
-.build-make { display:flex; flex-wrap:wrap; gap:2px; justify-content:center; max-width:84px; }
-.build-make button { flex:1; white-space:nowrap; font:inherit; font-size:10px; padding:2px 3px; color:#eef4fa; background:#1d5a40; border:1px solid #6fbf95; cursor:pointer; }
-.build-make button:disabled { background:#24323a; border-color:#47606a; color:#8aa0a8; cursor:default; }
-@media (pointer: coarse) { .build-make button { min-height:36px; font-size:13px; } }
-.build-item.selected { border:2px solid #ffdb75; background:#3c371cdd; }
-@media (pointer: coarse) { .build-item { width:104px; padding:10px 2px; } .build-make { max-width:104px; } .build-item img { width:30px; height:30px; } .build-item strong { font-size:14px; } .build-open { min-height:44px; min-width:110px; } }
-.build-bar p { margin:0; padding:2px 8px; font-size:11px; background:#081721cc; color:#d8ecf2; }
 .stock-box { margin-bottom:6px; }
 .stock-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; margin-top:4px; }
 .stock-item { display:flex; align-items:center; gap:6px; min-height:30px; padding:3px 7px; font-size:12px; text-align:left; }
