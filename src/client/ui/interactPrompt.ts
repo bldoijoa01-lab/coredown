@@ -133,6 +133,15 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
   const kind = sim.buildingMod(coord)?.kind;
+  if (FEATURES.tech && object === TileObjectType.Relay && hovered) {
+    const name = buildingFor(object, kind)?.name ?? '연결기';
+    const linked = sim.isLinked(coord);
+    const stops = linked ? sim.dependentsOf(coord).length : 0;
+    return { ...at, title: name, key: '', action: !linked ? '코어까지 이어지지 않았어요' : stops ? `끊기면 건물 ${stops}개가 멈춰요` : '끊겨도 멈추는 건물이 없어요' };
+  }
+  if (object === TileObjectType.Turret && sim.overloadedTurrets().has(`${coord.x},${coord.y},${coord.layer}`)) {
+    return { ...at, key: '', action: '줄이 꽉 찼어요 · 코어에서 연결기 줄을 하나 더 내 주세요' };
+  }
   if (kind && inReach) return { ...at, title: buildingFor(object, kind)!.name, key: '우클릭', action: sim.isLinked(coord) ? '업그레이드' : '연결기가 닿지 않아 멈췄어요' };
   if (FEATURES.tech && (object === TileObjectType.Furnace || object === TileObjectType.Assembler)) {
     const made = object === TileObjectType.Furnace ? '광석을 알아서 구워요' : '기계 부품을 알아서 만들어요';

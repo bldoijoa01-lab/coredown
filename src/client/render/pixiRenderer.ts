@@ -186,6 +186,7 @@ export class PixiRenderer {
   /** 방금 쓰러진 적. 그림이 목록에서 빠질 때 쓰러지는 모습을 보여 준다. */
   private readonly dying = new Set<number>();
   private readonly turretAngles = new Map<string, number>();
+  private hoveredRelay: { x: number; y: number; layer: number } | null = null;
 
   public async init(container: HTMLElement, sim: GameSimulation): Promise<void> {
     this.app = new Application();
@@ -792,6 +793,7 @@ export class PixiRenderer {
     }
 
     // Turret range & chest supply link preview (when placing Turret or hovering existing Turret)
+    this.hoveredRelay = sim.world.isInBounds(hovered) ? hovered : null;
     const hoveringTurret = sim.turrets.has(tileKey(hovered));
     const placingTurret = this.buildPreview?.buildingId === 'turret' || (heldDef.id === ItemId.TurretItem && inReach);
     if (placingTurret || hoveringTurret) {
@@ -974,11 +976,24 @@ export class PixiRenderer {
       if (buildingId === 'connector') this.hpBarGraphics.circle((x + .5) * TILE_PX, (y + .5) * TILE_PX, CONNECT_RADIUS * TILE_PX).stroke({ width: 1.2, color, alpha: 0.6 });
     }
     if (FEATURES.teamBuild) {
-      // 연결이 끊긴 포탑·채굴기는 붉은 표시가 깜빡인다.
+      // 끊긴 설비는 어두워지고 붉은 점이 깜빡인다. 줄이 꽉 찬 포탑은 주황 점이다.
       const hubs = sim.connectorHubs();
-      for (const coord of [...sim.turrets.values(), ...sim.miners.values()].map((s) => s.coord)) {
-        if (coord.layer !== sim.player.layer || sim.isLinked(coord, hubs) || (Math.floor(this.animTime * 3) & 1)) continue;
-        this.hpBarGraphics.circle((coord.x + .5) * TILE_PX, coord.y * TILE_PX - 3, 4).fill({ color: 0xff4d42 }).stroke({ width: 1, color: 0x2a0a08 });
+      const full = sim.overloadedTurrets(hubs);
+      const blink = (Math.floor(this.animTime * 3) & 1) === 0;
+      for (const coord of [...sim.turrets.values(), ...sim.miners.values(), ...sim.furnaces.values(), ...sim.assemblers.values()].map((s) => s.coord)) {
+        if (coord.layer !== sim.player.layer) continue;
+        const cut = !sim.isLinked(coord, hubs);
+        if (!cut && !full.has(tileKey(coord))) continue;
+        this.hpBarGraphics.rect(coord.x * TILE_PX, coord.y * TILE_PX, TILE_PX, TILE_PX).fill({ color: 0x05080c, alpha: 0.5 });
+        if (blink) this.hpBarGraphics.circle((coord.x + .5) * TILE_PX, coord.y * TILE_PX - 3, 4).fill({ color: cut ? 0xff4d42 : 0xffa53a }).stroke({ width: 1, color: 0x2a0a08 });
+      }
+      for (const [key, mod] of Object.entries(sim.nights?.mods ?? {})) {
+        const [x, y, layer] = key.split(',').map(Number) as [number, number, number];
+        if (mod.kind === 'armored' && layer === sim.player.layer) this.hpBarGraphics.rect(x * TILE_PX + 1, y * TILE_PX + 1, TILE_PX - 2, TILE_PX - 2).stroke({ width: 2.5, color: 0xb8b8c8, alpha: 0.9 });
+      }
+      // 연결기를 가리키면, 끊길 때 멈추는 건물을 미리 보여 준다.
+      if (FEATURES.tech && this.hoveredRelay && sim.world.getTile(this.hoveredRelay).object === TileObjectType.Relay) {
+        for (const at of sim.dependentsOf(this.hoveredRelay)) this.hpBarGraphics.rect(at.x * TILE_PX, at.y * TILE_PX, TILE_PX, TILE_PX).stroke({ width: 2, color: 0xffd25a, alpha: 0.95 });
       }
     }
 
