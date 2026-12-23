@@ -35,6 +35,9 @@ export const BUFF_TOASTS: Record<FoodBuff, string> = {
 export const PIE_MINING_MULT = 1.15;
 export const LUNCH_DASH_MULT = 0.75;
 export const SOUP_REGEN_PER_SECOND = 1;
+/** 포만감이 없는 규칙: 이만큼 안 맞으면 체력이 저절로 찬다. 음식은 배부름만큼 바로 회복한다. */
+export const REST_CALM_SECONDS = 5;
+export const REST_REGEN_PER_SECOND = 2;
 export const SOUP_CALM_SECONDS = 5;
 export const POT_DAMAGE_MULT = 0.9;
 export const POT_FULLNESS = 40;
