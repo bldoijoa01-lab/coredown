@@ -16,6 +16,18 @@ export interface BuildingSpec {
   readonly tint?: number;
 }
 
+/** 제작소를 거치지 않고 재료로 바로 놓는 것. 로켓은 놓은 뒤 부품을 따로 조립한다. */
+export const DIRECT_BUILDINGS: ReadonlySet<string> = new Set(['workshop', 'rocket']);
+/** 제작소에서 하나를 만드는 데 걸리는 초. */
+export const BUILD_SECONDS: Record<string, number> = {
+  connector: 3, armored_connector: 3, wood_wall: 3, stone_wall: 3, reinforced_wall: 3, torch: 3,
+  chest: 10, miner: 15, gatherer: 15, turret: 15, planter: 15,
+  furnace: 40, ammo: 40, cannon: 40, lab: 40, assembler: 40,
+  frost: 120, flame: 120, sniper: 120, outpost: 120,
+};
+/** 팀이 한 번에 예약해 둘 수 있는 수. */
+export const ORDER_CAP = 100;
+
 /** 연결기와 코어가 설비를 잇는 거리(칸). */
 export const CONNECT_RADIUS = 8;
 /** 연결기 한 줄이 받는 포탑 수. */
@@ -24,8 +36,8 @@ export const LINE_CAPACITY = 6;
 export const ARMORED_HP = 4;
 /** 팀 창고의 자원 한 종류당 상한. */
 export const STOCK_CAP = 500;
-/** 코어를 켜면 창고에 들어 있는 재료. 대포·탄약 공장·채굴기·연결기를 하나씩 짓고 탄약을 조금 만들 만큼이다. */
-export const STARTING_STOCK: readonly (readonly [ItemId, number])[] = [[ItemId.Wood, 60], [ItemId.Stone, 80], [ItemId.CopperOre, 10]];
+/** 코어를 켜면 창고에 들어 있는 재료. 제작소를 놓고 벽·채굴기·연결기를 만들 만큼이다. */
+export const STARTING_STOCK: readonly (readonly [ItemId, number])[] = [[ItemId.Wood, 80], [ItemId.Stone, 100], [ItemId.CopperOre, 10]];
 
 /** 두 번째부터 코어를 잃으면. */
 export const CORE_LOSS = { STOCK: 0.8, WEAK_NIGHTS: 2, WEAK_SCALE: 0.6 } as const;
@@ -61,6 +73,7 @@ export function tileLine(from: { x: number; y: number }, to: { x: number; y: num
 const c = (id: ItemId, count: number) => ({ id, count });
 
 export const BUILDINGS: readonly BuildingSpec[] = [
+  { id: 'workshop', object: TileObjectType.Workbench, name: '제작소', icon: ItemId.WorkbenchItem, cost: [c(ItemId.Wood, 20), c(ItemId.Stone, 20)], desc: '곁에서 T로 건물을, C로 개인 장비를 만들어요' },
   { id: 'connector', object: TileObjectType.Relay, name: '연결기', icon: ItemId.RelayItem, cost: [c(ItemId.Wood, 5)], desc: `${CONNECT_RADIUS}칸 안의 설비를 코어와 이어요` },
   { id: 'armored_connector', kind: 'armored', object: TileObjectType.Relay, name: '벽 속 연결기', icon: ItemId.RelayItem, tint: 0xb8b8c8, cost: [c(ItemId.Stone, 20), c(ItemId.IronIngot, 2)], desc: '벽 속에 숨겨 잘 부서지지 않는 연결기' },
   { id: 'miner', object: TileObjectType.AutoMiner, name: '채굴기', icon: ItemId.MinerItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 20)], desc: '광맥 옆 네 면에 지으면 광석이 창고로 들어와요' },
@@ -70,7 +83,6 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'frost', kind: 'frost', tint: 0x7fd8ff, object: TileObjectType.Turret, name: '냉각 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 30), c(ItemId.Glass, 5)], desc: '적을 느리게 해요. 땅굴을 붙잡기 좋아요' },
   { id: 'flame', kind: 'flame', tint: 0xff5f4a, object: TileObjectType.Turret, name: '화염 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 30), c(ItemId.Glass, 5)], desc: '짧은 거리에서 떼를 태워요' },
   { id: 'sniper', kind: 'sniper', tint: 0xc9a2ff, object: TileObjectType.Turret, name: '저격 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 40), c(ItemId.MechanicalPart, 10)], desc: '멀리서 대장과 중장갑을 뚫어요' },
-  { id: 'workshop', object: TileObjectType.Workbench, name: '공방', icon: ItemId.WorkbenchItem, cost: [c(ItemId.Wood, 40), c(ItemId.Stone, 40), c(ItemId.CopperOre, 20)], desc: '곁에서 C를 눌러 개인 무기와 갑옷을 만들어요' },
   { id: 'wood_wall', object: TileObjectType.WoodWall, name: '나무 벽', icon: ItemId.WoodWallItem, cost: [c(ItemId.Wood, 5)], desc: '적을 막아요' },
   { id: 'stone_wall', object: TileObjectType.StoneWallBuilt, name: '돌 벽', icon: ItemId.StoneWallItem, cost: [c(ItemId.Stone, 5)], desc: '더 튼튼한 벽' },
   { id: 'reinforced_wall', object: TileObjectType.ReinforcedWall, name: '강화 벽', icon: ItemId.ReinforcedWallItem, cost: [c(ItemId.Stone, 10), c(ItemId.IronIngot, 1)], desc: '가장 튼튼한 벽' },

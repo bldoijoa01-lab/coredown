@@ -203,7 +203,7 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   },
   [TileObjectType.Workbench]: {
     type: TileObjectType.Workbench,
-    displayName: '공방',
+    displayName: '제작소',
     maxHp: 40,
     requiredToolTier: ToolTier.Hand,
     primaryDrop: ItemId.None,

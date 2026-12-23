@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
+import { giveKits } from './helpers/kits';
 
 /** 자원 세 종류: 채집기는 자동, 희귀 재료는 직접. */
 const world = () => {
@@ -13,6 +14,7 @@ const world = () => {
   const at = { x: c.x + 4, y: c.y + 3, layer: 0 };
   sim.world.setTile(at, { ...sim.world.getTile(at), object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
   sim.player.x = at.x - 1; sim.player.y = at.y + .5;
+  giveKits(sim);
   return { sim, at };
 };
 const put = (sim: core.GameSimulation, x: number, y: number, object: core.TileObjectType) =>
