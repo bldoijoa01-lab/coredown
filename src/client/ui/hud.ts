@@ -23,7 +23,6 @@ import { TOOL_GEAR, TOOL_GEAR_FX } from '../../core/simulation/tools';
 import { isRecipeRevealed, nextMaterial } from '../../core/items/recipeReveal';
 import { findRelic } from '../../core/simulation/relics';
 
-import { laterRadio } from './laterRadio';
 import { interactPrompt, type Prompt } from './interactPrompt';
 import { keyGuide } from './keyGuide';
 import { RADIO_CALLER, hasStarterGear, growthTask, starterTask } from './starterTask';
@@ -32,7 +31,9 @@ import type { SlotRef } from '../../core/simulation/playerState';
 import {
   BALANCE,
   BIOME_MINIMAP_COLORS,
+  BENCH_NAMES,
   BIOME_NAMES,
+  openedByCore,
   CORE_LEVELS,
   CORE_UPGRADE_COSTS,
   CraftResult,
@@ -362,7 +363,7 @@ export class Stage1Hud {
       '<span style="color:#5ee0ff">● 팀원</span>' +
       '<span style="color:#62f58a">■ 포탑/용광로</span>' +
       '<span style="color:#ffce54">■ 조립기</span>' +
-      '<span style="color:#5ef2ff">■ 연구대</span>' +
+      '<span style="color:#5ef2ff">■ 연구소</span>' +
       '<span style="color:#ffe066">▪ 센서</span>' +
       '<span style="color:#e066ff">▪ 미끼</span>' +
       '<span style="color:#ff5252">● 적</span>' +
@@ -828,16 +829,9 @@ export class Stage1Hud {
     const handover = !nights || !sim.coreCoord || (nights.night <= 1 && level <= 1) ? null : growthTask({
       coreLevel: level, turrets: sim.turrets.size, labs: sim.researchStations.size, flags: sim.guideFlags,
       minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked, count: (id) => sim.teamCount(id),
+      era: sim.era, rocketBuilt: !!sim.rocketState,
     });
-    const task = alarm ?? early ?? handover ?? laterRadio({
-      flags: sim.guideFlags, coreLevel: level, lamps: sim.electricLamps.size, nightly: !!sim.nights,
-      power: {
-        making: sim.guideFlags.has('generator-running') || sim.solarPanels.size > 0 || sim.geothermalGenerators.size > 0,
-        generatorBuilt: sim.generators.size > 0, count: (id) => sim.player.inventory.countOf(id),
-      },
-      rocketBuilt: !!sim.rocketState,
-      growth: level >= 3 ? this.getRocketBuildHint(sim) : level === 2 ? (this.greatRaidHint()) : this.getGrowthHint(sim),
-    });
+    const task = alarm ?? early ?? handover;
     this.radioLater = !early;
     this.starterCard.hidden = !task || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
     const sig = JSON.stringify([task, isKeyboardMode()]);
@@ -1057,7 +1051,7 @@ export class Stage1Hud {
     const next = (level + 1) as 2 | 3;
     const cost = CORE_UPGRADE_COSTS[next];
     const guide = this.createEl('p', 'core-upgrade-guide');
-    guide.textContent = `${next === 2 ? '대포·돌 벽·지뢰·소총·탄약 공장·연구소가' : '화살 포탑이'} 열리고 건설 반경이 ${CORE_LEVELS[next].buildRadius}타일이 돼요. ${cost.map(({ id, count }) => `${getItemDefinition(id).displayName} ${Math.min(count, sim.teamCount(id))}/${count}`).join(' · ')}`;
+    guide.textContent = `새로 열려요: ${openedByCore(next).join('·')}. 건설 반경이 ${CORE_LEVELS[next].buildRadius}타일이 돼요. ${cost.map(({ id, count }) => `${getItemDefinition(id).displayName} ${Math.min(count, sim.teamCount(id))}/${count}`).join(' · ')}`;
     const button = document.createElement('button');
     const ready = cost.every(({ id, count }) => sim.teamCount(id) >= count);
     button.className = `btn ${ready ? 'btn-primary' : 'btn-disabled'}`;
@@ -1209,7 +1203,7 @@ export class Stage1Hud {
         this.lastBannerSig = sig;
         this.bannerEl.className = `panel threat-banner starter launch-notice ${launching ? 'warning' : 'proposal'}`;
         const title = launching ? `이륙까지 ${sec}초` : '발사 준비 끝';
-        const hint = boarded ? '탑승 중 · 발사대 가까이에 머무르세요.' : '발사대 앞에서 우클릭해 로켓에 탑승하세요.';
+        const hint = boarded ? '탑승 중 · 로켓 가까이에 머무르세요.' : '로켓을 우클릭해 탑승하세요.';
         this.bannerEl.innerHTML =
           `<div class="threat-title"><img class="hud-px-icon-sm" src="${getHudIconUrl('rocket')}" width="12" height="12" alt="" />${title} · ${r.boardedPlayerIds.length}/${crewSize}명 탑승</div>` +
           `<div class="threat-sub">${deviceWording(hint)}</div>`;
@@ -1345,30 +1339,12 @@ export class Stage1Hud {
   }
 
 
-  private greatRaidHint(): { title: string; how: string } {
-    return { title: '대습격 도전', how: '벽과 포탑이 든든하면 낮에 코어를 우클릭해 대습격을 불러. 막아 내면 다음 시대가 가까워져.' };
-  }
-
-  private getRocketBuildHint(sim: GameSimulation): { title: string; how: string } {
-    return sim.era >= 5
-      ? { title: '탈출 로켓 짓기', how: '우주 시대야! C를 눌러 ‘탈출 로켓’을 만들어 놓아. 연결기로 잇고 우클릭해서 동체부터 조립하면 돼.' }
-      : { title: '우주 시대로', how: '로켓은 다섯 번째 시대에 지을 수 있어. 연구를 마치고 대습격을 이기고, 원정에서 고대 칩을 모으자.' };
-  }
-
-  private getGrowthHint(sim: GameSimulation): { title: string; how: string } {
-    if (sim.researchStations.size === 0) return { title: '연구소 짓기', how: '제작소에서 연구소를 만들어 놓아. 용광로 같은 새 건물은 연구해야 열려.' };
-if (!sim.researched('furnace')) return { title: '용광로 연구', how: '연구소를 우클릭해 ‘용광로’를 골라. 창고 자원이 알아서 들어가.' };
-if (sim.furnaces.size === 0) return { title: '용광로 짓기', how: '제작소에서 용광로를 만들어 놓아. 주괴가 있으면 더 좋은 곡괭이와 튼튼한 벽을 만들 수 있어.' };
-if (sim.researched('outpost') && !sim.outposts.length) return { title: '전초기지 세우기', how: '코어에서 40칸 넘게 떨어진 암석 지대·발광 숲·화산에 전초기지를 만들어 놓아. 거기서만 나는 자원이 있어.' };
-return this.greatRaidHint();
-  }
-
   /** 전력을 끈 규칙의 설비 설명. 해당 없으면 null. */
   private facilityNote(itemId: ItemId): string | null {
     const sim = this.transport.getSimulation();
     switch (itemId) {
-      case ItemId.AssemblerItem: return `반경 ${BALANCE.ASSEMBLER_IO_RADIUS} 자동생산`;
-      case ItemId.ResearchStationItem: return '연구 해금';
+      case ItemId.AssemblerItem: return '이어 두면 부품을 만들어요';
+      case ItemId.ResearchStationItem: return '이어 두고 연구를 골라요';
       case ItemId.TurretItem: return `사거리 ${sim.turretRange}`;
       case ItemId.RelayItem: return '설비를 코어와 이어요';
       case ItemId.ElectricFenceItem: return '접촉 감전';
@@ -1811,7 +1787,7 @@ return this.greatRaidHint();
         btn.className = `btn ${status === CraftResult.Success ? 'btn-primary' : 'btn-disabled'}`;
         btn.textContent =
           status === CraftResult.RequiresStation
-              ? '제작소 곁에서'
+              ? `${r.station === 'elite' ? BENCH_NAMES[3] : r.station === 'advanced' ? BENCH_NAMES[2] : BENCH_NAMES[1]} 곁에서`
               : status === CraftResult.RequiresWorkbench
               ? '작업대'
               : '제작';

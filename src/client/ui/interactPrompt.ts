@@ -24,7 +24,7 @@ export interface Prompt {
 const NEARBY = [TileObjectType.OutpostCore, TileObjectType.Furnace, TileObjectType.Assembler, TileObjectType.ResearchStation, TileObjectType.Core, TileObjectType.RocketPad];
 const ACTIONS: Partial<Record<TileObjectType, string>> = {
   [TileObjectType.Chest]: '상자 열기', [TileObjectType.RestoredWreck]: '창고 열기', [TileObjectType.CargoCrate]: '상자 열기',
-  [TileObjectType.Furnace]: '용광로 열기', [TileObjectType.Assembler]: '조립기 열기', [TileObjectType.ResearchStation]: '연구대 열기',
+  [TileObjectType.Furnace]: '용광로 열기', [TileObjectType.Assembler]: '조립기 열기', [TileObjectType.ResearchStation]: '연구 고르기',
   [TileObjectType.Core]: '코어 열기', [TileObjectType.RocketPad]: '로켓 콘솔', [TileObjectType.Turret]: '탄약 넣기',
   [TileObjectType.Generator]: '연료 넣기', [TileObjectType.PowerSwitch]: '켜기·끄기', [TileObjectType.Relay]: undefined,
   [TileObjectType.ShipWreck]: '조사', [TileObjectType.SurveyedWreck]: '복원 재료 넣기', [TileObjectType.AncientTerminal]: '조사',

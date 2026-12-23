@@ -53,12 +53,12 @@ describe('red crystal and side mining', () => {
     sim.stock.set(core.ItemId.CopperIngot, 7);
     sim.stock.set(core.ItemId.CopperOre, 1);
     sim.player.inventory.addItem(core.ItemId.CopperIngot, 3);
-    const wood = sim.stock.get(core.ItemId.Wood) ?? 0;
+    const wood = sim.stock.get(core.ItemId.Wood) ?? 0, carried = sim.player.inventory.countOf(core.ItemId.CopperOre);
     const back = core.deserializeSimulation(core.serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' }));
     expect(back.miners.size).toBe(0);
     expect(back.stock.get(core.ItemId.Wood)).toBe(wood + 30);
     expect(back.stock.get(core.ItemId.CopperOre)).toBe(8);
-    expect(back.player.inventory.countOf(core.ItemId.CopperOre)).toBe(3);
+    expect(back.player.inventory.countOf(core.ItemId.CopperOre)).toBe(carried + 3);
     expect(back.world.getTile(miner.coord).object).toBe(core.TileObjectType.CopperOreWall);
   });
 });

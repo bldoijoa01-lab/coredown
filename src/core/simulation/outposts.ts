@@ -25,8 +25,8 @@ export type RegionId = 'volcano' | 'canyon' | 'swamp';
 export interface Region { readonly id: RegionId; readonly name: string; readonly ore: ItemId; readonly vein: TileObjectType; readonly trouble: string }
 export const REGIONS: Record<RegionId, Region> = {
   volcano: { id: 'volcano', name: '화산', ore: ItemId.IronOre, vein: TileObjectType.IronOreWall, trouble: '땅이 뜨거워 건물이 조금씩 닳아요' },
-  canyon: { id: 'canyon', name: '결정 협곡', ore: ItemId.Quartz, vein: TileObjectType.QuartzWall, trouble: '비행형이 자주 와요' },
-  swamp: { id: 'swamp', name: '독 습지', ore: ItemId.RareOre, vein: TileObjectType.RareOreWall, trouble: '포자형이 자주 와요' },
+  canyon: { id: 'canyon', name: '결정 협곡(암석 지대)', ore: ItemId.Quartz, vein: TileObjectType.QuartzWall, trouble: '비행형이 자주 와요' },
+  swamp: { id: 'swamp', name: '독 습지(발광 숲)', ore: ItemId.RareOre, vein: TileObjectType.RareOreWall, trouble: '포자형이 자주 와요' },
 };
 export function regionOf(biome: BiomeType): Region | null {
   if (biome === BiomeType.VolcanicZone) return REGIONS.volcano;

@@ -287,7 +287,7 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   },
   [TileObjectType.Turret]: {
     type: TileObjectType.Turret,
-    displayName: '기본 포탑',
+    displayName: '포탑',
     maxHp: 120,
     requiredToolTier: ToolTier.Hand,
     primaryDrop: ItemId.None,
@@ -404,7 +404,7 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   },
   [TileObjectType.RocketPad]: {
     type: TileObjectType.RocketPad,
-    displayName: '탈출 로켓 발사대',
+    displayName: '탈출 로켓',
     maxHp: BALANCE.ROCKET_MAX_HP,
     requiredToolTier: ToolTier.Iron,
     primaryDrop: ItemId.None,
@@ -430,7 +430,7 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   },
   [TileObjectType.ResearchStation]: {
     type: TileObjectType.ResearchStation,
-    displayName: '연구대',
+    displayName: '연구소',
     maxHp: BALANCE.RESEARCH_STATION_MAX_HP,
     requiredToolTier: ToolTier.Hand,
     primaryDrop: ItemId.None,
@@ -569,7 +569,7 @@ export const CARGO_LOOT: readonly (readonly { id: ItemId; count: number }[])[] =
 const CARGO_SITES = [[-38, -118], [52, 124], [121, -68], [-128, -52]] as const;
 export const FIELD_CARGO_LOOT: typeof CARGO_LOOT = [
   [{ id: ItemId.MechanicalPart, count: 3 }, { id: ItemId.BasicAmmo, count: 20 }],
-  [{ id: ItemId.BatteryItem, count: 2 }, { id: ItemId.FuseItem, count: 3 }],
+  [{ id: ItemId.Glass, count: 5 }, { id: ItemId.CopperOre, count: 15 }],
   [{ id: ItemId.IronIngot, count: 6 }, { id: ItemId.CopperOre, count: 10 }],
 ];
 
@@ -603,7 +603,7 @@ const SCOUT_ROUTES = [
   { wreck: [-10, 8], copper: [28, 15], iron: [49, 22] },
   { wreck: [-14, 4], copper: [33, -9], iron: [53, 12] },
 ] as const;
-const SCOUT_BONUSES = [ItemId.PowerSwitchItem, ItemId.BasicAmmo, ItemId.FuseItem] as const;
+const SCOUT_BONUSES = [ItemId.CopperOre, ItemId.BasicAmmo, ItemId.Glass] as const;
 
 function pickScoutVariant<T>(variants: readonly T[], roll: number): T {
   return variants[Math.min(variants.length - 1, Math.floor(roll * variants.length))]!;
@@ -617,9 +617,9 @@ export function getEarlyScoutRoute(seed: number, layout: WorldLayout) {
   const wreck = layout === 'crash_site'
     ? pickScoutVariant(CRASH_SITES, hash01(5, 9, 0, Math.imul(seed, 0xc2b2ae35)))
     : route.wreck;
-  const id = layout === 'legacy' ? ItemId.PowerSwitchItem
+  const id = layout === 'legacy' ? ItemId.CopperOre
     : pickScoutVariant(SCOUT_BONUSES, hash01(21, -4, 0, Math.imul(seed, 0x85ebca6b)));
-  return { ...route, wreck, bonus: { id, count: id === ItemId.BasicAmmo ? 10 : 1 } };
+  return { ...route, wreck, bonus: { id, count: id === ItemId.BasicAmmo ? 10 : 5 } };
 }
 
 export function getLandmarkSites(seed: number, layout: WorldLayout = 'seeded_scout') {

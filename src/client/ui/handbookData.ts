@@ -1,9 +1,11 @@
 import {
-  ADVANCEMENTS, BUILDINGS, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, BALANCE, CraftingSystem, 
+  ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, BALANCE, CraftingSystem, 
   ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, getTierDisplayName, ToolTier,
 } from '../../core';
 import { FARM } from '../../core/simulation/farming';
+import { MATERIALS, TRAIT_NAMES } from '../../core/combat/forge';
+import { REGIONS } from '../../core/simulation/outposts';
 import { TOOL_GEAR } from '../../core/simulation/tools';
 import { POWER_USE, currentUses } from './materialHints';
 
@@ -27,7 +29,8 @@ export interface Entry {
 export const CHAPTERS = ['살아남기', '자원과 광물', '도구·무기', '전설 장비', '설비', '농사와 요리', '적과 습격', '원정지', '함선과 귀환', '첫 개척단의 수첩'] as const;
 type Chapter = typeof CHAPTERS[number];
 
-export const itemEntryId = (id: ItemId): string => `item:${id}`;
+/** 제작소와 로켓은 따로 쓴 항목이 있으므로 그리로 보낸다. */
+export const itemEntryId = (id: ItemId): string => id === ItemId.WorkbenchItem ? 'workshop' : id === ItemId.RocketPadItem ? 'rocket' : `item:${id}`;
 const link = (id: ItemId): Segment => ({ text: ITEM_REGISTRY[id].displayName, to: itemEntryId(id) });
 const goto = (to: string, text: string): Segment => ({ text, to });
 
@@ -49,8 +52,13 @@ function sourcesOf(id: ItemId): Line[] {
     const tool = def.requiredToolTier === ToolTier.Hand ? '맨손으로도 캘 수 있어요' : `${getTierDisplayName(def.requiredToolTier)} 이상 도구가 필요해요`;
     lines.push([`채집: ${def.displayName} (${tool})`]);
   }
-  const spec = BUILDINGS.find((b) => b.icon === id && !b.kind && b.id !== 'outpost');
-  if (spec) lines.push([`${DIRECT_BUILDINGS.has(spec.id) ? '가방 화면(C)에서 만들기' : '제작소에서 만들기'}${researchFor(spec.id) ? ` (${researchFor(spec.id)!.name} 연구 필요)` : ''}: `, ...cost(spec.cost)]);
+  const spec = BUILDINGS.find((b) => b.item === id);
+  if (spec) {
+    const need = [CORE_LEVEL_LOCKS[spec.id] ? `코어 Lv.${CORE_LEVEL_LOCKS[spec.id]}` : '', ERA_LOCKS[spec.id] ? `${ERA_LOCKS[spec.id]}시대` : '',
+      spec.id === 'rocket' ? '5시대' : '', researchFor(spec.id) ? `${researchFor(spec.id)!.name} 연구` : ''].filter(Boolean).join('·');
+    lines.push([`${DIRECT_BUILDINGS.has(spec.id) ? '가방 화면(C)' : BENCH_NAMES[spec.bench ?? 1]}에서 만들기${need ? ` (${need} 필요)` : ''}: `,
+      ...cost(spec.cost), ...(spec.chips ? [` · 고대 칩 ${spec.chips}`] : [])]);
+  }
   if (id === ItemId.MechanicalPart) lines.push(['연결된 조립기가 알아서 만들어요']);
   if (id === ItemId.AlloyPlate) lines.push(['‘첨단’ 시대부터 연결된 조립기가 만들어요 (철 주괴 2·티타늄 주괴 1)']);
   if (id === ItemId.Glass) lines.push(['연결된 용광로가 창고의 ', link(ItemId.Quartz), '으로 구워요']);
@@ -58,7 +66,9 @@ function sourcesOf(id: ItemId): Line[] {
     if (ingot === id) lines.push(['연결된 ', goto(itemEntryId(ItemId.FurnaceItem), '용광로'), '가 창고의 ', link(ore), '을 구워요']);
   }
   for (const r of recipes.filter((r) => r.outputId === id)) {
-    lines.push([`제작 화면(C)에서 ${r.outputCount}개: `, ...cost(r.ingredients)]);
+    const place = r.station === 'elite' ? BENCH_NAMES[3] : r.station === 'advanced' ? BENCH_NAMES[2] : r.station ? BENCH_NAMES[1] : '가방 화면(C)';
+    const need = r.requiredEra ? ` (${r.requiredEra}시대 필요)` : r.requiredCoreLevel ? ` (코어 Lv.${r.requiredCoreLevel} 필요)` : '';
+    lines.push([`${place}에서 ${r.outputCount}개${need}: `, ...cost(r.ingredients), ...(r.chips ? [` · 고대 칩 ${r.chips}`] : [])]);
   }
   const relic = findRelic(id);
   if (relic) lines.push([`${RELIC_PLACES[relic.from]}에서 먼저 나와요. 만들 수 없고 월드마다 하나뿐이에요.`], [goto('relics', '전설 장비가 나오는 곳')]);
@@ -66,6 +76,9 @@ function sourcesOf(id: ItemId): Line[] {
   if (!lines.length) lines.push(['지금은 만들 수 없어요. 찾은 것은 그대로 쓸 수 있어요.']);
   return lines;
 }
+
+/** 예전 규칙에서 쓰던 재료. 아직 캘 수는 있지만 들어가는 곳이 없다. */
+const UNUSED: ReadonlySet<ItemId> = new Set([ItemId.Coal, ItemId.TinOre, ItemId.Bronze, ItemId.SteelPlate, ItemId.GlowWood, ItemId.CrystalWood, ItemId.GrainSeed, ItemId.Spore]);
 
 /** 이 아이템이 재료로 들어가는 곳. */
 function usesOf(id: ItemId): Line[] {
@@ -80,6 +93,9 @@ function usesOf(id: ItemId): Line[] {
   if (has(ELEVATOR_COST)) lines.push([goto('site-underground', '지하 승강기'), ' 고치기']);
   const stages = ROCKET_STAGE_SPECS.filter((s) => has(s.ingredients)).map((s) => s.stage);
   if (stages.length) lines.push([goto('rocket', '탈출 로켓'), ` ${stages.join('·')}단계 조립`]);
+  const forge = MATERIALS[id];
+  if (forge) lines.push([goto('forge', '무기 특성'), ` ‘${TRAIT_NAMES[forge.trait]}’ (한 칸에 ${forge.cost}개)`]);
+  if (!lines.length && UNUSED.has(id)) lines.push(['지금은 쓰는 곳이 없어요. 일부러 모으지 않아도 돼요.']);
   return lines;
 }
 
@@ -87,11 +103,11 @@ const RELIC_PLACES = { hold: '화물칸·낮 사건·전초기지', old_chest: '
 
 const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.Coal]: [[goto(`item:${ItemId.MinerItem}`, '자동 채굴기'), '를 광맥 옆에 놓아도 캐요']],
-  [ItemId.MechanicalPart]: [['함선 잔해를 처음 열 때, 화물칸 상자, ', goto('raid-siege', '공성 행렬'), ' 대장 처치']],
+  [ItemId.MechanicalPart]: [['함선 잔해를 처음 열 때, 화물칸과 ', goto('wreck', '추락선'), ' 상자, ', goto('raid-siege', '공성 행렬'), ' 대장 처치']],
   [ItemId.BasicAmmo]: [['탄약 공장이 만들어요. 총을 갖고 코어 곁에 가면 저절로 차요']],
   [ItemId.ShotgunAmmo]: [['탄약 공장이 만들어요. 산탄총을 갖고 코어 곁에 가면 저절로 차요']],
-  [ItemId.NestCrystal]: [[goto('nest', '외계 둥지'), ' 파괴 (클수록 많이 나와요), 대습격 승리, 공성 대장']],
-  [ItemId.BossHeart]: [['대습격을 이기면 창고에 1개 들어와요']],
+  [ItemId.NestCrystal]: [[goto('nest', '외계 둥지'), ' 파괴 (클수록 많이 나와요), ', goto('den', '괴수 굴'), '의 주인, 대습격 승리, 공성 대장']],
+  [ItemId.BossHeart]: [['대습격을 이기면 창고에 1개 들어와요'], [goto('hive', '거대 둥지'), '의 여왕 잡기 (3시대부터)']],
   [ItemId.Hide]: [['들의 풀뜯이·갈퀴늑대 사체를 채집']],
   [ItemId.Meat]: [['들의 풀뜯이 사체를 채집']],
   [ItemId.Claw]: [['들의 갈퀴늑대 사체를 채집']],
@@ -163,7 +179,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.OxygenTank]: '가방에 있으면 산소가 옅은 곳에서 훨씬 오래 버텨요.',
   [ItemId.OxygenGeneratorItem]: '주변에 산소를 채우는 설비예요.',
   [ItemId.FuseItem]: '전선이 과부하될 때 전선 대신 끊어져요.',
-  [ItemId.NestCrystal]: '직접 싸워서 얻어요. 철 전투검과 산탄총에 들어가요.',
+  [ItemId.NestCrystal]: '직접 싸워서 얻어요. 전투검·산탄총·철 갑옷에 들어가요.',
   [ItemId.RareOre]: '제련하면 티타늄 주괴가 돼요.',
   [ItemId.RareIngot]: '코어 Lv3와 로켓에 쓰는 귀한 금속이에요.',
   [ItemId.GeothermalGeneratorItem]: `지열 간헐천 위에 놓으면 밤낮 없이 ${BALANCE.POWER_GEOTHERMAL_WATTS}W를 만들어요.`,
@@ -284,7 +300,7 @@ const ITEM_LEGEND: Partial<Record<ItemId, readonly [string, string]>> = {
   [ItemId.StoneWrench]: ['wrench', '첫 정비공의 렌치는 고친 것의 이름을 모두 기억했다고 한다.'],
   [ItemId.BasicAmmo]: ['ammo', '마지막 탄은 남겨 두라는 말은 겁쟁이가 아니라 살아남은 이의 말이었다고 한다.'],
   [ItemId.ShockMine]: ['mine', '지뢰를 묻은 자리를 적어 두지 않은 대원의 이야기가 아직도 농담거리라고 한다.'],
-  [ItemId.WorkbenchItem]: ['workbench', '첫 개척단의 작업대에는 다음 사람을 위한 자리가 늘 비어 있었다고 한다.'],
+  [ItemId.WorkbenchItem]: ['workbench', '첫 개척단의 제작소에는 다음 사람을 위한 자리가 늘 비어 있었다고 한다.'],
   [ItemId.FurnaceItem]: ['furnace', '불이 꺼지지 않는 화덕 곁에서는 악몽을 꾸지 않는다고 한다.'],
   [ItemId.GeothermalGeneratorItem]: ['geothermal', '지열 균열은 행성의 숨구멍이라고 전해진다.'],
   [ItemId.PowerSwitchItem]: ['switch', '불을 끌 줄 아는 자가 가장 오래 살았다고 한다.'],
@@ -366,17 +382,23 @@ Object.assign(ITEM_TEXT, {
 });
 Object.assign(ITEM_TEXT, {
   [ItemId.FurnaceItem]: '연결기로 이어 두면 4초마다 창고의 광석을 알아서 구워요. 재료를 넣는 창은 없어요.',
-  [ItemId.NestCrystal]: '직접 싸워서 얻어요. 철 전투검과 산탄총에 들어가요.',
+  [ItemId.NestCrystal]: '직접 싸워서 얻어요. 전투검·산탄총·철 갑옷에 들어가요.',
   [ItemId.RareIngot]: '로켓에 쓰는 귀한 금속이에요.',
 });
 Object.assign(ITEM_TEXT, {
   [ItemId.ChestItem]: '팀 누구나 여는 상자예요.',
-  [ItemId.CopperIngot]: '용광로에서 구운 구리예요. 연구와 부품에 많이 써요.',
   [ItemId.BasicAmmo]: '볼트 소총의 총알이에요. 탄약 공장이 만들고, 코어 곁에 가면 60발까지 저절로 차요.',
-  [ItemId.TurretItem]: '놓으면 가까운 적을 스스로 쏴요. 탄약은 필요 없어요.',
+  [ItemId.IronIngot]: '고급 제작대와 2시대부터의 건물·장비에 쓰는 금속이에요.',
+  [ItemId.IronOre]: '코어를 Lv.3으로 올릴 때 쓰고, 용광로에서 철 주괴가 돼요. 암석 지대에 있어요.',
+  [ItemId.TinOre]: '암석 지대에서 캐는 광석이에요.',
+  [ItemId.GrainSeed]: '야생 곡물의 씨앗이에요. 텃밭은 씨앗 없이도 길러요.',
+  [ItemId.Spore]: '야생 버섯의 포자예요. 텃밭은 포자 없이도 길러요.',
+  [ItemId.ResearchStationItem]: '이어 두고 우클릭해 연구를 골라요. 창고 자원이 들어가며 새 건물이 열려요.',
+  [ItemId.AssemblerItem]: '이어 두면 창고의 재료로 기계 부품을, 4시대부터는 합금판도 만들어요.',
+  [ItemId.TurretItem]: '코어 곁이나 연결기가 닿는 곳에 놓으면 가까운 적을 스스로 쏴요. 탄약은 필요 없어요.',
 });
 
-const items: Entry[] = (Object.keys(ITEM_TEXT).map(Number) as ItemId[]).filter((id) => !isParkedItem(id)).map((id) => {
+const items: Entry[] = (Object.keys(ITEM_TEXT).map(Number) as ItemId[]).filter((id) => itemEntryId(id).startsWith('item:')).filter((id) => !isParkedItem(id) || BUILDINGS.some((b) => b.item === id)).map((id) => {
   const legend = ITEM_LEGEND[id];
   return {
     id: itemEntryId(id), chapter: chapterOf(id), title: ITEM_REGISTRY[id].displayName, icon: id,
@@ -483,7 +505,7 @@ const topics: Entry[] = [
     icon: ItemId.Backpack,
     what: [['고급·첨단 제작대에서 만들어 손에 들고 좌클릭해 착용해요. 두 개까지이고 가방 화면 맨 위에서 벗어요.'],
       TOOL_GEAR.flatMap((t, i): Segment[] => [...(i ? [' · '] : []), link(t.id)])],
-    from: [['고대 칩: 추락한 화물칸 상자 두 곳, 낮의 추락 화물, 조난 로봇 데려오기, 둥지 부수기, 상인 거래']],
+    from: [['고대 칩: ', goto('wreck', '추락선'), ' 상자, 추락한 화물칸 상자 두 곳, 낮의 추락 화물, 조난 로봇 데려오기, 둥지 부수기, 상인 거래']],
     uses: [['시대 열기(모은 수), 첨단 제작대, 탐험 도구(쓴 만큼 줄어요)']],
   }),
   topic('살아남기', 'advancements', '도전과제', {
@@ -493,7 +515,7 @@ const topics: Entry[] = [
   topic('설비', 'workshop', '제작소', {
     icon: ItemId.WorkbenchItem,
     what: [['건물을 만드는 곳이에요. 곁에서 C를 눌러 ‘제작’으로 예약해요. 시간이 걸리고, 다 되면 가방에 들어와요. 손에 들고 땅을 눌러 놓아요.'], ['개인 장비도 여기서 만들어요. 곁에서 C를 눌러요. 2단계는 괴수 핵, 3단계는 보스의 심장이 들고 앞 단계를 재료로 써요.']],
-    from: [['C를 눌러 바로 만들어요: 목재 20·돌 20. 만든 것을 손에 들고 땅을 눌러 놓아요.']],
+    from: [...sourcesOf(ItemId.WorkbenchItem), ['만든 것을 손에 들고 땅을 눌러 놓아요.']],
     uses: [['제작소를 더 지으면 그만큼 동시에 만들어요. 예약을 물리면 재료가 창고로 돌아와요.'], ['갑옷은 가방에 있으면 입은 거예요. 장비는 코어가 깨져도 남아요.']],
     legend: ['workshop', '제작소의 망치 소리가 나면 누군가 밖에서 살아 돌아온 것이라고 한다.'],
   }),
@@ -517,7 +539,7 @@ const topics: Entry[] = [
     icon: ItemId.CoreKit,
     what: [['기지의 중심이에요. 우클릭하면 팀 창고에 넣고 꺼내요.'], ['코어가 깨져도 아침에 다시 켜져요. 처음은 부서진 것까지 돌아오고, 두 번째부터는 창고와 건물을 많이 잃어요. 하드코어는 거기서 끝나요.']],
     from: [['새 월드에서는 추락한 함선을 우클릭하면 코어가 돼요.']],
-    uses: [['코어를 우클릭해 자원으로 올려요. Lv2는 붉은 크리스탈 30·목재 50·돌 50(대포·돌 벽·지뢰·소총·탄약 공장·연구소), Lv3은 크리스탈 80·철광석 40(화살 포탑)이에요.'], ['낮에 대습격을 불러 이기면 다음 시대가 가까워져요.']],
+    uses: [['코어를 우클릭해 자원으로 올려요. Lv2는 ', ...cost(CORE_UPGRADE_COSTS[2]), `(${openedByCore(2).join('·')}), Lv3은 `, ...cost(CORE_UPGRADE_COSTS[3]), `(${openedByCore(3).join('·')})이에요.`], ['낮에 대습격을 불러 이기면 다음 시대가 가까워져요.']],
     legend: ['core', '코어가 뛰는 한 함선은 죽지 않은 것이라고 한다.'],
   }),
   topic('설비', 'power', '전선과 전력', {
@@ -539,7 +561,7 @@ const topics: Entry[] = [
     what: [['밤이 되면 여기서 습격대가 출발해요. 부수면 괴수 핵을 주고 그 방향의 습격이 없어져요. 다시 생기지 않아요.'], ['큰 둥지일수록 튼튼하고 보상이 많아요.']],
   }),
   topic('적과 습격', 'charger', '돌격형', {
-    what: [['가까운 목표로 곧장 달려와요.']], tips: [['벽으로 막고 ', link(ItemId.TurretItem), '으로 쏴요.']],
+    what: [['가까운 목표로 곧장 달려와요.']], tips: [['벽으로 막고 ', link(ItemId.CannonItem), '로 쏴요.']],
     legend: ['charger', '원래는 순한 짐승이었다는 기록이 있다.'],
   }),
   topic('적과 습격', 'burrower', '굴착형', {
@@ -588,7 +610,7 @@ const topics: Entry[] = [
     legend: ['site-cargo', '상자를 실었던 배의 이름은 지워져 있다.'],
   }),
   topic('원정지', 'site-underground', '지하 1층', {
-    what: [['대습격을 두 번 이기면 기지 근처에 고장 난 승강기가 나타나요. 그 아래 동굴이에요. 어둡고 위험해요. 코어·발사대는 놓을 수 없어요.']],
+    what: [['대습격을 두 번 이기면 기지 근처에 고장 난 승강기가 나타나요. 그 아래 동굴이에요. 어둡고 위험해요. 코어와 로켓은 놓을 수 없어요.']],
     from: [['고장 난 승강기를 한 번 고치면 팀이 계속 써요: ', ...cost(ELEVATOR_COST)]],
     uses: [['티타늄 광맥, 발광 버섯, 옛 광부의 상자']],
     tips: [...([[link(ItemId.TorchItem), '을 챙겨요.']]),
@@ -596,11 +618,11 @@ const topics: Entry[] = [
   }),
   topic('함선과 귀환', 'rocket', '탈출 로켓', {
     icon: ItemId.RocketPadItem,
-    what: [['다섯 번째 ‘우주’ 시대에 짓기(T)에서 지어요. 코어 Lv.3, 하나만 지을 수 있어요.'],
+    what: [['다섯 번째 ‘우주’ 시대에 첨단 제작대에서 만들어 놓아요. 코어 Lv.3이어야 하고 하나만 지을 수 있어요.'],
       ['부품은 동체 → 엔진 → 연료 → 항법 장치 → 발사대 순서예요. 연결기로 이은 로켓을 우클릭해 조립을 시작하면 창고 자원이 알아서 들어가요.'],
       [`다 만들고 발사를 걸면 ${BALANCE.ROCKET_CHARGE_SECONDS / 60}분 동안 사방에서 몰려와요. 버티면 타고 떠나요.`]],
-    from: ROCKET_STAGE_SPECS.map((s): Line => [`${s.stage}단계 ${s.displayName}: `, ...cost(s.ingredients)]),
-    tips: [['부품마다 정해진 지역의 전초기지가 있어야 해요. 동체: 화산 · 엔진: 독 습지 · 연료: 결정 협곡과 독 습지 · 항법: 결정 협곡 · 발사대: 세 곳 모두.'],
+    from: [...sourcesOf(ItemId.RocketPadItem), ...ROCKET_STAGE_SPECS.map((s): Line => [`${s.stage}단계 ${s.displayName}: `, ...cost(s.ingredients)])],
+    tips: [['부품마다 정해진 지역의 전초기지가 있어야 해요. ', ROCKET_STAGE_SPECS.map((s) => `${s.displayName}: ${s.regions.map((r) => REGIONS[r].name).join('·')}`).join(' / '), '.'],
       ['발사 준비 중 로켓이 부서지거나 코어가 깨지면 방어전만 다시 해요. 만든 부품은 남아요.'], ['발사자는 자동 탑승하고 팀원은 이륙 전에 직접 타야 해요.']],
     legend: ['ending', '배가 다시 떠오르는 날, 첫 개척단이 왜 돌아가지 않았는지 알게 된다.'],
   }),

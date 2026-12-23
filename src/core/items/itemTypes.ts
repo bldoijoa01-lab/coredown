@@ -964,7 +964,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.TurretItem]: {
     id: ItemId.TurretItem,
-    displayName: '기본 포탑',
+    displayName: '화살 포탑',
     category: ItemCategory.Placeable,
     maxStack: 10,
     toolTier: ToolTier.Hand,
@@ -1140,7 +1140,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.RocketPadItem]: {
     id: ItemId.RocketPadItem,
-    displayName: '탈출 로켓 발사대',
+    displayName: '탈출 로켓',
     category: ItemCategory.Placeable,
     maxStack: 1,
     toolTier: ToolTier.Hand,
@@ -1162,7 +1162,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.ResearchStationItem]: {
     id: ItemId.ResearchStationItem,
-    displayName: '연구대',
+    displayName: '연구소',
     category: ItemCategory.Placeable,
     maxStack: 5,
     toolTier: ToolTier.Hand,
