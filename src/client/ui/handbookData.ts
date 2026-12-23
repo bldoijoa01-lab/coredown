@@ -353,7 +353,7 @@ const topics: Entry[] = [
   }),
   topic('살아남기', 'first-day', '첫날', {
     what: [['움직이기 → 화물 상자 → 함선 기지 가동 → 창 → 제작소 → 벽 → 연결기 → 채굴기 → 첫 밤 순서로 해요. 첫 밤은 창으로 직접 막아요. 다친 건물은 우클릭을 꾹 눌러 고치고, 코어를 자원으로 올리면 대포(Lv2)와 화살 포탑(Lv3)이 열려요.']],
-    tips: [['첫 붉은 크리스탈 광맥은 함선 바로 옆에 있어요.'], ['제작소에서 만들기: ', link(ItemId.WoodWallItem), ' → ', link(ItemId.MinerItem), ' → ', link(ItemId.RelayItem)]],
+    tips: [['첫 붉은 크리스탈 광맥은 함선 바로 옆에 있어요.'], ['큰 바위산을 파면 숨은 광석 덩어리와 반짝이는 바위, 상자가 있는 방이 나와요.'], ['제작소에서 만들기: ', link(ItemId.WoodWallItem), ' → ', link(ItemId.MinerItem), ' → ', link(ItemId.RelayItem)]],
     legend: ['first-day', '첫 개척단은 첫날 밤 불을 끄지 않아 살았다고도, 그래서 들켰다고도 한다.'],
   }),
   topic('살아남기', 'controls', '조작', {

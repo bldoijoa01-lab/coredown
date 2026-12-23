@@ -16,7 +16,7 @@ export const MINER_SECONDS = 5;
 export const GATHER_REACH = 2;
 export const GATHER_SOURCES: readonly { id: ItemId; objects: readonly TileObjectType[] }[] = [
   { id: ItemId.Wood, objects: [TileObjectType.AlienTree, TileObjectType.GlowTree, TileObjectType.CrystalTree] },
-  { id: ItemId.Stone, objects: [TileObjectType.StoneWall] },
+  { id: ItemId.Stone, objects: [TileObjectType.StoneWall, TileObjectType.CrystalLump, TileObjectType.IronLump, TileObjectType.TitaniumLump, TileObjectType.GlitterRock] },
 ];
 export const MINER_STORE_MAX = 50;
 export const MINER_WATTS = 20;

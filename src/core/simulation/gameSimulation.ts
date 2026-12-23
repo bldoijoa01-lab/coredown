@@ -48,6 +48,7 @@ import {
 import { BiomeType, GroundType, TileObjectType, footprint, footprintCenter, isObjectSolid, type TileSize } from '../world/types';
 import { FIRST_DAY, FIRST_DAY_DONE, FIRST_DAY_START, isFirstDay } from './firstDay';
 import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
+import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
 import { CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
 import { PowerGrid, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
 import { WorldMap } from '../world/worldMap';
@@ -379,6 +380,8 @@ export class GameSimulation {
 
   private readonly toastListeners = new Set<(message: string, targetPlayerId?: string) => void>();
   private readonly tileDamagedListeners = new Set<(event: TileDamagedEvent) => void>();
+  /** '비어 있는 것 같아요'를 이미 알린 숨은 방. */
+  private readonly hollowHints = new Set<string>();
   private readonly tileBrokenListeners = new Set<(event: TileBrokenEvent) => void>();
   private readonly corePlacedListeners = new Set<(coord: TileCoord) => void>();
   /** 자리를 비운 사람에게 전할 소식. 서버 일지가 받는다. */
@@ -2954,7 +2957,7 @@ export class GameSimulation {
     const struck = this.world.getTile(target).object;
     this.tryMineTileFor(p, target, tier, power, toolKind);
     if (held.id === ItemId.ResonantPickaxe && (struck === TileObjectType.StoneWall || struck === TileObjectType.IronOreWall ||
-      struck === TileObjectType.CopperOreWall || struck === TileObjectType.RareOreWall || VEIN_ORES[struck] !== undefined)) {
+      struck === TileObjectType.CopperOreWall || struck === TileObjectType.RareOreWall || VEIN_ORES[struck] !== undefined || DIGGABLE.has(struck))) {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
         const next = offsetTile(target, dx, dy);
         if (this.world.getTile(next).object === struck) this.tryMineTileFor(p, next, tier, power, toolKind);
@@ -3891,12 +3894,10 @@ export class GameSimulation {
       tile.object === TileObjectType.AlienGrass ||
       tile.object === TileObjectType.WoodWall;
     const isStoneLike =
-      tile.object === TileObjectType.StoneWall ||
+      DIGGABLE.has(tile.object) ||
       tile.object === TileObjectType.CopperOreWall ||
       tile.object === TileObjectType.IronOreWall ||
       tile.object === TileObjectType.RareOreWall ||
-      tile.object === TileObjectType.CoalWall ||
-      tile.object === TileObjectType.TinWall ||
       tile.object === TileObjectType.QuartzWall ||
       tile.object === TileObjectType.GlassWall ||
       tile.object === TileObjectType.StoneWallBuilt ||
@@ -4079,7 +4080,17 @@ export class GameSimulation {
           const left = byPlayer.inventory.addItem(def.primaryDrop, amount);
           const gained = amount - left;
           if (gained > 0) drops.push({ id: def.primaryDrop, count: gained });
-          if (left > 0) this.emitToast('인벤토리가 가득 차 일부 아이템을 놓쳤습니다!', byPlayer.id);
+          if (left > 0 && broken === TileObjectType.GlitterRock) this.addStock(def.primaryDrop, left);
+          else if (left > 0) this.emitToast('인벤토리가 가득 차 일부 아이템을 놓쳤습니다!', byPlayer.id);
+        }
+        if (broken === TileObjectType.GlitterRock) {
+          for (const { id, count } of glitterLoot(tile.biome)) {
+            // 대박은 가방이 차도 잃지 않게 창고로 보낸다.
+            const left = byPlayer.inventory.addItem(id, count);
+            if (left > 0) this.addStock(id, left);
+            drops.push({ id, count });
+          }
+          this.emitToast('대박! 광석이 쏟아졌어요!', byPlayer.id);
         }
         if (def.secondaryDrop !== ItemId.None && def.secondaryDropCount > 0) {
           const left = byPlayer.inventory.addItem(def.secondaryDrop, def.secondaryDropCount);
@@ -4092,13 +4103,54 @@ export class GameSimulation {
       }
     }
 
-    if (byPlayer && VEIN_ORES[broken] !== undefined) {
+    // 채굴기가 붙은 석탄·주석은 광맥으로 남는다.
+    const mined = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => this.world.getTile(offsetTile(target, dx!, dy!)).object === TileObjectType.AutoMiner);
+    if (byPlayer && VEIN_ORES[broken] !== undefined && (!DIGGABLE.has(broken) || mined)) {
       const ground = this.world.getTile(target);
       this.world.setTile(target, createTileWithObject(ground.ground, ground.biome, broken));
     }
     this.emitTileDamaged({ coord: target, hp: 0, maxHp: def.maxHp });
     for (const listener of this.tileBrokenListeners) {
       listener({ coord: target, objectType: broken, drops });
+    }
+    if (byPlayer && target.layer === 0 && DIGGABLE.has(broken) && !mined) this.openMountain(target, byPlayer);
+  }
+
+  /** 방금 판 칸의 옆에 숨은 광석을 드러내고, 숨은 방에 닿았으면 연다. */
+  private openMountain(at: TileCoord, p: PlayerState): void {
+    const seed = this.world.seed;
+    const object = (x: number, y: number) => this.world.getTile({ x, y, layer: 0 }).object;
+    for (const { x, y } of roomCenters(at.x, at.y, seed)) {
+      const dx = Math.abs(at.x - x), dy = Math.abs(at.y - y), far = Math.max(dx, dy);
+      if (far > 4 || far < 2 || (far === 2 && dx === dy)) continue;
+      // 방 자리와 둘레(모서리 빼고)가 아직 모두 바위여야 한다.
+      let closed = true;
+      for (let ry = -2; ry <= 2 && closed; ry++) for (let rx = -2; rx <= 2; rx++) {
+        if ((Math.abs(rx) === 2 && Math.abs(ry) === 2) || (x + rx === at.x && y + ry === at.y)) continue;
+        if (!NATURAL_ROCK.has(object(x + rx, y + ry))) { closed = false; break; }
+      }
+      if (!closed) continue;
+      if (far > 2) {
+        const key = `${x},${y}`;
+        if (!this.hollowHints.has(key)) this.emitToast('텅… 가까운 바위 너머가 비어 있는 것 같아요.', p.id);
+        this.hollowHints.add(key);
+        continue;
+      }
+      for (let ry = -1; ry <= 1; ry++) for (let rx = -1; rx <= 1; rx++) {
+        const c = { x: x + rx, y: y + ry, layer: 0 };
+        this.world.setTile(c, createTileWithObject(GroundType.RockFloor, this.world.getTile(c).biome, !rx && !ry ? TileObjectType.CargoCrate : TileObjectType.None));
+      }
+      const chest = new Inventory(CHEST_INVENTORY_SLOTS);
+      for (const { id, count } of roomLoot(x, y, seed)) chest.addItem(id, count);
+      this.chests.set(tileKey({ x, y, layer: 0 }), chest);
+      this.emitToast('숨은 방을 찾았어요! 상자를 열어 보세요.');
+    }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const next = offsetTile(at, dx, dy);
+      const tile = this.world.getTile(next);
+      if (tile.object !== TileObjectType.StoneWall) continue;
+      const found = hiddenIn(next.x, next.y, tile.biome, seed);
+      if (found !== null) this.world.setTile(next, createTileWithObject(tile.ground, tile.biome, found));
     }
   }
 
