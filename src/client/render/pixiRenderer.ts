@@ -1529,7 +1529,7 @@ export class PixiRenderer {
       const kickPx = (recoil / 0.12) * 2.5;
       // 큰 포탑은 포신도 크고, 저격 탑은 꼭대기에 단다.
       const size = sim.world.getTile(t.coord).size;
-      const mid = sim.buildingCenter(t.coord), lift = size ? (size.w > 1 ? 0.2 : 1.3) : 0.08;
+      const mid = sim.buildingCenter(t.coord), lift = size ? (size.w > 1 ? 0.2 : 1.8) : 0.08;
       sp.x = mid.x * TILE_PX - Math.cos(angle) * kickPx;
       sp.y = (mid.y - lift) * TILE_PX - Math.sin(angle) * kickPx;
       sp.rotation = angle;

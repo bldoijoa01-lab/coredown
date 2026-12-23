@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 92, date: '2026-12-23', title: '저격 포탑은 한 칸만', items: [
+    '저격 포탑은 탑만 높고 땅은 1칸만 차지해요. 두 칸으로 지었던 것도 한 칸으로 줄었어요.',
+  ] },
   { id: 91, date: '2026-12-23', title: '팀 창고는 코어에서 봐요', items: [
     '화면 왼쪽 위에 늘 떠 있던 창고 목록을 없앴어요. 코어를 우클릭하면 ‘팀 창고’에서 재료를 확인하고 넣고 꺼낼 수 있어요.',
   ] },

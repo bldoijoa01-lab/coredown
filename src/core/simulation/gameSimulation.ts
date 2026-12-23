@@ -2824,6 +2824,11 @@ export class GameSimulation {
 
   /** 옛 저장의 한 칸짜리 건물을 새 크기로 키운다. 곁이 막힌 건물은 그대로 둔다. */
   public adoptBuildingSizes(): void {
+    // 저격 포탑은 그림만 높고 땅은 한 칸이다. 두 칸으로 지었던 것도 줄인다.
+    for (const { coord, newTile } of this.world.getModifiedTiles()) {
+      const size = buildingFor(newTile.object, this.buildingMod(coord)?.kind)?.size;
+      if (size?.w === 1 && size.h === 1 && newTile.size?.h !== 1) this.world.setTile(coord, { ...this.world.getTile(coord), size });
+    }
     if (this.guideFlags.has(SIZED_FLAG)) return;
     this.guideFlags.add(SIZED_FLAG);
     const players = [...this.players.values()];
@@ -3273,7 +3278,7 @@ export class GameSimulation {
     if (spec.object === TileObjectType.Gatherer && !this.gatherSources(target).length) return `채집기는 나무나 바위 ${GATHER_REACH}칸 안에 지어야 해요.`;
     if (spec.id !== 'outpost' && !this.isInBuildArea(target)) return '건설 범위 밖이에요. 연결기로 넓혀 주세요.';
     return this.canPlaceObjectAt(target, spec.object, playerId, spec.size) ? null
-      : spec.size ? `가로 ${spec.size.w}칸·세로 ${spec.size.h}칸의 빈 땅이 필요해요.` : '여기에는 지을 수 없어요.';
+      : spec.size && spec.size.w * spec.size.h > 1 ? `가로 ${spec.size.w}칸·세로 ${spec.size.h}칸의 빈 땅이 필요해요.` : '여기에는 지을 수 없어요.';
   }
 
   /** 만들어 둔 건물 수. */
