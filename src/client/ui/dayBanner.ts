@@ -9,30 +9,29 @@ export function dayBannerText(day: number, night: boolean): { label: string; tit
 interface Clock { readonly day: number; isNight(): boolean }
 
 /** 접속 직후에는 서버의 시각이 아직 안 왔을 수 있어, 이동안의 변화는 알리지 않는다. */
-const SETTLE_SECONDS = 2;
+const SETTLE_MS = 2000;
 const SHOW_MS = 4000;
 
 /** 낮밤이 바뀌는 순간을 찾는다. 창이 열려 있으면 닫힐 때까지 미루고, 그사이 또 바뀌면 새것만 알린다. */
 export class DayWatcher {
   private clock: Clock | null = null;
   private night = false;
-  private age = 0;
+  private since = 0;
   private pending = false;
 
-  /** 지금 알릴 것이 있으면 true. */
-  public update(clock: Clock | null, dt: number, blocked: boolean): boolean {
+  /** 지금 알릴 것이 있으면 true. now는 실제 시각(ms)이다. */
+  public update(clock: Clock | null, now: number, blocked: boolean): boolean {
     if (!clock || clock !== this.clock) {
       this.clock = clock;
-      this.age = 0;
+      this.since = now;
       this.pending = false;
       if (clock) this.night = clock.isNight();
       return false;
     }
-    this.age += dt;
     const night = clock.isNight();
     if (night !== this.night) {
       this.night = night;
-      this.pending = this.age >= SETTLE_SECONDS;
+      this.pending = now - this.since >= SETTLE_MS;
     }
     if (!this.pending || blocked) return false;
     this.pending = false;
@@ -48,10 +47,11 @@ export class DayBanner {
 
   public constructor(private readonly root: HTMLElement) {}
 
-  public update(clock: Clock | null, dt: number, blocked: boolean): void {
+  public update(clock: Clock | null, blocked: boolean): void {
+    const now = performance.now();
     // 화면이 느린 기기에서도 제때 사라지게 실제 시간으로 지운다.
-    if (this.el && (performance.now() >= this.until || !clock)) this.hide();
-    if (this.watcher.update(clock, dt, blocked) && clock) this.show(clock);
+    if (this.el && (now >= this.until || !clock)) this.hide();
+    if (this.watcher.update(clock, now, blocked) && clock) this.show(clock);
   }
 
   public show(clock: Clock): void {

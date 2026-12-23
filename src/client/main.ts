@@ -943,7 +943,7 @@ async function bootstrap(): Promise<void> {
 
     const blocked = portraitTouch.matches || lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen || hud.isHandbookOpen;
     chat.setEnabled(inSession && !blocked && transport.mode !== 'local');
-    dayBanner.update(inSession ? transport.getSimulation() : null, dt, blocked || hud.hasBlockingPanel());
+    dayBanner.update(inSession ? transport.getSimulation() : null, blocked || hud.hasBlockingPanel());
     presence.update(transport.getSimulation(), inSession && transport.mode !== 'local', !blocked);
     touchControls?.setEnabled(inSession && !blocked && !hud.hasBlockingPanel());
     renderer.holdArrivals = hud.isRoomDialogOpen;

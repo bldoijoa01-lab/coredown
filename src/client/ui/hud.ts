@@ -7,7 +7,6 @@ import { renderBuildingRows } from './buildingRows';
 import { BuildingPanel } from './buildingPanel';
 import { BUFF_NAMES } from '../../core/simulation/farming';
 import { NAMED_RAIDS } from '../../core/simulation/namedRaids';
-import { NIGHT } from '../../core/simulation/nightRaids';
 import { nextPrologueWave } from '../../core/simulation/prologue';
 import { SATIETY } from '../../core/simulation/farming';
 import { isTouchDevice, keyLabel, keyboardWording, touchWording } from '../input/touchControls';
@@ -1327,29 +1326,25 @@ export class Stage1Hud {
 
     const nights = sim.nights;
     if (nights?.planned && sim.threat.isWarningActive && nights.attacks.length) {
-      const sec = Math.ceil(Math.max(0, sim.threat.timeUntilNextWave));
-      const clock = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-      const sig = `night-warn|${nights.night}|${nights.sent}|${clock}|${sim.threat.upcomingEnemyCount}|${nights.attacks.length}`;
+      // 남은 초는 보여 주지 않는다(2026-12-23 사용자 요청).
+      const sig = `night-warn|${nights.night}|${nights.sent}|${nights.started ? 1 : 0}|${sim.threat.upcomingEnemyCount}|${nights.attacks.length}`;
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner warning';
       const boss = tonightBoss(sim);
       const hint = boss ? BOSS_HINTS[boss] : nights.attacks.length === 1 && nights.attacks[0]!.raid ? NAMED_RAIDS[nights.attacks[0]!.raid].hint : '방향마다 막을 자리를 나눠요.';
       this.bannerEl.innerHTML =
-        `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('warn')}" alt="" />${nights.night}번째 밤 · ${nights.sent + 1}/${nights.waves}차 — ${clock}</div>` +
+        `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('warn')}" alt="" />${nights.night}번째 밤 · ${nights.sent + 1}/${nights.waves}차</div>` +
         `<div class="threat-sub">${nightAttackText(sim)} ×${sim.threat.upcomingEnemyCount}${nights.started ? '' : ` · ${hint}`}</div>`;
       return;
     }
 
     if (sim.threat.isWarningActive) {
-      const sec = Math.ceil(Math.max(0, sim.threat.timeUntilNextWave));
-      const mm = String(Math.floor(sec / 60)).padStart(2, '0');
-      const ss = String(sec % 60).padStart(2, '0');
       const scannerMods =
         sim.hasPoweredModule('scanner') && sim.threat.upcomingNestModifiers.length > 0
           ? sim.threat.upcomingNestModifiers.map((m) => NEST_MODIFIERS[m].displayName).join('·')
           : '';
-      const sig = `warn|${sim.threat.waveNumber}|${mm}:${ss}|${sim.threat.upcomingDirectionLabel}|${sim.threat.upcomingEnemyCount}|${scannerMods}`;
+      const sig = `warn|${sim.threat.waveNumber}|${sim.threat.upcomingDirectionLabel}|${sim.threat.upcomingEnemyCount}|${scannerMods}`;
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner warning';
@@ -1358,29 +1353,26 @@ export class Stage1Hud {
       const raid = sim.threat.upcomingRaid ? NAMED_RAIDS[sim.threat.upcomingRaid] : null;
       const warningTitle = sim.nights?.great && !sim.practicing ? '대습격 예고' : raid ? `${raid.name} 예고` : sim.threat.waveNumber === 1 ? '첫 습격 예고' : `웨이브 ${sim.threat.waveNumber} 예고`;
       this.bannerEl.innerHTML =
-        `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('warn')}" alt="" />${warningTitle} — ${mm}:${ss}</div>` +
+        `<div class="threat-title"><img class="hud-px-icon" src="${getHudIconUrl('warn')}" alt="" />${warningTitle}</div>` +
         `<div class="threat-sub">${sim.threat.upcomingDirectionLabel} 방향 · ${raid ? raid.hint : kindDesc}${modTag} ×${sim.threat.upcomingEnemyCount}</div>`;
       return;
     }
 
     const phaseIcon = getHudIconUrl(sim.isNight() ? 'moon' : 'sun');
     if (nights && nextPrologueWave(sim.guideFlags) === null && sim.phase === GamePhase.ActiveDefense) {
-      const dawnIn = Math.ceil((((0.2 - sim.timeOfDay + 1) % 1) * BALANCE.DAY_CYCLE_SECONDS) / sim.nightPace / 10) * 10;
-      const duskIn = Math.ceil((Math.max(0, NIGHT.DUSK - sim.timeOfDay) * BALANCE.DAY_CYCLE_SECONDS) / 10) * 10;
-      const clock = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
       const noise = Math.round(nights.noise * 100);
       const [title, detail] = sim.isNight()
-        ? [`${nights.night}번째 밤 · ${nights.started && nights.raided ? '오늘 습격을 다 막았어요' : '조용한 밤이에요'}`, `새벽까지 ${clock(dawnIn)}`]
+        ? [`${nights.night}번째 밤 · ${nights.started && nights.raided ? '오늘 습격을 다 막았어요' : '조용한 밤이에요'}`, '']
         : sim.practicing ? [`${timeLabel} · 첫 밤 준비`, '벽·채굴기·연결기를 갖추면 해가 져요. 천천히 해요']
         : !nights.planned ? [`${timeLabel} · 오늘 밤은 조용해요`, '다음 날부터 밤마다 습격이 와요']
         : !nights.attacks.length ? [`${timeLabel} · 오늘 밤은 조용해요`, '오늘 밤 올 둥지를 없앴어요']
-        : [`오늘 밤: ${nightAttackText(sim)}`, `${nights.great ? '대습격 · ' : ''}약 ${sim.nightEnemyTotal}마리${noise ? ` (소음 +${noise}%)` : ''} · 해질녘까지 ${clock(duskIn)}`];
+        : [`오늘 밤: ${nightAttackText(sim)}`, `${nights.great ? '대습격 · ' : ''}약 ${sim.nightEnemyTotal}마리${noise ? ` (소음 +${noise}%)` : ''}`];
       const sig = `night|${title}|${detail}|${phaseIcon}`;
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner minimal';
       this.bannerEl.innerHTML =
-        `<div class="threat-title"><img class="hud-px-icon" src="${phaseIcon}" width="16" height="16" alt="" />${title}</div><div class="threat-sub">${detail}</div>`;
+        `<div class="threat-title"><img class="hud-px-icon" src="${phaseIcon}" width="16" height="16" alt="" />${title}</div>${detail && `<div class="threat-sub">${detail}</div>`}`;
       return;
     }
     const radius = (sim.threat.signalCircles[0]?.radius ?? 0).toFixed(1);
@@ -2750,7 +2742,7 @@ return;
       ctx.fill();
     }
 
-    // 원정지: 마름모(괴수 굴 보라, 추락선 하늘색). 비어 있으면 지운다.
+    // 원정지: 마름모(괴수 굴 보라, 추락선 하늘색, 결정 동굴 흰색). 비어 있으면 지운다.
     for (const site of center.layer === 0 ? sim.expeditions : []) {
       if (site.cleared !== undefined) continue;
       const ex = Math.min(size - 5, Math.max(5, half + (site.x - center.x) / step));

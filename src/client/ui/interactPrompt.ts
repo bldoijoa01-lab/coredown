@@ -160,8 +160,9 @@ export function interactPrompt(sim: GameSimulation, aim: TileCoord | null): Prom
   const mark = p.layer === 0 ? sim.siteMarks.find((m) => (aim && Math.hypot(m.x - aim.x - .5, m.y - aim.y - .5) < 1) || Math.hypot(m.x - p.x, m.y - p.y) <= 1.8) : undefined;
   if (mark) {
     const near = Math.hypot(mark.x - p.x, mark.y - p.y) <= 2.5;
-    const verb = mark.kind === 'hatch' ? '격벽 열기' : '상자 열기';
-    return { x: mark.x, y: mark.y - 0.5, title: mark.kind === 'hatch' ? '격벽' : '배의 상자', key: near && !mark.locked ? '우클릭' : '', action: mark.locked ? '파수꾼을 먼저 쓰러뜨리세요' : near ? verb : '가까이 가 주세요', items: [] };
+    const verb = mark.kind === 'vein' ? `캐기 (${mark.left}번)` : mark.kind === 'hatch' ? '격벽 열기' : '상자 열기';
+    const title = mark.kind === 'vein' ? '결정 광맥' : mark.kind === 'hatch' ? '격벽' : '배의 상자';
+    return { x: mark.x, y: mark.y - 0.5, title, key: near && !mark.locked ? '우클릭' : '', action: mark.locked ? '파수꾼을 먼저 쓰러뜨리세요' : near ? verb : '가까이 가 주세요', items: [] };
   }
   const event = p.layer === 0 ? sim.dayEvents.find((e) => (aim && Math.hypot(e.x - aim.x - .5, e.y - aim.y - .5) < 1.5) || Math.hypot(e.x - p.x, e.y - p.y) <= 2) : undefined;
   if (event) {

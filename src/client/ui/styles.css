@@ -1750,7 +1750,7 @@ body {
 .flight-invite[hidden] { display: none; }
 .flight-invite p { margin: 0; }
 
-.day-banner { position: absolute; left: 50%; top: 26%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 12px 24px; text-align: center; word-break: keep-all; background: #071416c8; border: 2px solid #f8dd82; color: #fff; pointer-events: none; animation: day-banner 4s forwards; }
+.day-banner { position: absolute; z-index: 7; left: 50%; top: 26%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 12px 24px; text-align: center; word-break: keep-all; background: #071416c8; border: 2px solid #f8dd82; color: #fff; pointer-events: none; animation: day-banner 4s forwards; }
 .day-banner small { display: block; color: #f8dd82; margin-bottom: 4px; }
 .day-banner strong { font-size: clamp(20px, 4vw, 32px); }
 .day-banner.night { border-color: #a99bff; }
