@@ -25,7 +25,7 @@ import type {
 } from '../simulation/entities';
 import type { NestModifierId } from '../simulation/nestCatalog';
 import type { PowerSnapshot } from '../simulation/powerSystem';
-import { CHEST_INVENTORY_SLOTS, GamePhase, GameSimulation } from '../simulation/gameSimulation';
+import { CHEST_INVENTORY_SLOTS, GamePhase, GameSimulation, SIZED_FLAG } from '../simulation/gameSimulation';
 import { PlayerState, type PlayerLifeState } from '../simulation/playerState';
 import type { TileCoord } from '../world/coords';
 import { tileKey } from '../world/coords';
@@ -423,6 +423,7 @@ export function deserializeSimulation(
     : [];
 
   sim.stats.survivedSeconds = snapshot.stats.survivedSeconds;
+  if (!snapshot.guideFlags?.includes(SIZED_FLAG)) sim.guideFlags.delete(SIZED_FLAG);
   for (const flag of snapshot.guideFlags ?? []) sim.guideFlags.add(flag);
   // 제작 목록이 차례로 열리기 전에 시작한 월드는 전부 열어 둔다.
   if (!snapshot.guideFlags?.includes(SEEN_TRACKING)) sim.guideFlags.add(SEEN_ALL);
@@ -597,6 +598,7 @@ export function deserializeSimulation(
   sim.world.ensureChunksAround(local.currentTileCoord, 2);
   sim.threat.setScaling(sim.getConnectedPlayers().length, sim.difficulty);
   sim.adoptCrystalRules();
+  sim.adoptBuildingSizes();
 
   return sim;
 }

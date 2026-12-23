@@ -12,6 +12,7 @@ import {
   GroundType,
   TileObjectType,
   cloneTile,
+  footprint,
   isTileSolid,
   type TileData,
   type TileDelta,
@@ -86,10 +87,38 @@ export class WorldMap {
     return cloneTile(chunk.getLocal(lx, ly));
   }
 
+  /** 큰 건물의 어느 칸이든 그 건물의 기준 칸으로 바꾼다. */
+  public anchorOf(coord: TileCoord): TileCoord {
+    const part = this.isInBounds(coord) ? this.getTile(coord).part : undefined;
+    return part ? { x: coord.x + part.dx, y: coord.y + part.dy, layer: coord.layer } : coord;
+  }
+
+  /** 기준 칸을 바꾸면 큰 건물의 나머지 칸도 함께 생기고 없어진다. */
   public setTile(coord: TileCoord, data: TileData): void {
     if (!this.isInBounds(coord)) {
       return;
     }
+    const old = this.getTile(coord);
+    const next = cloneTile(data);
+    if (next.object === TileObjectType.None) delete next.size;
+    if (next.object !== TileObjectType.BuildingPart) delete next.part;
+    this.storeTile(coord, next);
+    if (old.size?.w === next.size?.w && old.size?.h === next.size?.h) return;
+    for (const { dx, dy } of footprint(old.size)) {
+      const at = { x: coord.x + dx, y: coord.y + dy, layer: coord.layer };
+      const tile = this.getTile(at);
+      if (tile.part?.dx === -dx && tile.part.dy === -dy) this.storeTile(at, createTileWithObject(tile.ground, tile.biome, TileObjectType.None));
+    }
+    for (const { dx, dy } of footprint(next.size)) {
+      if (!dx && !dy) continue;
+      const at = { x: coord.x + dx, y: coord.y + dy, layer: coord.layer };
+      const tile = this.getTile(at);
+      this.storeTile(at, { ...createTileWithObject(tile.ground, tile.biome, TileObjectType.BuildingPart), part: { dx: -dx, dy: -dy } });
+    }
+  }
+
+  private storeTile(coord: TileCoord, data: TileData): void {
+    if (!this.isInBounds(coord)) return;
     const cc = tileToChunk(coord, CHUNK_SIZE);
     const chunk = this.getOrCreateChunk(cc);
     const lx = floorMod(coord.x, CHUNK_SIZE);

@@ -11,8 +11,12 @@ const world = () => {
   for (const id of [core.ItemId.Wood, core.ItemId.Stone, core.ItemId.IronIngot, core.ItemId.Glass, core.ItemId.MechanicalPart]) sim.stock.set(id, 300);
   sim.nights!.tech = { done: core.RESEARCH.map((r) => r.id), current: null, paid: {} };
   const at = { x: sim.coreCoord!.x + 3, y: sim.coreCoord!.y + 4, layer: 0 };
-  sim.world.setTile(at, { ...sim.world.getTile(at), ground: core.GroundType.Grass, object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
-  sim.player.x = at.x + .5; sim.player.y = at.y - 1.5;
+  // 큰 건물이 들어갈 3×3칸을 비운다.
+  for (let i = 0; i < 9; i++) {
+    const c = { x: at.x - 1 + (i % 3), y: at.y - Math.floor(i / 3), layer: 0 };
+    sim.world.setTile(c, { ...sim.world.getTile(c), ground: core.GroundType.Grass, object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
+  }
+  sim.player.x = at.x + .5; sim.player.y = at.y - 2.5;
   return { sim, at };
 };
 

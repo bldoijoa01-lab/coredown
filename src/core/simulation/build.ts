@@ -1,5 +1,5 @@
 import { ItemCategory, ItemId, getItemDefinition } from '../items/itemTypes';
-import { TileObjectType } from '../world/types';
+import { TileObjectType, type TileSize } from '../world/types';
 import { findRelic } from './relics';
 
 /** 개편 2단계: 아래 목록에서 골라 땅을 누르면 바로 짓는다. 재료는 팀 창고에서 먼저 빠진다. */
@@ -12,6 +12,8 @@ export interface BuildingSpec {
   readonly desc: string;
   /** 같은 타일을 쓰는 다른 건물(포탑 종류, 탄약 공장). */
   readonly kind?: BuildingKind;
+  /** 차지하는 칸. 없으면 1칸. 누른 칸이 맨 아랫줄 가운데다. */
+  readonly size?: TileSize;
   /** 목록 아이콘과 포신의 색. */
   readonly tint?: number;
 }
@@ -59,6 +61,7 @@ export function tileLine(from: { x: number; y: number }, to: { x: number; y: num
 }
 
 const c = (id: ItemId, count: number) => ({ id, count });
+const size = (w: number, h: number): TileSize => ({ w, h });
 
 export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'connector', object: TileObjectType.Relay, name: '연결기', icon: ItemId.RelayItem, cost: [c(ItemId.Wood, 5)], desc: `${CONNECT_RADIUS}칸 안의 설비를 코어와 이어요` },
@@ -66,22 +69,22 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'miner', object: TileObjectType.AutoMiner, name: '채굴기', icon: ItemId.MinerItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 20)], desc: '광맥 옆 네 면에 지으면 광석이 창고로 들어와요' },
   { id: 'gatherer', object: TileObjectType.Gatherer, name: '채집기', icon: ItemId.GathererItem, cost: [c(ItemId.Wood, 20)], desc: '2칸 안의 나무·바위에서 목재·돌이 창고로 들어와요' },
   { id: 'turret', object: TileObjectType.Turret, name: '화살 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Wood, 20), c(ItemId.Stone, 10)], desc: '연결되면 알아서 쏴요. 비행형에 강해요' },
-  { id: 'cannon', kind: 'cannon', tint: 0xff9a5c, object: TileObjectType.Turret, name: '대포', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 40), c(ItemId.CopperOre, 5)], desc: '범위 공격. 돌진 떼에 강하고 비행형엔 약해요' },
+  { id: 'cannon', size: size(2, 2), kind: 'cannon', tint: 0xff9a5c, object: TileObjectType.Turret, name: '대포', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 40), c(ItemId.CopperOre, 5)], desc: '범위 공격. 돌진 떼에 강하고 비행형엔 약해요' },
   { id: 'frost', kind: 'frost', tint: 0x7fd8ff, object: TileObjectType.Turret, name: '냉각 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 30), c(ItemId.Glass, 5)], desc: '적을 느리게 해요. 땅굴을 붙잡기 좋아요' },
   { id: 'flame', kind: 'flame', tint: 0xff5f4a, object: TileObjectType.Turret, name: '화염 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 30), c(ItemId.Glass, 5)], desc: '짧은 거리에서 떼를 태워요' },
-  { id: 'sniper', kind: 'sniper', tint: 0xc9a2ff, object: TileObjectType.Turret, name: '저격 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 40), c(ItemId.MechanicalPart, 10)], desc: '멀리서 대장과 중장갑을 뚫어요' },
-  { id: 'workshop', object: TileObjectType.Workbench, name: '공방', icon: ItemId.WorkbenchItem, cost: [c(ItemId.Wood, 40), c(ItemId.Stone, 40), c(ItemId.CopperOre, 20)], desc: '곁에서 C를 눌러 개인 무기와 갑옷을 만들어요' },
+  { id: 'sniper', size: size(1, 2), kind: 'sniper', tint: 0xc9a2ff, object: TileObjectType.Turret, name: '저격 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 40), c(ItemId.MechanicalPart, 10)], desc: '멀리서 대장과 중장갑을 뚫어요' },
+  { id: 'workshop', size: size(3, 2), object: TileObjectType.Workbench, name: '공방', icon: ItemId.WorkbenchItem, cost: [c(ItemId.Wood, 40), c(ItemId.Stone, 40), c(ItemId.CopperOre, 20)], desc: '곁에서 C를 눌러 개인 무기와 갑옷을 만들어요' },
   { id: 'wood_wall', object: TileObjectType.WoodWall, name: '나무 벽', icon: ItemId.WoodWallItem, cost: [c(ItemId.Wood, 5)], desc: '적을 막아요' },
   { id: 'stone_wall', object: TileObjectType.StoneWallBuilt, name: '돌 벽', icon: ItemId.StoneWallItem, cost: [c(ItemId.Stone, 5)], desc: '더 튼튼한 벽' },
   { id: 'reinforced_wall', object: TileObjectType.ReinforcedWall, name: '강화 벽', icon: ItemId.ReinforcedWallItem, cost: [c(ItemId.Stone, 10), c(ItemId.IronIngot, 1)], desc: '가장 튼튼한 벽' },
   { id: 'torch', object: TileObjectType.Torch, name: '횃불', icon: ItemId.TorchItem, cost: [c(ItemId.Wood, 2)], desc: '밤을 밝혀요' },
   { id: 'chest', object: TileObjectType.Chest, name: '상자', icon: ItemId.ChestItem, cost: [c(ItemId.Wood, 10)], desc: '장비를 보관해요' },
-  { id: 'furnace', object: TileObjectType.Furnace, name: '용광로', icon: ItemId.FurnaceItem, cost: [c(ItemId.Stone, 30)], desc: '이어 두면 창고의 광석을 알아서 구워요' },
-  { id: 'assembler', object: TileObjectType.Assembler, name: '조립기', icon: ItemId.AssemblerItem, cost: [c(ItemId.Stone, 30), c(ItemId.IronIngot, 10)], desc: `이어 두면 ${ASSEMBLY.PARTS.map((p) => `${getItemDefinition(p.id).displayName} ${p.count}`).join('·')}로 기계 부품을 만들어요` },
-  { id: 'ammo', kind: 'ammo', tint: 0xffe066, object: TileObjectType.Assembler, name: '탄약 공장', icon: ItemId.AssemblerItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 20)], desc: '창고의 크리스탈로 내 총알과 포탑 특수탄을 만들어요' },
-  { id: 'lab', object: TileObjectType.ResearchStation, name: '연구소', icon: ItemId.ResearchStationItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 30)], desc: '이어 두면 자원을 넣어 새 건물을 연구해요' },
-  { id: 'outpost', object: TileObjectType.OutpostCore, name: '전초기지', icon: ItemId.RelayItem, tint: 0xffc46b, cost: [c(ItemId.Wood, 60), c(ItemId.Stone, 60), c(ItemId.IronIngot, 5)], desc: '먼 지역에 세우면 그곳의 광맥이 드러나고, 코어와 순간이동해요' },
-  { id: 'rocket', object: TileObjectType.RocketPad, name: '탈출 로켓', icon: ItemId.RocketPadItem, cost: [c(ItemId.Stone, 100), c(ItemId.IronIngot, 40)], desc: '우주 시대에 지어요. 부품 다섯을 조립해 행성을 떠나요' },
+  { id: 'furnace', size: size(2, 2), object: TileObjectType.Furnace, name: '용광로', icon: ItemId.FurnaceItem, cost: [c(ItemId.Stone, 30)], desc: '이어 두면 창고의 광석을 알아서 구워요' },
+  { id: 'assembler', size: size(3, 2), object: TileObjectType.Assembler, name: '조립기', icon: ItemId.AssemblerItem, cost: [c(ItemId.Stone, 30), c(ItemId.IronIngot, 10)], desc: `이어 두면 ${ASSEMBLY.PARTS.map((p) => `${getItemDefinition(p.id).displayName} ${p.count}`).join('·')}로 기계 부품을 만들어요` },
+  { id: 'ammo', size: size(2, 1), kind: 'ammo', tint: 0xffe066, object: TileObjectType.Assembler, name: '탄약 공장', icon: ItemId.AssemblerItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 20)], desc: '창고의 크리스탈로 내 총알과 포탑 특수탄을 만들어요' },
+  { id: 'lab', size: size(2, 2), object: TileObjectType.ResearchStation, name: '연구소', icon: ItemId.ResearchStationItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 30)], desc: '이어 두면 자원을 넣어 새 건물을 연구해요' },
+  { id: 'outpost', size: size(3, 3), object: TileObjectType.OutpostCore, name: '전초기지', icon: ItemId.RelayItem, tint: 0xffc46b, cost: [c(ItemId.Wood, 60), c(ItemId.Stone, 60), c(ItemId.IronIngot, 5)], desc: '먼 지역에 세우면 그곳의 광맥이 드러나고, 코어와 순간이동해요' },
+  { id: 'rocket', size: size(3, 3), object: TileObjectType.RocketPad, name: '탈출 로켓', icon: ItemId.RocketPadItem, cost: [c(ItemId.Stone, 100), c(ItemId.IronIngot, 40)], desc: '우주 시대에 지어요. 부품 다섯을 조립해 행성을 떠나요' },
   { id: 'planter', object: TileObjectType.Planter, name: '텃밭', icon: ItemId.PlanterItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 5)], desc: '씨앗을 심어요' },
 ];
 

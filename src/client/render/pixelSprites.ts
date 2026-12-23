@@ -3,7 +3,7 @@ import { GroundType, TileObjectType } from '../../core';
 
 export const TILE_PX = 16;
 
-function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -12,7 +12,7 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [canvas, ctx];
 }
 
-function px(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string): void {
+export function px(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string): void {
   ctx.fillStyle = color;
   ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
 }
@@ -34,7 +34,7 @@ export function smoothNoise(x: number, y: number, salt: number, period = 0): num
   return top + (bottom - top) * sy;
 }
 
-function addOutline(canvas: HTMLCanvasElement, color: string, skipBottomY?: number): HTMLCanvasElement {
+export function addOutline(canvas: HTMLCanvasElement, color: string, skipBottomY?: number): HTMLCanvasElement {
   const w = canvas.width;
   const h = canvas.height;
   const srcCtx = canvas.getContext('2d')!;
@@ -60,7 +60,7 @@ function addOutline(canvas: HTMLCanvasElement, color: string, skipBottomY?: numb
   return out;
 }
 
-function addGroundShadow(
+export function addGroundShadow(
   canvas: HTMLCanvasElement,
   cx: number,
   cy: number,
@@ -77,7 +77,7 @@ function addGroundShadow(
   return out;
 }
 
-function toNearestTexture(canvas: HTMLCanvasElement): Texture {
+export function toNearestTexture(canvas: HTMLCanvasElement): Texture {
   const tex = Texture.from(canvas);
   tex.source.scaleMode = 'nearest';
   return tex;

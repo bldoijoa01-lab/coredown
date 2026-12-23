@@ -1,6 +1,7 @@
 import { isWildPlant } from '../../core/world/types';
 import { Container, Sprite, type Texture } from 'pixi.js';
-import { GroundType, TileObjectType, type WorldMap } from '../../core';
+import { GroundType, TileObjectType, footprintCenter, type TileSize, type WorldMap } from '../../core';
+import { ART_BASE, bigBuildingTexture } from './buildingArt';
 import { POP_SEC, popScale } from './motion';
 import { PixelSpriteAtlas, ROCK_LINK, TILE_PX, isRockWall } from './pixelSprites';
 
@@ -19,6 +20,9 @@ interface ActiveObjectSprite {
   readonly wx: number;
   readonly wy: number;
   readonly type: TileObjectType;
+  /** 그림의 가로 한가운데(타일). */
+  readonly midX: number;
+  readonly size?: TileSize;
   /** 바위가 이웃과 이어진 모양. 옆이 바뀔 때만 다시 센다. */
   rock?: Texture;
 }
@@ -57,7 +61,7 @@ export class ObjectLayer {
       const next = left - dt;
       if (entry) {
         const shake = next > 0 ? Math.sin(next * 90) * 2.4 * (next / 0.18) : 0;
-        entry.sprite.x = (entry.wx + 0.5) * TILE_PX + shake;
+        entry.sprite.x = entry.midX * TILE_PX + shake;
         entry.sprite.tint = next > 0.11 ? 0xffd9a0 : 0xffffff;
       }
       if (next > 0 && entry) this.jolts.set(key, next); else this.jolts.delete(key);
@@ -90,7 +94,7 @@ export class ObjectLayer {
     this.pops.delete(key);
     entry.sprite.tint = 0xffffff;
     entry.sprite.scale.set(1);
-    entry.sprite.x = entry.sprite.anchor.x === 0 ? entry.sprite.x : (x + 0.5) * TILE_PX;
+    entry.sprite.x = entry.sprite.anchor.x === 0 ? entry.sprite.x : entry.midX * TILE_PX;
     return entry.sprite;
   }
 
@@ -179,7 +183,7 @@ export class ObjectLayer {
           });
         }
 
-        if (tile.object === TileObjectType.None) {
+        if (tile.object === TileObjectType.None || tile.object === TileObjectType.BuildingPart) {
           continue;
         }
 
@@ -224,7 +228,12 @@ export class ObjectLayer {
         }
         const isRock = tile.object !== TileObjectType.Bedrock && isRockWall(tile.object);
         const rock = isRock ? (entry?.type === tile.object && entry.rock) || this.rockTexture(world, tile.object, wx, wy, layer) : undefined;
-        const tex = rock ? rock : shipBase ? this.atlas.getShipBaseTexture(stage)
+        const size = tile.size;
+        const mid = footprintCenter(size);
+        const midX = wx + mid.x;
+        const firstLight = this.lights.length;
+        const big = size ? bigBuildingTexture(tile.object, size, objFrame) : null;
+        const tex = big ? big : rock ? rock : shipBase ? this.atlas.getShipBaseTexture(stage)
           : bigWreck ? this.atlas.getCrashedShipTexture(tile.object) : this.atlas.getObjectTexture(tile.object, wx, wy, objFrame);
         if (!tex) {
           continue;
@@ -233,16 +242,16 @@ export class ObjectLayer {
         if (bigWreck && entry) this.bigShip = entry.sprite;
         if (!entry) {
           const sp = new Sprite(tex);
-          this.configureSpritePlacement(sp, tile.object, wx, wy);
+          this.configureSpritePlacement(sp, tile.object, wx, wy, size);
           this.container.addChild(sp);
-          entry = { sprite: sp, wx, wy, type: tile.object, rock };
+          entry = { sprite: sp, wx, wy, midX, size, type: tile.object, rock };
           this.sprites.set(key, entry);
-        } else if (entry.type !== tile.object) {
+        } else if (entry.type !== tile.object || entry.size?.w !== size?.w || entry.size?.h !== size?.h) {
           entry.sprite.texture = tex;
-          this.configureSpritePlacement(entry.sprite, tile.object, wx, wy);
-          entry = { sprite: entry.sprite, wx, wy, type: tile.object, rock };
+          this.configureSpritePlacement(entry.sprite, tile.object, wx, wy, size);
+          entry = { sprite: entry.sprite, wx, wy, midX, size, type: tile.object, rock };
           this.sprites.set(key, entry);
-        } else if (
+        } else if (big ||
           tile.object === TileObjectType.Torch ||
           tile.object === TileObjectType.Core ||
           tile.object === TileObjectType.Furnace ||
@@ -447,6 +456,11 @@ export class ObjectLayer {
             flickerSeed: wx * 7 + wy * 17,
           });
         }
+        // 큰 건물의 불빛은 건물 한가운데에서 조금 더 넓게 퍼진다.
+        for (let i = firstLight; size && i < this.lights.length; i++) {
+          const light = this.lights[i]!;
+          this.lights[i] = { ...light, worldX: midX, worldY: wy + mid.y, radiusTiles: light.radiusTiles + 0.6 };
+        }
       }
     }
 
@@ -465,7 +479,15 @@ export class ObjectLayer {
     type: TileObjectType,
     wx: number,
     wy: number,
+    size?: TileSize,
   ): void {
+    if (size) {
+      sp.anchor.set(0.5, 1);
+      sp.x = (wx + footprintCenter(size).x) * TILE_PX;
+      sp.y = (wy + 1) * TILE_PX + ART_BASE;
+      sp.zIndex = (wy + 0.82) * 100;
+      return;
+    }
     const isTree =
       type === TileObjectType.AlienTree ||
       type === TileObjectType.GlowTree ||

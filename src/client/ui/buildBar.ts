@@ -49,7 +49,7 @@ export class BuildBar {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = `build-item${this.selected === b.id ? ' selected' : ''}${ok ? '' : ' short'}`;
-      button.title = `${b.name}: ${b.desc}`;
+      button.title = `${b.name}: ${b.desc}${b.size ? ` (${b.size.w}×${b.size.h}칸)` : ''}`;
       const cost = locked ? (locked.startsWith('코어') ? `${locked} 필요` : `연구 필요: ${locked}`) : b.cost.map((c) => `${getItemDefinition(c.id).displayName} ${c.count}`).join(' · ');
       button.innerHTML = `<img src="${getItemIconUrl(b.icon)}" alt="" /><strong>${b.name}</strong><span>${cost}</span>`;
       if (b.tint !== undefined) button.querySelector('img')!.style.filter = `drop-shadow(0 0 3px #${b.tint.toString(16).padStart(6, '0')}) drop-shadow(0 0 2px #${b.tint.toString(16).padStart(6, '0')})`;
@@ -58,7 +58,7 @@ export class BuildBar {
     }
     const hint = document.createElement('p');
     const picked = BUILDINGS.find((b) => b.id === this.selected);
-    hint.textContent = picked ? `${picked.desc}. 땅을 ${DRAG_BUILDINGS.has(picked.id) ? '누르거나 끌어서' : '눌러'} 지어요. 우클릭·Esc로 그만둬요.` : '지을 것을 골라요. 재료는 팀 창고에서 먼저 빠져요.';
+    hint.textContent = picked ? `${picked.desc}.${picked.size ? ` ${picked.size.w}×${picked.size.h}칸.` : ''} 땅을 ${DRAG_BUILDINGS.has(picked.id) ? '누르거나 끌어서' : '눌러'} 지어요. 우클릭·Esc로 그만둬요.` : '지을 것을 골라요. 재료는 팀 창고에서 먼저 빠져요.';
     this.element.append(list, hint);
   }
 }

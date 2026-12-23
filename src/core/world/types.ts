@@ -111,6 +111,8 @@ export enum TileObjectType {
   OutpostCore = 68,
   /** 곁의 나무·바위에서 목재·돌을 자동으로 모은다. */
   Gatherer = 69,
+  /** 큰 건물이 차지하는 나머지 칸. 진짜 건물은 `part`가 가리키는 기준 칸에 있다. */
+  BuildingPart = 70,
 }
 
 export interface TileObjectDefinition {
@@ -135,6 +137,24 @@ export interface TileData {
   objectMaxHp: number;
   regrowTimer: number;
   regrowObject: TileObjectType;
+  /** 기준 칸: 건물이 차지하는 가로·세로 칸. 없으면 1칸. */
+  size?: TileSize;
+  /** 나머지 칸: 기준 칸까지의 거리. */
+  part?: { dx: number; dy: number };
+}
+
+export interface TileSize { readonly w: number; readonly h: number }
+
+/** 기준 칸에서 본 건물의 칸들. 기준 칸은 맨 아랫줄 가운데(짝수면 왼쪽)다. */
+export function footprint(size: TileSize | undefined): { dx: number; dy: number }[] {
+  if (!size) return [{ dx: 0, dy: 0 }];
+  const left = Math.floor((size.w - 1) / 2);
+  return Array.from({ length: size.w * size.h }, (_, i) => ({ dx: (i % size.w) - left, dy: -Math.floor(i / size.w) }));
+}
+
+/** 기준 칸의 왼쪽 위에서 건물 한가운데까지(칸). */
+export function footprintCenter(size: TileSize | undefined): { x: number; y: number } {
+  return size ? { x: size.w / 2 - Math.floor((size.w - 1) / 2), y: 1 - size.h / 2 } : { x: 0.5, y: 0.5 };
 }
 
 export interface TileDelta {
@@ -174,5 +194,7 @@ export function cloneTile(tile: TileData): TileData {
     objectMaxHp: tile.objectMaxHp,
     regrowTimer: tile.regrowTimer,
     regrowObject: tile.regrowObject,
+    ...(tile.size ? { size: tile.size } : {}),
+    ...(tile.part ? { part: tile.part } : {}),
   };
 }

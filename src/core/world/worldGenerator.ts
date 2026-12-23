@@ -143,6 +143,7 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   },
   [TileObjectType.AlloyFurnace]: facility(TileObjectType.AlloyFurnace, '합금로', 120, ItemId.AlloyFurnaceItem),
   [TileObjectType.AutoMiner]: facility(TileObjectType.AutoMiner, '채굴기', 100, ItemId.MinerItem),
+  [TileObjectType.BuildingPart]: { ...facility(TileObjectType.BuildingPart, '건물', 0), isPlayerBuilt: true },
   [TileObjectType.Gatherer]: facility(TileObjectType.Gatherer, '채집기', 100, ItemId.GathererItem),
   [TileObjectType.Pipe]: facility(TileObjectType.Pipe, '파이프', 30, ItemId.PipeItem),
   [TileObjectType.GlassWall]: facility(TileObjectType.GlassWall, '유리창 벽', 80, ItemId.GlassWallItem),

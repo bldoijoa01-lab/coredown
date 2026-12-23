@@ -17,7 +17,7 @@ const world = () => {
     const c = { x: at.x + dx, y: at.y + dy, layer: 0 };
     sim.world.setTile(c, { ...sim.world.getTile(c), ground: core.GroundType.RockFloor, biome: core.BiomeType.ShallowRocks, object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
   }
-  sim.player.x = at.x - .5; sim.player.y = at.y + .5;
+  sim.player.x = at.x - 1.5; sim.player.y = at.y + .5;
   return { sim, at };
 };
 const run = (sim: core.GameSimulation, seconds: number) => { for (let i = 0; i < seconds * 10; i++) sim.tick(.1, core.createEmptyInput()); };
