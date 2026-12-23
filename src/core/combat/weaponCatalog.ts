@@ -33,7 +33,7 @@ export interface WeaponDefinition {
   readonly friendlyFire: boolean;
   readonly color: string;
   /** 전설 무기의 효과. */
-  readonly chain?: { readonly targets: number; readonly radius: number; readonly damage: number };
+  readonly chain?: { readonly targets: number; readonly radius: number; readonly damage: number; readonly burn?: number };
   readonly slowSeconds?: number;
   /** 터진 자리의 적을 태우는 초. */
   readonly burnSeconds?: number;

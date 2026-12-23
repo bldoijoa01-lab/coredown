@@ -463,7 +463,7 @@ export function applyClientAction(
 
   switch (action.type) {
     case 'forge':
-      sim.tryForge(action.slot, action.mats, playerId);
+      sim.tryForge(action.slot, action.mats, playerId, action.name);
       break;
     case 'craft':
       sim.tryCraft(action.recipeId, playerId);

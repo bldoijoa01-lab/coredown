@@ -3438,7 +3438,7 @@ export class GameSimulation {
 
   private leaveCarcass(enemy: EnemyEntity): void {
     if (this.carcasses.length >= GATHER.CARCASS_MAX) this.carcasses.splice(Math.max(0, this.carcasses.findIndex((c) => !c.boss)), 1);
-    this.carcasses.push({ id: this.nextEntityId++, kind: enemy.kind, ...(enemy.leader ? { leader: true } : {}), ...(enemy.boss ? { boss: enemy.boss } : {}), x: enemy.x, y: enemy.y, layer: enemy.layer, left: enemy.boss ? BOSS.CARCASS_LIFE : GATHER.CARCASS_LIFE });
+    this.carcasses.push({ id: this.nextEntityId++, kind: enemy.kind, ...(enemy.leader ? { leader: true } : {}), ...(enemy.boss ? { boss: enemy.boss } : {}), ...(enemy.how ? { how: enemy.how } : {}), ...(enemy.rare ? { rare: true } : {}), x: enemy.x, y: enemy.y, layer: enemy.layer, left: enemy.boss ? BOSS.CARCASS_LIFE : GATHER.CARCASS_LIFE });
   }
 
   /** 겨눈 곳이나 발밑의 사체. 화면의 안내와 채집이 같이 쓴다. */
@@ -3461,6 +3461,7 @@ export class GameSimulation {
 
   /** 채집 창에서 누른 칸의 재료를 캐기 시작한다. */
   public pickGather(id: ItemId, playerId = this.localPlayerId): boolean {
+    this.guideFlags.add('gathered');
     const g = this.getPlayer(playerId)?.gather;
     const items = g && this.gatherInfo(g)?.items;
     if (!g || !items || g.pick === id || g.taken.includes(id) || !items.some((y) => y.id === id)) return false;
@@ -3508,7 +3509,7 @@ export class GameSimulation {
   public gatherInfo(gather: GatherState): { title: string; items: Yield[] } | null {
     if (gather.carcass !== null) {
       const body = this.carcasses.find((c) => c.id === gather.carcass);
-      return body ? { title: carcassName(body), items: carcassYields(body.kind, body.leader, body.boss) } : null;
+      return body ? { title: carcassName(body), items: carcassYields(body.kind, body.leader, body.boss, body.how, body.rare) } : null;
     }
     const def = getObjectDefinition(gather.object), amount = this.world.generator.dropsOf(gather.object);
     const items: Yield[] = [];
@@ -3659,6 +3660,7 @@ export class GameSimulation {
 
   private strikeByHand(p: PlayerState, e: EnemyEntity, damage: number, kx: number, ky: number, pierce: boolean, onHit: OnHit | undefined): void {
     e.lastBy = p.id;
+    e.how = 'melee';
     this.damageEnemy(e, damage * this.critical(onHit), kx, ky, pierce, undefined, true);
     if (onHit) this.applyOnHit(p, e, onHit);
   }
@@ -4827,6 +4829,17 @@ export class GameSimulation {
     const mark = p.layer === 0 ? this.siteMarks.find((m) => Math.hypot(m.x - aimWorldX, m.y - aimWorldY) < 0.9 && Math.hypot(m.x - p.x, m.y - p.y) <= 2.5) : undefined;
     if (mark) {
       this.useSiteMark(p, mark);
+      return;
+    }
+
+    // 특성을 넣은 무기를 든 채 동료를 우클릭하면 건넨다.
+    const friend = held.forge ? this.getConnectedPlayers().find((o) => o.id !== p.id && o.isAlive && o.layer === p.layer && Math.hypot(o.x - aimWorldX, o.y - aimWorldY) < 0.9 && Math.hypot(o.x - p.x, o.y - p.y) <= 2.5) : undefined;
+    if (friend) {
+      const gift = { ...held };
+      if (friend.inventory.addStack(gift) > 0) { this.emitToast(`${friend.name}님의 가방이 가득해요.`, p.id); return; }
+      p.inventory.removeAt(p.selectedHotbarSlot, 1);
+      const label = gift.forge?.name ?? getItemDefinition(gift.id).displayName;
+      this.emitToast(`${p.name}님이 ${friend.name}님에게 ‘${label}’을 선물했어요 🎁`);
       return;
     }
 
@@ -7047,7 +7060,7 @@ return;
           }
           if (p.source === 'player') for (const other of near) other.lastBy = p.ownerPlayerId;
           for (const other of near) this.damageEnemy(other, Math.round(p.damage * flying(other)), 0, 0, false, undefined, p.source === 'player');
-          if (p.source === 'player') e.lastBy = p.ownerPlayerId;
+          if (p.source === 'player') { e.lastBy = p.ownerPlayerId; e.how = p.burst ? 'blast' : 'shot'; }
           this.damageEnemy(e, this.critical(p.onHit) * Math.round(p.damage * flying(e) * (p.rifle && e.leader && this.hasCard('marksman') ? CARD_FX.MARKSMAN_DAMAGE : 1)), (p.vx / speed) * p.knockback, (p.vy / speed) * p.knockback, p.armorPierce, undefined, p.source === 'player');
           const owner = p.ownerPlayerId ? this.players.get(p.ownerPlayerId) : undefined;
           if (p.onHit) this.applyOnHit(owner, e, p.onHit);
@@ -7152,6 +7165,7 @@ return;
         if (e.burrowed) e.burrowed = false;
         const dist = Math.max(0.01, Math.sqrt(dSq));
         e.lastBy = ownerPlayerId;
+        e.how = 'blast';
         this.damageEnemy(e, damage, (dx / dist) * knockback, (dy / dist) * knockback, true, undefined, true);
       }
     }
@@ -7192,13 +7206,16 @@ return;
   }
 
   /** 맞은 적들에서 가까운 다른 적으로 번개가 튄다. */
-  private chainLightning(struck: readonly EnemyEntity[], chain: { targets: number; radius: number; damage: number }): void {
+  private chainLightning(struck: readonly EnemyEntity[], chain: { targets: number; radius: number; damage: number; burn?: number }): void {
     const from = struck[0]!;
     const near = this.enemies
       .filter((e) => !e.burrowed && e.layer === from.layer && !struck.includes(e) && Math.hypot(e.x - from.x, e.y - from.y) <= chain.radius)
       .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))
       .slice(0, chain.targets);
-    for (const e of near) this.damageEnemy(e, chain.damage, 0, 0, true, { x: from.x, y: from.y }, true);
+    for (const e of near) {
+      if (chain.burn) e.burnSeconds = Math.max(e.burnSeconds ?? 0, chain.burn);
+      this.damageEnemy(e, chain.damage, 0, 0, true, { x: from.x, y: from.y }, true);
+    }
   }
 
   private burstAt(x: number, y: number, layer: number, burst: { radius: number; damage: number }, skipId: number): void {
@@ -8006,6 +8023,12 @@ return;
         if (core && Math.hypot(x - core.x, y - core.y) < clear) continue;
         const animal = this.spawnEnemy(kind, x, y, 0, { isNestGuard: true });
         animal.wild = true;
+        // 따로 뽑는다. 자리를 정하는 굴림이 밀리지 않게.
+        if (this.nestRand(animal.id * 31 + 977, this.day) < WILD.RARE_CHANCE) {
+          animal.rare = true;
+          animal.hp = animal.maxHp = Math.round(animal.maxHp * WILD.RARE_HP);
+          this.emitToast(`✨ 근처에 빛나는 ${kind === 'beast' ? '갈퀴늑대가' : '풀뜯이가'} 나타났어요!`, p.id);
+        }
         break;
       }
     }
@@ -8904,7 +8927,7 @@ return;
   }
 
   /** 제작소 곁에서 손에 든 무기에 재료 세 개를 넣는다. 전에 넣은 재료는 사라진다. */
-  public tryForge(slot: number, mats: readonly ItemId[], playerId = this.localPlayerId): boolean {
+  public tryForge(slot: number, mats: readonly ItemId[], playerId = this.localPlayerId, rawName: unknown = ''): boolean {
     const p = this.players.get(playerId);
     if (!p || !p.isAlive) return false;
     const stack = p.inventory.getSlot(slot);
@@ -8915,7 +8938,10 @@ return;
     const cost = [...need].map(([id, count]) => ({ id, count }));
     if (cost.some((c) => this.teamCount(c.id, p.id) < c.count)) { this.emitToast('재료가 부족합니다.', p.id); return false; }
     this.spend(p, cost);
-    const forge = { mats: [...mats], by: p.name };
+    // 네트워크에서 온 값이라 길이를 자르고 제어 문자를 뺀다. 비우면 전 이름이 남는다.
+    const typed = typeof rawName === 'string' ? Array.from(rawName.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()).slice(0, 12).join('') : '';
+    const name = typed || stack.forge?.name;
+    const forge = { mats: [...mats], by: p.name, ...(name ? { name } : {}) };
     p.inventory.setSlot(slot, { ...stack, forge });
     this.emitToast(`${getItemDefinition(stack.id).displayName}에 ‘${forgeText(forge)}’ 특성을 넣었어요!`, p.id);
     return true;

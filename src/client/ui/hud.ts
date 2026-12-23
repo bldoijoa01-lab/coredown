@@ -1,5 +1,5 @@
 import { SITE_COLORS, SITE_NAMES } from '../../core/simulation/expeditions';
-import { FORGEABLE, FORGE_SLOTS, MATERIALS, TRAIT_EFFECTS, TRAIT_NAMES, forgeText, traitPoints, type Trait } from '../../core/combat/forge';
+import { FORGEABLE, FORGE_SLOTS, MATERIALS, TRAIT_EFFECTS, TRAIT_NAMES, combosOf, forgeText, traitPoints, weaponFor, type Trait } from '../../core/combat/forge';
 import type { Forge, ItemStack } from '../../core/items/itemTypes';
 import { BOSS_HINTS, BOSS_NAMES, bossForNight } from '../../core/simulation/bosses';
 import { gatherHexes, setGatherProgress } from './gatherHex';
@@ -17,7 +17,7 @@ import { itemEntryId } from './handbookData';
 import { TipCard } from './tipCard';
 import { RelicCard } from './relicCard';
 import { DawnPanel } from './dawnPanel';
-import { TIP_MATERIALS, materialUse } from './materialHints';
+import { REWARDS, TIP_MATERIALS, materialUse, rewardUse } from './materialHints';
 import { DAY_EVENTS } from '../../core/simulation/dayEvents';
 import { TOOL_GEAR, TOOL_GEAR_FX } from '../../core/simulation/tools';
 import { isRecipeRevealed, nextMaterial } from '../../core/items/recipeReveal';
@@ -158,6 +158,7 @@ export class Stage1Hud {
   public readonly buildingPanel = new BuildingPanel(() => this.transport);
   private readonly bossBar: HTMLElement;
   private bossShown = -1;
+  private rewardSeen: { seed: number; counts: number[] } | null = null;
   private readonly bannerEl: HTMLElement;
   private readonly minimapCanvas: HTMLCanvasElement;
   private readonly minimapButton = document.createElement('button');
@@ -209,6 +210,7 @@ export class Stage1Hud {
   private readonly promptEl = document.createElement('div');
   private promptSig = '';
   private forgeSlot = -1;
+  private forgeName: string | null = null;
   private readonly forgePick: ItemId[] = [ItemId.None, ItemId.None, ItemId.None];
   private readonly gatherEl = document.createElement('div');
   private gatherSig = '';
@@ -623,8 +625,22 @@ export class Stage1Hud {
     this.update(0, true);
   }
 
+  /** 귀한 재료나 칩이 늘면 무엇에 쓰는지 바로 알려 준다. */
+  private announceRewards(sim: GameSimulation): void {
+    const chips = sim.nights?.data ?? 0;
+    const counts = [...REWARDS.map((id) => sim.teamCount(id)), chips];
+    const before = this.rewardSeen;
+    const seed = sim.world.seed;
+    this.rewardSeen = { seed, counts };
+    if (!before || before.seed !== seed) return;
+    const gained = REWARDS.flatMap((id, i) => counts[i]! > before.counts[i]! ? [`${getItemDefinition(id).displayName} +${counts[i]! - before.counts[i]!} → ${rewardUse(id) || '보관해 둬요'}`] : []);
+    if (chips > before.counts[REWARDS.length]!) gained.push(`고대 칩 +${chips - before.counts[REWARDS.length]!} → 다음 시대, 탐험 도구`);
+    if (gained.length) this.showToast(`획득! ${gained.join(' / ')}`, 7);
+  }
+
   /** 보스·대장·굴 주인과 싸우면 화면 위에 큰 체력바를 띄운다. 처음 나타나면 이름이 크게 뜬다. */
   private updateBossBar(sim: GameSimulation): void {
+    this.announceRewards(sim);
     const near = (e: { x: number; y: number; layer: number }, range: number): boolean => e.layer === sim.player.layer && Math.hypot(e.x - sim.player.x, e.y - sim.player.y) <= range;
     const big = sim.enemies.filter((e) => e.boss ? !e.hive || near(e, 20) : (e.leader || (!!e.den && near(e, 14))));
     const e = big.find((x) => x.boss) ?? big[0];
@@ -920,7 +936,8 @@ export class Stage1Hud {
       achieved: ADVANCEMENTS.some((a) => a.id !== 'start' && sim.guideFlags.has(advancementFlag(a.id))),
       satiety: sim.player.satiety, hurt: sim.player.isAlive && sim.player.hp < sim.player.maxHp * 0.6, players: sim.getConnectedPlayers().length, night: sim.isNight(), touch: isTouchDevice(),
       powerShort: sim.turrets.size > 0 && [...sim.turrets.keys()].some((key) => sim.power.satisfactionOf(key) < 1),
-      materials: new Set(TIP_MATERIALS.filter((id) => sim.player.inventory.countOf(id) > 0)),
+      materials: new Set([...TIP_MATERIALS, ItemId.Wood].filter((id) => sim.player.inventory.countOf(id) > 0)),
+      noGather: !sim.guideFlags.has('gathered'),
     }, busy);
   }
 
@@ -1550,7 +1567,7 @@ export class Stage1Hud {
       if (forged) {
         const tag = document.createElement('em');
         tag.className = 'forge-tag';
-        tag.textContent = `${forgeText(forged)} · ${forged.by}`;
+        tag.textContent = `${forged.name ? `‘${forged.name}’ ` : ''}${forgeText(forged)} · ${forged.by}`;
         itemPill.appendChild(tag);
       }
       itemPill.innerHTML = `<img class="hud-px-icon-sm" src="${getItemIconUrl(heldSlot.id as ItemId)}" alt="" /><strong>${heldDef.displayName}</strong><span class="muted">${detail}</span>`;
@@ -1916,7 +1933,7 @@ export class Stage1Hud {
       const button = document.createElement('button');
       button.className = `btn${w === chosen ? ' btn-primary' : ''}`;
       button.textContent = `${getItemDefinition(w.stack.id).displayName}${w.stack.forge ? ` · ${forgeText(w.stack.forge)}` : ''}`;
-      button.addEventListener('click', () => { this.forgeSlot = w.slot; repaint(); });
+      button.addEventListener('click', () => { this.forgeSlot = w.slot; this.forgeName = null; repaint(); });
       tabs.appendChild(button);
     }
     const have = (Object.keys(MATERIALS).map(Number) as ItemId[]).filter((id) => sim.teamCount(id) >= MATERIALS[id]!.cost);
@@ -1944,12 +1961,29 @@ export class Stage1Hud {
     preview.textContent = traits.length
       ? `${forgeText({ mats, by: '' })} — ${traits.map((t) => TRAIT_EFFECTS[t]).join(' · ')}`
       : '재료마다 특성이 달라요. 같은 재료를 겹치면 더 세져요.';
+    // 지금 무기와 넣은 뒤를 숫자로 견준다.
+    const compare = document.createElement('p');
+    compare.className = 'forge-compare';
+    const now = weaponFor(chosen.stack);
+    const next = mats.length ? weaponFor({ ...chosen.stack, forge: { mats, by: '' } }) : undefined;
+    if (now && next) {
+      const row = (label: string, a: number, b: number): string => `${label} ${a}${a === b ? '' : ` → ${b}`}`;
+      compare.textContent = [row('피해', now.damage, next.damage), row('초당 횟수', Math.round((1 / now.cooldown) * 10) / 10, Math.round((1 / next.cooldown) * 10) / 10),
+        row('밀치기', Math.round(now.knockback * 10) / 10, Math.round(next.knockback * 10) / 10), ...combosOf({ mats, by: '' }).map((c) => `✦${c.name}: ${c.effect}`)].join(' · ');
+    }
+    const name = document.createElement('input');
+    name.className = 'forge-name';
+    name.maxLength = 12;
+    name.placeholder = '무기 이름 짓기 (선택)';
+    name.value = this.forgeName ?? chosen.stack.forge?.name ?? '';
+    name.addEventListener('input', () => { this.forgeName = name.value; });
+    name.addEventListener('keydown', (event) => event.stopPropagation());
     const apply = document.createElement('button');
     apply.className = 'btn btn-primary';
     apply.textContent = chosen.stack.forge ? '다시 넣기 (전 재료는 사라져요)' : '넣기';
     apply.disabled = !enough;
-    apply.addEventListener('click', () => { this.transport.requestForge(chosen.slot, mats); this.forceRefresh(); });
-    box.append(label, tabs, picks, preview, apply);
+    apply.addEventListener('click', () => { this.transport.requestForge(chosen.slot, mats, this.forgeName ?? ''); this.forgeName = null; this.forceRefresh(); });
+    box.append(label, tabs, picks, preview, compare, name, apply);
     panel.appendChild(box);
     return 1;
   }
@@ -2523,7 +2557,7 @@ return;
         ? `${def.displayName} ×${count} — ${shortDesc}`
         : `${def.displayName} ×${count}`;
       if (forge) {
-        btn.title = `${def.displayName} — ${forgeText(forge)} (만든 사람 ${forge.by})`;
+        btn.title = `${forge.name ? `‘${forge.name}’ ` : ''}${def.displayName} — ${forgeText(forge)} (만든 사람 ${forge.by})`;
         btn.classList.add('forged');
       }
       const icon = document.createElement('img');

@@ -433,8 +433,8 @@ export class WebRtcHostTransport implements IGameTransport {
     }
   }
 
-  public requestForge(slot: number, mats: readonly ItemId[]): void {
-    this.sim.tryForge(slot, mats);
+  public requestForge(slot: number, mats: readonly ItemId[], name?: string): void {
+    this.sim.tryForge(slot, mats, undefined, name);
   }
 
   public requestCraft(recipeId: string): CraftResult {
@@ -862,8 +862,8 @@ export class WebRtcClientTransport implements IGameTransport {
     }
   }
 
-  public requestForge(slot: number, mats: readonly ItemId[]): void {
-    this.sendAction({ type: 'forge', slot, mats });
+  public requestForge(slot: number, mats: readonly ItemId[], name?: string): void {
+    this.sendAction({ type: 'forge', slot, mats, name });
   }
 
   public requestCraft(recipeId: string): CraftResult {

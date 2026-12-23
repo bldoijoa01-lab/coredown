@@ -1390,6 +1390,12 @@ export class PixiRenderer {
 
   /** 멀리서 모양이 헷갈리는 적은 머리 위 표식으로 가른다. 돌격형·비행형은 모양으로 알 수 있어 없다. */
   private drawEnemyMark(g: Graphics, e: EnemyEntity): void {
+    if (e.rare) {
+      // 빛나는 개체는 머리 위에서 별이 깜빡인다.
+      const x = e.x * TILE_PX, y = e.y * TILE_PX - 20, r = 3 + Math.sin(this.animTime * 6 + e.id) * 1.5;
+      g.poly([x, y - r * 1.6, x + r * 0.45, y - r * 0.45, x + r * 1.6, y, x + r * 0.45, y + r * 0.45, x, y + r * 1.6, x - r * 0.45, y + r * 0.45, x - r * 1.6, y, x - r * 0.45, y - r * 0.45]).fill({ color: 0xfff3a0 }).stroke({ width: 1, color: 0x6a4a00, alpha: 0.8 });
+      return;
+    }
     if (e.boss || e.wild) return;
     const x = e.x * TILE_PX, y = e.y * TILE_PX - 17 * (e.leader || e.den ? 1.6 : 1);
     const outline = { width: 1.2, color: 0x10131a, alpha: 0.95 };
@@ -1471,10 +1477,10 @@ export class PixiRenderer {
       const lift = e.kind === 'flyer' ? 11 + Math.sin(this.animTime * 4 + e.id) * 2 - Math.max(0, e.attackTimer - e.attackCooldown + 0.3) * 30 : 0;
       vis.sprite.y = (vis.y + 0.18) * TILE_PX - lift + pose.y;
       // 공성 대장은 크고 붉게 보인다.
-      const size = e.hive ? 3.6 : e.den ? 2.2 : e.boss === 'mother' ? 3.2 : e.boss ? 2.4 : e.leader ? 1.7 : 1;
+      const size = e.hive ? 3.6 : e.den ? 2.2 : e.boss === 'mother' ? 3.2 : e.boss ? 2.4 : e.leader ? 1.7 : e.rare ? 1.35 : 1;
       vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
       vis.sprite.zIndex = e.burrowed ? (vis.y - 0.2) * 100 : (vis.y + (lift ? 1.2 : 0.18)) * 100;
-      vis.sprite.tint = frozen ? 0xff6a6a : e.hurtFlashTimer > 0 ? 0xffb3b3 : e.burnSeconds ? 0xffb070 : e.chillSeconds ? 0x9fd8ff : e.bossPhase === 'stun' || e.bossPhase === 'land' ? 0xfff08a : e.boss === 'queen' ? 0xc99bff : e.boss === 'storm' ? 0x8fd8ff : e.boss === 'colossus' ? 0xb8c4d0 : e.boss === 'mother' ? 0xff6ad5 : e.boss ? 0xff7a5c : e.leader ? 0xff9d7a : 0xffffff;
+      vis.sprite.tint = frozen ? 0xff6a6a : e.hurtFlashTimer > 0 ? 0xffb3b3 : e.burnSeconds ? 0xffb070 : e.chillSeconds ? 0x9fd8ff : e.bossPhase === 'stun' || e.bossPhase === 'land' ? 0xfff08a : e.boss === 'queen' ? 0xc99bff : e.boss === 'storm' ? 0x8fd8ff : e.boss === 'colossus' ? 0xb8c4d0 : e.boss === 'mother' ? 0xff6ad5 : e.boss ? 0xff7a5c : e.leader ? 0xff9d7a : e.rare ? 0xffe27a : 0xffffff;
     }
 
     for (const [id, vis] of this.enemyVisuals) {

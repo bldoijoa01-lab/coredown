@@ -199,6 +199,8 @@ export interface ItemDefinition {
 export interface Forge {
   readonly mats: readonly ItemId[];
   readonly by: string;
+  /** 만든 사람이 붙인 이름. */
+  name?: string;
 }
 
 export interface ItemStack {
