@@ -100,6 +100,8 @@ interface EnemyVisual {
 
 const EVENT_COLORS = { cargo: 0xd9a24a, seed: 0xd45cd4, robot: 0x9fd8e8, meteor: 0xff8a4a, bug: 0xffd83a, merchant: 0x4ac27a } as const;
 
+const SLOW_LIMIT_SEC = 4;
+
 export class PixiRenderer {
   public app!: Application;
   public canvas!: HTMLCanvasElement;
@@ -152,6 +154,9 @@ export class PixiRenderer {
   private hearths!: HearthLayer;
   private diorama: DioramaFilter | null = null;
   private dioramaOn = false;
+  /** 깊이 효과를 켠 채 느렸던 시간(초). 오래 느리면 이번 접속 동안 그 효과만 끈다. */
+  private slowSec = 0;
+  private lastDrawMs = performance.now();
   private camX = 0.5;
   private camY = 0.5;
   private walkAnimTime = 0;
@@ -589,7 +594,11 @@ export class PixiRenderer {
     } else this.castShadows.hide();
     const night = this.atmosphere.darkness;
     this.hearths.update(dt, this.objectLayer.hearths, Math.max(night, this.atmosphere.golden * 0.45), this.atmosphere.effectsEnabled);
-    const deep = this.diorama !== null && this.atmosphere.quality === 'high';
+    const deep = this.diorama !== null && this.atmosphere.quality === 'high' && this.slowSec < SLOW_LIMIT_SEC;
+    // `dt`는 느린 화면에서 잘려 들어오므로 실제 시간을 잰다. 다른 창에 다녀온 긴 공백은 0.5초로 친다.
+    const now = performance.now(), took = Math.min(0.5, (now - this.lastDrawMs) / 1000);
+    this.lastDrawMs = now;
+    if (deep) this.slowSec = Math.max(0, this.slowSec + (took > 1 / 32 ? took : -took));
     if (deep !== this.dioramaOn) { this.dioramaOn = deep; this.view.filters = deep ? [this.diorama!] : []; }
     this.diorama?.tune(this.atmosphere.golden, night, sim.player.layer < 0 ? 0 : 1, this.zoom);
 
