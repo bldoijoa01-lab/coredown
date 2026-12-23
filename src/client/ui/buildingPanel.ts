@@ -1,4 +1,4 @@
-import { AMMO_NAMES, FEATURES, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
+import { AMMO_NAMES, ERA_NAMES, RESEARCH, FEATURES, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
   type AmmoKind, type GameSimulation, type IGameTransport } from '../../core';
 
 /** 곁의 건물을 우클릭하면 뜨는 업그레이드 창. */
@@ -14,7 +14,7 @@ export class BuildingPanel {
 
   public open(sim: GameSimulation, x: number, y: number): void {
     const object = sim.world.getTile({ x, y, layer: sim.player.layer }).object;
-    const usable = FEATURES.tech && (upgradeCost(object, sim.buildingMod({ x, y, layer: sim.player.layer })) || object === TileObjectType.Assembler);
+    const usable = FEATURES.tech && (upgradeCost(object, sim.buildingMod({ x, y, layer: sim.player.layer })) || object === TileObjectType.Assembler || object === TileObjectType.ResearchStation);
     this.at = usable && Math.hypot(x + .5 - sim.player.x, y + .5 - sim.player.y) <= 5 ? { x, y } : null;
     this.sig = '';
   }
@@ -24,6 +24,31 @@ export class BuildingPanel {
     this.at = null;
     this.element.hidden = true;
     return was;
+  }
+
+  private renderResearch(sim: GameSimulation): void {
+    const tech = sim.nights?.tech;
+    const era = sim.era;
+    const head = document.createElement('p');
+    head.textContent = `${era}시대 · ${ERA_NAMES[era - 1]} (대습격 ${sim.nights?.tier ?? 0}승)`;
+    const list = document.createElement('div');
+    list.className = 'research-list';
+    for (const r of RESEARCH.filter((x) => x.era <= era && !tech?.done.includes(x.id))) {
+      const on = tech?.current === r.id;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `btn${on ? ' btn-active' : ''}`;
+      const cost = r.cost.map((c) => `${getItemDefinition(c.id).displayName} ${tech?.paid[r.id]?.[c.id] ?? 0}/${c.count}`).join(' · ');
+      button.innerHTML = `<strong>${r.name}${on ? ' · 연구 중' : ''}</strong><br />${r.desc}<br />${cost}`;
+      button.onclick = () => { this.transport().requestPickResearch(on ? null : r.id); this.sig = ''; };
+      list.appendChild(button);
+    }
+    const next = document.createElement('p');
+    const left = RESEARCH.filter((x) => x.era === era && !tech?.done.includes(x.id)).length;
+    const wins = Math.max(0, era - (sim.nights?.tier ?? 0));
+    next.textContent = era >= ERA_NAMES.length ? '우주 시대예요. 로켓은 다음 업데이트에서 만들어요.'
+      : `다음 시대: ${[left ? `연구 ${left}개` : '', wins ? `대습격 ${wins}승` : ''].filter(Boolean).join(' + ')}`;
+    this.element.append(head, list, next);
   }
 
   public update(sim: GameSimulation): void {
@@ -37,7 +62,8 @@ export class BuildingPanel {
     const level = mod?.level ?? 1;
     const max = MAX_LEVEL[sim.coreState?.level ?? 1];
     const ammo = sim.nights?.ammo;
-    const sig = JSON.stringify([coord, object, level, max, cost?.map((c) => sim.teamCount(c.id)), mod?.kind === 'ammo' && ammo]);
+    const lab = object === TileObjectType.ResearchStation;
+    const sig = JSON.stringify([coord, object, level, max, cost?.map((c) => sim.teamCount(c.id)), mod?.kind === 'ammo' && ammo, lab && [sim.nights?.tech, sim.era]]);
     if (sig === this.sig) return;
     this.sig = sig;
     this.element.hidden = false;
@@ -48,6 +74,7 @@ export class BuildingPanel {
     const desc = document.createElement('p');
     desc.textContent = spec.desc;
     this.element.replaceChildren(title, desc);
+    if (lab) this.renderResearch(sim);
 
     if (mod?.kind === 'ammo') {
       const row = document.createElement('div');

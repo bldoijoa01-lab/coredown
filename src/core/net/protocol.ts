@@ -95,6 +95,7 @@ export type PlayerAction =
   | { type: 'build'; buildingId: string; x: number; y: number }
   | { type: 'deposit_stock' }
   | { type: 'call_great_raid' }
+  | { type: 'pick_research'; id: string | null }
   | { type: 'upgrade_building'; x: number; y: number }
   | { type: 'set_ammo'; ammo: 'pierce' | 'flame' | 'frost' }
   | { type: 'antenna_signal'; direction: SignalDirection }

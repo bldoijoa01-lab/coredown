@@ -29,9 +29,9 @@ export class BuildBar {
     if (!visible) this.close();
     this.element.hidden = !visible;
     if (!visible) return;
-    const rows = BUILDINGS.map((b) => ({ b, ok: b.cost.every((c) => sim.teamCount(c.id) >= c.count) }));
+    const rows = BUILDINGS.map((b) => ({ b, locked: sim.lockedBy(b.id), ok: !sim.lockedBy(b.id) && b.cost.every((c) => sim.teamCount(c.id) >= c.count) }));
     const stock = [ItemId.Wood, ItemId.Stone].map((id) => sim.teamCount(id));
-    const sig = JSON.stringify([this.isOpen, this.selected, rows.map((r) => r.ok), stock]);
+    const sig = JSON.stringify([this.isOpen, this.selected, rows.map((r) => [r.ok, r.locked]), stock]);
     if (sig === this.sig) return;
     this.sig = sig;
 
@@ -45,12 +45,12 @@ export class BuildBar {
 
     const list = document.createElement('div');
     list.className = 'panel build-list';
-    for (const { b, ok } of rows) {
+    for (const { b, ok, locked } of rows) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = `build-item${this.selected === b.id ? ' selected' : ''}${ok ? '' : ' short'}`;
       button.title = `${b.name}: ${b.desc}`;
-      const cost = b.cost.map((c) => `${getItemDefinition(c.id).displayName} ${c.count}`).join(' · ');
+      const cost = locked ? `연구 필요: ${locked}` : b.cost.map((c) => `${getItemDefinition(c.id).displayName} ${c.count}`).join(' · ');
       button.innerHTML = `<img src="${getItemIconUrl(b.icon)}" alt="" /><strong>${b.name}</strong><span>${cost}</span>`;
       if (b.tint !== undefined) button.querySelector('img')!.style.filter = `drop-shadow(0 0 3px #${b.tint.toString(16).padStart(6, '0')}) drop-shadow(0 0 2px #${b.tint.toString(16).padStart(6, '0')})`;
       button.onclick = () => { this.selected = this.selected === b.id ? null : b.id; this.sig = ''; };

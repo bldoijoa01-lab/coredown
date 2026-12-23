@@ -12,6 +12,7 @@ const world = () => {
   // 연습 습격은 끝난 것으로 둔다.
   sim.guideFlags.add(core.prologueWaveFlag(0));
   sim.guideFlags.add(core.prologueWaveFlag(1));
+  sim.nights!.tech = { done: ['furnace', 'assembler'], current: null, paid: {} };
   return { sim, base: sim.coreCoord! };
 };
 const idle = () => core.createEmptyInput();
