@@ -5005,7 +5005,7 @@ export class GameSimulation {
     const bonus = this.world.generator.scoutRoute.bonus;
     this.grantRewards(p, wreck ? this.wreckRewards() : [{ id: ItemId.ScannerModuleItem, count: 1 }, { id: ItemId.RareIngot, count: 2 }]);
     if (!wreck) this.unlockedTechs.add('fortified_defense');
-    this.emitToast(`함선 AI · ${wreck ? `기계 부품·철 광석·${getItemDefinition(bonus.id).displayName} ${bonus.count}개를 회수했어요.` : '스캐너와 방어 기술 설계도를 해독했어요.'} ${log}${wreck ? ` 목재·돌·붉은 크리스탈을 손에 들고 다시 우클릭하면 함선을 복원해요.` : ''}`, p.id);
+    this.emitToast(`함선 AI · ${wreck ? `기계 부품·철 광석·${getItemDefinition(bonus.id).displayName} ${bonus.count}개를 회수했어요.` : '스캐너와 방어 기술 설계도를 해독했어요.'} ${log}${wreck ? ` 목재·돌·붉은 크리스탈을 모아 다시 우클릭하면 함선을 복원해요.` : ''}`, p.id);
     for (const listener of this.milestoneListeners) listener();
   }
 
@@ -5039,7 +5039,7 @@ export class GameSimulation {
     for (const listener of this.milestoneListeners) listener();
   }
 
-  /** 함선 복원 1단계: 손에 든 재료를 가방에서 필요한 만큼만 넣는다. */
+  /** 함선 복원 1단계: 가방과 창고의 재료를 필요한 만큼만 넣는다. */
   private contributeToShip(p: PlayerState, coord: TileCoord): void {
     const needs = [
       { id: ItemId.Wood, need: BALANCE.SHIP_POWER_WOOD },

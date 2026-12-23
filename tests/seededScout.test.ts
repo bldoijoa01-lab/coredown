@@ -56,7 +56,8 @@ describe('early scout layouts', () => {
     const surveyed = deserializeSimulation(withoutLayout(save(restored)));
     surveyed.tick(0, surveyInput(x, y));
     expect(readTile(surveyed, [x, y])).toBe(TileObjectType.SurveyedWreck);
-    expect(surveyed.player.inventory.countOf(ItemId.CopperOre)).toBe(5);
+    // 보상을 또 주지 않고, 가진 크리스탈 5개를 함선 복원에 넣는다.
+    expect([surveyed.player.inventory.countOf(ItemId.CopperOre), surveyed.shipContributions.get(ItemId.CopperOre)]).toEqual([0, 5]);
   });
 
   it('only awards the seeded bonus once when two teammates survey on the same tick', () => {
