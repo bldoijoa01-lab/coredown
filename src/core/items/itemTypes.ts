@@ -156,6 +156,9 @@ export enum ItemId {
   StickyBogItem = 118,
   RepairTowerItem = 119,
   WatchTowerItem = 120,
+  MortarItem = 121,
+  LaserItem = 122,
+  ShieldTowerItem = 123,
 }
 
 export interface ItemDefinition {
@@ -688,6 +691,9 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.StickyBogItem]: { id: ItemId.StickyBogItem, displayName: '끈끈이 늪', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.StickyBog, color: '#8bbf4a' },
   [ItemId.RepairTowerItem]: { id: ItemId.RepairTowerItem, displayName: '수리 탑', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.RepairTower, color: '#7dffb0' },
   [ItemId.WatchTowerItem]: { id: ItemId.WatchTowerItem, displayName: '감시탑', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.WatchTower, color: '#ffd659' },
+  [ItemId.MortarItem]: { id: ItemId.MortarItem, displayName: '박격포', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Turret, color: '#d8a35c' },
+  [ItemId.LaserItem]: { id: ItemId.LaserItem, displayName: '레이저 포탑', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Turret, color: '#ff4ad0' },
+  [ItemId.ShieldTowerItem]: { id: ItemId.ShieldTowerItem, displayName: '보호막 발생기', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.ShieldTower, color: '#58c8ff' },
   [ItemId.GathererItem]: {
     id: ItemId.GathererItem,
     displayName: '채집기',
@@ -1162,7 +1168,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.PowerSwitchItem]: { id: ItemId.PowerSwitchItem, displayName: '전력 스위치', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.PowerSwitch, color: '#83e3a9' },
   [ItemId.ElectricFenceItem]: { id: ItemId.ElectricFenceItem, displayName: '전기 울타리', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.ElectricFence, color: '#75e9ff' },
-  [ItemId.DischargeCoilItem]: { id: ItemId.DischargeCoilItem, displayName: '방전 코일 (25W · 아군 피해)', category: ItemCategory.Placeable, maxStack: 10, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.DischargeCoil, color: '#dec6ff' },
+  [ItemId.DischargeCoilItem]: { id: ItemId.DischargeCoilItem, displayName: '방전 코일', category: ItemCategory.Placeable, maxStack: 10, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.DischargeCoil, color: '#dec6ff' },
   [ItemId.Shotgun]: {
     id: ItemId.Shotgun,
     displayName: '산탄총',

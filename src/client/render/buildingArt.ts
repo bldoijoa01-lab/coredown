@@ -86,6 +86,33 @@ const watchTower: Art = { up: 34, outline: '#1d1409', draw: (r) => {
   r(2, -30, 28, 7, '#8c3f34'); r(8, -34, 16, 4, '#a9503f'); r(14, -32, 4, 2, '#ffd659');
 } };
 
+// 박격포: 모래주머니 위의 굵고 짧은 포신 자리. 3×3.
+const mortar: Art = { up: 6, outline: '#201609', draw: (r) => {
+  r(3, 22, 42, 24, '#6f6347'); r(6, 16, 36, 30, '#6f6347');
+  for (let x = 3; x < 45; x += 9) { r(x, 38, 7, 6, '#a9976b'); r(x + 3, 31, 7, 6, '#8d7d57'); }
+  r(10, 8, 28, 24, '#4a525f'); r(13, 4, 22, 28, '#4a525f'); r(13, 4, 22, 3, '#8f99a8');
+  r(15, 10, 18, 16, '#2b2f36'); r(18, 13, 12, 10, '#14161a'); r(18, 13, 12, 2, '#d8a35c');
+  for (const x of [11, 35]) r(x, 28, 3, 3, '#ffd659');
+} };
+
+// 레이저 포탑: 분홍 수정이 선 높은 탑. 2×3.
+const laser: Art = { up: 22, outline: '#220d20', draw: (r) => {
+  r(2, 32, 28, 15, '#3f3550'); r(2, 32, 28, 2, '#6c5a86'); r(6, 24, 20, 10, '#544768');
+  r(11, -2, 10, 28, '#6f5f8c'); r(11, -2, 2, 28, '#a08cc8');
+  for (let y = 2; y < 24; y += 7) r(9, y, 14, 2, '#3f3550');
+  r(7, -10, 18, 9, '#544768'); r(9, -8, 14, 5, '#ff4ad0'); r(13, -18, 6, 9, '#ff7ae0'); r(14, -22, 4, 4, '#ffd5f5'); r(15, -16, 2, 7, '#ffffff');
+  r(8, 37, 4, 5, '#ff4ad0'); r(20, 37, 4, 5, '#ff4ad0');
+} };
+
+// 보호막 발생기: 푸른 구를 인 낮은 기계. 3×2.
+const shieldTower: Art = { up: 14, outline: '#0b1a2a', draw: (r) => {
+  r(3, 14, 42, 17, '#38485c'); r(3, 14, 42, 2, '#62809c'); r(7, 8, 34, 8, '#46607a');
+  for (const x of [6, 36]) { r(x, -4, 6, 14, '#8fa0b3'); r(x, -7, 6, 4, '#58c8ff'); }
+  r(17, -6, 14, 18, '#2f8fd0'); r(14, -3, 20, 12, '#2f8fd0'); r(19, -10, 10, 5, '#58c8ff');
+  r(18, -4, 6, 6, '#c8efff'); r(17, 14, 14, 3, '#9fe4ff');
+  for (let x = 9; x < 42; x += 8) r(x, 22, 4, 5, '#58c8ff');
+} };
+
 const furnace: Art = { up: 12, outline: '#191d26', draw: (r, lit) => {
   r(3, 4, 26, 27, '#677080'); r(1, 20, 30, 11, '#565e6d');
   r(6, -4, 20, 9, '#7a8494'); r(6, -4, 20, 2, '#9aa4b5'); r(3, 4, 26, 2, '#9aa4b5');
@@ -157,7 +184,8 @@ const rocket: Art = { up: 40, outline: '#0b0e14', draw: (r, frame) => {
 
 function artOf(object: TileObjectType, size: TileSize): Art | undefined {
   switch (object) {
-    case TileObjectType.Turret: return size.w === 2 ? cannon : sniper;
+    case TileObjectType.Turret: return size.w === 3 ? mortar : size.h === 3 ? laser : size.w === 2 ? cannon : sniper;
+    case TileObjectType.ShieldTower: return shieldTower;
     case TileObjectType.Assembler: return size.w === 3 ? assembler : ammo;
     case TileObjectType.Workbench: return size.w === 4 ? eliteBench : size.h === 3 ? advancedBench : workshop;
     case TileObjectType.Furnace: return furnace;

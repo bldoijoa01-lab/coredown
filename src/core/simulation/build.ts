@@ -27,7 +27,7 @@ export interface BuildingSpec {
 /** 제작소 없이 가방 화면에서 바로 만드는 것. 로켓은 놓은 뒤 부품을 따로 조립한다. */
 export const DIRECT_BUILDINGS: ReadonlySet<string> = new Set(['workshop']);
 /** 제작소에서 하나를 만드는 데 걸리는 초. */
-export const BUILD_SECONDS: Record<string, number> = { gate: 3, spikes: 5, bog: 5, repair_tower: 40, watchtower: 40, electric_fence: 10, workshop_adv: 40, workshop_elite: 120, rocket: 120,
+export const BUILD_SECONDS: Record<string, number> = { mortar: 60, discharge_coil: 40, laser: 120, shield: 120, gate: 3, spikes: 5, bog: 5, repair_tower: 40, watchtower: 40, electric_fence: 10, workshop_adv: 40, workshop_elite: 120, rocket: 120,
   connector: 3, armored_connector: 3, wood_wall: 3, stone_wall: 3, reinforced_wall: 3, torch: 3,
   chest: 10, miner: 15, gatherer: 15, turret: 15, planter: 15,
   furnace: 40, ammo: 40, cannon: 40, lab: 40, assembler: 40,
@@ -39,13 +39,15 @@ export const ORDER_CAP = 100;
 /** 코어 등급이 올라야 열리는 것(기획서 전체 구조도). */
 export const CORE_LEVEL_LOCKS: Record<string, number> = { cannon: 2, stone_wall: 2, ammo: 2, lab: 2, turret: 3, bog: 3 };
 /** 연구 없이 시대만 되면 열리는 건물. */
-export const ERA_LOCKS: Record<string, number> = { reinforced_wall: 2, watchtower: 2, electric_fence: 2, workshop_adv: 2, workshop_elite: 4 };
+export const ERA_LOCKS: Record<string, number> = { reinforced_wall: 2, watchtower: 2, electric_fence: 2, mortar: 3, discharge_coil: 3, laser: 4, shield: 4, workshop_adv: 2, workshop_elite: 4 };
 
 /** 방어 건물 값(초안). */
 export const DEFENSE = {
   SPIKE_DAMAGE: 6, SPIKE_SECONDS: 0.6, BOG_SPEED: 0.5,
   REPAIR_RADIUS: 5, REPAIR_HP: 4, REPAIR_SECONDS: 2,
   WATCH_RADIUS: 6, WATCH_RANGE: 2, WATCH_WARN: 30,
+  MORTAR_MIN: 4, LASER_RAMP: 0.15, LASER_MAX: 4,
+  SHIELD_RADIUS: 6, SHIELD_SECONDS: 8, SHIELD_COOLDOWN: 60,
 } as const;
 /** 연결기와 코어가 설비를 잇는 거리(칸). */
 export const CONNECT_RADIUS = 8;
@@ -116,6 +118,10 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'repair_tower', item: ItemId.RepairTowerItem, size: size(2, 2), object: TileObjectType.RepairTower, name: '수리 탑', icon: ItemId.RepairTowerItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 40), c(ItemId.CopperOre, 10)], desc: `이어 두면 ${DEFENSE.REPAIR_RADIUS}칸 안의 건물을 아주 천천히 고쳐요` },
   { id: 'watchtower', bench: 2, item: ItemId.WatchTowerItem, size: size(2, 2), object: TileObjectType.WatchTower, name: '감시탑', icon: ItemId.WatchTowerItem, cost: [c(ItemId.Wood, 40), c(ItemId.Stone, 40), c(ItemId.IronIngot, 5)], desc: `이어 두면 습격을 일찍 알리고 ${DEFENSE.WATCH_RADIUS}칸 안 포탑이 더 멀리 쏴요` },
   { id: 'electric_fence', bench: 2, item: ItemId.ElectricFenceItem, object: TileObjectType.ElectricFence, name: '전기 울타리', icon: ItemId.ElectricFenceItem, cost: [c(ItemId.Stone, 10), c(ItemId.IronIngot, 2)], desc: '이어 두면 닿은 적을 감전시키고 늦춰요' },
+  { id: 'mortar', bench: 2, item: ItemId.MortarItem, size: size(3, 3), kind: 'mortar', tint: 0xd8a35c, object: TileObjectType.Turret, name: '박격포', icon: ItemId.MortarItem, cost: [c(ItemId.Stone, 60), c(ItemId.IronIngot, 15)], desc: `멀리 뭉친 적을 폭격해요. ${DEFENSE.MORTAR_MIN}칸 안은 못 쏴요` },
+  { id: 'discharge_coil', bench: 2, item: ItemId.DischargeCoilItem, object: TileObjectType.DischargeCoil, name: '방전 코일', icon: ItemId.DischargeCoilItem, cost: [c(ItemId.Stone, 20), c(ItemId.IronIngot, 8)], desc: '이어 두면 둘레를 한꺼번에 감전시켜요. 곁의 팀원도 맞아요' },
+  { id: 'laser', bench: 3, item: ItemId.LaserItem, size: size(2, 3), kind: 'laser', tint: 0xff4ad0, object: TileObjectType.Turret, name: '레이저 포탑', icon: ItemId.LaserItem, cost: [c(ItemId.MechanicalPart, 15), c(ItemId.AlloyPlate, 5), c(ItemId.Glass, 10)], desc: '한 놈을 오래 지질수록 세져요. 보스에 강해요' },
+  { id: 'shield', bench: 3, item: ItemId.ShieldTowerItem, size: size(3, 2), object: TileObjectType.ShieldTower, name: '보호막 발생기', icon: ItemId.ShieldTowerItem, cost: [c(ItemId.MechanicalPart, 20), c(ItemId.AlloyPlate, 10)], desc: `이어 두면 코어 둘레가 맞을 때 ${DEFENSE.SHIELD_SECONDS}초 동안 막아요` },
   { id: 'torch', item: ItemId.TorchItem, object: TileObjectType.Torch, name: '횃불', icon: ItemId.TorchItem, cost: [c(ItemId.Wood, 2)], desc: '밤을 밝혀요' },
   { id: 'chest', item: ItemId.ChestItem, object: TileObjectType.Chest, name: '상자', icon: ItemId.ChestItem, cost: [c(ItemId.Wood, 10)], desc: '장비를 보관해요' },
   { id: 'furnace', item: ItemId.FurnaceItem, size: size(2, 2), object: TileObjectType.Furnace, name: '용광로', icon: ItemId.FurnaceItem, cost: [c(ItemId.Stone, 30)], desc: '이어 두면 창고의 광석을 알아서 구워요' },
@@ -132,10 +138,10 @@ export const buildingForItem = (item: ItemId): BuildingSpec | undefined => BUILD
 export const findBuilding = (id: string): BuildingSpec | undefined => BUILDINGS.find((b) => b.id === id);
 export const buildingFor = (object: TileObjectType, kind?: BuildingKind): BuildingSpec | undefined => BUILDINGS.find((b) => b.object === object && b.kind === kind);
 
-export type BuildingKind = 'cannon' | 'frost' | 'flame' | 'sniper' | 'ammo' | 'armored' | 'advanced' | 'elite';
+export type BuildingKind = 'cannon' | 'frost' | 'flame' | 'sniper' | 'mortar' | 'laser' | 'ammo' | 'armored' | 'advanced' | 'elite';
 /** 제작대 단계별 이름. 위 단계는 아래 단계 것도 만든다. */
 export const BENCH_NAMES = ['', '제작소', '고급 제작대', '첨단 제작대'] as const;
-export type TurretKind = 'cannon' | 'frost' | 'flame' | 'sniper';
+export type TurretKind = 'cannon' | 'frost' | 'flame' | 'sniper' | 'mortar' | 'laser';
 export type AmmoKind = 'pierce' | 'flame' | 'frost';
 /** 건물 하나의 종류와 등급(없으면 1). */
 export interface BuildingMod { kind?: BuildingKind; level?: number }
@@ -152,6 +158,8 @@ export const TURRET_STATS: Record<'arrow' | TurretKind, TurretStats> = {
   frost: { damage: 6, interval: 0.8, range: 6, chill: 2, color: '#8fe0ff' },
   flame: { damage: 5, interval: 0.35, range: 4.5, burn: 3, splash: 0.9, color: '#ff6a4a' },
   sniper: { damage: 130, interval: 3, range: 13, armorPierce: true, color: '#d3b0ff' },
+  mortar: { damage: 60, interval: 3.5, range: 12, splash: 2.2, flyerMult: 0.35, color: '#e8b878' },
+  laser: { damage: 7, interval: 0.2, range: 7, armorPierce: true, color: '#ff5ad8' },
 };
 
 /** 코어 등급마다 올릴 수 있는 최고 단계. */

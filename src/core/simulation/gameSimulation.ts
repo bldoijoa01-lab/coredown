@@ -225,6 +225,7 @@ function isPlayerBuiltStructure(obj: TileObjectType): boolean {
     case TileObjectType.StickyBog:
     case TileObjectType.RepairTower:
     case TileObjectType.WatchTower:
+    case TileObjectType.ShieldTower:
     case TileObjectType.Core:
       return true;
     default:
@@ -4183,8 +4184,7 @@ export class GameSimulation {
       }
       if (aimedObj === TileObjectType.ElectricFence || aimedObj === TileObjectType.DischargeCoil) {
         this.tryRelinkPowerNode(aimed, p);
-        const sat = Math.round(this.power.satisfactionOf(tileKey(aimed)) * 100);
-        this.emitToast(aimedObj === TileObjectType.ElectricFence ? '전기 울타리 · 연결되어 있으면 닿은 적을 감전·둔화' : `방전 코일 · 전력 ${sat}% · 4타일 안 아군 피해 주의`, p.id); return;
+        this.emitToast(aimedObj === TileObjectType.ElectricFence ? '전기 울타리 · 연결되어 있으면 닿은 적을 감전·둔화' : '방전 코일 · 연결되어 있으면 둘레를 감전. 4칸 안 팀원도 맞아요', p.id); return;
       }
       if (aimedObj === TileObjectType.Core) {
         p.openChestCoord = null;
@@ -5565,7 +5565,12 @@ return;
         const dx = e.x - tx;
         const dy = e.y - ty;
         const dSq = dx * dx + dy * dy;
-        if (kind === 'sniper') {
+        if (kind === 'mortar') {
+          if (dSq > range * range || dSq < DEFENSE.MORTAR_MIN ** 2) continue;
+          // 가장 많이 뭉친 곳. 비행형은 덜 친다.
+          const crowd = this.enemies.reduce((sum, o) => sum + (o.layer === e.layer && !o.burrowed && Math.hypot(o.x - e.x, o.y - e.y) <= stats.splash! ? (o.kind === 'flyer' ? stats.flyerMult! : 1) : 0), 0);
+          if (crowd > toughest) { toughest = crowd; target = e; }
+        } else if (kind === 'sniper' || kind === 'laser') {
           // 저격은 대장, 그다음 가장 튼튼한 적을 고른다.
           const weight = e.leader ? Infinity : e.maxHp;
           if (dSq <= range * range && weight > toughest) { toughest = weight; target = e; }
@@ -5580,7 +5585,7 @@ return;
           const dx = n.x - tx;
           const dy = n.y - ty;
           const dSq = dx * dx + dy * dy;
-          if (dSq <= bestDistSq) {
+          if (dSq <= bestDistSq && !(kind === 'mortar' && dSq < DEFENSE.MORTAR_MIN ** 2)) {
             bestDistSq = dSq;
             target = n;
           }
@@ -5593,7 +5598,13 @@ return;
         if (t.fireTimer <= 0) {
           t.fireTimer = (this.turretInterval() * (stats.interval / TURRET_STATS.arrow.interval)) / Math.min(1, powerSat);
           const ammo = this.nights?.ammo;
-          const special = ammo && ammo.charges > 0 ? ammo.type : null;
+          // 레이저는 총알을 먹지 않는다.
+          const special = kind !== 'laser' && ammo && ammo.charges > 0 ? ammo.type : null;
+          if (kind === 'laser') {
+            t.ramp = t.rampTarget === target.id ? (t.ramp ?? 0) + 1 : 0;
+            t.rampTarget = target.id;
+          }
+          const ramp = kind === 'laser' ? Math.min(DEFENSE.LASER_MAX, 1 + (t.ramp ?? 0) * DEFENSE.LASER_RAMP) : 1;
           if (special) ammo!.charges -= 1;
           this.spawnProjectile(
             'turret',
@@ -5601,8 +5612,8 @@ return;
             ty,
             t.coord.layer,
             t.aimAngleRad,
-            BALANCE.TURRET_PROJECTILE_SPEED * (kind === 'sniper' ? 2 : 1),
-            Math.round(this.turretDamage(t.coord) * (stats.damage / TURRET_STATS.arrow.damage) * levelScale(mod?.level) * (special === 'pierce' ? AMMO.PIERCE_DAMAGE : 1) * (kind === 'cannon' && this.researched('cannon') ? RESEARCH_EFFECT.CANNON : 1)),
+            BALANCE.TURRET_PROJECTILE_SPEED * (kind === 'sniper' || kind === 'laser' ? 2 : 1),
+            Math.round(this.turretDamage(t.coord) * (stats.damage / TURRET_STATS.arrow.damage) * levelScale(mod?.level) * (special === 'pierce' ? AMMO.PIERCE_DAMAGE : 1) * (kind === 'cannon' && this.researched('cannon') ? RESEARCH_EFFECT.CANNON : 1) * ramp),
             1.4,
             range + 1.5,
             stats.color,
@@ -5615,6 +5626,12 @@ return;
             armorPierce: special === 'pierce' || stats.armorPierce,
             flyerMult: stats.flyerMult,
           });
+          if (kind === 'mortar') {
+            // 총구에서 노린 자리까지만 날아간다.
+            const shell = this.projectiles[this.projectiles.length - 1]!;
+            shell.lobbed = true;
+            shell.remainingDistance = Math.hypot(target.x - shell.x, target.y - shell.y);
+          }
         }
       } else {
         t.targetEnemyId = null;
@@ -6232,6 +6249,17 @@ return;
       p.x += stepX;
       p.y += stepY;
       p.remainingDistance -= Math.hypot(stepX, stepY);
+
+      if (p.lobbed) {
+        if (p.remainingDistance > 0) continue;
+        for (const e of this.enemies.filter((o) => o.layer === p.layer && !o.burrowed && Math.hypot(o.x - p.x, o.y - p.y) <= (p.splash ?? 0))) {
+          this.damageEnemy(e, Math.round(p.damage * (e.kind === 'flyer' ? p.flyerMult ?? 1 : 1)), 0, 0, p.armorPierce);
+        }
+        for (const n of this.nests.filter((o) => o.layer === p.layer && Math.hypot(o.x - p.x, o.y - p.y) <= (p.splash ?? 0))) this.damageNest(n, p.damage, null);
+        for (const l of this.explosionListeners) l({ x: p.x, y: p.y, radius: p.splash ?? 1 });
+        this.projectiles.splice(i, 1);
+        continue;
+      }
 
       if (p.remainingDistance <= 0) {
         this.projectiles.splice(i, 1);
@@ -7164,6 +7192,24 @@ return;
 
   /** 감시탑이 하나라도 이어져 있는지. 방어 건물 틱에서 갱신한다. */
   private watching = false;
+  private shielding = false;
+
+  /** 보호막이 지금 켜져 있는지. */
+  public get shieldUp(): boolean {
+    return this.threat.elapsedActiveTime < (this.nights?.shield?.until ?? 0);
+  }
+
+  /** 코어 둘레가 맞으면 이어진 발생기가 잠깐 막는다. */
+  private shieldBlocks(coord: TileCoord): boolean {
+    const core = this.coreCoord, n = this.nights;
+    if (!n || !core || coord.layer !== core.layer || Math.hypot(coord.x - core.x, coord.y - core.y) > DEFENSE.SHIELD_RADIUS) return false;
+    if (this.shieldUp) return true;
+    const now = this.threat.elapsedActiveTime;
+    if (!this.shielding || now < (n.shield?.ready ?? 0)) return false;
+    n.shield = { until: now + DEFENSE.SHIELD_SECONDS, ready: now + DEFENSE.SHIELD_SECONDS + DEFENSE.SHIELD_COOLDOWN };
+    this.emitToast(`보호막이 켜졌어요! ${DEFENSE.SHIELD_SECONDS}초 동안 코어 둘레를 막아요.`);
+    return true;
+  }
 
   private tickDefenseBuildings(dt: number): void {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -7180,6 +7226,7 @@ return;
     const built = [...this.world.getModifiedTiles()];
     const linked = (object: TileObjectType) => built.filter((t) => t.newTile.object === object && this.isLinked(t.coord, hubs));
     this.watching = linked(TileObjectType.WatchTower).length > 0;
+    this.shielding = linked(TileObjectType.ShieldTower).length > 0;
     const towers = linked(TileObjectType.RepairTower);
     if (!towers.length) return;
     for (const { coord, newTile } of built) {
@@ -7433,6 +7480,7 @@ return;
       this.damageEnemy(by, CARD_FX.SHOCK_WALL_DAMAGE, 0, 0, true);
     }
     if (isWall && this.hasCard('glass')) damage *= CARD_FX.GLASS_WALL_HURT;
+    if (this.shieldBlocks(coord)) return;
     const core = this.coreState;
 
     // Core Emergency Shield makes the Core completely invulnerable for 10s
