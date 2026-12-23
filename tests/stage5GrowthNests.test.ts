@@ -1,9 +1,7 @@
-import './classicRules';
 import { describe, expect, it } from 'vitest';
 import {
   BALANCE,
   BiomeType,
-  CORE_LEVELS,
   GameSimulation,
   GroundType,
   ItemId,
@@ -43,50 +41,6 @@ function setupWithCore(seed = 505): GameSimulation {
 }
 
 describe('Stage 5: Core Upgrades, Emergency Shield & 3 Modules', () => {
-  it('upgrades Core Lv1 -> Lv2 -> Lv3 with HP, radius, slots, aux watts, and threat bonus', () => {
-    const sim = setupWithCore(501);
-    expect(sim.coreState?.level).toBe(1);
-    expect(sim.coreState?.maxHp).toBe(CORE_LEVELS[1].maxHp);
-    expect(sim.coreBuildRadius).toBe(CORE_LEVELS[1].buildRadius);
-
-    // Measure Lv1 threat gain over 60s (day)
-    const lv1Before = sim.threat.threatLevel;
-    sim.timeOfDay = 0.5;
-    sim.threat.tick(60, false);
-    const lv1Gain = sim.threat.threatLevel - lv1Before;
-
-    // Upgrade to Lv2
-    sim.player.inventory.addItem(ItemId.CopperIngot, 20);
-    sim.player.inventory.addItem(ItemId.IronIngot, 15);
-    sim.player.inventory.addItem(ItemId.NestCrystal, 3);
-    expect(sim.tryUpgradeCore()).toEqual({ ok: true });
-    expect(sim.coreState?.level).toBe(2);
-    expect(sim.coreState?.maxHp).toBe(1200);
-    expect(sim.coreState?.hp).toBe(1200);
-    expect(sim.coreBuildRadius).toBe(26);
-    expect(sim.power.nodes.get(tileKey(sim.coreCoord!))?.supplyWatts).toBe(80);
-    expect(sim.threat.coreLevel).toBe(2);
-
-    // Upgrade to Lv3
-    sim.player.inventory.addItem(ItemId.IronIngot, 40);
-    sim.player.inventory.addItem(ItemId.RareIngot, 20);
-    sim.player.inventory.addItem(ItemId.NestCrystal, 8);
-    expect(sim.tryUpgradeCore()).toEqual({ ok: true });
-    expect(sim.coreState?.level).toBe(3);
-    expect(sim.coreState?.maxHp).toBe(2500);
-    expect(sim.coreBuildRadius).toBe(36);
-    expect(sim.power.nodes.get(tileKey(sim.coreCoord!))?.supplyWatts).toBe(120);
-    expect(sim.threat.coreLevel).toBe(3);
-
-    // Lv3 threat gain per 60s must exceed Lv1 gain
-    const lv3Before = sim.threat.threatLevel;
-    sim.threat.tick(60, false);
-    const lv3Gain = sim.threat.threatLevel - lv3Before;
-    expect(lv3Gain).toBeGreaterThan(lv1Gain);
-
-    // Further upgrade rejected at max level
-    expect(sim.tryUpgradeCore()).toEqual({ ok: false, reason: 'max_level' });
-  });
 
   it('activates Emergency Shield: 8-tile 150 dmg + knockback (unburrows burrower), 10s invuln, 480s cooldown', () => {
     const sim = setupWithCore(502);
@@ -214,130 +168,6 @@ describe('Stage 5: Geothermal Generator & Rare Ore Smelting', () => {
     sim.timeOfDay = 0.95; // deep night
     sim.tick(0.2, createEmptyInput());
     expect(sim.power.nodes.get(geoId)?.supplyWatts).toBe(BALANCE.POWER_GEOTHERMAL_WATTS);
-  });
-
-  it('reaches a generated volcanic vent from Core Lv2 and restores an isolated branch without replacing its wires', () => {
-    const sim = setupWithCore(504);
-    const inventory = sim.player.inventory;
-    inventory.addItem(ItemId.CopperIngot, 20);
-    inventory.addItem(ItemId.IronIngot, 15);
-    inventory.addItem(ItemId.NestCrystal, 3);
-    expect(sim.tryUpgradeCore().ok).toBe(true);
-    const coreId = tileKey(sim.coreCoord!);
-    const tile = (x: number, y: number) => ({ x, y, layer: 0 });
-    const near = (x: number, y: number) => {
-      sim.player.x = x + 0.5;
-      sim.player.y = y + 1.5;
-    };
-    const clear = (x: number, y: number) => sim.world.setTile(
-      tile(x, y), createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, TileObjectType.None),
-    );
-    const candidates = [];
-    for (let x = 96; x <= 150; x++) {
-      for (let y = -35; y <= 35; y++) candidates.push(tile(x, y));
-    }
-    const vent = candidates.find((coord) => sim.world.getTile(coord).ground === GroundType.GeothermalVent);
-    expect(vent).toBeDefined();
-    const { x, y } = vent!;
-    const geoId = tileKey(vent!);
-    inventory.addItem(ItemId.GeothermalGeneratorItem, 1);
-    near(x, y);
-    placeItem(sim, ItemId.GeothermalGeneratorItem, x, y);
-    expect(inventory.countOf(ItemId.GeothermalGeneratorItem)).toBe(1);
-
-    // A closer but unconnected relay must not capture the first hop.
-    inventory.addItem(ItemId.RelayItem, 20);
-    clear(22, 0);
-    near(22, 0);
-    placeItem(sim, ItemId.RelayItem, 22, 0);
-    expect(sim.power.isConnected(coreId, tileKey(tile(22, 0)))).toBe(false);
-    const placeRelay = (rx: number, ry: number) => {
-      clear(rx, ry);
-      near(rx, ry);
-      placeItem(sim, ItemId.RelayItem, rx, ry);
-      const id = tileKey(tile(rx, ry));
-      expect(sim.power.isConnected(coreId, id)).toBe(true);
-      return id;
-    };
-    const first = placeRelay(16, 0);
-    const steps = Math.ceil(Math.hypot(x - 16, y) / 12);
-    const second = tile(16 + Math.round((x - 16) / steps), Math.round(y / steps));
-    for (let i = 1; i < steps; i++) {
-      placeRelay(16 + Math.round((x - 16) * i / steps), Math.round(y * i / steps));
-    }
-    near(x, y);
-    placeItem(sim, ItemId.GeothermalGeneratorItem, x, y);
-    expect(sim.power.isConnected(coreId, geoId)).toBe(true);
-    inventory.addItem(ItemId.OxygenGeneratorItem, 1);
-    clear(x, y - 1);
-    near(x, y - 1);
-    placeItem(sim, ItemId.OxygenGeneratorItem, x, y - 1);
-    const oxygenId = tileKey(tile(x, y - 1));
-    for (const time of [0.5, 0.95]) {
-      sim.timeOfDay = time;
-      sim.tick(0.1, createEmptyInput());
-      expect(sim.getCorePowerStats()?.supplyWatts).toBe(CORE_LEVELS[2].auxWatts + BALANCE.POWER_GEOTHERMAL_WATTS);
-      expect(sim.power.satisfactionOf(oxygenId)).toBe(1);
-    }
-
-    const secondId = tileKey(second);
-    const link = [...sim.power.links.values()].find(({ a, b }) => a === secondId && b === first)!;
-    expect(link).toBeDefined();
-    sim.power.damageLink(link.id, link.hp);
-    sim.tick(0.1, createEmptyInput());
-    const surviving = [...sim.power.links.keys()];
-    expect(sim.power.isConnected(secondId, geoId)).toBe(true);
-    expect(sim.power.satisfactionOf(oxygenId)).toBe(1); // The branch runs on local geothermal power.
-    expect(sim.isInBuildArea(vent!)).toBe(false);
-    expect(sim.getCorePowerStats()?.supplyWatts).toBe(CORE_LEVELS[2].auxWatts);
-
-    inventory.addItem(ItemId.IronIngot, 2);
-    const repairAt = (rx: number, ry: number) => {
-      near(rx, ry);
-      sim.tick(0.02, {
-        ...createEmptyInput(slotOf(inventory, ItemId.IronIngot)),
-        aimWorldX: rx + 0.5, aimWorldY: ry + 0.5, interactPressed: true,
-      });
-    };
-    repairAt(x, y);
-    expect(inventory.countOf(ItemId.IronIngot)).toBe(2); // No rooted hub in range here.
-    repairAt(second.x, second.y);
-    expect(inventory.countOf(ItemId.IronIngot)).toBe(0);
-    expect([...sim.power.links.values()].find(({ id }) => !surviving.includes(id))?.tier).toBe('iron');
-    expect(surviving.every((id) => sim.power.links.has(id))).toBe(true);
-    expect(sim.isInBuildArea(vent!)).toBe(true);
-    expect(sim.getCorePowerStats()?.nodeIds).toContain(geoId);
-  });
-
-  it('mines RareOreWall with IronPickaxe and smelts RareOre into RareIngot', () => {
-    const sim = setupWithCore(505);
-    sim.world.setTile(
-      { x: 1, y: 1, layer: 0 },
-      createTileWithObject(GroundType.RockFloor, BiomeType.DeepRocks, TileObjectType.RareOreWall),
-    );
-    sim.player.inventory.addItem(ItemId.IronPickaxe, 1);
-    const pickSlot = slotOf(sim.player.inventory, ItemId.IronPickaxe);
-    for (let i = 0; i < 6; i++) {
-      sim.tick(0.4, {
-        ...createEmptyInput(pickSlot),
-        aimWorldX: 1.5,
-        aimWorldY: 1.5,
-        primaryPressed: true,
-      });
-    }
-    expect(sim.player.inventory.countOf(ItemId.RareOre)).toBeGreaterThanOrEqual(2);
-
-    // Smelt RareOre in Furnace -> RareIngot
-    sim.player.inventory.addItem(ItemId.FurnaceItem, 1);
-    sim.player.inventory.addItem(ItemId.Wood, 1);
-    placeItem(sim, ItemId.FurnaceItem, 0, 1);
-    sim.tick(0.02, { ...createEmptyInput(), aimWorldX: 0.5, aimWorldY: 1.5, interactPressed: true });
-    expect(sim.tryLoadFurnaceFuel(1)).toBe(true);
-    expect(sim.tryLoadFurnaceOre(ItemId.RareOre, 1)).toBe(true);
-    sim.tick(BALANCE.FURNACE_SMELT_SECONDS + 0.1, createEmptyInput());
-    expect(sim.getOpenFurnaceState()?.outputIngot).toBe(ItemId.RareIngot);
-    expect(sim.tryCollectFurnaceOutput()).toBe(1);
-    expect(sim.player.inventory.countOf(ItemId.RareIngot)).toBe(1);
   });
 });
 

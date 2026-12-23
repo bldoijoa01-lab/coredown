@@ -1,4 +1,3 @@
-import './classicRules';
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
 
@@ -61,28 +60,6 @@ describe('새 적', () => {
     expect(back).toBe(18);
     expect(front).toBeLessThanOrEqual(5);
     expect(at.x).toBeDefined();
-  });
-
-  it('포자는 떨어질 자리를 먼저 보이고 구름은 산소를 줄이며 방독면이 막는다', () => {
-    const { sim, p } = field();
-    const spore = sim.spawnEnemy('spore', p.x + 5, p.y, 0);
-    sim.tick(.05, idle());
-    expect(sim.sporeClouds[0]!.fly).toBeGreaterThan(0);
-    const hp = p.hp;
-    for (let i = 0; i < 40; i++) sim.tick(.05, idle());
-    expect(p.oxygen).toBeLessThan(90);
-    expect(p.hp).toBeLessThan(hp);
-    p.inventory.addItem(ItemId.SporeMask, 1);
-    const kept = p.hp;
-    spore.attackTimer = 99;
-    for (let i = 0; i < 40; i++) sim.tick(.05, idle());
-    expect(p.hp).toBeGreaterThanOrEqual(kept);
-    expect(p.oxygen).toBe(100);
-
-    const mirror = new core.GameSimulation(11, 256, { worldLayout: 'crash_site' });
-    sim.sporeClouds.push({ id: 1, x: 1, y: 1, layer: 0, fromX: 0, fromY: 0, fly: 0, life: 3 });
-    core.applyStatePacket(mirror, core.buildStatePacket(sim, 1, p.id));
-    expect(mirror.sporeClouds.length).toBe(sim.sporeClouds.length);
   });
 
   it('새 둥지는 이름 있는 습격을 보내고 구성이 다르다', () => {
@@ -173,17 +150,6 @@ describe('전설 장비', () => {
 describe('차례로 열리는 제작 목록', () => {
   const recipes = new core.CraftingSystem().recipes;
   const shown = (flags: Set<string>, techs = new Set<string>()) => recipes.filter((r) => core.isRecipeRevealed(r, flags, techs));
-
-  it('처음에는 적고 재료를 만나면 늘어난다', () => {
-    const { sim, p } = field();
-    const start = shown(sim.guideFlags).length;
-    expect(start).toBeLessThan(recipes.length / 3);
-    p.inventory.addItem(ItemId.CopperIngot, 1);
-    for (const id of [ItemId.Wood, ItemId.Stone, ItemId.Fiber]) p.inventory.addItem(id, 1);
-    sim.tick(1.1, idle());
-    expect(shown(sim.guideFlags).length).toBeGreaterThan(start);
-    expect(core.nextMaterial(recipes, sim.guideFlags, new Set())).not.toBeNull();
-  });
 
   it('예전 저장은 전부 열리고 새 저장은 이어서 열린다', () => {
     const { sim } = field();

@@ -1,19 +1,13 @@
-import './classicRules';
 import { describe, expect, it } from 'vitest';
 import {
   BALANCE,
-  BiomeType,
   GamePhase,
   GameSimulation,
-  GroundType,
   HOTBAR_SLOT_COUNT,
   Inventory,
   ItemId,
   LocalTransport,
-  TileObjectType,
   createEmptyInput,
-  createTileWithObject,
-  isObjectSolid,
   tileKey,
   type CorePulseEvent,
   type ExplosionEvent,
@@ -58,147 +52,6 @@ function addCharger(
 }
 
 describe('Coredown Stage 2 (v0.5)', () => {
-  it('supports 4 tool types: Axe bonus, Shovel grass/dirt toggle, and Wrench repair/reclaim', () => {
-    const sim = new GameSimulation(42);
-    sim.world.setTile(
-      { x: 2, y: 0, layer: 0 },
-      createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.AlienTree),
-    );
-    sim.world.setTile(
-      { x: 2, y: 1, layer: 0 },
-      createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.None),
-    );
-    sim.world.setTile(
-      { x: 1, y: 1, layer: 0 },
-      createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.WoodWall),
-    );
-
-    // StoneAxe chops AlienTree faster (1.5x multiplier vs pickaxe/hand)
-    sim.player.inventory.addItem(ItemId.StoneAxe, 1);
-    const axeSlot = findSlot(sim.player.inventory, ItemId.StoneAxe);
-    const treeBefore = sim.world.getTile({ x: 2, y: 0, layer: 0 }).objectHp;
-    sim.tick(0.02, {
-      ...createEmptyInput(axeSlot),
-      aimWorldX: 2.5,
-      aimWorldY: 0.5,
-      primaryPressed: true,
-    });
-    const treeAfterAxe = sim.world.getTile({ x: 2, y: 0, layer: 0 }).objectHp;
-    expect(treeBefore - treeAfterAxe).toBeGreaterThan(20);
-
-    // StoneShovel toggles Grass <-> Dirt
-    sim.player.inventory.addItem(ItemId.StoneShovel, 1);
-    const shovelSlot = findSlot(sim.player.inventory, ItemId.StoneShovel);
-    sim.tick(0.4, {
-      ...createEmptyInput(shovelSlot),
-      aimWorldX: 2.5,
-      aimWorldY: 1.5,
-      primaryPressed: true,
-    });
-    expect(sim.world.getTile({ x: 2, y: 1, layer: 0 }).ground).toBe(GroundType.Dirt);
-    sim.tick(0.4, {
-      ...createEmptyInput(shovelSlot),
-      aimWorldX: 2.5,
-      aimWorldY: 1.5,
-      primaryPressed: true,
-    });
-    expect(sim.world.getTile({ x: 2, y: 1, layer: 0 }).ground).toBe(GroundType.Grass);
-
-    // StoneWrench repairs damaged wall and Core HP
-    const wall = sim.world.getTile({ x: 1, y: 1, layer: 0 });
-    wall.objectHp = 20;
-    sim.world.setTile({ x: 1, y: 1, layer: 0 }, wall);
-    sim.player.inventory.addItem(ItemId.StoneWrench, 1);
-    const wrenchSlot = findSlot(sim.player.inventory, ItemId.StoneWrench);
-    sim.tick(0.4, {
-      ...createEmptyInput(wrenchSlot),
-      aimWorldX: 1.5,
-      aimWorldY: 1.5,
-      primaryPressed: true,
-    });
-    expect(sim.world.getTile({ x: 1, y: 1, layer: 0 }).objectHp).toBeGreaterThan(20);
-
-    // Place Core and damage it, then repair with Wrench
-    const coreSlot = findSlot(sim.player.inventory, ItemId.CoreKit);
-    sim.tick(0.02, {
-      ...createEmptyInput(coreSlot),
-      aimWorldX: -1.5,
-      aimWorldY: 0.5,
-      primaryPressed: true,
-    });
-    expect(sim.coreState).not.toBeNull();
-    sim.coreState!.hp = 400;
-    sim.tick(0.4, {
-      ...createEmptyInput(wrenchSlot),
-      aimWorldX: -1.5,
-      aimWorldY: 0.5,
-      primaryPressed: true,
-    });
-    expect(sim.coreState!.hp).toBeGreaterThan(400);
-
-    // Wrench E-reclaim removes built wall and refunds item
-    sim.tick(0.02, {
-      ...createEmptyInput(wrenchSlot),
-      aimWorldX: 1.5,
-      aimWorldY: 1.5,
-      interactPressed: true,
-    });
-    expect(sim.world.getTile({ x: 1, y: 1, layer: 0 }).object).toBe(TileObjectType.None);
-    expect(sim.player.inventory.countOf(ItemId.WoodWallItem)).toBe(1);
-
-    // Wrench E-reclaim refuses non-empty Chest
-    sim.player.inventory.addItem(ItemId.ChestItem, 1);
-    sim.player.inventory.addItem(ItemId.Stone, 5);
-    const chestSlot = findSlot(sim.player.inventory, ItemId.ChestItem);
-    sim.tick(0.02, {
-      ...createEmptyInput(chestSlot),
-      aimWorldX: 1.5,
-      aimWorldY: 1.5,
-      primaryPressed: true,
-    });
-    sim.chests.get(tileKey({ x: 1, y: 1, layer: 0 }))!.addItem(ItemId.Stone, 3);
-    sim.tick(0.02, {
-      ...createEmptyInput(wrenchSlot),
-      aimWorldX: 1.5,
-      aimWorldY: 1.5,
-      interactPressed: true,
-    });
-    expect(sim.world.getTile({ x: 1, y: 1, layer: 0 }).object).toBe(TileObjectType.Chest);
-  });
-
-  it('places Furnace (solid), smelts CopperOre with Wood fuel, and collects CopperIngot', () => {
-    const sim = new GameSimulation(42);
-    expect(isObjectSolid(TileObjectType.Furnace)).toBe(true);
-    expect(isObjectSolid(TileObjectType.Turret)).toBe(true);
-
-    sim.player.inventory.addItem(ItemId.FurnaceItem, 1);
-    sim.player.inventory.addItem(ItemId.Wood, 2);
-    sim.player.inventory.addItem(ItemId.CopperOre, 3);
-    const fSlot = findSlot(sim.player.inventory, ItemId.FurnaceItem);
-
-    sim.tick(0.02, {
-      ...createEmptyInput(fSlot),
-      aimWorldX: 2.5,
-      aimWorldY: 0.5,
-      primaryPressed: true,
-    });
-    expect(sim.world.getTile({ x: 2, y: 0, layer: 0 }).object).toBe(TileObjectType.Furnace);
-
-    sim.tick(0.02, { ...createEmptyInput(), aimWorldX: 2.5, aimWorldY: 0.5, interactPressed: true });
-    expect(sim.openFurnaceCoord).toEqual({ x: 2, y: 0, layer: 0 });
-    expect(sim.tryLoadFurnaceFuel(1)).toBe(true);
-    expect(sim.tryLoadFurnaceOre(ItemId.CopperOre, 2)).toBe(true);
-
-    // 2.5s per smelt -> 2 smelts complete in 5.1s with 1 Wood (FURNACE_WOOD_FUEL_SMELTS = 2)
-    sim.tick(BALANCE.FURNACE_SMELT_SECONDS, createEmptyInput());
-    expect(sim.getOpenFurnaceState()?.outputCount).toBe(1);
-    sim.tick(BALANCE.FURNACE_SMELT_SECONDS + 0.1, createEmptyInput());
-    expect(sim.getOpenFurnaceState()?.outputIngot).toBe(ItemId.CopperIngot);
-    expect(sim.getOpenFurnaceState()?.outputCount).toBe(2);
-
-    expect(sim.tryCollectFurnaceOutput()).toBe(2);
-    expect(sim.player.inventory.countOf(ItemId.CopperIngot)).toBe(2);
-  });
 
   it('executes weapon catalog combat: spear thrust, sword arc, rifle ammo, and grenade friendly fire', () => {
     const sim = new GameSimulation(42);
@@ -309,43 +162,6 @@ describe('Coredown Stage 2 (v0.5)', () => {
     expect(sim.phase).toBe(GamePhase.ActiveDefense);
     expect(sim.coreState?.hp).toBe(BALANCE.CORE_LV1_MAX_HP);
     expect(sim.enemies.length).toBe(0);
-  });
-
-  it('auto-supplies Turret from adjacent Chest and supports manual E reload & firing', () => {
-    const sim = new GameSimulation(42);
-    // 4단계부터 포탑은 전력이 필요하다: 테스트용 전력원(코어 보조 발전)을 둔다.
-    sim.power.addNode({ id: 'test-core', kind: 'core', x: 0.5, y: 0.5, supplyWatts: 40 });
-    sim.player.inventory.addItem(ItemId.TurretItem, 1);
-    sim.player.inventory.addItem(ItemId.ChestItem, 1);
-    sim.player.inventory.addItem(ItemId.BasicAmmo, 5);
-
-    const tSlot = findSlot(sim.player.inventory, ItemId.TurretItem);
-    sim.tick(0.02, { ...createEmptyInput(tSlot), aimWorldX: 2.5, aimWorldY: 0.5, primaryPressed: true });
-    const cSlot = findSlot(sim.player.inventory, ItemId.ChestItem);
-    sim.tick(0.02, { ...createEmptyInput(cSlot), aimWorldX: 2.5, aimWorldY: 2.5, primaryPressed: true }); // Chebyshev dist 2
-
-    const chestInv = sim.chests.get(tileKey({ x: 2, y: 2, layer: 0 }));
-    if (chestInv) {
-      chestInv.addItem(ItemId.BasicAmmo, 10);
-    } else {
-      const inv = new Inventory(16);
-      inv.addItem(ItemId.BasicAmmo, 10);
-      sim.chests.set(tileKey({ x: 2, y: 2, layer: 0 }), inv);
-    }
-
-    // Place a weak enemy in turret range
-    addCharger(sim, 5.5, 0.5, 15);
-    for (let i = 0; i < 12; i++) {
-      sim.tick(0.05, createEmptyInput());
-    }
-    const turret = sim.turrets.get(tileKey({ x: 2, y: 0, layer: 0 }))!;
-    expect(turret.ammo).toBe(9);
-    expect(sim.enemies.length).toBe(0);
-
-    // Manual reload with E
-    sim.tick(0.02, { ...createEmptyInput(), aimWorldX: 2.5, aimWorldY: 0.5, interactPressed: true });
-    expect(turret.ammo).toBe(14);
-    expect(sim.player.inventory.countOf(ItemId.BasicAmmo)).toBe(0);
   });
 
   it('keeps an idle settlement safe and dispatches a warned raid only from a nest in signal range', () => {

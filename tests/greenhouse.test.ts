@@ -1,4 +1,3 @@
-import './classicRules';
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
 import { settleIdleProduction } from '../src/server/idleProduction';
@@ -37,18 +36,5 @@ describe('greenhouse', () => {
     use();
     expect(sim.player.inventory.countOf(core.ItemId.Grain)).toBe(8);
     expect(sim.player.inventory.countOf(core.ItemId.GrainSeed)).toBe(4);
-  });
-
-  it('needs the module for trays and a cook table for meals', () => {
-    const fresh = new core.GameSimulation(42, 256, { worldLayout: 'crash_site' });
-    expect(fresh.tryUnlockTech('greenhouse_farming').ok).toBe(false);
-    expect(fresh.crafting.canCraft('grow_tray', fresh.player.inventory, true, fresh.unlockedTechs)).toBe(core.CraftResult.TechLocked);
-    const { sim, hold } = base();
-    hold(core.ItemId.Grain, 3);
-    sim.player.inventory.addItem(core.ItemId.Mushroom, 1);
-    expect(sim.tryCraft('miner_pie')).toBe(core.CraftResult.RequiresStation);
-    const p = sim.player;
-    sim.world.setTile({ x: Math.floor(p.x) + 1, y: Math.floor(p.y), layer: 0 }, { ...sim.world.getTile({ x: Math.floor(p.x) + 1, y: Math.floor(p.y), layer: 0 }), object: core.TileObjectType.CookTable });
-    expect(sim.tryCraft('miner_pie')).toBe(core.CraftResult.Success);
   });
 });

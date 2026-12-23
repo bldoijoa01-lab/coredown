@@ -1,4 +1,3 @@
-import './classicRules';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newerBuild } from '../src/client/appUpdate';
 import { stripKey, touchWording } from '../src/client/input/touchControls';
@@ -45,7 +44,7 @@ describe('플레이 중 업데이트', () => {
     const again = new FakeClient('2');
     await next.handleMessage(again, JSON.stringify({ type: 'ws_join', roomCode, playerId: 'p1', playerName: '가', playerKey } satisfies SignalMessage));
     const welcome = again.sent.find((m) => m.type === 'welcome') as unknown as { snapshot: WorldSaveSnapshot };
-    expect(welcome.snapshot.players[0].satiety).toBeLessThan(JSON.parse(created!).latest.players[0].satiety);
+    expect(welcome.snapshot.timeOfDay).toBeGreaterThan(JSON.parse(created!).latest.timeOfDay);
   });
 
   it('P2P 팀원이 다시 들어온 뒤 옛 연결이 닫혀도 방장에게 나갔다고 알리지 않는다', async () => {

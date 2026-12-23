@@ -36,7 +36,6 @@ export * from './simulation/nightRaids';
 export * from './simulation/dawnCards';
 export * from './simulation/relics';
 export * from './items/recipeReveal';
-export * from './config/features';
 export * from './items/parked';
 export * from './simulation/build';
 export * from './simulation/connectors';

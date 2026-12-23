@@ -1,4 +1,3 @@
-import { FEATURES } from '../config/features';
 import { ItemId } from '../items/itemTypes';
 import type { TileCoord } from '../world/coords';
 
@@ -17,8 +16,7 @@ const ALL_OUTPOST_STEPS = [
 ] as const;
 export type OutpostStep = typeof ALL_OUTPOST_STEPS[number]['id'];
 /** 끈 규칙(전력·탄약)의 단계는 보여 주지 않는다. */
-export const OUTPOST_STEPS = ALL_OUTPOST_STEPS.filter((step) =>
-  (FEATURES.power || step.id !== 'wired') && (FEATURES.turretAmmo || step.id !== 'stocked'));
+export const OUTPOST_STEPS = ALL_OUTPOST_STEPS.filter((step) => step.id !== 'wired' && step.id !== 'stocked');
 
 export interface OutpostView {
   readonly site: TileCoord;

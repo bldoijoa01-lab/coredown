@@ -1,7 +1,4 @@
-import { FEATURES } from '../../core/config/features';
-import { BALANCE, ItemId, getItemDefinition } from '../../core';
-import { TRAY_WATTS } from '../../core/simulation/farming';
-import { MINER_WATTS } from '../../core/simulation/industry';
+import { ItemId, getItemDefinition } from '../../core';
 
 /** 재료마다 가장 먼저 알려 줄 쓰임. 제작법과 어긋나면 테스트가 알려 준다. */
 export const BEST_USES: Partial<Record<ItemId, readonly (ItemId | string)[]>> = {
@@ -33,23 +30,6 @@ export const TIP_MATERIALS: readonly ItemId[] = [
 ];
 
 /** 놓으면 전기를 쓰는 설비와 쓰는 양. */
-export const POWER_USE: Partial<Record<ItemId, number>> = !FEATURES.power ? {} : {
-  [ItemId.TurretItem]: BALANCE.POWER_TURRET_WATTS,
-  [ItemId.ElectricFenceItem]: BALANCE.POWER_FENCE_WATTS,
-  [ItemId.DischargeCoilItem]: BALANCE.POWER_COIL_WATTS,
-  [ItemId.AssemblerItem]: BALANCE.POWER_ASSEMBLER_WATTS,
-  [ItemId.ResearchStationItem]: BALANCE.POWER_RESEARCH_STATION_WATTS,
-  [ItemId.OxygenGeneratorItem]: BALANCE.POWER_OXYGEN_GENERATOR_WATTS,
-  [ItemId.ElectricLampItem]: BALANCE.POWER_ELECTRIC_LAMP_WATTS,
-  [ItemId.VibrationSensorItem]: BALANCE.POWER_VIBRATION_SENSOR_WATTS,
-  [ItemId.DecoyBeaconItem]: BALANCE.POWER_DECOY_BEACON_WATTS,
-  [ItemId.RelayItem]: BALANCE.POWER_RELAY_WATTS,
-  [ItemId.MinerItem]: MINER_WATTS,
-  [ItemId.GrowTrayItem]: TRAY_WATTS,
-};
+export const POWER_USE: Partial<Record<ItemId, number>> = {};
 /** 전기를 만드는 설비. */
-export const POWER_MAKE: Partial<Record<ItemId, number>> = !FEATURES.power ? {} : {
-  [ItemId.GeneratorItem]: BALANCE.POWER_GENERATOR_WATTS,
-  [ItemId.SolarPanelItem]: BALANCE.POWER_SOLAR_DAY_WATTS,
-  [ItemId.GeothermalGeneratorItem]: BALANCE.POWER_GEOTHERMAL_WATTS,
-};
+export const POWER_MAKE: Partial<Record<ItemId, number>> = {};

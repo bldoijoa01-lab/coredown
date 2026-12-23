@@ -1,4 +1,3 @@
-import './classicRules';
 import { describe, expect, it } from 'vitest';
 import {
   BALANCE,
@@ -45,51 +44,6 @@ describe('Stage 4c: Solar Panel & Fuse', () => {
     expect(getSolarEfficiency(0.80)).toBe(0);
     expect(getSolarEfficiency(0.95)).toBe(0);
   });
-
-  it('produces 80W in day, charges battery, and drops to 0W at night', () => {
-    const sim = new GameSimulation(101);
-    sim.power.addNode({ id: 'src', kind: 'core', x: 0.5, y: 0.5, supplyWatts: 0 });
-    sim.player.inventory.addItem(ItemId.SolarPanelItem, 1);
-    sim.player.inventory.addItem(ItemId.BatteryItem, 1);
-    place(sim, ItemId.SolarPanelItem, 2, 0);
-    place(sim, ItemId.BatteryItem, 3, 0);
-    const solarId = tileKey({ x: 2, y: 0, layer: 0 });
-    const batId = tileKey({ x: 3, y: 0, layer: 0 });
-
-    sim.timeOfDay = 0.5;
-    sim.tick(1, createEmptyInput());
-    expect(sim.power.nodes.get(solarId)?.supplyWatts).toBe(BALANCE.POWER_SOLAR_DAY_WATTS);
-    expect(sim.power.nodes.get(batId)?.storedWs).toBeGreaterThan(70);
-
-    sim.timeOfDay = 0.9;
-    sim.tick(0.1, createEmptyInput());
-    expect(sim.power.nodes.get(solarId)?.supplyWatts).toBe(0);
-  });
-
-  it('installs a FuseItem on a power link and trips in 0.5s on overload', () => {
-    const sim = new GameSimulation(102);
-    sim.power.addNode({ id: 'src', kind: 'core', x: 0.5, y: 0.5, supplyWatts: 200 });
-    sim.player.inventory.addItem(ItemId.RelayItem, 1);
-    sim.player.inventory.addItem(ItemId.FuseItem, 1);
-    place(sim, ItemId.RelayItem, 2, 0);
-    const relayId = tileKey({ x: 2, y: 0, layer: 0 });
-
-    sim.tick(0.02, {
-      ...createEmptyInput(slotOf(sim.player.inventory, ItemId.FuseItem)),
-      aimWorldX: 2.5,
-      aimWorldY: 0.5,
-      interactPressed: true,
-    });
-    const link = Array.from(sim.power.links.values())[0];
-    expect(link?.fuse).toBe(true);
-    expect(sim.player.inventory.countOf(ItemId.FuseItem)).toBe(0);
-
-    sim.power.setDemand(relayId, 150);
-    sim.tick(0.3, createEmptyInput());
-    expect(sim.power.links.size).toBe(1);
-    sim.tick(0.3, createEmptyInput());
-    expect(sim.power.links.size).toBe(0);
-  });
 });
 
 describe('Stage 4c: Zone-based Oxygen', () => {
@@ -103,53 +57,6 @@ describe('Stage 4c: Zone-based Oxygen', () => {
       ),
     );
   }
-
-  it('drains O2 in VolcanicZone, slows drain with OxygenTank, and deals suffocation damage at 0', () => {
-    const sim = new GameSimulation(201);
-    setZoneTile(sim, 0, 0, BiomeType.VolcanicZone);
-
-    sim.tick(4, createEmptyInput());
-    expect(sim.player.inLowOxygenZone).toBe(true);
-    expect(sim.player.oxygen).toBeCloseTo(100 - 4 * BALANCE.OXYGEN_LOW_ZONE_DRAIN_PER_SEC, 1);
-
-    const beforeTank = sim.player.oxygen;
-    sim.player.inventory.addItem(ItemId.OxygenTank, 1);
-    sim.tick(4, createEmptyInput());
-    expect(sim.player.oxygen).toBeCloseTo(beforeTank - 4 * BALANCE.OXYGEN_TANK_DRAIN_PER_SEC, 1);
-
-    // Exhaust oxygen and confirm suffocation damage ticks even across frames
-    sim.player.oxygen = 0;
-    const hpBefore = sim.player.hp;
-    sim.tick(1.05, createEmptyInput());
-    expect(sim.player.hp).toBe(hpBefore - BALANCE.OXYGEN_ZERO_DAMAGE_PER_TICK);
-
-    // Safe biome restores oxygen rapidly
-    setZoneTile(sim, 0, 0, BiomeType.LandingPlains);
-    sim.tick(1, createEmptyInput());
-    expect(sim.player.inLowOxygenZone).toBe(false);
-    expect(sim.player.oxygen).toBeCloseTo(BALANCE.OXYGEN_RECOVERY_PER_SEC, 1);
-  });
-
-  it('recovers oxygen only inside a powered OxygenGenerator radius', () => {
-    const sim = new GameSimulation(202);
-    setZoneTile(sim, 0, 0, BiomeType.DeepRocks);
-    setZoneTile(sim, 2, 0, BiomeType.DeepRocks);
-    sim.power.addNode({ id: 'src', kind: 'core', x: 0.5, y: 0.5, supplyWatts: 0 });
-    sim.player.inventory.addItem(ItemId.OxygenGeneratorItem, 1);
-    place(sim, ItemId.OxygenGeneratorItem, 2, 0);
-
-    sim.player.oxygen = 50;
-    sim.tick(2, createEmptyInput());
-    // Unpowered generator does NOT prevent oxygen drain
-    expect(sim.player.inLowOxygenZone).toBe(true);
-    expect(sim.player.oxygen).toBeLessThan(50);
-
-    // Power the core source (40W covers OxygenGenerator 40W)
-    sim.power.setSupply('src', 40);
-    sim.tick(1, createEmptyInput());
-    expect(sim.player.inLowOxygenZone).toBe(false);
-    expect(sim.player.oxygen).toBeGreaterThan(50);
-  });
 
   it('applies movement penalty at O2=0 and restores O2 on respawn', () => {
     const sim = new GameSimulation(203);

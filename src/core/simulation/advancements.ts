@@ -1,4 +1,3 @@
-import { FEATURES } from '../config/features';
 import { BALANCE } from '../config/balance';
 import { ROCKET_STAGE_SPECS } from '../items/craftingSystem';
 import { ItemId } from '../items/itemTypes';
@@ -153,13 +152,13 @@ const ALL_ADVANCEMENTS: readonly Advancement[] = [
 
 /** 끈 규칙으로는 이룰 수 없는 과제는 빼고, 그 아래 과제는 위로 잇는다. */
 const PARKED = new Set([
-  ...(FEATURES.power ? [] : ['전기가 온다', '두꺼비집', '전선 너머', '땅의 열기', '발전소', '저축', '햇빛', '태양 농장', '스위치', '안전제일']),
-  ...(FEATURES.oxygen ? [] : ['맑은 공기', '숨 쉴 준비']),
-  ...(FEATURES.turretAmmo ? [] : ['자동 장전']),
+  ...(['전기가 온다', '두꺼비집', '전선 너머', '땅의 열기', '발전소', '저축', '햇빛', '태양 농장', '스위치', '안전제일']),
+  ...(['맑은 공기', '숨 쉴 준비']),
+  ...(['자동 장전']),
   // 2단계 규칙에는 작업대·로켓·연구·조립기가 아직 없다.
-  ...(FEATURES.teamBuild ? ['작업 시작', '발사대', '귀환', '자동화', '연구원', '코어 개조', '연구실', '공장장', '스위치', '산업 혁명', '방벽 공학', '중화기',
+  ...(['작업 시작', '발사대', '귀환', '자동화', '연구원', '코어 개조', '연구실', '공장장', '스위치', '산업 혁명', '방벽 공학', '중화기',
     '스캐너 제작', '천리안', '방벽 제작', '보호막', '드론 제작', '작은 일꾼', '험난한 귀환', '목숨은 하나',
-    ...ROCKET_STAGE_SPECS.map((_, i) => `로켓 ${i + 1}단계`)] : []),
+    ...ROCKET_STAGE_SPECS.map((_, i) => `로켓 ${i + 1}단계`)]),
 ]);
 const parentOf = (id: string | null): string | null => {
   const parent = ALL_ADVANCEMENTS.find((a) => a.id === id);
