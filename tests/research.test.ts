@@ -36,6 +36,7 @@ describe('overhaul stage 4: research', () => {
     expect(core.currentEra(first, 0)).toBe(1);
     expect(core.currentEra([], 3)).toBe(1);
     expect(core.currentEra(first, 1)).toBe(2);
-    expect(core.currentEra(core.RESEARCH.map((r) => r.id), 4)).toBe(5);
+    expect(core.currentEra(core.RESEARCH.map((r) => r.id), 4, 10)).toBe(5);
+    expect(core.currentEra(core.RESEARCH.map((r) => r.id), 4, 0)).toBe(2);
   });
 });

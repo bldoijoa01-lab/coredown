@@ -1,4 +1,4 @@
-import { AMMO_COST, AMMO_NAMES, ERA_NAMES, OUTPOST, RESEARCH, FEATURES, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
+import { AMMO_COST, AMMO_NAMES, ERA_DATA, ERA_NAMES, OUTPOST, RESEARCH, FEATURES, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
   type AmmoKind, type GameSimulation, type IGameTransport } from '../../core';
 
 /** 곁의 건물을 우클릭하면 뜨는 업그레이드 창. */
@@ -12,7 +12,12 @@ export class BuildingPanel {
     this.element.hidden = true;
   }
 
+  private merchant: number | null = null;
+
   public open(sim: GameSimulation, x: number, y: number): void {
+    const trader = sim.player.layer === 0 ? sim.dayEvents.find((e) => e.kind === 'merchant' && Math.hypot(e.x - x - .5, e.y - y - .5) < 1.5 && Math.hypot(e.x - sim.player.x, e.y - sim.player.y) <= 3.5) : undefined;
+    this.merchant = trader?.id ?? null;
+    if (trader) { this.at = null; this.sig = ''; return; }
     const object = sim.world.getTile({ x, y, layer: sim.player.layer }).object;
     const usable = FEATURES.tech && (upgradeCost(object, sim.buildingMod({ x, y, layer: sim.player.layer })) || object === TileObjectType.Assembler || object === TileObjectType.ResearchStation || object === TileObjectType.OutpostCore);
     this.at = usable && Math.hypot(x + .5 - sim.player.x, y + .5 - sim.player.y) <= 5 ? { x, y } : null;
@@ -20,10 +25,35 @@ export class BuildingPanel {
   }
 
   public close(): boolean {
-    const was = this.at !== null;
+    const was = this.at !== null || this.merchant !== null;
+    this.merchant = null;
     this.at = null;
     this.element.hidden = true;
     return was;
+  }
+
+  private renderMerchant(sim: GameSimulation): void {
+    const trader = sim.dayEvents.find((e) => e.id === this.merchant);
+    if (!trader || !sim.player.isAlive || Math.hypot(trader.x - sim.player.x, trader.y - sim.player.y) > 5) { this.close(); return; }
+    const offers = trader.offers ?? [];
+    const sig = JSON.stringify(['merchant', offers.map((o) => [o.sold, o.cost.every((c) => sim.teamCount(c.id) >= c.count)])]);
+    this.element.hidden = false;
+    if (sig === this.sig) return;
+    this.sig = sig;
+    const title = Object.assign(document.createElement('strong'), { textContent: '추락한 상인 · 해가 지면 떠나요' });
+    const list = document.createElement('div');
+    list.className = 'research-list';
+    offers.forEach((o, i) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn';
+      button.disabled = !!o.sold;
+      button.innerHTML = `<strong>${o.name}${o.sold ? ' · 팔림' : ''}</strong><br />${o.cost.map((c) => `${getItemDefinition(c.id).displayName} ${c.count}`).join(' · ')}`;
+      button.onclick = () => { this.transport().requestTrade(trader.id, i); this.sig = ''; };
+      list.appendChild(button);
+    });
+    const close = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: '닫기', onclick: () => this.close() });
+    this.element.replaceChildren(title, list, close);
   }
 
   private renderOutpost(sim: GameSimulation, x: number, y: number): void {
@@ -72,11 +102,12 @@ export class BuildingPanel {
     const left = RESEARCH.filter((x) => x.era === era && !tech?.done.includes(x.id)).length;
     const wins = Math.max(0, era - (sim.nights?.tier ?? 0));
     next.textContent = era >= ERA_NAMES.length ? '우주 시대예요. 로켓은 다음 업데이트에서 만들어요.'
-      : `다음 시대: ${[left ? `연구 ${left}개` : '', wins ? `대습격 ${wins}승` : ''].filter(Boolean).join(' + ')}`;
+      : `다음 시대: ${[left ? `연구 ${left}개` : '', wins ? `대습격 ${wins}승` : '', (sim.nights?.data ?? 0) < ERA_DATA[era]! ? `연구 자료 ${sim.nights?.data ?? 0}/${ERA_DATA[era]}` : ''].filter(Boolean).join(' + ')}`;
     this.element.append(head, list, next);
   }
 
   public update(sim: GameSimulation): void {
+    if (this.merchant !== null) { this.renderMerchant(sim); return; }
     if (!this.at) return;
     const coord = { ...this.at, layer: sim.player.layer };
     const object = sim.world.getTile(coord).object;
