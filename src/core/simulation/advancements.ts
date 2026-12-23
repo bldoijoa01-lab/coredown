@@ -1,4 +1,3 @@
-import { FEATURES } from '../config/features';
 import { BALANCE } from '../config/balance';
 import { ROCKET_STAGE_SPECS } from '../items/craftingSystem';
 import { ItemId } from '../items/itemTypes';
@@ -94,9 +93,9 @@ const ALL_ADVANCEMENTS: readonly Advancement[] = [
       get(ItemId.RareOre, '희귀한 빛', '희귀 광석 캐기'), get(ItemId.RareIngot, '희귀 주괴', '희귀 주괴 굽기')],
     [get(ItemId.Fiber, '풀 뜯기', '섬유 얻기'), get(ItemId.NestCrystal, '둥지의 심장', '둥지 결정체 얻기'), get(ItemId.MechanicalPart, '톱니바퀴', '기계 부품 얻기')],
     [get(ItemId.StonePickaxe, '돌 곡괭이', '돌 곡괭이 만들기'), get(ItemId.CopperPickaxe, '구리 곡괭이', '구리 곡괭이 만들기'), get(ItemId.IronPickaxe, '철 곡괭이', '철 곡괭이 만들기')],
-    [get(ItemId.StoneAxe, '돌 도끼', '돌 도끼 만들기'), get(ItemId.CopperAxe, '구리 도끼', '구리 도끼 만들기'), get(ItemId.IronAxe, '철 도끼', FEATURES.teamBuild ? '철 도끼 만들기' : '철 도끼 만들기 (산업 공구 연구)')],
-    [get(ItemId.StoneShovel, '돌 삽', '돌 삽 만들기'), get(ItemId.CopperShovel, '구리 삽', '구리 삽 만들기'), get(ItemId.IronShovel, '철 삽', FEATURES.teamBuild ? '철 삽 만들기' : '철 삽 만들기 (산업 공구 연구)')],
-    [get(ItemId.StoneWrench, '돌 렌치', '돌 렌치 만들기'), get(ItemId.CopperWrench, '구리 렌치', '구리 렌치 만들기'), get(ItemId.IronWrench, '철 렌치', FEATURES.teamBuild ? '철 렌치 만들기' : '철 렌치 만들기 (산업 공구 연구)')],
+    [get(ItemId.StoneAxe, '돌 도끼', '돌 도끼 만들기'), get(ItemId.CopperAxe, '구리 도끼', '구리 도끼 만들기'), get(ItemId.IronAxe, '철 도끼', '철 도끼 만들기')],
+    [get(ItemId.StoneShovel, '돌 삽', '돌 삽 만들기'), get(ItemId.CopperShovel, '구리 삽', '구리 삽 만들기'), get(ItemId.IronShovel, '철 삽', '철 삽 만들기')],
+    [get(ItemId.StoneWrench, '돌 렌치', '돌 렌치 만들기'), get(ItemId.CopperWrench, '구리 렌치', '구리 렌치 만들기'), get(ItemId.IronWrench, '철 렌치', '철 렌치 만들기')],
     [get(ItemId.OxygenTank, '숨 쉴 준비', '산소 탱크 만들기'), get(ItemId.FuseItem, '안전제일', '퓨즈 만들기')],
   ),
   ...tab('건설',
@@ -109,7 +108,7 @@ const ALL_ADVANCEMENTS: readonly Advancement[] = [
       ...count('solar', ItemId.SolarPanelItem, (s) => s.solarPanels.size, [[4, '태양 농장']], (n) => `태양광 패널 ${n}개 놓기`)],
     [build(TileObjectType.Relay, ItemId.RelayItem, '전봇대', '연결기 놓기'), build(TileObjectType.PowerSwitch, ItemId.FuseItem, '스위치', '전력 스위치 놓기'),
       build(TileObjectType.OxygenGenerator, ItemId.OxygenGeneratorItem, '맑은 공기', '산소 발생기 놓기')],
-    [build(TileObjectType.ResearchStation, ItemId.ResearchStationItem, '연구실', FEATURES.tech ? '연구소 짓기' : '연구대 놓기'),
+    [build(TileObjectType.ResearchStation, ItemId.ResearchStationItem, '연구실', '연구소 짓기'),
       ...count('assemblers', ItemId.AssemblerItem, (s) => s.assemblers.size, [[3, '공장장']], (n) => `조립기 ${n}대 놓기`),
       ...count('furnaces', ItemId.FurnaceItem, (s) => s.furnaces.size, [[3, '제철소']], (n) => `용광로 ${n}개 놓기`)],
     count('chests', ItemId.ChestItem, (s) => s.chests.size, [[5, '정리 정돈'], [10, '대창고']], (n) => `상자 ${n}개 쓰기`),
@@ -153,16 +152,14 @@ const ALL_ADVANCEMENTS: readonly Advancement[] = [
 
 /** 끈 규칙으로는 이룰 수 없는 과제는 빼고, 그 아래 과제는 위로 잇는다. */
 const PARKED = new Set([
-  ...(FEATURES.power ? [] : ['전기가 온다', '두꺼비집', '전선 너머', '땅의 열기', '발전소', '저축', '햇빛', '태양 농장', '스위치', '안전제일']),
-  ...(FEATURES.oxygen ? [] : ['맑은 공기', '숨 쉴 준비']),
-  ...(FEATURES.turretAmmo ? [] : ['자동 장전']),
-  // 2단계 규칙에는 작업대·로켓이 없다.
-  ...(FEATURES.teamBuild ? ['작업 시작', '발사대', '귀환', '코어 개조', '스위치',
-    ...(FEATURES.tech ? [] : ['자동화', '연구원', '연구실', '공장장']),
-    // 건물 목록에 없는 설비
-    '전등', '불야성', '감전 주의', '찌릿', '번개 탑', '발밑 감시', '속임수', '산업 혁명', '방벽 공학', '중화기',
-    '스캐너 제작', '천리안', '방벽 제작', '보호막', '드론 제작', '작은 일꾼', '험난한 귀환', '목숨은 하나',
-    ...ROCKET_STAGE_SPECS.map((_, i) => `로켓 ${i + 1}단계`)] : []),
+  '전기가 온다', '두꺼비집', '전선 너머', '땅의 열기', '발전소', '저축', '햇빛', '태양 농장', '스위치', '안전제일',
+  '맑은 공기', '숨 쉴 준비', '자동 장전',
+  // 작업대·로켓·모듈이 없다.
+  '작업 시작', '발사대', '귀환', '코어 개조',
+  // 건물 목록에 없는 설비
+  '전등', '불야성', '감전 주의', '찌릿', '번개 탑', '발밑 감시', '속임수', '산업 혁명', '방벽 공학', '중화기',
+  '스캐너 제작', '천리안', '방벽 제작', '보호막', '드론 제작', '작은 일꾼', '험난한 귀환', '목숨은 하나',
+  ...ROCKET_STAGE_SPECS.map((_, i) => `로켓 ${i + 1}단계`),
 ]);
 const parentOf = (id: string | null): string | null => {
   const parent = ALL_ADVANCEMENTS.find((a) => a.id === id);

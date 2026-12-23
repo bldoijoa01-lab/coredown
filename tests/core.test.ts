@@ -1,16 +1,11 @@
-import './classicRules';
 import { describe, expect, it } from 'vitest';
 import {
   BiomeType,
   CHUNK_SIZE,
-  CraftResult,
-  GamePhase,
   GameSimulation,
   GroundType,
-  HOTBAR_SLOT_COUNT,
   Inventory,
   ItemId,
-  LocalTransport,
   TileObjectType,
   WorldMap,
   createEmptyInput,
@@ -307,36 +302,6 @@ describe('Coredown Core', () => {
     expect(inv.getSlot(1).id).toBe(ItemId.Wood);
   });
 
-  it('separates hand-craftable basics from workbench-required recipes', () => {
-    const sim = new GameSimulation(42);
-    sim.player.inventory.addItem(ItemId.Wood, 20);
-    sim.player.inventory.addItem(ItemId.Fiber, 5);
-    sim.player.inventory.addItem(ItemId.Stone, 6);
-    sim.player.inventory.addItem(ItemId.CopperIngot, 4);
-
-    expect(sim.tryCraft('stone_pickaxe')).toBe(CraftResult.Success);
-    expect(sim.tryCraft('wood_wall')).toBe(CraftResult.Success);
-    expect(sim.tryCraft('stone_wall')).toBe(CraftResult.Success);
-    expect(sim.tryCraft('workbench')).toBe(CraftResult.Success);
-    expect(sim.tryCraft('chest')).toBe(CraftResult.Success);
-    expect(sim.tryCraft('copper_pickaxe')).toBe(CraftResult.RequiresWorkbench);
-
-    let wbSlot = findSlot(sim.player.inventory, ItemId.WorkbenchItem);
-    if (wbSlot >= HOTBAR_SLOT_COUNT) {
-      sim.player.inventory.swapSlots(wbSlot, 7);
-      wbSlot = 7;
-    }
-    sim.tick(0.02, {
-      ...createEmptyInput(wbSlot),
-      aimWorldX: 2.5,
-      aimWorldY: 0.5,
-      primaryPressed: true,
-    });
-    expect(sim.world.getTile({ x: 2, y: 0, layer: 0 }).object).toBe(TileObjectType.Workbench);
-    expect(sim.isNearWorkbench()).toBe(true);
-    expect(sim.tryCraft('copper_pickaxe')).toBe(CraftResult.Success);
-  });
-
   it('handles chest open, transfer, auto-close, non-empty guard, and refund on dismantle', () => {
     const sim = new GameSimulation(42);
     sim.player.inventory.addItem(ItemId.ChestItem, 1);
@@ -370,95 +335,11 @@ describe('Coredown Core', () => {
     sim.player.x = 0.5;
     sim.tick(0.02, { ...createEmptyInput(), aimWorldX: 2.5, aimWorldY: 0.5, interactPressed: true });
     expect(sim.tryTransferChestToPlayer(0)).toBe(10);
+    const before = sim.teamCount(ItemId.Wood);
     for (let i = 0; i < 4; i++) {
       sim.tick(0.35, { ...createEmptyInput(7), aimWorldX: 2.5, aimWorldY: 0.5, primaryHeld: true });
     }
     expect(sim.world.getTile({ x: 2, y: 0, layer: 0 }).object).toBe(TileObjectType.None);
-    expect(sim.player.inventory.countOf(ItemId.ChestItem)).toBe(1);
-  });
-
-  it('completes the full Stage 1 loop and keeps an idle core below raid range', () => {
-    const transport = new LocalTransport(2026);
-    const sim = transport.getSimulation();
-    expect(sim.phase).toBe(GamePhase.BaseSelection);
-    expect(sim.threat.isActive).toBe(false);
-
-    sim.player.inventory.addItem(ItemId.Wood, 20);
-    sim.player.inventory.addItem(ItemId.Fiber, 6);
-    sim.player.inventory.addItem(ItemId.Stone, 8);
-
-    expect(transport.requestCraft('stone_pickaxe')).toBe(CraftResult.Success);
-    expect(transport.requestCraft('workbench')).toBe(CraftResult.Success);
-    expect(transport.requestCraft('chest')).toBe(CraftResult.Success);
-    expect(transport.requestCraft('wood_wall')).toBe(CraftResult.Success);
-
-    const wallSlot = findSlot(sim.player.inventory, ItemId.WoodWallItem);
-    transport.sendInput({ ...createEmptyInput(wallSlot), aimWorldX: 2.5, aimWorldY: 1.5, primaryPressed: true });
-    transport.tick(0.02);
-    expect(sim.world.getTile({ x: 2, y: 1, layer: 0 }).object).toBe(TileObjectType.WoodWall);
-
-    let corePlacedCount = 0;
-    let waveReached = 0;
-    sim.onCorePlaced(() => {
-      corePlacedCount += 1;
-    });
-    sim.onWaveTimerReached((w) => {
-      waveReached = w;
-    });
-
-    const coreSlot = findSlot(sim.player.inventory, ItemId.CoreKit);
-    transport.sendInput({ ...createEmptyInput(coreSlot), aimWorldX: -2.5, aimWorldY: 0.5, primaryPressed: true });
-    transport.tick(0.02);
-
-    expect(corePlacedCount).toBe(1);
-    expect(sim.phase).toBe(GamePhase.ActiveDefense);
-    expect(sim.threat.isActive).toBe(true);
-    expect(sim.threat.timeUntilNextWave).toBe(0);
-
-    transport.tick(301);
-    expect(waveReached).toBe(0);
-    expect(sim.threat.waveNumber).toBe(1);
-    expect(sim.threat.signalCircles[0]?.radius).toBeGreaterThanOrEqual(14);
-    expect(sim.threat.timeUntilNextWave).toBe(0);
-
-    const fresh = transport.resetSeed(999);
-    expect(fresh.world.seed).toBe(999);
-    expect(fresh.phase).toBe(GamePhase.BaseSelection);
-  });
-
-  it('allows hand-crafting, placing (non-solid), and dismantling Torch for refund', () => {
-    const sim = new GameSimulation(42);
-    sim.player.inventory.addItem(ItemId.Wood, 1);
-    sim.player.inventory.addItem(ItemId.Fiber, 1);
-
-    expect(sim.tryCraft('torch')).toBe(CraftResult.Success);
-    expect(sim.player.inventory.countOf(ItemId.TorchItem)).toBe(3);
-
-    const torchSlot = findSlot(sim.player.inventory, ItemId.TorchItem);
-    sim.tick(0.02, {
-      ...createEmptyInput(torchSlot),
-      aimWorldX: 2.5,
-      aimWorldY: 0.5,
-      primaryPressed: true,
-    });
-    const tc = { x: 2, y: 0, layer: 0 };
-    expect(sim.world.getTile(tc).object).toBe(TileObjectType.Torch);
-    expect(sim.world.isSolid(tc)).toBe(false);
-
-    // Player walks freely right across the Torch tile
-    sim.player.x = 1.5;
-    sim.player.y = 0.5;
-    for (let i = 0; i < 12; i++) {
-      sim.tick(0.05, { ...createEmptyInput(7), moveX: 1 });
-    }
-    expect(sim.player.x).toBeGreaterThan(2.5);
-
-    // Dismantle torch barehanded refunds 1 TorchItem
-    sim.player.x = 0.5;
-    for (let i = 0; i < 3; i++) {
-      sim.tick(0.35, { ...createEmptyInput(7), aimWorldX: 2.5, aimWorldY: 0.5, primaryHeld: true });
-    }
-    expect(sim.world.getTile(tc).object).toBe(TileObjectType.None);
-    expect(sim.player.inventory.countOf(ItemId.TorchItem)).toBe(3);
+    expect(sim.teamCount(ItemId.Wood)).toBeGreaterThan(before);
   });
 });

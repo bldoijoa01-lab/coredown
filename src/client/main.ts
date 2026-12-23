@@ -3,7 +3,7 @@ import { AccountSync } from './storage/accountSync';
 import { advanceDrones } from '../core/simulation/droneHangar';
 import { TouchControls, isInteractable, isTouchDevice, keyLabel, nearestInteractable } from './input/touchControls';
 import { keyboardAim } from './input/keyboardAim';
-import { ToolKind, getItemDefinition, FEATURES, DRAG_BUILDINGS, tileLine } from '../core';
+import { ToolKind, getItemDefinition, DRAG_BUILDINGS, tileLine } from '../core';
 import { ChatBox } from './ui/chat';
 import './ui/styles.css';
 import {
@@ -558,7 +558,7 @@ async function bootstrap(): Promise<void> {
       },
       isPowerOverlayEnabled: () => renderer.showPowerOverlay,
       togglePowerOverlay: () => {
-        renderer.showPowerOverlay = FEATURES.power && !renderer.showPowerOverlay;
+        renderer.showPowerOverlay = false;
       },
       isBuildOverlayEnabled: () => renderer.showBuildOverlay,
       toggleBuildOverlay: () => {
@@ -566,7 +566,7 @@ async function bootstrap(): Promise<void> {
       },
       isOxygenOverlayEnabled: () => renderer.showOxygenOverlay,
       toggleOxygenOverlay: () => {
-        renderer.showOxygenOverlay = FEATURES.oxygen && !renderer.showOxygenOverlay;
+        renderer.showOxygenOverlay = false;
       },
       isSignalOverlayEnabled: () => renderer.showSignalOverlay,
       toggleSignalOverlay: () => { renderer.showSignalOverlay = !renderer.showSignalOverlay; },
@@ -716,7 +716,7 @@ async function bootstrap(): Promise<void> {
         const mission = document.createElement('div');
         mission.className = 'mission-banner';
         mission.setAttribute('role', 'status');
-        mission.innerHTML = `<small>생존 목표</small><strong>${FEATURES.twoNights ? '밤을 막고 기지를 키워라' : '습격을 막으며 탈출 로켓을 만들어라'}</strong>`;
+        mission.innerHTML = `<small>생존 목표</small><strong>${'밤을 막고 기지를 키워라'}</strong>`;
         hudRoot.append(mission);
         // 다른 화면 전환 애니메이션이 먼저 끝날 수 있어 시간으로 지운다.
         window.setTimeout(() => mission.remove(), 7000);
@@ -947,7 +947,7 @@ async function bootstrap(): Promise<void> {
       if (hotkeys.toggleAdvancements) hud.toggleAdvancements();
       if (hotkeys.toggleFocus) hud.toggleFocus();
       if (hotkeys.togglePowerOverlay) {
-        renderer.showPowerOverlay = FEATURES.power && !renderer.showPowerOverlay;
+        renderer.showPowerOverlay = false;
         hud.forceRefresh();
       }
       if (hotkeys.toggleBuildOverlay) {
@@ -955,7 +955,7 @@ async function bootstrap(): Promise<void> {
         hud.forceRefresh();
       }
       if (hotkeys.toggleOxygenOverlay) {
-        renderer.showOxygenOverlay = FEATURES.oxygen && !renderer.showOxygenOverlay;
+        renderer.showOxygenOverlay = false;
         hud.forceRefresh();
       }
       if (hotkeys.toggleSignalOverlay) { renderer.showSignalOverlay = !renderer.showSignalOverlay; hud.forceRefresh(); }

@@ -1,4 +1,3 @@
-import { FEATURES } from '../config/features';
 import { BALANCE } from '../config/balance';
 
 export type PowerNodeKind = 'core' | 'relay' | 'generator' | 'battery' | 'consumer' | 'switch' | 'fence' | 'coil';
@@ -294,7 +293,7 @@ export class PowerGrid {
 
   public satisfactionOf(id: string): number {
     // 전력을 끈 규칙에서는 놓자마자 돌아간다.
-    if (!FEATURES.power) { const node = this.nodes.get(id); return node && !node.switchOff ? 1 : 0; }
+    { const node = this.nodes.get(id); return node && !node.switchOff ? 1 : 0; }
     return this.satisfactionById.get(id) ?? 0;
   }
 
@@ -310,152 +309,10 @@ export class PowerGrid {
   }
 
   /** dt초만큼 전력망을 계산하고, 이번에 끊어진 전선 목록을 돌려준다. */
-  public tick(dt: number): PowerEvent[] {
+  public tick(_dt: number): PowerEvent[] {
     const events: PowerEvent[] = [];
-    const adj = this.buildAdjacency();
-    const visited = new Set<string>();
     this.components = [];
     this.satisfactionById.clear();
-    if (!FEATURES.power) return events;
-
-    const roots = [...this.nodes.values()].sort((a, b) => Number(b.kind === 'core') - Number(a.kind === 'core'));
-    for (const { id: startId } of roots) {
-      if (visited.has(startId)) continue;
-
-      // BFS: 덩어리(컴포넌트)와 부모 관계를 만든다.
-      const order: string[] = [];
-      const parentLink = new Map<string, PowerLink | null>();
-      const parentNode = new Map<string, string | null>();
-      const queue = [startId];
-      const disabled = new Set<string>();
-      visited.add(startId);
-      parentLink.set(startId, null);
-      parentNode.set(startId, null);
-      while (queue.length > 0) {
-        const cur = queue.shift() as string;
-        order.push(cur);
-        for (const { other, link } of adj.get(cur) ?? []) {
-          if (visited.has(other)) continue;
-          visited.add(other);
-          parentLink.set(other, link);
-          parentNode.set(other, cur);
-          if (disabled.has(cur) || this.nodes.get(cur)?.switchOff) disabled.add(other);
-          queue.push(other);
-        }
-      }
-
-      const members = order.map((id) => this.nodes.get(id) as PowerNode);
-      let supply = 0;
-      let demand = 0;
-      let stored = 0;
-      let capacity = 0;
-      const batteries: PowerNode[] = [];
-      for (const n of members) {
-        if (disabled.has(n.id)) continue;
-        supply += n.supplyWatts;
-        demand += n.demandWatts;
-        if (n.kind === 'battery') {
-          batteries.push(n);
-          stored += n.storedWs;
-          capacity += n.capacityWs;
-        }
-      }
-
-      // 배터리 충전/방전량 결정
-      const batteryDelta = new Map<string, number>(); // +면 방전(공급), -면 충전(소비), 단위 W
-      let satisfaction = demand > 0 ? 1 : 1;
-      let usedSupply = Math.min(supply, demand);
-      const rate = BALANCE.POWER_BATTERY_MAX_RATE_WATTS;
-
-      if (supply >= demand) {
-        const surplus = supply - demand;
-        const caps = batteries.map((b) => Math.max(0, Math.min(rate, (b.capacityWs - b.storedWs) / Math.max(dt, 1e-6))));
-        const totalCap = caps.reduce((a, c) => a + c, 0);
-        const charge = Math.min(surplus, totalCap);
-        batteries.forEach((b, i) => {
-          const share = totalCap > 0 ? (charge * caps[i]) / totalCap : 0;
-          batteryDelta.set(b.id, -share);
-        });
-        usedSupply = demand + charge;
-      } else {
-        const deficit = demand - supply;
-        const caps = batteries.map((b) => Math.max(0, Math.min(rate, b.storedWs / Math.max(dt, 1e-6))));
-        const totalCap = caps.reduce((a, c) => a + c, 0);
-        const discharge = Math.min(deficit, totalCap);
-        batteries.forEach((b, i) => {
-          const share = totalCap > 0 ? (discharge * caps[i]) / totalCap : 0;
-          batteryDelta.set(b.id, share);
-        });
-        satisfaction = demand > 0 ? (supply + discharge) / demand : 1;
-        usedSupply = supply;
-      }
-      satisfaction = Math.max(0, Math.min(1, satisfaction));
-
-      // 배터리 에너지 갱신
-      for (const b of batteries) {
-        const delta = batteryDelta.get(b.id) ?? 0;
-        b.storedWs = Math.max(0, Math.min(b.capacityWs, b.storedWs - delta * dt));
-      }
-
-      for (const n of members) {
-        this.satisfactionById.set(n.id, disabled.has(n.id) || n.switchOff ? 0 : satisfaction);
-      }
-
-      // 전선별 흐름: 서브트리의 순 주입량 합 = 그 전선을 지나는 전력
-      const supplyScale = supply > 0 ? Math.min(1, usedSupply / supply) : 0;
-      const injection = new Map<string, number>();
-      for (const n of members) {
-        let inj = 0;
-        if (!disabled.has(n.id)) {
-          if (n.kind === 'battery') inj = batteryDelta.get(n.id) ?? 0;
-          else inj = n.supplyWatts * supplyScale - n.demandWatts * satisfaction;
-        }
-        injection.set(n.id, inj);
-      }
-      const subtree = new Map<string, number>();
-      for (let i = order.length - 1; i >= 0; i--) {
-        const id = order[i];
-        const total = (subtree.get(id) ?? 0) + (injection.get(id) ?? 0);
-        subtree.set(id, total);
-        const pn = parentNode.get(id);
-        if (pn) subtree.set(pn, (subtree.get(pn) ?? 0) + total);
-      }
-      for (const id of order) {
-        const link = parentLink.get(id);
-        if (!link) continue;
-        link.flowWatts = Math.abs(subtree.get(id) ?? 0);
-      }
-
-      this.components.push({
-        nodeIds: order,
-        supplyWatts: supply,
-        demandWatts: demand,
-        satisfaction,
-        storedWs: stored,
-        capacityWs: capacity,
-      });
-    }
-
-    // 과부하 판정 (끊기는 건 다음 틱부터 구조에 반영)
-    for (const link of Array.from(this.links.values())) {
-      const cap = wireCapacityWatts(link.tier);
-      if (link.flowWatts > cap + 1e-6) {
-        link.overloadSeconds += dt;
-        const limit = link.fuse ? BALANCE.POWER_FUSE_TRIP_SECONDS : BALANCE.POWER_OVERLOAD_BREAK_SECONDS;
-        if (link.overloadSeconds >= limit) {
-          this.links.delete(link.id);
-          events.push({
-            type: 'link_broken',
-            linkId: link.id,
-            a: link.a,
-            b: link.b,
-            reason: link.fuse ? 'fuse' : 'overload',
-          });
-        }
-      } else {
-        link.overloadSeconds = Math.max(0, link.overloadSeconds - dt);
-      }
-    }
     return events;
   }
 

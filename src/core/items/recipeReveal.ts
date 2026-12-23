@@ -1,4 +1,3 @@
-import { FEATURES } from '../config/features';
 import { TileObjectType } from '../world/types';
 import type { CraftingRecipe } from './craftingSystem';
 import { ItemId, getItemDefinition } from './itemTypes';
@@ -31,7 +30,7 @@ export function isRecipeRevealed(recipe: CraftingRecipe, flags: ReadonlySet<stri
   if (extra && !extra.some((id) => flags.has(seenFlag(id)))) return false;
   // 맨손 제작은 처음에 할 일이라 재료를 못 봤어도 보여 준다.
   // 작업대가 없는 규칙에서도 기계 부품·작물이 드는 것은 만난 뒤에 보여 준다.
-  if (!recipe.requiresWorkbench && !recipe.station && !(FEATURES.teamBuild && recipe.ingredients.some((i) => LATE.has(i.id)))) return true;
+  if (!recipe.requiresWorkbench && !recipe.station && !recipe.ingredients.some((i) => LATE.has(i.id))) return true;
   return recipe.ingredients.every((i) => flags.has(seenFlag(i.id)));
 }
 

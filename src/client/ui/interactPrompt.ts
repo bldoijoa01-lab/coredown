@@ -1,6 +1,5 @@
 import { DAY_EVENTS } from '../../core';
 import { ELEVATOR_COST } from '../../core/simulation/underground';
-import { VEIN_ORES } from '../../core/simulation/industry';
 import { tileKey } from '../../core/world/coords';
 import { ANTENNA_COST } from '../../core/simulation/antenna';
 import { DRONE_COST, DRONE_GOODS, droneTotal } from '../../core/simulation/droneHangar';
@@ -8,7 +7,7 @@ import { CROPS, GREENHOUSE_COST, HARVEST_YIELD, POT_SERVINGS } from '../../core/
 import {
   BALANCE, CARGO_LOOT, ItemId, ToolTier, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
   ToolKind, isStorageObject, type GameSimulation, type TileCoord,
-  FEATURES, buildingFor } from '../../core';
+  buildingFor } from '../../core';
 
 export interface Prompt {
   /** 말풍선이 가리키는 칸(타일 좌표). */
@@ -28,7 +27,7 @@ const ACTIONS: Partial<Record<TileObjectType, string>> = {
   [TileObjectType.Chest]: '상자 열기', [TileObjectType.RestoredWreck]: '창고 열기', [TileObjectType.CargoCrate]: '상자 열기',
   [TileObjectType.Furnace]: '용광로 열기', [TileObjectType.Assembler]: '조립기 열기', [TileObjectType.ResearchStation]: '연구대 열기',
   [TileObjectType.Core]: '코어 열기', [TileObjectType.RocketPad]: '로켓 콘솔', [TileObjectType.Turret]: '탄약 넣기',
-  [TileObjectType.Generator]: '연료 넣기', [TileObjectType.PowerSwitch]: '켜기·끄기', [TileObjectType.Relay]: FEATURES.power ? '전선 잇기' : FEATURES.teamBuild ? undefined : '다시 잇기',
+  [TileObjectType.Generator]: '연료 넣기', [TileObjectType.PowerSwitch]: '켜기·끄기', [TileObjectType.Relay]: undefined,
   [TileObjectType.ShipWreck]: '조사', [TileObjectType.SurveyedWreck]: '복원 재료 넣기', [TileObjectType.AncientTerminal]: '조사',
   [TileObjectType.SurveyedTerminal]: '조사',
 };
@@ -47,15 +46,7 @@ function contents(sim: GameSimulation, coord: TileCoord, object: TileObjectType)
 /** 전기를 쓰는 설비면 제목 옆에 전기 상태를 붙인다. */
 function describe(sim: GameSimulation, coord: TileCoord, hovered: boolean): Prompt | null {
   const found = describeObject(sim, coord, hovered);
-  const key = tileKey(coord);
-  const node = sim.power.nodes.get(key);
-  if (!FEATURES.power || !node || node.demandWatts <= 0 || node.kind === 'core') return found;
-  const share = sim.power.satisfactionOf(key);
-  const power = share < BALANCE.POWER_MIN_OPERATING_SATISFACTION ? '전기 없음!' : share < 1 ? '전기 부족!' : `전기 ${node.demandWatts}W 사용`;
-  if (found) return { ...found, title: `${found.title} · ${power}` };
-  if (!hovered) return null;
-  const name = getObjectDefinition(sim.world.getTile(coord).object).displayName.replace(/\s*\(.*\)$/, '');
-  return { x: coord.x + 0.5, y: coord.y, title: name, key: '', action: share < 1 ? `${power} 발전기를 이어 줘` : power, items: [] };
+  return found;
 }
 
 function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean): Prompt | null {
@@ -70,7 +61,7 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   // 다친 건물은 우클릭을 누르고 있으면 고쳐진다. 코어는 누르는 순간 창도 열린다.
   const tile = sim.world.getTile(coord);
   const [hp, maxHp] = object === TileObjectType.Core && sim.coreState ? [sim.coreState.hp, sim.coreState.maxHp] : [tile.objectHp, tile.objectMaxHp];
-  if (FEATURES.twoNights && hovered && inReach && def.isPlayerBuilt && hp < maxHp) {
+  if (hovered && inReach && def.isPlayerBuilt && hp < maxHp) {
     return { ...at, items: [], key: '우클릭 꾹', action: `수리 ${Math.floor(hp)}/${maxHp}` };
   }
   // 렌치를 들고 겨누면 우클릭은 사용이 아니라 회수다. 코어는 회수할 수 없다.
@@ -113,10 +104,8 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
   if (object === TileObjectType.AutoMiner) {
-    const miner = sim.miners.get(tileKey(coord));
-    const ore = miner ? VEIN_ORES[miner.vein] : undefined;
-    const items = !FEATURES.teamBuild && miner && ore !== undefined && miner.stored > 0 ? [{ id: ore, count: miner.stored }] : [];
-    const status = FEATURES.teamBuild && !sim.isLinked(coord) ? '연결 끊김' : items.length ? '꺼내기' : '상태 확인';
+    const items: Prompt['items'] = [];
+    const status = !sim.isLinked(coord) ? '연결 끊김' : '상태 확인';
     if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
@@ -134,7 +123,7 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
   const kind = sim.buildingMod(coord)?.kind;
-  if (FEATURES.tech && object === TileObjectType.Relay && hovered) {
+  if (object === TileObjectType.Relay && hovered) {
     const name = buildingFor(object, kind)?.name ?? '연결기';
     const linked = sim.isLinked(coord);
     const stops = linked ? sim.dependentsOf(coord).length : 0;
@@ -147,28 +136,24 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   if (object === TileObjectType.OutpostCore) {
     return inReach ? { ...at, title: '전초기지', key: '우클릭', action: '전초기지 열기' } : hovered ? { ...at, title: '전초기지', key: '', action: '가까이 가면 열 수 있어요' } : null;
   }
-  if (FEATURES.tech && object === TileObjectType.ResearchStation) {
+  if (object === TileObjectType.ResearchStation) {
     if (!sim.isLinked(coord)) return { ...at, title: '연구소', key: inReach ? '우클릭' : '', action: '연결기가 닿지 않아 멈췄어요' };
     return inReach ? { ...at, title: '연구소', key: '우클릭', action: '연구 고르기' } : hovered ? { ...at, title: '연구소', key: '', action: '가까이 가면 연구를 골라요' } : null;
   }
-  if (FEATURES.tech && (object === TileObjectType.Furnace || object === TileObjectType.Assembler)) {
+  if ((object === TileObjectType.Furnace || object === TileObjectType.Assembler)) {
     const made = object === TileObjectType.Furnace ? '광석을 알아서 구워요' : '기계 부품을 알아서 만들어요';
     if (!sim.isLinked(coord)) return { ...at, key: inReach ? '우클릭' : '', action: '연결기가 닿지 않아 멈췄어요' };
     return { ...at, key: inReach ? '우클릭' : '', action: inReach && object === TileObjectType.Furnace ? `${made} · 업그레이드` : made };
   }
-  if (object === TileObjectType.Turret && FEATURES.teamBuild && !sim.isLinked(coord)) return { ...at, key: '', action: '연결기가 닿지 않아 멈췄어요' };
+  if (object === TileObjectType.Turret && !sim.isLinked(coord)) return { ...at, key: '', action: '연결기가 닿지 않아 멈췄어요' };
   if (object === TileObjectType.Workbench) return { ...at, key: 'C', action: '제작' };
-  if (object === TileObjectType.Turret && !FEATURES.turretAmmo) action = FEATURES.tech ? '업그레이드' : undefined;
+  if (object === TileObjectType.Turret) action = '업그레이드';
   if (action) {
     if (!inReach) return hovered ? { ...at, key: '', action: `가까이 가면 ${action}` } : null;
     const items = isStorageObject(object) ? contents(sim, coord, object) : [];
-    if (object === TileObjectType.Turret && FEATURES.teamBuild) return { ...at, title: buildingFor(object)!.name, key: '우클릭', action };
-    if (object === TileObjectType.Turret) {
-      const turret = sim.turrets.get(`${coord.x},${coord.y},${coord.layer}`);
-      if (turret && FEATURES.turretAmmo) action = `${action} (${turret.ammo}/${turret.maxAmmo})`;
-    }
+    if (object === TileObjectType.Turret) return { ...at, title: buildingFor(object)!.name, key: '우클릭', action };
     // 겨누지 않으면 못 쓰는 설비는 그렇게 알려 준다.
-    const aim = !hovered && !isStorageObject(object) && !NEARBY.includes(object) && !(FEATURES.tech && object === TileObjectType.Turret);
+    const aim = !hovered && !isStorageObject(object) && !NEARBY.includes(object);
     return { ...at, items, key: '우클릭', action: aim ? `가리키고 ${action}` : action };
   }
   // 채집물은 마우스를 댔을 때만 알려 준다.

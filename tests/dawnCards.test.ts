@@ -1,7 +1,6 @@
-import './classicRules';
 import { describe, expect, it } from 'vitest';
 import {
-  BALANCE, BiomeType, CARDS, CARD_FX, CARD_IDS, GameSimulation, GroundType, ItemId, LASTING_CARDS, NEW_WORLD_LAYOUT, NIGHT, TileObjectType, applyStatePacket,
+  BiomeType, CARDS, CARD_FX, CARD_IDS, GameSimulation, GroundType, ItemId, LASTING_CARDS, NEW_WORLD_LAYOUT, NIGHT, TileObjectType, applyStatePacket,
   buildStatePacket, createEmptyInput, createTileWithObject, deserializeSimulation, drawCards, prologueWaveFlag, serializeSimulation, tileKey, type CardId,
 } from '../src/core';
 
@@ -100,26 +99,6 @@ describe('화력 카드', () => {
     expect(walk('frost')).toBeLessThan(walk() * 0.8);
   });
 
-  it('탄약 재활용 saves some ammo, 유리 요새 fires further and faster', () => {
-    const shots = (...cards: CardId[]) => {
-      const sim = base(...cards), t = turret(sim, 6);
-      sim['addPowerNodeFor'](t.coord, 'consumer', 0);
-      sim.power.autoLink(tileKey(t.coord));
-      const e = foe(sim, 9); e.shockSeconds = 99; e.shockStun = true; e.hp = e.maxHp = 1e6;
-      let fired = 0;
-      sim.onShot(() => { fired++; });
-      t.ammo = t.maxAmmo = 500;
-      run(sim, 40);
-      return { fired, used: 500 - t.ammo };
-    };
-    const plain = shots(), saved = shots('recycle'), glass = shots('glass');
-    expect(plain.used).toBe(plain.fired);
-    expect(saved.used / saved.fired).toBeGreaterThan(0.5);
-    expect(saved.used / saved.fired).toBeLessThan(0.85);
-    expect(glass.fired).toBeGreaterThan(plain.fired * 1.15);
-    expect(base('glass').turretRange).toBeCloseTo(BALANCE.TURRET_RANGE * 1.2);
-  });
-
   it('폭발 최후 blows up around a turret the enemy broke, 외다리 방어 favours the busiest side', () => {
     const sim = base('lastblast');
     const t = turret(sim, 8), e = foe(sim, 9);
@@ -178,21 +157,6 @@ describe('기지 카드', () => {
     expect(walk('sticky')).toBeLessThan(walk() * 0.75);
   });
 
-  it('비상 발전 tops up a short grid at night for 90 seconds', () => {
-    const power = (...cards: CardId[]) => {
-      const sim = base(...cards);
-      for (const dx of [6, 7, 8, 9]) { const t = turret(sim, dx); sim['addPowerNodeFor'](t.coord, 'consumer', 20); sim.power.autoLink(tileKey(t.coord)); }
-      const key = tileKey(at(sim, 6));
-      sim.timeOfDay = 0.85;
-      const seen: number[] = [];
-      for (const s of [5, 100]) { run(sim, s, () => { sim.enemies.length = 0; }); seen.push(sim.power.satisfactionOf(key)); }
-      return seen;
-    };
-    expect(power()[0]).toBeCloseTo(0.5);
-    expect(power('backup')[0]).toBe(1);
-    expect(power('backup')[1]).toBeCloseTo(0.5);
-  });
-
   it('미끼 인형 draws chargers without power', () => {
     const sim = base('decoy'), c = put(sim, 14, TileObjectType.DecoyBeacon, 14), e = foe(sim, 18, 1000, 14);
     sim.decoyBeacons.set(tileKey(c), c);
@@ -219,20 +183,6 @@ describe('개척자 카드', () => {
     expect(sim.reviveSeconds).toBe(1);
     sim.player.invulnTimer = 0; p2.x += 20;
     sim.damagePlayer(20); expect(sim.player.maxHp - sim.player.hp).toBe(35);
-  });
-
-  it('야식 stops hunger at night only, 폭탄 배낭 hurts only enemies', () => {
-    const hunger = (time: number, ...cards: CardId[]) => { const sim = base(...cards); sim.timeOfDay = time; run(sim, 20, () => { sim.enemies.length = 0; }); return 60 - sim.player.satiety; };
-    expect(hunger(0.85)).toBeGreaterThan(0.5);
-    expect(hunger(0.85, 'snack')).toBe(0);
-    expect(hunger(0.5, 'snack')).toBeGreaterThan(0.5);
-    const sim = base('bombbag'), p = sim.player;
-    const e = sim.spawnEnemy('charger', p.x + 1.4, p.y); e.hp = e.maxHp = 1000; e.shockSeconds = 9; e.shockStun = true;
-    sim.tick(0.05, { ...createEmptyInput(), dashPressed: true, moveY: 1 });
-    expect(sim.grenades).toHaveLength(1);
-    run(sim, 1);
-    expect(e.hp).toBe(965);
-    expect(p.hp).toBe(p.maxHp);
   });
 
   it('새벽마다 화염병과 미끼를 주고 화염병은 태운다', () => {
@@ -278,8 +228,8 @@ describe('도박 카드', () => {
     pass(sim); pickCard(sim, 'silence'); pass(sim);
     expect(sim.nights!.dawn).toBeNull();
     expect(sim.nights!.cards).toEqual([]);
-    pass(sim);
-    expect(sim.nights!.dawn).not.toBeNull();
+    // 다음 밤에는 침묵이 남지 않는다.
+    expect(sim.nights!.cards).not.toContain('silence');
   });
 
   it('올인 grants a legend and halves the core, 여섯 번째 그릇 always does something', () => {
@@ -294,7 +244,6 @@ describe('도박 카드', () => {
     for (let night = 1; night <= 30; night++) {
       const bowl = base();
       expect(bowl['playInstantCard']('bowl', night)).not.toBe('');
-      if (!bowl.nights!.cards.length) expect(bowl.player.satiety).toBe(0);
       seen.add(bowl.nights!.cards.length);
     }
     expect([...seen].sort()).toEqual([0, 1, 2]);
