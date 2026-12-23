@@ -705,12 +705,14 @@ export class Stage1Hud {
     const body = gather.tile ? null : sim.carcasses.find((c) => c.id === gather.carcass);
     this.gatherAt = gather.tile ? { x: gather.tile.x + 0.5, y: gather.tile.y + 0.5 } : body ? { x: body.x, y: body.y } : { x: gather.x, y: gather.y };
     const side = this.gatherAt.x < gather.x - 0.2 ? -1 : 1;
-    const sig = JSON.stringify([info, side]);
+    const sig = JSON.stringify([info, side, gather.pick, gather.taken, gather.base]);
     if (sig !== this.gatherSig) {
       this.gatherSig = sig;
-      this.gatherEl.replaceChildren(...gatherHexes(info.title, info.items, side));
+      // 같은 창에서 고르기만 바뀌면 칸이 다시 튀어나오지 않는다.
+      this.gatherEl.classList.toggle('settled', gather.pick !== null || gather.taken.length > 0);
+      this.gatherEl.replaceChildren(...gatherHexes(info.title, info.items, gather, side, (id) => this.transport.requestPickGather(id)));
     }
-    setGatherProgress(this.gatherEl, (1 - gather.left / gather.total) * 100);
+    setGatherProgress(this.gatherEl, gather.pick === null ? null : (1 - gather.left / gather.total) * 100);
   }
 
   private renderPrompt(sim: GameSimulation): void {

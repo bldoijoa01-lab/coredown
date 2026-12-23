@@ -1,4 +1,4 @@
-/** 채집과 사냥: 우클릭하면 얻는 재료와 특성이 보이는 창이 뜨고, 게이지가 차면 챙긴다. 값은 초안이다. */
+/** 채집과 사냥: 우클릭하면 얻는 재료가 육각형 칸으로 펼쳐지고, 누른 칸의 재료를 캔다. 값은 초안이다. */
 import { ItemId } from '../items/itemTypes';
 import { BOSS_NAMES, type BossKind } from './bosses';
 import type { TileCoord } from '../world/coords';
@@ -10,6 +10,8 @@ export const GATHER = {
   CARCASS_SECONDS: 2.5,
   MIN_SECONDS: 1.5,
   MAX_SECONDS: 6,
+  /** 한 칸을 캐는 가장 짧은 시간. */
+  PICK_MIN: 0.6,
   /** 때려 캐는 것보다 조금 느리다. 대신 가끔 좋은 재료가 나온다. */
   SLOW: 1.2,
   FINE_CHANCE: 0.2,
@@ -26,6 +28,8 @@ export interface Carcass {
   readonly kind: EnemyKind;
   readonly leader?: boolean;
   readonly boss?: BossKind;
+  /** 이미 챙긴 재료. */
+  taken?: ItemId[];
   x: number;
   y: number;
   layer: number;
@@ -37,6 +41,12 @@ export interface GatherState {
   carcass: number | null;
   tile: TileCoord | null;
   object: TileObjectType;
+  /** 누른 칸의 재료. null이면 고르기를 기다린다. */
+  pick: ItemId | null;
+  /** 이미 챙겨서 다시 못 누르는 재료. */
+  taken: readonly ItemId[];
+  /** 늘 나오는 것을 모두 캐는 데 걸리는 시간. */
+  base: number;
   left: number;
   total: number;
   x: number;
@@ -71,6 +81,13 @@ const NODES: ReadonlySet<TileObjectType> = new Set([
 export const isGatherable = (object: TileObjectType): boolean => NODES.has(object) || isWildPlant(object);
 
 export interface Yield { readonly id: ItemId; readonly count: number; /** 늘 나오지는 않는다. */ readonly chance?: number }
+
+/** 한 칸을 캐는 시간. 늘 나오는 것은 base를 나눠 쓰고(첫 재료 60%), 가끔 나오는 것은 따로 base만큼 걸린다. */
+export function pickSeconds(items: readonly Yield[], id: ItemId, base: number): number {
+  const sure = items.filter((y) => y.chance === undefined), at = sure.findIndex((y) => y.id === id);
+  const share = at < 0 || sure.length === 1 ? 1 : at === 0 ? 0.6 : 0.4 / (sure.length - 1);
+  return Math.max(GATHER.PICK_MIN, Math.round(base * share * 10) / 10);
+}
 
 const BOSS_DROP: Record<BossKind, ItemId> = {
   charge: ItemId.ChargeHorn, queen: ItemId.QueenSac, storm: ItemId.StormFeather, colossus: ItemId.ColossusPlate, mother: ItemId.MotherCore,

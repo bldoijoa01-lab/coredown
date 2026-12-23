@@ -43,6 +43,7 @@ export interface IGameTransport {
   requestUpgradeCore(): void;
   requestOrderBuilding(buildingId: string, count: number): void;
   requestCancelOrder(buildingId: string): void;
+  requestPickGather(itemId: ItemId): void;
   requestBuild(buildingId: string, x: number, y: number): void;
   requestDepositStock(): void;
   requestWithdrawStock(itemId: ItemId, count: number): void;
@@ -196,6 +197,10 @@ export class LocalTransport implements IGameTransport {
 
   public requestCancelOrder(buildingId: string): void {
     this.sim.cancelOrder(buildingId);
+  }
+
+  public requestPickGather(itemId: ItemId): void {
+    this.sim.pickGather(itemId);
   }
 
   public requestUpgradeCore(): void {

@@ -562,6 +562,10 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.cancelOrder(buildingId);
   }
 
+  public requestPickGather(itemId: ItemId): void {
+    this.sim.pickGather(itemId);
+  }
+
   public requestUpgradeCore(): void {
     this.sim.tryUpgradeCore();
   }
@@ -997,6 +1001,10 @@ export class WebRtcClientTransport implements IGameTransport {
 
   public requestCancelOrder(buildingId: string): void {
     this.sendAction({ type: 'cancel_order', buildingId });
+  }
+
+  public requestPickGather(itemId: ItemId): void {
+    this.sendAction({ type: 'pick_gather', itemId });
   }
 
   public requestUpgradeCore(): void {

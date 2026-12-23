@@ -94,6 +94,7 @@ export type PlayerAction =
   | { type: 'upgrade_core' }
   | { type: 'order_building'; buildingId: string; count: number }
   | { type: 'cancel_order'; buildingId: string }
+  | { type: 'pick_gather'; itemId: ItemId }
   | { type: 'build'; buildingId: string; x: number; y: number }
   | { type: 'deposit_stock' }
   | { type: 'withdraw_stock'; itemId: ItemId; count: number }

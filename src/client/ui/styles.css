@@ -1674,13 +1674,21 @@ body {
 .hex svg { position:absolute; inset:0; overflow:visible; }
 .hex > :not(svg) { position:relative; }
 .hex-face { fill:#101c22d9; stroke:#dfeee6; stroke-width:1.5; }
-.hex-line { fill:none; stroke:#dfeee633; stroke-width:1; }
+.hex-line { fill:none; pointer-events:none; stroke:#dfeee633; stroke-width:1; }
 .hex-core .hex-face { fill:#ffffff14; stroke:#101c22b3; stroke-width:7; }
 .hex-core .hex-line { stroke:none; }
-.hex-fill { fill:none; stroke:#ffd659; stroke-width:5; stroke-dasharray:100; stroke-dashoffset:100; }
+.hex-fill { fill:none; pointer-events:none; stroke:#ffd659; stroke-width:5; stroke-dasharray:100; stroke-dashoffset:100; }
 .hex-empty .hex-face { fill:#101c2240; stroke:#dfeee640; }
 .hex-empty .hex-line { stroke:none; }
-.hex-item { animation:hex-in .22s cubic-bezier(.2,1.5,.5,1) backwards; animation-delay:calc(var(--i) * 45ms); }
+.hex-item { padding:0; border:0; background:none; font:inherit; color:inherit; cursor:pointer; pointer-events:none; animation:hex-in .22s cubic-bezier(.2,1.5,.5,1) backwards; animation-delay:calc(var(--i) * 45ms); }
+.settled .hex-item { animation:none; }
+.hex-item .hex-face { pointer-events:auto; }
+.hex-item:hover .hex-face { fill:#2c4a4cf2; stroke:#fff; stroke-width:2.5; }
+.hex-item:active .hex-face { fill:#ffd65966; }
+.hex-item.picked .hex-face { fill:#4a3d14f2; stroke:#101c22b3; stroke-width:6; stroke-dasharray:none; }
+.hex-item:disabled { opacity:.38; filter:grayscale(1); cursor:default; }
+.hex-item:disabled .hex-face { pointer-events:none; }
+.hex-item > small { position:absolute; top:13px; left:19px; font-size:10px; color:#c9dcd3; }
 .hex-item img { width:34px; height:34px; image-rendering:pixelated; }
 .hex-item span { max-width:78px; font-size:11px; line-height:1.15; word-break:keep-all; }
 .hex-item em { font-style:normal; font-size:10px; color:#8fe8c8; }
