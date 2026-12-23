@@ -19,6 +19,8 @@ export interface CraftingRecipe {
   /** 작업대 말고 따로 필요한 설비. 곁에 있어야 만든다. */
   readonly station?: CraftStation;
   readonly requiredTech?: TechId;
+  /** 밤 규칙에서 이 코어 등급부터 만든다. */
+  readonly requiredCoreLevel?: number;
   readonly ingredients: readonly RecipeIngredient[];
 }
 
@@ -202,7 +204,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
   // 공방의 개인 장비 3단계. 값은 초안.
   {
     id: 'bolt_rifle', displayName: '볼트 소총', outputId: ItemId.BoltRifle, outputCount: 1,
-    requiresWorkbench: true, station: 'workshop',
+    requiresWorkbench: true, station: 'workshop', requiredCoreLevel: 2,
     ingredients: [{ id: ItemId.Wood, count: 20 }, { id: ItemId.IronOre, count: 20 }],
   },
   {
@@ -565,11 +567,10 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     displayName: '충격 지뢰',
     outputId: ItemId.ShockMine,
     outputCount: 2,
-    requiresWorkbench: true,
-    requiredTech: 'heavy_ballistics',
+    requiresWorkbench: true, station: 'workshop', requiredCoreLevel: 2,
     ingredients: [
-      { id: ItemId.IronIngot, count: 2 },
-      { id: ItemId.MechanicalPart, count: 1 },
+      { id: ItemId.Stone, count: 10 },
+      { id: ItemId.CopperOre, count: 5 },
     ],
   },
   {

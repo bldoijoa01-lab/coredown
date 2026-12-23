@@ -2,7 +2,7 @@ import { ERA_NAMES, LAB_PER_SECOND, MAX_TIER, RESEARCH_EFFECT, createTech, curre
 import { BUG_SPEED, DAY_EVENTS, EVENT_MAX, ROBOT_SPEED, merchantOffers, type DayEvent, type DayEventKind } from './dayEvents';
 import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost, type Region } from './outposts';
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
-import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP } from './build';
+import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS } from './build';
 import { isParkedCard } from './dawnCards';
 import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
@@ -254,7 +254,6 @@ const ORES: ReadonlySet<ItemId> = new Set([ItemId.CopperOre, ItemId.IronOre, Ite
 const WALLS: ReadonlySet<TileObjectType> = new Set([TileObjectType.WoodWall, TileObjectType.StoneWallBuilt, TileObjectType.ReinforcedWall, TileObjectType.GlassWall]);
 
 /** 코어 등급이 올라야 짓는 포탑. */
-const TURRET_CORE_LEVEL: Partial<Record<string, 2 | 3>> = { cannon: 2, turret: 3 };
 
 export class GameSimulation {
   public readonly world: WorldMap;
@@ -2592,11 +2591,20 @@ export class GameSimulation {
   /** 아직 연구하지 않아 지을 수 없으면 그 연구 이름. */
   public lockedBy(buildingId: string): string | null {
     const need = this.nights ? researchFor(buildingId) : undefined;
-    // 대포는 첫 업그레이드, 화살 포탑은 두 번째 업그레이드 뒤에 짓는다.
-    const core = this.nights ? TURRET_CORE_LEVEL[buildingId] : undefined;
+    // 구조도: 대포·돌 벽·탄약 공장·연구소는 첫 업그레이드, 화살 포탑은 두 번째 업그레이드 뒤에 열린다.
+    const core = this.nights ? CORE_LEVEL_LOCKS[buildingId] : undefined;
     if (core && (this.coreState?.level ?? 1) < core) return `코어 Lv.${core}`;
     if (buildingId === 'rocket') return this.nights && this.era < ERA_NAMES.length ? '우주 시대' : null;
+    const era = this.nights ? ERA_LOCKS[buildingId] : undefined;
+    if (era && this.era < era) return `${ERA_NAMES[era - 1]} 시대`;
     return need && !this.researched(need.id) ? need.name : null;
+  }
+
+  /** 잠긴 까닭을 할 일로 풀어 쓴다. */
+  private unlockHint(locked: string, verb: string): string {
+    if (locked.startsWith('코어')) return `코어를 우클릭해 ${locked.slice(3)}로 올리면 ${verb} 수 있어요.`;
+    if (locked.endsWith(' 시대')) return `‘${locked}’가 되면 ${verb} 수 있어요. 연구를 마치고 대습격을 이기세요.`;
+    return `연구소에서 '${locked}'을(를) 먼저 연구해 주세요.`;
   }
 
   /** 팀이 연구를 고른다. null이면 멈춘다. */
@@ -3207,8 +3215,7 @@ export class GameSimulation {
     if (post) return post;
     // 이미 만들어 둔 것은 잠겨도 놓을 수 있다.
     const locked = stocked ? null : this.lockedBy(spec.id);
-    if (locked) return spec.id === 'rocket' ? '다섯 번째 ‘우주’ 시대가 돼야 지을 수 있어요.'
-      : locked.startsWith('코어') ? `코어를 우클릭해 ${locked.slice(3)}로 올리면 지을 수 있어요.` : `연구소에서 '${locked}'을(를) 먼저 연구해 주세요.`;
+    if (locked) return spec.id === 'rocket' ? '다섯 번째 ‘우주’ 시대가 돼야 지을 수 있어요.' : this.unlockHint(locked, '지을');
     if (spec.id === 'rocket' && this.rocketState) return '탈출 로켓은 하나만 지을 수 있어요.';
     if (short) return `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`;
     if (made && !stocked) return `${spec.name}을(를) 제작소에서 먼저 만들어 주세요.`;
@@ -3241,7 +3248,7 @@ export class GameSimulation {
     if (!this.nights || !spec || DIRECT_BUILDINGS.has(buildingId) || !p?.isAlive) return '만들 수 없어요.';
     if (!this.nearStations(playerId).has('workshop')) return '제작소 곁에서 만들 수 있어요.';
     const locked = this.lockedBy(buildingId);
-    if (locked) return locked.startsWith('코어') ? `코어를 우클릭해 ${locked.slice(3)}로 올리면 만들 수 있어요.` : `연구소에서 '${locked}'을(를) 먼저 연구해 주세요.`;
+    if (locked) return this.unlockHint(locked, '만들');
     if ((this.nights.orders?.length ?? 0) >= ORDER_CAP) return `예약은 ${ORDER_CAP}개까지예요.`;
     const short = spec.cost.find((cost) => this.teamCount(cost.id, playerId) < cost.count);
     return short ? `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요` : null;
@@ -4444,7 +4451,7 @@ export class GameSimulation {
     }
     this.spend(p, cost);
     this.setCoreLevel(level);
-    this.emitToast(level === 2 ? '코어가 Lv.2가 됐어요! 이제 대포를 만들 수 있어요.' : '코어가 Lv.3이 됐어요! 이제 화살 포탑을 만들 수 있어요.');
+    this.emitToast(level === 2 ? '코어가 Lv.2가 됐어요! 대포·돌 벽·지뢰·소총·탄약 공장·연구소가 열렸어요.' : '코어가 Lv.3이 됐어요! 화살 포탑이 열렸어요.');
     for (const listener of this.milestoneListeners) listener();
     return { ok: true };
   }
@@ -7753,12 +7760,18 @@ return;
   private craftFromStock(p: PlayerState, recipe: CraftingRecipe | undefined): CraftResult {
     if (!recipe) return CraftResult.UnknownRecipe;
     if (recipe.requiredTech && !this.unlockedTechs.has(recipe.requiredTech)) return CraftResult.TechLocked;
+    if (this.coreLockedRecipe(recipe)) return CraftResult.TechLocked;
     if (recipe.station && !this.nearStations(p.id).has(recipe.station)) return CraftResult.RequiresStation;
     if (recipe.ingredients.some((i) => this.teamCount(i.id, p.id) < i.count)) return CraftResult.MissingIngredients;
     if (!p.inventory.canFit(recipe.outputId, recipe.outputCount)) return CraftResult.InventoryFull;
     this.spend(p, recipe.ingredients);
     p.inventory.addItem(recipe.outputId, recipe.outputCount);
     return CraftResult.Success;
+  }
+
+  /** 코어 등급이 모자라 잠긴 제작법인가. */
+  public coreLockedRecipe(recipe: { requiredCoreLevel?: number }): boolean {
+    return !!this.nights && (recipe.requiredCoreLevel ?? 1) > (this.coreState?.level ?? 1);
   }
 
   public tryCraft(recipeId: string, playerId = this.localPlayerId): CraftResult {
@@ -7771,6 +7784,8 @@ return;
       if (['stone_pickaxe','stone_axe','stone_shovel','stone_wrench','wood_spear','workbench','furnace','chest'].includes(recipe.id)) this.guideFlags.add(`craft:${recipe.id}`);
       this.emitToast(`${recipe.displayName} x${recipe.outputCount} 제작 완료!`, playerId);
       this.threat.addActivity(0.5);
+    } else if (result === CraftResult.TechLocked && recipe?.requiredCoreLevel) {
+      this.emitToast(`코어를 Lv.${recipe.requiredCoreLevel}로 올리면 만들 수 있어요.`, playerId);
     } else if (result === CraftResult.TechLocked && recipe?.requiredTech) {
       const tech = getTechDefinition(recipe.requiredTech);
       this.emitToast(`연구대에서 먼저 기술을 연구해야 합니다! (${tech?.displayName ?? recipe.requiredTech})`, playerId);

@@ -28,6 +28,11 @@ export const BUILD_SECONDS: Record<string, number> = {
 /** 팀이 한 번에 예약해 둘 수 있는 수. */
 export const ORDER_CAP = 100;
 
+/** 코어 등급이 올라야 열리는 것(기획서 전체 구조도). */
+export const CORE_LEVEL_LOCKS: Record<string, number> = { cannon: 2, stone_wall: 2, ammo: 2, lab: 2, turret: 3 };
+/** 연구 없이 시대만 되면 열리는 건물. */
+export const ERA_LOCKS: Record<string, number> = { reinforced_wall: 2 };
+
 /** 연결기와 코어가 설비를 잇는 거리(칸). */
 export const CONNECT_RADIUS = 8;
 /** 연결기 한 줄이 받는 포탑 수. */
