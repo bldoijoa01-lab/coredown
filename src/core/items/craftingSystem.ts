@@ -565,7 +565,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 1,
     requiresWorkbench: true,
     requiredTech: 'heavy_ballistics',
-    ingredients: [
+    ingredients: [ { id: ItemId.NestCrystal, count: 3 },
       { id: ItemId.IronIngot, count: 8 },
       { id: ItemId.MechanicalPart, count: 3 },
       { id: ItemId.Wood, count: 4 },
@@ -602,7 +602,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 1,
     requiresWorkbench: true,
     requiredTech: 'heavy_ballistics',
-    ingredients: [
+    ingredients: [ { id: ItemId.NestCrystal, count: 2 },
       { id: ItemId.IronIngot, count: 6 },
       { id: ItemId.MechanicalPart, count: 2 },
     ],
@@ -719,9 +719,9 @@ export const ROCKET_STAGE_SPECS: readonly RocketStageSpec[] = [
   { stage: 1, displayName: '동체', regions: ['volcano'], ingredients: [
     { id: ItemId.IronIngot, count: 600 }, { id: ItemId.Stone, count: 800 }, { id: ItemId.MechanicalPart, count: 100 } ] },
   { stage: 2, displayName: '엔진', regions: ['swamp'], ingredients: [
-    { id: ItemId.RareIngot, count: 200 }, { id: ItemId.IronIngot, count: 400 }, { id: ItemId.MechanicalPart, count: 150 } ] },
+    { id: ItemId.RareIngot, count: 200 }, { id: ItemId.IronIngot, count: 400 }, { id: ItemId.MechanicalPart, count: 150 }, { id: ItemId.BossHeart, count: 2 } ] },
   { stage: 3, displayName: '연료', regions: ['canyon', 'swamp'], ingredients: [
-    { id: ItemId.Glass, count: 300 }, { id: ItemId.RareIngot, count: 150 }, { id: ItemId.CopperIngot, count: 500 } ] },
+    { id: ItemId.Glass, count: 300 }, { id: ItemId.RareIngot, count: 150 }, { id: ItemId.CopperIngot, count: 500 }, { id: ItemId.Crystal, count: 3 } ] },
   { stage: 4, displayName: '항법 장치', regions: ['canyon'], ingredients: [
     { id: ItemId.Glass, count: 400 }, { id: ItemId.MechanicalPart, count: 200 }, { id: ItemId.CopperIngot, count: 400 } ] },
   { stage: 5, displayName: '발사대', regions: ['volcano', 'canyon', 'swamp'], ingredients: [

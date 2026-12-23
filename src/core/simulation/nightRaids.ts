@@ -97,8 +97,10 @@ export interface NightState {
   eventDay?: number;
   /** 둥지 씨앗을 부순 방향. 그 밤은 약하다. */
   calm?: number | null;
-  /** 전초기지에서 모은 연구 자료. 잃지 않는다. */
+  /** 원정에서 찾은 고대 칩 수. 잃지 않는다. (예전 연구 자료 칸을 그대로 쓴다.) */
   data?: number;
+  /** 노려진 전초기지 가운데 팀원이 곁에서 지킨 곳. */
+  held?: string[];
   /** 오늘 밤 노려지는 전초기지의 타일 키. */
   raidOn?: string[];
   /** 연구. 코어가 깨져도 남는다. */

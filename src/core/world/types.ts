@@ -109,6 +109,8 @@ export enum TileObjectType {
   Elevator = 66,
   Bedrock = 67,
   OutpostCore = 68,
+  /** 곁의 나무·바위에서 목재·돌을 자동으로 모은다. */
+  Gatherer = 69,
 }
 
 export interface TileObjectDefinition {

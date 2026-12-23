@@ -1336,7 +1336,7 @@ export class Stage1Hud {
   private getRocketBuildHint(sim: GameSimulation): { title: string; how: string } {
     return sim.era >= 5
       ? { title: '탈출 로켓 짓기', how: '우주 시대야! T를 눌러 ‘탈출 로켓’을 지어. 연결기로 잇고 우클릭해서 동체부터 조립하면 돼.' }
-      : { title: '우주 시대로', how: '로켓은 다섯 번째 시대에 지을 수 있어. 연구를 마치고 대습격을 이기고, 전초기지로 연구 자료를 모으자.' };
+      : { title: '우주 시대로', how: '로켓은 다섯 번째 시대에 지을 수 있어. 연구를 마치고 대습격을 이기고, 원정에서 고대 칩을 모으자.' };
   }
 
   private getGrowthHint(sim: GameSimulation): { title: string; how: string } {
@@ -1344,7 +1344,7 @@ export class Stage1Hud {
     const missing = upgrade.filter(({ id, count }) => sim.teamCount(id) < count);
     if (missing.length === 0) return { title: '코어 Lv.2로 올리기', how: '재료 다 모았네. 코어를 보고 우클릭해 Lv.2로 업그레이드해.' };
     if (missing.every(({ id }) => id === ItemId.NestCrystal)) {
-      return { title: '코어 Lv.2 준비', how: '외계 둥지를 파괴해 부족한 둥지 결정체를 모아.' };
+      return { title: '코어 Lv.2 준비', how: '외계 둥지를 파괴해 부족한 괴수 핵를 모아.' };
     }
     if (sim.researchStations.size === 0) return { title: '연구소 짓기', how: 'T를 눌러 연구소를 지어. 용광로 같은 새 건물은 연구해야 열려.' };
 if (!sim.researched('furnace')) return { title: '용광로 연구', how: '연구소를 우클릭해 ‘용광로’를 골라. 창고 자원이 알아서 들어가.' };

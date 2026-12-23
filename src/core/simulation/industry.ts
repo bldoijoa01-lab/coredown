@@ -12,6 +12,12 @@ export const VEIN_ORES: Partial<Record<TileObjectType, ItemId>> = {
   [TileObjectType.QuartzWall]: ItemId.Quartz,
 };
 export const MINER_SECONDS = 5;
+/** 채집기가 손이 닿는 칸 수와 거기서 모으는 것. 나무와 바위는 닳지 않는다. */
+export const GATHER_REACH = 2;
+export const GATHER_SOURCES: readonly { id: ItemId; objects: readonly TileObjectType[] }[] = [
+  { id: ItemId.Wood, objects: [TileObjectType.AlienTree, TileObjectType.GlowTree, TileObjectType.CrystalTree] },
+  { id: ItemId.Stone, objects: [TileObjectType.StoneWall] },
+];
 export const MINER_STORE_MAX = 50;
 export const MINER_WATTS = 20;
 /** 석탄 한 개는 발전기를 목재의 세 배 오래 돌린다. */

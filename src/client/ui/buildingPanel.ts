@@ -1,4 +1,4 @@
-import { AMMO_COST, AMMO_NAMES, ERA_DATA, ERA_NAMES, OUTPOST, RESEARCH, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
+import { AMMO_COST, AMMO_NAMES, ERA_CHIPS, ERA_NAMES, OUTPOST, RESEARCH, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
   type AmmoKind, type GameSimulation, type IGameTransport } from '../../core';
 
 /** 곁의 건물을 우클릭하면 뜨는 업그레이드 창. */
@@ -110,7 +110,7 @@ export class BuildingPanel {
     const left = RESEARCH.filter((x) => x.era === era && !tech?.done.includes(x.id)).length;
     const wins = Math.max(0, era - (sim.nights?.tier ?? 0));
     next.textContent = era >= ERA_NAMES.length ? '우주 시대예요. 로켓은 다음 업데이트에서 만들어요.'
-      : `다음 시대: ${[left ? `연구 ${left}개` : '', wins ? `대습격 ${wins}승` : '', (sim.nights?.data ?? 0) < ERA_DATA[era]! ? `연구 자료 ${sim.nights?.data ?? 0}/${ERA_DATA[era]}` : ''].filter(Boolean).join(' + ')}`;
+      : `다음 시대: ${[left ? `연구 ${left}개` : '', wins ? `대습격 ${wins}승` : '', (sim.nights?.data ?? 0) < ERA_CHIPS[era]! ? `고대 칩 ${sim.nights?.data ?? 0}/${ERA_CHIPS[era]}` : ''].filter(Boolean).join(' + ')}`;
     this.element.append(head, list, next);
   }
 
