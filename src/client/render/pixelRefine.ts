@@ -21,7 +21,7 @@ const SHADE: Rgb = [18, 20, 52], GLOW: Rgb = [255, 246, 208];
 /** 만화처럼 색을 맑고 밝게 끌어올린다. 회색은 거의 그대로다. */
 export function vivid([r, g, b]: Rgb): Rgb {
   const mid = r * 0.3 + g * 0.59 + b * 0.11;
-  const up = (v: number) => { const c = clamp(mid + (v - mid) * 1.22, 0, 255) / 255; return 255 * (c + c * (1 - c) * 0.3); };
+  const up = (v: number) => { const c = clamp(mid + (v - mid) * 1.08, 0, 255) / 255; return 255 * (c + c * (1 - c) * 0.2); };
   return [up(r), up(g), up(b)];
 }
 

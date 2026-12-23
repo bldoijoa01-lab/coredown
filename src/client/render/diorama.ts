@@ -19,7 +19,7 @@ vec3 at(vec2 offset) { return texture(uTexture, clamp(vTextureCoord + offset * u
 void main(void) {
   float y = vTextureCoord.y * uInputSize.y / uOutputFrame.w;
   float far = smoothstep(0.3, 0.0, y) * uDepth;
-  float blur = (far * 2.4 + smoothstep(0.88, 1.0, y) * uDepth * 1.5) * uSoft;
+  float blur = (far * 2.4 + smoothstep(0.86, 1.0, y) * uDepth * 2.2) * uSoft;
   vec3 color = at(vec2(0.0));
   vec3 bloom = vec3(0.0);
   vec3 sum = color;
@@ -34,14 +34,14 @@ void main(void) {
   color += bloom / 12.0 * 0.9;
   // 그늘은 푸르게, 밝은 곳은 따뜻하게 갈라 물들인다.
   float light = dot(color, vec3(0.3, 0.59, 0.11));
-  vec3 shade = mix(vec3(1.0), vec3(0.94, 0.97, 1.2), uDay);
-  vec3 sun = mix(vec3(1.0), vec3(1.12, 1.0, 0.86), uWarm);
+  vec3 shade = mix(vec3(1.0), vec3(0.92, 1.0, 1.12), uDay);
+  vec3 sun = mix(vec3(1.0), vec3(1.1, 1.0, 0.84), uWarm);
   color *= mix(shade, sun, smoothstep(0.05, 0.5, light));
-  color = mix(vec3(dot(color, vec3(0.3, 0.59, 0.11))), color, 1.1);
+  color = mix(vec3(dot(color, vec3(0.3, 0.59, 0.11))), color, 1.02);
   color = mix(color, color * color * (3.0 - 2.0 * color), 0.22);
-  color *= 1.0 + 0.04 * uDay;
+  color *= 1.0 + 0.08 * uDay;
   // 먼 쪽은 낮에는 하늘빛, 노을에는 주황빛으로 옅어진다.
-  color = mix(color, mix(vec3(0.72, 0.9, 1.0), vec3(1.0, 0.78, 0.5), uWarm), far * 0.22 * uDay);
+  color = mix(color, mix(vec3(0.8, 0.92, 0.94), vec3(1.0, 0.84, 0.6), uWarm), far * 0.38 * uDay);
   finalColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }`;
 
@@ -61,7 +61,7 @@ export class DioramaFilter extends Filter {
   public tune(golden: number, night: number, depth: number, zoom: number): void {
     const u = this.look.uniforms as { uWarm: number; uDay: number; uDepth: number; uSoft: number };
     u.uDay = 1 - night;
-    u.uWarm = (0.18 + golden * 0.45) * (1 - night) + night * 0.2;
+    u.uWarm = (0.35 + golden * 0.22) * (1 - night) + night * 0.2;
     u.uDepth = depth;
     u.uSoft = zoom / 3;
   }

@@ -185,12 +185,12 @@ export class ChunkLayer {
       const i = y * T + x;
       if (cover[i]! >= 0) {
         // 위 땅의 아래 가장자리에 선을 그어 도톰해 보인다.
-        if (y + 1 < T && cover[i + T]! < 0) { ctx.fillStyle = 'rgba(20, 70, 50, 0.5)'; ctx.fillRect(dx + x, dy + y, 1, 1); }
+        if (y + 1 < T && cover[i + T]! < 0) { ctx.fillStyle = 'rgba(74, 84, 34, 0.45)'; ctx.fillRect(dx + x, dy + y, 1, 1); }
         continue;
       }
       const above = y > 0 && cover[i - T]! >= 0;
       if (!above && !(y > 1 && cover[i - 2 * T]! >= 0) && !(x > 0 && cover[i - 1]! >= 0) && !(x + 1 < T && cover[i + 1]! >= 0) && !(y + 1 < T && cover[i + T]! >= 0)) continue;
-      ctx.fillStyle = lava ? (above ? 'rgba(70, 12, 6, 0.75)' : 'rgba(255, 214, 110, 0.6)') : above ? 'rgba(48, 34, 70, 0.5)' : 'rgba(48, 34, 70, 0.34)';
+      ctx.fillStyle = lava ? (above ? 'rgba(70, 12, 6, 0.75)' : 'rgba(255, 214, 110, 0.6)') : above ? 'rgba(70, 48, 44, 0.42)' : 'rgba(70, 48, 44, 0.24)';
       ctx.fillRect(dx + x, dy + y, 1, 1);
     }
   }
@@ -217,7 +217,7 @@ export class ChunkLayer {
       if (flower > 0) {
         const petal = flower === 1 ? '#ffe26a' : flower === 2 ? '#ff8b78' : '#f2f7ff';
         const centerCol = flower === 1 ? '#fffad1' : '#ffe066';
-        const stem = '#3f9a3c';
+        const stem = '#768a36';
         const spot = (x: number, y: number, w: number, h: number, color: string) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
         // 줄기와 잎, 다섯 장 꽃잎, 가운데 꽃술. 곁에 작은 꽃과 봉오리가 붙는다.
         const bloom = (x: number, y: number, r: number, h: number) => {

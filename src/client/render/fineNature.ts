@@ -21,14 +21,14 @@ function cells(x: number, y: number, size: number, salt: number, wrap: number): 
 
 /** 어두운 선, 그늘, 바탕, 밝은 면, 반짝임. */
 const GROUND_TONES: Partial<Record<GroundType, readonly string[]>> = {
-  [GroundType.Grass]: ['#3f9a3c', '#58b244', '#6cc24a', '#82d054', '#b4ea74'],
-  [GroundType.Dirt]: ['#a8713e', '#cf9a58', '#e0b06a', '#ecc482', '#fbe2ac'],
-  [GroundType.RockFloor]: ['#66698c', '#8587a8', '#9698b8', '#a6a9c8', '#c6cae2'],
-  [GroundType.VolcanicFloor]: ['#3a1f30', '#553040', '#63384a', '#734355', '#96596a'],
+  [GroundType.Grass]: ['#6f8434', '#8a9c3f', '#9aa946', '#afb852', '#dcdb80'],
+  [GroundType.Dirt]: ['#94694a', '#b98d62', '#c79c6e', '#d5ae7f', '#ebcfa2'],
+  [GroundType.RockFloor]: ['#6d6a72', '#8a8789', '#9a9795', '#aba8a3', '#cbc7bc'],
+  [GroundType.VolcanicFloor]: ['#3a2a2c', '#53403f', '#604a47', '#705752', '#94766a'],
   [GroundType.Lava]: ['#e8481c', '#ff6f1e', '#ff8a24', '#ffb43a', '#fff0a0'],
 };
 
-/** 만화풍 땅: 두세 가지 맑은 색을 둥근 얼룩으로 나누고, 드문드문 손으로 그린 듯한 무늬를 얹는다. */
+/** 수채화 같은 땅: 햇빛에 바랜 색이 옅게 번지고, 드문드문 손으로 그린 듯한 무늬를 얹는다. */
 function paintGround(ground: GroundType): HTMLCanvasElement {
   const b = new Brush(SHEET, SHEET), c = GROUND_TONES[ground]!.map(rgb), salt = 300 + ground * 20;
   const at = (x: number, y: number, color: Rgb, alpha = 1) => b.dot(((x % SHEET) + SHEET) % SHEET, ((y % SHEET) + SHEET) % SHEET, color, alpha);
@@ -44,7 +44,9 @@ function paintGround(ground: GroundType): HTMLCanvasElement {
       b.dot(x, y, c[gap < 2 ? 4 : gap < 4.5 ? 3 : gap < 11 ? 2 : 1]!);
     } else {
       const v = wide * 0.72 + small * 0.28;
-      b.dot(x, y, v > 0.6 ? c[3]! : v < 0.36 ? mix(c[1]!, c[2]!, 0.35) : c[2]!);
+      // 붓으로 겹쳐 칠한 듯 옅은 단계로 번진다.
+      const wash = clamp(Math.round((v - 0.48) * 14 + (smoothNoise(x / 3, y / 8, salt + 9, 0) - 0.5) * 1.6), -3, 3) / 3;
+      b.dot(x, y, wash < 0 ? mix(c[2]!, c[1]!, -wash * 0.7) : mix(c[2]!, c[3]!, wash));
     }
   }
   const spots = SHEET_TILES * SHEET_TILES;
@@ -54,10 +56,10 @@ function paintGround(ground: GroundType): HTMLCanvasElement {
       const x = Math.floor(hash(i, 1, salt) * SHEET), y = Math.floor(hash(i, 2, salt) * SHEET), big = hash(i, 3, salt) > 0.5;
       for (const [d, h] of big ? [[-4, 4], [0, 6], [4, 4]] as const : [[-2, 3], [2, 4]] as const) for (let j = 0; j < h; j++) {
         const bend = Math.round(d * 0.35 * (j / h) * (j / h) * 2);
-        at(x + d + bend, y - j, j === h - 1 ? c[4]! : c[1]!); at(x + d + bend + 1, y - j, c[0]!, j < h - 1 ? 1 : 0.5);
+        at(x + d + bend, y - j, j === h - 1 ? c[4]! : c[1]!); at(x + d + bend + 1, y - j, c[0]!, 0.4);
       }
     }
-    for (let i = 0; i < spots * 0.5; i++) {
+    for (let i = 0; i < spots * 0.25; i++) {
       const x = Math.floor(hash(i, 11, salt) * SHEET), y = Math.floor(hash(i, 12, salt) * SHEET), petal = rgb(hash(i, 13, salt) > 0.4 ? '#ffffff' : '#ffe45e');
       for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]] as const) at(x + dx, y + dy, petal);
       at(x, y, rgb('#ffb52e')); at(x, y + 2, c[0]!); at(x + 1, y + 2, c[1]!);
@@ -108,7 +110,7 @@ function trunk(b: Brush, x: number, top: number, w: number, bottom: number, colo
 }
 
 export function finePine(): HTMLCanvasElement {
-  const b = new Brush(48, 56), leaf = ['#0f5a48', '#1b7f5a', '#2ea568', '#58c878', '#b2f09a'].map(rgb);
+  const b = new Brush(48, 56), leaf = ['#2b4a3a', '#406a48', '#5a8450', '#85a55a', '#c6d384'].map(rgb);
   trunk(b, 20, 40, 8, 51, '#8a5630');
   // 아래층부터 쌓는다. 층마다 둥근 물결 치마가 늘어지고 그 밑에 그늘이 진다.
   for (const [top, h, half] of [[24, 20, 19], [14, 18, 15.5], [4, 17, 11]] as const) for (let x = -20; x <= 20; x++) {
@@ -122,7 +124,7 @@ export function finePine(): HTMLCanvasElement {
     }
   }
   b.dot(23, 3, leaf[4]!); b.dot(24, 3, leaf[3]!); b.dot(23, 2, leaf[4]!);
-  return groundShadow(b.done('#123f30'), 12, 25, 8, 2.4, 0.4);
+  return groundShadow(b.done('#3a4824'), 12, 25, 8, 2.4, 0.4);
 }
 
 /** 뭉게구름처럼 잎 뭉치를 겹쳐 쌓는다. 뭉치마다 물결 가장자리와 아래 그늘이 또렷하다. */
@@ -140,12 +142,12 @@ function crown(b: Brush, blobs: ReadonlyArray<readonly [number, number, number]>
 }
 
 export function fineBroadleaf(): HTMLCanvasElement {
-  const b = new Brush(48, 56), leaf = ['#1c6b3a', '#2f9444', '#4db848', '#86d655', '#d6f584'].map(rgb);
+  const b = new Brush(48, 56), leaf = ['#435f2c', '#5f8036', '#829f40', '#adc050', '#e4e584'].map(rgb);
   trunk(b, 20, 34, 8, 51, '#9a6236');
   b.line(23, 38, 15, 30, rgb('#5c381f'), 2); b.line(25, 38, 33, 31, rgb('#4a2b17'), 2);
   crown(b, [[24, 27, 13], [13, 25, 9], [35, 25, 9], [31, 16, 9], [16, 16, 9.5], [23, 11, 9]], leaf, 40);
-  for (const [x, y] of [[13, 21], [30, 14], [24, 25], [36, 27], [19, 31]] as const) { b.ball(x + 1, y + 1, 2.4, 2.4, ramp('#ff5a45'), 0); b.dot(x, y, rgb('#fff0d0')); }
-  return groundShadow(b.done('#123f30'), 12, 25, 8.5, 2.5, 0.4);
+  for (const [x, y] of [[13, 21], [30, 14], [24, 25], [36, 27], [19, 31]] as const) { b.ball(x + 1, y + 1, 2.4, 2.4, ramp('#d8503a'), 0); b.dot(x, y, rgb('#fff0d0')); }
+  return groundShadow(b.done('#3a4824'), 12, 25, 8.5, 2.5, 0.4);
 }
 
 export function fineGlowTree(): HTMLCanvasElement {
@@ -181,30 +183,30 @@ export function fineCrystalTree(): HTMLCanvasElement {
 
 /** 이웃한 잎이 서로 겹치는 외계 풀. */
 export function fineAlienGrass(variant: number): HTMLCanvasElement {
-  const b = new Brush(32, 32), leaf = ['#1f7a44', '#32a04e', '#5cc858', '#b0ee7a'].map(rgb), petal = ramp(variant ? '#ffd27a' : '#ff9ec8');
+  const b = new Brush(32, 32), leaf = ['#4f7238', '#6c8f42', '#93b050', '#d2de80'].map(rgb), petal = ramp(variant ? '#ffd27a' : '#ff9ec8');
   for (let i = 0; i < 9; i++) {
     const n = hash(i, variant, 77), x0 = 11 + i * 1.3, lean = (i - 4) * 2.5 + (n - 0.5) * 3, h = 12 + n * 9 - Math.abs(i - 4) * 1.4;
     for (let j = 0; j < h; j++) { const t = j / h, x = x0 + lean * t * t; b.dot(x, 28 - j, leaf[clamp(Math.floor(t * 3 + (i % 2)), 0, 3)]!); if (t < 0.6) b.dot(x + 1, 28 - j, leaf[clamp(Math.floor(t * 3), 0, 3)]!); }
     if (i % 3 === 1) { const x = Math.round(x0 + lean), y = Math.round(28 - h); b.rect(x - 1, y, 3, 1, petal[2]!); b.rect(x, y - 1, 1, 3, petal[3]!); b.dot(x, y, petal[4]!); }
   }
-  return groundShadow(b.done('#123f30'), 8, 14, 4.5, 1.3, 0.26);
+  return groundShadow(b.done('#3a4824'), 8, 14, 4.5, 1.3, 0.26);
 }
 
 export function fineBerryBush(): HTMLCanvasElement {
   const b = new Brush(32, 36);
-  crown(b, [[16, 25, 9], [9, 25, 7], [23, 25, 7], [20, 18, 7], [11, 18, 7]], ['#1c6b3a', '#2a8a46', '#40ac4c', '#74cc58', '#c4ee80'].map(rgb), 80);
+  crown(b, [[16, 25, 9], [9, 25, 7], [23, 25, 7], [20, 18, 7], [11, 18, 7]], ['#3f5c30', '#567a38', '#769742', '#a3b954', '#dadf88'].map(rgb), 80);
   for (const [x, y] of [[8, 18], [16, 14], [22, 19], [13, 24], [24, 27], [6, 26], [18, 29]] as const) { b.ball(x + 1, y + 1, 2.3, 2.3, ramp('#e0456f'), 0); b.dot(x, y, rgb('#ffe3ea')); b.dot(x + 1, y - 2, rgb('#17462f')); }
-  return groundShadow(b.done('#123f30'), 8, 16.4, 7, 1.5, 0.36);
+  return groundShadow(b.done('#3a4824'), 8, 16.4, 7, 1.5, 0.36);
 }
 
 /** 풀포기 그림의 수. 앞의 것은 풀, 뒤의 것은 꽃이 섞인 덤불이다. */
 export const TUFTS = 6, SHRUBS = 5;
-const BLOSSOMS = ['#a07af0', '#4f9cff', '#ffffff', '#ffd23c', '#ff6f96'];
+const BLOSSOMS = ['#9a86cc', '#7f9fd8', '#f6f1e2', '#e8c458', '#d98a92'];
 
 /** 빈 풀밭에 흩어지는 풀포기와 꽃덤불. 캘 수 있는 풀보다 작다. */
 export function fineTuft(variant: number): HTMLCanvasElement {
   const shrub = variant >= TUFTS;
-  const b = new Brush(shrub ? 40 : 28, shrub ? 26 : 20), leaf = ['#2f8a3c', '#45a444', '#5dbb4a', '#92da5a', '#d4f58a'].map(rgb);
+  const b = new Brush(shrub ? 40 : 28, shrub ? 26 : 20), leaf = ['#768a36', '#8a9d3e', '#a4b24a', '#c8ca60', '#f0e99a'].map(rgb);
   const n = shrub ? 15 : 6 + variant % 4, mid = b.w / 2, floor = b.h - 2;
   // 덤불은 잎 뭉치 위로 풀잎과 꽃대가 솟는다.
   if (shrub) crown(b, [[mid - 8, floor - 5, 6], [mid + 8, floor - 5, 6], [mid, floor - 7, 7.5]], leaf, 100 + variant);
@@ -221,8 +223,8 @@ export function fineTuft(variant: number): HTMLCanvasElement {
   return b.done();
 }
 
-const STONE = ['#4a4a70', '#63648c', '#7c7ea6', '#989bc0', '#b9bddb', '#e4e8f8'].map(rgb);
-const EDGE = '#26233f';
+const STONE = ['#57535e', '#716d76', '#8b8788', '#a5a19c', '#c1bcb1', '#e8e2d2'].map(rgb);
+const EDGE = '#3a3640';
 
 /**
  * 바위 한 칸(32×40). 윗면은 옆 바위와 이어진 돌덩이들이고, 아래가 트인 칸만 앞면 절벽이 보인다.
@@ -280,7 +282,7 @@ export function fineRock(mask: number, variant: number, ore?: readonly [string, 
   if (!w) for (let y = 4; y < Math.min(lip, 40); y++) for (let x = 0; x < 9; x++) if (inside(x, y)) { b.dot(x, y, STONE[4]!, 0.7); break; }
   // 이끼는 윗변이 드러난 곳에 군데군데 끼고 틈으로 흘러내린다.
   if (!n && variant !== 2) {
-    const moss = ['#2f9444', '#5cc04a', '#a6e468'].map(rgb), from = 5 + Math.floor(hash(variant, 7, 503) * 10);
+    const moss = ['#6f8636', '#94a746', '#c3cc66'].map(rgb), from = 5 + Math.floor(hash(variant, 7, 503) * 10);
     for (let x = from; x < from + 11; x++) {
       let top = 0; while (top < 14 && !inside(x, top)) top++;
       const drip = 2 + Math.floor(hash(x, variant, 504) * 4.5);

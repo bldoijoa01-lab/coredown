@@ -393,7 +393,7 @@ export class AtmosphereLayer {
   private computeAmbientColor(t: number): [number, number, number] {
     const night: [number, number, number] = [44, 58, 102];
     const dawn: [number, number, number] = [206, 166, 148];
-    const day: [number, number, number] = [242, 248, 255];
+    const day: [number, number, number] = [255, 250, 238];
     const golden: [number, number, number] = [255, 206, 148];
     const dusk: [number, number, number] = [118, 96, 152];
 

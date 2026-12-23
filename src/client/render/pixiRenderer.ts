@@ -42,6 +42,7 @@ import { HeldEquipment } from './heldEquipment';
 import { ObjectLayer } from './objectLayer';
 import type { PlayerState } from '../../core/simulation/playerState';
 import { DioramaFilter, HearthLayer } from './diorama';
+import { PondLayer } from './ponds';
 import { CastShadows } from './castShadows';
 import { PixelSpriteAtlas, TILE_PX, facingOf } from './pixelSprites';
 import { ArrivalShip } from './arrivalShip';
@@ -148,6 +149,7 @@ export class PixiRenderer {
   private zoom = 3.0;
   private targetZoom = 3.0;
   private readonly castShadows = new CastShadows();
+  private readonly ponds = new PondLayer();
   /** 색감과 깊이 효과를 함께 받는 화면. 글자와 체력바는 또렷해야 해서 `crispWorld`에 따로 둔다. */
   private readonly view = new Container();
   private readonly crispWorld = new Container();
@@ -245,6 +247,8 @@ export class PixiRenderer {
     this.overlayLabelContainer.addChild(this.proposalBannerText);
 
     this.worldContainer.addChild(this.chunkLayer.container, this.groundTone.container);
+    this.worldContainer.addChildAt(this.ponds.container, 1);
+    this.objectLayer.isWater = (x, y) => this.ponds.covers(x, y);
     this.worldContainer.addChild(this.castShadows.container);
     this.worldContainer.addChild(this.buildAreaGraphics);
     this.worldContainer.addChild(this.radarGraphics);
@@ -304,6 +308,7 @@ export class PixiRenderer {
     this.shakeIntensity = 0;
 
     this.chunkLayer.setWorld(sim.world);
+    this.ponds.setWorld(sim.world);
     this.objectLayer.clear();
     this.clearArrivals();
     this.heldEquipment.reset();
@@ -458,6 +463,11 @@ export class PixiRenderer {
     const heldDef = getItemDefinition(held.id);
 
     this.objectLayer.walkers = [sim.player, ...sim.enemies];
+    this.ponds.setWorld(sim.world);
+    {
+      const halfW = viewW / this.zoom / TILE_PX / 2, halfH = viewH / this.zoom / TILE_PX / 2;
+      this.ponds.update(dt, this.camX - halfW, this.camY - halfH, this.camX + halfW, this.camY + halfH, sim.player.layer, this.objectLayer.walkers);
+    }
     this.objectLayer.planterFrame = (wx, wy) => {
       const c = sim.planters.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
       if (!c || !CROPS[c.crop]) return 0;
@@ -2306,6 +2316,7 @@ export class PixiRenderer {
     this.groundTone.dispose();
     this.objectLayer.dispose();
     this.castShadows.dispose();
+    this.ponds.dispose();
     this.hearths.dispose();
     this.diorama?.destroy();
     this.atmosphere.dispose();
