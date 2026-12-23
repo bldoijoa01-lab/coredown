@@ -147,7 +147,7 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     return { ...at, key: inReach ? '우클릭' : '', action: inReach && object === TileObjectType.Furnace ? `${made} · 업그레이드` : made };
   }
   if (object === TileObjectType.Turret && !sim.isLinked(coord)) return { ...at, key: '', action: '연결기가 닿지 않아 멈췄어요' };
-  if (object === TileObjectType.Workbench) return { ...at, key: 'C', action: '제작' };
+  if (object === TileObjectType.Workbench) return { ...at, key: 'C', action: '무기·갑옷 만들기' };
   if (object === TileObjectType.Turret) action = '업그레이드';
   if (action) {
     if (!inReach) return hovered ? { ...at, key: '', action: `가까이 가면 ${action}` } : null;

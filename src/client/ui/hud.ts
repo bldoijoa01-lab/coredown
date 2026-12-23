@@ -1592,7 +1592,7 @@ return this.greatRaidHint();
 
     const nearWb = sim.isNearWorkbench();
     const techSig = Array.from(sim.unlockedTechs).sort().join(',');
-    let sig = `${nearWb ? 1 : 0}|${sim.player.selectedHotbarSlot}|${techSig}|${this.craftFilter}|${this.showAllRecipes}|${[...sim.guideFlags].filter((f) => f.startsWith('seen:') || f.startsWith('placed:')).length}|`;
+    let sig = `${nearWb ? 1 : 0}|${[...sim.nearStations()].join()}|${sim.player.selectedHotbarSlot}|${techSig}|${this.craftFilter}|${this.showAllRecipes}|${[...sim.guideFlags].filter((f) => f.startsWith('seen:') || f.startsWith('placed:')).length}|`;
     for (let i = 0; i < sim.player.inventory.slotCount; i++) {
       const s = sim.player.inventory.getSlot(i);
       sig += `${s.id}:${s.count},`;
@@ -1744,6 +1744,7 @@ return this.greatRaidHint();
         .map((r) => ({
           recipe: r,
           status: r.requiredTech && !sim.unlockedTechs.has(r.requiredTech) ? CraftResult.TechLocked
+            : r.station && !sim.nearStations().has(r.station) ? CraftResult.RequiresStation
             : r.ingredients.some((i) => sim.teamCount(i.id) < i.count) ? CraftResult.MissingIngredients : CraftResult.Success,
         }))
         .filter(({ recipe, status }) => this.showAllRecipes || revealed.has(recipe.id) || status === CraftResult.Success)
@@ -1797,7 +1798,9 @@ return this.greatRaidHint();
         btn.textContent =
           status === CraftResult.TechLocked
             ? '연구 필요'
-            : status === CraftResult.RequiresWorkbench
+            : status === CraftResult.RequiresStation
+              ? '공방 곁에서'
+              : status === CraftResult.RequiresWorkbench
               ? '작업대'
               : '제작';
         btn.addEventListener('click', () => {
@@ -1812,9 +1815,10 @@ return this.greatRaidHint();
     };
 
     const isFood = (r: { readonly outputId: ItemId }): boolean => getItemDefinition(r.outputId).category === ItemCategory.Food;
+    renderGroup('공방 (곁에서) · 무기와 갑옷', (r) => r.station === 'workshop');
     renderGroup('무기·도구', (r) => !r.requiresWorkbench && !r.station && !isFood(r));
     renderGroup('요리', isFood);
-    renderGroup('1단계: 기본 작업대', (r) => r.requiresWorkbench && !r.requiredTech);
+    renderGroup('1단계: 기본 작업대', (r) => r.requiresWorkbench && !r.requiredTech && !r.station);
     renderGroup('2단계: 연구·모듈 해금 (작업대)', (r) => Boolean(r.requiredTech));
     renderGroup('조리대 요리', (r) => r.station === 'cook');
     renderGroup('합금로 (곁에서)', (r) => r.station === 'alloy');

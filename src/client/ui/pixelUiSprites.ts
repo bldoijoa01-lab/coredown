@@ -1000,6 +1000,31 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
       p(ctx, 8, 6, 6, 2, '#a3b3c4');
       p(ctx, 11, 7, 3, 1, '#ff9d3b');
       break;
+    case ItemId.GreatSword:
+      p(ctx, 2, 11, 3, 3, '#4a2a33');
+      p(ctx, 3, 8, 6, 3, '#8a2a3a');
+      p(ctx, 6, 5, 5, 5, '#e0465c');
+      p(ctx, 9, 2, 5, 5, '#ff8a99');
+      p(ctx, 12, 2, 2, 2, '#ffffff');
+      break;
+    case ItemId.PierceRifle:
+      p(ctx, 2, 9, 4, 3, '#3b2f55');
+      p(ctx, 5, 7, 6, 3, '#8f6fd0');
+      p(ctx, 10, 7, 5, 1, '#e6d8ff');
+      p(ctx, 7, 5, 4, 2, '#5a4a80');
+      break;
+    case ItemId.IronArmor:
+      p(ctx, 3, 3, 10, 4, '#b9c6d0');
+      p(ctx, 4, 7, 8, 6, '#8fa3b8');
+      p(ctx, 6, 3, 4, 2, '#090e17');
+      p(ctx, 7, 8, 2, 4, '#eef8ff');
+      break;
+    case ItemId.CoreArmor:
+      p(ctx, 3, 3, 10, 4, '#e0465c');
+      p(ctx, 4, 7, 8, 6, '#8a2a3a');
+      p(ctx, 6, 3, 4, 2, '#090e17');
+      p(ctx, 7, 8, 2, 3, '#ffe066');
+      break;
     case ItemId.ShotgunAmmo:
       p(ctx, 3, 5, 4, 8, '#d94532');
       p(ctx, 3, 10, 4, 3, '#e6b83e');
