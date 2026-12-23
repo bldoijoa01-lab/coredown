@@ -570,11 +570,7 @@ export class WebRtcHostTransport implements IGameTransport {
   }
   public requestToggleBoardRocket(): void {
     this.sim.tryToggleBoardRocket();
-  }
-  public requestUpgradeRocketWire(): void {
-    this.sim.tryUpgradeRocketWire();
-  }
-  public requestSetAssemblerRecipe(recipeId: string | null): void {
+  }  public requestSetAssemblerRecipe(recipeId: string | null): void {
     this.sim.trySetAssemblerRecipe(recipeId);
   }
   public requestCollectAssemblerOutput(): number {
@@ -994,11 +990,7 @@ export class WebRtcClientTransport implements IGameTransport {
   }
   public requestToggleBoardRocket(): void {
     this.sendAction({ type: 'toggle_board_rocket' });
-  }
-  public requestUpgradeRocketWire(): void {
-    this.sendAction({ type: 'upgrade_rocket_wire' });
-  }
-  public requestSetAssemblerRecipe(recipeId: string | null): void {
+  }  public requestSetAssemblerRecipe(recipeId: string | null): void {
     this.sendAction({ type: 'set_assembler_recipe', recipeId });
   }
   public requestCollectAssemblerOutput(): number {

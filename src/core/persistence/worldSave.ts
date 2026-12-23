@@ -300,6 +300,8 @@ export function serializeSimulation(
           ...sim.rocketState,
           coord: { ...sim.rocketState.coord },
           boardedPlayerIds: [...sim.rocketState.boardedPlayerIds],
+          paid: { ...sim.rocketState.paid },
+          votes: [],
         }
       : null,
     victorySummary: sim.victorySummary
@@ -382,6 +384,8 @@ export function deserializeSimulation(
         ...snapshot.rocketState,
         coord: { ...snapshot.rocketState.coord },
         boardedPlayerIds: [...(snapshot.rocketState.boardedPlayerIds ?? [])],
+        paid: { ...snapshot.rocketState.paid },
+        votes: [],
       }
     : null;
   if (sim.rocketState) {

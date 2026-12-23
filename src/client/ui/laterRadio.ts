@@ -19,7 +19,7 @@ export interface LaterState {
 /** 첫 포탑 다음부터의 교신. 팀이 해낸 일은 건너뛰고 다음 하나만 알려 준다. */
 export function laterRadio(s: LaterState): StarterTask | null {
   const say = (title: string, how: string): StarterTask => ({ step: 0, total: 0, title, how, materials: [], craft: false });
-  if (s.rocketBuilt) return say('탈출 로켓 완성하기', '발사대가 섰어! 우클릭해서 조립 재료를 넣어. 거의 집에 다 왔어.');
+  if (s.rocketBuilt) return say('탈출 로켓 완성하기', '로켓 자리를 잡았어! 우클릭해서 부품 조립을 시작해. 거의 집에 다 왔어.');
   if (s.coreLevel <= 1) {
     if (!s.flags.has('light-built') && s.lamps === 0) return say('밤 대비하기', s.nightly ? '놈들은 밤마다 와. 위쪽 알림이랑 지도에서 어느 쪽인지 보고, 그쪽에 포탑이랑 조명을 세워 둬.' : '밤엔 신호가 1.4배 넓어져. 어두워지기 전에 횃불이나 조명을 세워 둬.');
   }
