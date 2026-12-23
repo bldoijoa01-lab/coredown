@@ -107,6 +107,8 @@ export interface NightState {
   tech?: TechState;
   /** 팀이 고른 특수탄과 남은 발. */
   ammo?: { type: AmmoKind; charges: number };
+  /** 핵 갑옷이 마지막으로 버틴 날(사람마다). */
+  armorUsed?: Record<string, number>;
   /** 탄약 공장이 만들어 둔 내 총알. */
   bullets?: number;
   /** 이번 밤에 모두 쓰러진 적이 있다. 새벽 카드가 없다. */
@@ -121,7 +123,7 @@ export const createNights = (): NightState => ({
 });
 
 export const cloneNights = (n: NightState): NightState => ({
-  ...n, greatVotes: [...(n.greatVotes ?? [])],
+  ...n, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
     outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events),
   attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],

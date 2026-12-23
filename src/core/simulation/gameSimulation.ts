@@ -2,7 +2,7 @@ import { ERA_NAMES, LAB_PER_SECOND, MAX_TIER, RESEARCH_EFFECT, createTech, curre
 import { BUG_SPEED, DAY_EVENTS, EVENT_MAX, ROBOT_SPEED, merchantOffers, type DayEvent, type DayEventKind } from './dayEvents';
 import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost, type Region } from './outposts';
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
-import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY } from './build';
+import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY, ARMOR } from './build';
 import { isParkedCard } from './dawnCards';
 import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
@@ -1964,7 +1964,18 @@ export class GameSimulation {
         amount *= CARD_FX.COMRADE_DAMAGE;
       }
     }
+    const coreArmor = p.inventory.countOf(ItemId.CoreArmor) > 0;
+    if (!bypassInvuln) amount *= coreArmor ? ARMOR.CORE : p.inventory.countOf(ItemId.IronArmor) > 0 ? ARMOR.IRON : 1;
     p.calmSeconds = 0;
+    // 핵 갑옷: 하룻밤(하루)에 한 번은 쓰러지지 않는다.
+    if (amount >= p.hp && coreArmor && this.nights && this.nights.armorUsed?.[p.id] !== this.nights.night) {
+      (this.nights.armorUsed ??= {})[p.id] = this.nights.night;
+      p.hp = Math.round(p.maxHp * ARMOR.SAVE_HP);
+      p.invulnTimer = 2;
+      p.hurtFlashTimer = 0.2;
+      this.emitToast('핵 갑옷이 버텨 줬어요! 오늘은 한 번뿐이에요.', p.id);
+      return;
+    }
     if (amount >= p.hp && p.heartCooldown <= 0 && p.inventory.countOf(ItemId.GuardianHeart) > 0) {
       p.heartCooldown = HEART_COOLDOWN_SECONDS;
       p.hp = Math.round(p.maxHp * HEART_HP_RATIO);
@@ -2699,6 +2710,7 @@ export class GameSimulation {
       if (object === TileObjectType.CookTable) found.add('cook');
       else if (object === TileObjectType.AlloyFurnace) found.add('alloy');
       else if (object === TileObjectType.Furnace) found.add('furnace');
+      else if (object === TileObjectType.Workbench) found.add('workshop');
     }
     return found;
   }
@@ -2991,6 +3003,7 @@ export class GameSimulation {
           i === 0,
           weapon.id,
           weapon.burst,
+          weapon.armorPierce,
         );
       }
       return;
@@ -3081,11 +3094,13 @@ export class GameSimulation {
     emitSound = true,
     weaponId?: string,
     burst?: ProjectileEntity['burst'],
+    armorPierce = false,
   ): void {
     this.projectiles.push({
       ...(burst ? { burst } : {}),
+      ...(armorPierce ? { armorPierce } : {}),
       ...(this.hasCard('pierce') ? { pierce: CARD_FX.PIERCE, hitIds: [] } : {}),
-      ...(weaponId === 'bolt_rifle' || weaponId === 'burst_rifle' ? { rifle: true } : {}),
+      ...(weaponId === 'bolt_rifle' || weaponId === 'burst_rifle' || weaponId === 'pierce_rifle' ? { rifle: true } : {}),
       id: this.nextEntityId++,
       source,
       x: x + Math.cos(angleRad) * 0.45,
@@ -3345,7 +3360,7 @@ export class GameSimulation {
       this.emitToast('보관·보급 상자를 설치했습니다.', p.id);
     } else if (objType === TileObjectType.Workbench) {
       this.threat.addActivity(2);
-      this.emitToast('작업대를 설치했습니다. 근처에서 용광로·무기·포탑을 제작하세요.', p.id);
+      this.emitToast('공방을 지었어요. 곁에서 C를 눌러 무기와 갑옷을 만드세요.', p.id);
     } else if (objType === TileObjectType.Furnace) {
       this.furnaces.set(tileKey(target), {
         coord: { ...target },
@@ -7636,6 +7651,7 @@ return;
   private craftFromStock(p: PlayerState, recipe: CraftingRecipe | undefined): CraftResult {
     if (!recipe) return CraftResult.UnknownRecipe;
     if (recipe.requiredTech && !this.unlockedTechs.has(recipe.requiredTech)) return CraftResult.TechLocked;
+    if (recipe.station && !this.nearStations(p.id).has(recipe.station)) return CraftResult.RequiresStation;
     if (recipe.ingredients.some((i) => this.teamCount(i.id, p.id) < i.count)) return CraftResult.MissingIngredients;
     if (!p.inventory.canFit(recipe.outputId, recipe.outputCount)) return CraftResult.InventoryFull;
     this.spend(p, recipe.ingredients);
@@ -7657,9 +7673,9 @@ return;
       const tech = getTechDefinition(recipe.requiredTech);
       this.emitToast(`연구대에서 먼저 기술을 연구해야 합니다! (${tech?.displayName ?? recipe.requiredTech})`, playerId);
     } else if (result === CraftResult.RequiresStation && recipe?.station) {
-      this.emitToast(`${{ cook: '조리대', alloy: '합금로', furnace: '용광로' }[recipe.station]} 근처에서만 만들 수 있어요.`, playerId);
+      this.emitToast(`${{ cook: '조리대', alloy: '합금로', furnace: '용광로', workshop: '공방' }[recipe.station]} 근처에서만 만들 수 있어요.`, playerId);
     } else if (result === CraftResult.RequiresWorkbench) {
-      this.emitToast('작업대 근처에서만 제작할 수 있습니다.', playerId);
+      this.emitToast('공방 곁에서만 만들 수 있어요.', playerId);
     } else if (result === CraftResult.MissingIngredients) {
       this.emitToast('재료가 부족합니다.', playerId);
     } else if (result === CraftResult.InventoryFull) {

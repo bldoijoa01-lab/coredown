@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import * as core from '../src/core';
+
+const { ItemId, CraftResult } = core;
+const world = () => {
+  const sim = new core.GameSimulation(42, 256, { worldLayout: core.NEW_WORLD_LAYOUT });
+  sim['activateShipBase'](sim.player);
+  return sim;
+};
+const stock = (sim: core.GameSimulation) => {
+  for (const id of [ItemId.Wood, ItemId.Stone, ItemId.CopperOre, ItemId.IronOre, ItemId.NestCrystal, ItemId.BossHeart]) sim.stock.set(id, 300);
+};
+const build = (sim: core.GameSimulation) => {
+  const c = sim.coreCoord!;
+  const at = { x: c.x + 3, y: c.y + 4, layer: 0 };
+  sim.world.setTile(at, { ...sim.world.getTile(at), object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
+  sim.player.x = at.x + 1.5; sim.player.y = at.y + .5;
+  expect(sim.tryBuild('workshop', at.x, at.y)).toBe(true);
+};
+
+describe('공방과 개인 장비', () => {
+  it('makes gear only beside the workshop, each tier from the one before', () => {
+    const sim = world(), bag = sim.player.inventory;
+    stock(sim);
+    expect(sim.tryCraft('bolt_rifle')).toBe(CraftResult.RequiresStation);
+    build(sim);
+    for (const id of ['bolt_rifle', 'shotgun', 'pierce_rifle', 'iron_armor', 'core_armor']) expect(sim.tryCraft(id), id).toBe(CraftResult.Success);
+    bag.addItem(ItemId.WoodSpear, 1);
+    for (const id of ['iron_sword', 'great_sword']) expect(sim.tryCraft(id), id).toBe(CraftResult.Success);
+    expect([ItemId.PierceRifle, ItemId.GreatSword, ItemId.CoreArmor].map((id) => bag.countOf(id))).toEqual([1, 1, 1]);
+    expect([ItemId.BoltRifle, ItemId.Shotgun, ItemId.WoodSpear, ItemId.IronSword, ItemId.IronArmor].map((id) => bag.countOf(id))).toEqual([0, 0, 0, 0, 0]);
+    expect(sim.stock.get(ItemId.BossHeart)).toBe(297);
+    expect(sim.crafting.getRecipe('copper_sword')).toBeUndefined();
+  });
+
+  it('armor softens hits and the core armor saves once a day', () => {
+    const sim = world(), p = sim.player;
+    p.inventory.addItem(ItemId.IronArmor, 1);
+    p.hp = 100; p.invulnTimer = 0;
+    sim.damagePlayer(40, p.id);
+    expect(p.hp).toBe(70);
+    p.inventory.addItem(ItemId.CoreArmor, 1);
+    p.hp = 10; p.invulnTimer = 0;
+    sim.damagePlayer(100, p.id);
+    expect([p.lifeState, p.hp]).toEqual(['alive', 30]);
+    p.invulnTimer = 0;
+    sim.damagePlayer(100, p.id);
+    expect(p.lifeState).toBe('downed');
+  });
+});

@@ -28,6 +28,8 @@ export interface WeaponDefinition {
   /** 터진 자리의 적을 태우는 초. */
   readonly burnSeconds?: number;
   readonly burst?: { readonly radius: number; readonly damage: number };
+  /** 중장갑의 앞면도 그대로 뚫는다. */
+  readonly armorPierce?: boolean;
 }
 
 /**
@@ -74,7 +76,7 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
   {
     id: 'iron_sword',
     itemId: ItemId.IronSword,
-    displayName: '철 전투검',
+    displayName: '전투검',
     kind: 'melee_arc',
     damage: 38,
     cooldown: 0.38,
@@ -184,6 +186,16 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
     damage: 44, cooldown: 0.46, range: 14, arcRad: 0, knockback: 2.2, projectileSpeed: 22, ammoId: ItemId.BasicAmmo,
     consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#ff9a5c',
     burst: { radius: 1.7, damage: 30 },
+  },
+  {
+    id: 'great_sword', itemId: ItemId.GreatSword, displayName: '핵 대검', kind: 'melee_arc',
+    damage: 55, cooldown: 0.46, range: 2.4, arcRad: 2.1, knockback: 8, projectileSpeed: 0, ammoId: ItemId.None,
+    consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#ff7a8a',
+  },
+  {
+    id: 'pierce_rifle', itemId: ItemId.PierceRifle, displayName: '관통총', kind: 'ranged',
+    damage: 80, cooldown: 0.65, range: 15, arcRad: 0, knockback: 2.2, projectileSpeed: 26, ammoId: ItemId.BasicAmmo,
+    consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#d3b0ff', armorPierce: true,
   },
 ];
 

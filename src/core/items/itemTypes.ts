@@ -137,6 +137,10 @@ export enum ItemId {
   /** 희귀 재료. 자동으로는 나오지 않는다. */
   BossHeart = 100,
   Crystal = 101,
+  GreatSword = 102,
+  PierceRifle = 103,
+  IronArmor = 104,
+  CoreArmor = 105,
 }
 
 export interface ItemDefinition {
@@ -469,7 +473,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.WorkbenchItem]: {
     id: ItemId.WorkbenchItem,
-    displayName: '작업대',
+    displayName: '공방',
     category: ItemCategory.Placeable,
     maxStack: 10,
     toolTier: ToolTier.Hand,
@@ -1164,7 +1168,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   },
   [ItemId.IronSword]: {
     id: ItemId.IronSword,
-    displayName: '철 전투검',
+    displayName: '전투검',
     category: ItemCategory.Weapon,
     maxStack: 1,
     toolTier: ToolTier.Hand,
@@ -1172,6 +1176,22 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     miningPower: 10,
     placesObject: TileObjectType.None,
     color: '#a8dcff',
+  },
+  [ItemId.GreatSword]: {
+    id: ItemId.GreatSword, displayName: '핵 대검', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    miningPower: 10, placesObject: TileObjectType.None, color: '#ff7a8a',
+  },
+  [ItemId.PierceRifle]: {
+    id: ItemId.PierceRifle, displayName: '관통총', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    miningPower: 10, placesObject: TileObjectType.None, color: '#d3b0ff',
+  },
+  [ItemId.IronArmor]: {
+    id: ItemId.IronArmor, displayName: '철 갑옷', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    miningPower: 10, placesObject: TileObjectType.None, color: '#b9c6d0',
+  },
+  [ItemId.CoreArmor]: {
+    id: ItemId.CoreArmor, displayName: '핵 갑옷', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    miningPower: 10, placesObject: TileObjectType.None, color: '#ff7a8a',
   },
   [ItemId.IronShovel]: {
     id: ItemId.IronShovel,

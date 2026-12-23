@@ -167,7 +167,11 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.Shotgun]: '가까운 적 여럿을 한 번에 맞히는 총이에요.',
   [ItemId.ShotgunAmmo]: '산탄총의 총알이에요. 탄약 공장이 만들고, 코어 곁에 가면 24발까지 저절로 차요.',
   [ItemId.ShockMine]: '밟으면 터지는 지뢰예요.',
-  [ItemId.IronSword]: '가장 강한 근접 무기예요.',
+  [ItemId.IronSword]: '앞을 넓게 베는 검이에요. 공방에서 핵 대검으로 키울 수 있어요.',
+  [ItemId.GreatSword]: '가장 강한 검이에요. 맞은 적을 멀리 밀쳐요.',
+  [ItemId.PierceRifle]: '중장갑의 앞면도 뚫는 총이에요. 소총 탄약을 써요.',
+  [ItemId.IronArmor]: '가방에 있으면 받는 피해가 25% 줄어요. 갑옷은 겹치지 않아요.',
+  [ItemId.CoreArmor]: '가방에 있으면 피해가 35% 줄고, 하루에 한 번은 쓰러지지 않아요.',
   [ItemId.IronShovel]: '가장 좋은 삽이에요.',
   [ItemId.IronWrench]: '가장 빨리 고치는 렌치예요.',
   [ItemId.PowerSwitchItem]: '우클릭으로 그 아래 가지의 전력을 끊고 이어요.',
@@ -385,6 +389,13 @@ const topics: Entry[] = [
   topic('살아남기', 'advancements', '도전과제', {
     what: [['L 또는 도전과제 버튼으로 열어요. 노란 테두리가 지금 노릴 수 있는 과제예요.'],
       [`'이야기' 탭 윗줄이 로켓 탈출까지의 줄기예요. 모두 ${ADVANCEMENTS.length}개이고 팀이 함께 채워요.`]],
+  }),
+  topic('설비', 'workshop', '공방', {
+    icon: ItemId.WorkbenchItem,
+    what: [['개인 장비를 만드는 곳이에요. 곁에서 C를 눌러요. 무기는 근접(창 → 전투검 → 핵 대검)과 원거리(소총 → 산탄총 → 관통총), 갑옷은 철 → 핵이에요.'], ['2단계는 괴수 핵, 3단계는 보스의 심장이 들어요. 앞 단계 장비를 재료로 써요.']],
+    from: [['T로 짓기: 목재 40·돌 40·붉은 크리스탈 20']],
+    uses: [['갑옷은 가방에 있으면 입은 거예요. 장비는 코어가 깨져도 남아요.']],
+    legend: ['workshop', '공방의 망치 소리가 나면 누군가 밖에서 살아 돌아온 것이라고 한다.'],
   }),
   topic('설비', 'core', '기지 코어', {
     icon: ItemId.CoreKit,

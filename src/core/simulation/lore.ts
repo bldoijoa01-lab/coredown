@@ -27,6 +27,7 @@ export const LORE: Readonly<Record<string, Condition>> = {
   downed: (s) => [...s.players.values()].some((p) => !p.isAlive),
   satiety: (s) => [...s.players.values()].some((p) => p.satiety >= SATIETY.FULL_AT),
   core: (s) => !!s.coreCoord,
+  workshop: (s) => s.guideFlags.has('build:workshop'),
   wood: holds(ItemId.Wood),
   fiber: holds(ItemId.Fiber),
   stone: holds(ItemId.Stone),

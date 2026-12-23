@@ -70,6 +70,7 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'frost', kind: 'frost', tint: 0x7fd8ff, object: TileObjectType.Turret, name: '냉각 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 30), c(ItemId.Glass, 5)], desc: '적을 느리게 해요. 땅굴을 붙잡기 좋아요' },
   { id: 'flame', kind: 'flame', tint: 0xff5f4a, object: TileObjectType.Turret, name: '화염 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 30), c(ItemId.Glass, 5)], desc: '짧은 거리에서 떼를 태워요' },
   { id: 'sniper', kind: 'sniper', tint: 0xc9a2ff, object: TileObjectType.Turret, name: '저격 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 40), c(ItemId.MechanicalPart, 10)], desc: '멀리서 대장과 중장갑을 뚫어요' },
+  { id: 'workshop', object: TileObjectType.Workbench, name: '공방', icon: ItemId.WorkbenchItem, cost: [c(ItemId.Wood, 40), c(ItemId.Stone, 40), c(ItemId.CopperOre, 20)], desc: '곁에서 C를 눌러 개인 무기와 갑옷을 만들어요' },
   { id: 'wood_wall', object: TileObjectType.WoodWall, name: '나무 벽', icon: ItemId.WoodWallItem, cost: [c(ItemId.Wood, 5)], desc: '적을 막아요' },
   { id: 'stone_wall', object: TileObjectType.StoneWallBuilt, name: '돌 벽', icon: ItemId.StoneWallItem, cost: [c(ItemId.Stone, 5)], desc: '더 튼튼한 벽' },
   { id: 'reinforced_wall', object: TileObjectType.ReinforcedWall, name: '강화 벽', icon: ItemId.ReinforcedWallItem, cost: [c(ItemId.Stone, 10), c(ItemId.IronIngot, 1)], desc: '가장 튼튼한 벽' },
@@ -129,6 +130,8 @@ export function upgradeCost(object: TileObjectType, mod: BuildingMod = {}): Buil
 
 /** 탄약: 공장이 SECONDS마다 재료 하나로 SHOTS발을 만든다. 관통탄이 기본이고 나머지는 연구해야 고른다. */
 export const AMMO = { SECONDS: 8, SHOTS: 20, CAP: 200, PIERCE_DAMAGE: 1.25, BURN: 2, CHILL: 1.5, BULLETS: 10, BULLET_CAP: 200 } as const;
+/** 갑옷: 받는 피해 비율과 핵 갑옷이 버틸 때 남는 체력 비율. */
+export const ARMOR = { IRON: 0.75, CORE: 0.65, SAVE_HP: 0.3 } as const;
 /** 내 총알: 가방에 담는 한계. 코어 8칸 안에 가면 공장이 만들어 둔 것에서 채운다. */
 export const BULLET_CARRY: Partial<Record<ItemId, number>> = { [ItemId.BasicAmmo]: 60, [ItemId.ShotgunAmmo]: 24 };
 export const AMMO_COST: Record<AmmoKind, ItemId> = { pierce: ItemId.CopperOre, flame: ItemId.IronIngot, frost: ItemId.IronIngot };

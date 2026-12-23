@@ -11,6 +11,7 @@ const STATION_FLAG = {
   cook: `placed:${TileObjectType.CookTable}`,
   alloy: `placed:${TileObjectType.AlloyFurnace}`,
   furnace: 'built:furnace',
+  workshop: `placed:${TileObjectType.Workbench}`,
 } as const;
 const RESEARCH_FLAG = `placed:${TileObjectType.ResearchStation}`;
 
@@ -26,6 +27,8 @@ export function isRecipeRevealed(recipe: CraftingRecipe, flags: ReadonlySet<stri
   if (flags.has(SEEN_ALL)) return true;
   if (recipe.requiredTech && !techs.has(recipe.requiredTech) && !flags.has(RESEARCH_FLAG)) return false;
   if (recipe.station && !flags.has(STATION_FLAG[recipe.station])) return false;
+  // 공방을 지었으면 3단계까지 다 보여 줘 무엇을 모을지 알게 한다.
+  if (recipe.station === 'workshop') return true;
   const extra = EXTRA_NEED[recipe.outputId];
   if (extra && !extra.some((id) => flags.has(seenFlag(id)))) return false;
   // 맨손 제작은 처음에 할 일이라 재료를 못 봤어도 보여 준다.
