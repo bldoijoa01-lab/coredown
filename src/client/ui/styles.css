@@ -1916,3 +1916,12 @@ button.dawn-card:active { transform:translateY(-4px); }
 .touch-ping, .touch-help { position:absolute; right:12px; width:64px; height:40px; border-radius:10px; }
 .touch-ping { bottom:196px; }
 .touch-help { bottom:244px; }
+
+/* 큰 적 체력바 */
+.boss-bar { position:fixed; left:50%; top:64px; transform:translateX(-50%); width:min(520px, 70vw); text-align:center; z-index:6; pointer-events:none; }
+.boss-bar[hidden] { display:none; }
+.boss-bar b { display:block; font-size:18px; color:#ffd2c2; text-shadow:0 2px 0 #000, 0 0 10px #ff3b30aa; }
+.boss-track { margin-top:4px; height:14px; background:#14070acc; border:2px solid #ffb4a0; border-radius:8px; overflow:hidden; }
+.boss-track i { display:block; height:100%; background:linear-gradient(#ff7a5c, #c22a1f); transition:width .15s; }
+@media (prefers-reduced-motion: no-preference) { .boss-bar.enter { animation:boss-enter .7s ease-out; } }
+@keyframes boss-enter { from { transform:translateX(-50%) scale(1.8); opacity:0; } 60% { transform:translateX(-50%) scale(.96); opacity:1; } }

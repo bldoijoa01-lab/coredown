@@ -267,6 +267,7 @@ async function bootstrap(): Promise<void> {
       sim.onEnemyDamaged((ev) => {
         if (ev.killed) sfx.playKill();
         else sfx.playHit();
+        if (ev.damage >= 35 || ev.blocked) sfx.playThud();
       }),
       sim.onStructureRepaired(() => sfx.playRepair()),
       sim.onPlayerRevived(() => sfx.playRevive()),
@@ -547,6 +548,7 @@ async function bootstrap(): Promise<void> {
       onCraftFeedback: () => sfx.playCraft(),
       onRelicFound: () => sfx.playVictoryFanfare(),
       onRadio: () => sfx.playRadio(),
+      onBoss: () => sfx.playWarningSiren(),
       onRadioChar: (char) => sfx.speak(char),
     },
     {

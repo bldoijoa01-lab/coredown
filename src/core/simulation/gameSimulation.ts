@@ -271,6 +271,9 @@ const RAID_FIELD_RADIUS = 56;
 const RAID_SPAWN_MAX = 45;
 const RARE_MATERIALS: ReadonlySet<ItemId> = new Set([ItemId.NestCrystal, ItemId.BossHeart, ItemId.Crystal]);
 const ORES: ReadonlySet<ItemId> = new Set([ItemId.CopperOre, ItemId.IronOre, ItemId.RareOre, ItemId.Coal, ItemId.TinOre, ItemId.Quartz]);
+/** 아슬아슬 구르기 보상(초안): 다음 공격 배수, 남는 시간, 구르기 대기 배수. */
+export const DODGE = { DAMAGE: 1.8, SECONDS: 3, COOLDOWN: 0.4 } as const;
+
 const WALLS: ReadonlySet<TileObjectType> = new Set([TileObjectType.WoodWall, TileObjectType.StoneWallBuilt, TileObjectType.ReinforcedWall, TileObjectType.GlassWall]);
 
 /** 코어 등급이 올라야 짓는 포탑. */
@@ -909,6 +912,7 @@ export class GameSimulation {
       }
 
       if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - safeDt);
+      if (p.perfectSeconds > 0) p.perfectSeconds = Math.max(0, p.perfectSeconds - safeDt);
       if (p.hurtFlashTimer > 0) p.hurtFlashTimer = Math.max(0, p.hurtFlashTimer - safeDt);
       if (p.swingCooldownTimer > 0) p.swingCooldownTimer = Math.max(0, p.swingCooldownTimer - safeDt);
       if (p.attackCooldownTimer > 0) p.attackCooldownTimer = Math.max(0, p.attackCooldownTimer - safeDt);
@@ -1785,6 +1789,7 @@ export class GameSimulation {
           n.fell = false;
           n.wiped = false;
           n.killsAt = this.stats.enemiesKilled;
+          n.tally = {};
           this.nightLosses = [];
           this.raidOutposts(n);
           this.serveNightMeal(n);
@@ -2006,7 +2011,7 @@ export class GameSimulation {
     const options = drawCards(n.cards, damaged ? 3 : 4, (i) => this.nestRand(i + 301, night), [], this.cardLuck(night), this.players.size < 2,
       won ? 'legend' : undefined);
     if (options.length) {
-      n.dawn = { night, options, votes: {}, rerolled: false, clean: !damaged, kills: this.stats.enemiesKilled - n.killsAt, lost: lost.length, picks, voteTimer: null };
+      n.dawn = { night, options, votes: {}, rerolled: false, clean: !damaged, kills: this.stats.enemiesKilled - n.killsAt, killsBy: Object.entries(n.tally ?? {}).sort((a, b) => b[1] - a[1]), lost: lost.length, picks, voteTimer: null };
       this.emitToast(`${night}번째 밤을 버텼어요! 보상 카드를 ${picks > 1 ? `${picks}장 ` : ''}고르세요.`);
     } else if (this.coreCoord) {
       this.dropBags.push({ id: this.nextEntityId++, x: this.coreCoord.x + 0.5, y: this.coreCoord.y + 1.5, layer: this.coreCoord.layer, items: [{ id: ItemId.RareIngot, count: 2 }] });
@@ -2372,6 +2377,7 @@ export class GameSimulation {
 
   public damagePlayer(amount: number, playerId = this.localPlayerId, bypassInvuln = false): void {
     const p = this.players.get(playerId);
+    if (p && !bypassInvuln && p.invulnTimer > 0 && amount > 0) this.dodged(p);
     if (!p || !p.isAlive || (!bypassInvuln && p.invulnTimer > 0) || amount <= 0) {
       return;
     }
@@ -3652,6 +3658,7 @@ export class GameSimulation {
   }
 
   private strikeByHand(p: PlayerState, e: EnemyEntity, damage: number, kx: number, ky: number, pierce: boolean, onHit: OnHit | undefined): void {
+    e.lastBy = p.id;
     this.damageEnemy(e, damage * this.critical(onHit), kx, ky, pierce, undefined, true);
     if (onHit) this.applyOnHit(p, e, onHit);
   }
@@ -3677,6 +3684,11 @@ export class GameSimulation {
   private useWeaponFor(p: PlayerState, weapon: WeaponDefinition, aimWorldX: number, aimWorldY: number): void {
     if (p.attackCooldownTimer > 0) {
       return;
+    }
+    // 아슬아슬하게 피한 뒤 첫 공격은 세다.
+    if (p.perfectSeconds > 0) {
+      weapon = { ...weapon, damage: Math.round(weapon.damage * DODGE.DAMAGE) };
+      p.perfectSeconds = 0;
     }
 
     const angle = p.aimAngleRad;
@@ -7033,7 +7045,9 @@ return;
             if (p.burn) hurt.burnSeconds = Math.max(hurt.burnSeconds ?? 0, p.burn);
             if (p.chill) hurt.chillSeconds = Math.max(hurt.chillSeconds ?? 0, p.chill);
           }
+          if (p.source === 'player') for (const other of near) other.lastBy = p.ownerPlayerId;
           for (const other of near) this.damageEnemy(other, Math.round(p.damage * flying(other)), 0, 0, false, undefined, p.source === 'player');
+          if (p.source === 'player') e.lastBy = p.ownerPlayerId;
           this.damageEnemy(e, this.critical(p.onHit) * Math.round(p.damage * flying(e) * (p.rifle && e.leader && this.hasCard('marksman') ? CARD_FX.MARKSMAN_DAMAGE : 1)), (p.vx / speed) * p.knockback, (p.vy / speed) * p.knockback, p.armorPierce, undefined, p.source === 'player');
           const owner = p.ownerPlayerId ? this.players.get(p.ownerPlayerId) : undefined;
           if (p.onHit) this.applyOnHit(owner, e, p.onHit);
@@ -7137,6 +7151,7 @@ return;
       if (dSq <= rSq) {
         if (e.burrowed) e.burrowed = false;
         const dist = Math.max(0.01, Math.sqrt(dSq));
+        e.lastBy = ownerPlayerId;
         this.damageEnemy(e, damage, (dx / dist) * knockback, (dy / dist) * knockback, true, undefined, true);
       }
     }
@@ -7197,6 +7212,14 @@ return;
   }
 
   /** pierce: 폭발·감전처럼 방향이 없어 중장갑의 앞판이 막지 못하는 피해. */
+  /** 구르는 도중에 공격이 스치면 다음 공격이 세지고 구르기가 빨리 돌아온다. 한 번 구를 때 한 번. */
+  private dodged(p: PlayerState): void {
+    if (!p.isAlive || !p.isDashing || p.perfectSeconds > 0) return;
+    p.perfectSeconds = DODGE.SECONDS;
+    p.dashCooldownTimer *= DODGE.COOLDOWN;
+    this.emitToast('아슬아슬! 다음 공격이 훨씬 세져요', p.id);
+  }
+
   private damageEnemy(enemy: EnemyEntity, rawDamage: number, kx: number, ky: number, pierce = false, arcFrom?: { x: number; y: number }, hunter = false): void {
     enemy.hunted = hunter;
     if (enemy.wild) enemy.angrySeconds = WILD.ANGRY_SECONDS;
@@ -7225,6 +7248,8 @@ return;
       if (idx !== -1) {
         this.enemies.splice(idx, 1);
         if (!enemy.wild) { this.stats.enemiesKilled += 1; this.threat.addActivity(0.1); }
+        const killer = !enemy.wild && enemy.hunted && enemy.lastBy ? this.players.get(enemy.lastBy)?.name : undefined;
+        if (killer && this.nights) (this.nights.tally ??= {})[killer] = (this.nights.tally[killer] ?? 0) + 1;
         killed = true;
         // 둥지 여왕은 심장이 바로 창고로 간다. 모체의 전용 재료는 나오지 않는다.
         if (!enemy.hive && (enemy.hunted || enemy.boss || enemy.den)) this.leaveCarcass(enemy);
@@ -8140,7 +8165,7 @@ return;
 
   private colossusSlam(e: EnemyEntity, damage: number, alive: readonly PlayerState[]): void {
     for (const p of alive) {
-      if (p.layer === e.layer && p.invulnTimer <= 0 && Math.hypot(p.x - e.x, p.y - e.y) <= BOSS.SLAM_RADIUS) this.damagePlayer(Math.round(damage * BOSS.SLAM_DAMAGE), p.id);
+      if (p.layer === e.layer && Math.hypot(p.x - e.x, p.y - e.y) <= BOSS.SLAM_RADIUS) this.damagePlayer(Math.round(damage * BOSS.SLAM_DAMAGE), p.id);
     }
     this.smashAround(e, Math.ceil(BOSS.SLAM_RADIUS), damage * BOSS.SLAM_WALL_DAMAGE);
   }
@@ -8174,7 +8199,8 @@ return;
       e.y += dy * step;
       if (!e.bossHit) {
         for (const p of alive) {
-          if (p.layer !== e.layer || p.invulnTimer > 0 || Math.hypot(p.x - e.x, p.y - e.y) > BOSS.CHARGE_HIT) continue;
+          if (p.layer !== e.layer || Math.hypot(p.x - e.x, p.y - e.y) > BOSS.CHARGE_HIT) continue;
+          if (p.invulnTimer > 0) { this.dodged(p); continue; }
           e.bossHit = true;
           this.damagePlayer(Math.round(damage * BOSS.CHARGE_DAMAGE), p.id);
         }
@@ -8207,7 +8233,7 @@ return;
     e.bossPhase = 'rest';
     e.bossTimer = BOSS.QUEEN_REST;
     for (const p of alive) {
-      if (p.layer === e.layer && p.invulnTimer <= 0 && Math.hypot(p.x - e.x, p.y - e.y) <= BOSS.QUEEN_HIT) this.damagePlayer(damage, p.id);
+      if (p.layer === e.layer && Math.hypot(p.x - e.x, p.y - e.y) <= BOSS.QUEEN_HIT) this.damagePlayer(damage, p.id);
     }
     this.smashAround(e, 1, damage);
     const brood = Math.min(BOSS.QUEEN_BROOD + this.getConnectedPlayers().length - 1, BOSS.QUEEN_BROOD_MAX - (e.brood ?? 0));

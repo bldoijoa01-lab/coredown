@@ -36,7 +36,7 @@ import {
   type TileCoord,
   type TileDamagedEvent,
   
-  SMELTING, buildingFor, DEFENSE, findBuilding, footprintCenter, buildingForItem, TURRET_STATS, VEIN_ORES } from '../../core';
+  SMELTING, buildingFor, DEFENSE, findBuilding, footprintCenter, type EnemyEntity, buildingForItem, TURRET_STATS, VEIN_ORES } from '../../core';
 import { AtmosphereLayer } from './atmosphereLayer';
 import { ChunkLayer } from './chunkLayer';
 import { GroundTone } from './groundTone';
@@ -109,6 +109,9 @@ const SLOW_LIMIT_SEC = 4;
 
 /** 채집물의 테두리가 보이기 시작하는 거리(칸). */
 const GATHER_GLOW = 5;
+
+/** 맞은 적이 멈춰 있는 시간. */
+const HITSTOP_SEC = 0.07;
 
 export class PixiRenderer {
   public app!: Application;
@@ -1358,22 +1361,42 @@ export class PixiRenderer {
   private drawBossWarnings(sim: GameSimulation): void {
     const g = this.bossGraphics;
     g.clear();
-    const pulse = 0.28 + 0.14 * Math.sin(this.animTime * 10);
+    const pulse = 0.42 + 0.2 * Math.sin(this.animTime * 14);
     for (const e of sim.enemies) {
-      if (!e.boss || e.layer !== sim.player.layer) continue;
+      if (e.layer !== sim.player.layer || e.burrowed) continue;
+      this.drawEnemyMark(g, e);
+      // 큰 놈은 때리기 직전에 발밑이 붉어진다.
+      if (!e.boss && (e.leader || e.den || e.kind === 'tank') && e.attackTimer > 0 && e.attackTimer < 0.45) {
+        const r = (e.radius + 0.7) * TILE_PX;
+        g.circle(e.x * TILE_PX, e.y * TILE_PX, r).fill({ color: 0xff3b30, alpha: pulse * 0.7 }).stroke({ width: 2, color: 0xfff2c2, alpha: 0.95 });
+        g.circle(e.x * TILE_PX, e.y * TILE_PX, r * (e.attackTimer / 0.45)).stroke({ width: 1.5, color: 0xff3b30, alpha: 1 });
+      }
+      if (!e.boss) continue;
       const x = e.x * TILE_PX, y = e.y * TILE_PX;
       if (e.bossPhase === 'aim' && (e.bossPattern === 'storm' || e.bossPattern === 'colossus')) {
         const radius = (e.bossPattern === 'storm' ? BOSS.GUST_RADIUS : BOSS.SLAM_RADIUS) * TILE_PX;
-        g.circle(x, y, radius).fill({ color: 0xff3b30, alpha: pulse }).stroke({ width: 2, color: 0xff3b30, alpha: 0.9 });
+        g.circle(x, y, radius).fill({ color: 0xff3b30, alpha: pulse }).stroke({ width: 4, color: 0xff3b30, alpha: 1 });
+        g.circle(x, y, radius - 3).stroke({ width: 1.5, color: 0xfff2c2, alpha: 0.95 });
       } else if (e.bossPhase === 'aim') {
         const length = BOSS.CHARGE_DISTANCE * TILE_PX;
         g.moveTo(x, y).lineTo(x + (e.bossX ?? 0) * length, y + (e.bossY ?? 0) * length)
           .stroke({ width: BOSS.CHARGE_HIT * 1.6 * TILE_PX, color: 0xff3b30, alpha: pulse });
       } else if (e.bossPhase === 'dig') {
         g.circle((e.bossX ?? e.x) * TILE_PX, (e.bossY ?? e.y) * TILE_PX, BOSS.QUEEN_HIT * TILE_PX)
-          .fill({ color: 0xff3b30, alpha: pulse }).stroke({ width: 2, color: 0xff3b30, alpha: 0.9 });
+          .fill({ color: 0xff3b30, alpha: pulse }).stroke({ width: 4, color: 0xfff2c2, alpha: 0.95 });
       }
     }
+  }
+
+  /** 멀리서 모양이 헷갈리는 적은 머리 위 표식으로 가른다. 돌격형·비행형은 모양으로 알 수 있어 없다. */
+  private drawEnemyMark(g: Graphics, e: EnemyEntity): void {
+    if (e.boss || e.wild) return;
+    const x = e.x * TILE_PX, y = e.y * TILE_PX - 17 * (e.leader || e.den ? 1.6 : 1);
+    const outline = { width: 1.2, color: 0x10131a, alpha: 0.95 };
+    if (e.kind === 'burrower') g.poly([x - 3.5, y - 3, x + 3.5, y - 3, x, y + 3.5]).fill({ color: 0xd9984a }).stroke(outline);
+    else if (e.kind === 'attracted') g.poly([x, y - 4.5, x + 3.5, y, x, y + 4.5, x - 3.5, y]).fill({ color: 0xffe14d }).stroke(outline);
+    else if (e.kind === 'spore') g.circle(x, y, 3.4).fill({ color: 0x74e05a }).stroke(outline);
+    else if (e.kind === 'tank') g.rect(x - 3.5, y - 3.5, 7, 7).fill({ color: 0xd7dee8 }).stroke(outline);
   }
 
   private syncEnemies(sim: GameSimulation, dt: number): void {
@@ -1413,7 +1436,9 @@ export class PixiRenderer {
       }
       const m = vis.motion;
       const fromX = vis.x, fromY = vis.y;
-      if (Math.hypot(e.x - vis.x, e.y - vis.y) > 4) {
+      // 맞은 직후 아주 잠깐 제자리에 멈춰 손맛을 준다.
+      const frozen = m.hit > HIT_SEC - HITSTOP_SEC;
+      if (frozen) { /* 그대로 둔다 */ } else if (Math.hypot(e.x - vis.x, e.y - vis.y) > 4) {
         vis.x = e.x;
         vis.y = e.y;
       } else {
@@ -1449,7 +1474,7 @@ export class PixiRenderer {
       const size = e.hive ? 3.6 : e.den ? 2.2 : e.boss === 'mother' ? 3.2 : e.boss ? 2.4 : e.leader ? 1.7 : 1;
       vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
       vis.sprite.zIndex = e.burrowed ? (vis.y - 0.2) * 100 : (vis.y + (lift ? 1.2 : 0.18)) * 100;
-      vis.sprite.tint = e.hurtFlashTimer > 0 ? 0xffb3b3 : e.burnSeconds ? 0xffb070 : e.chillSeconds ? 0x9fd8ff : e.bossPhase === 'stun' || e.bossPhase === 'land' ? 0xfff08a : e.boss === 'queen' ? 0xc99bff : e.boss === 'storm' ? 0x8fd8ff : e.boss === 'colossus' ? 0xb8c4d0 : e.boss === 'mother' ? 0xff6ad5 : e.boss ? 0xff7a5c : e.leader ? 0xff9d7a : 0xffffff;
+      vis.sprite.tint = frozen ? 0xff6a6a : e.hurtFlashTimer > 0 ? 0xffb3b3 : e.burnSeconds ? 0xffb070 : e.chillSeconds ? 0x9fd8ff : e.bossPhase === 'stun' || e.bossPhase === 'land' ? 0xfff08a : e.boss === 'queen' ? 0xc99bff : e.boss === 'storm' ? 0x8fd8ff : e.boss === 'colossus' ? 0xb8c4d0 : e.boss === 'mother' ? 0xff6ad5 : e.boss ? 0xff7a5c : e.leader ? 0xff9d7a : 0xffffff;
     }
 
     for (const [id, vis] of this.enemyVisuals) {
@@ -2064,6 +2089,9 @@ export class PixiRenderer {
     this.spawnFloatingText(ev.x * TILE_PX, ev.y * TILE_PX - 12, ev.blocked ? `막힘 -${ev.damage}` : `-${ev.damage}`, ev.blocked ? '#c3cad2' : '#ffb366', 0.65);
     const hitVis = this.enemyVisuals.get(ev.enemyId);
     if (hitVis) hitVis.motion.hit = HIT_SEC;
+    if (this.isNearPlayer({ x: Math.floor(ev.x), y: Math.floor(ev.y), layer: this.sim!.player.layer })) {
+      this.shakeIntensity = Math.max(this.shakeIntensity, Math.min(4, 1 + ev.damage / 18) + (ev.killed ? 1.2 : 0));
+    }
     if (ev.killed) this.dying.add(ev.enemyId);
     const spark = new Graphics();
     for (let i = 0; i < 4; i++) {
