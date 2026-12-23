@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
+import { craftEntries } from '../src/client/ui/craftPanel';
 
 const { ItemId, CraftResult } = core;
 const world = () => {
@@ -99,5 +100,36 @@ describe('공방과 개인 장비', () => {
     p.invulnTimer = 0;
     sim.damagePlayer(100, p.id);
     expect(p.lifeState).toBe('downed');
+  });
+});
+
+describe('만드는 과정', () => {
+  it('제작소마다 만드는 것과 거드는 사람을 알려 주고, 곁에 있으면 1.5배 빠르다', () => {
+    const sim = world();
+    build(sim); stock(sim);
+    expect(sim.workJobs()).toEqual([]);
+    expect(sim.orderBuilding('chest', 2)).toBe(2);
+    const [job, ...rest] = sim.workJobs();
+    expect(rest).toEqual([]);
+    expect(job!.order.id).toBe('chest');
+    expect(job!.helpers).toEqual([sim.player]);
+    const total = job!.order.left;
+    sim['tickWorkshops'](1);
+    expect(sim.workJobs()[0]!.order.left).toBeCloseTo(total - sim.helpSpeed);
+    sim.player.x += 20;
+    expect(sim.workJobs()[0]!.helpers).toEqual([]);
+    sim['tickWorkshops'](1);
+    expect(sim.workJobs()[0]!.order.left).toBeCloseTo(total - sim.helpSpeed - 1);
+  });
+
+  it('제작 창은 잠긴 것을 빼고, 자리와 재료가 모자라면 구분한다', () => {
+    const sim = world();
+    const find = (id: string) => craftEntries(sim, false).find((e) => e.id === id);
+    expect(find('cannon')).toBeUndefined();
+    expect(find('wood_wall')).toMatchObject({ away: core.BENCH_NAMES[1] });
+    build(sim); stock(sim); sim['setCoreLevel'](2);
+    expect(find('cannon')).toMatchObject({ away: null, affordable: true, seconds: core.BUILD_SECONDS.cannon });
+    sim.stock.set(ItemId.Stone, 0);
+    expect(find('cannon')).toMatchObject({ affordable: false });
   });
 });
