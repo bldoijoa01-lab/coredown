@@ -27,10 +27,9 @@ export interface StarterState {
   readonly underAttack?: boolean;
   /** 건물 목록으로 짓는 규칙인지. */
   readonly teamBuild?: boolean;
-  /** 채굴기를 놓았는지, 하나라도 이어졌는지, 만들어 둔 탄약이 있는지. */
+  /** 채굴기를 놓았는지, 하나라도 이어졌는지. */
   readonly minerBuilt?: boolean;
   readonly minerLinked?: boolean;
-  readonly ammoReady?: boolean;
   /** 첫 밤을 넘겼는지. */
   readonly firstNightDone?: boolean;
 }
@@ -145,9 +144,9 @@ function landingTask(s: StarterState, total: number): StarterTask {
   return radio(3, '함선을 기지로 바꾸기', `이제 버틸 자리가 필요해. 추락한 함선을 가리키고 우클릭을 눌러. 그대로 비상 기지로 접힐 거야.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
 }
 
-/** 건물 목록으로 짓는 규칙의 첫날: 창 → 대포 → 탄약 공장 → 채굴기 → 연결기로 회로를 잇고 첫 밤을 맞는다. */
+/** 건물 목록으로 짓는 규칙의 첫날: 창 → 벽 → 채굴기 → 연결기를 배우고, 첫 밤은 창으로 직접 막는다. */
 function teamTask(s: StarterState): StarterTask | null {
-  const total = 9;
+  const total = 8;
   if (s.firstNightDone || s.coreLevel > 1) return null;
   const say = (step: number, title: string, how: string, needs: readonly [ItemId, number][] = [], craft = false): StarterTask => {
     const materials = needs.map(([id, need]) => ({ name: NAMES[id] ?? '', have: Math.min(need, s.count(id)), need }));
@@ -161,26 +160,19 @@ function teamTask(s: StarterState): StarterTask | null {
       [[ItemId.Wood, 4], [ItemId.Stone, 2], [ItemId.Fiber, 2]], true);
   }
   if (landing) return { ...landing, step: 4 };
-  if (!s.turrets) {
-    return say(5, '대포 깔기', '이제 기지를 지킬 차례야. T를 눌러 ‘대포’를 고르고 기지 곁 땅을 눌러. 재료는 팀 창고에 넣어 뒀어.', costs('cannon'));
-  }
-  if (!s.flags.has('build:ammo')) {
-    return say(6, '탄약 공장 짓기', '대포는 그냥도 쏘지만 탄약이 있으면 더 세. T에서 ‘탄약 공장’을 골라 기지 곁에 지어. 기지 8칸 안에 있으면 저절로 이어져.', costs('ammo'));
-  }
-  if (!s.ammoReady && !s.minerLinked) {
-    return say(6, '탄약 만들기', '공장이 창고의 크리스탈로 탄약을 만들고 있어. 크리스탈이 없으면 멈춰. 공장을 우클릭하면 남은 탄약이 보여.', [[ItemId.CopperOre, 1]]);
+  if (!['wood_wall', 'stone_wall', 'reinforced_wall'].some((id) => s.flags.has(`build:${id}`))) {
+    return say(5, '벽부터 둘러!', '놈들이 곧 와. T를 눌러 ‘나무 벽’을 고르고 기지 둘레를 끌어서 둘러. 재료는 팀 창고에 넣어 뒀어.', costs('wood_wall'));
   }
   if (!s.minerBuilt) {
-    return say(7, '채굴기 놓기', '창고의 크리스탈은 곧 떨어져. 캐는 것도 맡기자. 함선 옆 붉은 광맥에 가서 T에서 ‘채굴기’를 고르고 광맥 바로 옆 칸을 눌러. 네 면에 다 붙일 수 있어.', costs('miner'));
+    return say(6, '채굴기 놓기', '캐는 건 기계한테 맡기자. 함선 옆 붉은 광맥에 가서 T에서 ‘채굴기’를 고르고 광맥 바로 옆 칸을 눌러. 네 면에 다 붙일 수 있어.', costs('miner'));
+  }
+  if (!s.flags.has('build:connector')) {
+    return say(7, '연결기 놓기', '기지 8칸 안은 저절로 이어지지만, 그 밖은 ‘연결기’가 있어야 돌아가. T에서 골라 기지에서 조금 떨어진 곳에 하나 놔 봐.', costs('connector'));
   }
   if (!s.minerLinked) {
-    if (s.flags.has('build:connector')) {
-      return say(8, '연결기로 잇기', '아직 끊겨 있어. 기지에서부터 8칸 안에 하나, 거기서 또 8칸 안에 하나씩 채굴기까지 이어 놔. 놓을 때 보이는 원이 닿는 거리야.', costs('connector'));
-    }
-    return say(8, '연결기로 잇기', '채굴기가 멀어서 멈춰 있어. T에서 ‘연결기’를 골라 기지와 채굴기 사이에 놔. 8칸 안에 닿으면 이어져서 크리스탈이 알아서 흘러. 기지 가까운 쪽부터 놔.', costs('connector'));
+    return say(7, '연결기로 잇기', '아직 끊겨 있어. 기지에서부터 8칸 안에 하나, 거기서 또 8칸 안에 하나씩 채굴기까지 이어 놔. 놓을 때 보이는 원이 닿는 거리야.', costs('connector'));
   }
-  if (!s.ammoReady) return say(8, '탄약 기다리기', '크리스탈이 들어오고 있어. 공장이 첫 탄약을 만들 때까지 잠깐만 기다려.');
-  return say(9, '첫 밤 막기', '회로 완성! 크리스탈이 탄약이 되고 대포로 가. 이제 해가 져. 위쪽 알림의 방향에 벽이랑 포탑을 더 세워. 재료가 모자라면 캐서 코어(우클릭)에 넣어.');
+  return say(8, '첫 밤 막기', '준비 끝! 이제 해가 져. 창을 들고 벽 뒤에서 위쪽 알림의 방향을 막아. 다친 건 우클릭을 꾹 눌러 고쳐.');
 }
 
 /** 첫 두 번의 습격 동안의 교신. 창으로 한 번, 포탑으로 한 번 막는다. */

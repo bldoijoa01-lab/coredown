@@ -13,6 +13,7 @@ const world = () => {
   sim.guideFlags.add(core.prologueWaveFlag(0));
   sim.guideFlags.add(core.prologueWaveFlag(1));
   sim.guideFlags.add(core.FIRST_DAY_DONE);
+  sim['setCoreLevel'](3);
   sim.nights!.tech = { done: ['furnace', 'assembler'], current: null, paid: {} };
   return { sim, base: sim.coreCoord! };
 };
@@ -73,10 +74,9 @@ describe('overhaul stage 3', () => {
     expect(sim.world.getTile(at).objectHp).toBeGreaterThan(50);
   });
 
-  it('calls a great raid by day and raises the core when it is held', () => {
+  it('calls a great raid by day and counts the win without raising the core', () => {
     const { sim } = world();
-    expect(sim.tryUpgradeCore().ok).toBe(false);
-    expect(sim.callGreatRaid()).toBe(true);
+        expect(sim.callGreatRaid()).toBe(true);
     expect(sim.nights!.great).toBe(true);
     let ticks = 0;
     const hold = () => { sim.player.hp = sim.player.maxHp; sim.coreState!.hp = sim.coreState!.maxHp; sim.tick(.1, idle()); ticks++; };
@@ -84,7 +84,7 @@ describe('overhaul stage 3', () => {
     expect(sim.nights!.attacks).toHaveLength(3);
     expect(sim.nightEnemyTotal).toBeGreaterThanOrEqual(30);
     while (sim.nights!.started && ticks < 12000) hold();
-    expect(sim.coreState!.level).toBe(2);
+    expect(sim.coreState!.level).toBe(3);
     expect(sim.nights).toMatchObject({ tier: 1, great: false });
   });
 

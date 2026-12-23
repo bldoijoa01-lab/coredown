@@ -50,7 +50,7 @@ export class BuildBar {
       button.type = 'button';
       button.className = `build-item${this.selected === b.id ? ' selected' : ''}${ok ? '' : ' short'}`;
       button.title = `${b.name}: ${b.desc}`;
-      const cost = locked ? `연구 필요: ${locked}` : b.cost.map((c) => `${getItemDefinition(c.id).displayName} ${c.count}`).join(' · ');
+      const cost = locked ? (locked.startsWith('코어') ? `${locked} 필요` : `연구 필요: ${locked}`) : b.cost.map((c) => `${getItemDefinition(c.id).displayName} ${c.count}`).join(' · ');
       button.innerHTML = `<img src="${getItemIconUrl(b.icon)}" alt="" /><strong>${b.name}</strong><span>${cost}</span>`;
       if (b.tint !== undefined) button.querySelector('img')!.style.filter = `drop-shadow(0 0 3px #${b.tint.toString(16).padStart(6, '0')}) drop-shadow(0 0 2px #${b.tint.toString(16).padStart(6, '0')})`;
       button.onclick = () => { this.selected = this.selected === b.id ? null : b.id; this.sig = ''; };
