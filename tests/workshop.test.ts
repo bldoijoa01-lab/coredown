@@ -8,7 +8,7 @@ const world = () => {
   return sim;
 };
 const stock = (sim: core.GameSimulation) => {
-  for (const id of [ItemId.Wood, ItemId.Stone, ItemId.CopperOre, ItemId.IronOre, ItemId.NestCrystal, ItemId.BossHeart]) sim.stock.set(id, 300);
+  for (const id of [ItemId.Wood, ItemId.Stone, ItemId.CopperOre, ItemId.IronOre, ItemId.NestCrystal, ItemId.BossHeart, ItemId.IronIngot, ItemId.MechanicalPart, ItemId.AlloyPlate, ItemId.Glass]) sim.stock.set(id, 300);
 };
 const build = (sim: core.GameSimulation) => {
   for (const id of [ItemId.Wood, ItemId.Stone]) sim.stock.set(id, 300);
@@ -24,23 +24,66 @@ const build = (sim: core.GameSimulation) => {
   expect(sim.tryBuild('workshop', at.x, at.y)).toBe(true);
 };
 
+/** 모든 연구·대습격 4승·칩을 채워 첨단 시대로. */
+const reachElite = (sim: core.GameSimulation) => {
+  const n = sim['nights']!;
+  n.tier = 4; n.data = 5;
+  n.tech = { ...core.createTech(), done: core.RESEARCH.map((r) => r.id) };
+  expect(sim.era).toBeGreaterThanOrEqual(4);
+};
+/** 곁의 제작소를 위 단계로 바꾼다. */
+const bench = (sim: core.GameSimulation, kind: 'advanced' | 'elite') => {
+  const n = sim['nights']!;
+  const key = n.workshops![0]!;
+  (n.mods ??= {})[key] = { kind };
+};
+
 describe('공방과 개인 장비', () => {
   it('makes gear only beside the workshop, each tier from the one before', () => {
     const sim = world(), bag = sim.player.inventory;
     stock(sim);
-    expect(sim.tryCraft('iron_armor')).toBe(CraftResult.RequiresStation);
+    expect([sim.tryCraft('iron_armor'), sim.tryCraft('iron_pickaxe')]).toEqual([CraftResult.TechLocked, CraftResult.RequiresStation]);
     build(sim);
     // 소총과 지뢰는 코어 Lv.2부터.
     expect([sim.tryCraft('bolt_rifle'), sim.tryCraft('shock_mine')]).toEqual([CraftResult.TechLocked, CraftResult.TechLocked]);
     sim['setCoreLevel'](2);
     expect(sim.tryCraft('shock_mine')).toBe(CraftResult.Success);
-    for (const id of ['bolt_rifle', 'shotgun', 'pierce_rifle', 'iron_armor', 'core_armor']) expect(sim.tryCraft(id), id).toBe(CraftResult.Success);
+    expect(sim.tryCraft('bolt_rifle')).toBe(CraftResult.Success);
+    // 2단계 장비는 제련 시대의 고급 제작대에서, 3단계는 첨단 제작대에서.
+    expect(sim.tryCraft('shotgun')).toBe(CraftResult.TechLocked);
+    reachElite(sim);
+    expect(sim.tryCraft('shotgun')).toBe(CraftResult.RequiresStation);
+    bench(sim, 'advanced');
+    expect(sim.tryCraft('pierce_rifle')).toBe(CraftResult.RequiresStation);
+    bench(sim, 'elite');
+    for (const id of ['shotgun', 'pierce_rifle', 'iron_armor', 'core_armor']) expect(sim.tryCraft(id), id).toBe(CraftResult.Success);
     bag.addItem(ItemId.WoodSpear, 1);
     for (const id of ['iron_sword', 'great_sword']) expect(sim.tryCraft(id), id).toBe(CraftResult.Success);
     expect([ItemId.PierceRifle, ItemId.GreatSword, ItemId.CoreArmor].map((id) => bag.countOf(id))).toEqual([1, 1, 1]);
     expect([ItemId.BoltRifle, ItemId.Shotgun, ItemId.WoodSpear, ItemId.IronSword, ItemId.IronArmor].map((id) => bag.countOf(id))).toEqual([0, 0, 0, 0, 0]);
     expect(sim.stock.get(ItemId.BossHeart)).toBe(297);
     expect(sim.crafting.getRecipe('copper_sword')).toBeUndefined();
+  });
+
+  it('builds the higher benches from the one below, the last one with an ancient chip', () => {
+    const sim = world();
+    stock(sim);
+    build(sim);
+    expect(sim.orderProblem('workshop_adv')).toContain('제련');
+    reachElite(sim);
+    expect(sim.orderProblem('workshop_elite')).toContain('고급 제작대');
+    expect(sim.orderProblem('frost')).toContain('고급 제작대');
+    expect(sim.orderBuilding('workshop_adv')).toBe(1);
+    bench(sim, 'advanced');
+    expect(sim.orderProblem('frost')).toBeNull();
+    expect(sim.orderProblem('sniper')).toContain('첨단 제작대');
+    expect(sim.orderBuilding('workshop_elite')).toBe(1);
+    expect(sim.chips).toBe(4);
+    expect(sim.era).toBeGreaterThanOrEqual(4);
+    expect(sim.cancelOrder('workshop_elite')).toBe(true);
+    expect(sim.chips).toBe(5);
+    sim['nights']!.data = sim['nights']!.chipsSpent ?? 0;
+    expect(sim.orderProblem('workshop_elite')).not.toBeNull();
   });
 
   it('armor softens hits and the core armor saves once a day', () => {

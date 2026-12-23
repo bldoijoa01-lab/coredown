@@ -148,6 +148,9 @@ export enum ItemId {
   SniperTurretItem = 110,
   AmmoFactoryItem = 111,
   OutpostItem = 112,
+  AdvancedBenchItem = 113,
+  EliteBenchItem = 114,
+  AlloyPlate = 115,
 }
 
 export interface ItemDefinition {
@@ -672,6 +675,9 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.SniperTurretItem]: { id: ItemId.SniperTurretItem, displayName: '저격 포탑', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Turret, color: '#c9a2ff' },
   [ItemId.AmmoFactoryItem]: { id: ItemId.AmmoFactoryItem, displayName: '탄약 공장', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Assembler, color: '#ffe066' },
   [ItemId.OutpostItem]: { id: ItemId.OutpostItem, displayName: '전초기지', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.OutpostCore, color: '#ffc46b' },
+  [ItemId.AdvancedBenchItem]: { id: ItemId.AdvancedBenchItem, displayName: '고급 제작대', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Workbench, color: '#7fd8ff' },
+  [ItemId.EliteBenchItem]: { id: ItemId.EliteBenchItem, displayName: '첨단 제작대', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Workbench, color: '#c9a2ff' },
+  [ItemId.AlloyPlate]: { id: ItemId.AlloyPlate, displayName: '합금판', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#aebfd6' },
   [ItemId.GathererItem]: {
     id: ItemId.GathererItem,
     displayName: '채집기',

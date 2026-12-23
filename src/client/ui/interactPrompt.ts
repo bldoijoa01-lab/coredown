@@ -137,7 +137,7 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   if (object === TileObjectType.Turret && sim.overloadedTurrets().has(`${coord.x},${coord.y},${coord.layer}`)) {
     return { ...at, key: '', action: '줄이 꽉 찼어요 · 코어에서 연결기 줄을 하나 더 내 주세요' };
   }
-  if (kind && inReach) return { ...at, title: buildingFor(object, kind)?.name ?? at.title, key: '우클릭', action: sim.isLinked(coord) ? '업그레이드' : '연결기가 닿지 않아 멈췄어요' };
+  if (kind && object !== TileObjectType.Workbench && inReach) return { ...at, title: buildingFor(object, kind)?.name ?? at.title, key: '우클릭', action: sim.isLinked(coord) ? '업그레이드' : '연결기가 닿지 않아 멈췄어요' };
   if (object === TileObjectType.OutpostCore) {
     return inReach ? { ...at, title: '전초기지', key: '우클릭', action: '전초기지 열기' } : hovered ? { ...at, title: '전초기지', key: '', action: '가까이 가면 열 수 있어요' } : null;
   }

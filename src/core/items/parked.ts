@@ -11,5 +11,7 @@ export function isParkedItem(id: ItemId): boolean {
     ItemId.GrowTrayItem].includes(id)) return true;
   // 구리는 붉은 크리스탈로 바뀌었다. 옛 저장의 구리 주괴는 불러올 때 바꾼다.
   // 개인 장비가 3단계가 되며 크리스탈 검은 빠졌다. 가진 것은 그대로 쓴다.
-  return id === ItemId.Bread || id === ItemId.CopperIngot || id === ItemId.CopperSword;
+  return id === ItemId.Bread || id === ItemId.CopperIngot || id === ItemId.CopperSword
+    // 크리스탈 도구는 없앴다. 돌 도구 다음은 제작소의 철 도구다.
+    || id === ItemId.CopperPickaxe || id === ItemId.CopperAxe || id === ItemId.CopperShovel || id === ItemId.CopperWrench;
 }

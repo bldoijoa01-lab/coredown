@@ -29,7 +29,7 @@ describe('early scout layouts', () => {
         sites[kind].add(route[kind].join(','));
         expect(readTile(sim, route[kind])).toBe(object);
       }
-      expect(getObjectDefinition(readTile(sim, route.iron)).requiredToolTier).toBe(ToolTier.Copper);
+      expect(getObjectDefinition(readTile(sim, route.iron)).requiredToolTier).toBe(ToolTier.Stone);
       for (const x of [12, 13, 14]) for (const y of [-7, -6]) {
         expect(readTile(sim, [x, y])).toBe(TileObjectType.CopperOreWall);
       }
