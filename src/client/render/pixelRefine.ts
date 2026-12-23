@@ -62,6 +62,10 @@ function blank(w: number, h: number): Canvas2D {
 
 /** 이미 촘촘하게 그린 그림. 화면에 올릴 때 다시 다듬지 않는다. */
 const fine = new WeakSet<HTMLCanvasElement>();
+/** 붓질로 이미 두 배 촘촘히 칠한 그림. 다시 키우지 않는다. */
+const painted = new WeakSet<HTMLCanvasElement>();
+export function markPainted(canvas: HTMLCanvasElement): HTMLCanvasElement { fine.add(canvas); painted.add(canvas); return canvas; }
+export const isPainted = (canvas: HTMLCanvasElement): boolean => painted.has(canvas);
 export const isFine = (canvas: HTMLCanvasElement): boolean => fine.has(canvas);
 
 const REACH = 14;
@@ -126,7 +130,7 @@ function strokeEdge(data: Uint32Array, w: number, h: number, [r, g, b]: Rgb): vo
     if (solid[i]) {
       // 빛을 등진 아래와 오른쪽은 선이 한 도트 더 굵다.
       if ((y + 1 < h && !solid[i + w]) || (x + 1 < w && !solid[i + 1])) {
-        const c = data[i]!, [cr, cg, cb] = mix([c & 255, (c >> 8) & 255, (c >> 16) & 255], [r, g, b], 0.85);
+        const c = data[i]!, [cr, cg, cb] = mix([c & 255, (c >> 8) & 255, (c >> 16) & 255], [r, g, b], 0.6);
         data[i] = ((255 << 24) | (Math.round(cb) << 16) | (Math.round(cg) << 8) | Math.round(cr)) >>> 0;
       }
     } else if (data[i]! >>> 24 <= 20 && ((x > 0 && solid[i - 1]) || (x + 1 < w && solid[i + 1]) || (y > 0 && solid[i - w]) || (y + 1 < h && solid[i + w]))) data[i] = ink;
@@ -155,8 +159,12 @@ export function groundShadow(canvas: HTMLCanvasElement, cx: number, cy: number, 
  * 미리 두 배로 키워 두고 경계만 부드럽게 읽는다.
  */
 export function fineTexture(canvas: HTMLCanvasElement): Texture {
-  const [big, ctx] = blank(canvas.width * 2, canvas.height * 2);
-  ctx.drawImage(canvas, 0, 0, big.width, big.height);
+  let big = canvas;
+  if (!painted.has(canvas)) {
+    const [twice, ctx] = blank(canvas.width * 2, canvas.height * 2);
+    ctx.drawImage(canvas, 0, 0, twice.width, twice.height);
+    big = twice;
+  }
   const texture = Texture.from({ resource: big, resolution: ART * 2, scaleMode: 'linear', autoGenerateMipmaps: true });
   return texture;
 }

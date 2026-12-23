@@ -12,8 +12,9 @@ import {
   type WorldMap,
 } from '../../core';
 import { drawGround } from './fineNature';
-import { ART } from './pixelRefine';
-import { PixelSpriteAtlas, TILE_PX, isRockWall, smoothNoise } from './pixelSprites';
+import { FLOWERS, flowerDrift, flowerKind } from './meadow';
+import { ART, hash } from './pixelRefine';
+import { TILE_PX, isRockWall, smoothNoise } from './pixelSprites';
 
 const RENDER_CHUNK_RADIUS = 3;
 /** 화면에 바로 보이는 둘레. 그 바깥은 한 프레임에 하나씩 미리 구워 이동이 끊기지 않는다. */
@@ -185,12 +186,12 @@ export class ChunkLayer {
       const i = y * T + x;
       if (cover[i]! >= 0) {
         // 위 땅의 아래 가장자리에 선을 그어 도톰해 보인다.
-        if (y + 1 < T && cover[i + T]! < 0) { ctx.fillStyle = 'rgba(74, 84, 34, 0.45)'; ctx.fillRect(dx + x, dy + y, 1, 1); }
+        if (y + 1 < T && cover[i + T]! < 0) { ctx.fillStyle = 'rgba(24, 74, 56, 0.4)'; ctx.fillRect(dx + x, dy + y, 1, 1); }
         continue;
       }
       const above = y > 0 && cover[i - T]! >= 0;
       if (!above && !(y > 1 && cover[i - 2 * T]! >= 0) && !(x > 0 && cover[i - 1]! >= 0) && !(x + 1 < T && cover[i + 1]! >= 0) && !(y + 1 < T && cover[i + T]! >= 0)) continue;
-      ctx.fillStyle = lava ? (above ? 'rgba(70, 12, 6, 0.75)' : 'rgba(255, 214, 110, 0.6)') : above ? 'rgba(70, 48, 44, 0.42)' : 'rgba(70, 48, 44, 0.24)';
+      ctx.fillStyle = lava ? (above ? 'rgba(70, 12, 6, 0.75)' : 'rgba(255, 214, 110, 0.6)') : above ? 'rgba(60, 54, 44, 0.34)' : 'rgba(60, 54, 44, 0.16)';
       ctx.fillRect(dx + x, dy + y, 1, 1);
     }
   }
@@ -211,24 +212,14 @@ export class ChunkLayer {
 
     this.drawGroundEdges(ctx, dx, dy, wx, wy, layer, ground);
 
-    // Cozy micro wildflower patches on open grass tiles (reference style)
+    // 꽃 무리의 바닥을 채우는 작은 꽃. 풀포기를 끈 낮은 품질에서도 꽃밭이 보인다.
     if (ground === GroundType.Grass && obj === TileObjectType.None) {
-      const flower = PixelSpriteAtlas.isWildflowerTile(wx, wy);
-      if (flower > 0) {
-        const petal = flower === 1 ? '#ffe26a' : flower === 2 ? '#ff8b78' : '#f2f7ff';
-        const centerCol = flower === 1 ? '#fffad1' : '#ffe066';
-        const stem = '#768a36';
-        const spot = (x: number, y: number, w: number, h: number, color: string) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
-        // 줄기와 잎, 다섯 장 꽃잎, 가운데 꽃술. 곁에 작은 꽃과 봉오리가 붙는다.
-        const bloom = (x: number, y: number, r: number, h: number) => {
-          spot(x, y + r, 1, h, stem); spot(x + 1, y + r + 2, 2, 1, '#4c9549');
-          spot(x - r, y, r * 2 + 1, 1, petal); spot(x, y - r, 1, r * 2 + 1, petal); spot(x - 1, y - 1, 3, 3, petal);
-          spot(x + 1, y + 1, 1, 1, '#00000030'); spot(x, y, 1, 1, centerCol);
-        };
-        const ox = dx + 8 + (Math.abs(wx * 5 + wy * 3) % 10);
-        const oy = dy + 9 + (Math.abs(wx * 3 + wy * 7) % 10);
-        bloom(ox, oy, 2, 4); bloom(ox + 7, oy + 3, 1, 3);
-        if (flower !== 2) { spot(ox - 4, oy + 5, 1, 3, stem); spot(ox - 4, oy + 3, 1, 2, petal); }
+      const [thick, red] = flowerDrift(wx + 0.5, wy + 0.5);
+      for (let i = 0; i < thick * 12; i++) {
+        const x = dx + 3 + hash(wx * 16 + i, wy, 971) * (DOTS - 7), y = dy + 3 + hash(wx * 16 + i, wy, 972) * (DOTS - 7), size = 1.1 + hash(wx * 16 + i, wy, 975) * 1.1;
+        const [petal, light] = FLOWERS[flowerKind(red, hash(wx * 16 + i, wy, 973), hash(wx * 16 + i, wy, 974))]!;
+        ctx.fillStyle = i % 3 ? petal : light;
+        ctx.beginPath(); ctx.ellipse(x, y, size * 1.3, size, hash(wx * 16 + i, wy, 976) * 3, 0, Math.PI * 2); ctx.fill();
       }
     }
 

@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import { CHUNK_SIZE, GroundType, TileObjectType, floorMod, tileToChunk, type WorldChunk, type WorldMap } from '../../core';
+import { brushed } from './easel';
 import { Brush, TILE_PX, clamp, fineTexture, hash, mix, ramp, rgb, smoothNoise } from './pixelRefine';
 
 /** 풀밭의 얕은 연못. 꾸밈일 뿐이라 걸어서 건너고 건물도 놓을 수 있다. 좌표는 타일이다. */
@@ -102,7 +103,7 @@ export class PondLayer {
       if (!pond || pond.x + pond.rx + 1 < left || pond.x - pond.rx - 1 > right || pond.y + pond.ry + 1 < top || pond.y - pond.ry - 1 > bottom) continue;
       seen.add(pond);
       if (!this.sprites.has(pond)) {
-        const texture = fineTexture(paintPond(pond)), sprite = new Sprite(texture);
+        const texture = fineTexture(brushed(paintPond(pond), 4)), sprite = new Sprite(texture);
         sprite.anchor.set(0.5);
         sprite.position.set(pond.x * TILE_PX, pond.y * TILE_PX);
         this.container.addChildAt(sprite, 0);
