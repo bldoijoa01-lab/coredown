@@ -39,11 +39,11 @@ export class Inventory {
 
   public getSlot(index: number): ItemStack {
     const s = this.slots[index];
-    return s ? { id: s.id, count: s.count } : emptyStack();
+    return s ? { ...s } : emptyStack();
   }
 
   public getSlotsSnapshot(): ItemStack[] {
-    return this.slots.map((s) => ({ id: s.id, count: s.count }));
+    return this.slots.map((s) => ({ ...s }));
   }
 
   public setSlot(index: number, stack: ItemStack): void {
@@ -52,7 +52,7 @@ export class Inventory {
     }
     const next = stack.id === ItemId.None || stack.count <= 0
       ? emptyStack()
-      : { id: stack.id, count: stack.count };
+      : { ...stack };
     this.slots[index] = next;
     this.notifyChanged();
   }
@@ -61,7 +61,7 @@ export class Inventory {
     for (let i = 0; i < this.slots.length; i++) {
       const s = nextSlots[i];
       this.slots[i] =
-        s && s.id !== ItemId.None && s.count > 0 ? { id: s.id, count: s.count } : emptyStack();
+        s && s.id !== ItemId.None && s.count > 0 ? { ...s } : emptyStack();
     }
     this.notifyChanged();
   }
@@ -100,6 +100,16 @@ export class Inventory {
       }
     }
     return false;
+  }
+
+  /** 재료를 넣은 무기는 내용을 지닌 채 빈 칸에 놓는다. 못 넣은 수를 돌려준다. */
+  public addStack(stack: ItemStack): number {
+    if (!stack.forge) return this.addItem(stack.id, stack.count);
+    const at = this.slots.findIndex(isStackEmpty);
+    if (at < 0) return stack.count;
+    this.slots[at] = { ...stack };
+    this.notifyChanged();
+    return 0;
   }
 
   public addItem(id: ItemId, count: number): number {
@@ -189,7 +199,7 @@ export class Inventory {
     if (isStackEmpty(s)) {
       return 0;
     }
-    const leftover = destination.addItem(s.id, s.count);
+    const leftover = destination.addStack(s);
     const moved = s.count - leftover;
     if (moved > 0) {
       if (leftover <= 0) {
@@ -220,7 +230,8 @@ export class Inventory {
     if (!source || !target || isStackEmpty(source) || (destination === this && fromIndex === toIndex)) return 0;
     const wanted = amount === 'all' ? source.count : Math.min(amount, source.count);
     let moved: number;
-    if (!isStackEmpty(target) && target.id !== source.id) {
+    // 재료를 넣은 무기끼리는 합치지 않고 자리를 바꾼다.
+    if (!isStackEmpty(target) && (target.id !== source.id || source.forge || target.forge)) {
       if (wanted !== source.count) return 0;
       this.slots[fromIndex] = target;
       destination.slots[toIndex] = source;
@@ -229,8 +240,8 @@ export class Inventory {
       const space = getItemDefinition(source.id).maxStack - (isStackEmpty(target) ? 0 : target.count);
       moved = Math.min(wanted, space);
       if (moved <= 0) return 0;
-      destination.slots[toIndex] = { id: source.id, count: (isStackEmpty(target) ? 0 : target.count) + moved };
-      this.slots[fromIndex] = source.count > moved ? { id: source.id, count: source.count - moved } : emptyStack();
+      destination.slots[toIndex] = { ...source, count: (isStackEmpty(target) ? 0 : target.count) + moved };
+      this.slots[fromIndex] = source.count > moved ? { ...source, count: source.count - moved } : emptyStack();
     }
     this.notifyChanged();
     if (destination !== this) destination.notifyChanged();

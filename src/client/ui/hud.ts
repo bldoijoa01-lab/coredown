@@ -1,3 +1,5 @@
+import { FORGEABLE, FORGE_SLOTS, MATERIALS, TRAIT_EFFECTS, TRAIT_NAMES, forgeText, traitPoints, type Trait } from '../../core/combat/forge';
+import type { Forge, ItemStack } from '../../core/items/itemTypes';
 import { BOSS_HINTS, BOSS_NAMES, bossForNight } from '../../core/simulation/bosses';
 import { TRAITS } from '../../core/simulation/gathering';
 import { renderBuildingRows } from './buildingRows';
@@ -201,6 +203,8 @@ export class Stage1Hud {
   private keyGuideSig = '';
   private readonly promptEl = document.createElement('div');
   private promptSig = '';
+  private forgeSlot = -1;
+  private readonly forgePick: ItemId[] = [ItemId.None, ItemId.None, ItemId.None];
   private readonly gatherEl = document.createElement('div');
   private gatherSig = '';
   private prompt: Prompt | null = null;
@@ -1522,10 +1526,10 @@ return this.greatRaidHint();
     const coreSig = sim.coreState
       ? `${sim.coreState.level}:${Math.round(sim.coreState.hp)}/${sim.coreState.maxHp}:B${Math.round(sim.coreState.barrierHp)}/${sim.coreState.barrierMaxHp}:S${sim.coreState.emergencyShieldActiveTimer > 0 ? 1 : 0}/${sim.coreState.emergencyShieldCooldown <= 0 ? 1 : 0}`
       : 'nocore';
-    let sig = `${sim.player.activeHotbarSet}|${sim.player.selectedHotbarIndex}|${coreSig}|A${ammoSig}|`;
+    let sig = `${sim.player.activeHotbarSet}|${sim.player.selectedHotbarIndex}|${coreSig}|A${ammoSig}|F${sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).forge?.mats.join('.') ?? ''}|`;
     for (let i = 0; i < HOTBAR_SLOT_COUNT; i++) {
       const s = sim.player.inventory.getSlot(baseOffset + i);
-      sig += `${s.id}:${s.count},`;
+      sig += `${s.id}:${s.count}${s.forge?.mats.join('.') ?? ''},`;
     }
     if (sig === this.lastHotbarSig) return;
     this.lastHotbarSig = sig;
@@ -1574,6 +1578,13 @@ return this.greatRaidHint();
       const itemPill = document.createElement('div');
       itemPill.className = 'held-item-pill';
       itemPill.title = `${heldDef.displayName} — ${detail}`;
+      const forged = sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).forge;
+      if (forged) {
+        const tag = document.createElement('em');
+        tag.className = 'forge-tag';
+        tag.textContent = `${forgeText(forged)} · ${forged.by}`;
+        itemPill.appendChild(tag);
+      }
       itemPill.innerHTML = `<img class="hud-px-icon-sm" src="${getItemIconUrl(heldSlot.id as ItemId)}" alt="" /><strong>${heldDef.displayName}</strong><span class="muted">${detail}</span>`;
       const help = document.createElement('button');
       help.type = 'button';
@@ -1623,8 +1634,9 @@ return this.greatRaidHint();
     let sig = `${(sim.nights?.orders ?? []).map((o) => `${o.id}${o.owner}${Math.ceil(o.left)}`).join()}|${sim.coreState?.level ?? 0}|${sim.era}|${sim.chips}|${sim.player.tools.join()}|${Math.ceil(sim.player.recallCooldown)}|${Array.from(sim.stock).join()}|${nearWb ? 1 : 0}|${[...sim.nearStations()].join()}|${sim.player.selectedHotbarSlot}|${techSig}|${this.craftFilter}|${this.showAllRecipes}|${[...sim.guideFlags].filter((f) => f.startsWith('seen:') || f.startsWith('placed:')).length}|`;
     for (let i = 0; i < sim.player.inventory.slotCount; i++) {
       const s = sim.player.inventory.getSlot(i);
-      sig += `${s.id}:${s.count},`;
+      sig += `${s.id}:${s.count}${s.forge?.mats.join('.') ?? ''},`;
     }
+    sig += `|forge:${this.forgeSlot}:${this.forgePick.join('.')}`;
     if (sig === this.lastMenuSig) return;
     this.lastMenuSig = sig;
     this.integratedModalEl.innerHTML = '';
@@ -1685,6 +1697,7 @@ return this.greatRaidHint();
               this.forceRefresh();
             },
             sim,
+            stack.forge,
           ),
         );
       }
@@ -1872,6 +1885,7 @@ return this.greatRaidHint();
         help: (item) => this.openHandbook(itemEntryId(item)),
       });
     };
+    if (atWorkshop && (this.craftFilter === 'all' || this.craftFilter === 'gear')) totalRendered += this.renderForge(craftPanel, sim);
     if (atWorkshop) renderBuildings();
     renderGroup('제작소 (곁에서) · 무기·도구·갑옷', (r) => r.station === 'workshop');
     renderGroup('고급 제작대 (곁에서)', (r) => r.station === 'advanced');
@@ -1916,6 +1930,62 @@ return this.greatRaidHint();
     this.integratedModalEl.append(invPanel, craftPanel);
   }
 
+  /** 제작소 곁: 가진 무기에 재료 세 개를 넣어 특성을 얻는다. */
+  private renderForge(panel: HTMLElement, sim: GameSimulation): number {
+    const inv = sim.player.inventory;
+    const weapons = inv.getSlotsSnapshot().map((stack, slot) => ({ stack, slot })).filter((w) => FORGEABLE.has(w.stack.id));
+    if (!weapons.length) return 0;
+    const chosen = weapons.find((w) => w.slot === this.forgeSlot) ?? weapons[0]!;
+    const repaint = (): void => { this.lastMenuSig = ''; };
+    const box = document.createElement('div');
+    box.className = 'forge-box';
+    const label = document.createElement('div');
+    label.className = 'inv-section-label';
+    label.textContent = '무기 특성 (재료 3개)';
+    const tabs = document.createElement('div');
+    tabs.className = 'forge-row';
+    for (const w of weapons) {
+      const button = document.createElement('button');
+      button.className = `btn${w === chosen ? ' btn-primary' : ''}`;
+      button.textContent = `${getItemDefinition(w.stack.id).displayName}${w.stack.forge ? ` · ${forgeText(w.stack.forge)}` : ''}`;
+      button.addEventListener('click', () => { this.forgeSlot = w.slot; repaint(); });
+      tabs.appendChild(button);
+    }
+    const have = (Object.keys(MATERIALS).map(Number) as ItemId[]).filter((id) => sim.teamCount(id) >= MATERIALS[id]!.cost);
+    const picks = document.createElement('div');
+    picks.className = 'forge-row';
+    for (let i = 0; i < FORGE_SLOTS; i++) {
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', `재료 ${i + 1}`);
+      select.add(new Option(`재료 ${i + 1}`, '0'));
+      for (const id of have) {
+        const mat = MATERIALS[id]!;
+        select.add(new Option(`${getItemDefinition(id).displayName} ×${mat.cost} — ${TRAIT_NAMES[mat.trait]}`, String(id)));
+      }
+      select.value = String(have.includes(this.forgePick[i]!) ? this.forgePick[i] : 0);
+      select.addEventListener('change', () => { this.forgePick[i] = Number(select.value) as ItemId; repaint(); });
+      picks.appendChild(select);
+    }
+    const mats = this.forgePick.filter((id) => have.includes(id));
+    const need = new Map<ItemId, number>();
+    for (const id of mats) need.set(id, (need.get(id) ?? 0) + MATERIALS[id]!.cost);
+    const enough = mats.length === FORGE_SLOTS && [...need].every(([id, count]) => sim.teamCount(id) >= count);
+    const preview = document.createElement('p');
+    preview.className = 'muted';
+    const traits = Object.keys(traitPoints({ mats, by: '' })) as Trait[];
+    preview.textContent = traits.length
+      ? `${forgeText({ mats, by: '' })} — ${traits.map((t) => TRAIT_EFFECTS[t]).join(' · ')}`
+      : '재료마다 특성이 달라요. 같은 재료를 겹치면 더 세져요.';
+    const apply = document.createElement('button');
+    apply.className = 'btn btn-primary';
+    apply.textContent = chosen.stack.forge ? '다시 넣기 (전 재료는 사라져요)' : '넣기';
+    apply.disabled = !enough;
+    apply.addEventListener('click', () => { this.transport.requestForge(chosen.slot, mats); this.forceRefresh(); });
+    box.append(label, tabs, picks, preview, apply);
+    panel.appendChild(box);
+    return 1;
+  }
+
   private renderSideModal(sim: GameSimulation): void {
     const chest = sim.getOpenChestInventory();
     const coreOpen = sim.player.openCoreConsole && sim.coreState !== null;
@@ -1939,12 +2009,12 @@ return this.greatRaidHint();
       sig += this.heldSlot ? `${this.heldSlot.box}${this.heldSlot.index}|` : '';
       for (let i = 0; i < chest.slotCount; i++) {
         const s = chest.getSlot(i);
-        sig += `${s.id}:${s.count},`;
+        sig += `${s.id}:${s.count}${s.forge?.mats.join('.') ?? ''},`;
       }
       sig += '|';
       for (let i = 0; i < sim.player.inventory.slotCount; i++) {
         const s = sim.player.inventory.getSlot(i);
-        sig += `${s.id}:${s.count},`;
+        sig += `${s.id}:${s.count}${s.forge?.mats.join('.') ?? ''},`;
       }
     } else if (rocketOpen && sim.rocketState) {
       const r = sim.rocketState;
@@ -2231,10 +2301,10 @@ return;
   }
 
   /** 마인크래프트식: 클릭으로 집어 원하는 칸에 놓고, 우클릭은 반/한 개, Shift 클릭은 바로 옮긴다. */
-  private makeStorageSlot(sim: GameSimulation, ref: SlotRef, s: { id: ItemId; count: number }): HTMLButtonElement {
+  private makeStorageSlot(sim: GameSimulation, ref: SlotRef, s: ItemStack): HTMLButtonElement {
     const held = this.heldSlot;
     const picked = held?.box === ref.box && held.index === ref.index;
-    const button = this.makeSlotButton(s.id, s.count, picked, '', () => {});
+    const button = this.makeSlotButton(s.id, s.count, picked, '', () => {}, undefined, s.forge);
     const empty = isStackEmpty(s);
     button.setAttribute('aria-label', empty ? '빈 슬롯' : `${getItemDefinition(s.id).displayName} ${s.count}개`);
     button.setAttribute('aria-pressed', String(picked));
@@ -2471,6 +2541,7 @@ return;
     keyLabel: string,
     onClick: () => void,
     sim?: GameSimulation,
+    forge?: Forge,
   ): HTMLButtonElement {
     const def = getItemDefinition(id);
     const btn = document.createElement('button');
@@ -2483,6 +2554,10 @@ return;
       btn.title = shortDesc
         ? `${def.displayName} ×${count} — ${shortDesc}`
         : `${def.displayName} ×${count}`;
+      if (forge) {
+        btn.title = `${def.displayName} — ${forgeText(forge)} (만든 사람 ${forge.by})`;
+        btn.classList.add('forged');
+      }
       const icon = document.createElement('img');
       icon.className = 'slot-icon';
       icon.src = getItemIconUrl(id as ItemId);
