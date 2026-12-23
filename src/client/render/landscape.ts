@@ -6,7 +6,7 @@ import { ART, TILE_PX, clamp, hash, mix, rgb, smoothNoise, type Rgb } from './pi
 /**
  * 낮은 턱·강·색 있는 숲. 모두 화면 꾸밈이라 이동과 건설을 막지 않는다. 시드와 처음 지형으로만 자리를 정하므로
  * 저장하지 않고, 협동에서도 모두 같은 풍경을 본다. 착륙지 둘레(REACH)는 물건을 피해 정성껏 자리를 잡고,
- * 그 밖은 걸어가 보는 곳만 그때그때 구한다. 화산 지대에는 물이 흐르지 않고 턱도 없다.
+ * 그 밖은 걸어가 보는 곳만 그때그때 구한다. 화산에서는 강 대신 굳은 용암 줄기가 이어지고 돌이 검다.
  */
 const REACH = 27;
 /** 도트로 센 타일 한 칸. */
@@ -27,6 +27,8 @@ export type Grove = 'green' | 'lemon' | 'amber' | 'plum' | 'teal';
 
 const pack = ([r, g, b]: Rgb): number => ((255 << 24) | (Math.round(b) << 16) | (Math.round(g) << 8) | Math.round(r)) >>> 0;
 const SUNNY = ['#3a2f33', '#6a5650', '#93795f', '#bd9f75', '#dcc294', '#efdcb4'].map(rgb), SHADED = ['#25222f', '#433d4e', '#5f5768', '#7d7382', '#9b919c', '#b9b0b6'].map(rgb);
+const BURNT = ['#120d13', '#241a1f', '#3b2a2d', '#573e3b', '#79594c', '#a17a60'].map(rgb), CRUST = ['#2a1d20', '#3a292a', '#4d3734', '#7d2716', '#d24a1b', '#ff8a30', '#ffc65e'].map(rgb);
+const HOME = [1, 0, 0, 0] as const;
 const WATER = ['#1f3f5c', '#28506f', '#336384', '#437897', '#6b9db3', '#a9cdd3', '#e6f4ee'].map(rgb);
 
 /** 물건을 덜 지나면서 바라는 자리 가까이로 굽이치는 길. `at`번째 줄마다 옆자리 하나를 고른다. */
@@ -134,19 +136,26 @@ export class Landscape {
   }
 
   private readonly zones = new Map<number, number>();
-  /** 그 둘레가 착륙 평원인 정도 [0]와 화산인 정도 [1]. 지대의 경계에서 부드럽게 바뀐다. */
-  private zone(x: number, y: number): readonly [number, number] {
-    if (Math.hypot(x, y) < REACH) return [1, 0];
-    const gx = Math.floor(x / ZONE), gy = Math.floor(y / ZONE), u = x / ZONE - gx, v = y / ZONE - gy;
-    let plain = 0, hot = 0;
+  /** 그 둘레가 착륙 평원 [0]·화산 [1]·발광 숲 [2]·깊은 암석 [3]인 정도. 지대의 경계에서 부드럽게 바뀐다. */
+  private zone(x: number, y: number): readonly [number, number, number, number] {
+    if (Math.hypot(x, y) < REACH) return HOME;
+    const gx = Math.floor(x / ZONE), gy = Math.floor(y / ZONE), u = x / ZONE - gx, v = y / ZONE - gy, share: [number, number, number, number] = [0, 0, 0, 0];
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
-      const key = (gy + j + 512) * 1024 + gx + i + 512, share = (i ? u : 1 - u) * (j ? v : 1 - v);
+      const key = (gy + j + 512) * 1024 + gx + i + 512, part = (i ? u : 1 - u) * (j ? v : 1 - v);
       let biome = this.zones.get(key);
       if (biome === undefined) this.zones.set(key, biome = this.world.generator.generateTile((gx + i) * ZONE, (gy + j) * ZONE, 0).biome);
-      if (biome === BiomeType.LandingPlains) plain += share; else if (biome === BiomeType.VolcanicZone) hot += share;
+      const at: number = biome === BiomeType.LandingPlains ? 0 : biome === BiomeType.VolcanicZone ? 1 : biome === BiomeType.GlowingForest ? 2 : biome === BiomeType.DeepRocks ? 3 : -1;
+      if (at >= 0) share[at as 0] += part;
     }
-    return [plain, hot];
+    return share;
   }
+
+  /** 화산 안인지. 여기서는 강이 굳은 용암 줄기가 되고 턱도 검은 돌이다. */
+  public burnt(x: number, y: number): boolean { return this.zone(x, y)[1] > 0.5; }
+  public glowing(x: number, y: number): number { return this.zone(x, y)[2]; }
+  public deep(x: number, y: number): number { return this.zone(x, y)[3]; }
+  /** 그 칸의 바위산을 이루는 돌. */
+  public rock(x: number, y: number): 'stone' | 'deep' | 'basalt' { const z = this.zone(x + 0.5, y + 0.5); return z[1] > 0.5 ? 'basalt' : z[3] > 0.5 ? 'deep' : 'stone'; }
 
   /** 강 안쪽이면 양수(기슭에서의 거리, 타일). */
   public flow(x: number, y: number): number { return this.field(0, x, y); }
@@ -180,7 +189,9 @@ export class Landscape {
     if (Math.hypot(x, y) < REACH) return wet + ragged;
     // 곳곳의 실개천은 넓은 잡음의 등고선을 따라 굽이치다 큰 강과 만난다.
     const brook = 1.15 + (smoothNoise(x / 6 + 60, y / 6 + 60, 2114) - 0.5) - Math.abs(this.contour(x, y, 46, 2141, 0.5, 0.35));
-    return Math.max(wet, brook) + ragged - this.zone(x, y)[1] * 5;
+    // 화산의 문턱에서 물이 말라 끊기고, 안쪽에서는 굳은 용암 줄기로 다시 이어진다.
+    const hot = this.zone(x, y)[1];
+    return Math.max(wet, brook) + ragged - Math.min(hot, 1 - hot) * 12;
   }
 
   /** 두 턱 가장자리에서 떨어진 거리. 위 언덕은 [0], 아래 분지는 [1]이고 안쪽이 양수다. */
@@ -189,8 +200,8 @@ export class Landscape {
     const near = [Math.min(along(this.upper, x) - y + ragged * 0.5, y + REACH - 2 + ragged * 2, side), Math.min(y - along(this.lower, x) + ragged * 0.5, REACH - 2 - y + ragged * 2, side)] as const;
     if (Math.hypot(x, y) < REACH - 4) return near;
     // 바깥의 언덕과 분지도 넓은 잡음의 높은 곳과 낮은 곳이다.
-    const hill = clamp(this.contour(x, y, 24, 2143, 0.5, 0), -8, 8), hot = this.zone(x, y)[1] * 9;
-    return [Math.max(near[0], hill - 4.6 + ragged - hot), Math.max(near[1], -hill - 4.6 + ragged - hot)];
+    const hill = clamp(this.contour(x, y, 24, 2143, 0.5, 0), -8, 8);
+    return [Math.max(near[0], hill - 4.6 + ragged), Math.max(near[1], -hill - 4.6 + ragged)];
   }
 
   private step(x: number, y: number): number { return this.field(1, x, y) > 0 ? CLIFF : this.field(2, x, y) > 0 ? -CLIFF : 0; }
@@ -321,7 +332,8 @@ export class Landscape {
       for (let j = Math.max(0, b - 1); j <= Math.min(rows - 1, b + 1); j++) for (let i = Math.max(0, a - 1); i <= Math.min(span - 1, a + 1); i++) if (MIXED[j * span + i] || TONES[j * span + i] !== base) return false;
       return true;
     };
-    const sheet = usePatch(), out = sheet.dots, light = sun(wx + 0.5, wy + 0.5);
+    const sheet = usePatch(), out = sheet.dots, light = sun(wx + 0.5, wy + 0.5), burnt = this.burnt(wx + 0.5, wy + 0.5);
+    this.stones = burnt ? BURNT : null;
     out.fill(0);
     let any = false;
     for (let x = edge; x < edge + D; x++) {
@@ -337,7 +349,7 @@ export class Landscape {
         if (y < up) continue;
         const gx = ox + x, gy = oy + y, at = (y - up) * D + x - edge;
         let color: number | null = null;
-        if (face) color = fall ? this.fallDot(gx, depth, tall) : this.stoneDot(gx, gy, depth, tall, light);
+        if (face) color = fall ? this.fallDot(gx, depth, tall, burnt ? CRUST : WATER) : this.stoneDot(gx, gy, depth, tall, light);
         else {
           // 가장자리에 둘린 바위. 낮은 쪽까지의 거리로 두께를 정한다.
           let drop = 0, away = 9, shade = false, river = false;
@@ -347,7 +359,7 @@ export class Landscape {
             if (d <= -CLIFF && sx < 0 && r < 5) shade = true;
           }
           if (drop && this.rim(gx, gy, away, river)) color = this.capDot(gx, gy, away, light);
-          else if (wet[i]) color = this.waterDot(gx, gy, splash, shade);
+          else if (wet[i]) color = burnt ? this.crustDot(gx, gy, splash) : this.waterDot(gx, gy, splash, shade);
           else if (shade || foot < 4) color = 0x5a30200c;
         }
         if (color !== null) { out[at] = color; any = true; }
@@ -370,8 +382,10 @@ export class Landscape {
     return away <= thick && (river || hash(n, 2, 2131) > 0.45);
   }
 
+  /** 화산에서 칠하는 동안의 돌빛. */
+  private stones: readonly Rgb[] | null = null;
   private tones(gx: number, gy: number, light: number): readonly Rgb[] {
-    return light + (smoothNoise(gx / 40 + 80, gy / 30 + 80, 2132) - 0.5) * 0.5 > 0.42 ? SUNNY : SHADED;
+    return this.stones ?? (light + (smoothNoise(gx / 40 + 80, gy / 30 + 80, 2132) - 0.5) * 0.5 > 0.42 ? SUNNY : SHADED);
   }
 
   private capDot(gx: number, gy: number, away: number, light: number): number {
@@ -388,13 +402,28 @@ export class Landscape {
     if (k > 0.7 && tone) tone -= 1;
     if (tone && hash(gx >> 1, gy >> 1, 2133) > 0.9) tone += tone > 2 ? -1 : 1;
     // 발치의 이끼
-    if (k > 0.8 && smoothNoise(gx / 7 + 20, 4.5, 2134) > 0.6) return pack(mix(t[1]!, [84, 112, 52], 0.65));
+    if (!this.stones && k > 0.8 && smoothNoise(gx / 7 + 20, 4.5, 2134) > 0.6) return pack(mix(t[1]!, [84, 112, 52], 0.65));
     return pack(t[clamp(tone, 0, 5)]!);
   }
 
-  private fallDot(gx: number, depth: number, tall: number): number {
+  private fallDot(gx: number, depth: number, tall: number, tones: readonly Rgb[]): number {
     const v = hash(gx >> 1, 1, 2135) * 0.6 + hash(gx >> 1, depth >> 2, 2135) * 0.4;
-    return pack(WATER[depth < 2 || depth > tall - 3 ? 6 : v > 0.66 ? 6 : v > 0.42 ? 5 : v > 0.22 ? 4 : 3]!);
+    return pack(tones[depth < 2 || depth > tall - 3 ? 6 : v > 0.66 ? 6 : v > 0.42 ? 5 : v > 0.22 ? 4 : 3]!);
+  }
+
+  /** 굳은 용암 줄기. 검은 껍질 조각 사이로만 붉은 속이 비쳐, 건널 수 없는 진짜 용암과 구별된다. */
+  private crustDot(gx: number, gy: number, splash: number): number {
+    const size = 14, x = gx + (smoothNoise(gx / 6 + 200, gy / 6 + 200, 2160) - 0.5) * 6, y = gy + (smoothNoise(gx / 6 + 200, gy / 6 + 200, 2161) - 0.5) * 6, cx = Math.floor(x / size), cy = Math.floor(y / size);
+    let d1 = 1e9, d2 = 1e9, id = 0;
+    for (let j = cy - 1; j <= cy + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) {
+      const d = Math.hypot(x - (i + 0.15 + hash(i, j, 2162) * 0.7) * size, y - (j + 0.15 + hash(i, j, 2163) * 0.7) * size);
+      if (d < d1) { d2 = d1; d1 = d; id = hash(i, j, 2164); } else if (d < d2) d2 = d;
+    }
+    const gap = d2 - d1, glow = smoothNoise(gx / 22 + 200, gy / 16 + 200, 2165);
+    if (splash < 5) return pack(CRUST[splash < 2 ? 6 : 5]!);
+    if (gap < 1.3) return pack(CRUST[glow > 0.66 ? 5 : glow > 0.4 ? 4 : 3]!);
+    if (gap < 2.4 && glow > 0.55) return pack(CRUST[3]!);
+    return pack(CRUST[id > 0.6 ? 2 : id > 0.25 ? 1 : 0]!);
   }
 
   private waterDot(gx: number, gy: number, splash: number, shade: boolean): number {
@@ -442,7 +471,7 @@ export class RiverLayer {
   private time = 0;
   private since = 1;
   /** 물이 닿는 칸의 흐르는 쪽과 폭포. 물이 없는 칸은 null. */
-  private readonly cells = new Map<number, { readonly dir: readonly [number, number]; readonly falls: ReturnType<Landscape['fallsAt']>; readonly steps: boolean } | null>();
+  private readonly cells = new Map<number, { readonly dir: readonly [number, number]; readonly falls: ReturnType<Landscape['fallsAt']>; readonly steps: boolean; readonly burnt: boolean } | null>();
   private cellsOf: Landscape | null = null;
 
   constructor() { this.container.addChild(this.g); }
@@ -460,7 +489,7 @@ export class RiverLayer {
     for (let ty = Math.floor(top) - 1; ty <= bottom; ty++) for (let tx = Math.floor(left) - 1; tx <= right; tx++) {
       const key = (ty + 512) * 1024 + tx + 512;
       let cell = this.cells.get(key);
-      if (cell === undefined) this.cells.set(key, cell = land.flow(tx + 0.5, ty + 0.5) > -0.6 ? { dir: land.drift(tx + 0.5, ty + 0.5), falls: land.fallsAt(tx, ty), steps: land.nearStep(tx + 0.5, ty + 0.5) } : null);
+      if (cell === undefined) this.cells.set(key, cell = land.flow(tx + 0.5, ty + 0.5) > -0.6 ? { dir: land.drift(tx + 0.5, ty + 0.5), falls: land.fallsAt(tx, ty), steps: land.nearStep(tx + 0.5, ty + 0.5), burnt: land.burnt(tx + 0.5, ty + 0.5) } : null);
       if (!cell) continue;
       for (let i = 0; i < DRIFTERS; i++) {
         // 하나가 짧게 떠내려가며 나타났다 사라지고, 다음 번에는 다른 자리에서 다시 나타난다.
@@ -468,6 +497,12 @@ export class RiverLayer {
         const go = (run - 0.5) * 2.4, x = tx + hash(id, round, 2153) + cell.dir[0] * go, y = ty + hash(id, round, 2154) + cell.dir[1] * go;
         if (!seen(x, y) || land.flow(x, y - BANK / D) <= 0 || land.flow(x, y + 0.35) <= 0 || !land.isWater(x, y) || (cell.steps && land.isFace(x, y))) continue;
         const kind = Math.floor(hash(id, round, 2155) * 23), long = kind % 5;
+        if (cell.burnt) {
+          // 껍질 틈에서 불씨가 떠오르고, 붉은 속이 천천히 밝아졌다 어두워진다.
+          if (kind < 9) g.rect(snap(tx + hash(id, round, 2153)), snap(ty + hash(id, round, 2154) - run * 1.6), 1, 1).fill({ color: kind < 4 ? 0xffd27a : 0xff7a2a, alpha: fade });
+          else g.rect(snap(x), snap(y), 2 + long, 1).fill({ color: 0xff6a22, alpha: fade * 0.5 });
+          continue;
+        }
         if (kind === 0) g.rect(snap(x), snap(y), 2, 1).fill({ color: [0xf2c94c, 0xe08a3c, 0xc98ad0][id % 3]!, alpha: Math.min(1, fade * 3) });
         else if (kind < 7) {
           // 십자로 반짝이는 볕
@@ -480,14 +515,14 @@ export class RiverLayer {
         const id = key * 16 + i;
         for (let k = 0; k < 2; k++) {
           const run = (hash(id, k, 2151) + t * 1.5) % 1;
-          g.rect(snap(x), snap(y + run * (drop - 0.2)), hash(id, k, 2152) > 0.5 ? 2 : 1, 4).fill({ color: 0xffffff, alpha: 0.75 });
+          g.rect(snap(x), snap(y + run * (drop - 0.2)), hash(id, k, 2152) > 0.5 ? 2 : 1, 4).fill({ color: cell.burnt ? 0xffd27a : 0xffffff, alpha: 0.75 });
         }
         const puff = (hash(id, 5, 2151) + t * 0.8) % 1;
-        g.rect(snap(x + (hash(id, 6, 2151) - 0.5) * 0.5), snap(y + drop + puff * 0.7), 3, 2).fill({ color: 0xf2fbf8, alpha: (1 - puff) * 0.8 });
+        g.rect(snap(x + (hash(id, 6, 2151) - 0.5) * 0.5), snap(y + drop + puff * 0.7), 3, 2).fill({ color: cell.burnt ? 0xff8a30 : 0xf2fbf8, alpha: (1 - puff) * 0.8 });
       });
     }
     for (const w of walkers) {
-      if (!seen(w.x, w.y) || !land.isWater(w.x, w.y + 0.35)) continue;
+      if (!seen(w.x, w.y) || !land.isWater(w.x, w.y + 0.35) || land.burnt(w.x, w.y)) continue;
       const turn = (t * 0.9) % 1;
       g.ellipse(w.x * TILE_PX, (w.y + 0.4) * TILE_PX, 4 + turn * 8, 1.8 + turn * 3.6).stroke({ width: 1, color: 0xe6f6f2, alpha: (1 - turn) * 0.7 });
     }

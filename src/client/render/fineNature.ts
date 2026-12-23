@@ -1,91 +1,14 @@
 import { GroundType } from '../../core';
 import { ART, Brush, ROCK_LINK, TILE_PX, clamp, groundShadow, hash, mix, ramp, rgb, smoothNoise, type Rgb } from './pixelRefine';
-import { DOT, banded, brushed } from './easel';
-import { blades, bush, fern } from './forest';
+import { barrenTile } from './barrens';
+import { brushed } from './easel';
+import { blades, bush, cinder, fern, pebbles, shrooms, snag } from './forest';
 import { FLOWERS, meadowTile } from './meadow';
 
 /** 땅·나무·바위. 좌표는 촘촘한 도트(타일 한 칸 = 32)이고, 그림자만 16칸 기준이다. */
 const T = TILE_PX * ART;
-/** 땅 무늬는 8×8칸이 한 장이고 가장자리가 이어진다. 타일마다 끊기지 않고 되풀이도 눈에 덜 띈다. */
-const SHEET_TILES = 8;
-const SHEET = T * SHEET_TILES;
-
-/** 이어지는 돌판 무늬: [가장 가까운 돌의 번호, 틈까지의 거리]. */
-function cells(x: number, y: number, size: number, salt: number, wrap: number): readonly [number, number] {
-  const gx = Math.floor(x / size), gy = Math.floor(y / size);
-  let d1 = 1e9, d2 = 1e9, id = 0;
-  for (let j = gy - 1; j <= gy + 1; j++) for (let i = gx - 1; i <= gx + 1; i++) {
-    const wi = ((i % wrap) + wrap) % wrap, wj = ((j % wrap) + wrap) % wrap;
-    const d = Math.hypot(x - (i + 0.15 + hash(wi, wj, salt) * 0.7) * size, y - (j + 0.15 + hash(wi, wj, salt + 1) * 0.7) * size);
-    if (d < d1) { d2 = d1; d1 = d; id = wj * wrap + wi; } else if (d < d2) d2 = d;
-  }
-  return [id, d2 - d1];
-}
-
-/** 어두운 선, 그늘, 바탕, 밝은 면, 반짝임. */
-const GROUND_TONES: Partial<Record<GroundType, readonly string[]>> = {
-  [GroundType.Dirt]: ['#4a3529', '#654732', '#77553a', '#8a6643', '#a98556'],
-  [GroundType.RockFloor]: ['#33393b', '#4a5150', '#5a605c', '#6b7067', '#8d8f7f'],
-  [GroundType.VolcanicFloor]: ['#3a2a2c', '#53403f', '#604a47', '#705752', '#94766a'],
-  [GroundType.Lava]: ['#e8481c', '#ff6f1e', '#ff8a24', '#ffb43a', '#fff0a0'],
-};
-
-/** 풀밭이 아닌 땅(풀밭은 `meadow.ts`): 햇빛에 바랜 색이 옅게 번지고, 드문드문 손으로 그린 듯한 무늬를 얹는다. */
-function paintGround(ground: GroundType): HTMLCanvasElement {
-  const b = new Brush(SHEET, SHEET), c = GROUND_TONES[ground]!.map(rgb), salt = 300 + ground * 20;
-  const at = (x: number, y: number, color: Rgb, alpha = 1) => b.dot(((x % SHEET) + SHEET) % SHEET, ((y % SHEET) + SHEET) % SHEET, color, alpha);
-  const slab = ground === GroundType.RockFloor || ground === GroundType.VolcanicFloor;
-  for (let y = 0; y < SHEET; y++) for (let x = 0; x < SHEET; x++) {
-    const wide = smoothNoise(x / 32, y / 32, salt, SHEET / 32), small = smoothNoise(x / 8, y / 8, salt + 3, SHEET / 8);
-    if (slab) {
-      const [id, gap] = cells(x + small * 6, y + wide * 8, 64, salt + 7, SHEET / 64);
-      if (gap < 2.4 && small > 0.34) { const hot = ground === GroundType.VolcanicFloor && wide > 0.56; b.dot(x, y, hot ? rgb(gap < 1.2 ? '#ffb43a' : '#f0561e') : mix(c[0]!, c[1]!, 0.35)); continue; }
-      b.dot(x, y, gap < 5 && small > 0.4 ? c[3]! : hash(id, 3, salt) > 0.55 ? mix(c[2]!, c[3]!, 0.45) : c[2]!);
-    } else if (ground === GroundType.Lava) {
-      const [, gap] = cells(x + small * 10, y + wide * 12, 32, salt + 7, SHEET / 32);
-      b.dot(x, y, c[gap < 2 ? 4 : gap < 4.5 ? 3 : gap < 11 ? 2 : 1]!);
-    } else {
-      const v = wide * 0.72 + small * 0.28;
-      // 물감을 겹쳐 칠한 듯 몇 단계로 나뉜다.
-      const wash = clamp(Math.round((v - 0.48) * 9), -2, 2) / 2;
-      b.dot(x, y, wash < 0 ? mix(c[2]!, c[1]!, -wash * 0.7) : mix(c[2]!, c[3]!, wash));
-    }
-  }
-  const spots = SHEET_TILES * SHEET_TILES;
-  if (ground !== GroundType.Lava) {
-    // 둥근 조약돌: 밝은 윗면과 진한 아래 선.
-    for (let i = 0; i < spots * (ground === GroundType.Dirt ? 0.9 : 0.4); i++) {
-      const x = Math.floor(hash(i, 21, salt) * SHEET), y = Math.floor(hash(i, 22, salt) * SHEET), w = 3 + Math.floor(hash(i, 23, salt) * 4);
-      for (let k = 0; k < w; k++) { if (k && k < w - 1) at(x + k, y - 1, c[4]!); at(x + k, y, k < w / 2 ? c[4]! : c[3]!); at(x + k, y + 1, c[3]!); at(x + k + 1, y + 2, c[1]!); if (k && k < w - 1) at(x + k, y + 2, c[0]!); }
-    }
-    if (ground === GroundType.Dirt) for (let i = 0; i < spots * 0.6; i++) {
-      const x = Math.floor(hash(i, 31, salt) * SHEET), y = Math.floor(hash(i, 32, salt) * SHEET);
-      for (let k = 0; k < 8; k++) at(x + k, y + (k > 1 && k < 6 ? 1 : 0), c[1]!);
-    }
-  }
-  return ground === GroundType.Lava ? b.done() : softened(b.done(), slab ? 1 : 4);
-}
-
-/** 이어지는 땅 무늬를 물감처럼 뭉갠다. 가장자리가 이어지도록 둘레를 덧대어 칠하고 가운데만 쓴다. */
-function softened(sheet: HTMLCanvasElement, radius: number): HTMLCanvasElement {
-  const pad = 16, wide = document.createElement('canvas'), out = document.createElement('canvas');
-  wide.width = wide.height = SHEET + pad * 2; out.width = out.height = SHEET;
-  const ctx = wide.getContext('2d')!;
-  for (const x of [-SHEET, 0, SHEET]) for (const y of [-SHEET, 0, SHEET]) ctx.drawImage(sheet, x + pad, y + pad);
-  const to = out.getContext('2d')!;
-  to.drawImage(brushed(wide, radius, 1), -pad, -pad);
-  const image = to.getImageData(0, 0, SHEET, SHEET), d = image.data;
-  for (let y = 0; y < SHEET; y++) for (let x = 0; x < SHEET; x++) {
-    const p = (y * SHEET + x) * 4, q = ((y - y % DOT) * SHEET + x - x % DOT) * 4;
-    if (p === q) [d[p], d[p + 1], d[p + 2]] = banded(d[p]!, d[p + 1]!, d[p + 2]!, x / DOT, y / DOT);
-    else { d[p] = d[q]!; d[p + 1] = d[q + 1]!; d[p + 2] = d[q + 2]!; }
-  }
-  to.putImageData(image, 0, 0);
-  return out;
-}
-
 function paintVent(): HTMLCanvasElement {
-  const b = new Brush(T, T), floor = GROUND_TONES[GroundType.VolcanicFloor]!.map(rgb), hot = ['#5a1e12', '#a83619', '#ff7a22', '#ffb53c', '#fff2a0'].map(rgb);
+  const b = new Brush(T, T), floor = ['#281f27', '#372a2f', '#483637', '#5c4541', '#73584d'].map(rgb), hot = ['#5a1e12', '#a83619', '#ff7a22', '#ffb53c', '#fff2a0'].map(rgb);
   for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
     const d = Math.hypot(x - 15.5, (y - 15.5) * 1.15) + (smoothNoise(x / 4, y / 4, 611) - 0.5) * 5;
     b.dot(x, y, d < 3.5 ? hot[4]! : d < 5.5 ? hot[3]! : d < 7.5 ? hot[2]! : d < 9 ? hot[1]! : d < 10.4 ? hot[0]! : d < 12 ? floor[4]! : floor[2]!);
@@ -93,20 +16,12 @@ function paintVent(): HTMLCanvasElement {
   return b.done();
 }
 
-const sheets = new Map<GroundType, HTMLCanvasElement>();
-function sheetOf(ground: GroundType): HTMLCanvasElement {
-  const kind = ground === GroundType.GeothermalVent || GROUND_TONES[ground] ? ground : GroundType.Dirt;
-  let sheet = sheets.get(kind);
-  if (!sheet) sheets.set(kind, sheet = kind === GroundType.GeothermalVent ? paintVent() : paintGround(kind));
-  return sheet;
-}
+let vent: HTMLCanvasElement | null = null;
 
 /** 타일 (wx, wy)의 땅 무늬에서 (x, y)부터 w×h 도트를 캔버스의 (dx, dy)에 옮긴다. */
 export function drawGround(ctx: CanvasRenderingContext2D, ground: GroundType, wx: number, wy: number, x: number, y: number, w: number, h: number, dx: number, dy: number): void {
-  if (ground === GroundType.Grass) { ctx.drawImage(meadowTile(wx, wy), x, y, w, h, dx, dy, w, h); return; }
-  const sheet = sheetOf(ground);
-  const tiles = sheet.width / T;
-  ctx.drawImage(sheet, (((wx % tiles) + tiles) % tiles) * T + x, (((wy % tiles) + tiles) % tiles) * T + y, w, h, dx, dy, w, h);
+  const tile = ground === GroundType.Grass ? meadowTile(wx, wy) : ground === GroundType.GeothermalVent ? vent ??= paintVent() : barrenTile(ground, wx, wy);
+  ctx.drawImage(tile, x, y, w, h, dx, dy, w, h);
 }
 
 /** 위가 뾰족한 결정 기둥. 왼쪽 면은 밝고 오른쪽 면은 어둡다. */
@@ -133,11 +48,19 @@ export function fineCrystalTree(): HTMLCanvasElement {
 
 export const fineBerryBush = (): HTMLCanvasElement => bush(20, 18, 80, [['#d8325c', '#ffb0c0'], ['#b8234c', '#ff7f9c']], 11, 'green');
 
-/** 꾸밈 풀의 그림 번호: 풀잎(그늘 셋, 볕 셋), 고사리 같은 키 큰 풀, 덤불, 꽃 핀 덤불(종류마다 둘). */
-export const TUFT = { grass: 0, reed: 6, shrub: 9, flower: 12, fern: 12 + FLOWERS.length * 2, count: 14 + FLOWERS.length * 2 } as const;
+/** 꾸밈 풀의 그림 번호: 풀잎(그늘 셋, 볕 셋), 고사리 같은 키 큰 풀, 덤불, 꽃 핀 덤불(종류마다 둘), 강가 고사리,
+ * 그리고 마른 풀·마른 덤불·돌무더기(암석), 빛버섯·빛나는 풀(발광 숲), 탄 나무·불씨 돌(화산). */
+export const TUFT = { grass: 0, reed: 6, shrub: 9, flower: 12, fern: 12 + FLOWERS.length * 2, straw: 20, scrub: 23, pebble: 25, shroom: 28, sprout: 31, snag: 33, cinder: 35, count: 37 } as const;
 
 /** 빈 풀밭에 드문드문 난 풀과 덤불. */
 export function fineTuft(kind: number): HTMLCanvasElement {
+  if (kind >= TUFT.cinder) return cinder(kind - TUFT.cinder);
+  if (kind >= TUFT.snag) return snag(kind - TUFT.snag);
+  if (kind >= TUFT.sprout) return blades(['#1c4a66', '#2a7f8c', '#6fe0cf'].map(rgb), 90 + kind, true);
+  if (kind >= TUFT.shroom) return shrooms(kind - TUFT.shroom);
+  if (kind >= TUFT.pebble) return pebbles(kind - TUFT.pebble);
+  if (kind >= TUFT.scrub) return bush(17 + (kind & 1) * 5, 12 + (kind & 1) * 3, 300 + kind, [], 0, 'scrub');
+  if (kind >= TUFT.straw) return blades(['#6e6137', '#94823f', '#cdb866'].map(rgb), 90 + kind, kind === TUFT.straw);
   if (kind >= TUFT.fern) return fern(kind);
   if (kind >= TUFT.flower) {
     const at = Math.floor((kind - TUFT.flower) / 2);
@@ -148,72 +71,79 @@ export function fineTuft(kind: number): HTMLCanvasElement {
   return blades((kind < 3 ? ['#2a544c', '#356349', '#4b7545'] : ['#5c7c3a', '#7a8f3e', '#b0b355']).map(rgb), 90 + kind, false);
 }
 
-const STONE = ['#1f272a', '#30393a', '#454d4b', '#5d625b', '#7a7c6e', '#a19f88'].map(rgb);
+/** 바위산의 돌빛: 평원과 얕은 암석, 깊은 암석, 화산. */
+export type RockKind = 'stone' | 'deep' | 'basalt';
+const ROCKS: Record<RockKind, { readonly top: readonly Rgb[]; readonly face: readonly Rgb[]; readonly cover: readonly Rgb[] }> = {
+  stone: { top: ['#262b33', '#3a4045', '#525552', '#6d6c62', '#8b8674', '#b3a98c'].map(rgb), face: ['#231f2a', '#3a323a', '#5c4d49', '#83705d', '#ab9474', '#d6bf94'].map(rgb), cover: ['#2c4632', '#456037', '#6b7f40', '#98a24e'].map(rgb) },
+  deep: { top: ['#171a2a', '#262c41', '#38415a', '#4d5771', '#687288', '#929aa6'].map(rgb), face: ['#151626', '#232840', '#38405e', '#535d7c', '#76809a', '#a7b0bf'].map(rgb), cover: ['#2a3a55', '#37506b', '#4d6d82', '#729299'].map(rgb) },
+  basalt: { top: ['#140f15', '#231a20', '#35272b', '#4a3738', '#634a46', '#8a6b5e'].map(rgb), face: ['#120d13', '#21171c', '#38262a', '#543a38', '#745247', '#a0765c'].map(rgb), cover: ['#37343a', '#4c474c', '#676063', '#8a8180'].map(rgb) },
+};
 const EDGE = '#0f1b1c';
 
 /**
- * 바위 한 칸(32×40). 윗면은 옆 바위와 이어진 돌덩이들이고, 아래가 트인 칸만 앞면 절벽이 보인다.
+ * 바위 한 칸(32×40). 윗면은 두 칸마다 되풀이되는 큰 돌덩이와 이끼이고, 아래가 트인 칸만 볕과 그늘로
+ * 갈라진 앞면 절벽이 보인다. `variant`는 두 칸 무늬 안의 자리(0~3)다.
  * 그림의 위 32줄이 타일 한 칸이고 나머지는 아래 칸으로 드리운다.
  */
-export function fineRock(mask: number, variant: number, ore?: readonly [string, string], lump?: readonly [string, string, string]): HTMLCanvasElement {
+export function fineRock(mask: number, variant: number, kind: RockKind, ore?: readonly [string, string], lump?: readonly [string, string, string]): HTMLCanvasElement {
   const L = ROCK_LINK, b = new Brush(32, 40);
   const n = !!(mask & L.N), e = !!(mask & L.E), s = !!(mask & L.S), w = !!(mask & L.W);
-  const x0 = w ? 0 : 1, x1 = e ? 31 : 30, y0 = n ? 0 : 1, y1 = s ? 39 : 37, lip = s ? 99 : 23;
-  const wave = (k: number, side: number) => Math.round(smoothNoise(k / 5, side, 520 + variant, 0) * 2.4);
+  const x0 = w ? 0 : 1, x1 = e ? 31 : 30, y0 = n ? 0 : 1, y1 = s ? 39 : 37, lip = s ? 99 : 16, { top: STONE, face, cover } = ROCKS[kind], tx = (variant & 1) * 32, ty = (variant >> 1) * 32;
+  const wave = (k: number, side: number) => Math.round(Math.sin(Math.PI * clamp(k / 32, 0, 1)) ** 0.5 * smoothNoise(k / 6, side, 520 + variant) * 5);
   const inside = (x: number, y: number): boolean => {
     if (y < y0 || y > y1) return false;
     const l = w ? x : x - x0 - wave(y, 1), r = e ? 31 - x : x1 - x - wave(y, 2), t = n ? y : y - y0 - wave(x, 3), d = s ? 39 - y : y1 - y;
     if (l < 0 || r < 0 || t < 0) return false;
-    const round = 6 + (variant & 1) * 2, corner = (a: number, c: number, q: number) => a < q && c < q && Math.hypot(q - a, q - c) > q + 0.4;
+    const round = 13 + (variant & 1) * 2, corner = (a: number, c: number, q: number) => a < q && c < q && Math.hypot(q - a, q - c) > q + 0.4;
     if (!n && !w && corner(l, t, round)) return false;
     if (!n && !e && corner(r, t, round + 1)) return false;
-    if (!s && !w && corner(l, d, 4)) return false;
-    return s || e || !corner(r, d, 4);
+    if (!s && !w && corner(l, d, 9)) return false;
+    return s || e || !corner(r, d, 9);
   };
   // 트인 쪽에서 안으로 들어갈수록 어두워져, 큰 바위산은 속이 찬 덩어리로 보인다.
   const depth = (x: number, y: number): number => {
     let d = 99;
-    if (!n) d = Math.min(d, y); if (!e) d = Math.min(d, 31 - x); if (!s) d = Math.min(d, 23 - y); if (!w) d = Math.min(d, x);
+    if (!n) d = Math.min(d, y); if (!e) d = Math.min(d, 31 - x); if (!s) d = Math.min(d, 16 - y); if (!w) d = Math.min(d, x);
     if (!(mask & L.NE)) d = Math.min(d, Math.hypot(31 - x, y)); if (!(mask & L.SE)) d = Math.min(d, Math.hypot(31 - x, 31 - y));
     if (!(mask & L.SW)) d = Math.min(d, Math.hypot(x, 31 - y)); if (!(mask & L.NW)) d = Math.min(d, Math.hypot(x, y));
     return d;
   };
-  // 돌덩이의 자리는 타일 가장자리에서 모두 같아야 이웃 칸과 이어진다. 안쪽 돌만 변형마다 다르다.
+  // 무늬는 두 칸(64도트)마다 이어지므로 이웃 칸과 어긋나지 않는다.
   const stone = (x: number, y: number): readonly [number, number, number, number] => {
-    const S = 16, gx = Math.floor(x / S), gy = Math.floor(y / S);
+    const S = 64 / 3, gx = Math.floor(x / S), gy = Math.floor(y / S);
     let d1 = 1e9, d2 = 1e9, id = 0, cx = 0, cy = 0;
     for (let j = gy - 1; j <= gy + 1; j++) for (let i = gx - 1; i <= gx + 1; i++) {
-      const wi = ((i % 2) + 2) % 2, wj = ((j % 2) + 2) % 2, k = 700;
-      const px = (i + 0.2 + hash(wi, wj, k) * 0.6) * S, py = (j + 0.2 + hash(wi, wj, k + 9) * 0.6) * S, d = Math.hypot(x - px, (y - py) * 1.15);
-      if (d < d1) { d2 = d1; d1 = d; id = wj * 2 + wi; cx = px; cy = py; } else if (d < d2) d2 = d;
+      const wi = ((i % 3) + 3) % 3, wj = ((j % 3) + 3) % 3, k = 700;
+      const px = (i + 0.12 + hash(wi, wj, k) * 0.76) * S, py = (j + 0.12 + hash(wi, wj, k + 9) * 0.76) * S, d = Math.hypot(x - px, (y - py) * 1.2);
+      if (d < d1) { d2 = d1; d1 = d; id = wj * 3 + wi; cx = px; cy = py; } else if (d < d2) d2 = d;
     }
     return [id, d2 - d1, x - cx, y - cy];
   };
+  const patch = (x: number, y: number): number => smoothNoise(x / 16, y / 16, 530, 4) * 0.7 + smoothNoise(x / 4, y / 4, 531, 16) * 0.3;
   for (let y = 0; y < 40; y++) for (let x = 0; x < 32; x++) {
     if (!inside(x, y)) continue;
+    const gx = tx + x;
     if (y >= lip) {
-      // 앞면: 밝은 턱 아래로 둥근 돌기둥이 늘어선다.
-      const col = (x + variant * 4 + 32) % 11;
-      b.dot(x, y, STONE[y < lip + 2 ? 5 : col === 0 ? 0 : y > 34 ? 1 : col < 4 ? 3 : col > 8 ? 1 : 2]!);
+      // 앞면: 비스듬히 갈라진 돌기둥마다 왼쪽은 볕, 오른쪽은 그늘이다. 턱에서 이끼가 늘어진다.
+      const deepness = (y - lip) / (y1 - lip), at = gx + (smoothNoise(gx / 8, y / 8, 532, 8) - 0.5) * 9 + deepness * 3, n0 = Math.floor(at / 16), u = at / 16 - n0, id = ((n0 % 4) + 4) % 4;
+      const turn = 0.4 + hash(id, 1, 533) * 0.25 + (deepness - 0.5) * (hash(id, 2, 533) - 0.5) * 0.7, ledge = Math.abs(deepness - 0.35 - hash(id, 3, 533) * 0.4 - u * 0.12) < 0.05;
+      let tone = u < 0.07 ? 1 : ledge ? 1 : u < turn ? 4 : 2;
+      if (y < lip + 3) tone = Math.max(tone, 3) + (u < turn ? 1 : 0);
+      if (deepness > 0.68) tone -= 1; if (deepness > 0.9) tone -= 1;
+      const hang = kind === 'basalt' ? 0 : 2 + Math.floor(smoothNoise(gx / 3.2, 7.5, 534, 20) * 8 - 2);
+      if (y - lip < hang && patch(gx, 9) > 0.42) b.dot(x, y, cover[y - lip === hang - 1 ? 0 : y - lip < 2 ? 3 : 1]!);
+      else b.dot(x, y, face[clamp(tone, 0, 5)]!);
       continue;
     }
-    // 윗면: 큼직한 돌덩이마다 빛·바탕·그늘이 한 번씩만 바뀐다.
-    const [id, gap, dx, dy] = stone(x, y), d = depth(x, y), shade = d < 12 ? 0 : d < 24 ? 1 : 2;
-    const lit = -(dx * 0.6 + dy) + (hash(id, 1, 5) - 0.5) * 2;
-    b.dot(x, y, STONE[clamp((gap < 1.6 ? 1 : lit > 3.2 ? 4 : lit < -4 ? 2 : 3) - shade, 0, 5)]!);
+    // 윗면: 큼직한 돌덩이마다 빛·바탕·그늘이 한 번씩만 바뀌고, 이끼(화산은 재)가 넓게 덮는다.
+    const [id, gap, dx, dy] = stone(gx, ty + y), d = depth(x, y), shade = d < 9 ? 0 : d < 20 ? 1 : 2, moss = patch(gx, ty + y) + (d < 13 ? (1 - d / 13) * 0.3 : -1);
+    const lit = -(dx * 0.6 + dy) + (hash(id, 1, 5) - 0.5) * 3;
+    if (moss > 0.68 + (gap < 2.5 ? -0.05 : 0)) b.dot(x, y, cover[clamp((lit > 4 ? 3 : lit > -3 ? 2 : 1) - shade - (moss < 0.71 ? 1 : 0), 0, 3)]!);
+    else b.dot(x, y, STONE[clamp((gap < 1.8 ? 1 : lit > 7 && !shade ? 4 : lit < -6 ? 2 : 3) - shade, 0, 5)]!);
   }
   // 빛은 위에서 온다: 드러난 윗변은 밝다.
   if (!n) for (let x = 0; x < 32; x++) for (let y = 0; y < 14; y++) if (inside(x, y)) { b.dot(x, y, STONE[5]!); if (inside(x, y + 1)) b.dot(x, y + 1, STONE[4]!); break; }
   if (!w) for (let y = 4; y < Math.min(lip, 40); y++) for (let x = 0; x < 9; x++) if (inside(x, y)) { b.dot(x, y, STONE[4]!, 0.7); break; }
-  // 이끼는 윗변이 드러난 곳에 군데군데 끼고 틈으로 흘러내린다.
-  if (!n && variant !== 2) {
-    const moss = ['#33502f', '#586b33', '#8b8f41'].map(rgb), from = 5 + Math.floor(hash(variant, 7, 503) * 10);
-    for (let x = from; x < from + 11; x++) {
-      let top = 0; while (top < 14 && !inside(x, top)) top++;
-      const drip = 2 + Math.floor(hash(x, variant, 504) * 4.5);
-      for (let k = 0; k < drip; k++) if (inside(x, top + k)) b.dot(x, top + k, moss[k === 0 ? 2 : k === drip - 1 ? 0 : 1]!);
-    }
-  }
   if (ore) {
     const t = [mix(rgb(ore[0]), [18, 20, 52], 0.5), mix(rgb(ore[0]), [18, 20, 52], 0.2), rgb(ore[0]), mix(rgb(ore[0]), rgb(ore[1]), 0.5), rgb(ore[1])];
     const spots: ReadonlyArray<readonly [number, number, number]> = variant & 1 ? [[8, 9, 3.4], [21, 11, 4], [12, 18, 2.7], [24, 29, 3], [9, 31, 2.7]] : [[10, 14, 3.9], [21, 8, 3.3], [23, 18, 3.2], [13, 30, 3.4], [25, 32, 2.2]];

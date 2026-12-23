@@ -75,6 +75,11 @@ const LEAVES = {
   amber: ['#4a2618', '#703a1a', '#9d541c', '#c87322', '#e5932f', '#f5b447', '#ffd673'],
   plum: ['#3a2145', '#583062', '#7c4385', '#a159a6', '#c074c0', '#d997d3', '#efbfe4'],
   teal: ['#16363f', '#1d4b50', '#276460', '#357d6f', '#4d977d', '#71b08c', '#9fc9a0'],
+  scrub: ['#3b3a28', '#55512f', '#767038', '#989045', '#b9ae57', '#d6ca75'],
+  // 발광수: 청록·보라·파랑, 암석 지대의 붉은 것
+  violet: ['#1f1540', '#34215f', '#4f3186', '#7048ad', '#9a6fd2', '#c6a2ee', '#eddcff'],
+  azure: ['#0e1d42', '#17305f', '#214b86', '#2f6fb0', '#4f9bd3', '#8bc8ee', '#d5f1ff'],
+  ember: ['#3b1622', '#5e2027', '#8c302a', '#b84a2e', '#da6c37', '#f09a4a', '#ffd07a'],
   glow: ['#0d2436', '#123b50', '#17566a', '#1f7886', '#38a3a6', '#73d2c4', '#c4f5e2'],
 } as const;
 const leaves = (name: keyof typeof LEAVES): Rgb[] => LEAVES[name].map(rgb);
@@ -159,17 +164,114 @@ export function fern(kind: number): HTMLCanvasElement {
   return chunky(b.done());
 }
 
-export function glowOak(wave: number | null): HTMLCanvasElement {
+/** 발광수의 빛깔. 어느 모양이든 가지 끝에 빛방울이 맺혀 있어 발광수인지 알아본다. */
+export type Glow = 'glow' | 'violet' | 'azure' | 'ember';
+const GLOW_BARK = ['#14222e', '#1f3644', '#2f5160', '#47707b', '#6d979b'].map(rgb);
+const DEW: Record<Glow, string> = { glow: '#d8fff0', violet: '#f6e0ff', azure: '#dff6ff', ember: '#ffe9a8' };
+const drops = (b: Brush, at: readonly (readonly [number, number, number])[], tint: Glow): void => { for (const [x, y, h] of at) { b.rect(x, y, 1, h, LEAVES[tint][3]); b.rect(x - 1, y + h, 2, 2, DEW[tint]); } };
+
+export function glowOak(wave: number | null, tint: Glow = 'glow', kind = 1): HTMLCanvasElement {
   const b = new Brush(52, 60);
   shade(b, 27, 54, 14, 4);
-  trunk(b, 26, 28, 54, 3.2, ['#14222e', '#1f3644', '#2f5160', '#47707b', '#6d979b'].map(rgb), 140, 6);
-  foliage(b, OAK_WIDE, leaves('glow'), 143, wave);
-  for (const [x, y, h] of [[9, 36, 5], [16, 38, 7], [35, 38, 7], [42, 36, 4]] as const) { b.rect(x, y, 1, h, '#1f7886'); b.rect(x - 1, y + h, 2, 2, '#d8fff0'); }
-  return chunky(b.done('#0a1622'));
+  trunk(b, 26, 28, 54, 3.2, tint === 'ember' ? BARK : GLOW_BARK, 140, 6);
+  foliage(b, kind ? OAK_WIDE : OAK, leaves(tint), 143 + kind, wave);
+  drops(b, [[9, 36, 5], [16, 38, 7], [35, 38, 7], [42, 36, 4]], tint);
+  return chunky(b.done(LEAVES[tint][0]));
+}
+
+/** 실가지가 길게 늘어진 발광수. 바람이 지나가면 가지가 차례로 쏠린다. */
+export function glowWillow(wave: number | null, tint: Glow): HTMLCanvasElement {
+  const b = new Brush(56, 76), t = leaves(tint);
+  shade(b, 28, 70, 16, 4.2);
+  trunk(b, 27, 26, 70, 3.4, GLOW_BARK, 151, 7);
+  const strands = (front: boolean): void => {
+    for (let i = 0; i < 17; i++) {
+      if ((i % 2 === 0) === front) continue;
+      const u = (i - 8) / 8, x0 = 28 + u * 23, y0 = 20 + u * u * 9, len = 20 + hash(i, 1, 152) * 17 - Math.abs(u) * 4, push = gustOn((u + 1) / 2, wave);
+      for (let k = 0; k < len; k++) {
+        const x = x0 + u * Math.sin(k / len * 2) * 2 + push * k * k * 0.006, tone = clamp((front ? 4 : 2) - Math.floor(k / len * 2) + (hash(i, k >> 1, 153) > 0.62 ? 1 : 0), 0, 6);
+        b.rect(x, y0 + k, k > len - 5 ? 1 : 2, 1, t[tone]!);
+        if (front && k % 7 === 5) b.dot(x + 1, y0 + k, t[6]!);
+      }
+      if (front) b.rect(x0 + push * len * len * 0.006, y0 + len, 2, 2, DEW[tint]);
+    }
+  };
+  strands(false);
+  foliage(b, [[28, 12, 13, 8], [16, 17, 9, 7], [40, 18, 9, 7], [27, 21, 12, 7], [9, 25, 6, 5], [47, 26, 6, 5]], t, 154, wave);
+  strands(true);
+  return chunky(b.done(LEAVES[tint][0]));
+}
+
+/** 갓이 층층이 난 거대한 버섯 모양의 발광수. */
+export function glowCap(wave: number | null, tint: Glow, kind: number): HTMLCanvasElement {
+  const b = new Brush(50, 70), t = leaves(tint), stem = ['#3d4a63', '#64748a', '#92a3ad', '#c0cfcb', '#e6efe0'].map(rgb);
+  shade(b, 25, 64, 14, 3.8);
+  trunk(b, 24, 20, 64, 3, stem, 161 + kind, 4);
+  const caps: readonly Lobe[] = kind ? [[36, 44, 9, 6], [13, 34, 10, 7], [27, 17, 19, 13]] : [[13, 48, 8, 5], [37, 38, 10, 7], [23, 16, 20, 13]];
+  caps.forEach(([cx, cy, rx, ry], n) => {
+    const slide = Math.round(gustOn(cx / 50, wave) * 1.6), dir = cx < 24 ? 1 : -1;
+    if (n < 2) for (let i = 0; i < rx; i++) b.rect(cx + dir * i, cy + 2 + i * 0.5, 2, 3, stem[1]!);
+    for (let y = Math.floor(cy - ry); y <= cy + 5; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+      const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry, rim = Math.sqrt(Math.max(0, 1 - nx * nx)) * 3.4;
+      if (y > cy ? y - cy > rim : nx * nx + ny * ny > 1) continue;
+      // 갓 아래는 빛나는 주름이고, 위는 볕을 받는 둥근 면이다.
+      const v = 0.5 - nx * 0.3 - ny * 0.42 + (smoothNoise(x / 4, y / 3, 162 + n) - 0.5) * 0.25 + gustOn(cx / 50, wave) * 0.12;
+      b.dot(x + slide, y, y > cy ? t[(x + n) % 3 ? 5 : 3]! : y > cy - 1.5 ? t[1]! : t[clamp(Math.floor(v * 7), 1, 5)]!);
+    }
+    for (let i = 0; i < rx / 3; i++) { const a = hash(i, n, 163) * 2 - 1, r = hash(i, n, 164); b.rect(cx + slide + a * rx * 0.7, cy - ry * (0.25 + r * 0.45), 2 + (i & 1), 2, t[6]!); }
+    drops(b, [[cx - rx * 0.6 + slide, cy + 3, 3], [cx + rx * 0.5 + slide, cy + 3, 5]], tint);
+  });
+  return chunky(b.done(LEAVES[tint][0]));
+}
+
+/** 바위틈에서 버틴 붉은 소나무. 굽은 줄기에 구름 같은 잎이 층층이 얹힌다. */
+export function crag(wave: number | null, kind: number): HTMLCanvasElement {
+  const b = new Brush(54, 66), side = kind ? -1 : 1, bark = ['#2a1a1a', '#472a24', '#6b3f2f', '#93593c', '#b87a50'].map(rgb), at = (x: number): number => 27 + side * (x - 27);
+  shade(b, 28, 60, 14, 3.8);
+  for (let y = 12; y <= 60; y++) { const u = (y - 12) / 48, x = at(27 + Math.sin(u * 4.4) * 6 - (1 - u) * 3), w = 1.6 + u * 2.2 + (y > 56 ? (y - 56) * 0.9 : 0); for (let i = -w; i <= w; i++) b.dot(x + i, y, bark[clamp(Math.floor((0.6 - i / w * 0.4 + (hash(Math.round(i), y >> 2, 171) - 0.5) * 0.4) * 5), 0, 4)]!); }
+  const pads: readonly Lobe[] = [[42, 34, 10, 5], [11, 28, 9, 5], [36, 21, 11, 6], [21, 12, 12, 7], [15, 41, 7, 4]];
+  for (const [x, y] of pads) { const x0 = at(x), x1 = 27; for (let i = 0; i <= 12; i++) b.rect(x0 + (x1 - x0) * i / 12, y + 3 + i * 0.35, 2, 1, bark[1]!); }
+  foliage(b, pads.map(([x, y, rx, ry]) => [at(x), y, rx, ry] as const), leaves('ember'), 172 + kind, wave);
+  drops(b, [[at(42), 39, 4], [at(11), 33, 5], [at(33), 27, 4]], 'ember');
+  return chunky(b.done('#3b1622'));
+}
+
+/** 흩어진 돌 몇 개. */
+export function pebbles(kind: number): HTMLCanvasElement {
+  const b = new Brush(20, 12), t = ['#39373f', '#57524f', '#7c7262', '#a29578', '#c9b993'].map(rgb), sets = [[[7, 6, 5, 4], [14, 8, 3.4, 2.6]], [[6, 8, 3, 2.4], [12, 6, 5.4, 4.2], [17, 9, 2, 1.6]], [[5, 8, 2.6, 2], [10, 8.5, 2, 1.6], [15, 7.5, 3.2, 2.6]]] as const;
+  for (const [x, y, rx, ry] of sets[kind % 3]!) { shade(b, x + 0.8, y + ry * 0.7, rx + 0.6, 1.8); b.ball(x, y, rx, ry, t, 0.2, 180 + kind); }
+  return chunky(b.done());
+}
+
+/** 발치에 돋은 작은 빛버섯. 캐는 발광 버섯보다 훨씬 작고 보랏빛이다. */
+export function shrooms(kind: number): HTMLCanvasElement {
+  const b = new Brush(16, 13), cap = (kind === 1 ? ['#2b57a0', '#5aa6e8', '#d9f4ff'] : ['#6a3fae', '#a877ea', '#f0d8ff']).map(rgb);
+  for (let i = 0; i < 3; i++) { const x = 3 + i * 4.6 + hash(i, kind, 190), h = 2 + Math.floor(hash(i, kind, 191) * 5), y = 12 - h; b.rect(x, y, 1, h, '#6f86a0'); b.rect(x - 2, y - 1, 5, 2, cap[1]!); b.rect(x - 1, y - 2, 3, 1, cap[1]!); b.rect(x - 1, y - 1, 2, 1, cap[2]!); b.rect(x + 1, y, 2, 1, cap[0]!); b.dot(x - 2, y, cap[0]!); }
+  return chunky(b.done());
+}
+
+/** 불에 타 줄기만 남은 나무. */
+export function snag(kind: number): HTMLCanvasElement {
+  const b = new Brush(22, 30), t = ['#120e12', '#231a1e', '#372a2c', '#54403d', '#7a5f55'].map(rgb), top = kind ? 9 : 4;
+  shade(b, 11, 27, 7, 2);
+  for (let y = top; y < 28; y++) { const x = 10 + Math.sin(y / 6 + kind) * 1.4, w = 1 + (y - top) / 14 + (y > 25 ? 1 : 0); for (let i = -w; i <= w; i++) b.dot(x + i, y, t[i < -w * 0.3 ? 3 : i < w * 0.4 ? 2 : 1]!); }
+  for (const [y, dx, n] of kind ? [[14, 1, 6], [18, -1, 5]] as const : [[10, -1, 6], [14, 1, 7], [19, -1, 4]] as const) for (let i = 0; i < n; i++) b.rect(11 + dx * (i + 1), y - i * 0.8, 1, 2, t[dx < 0 ? 3 : 1]!);
+  b.dot(10, 22, rgb('#ff7a2a')); b.dot(11, 23, rgb('#c93e18')); b.dot(10, 17 + kind, rgb('#e2571f'));
+  return chunky(b.done('#0c090c'));
+}
+
+/** 속이 아직 붉은 화산돌. */
+export function cinder(kind: number): HTMLCanvasElement {
+  const b = new Brush(18, 12), t = ['#17121a', '#2a2026', '#40302f', '#5d4641', '#80645a'].map(rgb);
+  for (const [x, y, rx, ry] of kind ? [[6, 7, 4.4, 3.6], [13, 8.5, 3, 2.2]] as const : [[9, 6.5, 6, 4.4]] as const) {
+    shade(b, x + 0.6, y + ry * 0.7, rx + 0.5, 1.8); b.ball(x, y, rx, ry, t, 0.2, 200 + kind);
+    for (let i = 0; i < rx * 1.4; i++) b.dot(x - rx * 0.6 + i, y + Math.round(Math.sin(i * 1.3) * 1.2), rgb(i % 3 ? '#e2571f' : '#ffa63e'));
+  }
+  return chunky(b.done());
 }
 
 /** 둥근 덤불. `spots`를 주면 열매나 꽃이 점점이 박힌다. */
-export function bush(w: number, h: number, salt: number, spots: readonly (readonly [string, string])[] = [], count = 0, tint: 'bush' | 'green' = 'bush'): HTMLCanvasElement {
+export function bush(w: number, h: number, salt: number, spots: readonly (readonly [string, string])[] = [], count = 0, tint: 'bush' | 'green' | 'scrub' = 'bush'): HTMLCanvasElement {
   const b = new Brush(w + 4, h + 4), cx = w / 2 + 2, rx = w / 2;
   shade(b, cx, h + 0.6, rx * 0.95, 2.4);
   foliage(b, [[cx, h * 0.36 + 1, rx * 0.62, h * 0.32], [cx - rx * 0.45, h * 0.56 + 1, rx * 0.5, h * 0.32], [cx + rx * 0.45, h * 0.58 + 1, rx * 0.5, h * 0.32], [cx, h * 0.7 + 1, rx * 0.6, h * 0.28]], leaves(tint), salt, null);
