@@ -1,3 +1,5 @@
+import { isGatherable } from '../../core/simulation/gathering';
+import { standsOut } from '../input/gatherWalk';
 import { BOSS } from '../../core/simulation/bosses';
 import { NameTag } from './nameTag';
 import { CROPS } from '../../core/simulation/farming';
@@ -104,6 +106,9 @@ interface EnemyVisual {
 const EVENT_COLORS = { cargo: 0xd9a24a, seed: 0xd45cd4, robot: 0x9fd8e8, meteor: 0xff8a4a, bug: 0xffd83a, merchant: 0x4ac27a } as const;
 
 const SLOW_LIMIT_SEC = 4;
+
+/** 채집물의 테두리가 보이기 시작하는 거리(칸). */
+const GATHER_GLOW = 5;
 
 export class PixiRenderer {
   public app!: Application;
@@ -539,6 +544,7 @@ export class PixiRenderer {
     this.drawProjectilesAndGrenades(sim);
     this.syncCoreModulesAndShieldVfx(sim);
 
+    this.markGatherables(sim, aimWorldX, aimWorldY);
     this.drawAimAndPreviews(sim, aimWorldX, aimWorldY, hovered, inReach, heldDef);
     this.drawBuildAreaAndLinks(sim, hovered, inReach, heldDef);
     this.drawSignalSources(sim, hovered, halfTilesX, halfTilesY);
@@ -625,6 +631,33 @@ export class PixiRenderer {
     this.diorama?.tune(this.atmosphere.golden, night, sim.player.layer < 0 ? 0 : 1, this.zoom);
 
     this.updateFx(dt);
+  }
+
+  /** 걸어가는 중인 채집물. */
+  public gatherGoal: { x: number; y: number } | null = null;
+
+  /** 곁의 채집물에는 옅게, 가리킨 것과 걸어가는 것에는 또렷하게 테두리를 두른다. */
+  private markGatherables(sim: GameSimulation, aimX: number, aimY: number): void {
+    const p = sim.player, marks = new Map<string, { x: number; y: number; alpha: number }>();
+    if (p.lifeState === 'alive' && !p.gather && this.showGatherables) {
+      const glow = 0.4 + Math.sin(performance.now() / 420) * 0.08, r = Math.ceil(GATHER_GLOW);
+      for (let y = Math.floor(p.y) - r; y <= Math.floor(p.y) + r; y++) for (let x = Math.floor(p.x) - r; x <= Math.floor(p.x) + r; x++) {
+        const d = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y);
+        if (d < GATHER_GLOW && standsOut(sim, x, y, p.layer)) marks.set(`${x},${y}`, { x, y, alpha: glow * Math.min(1, (GATHER_GLOW - d) / 1.5) });
+      }
+      const aimed = { x: Math.floor(aimX), y: Math.floor(aimY), layer: p.layer };
+      const pointed = sim.world.isInBounds(aimed) && isGatherable(sim.world.getTile(aimed).object) ? aimed : this.objectLayer.gatherableAt(aimX, aimY);
+      for (const at of [pointed, this.gatherGoal]) if (at) marks.set(`${at.x},${at.y}`, { x: at.x, y: at.y, alpha: 0.95 });
+    }
+    this.objectLayer.drawHalos([...marks.values()]);
+  }
+
+  /** 싸우거나 짓는 동안에는 테두리를 끈다. */
+  public showGatherables = true;
+
+  /** 화면의 그 자리에 보이는 채집물의 칸. */
+  public gatherableAt(x: number, y: number): { x: number; y: number } | null {
+    return this.objectLayer.gatherableAt(x, y);
   }
 
   private drawAimAndPreviews(

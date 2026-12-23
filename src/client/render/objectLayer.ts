@@ -1,6 +1,8 @@
 import { isWildPlant } from '../../core/world/types';
+import { isGatherable } from '../../core/simulation/gathering';
+import { HALO_PAD, haloOf } from './halo';
 import { Container, Sprite, type Texture } from 'pixi.js';
-import { GroundType, TileObjectType, footprintCenter, type TileSize, type WorldMap } from '../../core';
+import { GroundType, TileObjectType, isCrashLayout, footprintCenter, type TileSize, type WorldMap } from '../../core';
 import { ART_BASE, bigBuildingTexture, buildingGlow } from './buildingArt';
 import { hearthAt, type Hearth } from './diorama';
 import { TUFT, fineTuft } from './fineNature';
@@ -41,6 +43,48 @@ export class ObjectLayer {
   private readonly sprites = new Map<string, ActiveObjectSprite>();
   /** 방금 맞은 물체의 남은 흔들림 시간. */
   private readonly jolts = new Map<string, number>();
+
+  private readonly halos: Sprite[] = [];
+
+  /** 화면에서 그 자리에 보이는 채집물. 나무는 줄기 위의 잎을 눌러도 고른다. 겹치면 앞의 것이다. */
+  public gatherableAt(x: number, y: number): { x: number; y: number } | null {
+    let best: ActiveObjectSprite | null = null;
+    for (const entry of this.sprites.values()) {
+      if (!isGatherable(entry.type) || isRockWall(entry.type)) continue;
+      const w = entry.sprite.width / TILE_PX * 0.35, h = entry.sprite.height / TILE_PX * 0.85;
+      if (Math.abs(x - entry.wx - 0.5) > Math.max(0.5, w) || y > entry.wy + 1 || y < entry.wy + 1 - Math.max(1, h)) continue;
+      if (!best || entry.wy > best.wy) best = entry;
+    }
+    return best && { x: best.wx, y: best.wy };
+  }
+
+  private newHalo(): Sprite {
+    const sprite = this.container.addChild(new Sprite());
+    this.halos.push(sprite);
+    // 테두리는 그림자를 드리우지 않는다.
+    this.flat.add(sprite);
+    return sprite;
+  }
+
+  /** 캘 수 있는 것에 은은한 테두리를 두른다. */
+  public drawHalos(marks: readonly { x: number; y: number; alpha: number }[]): void {
+    let used = 0;
+    for (const mark of marks) {
+      const entry = this.sprites.get(`${mark.x},${mark.y}`);
+      const halo = entry && haloOf(entry.sprite.texture);
+      if (!entry || !halo) continue;
+      const sp = this.halos[used] ?? this.newHalo();
+      const s = entry.sprite, size = s.texture;
+      sp.texture = halo;
+      sp.anchor.set((s.anchor.x * size.width + HALO_PAD) / halo.width, (s.anchor.y * size.height + HALO_PAD) / halo.height);
+      sp.position.copyFrom(s.position); sp.scale.copyFrom(s.scale); sp.skew.copyFrom(s.skew);
+      sp.zIndex = s.zIndex + 0.001;
+      sp.alpha = mark.alpha;
+      sp.visible = true;
+      used++;
+    }
+    for (let i = used; i < this.halos.length; i++) this.halos[i]!.visible = false;
+  }
 
   /** 타일이 바뀌면 둘레 바위의 이어진 모양을 다시 고른다. */
   public refreshRocks(x: number, y: number): void {
@@ -326,7 +370,7 @@ export class ObjectLayer {
                         : animFrame;
         const bigWreck = (tile.object === TileObjectType.ShipWreck || tile.object === TileObjectType.SurveyedWreck ||
           tile.object === TileObjectType.RestoredWreck) && world.getTile({ x: wx - 1, y: wy, layer }).object === TileObjectType.WreckHull;
-        const shipBase = tile.object === TileObjectType.Core && world.generator.layout === 'crash_site';
+        const shipBase = tile.object === TileObjectType.Core && isCrashLayout(world.generator.layout);
         // 방금까지 함선이던 자리가 기지가 되면 접히는 과정을 보여 준다.
         if (shipBase && entry && (entry.type === TileObjectType.ShipWreck || entry.type === TileObjectType.SurveyedWreck)) {
           this.transformAt = this.animTime;

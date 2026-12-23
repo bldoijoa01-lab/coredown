@@ -54,7 +54,7 @@ import { CAVE, DEN, HIVE, HIVE_NAME, SITE_NAMES, WRECK, caveLayout, hiveLayout, 
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
 import { FINE_OF, GATHER, carcassName, carcassYields, isGatherable, pickSeconds, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
-import { CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
+import { isCrashLayout, CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
 import { PowerGrid, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
 import { WorldMap } from '../world/worldMap';
 import type {
@@ -445,7 +445,7 @@ export class GameSimulation {
       this.localPlayerId,
       options.localPlayerName ?? '개척자 1',
       PLAYER_COLORS[0],
-      options.worldLayout !== 'crash_site',
+      !isCrashLayout(options.worldLayout),
     );
     this.players.set(localPlayer.id, localPlayer);
 
@@ -453,7 +453,7 @@ export class GameSimulation {
     this.threat.setScaling(1, this.difficulty);
     this.crafting = new CraftingSystem();
     this.guideFlags.add(SEEN_TRACKING);
-    if (options.worldLayout === 'crash_site') this.nights = createNights();
+    if (isCrashLayout(options.worldLayout)) this.nights = createNights();
     this.world.ensureChunksAround(localPlayer.currentTileCoord, 2);
     this.revealFogAround(localPlayer.x, localPlayer.y, localPlayer.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
   }
@@ -3495,10 +3495,10 @@ export class GameSimulation {
       const body = this.carcasses.find((c) => c.id === gather.carcass);
       return body ? { title: carcassName(body), items: carcassYields(body.kind, body.leader, body.boss) } : null;
     }
-    const def = getObjectDefinition(gather.object);
+    const def = getObjectDefinition(gather.object), amount = this.world.generator.dropsOf(gather.object);
     const items: Yield[] = [];
-    if (def.primaryDrop !== ItemId.None) items.push({ id: def.primaryDrop, count: def.primaryDropCount });
-    if (def.secondaryDrop !== ItemId.None) items.push({ id: def.secondaryDrop, count: def.secondaryDropCount });
+    if (def.primaryDrop !== ItemId.None) items.push({ id: def.primaryDrop, count: amount.primary });
+    if (def.secondaryDrop !== ItemId.None) items.push({ id: def.secondaryDrop, count: amount.secondary });
     const fine = FINE_OF[def.primaryDrop];
     if (fine !== undefined) items.push({ id: fine, count: 1, chance: GATHER.FINE_CHANCE });
     return { title: def.displayName, items };
@@ -4712,7 +4712,7 @@ export class GameSimulation {
         }
       } else {
         if (def.primaryDrop !== ItemId.None && def.primaryDropCount > 0 && !skip.includes(def.primaryDrop)) {
-          const gained = this.giveDrop(byPlayer, target, def.primaryDrop, def.primaryDropCount, true, broken === TileObjectType.GlitterRock);
+          const gained = this.giveDrop(byPlayer, target, def.primaryDrop, this.world.generator.dropsOf(broken).primary, true, broken === TileObjectType.GlitterRock);
           if (gained > 0) drops.push({ id: def.primaryDrop, count: gained });
         }
         if (broken === TileObjectType.GlitterRock) {
@@ -4725,7 +4725,7 @@ export class GameSimulation {
           this.emitToast('대박! 광석이 쏟아졌어요!', byPlayer.id);
         }
         if (def.secondaryDrop !== ItemId.None && def.secondaryDropCount > 0 && !skip.includes(def.secondaryDrop)) {
-          const gained = this.giveDrop(byPlayer, target, def.secondaryDrop, def.secondaryDropCount, false);
+          const gained = this.giveDrop(byPlayer, target, def.secondaryDrop, this.world.generator.dropsOf(broken).secondary, false);
           if (gained > 0) drops.push({ id: def.secondaryDrop, count: gained });
         }
         this.threat.addActivity(0.15);
@@ -5011,7 +5011,7 @@ export class GameSimulation {
 
   /** 새 월드에서는 기지 위치가 추락한 함선으로 정해져 있다. */
   public get hasShipBase(): boolean {
-    return this.world.generator.layout === 'crash_site';
+    return isCrashLayout(this.world.generator.layout);
   }
 
   private wreckRewards(): { id: ItemId; count: number }[] {

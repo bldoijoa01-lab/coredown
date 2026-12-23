@@ -549,9 +549,19 @@ export function valueNoise(x: number, y: number, layer: number, frequency: numbe
 }
 
 // Keep the terrain and reward rules for each saved layout stable.
-export type WorldLayout = 'legacy' | 'seeded_scout' | 'crash_site';
+export type WorldLayout = 'legacy' | 'seeded_scout' | 'crash_site' | 'crash_groves';
+
+/** 추락한 함선에서 시작하는 배치. */
+export const isCrashLayout = (layout: WorldLayout | undefined): boolean => layout === 'crash_site' || layout === 'crash_groves';
+
+/** 자원이 드문 배치에서 하나가 주는 양의 배수. 마르지 않는 광맥과 덩어리는 그대로다. */
+const GROVE_YIELDS: Partial<Record<TileObjectType, number>> = {
+  [TileObjectType.AlienTree]: 2.5, [TileObjectType.GlowTree]: 2.5, [TileObjectType.CrystalTree]: 2.5, [TileObjectType.AlienGrass]: 3,
+  [TileObjectType.WildBerry]: 2, [TileObjectType.WildGrain]: 2, [TileObjectType.WildMushroom]: 2,
+  [TileObjectType.StoneWall]: 1.5, [TileObjectType.CoalWall]: 2, [TileObjectType.TinWall]: 2, [TileObjectType.QuartzWall]: 2,
+};
 /** 게임에서 새로 만드는 월드의 배치. 저장 월드는 저장된 배치를 따른다. */
-export const NEW_WORLD_LAYOUT: WorldLayout = 'crash_site';
+export const NEW_WORLD_LAYOUT: WorldLayout = 'crash_groves';
 
 /** 새 월드의 추락 지점: 착륙하자마자 화면에 보이는 거리. [x, y]는 선체 해치 타일이다. */
 const CRASH_SITES = [[0, -3], [-3, -3], [1, -4], [-1, -4]] as const;
@@ -574,7 +584,7 @@ export const FIELD_CARGO_LOOT: typeof CARGO_LOOT = [
 ];
 
 export function getFieldCargoSite(seed: number, layout: WorldLayout): { x: number; y: number } | null {
-  if (layout !== 'crash_site') return null;
+  if (!isCrashLayout(layout)) return null;
   const [x, y] = pickScoutVariant(CARGO_SITES, hash01(11, 2, 0, Math.imul(seed, 0x27d4eb2f)));
   return { x, y };
 }
@@ -586,13 +596,13 @@ export function getFieldCargoCrates(seed: number, layout: WorldLayout): { x: num
 
 /** 첫 붉은 크리스탈 광맥은 함선 바로 옆에 둔다. 채굴기 자리 네 칸은 비워 둔다. */
 export function getStarterCrystal(seed: number, layout: WorldLayout): { x: number; y: number } | null {
-  if (layout !== 'crash_site') return null;
+  if (!isCrashLayout(layout)) return null;
   const [x, y] = getEarlyScoutRoute(seed, layout).wreck;
   return { x: x + 4, y: y + 3 };
 }
 
 export function getCargoCrates(seed: number, layout: WorldLayout): { x: number; y: number }[] {
-  if (layout !== 'crash_site') return [];
+  if (!isCrashLayout(layout)) return [];
   const [x, y] = getEarlyScoutRoute(seed, layout).wreck;
   return [[-2, 1], [2, 1], [-3, 2]].map(([dx, dy]) => ({ x: x + dx!, y: y + dy! }));
 }
@@ -614,7 +624,7 @@ export function getEarlyScoutRoute(seed: number, layout: WorldLayout) {
   const route = layout === 'legacy'
     ? { wreck: [-10, 5 * sign], copper: [29, -6], iron: [52, -5] } as const
     : pickScoutVariant(SCOUT_ROUTES, hash01(3, 17, 0, Math.imul(seed, 0x9e3779b1)));
-  const wreck = layout === 'crash_site'
+  const wreck = isCrashLayout(layout)
     ? pickScoutVariant(CRASH_SITES, hash01(5, 9, 0, Math.imul(seed, 0xc2b2ae35)))
     : route.wreck;
   const id = layout === 'legacy' ? ItemId.CopperOre
@@ -647,6 +657,28 @@ export class ConcentricWorldGenerator {
     this.worldRadius = worldRadius;
     this.landmarks = getLandmarkSites(this.seed, layout);
     this.scoutRoute = getEarlyScoutRoute(this.seed, layout);
+    this.sparse = layout === 'crash_groves';
+  }
+
+  /** 자원을 드물게 모아 두고 하나에서 많이 주는 배치인지. */
+  private readonly sparse: boolean;
+
+  /** 하나를 다 챙겼을 때 나오는 양. */
+  public dropsOf(object: TileObjectType): { primary: number; secondary: number } {
+    const def = getObjectDefinition(object), times = this.sparse ? GROVE_YIELDS[object] ?? 1 : 1;
+    return { primary: Math.round(def.primaryDropCount * times), secondary: Math.round(def.secondaryDropCount * times) };
+  }
+
+  /** 흩어진 나무·풀이 날 확률의 배수. 숲은 우거지고 들판은 거의 빈다. */
+  private grove(x: number, y: number, layer: number): number {
+    if (!this.sparse) return 1;
+    const n = valueNoise(x, y, layer, 0.1, this.seed + 1301);
+    return n > 0.68 ? 2 : n > 0.55 ? 0.35 : 0.08;
+  }
+
+  /** 드문 배치에서는 바위산의 가장자리와 작은 돌무더기를 덜어 낸다. */
+  private rockCut(base: number): number {
+    return this.sparse ? base + 0.06 : base;
   }
 
   public generateChunk(coord: ChunkCoord): WorldChunk {
@@ -683,7 +715,7 @@ export class ConcentricWorldGenerator {
     const fixed = x === 6 && y === -5 ? TileObjectType.WildGrain : x === -8 && y === 0 ? TileObjectType.WildMushroom
       // 착륙하자마자 눈에 띄는 열매 덤불 한 무더기.
       : y === 4 && x >= 6 && x <= 8 || x === 7 && y === 5 ? TileObjectType.WildBerry : null;
-    const roll = hash01(x, y, layer, this.seed + 881);
+    const roll = hash01(x, y, layer, this.seed + 881) * (this.sparse ? 2 : 1);
     const plant = fixed ?? (dist <= 7 || dist > 45 ? null : roll < 0.008 ? TileObjectType.WildBerry
       : roll < 0.016 ? TileObjectType.WildGrain : roll < 0.022 ? TileObjectType.WildMushroom : null);
     return plant === null ? tile : createTileWithObject(tile.ground, tile.biome, plant);
@@ -713,7 +745,7 @@ export class ConcentricWorldGenerator {
         const object = back || side ? TileObjectType.CargoBulkhead : crate ? TileObjectType.CargoCrate : TileObjectType.None;
         return createTileWithObject(inside ? GroundType.RockFloor : GroundType.Dirt, BiomeType.DeepRocks, object);
       }
-      if (site.kind === 'wreck' && this.layout === 'crash_site') {
+      if (site.kind === 'wreck' && isCrashLayout(this.layout)) {
         if (getCargoCrates(this.seed, this.layout).some((c) => c.x === x && c.y === y)) {
           return createTileWithObject(GroundType.Dirt, BiomeType.LandingPlains, TileObjectType.CargoCrate);
         }
@@ -767,6 +799,7 @@ export class ConcentricWorldGenerator {
       return createTileWithObject(GroundType.RockFloor, BiomeType.ShallowRocks, TileObjectType.IronOreWall);
     }
 
+    const grove = this.grove(x, y, layer);
     // Central biome: Landing Plains
     if (r <= 45) {
       const patch = valueNoise(x, y, layer, 0.08, this.seed + 101);
@@ -775,11 +808,11 @@ export class ConcentricWorldGenerator {
       const h = hash01(x, y, layer, this.seed + 307);
 
       let obj = TileObjectType.None;
-      if (rockNoise > 0.78) {
+      if (rockNoise > this.rockCut(0.78)) {
         obj = h > 0.9 ? TileObjectType.CopperOreWall : TileObjectType.StoneWall;
-      } else if (h < 0.075) {
+      } else if (h < 0.075 * grove) {
         obj = TileObjectType.AlienTree;
-      } else if (h < 0.14) {
+      } else if (h < 0.14 * grove) {
         obj = TileObjectType.AlienGrass;
       }
       return createTileWithObject(ground, BiomeType.LandingPlains, obj);
@@ -792,11 +825,11 @@ export class ConcentricWorldGenerator {
         const gNoise = valueNoise(x, y, layer, 0.12, this.seed + 419);
         const gh = hash01(x, y, layer, this.seed + 433);
         let fObj = TileObjectType.None;
-        if (gNoise > 0.8) {
+        if (gNoise > this.rockCut(0.8)) {
           fObj = gh > 0.85 ? TileObjectType.CopperOreWall : TileObjectType.StoneWall;
-        } else if (gh < 0.09) {
+        } else if (gh < 0.09 * grove) {
           fObj = TileObjectType.GlowTree;
-        } else if (gh < 0.16) {
+        } else if (gh < 0.16 * grove) {
           fObj = TileObjectType.AlienGrass;
         }
         return createTileWithObject(GroundType.Grass, BiomeType.GlowingForest, fObj);
@@ -807,7 +840,7 @@ export class ConcentricWorldGenerator {
       const ground = wallNoise > 0.35 ? GroundType.RockFloor : GroundType.Dirt;
       let obj = TileObjectType.None;
 
-      if (wallNoise > 0.6) {
+      if (wallNoise > this.rockCut(0.6)) {
         if (rh > 0.89) {
           obj = TileObjectType.CopperOreWall;
         } else if (r > 70 && rh > 0.84) {
@@ -815,9 +848,9 @@ export class ConcentricWorldGenerator {
         } else {
           obj = TileObjectType.StoneWall;
         }
-      } else if (rh < 0.03) {
+      } else if (rh < 0.03 * grove) {
         obj = TileObjectType.GlowTree;
-      } else if (rh < 0.06) {
+      } else if (rh < 0.06 * grove) {
         obj = TileObjectType.AlienGrass;
       }
       return createTileWithObject(ground, BiomeType.ShallowRocks, obj);
@@ -841,7 +874,7 @@ export class ConcentricWorldGenerator {
       }
 
       let obj = TileObjectType.None;
-      if (vNoise > 0.64) {
+      if (vNoise > this.rockCut(0.64)) {
         if (vh > 0.92) {
           obj = TileObjectType.RareOreWall;
         } else if (vh > 0.78) {
@@ -856,7 +889,7 @@ export class ConcentricWorldGenerator {
     const dNoise = valueNoise(x, y, layer, 0.12, this.seed + 809);
     const dh = hash01(x, y, layer, this.seed + 823);
     let obj = TileObjectType.None;
-    if (dNoise > 0.58) {
+    if (dNoise > this.rockCut(0.58)) {
       if (dh > 0.92) {
         obj = TileObjectType.RareOreWall;
       } else if (dh > 0.80) {
@@ -866,9 +899,9 @@ export class ConcentricWorldGenerator {
       } else {
         obj = TileObjectType.StoneWall;
       }
-    } else if (dh < 0.045) {
+    } else if (dh < 0.045 * grove) {
       obj = TileObjectType.CrystalTree;
-    } else if (dh < 0.07) {
+    } else if (dh < 0.07 * grove) {
       obj = TileObjectType.GlowTree;
     }
     return createTileWithObject(GroundType.RockFloor, BiomeType.DeepRocks, obj);
@@ -915,14 +948,14 @@ export class ConcentricWorldGenerator {
       return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.None);
     }
 
-    const h = hash01(x, y, layer, this.seed + 53);
-    if (h < 0.065) {
+    const h = hash01(x, y, layer, this.seed + 53), grove = this.grove(x, y, layer);
+    if (h < 0.065 * grove) {
       return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.AlienTree);
     }
-    if (h < 0.135) {
+    if (h < 0.135 * grove) {
       return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.AlienGrass);
     }
-    if (h > 0.94) {
+    if (h > (this.sparse ? 0.98 : 0.94)) {
       return createTileWithObject(GroundType.Dirt, BiomeType.LandingPlains, TileObjectType.StoneWall);
     }
     return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.None);
