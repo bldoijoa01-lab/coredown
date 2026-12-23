@@ -238,6 +238,11 @@ export class SoundFx {
     this.tone(240, 95, 0.06, 'square', 0.045);
   }
 
+  /** 센 타격과 앞판에 막힌 공격의 묵직한 소리. */
+  public playThud(): void {
+    this.tone(120, 45, 0.12, 'triangle', 0.1);
+  }
+
   public playKill(): void {
     this.tone(360, 580, 0.08, 'triangle', 0.08);
     this.tone(580, 820, 0.11, 'sine', 0.07, 0.055);

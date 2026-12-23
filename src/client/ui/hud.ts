@@ -112,6 +112,8 @@ export interface HudActions {
   /** 팀이 전설 장비를 처음 찾았을 때. */
   onRelicFound?(): void;
   /** 새 무전이 들어오기 시작할 때. */
+  /** 큰 적이 처음 나타났을 때. */
+  onBoss?: () => void;
   onRadio?(): void;
   /** 교신 글자가 새로 찍힐 때(두 글자마다 한 번) */
   onRadioChar?(char: string): void;
@@ -154,6 +156,8 @@ export class Stage1Hud {
 
   private readonly statusEl: HTMLElement;
   public readonly buildingPanel = new BuildingPanel(() => this.transport);
+  private readonly bossBar: HTMLElement;
+  private bossShown = -1;
   private readonly bannerEl: HTMLElement;
   private readonly minimapCanvas: HTMLCanvasElement;
   private readonly minimapButton = document.createElement('button');
@@ -261,6 +265,8 @@ export class Stage1Hud {
 
     this.statusEl = this.createEl('div', 'panel status-panel');
     this.bannerEl = this.createEl('div', 'panel threat-banner safe');
+    this.bossBar = this.createEl('div', 'boss-bar');
+    this.bossBar.hidden = true;
 
     const topRight = this.createEl('div', 'top-right-stack');
     const minimapPanel = this.minimapButton;
@@ -617,8 +623,32 @@ export class Stage1Hud {
     this.update(0, true);
   }
 
+  /** 보스·대장·굴 주인과 싸우면 화면 위에 큰 체력바를 띄운다. 처음 나타나면 이름이 크게 뜬다. */
+  private updateBossBar(sim: GameSimulation): void {
+    const near = (e: { x: number; y: number; layer: number }, range: number): boolean => e.layer === sim.player.layer && Math.hypot(e.x - sim.player.x, e.y - sim.player.y) <= range;
+    const big = sim.enemies.filter((e) => e.boss ? !e.hive || near(e, 20) : (e.leader || (!!e.den && near(e, 14))));
+    const e = big.find((x) => x.boss) ?? big[0];
+    this.bossBar.hidden = !e || this.showFullMap;
+    if (!e) { this.bossShown = -1; return; }
+    const name = e.hive ? '둥지 여왕' : e.boss ? BOSS_NAMES[e.boss] : e.den ? '괴수 굴 주인' : '공성 대장';
+    if (this.bossShown !== e.id) {
+      this.bossShown = e.id;
+      const title = document.createElement('b'); title.textContent = `⚠ ${name}`;
+      const track = document.createElement('div'); track.className = 'boss-track';
+      track.append(document.createElement('i'));
+      this.bossBar.replaceChildren(title, track);
+      this.bossBar.classList.remove('enter');
+      void this.bossBar.offsetWidth;
+      this.bossBar.classList.add('enter');
+      this.actions.onBoss?.();
+    }
+    const fill = this.bossBar.querySelector('i')!;
+    fill.style.width = `${Math.max(0, Math.min(100, (e.hp / e.maxHp) * 100))}%`;
+  }
+
   public update(dt: number, force = false, signalTarget?: TileCoord, aim?: TileCoord): void {
     this.advancements.tick(dt);
+    this.updateBossBar(this.transport.getSimulation());
     const live = this.transport.getSimulation();
     this.relicCard.update(dt, live.world, live.guideFlags, this.hasBlockingPanel());
     if (this.toastTimer > 0) {

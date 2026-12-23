@@ -99,6 +99,8 @@ export class PlayerState {
   public respawnTimer = 0;
   public reviveProgress = 0;
   public invulnTimer = 0;
+  /** 아슬아슬하게 피해 다음 공격이 세지는 남은 시간. 저장하지 않는다. */
+  public perfectSeconds = 0;
   public hurtFlashTimer = 0;
 
   public dashTimer = 0;

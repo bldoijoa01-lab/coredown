@@ -94,6 +94,8 @@ export interface DawnState {
   /** 기지 피해가 없었는지. 없으면 4장이다. */
   readonly clean: boolean;
   readonly kills: number;
+  /** 사람마다 잡은 수. 나머지는 포탑·함정 몫이다. */
+  readonly killsBy?: readonly (readonly [string, number])[];
   readonly lost: number;
   /** 앞으로 더 고를 수 있는 장수. 없으면 1. */
   picks?: number;

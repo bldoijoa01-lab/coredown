@@ -118,7 +118,10 @@ export class DawnPanel {
     );
     if (dawn) {
       const chips = el('div', 'dawn-chips');
-      chips.append(el('span', '', `처치 ${dawn.kills}`),
+      const byHand = dawn.killsBy ?? [];
+      const byBase = dawn.kills - byHand.reduce((sum, [, count]) => sum + count, 0);
+      chips.append(el('span', '', `처치 ${dawn.kills}`), ...byHand.map(([name, count], i) => el('span', i === 0 && byHand.length > 1 ? 'good' : '', `${i === 0 && byHand.length > 1 ? '★ ' : ''}${name} ${count}`)),
+        ...(byHand.length && byBase > 0 ? [el('span', '', `포탑·함정 ${byBase}`)] : []),
         dawn.clean ? el('span', 'good', '기지 피해 없음 · 카드 1장 더!')
           : dawn.lost ? el('span', 'bad', `부서진 구조물 ${dawn.lost}개 · 위치는 피해 보고에서`) : el('span', 'bad', '기지가 다쳤어요 · 렌치로 고쳐요'));
       if ((dawn.picks ?? 1) > 1) chips.append(el('span', 'good', `카드 ${dawn.picks}장을 골라요`));

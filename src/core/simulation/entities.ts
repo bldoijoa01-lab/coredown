@@ -78,6 +78,8 @@ export interface EnemyEntity {
   hurtFlashTimer: number;
   /** 마지막으로 때린 것이 사람인지. 그럴 때만 사체가 남는다. */
   hunted?: boolean;
+  /** 마지막으로 때린 사람. 밤 결산에서 센다. */
+  lastBy?: string;
   /** 야생 동물. 습격 수에 들지 않도록 `isNestGuard`도 함께 켠다. */
   wild?: boolean;
   /** 맞아서 달아나거나(초식) 화난(맹수) 남은 초. */
