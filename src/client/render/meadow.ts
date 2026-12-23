@@ -1,5 +1,6 @@
 import { ART, TILE_PX, clamp, hash, rgb, smoothNoise, type Rgb } from './pixelRefine';
 import { DOT } from './easel';
+import { landscape } from './landscape';
 
 /**
  * 숲 바닥. 나뭇가지 사이로 떨어진 햇살 웅덩이와 청록 그늘이 납작한 색면으로 나뉘고,
@@ -11,6 +12,10 @@ const N = 8 * T / DOT;
 
 /** 깊은 그늘에서 볕까지. */
 export const MEADOW_TONES: readonly Rgb[] = ['#1b373c', '#22464a', '#2c5749', '#44703f', '#66853c', '#87983f', '#a3a94a'].map(rgb);
+/** 노랗게 물든 숲의 바닥. 단계는 MEADOW_TONES와 같다. */
+const GOLD_TONES: readonly Rgb[] = ['#33352c', '#454229', '#635729', '#86702d', '#ad8a33', '#cba23c', '#e3bd52'].map(rgb);
+/** 풍경을 새로 꾸민 둘레의 풀빛. 그늘도 푸르지 않고 짙은 풀색이다. */
+const GREEN_TONES: readonly Rgb[] = ['#253f33', '#2f4f38', '#3f6238', '#567839', '#718f3d', '#8ea546', '#abba55'].map(rgb);
 const TRAIL: readonly Rgb[] = ['#3a322f', '#4a3a31', '#634732', '#7d5938', '#93703f'].map(rgb);
 
 /** 그 자리에 드는 볕. 0은 깊은 그늘, 1은 햇살 한가운데다. 좌표는 타일. */
@@ -37,7 +42,7 @@ export const FLOWERS: ReadonlyArray<readonly [petal: string, light: string]> = [
 export const flowerKind = (red: number, pick: number, rare: number): number => (rare < 0.12 ? 2 : pick < red ? 1 : 0);
 
 const pack = ([r, g, b]: Rgb): number => ((255 << 24) | (Math.round(b) << 16) | (Math.round(g) << 8) | Math.round(r)) >>> 0;
-let ragged: Float32Array | null = null, dash: Int8Array | null = null, tones: Uint32Array, trails: Uint32Array;
+let ragged: Float32Array | null = null, dash: Int8Array | null = null, tones: Uint32Array, golds: Uint32Array, greens: Uint32Array, trails: Uint32Array;
 
 function prepare(): void {
   ragged = new Float32Array(N * N);
@@ -52,6 +57,8 @@ function prepare(): void {
     for (let k = 0; k < len; k++) dash[y * N + (x + k) % N] = side;
   }
   tones = Uint32Array.from(MEADOW_TONES, pack);
+  greens = Uint32Array.from(GREEN_TONES, pack);
+  golds = Uint32Array.from(GOLD_TONES, pack);
   trails = Uint32Array.from(TRAIL, pack);
 }
 
@@ -70,6 +77,7 @@ export function meadowTile(wx: number, wy: number): HTMLCanvasElement {
     const a = f(wx, wy), b = f(wx + 1, wy), c = f(wx, wy + 1), d = f(wx + 1, wy + 1);
     return (u: number, v: number): number => (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
   };
+  const land = landscape(), gold = land ? corners((x, y) => land.gold(x, y)) : null, fresh = land ? corners((x, y) => land.here(x, y)) : null;
   const light = corners(meadowTone), trail = corners(trailField), here = corners(trailHere), top = MEADOW_TONES.length - 2;
   for (let y = 0; y < cells; y++) for (let x = 0; x < cells; x++) {
     const u = x / cells, v = y / cells, at = (oy + y) * N + ox + x, rough = ragged![at]!, mark = dash![at]!;
@@ -78,7 +86,7 @@ export function meadowTile(wx: number, wy: number): HTMLCanvasElement {
     // 색면은 다섯 단계로 뭉텅이지고, 풀 자국만 한 단계 밝거나 어둡다.
     const step = clamp(Math.floor(lit * top + 0.5) + mark, 0, top + 1);
     const width = 0.036 * here(u, v) + rough * 0.05, off = Math.abs(trail(u, v));
-    const color = here(u, v) > 0.02 && off < width ? trails[clamp(Math.floor(lit * 3) + (off > width * 0.72 ? 0 : 1) + (mark > 0 ? 1 : 0), 0, 4)]! : tones[step]!;
+    const color = here(u, v) > 0.02 && off < width ? trails[clamp(Math.floor(lit * 3) + (off > width * 0.72 ? 0 : 1) + (mark > 0 ? 1 : 0), 0, 4)]! : (gold && gold(u, v) + rough * 1.6 > 0.5 ? golds : fresh && fresh(u, v) + rough * 1.6 > 0.5 ? greens : tones)[step]!;
     for (let j = 0; j < DOT; j++) { const p = (y * DOT + j) * T + x * DOT; out.fill(color, p, p + DOT); }
   }
   tile.getContext('2d')!.putImageData(image!, 0, 0);
