@@ -981,7 +981,7 @@ async function bootstrap(): Promise<void> {
 
     // 멀리서 혼자 떠도는 놈이나 둥지 지킴이는 곁에 왔을 때만 싸움으로 친다.
     const near = (e: (typeof sim.enemies)[number]) => e.layer === sim.player.layer && Math.hypot(e.x - sim.player.x, e.y - sim.player.y) < 11;
-    const foes = inSession ? sim.enemies.filter((e) => (!e.isNestGuard && !e.nightRoamer) || near(e)) : [];
+    const foes = inSession ? sim.enemies.filter((e) => !e.wild && ((!e.isNestGuard && !e.nightRoamer) || near(e))) : [];
     const bgmMode = moods.pick({
       inSession,
       silent: sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory || cinematic,

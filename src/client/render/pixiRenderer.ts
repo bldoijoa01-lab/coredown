@@ -1331,6 +1331,10 @@ export class PixiRenderer {
               ? this.atlas.flyerTextures[Math.floor(this.animTime * 11 + e.id) & 1]
               : e.kind === 'tank'
                 ? this.atlas.tankTextures[Math.floor(this.animTime * 3) & 1]
+                : e.kind === 'grazer'
+                  ? this.atlas.grazerTextures[e.angrySeconds ? frame : Math.floor(this.animTime * 3) & 1]
+                : e.kind === 'beast'
+                  ? this.atlas.beastTextures[frame]
                 : e.kind === 'spore'
                   ? this.atlas.sporeTextures[Math.floor(this.animTime * 3) & 1]
                   : this.atlas.chargerTextures[frame];
@@ -1636,7 +1640,7 @@ export class PixiRenderer {
       if (!sp) {
         const frames = c.kind === 'burrower' ? this.atlas.burrowerTextures : c.kind === 'attracted' ? this.atlas.attractedTextures
           : c.kind === 'flyer' ? this.atlas.flyerTextures : c.kind === 'tank' ? this.atlas.tankTextures
-            : c.kind === 'spore' ? this.atlas.sporeTextures : this.atlas.chargerTextures;
+            : c.kind === 'spore' ? this.atlas.sporeTextures : c.kind === 'grazer' ? this.atlas.grazerTextures : c.kind === 'beast' ? this.atlas.beastTextures : this.atlas.chargerTextures;
         sp = new Sprite(frames[0]);
         sp.anchor.set(0.5, 0.5);
         sp.rotation = Math.PI / 2;
@@ -1879,7 +1883,8 @@ export class PixiRenderer {
     }
 
     // Wave warning pulse & enemy direction arrow
-    const showWarning = sim.threat.isWarningActive || sim.enemies.length > 0;
+    const foes = sim.enemies.filter((e) => !e.wild);
+    const showWarning = sim.threat.isWarningActive || foes.length > 0;
     if (!showWarning) return;
 
     if (sim.threat.isWarningActive) {
@@ -1891,8 +1896,8 @@ export class PixiRenderer {
     }
 
     let targetAngle = sim.threat.upcomingDirectionRad;
-    if (sim.enemies.length > 0) {
-      const e = sim.enemies[0];
+    if (foes.length > 0) {
+      const e = foes[0]!;
       targetAngle = Math.atan2(e.y - sim.player.y, e.x - sim.player.x);
     } else {
       // 두 방향에서 오는 밤에는 화살표도 두 개다.

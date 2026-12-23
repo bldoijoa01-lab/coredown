@@ -1,6 +1,6 @@
 import { Texture } from 'pixi.js';
 import { TileObjectType } from '../../core';
-import { fineAttracted, fineBurrower, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
+import { fineAttracted, fineBeast, fineBurrower, fineGrazer, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
 import { fineAlienGrass, fineBerryBush, fineBroadleaf, fineCrystalTree, fineGlowTree, finePine, fineRock } from './fineNature';
 import { ROCK_LINK, fineTexture, groundShadow, isFine, refine } from './pixelRefine';
 
@@ -917,6 +917,8 @@ export class PixelSpriteAtlas {
   public readonly decoyBeaconTextures: readonly Texture[];
   public readonly turretBarrelTexture: Texture;
   public readonly chargerTextures: readonly Texture[];
+  public readonly grazerTextures: readonly Texture[];
+  public readonly beastTextures: readonly Texture[];
   public readonly burrowerTextures: readonly Texture[];
   public readonly burrowerMoundTextures: readonly Texture[];
   public readonly attractedTextures: readonly Texture[];
@@ -1012,6 +1014,8 @@ export class PixelSpriteAtlas {
       toNearestTexture(buildDecoyBeaconCanvas(true)),
     ];
     this.turretBarrelTexture = toNearestTexture(buildTurretBarrelCanvas());
+    this.grazerTextures = [toNearestTexture(fineGrazer(0)), toNearestTexture(fineGrazer(1))];
+    this.beastTextures = [toNearestTexture(fineBeast(0)), toNearestTexture(fineBeast(1))];
     this.chargerTextures = [
       toNearestTexture(fineCharger(0)),
       toNearestTexture(fineCharger(1)),
@@ -1245,7 +1249,7 @@ export class PixelSpriteAtlas {
     for (const t of this.vibrationSensorTextures) t.destroy(true);
     for (const t of this.decoyBeaconTextures) t.destroy(true);
     this.turretBarrelTexture.destroy(true);
-    for (const t of this.chargerTextures) t.destroy(true);
+    for (const t of [...this.chargerTextures, ...this.grazerTextures, ...this.beastTextures]) t.destroy(true);
     for (const t of this.burrowerTextures) t.destroy(true);
     for (const t of this.burrowerMoundTextures) t.destroy(true);
     for (const t of [...this.attractedTextures, ...this.flyerTextures, ...this.tankTextures, ...this.sporeTextures]) t.destroy(true);

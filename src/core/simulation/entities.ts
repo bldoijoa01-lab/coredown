@@ -5,7 +5,7 @@ import type { ItemId, ItemStack } from '../items/itemTypes';
 import type { TileCoord } from '../world/coords';
 import type { NestArchetypeId, NestModifierId, NestSizeTier } from './nestCatalog';
 
-export type EnemyKind = 'charger' | 'burrower' | 'attracted' | 'flyer' | 'tank' | 'spore';
+export type EnemyKind = 'charger' | 'burrower' | 'attracted' | 'flyer' | 'tank' | 'spore' | 'grazer' | 'beast';
 
 export type CoreModuleId = 'scanner' | 'barrier' | 'repair_drone';
 
@@ -77,6 +77,10 @@ export interface EnemyEntity {
   hurtFlashTimer: number;
   /** 마지막으로 때린 것이 사람인지. 그럴 때만 사체가 남는다. */
   hunted?: boolean;
+  /** 야생 동물. 습격 수에 들지 않도록 `isNestGuard`도 함께 켠다. */
+  wild?: boolean;
+  /** 맞아서 달아나거나(초식) 화난(맹수) 남은 초. */
+  angrySeconds?: number;
   /** 보스와 지금 하는 일. */
   boss?: BossKind;
   bossPhase?: 'walk' | 'aim' | 'charge' | 'stun' | 'dig' | 'rest';
