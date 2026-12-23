@@ -1216,15 +1216,6 @@ export class PixelSpriteAtlas {
     }
   }
 
-  public static isWildflowerTile(wx: number, wy: number): number {
-    // Returns 0 (none) or 1..3 (golden/coral/white blossom cluster)
-    const h = hash2D(wx, wy, 251) % 37;
-    if (h === 0) return 1;
-    if (h === 1) return 2;
-    if (h === 2) return 3;
-    return 0;
-  }
-
   public dispose(): void {
     for (const t of this.playerPalettes.values()) t.destroy(true);
     for (const t of this.surveyTextures.values()) t.destroy(true);

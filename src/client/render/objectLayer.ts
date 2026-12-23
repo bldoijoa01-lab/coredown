@@ -3,7 +3,8 @@ import { Container, Sprite, type Texture } from 'pixi.js';
 import { GroundType, TileObjectType, footprintCenter, type TileSize, type WorldMap } from '../../core';
 import { ART_BASE, bigBuildingTexture, buildingGlow } from './buildingArt';
 import { hearthAt, type Hearth } from './diorama';
-import { SHRUBS, TUFTS, fineTuft } from './fineNature';
+import { TUFT, fineTuft } from './fineNature';
+import { flowerDrift, flowerKind, meadowTone } from './meadow';
 import { hash, smoothNoise } from './pixelRefine';
 import { POP_SEC, popScale } from './motion';
 import { PixelSpriteAtlas, ROCK_LINK, TILE_PX, isRockWall, toNearestTexture } from './pixelSprites';
@@ -112,7 +113,7 @@ export class ObjectLayer {
   private readonly lights: VisibleLight[] = [];
   /** 빈 풀밭의 풀포기. 꾸밈일 뿐이라 캐거나 막히지 않는다. */
   private readonly tufts = new Map<string, Sprite>();
-  private readonly tuftTextures = Array.from({ length: TUFTS + SHRUBS }, (_, i) => toNearestTexture(fineTuft(i)));
+  private readonly tuftTextures = Array.from({ length: TUFT.count }, (_, i) => toNearestTexture(fineTuft(i)));
   /** 굴뚝과 창문이 있는 건물. */
   public readonly hearths: Hearth[] = [];
   /** 그림자를 드리우지 않는 그림(풀포기). */
@@ -129,19 +130,23 @@ export class ObjectLayer {
   /** 물 위인지(타일). 연못에는 풀이 자라지 않는다. */
   public isWater: (x: number, y: number) => boolean = () => false;
 
+  /** 자리의 빛깔(`meadow.ts`)에 맞는 풀이 자란다: 꽃 무리, 그늘의 덤불, 볕의 키 큰 풀, 나머지는 풀포기. */
   private growTufts(wx: number, wy: number, seen: Set<string>): void {
-    const thick = smoothNoise(wx / 4, wy / 4, 951);
+    const [bloom, red] = flowerDrift(wx + 0.5, wy + 0.5);
     for (let i = 0; i < 3; i++) {
-      if (hash(wx * 2 + i, wy, 952) > thick * 1.25 - i * 0.2) continue;
+      const roll = (salt: number) => hash(wx * 4 + i, wy, salt);
+      if (roll(952) > (bloom > 0 ? 0.95 : 0.8) - i * 0.2) continue;
       const key = `${wx},${wy},${i}`;
       seen.add(key);
       let sprite = this.tufts.get(key);
       if (!sprite) {
-        const pick = hash(wx * 2 + i, wy, 953), px = wx + 0.15 + hash(wx * 2 + i, wy, 954) * 0.7, py = wy + 0.25 + hash(wx * 2 + i, wy, 955) * 0.7;
+        const pick = roll(953), px = wx + 0.1 + roll(954) * 0.8, py = wy + 0.25 + roll(955) * 0.8;
         if (this.isWater(px, py)) continue;
-        // 꽃덤불은 끼리끼리 모여 핀다.
-        const bloom = i === 0 && smoothNoise(wx / 5, wy / 5, 956) > 0.52 && hash(wx, wy, 957) < 0.4;
-        const kind = bloom ? TUFTS + Math.floor((smoothNoise(wx / 9, wy / 9, 958) * 2 + pick * 0.5) * SHRUBS) % SHRUBS : Math.floor(pick * TUFTS);
+        const tone = meadowTone(px, py), reeds = smoothNoise(wx / 3.5, wy / 2.5, 956);
+        const kind = roll(957) < bloom * 0.85 ? TUFT.flower + flowerKind(red, pick, roll(958)) * 2 + (roll(959) > 0.5 ? 1 : 0)
+          : i === 0 && tone < 0.26 && pick < 0.6 ? TUFT.shrub + (roll(959) > 0.5 ? 1 : 0)
+          : reeds > 0.7 && pick < 0.6 ? TUFT.reed + Math.floor(roll(959) * 3)
+          : TUFT.grass + Math.round(tone * 3) * 3 + Math.floor(roll(959) * 3);
         sprite = new Sprite(this.tuftTextures[kind]!);
         sprite.anchor.set(0.5, 0.92);
         sprite.position.set(px * TILE_PX, py * TILE_PX);

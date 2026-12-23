@@ -126,7 +126,7 @@ function strokeEdge(data: Uint32Array, w: number, h: number, [r, g, b]: Rgb): vo
     if (solid[i]) {
       // 빛을 등진 아래와 오른쪽은 선이 한 도트 더 굵다.
       if ((y + 1 < h && !solid[i + w]) || (x + 1 < w && !solid[i + 1])) {
-        const c = data[i]!, [cr, cg, cb] = mix([c & 255, (c >> 8) & 255, (c >> 16) & 255], [r, g, b], 0.85);
+        const c = data[i]!, [cr, cg, cb] = mix([c & 255, (c >> 8) & 255, (c >> 16) & 255], [r, g, b], 0.6);
         data[i] = ((255 << 24) | (Math.round(cb) << 16) | (Math.round(cg) << 8) | Math.round(cr)) >>> 0;
       }
     } else if (data[i]! >>> 24 <= 20 && ((x > 0 && solid[i - 1]) || (x + 1 < w && solid[i + 1]) || (y > 0 && solid[i - w]) || (y + 1 < h && solid[i + w]))) data[i] = ink;
