@@ -7,6 +7,10 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 126, date: '2026-12-23', title: '가벼워진 상자 창', items: [
+    '상자 창이 숲과 어울리는 색으로 바뀌고 크기가 작아져 주변이 더 잘 보여요.',
+    '물건 이름은 가리키거나 집었을 때 창 아래에 한 줄로 나와요.',
+  ] },
   { id: 125, date: '2026-12-23', title: '길목과 창고 기록', items: [
     '새 월드는 기지를 켜면 둘레에 바위 능선 셋이 서서 길목이 생겨요. 막히면 캐서 뚫어요.',
     '코어 창에 누가 창고에서 무엇을 썼는지 남아요.',
