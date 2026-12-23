@@ -56,7 +56,7 @@ export class CastShadows {
       let shadow = this.pool[used];
       if (!shadow) {
         shadow = new Sprite();
-        shadow.tint = 0x000000;
+        shadow.tint = 0x101c4a;
         this.pool.push(shadow);
         this.container.addChild(shadow);
       }

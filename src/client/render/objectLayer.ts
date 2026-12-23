@@ -126,21 +126,25 @@ export class ObjectLayer {
     return Math.sin(this.animTime * 2.3 + x * 0.7 + y * 0.4) * (0.05 + gust * 0.1) + gust * 0.1;
   }
 
+  /** 물 위인지(타일). 연못에는 풀이 자라지 않는다. */
+  public isWater: (x: number, y: number) => boolean = () => false;
+
   private growTufts(wx: number, wy: number, seen: Set<string>): void {
     const thick = smoothNoise(wx / 4, wy / 4, 951);
-    for (let i = 0; i < 2; i++) {
-      if (hash(wx * 2 + i, wy, 952) > thick * 0.95 - i * 0.12) continue;
+    for (let i = 0; i < 3; i++) {
+      if (hash(wx * 2 + i, wy, 952) > thick * 1.25 - i * 0.2) continue;
       const key = `${wx},${wy},${i}`;
       seen.add(key);
       let sprite = this.tufts.get(key);
       if (!sprite) {
-        const pick = hash(wx * 2 + i, wy, 953);
+        const pick = hash(wx * 2 + i, wy, 953), px = wx + 0.15 + hash(wx * 2 + i, wy, 954) * 0.7, py = wy + 0.25 + hash(wx * 2 + i, wy, 955) * 0.7;
+        if (this.isWater(px, py)) continue;
         // 꽃덤불은 끼리끼리 모여 핀다.
         const bloom = i === 0 && smoothNoise(wx / 5, wy / 5, 956) > 0.52 && hash(wx, wy, 957) < 0.4;
         const kind = bloom ? TUFTS + Math.floor((smoothNoise(wx / 9, wy / 9, 958) * 2 + pick * 0.5) * SHRUBS) % SHRUBS : Math.floor(pick * TUFTS);
         sprite = new Sprite(this.tuftTextures[kind]!);
         sprite.anchor.set(0.5, 0.92);
-        sprite.position.set((wx + 0.15 + hash(wx * 2 + i, wy, 954) * 0.7) * TILE_PX, (wy + 0.25 + hash(wx * 2 + i, wy, 955) * 0.7) * TILE_PX);
+        sprite.position.set(px * TILE_PX, py * TILE_PX);
         sprite.scale.set(pick > 0.5 ? 1 : -1, 1);
         sprite.zIndex = sprite.y / TILE_PX * 100;
         this.container.addChild(sprite);
@@ -149,6 +153,9 @@ export class ObjectLayer {
       }
       const x = sprite.x / TILE_PX, y = sprite.y / TILE_PX;
       let lean = this.wind(x, y);
+      // 바람을 받아 누운 풀은 햇빛에 반짝인다.
+      const shine = Math.round(222 + Math.max(0, Math.min(1, lean * 4)) * 33);
+      sprite.tint = (shine << 16) | (shine << 8) | shine;
       for (const w of this.walkers) {
         const d = Math.hypot(x - w.x, y - w.y);
         if (d < 0.8) lean += Math.sign(x - w.x || 1) * (0.8 - d) * 1.1;

@@ -18,9 +18,16 @@ export const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t
 
 const SHADE: Rgb = [18, 20, 52], GLOW: Rgb = [255, 246, 208];
 
+/** 만화처럼 색을 맑고 밝게 끌어올린다. 회색은 거의 그대로다. */
+export function vivid([r, g, b]: Rgb): Rgb {
+  const mid = r * 0.3 + g * 0.59 + b * 0.11;
+  const up = (v: number) => { const c = clamp(mid + (v - mid) * 1.08, 0, 255) / 255; return 255 * (c + c * (1 - c) * 0.2); };
+  return [up(r), up(g), up(b)];
+}
+
 /** 한 색에서 만든 다섯 단계 명암. 그늘은 푸르게, 밝은 곳은 따뜻하게 기운다. */
 export function ramp(hex: string, contrast = 1): readonly Rgb[] {
-  const base = rgb(hex);
+  const base = vivid(rgb(hex));
   return [mix(base, SHADE, 0.56 * contrast), mix(base, SHADE, 0.3 * contrast), base, mix(base, GLOW, 0.24 * contrast), mix(base, GLOW, 0.52 * contrast)];
 }
 
@@ -75,8 +82,8 @@ function enlarge(src: Uint32Array, w: number, h: number): Uint32Array {
 }
 
 /**
- * 거친 그림을 촘촘한 도트로 다듬는다. 같은 색으로 이어진 면마다 윗변은 밝게, 아랫변은 어둡게 깎고
- * 넓은 면에는 옅은 결을 넣는다. `outline`을 주면 바깥에 한 도트짜리 테두리를 두른다.
+ * 거친 그림을 만화풍 도트로 다듬는다. 색을 맑게 올리고, 같은 색으로 이어진 면마다 윗변에는 빛 띠를,
+ * 아래와 오른쪽에는 그늘 띠를 또렷하게 긋는다. 잔 무늬는 넣지 않는다. `outline`을 주면 바깥에 한 도트짜리 테두리를 두른다.
  */
 export function refine(source: HTMLCanvasElement, outline?: string, bevel = 1): HTMLCanvasElement {
   const w = source.width, h = source.height, W = w * ART, H = h * ART;
@@ -94,23 +101,13 @@ export function refine(source: HTMLCanvasElement, outline?: string, bevel = 1): 
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, c = flat[i]!, alpha = c >>> 24;
     if (alpha < 200) { out[i] = c; continue; }
-    const r = c & 255, g = (c >> 8) & 255, b = (c >> 16) & 255;
+    const [r, g, b] = vivid([c & 255, (c >> 8) & 255, (c >> 16) & 255]);
     const up = reach(x, y, 0, -1, c), down = reach(x, y, 0, 1, c), left = reach(x, y, -1, 0, c), right = reach(x, y, 1, 0, c);
     const tall = up + down, wide = left + right;
     let light = 0;
-    if (tall >= 3 && wide >= 2) light += up === 0 ? 0.2 : down === 0 ? -0.2 : up === 1 && tall >= 5 ? 0.07 : down === 1 && tall >= 5 ? -0.08 : 0;
-    if (wide >= 3 && tall >= 2) light += left === 0 ? 0.09 : right === 0 ? -0.13 : 0;
-    if (up > 1 && down > 1 && left > 1 && right > 1) {
-      const n = hash(x >> 1, y, 71);
-      light += n < 0.07 ? -0.09 : n > 0.95 ? 0.08 : 0;
-      // 위 모서리에서 흘러내린 때와, 넓은 판을 나누는 이음매와 못.
-      if (up < 3 + hash(x, 5, 72) * 11 && hash(x, 3, 73) < 0.3) light -= 0.08;
-      if (tall >= 12 && wide >= 12) {
-        const sx = x % 26, sy = y % 18;
-        if (sx === 0 || sy === 0) light -= 0.2; else if (sx === 1 || sy === 1) light += 0.1;
-        if ((sx === 3 || sx === 23) && (sy === 3 || sy === 15)) light += 0.3;
-      }
-    }
+    const under = tall >= 14 ? 4 : tall >= 7 ? 2 : 1, side = wide >= 14 ? 3 : wide >= 7 ? 2 : 1;
+    if (tall >= 3 && wide >= 2) light = up === 0 || (tall >= 9 && up === 1) ? 0.34 : down < under ? -0.24 : 0;
+    if (light <= 0 && wide >= 3 && tall >= 2) light = right < side ? -0.24 : left === 0 && light === 0 ? 0.18 : light;
     light *= bevel;
     const to = light > 0 ? GLOW : SHADE, t = Math.abs(light);
     out[i] = ((alpha << 24) | (Math.round(b + (to[2] - b) * t) << 16) | (Math.round(g + (to[1] - g) * t) << 8) | Math.round(r + (to[0] - r) * t)) >>> 0;
@@ -126,16 +123,21 @@ function strokeEdge(data: Uint32Array, w: number, h: number, [r, g, b]: Rgb): vo
   const ink = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x;
-    if (data[i]! >>> 24 > 20) continue;
-    if ((x > 0 && solid[i - 1]) || (x + 1 < w && solid[i + 1]) || (y > 0 && solid[i - w]) || (y + 1 < h && solid[i + w])) data[i] = ink;
+    if (solid[i]) {
+      // 빛을 등진 아래와 오른쪽은 선이 한 도트 더 굵다.
+      if ((y + 1 < h && !solid[i + w]) || (x + 1 < w && !solid[i + 1])) {
+        const c = data[i]!, [cr, cg, cb] = mix([c & 255, (c >> 8) & 255, (c >> 16) & 255], [r, g, b], 0.62);
+        data[i] = ((255 << 24) | (Math.round(cb) << 16) | (Math.round(cg) << 8) | Math.round(cr)) >>> 0;
+      }
+    } else if (data[i]! >>> 24 <= 20 && ((x > 0 && solid[i - 1]) || (x + 1 < w && solid[i + 1]) || (y > 0 && solid[i - w]) || (y + 1 < h && solid[i + w]))) data[i] = ink;
   }
 }
 
-/** 발밑 그림자. 가운데는 짙고 가장자리는 한 단계 옅다. 좌표는 16칸 기준이다. */
+/** 발밑 그림자. 한 가지 짙기의 또렷한 타원이다. 좌표는 16칸 기준이다. */
 export function groundShadow(canvas: HTMLCanvasElement, cx: number, cy: number, rx: number, ry: number, alpha: number): HTMLCanvasElement {
   const [out, ctx] = blank(canvas.width, canvas.height);
-  for (const [grow, share] of [[1, 0.55], [0.72, 0.6]] as const) {
-    ctx.fillStyle = `rgba(8, 16, 18, ${alpha * share})`;
+  for (const [grow, share] of [[1, 0.95]] as const) {
+    ctx.fillStyle = `rgba(14, 26, 60, ${alpha * share})`;
     for (let y = Math.floor((cy - ry) * ART); y < (cy + ry) * ART; y++) {
       const t = (y + 0.5 - cy * ART) / (ry * grow * ART);
       if (Math.abs(t) >= 1) continue;
@@ -190,13 +192,14 @@ export class Brush {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.dot(x + i, y + j, c, alpha);
   }
 
-  /** 왼쪽 위에서 빛을 받는 둥근 덩어리. `rough`가 크면 결이 거칠다. */
+  /** 왼쪽 위에서 빛을 받는 둥근 덩어리. 명암은 만화처럼 몇 단계로 딱 나뉘고, `rough`만큼 경계가 물결친다. */
   public ball(cx: number, cy: number, rx: number, ry: number, tones: readonly Rgb[], rough = 0.12, salt = 1, keep?: (x: number, y: number) => boolean): void {
     for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
       const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry, d = nx * nx + ny * ny;
       if (d > 1 || (keep && !keep(x, y))) continue;
       const lit = 0.52 * Math.sqrt(1 - d) - 0.42 * nx - 0.62 * ny;
-      this.dot(x, y, tones[clamp(Math.floor((lit * 0.62 + 0.36 + (hash(x, y, salt) - 0.5) * rough) * tones.length), 0, tones.length - 1)]!);
+      const v = lit + (smoothNoise(x / 4, y / 4, salt) - 0.5) * rough * 1.6;
+      this.dot(x, y, tones[Math.round((v < -0.12 ? 0.25 : v < 0.62 ? 0.5 : v < 0.94 ? 0.75 : 1) * (tones.length - 1))]!);
     }
   }
 
