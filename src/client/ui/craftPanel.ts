@@ -54,12 +54,13 @@ export function craftEntries(sim: GameSimulation, showAll: boolean): CraftEntry[
       away: direct || tier >= bench ? null : BENCH_NAMES[bench], affordable: enough(b.cost, chips), seconds: direct ? 0 : BUILD_SECONDS[b.id] ?? 10,
       note: b.size && b.size.w * b.size.h > 1 ? `${b.size.w}×${b.size.h}칸` : '' };
   });
+  const making = new Set((sim.nights?.orders ?? []).filter((o) => o.owner === sim.player.id).map((o) => o.id));
   const recipes: CraftEntry[] = sim.crafting.recipes
     .filter((r) => !(r.requiredTech && !sim.unlockedTechs.has(r.requiredTech)) && !sim.coreLockedRecipe(r))
     .map((r) => ({ key: `r:${r.id}`, id: r.id, group: getItemDefinition(r.outputId).category === ItemCategory.Food ? 'food' as const : 'gear' as const,
       item: r.outputId, name: r.displayName, cost: r.ingredients, chips: r.chips ?? 0,
-      away: r.station && !stations.has(r.station) ? STATION_NAMES[r.station] ?? '제작대' : null, affordable: enough(r.ingredients, r.chips ?? 0), seconds: 0,
-      note: r.outputCount > 1 ? `${r.outputCount}개씩` : '', shown: showAll || isRecipeRevealed(r, sim.guideFlags, sim.unlockedTechs) }))
+      away: r.station && !stations.has(r.station) ? STATION_NAMES[r.station] ?? '제작대' : null, affordable: enough(r.ingredients, r.chips ?? 0), seconds: sim.gearSeconds(r),
+      note: r.outputCount > 1 ? `${r.outputCount}개씩` : '', shown: showAll || making.has(r.id) || isRecipeRevealed(r, sim.guideFlags, sim.unlockedTechs) }))
     .filter((e) => e.shown || (e.affordable && !e.away));
   const by = (group: Group): CraftEntry[] => recipes.filter((e) => e.group === group);
   // 제작소 곁에서는 건물을, 그 밖에서는 도구·무기(창)를 앞에 둔다.
@@ -127,7 +128,7 @@ export function renderCraftPanel(sim: GameSimulation, state: { tab: CraftTab; se
     cell.setAttribute('aria-label', `${e.name}${e.away ? ` · ${e.away} 곁에서` : e.affordable ? '' : ' · 재료 부족'}`);
     cell.setAttribute('aria-pressed', String(e === chosen));
     cell.append(image(e.item, ''));
-    const mine = e.group === 'building' ? orders.filter((o) => o.id === e.id && o.owner === sim.player.id).length : 0;
+    const mine = orders.filter((o) => o.id === e.id && o.owner === sim.player.id).length;
     if (mine) cell.append(el('i', '', String(mine)));
     cell.onclick = () => on.select(e.key);
     grid.append(cell);
@@ -148,7 +149,7 @@ export function renderCraftPanel(sim: GameSimulation, state: { tab: CraftTab; se
 
 function detail(sim: GameSimulation, e: CraftEntry, on: CraftActions): HTMLElement {
   const box = el('div', 'craft-detail');
-  const orders = (sim.nights?.orders ?? []).filter((o) => e.group === 'building' && o.id === e.id && o.owner === sim.player.id);
+  const orders = (sim.nights?.orders ?? []).filter((o) => o.id === e.id && o.owner === sim.player.id);
   const stand = el('div', 'craft-stand');
   if (orders.length) { stand.dataset.order = e.id; stand.append(growingItem(e.item)); }
   else stand.append(image(e.item, 'craft-item'));
@@ -206,7 +207,7 @@ export function updateCraftProgress(root: HTMLElement, sim: GameSimulation): voi
   const jobs = sim.workJobs();
   const job = jobs.find((j) => j.order.id === id && j.order.owner === sim.player.id);
   const mine = orders.filter((o) => o.id === id && o.owner === sim.player.id).length;
-  const done = job ? orderDone(job.order) : 0;
+  const done = job ? orderDone(sim, job.order) : 0;
   stand.classList.toggle('working', !!job);
   stand.style.setProperty('--done', done.toFixed(3));
   const stage = job ? workStage(done) : -1;
@@ -216,7 +217,8 @@ export function updateCraftProgress(root: HTMLElement, sim: GameSimulation): voi
   });
   const wait = root.querySelector('.craft-wait');
   if (!wait) return;
-  const ahead = orders.findIndex((o) => o.id === id && o.owner === sim.player.id) - jobs.length + 1;
+  const waiting = orders.filter((o) => !jobs.some((j) => j.order === o));
+  const ahead = jobs.length + waiting.findIndex((o) => o.id === id && o.owner === sim.player.id);
   const speed = job?.helpers.length ? sim.helpSpeed : 1;
   const text = !job ? (jobs.length ? `앞에 ${Math.max(1, ahead)}개 기다려요` : '제작소가 없어 멈췄어요')
     : `${time(Math.max(0, job.order.left / speed))} 남음${job.helpers.length ? ' · 거드는 중' : ' · 곁에 있으면 빨라요'}${mine > 1 ? ` · ${mine}개` : ''}`;
