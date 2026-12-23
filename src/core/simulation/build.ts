@@ -131,7 +131,7 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'lab', item: ItemId.ResearchStationItem, size: size(2, 2), object: TileObjectType.ResearchStation, name: '연구소', icon: ItemId.ResearchStationItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 30)], desc: '이어 두면 자원을 넣어 새 건물을 연구해요' },
   { id: 'outpost', bench: 2, item: ItemId.OutpostItem, size: size(3, 3), object: TileObjectType.OutpostCore, name: '전초기지', icon: ItemId.OutpostItem, cost: [c(ItemId.Wood, 60), c(ItemId.Stone, 60), c(ItemId.IronIngot, 5)], desc: '먼 지역에 세우면 그곳의 광맥이 드러나고, 코어와 순간이동해요' },
   { id: 'rocket', bench: 3, item: ItemId.RocketPadItem, size: size(3, 3), object: TileObjectType.RocketPad, name: '탈출 로켓', icon: ItemId.RocketPadItem, cost: [c(ItemId.Stone, 100), c(ItemId.IronIngot, 40)], desc: '우주 시대에 지어요. 부품 다섯을 조립해 행성을 떠나요' },
-  { id: 'planter', item: ItemId.PlanterItem, object: TileObjectType.Planter, name: '텃밭', icon: ItemId.PlanterItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 5)], desc: '씨앗을 심어요' },
+  { id: 'planter', item: ItemId.PlanterItem, object: TileObjectType.Planter, name: '텃밭', icon: ItemId.PlanterItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 5)], desc: '이어 두면 작물이 저절로 창고에 쌓여요. 해가 지면 팀이 밤참을 먹어요' },
 ];
 
 /** 손에 든 것이 건물이면 그 건물. */

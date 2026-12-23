@@ -1,7 +1,7 @@
 import { DAY_EVENTS } from '../../core';
 import { ELEVATOR_COST } from '../../core/simulation/underground';
 import { tileKey } from '../../core/world/coords';
-import { CROPS, HARVEST_YIELD, POT_SERVINGS } from '../../core/simulation/farming';
+import { CROPS, FARM, HARVEST_YIELD, POT_SERVINGS } from '../../core/simulation/farming';
 import {
   BALANCE, CARGO_LOOT, ItemId, ToolTier, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
   ToolKind, isStorageObject, type GameSimulation, type TileCoord,
@@ -93,6 +93,12 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   if (object === TileObjectType.Planter || object === TileObjectType.GrowTray) {
     const planter = sim.planters.get(`${coord.x},${coord.y},${coord.layer}`);
     const crop = planter ? CROPS[planter.crop] : undefined;
+    if (sim.nights && object === TileObjectType.Planter) {
+      const now = !sim.isLinked(coord) ? '연결기가 닿지 않아 멈췄어요' : `${crop?.name ?? '외계 곡물'} ${Math.floor((planter?.progress ?? 0) * 100)}%`;
+      const out = [{ id: crop?.yield ?? ItemId.Grain, count: FARM.YIELD }];
+      if (!inReach) return hovered ? { ...at, items: out, key: '', action: now } : null;
+      return { ...at, items: out, key: '우클릭', action: `${now} · 작물 바꾸기` };
+    }
     const items = crop ? [{ id: crop.yield, count: HARVEST_YIELD }] : [];
     const status = !crop ? '씨앗을 들고 심기' : planter!.progress >= 1 ? '수확' : `자라는 중 ${Math.floor(planter!.progress * 100)}%`;
     if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
