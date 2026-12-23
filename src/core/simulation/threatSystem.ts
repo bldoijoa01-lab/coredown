@@ -73,7 +73,7 @@ export class ThreatSystem {
   }
 
   public setScaling(playerCount: number, difficulty?: Difficulty): void {
-    this.playerCount = Math.max(1, Math.min(BALANCE.MAX_PLAYERS, Math.round(playerCount)));
+    this.playerCount = Math.max(1, Math.round(playerCount));
     if (difficulty) {
       this.difficulty = difficulty;
     }

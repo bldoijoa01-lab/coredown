@@ -275,7 +275,6 @@ export class WebRtcHostTransport implements IGameTransport {
   private async acceptPeer(peerId: string, peerName: string): Promise<void> {
     this.removePeer(peerId);
     const joined = this.sim.addOrReconnectPlayer(peerId, peerName);
-    if (!joined) return;
 
     const pc = new RTCPeerConnection(RTC_CONFIG);
     const dc = pc.createDataChannel('coredown', { ordered: true });

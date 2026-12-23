@@ -483,9 +483,8 @@ export class RoomHub {
 
     if (msg.op === 'invite') {
       if (!crew.members.includes(friend)) {
-        if (crew.members.length >= BALANCE.MAX_PLAYERS) return reject(`한 방은 ${BALANCE.MAX_PLAYERS}명까지예요.`);
         if (!await this.accounts!.setCrew(friend, room.roomCode, true, CREW_LIST_LIMIT)) return reject('친구의 방 목록이 가득 찼어요.');
-        // 기다리는 동안 다른 초대가 먼저 자리를 채웠을 수 있다.
+        // 기다리는 동안 같은 친구를 먼저 초대했을 수 있다.
         if (!crew.members.includes(friend)) crew.members.push(friend);
       }
     } else if (msg.op === 'remove') {
@@ -599,11 +598,7 @@ export class RoomHub {
       existingMember.socket.close(1000, 'Reconnected elsewhere');
     }
 
-    const p = room.sim.addOrReconnectPlayer(playerId, playerName);
-    if (!p) {
-      this.sendJson(client, { type: 'error', message: `방이 가득 찼습니다 (${BALANCE.MAX_PLAYERS}/${BALANCE.MAX_PLAYERS}).` });
-      return;
-    }
+    room.sim.addOrReconnectPlayer(playerId, playerName);
 
     const emptySince = room.members.size === 0 ? room.emptySince : undefined;
     let settlementId: number | undefined;

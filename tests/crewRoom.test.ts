@@ -24,7 +24,7 @@ async function setup() {
     };
   };
   const hub = () => new RoomHub({ store, accounts });
-  return { hub, client, host: await auth('방장'), friend: await auth('친구'), stranger: await auth('남남') };
+  return { hub, client, register: auth, host: await auth('방장'), friend: await auth('친구'), stranger: await auth('남남') };
 }
 
 describe('우리 방', () => {
@@ -77,6 +77,29 @@ describe('우리 방', () => {
     await back.send({ type: 'crew_list', auth: friend });
     expect(back.last('crew_rooms')!.rooms).toEqual([]);
     await later.shutdown();
+  });
+
+  it('인원 제한 없이 초대하고 모두 함께 들어온다', async () => {
+    const { hub: makeHub, client, host, register } = await setup();
+    const hub = makeHub();
+    const owner = client(hub);
+    await owner.send({ type: 'crew_create', auth: host });
+    const code = owner.last('crew_rooms')!.rooms[0]!.code;
+    await owner.send({ type: 'crew_enter', auth: host, roomCode: code });
+    const guests = [];
+    for (let i = 0; i < 11; i++) {
+      const auth = await register(`손님${i}`);
+      await owner.send({ type: 'crew_edit', auth: host, roomCode: code, op: 'invite', friend: auth.name });
+      const guest = client(hub);
+      await guest.send({ type: 'crew_enter', auth, roomCode: code });
+      guests.push(guest);
+    }
+    expect(owner.last('error')).toBeUndefined();
+    await owner.send({ type: 'crew_start' });
+    expect(guests.every((g) => g.last('welcome'))).toBe(true);
+    const snap = guests.at(-1)!.last('welcome')!.snapshot;
+    expect(new Set(snap.players.map((p) => p.color)).size).toBe(12);
+    await hub.shutdown();
   });
 
   it('refuses unknown friends and lets only the owner invite', async () => {

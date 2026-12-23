@@ -168,7 +168,7 @@ export class LobbyModal {
     const infoSpan = document.createElement('div');
     infoSpan.className = 'lobby-session-info';
     const worldLabel = document.createElement('strong'); worldLabel.textContent = session.worldName;
-    infoSpan.innerHTML = ` · ${modeLabel}${roomPart} · ${DIFFICULTY_MODIFIERS[session.difficulty].label}${hcPart} · 인원 ${session.playerCount}/4`;
+    infoSpan.innerHTML = ` · ${modeLabel}${roomPart} · ${DIFFICULTY_MODIFIERS[session.difficulty].label}${hcPart} · ${session.playerCount}명 접속`;
     infoSpan.prepend(worldLabel);
 
     const actionWrap = document.createElement('div');

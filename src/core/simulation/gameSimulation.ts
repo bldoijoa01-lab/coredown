@@ -476,24 +476,17 @@ export class GameSimulation {
     return list;
   }
 
-  public addOrReconnectPlayer(id: string, name?: string): PlayerState | null {
+  public addOrReconnectPlayer(id: string, name?: string): PlayerState {
     const existing = this.players.get(id);
     if (existing) {
-      if (!existing.connected && this.getConnectedPlayers().length >= BALANCE.MAX_PLAYERS) {
-        return null;
-      }
       existing.connected = true;
       if (name && name.trim()) {
         existing.name = name.trim().slice(0, 20);
       }
       this.revealFogAround(existing.x, existing.y, existing.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
       this.threat.setScaling(this.getConnectedPlayers().length, this.difficulty);
-      this.emitToast(`${existing.name} 재참가! (인원 ${this.getConnectedPlayers().length}/${BALANCE.MAX_PLAYERS})`);
+      this.emitToast(`${existing.name} 재참가! (${this.getConnectedPlayers().length}명 접속 중)`);
       return existing;
-    }
-
-    if (this.getConnectedPlayers().length >= BALANCE.MAX_PLAYERS) {
-      return null;
     }
 
     const idx = this.players.size + 1;
@@ -516,7 +509,7 @@ export class GameSimulation {
       p.layer = spawn.layer;
       p.respawnCoord = spawn;
     } else {
-      const offset = (this.players.size % 4) * 0.7;
+      const offset = (this.players.size % 9) * 0.7;
       p.x = 0.5 + Math.cos(offset) * 1.1;
       p.y = 0.5 + Math.sin(offset) * 1.1;
     }
@@ -525,7 +518,7 @@ export class GameSimulation {
     this.world.ensureChunksAround(p.currentTileCoord, 1);
     this.revealFogAround(p.x, p.y, p.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
     this.threat.setScaling(this.getConnectedPlayers().length, this.difficulty);
-    this.emitToast(`${p.name} 합류! (인원 ${this.getConnectedPlayers().length}/${BALANCE.MAX_PLAYERS})`);
+    this.emitToast(`${p.name} 합류! (${this.getConnectedPlayers().length}명 접속 중)`);
     return p;
   }
 

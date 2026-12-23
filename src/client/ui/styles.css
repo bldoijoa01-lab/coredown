@@ -1885,3 +1885,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 .stock-item { display:flex; align-items:center; gap:6px; min-height:30px; padding:3px 7px; font-size:12px; text-align:left; }
 .stock-item img { width:18px; height:18px; image-rendering:pixelated; }
 .stock-item span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* 쓰러진 팀원: 구조 안내가 길면 이름 아래 줄로 내려 이름이 글자마다 꺾이지 않게 한다. */
+.team-row.rescue { flex-wrap:wrap; }
+.team-row.rescue > span:nth-child(2) { flex:1 0 calc(100% - 20px) !important; }
