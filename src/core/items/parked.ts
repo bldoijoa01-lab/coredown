@@ -9,5 +9,6 @@ export function isParkedItem(id: ItemId): boolean {
   if ([ItemId.WorkbenchItem, ItemId.CookTableItem, ItemId.AlloyFurnaceItem, ItemId.AssemblerItem, ItemId.ResearchStationItem,
     ItemId.RocketPadItem, ItemId.PowerSwitchItem, ItemId.ScannerModuleItem, ItemId.BarrierModuleItem, ItemId.RepairDroneModuleItem,
     ItemId.GrowTrayItem].includes(id)) return true;
-  return id === ItemId.Bread;
+  // 구리는 붉은 크리스탈로 바뀌었다. 옛 저장의 구리 주괴는 불러올 때 바꾼다.
+  return id === ItemId.Bread || id === ItemId.CopperIngot;
 }

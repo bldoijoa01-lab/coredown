@@ -3,7 +3,7 @@ import type { TileCoord } from '../world/coords';
 import { BiomeType, GroundType, TileObjectType } from '../world/types';
 
 export const ANTENNA_COST = [
-  { id: ItemId.CopperIngot, need: 15 },
+  { id: ItemId.CopperOre, need: 15 },
   { id: ItemId.MechanicalPart, need: 2 },
 ] as const;
 /** 안테나 자리는 코어에서 왼쪽으로 세 칸이다. */
@@ -33,7 +33,7 @@ export const SIGNAL_SITES: Record<SignalSiteKind, { name: string; loot: readonly
   hold: { name: '추락한 화물칸', loot: [
     [{ id: ItemId.MechanicalPart, count: 3 }, { id: ItemId.BasicAmmo, count: 20 }],
     [{ id: ItemId.BatteryItem, count: 2 }, { id: ItemId.FuseItem, count: 3 }],
-    [{ id: ItemId.IronIngot, count: 6 }, { id: ItemId.CopperIngot, count: 10 }],
+    [{ id: ItemId.IronIngot, count: 6 }, { id: ItemId.CopperOre, count: 10 }],
   ] },
 };
 export const SIGNAL_SITE_ORDER: readonly SignalSiteKind[] = ['greenhouse', 'mine', 'hold'];

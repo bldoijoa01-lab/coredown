@@ -6,7 +6,7 @@ export const SUPPLY_ORDER_LIMIT = 5;
 export const SUPPLY_ORDER_MAX = 99;
 export const MINING_CONTRACT = { item: ItemId.IronOre, target: 6, reward: ItemId.MechanicalPart, rewardCount: 1 } as const;
 export const RUIN_EXPEDITION = { partySize: 2, reward: ItemId.MechanicalPart, rewardCount: 2 } as const;
-export const SUPPLY_ITEMS = [ItemId.Wood, ItemId.Stone, ItemId.CopperIngot, ItemId.IronIngot, ItemId.MechanicalPart, ItemId.BasicAmmo] as const;
+export const SUPPLY_ITEMS = [ItemId.Wood, ItemId.Stone, ItemId.CopperOre, ItemId.IronIngot, ItemId.MechanicalPart, ItemId.BasicAmmo] as const;
 
 const ALL_OUTPOST_STEPS = [
   { id: 'built', label: '지정 위치에 중계기, 주변에 포탑 설치' },

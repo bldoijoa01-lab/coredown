@@ -35,7 +35,7 @@ const cost = (list: readonly { id: ItemId; count?: number; need?: number }[]): S
 
 const recipes = new CraftingSystem().recipes;
 const SMELT: readonly (readonly [ItemId, ItemId])[] = [
-  [ItemId.CopperOre, ItemId.CopperIngot], [ItemId.IronOre, ItemId.IronIngot], [ItemId.RareOre, ItemId.RareIngot],
+  [ItemId.IronOre, ItemId.IronIngot], [ItemId.RareOre, ItemId.RareIngot],
 ];
 
 /** 제작·제련·채집 데이터에서 읽은 "어디서 얻나". */
@@ -86,8 +86,10 @@ function usesOf(id: ItemId): Line[] {
 const RELIC_PLACES = { greenhouse: '야생 온실', mine: '폐광', hold: '추락한 화물칸', old_chest: '지하 1층의 옛 광부 상자', nest: '대형 둥지' } as const;
 
 const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
-  [ItemId.Coal]: [[goto(`item:${ItemId.MinerItem}`, '자동 채굴기'), '를 광맥 위에 놓아도 캐요']],
+  [ItemId.Coal]: [[goto(`item:${ItemId.MinerItem}`, '자동 채굴기'), '를 광맥 옆에 놓아도 캐요']],
   [ItemId.MechanicalPart]: [['함선 잔해를 처음 열 때, 화물칸 상자, ', goto('raid-siege', '공성 행렬'), ' 대장 처치']],
+  [ItemId.BasicAmmo]: [['탄약 공장이 만들어요. 총을 갖고 코어 곁에 가면 저절로 차요']],
+  [ItemId.ShotgunAmmo]: [['탄약 공장이 만들어요. 산탄총을 갖고 코어 곁에 가면 저절로 차요']],
   [ItemId.NestCrystal]: [[goto('nest', '외계 둥지'), ' 파괴 (클수록 많이 나와요), 대습격 승리, 공성 대장']],
   [ItemId.BossHeart]: [['대습격을 이기면 창고에 1개 들어와요']],
   [ItemId.Crystal]: [['밤에 노려진 전초기지를 곁에서 지키면 새벽에 창고로 들어와요']],
@@ -109,7 +111,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.CrystalWood]: '결정이 박힌 단단한 목재예요.',
   [ItemId.Fiber]: '풀과 덩굴에서 뽑는 섬유예요. 도구 자루를 묶어요.',
   [ItemId.Stone]: '암벽에서 캐는 기본 재료예요.',
-  [ItemId.CopperOre]: '제련하면 구리 주괴가 돼요. 착륙지 북동쪽에 첫 광맥이 있어요.',
+  [ItemId.CopperOre]: '기지에 쓰는 기본 자원이에요. 첫 광맥은 함선 바로 옆에 있고, 채굴기를 네 면에 붙일 수 있어요.',
   [ItemId.IronOre]: '제련하면 철 주괴가 돼요. 암석 지대에 있어요.',
   [ItemId.StonePickaxe]: '광석을 캐는 첫 도구예요.',
   [ItemId.CopperPickaxe]: '철 광맥까지 캘 수 있는 곡괭이예요.',
@@ -122,7 +124,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.TorchItem]: '전력 없이 주변을 밝혀요.',
   [ItemId.CopperIngot]: '전선·탄약·포탑에 쓰는 핵심 금속이에요.',
   [ItemId.IronIngot]: '상위 도구와 설비, 코어 성장에 쓰는 금속이에요.',
-  [ItemId.BasicAmmo]: '기본 포탑과 볼트 소총이 쓰는 탄약이에요.',
+  [ItemId.BasicAmmo]: '볼트 소총의 총알이에요. 탄약 공장이 만들고, 코어 곁에 가면 60발까지 저절로 차요.',
   [ItemId.StoneAxe]: '나무를 빨리 베는 도끼예요.',
   [ItemId.StoneShovel]: '땅을 파는 삽이에요.',
   [ItemId.StoneWrench]: '설비를 수리하고 회수해요. 들고 좌클릭하면 수리, 우클릭하면 회수예요.',
@@ -163,7 +165,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.VibrationSensorItem]: '땅속으로 오는 굴착형을 느리게 하고 끌어내요.',
   [ItemId.DecoyBeaconItem]: '끌림형 적을 대신 끌어들여요.',
   [ItemId.Shotgun]: '가까운 적 여럿을 한 번에 맞히는 총이에요.',
-  [ItemId.ShotgunAmmo]: '산탄총이 쓰는 탄약이에요.',
+  [ItemId.ShotgunAmmo]: '산탄총의 총알이에요. 탄약 공장이 만들고, 코어 곁에 가면 24발까지 저절로 차요.',
   [ItemId.ShockMine]: '밟으면 터지는 지뢰예요.',
   [ItemId.IronSword]: '가장 강한 근접 무기예요.',
   [ItemId.IronShovel]: '가장 좋은 삽이에요.',
@@ -186,13 +188,13 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.HealSoup]: '먹으면 5분 동안 안 맞을 때 체력이 차올라요.',
   [ItemId.PotItem]: '땅에 놓고 4명까지 한 번씩 먹어요. 받는 피해가 10% 줄어요.',
   [ItemId.Coal]: '암석 지대의 광맥에서 캐요. 용광로·합금로·발전기 연료로 써요.',
-  [ItemId.TinOre]: '암석 지대에서 캐는 광석이에요. 구리와 섞어 청동을 만들어요.',
+  [ItemId.TinOre]: '암석 지대에서 캐는 광석이에요. 크리스탈과 섞어 청동을 만들어요.',
   [ItemId.Quartz]: '암석 지대에서 캐는 맑은 광물이에요. 유리의 재료예요.',
-  [ItemId.Bronze]: '구리와 주석을 합친 단단한 합금이에요.',
+  [ItemId.Bronze]: '크리스탈과 주석을 합친 단단한 합금이에요.',
   [ItemId.SteelPlate]: '철을 석탄으로 단련한 판이에요.',
   [ItemId.Glass]: '석영을 구워 만든 유리예요.',
   [ItemId.AlloyFurnaceItem]: '곁에서 청동 합금과 강철판을 만드는 설비예요.',
-  [ItemId.MinerItem]: '광맥 위에 지으면 5초마다 1개씩 팀 창고로 들어와요. 연결기로 코어까지 이어야 해요. 광맥은 마르지 않아요.',
+  [ItemId.MinerItem]: '광맥 바로 옆에 지으면 5초마다 1개씩 팀 창고로 들어와요. 연결기로 코어까지 이어야 해요. 광맥은 마르지 않아요.',
   [ItemId.PipeItem]: '자동 채굴기에서 상자까지 광물을 옮겨요.',
   [ItemId.GlassWallItem]: '창이 달린 벽이에요.',
   [ItemId.BronzePickaxe]: '청동으로 만든 곡괭이예요.',
@@ -212,7 +214,7 @@ const ITEM_LEGEND: Partial<Record<ItemId, readonly [string, string]>> = {
   [ItemId.Wood]: ['wood', '베어도 다시 자라는 것은 나무가 서로 뿌리를 나눠 쓰기 때문이라고 한다.'],
   [ItemId.Fiber]: ['fiber', '첫 개척단은 마지막 밧줄을 여기에 묶어 두고 떠났다고 한다.'],
   [ItemId.Stone]: ['stone', '오래된 돌에는 누군가 손톱으로 새긴 날짜가 있다고 한다.'],
-  [ItemId.CopperOre]: ['copper', '구리를 처음 찾은 자는 길을 잃지 않는다고 한다.'],
+  [ItemId.CopperOre]: ['copper', '붉은 빛을 처음 찾은 자는 길을 잃지 않는다고 한다.'],
   [ItemId.IronOre]: ['iron', '철맥은 무너진 옛 배의 뼈라는 말이 있다.'],
   [ItemId.Coal]: ['coal', '폐광의 석탄은 아직 따뜻하다고 한다.'],
   [ItemId.TinOre]: ['tin', '주석이 우는 소리를 들으면 벽을 살피라고 했다.'],
@@ -313,7 +315,7 @@ Object.assign(ITEM_TEXT, {
 Object.assign(ITEM_TEXT, {
   [ItemId.ChestItem]: '팀 누구나 여는 상자예요.',
   [ItemId.CopperIngot]: '용광로에서 구운 구리예요. 연구와 부품에 많이 써요.',
-  [ItemId.BasicAmmo]: '볼트 소총이 쓰는 탄약이에요.',
+  [ItemId.BasicAmmo]: '볼트 소총의 총알이에요. 탄약 공장이 만들고, 코어 곁에 가면 60발까지 저절로 차요.',
   [ItemId.TurretItem]: '놓으면 가까운 적을 스스로 쏴요. 탄약은 필요 없어요.',
 });
 
@@ -335,7 +337,7 @@ const topics: Entry[] = [
   }),
   topic('살아남기', 'first-day', '첫날', {
     what: [['움직이기 → 화물 상자 → 함선 기지 가동 → 창 → 대포 → 탄약 공장 → 채굴기 → 연결기 → 첫 밤 순서로 해요. 다친 건물은 우클릭을 꾹 눌러 고치고, 코어에서 대습격을 불러 이기면 코어가 자라요.']],
-    tips: [['첫 구리 광맥은 착륙지 북동쪽에 있어요.'], ['T로 짓기: 대포 → 탄약 공장 → ', link(ItemId.MinerItem), ' → ', link(ItemId.RelayItem)]],
+    tips: [['첫 붉은 크리스탈 광맥은 함선 바로 옆에 있어요.'], ['T로 짓기: 대포 → 탄약 공장 → ', link(ItemId.MinerItem), ' → ', link(ItemId.RelayItem)]],
     legend: ['first-day', '첫 개척단은 첫날 밤 불을 끄지 않아 살았다고도, 그래서 들켰다고도 한다.'],
   }),
   topic('살아남기', 'controls', '조작', {

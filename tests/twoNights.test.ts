@@ -97,9 +97,9 @@ describe('overhaul stage 3', () => {
     };
     sim.stock.set(core.ItemId.Stone, 100); sim.stock.set(core.ItemId.IronIngot, 20);
     put('furnace', 3); put('assembler', 4);
-    sim.stock.set(core.ItemId.CopperOre, 5);
+    sim.stock.set(core.ItemId.IronOre, 5); sim.stock.set(core.ItemId.CopperOre, 5);
     for (let i = 0; i < 300; i++) sim.tick(.1, idle());
-    expect(sim.stock.get(core.ItemId.CopperOre)).toBe(0);
+    expect(sim.stock.get(core.ItemId.IronOre)).toBe(0);
     expect(sim.stock.get(core.ItemId.MechanicalPart)).toBeGreaterThanOrEqual(1);
   });
 

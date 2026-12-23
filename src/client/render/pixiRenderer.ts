@@ -972,6 +972,13 @@ export class PixiRenderer {
         this.hpBarGraphics.rect(coord.x * TILE_PX, coord.y * TILE_PX, TILE_PX, TILE_PX).fill({ color: 0x05080c, alpha: 0.5 });
         if (blink) this.hpBarGraphics.circle((coord.x + .5) * TILE_PX, coord.y * TILE_PX - 3, 4).fill({ color: cut ? 0xff4d42 : 0xffa53a }).stroke({ width: 1, color: 0x2a0a08 });
       }
+      // 창고가 가득 차 멈춘 채굴기·채집기 위에 가끔 글자를 띄운다.
+      if (this.animTime - this.fullNoticeAt > 1.6) {
+        this.fullNoticeAt = this.animTime;
+        for (const m of sim.miners.values()) {
+          if (m.coord.layer === sim.player.layer && sim.isLinked(m.coord, hubs) && sim.minerFull(m)) this.spawnFloatingText((m.coord.x + .5) * TILE_PX, m.coord.y * TILE_PX - 4, '창고 가득', '#ffd25a', 1.5);
+        }
+      }
       for (const [key, mod] of Object.entries(sim.nights?.mods ?? {})) {
         const [x, y, layer] = key.split(',').map(Number) as [number, number, number];
         if (mod.kind === 'armored' && layer === sim.player.layer) this.hpBarGraphics.rect(x * TILE_PX + 1, y * TILE_PX + 1, TILE_PX - 2, TILE_PX - 2).stroke({ width: 2.5, color: 0xb8b8c8, alpha: 0.9 });
@@ -2027,6 +2034,8 @@ export class PixiRenderer {
       maxLife: 0.45,
     });
   }
+
+  private fullNoticeAt = 0;
 
   private spawnFloatingText(x: number, y: number, label: string, color: string, duration = 0.85): void {
     const t = new Text({

@@ -23,7 +23,7 @@ export const RESEARCH_CATALOG: readonly TechDefinition[] = [
     cost: [
       { id: ItemId.IronIngot, count: 6 },
       { id: ItemId.MechanicalPart, count: 3 },
-      { id: ItemId.CopperIngot, count: 6 },
+      { id: ItemId.CopperOre, count: 6 },
     ],
     unlocks: ['산탄총', '산탄 탄약', '충격 지뢰', '철 전투검'],
   },
@@ -44,7 +44,7 @@ export const RESEARCH_CATALOG: readonly TechDefinition[] = [
     summary: '전기 조명(반경 10타일)과 철 티어 도끼·삽·렌치를 해금합니다.',
     cost: [
       { id: ItemId.IronIngot, count: 6 },
-      { id: ItemId.CopperIngot, count: 6 },
+      { id: ItemId.CopperOre, count: 6 },
       { id: ItemId.MechanicalPart, count: 2 },
     ],
     unlocks: ['전기 조명', '철 도끼', '철 삽', '철 렌치'],
@@ -56,7 +56,7 @@ export const RESEARCH_CATALOG: readonly TechDefinition[] = [
     summary: '온실 재배판과 조리대를 해금합니다.',
     cost: [
       { id: ItemId.IronIngot, count: 4 },
-      { id: ItemId.CopperIngot, count: 4 },
+      { id: ItemId.CopperOre, count: 4 },
     ],
     unlocks: ['온실 재배판', '조리대'],
   },

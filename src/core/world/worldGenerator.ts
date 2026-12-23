@@ -151,7 +151,7 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   [TileObjectType.Bedrock]: facility(TileObjectType.Bedrock, '암반', 0),
   [TileObjectType.CopperOreWall]: {
     type: TileObjectType.CopperOreWall,
-    displayName: '구리 광맥',
+    displayName: '붉은 크리스탈 광맥',
     maxHp: 60,
     requiredToolTier: ToolTier.Stone,
     primaryDrop: ItemId.CopperOre,
@@ -551,7 +551,7 @@ const CARGO_SITES = [[-38, -118], [52, 124], [121, -68], [-128, -52]] as const;
 export const FIELD_CARGO_LOOT: typeof CARGO_LOOT = [
   [{ id: ItemId.MechanicalPart, count: 3 }, { id: ItemId.BasicAmmo, count: 20 }],
   [{ id: ItemId.BatteryItem, count: 2 }, { id: ItemId.FuseItem, count: 3 }],
-  [{ id: ItemId.IronIngot, count: 6 }, { id: ItemId.CopperIngot, count: 10 }],
+  [{ id: ItemId.IronIngot, count: 6 }, { id: ItemId.CopperOre, count: 10 }],
 ];
 
 export function getFieldCargoSite(seed: number, layout: WorldLayout): { x: number; y: number } | null {
@@ -563,6 +563,13 @@ export function getFieldCargoSite(seed: number, layout: WorldLayout): { x: numbe
 export function getFieldCargoCrates(seed: number, layout: WorldLayout): { x: number; y: number }[] {
   const site = getFieldCargoSite(seed, layout);
   return site ? [-2, 0, 2].map((dx) => ({ x: site.x + dx, y: site.y - 1 })) : [];
+}
+
+/** 첫 붉은 크리스탈 광맥은 함선 바로 옆에 둔다. 채굴기 자리 네 칸은 비워 둔다. */
+export function getStarterCrystal(seed: number, layout: WorldLayout): { x: number; y: number } | null {
+  if (layout !== 'crash_site') return null;
+  const [x, y] = getEarlyScoutRoute(seed, layout).wreck;
+  return { x: x + 4, y: y + 3 };
 }
 
 export function getCargoCrates(seed: number, layout: WorldLayout): { x: number; y: number }[] {
@@ -638,6 +645,11 @@ export class ConcentricWorldGenerator {
 
   /** 착륙지 주변의 빈 풀밭에 다시 자라는 야생 작물을 더한다. */
   public generateTile(x: number, y: number, layer: number): TileData {
+    const crystal = layer === 0 ? getStarterCrystal(this.seed, this.layout) : null;
+    if (crystal && Math.abs(x - crystal.x) + Math.abs(y - crystal.y) <= 1) {
+      const vein = x === crystal.x && y === crystal.y;
+      return createTileWithObject(vein ? GroundType.RockFloor : GroundType.Dirt, BiomeType.LandingPlains, vein ? TileObjectType.CopperOreWall : TileObjectType.None);
+    }
     const tile = this.generateTerrain(x, y, layer);
     // 암석 지대의 돌벽 일부는 석탄·주석·석영 광맥이다. 지형의 막힘은 그대로다.
     if (layer === 0 && tile.object === TileObjectType.StoneWall && (tile.biome === BiomeType.ShallowRocks || tile.biome === BiomeType.DeepRocks)

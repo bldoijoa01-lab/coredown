@@ -56,13 +56,11 @@ describe('천천히 배우는 첫날', () => {
       run(sim, 9);
       expect(sim.nights!.ammo!.charges).toBe(core.AMMO.SHOTS);
       expect(step(sim)?.title).toBe('채굴기 놓기');
-      const veins = around(base, 18).filter((c) => sim.world.getTile({ ...c, layer: 0 }).object === TileObjectType.CopperOreWall);
-      build(sim, 'miner', veins);
-      expect(sim.practicing).toBe(true);
-      expect(step(sim)?.title).toBe('연결기로 잇기');
-      build(sim, 'connector', around({ x: base.x + 6, y: base.y }, 2));
-      if (!sim.minerLinked) expect(step(sim)?.how).toContain('아직 끊겨');
-      if (!sim.minerLinked) build(sim, 'connector', around({ x: base.x + 11, y: base.y - 1 }, 3));
+      // 함선 옆 광맥의 네 면에 붙인다. 코어 곁이라 바로 이어진다.
+      const faces = around(base, 8).filter((c) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
+        sim.world.getTile({ x: c.x + dx!, y: c.y + dy!, layer: 0 }).object === TileObjectType.CopperOreWall));
+      expect(faces.length).toBeGreaterThan(0);
+      build(sim, 'miner', faces);
       run(sim, .2);
       expect(sim.practicing).toBe(false);
       run(sim, .2);

@@ -16,7 +16,7 @@ function fixture() {
   place(sim, ItemId.FurnaceItem, 2);
   place(sim, ItemId.BatteryItem, 2, 1);
   const furnace = sim.furnaces.get(tileKey(point(2)))!;
-  Object.assign(furnace, { inputOre: ItemId.CopperOre, inputCount: 20, fuel: 20 });
+  Object.assign(furnace, { inputOre: ItemId.IronOre, inputCount: 20, fuel: 20 });
   return { sim, furnace };
 }
 const save = (sim: GameSimulation) => serializeSimulation(sim, { worldName: '정산 검증', worldId: 'idle-test', reason: 'manual' });
@@ -31,9 +31,9 @@ describe('idle production', () => {
     furnace.fuel = 10;
     expect(settleIdleProduction(sim, 30_000)?.ingots).toBe(1);
     expect(furnace).toMatchObject({ inputOre: ItemId.None, inputCount: 0, fuel: 9, progress: 0, outputCount: 3 });
-    Object.assign(furnace, { inputOre: ItemId.IronOre, inputCount: 2 });
+    Object.assign(furnace, { inputOre: ItemId.RareOre, inputCount: 2 });
     settleIdleProduction(sim, 30_000);
-    expect(furnace).toMatchObject({ inputCount: 2, inputOre: ItemId.IronOre, outputCount: 3, outputIngot: ItemId.CopperIngot });
+    expect(furnace).toMatchObject({ inputCount: 2, inputOre: ItemId.RareOre, outputCount: 3, outputIngot: ItemId.IronIngot });
     expect(settleIdleProduction(sim, -1000)).toBeUndefined();
   });
 

@@ -4,7 +4,7 @@ import type { TileCoord } from '../world/coords';
 export const DRONE_COST = [
   { id: ItemId.Wood, need: 30 },
   { id: ItemId.Stone, need: 20 },
-  { id: ItemId.CopperIngot, need: 5 },
+  { id: ItemId.CopperOre, need: 5 },
 ] as const;
 /** 드론이 모으는 것. 구리는 모으지 않는다. */
 export const DRONE_GOODS = [ItemId.Wood, ItemId.Stone, ItemId.Fiber] as const;
