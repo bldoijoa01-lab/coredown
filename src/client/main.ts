@@ -1010,11 +1010,29 @@ async function bootstrap(): Promise<void> {
   };
 
   requestAnimationFrame(loop);
+  await hideBootScreen();
+}
+
+/** 메인 화면 그림이 다 그려진 뒤에 첫 로딩 화면을 걷는다. 그림이 늦어도 오래 붙잡지 않는다. */
+async function hideBootScreen(): Promise<void> {
+  const screen = document.getElementById('boot-screen');
+  if (!screen) return;
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const art = [...document.querySelectorAll('.flight-land i')].map((layer) => {
+    const image = new Image();
+    image.src = /url\("?([^")]+)/.exec(getComputedStyle(layer).backgroundImage)?.[1] ?? '';
+    return image.decode().catch(() => {});
+  });
+  // 빠른 기기에서도 번쩍이고 사라지지 않게 잠깐은 보여 준다.
+  await Promise.all([Promise.race([Promise.all(art), wait(4000)]), wait(900 - performance.now())]);
+  screen.classList.add('done');
+  setTimeout(() => screen.remove(), 400);
 }
 
 bootstrap().catch((err) => {
   console.error('Coredown bootstrap failed:', err);
   if (retryBoot()) return;
+  document.getElementById('boot-screen')?.remove();
   const message = document.createElement('div');
   message.className = 'boot-error';
   message.setAttribute('role', 'alert');

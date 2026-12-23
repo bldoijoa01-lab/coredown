@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 118, date: '2026-12-23', title: '로딩 화면', items: [
+    '처음 들어올 때 착륙선이 내려오는 로딩 화면이 나와요.',
+  ] },
   { id: 117, date: '2026-12-23', title: '바람이 지나가는 깊은 숲', items: [
     '세상을 깊은 숲으로 다시 그렸어요. 나무가 훨씬 커졌고, 노란 햇살과 푸른 그늘이 뚜렷하게 갈려요.',
     '바람이 물결처럼 숲을 가로질러요. 지나가는 자리마다 나뭇잎과 풀이 차례로 일렁여요.',
