@@ -1,7 +1,7 @@
 /** 개편 4단계 ④: 연구와 다섯 시대. 한 번 연 연구와 시대는 잃지 않는다. */
 import { ItemId } from '../items/itemTypes';
 
-export type ResearchId = 'furnace' | 'planter' | 'better_miner' | 'assembler' | 'cannon' | 'ammo' | 'frost' | 'flame' | 'turret_tune' | 'sniper' | 'long_link' | 'outpost';
+export type ResearchId = 'repair_tower' | 'furnace' | 'planter' | 'better_miner' | 'assembler' | 'cannon' | 'ammo' | 'frost' | 'flame' | 'turret_tune' | 'sniper' | 'long_link' | 'outpost';
 export interface ResearchSpec {
   readonly id: ResearchId;
   readonly era: number;
@@ -15,6 +15,7 @@ export interface ResearchSpec {
 const c = (id: ItemId, count: number) => ({ id, count });
 
 export const RESEARCH: readonly ResearchSpec[] = [
+  { id: 'repair_tower', era: 1, name: '수리 탑', desc: '주변 건물을 천천히 고치는 탑', cost: [c(ItemId.Wood, 150), c(ItemId.Stone, 150), c(ItemId.CopperOre, 40)], unlocks: ['repair_tower'] },
   { id: 'furnace', era: 1, name: '용광로', desc: '광석을 주괴로 구워요', cost: [c(ItemId.Wood, 100), c(ItemId.Stone, 100)], unlocks: ['furnace'] },
   { id: 'planter', era: 1, name: '텃밭', desc: '작물을 길러요', cost: [c(ItemId.Wood, 120), c(ItemId.Stone, 60)], unlocks: ['planter'] },
   { id: 'better_miner', era: 1, name: '나은 채굴기', desc: '채굴기가 30% 빨라져요', cost: [c(ItemId.Wood, 250), c(ItemId.Stone, 200), c(ItemId.CopperOre, 80)], unlocks: [] },
@@ -37,20 +38,22 @@ export const RESEARCH_EFFECT = { MINER: 1.3, TURRET: 1.15, CANNON: 1.25, LONG_LI
 export const LAB_PER_SECOND = 2;
 
 export interface TechState {
-  /** 연구 목록 판. 2부터 냉각·화염이 나뉘었다. */
-  v?: 2;
+  /** 연구 목록 판. 2부터 냉각·화염이 나뉘었고, 3부터 수리 탑이 있다. */
+  v?: 2 | 3;
   done: ResearchId[];
   current: ResearchId | null;
   /** 연구마다 지금까지 넣은 자원. 바꿔도 남는다. */
   paid: Partial<Record<ResearchId, Partial<Record<ItemId, number>>>>;
 }
-export const createTech = (): TechState => ({ v: 2, done: [], current: null, paid: {} });
+export const createTech = (): TechState => ({ v: 3, done: [], current: null, paid: {} });
 /** 옛 저장의 '냉각·화염'은 둘로 나누고, 이미 넘은 시대를 잃지 않게 한다. */
 export const cloneTech = (t: TechState): TechState => {
   const old = t.done as string[];
   let done = old.flatMap((id) => id === 'frost_flame' ? ['frost', 'flame'] : [id]) as ResearchId[];
   if (!t.v && ['assembler', 'cannon', 'ammo', 'outpost'].every((id) => old.includes(id)) && !done.includes('frost')) done = [...done, 'frost'];
-  return { v: 2, done, current: (t.current as string | null) === 'frost_flame' ? 'frost' : t.current,
+  // 1시대를 이미 마친 팀은 새로 생긴 1시대 연구 때문에 시대가 내려가지 않는다.
+  if ((t.v ?? 0) < 3 && ['furnace', 'planter', 'better_miner'].every((id) => done.includes(id as ResearchId)) && !done.includes('repair_tower')) done = [...done, 'repair_tower'];
+  return { v: 3, done, current: (t.current as string | null) === 'frost_flame' ? 'frost' : t.current,
     paid: Object.fromEntries(Object.entries(t.paid).map(([k, v]) => [k, { ...v }])) };
 };
 

@@ -43,6 +43,8 @@ export interface NestEntity {
 }
 
 export interface EnemyEntity {
+  /** 가시 함정에 다시 다치기까지. */
+  spikeSeconds?: number;
   shockSeconds?: number;
   shockStun?: boolean;
   /** 불타는 남은 초. */

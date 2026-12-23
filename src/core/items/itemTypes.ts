@@ -151,6 +151,11 @@ export enum ItemId {
   AdvancedBenchItem = 113,
   EliteBenchItem = 114,
   AlloyPlate = 115,
+  GateItem = 116,
+  SpikeTrapItem = 117,
+  StickyBogItem = 118,
+  RepairTowerItem = 119,
+  WatchTowerItem = 120,
 }
 
 export interface ItemDefinition {
@@ -678,6 +683,11 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.AdvancedBenchItem]: { id: ItemId.AdvancedBenchItem, displayName: '고급 제작대', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Workbench, color: '#7fd8ff' },
   [ItemId.EliteBenchItem]: { id: ItemId.EliteBenchItem, displayName: '첨단 제작대', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Workbench, color: '#c9a2ff' },
   [ItemId.AlloyPlate]: { id: ItemId.AlloyPlate, displayName: '합금판', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#aebfd6' },
+  [ItemId.GateItem]: { id: ItemId.GateItem, displayName: '문', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Gate, color: '#c9974e' },
+  [ItemId.SpikeTrapItem]: { id: ItemId.SpikeTrapItem, displayName: '가시 함정', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.SpikeTrap, color: '#c5d1de' },
+  [ItemId.StickyBogItem]: { id: ItemId.StickyBogItem, displayName: '끈끈이 늪', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.StickyBog, color: '#8bbf4a' },
+  [ItemId.RepairTowerItem]: { id: ItemId.RepairTowerItem, displayName: '수리 탑', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.RepairTower, color: '#7dffb0' },
+  [ItemId.WatchTowerItem]: { id: ItemId.WatchTowerItem, displayName: '감시탑', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.WatchTower, color: '#ffd659' },
   [ItemId.GathererItem]: {
     id: ItemId.GathererItem,
     displayName: '채집기',

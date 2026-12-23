@@ -113,6 +113,12 @@ export enum TileObjectType {
   Gatherer = 69,
   /** 큰 건물이 차지하는 나머지 칸. 진짜 건물은 `part`가 가리키는 기준 칸에 있다. */
   BuildingPart = 70,
+  /** 방어 건물. 문은 우리만 지나가고, 가시·늪은 밟고 지나갈 수 있다. */
+  Gate = 71,
+  SpikeTrap = 72,
+  StickyBog = 73,
+  RepairTower = 74,
+  WatchTower = 75,
 }
 
 export interface TileObjectDefinition {
@@ -173,6 +179,8 @@ export function isObjectSolid(obj: TileObjectType): boolean {
     obj !== TileObjectType.Torch &&
     obj !== TileObjectType.ElectricLamp &&
     obj !== TileObjectType.ElectricFence &&
+    obj !== TileObjectType.SpikeTrap &&
+    obj !== TileObjectType.StickyBog &&
     obj !== TileObjectType.GeothermalVent &&
     obj !== TileObjectType.Planter &&
     obj !== TileObjectType.GrowTray &&
