@@ -1,3 +1,4 @@
+import { cloneEvents, type DayEvent } from './dayEvents';
 import { cloneOutposts, type Outpost } from './outposts';
 import { cloneTech, type TechState } from './research';
 import type { AmmoKind, BuildingMod } from './build';
@@ -91,6 +92,13 @@ export interface NightState {
   /** 건물마다의 종류와 등급. 타일 키가 열쇠다. */
   mods?: Record<string, BuildingMod>;
   outposts?: Outpost[];
+  /** 낮 사건과 그것을 굴린 날. */
+  events?: DayEvent[];
+  eventDay?: number;
+  /** 둥지 씨앗을 부순 방향. 그 밤은 약하다. */
+  calm?: number | null;
+  /** 전초기지에서 모은 연구 자료. 잃지 않는다. */
+  data?: number;
   /** 오늘 밤 노려지는 전초기지의 타일 키. */
   raidOn?: string[];
   /** 연구. 코어가 깨져도 남는다. */
@@ -111,7 +119,7 @@ export const createNights = (): NightState => ({
 export const cloneNights = (n: NightState): NightState => ({
   ...n, greatVotes: [...(n.greatVotes ?? [])],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
-    outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn],
+    outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events),
   attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],
   dawn: n.dawn ? { ...n.dawn, options: [...n.dawn.options], votes: { ...n.dawn.votes } } : null,
 });

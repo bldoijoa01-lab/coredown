@@ -704,6 +704,7 @@ export class RoomHub {
       if (journalStructures.has(newTile.object)) structures.set(tileKey(coord), newTile.object);
     }
     const log = (change: JournalChange) => this.logChange(room, change);
+    room.sim.onNews((text) => log({ kind: 'news', text }));
 
     room.sim.world.onTileChanged((delta) => {
       room.pendingDeltas.push(delta);

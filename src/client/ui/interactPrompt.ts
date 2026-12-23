@@ -1,3 +1,4 @@
+import { DAY_EVENTS } from '../../core';
 import { ELEVATOR_COST } from '../../core/simulation/underground';
 import { VEIN_ORES } from '../../core/simulation/industry';
 import { tileKey } from '../../core/world/coords';
@@ -183,6 +184,13 @@ export function interactPrompt(sim: GameSimulation, aim: TileCoord | null): Prom
   const mate = sim.getConnectedPlayers().find((o) => o.id !== p.id && o.lifeState === 'downed' && o.layer === p.layer &&
     Math.hypot(o.x - p.x, o.y - p.y) <= BALANCE.REVIVE_RADIUS);
   if (mate) return { x: mate.x, y: mate.y - 0.6, title: mate.name, key: '우클릭 꾹', action: '구조', items: [] };
+  const event = p.layer === 0 ? sim.dayEvents.find((e) => (aim && Math.hypot(e.x - aim.x - .5, e.y - aim.y - .5) < 1.5) || Math.hypot(e.x - p.x, e.y - p.y) <= 2) : undefined;
+  if (event) {
+    const cfg = DAY_EVENTS[event.kind];
+    const near = Math.hypot(event.x - p.x, event.y - p.y) <= 3.5;
+    const status = event.kind === 'robot' && event.follow ? '코어로 데려가는 중' : event.hp > 1 ? `${cfg.verb} (${event.hp}번)` : cfg.verb;
+    return { x: event.x, y: event.y - 0.5, title: cfg.name, key: near ? '우클릭' : '', action: near ? status : '가까이 가 주세요', items: [] };
+  }
   const hovered = aim ? describe(sim, aim, true) : null;
   if (hovered) return hovered;
   const center = p.currentTileCoord;

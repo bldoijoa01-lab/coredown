@@ -8,6 +8,7 @@ export const ROOM_JOURNAL_LIMIT = 40;
 export type JournalChange =
   | { kind: 'built'; coord: TileCoord; object: TileObjectType }
   | { kind: 'raid_cleared'; wave: number }
+  | { kind: 'news'; text: string }
   | { kind: 'outpost_started'; coord: TileCoord }
   | { kind: 'outpost_step'; coord: TileCoord; step: OutpostStep }
   | { kind: 'supply_closed'; coord: TileCoord; item: ItemId; quantity: number }

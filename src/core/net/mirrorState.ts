@@ -541,6 +541,9 @@ export function applyClientAction(
     case 'build':
       sim.tryBuild(action.buildingId, action.x, action.y, playerId);
       break;
+    case 'trade':
+      sim.trade(action.event, action.index, playerId);
+      break;
     case 'travel_outpost':
       sim.travelOutpost(action.to, playerId);
       break;
