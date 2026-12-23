@@ -1,5 +1,7 @@
 import { AMMO_COST, ASSEMBLY, BUILDINGS, CORE_UPGRADE_COSTS, CraftingSystem, ItemId, OUTPOST, RESEARCH, SMELTING, getItemDefinition } from '../../core';
 
+import { MATERIALS, TRAIT_NAMES } from '../../core/combat/forge';
+
 const crafted = new CraftingSystem().recipes;
 const nameOf = (id: ItemId): string => getItemDefinition(id).displayName.replace(/\s*\(.*\)$/, '');
 
@@ -21,6 +23,19 @@ function briefUse(id: ItemId): string {
   const { build, auto, craft, research } = currentUses(id);
   // 목재·돌처럼 어디에나 쓰는 것은 앞의 셋만 보여 준다.
   return [...auto, ...build, ...craft.map(nameOf)].slice(0, research.length ? 2 : 3).concat(research.length ? ['연구'] : []).join(' · ');
+}
+
+/** 원정·보스에서 얻는 귀한 것. 창고에 늘면 쓰는 곳을 바로 보여 준다. */
+export const REWARDS: readonly ItemId[] = [
+  ItemId.NestCrystal, ItemId.BossHeart, ItemId.Crystal,
+  ItemId.ChargeHorn, ItemId.QueenSac, ItemId.StormFeather, ItemId.ColossusPlate, ItemId.MotherCore,
+];
+
+/** 만들 수 있는 것과 짓는 것, 무기 특성까지 한 줄로. */
+export function rewardUse(id: ItemId): string {
+  const { build, auto, craft, research } = currentUses(id);
+  const trait = MATERIALS[id];
+  return [...auto, ...build, ...craft.map(nameOf), ...(research.length ? ['연구'] : []), ...(trait ? [`무기 특성 ‘${TRAIT_NAMES[trait.trait]}’`] : [])].slice(0, 5).join(', ');
 }
 
 /** "조립기에서 기계 부품 · 강화 벽 · 연구" 꼴. 알려 줄 게 없는 물건은 빈 문자열. */

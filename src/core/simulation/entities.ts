@@ -44,6 +44,9 @@ export interface NestEntity {
   hurtFlashTimer: number;
 }
 
+/** 잡은 방식: 날붙이·주먹, 총, 폭발. */
+export type HuntHow = 'melee' | 'shot' | 'blast';
+
 export interface EnemyEntity {
   /** 가시 함정에 다시 다치기까지. */
   spikeSeconds?: number;
@@ -80,6 +83,10 @@ export interface EnemyEntity {
   hunted?: boolean;
   /** 마지막으로 때린 사람. 밤 결산에서 센다. */
   lastBy?: string;
+  /** 사람이 마지막으로 때린 방식. 사체에서 나오는 것이 달라진다. */
+  how?: HuntHow;
+  /** 빛나는 희귀 개체. 더 질기고 좋은 것을 남긴다. */
+  rare?: boolean;
   /** 야생 동물. 습격 수에 들지 않도록 `isNestGuard`도 함께 켠다. */
   wild?: boolean;
   /** 맞아서 달아나거나(초식) 화난(맹수) 남은 초. */

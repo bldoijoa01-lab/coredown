@@ -3,7 +3,7 @@ import { ItemId } from '../items/itemTypes';
 import { BOSS_NAMES, type BossKind } from './bosses';
 import type { TileCoord } from '../world/coords';
 import { TileObjectType, isWildPlant } from '../world/types';
-import type { EnemyKind } from './entities';
+import type { EnemyKind, HuntHow } from './entities';
 import { DIGGABLE } from './mountain';
 
 export const GATHER = {
@@ -28,6 +28,8 @@ export interface Carcass {
   readonly kind: EnemyKind;
   readonly leader?: boolean;
   readonly boss?: BossKind;
+  readonly how?: HuntHow;
+  readonly rare?: boolean;
   /** 이미 챙긴 재료. */
   taken?: ItemId[];
   x: number;
@@ -93,8 +95,25 @@ const BOSS_DROP: Record<BossKind, ItemId> = {
   charge: ItemId.ChargeHorn, queen: ItemId.QueenSac, storm: ItemId.StormFeather, colossus: ItemId.ColossusPlate, mother: ItemId.MotherCore,
 };
 
-/** 사체에서 나오는 것. */
-export function carcassYields(kind: EnemyKind, leader = false, boss?: BossKind): Yield[] {
+export const HOW_NAMES: Record<HuntHow, string> = { melee: '베어 잡음', shot: '쏘아 잡음', blast: '터뜨려 잡음' };
+
+/**
+ * 사체에서 나오는 것. 베어 잡으면 첫 재료(가죽·껍질)가 온전해 하나 더,
+ * 쏘아 잡으면 가끔 나오는 것이 꼭 나오고, 터뜨리면 첫 재료가 상해 하나 덜 나온다.
+ * 희귀 개체는 두 배에 좋은 재료를 더 준다. 보스는 늘 같다.
+ */
+export function carcassYields(kind: EnemyKind, leader = false, boss?: BossKind, how?: HuntHow, rare = false): Yield[] {
+  const base = baseYields(kind, leader, boss);
+  if (boss) return base;
+  const out = base.map((y, i): Yield => {
+    const count = i === 0 && how === 'melee' ? y.count + 1 : i === 0 && how === 'blast' ? Math.max(1, y.count - 1) : y.count;
+    return { id: y.id, count: rare ? count * 2 : count, ...(y.chance !== undefined && how !== 'shot' && !rare ? { chance: y.chance } : {}) };
+  });
+  if (rare) out.push({ id: kind === 'beast' ? ItemId.FineCrystal : ItemId.FineWood, count: 2 }, { id: ItemId.BigBone, count: 1 });
+  return out;
+}
+
+function baseYields(kind: EnemyKind, leader: boolean, boss?: BossKind): Yield[] {
   if (boss) return [{ id: BOSS_DROP[boss], count: 1 }, { id: ItemId.Carapace, count: 3 }, { id: ItemId.BigBone, count: 2 }];
   if (leader) return [{ id: ItemId.BigBone, count: 2 }, { id: ItemId.Carapace, count: 2 }];
   if (kind === 'grazer') return [{ id: ItemId.Hide, count: 2 }, { id: ItemId.Meat, count: 2 }];
@@ -108,5 +127,5 @@ export const CARCASS_NAMES: Record<EnemyKind, string> = {
   charger: '돌격 벌레', burrower: '땅굴 벌레', attracted: '배회 벌레', flyer: '비행 벌레', tank: '중장갑 괴수', spore: '포자 괴수', grazer: '풀뜯이', beast: '갈퀴늑대',
 };
 
-export const carcassName = (c: Pick<Carcass, 'kind' | 'leader' | 'boss'>): string =>
-  `${c.boss ? BOSS_NAMES[c.boss] : c.leader ? '공성 대장' : CARCASS_NAMES[c.kind]} 사체`;
+export const carcassName = (c: Pick<Carcass, 'kind' | 'leader' | 'boss' | 'how' | 'rare'>): string =>
+  `${c.rare ? '빛나는 ' : ''}${c.boss ? BOSS_NAMES[c.boss] : c.leader ? '공성 대장' : CARCASS_NAMES[c.kind]} 사체${c.how && !c.boss ? ` (${HOW_NAMES[c.how]})` : ''}`;

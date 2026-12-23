@@ -369,8 +369,8 @@ export class WebSocketTransport implements IGameTransport {
     }
   }
 
-  public requestForge(slot: number, mats: readonly ItemId[]): void {
-    this.sendAction({ type: 'forge', slot, mats });
+  public requestForge(slot: number, mats: readonly ItemId[], name?: string): void {
+    this.sendAction({ type: 'forge', slot, mats, name });
   }
 
   public requestCraft(recipeId: string): CraftResult {

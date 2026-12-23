@@ -6,6 +6,9 @@ export const WILD = {
   SPAWN_SECONDS: 6,
   FIRST_SPAWN_SECONDS: 3,
   /** 사람 둘레에 유지하는 수. */
+  /** 새로 나타날 때 빛나는 희귀 개체일 확률과 체력 배수. */
+  RARE_CHANCE: 0.06,
+  RARE_HP: 2.5,
   GRAZERS: 5,
   BEASTS: 2,
   /** 나타나는 거리(사람에게서). */
