@@ -207,3 +207,23 @@ for (const def of WEAPON_CATALOG) {
 export function getWeaponByItemId(itemId: ItemId): WeaponDefinition | undefined {
   return WEAPON_BY_ITEM_ID.get(itemId);
 }
+
+/** 무기 없이 치는 맨손. 약하고 짧지만 빠르다(값은 초안). 목록에는 넣지 않는다. */
+export const FIST: WeaponDefinition = {
+  id: 'fist',
+  itemId: ItemId.None,
+  displayName: '맨손',
+  kind: 'melee_arc',
+  damage: 7,
+  cooldown: 0.28,
+  range: 1.2,
+  arcRad: 1.4,
+  knockback: 1.6,
+  projectileSpeed: 0,
+  ammoId: ItemId.None,
+  consumable: false,
+  fuseSeconds: 0,
+  blastRadius: 0,
+  friendlyFire: false,
+  color: '#ffe8c4',
+};
