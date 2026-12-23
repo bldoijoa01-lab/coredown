@@ -27,7 +27,7 @@ export interface BuildingSpec {
 /** 제작소 없이 가방 화면에서 바로 만드는 것. 로켓은 놓은 뒤 부품을 따로 조립한다. */
 export const DIRECT_BUILDINGS: ReadonlySet<string> = new Set(['workshop']);
 /** 제작소에서 하나를 만드는 데 걸리는 초. */
-export const BUILD_SECONDS: Record<string, number> = { workshop_adv: 40, workshop_elite: 120, rocket: 120,
+export const BUILD_SECONDS: Record<string, number> = { gate: 3, spikes: 5, bog: 5, repair_tower: 40, watchtower: 40, electric_fence: 10, workshop_adv: 40, workshop_elite: 120, rocket: 120,
   connector: 3, armored_connector: 3, wood_wall: 3, stone_wall: 3, reinforced_wall: 3, torch: 3,
   chest: 10, miner: 15, gatherer: 15, turret: 15, planter: 15,
   furnace: 40, ammo: 40, cannon: 40, lab: 40, assembler: 40,
@@ -37,10 +37,16 @@ export const BUILD_SECONDS: Record<string, number> = { workshop_adv: 40, worksho
 export const ORDER_CAP = 100;
 
 /** 코어 등급이 올라야 열리는 것(기획서 전체 구조도). */
-export const CORE_LEVEL_LOCKS: Record<string, number> = { cannon: 2, stone_wall: 2, ammo: 2, lab: 2, turret: 3 };
+export const CORE_LEVEL_LOCKS: Record<string, number> = { cannon: 2, stone_wall: 2, ammo: 2, lab: 2, turret: 3, bog: 3 };
 /** 연구 없이 시대만 되면 열리는 건물. */
-export const ERA_LOCKS: Record<string, number> = { reinforced_wall: 2, workshop_adv: 2, workshop_elite: 4 };
+export const ERA_LOCKS: Record<string, number> = { reinforced_wall: 2, watchtower: 2, electric_fence: 2, workshop_adv: 2, workshop_elite: 4 };
 
+/** 방어 건물 값(초안). */
+export const DEFENSE = {
+  SPIKE_DAMAGE: 6, SPIKE_SECONDS: 0.6, BOG_SPEED: 0.5,
+  REPAIR_RADIUS: 5, REPAIR_HP: 4, REPAIR_SECONDS: 2,
+  WATCH_RADIUS: 6, WATCH_RANGE: 2, WATCH_WARN: 30,
+} as const;
 /** 연결기와 코어가 설비를 잇는 거리(칸). */
 export const CONNECT_RADIUS = 8;
 /** 연결기 한 줄이 받는 포탑 수. */
@@ -71,7 +77,7 @@ export const ASSEMBLY = { SECONDS: 10, PARTS: [{ id: ItemId.IronIngot, count: 2 
 export const PLATE_ASSEMBLY = { ERA: 4, PARTS: [{ id: ItemId.IronIngot, count: 2 }, { id: ItemId.RareIngot, count: 1 }] } as const;
 
 /** 끌어서 지을 수 있는 것. */
-export const DRAG_BUILDINGS: ReadonlySet<string> = new Set(['connector', 'armored_connector', 'wood_wall', 'stone_wall', 'reinforced_wall', 'torch']);
+export const DRAG_BUILDINGS: ReadonlySet<string> = new Set(['connector', 'armored_connector', 'wood_wall', 'stone_wall', 'reinforced_wall', 'torch', 'spikes', 'bog', 'electric_fence']);
 
 /** from 다음 칸부터 to까지, 대각선 틈 없이 상하좌우로 잇는 칸들. */
 export function tileLine(from: { x: number; y: number }, to: { x: number; y: number }): { x: number; y: number }[] {
@@ -104,6 +110,12 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'wood_wall', item: ItemId.WoodWallItem, object: TileObjectType.WoodWall, name: '나무 벽', icon: ItemId.WoodWallItem, cost: [c(ItemId.Wood, 5)], desc: '적을 막아요' },
   { id: 'stone_wall', item: ItemId.StoneWallItem, object: TileObjectType.StoneWallBuilt, name: '돌 벽', icon: ItemId.StoneWallItem, cost: [c(ItemId.Stone, 5)], desc: '더 튼튼한 벽' },
   { id: 'reinforced_wall', bench: 2, item: ItemId.ReinforcedWallItem, object: TileObjectType.ReinforcedWall, name: '강화 벽', icon: ItemId.ReinforcedWallItem, cost: [c(ItemId.Stone, 10), c(ItemId.IronIngot, 1)], desc: '가장 튼튼한 벽' },
+  { id: 'gate', item: ItemId.GateItem, object: TileObjectType.Gate, name: '문', icon: ItemId.GateItem, cost: [c(ItemId.Wood, 15), c(ItemId.Stone, 5)], desc: '우리는 지나가고 적은 부수기 전엔 못 지나가요' },
+  { id: 'spikes', item: ItemId.SpikeTrapItem, object: TileObjectType.SpikeTrap, name: '가시 함정', icon: ItemId.SpikeTrapItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 5)], desc: '밟은 적이 다쳐요. 비행형은 안 밟아요' },
+  { id: 'bog', item: ItemId.StickyBogItem, object: TileObjectType.StickyBog, name: '끈끈이 늪', icon: ItemId.StickyBogItem, cost: [c(ItemId.Wood, 15), c(ItemId.CopperOre, 3)], desc: '밟은 적이 느려져요' },
+  { id: 'repair_tower', item: ItemId.RepairTowerItem, size: size(2, 2), object: TileObjectType.RepairTower, name: '수리 탑', icon: ItemId.RepairTowerItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 40), c(ItemId.CopperOre, 10)], desc: `이어 두면 ${DEFENSE.REPAIR_RADIUS}칸 안의 건물을 아주 천천히 고쳐요` },
+  { id: 'watchtower', bench: 2, item: ItemId.WatchTowerItem, size: size(2, 2), object: TileObjectType.WatchTower, name: '감시탑', icon: ItemId.WatchTowerItem, cost: [c(ItemId.Wood, 40), c(ItemId.Stone, 40), c(ItemId.IronIngot, 5)], desc: `이어 두면 습격을 일찍 알리고 ${DEFENSE.WATCH_RADIUS}칸 안 포탑이 더 멀리 쏴요` },
+  { id: 'electric_fence', bench: 2, item: ItemId.ElectricFenceItem, object: TileObjectType.ElectricFence, name: '전기 울타리', icon: ItemId.ElectricFenceItem, cost: [c(ItemId.Stone, 10), c(ItemId.IronIngot, 2)], desc: '이어 두면 닿은 적을 감전시키고 늦춰요' },
   { id: 'torch', item: ItemId.TorchItem, object: TileObjectType.Torch, name: '횃불', icon: ItemId.TorchItem, cost: [c(ItemId.Wood, 2)], desc: '밤을 밝혀요' },
   { id: 'chest', item: ItemId.ChestItem, object: TileObjectType.Chest, name: '상자', icon: ItemId.ChestItem, cost: [c(ItemId.Wood, 10)], desc: '장비를 보관해요' },
   { id: 'furnace', item: ItemId.FurnaceItem, size: size(2, 2), object: TileObjectType.Furnace, name: '용광로', icon: ItemId.FurnaceItem, cost: [c(ItemId.Stone, 30)], desc: '이어 두면 창고의 광석을 알아서 구워요' },

@@ -1223,6 +1223,11 @@ const ITEM_VARIANTS: Partial<Record<ItemId, readonly [ItemId, string]>> = {
   [ItemId.AdvancedBenchItem]: [ItemId.WorkbenchItem, '#7fd8ff'],
   [ItemId.EliteBenchItem]: [ItemId.WorkbenchItem, '#c9a2ff'],
   [ItemId.AlloyPlate]: [ItemId.IronIngot, '#9fc4ff'],
+  [ItemId.GateItem]: [ItemId.WoodWallItem, '#ffd659'],
+  [ItemId.SpikeTrapItem]: [ItemId.StoneWallItem, '#e6eefc'],
+  [ItemId.StickyBogItem]: [ItemId.StoneWallItem, '#8bdf3a'],
+  [ItemId.RepairTowerItem]: [ItemId.TurretItem, '#5cff9a'],
+  [ItemId.WatchTowerItem]: [ItemId.TurretItem, '#ffd659'],
 };
 
 function drawVariantSprite(id: ItemId): HTMLCanvasElement | null {

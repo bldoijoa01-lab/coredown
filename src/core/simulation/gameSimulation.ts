@@ -2,7 +2,7 @@ import { ERA_NAMES, LAB_PER_SECOND, MAX_TIER, RESEARCH_EFFECT, createTech, curre
 import { BUG_SPEED, DAY_EVENTS, EVENT_MAX, ROBOT_SPEED, merchantOffers, type DayEvent, type DayEventKind } from './dayEvents';
 import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost, type Region } from './outposts';
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
-import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, BENCH_NAMES, PLATE_ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS, DRAG_BUILDINGS, buildingForItem } from './build';
+import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, BENCH_NAMES, DEFENSE, PLATE_ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS, DRAG_BUILDINGS, buildingForItem } from './build';
 import { isParkedCard } from './dawnCards';
 import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, ELEVATOR_TIER, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
@@ -220,6 +220,11 @@ function isPlayerBuiltStructure(obj: TileObjectType): boolean {
     case TileObjectType.PowerSwitch:
     case TileObjectType.ElectricFence:
     case TileObjectType.DischargeCoil:
+    case TileObjectType.Gate:
+    case TileObjectType.SpikeTrap:
+    case TileObjectType.StickyBog:
+    case TileObjectType.RepairTower:
+    case TileObjectType.WatchTower:
     case TileObjectType.Core:
       return true;
     default:
@@ -971,6 +976,7 @@ export class GameSimulation {
     this.tickSporeClouds(safeDt);
     this.tickNightRoamers(safeDt, isNight);
     this.tickElectricalDefenses(safeDt);
+    this.tickDefenseBuildings(safeDt);
     this.tickEnemies(safeDt);
     this.syncAttractedPowerDrain();
     this.tickNests(safeDt);
@@ -1169,6 +1175,7 @@ export class GameSimulation {
       if (n.kind !== 'fence' && n.kind !== 'coil') continue;
       n.pulseCooldown = Math.max(0, (n.pulseCooldown ?? 0) - dt);
       if (n.pulseCooldown > 0 || this.power.satisfactionOf(n.id) < .999) continue;
+      if (this.nights && !this.isLinked({ x: Math.floor(n.x), y: Math.floor(n.y), layer: Number(n.id.split(',')[2]) })) continue;
       const coil = n.kind === 'coil';
       const layer = Number(n.id.split(',')[2]);
       const radius = coil ? BALANCE.COIL_SHOCK_RADIUS : BALANCE.FENCE_SHOCK_RADIUS;
@@ -1433,7 +1440,8 @@ export class GameSimulation {
 
     if (!n.planned || !n.attacks.length || n.sent >= n.waves) return this.showNextWave(n, null);
     const seconds = n.started ? Math.max(n.hold, (times[n.sent]! - elapsed) / this.nightPace) : BALANCE.DAY_CYCLE_SECONDS - elapsed + times[0]!;
-    this.showNextWave(n, seconds, n.started ? !n.remaining || seconds <= 10 : seconds <= NIGHT.WARN_SECONDS + times[0]!);
+    const early = this.watching ? DEFENSE.WATCH_WARN : 0;
+    this.showNextWave(n, seconds, n.started ? !n.remaining || seconds <= 10 + early : seconds <= NIGHT.WARN_SECONDS + times[0]! + early);
   }
 
   /** 경고 배너·화살표·음악이 읽는 값을 다음 차수에 맞춘다. */
@@ -2099,7 +2107,7 @@ export class GameSimulation {
       p.moveEpoch++;
       return;
     }
-    if (this.overlapsSolid(x, y, p.radius, p.layer, this.hasCard('door'))) {
+    if (this.overlapsSolid(x, y, p.radius, p.layer, this.hasCard('door'), true)) {
       // 벽 소식이 늦게 닿는 동안은 기다리고, 계속 겹쳐 있으면 서버 위치로 되돌린다.
       p.claimBlocked += dt;
       if (p.claimBlocked > CLAIM_BLOCKED_SECONDS) { p.claimBlocked = 0; p.moveEpoch++; }
@@ -2115,20 +2123,20 @@ export class GameSimulation {
   private movePlayerWithCollision(p: PlayerState, dx: number, dy: number): void {
     if (dx !== 0) {
       const nextX = p.x + dx;
-      if (!this.overlapsSolid(nextX, p.y, p.radius, p.layer, this.hasCard('door'))) {
+      if (!this.overlapsSolid(nextX, p.y, p.radius, p.layer, this.hasCard('door'), true)) {
         p.x = nextX;
       }
     }
     if (dy !== 0) {
       const nextY = p.y + dy;
-      if (!this.overlapsSolid(p.x, nextY, p.radius, p.layer, this.hasCard('door'))) {
+      if (!this.overlapsSolid(p.x, nextY, p.radius, p.layer, this.hasCard('door'), true)) {
         p.y = nextY;
       }
     }
   }
 
   /** throughWalls: 자동문 카드가 있는 팀은 직접 지은 벽을 지나간다. */
-  private overlapsSolid(centerX: number, centerY: number, radius: number, layer: number, throughWalls = false): boolean {
+  private overlapsSolid(centerX: number, centerY: number, radius: number, layer: number, throughWalls = false, friendly = false): boolean {
     const eps = 0.001;
     const minX = Math.floor(centerX - radius + eps);
     const maxX = Math.floor(centerX + radius - eps);
@@ -2138,6 +2146,7 @@ export class GameSimulation {
     for (let ty = minY; ty <= maxY; ty++) {
       for (let tx = minX; tx <= maxX; tx++) {
         const at = { x: tx, y: ty, layer };
+        if (friendly && this.world.getTile(at).object === TileObjectType.Gate) continue;
         if (this.world.isSolid(at) && !(throughWalls && WALLS.has(this.world.getTile(at).object))) {
           return true;
         }
@@ -4175,7 +4184,7 @@ export class GameSimulation {
       if (aimedObj === TileObjectType.ElectricFence || aimedObj === TileObjectType.DischargeCoil) {
         this.tryRelinkPowerNode(aimed, p);
         const sat = Math.round(this.power.satisfactionOf(tileKey(aimed)) * 100);
-        this.emitToast(aimedObj === TileObjectType.ElectricFence ? `전기 울타리 · 전력 ${sat}% · 접촉 시 감전·둔화` : `방전 코일 · 전력 ${sat}% · 4타일 안 아군 피해 주의`, p.id); return;
+        this.emitToast(aimedObj === TileObjectType.ElectricFence ? '전기 울타리 · 연결되어 있으면 닿은 적을 감전·둔화' : `방전 코일 · 전력 ${sat}% · 4타일 안 아군 피해 주의`, p.id); return;
       }
       if (aimedObj === TileObjectType.Core) {
         p.openChestCoord = null;
@@ -5521,7 +5530,8 @@ return;
   /** 이 자리 포탑의 사거리. */
   public turretRangeAt(coord: TileCoord): number {
     const kind = this.buildingMod(coord)?.kind;
-    return this.turretRange * (kind && kind in TURRET_STATS ? TURRET_STATS[kind as TurretKind].range / TURRET_STATS.arrow.range : 1);
+    return this.turretRange * (kind && kind in TURRET_STATS ? TURRET_STATS[kind as TurretKind].range / TURRET_STATS.arrow.range : 1)
+      + (this.watchedBy(coord) ? DEFENSE.WATCH_RANGE : 0);
   }
 
   private tickTurrets(dt: number): void {
@@ -6827,7 +6837,8 @@ return;
       e.shockSeconds = Math.max(0, (e.shockSeconds ?? 0) - dt);
       if (e.shockSeconds > 0 && e.shockStun) continue;
       const stuck = e.kind !== 'flyer' && !e.burrowed && sticky.some((s) => s.layer === e.layer && Math.hypot(s.x - e.x, s.y - e.y) <= CARD_FX.STICKY_RADIUS);
-      const moveSpeed = e.speed * nocMult * (e.shockSeconds > 0 ? .45 : 1) * (e.chillSeconds ? CARD_FX.FROST_SPEED : 1) * (stuck ? CARD_FX.STICKY_SPEED : 1);
+      const moveSpeed = e.speed * nocMult * (e.shockSeconds > 0 ? .45 : 1) * (e.chillSeconds ? CARD_FX.FROST_SPEED : 1) * (stuck ? CARD_FX.STICKY_SPEED : 1)
+        * (this.underfoot(e) === TileObjectType.StickyBog ? DEFENSE.BOG_SPEED : 1);
       const effDamage = Math.max(1, Math.round(e.attackDamage * nocMult));
 
       if (!e.burrowed && (Math.abs(e.vx) > 0.01 || Math.abs(e.vy) > 0.01)) {
@@ -7149,6 +7160,50 @@ return;
         }
       }
     }
+  }
+
+  /** 감시탑이 하나라도 이어져 있는지. 방어 건물 틱에서 갱신한다. */
+  private watching = false;
+
+  private tickDefenseBuildings(dt: number): void {
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i]!;
+      if (e.spikeSeconds) e.spikeSeconds = Math.max(0, e.spikeSeconds - dt);
+      if (e.spikeSeconds || this.underfoot(e) !== TileObjectType.SpikeTrap) continue;
+      e.spikeSeconds = DEFENSE.SPIKE_SECONDS;
+      this.damageEnemy(e, DEFENSE.SPIKE_DAMAGE, 0, 0, true);
+    }
+    const time = (this.workSeconds.get('towers') ?? DEFENSE.REPAIR_SECONDS) + dt;
+    if (time < DEFENSE.REPAIR_SECONDS) { this.workSeconds.set('towers', time); return; }
+    this.workSeconds.set('towers', 0);
+    const hubs = this.connectorHubs();
+    const built = [...this.world.getModifiedTiles()];
+    const linked = (object: TileObjectType) => built.filter((t) => t.newTile.object === object && this.isLinked(t.coord, hubs));
+    this.watching = linked(TileObjectType.WatchTower).length > 0;
+    const towers = linked(TileObjectType.RepairTower);
+    if (!towers.length) return;
+    for (const { coord, newTile } of built) {
+      if (newTile.objectHp <= 0 || newTile.objectHp >= newTile.objectMaxHp || !buildingFor(newTile.object, this.buildingMod(coord)?.kind)) continue;
+      if (!towers.some((t) => t.coord.layer === coord.layer && Math.hypot(t.coord.x - coord.x, t.coord.y - coord.y) <= DEFENSE.REPAIR_RADIUS)) continue;
+      this.world.setTile(coord, { ...newTile, objectHp: Math.min(newTile.objectMaxHp, newTile.objectHp + DEFENSE.REPAIR_HP) });
+    }
+  }
+
+  /** 땅을 걷는 적이 밟고 있는 것. */
+  private underfoot(e: EnemyEntity): TileObjectType {
+    if (e.kind === 'flyer' || e.burrowed) return TileObjectType.None;
+    return this.world.getTile({ x: Math.floor(e.x), y: Math.floor(e.y), layer: e.layer }).object;
+  }
+
+  /** 곁에 이어진 감시탑이 있는 포탑은 더 멀리 쏜다. 여러 개여도 한 번만. */
+  private watchedBy(coord: TileCoord): boolean {
+    const r = DEFENSE.WATCH_RADIUS;
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.hypot(dx, dy) > r) continue;
+      const at = { x: coord.x + dx, y: coord.y + dy, layer: coord.layer };
+      if (this.world.getTile(at).object === TileObjectType.WatchTower && this.isLinked(at)) return true;
+    }
+    return false;
   }
 
   /** 비행형·중장갑·포자형. 습격·둥지·배회·원정지 어디서든 같은 규칙으로 움직인다. */
