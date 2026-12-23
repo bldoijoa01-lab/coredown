@@ -49,7 +49,7 @@ export class CastShadows {
     if (day > 0.03 || lamps) for (const child of standing.children) {
       if (!(child instanceof Sprite) || !child.visible || child.alpha < 0.3 || skip.has(child)) continue;
       // 함선처럼 큰 것은 제 안에 불이 있어 밤 그림자를 뺀다.
-      if (lamps && child.texture.height > 52) continue;
+      if (lamps && child.texture.height > 40) continue;
       const cast = lamps ? lampCast(child.x / TILE_PX, child.y / TILE_PX - 0.2, lights) : sun;
       const alpha = lamps ? (cast?.alpha ?? 0) * night : day;
       if (!cast || alpha < 0.03) continue;
@@ -64,7 +64,8 @@ export class CastShadows {
       shadow.visible = true;
       shadow.texture = child.texture;
       shadow.anchor.copyFrom(child.anchor);
-      shadow.position.set(child.x, child.y - 1);
+      // 큰 건물은 그림 아래에 그림자 여백이 있어 그만큼 올린다.
+      shadow.position.set(child.x, child.y - (child.anchor.y === 1 ? 5 : 1));
       const long = Math.hypot(cast.x, cast.y);
       shadow.scale.set(child.scale.x, -long * Math.abs(child.scale.y));
       shadow.skew.x = Math.atan2(cast.x, cast.y);

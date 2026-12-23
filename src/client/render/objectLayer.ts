@@ -1,8 +1,9 @@
 import { isWildPlant } from '../../core/world/types';
 import { Container, Sprite, type Texture } from 'pixi.js';
 import { GroundType, TileObjectType, footprintCenter, type TileSize, type WorldMap } from '../../core';
-import { ART_BASE, bigBuildingTexture } from './buildingArt';
-import { fineTuft } from './fineNature';
+import { ART_BASE, bigBuildingTexture, buildingGlow } from './buildingArt';
+import { hearthAt, type Hearth } from './diorama';
+import { SHRUBS, TUFTS, fineTuft } from './fineNature';
 import { hash, smoothNoise } from './pixelRefine';
 import { POP_SEC, popScale } from './motion';
 import { PixelSpriteAtlas, ROCK_LINK, TILE_PX, isRockWall, toNearestTexture } from './pixelSprites';
@@ -111,7 +112,9 @@ export class ObjectLayer {
   private readonly lights: VisibleLight[] = [];
   /** 빈 풀밭의 풀포기. 꾸밈일 뿐이라 캐거나 막히지 않는다. */
   private readonly tufts = new Map<string, Sprite>();
-  private readonly tuftTextures = Array.from({ length: 6 }, (_, i) => toNearestTexture(fineTuft(i)));
+  private readonly tuftTextures = Array.from({ length: TUFTS + SHRUBS }, (_, i) => toNearestTexture(fineTuft(i)));
+  /** 굴뚝과 창문이 있는 건물. */
+  public readonly hearths: Hearth[] = [];
   /** 그림자를 드리우지 않는 그림(풀포기). */
   public readonly flat = new Set<unknown>();
   /** 풀을 밟고 지나가는 사람과 적의 자리(타일). 렌더러가 매 프레임 넣는다. */
@@ -132,7 +135,10 @@ export class ObjectLayer {
       let sprite = this.tufts.get(key);
       if (!sprite) {
         const pick = hash(wx * 2 + i, wy, 953);
-        sprite = new Sprite(this.tuftTextures[Math.floor(pick * 6)]!);
+        // 꽃덤불은 끼리끼리 모여 핀다.
+        const bloom = i === 0 && smoothNoise(wx / 5, wy / 5, 956) > 0.52 && hash(wx, wy, 957) < 0.4;
+        const kind = bloom ? TUFTS + Math.floor((smoothNoise(wx / 9, wy / 9, 958) * 2 + pick * 0.5) * SHRUBS) % SHRUBS : Math.floor(pick * TUFTS);
+        sprite = new Sprite(this.tuftTextures[kind]!);
         sprite.anchor.set(0.5, 0.92);
         sprite.position.set((wx + 0.15 + hash(wx * 2 + i, wy, 954) * 0.7) * TILE_PX, (wy + 0.25 + hash(wx * 2 + i, wy, 955) * 0.7) * TILE_PX);
         sprite.scale.set(pick > 0.5 ? 1 : -1, 1);
@@ -203,6 +209,7 @@ export class ObjectLayer {
     const seen = new Set<string>();
     const grown = new Set<string>();
     this.lights.length = 0;
+    this.hearths.length = 0;
 
     for (let wy = minY; wy <= maxY; wy++) {
       for (let wx = minX; wx <= maxX; wx++) {
@@ -285,6 +292,8 @@ export class ObjectLayer {
         const midX = wx + mid.x;
         const firstLight = this.lights.length;
         const big = size ? bigBuildingTexture(tile.object, size, objFrame) : null;
+        const glow = size ? buildingGlow(tile.object, size, objFrame) : null;
+        if (glow) this.hearths.push(hearthAt(wx, wy, mid.x - size!.w / 2, 1 - size!.h, glow));
         const tex = big ? big : rock ? rock : shipBase ? this.atlas.getShipBaseTexture(stage)
           : bigWreck ? this.atlas.getCrashedShipTexture(tile.object) : this.atlas.getObjectTexture(tile.object, wx, wy, objFrame);
         if (!tex) {

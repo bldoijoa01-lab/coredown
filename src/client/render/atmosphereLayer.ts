@@ -51,7 +51,7 @@ export class AtmosphereLayer {
   /** 지하: 시간과 날씨 없이 어둡다. 빛이 닿는 곳만 보인다. */
   public underground = false;
 
-  private readonly bloomTexture: Texture;
+  public readonly bloomTexture: Texture;
   private readonly bloomSprites: Sprite[] = [];
   private readonly lightmapCanvas: HTMLCanvasElement;
   private readonly lightmapCtx: CanvasRenderingContext2D;
@@ -161,6 +161,8 @@ export class AtmosphereLayer {
 
   /** 0(낮)~1(밤). 지하는 늘 밤이다. */
   public get darkness(): number { return this.underground ? 1 : this.computeNightWeight(this.timeOfDay); }
+  /** 노을빛의 세기(0~1). */
+  public get golden(): number { return this.underground ? 0 : this.computeGoldenWeight(this.timeOfDay); }
   /** 비나 안개로 해가 가려진 정도(0~1). */
   public get overcast(): number { return Math.min(1, this.rainAmount + this.fogAmount); }
 

@@ -197,16 +197,26 @@ export function fineBerryBush(): HTMLCanvasElement {
   return groundShadow(b.done('#10281c'), 8, 16.4, 7, 1.5, 0.36);
 }
 
-/** 빈 풀밭에 흩어지는 풀포기. 캘 수 있는 풀보다 작고 꽃이 없다. */
+/** 풀포기 그림의 수. 앞의 것은 풀, 뒤의 것은 꽃이 섞인 덤불이다. */
+export const TUFTS = 6, SHRUBS = 5;
+const BLOSSOMS = ['#8f7ae0', '#5f8fe8', '#f2efe2', '#ffcf5a', '#e8788f'];
+
+/** 빈 풀밭에 흩어지는 풀포기와 꽃덤불. 캘 수 있는 풀보다 작다. */
 export function fineTuft(variant: number): HTMLCanvasElement {
-  const b = new Brush(28, 20), leaf = ['#1d5230', '#2b6f3a', '#3d8a45', '#5fae52', '#93cf6b'].map(rgb), n = 6 + variant % 4;
+  const shrub = variant >= TUFTS;
+  const b = new Brush(shrub ? 40 : 28, shrub ? 26 : 20), leaf = ['#24502c', '#3a6f34', '#5a8a3c', '#86a946', '#bccb62'].map(rgb);
+  const n = shrub ? 15 : 6 + variant % 4, mid = b.w / 2, floor = b.h - 2;
+  // 덤불은 잎 뭉치 위로 풀잎과 꽃대가 솟는다.
+  if (shrub) crown(b, [[mid - 8, floor - 5, 6], [mid + 8, floor - 5, 6], [mid, floor - 7, 7.5]], leaf, 100 + variant);
   for (let i = 0; i < n; i++) {
-    const k = hash(i, variant, 91), x0 = 14 + (i - (n - 1) / 2) * 1.7, lean = (i - (n - 1) / 2) * 1.5 + (k - 0.5) * 4, h = 7 + hash(i, variant, 92) * 9;
+    const k = hash(i, variant, 91), at = i - (n - 1) / 2, x0 = mid + at * (shrub ? 1.9 : 1.7), lean = at * (shrub ? 0.7 : 1.5) + (k - 0.5) * 4, h = 7 + hash(i, variant, 92) * 9 + (shrub ? 4 - Math.abs(at) * 0.6 : 0);
     for (let j = 0; j < h; j++) {
-      const t = j / h, x = x0 + lean * t * t, tone = leaf[clamp(Math.floor(t * 4 + k * 1.2), 0, 4)]!;
-      b.dot(x, 18 - j, tone); if (t < 0.45) b.dot(x + 1, 18 - j, leaf[clamp(Math.floor(t * 3), 0, 2)]!);
+      const t = j / h, x = x0 + lean * t * t;
+      b.dot(x, floor - j, leaf[clamp(Math.floor(t * 4 + k * 1.2), 0, 4)]!); if (t < 0.45) b.dot(x + 1, floor - j, leaf[clamp(Math.floor(t * 3), 0, 2)]!);
     }
-    if (variant === 5 && i % 2) { const x = x0 + lean, y = 18 - h; for (let j = 0; j < 4; j++) b.rect(x, y + j, 1 + (j & 1), 1, j ? '#c9b46a' : '#efe0a0'); }
+    const x = Math.round(x0 + lean), y = Math.round(floor - h);
+    if (variant === 5 && i % 2) for (let j = 0; j < 4; j++) b.rect(x, y + j, 1 + (j & 1), 1, j ? '#c9b46a' : '#efe0a0');
+    if (shrub && i % 2 === 0) { const p = ramp(BLOSSOMS[(variant - TUFTS) % BLOSSOMS.length]!); b.rect(x - 1, y, 3, 2, p[2]!); b.rect(x, y - 1, 2, 1, p[3]!); b.dot(x - 1, y + 1, p[1]!); b.dot(x, y, p[4]!); }
   }
   return b.done();
 }

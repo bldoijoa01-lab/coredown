@@ -1,6 +1,6 @@
 import { NameTag } from './nameTag';
 import { CROPS } from '../../core/simulation/farming';
-import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
+import { Application, Container, Graphics, RendererType, Sprite, Text } from 'pixi.js';
 import {
   BALANCE,
   GamePhase,
@@ -41,6 +41,7 @@ import { Clips, HIT_SEC, LUNGE_SEC, PlayerMotion, easeOutBack, easeOutCubic, ene
 import { HeldEquipment } from './heldEquipment';
 import { ObjectLayer } from './objectLayer';
 import type { PlayerState } from '../../core/simulation/playerState';
+import { DioramaFilter, HearthLayer } from './diorama';
 import { CastShadows } from './castShadows';
 import { PixelSpriteAtlas, TILE_PX, facingOf } from './pixelSprites';
 import { ArrivalShip } from './arrivalShip';
@@ -145,6 +146,12 @@ export class PixiRenderer {
   private zoom = 3.0;
   private targetZoom = 3.0;
   private readonly castShadows = new CastShadows();
+  /** 색감과 깊이 효과를 함께 받는 화면. 글자와 체력바는 또렷해야 해서 `crispWorld`에 따로 둔다. */
+  private readonly view = new Container();
+  private readonly crispWorld = new Container();
+  private hearths!: HearthLayer;
+  private diorama: DioramaFilter | null = null;
+  private dioramaOn = false;
   private camX = 0.5;
   private camY = 0.5;
   private walkAnimTime = 0;
@@ -239,19 +246,22 @@ export class PixiRenderer {
     this.worldContainer.addChild(this.hoverGraphics);
     this.worldContainer.addChild(this.powerGraphics);
     this.worldContainer.addChild(this.objectLayer.container);
+    this.hearths = new HearthLayer(this.atmosphere.bloomTexture);
+    this.worldContainer.addChild(this.hearths.smoke);
     this.worldContainer.addChild(this.signalGraphics);
     this.placementGhostSprite = new Sprite();
     this.placementGhostSprite.visible = false;
     this.worldContainer.addChild(this.placementGhostSprite);
     this.worldContainer.addChild(this.atmosphere.worldFxContainer);
     this.worldContainer.addChild(this.entityFxGraphics);
-    this.worldContainer.addChild(this.aimGraphics);
-    this.worldContainer.addChild(this.hpBarGraphics);
     this.worldContainer.addChild(this.fxContainer);
     this.worldContainer.addChild(this.miningFx.container);
 
-    this.app.stage.addChild(this.worldContainer);
-    this.app.stage.addChild(this.atmosphere.screenFxContainer);
+    this.view.addChild(this.worldContainer, this.atmosphere.screenFxContainer, this.hearths.windows);
+    this.crispWorld.addChild(this.aimGraphics, this.hpBarGraphics);
+    this.app.stage.addChild(this.view, this.crispWorld);
+    if (this.app.renderer.type === RendererType.WEBGL) this.diorama = new DioramaFilter(this.app.renderer.resolution);
+    this.view.filterArea = this.app.screen;
     this.app.stage.addChild(this.screenOverlayGraphics);
     this.app.stage.addChild(this.overlayLabelContainer);
     this.bindSimulation(sim);
@@ -426,6 +436,7 @@ export class PixiRenderer {
     this.worldContainer.scale.set(zoom);
     this.worldContainer.x = Math.round(viewW * 0.5 - viewX * TILE_PX * zoom + shakeX);
     this.worldContainer.y = Math.round(viewH * 0.5 - viewY * TILE_PX * zoom + shakeY);
+    for (const layer of [this.crispWorld, this.hearths.windows]) { layer.scale.set(zoom); layer.position.copyFrom(this.worldContainer.position); }
     // 착륙 연출 중에는 해치에서 걸어 나오는 그림이 캐릭터를 대신한다.
     this.hiddenBeforeLanding = !!this.landing;
 
@@ -576,6 +587,11 @@ export class PixiRenderer {
       this.castShadows.update(this.objectLayer.container, this.objectLayer.visibleLights, sim.timeOfDay, this.atmosphere.darkness,
         this.atmosphere.overcast, sim.player.layer < 0, this.objectLayer.flat);
     } else this.castShadows.hide();
+    const night = this.atmosphere.darkness;
+    this.hearths.update(dt, this.objectLayer.hearths, Math.max(night, this.atmosphere.golden * 0.45), this.atmosphere.effectsEnabled);
+    const deep = this.diorama !== null && this.atmosphere.quality === 'high';
+    if (deep !== this.dioramaOn) { this.dioramaOn = deep; this.view.filters = deep ? [this.diorama!] : []; }
+    this.diorama?.tune(this.atmosphere.golden, night, sim.player.layer < 0 ? 0 : 1, this.zoom);
 
     this.updateFx(dt);
   }
@@ -2088,7 +2104,7 @@ export class PixiRenderer {
     t.anchor.set(0.5);
     t.x = x;
     t.y = y;
-    this.fxContainer.addChild(t);
+    this.crispWorld.addChild(t);
     t.scale.set(0.4);
     this.popups.push({ text: t, life: duration, maxLife: duration });
   }
@@ -2217,7 +2233,7 @@ export class PixiRenderer {
       const pop = this.popups[i];
       pop.life -= dt;
       if (pop.life <= 0) {
-        this.fxContainer.removeChild(pop.text);
+        this.crispWorld.removeChild(pop.text);
         pop.text.destroy();
         this.popups.splice(i, 1);
       } else {
@@ -2281,6 +2297,8 @@ export class PixiRenderer {
     this.groundTone.dispose();
     this.objectLayer.dispose();
     this.castShadows.dispose();
+    this.hearths.dispose();
+    this.diorama?.destroy();
     this.atmosphere.dispose();
     this.atlas.dispose();
     this.app.destroy(true, { children: true });
