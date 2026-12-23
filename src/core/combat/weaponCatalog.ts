@@ -3,7 +3,17 @@ import { ItemId } from '../items/itemTypes';
 
 export type WeaponKind = 'melee_thrust' | 'melee_arc' | 'ranged' | 'thrown_explosive' | 'place_mine';
 
+/** 재료 특성이 맞은 적과 때린 사람에게 주는 효과. */
+export interface OnHit {
+  readonly burn?: number;
+  readonly poison?: number;
+  readonly leech?: number;
+  readonly mend?: number;
+  readonly crit?: number;
+}
+
 export interface WeaponDefinition {
+  readonly onHit?: OnHit;
   readonly id: string;
   readonly itemId: ItemId;
   readonly displayName: string;

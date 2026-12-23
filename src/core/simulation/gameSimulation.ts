@@ -12,7 +12,8 @@ import { BUFF_TOASTS, CROPS, FARM, FOODS, HARVEST_YIELD, LUNCH_DASH_MULT, PIE_MI
 import { CLAIM_BLOCKED_SECONDS, CLAIM_BUDGET } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
-import { FIST, getWeaponByItemId, type WeaponDefinition } from '../combat/weaponCatalog';
+import { FORGEABLE, FORGE_SLOTS, MATERIALS, forgeText, guardMultiplier, weaponFor } from '../combat/forge';
+import { FIST, getWeaponByItemId, type OnHit, type WeaponDefinition } from '../combat/weaponCatalog';
 import { weatherAt, type Weather } from './weather';
 import { BALANCE, CORE_LEVELS, getSolarEfficiency, type Difficulty } from '../config/balance';
 import {
@@ -34,7 +35,7 @@ import {
   getTierDisplayName,
   isPreservedOnDeath,
   isStackEmpty,
-  type ItemStack,
+  type Forge, type ItemStack,
 } from '../items/itemTypes';
 import { getTechDefinition, type TechId } from '../items/researchCatalog';
 import type { SimEventPacket } from '../net/protocol';
@@ -1770,6 +1771,15 @@ export class GameSimulation {
       const e = this.enemies[i]!;
       if (e.markSeconds) e.markSeconds = Math.max(0, e.markSeconds - dt);
       if (e.chillSeconds) e.chillSeconds = Math.max(0, e.chillSeconds - dt);
+      if (e.poisonSeconds) {
+        e.poisonTick = (e.poisonTick ?? 1) - dt;
+        e.poisonSeconds = Math.max(0, e.poisonSeconds - dt);
+        if (e.poisonTick <= 0 || e.poisonSeconds === 0) {
+          e.poisonTick = 1;
+          this.damageEnemy(e, Math.round(e.poisonDps ?? 0), 0, 0, true, undefined, !!e.hunted);
+          if (e.hp <= 0) continue;
+        }
+      }
       if (!e.burnSeconds) continue;
       e.burnTick = (e.burnTick ?? 1) - dt;
       e.burnSeconds = Math.max(0, e.burnSeconds - dt);
@@ -1946,7 +1956,7 @@ export class GameSimulation {
       const dropCount = Math.floor(s.count * BALANCE.DEATH_RESOURCE_DROP_RATIO);
       if (dropCount > 0) {
         p.inventory.removeAt(i, dropCount);
-        dropped.push({ id: s.id, count: dropCount });
+        dropped.push({ ...s, count: dropCount });
       }
     }
     if (dropped.length > 0) {
@@ -2002,10 +2012,10 @@ export class GameSimulation {
         const remaining: ItemStack[] = [];
         let recovered = 0;
         for (const item of bag.items) {
-          const left = p.inventory.addItem(item.id, item.count);
+          const left = p.inventory.addStack(item);
           recovered += item.count - left;
           if (left > 0) {
-            remaining.push({ id: item.id, count: left });
+            remaining.push({ ...item, count: left });
           }
         }
         if (remaining.length === 0) {
@@ -2034,6 +2044,7 @@ export class GameSimulation {
         amount *= CARD_FX.COMRADE_DAMAGE;
       }
     }
+    if (!bypassInvuln) amount *= guardMultiplier(p.inventory.getSlot(p.selectedHotbarSlot), p.hp <= p.maxHp * 0.3);
     const coreArmor = p.inventory.countOf(ItemId.CoreArmor) > 0;
     if (!bypassInvuln) amount *= coreArmor ? ARMOR.CORE : p.inventory.countOf(ItemId.IronArmor) > 0 ? ARMOR.IRON : 1;
     p.calmSeconds = 0;
@@ -2980,7 +2991,7 @@ export class GameSimulation {
     const heldDef = getItemDefinition(held.id);
 
     if (!isStackEmpty(held) && heldDef.category === ItemCategory.Weapon) {
-      const weapon = getWeaponByItemId(held.id);
+      const weapon = weaponFor(held);
       if (weapon && (weapon.kind === 'thrown_explosive' ? input.primaryPressed : true)) {
         this.useWeaponFor(p, weapon, input.aimWorldX, input.aimWorldY);
       }
@@ -3224,6 +3235,26 @@ export class GameSimulation {
     return true;
   }
 
+  private critical(onHit: OnHit | undefined): number {
+    return onHit?.crit && this.nestRand(++this.gatherRolls + 613, this.day) < onHit.crit ? 2 : 1;
+  }
+
+  private strikeByHand(p: PlayerState, e: EnemyEntity, damage: number, kx: number, ky: number, pierce: boolean, onHit: OnHit | undefined): void {
+    this.damageEnemy(e, damage * this.critical(onHit), kx, ky, pierce, undefined, true);
+    if (onHit) this.applyOnHit(p, e, onHit);
+  }
+
+  /** 불·독은 적에게, 흡혈·회복은 때린 사람에게. */
+  private applyOnHit(p: PlayerState | undefined, e: EnemyEntity, onHit: OnHit): void {
+    if (e.hp > 0) {
+      if (onHit.burn) e.burnSeconds = Math.max(e.burnSeconds ?? 0, onHit.burn);
+      if (onHit.poison) { e.poisonSeconds = 3; e.poisonDps = Math.max(e.poisonDps ?? 0, onHit.poison); }
+    }
+    if (!p || !p.isAlive) return;
+    const heal = (onHit.leech ?? 0) + (e.hp <= 0 ? onHit.mend ?? 0 : 0);
+    if (heal) p.hp = Math.min(p.maxHp, p.hp + Math.round(heal));
+  }
+
   private fistReaches(p: PlayerState): boolean {
     const touches = (o: { x: number; y: number; layer: number; radius: number }): boolean =>
       o.layer === p.layer && Math.hypot(o.x - p.x, o.y - p.y) <= FIST.range + o.radius
@@ -3263,7 +3294,7 @@ export class GameSimulation {
         if (dist <= weapon.range + e.radius) {
           const toEnemy = Math.atan2(dy, dx);
           if (Math.abs(angleDiff(toEnemy, angle)) <= halfArc) {
-            this.damageEnemy(e, weapon.damage, Math.cos(toEnemy) * weapon.knockback, Math.sin(toEnemy) * weapon.knockback, false, undefined, true);
+            this.strikeByHand(p, e, weapon.damage, Math.cos(toEnemy) * weapon.knockback, Math.sin(toEnemy) * weapon.knockback, !!weapon.armorPierce, weapon.onHit);
             if (weapon.slowSeconds) { e.shockSeconds = weapon.slowSeconds; e.shockStun = false; }
             struck.push(e);
           }
@@ -3316,6 +3347,9 @@ export class GameSimulation {
           weapon.burst,
           weapon.armorPierce,
         );
+        const shot = this.projectiles[this.projectiles.length - 1]!;
+        if (weapon.onHit) shot.onHit = pellets === 1 ? weapon.onHit : { ...weapon.onHit, ...(weapon.onHit.leech ? { leech: weapon.onHit.leech / pellets } : {}) };
+        if (weapon.chain && i === 0) shot.chain = weapon.chain;
       }
       return;
     }
@@ -6586,7 +6620,10 @@ return;
             if (p.chill) hurt.chillSeconds = Math.max(hurt.chillSeconds ?? 0, p.chill);
           }
           for (const other of near) this.damageEnemy(other, Math.round(p.damage * flying(other)), 0, 0, false, undefined, p.source === 'player');
-          this.damageEnemy(e, Math.round(p.damage * flying(e) * (p.rifle && e.leader && this.hasCard('marksman') ? CARD_FX.MARKSMAN_DAMAGE : 1)), (p.vx / speed) * p.knockback, (p.vy / speed) * p.knockback, p.armorPierce, undefined, p.source === 'player');
+          this.damageEnemy(e, this.critical(p.onHit) * Math.round(p.damage * flying(e) * (p.rifle && e.leader && this.hasCard('marksman') ? CARD_FX.MARKSMAN_DAMAGE : 1)), (p.vx / speed) * p.knockback, (p.vy / speed) * p.knockback, p.armorPierce, undefined, p.source === 'player');
+          const owner = p.ownerPlayerId ? this.players.get(p.ownerPlayerId) : undefined;
+          if (p.onHit) this.applyOnHit(owner, e, p.onHit);
+          if (p.chain) this.chainLightning([e], p.chain);
           if (p.burst) this.burstAt(p.x, p.y, p.layer, p.burst, e.id);
           if (this.hasCard('fire')) e.burnSeconds = Math.max(e.burnSeconds ?? 0, CARD_FX.BURN_SECONDS);
           if (this.hasCard('frost')) e.chillSeconds = Math.max(e.chillSeconds ?? 0, CARD_FX.FROST_SECONDS);
@@ -8306,10 +8343,39 @@ return;
     if (recipe.station && !this.nearStations(p.id).has(recipe.station)) return CraftResult.RequiresStation;
     if (recipe.ingredients.some((i) => this.teamCount(i.id, p.id) < i.count) || this.chips < (recipe.chips ?? 0)) return CraftResult.MissingIngredients;
     if (!p.inventory.canFit(recipe.outputId, recipe.outputCount)) return CraftResult.InventoryFull;
-    this.spend(p, recipe.ingredients);
+    let forge: Forge | undefined;
+    let rest = recipe.ingredients;
+    if (FORGEABLE.has(recipe.outputId)) {
+      const slots = p.inventory.getSlotsSnapshot();
+      const from = slots.findIndex((s) => s.forge && rest.some((i) => i.id === s.id));
+      if (from >= 0) {
+        forge = slots[from]!.forge;
+        p.inventory.removeAt(from, 1);
+        rest = rest.map((i) => (i.id === slots[from]!.id ? { ...i, count: i.count - 1 } : i)).filter((i) => i.count > 0);
+      }
+    }
+    this.spend(p, rest);
     this.spendChips(recipe.chips ?? 0);
-    p.inventory.addItem(recipe.outputId, recipe.outputCount);
+    p.inventory.addStack({ id: recipe.outputId, count: recipe.outputCount, ...(forge ? { forge } : {}) });
     return CraftResult.Success;
+  }
+
+  /** 제작소 곁에서 손에 든 무기에 재료 세 개를 넣는다. 전에 넣은 재료는 사라진다. */
+  public tryForge(slot: number, mats: readonly ItemId[], playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    if (!p || !p.isAlive) return false;
+    const stack = p.inventory.getSlot(slot);
+    if (!FORGEABLE.has(stack.id) || mats.length !== FORGE_SLOTS || !mats.every((id) => MATERIALS[id])) return false;
+    if (!this.nearStations(p.id).has('workshop')) { this.emitToast('제작소 곁에서만 재료를 넣을 수 있어요.', p.id); return false; }
+    const need = new Map<ItemId, number>();
+    for (const id of mats) need.set(id, (need.get(id) ?? 0) + MATERIALS[id]!.cost);
+    const cost = [...need].map(([id, count]) => ({ id, count }));
+    if (cost.some((c) => this.teamCount(c.id, p.id) < c.count)) { this.emitToast('재료가 부족합니다.', p.id); return false; }
+    this.spend(p, cost);
+    const forge = { mats: [...mats], by: p.name };
+    p.inventory.setSlot(slot, { ...stack, forge });
+    this.emitToast(`${getItemDefinition(stack.id).displayName}에 ‘${forgeText(forge)}’ 특성을 넣었어요!`, p.id);
+    return true;
   }
 
   /** 코어 등급이 모자라 잠긴 제작법인가. */

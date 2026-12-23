@@ -1674,6 +1674,12 @@ body {
 .gather-gauge { width:46px; height:46px; border-radius:50%; flex:none; -webkit-mask:radial-gradient(circle, transparent 55%, #000 57%); mask:radial-gradient(circle, transparent 55%, #000 57%); }
 .gather-row { display:flex; gap:6px; align-items:center; margin-top:3px; }
 .gather-row img { width:18px; height:18px; image-rendering:pixelated; }
+.forge-box { display:flex; flex-direction:column; gap:6px; margin:6px 0; padding:8px; border:1px solid #3d7a68; border-radius:6px; }
+.forge-box p { margin:0; font-size:12px; }
+.forge-row { display:flex; flex-wrap:wrap; gap:6px; }
+.forge-row select { flex:1; min-width:110px; background:#0a1a24; color:#e8f7f3; border:1px solid #3d7a68; border-radius:4px; padding:4px; font:inherit; font-size:12px; }
+.forge-tag { font-style:normal; color:#8fe8c8; margin-left:6px; }
+.slot-btn.forged { box-shadow:inset 0 0 0 2px #8fe8c8; }
 .gather-row em { font-style:normal; color:#8fe8c8; border:1px solid #3d7a68; border-radius:4px; padding:0 5px; }
 .prompt-items i { display:flex; align-items:center; gap:2px; font-style:normal; }
 .prompt-items img { width:20px; height:20px; image-rendering:pixelated; }

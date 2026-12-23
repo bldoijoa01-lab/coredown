@@ -192,9 +192,16 @@ export interface ItemDefinition {
   readonly color: string;
 }
 
+/** 무기에 넣은 재료와 만든 사람. */
+export interface Forge {
+  readonly mats: readonly ItemId[];
+  readonly by: string;
+}
+
 export interface ItemStack {
   id: ItemId;
   count: number;
+  forge?: Forge;
 }
 
 export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
