@@ -466,7 +466,9 @@ export class PixiRenderer {
     const held = sim.player.inventory.getSlot(sim.player.selectedHotbarSlot);
     const heldDef = getItemDefinition(held.id);
 
-    this.objectLayer.walkers = [sim.player, ...sim.enemies];
+    this.objectLayer.walkers = [...sim.getConnectedPlayers(), ...sim.enemies].filter((w) => w.layer === sim.player.layer);
+    this.objectLayer.gust = (x, y) => this.groundTone.gust(x, y);
+    this.objectLayer.peek = hovered;
     this.ponds.setWorld(sim.world);
     {
       const halfW = viewW / this.zoom / TILE_PX / 2, halfH = viewH / this.zoom / TILE_PX / 2;

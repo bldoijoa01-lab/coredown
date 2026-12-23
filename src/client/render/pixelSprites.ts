@@ -1,7 +1,8 @@
 import { Texture } from 'pixi.js';
 import { TileObjectType } from '../../core';
 import { fineAttracted, fineBeast, fineBurrower, fineGrazer, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
-import { fineAlienGrass, fineBerryBush, fineBroadleaf, fineCrystalTree, fineGlowTree, finePine, fineRock } from './fineNature';
+import { fineBerryBush, fineCrystalTree, fineRock } from './fineNature';
+import { WAVE_FRAMES, birch, frond, glowOak, oak, spruce } from './forest';
 import { ROCK_LINK, fineTexture, groundShadow, isFine, refine } from './pixelRefine';
 
 export { ROCK_LINK, TILE_PX, smoothNoise } from './pixelRefine';
@@ -78,6 +79,10 @@ export function addGroundShadow(
   outCtx.drawImage(canvas, 0, 0);
   return out;
 }
+
+/** 첫 그림은 고요하고, 나머지는 물결이 왼쪽에서 오른쪽으로 지나간다. */
+const waved = (paint: (wave: number | null) => HTMLCanvasElement): Texture[] =>
+  Array.from({ length: WAVE_FRAMES }, (_, i) => toNearestTexture(paint(i ? (i - 0.5) / (WAVE_FRAMES - 1) : null)));
 
 export function toNearestTexture(canvas: HTMLCanvasElement): Texture {
   return fineTexture(isFine(canvas) ? canvas : refine(canvas));
@@ -890,8 +895,9 @@ function buildDecoyBeaconCanvas(active: boolean): HTMLCanvasElement {
 }
 
 export class PixelSpriteAtlas {
-  public readonly treeTextures: readonly Texture[];
-  public readonly glowTreeTexture: Texture;
+  /** 나무 종류마다 고요한 그림과, 바람 물결이 지나가는 그림들. */
+  public readonly treeTextures: ReadonlyArray<readonly Texture[]>;
+  public readonly glowTreeTextures: readonly Texture[];
   public readonly crystalTreeTexture: Texture;
   public readonly woodWallTexture: Texture;
   public readonly stoneWallBuiltTexture: Texture;
@@ -945,14 +951,14 @@ export class PixelSpriteAtlas {
 
   constructor() {
     this.treeTextures = [
-      toNearestTexture(finePine()),
-      toNearestTexture(fineBroadleaf()),
-    ];
-    this.glowTreeTexture = toNearestTexture(fineGlowTree());
+      (wave: number | null) => oak(0, wave), (wave: number | null) => oak(1, wave), (wave: number | null) => oak(1, wave, 'gold'), birch,
+      (wave: number | null) => spruce(0, wave), (wave: number | null) => spruce(1, wave),
+    ].map(waved);
+    this.glowTreeTextures = waved(glowOak);
     this.crystalTreeTexture = toNearestTexture(fineCrystalTree());
     this.woodWallTexture = toNearestTexture(buildWoodWallCanvas());
     this.stoneWallBuiltTexture = toNearestTexture(buildStoneWallBuiltCanvas());
-    this.alienGrassTextures = [0, 1].map((v) => toNearestTexture(fineAlienGrass(v)));
+    this.alienGrassTextures = [0, 1].map((v) => toNearestTexture(frond(v)));
     this.workbenchTexture = toNearestTexture(buildWorkbenchCanvas());
     this.chestTexture = toNearestTexture(buildChestCanvas());
     this.coreTextures = [
@@ -1089,9 +1095,9 @@ export class PixelSpriteAtlas {
   ): Texture | null {
     switch (obj) {
       case TileObjectType.AlienTree:
-        return this.treeTextures[hash2D(wx, wy, 131) & 1];
+        return this.treeTextures[hash2D(wx, wy, 131) % this.treeTextures.length]![animFrame % WAVE_FRAMES]!;
       case TileObjectType.GlowTree:
-        return this.glowTreeTexture;
+        return this.glowTreeTextures[animFrame % WAVE_FRAMES]!;
       case TileObjectType.CrystalTree:
         return this.crystalTreeTexture;
       case TileObjectType.StoneWall: case TileObjectType.CopperOreWall: case TileObjectType.IronOreWall: case TileObjectType.RareOreWall:
@@ -1223,8 +1229,7 @@ export class PixelSpriteAtlas {
   public dispose(): void {
     for (const t of this.playerPalettes.values()) t.destroy(true);
     for (const t of this.surveyTextures.values()) t.destroy(true);
-    for (const t of this.treeTextures) t.destroy(true);
-    this.glowTreeTexture.destroy(true);
+    for (const t of [...this.treeTextures.flat(), ...this.glowTreeTextures]) t.destroy(true);
     this.crystalTreeTexture.destroy(true);
     this.woodWallTexture.destroy(true);
     this.stoneWallBuiltTexture.destroy(true);

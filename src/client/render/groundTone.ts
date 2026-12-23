@@ -1,9 +1,11 @@
 import { Container, Texture, TilingSprite } from 'pixi.js';
-import { smoothNoise } from './pixelSprites';
+import { TILE_PX, smoothNoise } from './pixelSprites';
 
 const SIZE = 256;
 const TONE_SCALE = 4;
 const CLOUD_SCALE = 5;
+/** 바람 물결의 폭과 빠르기. 나무와 풀도 이 물결을 따라 흔들린다. */
+const GUST_SCALE = 4, GUST_SPEED = 5, GUSTS = 2;
 
 function bake(size: number, paint: (x: number, y: number) => readonly [number, number, number, number]): Texture {
   const canvas = document.createElement('canvas');
@@ -32,7 +34,7 @@ function hills(): Texture {
     const at = (i: number, j: number) => high[((y + j + size) % size) * size + (x + i + size) % size]!;
     const slope = ((at(2, 0) - at(-2, 0)) * 0.7 + (at(0, 2) - at(0, -2))) / 4;
     const v = Math.max(-1, Math.min(1, slope * 1.2));
-    return v > 0 ? [255, 240, 140, v * 46] : [8, 66, 74, -v * 52];
+    return v > 0 ? [255, 226, 130, v * 22] : [8, 40, 60, -v * 34];
   });
 }
 
@@ -49,14 +51,15 @@ export class GroundTone {
   constructor() {
     this.tone = new TilingSprite({ width: 1, height: 1, texture: hills() });
     this.gusts = new TilingSprite({ width: 1, height: 1, texture: bake(SIZE, (x, y) => {
-      const band = smoothNoise(x / 32, y / 32, 823, 8);
-      const ripple = Math.sin((x * 2 + y * 3) / SIZE * Math.PI * 2 * 3 + band * 7);
-      return [255, 250, 190, Math.max(0, ripple - 0.72) / 0.28 * Math.max(0, band - 0.3) * 58];
+      // 도트가 보이도록 두 단계로만 나누고, 물결의 앞뒤는 들쭉날쭉하다.
+      const ripple = Math.sin((x * 2 + y * 3) / SIZE * Math.PI * 2 * GUSTS + (smoothNoise(x / 8, y / 8, 823, 32) - 0.5) * 1.6);
+      return [226, 224, 130, ripple > 0.9 ? 30 : ripple > 0.76 ? 15 : 0];
     }) });
     this.clouds = new TilingSprite({ width: 1, height: 1, texture: blotches(733, (v) => [8, 52, 72, Math.max(0, Math.min(1, (v - 0.52) * 9)) * 78]) });
     this.tone.tileScale.set(TONE_SCALE);
     this.clouds.tileScale.set(CLOUD_SCALE);
-    this.gusts.tileScale.set(1.6);
+    this.gusts.tileScale.set(GUST_SCALE);
+    this.gusts.texture.source.scaleMode = 'nearest';
     this.container.addChild(this.tone, this.gusts, this.clouds);
   }
 
@@ -71,9 +74,16 @@ export class GroundTone {
       layer.position.set(left, top);
       layer.width = viewW + 128;
       layer.height = viewH + 128;
-      const move = layer === this.clouds ? this.drift : layer === this.gusts ? this.drift * 5 : 0;
+      const move = layer === this.clouds ? this.drift : layer === this.gusts ? this.drift * GUST_SPEED : 0;
       layer.tilePosition.set(move - left, move * 0.4 - top);
     }
+  }
+
+  /** 바람 물결이 그 자리(타일)를 지나는 때. 0~1로 되풀이하고 0.5에 물마루가 온다. 땅의 밝은 자락과 같은 물결이다. */
+  public gust(x: number, y: number): number {
+    const move = this.drift * GUST_SPEED, px = x * TILE_PX - move, py = y * TILE_PX - move * 0.4;
+    const turn = 0.75 - (px * 2 + py * 3) / (SIZE * GUST_SCALE) * GUSTS;
+    return turn - Math.floor(turn);
   }
 
   public dispose(): void {

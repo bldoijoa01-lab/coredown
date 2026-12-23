@@ -187,7 +187,7 @@ export class ChunkLayer {
       const i = y * T + x;
       if (cover[i]! >= 0) {
         // 위 땅의 아래 가장자리에 선을 그어 도톰해 보인다.
-        if (y + 1 < T && cover[i + T]! < 0) { ctx.fillStyle = 'rgba(24, 74, 56, 0.4)'; ctx.fillRect(dx + x, dy + y, 1, 1); }
+        if (y + 1 < T && cover[i + T]! < 0) { ctx.fillStyle = 'rgba(14, 34, 34, 0.55)'; ctx.fillRect(dx + x, dy + y, 1, 1); }
         continue;
       }
       const above = y > 0 && cover[i - T]! >= 0;
@@ -216,7 +216,7 @@ export class ChunkLayer {
     // 꽃 무리의 바닥을 채우는 작은 꽃. 풀포기를 끈 낮은 품질에서도 꽃밭이 보인다.
     if (ground === GroundType.Grass && obj === TileObjectType.None) {
       const [thick, red] = flowerDrift(wx + 0.5, wy + 0.5);
-      for (let i = 0; i < thick * 12; i++) {
+      for (let i = 0; i < thick * 4; i++) {
         const snap = (salt: number) => 2 + Math.floor(hash(wx * 16 + i, wy, salt) * (DOTS - 6) / DOT) * DOT, x = dx + snap(971), y = dy + snap(972);
         const [petal, light] = FLOWERS[flowerKind(red, hash(wx * 16 + i, wy, 973), hash(wx * 16 + i, wy, 974))]!;
         ctx.fillStyle = petal; ctx.fillRect(x, y, i % 3 ? DOT : DOT * 2, DOT);
