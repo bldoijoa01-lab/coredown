@@ -18,6 +18,10 @@ export interface BuildingSpec {
 
 /** 연결기와 코어가 설비를 잇는 거리(칸). */
 export const CONNECT_RADIUS = 8;
+/** 연결기 한 줄이 받는 포탑 수. */
+export const LINE_CAPACITY = 6;
+/** 벽 속 연결기는 체력이 이만큼 배다. */
+export const ARMORED_HP = 4;
 /** 팀 창고의 자원 한 종류당 상한. */
 export const STOCK_CAP = 500;
 /** 코어를 켜면 창고에 들어 있는 재료. 채굴기·연결기·포탑을 바로 지을 만큼이다. */
@@ -40,7 +44,7 @@ export const SMELTING = { SECONDS: 4, RECIPES: [
 export const ASSEMBLY = { SECONDS: 10, PARTS: [{ id: ItemId.IronIngot, count: 2 }, { id: ItemId.CopperIngot, count: 1 }] } as const;
 
 /** 끌어서 지을 수 있는 것. */
-export const DRAG_BUILDINGS: ReadonlySet<string> = new Set(['connector', 'wood_wall', 'stone_wall', 'reinforced_wall', 'torch']);
+export const DRAG_BUILDINGS: ReadonlySet<string> = new Set(['connector', 'armored_connector', 'wood_wall', 'stone_wall', 'reinforced_wall', 'torch']);
 
 /** from 다음 칸부터 to까지, 대각선 틈 없이 상하좌우로 잇는 칸들. */
 export function tileLine(from: { x: number; y: number }, to: { x: number; y: number }): { x: number; y: number }[] {
@@ -58,6 +62,7 @@ const c = (id: ItemId, count: number) => ({ id, count });
 
 export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'connector', object: TileObjectType.Relay, name: '연결기', icon: ItemId.RelayItem, cost: [c(ItemId.Wood, 5)], desc: `${CONNECT_RADIUS}칸 안의 설비를 코어와 이어요` },
+  { id: 'armored_connector', kind: 'armored', object: TileObjectType.Relay, name: '벽 속 연결기', icon: ItemId.RelayItem, tint: 0xb8b8c8, cost: [c(ItemId.Stone, 20), c(ItemId.IronIngot, 2)], desc: '벽 속에 숨겨 잘 부서지지 않는 연결기' },
   { id: 'miner', object: TileObjectType.AutoMiner, name: '채굴기', icon: ItemId.MinerItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 20)], desc: '광맥 위에 지으면 광석이 창고로 들어와요' },
   { id: 'turret', object: TileObjectType.Turret, name: '화살 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Wood, 20), c(ItemId.Stone, 10)], desc: '연결되면 알아서 쏴요. 비행형에 강해요' },
   { id: 'cannon', kind: 'cannon', tint: 0xff9a5c, object: TileObjectType.Turret, name: '대포', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 40), c(ItemId.IronIngot, 5)], desc: '범위 공격. 돌진 떼에 강하고 비행형엔 약해요' },
@@ -78,7 +83,8 @@ export const BUILDINGS: readonly BuildingSpec[] = [
 export const findBuilding = (id: string): BuildingSpec | undefined => BUILDINGS.find((b) => b.id === id);
 export const buildingFor = (object: TileObjectType, kind?: BuildingKind): BuildingSpec | undefined => BUILDINGS.find((b) => b.object === object && b.kind === kind);
 
-export type BuildingKind = 'cannon' | 'frost' | 'flame' | 'sniper' | 'ammo';
+export type BuildingKind = 'cannon' | 'frost' | 'flame' | 'sniper' | 'ammo' | 'armored';
+export type TurretKind = 'cannon' | 'frost' | 'flame' | 'sniper';
 export type AmmoKind = 'pierce' | 'flame' | 'frost';
 /** 건물 하나의 종류와 등급(없으면 1). */
 export interface BuildingMod { kind?: BuildingKind; level?: number }
@@ -89,7 +95,7 @@ export interface TurretStats {
   readonly armorPierce?: boolean; readonly flyerMult?: number; readonly color: string;
 }
 /** 화살 포탑(kind 없음)이 기준이다. 덜 듣는 적에게도 피해는 들어간다. */
-export const TURRET_STATS: Record<'arrow' | Exclude<BuildingKind, 'ammo'>, TurretStats> = {
+export const TURRET_STATS: Record<'arrow' | TurretKind, TurretStats> = {
   arrow: { damage: 18, interval: 0.65, range: 7.5, color: '#ffe37a' },
   cannon: { damage: 30, interval: 1.8, range: 6.5, splash: 1.6, flyerMult: 0.35, color: '#ffb066' },
   frost: { damage: 6, interval: 0.8, range: 6, chill: 2, color: '#8fe0ff' },

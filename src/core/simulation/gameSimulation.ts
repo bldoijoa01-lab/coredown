@@ -1,4 +1,5 @@
-import { AMMO, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP } from './build';
+import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
+import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP } from './build';
 import { FEATURES } from '../config/features';
 import { isParkedCard } from './dawnCards';
 import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
@@ -2160,21 +2161,33 @@ export class GameSimulation {
   }
 
   /** 코어에서 연결기를 타고 닿는 자리들. 코어가 맨 앞이다. */
-  public connectorHubs(): { x: number; y: number }[] {
+  public connectorHubs(without?: string): Hub[] {
     const core = this.coreCoord;
     if (!core) return [];
-    const hubs = [{ x: core.x + 0.5, y: core.y + 0.5 }];
-    let waiting = [...this.power.nodes.values()].filter((n) => n.kind === 'relay');
-    for (let i = 0; i < hubs.length && waiting.length; i++) {
-      const near = waiting.filter((n) => Math.hypot(n.x - hubs[i]!.x, n.y - hubs[i]!.y) <= CONNECT_RADIUS);
-      for (const n of near) hubs.push({ x: n.x, y: n.y });
-      waiting = waiting.filter((n) => !near.includes(n));
-    }
-    return hubs;
+    const relays = [...this.power.nodes.values()].filter((n) => n.kind === 'relay' && n.id !== without).map((n) => ({ key: n.id, x: n.x, y: n.y }));
+    return connectorNetwork({ x: core.x + 0.5, y: core.y + 0.5 }, relays, CONNECT_RADIUS);
+  }
+
+  /** 줄이 꽉 차서 멈춘 포탑. */
+  public overloadedTurrets(hubs = this.connectorHubs()): Set<string> {
+    if (!FEATURES.tech) return new Set();
+    const users = [...this.turrets].filter(([, t]) => t.coord.layer === this.coreCoord?.layer)
+      .map(([key, t]) => ({ key, x: t.coord.x + 0.5, y: t.coord.y + 0.5 }));
+    return overloadedKeys(hubs, users, CONNECT_RADIUS, LINE_CAPACITY);
+  }
+
+  /** 이 연결기가 끊기면 멈추는 건물. */
+  public dependentsOf(relay: TileCoord): TileCoord[] {
+    const before = this.connectorHubs();
+    const after = this.connectorHubs(tileKey(relay));
+    const full = this.overloadedTurrets(before);
+    const fullAfter = this.overloadedTurrets(after);
+    return [...this.turrets.values(), ...this.miners.values(), ...this.furnaces.values(), ...this.assemblers.values()].map((m) => m.coord)
+      .filter((at) => this.isLinked(at, before) && !full.has(tileKey(at)) && (!this.isLinked(at, after) || fullAfter.has(tileKey(at))));
   }
 
   /** 설비가 작동하려면 코어나 이어진 연결기 둘레에 있어야 한다. 지하는 예외다. */
-  public isLinked(coord: TileCoord, hubs = this.connectorHubs()): boolean {
+  public isLinked(coord: TileCoord, hubs: readonly { x: number; y: number }[] = this.connectorHubs()): boolean {
     if (!FEATURES.teamBuild || !this.coreCoord || coord.layer !== this.coreCoord.layer) return true;
     return hubs.some((h) => Math.hypot(h.x - (coord.x + 0.5), h.y - (coord.y + 0.5)) <= CONNECT_RADIUS);
   }
@@ -2692,6 +2705,21 @@ export class GameSimulation {
     return this.canPlaceObjectAt(target, spec.object, playerId) ? null : '여기에는 지을 수 없어요.';
   }
 
+  private armorTile(coord: TileCoord): void {
+    const tile = this.world.getTile(coord);
+    tile.objectMaxHp *= ARMORED_HP;
+    tile.objectHp = tile.objectMaxHp;
+    this.world.setTile(coord, tile);
+  }
+
+  /** 적이 연결기를 끊었다. 전력망에서 빠지기 전에 불러야 한다. */
+  private reportCut(relay: TileCoord): void {
+    const stopped = this.dependentsOf(relay).length;
+    if (!stopped) return;
+    const side = directionLabel(Math.atan2(relay.y - this.coreCoord!.y, relay.x - this.coreCoord!.x));
+    this.emitToast(`${side} 연결기가 끊겼어요! 건물 ${stopped}개가 멈췄어요.`);
+  }
+
   public buildingMod(coord: TileCoord): BuildingMod | undefined {
     return this.nights?.mods?.[tileKey(coord)];
   }
@@ -2746,6 +2774,7 @@ export class GameSimulation {
     if (built) {
       this.guideFlags.add(`build:${spec.id}`);
       if (spec.kind) this.setBuildingMod(target, { kind: spec.kind });
+      if (spec.kind === 'armored') this.armorTile(target);
     }
     return built;
   }
@@ -3316,6 +3345,7 @@ export class GameSimulation {
       this.relinkOrphanPowerNodes();
     }
 
+    if (!byPlayer && FEATURES.tech && broken === TileObjectType.Relay && this.coreCoord) this.reportCut(target);
     const mod = this.buildingMod(target);
     if (this.nights?.mods) delete this.nights.mods[tileKey(target)];
 
@@ -5140,7 +5170,7 @@ export class GameSimulation {
     }
   }
 
-  private tickAmmoFactory(key: string, coord: TileCoord, dt: number, hubs: { x: number; y: number }[]): void {
+  private tickAmmoFactory(key: string, coord: TileCoord, dt: number, hubs: Hub[]): void {
     const n = this.nights;
     const iron = this.stock.get(ItemId.IronIngot) ?? 0;
     const ammo = n && (n.ammo ??= { type: 'pierce', charges: 0 });
@@ -5236,15 +5266,16 @@ export class GameSimulation {
   /** 이 자리 포탑의 사거리. */
   public turretRangeAt(coord: TileCoord): number {
     const kind = this.buildingMod(coord)?.kind;
-    return this.turretRange * (kind && kind !== 'ammo' ? TURRET_STATS[kind].range / TURRET_STATS.arrow.range : 1);
+    return this.turretRange * (kind && kind in TURRET_STATS ? TURRET_STATS[kind as TurretKind].range / TURRET_STATS.arrow.range : 1);
   }
 
   private tickTurrets(dt: number): void {
     const supplyR = BALANCE.TURRET_SUPPLY_RADIUS;
 
     const hubs = this.connectorHubs();
+    const full = this.overloadedTurrets(hubs);
     for (const t of this.turrets.values()) {
-      if (!this.isLinked(t.coord, hubs)) { t.targetEnemyId = null; continue; }
+      if (!this.isLinked(t.coord, hubs) || full.has(tileKey(t.coord))) { t.targetEnemyId = null; continue; }
       if (FEATURES.turretAmmo && t.ammo < t.maxAmmo) {
         for (let dy = -supplyR; dy <= supplyR && t.ammo < t.maxAmmo; dy++) {
           for (let dx = -supplyR; dx <= supplyR && t.ammo < t.maxAmmo; dx++) {
@@ -5272,7 +5303,7 @@ export class GameSimulation {
       }
 
       const mod = this.buildingMod(t.coord);
-      const kind = mod?.kind && mod.kind !== 'ammo' ? mod.kind : 'arrow';
+      const kind = mod?.kind && mod.kind in TURRET_STATS ? mod.kind as TurretKind : 'arrow';
       const stats = TURRET_STATS[kind];
       const range = this.turretRangeAt(t.coord);
       const tx = t.coord.x + 0.5;
@@ -7324,6 +7355,7 @@ export class GameSimulation {
       const key = tileKey(coord);
       this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, object));
       if (mod) this.setBuildingMod(coord, { ...mod });
+      if (mod?.kind === 'armored') this.armorTile(coord);
       if (object === TileObjectType.Chest) this.chests.set(key, new Inventory(CHEST_INVENTORY_SLOTS));
       else if (object === TileObjectType.Assembler) this.assemblers.set(key, { coord: { ...coord }, recipeId: null, progress: 0, craftSeconds: 0, outputId: ItemId.None, outputCount: 0, outputMaxStack: BALANCE.ASSEMBLER_OUTPUT_MAX, status: 'idle' });
       else if (object === TileObjectType.Furnace) this.furnaces.set(key, { coord: { ...coord }, fuel: 0, inputOre: ItemId.None, inputCount: 0, outputIngot: ItemId.None, outputCount: 0, progress: 0 });
