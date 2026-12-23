@@ -31,7 +31,7 @@ export function finePlayer(suit?: string, visor?: string, facing: PlayerFacing =
     b.plate(12, 20, 6, 8, cloth, 2); b.plate(13, 26, 5, 4, glove, 1);
     helmet(15.5);
     b.ball(20, 10.5, 5, 5.6, [glass[0]!, glass[1]!, glass[2]!, glass[2]!, glass[3]!], 0);
-    b.rect(20, 7, 3, 2, glass[4]!); b.dot(22, 9, WHITE); b.rect(19, 14, 3, 1, glass[1]!);
+    b.rect(20, 7, 3, 2, glass[4]!); b.rect(19, 14, 3, 1, glass[1]!); b.rect(21, 9, 2, 4, line); b.dot(21, 9, WHITE);
     b.rect(8, 9, 3, 4, metal[1]!); b.rect(8, 9, 2, 3, metal[3]!); b.rect(12, 3, 5, 1, shell[4]!); b.rect(10, 6, 1, 1, shell[4]!);
     lamp(11);
   } else if (facing === 'up') {
@@ -55,15 +55,19 @@ export function finePlayer(suit?: string, visor?: string, facing: PlayerFacing =
     b.plate(5, 19, 5, 9, cloth, 2); b.plate(22, 19, 5, 9, cloth, 2); b.plate(5, 26, 5, 4, glove, 1); b.plate(22, 26, 5, 4, glove, 1);
     helmet(16);
     b.ball(16, 11, 7, 5.6, [line, glass[0]!, glass[0]!], 0); b.ball(16, 11, 6.2, 4.8, [glass[1]!, glass[1]!, glass[2]!, glass[2]!, glass[3]!], 0);
-    b.rect(12, 8, 4, 2, glass[4]!); b.rect(12, 10, 2, 1, glass[4]!); b.dot(12, 8, WHITE); b.dot(20, 13, glass[4]!); b.dot(19, 14, glass[3]!);
+    b.rect(12, 8, 4, 2, glass[4]!); b.rect(12, 10, 2, 1, glass[4]!); b.dot(12, 8, WHITE); b.dot(20, 14, glass[4]!);
+    for (const x of [13, 18]) { b.rect(x, 10, 2, 4, line); b.dot(x, 10, WHITE); }
     b.rect(11, 3, 5, 1, shell[4]!); b.rect(7, 10, 2, 4, metal[1]!); b.rect(23, 10, 2, 4, metal[0]!);
     lamp(22);
   }
   return groundShadow(b.done('#171d29'), 8, 18, 5, 1.8, 0.4);
 }
 
+/** 만화 눈: 흰자에 또렷한 눈동자, 위에는 화난 눈꺼풀. */
 const eye = (b: Brush, x: number, y: number, color: string, w = 3, h = 3): void => {
-  const t = ramp(color); b.rect(x - 1, y - 1, w + 2, h + 2, mix(t[0]!, [0, 0, 0], 0.4)); b.rect(x, y, w, h, t[2]!); b.rect(x, y, w - 1, h - 1, t[3]!); b.dot(x, y, WHITE);
+  const t = ramp(color), ink = mix(t[0]!, [0, 0, 0], 0.55);
+  b.rect(x - 1, y - 2, w + 2, h + 3, ink); b.rect(x, y - 1, w, h + 1, mix(t[4]!, WHITE, 0.6)); b.rect(x, y - 1, w, 1, t[2]!);
+  b.rect(x + (w >> 1), y, Math.max(1, w >> 1), h, t[1]!); b.dot(x + (w >> 1), y + 1, ink);
 };
 
 /** 돌격형: 등딱지가 갈라진 붉은 벌레. */
