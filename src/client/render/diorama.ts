@@ -37,11 +37,11 @@ void main(void) {
   vec3 shade = mix(vec3(1.0), vec3(0.92, 1.0, 1.12), uDay);
   vec3 sun = mix(vec3(1.0), vec3(1.1, 1.0, 0.84), uWarm);
   color *= mix(shade, sun, smoothstep(0.05, 0.5, light));
-  color = mix(vec3(dot(color, vec3(0.3, 0.59, 0.11))), color, 1.02);
+  color = mix(vec3(dot(color, vec3(0.3, 0.59, 0.11))), color, 1.1);
   color = mix(color, color * color * (3.0 - 2.0 * color), 0.22);
   color *= 1.0 + 0.08 * uDay;
   // 먼 쪽은 낮에는 하늘빛, 노을에는 주황빛으로 옅어진다.
-  color = mix(color, mix(vec3(0.8, 0.92, 0.94), vec3(1.0, 0.84, 0.6), uWarm), far * 0.38 * uDay);
+  color = mix(color, mix(vec3(0.8, 0.92, 0.94), vec3(1.0, 0.84, 0.6), uWarm), far * 0.28 * uDay);
   finalColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }`;
 

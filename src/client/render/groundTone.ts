@@ -31,8 +31,9 @@ function hills(): Texture {
   return bake(size, (x, y) => {
     const at = (i: number, j: number) => high[((y + j + size) % size) * size + (x + i + size) % size]!;
     const slope = ((at(2, 0) - at(-2, 0)) * 0.7 + (at(0, 2) - at(0, -2))) / 4;
-    const v = Math.max(-1, Math.min(1, slope * 1.15));
-    return v > 0 ? [255, 238, 150, Math.min(1, v * 1.4) * 62] : [34, 58, 62, Math.min(1, -v * 1.5) * 92];
+    // 만화처럼 볕과 그늘을 두 단계씩 나누고 경계만 살짝 푼다.
+    const raw = Math.abs(slope) * 1.3, step = (from: number) => Math.max(0, Math.min(1, (raw - from) * 9)), v = Math.sign(slope) * (step(0.22) * 0.5 + step(0.62) * 0.5);
+    return v > 0 ? [255, 238, 150, v * 58] : [34, 58, 62, -v * 84];
   });
 }
 
@@ -53,7 +54,7 @@ export class GroundTone {
       const ripple = Math.sin((x * 2 + y * 3) / SIZE * Math.PI * 2 * 3 + band * 7);
       return [255, 250, 190, Math.max(0, ripple - 0.72) / 0.28 * Math.max(0, band - 0.3) * 58];
     }) });
-    this.clouds = new TilingSprite({ width: 1, height: 1, texture: blotches(733, (v) => [22, 44, 66, Math.max(0, Math.min(1, (v - 0.54) * 12)) * 66]) });
+    this.clouds = new TilingSprite({ width: 1, height: 1, texture: blotches(733, (v) => [22, 44, 66, Math.max(0, Math.min(1, (v - 0.55) * 30)) * 58]) });
     this.tone.tileScale.set(TONE_SCALE);
     this.clouds.tileScale.set(CLOUD_SCALE);
     this.gusts.tileScale.set(1.6);
