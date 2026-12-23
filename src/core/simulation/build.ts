@@ -14,7 +14,7 @@ export interface BuildingSpec {
   readonly desc: string;
   /** 같은 타일을 쓰는 다른 건물(포탑 종류, 탄약 공장). */
   readonly kind?: BuildingKind;
-  /** 차지하는 칸. 없으면 1칸. 누른 칸이 맨 아랫줄 가운데다. */
+  /** 차지하는 칸. 없으면 1칸(1×1로 적으면 땅은 한 칸이고 그림만 큰 건물이다). 누른 칸이 맨 아랫줄 가운데다. */
   readonly size?: TileSize;
   /** 목록 아이콘과 포신의 색. */
   readonly tint?: number;
@@ -92,7 +92,7 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'cannon', item: ItemId.CannonItem, size: size(2, 2), kind: 'cannon', object: TileObjectType.Turret, name: '대포', icon: ItemId.CannonItem, cost: [c(ItemId.Stone, 40), c(ItemId.CopperOre, 5)], desc: '범위 공격. 돌진 떼에 강하고 비행형엔 약해요' },
   { id: 'frost', item: ItemId.FrostTurretItem, kind: 'frost', object: TileObjectType.Turret, name: '냉각 포탑', icon: ItemId.FrostTurretItem, cost: [c(ItemId.Stone, 30), c(ItemId.Glass, 5)], desc: '적을 느리게 해요. 땅굴을 붙잡기 좋아요' },
   { id: 'flame', item: ItemId.FlameTurretItem, kind: 'flame', object: TileObjectType.Turret, name: '화염 포탑', icon: ItemId.FlameTurretItem, cost: [c(ItemId.Stone, 30), c(ItemId.Glass, 5)], desc: '짧은 거리에서 떼를 태워요' },
-  { id: 'sniper', item: ItemId.SniperTurretItem, size: size(1, 2), kind: 'sniper', object: TileObjectType.Turret, name: '저격 포탑', icon: ItemId.SniperTurretItem, cost: [c(ItemId.Stone, 40), c(ItemId.MechanicalPart, 10)], desc: '멀리서 대장과 중장갑을 뚫어요' },
+  { id: 'sniper', item: ItemId.SniperTurretItem, size: size(1, 1), kind: 'sniper', object: TileObjectType.Turret, name: '저격 포탑', icon: ItemId.SniperTurretItem, cost: [c(ItemId.Stone, 40), c(ItemId.MechanicalPart, 10)], desc: '멀리서 대장과 중장갑을 뚫어요' },
   { id: 'wood_wall', item: ItemId.WoodWallItem, object: TileObjectType.WoodWall, name: '나무 벽', icon: ItemId.WoodWallItem, cost: [c(ItemId.Wood, 5)], desc: '적을 막아요' },
   { id: 'stone_wall', item: ItemId.StoneWallItem, object: TileObjectType.StoneWallBuilt, name: '돌 벽', icon: ItemId.StoneWallItem, cost: [c(ItemId.Stone, 5)], desc: '더 튼튼한 벽' },
   { id: 'reinforced_wall', item: ItemId.ReinforcedWallItem, object: TileObjectType.ReinforcedWall, name: '강화 벽', icon: ItemId.ReinforcedWallItem, cost: [c(ItemId.Stone, 10), c(ItemId.IronIngot, 1)], desc: '가장 튼튼한 벽' },

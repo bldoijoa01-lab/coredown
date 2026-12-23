@@ -16,6 +16,7 @@
 
 - 크기는 `build.ts`의 `size`(가로×세로, 없으면 1칸)다. 누른 칸이 맨 아랫줄 가운데(짝수면 왼쪽)인 기준 칸이고, 진짜 건물·체력·종류는 모두 기준 칸에 있다. 나머지 칸은 `TileObjectType.BuildingPart`이며 `part`가 기준 칸을 가리킨다.
 - `WorldMap.setTile`이 기준 칸을 바꿀 때 나머지 칸을 함께 만들고 지운다. 땅의 좌표로 건물을 찾을 때는 `world.anchorOf`, 거리는 `sim.distanceTo`, 한가운데는 `sim.buildingCenter`를 쓴다.
+- 저격 포탑은 `size`가 1×1이다: 땅은 한 칸이고 그림만 높다(2026-12-23 사용자 요청).
 - 여러 칸 건물의 그림은 `src/client/render/buildingArt.ts`에 있다. 크기를 새로 주면 그림도 그려야 한다.
 - 크기가 없던 저장은 불러올 때 한 번 키운다(`adoptBuildingSizes`). 곁이 막힌 건물은 1칸으로 남는다. 전초기지는 나무와 바위를 밀어내고 앉는다.
 

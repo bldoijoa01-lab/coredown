@@ -36,7 +36,7 @@ export function renderBuildingRows(panel: HTMLElement, sim: GameSimulation, filt
     const running = mine.find(({ i }) => i < making);
     const note = mine.length ? `만드는 중 ${mine.length}${running ? ` (${duration(running.o.left)})` : ''}` : direct ? '바로 만들어요' : duration(BUILD_SECONDS[b.id] ?? 10);
     const info = document.createElement('div');
-    info.innerHTML = `<div class="recipe-name">${b.name} <small>${b.size ? `${b.size.w}×${b.size.h}칸 · ` : ''}${note}</small></div><div class="recipe-ings">${b.cost.map((c) => {
+    info.innerHTML = `<div class="recipe-name">${b.name} <small>${b.size && b.size.w * b.size.h > 1 ? `${b.size.w}×${b.size.h}칸 · ` : ''}${note}</small></div><div class="recipe-ings">${b.cost.map((c) => {
       const owned = sim.teamCount(c.id);
       return `<span class="${owned >= c.count ? 'ing-ok' : 'ing-missing'}">${getItemDefinition(c.id).displayName} ${owned}/${c.count}</span>`;
     }).join(' · ')}</div>`;
