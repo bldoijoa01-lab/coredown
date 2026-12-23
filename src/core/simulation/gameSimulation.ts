@@ -12,7 +12,7 @@ import { BUFF_TOASTS, CROPS, FARM, FOODS, HARVEST_YIELD, LUNCH_DASH_MULT, PIE_MI
 import { CLAIM_BLOCKED_SECONDS, CLAIM_BUDGET } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
-import { getWeaponByItemId, type WeaponDefinition } from '../combat/weaponCatalog';
+import { FIST, getWeaponByItemId, type WeaponDefinition } from '../combat/weaponCatalog';
 import { weatherAt, type Weather } from './weather';
 import { BALANCE, CORE_LEVELS, getSolarEfficiency, type Difficulty } from '../config/balance';
 import {
@@ -3000,6 +3000,12 @@ export class GameSimulation {
       return;
     }
 
+    // 무기가 없어도 앞에 적이나 둥지가 닿으면 주먹이 먼저 나간다. 놓을 물건을 들었을 때는 놓는다.
+    if ((isStackEmpty(held) || heldDef.category !== ItemCategory.Placeable) && !p.primaryLocked && this.fistReaches(p)) {
+      this.useWeaponFor(p, FIST, input.aimWorldX, input.aimWorldY);
+      return;
+    }
+
     const target = this.getAimedTile(input.aimWorldX, input.aimWorldY, p.id);
     if (!this.isWithinReach(target, p.id)) {
       return;
@@ -3216,6 +3222,13 @@ export class GameSimulation {
     for (const l of this.structureRepairedListeners) l(ev);
     this.emitToast(`${getObjectDefinition(tile.object).displayName} 수리 +${gained}`, playerId);
     return true;
+  }
+
+  private fistReaches(p: PlayerState): boolean {
+    const touches = (o: { x: number; y: number; layer: number; radius: number }): boolean =>
+      o.layer === p.layer && Math.hypot(o.x - p.x, o.y - p.y) <= FIST.range + o.radius
+      && Math.abs(angleDiff(Math.atan2(o.y - p.y, o.x - p.x), p.aimAngleRad)) <= FIST.arcRad * 0.5;
+    return this.enemies.some((e) => !e.burrowed && touches(e)) || this.nests.some(touches);
   }
 
   private useWeaponFor(p: PlayerState, weapon: WeaponDefinition, aimWorldX: number, aimWorldY: number): void {
