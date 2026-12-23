@@ -1,5 +1,6 @@
 import { GroundType } from '../../core';
 import { ART, Brush, ROCK_LINK, TILE_PX, clamp, groundShadow, hash, mix, ramp, rgb, smoothNoise, type Rgb } from './pixelRefine';
+import { Easel, brushed } from './easel';
 import { FLOWERS, MEADOW_TONES, meadowTile } from './meadow';
 
 /** 땅·나무·바위. 좌표는 촘촘한 도트(타일 한 칸 = 32)이고, 그림자만 16칸 기준이다. */
@@ -61,7 +62,17 @@ function paintGround(ground: GroundType): HTMLCanvasElement {
       for (let k = 0; k < 8; k++) at(x + k, y + (k > 1 && k < 6 ? 1 : 0), c[1]!);
     }
   }
-  return b.done();
+  return ground === GroundType.Lava ? b.done() : softened(b.done(), slab ? 1 : 4);
+}
+
+/** 이어지는 땅 무늬를 물감처럼 뭉갠다. 가장자리가 이어지도록 둘레를 덧대어 칠하고 가운데만 쓴다. */
+function softened(sheet: HTMLCanvasElement, radius: number): HTMLCanvasElement {
+  const pad = 16, wide = document.createElement('canvas'), out = document.createElement('canvas');
+  wide.width = wide.height = SHEET + pad * 2; out.width = out.height = SHEET;
+  const ctx = wide.getContext('2d')!;
+  for (const x of [-SHEET, 0, SHEET]) for (const y of [-SHEET, 0, SHEET]) ctx.drawImage(sheet, x + pad, y + pad);
+  out.getContext('2d')!.drawImage(brushed(wide, radius, 1), -pad, -pad);
+  return out;
 }
 
 function paintVent(): HTMLCanvasElement {
@@ -89,66 +100,49 @@ export function drawGround(ctx: CanvasRenderingContext2D, ground: GroundType, wx
   ctx.drawImage(sheet, (((wx % tiles) + tiles) % tiles) * T + x, (((wy % tiles) + tiles) % tiles) * T + y, w, h, dx, dy, w, h);
 }
 
-function trunk(b: Brush, x: number, top: number, w: number, bottom: number, color: string): void {
-  const t = ramp(color);
-  for (let y = top; y < bottom; y++) for (let i = 0; i < w; i++) b.dot(x + i, y, i < 2 ? t[3]! : i >= w - 3 ? t[1]! : t[2]!);
-  for (const [d, len] of [[-3, 3], [w - 1, 4]] as const) for (let k = 0; k < len; k++) b.rect(x + d + (d < 0 ? len - 1 - k : k), bottom - 3 + k, 2, 2, d < 0 ? t[3]! : t[1]!);
-  b.rect(x + 3, top + Math.floor((bottom - top) * 0.6), 2, 3, t[0]!);
+function paintedTrunk(b: Easel, x: number, top: number, bottom: number, w: number, tones: readonly string[]): void {
+  const [dark, mid, light] = tones.map(rgb) as [Rgb, Rgb, Rgb], len = bottom - top + 4;
+  b.dab(x, (top + bottom) / 2, len, w, Math.PI / 2, mid, 1);
+  b.dab(x + w * 0.3, (top + bottom) / 2, len, w * 0.45, Math.PI / 2, dark, 1);
+  b.dab(x - w * 0.28, (top + bottom) / 2 + 1, len * 0.8, w * 0.28, Math.PI / 2, light, 1);
+  b.dab(x - w * 0.6, bottom, w * 0.9, w * 0.4, 2.6, mid); b.dab(x + w * 0.65, bottom, w * 0.9, w * 0.4, 0.5, dark);
 }
 
-/** 짧은 붓질로 잎을 겹쳐 쌓는다. 테두리 선 없이 짙은 밑칠과 밝은 붓 자국만으로 덩어리를 나눈다. */
-function foliage(b: Brush, blobs: ReadonlyArray<readonly [number, number, number]>, leaf: readonly Rgb[], salt: number, flat = 1): void {
-  const top = Math.min(...blobs.map(([, cy, r]) => cy - r * flat)), bottom = Math.max(...blobs.map(([, cy, r]) => cy + r * flat));
-  // 짙은 밑칠. 가장자리는 잎처럼 들쭉날쭉하다.
-  for (const [cx, cy, r] of blobs) for (let y = Math.floor(cy - r * flat); y <= cy + r * flat; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
-    if (Math.hypot((x + 0.5 - cx) / r, (y + 0.5 - cy) / (r * flat)) < 0.8 + hash(x >> 1, y >> 1, salt) * 0.24) b.dot(x, y, leaf[0]!);
-  }
-  blobs.forEach(([cx, cy, r], k) => {
-    const n = Math.round(r * r * flat * 0.85);
-    for (let i = 0; i < n; i++) {
-      const a = hash(i, k, salt + 1) * Math.PI * 2, d = Math.sqrt(hash(i, k, salt + 2)) * 0.98, nx = Math.cos(a) * d, ny = Math.sin(a) * d;
-      const x = cx + nx * r, y = cy + ny * r * flat, tall = 1 - (y - top) / (bottom - top);
-      const lit = -nx * 0.34 - ny * 0.6 + tall * 0.75 - 0.12 + (hash(i, k, salt + 3) - 0.5) * 0.7;
-      const tone = leaf[clamp(Math.floor(lit * 3 + 1.4), 0, 4)]!, w = 2 + Math.floor(hash(i, k, salt + 4) * 2);
-      b.rect(x, y, w, 1, tone); b.dot(x + (nx < 0 ? 0 : w - 1), y + 1, tone); if (w > 2) b.dot(x + 1, y - 1, tone);
-    }
-  });
-}
+const BARK = ['#4a3528', '#775640', '#a9825c'] as const;
 
 export function finePine(): HTMLCanvasElement {
-  const b = new Brush(48, 56), leaf = ['#0f4640', '#195c4a', '#2a7751', '#4c9759', '#8fc06a'].map(rgb);
-  trunk(b, 21, 41, 6, 51, '#6f4c34');
-  // 아래층부터 늘어진 가지를 붓질로 겹친다.
-  for (const [top, h, half] of [[25, 20, 18], [15, 18, 14.5], [4, 18, 10]] as const) {
-    for (let y = top; y < top + h; y++) {
-      const wide = half * Math.pow((y - top + 1) / h, 0.8);
-      for (let x = -Math.ceil(wide); x <= wide; x++) if (Math.abs(x) < wide - hash(x >> 1, y >> 1, 21) * 3) b.dot(24 + x, y, leaf[0]!);
-    }
-    for (let i = 0; i < half * h * 0.9; i++) {
-      const v = Math.sqrt(hash(i, top, 22)), u = hash(i, top, 23) * 2 - 1, x = 24 + u * half * Math.pow(v, 0.8), y = top + v * h;
-      const lit = 0.62 - v * 0.62 - u * 0.32 + (hash(i, top, 24) - 0.5) * 0.55 + (top < 10 ? 0.12 : 0), tone = leaf[clamp(Math.floor(lit * 3.4 + 1.2), 0, 4)]!;
-      for (let k = 0; k < 3; k++) b.dot(x + Math.sign(u) * k * 0.7, y + k * 0.8, tone);
+  const b = new Easel(48, 56, 21), leaf = ['#0f4640', '#1a5f4c', '#2f7f54', '#589f5a', '#9cc56c'].map(rgb);
+  b.shadow(24, 50, 16, 5, 0.34);
+  paintedTrunk(b, 24, 40, 50, 6, BARK);
+  // 가운데에서 양옆으로 늘어뜨린 넓은 붓질을 아래층부터 쌓는다.
+  for (const [y, half] of [[40, 16], [34, 14.5], [28, 12.5], [22, 10.5], [16, 8], [10, 5]] as const) for (let pass = 0; pass < 4; pass++) for (const side of [-1, 1]) {
+    const n = [2, 3, 2, 1][pass]!;
+    for (let i = 0; i < n; i++) {
+      const u = (i + 0.4 + b.rand(1) * 0.4) / n, tone = pass + (side < 0 ? 1 : 0) - (pass > 1 && side > 0 ? 1 : 0);
+      b.dab(24 + side * half * (0.18 + u * 0.55), y - 2 - pass * 1.4 + u * 3, half * [1, 0.72, 0.6, 0.45][pass]!, [7, 5, 3.6, 2.4][pass]!, side > 0 ? 0.6 + u * 0.2 : Math.PI - 0.6 - u * 0.2, leaf[clamp(tone, 0, 4)]!, side * -1.5);
     }
   }
-  return groundShadow(b.done(), 12, 25, 8, 2.4, 0.34);
+  b.dab(24, 6, 9, 4, Math.PI / 2, leaf[2]!); b.dab(23, 5, 6, 2, Math.PI / 2, leaf[4]!);
+  return b.done();
 }
 
 export function fineBroadleaf(): HTMLCanvasElement {
-  const b = new Brush(48, 56), leaf = ['#1d5a40', '#2f7644', '#519148', '#84b14e', '#c6d870'].map(rgb);
-  trunk(b, 21, 34, 6, 51, '#7a5638');
-  b.line(23, 38, 15, 30, rgb('#4f3823'), 2); b.line(25, 38, 33, 31, rgb('#43301f'), 2);
-  foliage(b, [[24, 27, 13], [13, 25, 10], [35, 25, 10], [31, 16, 10], [16, 16, 10], [23, 11, 9.5]], leaf, 40);
-  for (const [x, y] of [[13, 21], [30, 14], [24, 25], [36, 27], [19, 31]] as const) { b.ball(x + 1, y + 1, 2.2, 2.2, ramp('#d8503a'), 0); b.dot(x, y, rgb('#ffd8b8')); }
-  return groundShadow(b.done(), 12, 25, 8.5, 2.5, 0.34);
+  const b = new Easel(48, 56, 40), leaf = ['#1d5a40', '#2f7644', '#519148', '#84b14e', '#c6d870'].map(rgb);
+  b.shadow(24, 50, 17, 5, 0.34);
+  paintedTrunk(b, 24, 34, 50, 6, BARK);
+  b.mass([[24, 26, 12], [14, 25, 9.5], [34, 25, 9.5], [31, 16, 9.5], [17, 16, 9.5], [24, 12, 8.5]], leaf, 6);
+  // 열매는 물감을 톡 찍은 점이다.
+  for (const [x, y] of [[13, 21], [30, 14], [24, 25], [36, 27], [19, 31]] as const) { b.dab(x, y, 4, 4, 0.8, rgb('#cf4a36'), 0, 0.08); b.dab(x - 0.8, y - 0.9, 1.4, 1.4, 0.8, rgb('#ff9a78'), 0, 0); }
+  return b.done();
 }
 
 export function fineGlowTree(): HTMLCanvasElement {
-  const b = new Brush(48, 56), leaf = ['#0c4a68', '#146a8a', '#2290ab', '#4fc4cc', '#b8f4ea'].map(rgb);
-  trunk(b, 21, 34, 6, 51, '#365c68');
-  foliage(b, [[24, 26, 13], [14, 23, 10], [34, 23, 10], [29, 14, 10], [18, 14, 10]], leaf, 60);
-  for (const [x, y, h] of [[10, 31, 5], [16, 36, 6], [31, 36, 7], [38, 30, 5]] as const) { b.rect(x, y, 1, h, leaf[2]!); b.rect(x - 1, y + h, 3, 3, leaf[4]!); b.dot(x + 1, y + h + 2, leaf[3]!); }
-  for (const y of [38, 43, 47]) b.dot(23, y, leaf[3]!);
-  return groundShadow(b.done(), 12, 25, 8, 2.4, 0.34);
+  const b = new Easel(48, 56, 60), leaf = ['#0c4a68', '#146a8a', '#2290ab', '#4fc4cc', '#b8f4ea'].map(rgb);
+  b.shadow(24, 50, 16, 5, 0.34);
+  paintedTrunk(b, 24, 34, 50, 6, ['#1f3f4c', '#365c68', '#5f8f96']);
+  b.mass([[24, 25, 12], [15, 23, 9.5], [33, 23, 9.5], [29, 14, 9.5], [19, 14, 9.5]], leaf, 6);
+  for (const [x, y, h] of [[10, 31, 6], [16, 36, 7], [32, 36, 8], [38, 30, 6]] as const) { b.dab(x, y + h / 2, h, 1.6, Math.PI / 2, leaf[2]!); b.dab(x, y + h, 3.4, 3.4, 0.8, leaf[4]!, 0, 0.05); }
+  return b.done();
 }
 
 /** 위가 뾰족한 결정 기둥. 왼쪽 면은 밝고 오른쪽 면은 어둡다. */
@@ -173,62 +167,52 @@ export function fineCrystalTree(): HTMLCanvasElement {
   return groundShadow(b.done('#1c102e'), 11, 25, 8, 2.4, 0.36);
 }
 
-/** 이웃한 잎이 서로 겹치는 외계 풀. 캘 수 있으므로 꾸밈 풀보다 넓은 잎과 분홍 꽃으로 눈에 띈다. */
+/** 외계 풀. 캘 수 있으므로 꾸밈 풀보다 크고 분홍·주황 붓 자국으로 눈에 띈다. */
 export function fineAlienGrass(variant: number): HTMLCanvasElement {
-  const b = new Brush(32, 32), leaf = ['#1f6a4c', '#3d8a4c', '#77b050', '#d0e27c'].map(rgb), petal = ramp(variant ? '#ffc46a' : '#ff8fc0');
-  for (let i = 0; i < 11; i++) {
-    const n = hash(i, variant, 77), x0 = 10 + i * 1.2, lean = (i - 5) * 2.1 + (n - 0.5) * 3, h = 13 + n * 9 - Math.abs(i - 5) * 1.2;
-    for (let j = 0; j < h; j++) { const t = j / h, x = x0 + lean * t * t; b.dot(x, 28 - j, leaf[clamp(Math.floor(t * 3 + (i % 2)), 0, 3)]!); if (t < 0.7) b.dot(x + 1, 28 - j, leaf[clamp(Math.floor(t * 3), 0, 3)]!); }
-    if (i % 3 === 1) { const x = Math.round(x0 + lean), y = Math.round(28 - h); b.rect(x - 1, y - 1, 4, 3, petal[2]!); b.rect(x, y - 2, 2, 5, petal[2]!); b.rect(x - 1, y - 1, 2, 1, petal[3]!); b.rect(x, y, 2, 1, petal[4]!); }
+  const b = new Easel(32, 32, 77 + variant), leaf = ['#1c5f48', '#2f7a4a', '#5a9a4c', '#9cc060'].map(rgb), petal = rgb(variant ? '#e8a850' : '#e88ab0');
+  b.shadow(16, 28, 9, 2.6, 0.26);
+  for (let i = 0; i < 9; i++) {
+    const at = (i - 4) / 4, h = 15 + b.rand(1) * 6 - Math.abs(at) * 4, a = -Math.PI / 2 + at * 0.55;
+    b.dab(16 + at * 5 + Math.cos(a) * h * 0.4, 27 - h * 0.45, h, 4.2, a, leaf[[0, 2, 1, 3, 1, 2, 0, 3, 1][i]!]!, at * 2);
+    if (i % 3 === 1) b.dab(16 + at * 6 + Math.cos(a) * h, 26 - h, 4.6, 4, a + 0.6, petal, 0, 0.2);
   }
-  return groundShadow(b.done(), 8, 14, 4.5, 1.3, 0.26);
+  return b.done();
 }
 
 export function fineBerryBush(): HTMLCanvasElement {
-  const b = new Brush(32, 36);
-  foliage(b, [[16, 25, 9], [9, 25, 7.5], [23, 25, 7.5], [20, 18, 7.5], [11, 18, 7.5]], ['#1a5a44', '#2c7648', '#4d954c', '#86b856', '#c8dc78'].map(rgb), 80);
-  for (const [x, y] of [[8, 18], [16, 14], [22, 19], [13, 24], [24, 27], [6, 26], [18, 29]] as const) { b.ball(x + 1, y + 1, 2.3, 2.3, ramp('#e0456f'), 0); b.dot(x, y, rgb('#ffe3ea')); }
-  return groundShadow(b.done(), 8, 16.4, 7, 1.5, 0.32);
+  const b = new Easel(32, 36, 80);
+  b.shadow(16, 33, 13, 3, 0.32);
+  b.mass([[16, 25, 8.5], [9, 25, 7], [23, 25, 7], [20, 18, 7], [12, 18, 7]], ['#1a5a44', '#2c7648', '#4d954c', '#86b856', '#c8dc78'].map(rgb), 5);
+  for (const [x, y] of [[8, 18], [16, 14], [22, 19], [13, 24], [24, 27], [6, 26], [18, 29]] as const) { b.dab(x, y, 4, 4, 0.7, rgb('#d63f68'), 0, 0.08); b.dab(x - 0.8, y - 0.9, 1.4, 1.4, 0.7, rgb('#ffb3c4'), 0, 0); }
+  return b.done();
 }
 
 /** 꾸밈 풀의 그림 번호: 풀포기(빛깔 넷 × 모양 셋), 옅은 키 큰 풀, 낮은 청록 덤불, 꽃 무리(종류마다 둘). */
 export const TUFT = { grass: 0, reed: 12, shrub: 15, flower: 17, count: 17 + FLOWERS.length * 2 } as const;
 
-/** 빈 풀밭을 덮는 풀과 꽃. 테두리 없이 붓 자국만으로 그려 땅에 스며든다. */
+/** 빈 풀밭을 덮는 풀과 꽃. 잎을 하나하나 그리지 않고 붓 자국 몇 번으로 뭉뚱그린다. */
 export function fineTuft(kind: number): HTMLCanvasElement {
-  if (kind >= TUFT.flower) return flowerPatch(Math.floor((kind - TUFT.flower) / 2), kind);
-  if (kind >= TUFT.shrub) {
-    const b = new Brush(44, 24);
-    foliage(b, [[13, 15, 8], [30, 15, 8.5], [22, 12, 9]], ['#0f4f48', '#176454', '#22785a', '#3b9164', '#6fb272'].map(rgb), 120 + kind, 0.75);
+  if (kind >= TUFT.flower) {
+    // 꽃은 물감을 톡톡 찍은 점이다. 밝은 점과 어두운 점이 섞여 무리로 보인다.
+    const b = new Easel(44, 34, 500 + kind), [petal, light] = FLOWERS[Math.floor((kind - TUFT.flower) / 2)]!.map(rgb) as [Rgb, Rgb], deep = mix(petal, [16, 40, 80], 0.35);
+    for (let i = 0; i < 5; i++) b.dab(6 + b.rand(1) * 32, 14 + b.rand(2) * 15, 9, 3.4, -1.1 + b.rand(3) * 0.8, MEADOW_TONES[i % 2]![1 + i % 3]!, 1);
+    for (let i = 0; i < 19; i++) {
+      const size = 2.4 + b.rand(4) * 2.4;
+      b.dab(4 + b.rand(5) * 36, 5 + b.rand(6) * 22, size * 1.25, size, b.rand(7) * 3, i < 5 ? deep : i < 13 ? petal : light, 0, 0.12);
+    }
     return b.done();
   }
-  const reed = kind >= TUFT.reed, b = new Brush(reed ? 36 : 32, reed ? 34 : 18), floor = b.h - 2;
-  const leaf = reed ? ['#5f8a4c', '#8fa864', '#bcc489', '#dfdcb0', '#f6f0d2'].map(rgb) : MEADOW_TONES[Math.floor(kind / 3)]!, n = reed ? 11 : 15;
-  for (let i = 0; i < n; i++) {
-    const k = hash(i, kind, 91), at = (i / (n - 1) - 0.5) * 2, x0 = b.w / 2 + at * (reed ? 9 : 10) + (k - 0.5) * 3, lean = at * 2.4 + (k - 0.4) * 5;
-    const h = (reed ? 16 + k * 14 : 6 + hash(i, kind, 92) * 8) * (1 - Math.abs(at) * 0.3), y0 = floor - Math.floor(hash(i, kind, 93) * 3);
-    for (let j = 0; j < h; j++) {
-      const t = j / h, x = x0 + lean * t * t;
-      b.dot(x, y0 - j, leaf[clamp(Math.floor(t * 4 + k * 1.3), 0, 4)]!, t < 0.15 ? 0.6 : 1);
-      // 키 큰 풀은 끝이 이삭처럼 도톰하다.
-      if (reed ? t > 0.6 && t < 0.95 : t < 0.5) b.dot(x + 1, y0 - j, leaf[clamp(Math.floor(t * 4), 0, 4)]!);
-    }
+  if (kind >= TUFT.shrub) {
+    const b = new Easel(44, 24, 120 + kind);
+    b.mass([[14, 14, 8], [30, 14, 8.5], [22, 11, 8.5]], ['#0f4f48', '#176454', '#22785a', '#3b9164', '#6fb272'].map(rgb), 5.5, 0.75);
+    return b.done();
   }
-  return b.done();
-}
-
-function flowerPatch(kind: number, salt: number): HTMLCanvasElement {
-  const b = new Brush(44, 34), [petal, light, heart] = FLOWERS[kind]!.map(rgb) as [Rgb, Rgb, Rgb], leaf = MEADOW_TONES[1]!;
-  const heads = Array.from({ length: 15 }, (_, i) => [4 + hash(i, salt, 94) * 35, 5 + hash(i, salt, 95) * 20] as const).sort((p, q) => p[1] - q[1]);
-  heads.forEach(([hx, hy], i) => {
-    const x = Math.floor(hx), y = Math.floor(hy), h = 5 + Math.floor(hash(i, salt, 96) * 4);
-    for (let j = 1; j < h; j++) { b.dot(x, y + j, leaf[1]!); if (j === 3) { b.dot(x - 1, y + j, leaf[2]!); b.dot(x + 1, y + j - 1, leaf[3]!); } }
-    // 네댓 장의 꽃잎. 위쪽 꽃잎이 볕을 받는다.
-    const big = hash(i, salt, 97) > 0.25;
-    b.rect(x - 1, y - 1, 3, 3, petal); b.rect(x - 1, y - 1, 2, 1, light);
-    if (big) { b.rect(x - 2, y - 1, 2, 2, light); b.rect(x + 2, y - 1, 1, 3, petal); b.rect(x - 1, y - 2, 3, 1, light); b.rect(x - 1, y + 2, 3, 1, mix(petal, [20, 30, 80], 0.25)); }
-    b.dot(x, y, heart); if (big) b.dot(x + 1, y, heart);
-  });
+  const reed = kind >= TUFT.reed, b = new Easel(reed ? 36 : 32, reed ? 34 : 18, 90 + kind), floor = b.h - 2;
+  const leaf = reed ? ['#6f9654', '#a3b377', '#cfd09c', '#ece6bf'].map(rgb) : MEADOW_TONES[Math.floor(kind / 3)]!, n = reed ? 7 : 6;
+  for (let i = 0; i < n; i++) {
+    const at = (i / (n - 1) - 0.5) * 2, h = (reed ? 18 + b.rand(1) * 12 : 8 + b.rand(1) * 6) * (1 - Math.abs(at) * 0.25), a = -Math.PI / 2 + at * (reed ? 0.22 : 0.6) + (b.rand(2) - 0.35) * 0.3;
+    b.dab(b.w / 2 + at * 8 + Math.cos(a) * h * 0.5, floor - 1 - h * 0.48, h, reed ? 2.4 : 4, a, leaf[reed ? Math.floor(b.rand(3) * 3.6) : 1 + Math.floor(b.rand(3) * 2.7)]!, at * 1.5);
+  }
   return b.done();
 }
 
@@ -323,5 +307,6 @@ export function fineRock(mask: number, variant: number, ore?: readonly [string, 
       crystal(b, x, base, sw, h, t, lean);
     }
   }
-  return b.done(EDGE);
+  // 돌의 잔금을 뭉개 붓으로 넓게 칠한 면만 남긴다. 광석은 멀리서도 알아보게 덜 뭉갠다.
+  return brushed(b.done(EDGE), ore || lump ? 2 : 4);
 }

@@ -135,7 +135,7 @@ export class ObjectLayer {
     const [bloom, red] = flowerDrift(wx + 0.5, wy + 0.5);
     for (let i = 0; i < 3; i++) {
       const roll = (salt: number) => hash(wx * 4 + i, wy, salt);
-      if (roll(952) > (bloom > 0 ? 0.95 : 0.8) - i * 0.2) continue;
+      if (roll(952) > (bloom > 0 ? 0.95 : 0.66) - i * 0.2) continue;
       const key = `${wx},${wy},${i}`;
       seen.add(key);
       let sprite = this.tufts.get(key);

@@ -1,4 +1,5 @@
 import { ART, TILE_PX, clamp, hash, mix, rgb, smoothNoise, type Rgb } from './pixelRefine';
+import { stroke } from './easel';
 
 /**
  * 붓으로 칠한 듯한 풀밭의 색. 짧은 붓 자국의 명암은 한 장을 되풀이하고,
@@ -27,34 +28,36 @@ export function flowerDrift(x: number, y: number): readonly [number, number] {
   return [clamp((v - 0.57) * 7, 0, 1), clamp((smoothNoise(x / 4, y / 3, 986) - 0.5) * 2.6 + 0.5, 0.06, 0.94)];
 }
 
-export const FLOWERS: ReadonlyArray<readonly [petal: string, light: string, heart: string]> = [
-  ['#4f74e6', '#86a6ff', '#dfe8ff'], ['#d8402f', '#ff7a5c', '#4a1420'], ['#f0ead2', '#ffffff', '#e8b83c'],
+export const FLOWERS: ReadonlyArray<readonly [petal: string, light: string]> = [
+  ['#4f74e6', '#8fb0ff'], ['#d8402f', '#ff8060'], ['#e6dcc0', '#fffaf0'],
 ];
 
 /** 그 자리에 피는 꽃의 종류. 무리마다 파랑과 빨강이 섞이고 흰 꽃이 드물게 낀다. */
 export const flowerKind = (red: number, pick: number, rare: number): number => (rare < 0.05 ? 2 : pick < red ? 1 : 0);
 
-const STEPS = 28, SHADES = 16;
+const STEPS = 48, SHADES = 48;
 let shade: Uint8Array | null = null, ragged: Float32Array | null = null, table: Uint32Array | null = null;
 
 function prepare(): void {
-  const N = MEADOW_SHEET, level = new Float32Array(N * N);
+  const N = MEADOW_SHEET, canvas = document.createElement('canvas');
+  canvas.width = canvas.height = N;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = 'rgb(110, 128, 0)';
+  ctx.fillRect(0, 0, N, N);
+  // 넓은 붓질로 덮고 가는 붓질을 얹는다. 빨강에는 명암을, 초록에는 자국마다 다른 풀빛을 적는다.
+  for (const [n, len, width, salt] of [[300, 30, 13, 1], [420, 24, 8, 2], [260, 17, 4.5, 3]] as const) for (let i = 0; i < n; i++) {
+    const r = (k: number) => hash(i, k, 995 + salt), x = r(1) * N, y = r(2) * N, l = len * (0.7 + r(3) * 0.6), w = width * (0.7 + r(4) * 0.6);
+    // 붓은 들판의 결을 따라 비스듬히 흐른다.
+    const flow = -0.55 + (smoothNoise(x / 64, y / 64, 996, N / 64) - 0.5) * 1.8 + (r(5) - 0.5) * 0.5, color: Rgb = [96 + (r(6) - 0.4) * (salt === 3 ? 110 : 64), 128 + (r(7) - 0.5) * 150, 0];
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) if (x + ox > -40 && x + ox < N + 40 && y + oy > -40 && y + oy < N + 40) stroke(ctx, x + ox, y + oy, l, w, flow, color, i * 11 + salt, (r(8) - 0.5) * 6, 0.09);
+  }
+  const data = ctx.getImageData(0, 0, N, N).data;
+  shade = new Uint8Array(N * N);
   ragged = new Float32Array(N * N);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    level[y * N + x] = 0.3 + smoothNoise(x / 16, y / 16, 991, N / 16) * 0.22;
-    ragged[y * N + x] = (smoothNoise(x / 8, y / 8, 993, N / 8) * 0.6 + smoothNoise(x / 2, y / 4, 994, N / 2) * 0.4 - 0.5) * 0.26;
+  for (let i = 0; i < N * N; i++) {
+    shade[i] = clamp(Math.round(data[i * 4]! / 200 * (SHADES - 1)), 0, SHADES - 1);
+    ragged[i] = (data[i * 4 + 1]! / 255 - 0.5) * 0.55;
   }
-  // 위에서 아래로 짧은 붓 자국을 겹쳐, 앞의 풀이 뒤의 풀을 가린다.
-  const strokes = 64 * 62;
-  for (let i = 0; i < strokes; i++) {
-    const y0 = Math.floor((i / strokes) * N + hash(i, 1, 995) * 10), x0 = Math.floor(hash(i, 2, 995) * N);
-    const h = 5 + hash(i, 3, 995) * 7, lean = (hash(i, 4, 995) - 0.4) * 6, tone = (hash(i, 5, 995) - 0.5) * 0.34, wide = hash(i, 6, 995) > 0.55 ? 2 : 1;
-    for (let j = 0; j < h; j++) {
-      const t = j / h, x = Math.round(x0 + lean * t * t), y = y0 - j;
-      for (let k = 0; k < (t < 0.7 ? wide : 1); k++) level[(((y % N) + N) % N) * N + ((((x + k) % N) + N) % N)] = 0.24 + t * 0.42 + tone;
-    }
-  }
-  shade = Uint8Array.from(level, (v) => clamp(Math.round(v * (SHADES - 1)), 0, SHADES - 1));
   table = new Uint32Array(STEPS * SHADES);
   for (let s = 0; s < STEPS; s++) for (let v = 0; v < SHADES; v++) {
     const a = s / (STEPS - 1) * 3, i = Math.min(2, Math.floor(a)), b = v / (SHADES - 1) * 4, j = Math.min(3, Math.floor(b));

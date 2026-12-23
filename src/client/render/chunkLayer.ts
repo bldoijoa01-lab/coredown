@@ -216,12 +216,10 @@ export class ChunkLayer {
     if (ground === GroundType.Grass && obj === TileObjectType.None) {
       const [thick, red] = flowerDrift(wx + 0.5, wy + 0.5);
       for (let i = 0; i < thick * 12; i++) {
-        const x = dx + 2 + Math.floor(hash(wx * 16 + i, wy, 971) * (DOTS - 5)), y = dy + 2 + Math.floor(hash(wx * 16 + i, wy, 972) * (DOTS - 5));
-        const [petal, light, heart] = FLOWERS[flowerKind(red, hash(wx * 16 + i, wy, 973), hash(wx * 16 + i, wy, 974))]!;
-        ctx.fillStyle = 'rgba(14, 62, 50, 0.45)'; ctx.fillRect(x, y + 2, 3, 2);
-        ctx.fillStyle = petal; ctx.fillRect(x, y, 3, 3);
-        ctx.fillStyle = light; ctx.fillRect(x, y, 2, 1);
-        ctx.fillStyle = heart; ctx.fillRect(x + 1, y + 1, 1, 1);
+        const x = dx + 3 + hash(wx * 16 + i, wy, 971) * (DOTS - 7), y = dy + 3 + hash(wx * 16 + i, wy, 972) * (DOTS - 7), size = 1.1 + hash(wx * 16 + i, wy, 975) * 1.1;
+        const [petal, light] = FLOWERS[flowerKind(red, hash(wx * 16 + i, wy, 973), hash(wx * 16 + i, wy, 974))]!;
+        ctx.fillStyle = i % 3 ? petal : light;
+        ctx.beginPath(); ctx.ellipse(x, y, size * 1.3, size, hash(wx * 16 + i, wy, 976) * 3, 0, Math.PI * 2); ctx.fill();
       }
     }
 
