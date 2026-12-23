@@ -2,8 +2,7 @@ import { Texture } from 'pixi.js';
 import { TileObjectType } from '../../core';
 import { fineAttracted, fineBeast, fineBurrower, fineGrazer, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
 import { fineAlienGrass, fineBerryBush, fineBroadleaf, fineCrystalTree, fineGlowTree, finePine, fineRock } from './fineNature';
-import { ROCK_LINK, fineTexture, groundShadow, isFine, isPainted, refine } from './pixelRefine';
-import { brushed } from './easel';
+import { ROCK_LINK, fineTexture, groundShadow, isFine, refine } from './pixelRefine';
 
 export { ROCK_LINK, TILE_PX, smoothNoise } from './pixelRefine';
 
@@ -81,9 +80,7 @@ export function addGroundShadow(
 }
 
 export function toNearestTexture(canvas: HTMLCanvasElement): Texture {
-  // 풀밭과 한 그림으로 보이게, 도트로 그린 것도 붓으로 칠한 면처럼 살짝 뭉갠다.
-  const drawn = isFine(canvas) ? canvas : refine(canvas);
-  return fineTexture(isPainted(drawn) ? drawn : brushed(drawn, 2));
+  return fineTexture(isFine(canvas) ? canvas : refine(canvas));
 }
 
 /** 캐면 없어지는 덩어리: [어두운 면, 밝은 면, 반짝임]. 광맥의 납작한 점과 달리 굵은 결정이 솟아 있다. */
