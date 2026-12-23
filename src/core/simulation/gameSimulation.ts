@@ -1,4 +1,4 @@
-import { buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP } from './build';
+import { CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP } from './build';
 import { FEATURES } from '../config/features';
 import { isParkedCard } from './dawnCards';
 import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
@@ -98,7 +98,7 @@ import {
 } from './playerState';
 import { ThreatSystem, directionLabel } from './threatSystem';
 import { CARD_FX, CARDS, LASTING_CARDS, drawCards, tallyVotes, type CardId } from './dawnCards';
-import { NIGHT, attackCount, bossStrength, createNights, isBossNight, noiseBonus, planAttacks, waveShare, waveTimes, type NightState } from './nightRaids';
+import { NIGHT, attackCount, bossStrength, createNights, isBossNight, noiseBonus, planAttacks, planGreatRaid, strengthCap, waveShare, waveTimes, type NightState } from './nightRaids';
 import { evaluateAdvancements } from './advancements';
 import { evaluateLore } from './lore';
 import { DASH_BOOTS_MULT, GLOVES_COOLDOWN_MULT, HEART_COOLDOWN_SECONDS, HEART_HP_RATIO, MASK_OXYGEN_MULT, RELICS, RELIC_FALLBACK, pickRelic, relicFlag, relicFoundFlag, type RelicSource } from './relics';
@@ -335,7 +335,10 @@ export class GameSimulation {
   /** 이번 밤에 부서진 구조물. 새벽 결산과 자가 수리에 쓴다. */
   private raidFieldCache: { core: TileCoord; at: number; x0: number; y0: number; steps: Int16Array } | null = null;
   private readonly raidWaypoints = new WeakMap<EnemyEntity, { x: number; y: number; direct: boolean; until: number }>();
-  private nightLosses: Array<{ coord: TileCoord; object: TileObjectType }> = [];
+  private nightLosses: Array<{ coord: TileCoord; object: TileObjectType; vein?: TileObjectType }> = [];
+  /** 이번 틱에 코어가 깨졌다. 적을 도는 중에는 치우지 않는다. */
+  private coreFell = false;
+  private readonly repairTimers = new Map<string, number>();
   /** 투표가 동점일 때 정하는 사람. 없으면 월드를 만든 사람. */
   public captainId: string | null = null;
   /** 첫 습격까지 남은 시간. 저장을 불러오면 처음부터 다시 센다. */
@@ -760,7 +763,33 @@ export class GameSimulation {
     this.tickMultiplayer(dt, inputs, isNight);
   }
 
+  /** 접속한 모두가 쓰러져 아침을 기다리는 중인지. */
+  public get fastForward(): boolean {
+    if (!FEATURES.twoNights || !this.coreCoord || !this.nights) return false;
+    const connected = this.getConnectedPlayers();
+    return connected.length > 0 && connected.every((p) => !p.isAlive);
+  }
+
   public tickMultiplayer(
+    dt: number,
+    inputs: ReadonlyMap<string, PlayerInputState>,
+    isNight = false,
+  ): void {
+    const steps = this.fastForward ? FAST_FORWARD_STEPS : 1;
+    for (let i = 0; i < steps; i++) {
+      const wasNight = this.isNight();
+      this.stepWorld(dt, inputs, isNight);
+      if (this.coreFell) this.loseCore();
+      else if (FEATURES.twoNights && wasNight && !this.isNight()) this.wakeDowned();
+      if (steps > 1 && !this.fastForward) break;
+    }
+  }
+
+  private wakeDowned(): void {
+    for (const p of this.players.values()) if (!p.isAlive) this.respawnPlayerAtCore(p, '아침이 밝았어요. 기지에서 일어났어요.');
+  }
+
+  private stepWorld(
     dt: number,
     inputs: ReadonlyMap<string, PlayerInputState>,
     isNight = false,
@@ -844,6 +873,7 @@ export class GameSimulation {
         if (inp.interactPressed) {
           this.handleInteractFor(p, inp.aimWorldX, inp.aimWorldY);
         }
+        if (FEATURES.twoNights) this.handRepair(p, safeDt, inp, beingRevivedBy);
 
         // 설치에 쓴 클릭은 버튼을 뗄 때까지 채굴로 이어지지 않는다.
         if (!inp.primaryHeld || inp.primaryPressed) p.primaryLocked = false;
@@ -1353,13 +1383,14 @@ export class GameSimulation {
         n.noise = noiseBonus(n.night, extraSignal) * (this.hasCard('dim') ? CARD_FX.DIM_NOISE : 1);
         if (night) {
           n.started = true;
+          n.fell = false;
           n.killsAt = this.stats.enemiesKilled;
           this.nightLosses = [];
         }
       }
     }
     // 둥지가 사라진 방향에서는 오지 않는다.
-    const gone = n.attacks.filter((a) => !this.nests.some((nest) => nest.id === a.nestId));
+    const gone = n.attacks.filter((a) => a.nestId >= 0 && !this.nests.some((nest) => nest.id === a.nestId));
     if (gone.length) {
       n.attacks = n.attacks.filter((a) => !gone.includes(a));
       const rest = n.attacks.length ? '' : n.started ? ' 더 올 적이 없어요.' : ' 오늘 밤은 조용해요.';
@@ -1418,15 +1449,20 @@ export class GameSimulation {
 
   private planNight(n: NightState): void {
     Object.assign(n, { planned: true, sent: 0, waves: n.night > 5 || isBossNight(n.night) ? 3 : 2, damaged: false, lost: false, hold: 0 });
-    n.attacks = planAttacks(n.night, this.nests, this.coreCoord!, (raid) => this.guideFlags.has(`raid-seen:${raid}`), (i) => this.nestRand(i + 701, n.night));
+    const rand = (i: number): number => this.nestRand(i + 701, n.night);
+    n.attacks = n.great ? planGreatRaid(n.tier ?? 0, this.nests, this.coreCoord!, rand)
+      : planAttacks(n.night, this.nests, this.coreCoord!, (raid) => this.guideFlags.has(`raid-seen:${raid}`), rand,
+        FEATURES.twoNights ? Math.min(n.night, strengthCap(n.tier ?? 0)) : n.night);
+    if (n.great) n.waves = 3;
     n.raided = n.attacks.length > 0;
-    if (n.attacks.length) this.emitToast(`함선 AI · 오늘 밤(${n.night}번째)은 ${this.describeAttacks(n)}. 지도(M)에서 방향을 확인하세요.`);
+    if (n.attacks.length) this.emitToast(`함선 AI · 오늘 밤(${n.great ? '대습격' : `${n.night}번째`})은 ${this.describeAttacks(n)}. 지도(M)에서 방향을 확인하세요.`);
   }
 
   /** 카드가 바꾼 오늘 밤의 적 수 배율. */
   private get nightEnemyScale(): number {
     return this.threat.getEnemyScaleMultiplier() * (this.hasCard('blood') ? CARD_FX.BLOOD_ENEMIES : 1)
-      * (this.hasCard('silence') ? CARD_FX.SILENCE_ENEMIES : 1) * (this.hasCard('greed') ? CARD_FX.GREED_ENEMIES : 1);
+      * (this.hasCard('silence') ? CARD_FX.SILENCE_ENEMIES : 1) * (this.hasCard('greed') ? CARD_FX.GREED_ENEMIES : 1)
+      * (this.nights?.weak ? CORE_LOSS.WEAK_SCALE : 1);
   }
 
   /** 밤에 시간이 흐르는 빠르기. 1보다 작으면 밤이 길다. */
@@ -1454,19 +1490,21 @@ export class GameSimulation {
     if (!this.activeWaveInProgress) this.raidEntries = [];
     this.activeWaveInProgress = true;
     n.attacks.forEach((a, i) => {
-      const nest = this.nests.find((other) => other.id === a.nestId)!;
-      if (counts[i]) this.spawnWave(counts[i]!, a.directionRad, n.night > 5 ? 2 : 1, nest, this.coreCoord, a.raid, last ? bossStrength(Math.max(5, n.night)) : 0);
+      const nest = this.nests.find((other) => other.id === a.nestId) ?? null;
+      const cap = FEATURES.twoNights ? 5 + (n.tier ?? 0) * 5 : Infinity;
+      const boss = !last ? 0 : n.great ? bossStrength(cap) * GREAT_BOSS_MULT : bossStrength(Math.min(Math.max(5, n.night), cap));
+      if (counts[i]) this.spawnWave(counts[i]!, a.directionRad, n.night > 5 || n.great ? 2 : 1, nest, this.coreCoord, a.raid, boss);
       if (a.raid) this.guideFlags.add(`raid-seen:${a.raid}`);
-      if (n.sent === 0) nest.wavesDispatched += 1;
+      if (n.sent === 0 && nest) nest.wavesDispatched += 1;
     });
     const extra = last ? n.attacks[0] : undefined;
     if (extra && this.hasCard('black')) {
-      this.spawnWave(1, extra.directionRad + 0.3, 1, this.nests.find((nest) => nest.id === extra.nestId)!, this.coreCoord, 'siege', Math.max(0.5, bossStrength(n.night)));
+      this.spawnWave(1, extra.directionRad + 0.3, 1, this.nests.find((nest) => nest.id === extra.nestId) ?? null, this.coreCoord, 'siege', Math.max(0.5, bossStrength(n.night)));
       this.emitToast('검은 결정에 이끌려 대장이 하나 더 나타났어요!');
     }
     n.sent += 1;
     n.hold = NIGHT.WAVE_GAP_SECONDS;
-    this.emitToast(`${n.night}번째 밤 · ${n.sent}/${n.waves}차 습격! ${this.describeAttacks(n)} ×${counts.reduce((a, b) => a + b, 0)}`);
+    this.emitToast(`${n.great ? '대습격' : `${n.night}번째 밤`} · ${n.sent}/${n.waves}차 습격! ${this.describeAttacks(n)} ×${counts.reduce((a, b) => a + b, 0)}`);
   }
 
   private endNight(n: NightState): void {
@@ -1474,6 +1512,10 @@ export class GameSimulation {
     const lost = this.nightLosses;
     this.nightLosses = [];
     const { night, damaged, raided } = n;
+    const won = !!n.great && !n.lost;
+    if (won) this.winGreatRaid(n);
+    if (!n.lost) n.weak = Math.max(0, (n.weak ?? 0) - 1);
+    Object.assign(n, { great: false, greatVotes: [] });
     Object.assign(n, { planned: false, started: false, sent: 0, remaining: 0, noise: 0, braced: [], phoenix: [], backupUsed: 0 });
     n.attacks = [];
     if (n.lost) { this.emitToast('날이 밝았어요. 같은 밤을 다시 준비해요.'); return; }
@@ -1736,6 +1778,11 @@ export class GameSimulation {
       }
 
       p.reviveProgress = Math.max(0, p.reviveProgress - dt * 2);
+      if (FEATURES.twoNights && this.coreCoord && this.nights) {
+        // 남은 시간은 아침까지다. 일어나는 것은 wakeDowned가 한다.
+        p.downedTimer = ((0.2 - this.timeOfDay + 1) % 1) * BALANCE.DAY_CYCLE_SECONDS;
+        return;
+      }
       p.downedTimer -= dt;
       if (p.downedTimer <= 0 || input.skipBleedoutPressed) {
         this.dropPartialInventoryFor(p);
@@ -1778,7 +1825,7 @@ export class GameSimulation {
 
   public skipBleedout(playerId = this.localPlayerId): void {
     const p = this.players.get(playerId);
-    if (!p) return;
+    if (!p || (FEATURES.twoNights && this.coreCoord && this.nights)) return;
     if (p.lifeState === 'downed') {
       this.dropPartialInventoryFor(p);
       p.lifeState = 'respawning';
@@ -1790,7 +1837,7 @@ export class GameSimulation {
     }
   }
 
-  private respawnPlayerAtCore(p: PlayerState): void {
+  private respawnPlayerAtCore(p: PlayerState, message = '코어에서 부활했습니다! 떨어진 가방을 회수하세요.'): void {
     const r = p.respawnCoord;
     p.x = r.x + 0.5;
     p.y = r.y + 0.5;
@@ -1805,7 +1852,7 @@ export class GameSimulation {
     p.respawnTimer = 0;
     p.reviveProgress = 0;
     p.invulnTimer = 1.5;
-    this.emitToast('코어에서 부활했습니다! 떨어진 가방을 회수하세요.', p.id);
+    this.emitToast(message, p.id);
   }
 
   private tryPickupDropBagsFor(p: PlayerState): void {
@@ -1890,7 +1937,7 @@ export class GameSimulation {
       if (others > 0) {
         this.emitToast(`${p.name}님이 쓰러졌습니다! 근처에서 상호작용(우클릭)을 ${this.reviveSeconds}초간 눌러 구조하세요.`);
       } else {
-        this.emitToast('쓰러졌습니다! (구조 제한 30초 · 솔로는 R키로 코어 부활)', p.id);
+        this.emitToast(FEATURES.twoNights && this.coreCoord && this.nights ? '쓰러졌습니다!' : '쓰러졌습니다! (구조 제한 30초 · 솔로는 R키로 코어 부활)', p.id);
       }
     }
   }
@@ -2305,7 +2352,18 @@ export class GameSimulation {
     p.swingCooldownTimer = p.swingInterval;
   }
 
-  private tryRepairStructure(target: TileCoord, amount: number, playerId: string): boolean {
+  /** 우클릭을 누르고 있으면 겨눈 건물을 고친다. 재료는 들지 않는다. */
+  private handRepair(p: PlayerState, dt: number, inp: PlayerInputState, reviving: ReadonlyMap<string, PlayerState>): void {
+    const busy = !inp.interactHeld || [...reviving.values()].includes(p);
+    const target = busy ? null : this.getAimedTile(inp.aimWorldX, inp.aimWorldY, p.id);
+    if (!target || !this.isWithinReach(target, p.id)) { this.repairTimers.delete(p.id); return; }
+    const time = (this.repairTimers.get(p.id) ?? 0) + dt;
+    if (time < HAND_REPAIR.SECONDS) { this.repairTimers.set(p.id, time); return; }
+    this.repairTimers.set(p.id, 0);
+    this.tryRepairStructure(target, HAND_REPAIR.HP * (this.hasCard('mechanic') ? CARD_FX.MECHANIC_REPAIR : 1), p.id, true);
+  }
+
+  private tryRepairStructure(target: TileCoord, amount: number, playerId: string, quiet = false): boolean {
     const tile = this.world.getTile(target);
     if (!isPlayerBuiltStructure(tile.object)) {
       return false;
@@ -2324,7 +2382,7 @@ export class GameSimulation {
         maxHp: this.coreState.maxHp,
       };
       for (const l of this.structureRepairedListeners) l(ev);
-      this.emitToast(`기지 코어 수리 +${gained} (${this.coreState.hp}/${this.coreState.maxHp})`, playerId);
+      if (!quiet) this.emitToast(`기지 코어 수리 +${gained} (${this.coreState.hp}/${this.coreState.maxHp})`, playerId);
       return true;
     }
     if (tile.objectHp >= tile.objectMaxHp) {
@@ -2338,6 +2396,7 @@ export class GameSimulation {
     }
     this.world.setTile(target, tile);
     this.emitTileDamaged({ coord: target, hp: tile.objectHp, maxHp: tile.objectMaxHp });
+    if (quiet) return true;
     const ev: StructureRepairedEvent = {
       coord: target,
       amount: gained,
@@ -3082,7 +3141,7 @@ export class GameSimulation {
     if (this.activeWaveInProgress && !byPlayer && def.isPlayerBuilt) {
       this.raidEntries.push({ kind: 'structure', coord: { ...target }, object: broken });
     }
-    if (this.nights?.started && !byPlayer && def.isPlayerBuilt) this.nightLosses.push({ coord: { ...target }, object: broken });
+    if (this.nights && !byPlayer && def.isPlayerBuilt) this.nightLosses.push({ coord: { ...target }, object: broken, vein: this.miners.get(tileKey(target))?.vein });
 
     tile.object = TileObjectType.None;
     tile.objectHp = 0;
@@ -3801,6 +3860,10 @@ export class GameSimulation {
     const p = this.players.get(playerId);
     const core = this.coreState;
     if (!p || !core || !this.coreCoord) return { ok: false, reason: 'no_core' };
+    if (FEATURES.twoNights) {
+      this.emitToast('코어 등급은 대습격을 이기면 올라가요.', playerId);
+      return { ok: false, reason: 'great_raid_only' };
+    }
     if (core.level >= 3) {
       this.emitToast('코어가 이미 최고 등급(Lv.3)입니다.', playerId);
       return { ok: false, reason: 'max_level' };
@@ -5814,7 +5877,7 @@ export class GameSimulation {
       enemy.facingX = Math.cos(ang) > 0 ? -1 : 1;
       if (sourceNest) enemy.raidTarget = { ...target };
       if (raid) enemy.raid = raid;
-      if (this.nights?.started && this.nights.night === 1) enemy.attackDamage = Math.ceil(enemy.attackDamage / 2);
+      if (this.nights?.started && this.nights.night === 1 && !this.nights.great) enemy.attackDamage = Math.ceil(enemy.attackDamage / 2);
       if (raid === 'rush') enemy.hp = enemy.maxHp = Math.max(10, Math.round(enemy.maxHp * 0.6));
       // 가운데 한 마리가 대장이다.
       if (raid === 'siege' && leaderScale > 0 && i === Math.floor(effectiveCount / 2)) {
@@ -7015,7 +7078,9 @@ export class GameSimulation {
       for (const l of this.coreDamagedListeners) {
         l({ coord, remainingHp: core.hp, maxHp: core.maxHp, shielded: false });
       }
-      if (core.hp <= 0) {
+      if (core.hp <= 0 && FEATURES.twoNights && this.nights && !this.hardcore) {
+        this.coreFell = true;
+      } else if (core.hp <= 0) {
         this.phase = GamePhase.GameOver;
         this.emitToast(
           this.hardcore
@@ -7064,6 +7129,131 @@ export class GameSimulation {
       this.world.setTile(coord, tile);
       this.emitTileDamaged({ coord, hp: tile.objectHp, maxHp: tile.objectMaxHp });
     }
+  }
+
+  /** 코어가 깨졌다. 게임은 이어지고 아침에 함선에서 다시 켜진다. */
+  private loseCore(): void {
+    this.coreFell = false;
+    const n = this.nights!, core = this.coreState!;
+    const first = !n.losses;
+    n.losses = (n.losses ?? 0) + 1;
+    this.clearRaid();
+    if (first) {
+      this.restoreLosses();
+    } else {
+      for (const [id, count] of this.stock) this.stock.set(id, Math.floor(count * (1 - CORE_LOSS.STOCK)));
+      this.setCoreLevel(Math.max(1, core.level - 1) as 1 | 2 | 3);
+      const buildings = this.world.getModifiedTiles().filter(({ newTile }) => newTile.object !== TileObjectType.Chest && buildingFor(newTile.object));
+      for (const { coord } of buildings) this.destroyTileObject(coord, null);
+    }
+    core.hp = core.maxHp;
+    const tile = this.world.getTile(core.coord);
+    if (tile.object === TileObjectType.Core) { tile.objectHp = tile.objectMaxHp; this.world.setTile(core.coord, tile); }
+    this.nightLosses = [];
+    Object.assign(n, { planned: false, started: false, sent: 0, remaining: 0, noise: 0, hold: 0, attacks: [], braced: [], phoenix: [], backupUsed: 0,
+      great: false, greatVotes: [], weak: CORE_LOSS.WEAK_NIGHTS, fell: true });
+    if (this.timeOfDay >= 0.2) this.day += 1;
+    this.timeOfDay = 0.2;
+    for (const p of this.players.values()) this.respawnPlayerAtCore(p, '코어가 다시 켜졌어요. 기지에서 일어났어요.');
+    this.emitToast(first
+      ? '코어가 깨졌지만 함선이 다시 켰어요. 부서진 건물까지 모두 되살렸어요.'
+      : `코어가 깨졌어요. 창고 자원 ${CORE_LOSS.STOCK * 100}%와 코어 등급 1, 본진 건물을 잃었어요.`);
+  }
+
+  private clearRaid(): void {
+    this.enemies.length = 0;
+    this.projectiles.length = 0;
+    this.grenades.length = 0;
+    this.sporeClouds.length = 0;
+    this.wokenSites.clear();
+    this.activeWaveInProgress = false;
+    this.raidEntries = [];
+    this.threat.isWarningActive = false;
+    this.threat.timeUntilNextWave = 0;
+  }
+
+  /** 그 밤에 부서진 건물을 되세우고 다친 건물을 모두 고친다. */
+  private restoreLosses(): void {
+    for (const { coord, object, vein } of this.nightLosses) {
+      const tile = this.world.getTile(coord);
+      if (object === TileObjectType.AutoMiner ? vein === undefined : tile.object !== TileObjectType.None) continue;
+      const key = tileKey(coord);
+      this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, object));
+      if (object === TileObjectType.Chest) this.chests.set(key, new Inventory(CHEST_INVENTORY_SLOTS));
+      else if (object === TileObjectType.Furnace) this.furnaces.set(key, { coord: { ...coord }, fuel: 0, inputOre: ItemId.None, inputCount: 0, outputIngot: ItemId.None, outputCount: 0, progress: 0 });
+      else if (object === TileObjectType.Turret) {
+        this.turrets.set(key, { coord: { ...coord }, ammo: 0, maxAmmo: BALANCE.TURRET_MAX_AMMO, fireTimer: 0, aimAngleRad: 0, targetEnemyId: null });
+        this.addPowerNodeFor(coord, 'consumer', this.turretWatts);
+      } else if (object === TileObjectType.Relay) this.addPowerNodeFor(coord, 'relay', BALANCE.POWER_RELAY_WATTS);
+      else if (object === TileObjectType.AutoMiner) {
+        this.miners.set(key, { coord: { ...coord }, vein: vein!, progress: 0, stored: 0 });
+        this.addPowerNodeFor(coord, 'consumer', MINER_WATTS);
+      }
+    }
+    for (const { coord, newTile } of this.world.getModifiedTiles()) {
+      if (!isPlayerBuiltStructure(newTile.object) || newTile.objectHp >= newTile.objectMaxHp) continue;
+      const tile = this.world.getTile(coord);
+      tile.objectHp = tile.objectMaxHp;
+      this.world.setTile(coord, tile);
+    }
+  }
+
+  /** 함선을 켠 직후의 연습 습격이 남아 있는지. */
+  public get practicing(): boolean {
+    return this.guideFlags.has(PROLOGUE_START) && nextPrologueWave(this.guideFlags) !== null;
+  }
+
+  /** 낮에 코어에서 대습격에 동의한다. 접속자의 과반이면 그날 밤에 온다. */
+  public callGreatRaid(playerId = this.localPlayerId): boolean {
+    const n = this.nights;
+    const p = this.players.get(playerId);
+    if (!FEATURES.twoNights || !n || !p?.isAlive || !this.coreCoord || n.great) return false;
+    if (this.practicing) {
+      this.emitToast('연습 습격을 먼저 막아 주세요.', playerId);
+      return false;
+    }
+    if (n.started || this.isNight()) {
+      this.emitToast('대습격은 낮에 부를 수 있어요.', playerId);
+      return false;
+    }
+    const connected = this.getConnectedPlayers().map((other) => other.id);
+    const votes = (n.greatVotes ?? []).filter((id) => connected.includes(id) && id !== playerId);
+    if (!(n.greatVotes ?? []).includes(playerId)) votes.push(playerId);
+    n.greatVotes = votes;
+    if (votes.length * 2 <= connected.length) {
+      this.emitToast(`${p.name}님이 대습격을 부르자고 해요 (${votes.length}/${Math.floor(connected.length / 2) + 1}). 코어에서 동의할 수 있어요.`);
+      return true;
+    }
+    Object.assign(n, { great: true, greatVotes: [], planned: false });
+    this.emitToast('대습격을 불렀어요! 오늘 밤 세 방향에서 몰려와요.');
+    return true;
+  }
+
+  private winGreatRaid(n: NightState): void {
+    n.tier = (n.tier ?? 0) + 1;
+    const core = this.coreState!;
+    const level = Math.min(3, core.level + 1) as 2 | 3;
+    const grown = level > core.level;
+    this.setCoreLevel(level);
+    this.emitToast(grown ? `대습격을 막아 냈어요! 코어가 Lv.${level}이 됐어요.` : '대습격을 막아 냈어요! 밤이 더 거세지고 그만큼 더 버틸 만해졌어요.');
+  }
+
+  private setCoreLevel(level: 1 | 2 | 3): void {
+    const core = this.coreState!;
+    const cfg = CORE_LEVELS[level];
+    const hpDelta = cfg.maxHp - core.maxHp;
+    core.level = level;
+    core.maxHp = cfg.maxHp;
+    core.hp = Math.min(cfg.maxHp, core.hp + Math.max(0, hpDelta));
+    this.coreBuildRadius = cfg.buildRadius;
+    this.threat.coreLevel = level;
+    const tile = this.world.getTile(core.coord);
+    if (tile.object === TileObjectType.Core) {
+      tile.objectMaxHp = cfg.maxHp;
+      tile.objectHp = core.hp;
+      this.world.setTile(core.coord, tile);
+    }
+    this.syncCorePowerNode();
   }
 
   public recoverFromGameOver(): boolean {

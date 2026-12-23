@@ -541,6 +541,9 @@ export function applyClientAction(
     case 'build':
       sim.tryBuild(action.buildingId, action.x, action.y, playerId);
       break;
+    case 'call_great_raid':
+      sim.callGreatRaid(playerId);
+      break;
     case 'deposit_stock':
       sim.depositStock(playerId);
       break;

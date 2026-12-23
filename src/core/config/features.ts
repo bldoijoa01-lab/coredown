@@ -11,6 +11,8 @@ export const FEATURES = {
   turretAmmo: false,
   /** 2단계: 건물 목록에서 바로 짓기, 팀 창고, 연결기, 마르지 않는 광맥. */
   teamBuild: true,
+  /** 3단계: 게임 오버 없는 코어 파괴, 직접 수리, 아침 부활, 대습격. */
+  twoNights: true,
 };
 
-export const CLASSIC_FEATURES = { power: true, oxygen: true, hunger: true, turretAmmo: true, teamBuild: false } as const;
+export const CLASSIC_FEATURES = { power: true, oxygen: true, hunger: true, turretAmmo: true, teamBuild: false, twoNights: false } as const;

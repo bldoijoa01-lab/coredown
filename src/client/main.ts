@@ -714,7 +714,7 @@ async function bootstrap(): Promise<void> {
         const mission = document.createElement('div');
         mission.className = 'mission-banner';
         mission.setAttribute('role', 'status');
-        mission.innerHTML = '<small>생존 목표</small><strong>습격을 막으며 탈출 로켓을 만들어라</strong>';
+        mission.innerHTML = `<small>생존 목표</small><strong>${FEATURES.twoNights ? '밤을 막고 기지를 키워라' : '습격을 막으며 탈출 로켓을 만들어라'}</strong>`;
         hudRoot.append(mission);
         // 다른 화면 전환 애니메이션이 먼저 끝날 수 있어 시간으로 지운다.
         window.setTimeout(() => mission.remove(), 7000);

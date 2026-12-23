@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BALANCE, BiomeType, CARD_IDS, GameSimulation, GroundType, ItemId, NEW_WORLD_LAYOUT, NIGHT, TileObjectType, applyClientAction, applyStatePacket, attackCount,
+  BALANCE, BiomeType, CARD_IDS, GamePhase, GameSimulation, GroundType, ItemId, NEW_WORLD_LAYOUT, NIGHT, TileObjectType, applyClientAction, applyStatePacket, attackCount,
   buildStatePacket, createEmptyInput, createTileWithObject, deserializeSimulation, drawCards, noiseBonus, planAttacks, prologueWaveFlag,
   serializeSimulation, tallyVotes, waveShare, type CardId,
 } from '../src/core';
@@ -135,13 +135,13 @@ describe('밤마다 오는 습격', () => {
     const sim = base();
     sim.nights!.night = 5;
     toDusk(sim);
-    run(sim, 152, () => { sim.coreState!.hp = sim.coreState!.maxHp; });
+    run(sim, 152, () => { sim.coreState!.hp = sim.coreState!.maxHp; sim.player.hp = sim.player.maxHp; });
     expect(sim.enemies.filter((e) => e.leader)).toHaveLength(1);
     const boss = sim.enemies.find((e) => e.leader)!;
     sim['enemyAttackStructure'](sim.coreCoord!, 1, boss);
-    run(sim, 90, () => { for (const e of raiders(sim)) { e.x = sim.coreCoord!.x + 40; e.y = sim.coreCoord!.y; } });
+    run(sim, 90, () => { sim.player.hp = sim.player.maxHp; for (const e of raiders(sim)) { e.x = sim.coreCoord!.x + 40; e.y = sim.coreCoord!.y; } });
     expect(sim.nights!.started).toBe(true);
-    run(sim, 60, () => { for (const e of raiders(sim)) { e.x = sim.coreCoord!.x + 40; e.y = sim.coreCoord!.y; } });
+    run(sim, 60, () => { sim.player.hp = sim.player.maxHp; for (const e of raiders(sim)) { e.x = sim.coreCoord!.x + 40; e.y = sim.coreCoord!.y; } });
     expect(raiders(sim)).toHaveLength(0);
     expect(sim.nights!.dawn!.options).toHaveLength(3);
   });
@@ -151,8 +151,9 @@ describe('밤마다 오는 습격', () => {
     toDusk(sim);
     run(sim, 20);
     sim['enemyAttackStructure'](sim.coreCoord!, 1e9);
-    sim.recoverFromGameOver();
-    run(sim, 240);
+    run(sim, 1);
+    expect(sim.phase).not.toBe(GamePhase.GameOver);
+    expect(sim.coreState!.hp).toBe(sim.coreState!.maxHp);
     expect(raiders(sim)).toHaveLength(0);
     expect(sim.nights).toMatchObject({ night: 1, dawn: null, started: false });
   });

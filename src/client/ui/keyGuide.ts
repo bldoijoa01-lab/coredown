@@ -37,7 +37,7 @@ export function keyGuide(s: KeyGuideState): KeyHint[] {
     return [hint('클릭', '집기·놓기'), hint('우클릭', '반 집기·1개 놓기'), hint('Shift+클릭', '바로 옮기기'), hint('E', '닫기')];
   }
   if (s.panel) return [hint('E', '닫기')];
-  if (s.downed) return [hint('R', '구조 포기하고 부활')];
+  if (s.downed) return FEATURES.twoNights ? [] : [hint('R', '구조 포기하고 부활')];
   if (s.respawning) return [];
   const hints: KeyHint[] = [];
   // 렌치를 들면 우클릭은 사용이 아니라 회수다. 코어만 예외로 콘솔이 열린다.

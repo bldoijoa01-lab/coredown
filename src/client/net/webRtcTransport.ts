@@ -510,6 +510,10 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.tryBuild(buildingId, x, y);
   }
 
+  public requestCallGreatRaid(): void {
+    this.sim.callGreatRaid();
+  }
+
   public requestDepositStock(): void {
     this.sim.depositStock();
   }
@@ -900,6 +904,10 @@ export class WebRtcClientTransport implements IGameTransport {
   }
   public requestBuild(buildingId: string, x: number, y: number): void {
     this.sendAction({ type: 'build', buildingId, x, y });
+  }
+
+  public requestCallGreatRaid(): void {
+    this.sendAction({ type: 'call_great_raid' });
   }
 
   public requestDepositStock(): void {

@@ -19,6 +19,14 @@ export const STOCK_CAP = 500;
 /** 코어를 켜면 창고에 들어 있는 재료. 채굴기·연결기·포탑을 바로 지을 만큼이다. */
 export const STARTING_STOCK: readonly (readonly [ItemId, number])[] = [[ItemId.Wood, 60], [ItemId.Stone, 40]];
 
+/** 두 번째부터 코어를 잃으면. */
+export const CORE_LOSS = { STOCK: 0.8, WEAK_NIGHTS: 2, WEAK_SCALE: 0.6 } as const;
+/** 손으로 고치는 속도: SECONDS마다 HP만큼. */
+export const HAND_REPAIR = { SECONDS: 0.4, HP: 16 } as const;
+/** 모두 쓰러졌을 때 시간이 흐르는 배수. */
+export const FAST_FORWARD_STEPS = 12;
+export const GREAT_BOSS_MULT = 1.6;
+
 const c = (id: ItemId, count: number) => ({ id, count });
 
 export const BUILDINGS: readonly BuildingSpec[] = [
