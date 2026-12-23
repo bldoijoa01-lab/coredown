@@ -1,6 +1,6 @@
 import { GroundType } from '../../core';
 import { ART, Brush, ROCK_LINK, TILE_PX, clamp, groundShadow, hash, mix, ramp, rgb, smoothNoise, type Rgb } from './pixelRefine';
-import { Easel, brushed } from './easel';
+import { DOT, Easel, banded, brushed } from './easel';
 import { FLOWERS, MEADOW_TONES, meadowTile } from './meadow';
 
 /** 땅·나무·바위. 좌표는 촘촘한 도트(타일 한 칸 = 32)이고, 그림자만 16칸 기준이다. */
@@ -71,7 +71,15 @@ function softened(sheet: HTMLCanvasElement, radius: number): HTMLCanvasElement {
   wide.width = wide.height = SHEET + pad * 2; out.width = out.height = SHEET;
   const ctx = wide.getContext('2d')!;
   for (const x of [-SHEET, 0, SHEET]) for (const y of [-SHEET, 0, SHEET]) ctx.drawImage(sheet, x + pad, y + pad);
-  out.getContext('2d')!.drawImage(brushed(wide, radius, 1), -pad, -pad);
+  const to = out.getContext('2d')!;
+  to.drawImage(brushed(wide, radius, 1), -pad, -pad);
+  const image = to.getImageData(0, 0, SHEET, SHEET), d = image.data;
+  for (let y = 0; y < SHEET; y++) for (let x = 0; x < SHEET; x++) {
+    const p = (y * SHEET + x) * 4, q = ((y - y % DOT) * SHEET + x - x % DOT) * 4;
+    if (p === q) [d[p], d[p + 1], d[p + 2]] = banded(d[p]!, d[p + 1]!, d[p + 2]!, x / DOT, y / DOT);
+    else { d[p] = d[q]!; d[p + 1] = d[q + 1]!; d[p + 2] = d[q + 2]!; }
+  }
+  to.putImageData(image, 0, 0);
   return out;
 }
 
@@ -307,6 +315,7 @@ export function fineRock(mask: number, variant: number, ore?: readonly [string, 
       crystal(b, x, base, sw, h, t, lean);
     }
   }
-  // 돌의 잔금을 뭉개 붓으로 넓게 칠한 면만 남긴다. 광석은 멀리서도 알아보게 덜 뭉갠다.
-  return brushed(b.done(EDGE), ore || lump ? 2 : 4);
+  // 돌의 잔금을 뭉개 붓으로 넓게 칠한 면만 남긴다. 광석은 멀리서도 알아보게 선명한 도트로 둔다.
+  const rock = b.done(EDGE);
+  return ore || lump ? rock : brushed(rock, 4);
 }

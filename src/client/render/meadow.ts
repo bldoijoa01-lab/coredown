@@ -1,5 +1,5 @@
 import { ART, TILE_PX, clamp, hash, mix, rgb, smoothNoise, type Rgb } from './pixelRefine';
-import { stroke } from './easel';
+import { DOT, stroke } from './easel';
 
 /**
  * 붓으로 칠한 듯한 풀밭의 색. 짧은 붓 자국의 명암은 한 장을 되풀이하고,
@@ -35,7 +35,8 @@ export const FLOWERS: ReadonlyArray<readonly [petal: string, light: string]> = [
 /** 그 자리에 피는 꽃의 종류. 무리마다 파랑과 빨강이 섞이고 흰 꽃이 드물게 낀다. */
 export const flowerKind = (red: number, pick: number, rare: number): number => (rare < 0.05 ? 2 : pick < red ? 1 : 0);
 
-const STEPS = 48, SHADES = 48;
+/** 풀빛과 명암의 단계 수. 적을수록 도트 그림답게 색이 또렷이 나뉜다. */
+const STEPS = 13, SHADES = 9;
 let shade: Uint8Array | null = null, ragged: Float32Array | null = null, table: Uint32Array | null = null;
 
 function prepare(): void {
@@ -78,10 +79,13 @@ export function meadowTile(wx: number, wy: number): HTMLCanvasElement {
   const N = MEADOW_SHEET, ox = (((wx % 8) + 8) % 8) * T, oy = (((wy % 8) + 8) % 8) * T, out = new Uint32Array(image!.data.buffer);
   // 색은 천천히 바뀌므로 네 구석에서만 구해 잇는다. 이웃 칸과 구석을 나눠 가져 이음매가 없다.
   const a = meadowTone(wx, wy), b = meadowTone(wx + 1, wy), c = meadowTone(wx, wy + 1), d = meadowTone(wx + 1, wy + 1);
-  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+  for (let y = 0; y < T; y += DOT) for (let x = 0; x < T; x += DOT) {
     const u = x / T, v = y / T, at = (oy + y) * N + ox + x;
     const tone = (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v + ragged![at]!;
-    out[y * T + x] = table![Math.round(clamp(tone, 0, 1) * (STEPS - 1)) * SHADES + shade![at]!]!;
+    // 풀빛이 바뀌는 경계는 도트를 엇갈려 찍어 잇는다.
+    const mixed = clamp(Math.round(clamp(tone, 0, 1) * (STEPS - 1) + ((x + y) / DOT & 1 ? 0.12 : -0.12)), 0, STEPS - 1);
+    const color = table![mixed * SHADES + shade![at]!]!;
+    for (let j = 0; j < DOT; j++) out.fill(color, (y + j) * T + x, (y + j) * T + x + DOT);
   }
   tile.getContext('2d')!.putImageData(image!, 0, 0);
   return tile;

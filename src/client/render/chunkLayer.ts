@@ -12,6 +12,7 @@ import {
   type WorldMap,
 } from '../../core';
 import { drawGround } from './fineNature';
+import { DOT } from './easel';
 import { FLOWERS, flowerDrift, flowerKind } from './meadow';
 import { ART, hash } from './pixelRefine';
 import { TILE_PX, isRockWall, smoothNoise } from './pixelSprites';
@@ -216,10 +217,10 @@ export class ChunkLayer {
     if (ground === GroundType.Grass && obj === TileObjectType.None) {
       const [thick, red] = flowerDrift(wx + 0.5, wy + 0.5);
       for (let i = 0; i < thick * 12; i++) {
-        const x = dx + 3 + hash(wx * 16 + i, wy, 971) * (DOTS - 7), y = dy + 3 + hash(wx * 16 + i, wy, 972) * (DOTS - 7), size = 1.1 + hash(wx * 16 + i, wy, 975) * 1.1;
+        const snap = (salt: number) => 2 + Math.floor(hash(wx * 16 + i, wy, salt) * (DOTS - 6) / DOT) * DOT, x = dx + snap(971), y = dy + snap(972);
         const [petal, light] = FLOWERS[flowerKind(red, hash(wx * 16 + i, wy, 973), hash(wx * 16 + i, wy, 974))]!;
-        ctx.fillStyle = i % 3 ? petal : light;
-        ctx.beginPath(); ctx.ellipse(x, y, size * 1.3, size, hash(wx * 16 + i, wy, 976) * 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = petal; ctx.fillRect(x, y, i % 3 ? DOT : DOT * 2, DOT);
+        if (i % 3 === 0) { ctx.fillStyle = light; ctx.fillRect(x, y - DOT, DOT, DOT); }
       }
     }
 

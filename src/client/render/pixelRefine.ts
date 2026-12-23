@@ -65,7 +65,6 @@ const fine = new WeakSet<HTMLCanvasElement>();
 /** 붓질로 이미 두 배 촘촘히 칠한 그림. 다시 키우지 않는다. */
 const painted = new WeakSet<HTMLCanvasElement>();
 export function markPainted(canvas: HTMLCanvasElement): HTMLCanvasElement { fine.add(canvas); painted.add(canvas); return canvas; }
-export const isPainted = (canvas: HTMLCanvasElement): boolean => painted.has(canvas);
 export const isFine = (canvas: HTMLCanvasElement): boolean => fine.has(canvas);
 
 const REACH = 14;
