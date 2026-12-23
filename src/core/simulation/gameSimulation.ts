@@ -2,7 +2,7 @@ import { ERA_NAMES, LAB_PER_SECOND, MAX_TIER, RESEARCH_EFFECT, createTech, curre
 import { BUG_SPEED, DAY_EVENTS, EVENT_MAX, ROBOT_SPEED, merchantOffers, type DayEvent, type DayEventKind } from './dayEvents';
 import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost, type Region } from './outposts';
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
-import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS, DRAG_BUILDINGS, buildingForItem } from './build';
+import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, BENCH_NAMES, PLATE_ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS, DRAG_BUILDINGS, buildingForItem } from './build';
 import { isParkedCard } from './dawnCards';
 import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
@@ -2738,9 +2738,35 @@ export class GameSimulation {
       if (object === TileObjectType.CookTable) found.add('cook');
       else if (object === TileObjectType.AlloyFurnace) found.add('alloy');
       else if (object === TileObjectType.Furnace) found.add('furnace');
-      else if (object === TileObjectType.Workbench) found.add('workshop');
+      else if (object === TileObjectType.Workbench) {
+        // 위 단계 제작대는 아래 단계 일도 한다.
+        const tier = this.benchTierAt(this.world.anchorOf({ x: x + dx, y: y + dy, layer: p.layer }));
+        found.add('workshop');
+        if (tier >= 2) found.add('advanced');
+        if (tier >= 3) found.add('elite');
+      }
     }
     return found;
+  }
+
+  private benchTierAt(coord: TileCoord): number {
+    const kind = this.buildingMod(coord)?.kind;
+    return kind === 'elite' ? 3 : kind === 'advanced' ? 2 : 1;
+  }
+
+  /** 곁에 있는 가장 높은 제작대 단계. 없으면 0. */
+  public benchTier(playerId = this.localPlayerId): number {
+    const near = this.nearStations(playerId);
+    return near.has('elite') ? 3 : near.has('advanced') ? 2 : near.has('workshop') ? 1 : 0;
+  }
+
+  /** 아직 안 쓴 고대 칩. */
+  public get chips(): number {
+    return (this.nights?.data ?? 0) - (this.nights?.chipsSpent ?? 0);
+  }
+
+  private spendChips(count: number): void {
+    if (this.nights && count) this.nights.chipsSpent = Math.max(0, (this.nights.chipsSpent ?? 0) + count);
   }
 
   public isNearWorkbench(radius = 3.5, playerId = this.localPlayerId): boolean {
@@ -3303,11 +3329,13 @@ export class GameSimulation {
     const spec = findBuilding(buildingId);
     const p = this.players.get(playerId);
     if (!this.nights || !spec || !p?.isAlive) return '만들 수 없어요.';
-    if (!DIRECT_BUILDINGS.has(buildingId) && !this.nearStations(playerId).has('workshop')) return '제작소 곁에서 만들 수 있어요.';
+    const bench = spec.bench ?? 1;
+    if (!DIRECT_BUILDINGS.has(buildingId) && this.benchTier(playerId) < bench) return `${BENCH_NAMES[bench]} 곁에서 만들 수 있어요.`;
     const locked = this.lockedBy(buildingId);
     if (locked) return this.unlockHint(locked, '만들');
     if (buildingId === 'rocket' && this.rocketState) return '탈출 로켓은 하나만 지을 수 있어요.';
     if ((this.nights.orders?.length ?? 0) >= ORDER_CAP) return `예약은 ${ORDER_CAP}개까지예요.`;
+    if ((spec.chips ?? 0) > this.chips) return `고대 칩 ${spec.chips}개가 필요해요. 원정 상자나 추락 화물에서 찾아요.`;
     const short = spec.cost.find((cost) => this.teamCount(cost.id, playerId) < cost.count);
     return short ? `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요` : null;
   }
@@ -3324,7 +3352,8 @@ export class GameSimulation {
       }
       const player = this.players.get(playerId)!, spec = findBuilding(buildingId)!;
       this.spend(player, spec.cost);
-      // 제작소와 로켓은 손으로 바로 만든다.
+      this.spendChips(spec.chips ?? 0);
+      // 제작소는 손으로 바로 만든다.
       if (DIRECT_BUILDINGS.has(buildingId)) this.grantRewards(player, [{ id: spec.item, count: 1 }]);
       else (this.nights!.orders ??= []).push({ id: buildingId, owner: playerId, left: BUILD_SECONDS[buildingId] ?? 10 });
     }
@@ -3349,6 +3378,7 @@ export class GameSimulation {
     if (!orders || index < 0) return false;
     orders.splice(index, 1);
     for (const { id, count } of findBuilding(buildingId)!.cost) this.addStock(id, count);
+    this.spendChips(-(findBuilding(buildingId)!.chips ?? 0));
     return true;
   }
 
@@ -3462,7 +3492,7 @@ export class GameSimulation {
       if (spec.kind) this.setBuildingMod(target, { kind: spec.kind });
       if (spec.kind === 'armored') this.armorTile(target);
       if (spec.id === 'outpost') this.foundOutpost(target);
-      if (spec.id === 'workshop') this.noteWorkshop(tileKey(target));
+      if (spec.object === TileObjectType.Workbench) this.noteWorkshop(tileKey(target));
     }
     return built;
   }
@@ -3540,7 +3570,7 @@ export class GameSimulation {
       this.emitToast('보관·보급 상자를 설치했습니다.', p.id);
     } else if (objType === TileObjectType.Workbench) {
       this.threat.addActivity(2);
-      this.emitToast('제작소를 놓았어요. 곁에서 C를 눌러 건물과 장비를 만드세요.', p.id);
+      this.emitToast('제작대를 놓았어요. 곁에서 C를 눌러 건물과 장비를 만드세요.', p.id);
     } else if (objType === TileObjectType.Furnace) {
       this.furnaces.set(tileKey(target), {
         coord: { ...target },
@@ -4031,6 +4061,7 @@ export class GameSimulation {
         // 올린 단계에 낸 것까지 돌려준다(1 + 1 + 2 + …배).
         const level = mod?.level ?? 1;
         for (const { id, count } of built.cost) this.addStock(id, count * (1 + (level * (level - 1)) / 2));
+        this.spendChips(-(built.chips ?? 0));
         this.emitToast(`${built.name} 철거 · 재료가 창고로 돌아왔어요`, byPlayer.id);
       } else if (def.isPlayerBuilt) {
         if (def.refundItem !== ItemId.None) {
@@ -5617,13 +5648,16 @@ return;
     for (const [key, a] of this.assemblers) {
       const mod = this.buildingMod(a.coord);
       if (mod?.kind === 'ammo') { this.tickAmmoFactory(key, a.coord, dt * levelScale(mod.level), hubs); continue; }
-      const ready = ASSEMBLY.PARTS.every((part) => count(part.id) >= part.count) && count(ItemId.MechanicalPart) < STOCK_CAP;
-      if (!ready || !this.isLinked(a.coord, hubs)) { this.workSeconds.delete(key); continue; }
+      const outputs = [{ id: ItemId.MechanicalPart, parts: ASSEMBLY.PARTS as readonly { id: ItemId; count: number }[] },
+        ...(this.era >= PLATE_ASSEMBLY.ERA ? [{ id: ItemId.AlloyPlate, parts: PLATE_ASSEMBLY.PARTS }] : [])];
+      const next = outputs.filter((o) => count(o.id) < STOCK_CAP && o.parts.every((part) => count(part.id) >= part.count))
+        .sort((x, y) => count(x.id) - count(y.id))[0];
+      if (!next || !this.isLinked(a.coord, hubs)) { this.workSeconds.delete(key); continue; }
       const time = (this.workSeconds.get(key) ?? 0) + dt * levelScale(mod?.level);
       if (time < ASSEMBLY.SECONDS) { this.workSeconds.set(key, time); continue; }
       this.workSeconds.set(key, 0);
-      for (const part of ASSEMBLY.PARTS) this.stock.set(part.id, count(part.id) - part.count);
-      this.addStock(ItemId.MechanicalPart, 1);
+      for (const part of next.parts) this.stock.set(part.id, count(part.id) - part.count);
+      this.addStock(next.id, 1);
     }
   }
 
@@ -7841,8 +7875,8 @@ return;
   }
 
   /** 코어 등급이 모자라 잠긴 제작법인가. */
-  public coreLockedRecipe(recipe: { requiredCoreLevel?: number }): boolean {
-    return !!this.nights && (recipe.requiredCoreLevel ?? 1) > (this.coreState?.level ?? 1);
+  public coreLockedRecipe(recipe: { requiredCoreLevel?: number; requiredEra?: number }): boolean {
+    return !!this.nights && ((recipe.requiredCoreLevel ?? 1) > (this.coreState?.level ?? 1) || (recipe.requiredEra ?? 1) > this.era);
   }
 
   public tryCraft(recipeId: string, playerId = this.localPlayerId): CraftResult {
@@ -7857,11 +7891,13 @@ return;
       this.threat.addActivity(0.5);
     } else if (result === CraftResult.TechLocked && recipe?.requiredCoreLevel) {
       this.emitToast(`코어를 Lv.${recipe.requiredCoreLevel}로 올리면 만들 수 있어요.`, playerId);
+    } else if (result === CraftResult.TechLocked && recipe?.requiredEra) {
+      this.emitToast(`‘${ERA_NAMES[recipe.requiredEra - 1]}’ 시대가 되면 만들 수 있어요.`, playerId);
     } else if (result === CraftResult.TechLocked && recipe?.requiredTech) {
       const tech = getTechDefinition(recipe.requiredTech);
       this.emitToast(`연구대에서 먼저 기술을 연구해야 합니다! (${tech?.displayName ?? recipe.requiredTech})`, playerId);
     } else if (result === CraftResult.RequiresStation && recipe?.station) {
-      this.emitToast(`${{ cook: '조리대', alloy: '합금로', furnace: '용광로', workshop: '제작소' }[recipe.station]} 근처에서만 만들 수 있어요.`, playerId);
+      this.emitToast(`${{ cook: '조리대', alloy: '합금로', furnace: '용광로', workshop: '제작소', advanced: '고급 제작대', elite: '첨단 제작대' }[recipe.station]} 근처에서만 만들 수 있어요.`, playerId);
     } else if (result === CraftResult.RequiresWorkbench) {
       this.emitToast('제작소 곁에서만 만들 수 있어요.', playerId);
     } else if (result === CraftResult.MissingIngredients) {

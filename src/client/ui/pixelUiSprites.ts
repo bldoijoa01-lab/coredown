@@ -1220,6 +1220,9 @@ const ITEM_VARIANTS: Partial<Record<ItemId, readonly [ItemId, string]>> = {
   [ItemId.SniperTurretItem]: [ItemId.TurretItem, '#c9a2ff'],
   [ItemId.AmmoFactoryItem]: [ItemId.AssemblerItem, '#ffe066'],
   [ItemId.OutpostItem]: [ItemId.RelayItem, '#ffc46b'],
+  [ItemId.AdvancedBenchItem]: [ItemId.WorkbenchItem, '#7fd8ff'],
+  [ItemId.EliteBenchItem]: [ItemId.WorkbenchItem, '#c9a2ff'],
+  [ItemId.AlloyPlate]: [ItemId.IronIngot, '#9fc4ff'],
 };
 
 function drawVariantSprite(id: ItemId): HTMLCanvasElement | null {

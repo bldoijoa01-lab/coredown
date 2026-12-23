@@ -1,4 +1,4 @@
-import { BUILDINGS, BUILD_SECONDS, DIRECT_BUILDINGS, DRAG_BUILDINGS, getItemDefinition, type GameSimulation, type ItemId } from '../../core';
+import { BENCH_NAMES, BUILDINGS, BUILD_SECONDS, DIRECT_BUILDINGS, DRAG_BUILDINGS, getItemDefinition, type GameSimulation, type ItemId } from '../../core';
 import { getItemIconUrl } from './pixelUiSprites';
 
 const duration = (seconds: number): string => seconds >= 60 ? `${Math.ceil(seconds / 60)}분` : `${Math.ceil(seconds)}초`;
@@ -7,14 +7,15 @@ const duration = (seconds: number): string => seconds >= 60 ? `${Math.ceil(secon
 export function renderBuildingRows(panel: HTMLElement, sim: GameSimulation, filter: string,
   on: { order: (id: string, count: number) => void; cancel: (id: string) => void; help: (item: ItemId) => void }): number {
   if (!sim.nights || !sim.coreCoord || filter === 'equipment') return 0;
-  const near = sim.nearStations().has('workshop');
+  const tier = sim.benchTier(), near = tier > 0;
   const orders = sim.nights.orders ?? [];
   const making = sim.nights.workshops?.length ?? 0;
   const rows = BUILDINGS.map((b) => {
     const direct = DIRECT_BUILDINGS.has(b.id);
-    const affordable = b.cost.every((c) => sim.teamCount(c.id) >= c.count);
+    const affordable = b.cost.every((c) => sim.teamCount(c.id) >= c.count) && sim.chips >= (b.chips ?? 0);
+    const bench = b.bench ?? 1, here = direct || tier >= bench;
     const mine = orders.map((o, i) => ({ o, i })).filter(({ o }) => o.id === b.id && o.owner === sim.player.id);
-    return { b, direct, affordable, can: affordable && (direct || near), mine };
+    return { b, direct, affordable, here, bench, can: affordable && here, mine };
   }).filter((r) => !sim.lockedBy(r.b.id) && (filter !== 'craftable' || r.can));
   if (!rows.length) return 0;
 
@@ -23,7 +24,7 @@ export function renderBuildingRows(panel: HTMLElement, sim: GameSimulation, filt
   label.textContent = near ? '건물 (만들면 가방에 들어와요)' : '건물 (제작소 곁에서 만들어요)';
   panel.appendChild(label);
 
-  for (const { b, direct, affordable, can, mine } of rows) {
+  for (const { b, direct, affordable, here, bench, can, mine } of rows) {
     const row = document.createElement('div');
     row.className = 'recipe-row';
     const left = document.createElement('div');
@@ -39,7 +40,7 @@ export function renderBuildingRows(panel: HTMLElement, sim: GameSimulation, filt
     info.innerHTML = `<div class="recipe-name">${b.name} <small>${b.size && b.size.w * b.size.h > 1 ? `${b.size.w}×${b.size.h}칸 · ` : ''}${note}</small></div><div class="recipe-ings">${b.cost.map((c) => {
       const owned = sim.teamCount(c.id);
       return `<span class="${owned >= c.count ? 'ing-ok' : 'ing-missing'}">${getItemDefinition(c.id).displayName} ${owned}/${c.count}</span>`;
-    }).join(' · ')}</div>`;
+    }).join(' · ')}${b.chips ? ` · <span class="${sim.chips >= b.chips ? 'ing-ok' : 'ing-missing'}">고대 칩 ${sim.chips}/${b.chips}</span>` : ''}</div>`;
     const help = document.createElement('button');
     help.type = 'button';
     help.className = 'recipe-help';
@@ -59,8 +60,8 @@ export function renderBuildingRows(panel: HTMLElement, sim: GameSimulation, filt
       button.onclick = run;
       actions.appendChild(button);
     };
-    add(!direct && !near ? '제작소 곁에서' : '제작', can, () => on.order(b.id, 1));
-    if (DRAG_BUILDINGS.has(b.id) && near) add('×10', affordable, () => on.order(b.id, 10));
+    add(here ? '제작' : `${BENCH_NAMES[bench]} 곁에서`, can, () => on.order(b.id, 1));
+    if (DRAG_BUILDINGS.has(b.id) && here) add('×10', affordable, () => on.order(b.id, 10));
     if (mine.length) add('취소', true, () => on.cancel(b.id));
     row.append(left, actions);
     panel.appendChild(row);

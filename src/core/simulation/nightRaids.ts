@@ -99,6 +99,8 @@ export interface NightState {
   calm?: number | null;
   /** 원정에서 찾은 고대 칩 수. 잃지 않는다. (예전 연구 자료 칸을 그대로 쓴다.) */
   data?: number;
+  /** 제작에 쓴 고대 칩. 시대는 찾은 수(data)로 보므로 쓴 수를 따로 센다. */
+  chipsSpent?: number;
   /** 노려진 전초기지 가운데 팀원이 곁에서 지킨 곳. */
   held?: string[];
   /** 오늘 밤 노려지는 전초기지의 타일 키. */

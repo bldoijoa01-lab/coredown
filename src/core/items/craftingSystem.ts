@@ -21,10 +21,12 @@ export interface CraftingRecipe {
   readonly requiredTech?: TechId;
   /** 밤 규칙에서 이 코어 등급부터 만든다. */
   readonly requiredCoreLevel?: number;
+  /** 이 시대가 되어야 만들 수 있다. */
+  readonly requiredEra?: number;
   readonly ingredients: readonly RecipeIngredient[];
 }
 
-export type CraftStation = 'cook' | 'alloy' | 'furnace' | 'workshop';
+export type CraftStation = 'cook' | 'alloy' | 'furnace' | 'workshop' | 'advanced' | 'elite';
 
 export enum CraftResult {
   Success = 0,
@@ -209,33 +211,33 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
   },
   {
     id: 'iron_sword', displayName: '전투검', outputId: ItemId.IronSword, outputCount: 1,
-    requiresWorkbench: true, station: 'workshop',
-    ingredients: [{ id: ItemId.WoodSpear, count: 1 }, { id: ItemId.IronOre, count: 20 }, { id: ItemId.NestCrystal, count: 1 }],
+    requiresWorkbench: true, station: 'advanced', requiredEra: 2,
+    ingredients: [{ id: ItemId.WoodSpear, count: 1 }, { id: ItemId.IronIngot, count: 10 }, { id: ItemId.NestCrystal, count: 1 }],
   },
   {
     id: 'shotgun', displayName: '산탄총', outputId: ItemId.Shotgun, outputCount: 1,
-    requiresWorkbench: true, station: 'workshop',
-    ingredients: [{ id: ItemId.BoltRifle, count: 1 }, { id: ItemId.IronOre, count: 30 }, { id: ItemId.NestCrystal, count: 1 }],
+    requiresWorkbench: true, station: 'advanced', requiredEra: 2,
+    ingredients: [{ id: ItemId.BoltRifle, count: 1 }, { id: ItemId.IronIngot, count: 15 }, { id: ItemId.NestCrystal, count: 1 }],
   },
   {
     id: 'great_sword', displayName: '핵 대검', outputId: ItemId.GreatSword, outputCount: 1,
-    requiresWorkbench: true, station: 'workshop',
-    ingredients: [{ id: ItemId.IronSword, count: 1 }, { id: ItemId.IronOre, count: 40 }, { id: ItemId.BossHeart, count: 1 }],
+    requiresWorkbench: true, station: 'elite', requiredEra: 4,
+    ingredients: [{ id: ItemId.IronSword, count: 1 }, { id: ItemId.AlloyPlate, count: 5 }, { id: ItemId.BossHeart, count: 1 }],
   },
   {
     id: 'pierce_rifle', displayName: '관통총', outputId: ItemId.PierceRifle, outputCount: 1,
-    requiresWorkbench: true, station: 'workshop',
-    ingredients: [{ id: ItemId.Shotgun, count: 1 }, { id: ItemId.IronOre, count: 50 }, { id: ItemId.BossHeart, count: 1 }],
+    requiresWorkbench: true, station: 'elite', requiredEra: 4,
+    ingredients: [{ id: ItemId.Shotgun, count: 1 }, { id: ItemId.AlloyPlate, count: 5 }, { id: ItemId.MechanicalPart, count: 5 }, { id: ItemId.BossHeart, count: 1 }],
   },
   {
     id: 'iron_armor', displayName: '철 갑옷', outputId: ItemId.IronArmor, outputCount: 1,
-    requiresWorkbench: true, station: 'workshop',
-    ingredients: [{ id: ItemId.IronOre, count: 30 }, { id: ItemId.NestCrystal, count: 1 }],
+    requiresWorkbench: true, station: 'advanced', requiredEra: 2,
+    ingredients: [{ id: ItemId.IronIngot, count: 15 }, { id: ItemId.NestCrystal, count: 1 }],
   },
   {
     id: 'core_armor', displayName: '핵 갑옷', outputId: ItemId.CoreArmor, outputCount: 1,
-    requiresWorkbench: true, station: 'workshop',
-    ingredients: [{ id: ItemId.IronArmor, count: 1 }, { id: ItemId.IronOre, count: 50 }, { id: ItemId.BossHeart, count: 1 }],
+    requiresWorkbench: true, station: 'elite', requiredEra: 4,
+    ingredients: [{ id: ItemId.IronArmor, count: 1 }, { id: ItemId.AlloyPlate, count: 8 }, { id: ItemId.BossHeart, count: 1 }],
   },
   {
     id: 'torch',
@@ -391,11 +393,8 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     displayName: '철 곡괭이',
     outputId: ItemId.IronPickaxe,
     outputCount: 1,
-    requiresWorkbench: true,
-    ingredients: [
-      { id: ItemId.IronIngot, count: 4 },
-      { id: ItemId.Wood, count: 2 },
-    ],
+    requiresWorkbench: true, station: 'workshop',
+    ingredients: [{ id: ItemId.IronOre, count: 10 }, { id: ItemId.Wood, count: 10 }],
   },
   {
     id: 'stone_wall_bulk',
@@ -639,36 +638,24 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     displayName: '철 도끼',
     outputId: ItemId.IronAxe,
     outputCount: 1,
-    requiresWorkbench: true,
-    requiredTech: 'industrial_tools',
-    ingredients: [
-      { id: ItemId.IronIngot, count: 6 },
-      { id: ItemId.MechanicalPart, count: 2 },
-    ],
+    requiresWorkbench: true, station: 'workshop',
+    ingredients: [{ id: ItemId.IronOre, count: 10 }, { id: ItemId.Wood, count: 10 }],
   },
   {
     id: 'iron_shovel',
     displayName: '철 삽',
     outputId: ItemId.IronShovel,
     outputCount: 1,
-    requiresWorkbench: true,
-    requiredTech: 'industrial_tools',
-    ingredients: [
-      { id: ItemId.IronIngot, count: 5 },
-      { id: ItemId.MechanicalPart, count: 2 },
-    ],
+    requiresWorkbench: true, station: 'workshop',
+    ingredients: [{ id: ItemId.IronOre, count: 8 }, { id: ItemId.Wood, count: 8 }],
   },
   {
     id: 'iron_wrench',
     displayName: '철 렌치',
     outputId: ItemId.IronWrench,
     outputCount: 1,
-    requiresWorkbench: true,
-    requiredTech: 'industrial_tools',
-    ingredients: [
-      { id: ItemId.IronIngot, count: 6 },
-      { id: ItemId.MechanicalPart, count: 2 },
-    ],
+    requiresWorkbench: true, station: 'workshop',
+    ingredients: [{ id: ItemId.IronOre, count: 10 }, { id: ItemId.Wood, count: 5 }],
   },
 ];
 
@@ -794,7 +781,7 @@ export class CraftingSystem {
       || getItemDefinition(recipe.outputId).category === ItemCategory.Food)
       // 합금로가 없으니 청동·강철판이 드는 것은 숨긴다. 옛 연구대의 해금은 재료(철·기계 부품)가 대신한다.
       .filter((recipe) => !recipe.ingredients.some((i) => i.id === ItemId.Bronze || i.id === ItemId.SteelPlate))
-      .map((recipe) => ({ ...recipe, requiresWorkbench: false, requiredTech: undefined, station: recipe.station === 'workshop' ? recipe.station : undefined }));
+      .map((recipe) => ({ ...recipe, requiresWorkbench: false, requiredTech: undefined, station: ['workshop', 'advanced', 'elite'].includes(recipe.station ?? '') ? recipe.station : undefined }));
     for (const recipe of this.recipes) {
       this.recipeById.set(recipe.id, recipe);
     }
