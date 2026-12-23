@@ -107,6 +107,8 @@ export interface NightState {
   tech?: TechState;
   /** 팀이 고른 특수탄과 남은 발. */
   ammo?: { type: AmmoKind; charges: number };
+  /** 탄약 공장이 만들어 둔 내 총알. */
+  bullets?: number;
   /** 이번 밤에 모두 쓰러진 적이 있다. 새벽 카드가 없다. */
   wiped?: boolean;
   /** 외다리 방어가 키우는 쪽(라디안). */

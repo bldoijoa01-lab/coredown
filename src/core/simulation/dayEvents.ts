@@ -50,7 +50,7 @@ const TRADES: readonly Offer[] = [
   { name: '목재 40', cost: [c(ItemId.Stone, 60)], gain: { kind: 'item', id: ItemId.Wood, count: 40 }, repeat: true },
   { name: '철 주괴 10', cost: [c(ItemId.Wood, 100), c(ItemId.Stone, 100)], gain: { kind: 'item', id: ItemId.IronIngot, count: 10 }, repeat: true },
   { name: '유리 8', cost: [c(ItemId.IronIngot, 10)], gain: { kind: 'item', id: ItemId.Glass, count: 8 }, repeat: true },
-  { name: '기계 부품 6', cost: [c(ItemId.IronIngot, 15), c(ItemId.CopperIngot, 10)], gain: { kind: 'item', id: ItemId.MechanicalPart, count: 6 }, repeat: true },
+  { name: '기계 부품 6', cost: [c(ItemId.IronIngot, 15), c(ItemId.CopperOre, 10)], gain: { kind: 'item', id: ItemId.MechanicalPart, count: 6 }, repeat: true },
 ];
 const BLUEPRINT: Offer = { name: '설계도 (지금 연구의 남은 자원 절반)', cost: [c(ItemId.Wood, 80), c(ItemId.Stone, 80), c(ItemId.IronIngot, 10)], gain: { kind: 'blueprint' } };
 const RELIC: Offer = { name: '전설 장비', cost: [c(ItemId.IronIngot, 60), c(ItemId.MechanicalPart, 30)], gain: { kind: 'relic' } };

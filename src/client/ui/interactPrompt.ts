@@ -105,9 +105,10 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   }
   if (object === TileObjectType.AutoMiner || object === TileObjectType.Gatherer) {
     const items: Prompt['items'] = [];
-    const status = !sim.isLinked(coord) ? '연결 끊김' : '상태 확인';
+    const miner = sim.miners.get(tileKey(coord));
+    const status = !sim.isLinked(coord) ? '연결 끊김' : miner && sim.minerFull(miner) ? '창고 가득' : '상태 확인';
     if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
-    return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
+    return { ...at, items, key: '우클릭', action: hovered || status === '창고 가득' ? status : `가리키고 ${status}` };
   }
   if (object === TileObjectType.HeartyPot) {
     const left = POT_SERVINGS - (sim.pots.get(tileKey(coord))?.eaters.length ?? 0);

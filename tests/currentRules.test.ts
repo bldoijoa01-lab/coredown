@@ -28,7 +28,9 @@ describe('지금 규칙', () => {
 
   it('철 장비와 요리를 제작 화면에서 만들 수 있다', () => {
     const sim = base(), made = new Set(sim.crafting.recipes.map((r) => r.outputId));
-    for (const id of [ItemId.Shotgun, ItemId.ShotgunAmmo, ItemId.ShockMine, ItemId.IronSword, ItemId.IronAxe, ItemId.Stew, ItemId.MinerPie, ItemId.HealSoup]) expect(made.has(id), ItemId[id]).toBe(true);
+    for (const id of [ItemId.Shotgun, ItemId.ShockMine, ItemId.IronSword, ItemId.IronAxe, ItemId.Stew, ItemId.MinerPie, ItemId.HealSoup]) expect(made.has(id), ItemId[id]).toBe(true);
+    // 총알은 손으로 만들지 않는다.
+    expect(made.has(ItemId.ShotgunAmmo) || made.has(ItemId.BasicAmmo)).toBe(false);
     for (const [id, n] of [[ItemId.Mushroom, 2], [ItemId.Fiber, 2]] as const) sim.player.inventory.addItem(id, n);
     expect(sim.tryCraft('heal_soup')).toBe(CraftResult.Success);
     expect(sim.player.inventory.countOf(ItemId.HealSoup)).toBe(1);

@@ -83,7 +83,8 @@ describe('overhaul stage 2', () => {
   it('a linked miner fills the stock and a hand-mined vein stays', () => {
     const { sim, base } = world();
     const at = { x: base.x + 4, y: base.y + 4, layer: 0 };
-    clear(sim, at, core.TileObjectType.CopperOreWall);
+    clear(sim, at);
+    clear(sim, { ...at, x: at.x + 1 }, core.TileObjectType.CopperOreWall);
     sim.stock.set(core.ItemId.Wood, 60);
     expect(sim.tryBuild('miner', at.x, at.y)).toBe(true);
     for (let i = 0; i < 30; i++) sim.tick(.5, core.createEmptyInput());

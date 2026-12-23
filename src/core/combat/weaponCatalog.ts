@@ -56,7 +56,7 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
   {
     id: 'copper_sword',
     itemId: ItemId.CopperSword,
-    displayName: '구리 전투검',
+    displayName: '크리스탈 전투검',
     kind: 'melee_arc',
     damage: 24,
     cooldown: 0.42,

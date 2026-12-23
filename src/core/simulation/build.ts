@@ -37,11 +37,11 @@ export const GREAT_BOSS_MULT = 1.6;
 
 /** 자동 용광로: 창고의 원료 하나를 SECONDS마다 산물 하나로. */
 export const SMELTING = { SECONDS: 4, RECIPES: [
-  [ItemId.CopperOre, ItemId.CopperIngot], [ItemId.IronOre, ItemId.IronIngot],
+  [ItemId.IronOre, ItemId.IronIngot],
   [ItemId.RareOre, ItemId.RareIngot], [ItemId.Quartz, ItemId.Glass],
 ] as readonly (readonly [ItemId, ItemId])[] } as const;
 /** 자동 조립기: SECONDS마다 PARTS를 써서 기계 부품 하나. */
-export const ASSEMBLY = { SECONDS: 10, PARTS: [{ id: ItemId.IronIngot, count: 2 }, { id: ItemId.CopperIngot, count: 1 }] } as const;
+export const ASSEMBLY = { SECONDS: 10, PARTS: [{ id: ItemId.IronIngot, count: 2 }, { id: ItemId.CopperOre, count: 1 }] } as const;
 
 /** 끌어서 지을 수 있는 것. */
 export const DRAG_BUILDINGS: ReadonlySet<string> = new Set(['connector', 'armored_connector', 'wood_wall', 'stone_wall', 'reinforced_wall', 'torch']);
@@ -63,7 +63,7 @@ const c = (id: ItemId, count: number) => ({ id, count });
 export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'connector', object: TileObjectType.Relay, name: '연결기', icon: ItemId.RelayItem, cost: [c(ItemId.Wood, 5)], desc: `${CONNECT_RADIUS}칸 안의 설비를 코어와 이어요` },
   { id: 'armored_connector', kind: 'armored', object: TileObjectType.Relay, name: '벽 속 연결기', icon: ItemId.RelayItem, tint: 0xb8b8c8, cost: [c(ItemId.Stone, 20), c(ItemId.IronIngot, 2)], desc: '벽 속에 숨겨 잘 부서지지 않는 연결기' },
-  { id: 'miner', object: TileObjectType.AutoMiner, name: '채굴기', icon: ItemId.MinerItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 20)], desc: '광맥 위에 지으면 광석이 창고로 들어와요' },
+  { id: 'miner', object: TileObjectType.AutoMiner, name: '채굴기', icon: ItemId.MinerItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 20)], desc: '광맥 옆 네 면에 지으면 광석이 창고로 들어와요' },
   { id: 'gatherer', object: TileObjectType.Gatherer, name: '채집기', icon: ItemId.GathererItem, cost: [c(ItemId.Wood, 20)], desc: '2칸 안의 나무·바위에서 목재·돌이 창고로 들어와요' },
   { id: 'turret', object: TileObjectType.Turret, name: '화살 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Wood, 20), c(ItemId.Stone, 10)], desc: '연결되면 알아서 쏴요. 비행형에 강해요' },
   { id: 'cannon', kind: 'cannon', tint: 0xff9a5c, object: TileObjectType.Turret, name: '대포', icon: ItemId.TurretItem, cost: [c(ItemId.Stone, 40), c(ItemId.CopperOre, 5)], desc: '범위 공격. 돌진 떼에 강하고 비행형엔 약해요' },
@@ -77,7 +77,7 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'chest', object: TileObjectType.Chest, name: '상자', icon: ItemId.ChestItem, cost: [c(ItemId.Wood, 10)], desc: '장비를 보관해요' },
   { id: 'furnace', object: TileObjectType.Furnace, name: '용광로', icon: ItemId.FurnaceItem, cost: [c(ItemId.Stone, 30)], desc: '이어 두면 창고의 광석을 알아서 구워요' },
   { id: 'assembler', object: TileObjectType.Assembler, name: '조립기', icon: ItemId.AssemblerItem, cost: [c(ItemId.Stone, 30), c(ItemId.IronIngot, 10)], desc: `이어 두면 ${ASSEMBLY.PARTS.map((p) => `${getItemDefinition(p.id).displayName} ${p.count}`).join('·')}로 기계 부품을 만들어요` },
-  { id: 'ammo', kind: 'ammo', tint: 0xffe066, object: TileObjectType.Assembler, name: '탄약 공장', icon: ItemId.AssemblerItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 20)], desc: '창고의 구리로 탄약을 만들어 이어진 포탑을 세게 해요' },
+  { id: 'ammo', kind: 'ammo', tint: 0xffe066, object: TileObjectType.Assembler, name: '탄약 공장', icon: ItemId.AssemblerItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 20)], desc: '창고의 크리스탈로 내 총알과 포탑 특수탄을 만들어요' },
   { id: 'lab', object: TileObjectType.ResearchStation, name: '연구소', icon: ItemId.ResearchStationItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 30)], desc: '이어 두면 자원을 넣어 새 건물을 연구해요' },
   { id: 'outpost', object: TileObjectType.OutpostCore, name: '전초기지', icon: ItemId.RelayItem, tint: 0xffc46b, cost: [c(ItemId.Wood, 60), c(ItemId.Stone, 60), c(ItemId.IronIngot, 5)], desc: '먼 지역에 세우면 그곳의 광맥이 드러나고, 코어와 순간이동해요' },
   { id: 'rocket', object: TileObjectType.RocketPad, name: '탈출 로켓', icon: ItemId.RocketPadItem, cost: [c(ItemId.Stone, 100), c(ItemId.IronIngot, 40)], desc: '우주 시대에 지어요. 부품 다섯을 조립해 행성을 떠나요' },
@@ -128,7 +128,9 @@ export function upgradeCost(object: TileObjectType, mod: BuildingMod = {}): Buil
 }
 
 /** 탄약: 공장이 SECONDS마다 재료 하나로 SHOTS발을 만든다. 관통탄이 기본이고 나머지는 연구해야 고른다. */
-export const AMMO = { SECONDS: 8, SHOTS: 20, CAP: 200, PIERCE_DAMAGE: 1.25, BURN: 2, CHILL: 1.5 } as const;
+export const AMMO = { SECONDS: 8, SHOTS: 20, CAP: 200, PIERCE_DAMAGE: 1.25, BURN: 2, CHILL: 1.5, BULLETS: 10, BULLET_CAP: 200 } as const;
+/** 내 총알: 가방에 담는 한계. 코어 8칸 안에 가면 공장이 만들어 둔 것에서 채운다. */
+export const BULLET_CARRY: Partial<Record<ItemId, number>> = { [ItemId.BasicAmmo]: 60, [ItemId.ShotgunAmmo]: 24 };
 export const AMMO_COST: Record<AmmoKind, ItemId> = { pierce: ItemId.CopperOre, flame: ItemId.IronIngot, frost: ItemId.IronIngot };
 export const AMMO_NAMES: Record<AmmoKind, string> = { pierce: '관통탄', flame: '화염탄', frost: '냉기탄' };
 

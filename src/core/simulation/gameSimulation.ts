@@ -2,7 +2,7 @@ import { ERA_NAMES, LAB_PER_SECOND, MAX_TIER, RESEARCH_EFFECT, createTech, curre
 import { BUG_SPEED, DAY_EVENTS, EVENT_MAX, ROBOT_SPEED, merchantOffers, type DayEvent, type DayEventKind } from './dayEvents';
 import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost, type Region } from './outposts';
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
-import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP } from './build';
+import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY } from './build';
 import { isParkedCard } from './dawnCards';
 import { CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
@@ -918,6 +918,7 @@ export class GameSimulation {
     this.world.tickRegrowth(safeDt);
     this.tickPlanters(safeDt, isNight);
     this.tickMiners(safeDt);
+    this.refillBullets();
     this.tickCave(safeDt);
     if (this.hangar) advanceDrones(this.hangar, safeDt);
     for (const p of this.getConnectedPlayers()) this.tickFood(p, safeDt, inputs.get(p.id));
@@ -2321,7 +2322,7 @@ export class GameSimulation {
         this.gift(p, ItemId.IronIngot, 8);
         this.addChips(1);
       }
-      else this.gift(p, ItemId.CopperIngot, 8);
+      else this.gift(p, ItemId.CopperOre, 8);
       if (e.kind === 'cargo' && roll < 0.1) {
         const relic = this.takeRelic('hold', Math.floor(e.x), Math.floor(e.y));
         this.gift(p, relic.id, relic.count);
@@ -2728,9 +2729,8 @@ export class GameSimulation {
       return false;
     }
     if (target.layer < 0 && (objType === TileObjectType.SolarPanel || objType === TileObjectType.Core || objType === TileObjectType.RocketPad)) return false;
-    const onVein = objType === TileObjectType.AutoMiner && VEIN_ORES[existing.object] !== undefined;
-    if (objType === TileObjectType.AutoMiner && !onVein) return false;
-    if (!onVein && existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
+    if (objType === TileObjectType.AutoMiner && this.veinBeside(target) === undefined) return false;
+    if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
         !(existing.object === TileObjectType.GeothermalVent && objType === TileObjectType.GeothermalGenerator)) {
       return false;
     }
@@ -3183,7 +3183,7 @@ export class GameSimulation {
     if (locked) return spec.id === 'rocket' ? '다섯 번째 ‘우주’ 시대가 돼야 지을 수 있어요.' : `연구소에서 '${locked}'을(를) 먼저 연구해 주세요.`;
     if (spec.id === 'rocket' && this.rocketState) return '탈출 로켓은 하나만 지을 수 있어요.';
     if (short) return `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`;
-    if (spec.object === TileObjectType.AutoMiner && VEIN_ORES[this.world.getTile(target).object] === undefined) return '채굴기는 광맥 위에만 지을 수 있어요.';
+    if (spec.object === TileObjectType.AutoMiner && this.veinBeside(target) === undefined) return '채굴기는 광맥 바로 옆(위·아래·양옆)에 지어요.';
     if (spec.object === TileObjectType.Gatherer && !this.gatherSources(target).length) return `채집기는 나무나 바위 ${GATHER_REACH}칸 안에 지어야 해요.`;
     if (spec.id !== 'outpost' && !this.isInBuildArea(target)) return '건설 범위 밖이에요. 연결기로 넓혀 주세요.';
     return this.canPlaceObjectAt(target, spec.object, playerId) ? null : '여기에는 지을 수 없어요.';
@@ -3279,12 +3279,11 @@ export class GameSimulation {
       this.emitToast('지하에는 설치할 수 없어요.', p.id);
       return false;
     }
-    const onVein = objType === TileObjectType.AutoMiner && VEIN_ORES[existing.object] !== undefined;
-    if (objType === TileObjectType.AutoMiner && !onVein) {
-      this.emitToast('자동 채굴기는 광맥 위에만 설치할 수 있어요.', p.id);
+    if (objType === TileObjectType.AutoMiner && this.veinBeside(target) === undefined) {
+      this.emitToast('채굴기는 광맥 바로 옆에 지어야 해요.', p.id);
       return false;
     }
-    if (!onVein && existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
+    if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
         !(existing.object === TileObjectType.GeothermalVent && objType === TileObjectType.GeothermalGenerator)) {
       this.emitToast('빈 타일에만 설치할 수 있습니다.', p.id);
       return false;
@@ -3458,7 +3457,7 @@ export class GameSimulation {
       this.power.autoLink(tileKey(target));
       this.emitToast('채집기를 지었어요. 연결기로 이으면 모으기 시작해요.', p.id);
     } else if (objType === TileObjectType.AutoMiner) {
-      this.miners.set(tileKey(target), { coord: { ...target }, vein: existing.object, progress: 0, stored: 0 });
+      this.miners.set(tileKey(target), { coord: { ...target }, vein: this.veinBeside(target)!, progress: 0, stored: 0, face: true });
       this.addPowerNodeFor(target, 'consumer', MINER_WATTS);
       this.power.autoLink(tileKey(target));
       this.threat.addActivity(2.0);
@@ -3758,8 +3757,6 @@ export class GameSimulation {
       if (miner && ore !== undefined && byPlayer && miner.stored > 0) byPlayer.inventory.addItem(ore, miner.stored);
       this.miners.delete(key);
       this.power.removeNode(key);
-      // 광맥은 남는다.
-      if (miner) this.world.setTile(target, createTileWithObject(tile.ground, tile.biome, miner.vein));
     } else if (broken === TileObjectType.HeartyPot) {
       this.pots.delete(key);
     } else if (broken === TileObjectType.Planter || broken === TileObjectType.GrowTray) {
@@ -4846,6 +4843,9 @@ return;
       const gathered = miner.vein === TileObjectType.None ? this.gatherSources(miner.coord) : [];
       const ore = miner.vein === TileObjectType.None ? gathered[0] : VEIN_ORES[miner.vein];
       if (ore === undefined || miner.stored >= MINER_STORE_MAX) continue;
+      // 곁의 광맥이 사라졌거나 창고가 가득 차면 멈춘다.
+      if (miner.vein !== TileObjectType.None && this.veinBeside(miner.coord, miner.vein) === undefined) continue;
+      if (this.minerFull(miner)) continue;
       const power = this.power.satisfactionOf(key);
       if (power <= 0) continue;
       miner.progress += (dt * power * levelScale(this.buildingMod(miner.coord)?.level) * (this.researched('better_miner') ? RESEARCH_EFFECT.MINER : 1) * this.outpostYield(miner.coord)) / MINER_SECONDS;
@@ -4867,6 +4867,48 @@ return;
       miner.stored += 1;
 miner.stored -= this.addStock(ore, miner.stored);
 continue;
+    }
+  }
+
+  /** 위·아래·양옆의 광맥. want를 주면 그 광맥만 찾는다. */
+  private veinBeside(at: TileCoord, want?: TileObjectType): TileObjectType | undefined {
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const object = this.world.getTile({ x: at.x + dx, y: at.y + dy, layer: at.layer }).object;
+      if (want === undefined ? VEIN_ORES[object] !== undefined : object === want) return object;
+    }
+    return undefined;
+  }
+
+  /** 넣을 곳이 가득 차 멈춘 채굴기·채집기. */
+  public minerFull(miner: MinerState): boolean {
+    const ores = miner.vein === TileObjectType.None ? this.gatherSources(miner.coord) : [VEIN_ORES[miner.vein]!];
+    const post = this.outpostAt(miner.coord);
+    const full = (id: ItemId) => (post && !post.link ? (post.store[id] ?? 0) >= OUTPOST.STORE_MAX : (this.stock.get(id) ?? 0) >= STOCK_CAP);
+    return ores.length > 0 && ores.every(full);
+  }
+
+  /** 옛 저장: 구리 주괴는 붉은 크리스탈로, 광맥 위 채굴기는 광맥을 남기고 값을 창고에 돌려준다. */
+  public adoptCrystalRules(): void {
+    const ingots = this.stock.get(ItemId.CopperIngot) ?? 0;
+    if (ingots) {
+      this.stock.delete(ItemId.CopperIngot);
+      this.stock.set(ItemId.CopperOre, (this.stock.get(ItemId.CopperOre) ?? 0) + ingots);
+    }
+    for (const inventory of [...[...this.players.values()].map((p) => p.inventory), ...this.chests.values()]) {
+      const slots = inventory.getSlotsSnapshot();
+      if (slots.some((slot) => slot.id === ItemId.CopperIngot)) inventory.replaceAllSlots(slots.map((slot) => (slot.id === ItemId.CopperIngot ? { ...slot, id: ItemId.CopperOre } : { ...slot })));
+    }
+    for (const [key, miner] of this.miners) {
+      if (miner.vein === TileObjectType.None || miner.face) continue;
+      const level = this.buildingMod(miner.coord)?.level ?? 1;
+      // 처음 값에 올린 단계의 값(처음 값 × 그때 단계)을 더해 돌려준다.
+      const times = 1 + (level * (level - 1)) / 2;
+      for (const cost of findBuilding('miner')!.cost) this.stock.set(cost.id, (this.stock.get(cost.id) ?? 0) + cost.count * times);
+      const tile = this.world.getTile(miner.coord);
+      this.world.setTile(miner.coord, createTileWithObject(tile.ground, tile.biome, miner.vein));
+      this.miners.delete(key);
+      this.power.removeNode(key);
+      delete this.nights?.mods?.[key];
     }
   }
 
@@ -5293,11 +5335,9 @@ return;
     const p = this.players.get(playerId);
     const f = this.getOpenFurnaceState(playerId);
     if (!p || !f || !Number.isInteger(count)) return false;
-    if (oreId !== ItemId.CopperOre && oreId !== ItemId.IronOre && oreId !== ItemId.RareOre) return false;
+    if (oreId !== ItemId.IronOre && oreId !== ItemId.RareOre) return false;
     const expectedOut =
-      oreId === ItemId.CopperOre
-        ? ItemId.CopperIngot
-        : oreId === ItemId.IronOre
+      oreId === ItemId.IronOre
           ? ItemId.IronIngot
           : ItemId.RareIngot;
     if (
@@ -5367,17 +5407,44 @@ return;
     }
   }
 
+  /** 탄약 공장: 한 번에 포탑 특수탄과 내 총알을 각각 재료 하나로 만든다. 가득 찬 쪽은 만들지 않는다. */
   private tickAmmoFactory(key: string, coord: TileCoord, dt: number, hubs: Hub[]): void {
     const n = this.nights;
-    const ammo = n && (n.ammo ??= { type: 'pierce', charges: 0 });
-    const material = AMMO_COST[ammo?.type ?? 'pierce'];
-    const have = this.stock.get(material) ?? 0;
-    if (!ammo || have < 1 || ammo.charges >= AMMO.CAP || !this.isLinked(coord, hubs)) { this.workSeconds.delete(key); return; }
+    if (!n || !this.isLinked(coord, hubs)) { this.workSeconds.delete(key); return; }
+    const ammo = (n.ammo ??= { type: 'pierce', charges: 0 });
+    const material = AMMO_COST[ammo.type];
+    const count = (id: ItemId) => this.stock.get(id) ?? 0;
+    const turret = ammo.charges < AMMO.CAP && count(material) > 0;
+    const bullets = (n.bullets ?? 0) < AMMO.BULLET_CAP && count(ItemId.CopperOre) > 0;
+    if (!turret && !bullets) { this.workSeconds.delete(key); return; }
     const time = (this.workSeconds.get(key) ?? 0) + dt;
     if (time < AMMO.SECONDS) { this.workSeconds.set(key, time); return; }
     this.workSeconds.set(key, 0);
-    this.stock.set(material, have - 1);
-    ammo.charges = Math.min(AMMO.CAP, ammo.charges + AMMO.SHOTS);
+    if (turret) {
+      this.stock.set(material, count(material) - 1);
+      ammo.charges = Math.min(AMMO.CAP, ammo.charges + AMMO.SHOTS);
+    }
+    if (bullets && count(ItemId.CopperOre) > 0) {
+      this.stock.set(ItemId.CopperOre, count(ItemId.CopperOre) - 1);
+      n.bullets = Math.min(AMMO.BULLET_CAP, (n.bullets ?? 0) + AMMO.BULLETS);
+    }
+  }
+
+  /** 기지에 돌아오면 가진 총의 총알이 저절로 찬다. */
+  private refillBullets(): void {
+    const n = this.nights, core = this.coreCoord;
+    if (!n?.bullets || !core) return;
+    for (const p of this.players.values()) {
+      if (!p.connected || !p.isAlive || p.layer !== core.layer || Math.hypot(core.x + .5 - p.x, core.y + .5 - p.y) > CONNECT_RADIUS) continue;
+      const guns = new Set(p.inventory.getSlotsSnapshot().map((slot) => getWeaponByItemId(slot.id)?.ammoId));
+      for (const id of guns) {
+        const carry = id === undefined ? undefined : BULLET_CARRY[id];
+        if (id === undefined || !carry) continue;
+        const want = Math.min(carry - p.inventory.countOf(id), n.bullets);
+        if (want <= 0) continue;
+        n.bullets -= want - p.inventory.addItem(id, want);
+      }
+    }
   }
 
   private tickFurnaces(dt: number): void {
@@ -7383,7 +7450,7 @@ return;
   private restoreLosses(): void {
     for (const { coord, object, vein, mod } of this.nightLosses) {
       const tile = this.world.getTile(coord);
-      if (object === TileObjectType.AutoMiner ? vein === undefined : tile.object !== TileObjectType.None) continue;
+      if (tile.object !== TileObjectType.None || (object === TileObjectType.AutoMiner && vein === undefined)) continue;
       const key = tileKey(coord);
       this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, object));
       if (mod) this.setBuildingMod(coord, { ...mod });
@@ -7400,7 +7467,7 @@ return;
         this.miners.set(key, { coord: { ...coord }, vein: TileObjectType.None, progress: 0, stored: 0 });
         this.addPowerNodeFor(coord, 'consumer', MINER_WATTS);
       } else if (object === TileObjectType.AutoMiner) {
-        this.miners.set(key, { coord: { ...coord }, vein: vein!, progress: 0, stored: 0 });
+        this.miners.set(key, { coord: { ...coord }, vein: vein!, progress: 0, stored: 0, face: true });
         this.addPowerNodeFor(coord, 'consumer', MINER_WATTS);
       }
     }
@@ -7431,7 +7498,7 @@ return;
     if (this.isNight()) { this.guideFlags.add(FIRST_DAY_DONE); return; }
     if (!this.turrets.size || !this.nights?.ammo?.charges || !this.minerLinked) return;
     this.guideFlags.add(FIRST_DAY_DONE);
-    this.emitToast('회로 완성! 구리 → 탄약 → 대포가 알아서 이어져요. 이제 곧 첫 밤이 와요.');
+    this.emitToast('회로 완성! 크리스탈 → 탄약 → 대포가 알아서 이어져요. 이제 곧 첫 밤이 와요.');
     for (const listener of this.milestoneListeners) listener();
   }
 

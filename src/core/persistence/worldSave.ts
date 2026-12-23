@@ -596,6 +596,7 @@ export function deserializeSimulation(
   local.connected = true;
   sim.world.ensureChunksAround(local.currentTileCoord, 2);
   sim.threat.setScaling(sim.getConnectedPlayers().length, sim.difficulty);
+  sim.adoptCrystalRules();
 
   return sim;
 }

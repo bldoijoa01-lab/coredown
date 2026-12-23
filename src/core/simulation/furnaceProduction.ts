@@ -8,8 +8,7 @@ export function advanceFurnace(f: FurnaceState, seconds: number): number {
     f.progress = 0;
     return 0;
   }
-  const ingot = f.inputOre === ItemId.CopperOre ? ItemId.CopperIngot
-    : f.inputOre === ItemId.IronOre ? ItemId.IronIngot
+  const ingot = f.inputOre === ItemId.IronOre ? ItemId.IronIngot
       : f.inputOre === ItemId.RareOre ? ItemId.RareIngot : ItemId.None;
   if (ingot === ItemId.None || (f.outputCount > 0 && f.outputIngot !== ingot)) return 0;
   const progress = f.progress + seconds;

@@ -49,7 +49,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
   {
     id: 'grow_tray', displayName: '온실 재배판 (5W)', outputId: ItemId.GrowTrayItem, outputCount: 1,
     requiresWorkbench: true, requiredTech: 'greenhouse_farming',
-    ingredients: [{ id: ItemId.IronIngot, count: 2 }, { id: ItemId.Wood, count: 6 }, { id: ItemId.CopperIngot, count: 2 }],
+    ingredients: [{ id: ItemId.IronIngot, count: 2 }, { id: ItemId.Wood, count: 6 }, { id: ItemId.CopperOre, count: 2 }],
   },
   {
     id: 'cook_table', displayName: '조리대', outputId: ItemId.CookTableItem, outputCount: 1,
@@ -84,7 +84,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
   {
     id: 'bronze', displayName: '청동 합금 (석탄 연료)', outputId: ItemId.Bronze, outputCount: 1,
     requiresWorkbench: false, station: 'alloy',
-    ingredients: [{ id: ItemId.CopperIngot, count: 3 }, { id: ItemId.TinOre, count: 1 }, { id: ItemId.Coal, count: 1 }],
+    ingredients: [{ id: ItemId.CopperOre, count: 3 }, { id: ItemId.TinOre, count: 1 }, { id: ItemId.Coal, count: 1 }],
   },
   {
     id: 'steel_plate', displayName: '강철판', outputId: ItemId.SteelPlate, outputCount: 1,
@@ -104,7 +104,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
   {
     id: 'pipe', displayName: '파이프', outputId: ItemId.PipeItem, outputCount: 4,
     requiresWorkbench: true,
-    ingredients: [{ id: ItemId.CopperIngot, count: 1 }],
+    ingredients: [{ id: ItemId.CopperOre, count: 1 }],
   },
   {
     id: 'glass_wall', displayName: '유리창 벽', outputId: ItemId.GlassWallItem, outputCount: 2,
@@ -259,57 +259,46 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     ],
   },
   {
-    id: 'basic_ammo',
-    displayName: '기본 탄약',
-    outputId: ItemId.BasicAmmo,
-    outputCount: 10,
-    requiresWorkbench: true,
-    ingredients: [
-      { id: ItemId.CopperIngot, count: 1 },
-      { id: ItemId.Stone, count: 1 },
-    ],
-  },
-  {
     id: 'copper_pickaxe',
-    displayName: '구리 곡괭이',
+    displayName: '크리스탈 곡괭이',
     outputId: ItemId.CopperPickaxe,
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 3 },
+      { id: ItemId.CopperOre, count: 3 },
       { id: ItemId.Wood, count: 2 },
     ],
   },
   {
     id: 'copper_axe',
-    displayName: '구리 도끼',
+    displayName: '크리스탈 도끼',
     outputId: ItemId.CopperAxe,
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 3 },
+      { id: ItemId.CopperOre, count: 3 },
       { id: ItemId.Wood, count: 2 },
     ],
   },
   {
     id: 'copper_wrench',
-    displayName: '구리 렌치',
+    displayName: '크리스탈 렌치',
     outputId: ItemId.CopperWrench,
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 3 },
+      { id: ItemId.CopperOre, count: 3 },
       { id: ItemId.Wood, count: 2 },
     ],
   },
   {
     id: 'copper_sword',
-    displayName: '구리 전투검',
+    displayName: '크리스탈 전투검',
     outputId: ItemId.CopperSword,
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 4 },
+      { id: ItemId.CopperOre, count: 4 },
       { id: ItemId.Wood, count: 2 },
     ],
   },
@@ -320,7 +309,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 5 },
+      { id: ItemId.CopperOre, count: 5 },
       { id: ItemId.Wood, count: 3 },
       { id: ItemId.Fiber, count: 2 },
     ],
@@ -332,7 +321,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 2,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 2 },
+      { id: ItemId.CopperOre, count: 2 },
       { id: ItemId.Stone, count: 2 },
     ],
   },
@@ -343,7 +332,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 6 },
+      { id: ItemId.CopperOre, count: 6 },
       { id: ItemId.Stone, count: 5 },
       { id: ItemId.Wood, count: 3 },
     ],
@@ -355,7 +344,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 3 },
+      { id: ItemId.CopperOre, count: 3 },
       { id: ItemId.Stone, count: 2 },
     ],
   },
@@ -366,7 +355,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 5 },
+      { id: ItemId.CopperOre, count: 5 },
       { id: ItemId.Stone, count: 6 },
       { id: ItemId.Wood, count: 2 },
     ],
@@ -378,7 +367,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 6 },
+      { id: ItemId.CopperOre, count: 6 },
       { id: ItemId.IronIngot, count: 3 },
     ],
   },
@@ -409,7 +398,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 2 },
+      { id: ItemId.CopperOre, count: 2 },
       { id: ItemId.Stone, count: 2 },
     ],
   },
@@ -421,7 +410,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     requiresWorkbench: true,
     ingredients: [
       { id: ItemId.IronIngot, count: 4 },
-      { id: ItemId.CopperIngot, count: 4 },
+      { id: ItemId.CopperOre, count: 4 },
       { id: ItemId.Stone, count: 4 },
     ],
   },
@@ -433,7 +422,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     requiresWorkbench: true,
     ingredients: [
       { id: ItemId.IronIngot, count: 4 },
-      { id: ItemId.CopperIngot, count: 3 },
+      { id: ItemId.CopperOre, count: 3 },
     ],
   },
   {
@@ -444,7 +433,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     requiresWorkbench: true,
     ingredients: [
       { id: ItemId.IronIngot, count: 6 },
-      { id: ItemId.CopperIngot, count: 4 },
+      { id: ItemId.CopperOre, count: 4 },
       { id: ItemId.Stone, count: 4 },
     ],
   },
@@ -457,7 +446,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     requiresWorkbench: true,
     ingredients: [
       { id: ItemId.IronIngot, count: 12 },
-      { id: ItemId.CopperIngot, count: 8 },
+      { id: ItemId.CopperOre, count: 8 },
       { id: ItemId.RareIngot, count: 4 },
     ],
   },
@@ -469,7 +458,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     requiresWorkbench: true,
     ingredients: [
       { id: ItemId.IronIngot, count: 10 },
-      { id: ItemId.CopperIngot, count: 8 },
+      { id: ItemId.CopperOre, count: 8 },
       { id: ItemId.NestCrystal, count: 2 },
     ],
   },
@@ -481,7 +470,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     requiresWorkbench: true,
     ingredients: [
       { id: ItemId.IronIngot, count: 12 },
-      { id: ItemId.CopperIngot, count: 8 },
+      { id: ItemId.CopperOre, count: 8 },
       { id: ItemId.NestCrystal, count: 3 },
     ],
   },
@@ -493,7 +482,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     requiresWorkbench: true,
     ingredients: [
       { id: ItemId.IronIngot, count: 12 },
-      { id: ItemId.CopperIngot, count: 6 },
+      { id: ItemId.CopperOre, count: 6 },
       { id: ItemId.NestCrystal, count: 2 },
     ],
   },
@@ -505,7 +494,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 2,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 1 },
+      { id: ItemId.CopperOre, count: 1 },
       { id: ItemId.IronIngot, count: 1 },
     ],
   },
@@ -524,12 +513,12 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
   // Stage 7: Workbench basics (no tech lock)
   {
     id: 'copper_shovel',
-    displayName: '구리 삽',
+    displayName: '크리스탈 삽',
     outputId: ItemId.CopperShovel,
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 3 },
+      { id: ItemId.CopperOre, count: 3 },
       { id: ItemId.Wood, count: 2 },
     ],
   },
@@ -540,7 +529,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 10 },
+      { id: ItemId.CopperOre, count: 10 },
       { id: ItemId.IronIngot, count: 4 },
       { id: ItemId.Stone, count: 8 },
     ],
@@ -552,7 +541,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 8 },
+      { id: ItemId.CopperOre, count: 8 },
       { id: ItemId.Wood, count: 6 },
       { id: ItemId.Stone, count: 6 },
     ],
@@ -569,18 +558,6 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
       { id: ItemId.IronIngot, count: 8 },
       { id: ItemId.MechanicalPart, count: 3 },
       { id: ItemId.Wood, count: 4 },
-    ],
-  },
-  {
-    id: 'shotgun_ammo',
-    displayName: '산탄 탄약',
-    outputId: ItemId.ShotgunAmmo,
-    outputCount: 8,
-    requiresWorkbench: true,
-    requiredTech: 'heavy_ballistics',
-    ingredients: [
-      { id: ItemId.IronIngot, count: 1 },
-      { id: ItemId.CopperIngot, count: 1 },
     ],
   },
   {
@@ -627,7 +604,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     requiresWorkbench: true,
     requiredTech: 'fortified_defense',
     ingredients: [
-      { id: ItemId.CopperIngot, count: 4 },
+      { id: ItemId.CopperOre, count: 4 },
       { id: ItemId.MechanicalPart, count: 2 },
     ],
   },
@@ -639,22 +616,22 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     requiresWorkbench: true,
     requiredTech: 'fortified_defense',
     ingredients: [
-      { id: ItemId.CopperIngot, count: 6 },
+      { id: ItemId.CopperOre, count: 6 },
       { id: ItemId.GlowWood, count: 4 },
       { id: ItemId.MechanicalPart, count: 2 },
     ],
   },
   {
     id: 'power_switch', displayName: '전력 스위치', outputId: ItemId.PowerSwitchItem, outputCount: 1, requiresWorkbench: true,
-    ingredients: [{ id: ItemId.CopperIngot, count: 2 }, { id: ItemId.Wood, count: 2 }],
+    ingredients: [{ id: ItemId.CopperOre, count: 2 }, { id: ItemId.Wood, count: 2 }],
   },
   {
     id: 'electric_fence', displayName: '전기 울타리', outputId: ItemId.ElectricFenceItem, outputCount: 1, requiresWorkbench: true, requiredTech: 'fortified_defense',
-    ingredients: [{ id: ItemId.CopperIngot, count: 2 }, { id: ItemId.IronIngot, count: 2 }, { id: ItemId.MechanicalPart, count: 1 }],
+    ingredients: [{ id: ItemId.CopperOre, count: 2 }, { id: ItemId.IronIngot, count: 2 }, { id: ItemId.MechanicalPart, count: 1 }],
   },
   {
     id: 'discharge_coil', displayName: '방전 코일 (25W · 아군 피해)', outputId: ItemId.DischargeCoilItem, outputCount: 1, requiresWorkbench: true, requiredTech: 'fortified_defense',
-    ingredients: [{ id: ItemId.CopperIngot, count: 4 }, { id: ItemId.IronIngot, count: 6 }, { id: ItemId.MechanicalPart, count: 3 }],
+    ingredients: [{ id: ItemId.CopperOre, count: 4 }, { id: ItemId.IronIngot, count: 6 }, { id: ItemId.MechanicalPart, count: 3 }],
   },
   {
     id: 'electric_lamp',
@@ -664,7 +641,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     requiresWorkbench: true,
     requiredTech: 'industrial_tools',
     ingredients: [
-      { id: ItemId.CopperIngot, count: 3 },
+      { id: ItemId.CopperOre, count: 3 },
       { id: ItemId.GlowWood, count: 1 },
     ],
   },
@@ -721,16 +698,16 @@ export const ROCKET_STAGE_SPECS: readonly RocketStageSpec[] = [
   { stage: 2, displayName: '엔진', regions: ['swamp'], ingredients: [
     { id: ItemId.RareIngot, count: 200 }, { id: ItemId.IronIngot, count: 400 }, { id: ItemId.MechanicalPart, count: 150 }, { id: ItemId.BossHeart, count: 2 } ] },
   { stage: 3, displayName: '연료', regions: ['canyon', 'swamp'], ingredients: [
-    { id: ItemId.Glass, count: 300 }, { id: ItemId.RareIngot, count: 150 }, { id: ItemId.CopperIngot, count: 500 }, { id: ItemId.Crystal, count: 3 } ] },
+    { id: ItemId.Glass, count: 300 }, { id: ItemId.RareIngot, count: 150 }, { id: ItemId.CopperOre, count: 500 }, { id: ItemId.Crystal, count: 3 } ] },
   { stage: 4, displayName: '항법 장치', regions: ['canyon'], ingredients: [
-    { id: ItemId.Glass, count: 400 }, { id: ItemId.MechanicalPart, count: 200 }, { id: ItemId.CopperIngot, count: 400 } ] },
+    { id: ItemId.Glass, count: 400 }, { id: ItemId.MechanicalPart, count: 200 }, { id: ItemId.CopperOre, count: 400 } ] },
   { stage: 5, displayName: '발사대', regions: ['volcano', 'canyon', 'swamp'], ingredients: [
     { id: ItemId.IronIngot, count: 800 }, { id: ItemId.RareIngot, count: 200 }, { id: ItemId.MechanicalPart, count: 250 } ] },
 ];
 
 export const CORE_UPGRADE_COSTS: Record<2 | 3, readonly RecipeIngredient[]> = {
   2: [
-    { id: ItemId.CopperIngot, count: 20 },
+    { id: ItemId.CopperOre, count: 20 },
     { id: ItemId.IronIngot, count: 15 },
     { id: ItemId.NestCrystal, count: 3 },
   ],
@@ -765,31 +742,8 @@ export const ASSEMBLER_RECIPES: readonly AssemblerRecipeSpec[] = [
     outputCount: 2,
     craftSeconds: 3.5,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 1 },
+      { id: ItemId.CopperOre, count: 1 },
       { id: ItemId.IronIngot, count: 1 },
-    ],
-  },
-  {
-    id: 'basic_ammo',
-    displayName: '기본 탄약',
-    outputId: ItemId.BasicAmmo,
-    outputCount: 10,
-    craftSeconds: 3.0,
-    ingredients: [
-      { id: ItemId.CopperIngot, count: 1 },
-      { id: ItemId.Stone, count: 1 },
-    ],
-  },
-  {
-    id: 'shotgun_ammo',
-    displayName: '산탄 탄약',
-    outputId: ItemId.ShotgunAmmo,
-    outputCount: 8,
-    craftSeconds: 3.5,
-    requiredTech: 'heavy_ballistics',
-    ingredients: [
-      { id: ItemId.IronIngot, count: 1 },
-      { id: ItemId.CopperIngot, count: 1 },
     ],
   },
   {
@@ -799,7 +753,7 @@ export const ASSEMBLER_RECIPES: readonly AssemblerRecipeSpec[] = [
     outputCount: 2,
     craftSeconds: 4.5,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 2 },
+      { id: ItemId.CopperOre, count: 2 },
       { id: ItemId.Stone, count: 2 },
     ],
   },
@@ -822,7 +776,7 @@ export const ASSEMBLER_RECIPES: readonly AssemblerRecipeSpec[] = [
     outputCount: 1,
     craftSeconds: 3.0,
     ingredients: [
-      { id: ItemId.CopperIngot, count: 2 },
+      { id: ItemId.CopperOre, count: 2 },
       { id: ItemId.Stone, count: 2 },
     ],
   },

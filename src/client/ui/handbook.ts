@@ -31,7 +31,7 @@ export class Handbook {
     close.setAttribute('aria-label', '닫기');
     close.onclick = () => this.close();
     this.search.type = 'search';
-    this.search.placeholder = '찾기 (예: 구리, 포탑)';
+    this.search.placeholder = '찾기 (예: 크리스탈, 포탑)';
     this.search.setAttribute('aria-label', '안내서 검색');
     this.search.oninput = () => this.renderList();
     header.append(el('span', '', '개척자 안내서'), this.search, close);
