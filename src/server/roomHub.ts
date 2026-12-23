@@ -13,6 +13,7 @@ import {
   CREW_LIST_LIMIT,
   CREW_OWNED_LIMIT,
   type CrewRoomView,
+  type OpenRoomView,
   type CrewAvatar,
   TileObjectType,
   type ClientToHostMessage,
@@ -38,11 +39,23 @@ interface Crew {
   owner: string;
   members: string[];
   started: boolean;
+  /** 방장이 내보낸 사람. 다시 초대하면 풀린다. */
+  banned?: string[];
+}
+
+/** 열린 방 목록에 남기는 요약. 목록을 볼 때마다 월드를 통째로 불러오지 않게 한다. */
+interface ListedRoom {
+  readonly name: string;
+  readonly owner: string;
+  readonly started: boolean;
+  readonly banned: readonly string[];
 }
 
 /** 계정 이름으로 정하는 캐릭터. 다른 사람이 흉내 낼 수 없다. */
 const crewPlayerId = (name: string): string => `acct:${name.toLowerCase()}`;
-const NOT_INVITED = '초대받은 사람만 들어갈 수 있는 방이에요.';
+const NOT_MEMBER = '그 방에 들어가 있지 않아요.';
+const USE_LIST = "이 방은 '함께하기 → 열린 방'에서 들어가요.";
+const OPEN_LIST_KEY = 'OPEN-ROOMS';
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 /** 다른 사람 화면에 그대로 그려지므로 범위와 색 형식을 확인한다. */
@@ -119,7 +132,7 @@ interface RtcRoom {
 export interface RoomHubOptions {
   store: SaveStore;
   tickRateHz?: number;
-  /** 없으면 '우리 방'을 쓸 수 없다. */
+  /** 없으면 '열린 방'을 쓸 수 없다. */
   accounts?: AccountService;
 }
 
@@ -132,6 +145,7 @@ export class RoomHub {
   private readonly rtcRooms = new Map<string, RtcRoom>();
   private readonly bindings = new Map<string, ClientBinding>();
   private readonly joining = new Set<string>();
+  private openList?: Promise<Map<string, ListedRoom>>;
 
   private loopTimer: ReturnType<typeof setInterval> | null = null;
   private lastTickTime = Date.now();
@@ -437,8 +451,38 @@ export class RoomHub {
   }
 
   private async sendCrewRooms(client: HubClient, name: string): Promise<void> {
-    const rooms = (await this.crewRoomsOf(name)).map((room) => this.crewView(room));
-    this.sendJson(client, { type: 'crew_rooms', rooms });
+    const mine = await this.crewRoomsOf(name);
+    // 목록이 생기기 전에 만든 방도 방 사람이 접속하면 목록에 오른다.
+    for (const room of mine) await this.listRoom(room);
+    const own = new Set(mine.map((room) => room.roomCode));
+    const open: OpenRoomView[] = [];
+    for (const [code, info] of await this.loadOpenList()) {
+      if (own.has(code) || info.banned.includes(name)) continue;
+      const room = this.rooms.get(code);
+      open.push({ code, name: info.name, owner: info.owner, started: info.started, online: (room?.members.size ?? 0) + (room?.waiting?.size ?? 0) });
+    }
+    open.sort((a, b) => b.online - a.online);
+    this.sendJson(client, { type: 'crew_rooms', rooms: mine.map((room) => this.crewView(room)), open });
+  }
+
+  private loadOpenList(): Promise<Map<string, ListedRoom>> {
+    this.openList ??= this.store.read(OPEN_LIST_KEY)
+      .then((text) => new Map(text ? JSON.parse(text) as [string, ListedRoom][] : []))
+      .catch((error) => { this.openList = undefined; throw error; });
+    return this.openList;
+  }
+
+  /** 방 요약이 바뀌었으면 열린 방 목록을 고쳐 저장한다. 사람이 모두 빠진 방은 지운다. */
+  private async listRoom(room: GameRoom): Promise<void> {
+    const crew = room.crew;
+    if (!crew) return;
+    const list = await this.loadOpenList();
+    const next: ListedRoom | undefined = crew.members.length
+      ? { name: room.worldName, owner: crew.owner, started: crew.started, banned: crew.banned ?? [] } : undefined;
+    if (JSON.stringify(list.get(room.roomCode)) === JSON.stringify(next)) return;
+    if (next) list.set(room.roomCode, next);
+    else list.delete(room.roomCode);
+    await this.store.write(OPEN_LIST_KEY, JSON.stringify([...list]));
   }
 
   private async handleCrewCreate(
@@ -476,12 +520,13 @@ export class RoomHub {
     const reject = (message: string) => this.sendJson(client, { type: 'error', message });
     const room = await this.findRoom(String(msg.roomCode));
     const crew = room?.crew;
-    if (!room || !crew?.members.includes(name)) return reject(NOT_INVITED);
+    if (!room || !crew?.members.includes(name)) return reject(NOT_MEMBER);
     const friend = await this.accounts!.find(msg.friend);
     if (!friend) return reject('그 이름의 계정이 없어요. 친구가 먼저 회원가입해야 해요.');
     if (crew.owner !== name && !(msg.op === 'remove' && friend === name)) return reject('방장만 할 수 있어요.');
 
     if (msg.op === 'invite') {
+      crew.banned = crew.banned?.filter((b) => b !== friend);
       if (!crew.members.includes(friend)) {
         if (!await this.accounts!.setCrew(friend, room.roomCode, true, CREW_LIST_LIMIT)) return reject('친구의 방 목록이 가득 찼어요.');
         // 기다리는 동안 같은 친구를 먼저 초대했을 수 있다.
@@ -490,6 +535,8 @@ export class RoomHub {
     } else if (msg.op === 'remove') {
       const leaving = friend === crew.owner ? [...crew.members] : crew.members.filter((m) => m === friend);
       crew.members = crew.members.filter((m) => !leaving.includes(m));
+      // 열린 방이라 막아 두지 않으면 내보내도 바로 다시 들어온다.
+      if (friend !== name && !crew.banned?.includes(friend)) crew.banned = [...crew.banned ?? [], friend];
       for (const gone of leaving) {
         await this.accounts!.setCrew(gone, room.roomCode, false);
         const socket = room.waiting?.get(gone) ?? room.members.get(crewPlayerId(gone))?.socket;
@@ -501,6 +548,7 @@ export class RoomHub {
     } else return;
 
     await this.persistRoom(room, 'manual', false);
+    await this.listRoom(room);
     this.broadcastWaiting(room);
     await this.sendCrewRooms(client, name);
   }
@@ -508,11 +556,21 @@ export class RoomHub {
   private async handleCrewEnter(client: HubClient, name: string, rawCode: string): Promise<void> {
     this.joining.add(client.id);
     const room = await this.findRoom(String(rawCode).trim().toUpperCase());
+    const crew = room?.crew;
+    const refusal = !crew?.members.length ? '없어진 방이에요.' : crew.banned?.includes(name) ? '방장이 내보낸 방이에요. 다시 초대받으면 들어갈 수 있어요.' : '';
+    let joined = false;
+    if (crew && !refusal && !crew.members.includes(name)) {
+      crew.members.push(name);
+      joined = true;
+      // 내 목록이 가득 차도 들어갈 수는 있다. 그때는 다른 방 목록에 계속 보인다.
+      await this.accounts!.setCrew(name, room!.roomCode, true, CREW_LIST_LIMIT);
+    }
     if (!this.joining.delete(client.id) || this.bindings.has(client.id)) return;
-    if (!room?.crew?.members.includes(name)) {
-      this.sendJson(client, { type: 'error', message: NOT_INVITED });
+    if (!room?.crew || refusal || !room.crew.members.includes(name)) {
+      this.sendJson(client, { type: 'error', message: refusal || NOT_MEMBER });
       return;
     }
+    if (joined) void this.persistRoom(room, 'manual', false);
     if (room.crew.started) {
       await this.enterRoom(room, client, crewPlayerId(name), name, undefined, { landing: false });
       return;
@@ -543,6 +601,7 @@ export class RoomHub {
       return this.enterRoom(room, socket, crewPlayerId(name), name, undefined, { landing: true });
     }));
     await this.persistRoom(room, 'manual', false);
+    await this.listRoom(room);
   }
 
   private broadcastWaiting(room: GameRoom): void {
@@ -570,9 +629,9 @@ export class RoomHub {
       return;
     }
 
-    // '우리 방'은 코드만으로는 들어올 수 없다.
+    // '열린 방'은 계정으로 들어가야 기기가 바뀌어도 캐릭터가 이어진다.
     if (room.crew) {
-      this.sendJson(client, { type: 'error', message: NOT_INVITED });
+      this.sendJson(client, { type: 'error', message: USE_LIST });
       return;
     }
     const savedKey = room.playerKeys.get(playerId);

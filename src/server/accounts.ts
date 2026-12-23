@@ -17,7 +17,7 @@ interface AccountRecord {
   lockUntil: number;
   profile: Record<string, unknown>;
   worlds: Record<string, { updatedAt: string; deleted?: boolean }>;
-  /** 내가 속한 '우리 방' 코드. */
+  /** 내가 속한 '열린 방' 코드. */
   crews?: string[];
 }
 

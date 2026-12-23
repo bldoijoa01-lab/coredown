@@ -97,7 +97,7 @@ export class WebSocketTransport implements IGameTransport {
     sim: GameSimulation,
     public readonly journal?: RoomJournalWelcome,
     public readonly board?: RoomBoardView,
-    /** '우리 방'이면 있다. */
+    /** '열린 방'이면 있다. */
     public readonly crew?: { landing: boolean },
     /** 끊기거나 새로고침한 뒤 같은 방으로 돌아갈 때 쓴다. */
     public readonly wsUrl?: string,
@@ -172,7 +172,7 @@ export class WebSocketTransport implements IGameTransport {
     return await WebSocketTransport.connectAndAwaitWelcome(url, joinMsg, opts.playerName);
   }
 
-  /** '우리 방' 입장. 아직 시작 전이면 welcome이 올 때까지 대기실에 머문다. */
+  /** '열린 방' 입장. 아직 시작 전이면 welcome이 올 때까지 대기실에 머문다. */
   public static enterCrew(
     auth: CrewAuth,
     roomCode: string,

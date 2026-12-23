@@ -25,7 +25,7 @@ export async function findNewerBuild(): Promise<string | null> {
 /** 새로고침한 뒤 바로 돌아갈 곳. 같은 탭에서 한 번만 쓰고 지운다. */
 export type ResumePoint =
   | { kind: 'local'; worldId: string }
-  | { kind: Extract<TransportMode, 'websocket'>; roomCode: string; wsUrl?: string; /** 초대받은 계정으로 들어가는 '우리 방'. */ crew?: boolean };
+  | { kind: Extract<TransportMode, 'websocket'>; roomCode: string; wsUrl?: string; /** 계정으로 들어가는 '열린 방'. */ crew?: boolean };
 
 export function takeResumePoint(): ResumePoint | null {
   try {

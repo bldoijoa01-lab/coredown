@@ -50,7 +50,7 @@ export class InviteWatch {
     }
   }
 
-  markSeen(rooms: readonly CrewRoomView[]): void {
+  markSeen(rooms: readonly { readonly code: string }[]): void {
     const auth = this.hooks.auth();
     if (!auth || !rooms.length) return;
     this.write(auth.name, [...new Set([...this.read(auth.name), ...rooms.map((room) => room.code)])]);

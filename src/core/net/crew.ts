@@ -1,4 +1,4 @@
-/** 초대받은 계정만 들어오는 '우리 방'. */
+/** 로그인한 누구나 목록에서 보고 들어오는 '열린 방'. */
 export interface CrewAuth {
   readonly name: string;
   readonly token: string;
@@ -12,6 +12,15 @@ export interface CrewRoomView {
   /** 지금 대기실이나 게임 안에 있는 사람. */
   readonly present: readonly string[];
   readonly started: boolean;
+}
+
+/** 아직 들어가 보지 않은 방. 들어가기 전에는 방장과 인원만 보여 준다. */
+export interface OpenRoomView {
+  readonly code: string;
+  readonly name: string;
+  readonly owner: string;
+  readonly started: boolean;
+  readonly online: number;
 }
 
 /** 한 사람이 만들 수 있는 방. */
