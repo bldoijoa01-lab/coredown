@@ -75,6 +75,8 @@ export interface NightState {
   raided: boolean;
   /** 이 밤에 코어를 잃었다. 보상 없이 같은 밤을 다시 겪는다. */
   lost: boolean;
+  /** 창고에서 쓴 기록(오래된 것부터). */
+  ledger?: { day: number; name: string; id: number; count: number }[];
   /** 그 밤에 사람마다 잡은 수(이름). */
   tally?: Record<string, number>;
   killsAt: number;
@@ -152,7 +154,7 @@ export const createNights = (): NightState => ({
 });
 
 export const cloneNights = (n: NightState): NightState => ({
-  ...n, tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
+  ...n, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
     kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o })), workshops: n.workshops && [...n.workshops],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
     outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events), sites: n.sites?.map((s) => ({ ...s })),

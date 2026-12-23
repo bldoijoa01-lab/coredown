@@ -1934,3 +1934,5 @@ button.dawn-card:active { transform:translateY(-4px); }
 .celebrate span { display:block; margin-top:6px; font-size:14px; color:#d6eee6; }
 @media (prefers-reduced-motion: no-preference) { .celebrate { animation:celebrate 4.2s ease-out forwards; } }
 @keyframes celebrate { from { transform:translate(-50%, -50%) scale(.6); opacity:0; } 8% { transform:translate(-50%, -50%) scale(1.08); opacity:1; } 14% { transform:translate(-50%, -50%) scale(1); } 85% { opacity:1; } to { opacity:0; } }
+
+.stock-ledger { margin:4px 0; padding:0; list-style:none; font-size:12px; line-height:1.6; color:#d6eee6; }

@@ -148,6 +148,8 @@ function raidMapLabel(sim: GameSimulation): string {
   return sim.threat.isWarningActive ? `${sim.threat.upcomingDirectionLabel} 방향 습격 예고` : '';
 }
 
+const escapeText = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 export class Stage1Hud {
   private readonly root: HTMLElement;
   private transport: IGameTransport;
@@ -1123,6 +1125,23 @@ export class Stage1Hud {
     button.textContent = ready ? `코어 Lv.${next}로 올리기` : '재료가 더 필요해요';
     button.onclick = () => { this.transport.requestUpgradeCore(); this.forceRefresh(); };
     panel.append(label, guide, button);
+  }
+
+  /** 누가 창고를 얼마나 썼는지. 가장 최근 것부터 보여 준다. */
+  private renderLedger(sim: GameSimulation, panel: HTMLElement): void {
+    const ledger = sim.nights?.ledger;
+    if (!ledger?.length) return;
+    const rows = new Map<string, string[]>();
+    for (const l of [...ledger].reverse()) {
+      const key = `${l.day}일차 ${l.name}`;
+      if (!rows.has(key)) rows.set(key, []);
+      rows.get(key)!.push(`${getItemDefinition(l.id as ItemId).displayName} ${l.count}`);
+    }
+    const label = this.createEl('div', 'inv-section-label');
+    label.textContent = '창고 사용 기록';
+    const list = this.createEl('ul', 'stock-ledger');
+    list.append(...[...rows].slice(0, 6).map(([who, what]) => { const li = document.createElement('li'); li.textContent = `${who} · ${what.join(', ')}`; return li; }));
+    panel.append(label, list);
   }
 
   private renderGreatRaid(sim: GameSimulation, panel: HTMLElement): void {
@@ -2257,6 +2276,7 @@ export class Stage1Hud {
       panel.appendChild(shieldBtn);
 
       this.renderGreatRaid(sim, panel);
+      this.renderLedger(sim, panel);
 
       // 모듈 아이템은 지금 만들 수 없다.
       this.sideModalEl.appendChild(panel);
@@ -2501,14 +2521,16 @@ return;
       const sec = Math.ceil(Math.max(0, sim.player.downedTimer));
       const revPct = Math.round((sim.player.reviveProgress / BALANCE.REVIVE_HOLD_SECONDS) * 100);
       const waiting = !!sim.coreCoord && !!sim.nights;
-      const sig = `downed|${sec}|${revPct}|${sim.fastForward}`;
+      const watched = waiting && !sim.fastForward ? sim.getConnectedPlayers().find((o) => o.id !== sim.player.id && o.isAlive && o.layer === sim.player.layer) : undefined;
+      const sig = `downed|${sec}|${revPct}|${sim.fastForward}|${watched?.name ?? ''}`;
       if (sig === this.lastCenterSig) return;
       this.lastCenterSig = sig;
       this.centerBannerEl.style.display = 'block';
       this.centerBannerEl.innerHTML =
         `<div class="threat-title" style="color:#ff9e94">${waiting ? '쓰러짐!' : `쓰러짐! 구조 제한 ${sec}초`}</div>` +
         `<div class="threat-sub" style="margin:6px 0">${revPct > 0 ? `팀원 구조 중... ${revPct}%` : !waiting ? '장착 도구·무기는 100% 보존, 자원 50% 드롭'
-          : sim.fastForward ? '모두 쓰러졌어요. 아침까지 빠르게 넘어가요.' : '팀원이 구조하지 않으면 아침에 기지에서 일어나요. 채팅과 핑은 쓸 수 있어요.'}</div>`;
+          : sim.fastForward ? '모두 쓰러졌어요. 아침까지 빠르게 넘어가요.' : '팀원이 구조하지 않으면 아침에 기지에서 일어나요. 채팅과 핑은 쓸 수 있어요.'}</div>` +
+        (watched ? `<div class="threat-sub threat-check">👁 ${escapeText(watched.name)}님을 지켜보는 중 · N으로 도움 요청</div>` : '');
       if (waiting) return;
       const skipBtn = document.createElement('button');
       skipBtn.className = 'btn btn-danger';

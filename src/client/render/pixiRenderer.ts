@@ -423,8 +423,12 @@ export class PixiRenderer {
 
     this.zoom += (this.targetZoom - this.zoom) * Math.min(1, dt * 10);
     const lerpFactor = 1 - Math.exp(-10 * dt);
-    this.camX += (sim.player.x - this.camX) * lerpFactor;
-    this.camY += (sim.player.y - this.camY) * lerpFactor;
+    // 쓰러져 기다리는 동안에는 살아 있는 동료를 따라가 지켜본다.
+    const me = sim.player;
+    const watched = me.lifeState === 'downed' && sim.nights && !sim.fastForward && me.reviveProgress <= 0
+      ? sim.getConnectedPlayers().find((o) => o.id !== me.id && o.isAlive && o.layer === me.layer) : undefined;
+    this.camX += ((watched ?? me).x - this.camX) * lerpFactor;
+    this.camY += ((watched ?? me).y - this.camY) * lerpFactor;
 
     let shakeX = 0;
     let shakeY = 0;
