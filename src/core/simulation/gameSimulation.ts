@@ -1,4 +1,5 @@
 import { ERA_NAMES, LAB_PER_SECOND, MAX_TIER, RESEARCH_EFFECT, createTech, currentEra, findResearch, researchFor, type ResearchId } from './research';
+import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost } from './outposts';
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
 import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP } from './build';
 import { FEATURES } from '../config/features';
@@ -196,6 +197,7 @@ function isPlayerBuiltStructure(obj: TileObjectType): boolean {
     case TileObjectType.Furnace:
     case TileObjectType.Turret:
     case TileObjectType.Relay:
+    case TileObjectType.OutpostCore:
     case TileObjectType.Generator:
     case TileObjectType.Battery:
     case TileObjectType.SolarPanel:
@@ -916,6 +918,7 @@ export class GameSimulation {
     this.tickPower(safeDt);
     this.tickAssemblers(safeDt);
     this.tickResearch(safeDt);
+    this.tickOutposts(safeDt);
     for (const p of this.getConnectedPlayers()) {
       if (!p.isAlive) continue;
       this.updateOxygenFor(p, safeDt);
@@ -1393,6 +1396,7 @@ export class GameSimulation {
           n.wiped = false;
           n.killsAt = this.stats.enemiesKilled;
           this.nightLosses = [];
+          this.raidOutposts(n);
         }
       }
     }
@@ -1461,7 +1465,14 @@ export class GameSimulation {
       : planAttacks(n.night, this.nests, this.coreCoord!, (raid) => this.guideFlags.has(`raid-seen:${raid}`), rand,
         FEATURES.twoNights ? Math.min(n.night, strengthCap(n.tier ?? 0)) : n.night);
     if (n.great) n.waves = 3;
-    n.raided = n.attacks.length > 0;
+    this.planOutpostRaids(n);
+    // 오래 둔 둥지는 본진으로도 습격대를 보낸다.
+    for (const nest of this.nests) {
+      if (!nest.born || this.day - nest.born < OUTPOST.NEST_RAID_DAYS || n.attacks.some((a) => a.nestId === nest.id)) continue;
+      const directionRad = Math.atan2(nest.y - this.coreCoord!.y - 0.5, nest.x - this.coreCoord!.x - 0.5);
+      n.attacks.push({ nestId: nest.id, directionRad, directionLabel: directionLabel(directionRad), raid: 'rush', firstTime: false, size: 8 });
+    }
+    n.raided = n.attacks.length > 0 || !!n.raidOn?.length;
     if (n.attacks.length) this.emitToast(`함선 AI · 오늘 밤(${n.great ? '대습격' : `${n.night}번째`})은 ${this.describeAttacks(n)}. 지도(M)에서 방향을 확인하세요.`);
   }
 
@@ -1477,13 +1488,23 @@ export class GameSimulation {
 
   /** 방향마다 k번째 차수에 오는 수. */
   private nightWaveCounts(n: NightState, k: number): number[] {
-    return n.attacks.map((a) => waveShare(attackCount(a, this.nightEnemyScale, n.noise, n.attacks.length), n.waves, k));
+    return n.attacks.map((a) => waveShare(this.attackSize(n, a), n.waves, k));
   }
 
   /** 오늘 밤 모두 몇 마리가 오는지. */
   public get nightEnemyTotal(): number {
     const n = this.nights;
-    return n ? n.attacks.reduce((sum, a) => sum + attackCount(a, this.nightEnemyScale, n.noise, n.attacks.length), n.attacks.length && this.hasCard('black') ? 1 : 0) : 0;
+    return n ? n.attacks.reduce((sum, a) => sum + this.attackSize(n, a), n.attacks.length && this.hasCard('black') ? 1 : 0) : 0;
+  }
+
+  /** 습격 방향에 전초기지가 있으면 그쪽은 약해진다. */
+  private attackSize(n: NightState, a: NightState['attacks'][number]): number {
+    const core = this.coreCoord;
+    const guarded = !!core && this.outposts.some((o) => {
+      const gap = Math.atan2(o.y - core.y, o.x - core.x) - a.directionRad;
+      return Math.abs(Math.atan2(Math.sin(gap), Math.cos(gap))) < Math.PI / 8;
+    });
+    return attackCount(a, this.nightEnemyScale * (guarded ? 0.8 : 1), n.noise, n.attacks.length);
   }
 
   private sendNightWave(n: NightState): void {
@@ -1532,6 +1553,13 @@ export class GameSimulation {
     n.attacks = [];
     if (n.lost) { this.emitToast('날이 밝았어요. 같은 밤을 다시 준비해요.'); return; }
     n.night += 1;
+    n.raidOn = [];
+    for (const nest of this.nests) {
+      if (!nest.born || nest.sizeTier !== 'small' || this.day - nest.born < OUTPOST.NEST_ELITE_DAYS) continue;
+      const size = NEST_SIZE_CONFIGS.medium;
+      Object.assign(nest, { sizeTier: 'medium', hp: size.maxHp, maxHp: size.maxHp, radius: size.radius });
+      this.emitToast('전초기지 자리의 둥지가 커졌어요.');
+    }
     if (n.cards.includes('mend')) this.mendWalls(lost);
     this.giveDawnGifts();
     if (!raided && !won) return;
@@ -2163,6 +2191,179 @@ export class GameSimulation {
   }
 
   /** 코어에서 연결기를 타고 닿는 자리들. 코어가 맨 앞이다. */
+  public get outposts(): readonly Outpost[] {
+    return this.nights?.outposts ?? [];
+  }
+
+  /** 이 자리를 맡은 전초기지. */
+  public outpostAt(at: TileCoord): Outpost | undefined {
+    return at.layer !== 0 ? undefined : this.outposts.find((o) => Math.hypot(o.x - at.x, o.y - at.y) <= OUTPOST.RADIUS);
+  }
+
+  public outpostRegion(o: Outpost): (typeof REGIONS)[keyof typeof REGIONS] | null {
+    return regionOf(this.world.getTile({ x: o.x, y: o.y, layer: 0 }).biome);
+  }
+
+  /** 멀수록, 오래 지킬수록 많이 캔다. */
+  public outpostYield(at: TileCoord): number {
+    const o = this.outpostAt(at), core = this.coreCoord;
+    if (!o || !core) return 1;
+    const far = Math.min(0.5, Math.max(0, Math.hypot(o.x - core.x, o.y - core.y) - OUTPOST.FROM_CORE) / 100);
+    const old = Math.min(0.5, Math.max(0, this.day - o.born) * 0.1);
+    const region = this.outpostRegion(o)?.id;
+    const second = this.outposts.indexOf(o) > this.outposts.findIndex((other) => this.outpostRegion(other)?.id === region);
+    return (1 + far + old) * (o.kind === 'mine' ? OUTPOST.MINE_BONUS : 1) * (second ? OUTPOST.SECOND_IN_REGION : 1);
+  }
+
+  private outpostProblem(at: TileCoord): string | null {
+    const core = this.coreCoord;
+    if (!core || at.layer !== core.layer) return '코어를 켠 뒤 땅 위에 세울 수 있어요.';
+    if (this.outposts.length >= OUTPOST.MAX) return `전초기지는 ${OUTPOST.MAX}곳까지예요.`;
+    if (Math.hypot(at.x - core.x, at.y - core.y) < OUTPOST.FROM_CORE) return `코어에서 ${OUTPOST.FROM_CORE}칸 넘게 떨어져야 해요.`;
+    if (this.outposts.some((o) => Math.hypot(at.x - o.x, at.y - o.y) < OUTPOST.APART)) return '다른 전초기지와 너무 가까워요.';
+    if (!regionOf(this.world.getTile(at).biome)) return '암석 지대·발광 숲·화산 지대에 세워 주세요.';
+    return null;
+  }
+
+  private foundOutpost(at: TileCoord): void {
+    const n = this.nights!;
+    (n.outposts ??= []).push({ x: at.x, y: at.y, born: this.day, store: {} });
+    const region = regionOf(this.world.getTile(at).biome)!;
+    // 둘레의 빈 땅에 그 지역의 광맥이 드러난다.
+    let made = 0;
+    for (const [dx, dy] of [[3, 0], [-3, 0], [0, 3], [0, -3], [3, 2], [-3, -2], [2, -3], [-2, 3], [4, 0], [0, 4]]) {
+      if (made >= OUTPOST.VEINS) break;
+      const spot = { x: at.x + dx!, y: at.y + dy!, layer: at.layer };
+      const tile = this.world.getTile(spot);
+      if (tile.ground === GroundType.Lava || isPlayerBuiltStructure(tile.object) || this.nests.some((nest) => nest.coord.x === spot.x && nest.coord.y === spot.y)) continue;
+      this.world.setTile(spot, createTileWithObject(tile.ground, tile.biome, region.vein));
+      made += 1;
+    }
+    this.emitToast(`${region.name} 전초기지를 세웠어요! 드러난 광맥에 채굴기를 놓으세요.`);
+  }
+
+  private dropOutpost(at: TileCoord): Outpost | undefined {
+    const list = this.nights?.outposts;
+    const i = list?.findIndex((o) => o.x === at.x && o.y === at.y) ?? -1;
+    return i < 0 ? undefined : list!.splice(i, 1)[0];
+  }
+
+  /** 전초기지가 무너지면 건물과 쌓인 광물을 잃고, 그 자리에 둥지가 생긴다. */
+  private loseOutpost(at: TileCoord): void {
+    const post = this.dropOutpost(at);
+    if (!post) return;
+    const name = this.outpostRegion(post)?.name ?? '';
+    const near = this.world.getModifiedTiles().filter(({ coord, newTile }) => coord.layer === at.layer &&
+      Math.hypot(coord.x - at.x, coord.y - at.y) <= OUTPOST.RADIUS && buildingFor(newTile.object, this.buildingMod(coord)?.kind));
+    for (const { coord } of near) this.destroyTileObject(coord, null);
+    this.enemies.splice(0, this.enemies.length, ...this.enemies.filter((e) => !(e.raidTarget?.x === at.x && e.raidTarget.y === at.y)));
+    this.spawnNest('plains_nest', 'small', at).born = this.day;
+    if (this.nights?.raidOn) this.nights.raidOn = this.nights.raidOn.filter((k) => k !== tileKey(at));
+    this.emitToast(`${name} 전초기지를 빼앗겼어요. 그 자리에 둥지가 생겼어요. 커지기 전에 부수세요!`);
+  }
+
+  private playersNear(p: PlayerState, at: { x: number; y: number }): boolean {
+    return p.layer === 0 && Math.hypot(at.x + 0.5 - p.x, at.y + 0.5 - p.y) <= 6;
+  }
+
+  /** 코어와 전초기지 사이의 순간이동. to가 null이면 본진이다. */
+  public travelOutpost(to: number | null, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId), core = this.coreCoord;
+    if (!p?.isAlive || !core) return false;
+    const here = this.playersNear(p, core) || this.outposts.some((o) => this.playersNear(p, o));
+    const goal = to === null ? core : this.outposts[to];
+    if (!here || !goal) {
+      this.emitToast('코어나 전초기지 곁에서 이동할 수 있어요.', playerId);
+      return false;
+    }
+    this.closeModals(playerId);
+    p.x = goal.x + 0.5;
+    p.y = goal.y + 1.5;
+    p.moveEpoch++;
+    return true;
+  }
+
+  public manageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect', playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    const post = this.outposts.find((o) => o.x === x && o.y === y);
+    if (!p?.isAlive || !post || !this.playersNear(p, post)) return false;
+    if (op === 'collect') {
+      for (const [id, count] of Object.entries(post.store) as [string, number][]) {
+        const item = Number(id) as ItemId;
+        post.store[item] = p.inventory.addItem(item, count);
+      }
+      this.emitToast(Object.values(post.store).some((v) => v) ? '가방이 가득 차 일부는 남겨 뒀어요.' : '쌓인 광물을 가방에 담았어요.', playerId);
+    } else if (op === 'link') {
+      const short = OUTPOST.LINK_COST.find((c) => this.teamCount(c.id, playerId) < c.count);
+      if (post.link || short) {
+        if (short) this.emitToast(`재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`, playerId);
+        return false;
+      }
+      this.spend(p, OUTPOST.LINK_COST);
+      post.link = true;
+      for (const [id, count] of Object.entries(post.store) as [string, number][]) post.store[Number(id) as ItemId] = count - this.addStock(Number(id) as ItemId, count);
+      this.emitToast('장거리 전송을 달았어요. 캔 광물이 바로 창고로 가요.');
+    } else {
+      if (post.kind) return false;
+      post.kind = op;
+      if (op === 'fort') {
+        const at = { x, y, layer: 0 }, tile = this.world.getTile(at);
+        this.world.setTile(at, { ...tile, objectHp: tile.objectHp * OUTPOST.FORT_HP, objectMaxHp: tile.objectMaxHp * OUTPOST.FORT_HP });
+      }
+    }
+    return true;
+  }
+
+  /** 낮에 그 밤 노려지는 전초기지를 정한다. 세운 날에는 노리지 않는다. */
+  private planOutpostRaids(n: NightState): void {
+    const ready = this.outposts.filter((o) => o.born < this.day);
+    const count = outpostTargets(ready.length, this.nestRand(n.night + 911, this.day));
+    n.raidOn = ready.map((o, i) => ({ o, r: this.nestRand(i + 933, n.night) })).sort((a, b) => a.r - b.r).slice(0, count)
+      .map(({ o }) => tileKey({ x: o.x, y: o.y, layer: 0 }));
+    for (const o of this.outposts) {
+      if (!n.raidOn.includes(tileKey({ x: o.x, y: o.y, layer: 0 }))) continue;
+      this.emitToast(`함선 AI · 오늘 밤 ${this.outpostRegion(o)?.name ?? ''} 전초기지가 노려져요. 코어에서 순간이동해 지키세요.`);
+    }
+  }
+
+  private raidOutposts(n: NightState): void {
+    const online = Math.max(1, this.getConnectedPlayers().length);
+    const scale = online === 1 ? 0.7 : 0.7 + online * 0.3;
+    const count = Math.max(3, Math.round((4 + Math.min(n.night, strengthCap(n.tier ?? 0)) * 0.6) * scale * (n.weak ? CORE_LOSS.WEAK_SCALE : 1)));
+    for (const o of this.outposts) {
+      const at = { x: o.x, y: o.y, layer: 0 };
+      if (!n.raidOn?.includes(tileKey(at))) continue;
+      const region = this.outpostRegion(o)?.id;
+      const from = this.nestRand(o.x + 955, n.night + o.y) * Math.PI * 2;
+      for (let i = 0; i < count; i++) {
+        const angle = from + (i - count / 2) * 0.12;
+        let sx = o.x + 0.5, sy = o.y + 0.5;
+        // 나타날 자리는 바깥에서부터 빈 곳을 찾는다.
+        for (let d = 18; d > 5; d--) {
+          sx = o.x + 0.5 + Math.cos(angle) * d;
+          sy = o.y + 0.5 + Math.sin(angle) * d;
+          if (!this.world.isSolid({ x: Math.floor(sx), y: Math.floor(sy), layer: 0 })) break;
+        }
+        const kind: EnemyKind = i % 3 === 0 && region === 'canyon' ? 'flyer' : i % 3 === 0 && region === 'swamp' ? 'spore' : 'charger';
+        this.spawnEnemy(kind, sx, sy, 0, { modifiers: [], homeNestId: null, isNestGuard: false }).raidTarget = { ...at };
+      }
+    }
+  }
+
+  /** 화산 전초기지의 건물은 조금씩 닳는다. 닳아서 부서지지는 않는다. */
+  private tickOutposts(dt: number): void {
+    if (!this.outposts.length) return;
+    const time = (this.workSeconds.get('wear') ?? 0) + dt;
+    if (time < 20) { this.workSeconds.set('wear', time); return; }
+    this.workSeconds.set('wear', 0);
+    const hot = this.outposts.filter((o) => this.outpostRegion(o)?.id === 'volcano');
+    if (!hot.length) return;
+    for (const { coord, newTile } of this.world.getModifiedTiles()) {
+      if (!hot.some((o) => Math.hypot(coord.x - o.x, coord.y - o.y) <= OUTPOST.RADIUS) || !buildingFor(newTile.object, this.buildingMod(coord)?.kind) || newTile.objectHp <= 2) continue;
+      this.world.setTile(coord, { ...newTile, objectHp: newTile.objectHp - 2 });
+    }
+  }
+
   public researched(id: ResearchId): boolean {
     return this.nights?.tech?.done.includes(id) ?? false;
   }
@@ -2230,14 +2431,23 @@ export class GameSimulation {
     const core = this.coreCoord;
     if (!core) return [];
     const relays = [...this.power.nodes.values()].filter((n) => n.kind === 'relay' && n.id !== without).map((n) => ({ key: n.id, x: n.x, y: n.y }));
-    return connectorNetwork({ x: core.x + 0.5, y: core.y + 0.5 }, relays, this.connectRadius);
+    const hubs = connectorNetwork({ x: core.x + 0.5, y: core.y + 0.5 }, relays, this.connectRadius);
+    // 전초기지도 저마다 뿌리가 된다.
+    for (const o of this.outposts) {
+      const root = { x: o.x + 0.5, y: o.y + 0.5 };
+      const [own, ...rest] = connectorNetwork(root, relays, this.connectRadius);
+      hubs.push({ ...own!, key: `outpost:${o.x},${o.y}` }, ...rest);
+    }
+    return hubs;
   }
 
   /** 줄이 꽉 차서 멈춘 포탑. */
   public overloadedTurrets(hubs = this.connectorHubs()): Set<string> {
     if (!FEATURES.tech) return new Set();
     const users = [...this.turrets].filter(([, t]) => t.coord.layer === this.coreCoord?.layer)
-      .map(([key, t]) => ({ key, x: t.coord.x + 0.5, y: t.coord.y + 0.5 }));
+      .map(([key, t]) => ({ key, x: t.coord.x + 0.5, y: t.coord.y + 0.5 }))
+      // 코어와 마찬가지로 전초기지 코어에 바로 닿는 포탑은 세지 않는다.
+      .filter((u) => !this.outposts.some((o) => Math.hypot(o.x + 0.5 - u.x, o.y + 0.5 - u.y) <= this.connectRadius));
     return overloadedKeys(hubs, users, this.connectRadius, LINE_CAPACITY);
   }
 
@@ -2336,7 +2546,7 @@ export class GameSimulation {
         !(existing.object === TileObjectType.GeothermalVent && objType === TileObjectType.GeothermalGenerator)) {
       return false;
     }
-    if (objType !== TileObjectType.Core && !this.isInBuildArea(target)) {
+    if (objType !== TileObjectType.Core && objType !== TileObjectType.OutpostCore && !this.isInBuildArea(target)) {
       return false;
     }
     if (objType === TileObjectType.Core && this.coreCoord !== null) {
@@ -2764,11 +2974,13 @@ export class GameSimulation {
     if (!FEATURES.teamBuild || !spec) return '지을 수 없어요.';
     if (!this.coreCoord) return '먼저 함선 기지를 켜 주세요.';
     const short = spec.cost.find((cost) => this.teamCount(cost.id, playerId) < cost.count);
+    const post = spec.id === 'outpost' ? this.outpostProblem(target) : null;
+    if (post) return post;
     const locked = this.lockedBy(spec.id);
     if (locked) return `연구소에서 '${locked}'을(를) 먼저 연구해 주세요.`;
     if (short) return `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`;
     if (spec.object === TileObjectType.AutoMiner && VEIN_ORES[this.world.getTile(target).object] === undefined) return '채굴기는 광맥 위에만 지을 수 있어요.';
-    if (!this.isInBuildArea(target)) return '건설 범위 밖이에요. 연결기로 넓혀 주세요.';
+    if (spec.id !== 'outpost' && !this.isInBuildArea(target)) return '건설 범위 밖이에요. 연결기로 넓혀 주세요.';
     return this.canPlaceObjectAt(target, spec.object, playerId) ? null : '여기에는 지을 수 없어요.';
   }
 
@@ -2842,6 +3054,7 @@ export class GameSimulation {
       this.guideFlags.add(`build:${spec.id}`);
       if (spec.kind) this.setBuildingMod(target, { kind: spec.kind });
       if (spec.kind === 'armored') this.armorTile(target);
+      if (spec.id === 'outpost') this.foundOutpost(target);
     }
     return built;
   }
@@ -2871,7 +3084,7 @@ export class GameSimulation {
       this.emitToast('빈 타일에만 설치할 수 있습니다.', p.id);
       return false;
     }
-    if (objType !== TileObjectType.Core && !this.isInBuildArea(target)) {
+    if (objType !== TileObjectType.Core && objType !== TileObjectType.OutpostCore && !this.isInBuildArea(target)) {
       this.emitToast('건설 영역 밖입니다. F2로 영역을 확인하고 코어에 연결된 중계기로 넓히세요.', p.id);
       return false;
     }
@@ -3414,6 +3627,12 @@ export class GameSimulation {
     }
 
     if (!byPlayer && FEATURES.tech && broken === TileObjectType.Relay && this.coreCoord) this.reportCut(target);
+    if (broken === TileObjectType.OutpostCore) {
+      if (byPlayer) {
+        const left = this.dropOutpost(target);
+        for (const [id, count] of Object.entries(left?.store ?? {}) as [string, number][]) this.addStock(Number(id) as ItemId, count);
+      } else this.loseOutpost(target);
+    }
     const mod = this.buildingMod(target);
     if (this.nights?.mods) delete this.nights.mods[tileKey(target)];
 
@@ -4655,9 +4874,18 @@ export class GameSimulation {
       if (ore === undefined || miner.stored >= MINER_STORE_MAX) continue;
       const power = this.power.satisfactionOf(key);
       if (power <= 0) continue;
-      miner.progress += (dt * power * levelScale(this.buildingMod(miner.coord)?.level) * (this.researched('better_miner') ? RESEARCH_EFFECT.MINER : 1)) / MINER_SECONDS;
+      miner.progress += (dt * power * levelScale(this.buildingMod(miner.coord)?.level) * (this.researched('better_miner') ? RESEARCH_EFFECT.MINER : 1) * this.outpostYield(miner.coord)) / MINER_SECONDS;
       if (miner.progress < 1) continue;
       miner.progress = 0;
+      const post = this.outpostAt(miner.coord);
+      if (post && !post.link) {
+        miner.stored += 1;
+        const have = post.store[ore] ?? 0;
+        const put = Math.min(miner.stored, OUTPOST.STORE_MAX - have);
+        post.store[ore] = have + put;
+        miner.stored -= put;
+        continue;
+      }
       if (FEATURES.teamBuild) {
         // 예전에 쌓인 것까지 창고로 보낸다.
         miner.stored += 1;
@@ -7181,7 +7409,7 @@ export class GameSimulation {
       const d = Math.max(0.01, Math.hypot(x - e.x, y - e.y));
       return [(x - e.x) / d, (y - e.y) / d];
     };
-    const field = e.layer === 0 && !e.nightRoamer && !e.isNestGuard && !e.guardAt ? this.raidField() : null;
+    const field = e.layer === 0 && !e.nightRoamer && !e.isNestGuard && !e.guardAt && !(e.raidTarget && this.outposts.some((o) => o.x === e.raidTarget!.x && o.y === e.raidTarget!.y)) ? this.raidField() : null;
     if (!field) return toward(tx, ty);
     const now = this.threat.elapsedActiveTime;
     let way = this.raidWaypoints.get(e);
@@ -7315,6 +7543,10 @@ export class GameSimulation {
       }
     }
 
+    if (tile.object === TileObjectType.OutpostCore && this.nights && !this.workSeconds.has(`alarm:${this.nights.night}`)) {
+      this.workSeconds.set(`alarm:${this.nights.night}`, 1);
+      this.emitToast('비상 호출! 전초기지가 공격받고 있어요. 코어에서 순간이동하세요.');
+    }
     if (this.nights?.started) this.nights.damaged = true;
     if (tile.object === TileObjectType.Core && core) {
       core.hp = Math.max(0, core.hp - remainingDamage);
@@ -7387,7 +7619,7 @@ export class GameSimulation {
     } else {
       for (const [id, count] of this.stock) this.stock.set(id, Math.floor(count * (1 - CORE_LOSS.STOCK)));
       this.setCoreLevel(Math.max(1, core.level - 1) as 1 | 2 | 3);
-      const buildings = this.world.getModifiedTiles().filter(({ coord, newTile }) => newTile.object !== TileObjectType.Chest && buildingFor(newTile.object, this.buildingMod(coord)?.kind));
+      const buildings = this.world.getModifiedTiles().filter(({ coord, newTile }) => newTile.object !== TileObjectType.Chest && newTile.object !== TileObjectType.OutpostCore && !this.outpostAt(coord) && buildingFor(newTile.object, this.buildingMod(coord)?.kind));
       for (const { coord } of buildings) this.destroyTileObject(coord, null);
     }
     core.hp = core.maxHp;

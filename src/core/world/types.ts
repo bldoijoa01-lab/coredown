@@ -108,6 +108,7 @@ export enum TileObjectType {
   ElevatorBroken = 65,
   Elevator = 66,
   Bedrock = 67,
+  OutpostCore = 68,
 }
 
 export interface TileObjectDefinition {
