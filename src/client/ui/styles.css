@@ -478,25 +478,6 @@ body {
   position: static;
 }
 
-.minimap-wrap {
-  padding: 3px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  cursor: pointer;
-}
-
-.minimap-canvas {
-  width: 136px;
-  height: 136px;
-  border: 4px solid #4c6d91;
-  outline: 2px solid #050910;
-  image-rendering: pixelated;
-  background: #080d14;
-}
-
-
 /* Toast */
 .toast-bar {
   position: fixed;
@@ -832,12 +813,6 @@ body {
     width: min(264px, calc(100vw - 126px));
   }
 
-  .minimap-canvas {
-    width: 72px;
-    height: 72px;
-  }
-
-
   .toast-bar,
   #hud-root:has(.furnace-panel, .core-console, .rocket-console) .toast-bar {
     max-width: calc(100% - 20px);
@@ -859,42 +834,7 @@ body {
   gap: 3px;
 }
 
-/* Full Map Modal (M) */
-.fullmap-modal {
-  position: fixed;
-  top: 46%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  z-index: 26;
-}
-
-.fullmap-canvas {
-  width: 280px;
-  height: 280px;
-  border: 4px solid #4c6d91;
-  outline: 2px solid #050910;
-  image-rendering: pixelated;
-  background: #080d14;
-}
-
-.fullmap-legend {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  font-size: 11px;
-  color: #d4e2f0;
-}
-
-.fullmap-modal { box-sizing:border-box; width:min(380px, calc(100vw - 20px)); max-height:calc(100dvh - 24px); overflow:auto; gap:8px; }
-.fullmap-canvas { width:min(280px, 100%, 50dvh); height:auto; aspect-ratio:1; box-sizing:border-box; }
-.fullmap-location { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; color:#ffcf7b; font-size:13px; }
-.fullmap-location:has(span:empty) { display:none; }
-.raid-report-button[hidden], .raid-report[hidden], .fullmap-location [hidden] { display:none; }
+.raid-report-button[hidden], .raid-report[hidden] { display:none; }
 .top-right-stack .raid-report-button { min-height:34px; width:clamp(100px,calc(11vw + 10px),132px); color:#ffdda3; }
 .raid-report { box-sizing:border-box; position:fixed; z-index:25; top:50%; left:50%; transform:translate(-50%,-50%); width:min(345px,calc(100vw - 24px)); max-height:min(65dvh,480px); overflow:auto; background:#0a1a23f5; border:1px solid #8d7457; border-image:none; padding:14px; word-break:keep-all; }
 .raid-report header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
@@ -904,7 +844,7 @@ body {
 .raid-report-wave { margin:6px 0; color:#aecec9; }
 .raid-report ul { margin:0; padding:0; list-style:none; display:grid; gap:3px; }
 .raid-report li button { text-align:left; width:100%; min-height:33px; white-space:normal; }
-.raid-report .hud-control:hover, .fullmap-location .hud-control:hover { background:#43766d; }
+.raid-report .hud-control:hover { background:#43766d; }
 .raid-report,.fullmap-modal { overscroll-behavior:contain; }
 .raid-report button,.raid-report-button,.fullmap-modal button { touch-action:manipulation; }
 .raid-report li { content-visibility:auto; contain-intrinsic-size:auto 33px; }
@@ -1338,10 +1278,33 @@ body {
 #hud-root :is(button,summary):focus-visible { outline:2px solid #f6dc83; outline-offset:2px; }
 .team-row { overflow-wrap:anywhere; }
 .top-right-stack { gap:5px; }
-.top-right-stack .minimap-wrap { position:relative; padding:4px; font:inherit; color:inherit; }
-.minimap-wrap .sky-caption { font-size:10px; color:#d5f3ec; padding:1px 0 3px; white-space:nowrap; text-align:center; }
-.minimap-wrap .muted { position:absolute; bottom:5px; right:5px; font-size:10px; color:#c0e1df; padding:2px 4px; background:#081521d6; }
-.minimap-canvas { width:clamp(90px,11vw,122px); height:auto; aspect-ratio:1; outline:0; border:1px solid #699e99; }
+/* 미니맵: 맵과 같은 도트 테두리(3px, 모서리 빠짐)만 얇게 두르고 글자는 지도 위에 얹는다. */
+.top-right-stack .minimap-wrap {
+  position:relative; box-sizing:border-box; display:block; width:var(--map-size); height:var(--map-size); margin:6px; padding:0; border:0; border-image:none; filter:none; background:#14242a; color:#fff0cf; font:inherit; cursor:pointer;
+  --map-size:clamp(104px,11vw,132px);
+  box-shadow:0 -3px #829a9d, 0 3px #4b5d64, -3px 0 #829a9d, 3px 0 #4b5d64, 0 -6px #141f24, 0 6px #141f24, -6px 0 #141f24, 6px 0 #141f24, -3px -3px #141f24, 3px -3px #141f24, -3px 3px #141f24, 3px 3px #141f24;
+}
+.top-right-stack .minimap-wrap:hover { filter:brightness(1.12); }
+.minimap-canvas { display:block; width:100%; height:100%; }
+.minimap-wrap :is(.sky-caption, .muted) { position:absolute; left:0; right:0; padding:2px 5px; font-size:10px; line-height:14px; color:#fff0cf; white-space:nowrap; text-align:center; text-shadow:0 1px #10181c, 1px 0 #10181c, -1px 0 #10181c, 0 -1px #10181c; pointer-events:none; }
+.minimap-wrap .sky-caption { top:0; background:linear-gradient(#10181cc0, #10181c00); }
+.minimap-wrap .muted { bottom:0; background:linear-gradient(#10181c00, #10181cc0); }
+/* 큰 지도(M): 화면을 다 채운다. 체력과 습격 알림은 지도 위에 남긴다. */
+.fullmap-modal { position:fixed; inset:0; z-index:26; background:#14242a; color:#fff0cf; font-size:12px; overscroll-behavior:contain; pointer-events:auto; }
+.fullmap-canvas { display:block; width:100%; height:100%; cursor:grab; touch-action:none; }
+.fullmap-canvas:active { cursor:grabbing; }
+.fullmap-modal button { min-width:36px; min-height:34px; padding:6px 12px; border:0; background:#26363bf2; color:#fff0cf; font:inherit; cursor:pointer; touch-action:manipulation; box-shadow:0 -3px #141f24, 0 3px #141f24, -3px 0 #141f24, 3px 0 #141f24, inset 0 3px #ffffff1c; }
+.fullmap-modal button:hover { background:#3b5359; }
+.fullmap-modal button[hidden], .fullmap-focus:empty { display:none; }
+.fullmap-close { position:absolute; top:max(14px, env(safe-area-inset-top)); right:max(14px, env(safe-area-inset-right)); }
+.fullmap-tools { position:absolute; left:max(14px, env(safe-area-inset-left)); bottom:14px; display:flex; align-items:center; gap:12px; }
+.fullmap-tools > span, .fullmap-legend { text-shadow:0 1px 2px #10181c, 0 0 3px #10181c; pointer-events:none; }
+.fullmap-focus { color:#ffcf7b; font-size:13px; }
+.fullmap-legend { position:absolute; right:max(14px, env(safe-area-inset-right)); bottom:14px; display:flex; gap:12px; padding:8px 12px; background:#14242ab8; }
+.fullmap-legend i { display:inline-block; width:8px; height:8px; margin-right:5px; box-shadow:0 0 0 1px #10181c; }
+#hud-root.map-open :is(.status-panel, .threat-banner) { z-index:27; }
+@media (pointer: coarse) { .fullmap-modal button { min-width:44px; min-height:44px; } }
+@media (max-width: 900px) { .fullmap-legend { display:none; } }
 .threat-banner:is(.minimal,.safe) { width:max-content; min-width:0; max-width:calc(100vw - 445px); top:10px; bottom:auto; padding:7px 12px; pointer-events:none; }
 .threat-banner:is(.minimal,.safe) .threat-title { color:#d9f5eb; font-size:13px; font-weight:400; }
 .threat-banner:is(.warning,.proposal) { z-index:9; max-width:calc(100vw - 20px); min-width:min(330px,calc(100vw - 20px)); word-break:keep-all; }
@@ -1425,15 +1388,6 @@ body {
 .held-item img { width:32px; height:32px; image-rendering:pixelated; }
 .held-item span { position:absolute; right:-6px; bottom:-4px; color:#fff; font:700 12px monospace; text-shadow:0 0 3px #000; }
 
-/* 큰 지도: 펼친 채 걸을 수 있게 살짝 비친다. */
-.fullmap-modal { width:min(640px, calc(100vw - 20px), calc(100dvh - 120px)); min-width:min(320px, calc(100vw - 20px)); opacity:.94; }
-.fullmap-canvas { width:min(100%, calc(100dvh - 210px)); min-width:240px; cursor:crosshair; }
-.fullmap-tools { display:flex; align-items:center; gap:8px; font-size:11px; color:#9fc4bd; }
-.fullmap-tools button { min-width:36px; min-height:32px; }
-/* 넓은 화면에서는 왼쪽에 붙여, 걷는 동안 가운데의 내 캐릭터가 보이게 한다. */
-@media (min-width: 900px) {
-  .fullmap-modal { left:12px; top:50%; transform:translateY(-50%); width:min(520px, calc(50vw - 44px), calc(100dvh - 120px)); }
-}
 
 /* 지금 할 일: 처음 하는 사람이 다음 한 걸음을 바로 보게 한다. */
 .starter-card { position:fixed; left:10px; top:max(120px, var(--status-bottom, 0px)); width:min(270px, 66vw); word-break:keep-all; z-index:5; }
@@ -1520,15 +1474,7 @@ body {
   .starter-card p { font-size:12px; }
   .chat-box { left:178px; bottom:92px; }
 }
-/* 낮은 화면의 큰 지도: 지도 옆에 확대 버튼과 범례를 둔다. */
 @media (max-height: 560px) and (orientation: landscape) {
-  .fullmap-modal { display:grid; grid-template-columns:auto minmax(0,1fr); align-content:start; gap:6px 12px; width:min(620px, calc(100vw - 20px)); left:50%; top:50%; transform:translate(-50%,-50%); max-height:calc(100dvh - 12px); }
-  .fullmap-modal .panel-header, .fullmap-location { grid-column:1 / -1; margin:0; }
-  .fullmap-canvas { grid-column:1; grid-row:3 / span 2; width:calc(100dvh - 104px); min-width:0; }
-  .fullmap-location { grid-row:2; }
-  .fullmap-tools { grid-area:3 / 2; flex-wrap:wrap; align-self:start; }
-  .fullmap-tools button { min-width:44px; min-height:40px; }
-  .fullmap-legend { grid-area:4 / 2; align-self:start; justify-content:flex-start; }
   /* 가방·제작 창은 낮은 화면을 거의 다 써서 여러 줄이 보이게 한다. */
   .integrated-modal { top:50%; width:min(780px, calc(100vw - 12px)); max-width:none; max-height:calc(100dvh - 12px); justify-content:center; }
   .integrated-modal > .panel { flex:1 1 0; min-width:0; max-height:calc(100dvh - 12px); box-sizing:border-box; }
@@ -1551,7 +1497,7 @@ body {
 @media (pointer: coarse) and (max-height: 560px) {
   .top-right-stack { display:grid; grid-template-columns:1fr 1fr; width:136px; }
   .top-right-stack > * { grid-column:1 / -1; box-sizing:border-box; }
-  .top-right-stack .minimap-canvas { width:100px; }
+  .top-right-stack .minimap-wrap { --map-size:112px; justify-self:end; }
   .top-right-stack .journal-button { grid-column:auto; width:auto; min-width:0; min-height:36px; padding:2px; }
   .top-right-stack .raid-report-button { width:auto; }
   .top-right-stack .presence { min-width:0; }
