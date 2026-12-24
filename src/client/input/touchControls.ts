@@ -1,4 +1,5 @@
-import { TileObjectType, getObjectDefinition, type GameSimulation } from '../../core';
+import { SKILLS, SKILL_IDS, TileObjectType, getObjectDefinition, type GameSimulation, type SkillId } from '../../core';
+import { shadeSkill, skillWaits } from '../ui/skillBar';
 import type { BrowserInput } from './browserInput';
 
 const LANDMARKS = new Set([TileObjectType.ShipWreck, TileObjectType.SurveyedWreck, TileObjectType.RestoredWreck,
@@ -51,7 +52,9 @@ export function touchWording(text: string): string {
     .replaceAll('우클릭 ·', '상호작용 ·')
     .replaceAll('우클릭', '상호작용 버튼')
     .replaceAll('클릭', '터치')
-    .replaceAll('C를 눌러', '가방을 열어');
+    .replaceAll('C를 눌러', '가방을 열어')
+    .replaceAll('(X 키)', '').replaceAll('(Z 키)', '')
+    .replaceAll('X 키', '화면 버튼').replaceAll('Z 키', '화면 버튼');
 }
 
 /** 마우스 안내를 F·G 키로 바꾼다. 상자 화면의 Shift+클릭은 터치패드로 하므로 그대로 둔다. */
@@ -81,6 +84,7 @@ export class TouchControls {
   private readonly root = document.createElement('div');
   private readonly knob = document.createElement('span');
   private stickPointer: number | null = null;
+  private readonly skills = new Map<SkillId, HTMLButtonElement>();
 
   constructor(parent: HTMLElement, private readonly input: BrowserInput) {
     this.root.className = 'touch-controls';
@@ -121,11 +125,17 @@ export class TouchControls {
     }
     const dash = this.button('구르기', 'touch-dash');
     dash.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchDash(); });
+    for (const id of SKILL_IDS) {
+      const skill = this.button(SKILLS[id].name, `touch-skill touch-${id}`);
+      skill.hidden = true;
+      skill.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchSkill(id); });
+      this.skills.set(id, skill);
+    }
     const here = this.button('여기', 'touch-ping');
     here.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchPing(false); });
     const help = this.button('도와줘', 'touch-help');
     help.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchPing(true); });
-    this.root.append(stick, interact, dash, here, help);
+    this.root.append(stick, interact, dash, ...this.skills.values(), here, help);
     this.root.addEventListener('contextmenu', (event) => event.preventDefault());
     parent.append(this.root);
   }
@@ -134,6 +144,16 @@ export class TouchControls {
     if (this.root.hidden === !enabled) return;
     this.root.hidden = !enabled;
     if (!enabled) { this.release(); this.input.setTouchInteract(false); }
+  }
+
+  /** 열린 기술만 보이고 남은 시간만큼 어둡다. */
+  public updateSkills(sim: GameSimulation): void {
+    const open = skillWaits(sim);
+    for (const [id, button] of this.skills) {
+      const now = open.find((s) => s.id === id);
+      button.hidden = !now;
+      if (now) shadeSkill(button, id, now.wait);
+    }
   }
 
   private release(): void {

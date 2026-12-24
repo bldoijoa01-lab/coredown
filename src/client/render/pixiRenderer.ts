@@ -1227,7 +1227,7 @@ export class PixiRenderer {
     this.playerSprite.y = (sim.player.y + 0.15) * TILE_PX + bob;
     this.playerSprite.zIndex = (sim.player.y + 0.15) * 100;
     this.playerMotion.apply(this.playerSprite, sim.player, this.animTime, this.walkAnimTime, dt);
-    if (sim.player.isDashing) this.spawnAfterimage(this.playerSprite, dt);
+    if (sim.player.isDashing || sim.player.rushTimer > 0) this.spawnAfterimage(this.playerSprite, dt);
 
     if (sim.player.hurtFlashTimer > 0) {
       this.playerSprite.tint = 0xff7070;
@@ -1333,7 +1333,7 @@ export class PixiRenderer {
           : p.lifeState === 'downed'
             ? 0x999999
             : p.visorColor ? 0xffffff : parseInt(p.color.slice(1), 16);
-      vis.sprite.alpha = p.isDashing ? 0.78 : 1.0;
+      vis.sprite.alpha = p.isDashing || p.rushTimer > 0 ? 0.78 : 1.0;
       this.work(p, vis.held, vis.sprite, dt);
       if (vis.motion.rolling) vis.held.sprite.visible = false;
 
@@ -2001,6 +2001,7 @@ export class PixiRenderer {
   }
 
   private handleMeleeSwing(ev: MeleeSwingEvent): void {
+    if (ev.skill === 'slam') { this.slamWave(ev); return; }
     const g = new Graphics();
     const col = parseInt(ev.color.slice(1), 16);
     const cx = ev.x * TILE_PX;
@@ -2041,6 +2042,26 @@ export class PixiRenderer {
       g.moveTo(outer[0]!, outer[1]!);
       for (let i = 2; i < outer.length; i += 2) g.lineTo(outer[i]!, outer[i + 1]!);
       g.stroke({ width: 1.4, color: 0xffffff, alpha: 0.9 * (1 - t) });
+    });
+  }
+
+  /** 내려찍기: 땅이 둥글게 울리고 흙먼지가 밀려난다. */
+  private slamWave(ev: MeleeSwingEvent): void {
+    const x = ev.x * TILE_PX, y = (ev.y + 0.2) * TILE_PX, reach = ev.range * TILE_PX, color = parseInt(ev.color.slice(1), 16);
+    const player = this.sim?.player;
+    if (player && Math.hypot(ev.x - player.x, ev.y - player.y) < 8) this.shakeIntensity = Math.max(this.shakeIntensity, 4);
+    const g = new Graphics();
+    this.fxContainer.addChild(g);
+    const puffs = this.atmosphere.effectsEnabled ? Array.from({ length: 14 }, (_, i) => ({ a: (i / 14) * Math.PI * 2 + (i % 3) * 0.12, far: 0.72 + (i % 4) * 0.09, size: 1.6 + (i % 3) * 0.7 })) : [];
+    this.clips.play(g, 0.42, (t) => {
+      const r = reach * easeOutCubic(t), fade = 1 - t;
+      g.clear().ellipse(x, y, r, r * 0.82).fill({ color: 0xffe2a0, alpha: 0.2 * fade * fade })
+        .ellipse(x, y, r, r * 0.82).stroke({ width: 1 + 4 * fade, color, alpha: 0.85 * fade })
+        .ellipse(x, y, r * 0.8, r * 0.65).stroke({ width: 1 + fade, color: 0xffffff, alpha: 0.7 * fade });
+      for (const p of puffs) {
+        const px = Math.round(x + Math.cos(p.a) * r * p.far), py = Math.round(y + Math.sin(p.a) * r * p.far * 0.82 - Math.sin(t * Math.PI) * 5);
+        g.rect(px - p.size, py - p.size, p.size * 2, p.size * 2).fill({ color: 0xcdb48c, alpha: 0.8 * fade });
+      }
     });
   }
 

@@ -1,4 +1,5 @@
 import type { ResearchId } from '../../core';
+import type { Forge } from '../../core';
 import { MovementPredictor } from '../../core/net/movementPrediction';
 import type { MoveAmount } from '../../core/items/inventory';
 import type { SlotRef } from '../../core/simulation/playerState';
@@ -335,6 +336,7 @@ export class WebSocketTransport implements IGameTransport {
     this.latestInput = { ...input };
     if (
       input.dashPressed ||
+      input.skillPressed ||
       input.primaryPressed ||
       input.interactPressed ||
       input.toggleHotbarSetPressed ||
@@ -362,6 +364,7 @@ export class WebSocketTransport implements IGameTransport {
       this.pendingDiscrete = false;
       this.sendClientMsg({ type: 'input', input: this.latestInput });
       this.latestInput.dashPressed = false;
+      delete this.latestInput.skillPressed;
       this.latestInput.primaryPressed = false;
       this.latestInput.interactPressed = false;
       this.latestInput.toggleHotbarSetPressed = false;
@@ -369,8 +372,8 @@ export class WebSocketTransport implements IGameTransport {
     }
   }
 
-  public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string): void {
-    this.sendAction({ type: 'assemble', weapon: type, mats, lvs, name });
+  public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string, extra?: Forge['extra']): void {
+    this.sendAction({ type: 'assemble', weapon: type, mats, lvs, name, ...(extra ? { extra } : {}) });
   }
   public requestChooseJob(job: string): void {
     this.sendAction({ type: 'choose_job', job });

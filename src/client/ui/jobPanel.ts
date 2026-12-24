@@ -1,4 +1,5 @@
 /** 직업 고르기: 네 스탯의 해금 표를 보고 하나를 고른다. 고르면 바꿀 수 없어 한 번 더 확인한다. */
+import { isTouchDevice, touchWording } from '../input/touchControls';
 import { JOB_LEVEL, STATS, STAT_IDS, type GameSimulation, type StatId, type Unlock } from '../../core';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] =>
@@ -6,10 +7,10 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
 /** 할 일이 없는 채로 이만큼 지나면 창을 띄운다. 착륙 연출이나 싸움과 겹치지 않게 한다. */
 const WAIT_MS = 3000;
 
-/** 해금 한 줄. 아직 만들지 않은 것은 '준비 중'이라고 적는다. */
+/** 해금 한 줄. */
 export function unlockLine(unlock: Unlock, level: number, full = false): HTMLElement {
-  const line = el('li', unlock.soon ? 'soon' : level >= unlock.level ? 'open' : '');
-  line.append(el('b', '', String(unlock.level)), el('span', '', unlock.name), ...(full && unlock.desc ? [el('small', '', unlock.desc)] : []), ...(unlock.soon ? [el('i', '', '준비 중')] : []));
+  const line = el('li', level >= unlock.level ? 'open' : '');
+  line.append(el('b', '', String(unlock.level)), el('span', '', unlock.name), ...(full && unlock.desc ? [el('small', '', isTouchDevice() ? touchWording(unlock.desc) : unlock.desc)] : []));
   return line;
 }
 

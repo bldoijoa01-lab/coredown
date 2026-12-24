@@ -217,7 +217,7 @@ async function bootstrap(): Promise<void> {
       sim.onCorePlaced(() => {
         void saveCurrentWorld('auto', true);
       }),
-      sim.onMeleeSwing((ev) => sfx.playMelee(ev.kind === 'arc', ev)),
+      sim.onMeleeSwing((ev) => { sfx.playMelee(ev.kind === 'arc', ev); if (ev.skill === 'slam') sfx.playThud(ev); }),
       sim.onShot((ev) => {
         const at = { x: ev.x, y: ev.y, layer: ev.turretCoord?.layer };
         if (ev.source === 'turret') sfx.playTurret((ev.turretCoord && sim.buildingMod(ev.turretCoord)?.kind as TurretKind | undefined) ?? 'arrow', at);
@@ -985,6 +985,7 @@ async function bootstrap(): Promise<void> {
     dayBanner.update(inSession ? transport.getSimulation() : null, blocked || hud.hasBlockingPanel());
     presence.update(transport.getSimulation(), inSession && transport.mode !== 'local', !blocked);
     touchControls?.setEnabled(inSession && !blocked && !hud.hasBlockingPanel());
+    if (inSession) touchControls?.updateSkills(sim);
     renderer.holdArrivals = hud.isRoomDialogOpen;
     // 수송선에서 내리는 동안에는 내 조작을 잠깐 쉰다.
     if (inSession && renderer.isArriving(sim.player.id)) transport.sendInput(createEmptyInput(sim.player.selectedHotbarIndex));

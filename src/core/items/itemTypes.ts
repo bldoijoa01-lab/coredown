@@ -218,6 +218,10 @@ export interface Forge {
   part?: { readonly prep: number; readonly level: number; readonly dur: number; readonly max: number };
   /** 스탯이 생기기 전에 만든 무기. 레벨이 낮아도 쓸 수 있다. */
   readonly old?: true;
+  /** 특성을 잘 살리는 사람이 만들었다(제작 20). */
+  readonly keen?: true;
+  /** 특성만 얹는 덤 재료(제작 30). */
+  readonly extra?: { readonly id: ItemId; readonly lv: number };
   /** 요리: 만든 사람의 요리 숙련 단계. 1이면 적지 않는다. */
   readonly cook?: number;
 }

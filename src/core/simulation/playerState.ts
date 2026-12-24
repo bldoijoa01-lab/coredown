@@ -3,8 +3,10 @@ import { CLAIM_BUDGET } from '../net/movementPrediction';
 import { BALANCE } from '../config/balance';
 import { Inventory } from '../items/inventory';
 import { outfitOf, type Outfit } from '../combat/outfit';
+import type { WeaponDefinition } from '../combat/weaponCatalog';
 import { BAG } from '../items/bag';
 import { ItemId, type Forge } from '../items/itemTypes';
+import type { SkillId } from './skills';
 import { SATIETY, type FoodBuff } from './farming';
 import type { TileCoord } from '../world/coords';
 
@@ -34,6 +36,8 @@ export interface PlayerInputState {
   aimWorldX: number;
   aimWorldY: number;
   dashPressed: boolean;
+  /** 전투 기술(전투 20·30). */
+  skillPressed?: SkillId;
   primaryHeld: boolean;
   primaryPressed: boolean;
   interactPressed: boolean;
@@ -109,6 +113,12 @@ export class PlayerState {
   public dashCooldownTimer = 0;
   public dashDirX = 1;
   public dashDirY = 0;
+  /** 돌진 베기로 뛰는 남은 시간과, 기술이 다시 될 때까지의 시간. 저장하지 않는다. */
+  public rushTimer = 0;
+  public slamCooldown = 0;
+  public rushCooldown = 0;
+  /** 이번 돌진에서 벤 것과 마지막 자리. 참가자의 위치는 늦게 오므로 뛰는 시간보다 조금 더 본다. */
+  public rush: { left: number; x: number; y: number; layer: number; hits: Set<number>; weapon: WeaponDefinition | null } | null = null;
   public aimAngleRad = 0;
   public swingCooldownTimer = 0;
   /** 설치에 쓴 클릭이 아직 눌려 있는 상태. 저장하지 않는다. */

@@ -51,10 +51,19 @@ export const BUILD_FX = {
   REPAIR: 1.6, SPIKE: 2, BOG: 0.35, STURDY: 1.3, THRIFT: 0.8, TURRET: 1.2, CORE: 1.5,
 } as const;
 export const GATHER_FX = { HIDE_AT: 5, ORE_AT: 10, CLAW_AT: 15, RARE_AT: 20, BOSS_AT: 25, DOUBLE_AT: 30, ORE: 0.15, RARE: 0.2 } as const;
+/** 전투 해금. 기술은 손에 든 근접 무기의 피해에 곱한다. */
+export const COMBAT_FX = { DASH_AT: 10, SLAM_AT: 20, RUSH_AT: 30, DASH: 0.75 } as const;
+export type SkillId = 'slam' | 'rush';
+export const SKILLS = {
+  slam: { name: '내려찍기', key: 'X', at: COMBAT_FX.SLAM_AT, cooldown: 12, damage: 1.2, radius: 2.8, push: 20, slow: 1.5 },
+  rush: { name: '돌진 베기', key: 'Z', at: COMBAT_FX.RUSH_AT, cooldown: 15, damage: 2.2, radius: 1.1, seconds: 0.3, speed: 17 },
+} as const;
+export const SKILL_IDS: readonly SkillId[] = ['slam', 'rush'];
+export const CRAFT_FX = { KEEN_AT: 20, SLOT_AT: 30, KEEN: 1.25 } as const;
 /** 재료 덜 듦: 값을 줄인다. 적어도 1개는 든다. */
 export const thriftCost = <T extends { readonly count: number }>(cost: readonly T[]): T[] => cost.map((c) => ({ ...c, count: Math.max(1, Math.ceil(c.count * BUILD_FX.THRIFT)) }));
 
-export interface Unlock { readonly level: number; readonly name: string; /** 무엇이 달라지는지. */ readonly desc?: string; /** 아직 만들지 않은 해금. */ readonly soon?: true }
+export interface Unlock { readonly level: number; readonly name: string; /** 무엇이 달라지는지. */ readonly desc?: string; /** 쓰는 키. */ readonly key?: string }
 export interface StatSpec {
   readonly name: string;
   readonly icon: string;
@@ -66,14 +75,14 @@ export interface StatSpec {
   readonly unlocks: readonly Unlock[];
 }
 const u = (level: number, name: string, desc?: string): Unlock => ({ level, name, ...(desc ? { desc } : {}) });
-const soon = (level: number, name: string): Unlock => ({ level, name, soon: true });
+const skill = (id: SkillId, desc: string): Unlock => ({ level: SKILLS[id].at, name: SKILLS[id].name, key: SKILLS[id].key, desc: `${SKILLS[id].key} 키. ${desc}. 근접 무기를 들고 ${SKILLS[id].cooldown}초마다` });
 export const STATS: Record<StatId, StatSpec> = {
   combat: { name: '전투', icon: '⚔️', job: '앞에서 직접 싸워요', how: '적과 동물을 때리고 잡으면 올라요',
     gains: (up) => (up ? `피해 +${pct(SKILL_FX.HUNT_DAMAGE * up)}%` : ''),
-    unlocks: [u(1, '창·둔기·활'), u(5, '전투 도끼'), soon(10, '구르기 자주'), u(15, '검'), soon(20, '내려찍기'), u(25, '대검'), soon(30, '돌진 베기')] },
+    unlocks: [u(1, '창·둔기·활'), u(5, '전투 도끼'), u(10, '구르기 자주', `구르기 대기 −${pct(1 - COMBAT_FX.DASH)}%`), u(15, '검'), skill('slam', '둘레의 적을 때려 멀리 밀쳐요'), u(25, '대검'), skill('rush', '앞으로 뛰며 지나는 적을 세게 베요')] },
   craft: { name: '제작', icon: '🔨', job: '좋은 장비를 만들어요', how: '무기·도구·옷을 만들고 손질하면 올라요',
     gains: (up) => (up ? `만든 무기의 피해 +${pct(MASTERY.DAMAGE * up)}%, 내구 +${pct(MASTERY.DUR * up)}%` : ''),
-    unlocks: [u(1, '돌 도구·가죽옷'), u(5, '나무·끈 손질'), u(10, '원정 배낭·돌 갈기'), u(15, '갑옷·무두질'), soon(20, '특성 더 잘 살림'), u(25, '핵 갑옷'), soon(30, '특성 칸 하나 더')] },
+    unlocks: [u(1, '돌 도구·가죽옷'), u(5, '나무·끈 손질'), u(10, '원정 배낭·돌 갈기'), u(15, '갑옷·무두질'), u(20, '특성 더 잘 살림', `만든 무기·도구·옷·화살의 특성이 ${pct(CRAFT_FX.KEEN - 1)}% 더 세요`), u(25, '핵 갑옷'), u(30, '특성 칸 하나 더', '골라 만들 때 특성만 얹는 재료를 하나 더 넣어요 (무기·도구·옷)')] },
   build: { name: '건설', icon: '🧱', job: '기지를 짓고 고쳐요', how: '건물을 짓고, 적에게 다친 건물을 고치면 올라요',
     gains: () => '',
     unlocks: [u(1, '수리'), u(5, '빠른 수리', `고치는 양 +${pct(BUILD_FX.REPAIR - 1)}%`),

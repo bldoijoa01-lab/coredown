@@ -73,7 +73,7 @@ export function generateRoomCode(length = 6): string {
 
 export type PlayerAction =
   | { type: 'craft'; recipeId: string }
-  | { type: 'assemble'; weapon: string; mats: readonly ItemId[]; lvs: readonly number[]; name?: string }
+  | { type: 'assemble'; weapon: string; mats: readonly ItemId[]; lvs: readonly number[]; name?: string; extra?: Forge['extra'] }
   | { type: 'process'; process: string; from: ItemId; lv: number; times: number }
   | { type: 'repair_weapon'; slot: number }
   | { type: 'choose_job'; job: string }
@@ -179,6 +179,9 @@ export interface SerializedPlayerLiveState {
   readonly hurtFlashTimer: number;
   readonly dashTimer: number;
   readonly dashCooldownTimer: number;
+  readonly rushTimer?: number;
+  readonly slamCooldown?: number;
+  readonly rushCooldown?: number;
   readonly aimAngleRad: number;
   readonly activeHotbarSet: 0 | 1;
   readonly selectedHotbarIndex: number;

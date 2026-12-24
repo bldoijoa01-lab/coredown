@@ -74,7 +74,7 @@ export class GatherWalk {
   public apply(sim: GameSimulation, input: PlayerInputState, dt: number): PlayerInputState {
     const goal = this.target, p = sim.player;
     if (!goal) return input;
-    if (input.moveX || input.moveY || input.primaryPressed || input.primaryHeld || input.dashPressed || input.interactPressed
+    if (input.moveX || input.moveY || input.primaryPressed || input.primaryHeld || input.dashPressed || input.skillPressed || input.interactPressed
         || p.lifeState !== 'alive' || p.hp < this.hp || p.layer !== goal.layer || sim.world.getTile(goal).object !== goal.object) {
       this.target = null;
       return input;
