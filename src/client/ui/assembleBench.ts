@@ -94,7 +94,7 @@ export function renderAssembleBench(sim: GameSimulation, state: BenchState, on: 
   const spec = open.find((c) => c.id === state.type) ?? open[0]!;
   const picks = picksOf(sim, state, spec);
   const left = el('div', 'craft-list');
-  const roomy = wearsOut(spec) && sim.statLevel('craft') >= CRAFT_FX.SLOT_AT;
+  const roomy = wearsOut(spec) && sim.hasUnlock('craft', CRAFT_FX.SLOT_AT);
   if (!roomy) delete state.extras[spec.id];
   if (state.slot !== null && state.slot >= spec.parts.length + (roomy ? 1 : 0)) state.slot = null;
   if (state.slot === null) typeList(left, sim, open, spec, state, on);
@@ -197,8 +197,8 @@ function results(spec: CraftedSpec, forge: Forge): string[] {
 function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], roomy: boolean, state: BenchState, on: BenchActions): HTMLElement {
   const box = el('div', 'craft-detail bench');
   const mats = picks.map((l) => l.id), lvs = picks.map((l) => l.lv), level = sim.craftQuality();
-  const max = wearsOut(spec) ? durabilityOf(spec, { mats, lvs }, level) : 0;
-  const extra = roomy ? state.extras[spec.id] : undefined, keen = sim.statLevel('craft') >= CRAFT_FX.KEEN_AT;
+  const max = wearsOut(spec) ? durabilityOf(spec, { mats, lvs }, sim.craftLasting()) : 0;
+  const extra = roomy ? state.extras[spec.id] : undefined, keen = sim.hasUnlock('craft', CRAFT_FX.KEEN_AT);
   const forge: Forge = { mats, lvs, by: '', ...(keen && (max || spec.kind === 'arrow') ? { keen } : {}), ...(extra ? { extra } : {}), ...(spec.kind === 'food' ? { cook: sim.cookLevel() } : {}), ...(max ? { part: { prep: 0, level, dur: max, max } } : {}) };
   const item = craftedItem(spec, mats), orderId = `arm:${spec.id}`;
   const busy = (sim.nights?.orders ?? []).some((o) => o.id === orderId && o.owner === sim.player.id);
@@ -308,7 +308,7 @@ export function renderProcessBench(sim: GameSimulation, state: BenchState, on: B
     const row = button(`lot-row${p === spec ? ' on' : ''}${closed ? ' short' : ''}`, '', () => { state.process = p.id; state.from = null; state.times = 1; on.repaint(); });
     row.setAttribute('aria-pressed', String(p === spec));
     const text = el('span');
-    text.append(el('b', '', p.name), el('small', '', closed ? `${processNeed(p)}부터` : p.effect));
+    text.append(el('b', '', p.name), el('small', '', closed ? processNeed(p) : p.effect));
     row.append(icon(p.to), text);
     left.append(row);
   }
@@ -317,7 +317,7 @@ export function renderProcessBench(sim: GameSimulation, state: BenchState, on: B
   const lots = spec.from.flatMap((id) => lotsOf(sim, id)).sort((a, b) => b.have - a.have);
   const from = lots.find((l) => l.id === state.from?.id && l.lv === state.from.lv) ?? lots[0]!;
   const most = Math.min(PROCESS_MAX, Math.floor(from.have / spec.cost)), times = Math.max(1, Math.min(state.times, most));
-  box.append(head(stand(spec.to, busy ? orderId : null), el('div', 'craft-name', itemName(spec.to)), [`${spec.seconds * times}초`, `재료 ${spec.cost * times}개`]));
+  box.append(head(stand(spec.to, busy ? orderId : null), el('div', 'craft-name', itemName(spec.to)), [`${Math.round(spec.seconds * times * sim.workPace('craft') * 10) / 10}초`, `재료 ${spec.cost * times}개`]));
   if (busy) box.append(steps());
   const list = el('div', 'process-from');
   for (const lot of lots) list.append(lotRow(lot, spec.cost * times, `→ ${itemName(spec.to)}`, lot === from, () => { state.from = { id: lot.id, lv: lot.lv }; on.repaint(); }));
@@ -329,7 +329,7 @@ export function renderProcessBench(sim: GameSimulation, state: BenchState, on: B
   count.append(minus, el('b', '', `${times}개`), plus, all);
   const away = !sim.nearStations().has('workshop'), locked = !sim.canProcess(spec), short = from.have < spec.cost;
   const buttons = el('div', 'craft-buttons');
-  const go = button('go', away ? '제작소 곁에서' : locked ? `${processNeed(spec)}부터` : short ? '재료 부족' : '손질하기', () => on.process(spec.id, from.id, from.lv, times));
+  const go = button('go', away ? '제작소 곁에서' : locked ? '스탯에서 열기' : short ? '재료 부족' : '손질하기', () => on.process(spec.id, from.id, from.lv, times));
   go.classList.toggle('off', away || locked || short);
   buttons.append(go);
   if (busy) buttons.append(button('', '취소', () => on.cancel(orderId)));

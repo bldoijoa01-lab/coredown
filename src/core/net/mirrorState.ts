@@ -171,6 +171,7 @@ export function buildStatePacket(
     timeOfDay: sim.timeOfDay,
     day: sim.day,
     nights: sim.nights && cloneNights(sim.nights),
+    clock: sim.wallNow(),
     captainId: sim.captain,
     generators: Array.from(sim.generators.values()).map((g) => ({ ...g, coord: { ...g.coord } })),
     solarPanels: Array.from(sim.solarPanels.values()).map((c) => ({ ...c })),
@@ -420,6 +421,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   mirrorSim.timeOfDay = packet.timeOfDay ?? mirrorSim.timeOfDay;
   mirrorSim.day = packet.day ?? mirrorSim.day;
   mirrorSim.nights = packet.nights ? cloneNights(packet.nights) : null;
+  if (packet.clock !== undefined) mirrorSim.clockSkew = packet.clock - mirrorSim.clock();
   mirrorSim.captainId = packet.captainId ?? null;
   mirrorSim.generators.clear();
   for (const g of packet.generators) {
@@ -482,6 +484,9 @@ export function applyClientAction(
       break;
     case 'skip_lesson':
       sim.skipLesson(playerId);
+      break;
+    case 'tree':
+      sim.tryTree(action.act, action.node, playerId);
       break;
     case 'choose_job':
       sim.tryChooseJob(action.job, playerId);

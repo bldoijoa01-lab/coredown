@@ -1,5 +1,6 @@
+import { setLevel } from './statHelper';
 import { describe, expect, it } from 'vitest';
-import { GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, createEmptyInput, createTileWithObject, COOK, STAT_IDS, STAT_TOP, adoptSoloSave, deserializeSimulation, findBuilding, movedXp, serializeSimulation, statLevelOf, statXpFor, type StatId } from '../src/core';
+import { GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, createEmptyInput, createTileWithObject, COOK, STAT_IDS, STAT_TOP, adoptSoloSave, deserializeSimulation, findBuilding, movedXp, serializeSimulation, statLevelOf, statXpFor } from '../src/core';
 import { PROCESSES, findCrafted } from '../src/core/combat/crafted';
 import { foodFor } from '../src/core/combat/forge';
 import { NO_OUTFIT } from '../src/core/combat/outfit';
@@ -13,7 +14,6 @@ const world = () => {
   sim.player.inventory.replaceAllSlots([]);
   return sim;
 };
-const setLevel = (sim: GameSimulation, id: StatId, level: number) => { (sim.nights!.stats ??= {})[`${id}:${sim.player.name}`] = statXpFor(level); };
 const reload = (sim: GameSimulation, edit: (save: ReturnType<typeof serializeSimulation>) => void = () => {}) => {
   const save = JSON.parse(JSON.stringify(serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' })));
   edit(save);

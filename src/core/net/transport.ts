@@ -22,6 +22,7 @@ export interface IGameTransport {
   requestCraft(recipeId: string): CraftResult;
   requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string, extra?: Forge['extra']): void;
   requestChooseJob(job: string): void;
+  requestTree(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void;
   requestSkipLesson(): void;
   requestProcess(process: string, from: ItemId, lv: number, times: number): void;
   requestRepairWeapon(slot: number): void;
@@ -112,6 +113,9 @@ export class LocalTransport implements IGameTransport {
   }
   public requestSkipLesson(): void {
     this.sim.skipLesson();
+  }
+  public requestTree(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void {
+    this.sim.tryTree(act, node);
   }
   public requestChooseJob(job: string): void {
     this.sim.tryChooseJob(job);

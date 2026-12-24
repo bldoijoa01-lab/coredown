@@ -160,7 +160,7 @@ export function lessonTask(s: { readonly step: LessonStep; readonly progress: nu
     return taskOf(s, 2, 4, '창 만들기', ready ? '재료는 다 모였네. C를 눌러 ‘목재/돌 창’을 만들어.' : s.crates ? '이제 창을 만들자. 모자란 건 함선 옆 화물 상자에 있어. 상자를 우클릭해 열고 Shift+클릭으로 가방에 담아.' : '이제 창을 만들자. 모자란 건 나무, 바위, 풀을 우클릭해 캐. 섬유는 풀에서 나와.', needs, true);
   }
   if (s.step === 'foe') return say(3, '작은 적 하나 잡기', s.night ? '놈들이 와 있어! 창을 들고 하나만 향해 클릭해서 찔러.' : '저기 작은 놈 하나가 너한테 와. 창을 고르고 놈을 향해 클릭해서 찔러. 약하니까 겁먹지 마.');
-  return say(4, '직업 고르기', '잘했어, 이제 어엿한 개척자야! 마지막으로 뭘 잘하고 싶은지 골라 봐.');
+  return say(4, '직업 고르기', '잘했어, 이제 어엿한 개척자야! 마지막으로 뭘 잘하고 싶은지 골라 봐. 그다음엔 가방의 ‘스탯’에서 하나씩 열면 돼.');
 }
 
 const taskOf = (s: Pick<StarterState, 'count'>, step: number, total: number, title: string, how: string, needs: readonly { id: ItemId; count: number }[] = [], craft = false): StarterTask => {

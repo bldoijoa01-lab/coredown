@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { statXpFor } from '../src/core/simulation/skills';
+import { setLevel } from './statHelper';
 import * as core from '../src/core';
 import { craftEntries } from '../src/client/ui/craftPanel';
 
@@ -53,9 +53,9 @@ describe('공방과 개인 장비', () => {
     build(sim);
     // 시대와 상관없이 제작 스탯이 되면 제작소에서 만든다.
     expect(sim.tryAssemble('armor', armor)).toBe(false);
-    sim.nights!.stats = { [`craft:${sim.player.name}`]: statXpFor(15) };
+    setLevel(sim, 'craft', 15);
     expect(sim.tryAssemble('core_armor', armor)).toBe(false);
-    sim.nights!.stats = { [`craft:${sim.player.name}`]: statXpFor(25) };
+    setLevel(sim, 'craft', 25);
     for (const id of ['armor', 'core_armor']) { expect(sim.tryAssemble(id, armor), id).toBe(true); finish(sim); }
     expect([ItemId.IronArmor, ItemId.CoreArmor].map((id) => bag.countOf(id))).toEqual([1, 1]);
     // 무기는 부품 조합으로만 만든다.

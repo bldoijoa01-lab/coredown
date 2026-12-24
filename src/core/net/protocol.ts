@@ -77,6 +77,7 @@ export type PlayerAction =
   | { type: 'process'; process: string; from: ItemId; lv: number; times: number }
   | { type: 'repair_weapon'; slot: number }
   | { type: 'choose_job'; job: string }
+  | { type: 'tree'; act: string; node?: number }
   | { type: 'skip_lesson' }
   | { type: 'transfer_to_chest'; playerSlotIndex: number }
   | { type: 'transfer_to_player'; chestSlotIndex: number }
@@ -267,6 +268,8 @@ export interface StatePacket {
   readonly timeOfDay: number;
   readonly day?: number;
   readonly nights?: NightState | null;
+  /** 방의 실제 시각(ms). 연구의 남은 시간을 맞춘다. */
+  readonly clock?: number;
   readonly captainId?: string | null;
   readonly power: PowerSnapshot;
   readonly openChestSlots?: readonly ItemStack[] | null;

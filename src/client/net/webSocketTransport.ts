@@ -378,6 +378,9 @@ export class WebSocketTransport implements IGameTransport {
   public requestSkipLesson(): void {
     this.sendAction({ type: 'skip_lesson' });
   }
+  public requestTree(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void {
+    this.sendAction({ type: 'tree', act, ...(node === undefined ? {} : { node }) });
+  }
   public requestChooseJob(job: string): void {
     this.sendAction({ type: 'choose_job', job });
   }
