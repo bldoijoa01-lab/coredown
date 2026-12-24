@@ -1,4 +1,5 @@
 import type { Inventory } from '../../core/items/inventory';
+import { CLIMATE, CLIMATES } from '../../core/simulation/climate';
 import { wornSlot, forgeText } from '../../core/combat/forge';
 import { characterSignature, renderCharacterPanel } from './characterPanel';
 import { benchSignature, levelTag, newBenchState, renderAssembleBench, renderProcessBench } from './assembleBench';
@@ -1051,14 +1052,14 @@ export class Stage1Hud {
     this.renderSettings(sim, visualSig);
     this.buildingPanel.update(sim);
     const level = sim.playerLevel(), levelPct = level >= PLAYER_LEVEL.TOP ? 100 : Math.floor(100 * (sim.levelXp() - levelXpFor(level)) / (levelXpFor(level + 1) - levelXpFor(level)));
-    const sig = `${level}/${levelPct}|${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}|${Math.round(sim.player.satiety)}|${sim.player.eatTimer > 0 ? 1 : 0}|${sim.player.foodBuff ? Math.ceil(sim.player.foodBuffTimer / 60) : 0}`;
+    const sig = `${level}/${levelPct}|${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}|${Math.round(sim.player.satiety)}|${sim.player.eatTimer > 0 ? 1 : 0}|${sim.player.foodBuff ? Math.ceil(sim.player.foodBuffTimer / 60) : 0}|${sim.player.climate ?? ''}${Math.ceil(sim.player.exposure)}`;
     if (sig === this.lastStatusSig) {
       return;
     }
     this.lastStatusSig = sig;
     this.statusEl.innerHTML = '';
     // 다치면 체력 창이 움찔한다.
-    if (hp < this.shownHp - 0.5) play(this.statusEl, [{ translate: '0 0', filter: 'brightness(1.7)' }, { translate: '-4px 1px' }, { translate: '3px 0' }, { translate: '-2px 0' }, { translate: '0 0', filter: 'none' }], 240);
+    if (hp < this.shownHp - 0.5 && !(sim.player.exposure >= CLIMATE.HOLD_SECONDS && hp > this.shownHp - 1.5)) play(this.statusEl, [{ translate: '0 0', filter: 'brightness(1.7)' }, { translate: '-4px 1px' }, { translate: '3px 0' }, { translate: '-2px 0' }, { translate: '0 0', filter: 'none' }], 240);
     this.shownHp = hp;
 
     const hpBar = document.createElement('div');
@@ -1099,6 +1100,16 @@ export class Stage1Hud {
     foodRow.title = food >= SATIETY.FULL_AT ? '든든해요: 이동 +10% · 채굴 +15% · 체력 재생' : food <= SATIETY.HUNGRY_AT ? '배고파요: 이동·채굴 -10%' : '포만감';
     const buff = sim.player.foodBuff ? ` <span class="tank-tag">${BUFF_NAMES[sim.player.foodBuff]} ${Math.ceil(sim.player.foodBuffTimer / 60)}분</span>` : '';
     foodRow.innerHTML = `<span class="bar-label"><img class="hud-px-icon-sm" src="${getItemIconUrl(ItemId.Bread)}" alt="포만감" /></span><div class="bar-track"><div class="bar-fill-food${food <= SATIETY.HUNGRY_AT ? ' low' : ''}" style="width:${food}%"></div></div><span style="min-width:46px;white-space:nowrap;text-align:right">${sim.player.eatTimer > 0 ? '냠냠' : foodState || food}${buff}</span>`;
+    if (sim.player.climate) {
+      const c = CLIMATES[sim.player.climate], bare = 1 - sim.shelterFor(sim.player), left = Math.ceil((CLIMATE.HOLD_SECONDS - sim.player.exposure) / Math.max(bare, 0.01));
+      const row = this.createEl('div', `climate-row ${sim.player.climate}${bare > 0 && left <= 0 ? ' hurt' : ''}`), note = this.createEl('span', '');
+      row.title = `${c.place}의 ${c.name}: ${c.wear}으로 만든 옷이 막아요`;
+      const mark = this.createEl('b', '');
+      mark.textContent = `${c.icon} ${c.name}`;
+      note.textContent = bare <= 0 ? '옷이 막는 중' : left > 0 ? `${left}초 버팀` : '체력이 줄어요';
+      row.append(mark, note);
+      this.statusEl.append(row);
+    }
     if (buff) { const row = document.createElement('div'); row.className = 'status-row'; row.innerHTML = buff; this.statusEl.appendChild(row); }
 
     // Compact teammate list when 2+ players connected
@@ -1773,7 +1784,7 @@ export class Stage1Hud {
       }
     }
 
-    const wornAt = wornSlot(sim.player.inventory.getSlotsSnapshot());
+    const wornAt = wornSlot(sim.player.inventory.getSlotsSnapshot(), sim.player.climate);
     const sections: Array<[string, number, number]> = [
       ['작업 칸', 0, 10],
       ['전투 칸', 10, 20],

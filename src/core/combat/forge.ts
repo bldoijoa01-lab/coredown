@@ -2,6 +2,7 @@
  * 무기 특성. 부품 조합(crafted.ts)에 쓴 재료가 특성을 물려준다.
  * 같은 특성을 겹치면 강해진다. 값은 초안이다.
  */
+import { shelterOf, type Climate } from '../simulation/climate';
 import { ItemId, ToolTier, getItemDefinition, type Forge, type ItemStack, type ToolKind } from '../items/itemTypes';
 import { TOP_LEVEL, levelOf } from '../items/materialLevel';
 import { FOODS, SATIETY, type FoodBuff } from '../simulation/farming';
@@ -186,10 +187,26 @@ export function wearFor(stack: ItemStack): WearStats | null {
   return { cut: Math.min(0.6, spent ? cut / 2 : cut), move: spent ? 1 : 1 + Math.min(0.12, 0.03 * (t.speed ?? 0)), rest: spent ? 0 : 0.5 * ((t.mend ?? 0) + (t.leech ?? 0)) };
 }
 /** 가방 속 옷 가운데 입은 것(가장 많이 막아 주는 것)의 칸. */
-export function wornSlot(slots: readonly ItemStack[]): number {
-  let best = -1, cut = 0;
-  slots.forEach((s, i) => { const w = PLAIN_CUT[s.id] === undefined ? null : wearFor(s); if (w && w.cut > cut) { cut = w.cut; best = i; } });
+export function wornSlot(slots: readonly ItemStack[], climate: Climate | null = null): number {
+  let best = -1, top = 0;
+  slots.forEach((s, i) => {
+    const w = PLAIN_CUT[s.id] === undefined ? null : wearFor(s);
+    // 험한 지역에서는 그곳에 맞는 옷부터 입는다.
+    const score = w ? w.cut + (climate ? wearShelter(s, climate) * 10 : 0) : 0;
+    if (score > top) { top = score; best = i; }
+  });
   return best;
+}
+/** 재료를 고르지 않고 만든 옛 옷은 정해진 재료로 본다. */
+export const PLAIN_WEAR: Partial<Record<ItemId, readonly [ItemId, ItemId]>> = {
+  [ItemId.HideArmor]: [ItemId.Hide, ItemId.Fiber], [ItemId.IronArmor]: [ItemId.IronIngot, ItemId.Hide], [ItemId.CoreArmor]: [ItemId.AlloyPlate, ItemId.Leather],
+};
+/** 그 옷이 날씨를 막는 비율(0~1). 다 해지면 절반이다. */
+export function wearShelter(stack: ItemStack, climate: Climate): number {
+  const plain = PLAIN_WEAR[stack.id], forge = stack.forge;
+  if (!plain) return 0;
+  const guard = shelterOf(forge?.part ? [...forge.mats, ...(forge.extra ? [forge.extra.id] : [])] : plain, climate);
+  return forge?.part && forge.part.dur <= 0 ? guard / 2 : guard;
 }
 
 /** 배낭이 늘려 주는 배율. */

@@ -34,6 +34,8 @@ export function buildStatePacket(
       ...(p.packForge ? { packForge: p.packForge } : {}),
       recallCooldown: p.recallCooldown,
       foodBuffTimer: p.foodBuffTimer,
+      ...(p.climate ? { climate: p.climate } : {}),
+      ...(p.exposure > 0 ? { exposure: Math.round(p.exposure * 10) / 10 } : {}),
       eatTimer: p.eatTimer,
       gather: p.gather && { ...p.gather },
       maxOxygen: p.maxOxygen,
@@ -272,6 +274,8 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.packForge = sp.packForge;
     p.recallCooldown = sp.recallCooldown ?? 0;
     p.foodBuffTimer = sp.foodBuffTimer ?? 0;
+    p.climate = sp.climate ?? null;
+    p.exposure = sp.exposure ?? 0;
     p.eatTimer = sp.eatTimer ?? 0;
     p.gather = sp.gather ? { ...sp.gather } : null;
     p.maxOxygen = sp.maxOxygen ?? p.maxOxygen;

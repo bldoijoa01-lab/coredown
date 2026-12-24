@@ -12,7 +12,7 @@ import { BUFF_TOASTS, CROPS, FARM, HARVEST_YIELD, LUNCH_DASH_MULT, PIE_MINING_MU
 import { CLAIM_BLOCKED_SECONDS, CLAIM_BUDGET } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
-import { extraCost, fitsExtra, foodFor, forgeText, guardMultiplier, packFor, toolFor, toolLevel, weaponFor, wearFor, withArrow, wornSlot, type WearStats } from '../combat/forge';
+import { extraCost, fitsExtra, foodFor, forgeText, guardMultiplier, packFor, toolFor, toolLevel, weaponFor, wearFor, wearShelter, withArrow, wornSlot, type WearStats } from '../combat/forge';
 import { sameKind, TOP_LEVEL, Stock, clampLevel, ringLevel, withLevel, type LevelCost, type UsedLot } from '../items/materialLevel';
 import { PROCESS_MAX, assembleCost, craftedByItem, craftedItem, durabilityOf, stationOf, findCrafted, findProcess, fitsPart, repairCost, wearsOut, type CraftedSpec, type ProcessSpec } from '../combat/crafted';
 import { FIST, type OnHit, type WeaponDefinition } from '../combat/weaponCatalog';
@@ -54,6 +54,7 @@ import {
 import { BiomeType, GroundType, TileObjectType, footprint, footprintCenter, isObjectSolid, type TileSize } from '../world/types';
 import { FIRST_DAY, FIRST_DAY_DONE, FIRST_DAY_START, isFirstDay } from './firstDay';
 import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
+import { CLIMATE, CLIMATES, CLIMATE_OF, type Climate } from './climate';
 import { ANIMALS, LOCAL_BEAST, WILD, isAnimal } from './wildlife';
 import { CAVE, DEN, HIVE, HIVE_NAME, SITE_NAMES, WRECK, caveLayout, hiveLayout, hiveReward, hiveStage, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark, ROAD, TRAP, trapSpots } from './expeditions';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
@@ -1057,6 +1058,7 @@ export class GameSimulation {
     for (const p of this.getConnectedPlayers()) {
       if (!p.isAlive) continue;
       this.updateOxygenFor(p, safeDt);
+      this.tickClimate(p, safeDt);
       if (!p.isAlive) {
         p.isMoving = false;
         p.gather = null;
@@ -2566,7 +2568,7 @@ export class GameSimulation {
     if (!bypassInvuln) amount *= guardMultiplier(p.inventory.getSlot(p.selectedHotbarSlot), p.hp <= p.maxHp * 0.3);
     const coreArmor = p.inventory.countOf(ItemId.CoreArmor) > 0;
     if (!bypassInvuln) {
-      const slots = p.inventory.getSlotsSnapshot(), slot = wornSlot(slots), worn = slots[slot];
+      const slots = p.inventory.getSlotsSnapshot(), slot = wornSlot(slots, p.climate), worn = slots[slot];
       amount *= 1 - (worn ? wearFor(worn)?.cut ?? 0 : 0);
       // 독처럼 조금씩 다치는 것에는 닳지 않는다.
       if (worn && amount >= 2) this.wearDown(p, slot, worn, '옷이 다 해졌어요. 절반만 막아요. 제작소에서 고치세요.');
@@ -6047,6 +6049,41 @@ export class GameSimulation {
 
   private sporeCloudsOn(p: PlayerState): SporeCloud[] {
     return this.sporeClouds.filter((c) => c.fly <= 0 && c.layer === p.layer && Math.hypot(p.x - c.x, p.y - c.y) <= BALANCE.SPORE_CLOUD_RADIUS);
+  }
+
+  /** 그 자리의 날씨. 코어와 전초기지 둘레, 지하와 훈련장에는 없다. */
+  public climateAt(x: number, y: number, layer = 0): Climate | null {
+    if (layer !== 0) return null;
+    const at = { x: Math.floor(x), y: Math.floor(y), layer }, kind = CLIMATE_OF[this.world.getTile(at).biome] ?? null, core = this.coreCoord;
+    if (!kind || (core && Math.hypot(core.x - at.x, core.y - at.y) <= CLIMATE.CORE_SAFE) || this.outpostAt(at)) return null;
+    return kind;
+  }
+  /** 입은 옷이 지금 날씨를 막는 비율(0~1). 이끼 방독면은 독기를 다 막는다. */
+  public shelterFor(p: PlayerState): number {
+    if (!p.climate) return 1;
+    if (p.climate === 'toxin' && p.inventory.countOf(ItemId.SporeMask) > 0) return 1;
+    const slots = p.inventory.getSlotsSnapshot(), worn = slots[wornSlot(slots, p.climate)];
+    return worn ? wearShelter(worn, p.climate) : 0;
+  }
+
+  private tickClimate(p: PlayerState, dt: number): void {
+    const before = p.climate;
+    p.climate = this.climateAt(p.x, p.y, p.layer);
+    const bare = 1 - this.shelterFor(p), hold = CLIMATE.HOLD_SECONDS;
+    if (!p.climate || bare <= 0) { p.exposure = Math.max(0, p.exposure - CLIMATE.RECOVER * dt); return; }
+    const c = CLIMATES[p.climate], was = p.exposure;
+    if (before !== p.climate && !p.warned.has(p.climate)) {
+      p.warned.add(p.climate);
+      this.emitToast(`${c.icon} ${c.place}의 ${c.name} — 오래 있으면 체력이 줄어요. ${c.wear}으로 만든 옷이 막아 줘요.`, p.id);
+    }
+    p.exposure = Math.min(hold, was + bare * dt);
+    if (p.exposure < hold) return;
+    if (was < hold) this.emitToast(`${c.icon} ${withParticle(c.name, '을', '를')} 더 버티기 힘들어요! 이곳을 벗어나세요.`, p.id);
+    // 쉬어도 낫지 않지만 이것만으로 쓰러지지는 않는다. 채집은 끊지 않는다.
+    p.calmSeconds = 0;
+    const lost = Math.min(CLIMATE.DRAIN * bare * dt, Math.max(0, p.hp - p.maxHp * CLIMATE.FLOOR));
+    p.hp -= lost;
+    if (p.gather) p.gather.hp -= lost;
   }
 
   private updateOxygenFor(p: PlayerState, dt: number): void {
@@ -9995,7 +10032,7 @@ return;
   }
 
   private wornStats(p: PlayerState): WearStats | null {
-    const slots = p.inventory.getSlotsSnapshot(), worn = slots[wornSlot(slots)];
+    const slots = p.inventory.getSlotsSnapshot(), worn = slots[wornSlot(slots, p.climate)];
     return worn?.forge ? wearFor(worn) : null;
   }
 

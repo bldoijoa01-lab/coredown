@@ -2,6 +2,7 @@ import type { GatherState } from './gathering';
 import { CLAIM_BUDGET } from '../net/movementPrediction';
 import { BALANCE } from '../config/balance';
 import { Inventory } from '../items/inventory';
+import type { Climate } from './climate';
 import { outfitOf, type Outfit } from '../combat/outfit';
 import type { WeaponDefinition } from '../combat/weaponCatalog';
 import { BAG } from '../items/bag';
@@ -137,6 +138,12 @@ export class PlayerState {
   /** 채집 중인 것. 저장하지 않는다. */
   public gather: GatherState | null = null;
 
+  /** 지금 선 곳의 날씨와 버틴 초. 저장하지 않는다. */
+  public climate: Climate | null = null;
+  public exposure = 0;
+  /** 이미 알려 준 날씨. */
+  public readonly warned = new Set<Climate>();
+
   public openChestCoord: TileCoord | null = null;
   public openFurnaceCoord: TileCoord | null = null;
   public openCoreConsole = false;
@@ -189,7 +196,7 @@ export class PlayerState {
 
   /** 지금 입은 옷과 멘 배낭. */
   public get outfit(): Outfit {
-    return this.sharedOutfit ?? outfitOf(this.inventory.getSlotsSnapshot(), this.tools.includes(ItemId.Backpack), this.packForge);
+    return this.sharedOutfit ?? outfitOf(this.inventory.getSlotsSnapshot(), this.tools.includes(ItemId.Backpack), this.packForge, this.climate);
   }
 
   public set selectedHotbarSlot(slot: number) {
