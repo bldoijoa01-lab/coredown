@@ -1246,7 +1246,7 @@ export class PixiRenderer {
     const aim = this.workers.get(p.id)?.angle ?? p.aimAngleRad;
     const facing = p.lifeState === 'downed' ? 'down' : facingOf(aim);
     const step = p.isMoving ? 1 + (Math.floor(walk / Math.PI) & 1) : 0;
-    sprite.texture = this.atlas.getPlayerTexture(p.color, p.visorColor, facing, step);
+    sprite.texture = this.atlas.getPlayerTexture(p.color, p.visorColor, facing, step, p.outfit);
     sprite.scale.x = facing === 'side' && Math.cos(aim) < 0 ? -1 : 1;
   }
 

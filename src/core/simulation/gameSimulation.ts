@@ -14,7 +14,7 @@ import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
 import { foodFor, forgeText, guardMultiplier, packFor, toolFor, weaponFor, wearFor, withArrow, wornSlot, type WearStats } from '../combat/forge';
 import { sameKind, TOP_LEVEL, Stock, clampLevel, ringLevel, withLevel, type LevelCost, type UsedLot } from '../items/materialLevel';
-import { PROCESS_MAX, assembleCost, craftedByItem, craftedItem, durabilityOf, findCrafted, findProcess, fitsPart, masteryLevel, repairCost, wearsOut } from '../combat/crafted';
+import { PROCESS_MAX, assembleCost, craftedByItem, craftedItem, durabilityOf, findCrafted, findProcess, fitsPart, repairCost, wearsOut } from '../combat/crafted';
 import { FIST, type OnHit, type WeaponDefinition } from '../combat/weaponCatalog';
 import { weatherAt, type Weather } from './weather';
 import { BALANCE, CORE_LEVELS, getSolarEfficiency, type Difficulty } from '../config/balance';
@@ -56,6 +56,7 @@ import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './
 import { WILD } from './wildlife';
 import { CAVE, DEN, HIVE, HIVE_NAME, SITE_NAMES, WRECK, caveLayout, hiveLayout, hiveReward, hiveStage, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark, ROAD, TRAP, trapSpots } from './expeditions';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
+import { HUNT_XP, SKILLS, SKILL_FX, skillLevelOf, type SkillId } from './skills';
 import { FINE_OF, GATHER, carcassName, carcassYields, isGatherable, pickSeconds, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
 import { isCrashLayout, CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
@@ -3566,6 +3567,7 @@ export class GameSimulation {
       }
     }
 
+    pace *= this.gatherPace(p);
     const struck = this.world.getTile(target).object;
     this.tryMineTileFor(p, target, tier, power, toolKind);
     if (held.id === ItemId.ResonantPickaxe && (struck === TileObjectType.StoneWall || struck === TileObjectType.IronOreWall ||
@@ -3605,7 +3607,7 @@ export class GameSimulation {
   public pickGather(id: ItemId, playerId = this.localPlayerId): boolean {
     this.guideFlags.add('gathered');
     const g = this.getPlayer(playerId)?.gather;
-    const items = g && this.gatherInfo(g)?.items;
+    const items = g && this.gatherInfo(g, playerId)?.items;
     if (!g || !items || g.pick === id || g.taken.includes(id) || !items.some((y) => y.id === id)) return false;
     g.pick = id;
     g.left = g.total = pickSeconds(items, id, g.base);
@@ -3616,7 +3618,7 @@ export class GameSimulation {
   private pickNext(p: PlayerState): void {
     const g = p.gather;
     if (!g || g.pick !== null) return;
-    const next = this.gatherInfo(g)?.items.find((y) => y.chance === undefined && !g.taken.includes(y.id));
+    const next = this.gatherInfo(g, p.id)?.items.find((y) => y.chance === undefined && !g.taken.includes(y.id));
     if (next) this.pickGather(next.id, p.id);
   }
 
@@ -3624,7 +3626,7 @@ export class GameSimulation {
     const body = this.carcassNear(p, aimX, aimY);
     if (!body) return false;
     if (p.gather?.carcass === body.id) this.pickNext(p);
-    else this.beginGather(p, body.id, null, TileObjectType.None, GATHER.CARCASS_SECONDS);
+    else this.beginGather(p, body.id, null, TileObjectType.None, GATHER.CARCASS_SECONDS * (1 - SKILL_FX.HUNT_PACE * (this.skillLevel('hunt', p.id) - 1)));
     return true;
   }
 
@@ -3643,7 +3645,7 @@ export class GameSimulation {
     }
     const hits = Math.ceil(tile.objectHp / Math.max(10, tool?.power ?? 10));
     const seconds = Math.min(GATHER.MAX_SECONDS, Math.max(GATHER.MIN_SECONDS, hits * p.swingInterval * (tool?.pace ?? 1) * GATHER.SLOW));
-    this.beginGather(p, null, { ...target }, object, seconds);
+    this.beginGather(p, null, { ...target }, object, seconds * this.gatherPace(p));
     return true;
   }
 
@@ -3657,17 +3659,18 @@ export class GameSimulation {
   public get dangerLevel(): number { return Math.min(TOP_LEVEL, 1 + Math.floor(((this.nights?.night ?? 1) - 1) / 5)); }
 
   /** 채집 창에 보여 줄 이름과 얻는 것. */
-  public gatherInfo(gather: GatherState): { title: string; items: Yield[] } | null {
+  public gatherInfo(gather: GatherState, playerId = this.localPlayerId): { title: string; items: Yield[] } | null {
     if (gather.carcass !== null) {
       const body = this.carcasses.find((c) => c.id === gather.carcass);
-      return body ? { title: carcassName(body), items: carcassYields(body.kind, body.leader, body.boss, body.how, body.rare) } : null;
+      const more = SKILL_FX.HUNT_CHANCE * (this.skillLevel('hunt', playerId) - 1);
+      return body ? { title: carcassName(body), items: carcassYields(body.kind, body.leader, body.boss, body.how, body.rare).map((y) => (y.chance === undefined ? y : { ...y, chance: Math.min(1, y.chance + more) })) } : null;
     }
     const def = getObjectDefinition(gather.object), amount = this.world.generator.dropsOf(gather.object);
     const items: Yield[] = [];
     if (def.primaryDrop !== ItemId.None) items.push({ id: def.primaryDrop, count: amount.primary });
     if (def.secondaryDrop !== ItemId.None) items.push({ id: def.secondaryDrop, count: amount.secondary });
     const fine = FINE_OF[def.primaryDrop];
-    if (fine !== undefined) items.push({ id: fine, count: 1, chance: GATHER.FINE_CHANCE });
+    if (fine !== undefined) items.push({ id: fine, count: 1, chance: GATHER.FINE_CHANCE + SKILL_FX.GATHER_FINE * (this.skillLevel('gather', playerId) - 1) });
     return { title: def.displayName, items };
   }
 
@@ -3683,7 +3686,7 @@ export class GameSimulation {
     if (g.pick === null) return;
     g.left -= dt;
     if (g.left > 0) return;
-    const items = this.gatherInfo(g)!.items, id = g.pick, picked = items.find((y) => y.id === id)!;
+    const items = this.gatherInfo(g, p.id)!.items, id = g.pick, picked = items.find((y) => y.id === id)!;
     g.pick = null;
     g.left = g.total = g.base;
     const name = getItemDefinition(id).displayName;
@@ -3725,6 +3728,9 @@ export class GameSimulation {
       const far = !!this.coreCoord && (target.layer !== this.coreCoord.layer || Math.hypot(target.x - this.coreCoord.x, target.y - this.coreCoord.y) > TOOL_GEAR_FX.FAR);
       const base = count * (ORES.has(id) && this.hasCard('greed') ? CARD_FX.GREED_ORE : 1);
       amount = far ? this.withBackpack(p, base) : base;
+      const up = this.skillLevel('gather', p.id) - 1;
+      if (up > 0 && this.nestRand(++this.gatherRolls + 2203, this.day) < SKILL_FX.GATHER_BONUS * up) amount += 1;
+      this.learn(p, 'gather');
       const slot = p.selectedHotbarSlot, held = p.inventory.getSlot(slot);
       if (held.forge?.part && getItemDefinition(held.id).category === ItemCategory.Tool) {
         if (this.nestRand(++this.gatherRolls + 1511, this.day) < toolFor(held).bonus) amount += 1;
@@ -3854,6 +3860,8 @@ export class GameSimulation {
     if (p.attackCooldownTimer > 0) {
       return;
     }
+    const hunt = this.skillLevel('hunt', p.id) - 1;
+    if (hunt > 0) weapon = { ...weapon, damage: Math.round(weapon.damage * (1 + SKILL_FX.HUNT_DAMAGE * hunt)) };
     // 아슬아슬하게 피한 뒤 첫 공격은 세다.
     if (p.perfectSeconds > 0) {
       weapon = { ...weapon, damage: Math.round(weapon.damage * DODGE.DAMAGE) };
@@ -4292,6 +4300,7 @@ export class GameSimulation {
         // 손질한 재료는 팀 창고로, 먹을 것은 만든 사람의 가방으로 간다.
         const lv = o.lv ?? 1, left = isStockItem(spec.item) ? spec.count - this.addStock(spec.item, spec.count, lv) : spec.count;
         if (owner && left > 0) this.giveStack(owner, withLevel(spec.item, left, lv));
+        if (owner && findProcess(o.id.slice(5))?.skill === 'cook') this.learn(owner, 'cook');
         this.emitToast(`${getItemDefinition(spec.item).displayName} ${spec.count}개를 다 손질했어요.${isStockItem(spec.item) ? ' (팀 창고)' : ''}`, o.owner);
         continue;
       }
@@ -7505,6 +7514,8 @@ return;
         if (!enemy.wild) { this.stats.enemiesKilled += 1; this.threat.addActivity(0.1); }
         const killer = !enemy.wild && enemy.hunted && enemy.lastBy ? this.players.get(enemy.lastBy)?.name : undefined;
         if (killer && this.nights) (this.nights.tally ??= {})[killer] = (this.nights.tally[killer] ?? 0) + 1;
+        const hunter = enemy.hunted && enemy.lastBy ? this.players.get(enemy.lastBy) : undefined;
+        if (hunter) this.learn(hunter, 'hunt', enemy.boss || enemy.den || enemy.hive || enemy.leader ? HUNT_XP.BIG : enemy.wild ? HUNT_XP.WILD : HUNT_XP.BUG);
         killed = true;
         // 둥지 여왕은 심장이 바로 창고로 간다. 모체의 전용 재료는 나오지 않는다.
         if (!enemy.hive && (enemy.hunted || enemy.boss || enemy.den)) this.leaveCarcass(enemy);
@@ -9155,22 +9166,46 @@ return;
       const at = this.nearestBench(p, recipe.station!);
       (this.nights!.orders ??= []).push({ id: recipe.id, owner: p.id, left: seconds, used, ...(at ? { at } : {}) });
       this.noteNearWorkshops(p.id);
-    } else p.inventory.addItem(recipe.outputId, recipe.outputCount);
+    } else {
+      p.inventory.addItem(recipe.outputId, recipe.outputCount);
+      if (getItemDefinition(recipe.outputId).category === ItemCategory.Food) this.learn(p, 'cook');
+    }
     return CraftResult.Success;
   }
 
   /** 그 사람의 제작 숙련 단계(1~5). */
   public craftLevel(playerId = this.localPlayerId): number {
-    const p = this.players.get(playerId);
-    return masteryLevel((p && this.nights?.mastery?.[p.name]) ?? 0);
+    return this.skillLevel('craft', playerId);
   }
 
   /** 무기를 하나 다 만들면 숙련이 는다. */
   private learnCraft(p: PlayerState): void {
+    this.learn(p, 'craft');
+  }
+
+  /** 그 사람의 숙련 경험과 단계(1~5). */
+  public skillXp(id: SkillId, playerId = this.localPlayerId): number {
+    const name = this.players.get(playerId)?.name;
+    if (name === undefined || !this.nights) return 0;
+    return (id === 'craft' ? this.nights.mastery?.[name] : this.nights.skills?.[`${id}:${name}`]) ?? 0;
+  }
+
+  public skillLevel(id: SkillId, playerId = this.localPlayerId): number {
+    return skillLevelOf(id, this.skillXp(id, playerId));
+  }
+
+  private learn(p: PlayerState, id: SkillId, amount: number = 1): void {
     if (!this.nights) return;
-    const level = this.craftLevel(p.id), xp = (this.nights.mastery?.[p.name] ?? 0) + 1;
-    (this.nights.mastery ??= {})[p.name] = xp;
-    if (masteryLevel(xp) > level) this.emitToast(`🔨 제작 숙련 ${masteryLevel(xp)}단계가 됐어요!`, p.id);
+    const before = this.skillLevel(id, p.id), xp = this.skillXp(id, p.id) + amount;
+    if (id === 'craft') (this.nights.mastery ??= {})[p.name] = xp;
+    else (this.nights.skills ??= {})[`${id}:${p.name}`] = xp;
+    const now = skillLevelOf(id, xp), spec = SKILLS[id];
+    if (now > before) this.emitToast(`${spec.icon} ${spec.name} 숙련 ${now}단계! ${spec.gains(now - 1)}`, p.id);
+  }
+
+  /** 채집 숙련만큼 캐는 간격이 줄어든다. */
+  private gatherPace(p: PlayerState): number {
+    return 1 - SKILL_FX.GATHER_PACE * (this.skillLevel('gather', p.id) - 1);
   }
 
   /** 조건 칸마다 재료와 레벨을 골라 만든다. 시간이 드는 것은 제작대에 예약된다. */
@@ -9189,7 +9224,7 @@ return;
     const seconds = this.gearSeconds(spec), level = this.craftLevel(p.id);
     const lasting = wearsOut(spec), max = lasting ? durabilityOf(spec, { mats, lvs }, level) : 0;
     const name = lasting && typeof rawName === 'string' ? Array.from(rawName.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()).slice(0, 12).join('') : '';
-    const forge: Forge = { mats: [...mats], ...(lvs.some((lv) => lv > 1) ? { lvs } : {}), by: p.name, ...(name ? { name } : {}), ...(lasting ? { part: { prep: 0, level, dur: max, max } } : {}) };
+    const forge: Forge = { mats: [...mats], ...(lvs.some((lv) => lv > 1) ? { lvs } : {}), by: p.name, ...(name ? { name } : {}), ...(lasting ? { part: { prep: 0, level, dur: max, max } } : {}), ...(spec.kind === 'food' && this.skillLevel('cook', p.id) > 1 ? { cook: this.skillLevel('cook', p.id) } : {}) };
     const made: ItemStack = { id: craftedItem(spec, mats), count: spec.count ?? 1, forge };
     if (seconds && (this.nights!.orders?.length ?? 0) >= ORDER_CAP) return fail(`예약은 ${ORDER_CAP}개까지예요.`);
     if (!seconds && !p.inventory.canFitStack(made)) return fail('가방에 빈칸이 필요해요.');
@@ -9201,7 +9236,8 @@ return;
       this.noteNearWorkshops(p.id);
     } else {
       p.inventory.addStack(made);
-      if (spec.station) this.learnCraft(p);
+      if (spec.kind === 'food') this.learn(p, 'cook');
+      else if (spec.station) this.learnCraft(p);
     }
     if (spec.id === 'spear') this.guideFlags.add('craft:wood_spear');
     if (spec.id === 'pickaxe') this.guideFlags.add('craft:stone_pickaxe');
@@ -9217,7 +9253,8 @@ return;
     const n = Math.max(1, Math.min(PROCESS_MAX, times as number)), lv = clampLevel(level);
     const fail = (text: string): false => { this.emitToast(text, p.id); return false; };
     if (!this.nearStations(p.id).has('workshop')) return fail('제작소 곁에서 손질할 수 있어요.');
-    if (this.craftLevel(p.id) < spec.level) return fail(`‘${spec.name}’는 제작 숙련 ${spec.level}단계부터 할 수 있어요.`);
+    const skill = spec.skill ?? 'craft';
+    if (this.skillLevel(skill, p.id) < spec.level) return fail(`‘${spec.name}’는 ${SKILLS[skill].name} 숙련 ${spec.level}단계부터 할 수 있어요.`);
     if ((this.nights.orders?.length ?? 0) >= ORDER_CAP) return fail(`예약은 ${ORDER_CAP}개까지예요.`);
     if (this.teamCount(from, p.id, lv) < spec.cost * n) return fail(`재료 부족: ${getItemDefinition(from).displayName} ${spec.cost * n}개 필요`);
     const used = this.spend(p, [{ id: from, count: spec.cost * n, lv }]);

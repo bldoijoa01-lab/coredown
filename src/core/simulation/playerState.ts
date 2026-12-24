@@ -2,6 +2,7 @@ import type { GatherState } from './gathering';
 import { CLAIM_BUDGET } from '../net/movementPrediction';
 import { BALANCE } from '../config/balance';
 import { Inventory } from '../items/inventory';
+import { outfitOf, type Outfit } from '../combat/outfit';
 import { BAG } from '../items/bag';
 import { ItemId, type Forge } from '../items/itemTypes';
 import { SATIETY, type FoodBuff } from './farming';
@@ -145,6 +146,8 @@ export class PlayerState {
   public readonly inventory: Inventory;
   /** 협동에서 받은 팀원의 손에 든 물건. 팀원의 가방 내용은 보내지 않으므로 따로 받는다. */
   public sharedHeldItem: ItemId | null = null;
+  /** 협동에서 받은 팀원의 옷차림. */
+  public sharedOutfit: Outfit | null = null;
   public respawnCoord: TileCoord = { x: 0, y: 0, layer: 0 };
 
   constructor(
@@ -172,6 +175,11 @@ export class PlayerState {
     if (this.sharedHeldItem !== null) return this.sharedHeldItem;
     const held = this.inventory.getSlot(this.selectedHotbarSlot);
     return held.count > 0 ? held.id : ItemId.None;
+  }
+
+  /** 지금 입은 옷과 멘 배낭. */
+  public get outfit(): Outfit {
+    return this.sharedOutfit ?? outfitOf(this.inventory.getSlotsSnapshot(), this.tools.includes(ItemId.Backpack), this.packForge);
   }
 
   public set selectedHotbarSlot(slot: number) {

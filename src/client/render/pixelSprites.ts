@@ -1,5 +1,7 @@
 import { Texture } from 'pixi.js';
 import { TileObjectType } from '../../core';
+import { NO_OUTFIT, type Outfit } from '../../core/combat/outfit';
+import { lookOf } from './outfitLook';
 import { fineAttracted, fineBeast, fineBurrower, fineGrazer, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
 import { fineBerryBush, fineCrystalTree, fineRock } from './fineNature';
 import { WAVE_FRAMES, birch, crag, fir, frond, glowCap, glowOak, glowWillow, oak, spruce, type Colour, type Glow } from './forest';
@@ -962,12 +964,14 @@ export class PixelSpriteAtlas {
   private readonly playerPalettes = new Map<string, Texture>();
 
   /** 색을 고르지 않은 사람은 기본 색으로 그린다. 방향과 걸음마다 한 장씩 만들어 둔다. */
-  public getPlayerTexture(suit: string, visor?: string, facing: PlayerFacing = 'down', step = 0): Texture {
-    const key = `${visor ? `${suit}/${visor}` : 'base'}/${facing}/${step}`;
+  public getPlayerTexture(suit: string, visor?: string, facing: PlayerFacing = 'down', step = 0, outfit: Outfit = NO_OUTFIT): Texture {
+    const key = `${visor ? `${suit}/${visor}` : 'base'}/${facing}/${step}/${outfit.join('.')}`;
     const old = this.playerPalettes.get(key);
     if (old) return old;
-    if (this.playerPalettes.size >= 720) return this.playerTexture;
-    const next = toNearestTexture(visor ? finePlayer(suit, visor, facing, step) : finePlayer(undefined, undefined, facing, step));
+    // 옷까지 섞이면 가짓수가 많다. 오래된 것부터 잊는다(그리는 중일 수 있어 지우지는 않는다).
+    if (this.playerPalettes.size >= 720) this.playerPalettes.delete(this.playerPalettes.keys().next().value!);
+    const look = lookOf(outfit);
+    const next = toNearestTexture(visor ? finePlayer(suit, visor, facing, step, look) : finePlayer(undefined, undefined, facing, step, look));
     this.playerPalettes.set(key, next);
     return next;
   }

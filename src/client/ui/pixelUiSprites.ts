@@ -1057,6 +1057,18 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
       p(ctx, 6, 3, 4, 2, '#090e17');
       p(ctx, 7, 8, 2, 4, '#eef8ff');
       break;
+    case ItemId.Backpack:
+      p(ctx, 4, 1, 8, 3, '#ead9b0');
+      p(ctx, 5, 1, 1, 3, '#6b4526');
+      p(ctx, 10, 1, 1, 3, '#6b4526');
+      p(ctx, 3, 4, 10, 10, '#a9713f');
+      p(ctx, 3, 4, 10, 1, '#c98f56');
+      p(ctx, 3, 8, 10, 1, '#6b4526');
+      p(ctx, 7, 7, 2, 3, '#d8e0e8');
+      p(ctx, 5, 10, 6, 3, '#c08550');
+      p(ctx, 2, 6, 1, 6, '#6b4526');
+      p(ctx, 13, 6, 1, 6, '#6b4526');
+      break;
     case ItemId.CoreArmor:
       p(ctx, 3, 3, 10, 4, '#e0465c');
       p(ctx, 4, 7, 8, 6, '#8a2a3a');
@@ -1264,7 +1276,6 @@ const ITEM_VARIANTS: Partial<Record<ItemId, readonly [ItemId, string]>> = {
   [ItemId.MortarItem]: [ItemId.TurretItem, '#d8a35c'],
   [ItemId.LaserItem]: [ItemId.TurretItem, '#ff4ad0'],
   [ItemId.ShieldTowerItem]: [ItemId.RelayItem, '#58c8ff'],
-  [ItemId.Backpack]: [ItemId.IronArmor, '#b07a4a'],
   [ItemId.Detector]: [ItemId.RelayItem, '#6fe0a0'],
   [ItemId.SignalBeacon]: [ItemId.RelayItem, '#ff6b6b'],
   [ItemId.RocketBoots]: [ItemId.JetBoots, '#ff8a4a'],

@@ -1,5 +1,6 @@
 import type { Inventory } from '../../core/items/inventory';
-import { forgeText } from '../../core/combat/forge';
+import { wornSlot, forgeText } from '../../core/combat/forge';
+import { characterSignature, renderCharacterPanel } from './characterPanel';
 import { benchSignature, levelTag, newBenchState, renderAssembleBench, renderProcessBench } from './assembleBench';
 import { forgeLevel } from '../../core/combat/crafted';
 import { packStock } from '../../core/items/materialLevel';
@@ -1634,7 +1635,7 @@ export class Stage1Hud {
       const s = sim.player.inventory.getSlot(i);
       sig += `${s.id}:${s.count}L${s.lv ?? 1}${s.forge ? `${s.forge.mats.join('.')}/${s.forge.lvs?.join('.') ?? ''}/${s.forge.part?.dur ?? ''}` : ''},`;
     }
-    sig += `|forge:${benchSignature(this.bench)}:${sim.craftLevel()}`;
+    sig += `|forge:${benchSignature(this.bench)}:${characterSignature(sim)}`;
     if (sig === this.lastMenuSig) { updateCraftProgress(this.integratedModalEl, sim); return; }
     this.lastMenuSig = sig;
     // 다시 그려도 보던 자리에 머문다.
@@ -1690,6 +1691,7 @@ export class Stage1Hud {
       }
     }
 
+    const wornAt = wornSlot(sim.player.inventory.getSlotsSnapshot());
     const sections: Array<[string, number, number]> = [
       ['작업 칸', 0, 10],
       ['전투 칸', 10, 20],
@@ -1703,20 +1705,20 @@ export class Stage1Hud {
       grid.className = 'grid-5';
       for (let i = start; i < end; i++) {
         const stack = sim.player.inventory.getSlot(i);
-        grid.appendChild(
-          this.makeSlotButton(
-            stack.id,
-            stack.count,
-            i === sim.player.selectedHotbarSlot,
-            i < 20 ? String(((i % 10) + 1) % 10) : '',
-            () => {
-              this.transport.requestSwapSlots(i, sim.player.selectedHotbarSlot);
-              this.forceRefresh();
-            },
-            sim,
-            stack,
-          ),
+        const cell = this.makeSlotButton(
+          stack.id,
+          stack.count,
+          i === sim.player.selectedHotbarSlot,
+          i < 20 ? String(((i % 10) + 1) % 10) : '',
+          () => {
+            this.transport.requestSwapSlots(i, sim.player.selectedHotbarSlot);
+            this.forceRefresh();
+          },
+          sim,
+          stack,
         );
+        if (i === wornAt) { const tag = document.createElement('em'); tag.className = 'slot-worn'; tag.textContent = '입음'; cell.append(tag); }
+        grid.appendChild(cell);
       }
       invPanel.append(lbl, grid);
     }
@@ -1730,7 +1732,7 @@ export class Stage1Hud {
       cancel: (id: string) => { this.transport.requestCancelOrder(id); repaint(); },
     };
     const bench = sim.nights && sim.coreCoord ? {
-      forge: () => renderAssembleBench(sim, this.bench, benchActions), prep: () => renderProcessBench(sim, this.bench, benchActions),
+      forge: () => renderAssembleBench(sim, this.bench, benchActions), prep: () => renderProcessBench(sim, this.bench, benchActions), me: () => renderCharacterPanel(sim),
     } : null;
     const craftPanel = renderCraftPanel(sim, { tab: this.craftTab, selected: this.craftPick, showAll: this.showAllRecipes }, bench, {
       craft: (entry, count, from) => {

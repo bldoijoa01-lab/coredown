@@ -7,6 +7,7 @@ import { levelOf } from '../items/materialLevel';
 import { FOODS, SATIETY, type FoodBuff } from '../simulation/farming';
 import { ARMOR } from '../simulation/build';
 import { TOOL_GEAR_FX } from '../simulation/tools';
+import { SKILL_FX } from '../simulation/skills';
 import { BINDINGS, BLADES, HAFTS, MASTERY, MEALS, PLATES, PREP, QUALITY, SHEETS, craftedByItem, forgeLevel, type CraftedKind } from './crafted';
 import { getWeaponByItemId, type OnHit, type WeaponDefinition } from './weaponCatalog';
 
@@ -195,7 +196,8 @@ export function foodFor(stack: ItemStack): { fullness: number; buff?: FoodBuff; 
   const lv = forge ? forgeLevel(forge) : levelOf(stack);
   const heal = forge ? base.fullness - 12 + forge.mats.reduce((sum, id) => sum + (MEALS[id]?.heal ?? 6), 0) : base.fullness;
   const keep = forge ? Math.max(...forge.mats.map((id) => MEALS[id]?.keep ?? 1)) : 1;
-  return { fullness: Math.round(heal * (1 + QUALITY.FOOD * (lv - 1))), ...(base.buff ? { buff: base.buff } : {}), seconds: Math.round(SATIETY.BUFF_SECONDS * keep * (1 + QUALITY.BUFF * (lv - 1))) };
+  const up = (forge?.cook ?? 1) - 1;
+  return { fullness: Math.round(heal * (1 + QUALITY.FOOD * (lv - 1)) * (1 + SKILL_FX.COOK_HEAL * up)), ...(base.buff ? { buff: base.buff } : {}), seconds: Math.round(SATIETY.BUFF_SECONDS * keep * (1 + QUALITY.BUFF * (lv - 1)) * (1 + SKILL_FX.COOK_KEEP * up)) };
 }
 
 /** 그 물건에서 실제로 듣는 특성만 적은 설명. 무기는 TRAIT_EFFECTS를 그대로 쓴다. */
