@@ -158,6 +158,52 @@ export function fineBeast(frame: number): HTMLCanvasElement {
   return groundShadow(b.done('#12141f'), 8, 14, 6.2, 1.9, 0.4);
 }
 
+/** 바위등: 이끼 낀 돌을 진 낮은 몸. 오른쪽을 본다. */
+export function fineRockback(frame: number): HTMLCanvasElement {
+  const b = new Brush(40, 34), stone = ramp('#87898c'), skin = ramp('#8b6b4c'), moss = ramp('#6f8f3e'), leg = ramp('#5c4632'), y = frame & 1;
+  for (const [x, up] of [[8, 0], [14, 1], [23, 0], [28, 1]] as const) { const k = up === y ? 0 : 1; b.plate(x, 23, 5, 7 - k, leg, 1); b.rect(x, 29 - k, 6, 2, leg[0]!); b.dot(x + 5, 29 - k, stone[4]!); }
+  b.line(7, 22 + y, 2, 25 + y, skin[1]!, 3);
+  b.ball(18, 21 + y, 13, 6, skin, 0.12);
+  // 등에 진 돌덩이 셋
+  b.ball(11, 14 + y, 7.5, 7.5, stone, 0.16, 2); b.ball(25, 14 + y, 7.5, 7.5, stone, 0.16, 6); b.ball(18, 11 + y, 8.5, 8, stone, 0.16, 4);
+  for (const [x, dy] of [[14, 13], [21, 12], [10, 17], [27, 16]] as const) { b.line(x, dy + y, x + 2, dy + 4 + y, stone[0]!); b.line(x + 1, dy + y, x + 3, dy + 4 + y, stone[4]!); }
+  for (const [x, dy, w] of [[12, 5, 7], [6, 9, 4], [25, 8, 5], [16, 7, 4]] as const) { b.rect(x, dy + y, w, 2, moss[2]!); b.rect(x + 1, dy - 1 + y, w - 2, 1, moss[4]!); b.dot(x + w - 2, dy + 2 + y, moss[1]!); }
+  b.ball(33, 20 + y, 5.5, 5, skin, 0.1); b.plate(30, 13 + y, 7, 4, stone, 1);
+  b.line(36, 17 + y, 38, 12 + y, rgb('#e6d8c3'), 2); b.rect(35, 23 + y, 4, 1, leg[0]!);
+  eye(b, 33, 19 + y, '#ffb84a', 3, 2);
+  return groundShadow(b.done('#17140f'), 10, 15.2, 8, 2, 0.42);
+}
+
+/** 독꼬리: 보랏빛 비늘에, 독주머니가 달린 꼬리를 머리 위로 쳐든다. 오른쪽을 본다. */
+export function fineSpitter(frame: number): HTMLCanvasElement {
+  const b = new Brush(36, 36), scale = ramp('#5b4b86'), belly = ramp('#b7a7cf'), sac = ramp(frame & 1 ? '#c4f04a' : '#9fd038'), leg = ramp('#40335f'), y = frame & 1;
+  for (const [x, up] of [[8, 0], [13, 1], [20, 0], [25, 1]] as const) { const k = up === y ? 0 : 1; b.line(x, 25, x + 2, 31 - k, leg[1]!, 2); b.rect(x + 1, 31 - k, 4, 1, leg[3]!); }
+  // 몸 뒤에서 머리 위로 말린 꼬리
+  for (const [x1, y1, x2, y2] of [[8, 21, 4, 14], [4, 14, 7, 7], [7, 7, 14, 4]] as const) { b.line(x1, y1 + y, x2, y2 + y, scale[1]!, 4); b.line(x1, y1 - 1 + y, x2, y2 - 1 + y, scale[3]!, 1); }
+  b.ball(17, 5.5 + y, 4.8, 4.2, sac, 0.06); b.dot(15, 4 + y, WHITE); b.line(21, 7 + y, 23, 10 + y, leg[1]!, 2);
+  b.ball(15, 22 + y, 9, 5.5, scale, 0.14, 3); b.ball(16, 25 + y, 7, 2.6, belly, 0.06);
+  for (const x of [9, 13, 17, 21]) { b.line(x + 1, 18 + y, x, 14 + y, sac[1]!, 2); b.dot(x, 13 + y, sac[4]!); }
+  b.ball(26, 19 + y, 5.5, 4.6, scale, 0.1); b.rect(29, 20 + y, 5, 3, scale[2]!); b.rect(29, 23 + y, 5, 1, rgb('#1b1030')); b.dot(33, 24 + y, sac[4]!); b.dot(33, 20 + y, leg[0]!);
+  eye(b, 26, 18 + y, '#c4f04a', 3, 2);
+  return groundShadow(b.done('#150f22'), 9, 16.4, 6.6, 1.9, 0.4);
+}
+
+/** 불갈기: 검게 그을린 몸에 타오르는 갈기와 꼬리. 오른쪽을 본다. */
+export function fineFiremane(frame: number): HTMLCanvasElement {
+  const b = new Brush(38, 36), hide = ramp('#5a2f2a'), coal = ramp('#33232a'), fire = ramp('#ff7a2a'), glow = ramp('#ffd04a'), y = frame & 1;
+  for (const [x, up] of [[8, 0], [13, 1], [23, 1], [28, 0]] as const) { const k = up === y ? 0 : 1; b.line(x, 23, x + 1, 31 - k, hide[1]!, 3); b.rect(x, 31 - k, 5, 2, coal[1]!); b.rect(x + 1, 28 - k, 2, 1, fire[3]!); }
+  const flame = (x: number, dy: number, h: number, lean: number) => { b.line(x, dy + y, x - lean, dy - h + y, fire[2]!, 3); b.line(x, dy + y, x - lean + 1, dy - h + 3 + y, glow[3]!, 1); b.dot(x - lean, dy - h - 1 + y, fire[4]!); };
+  flame(6, 19, 7 + y, 4); flame(4, 17, 4 - y, 2);
+  b.ball(14, 20 + y, 9, 6.5, hide, 0.14); b.ball(22, 18 + y, 8, 8, hide, 0.14, 4);
+  // 몸의 달아오른 틈
+  for (const [x, dy] of [[10, 20], [15, 22], [19, 24]] as const) { b.line(x, dy + y, x + 3, dy - 3 + y, fire[3]!); b.dot(x + 1, dy - 1 + y, glow[4]!); }
+  for (const [x, h] of [[13, 7], [17, 10], [21, 11], [25, 9]] as const) flame(x + 2, 14, h + ((x + y) & 1), 3);
+  b.ball(29, 15 + y, 5.8, 5.2, hide, 0.1); b.rect(31, 16 + y, 6, 4, hide[2]!); b.rect(31, 20 + y, 5, 1, glow[2]!); b.dot(32, 21 + y, WHITE); b.dot(35, 21 + y, WHITE); b.dot(36, 16 + y, coal[0]!);
+  for (const x of [26, 30]) { b.line(x, 11 + y, x - 1, 6 + y, coal[2]!, 2); b.dot(x - 1, 5 + y, fire[4]!); }
+  eye(b, 28, 14 + y, '#ffe36a', 3, 2);
+  return groundShadow(b.done('#160b0c'), 9.5, 16.4, 7.2, 2, 0.42);
+}
+
 /** 땅굴형: 마디진 몸에 삽날 같은 발톱. 오른쪽을 본다. */
 export function fineBurrower(frame: number): HTMLCanvasElement {
   const b = new Brush(32, 32), hide = ramp('#9a5c33'), plate = ramp('#6e4326'), claw = ramp('#e6d8c3'), y = frame & 1;

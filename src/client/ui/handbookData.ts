@@ -121,10 +121,11 @@ const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.MechanicalPart]: [['함선 잔해를 처음 열 때, 화물칸과 ', goto('wreck', '추락선'), ' 상자, ', goto('raid-siege', '공성 행렬'), ' 대장 처치']],
   [ItemId.NestCrystal]: [[goto('nest', '외계 둥지'), ' 파괴 (클수록 많이 나와요), ', goto('den', '괴수 굴'), '의 주인, 대습격 승리, 공성 대장']],
   [ItemId.BossHeart]: [['대습격을 이기면 창고에 1개 들어와요'], [goto('hive', '거대 둥지'), '의 여왕 잡기 (3시대부터)']],
-  [ItemId.Hide]: [['들의 풀뜯이·갈퀴늑대 사체를 채집']],
+  [ItemId.Hide]: [['풀뜯이·갈퀴늑대·독꼬리 사체를 칼로 채집']],
+  [ItemId.FireHide]: [['화산의 불갈기 사체를 칼로 채집']],
   [ItemId.Meat]: [['들의 풀뜯이 사체를 채집']],
   [ItemId.Claw]: [['들의 갈퀴늑대 사체를 채집']],
-  [ItemId.Fang]: [['들의 갈퀴늑대 사체를 채집']],
+  [ItemId.Fang]: [['갈퀴늑대·불갈기 사체에서 가끔']],
   [ItemId.ChargeHorn]: [['5번째 밤의 돌진 왕 사체를 우클릭해 채집']],
   [ItemId.QueenSac]: [['10번째 밤의 땅굴 여왕 사체를 우클릭해 채집']],
   [ItemId.StormFeather]: [['15번째 밤의 폭풍 날개 사체를 우클릭해 채집']],
@@ -233,6 +234,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.GathererItem]: '나무나 바위 2칸 안에 지으면 목재·돌이 팀 창고로 들어와요. 연결기로 코어까지 이어야 해요.',
   [ItemId.BossHeart]: '대습격이나 거대 둥지 여왕에게서 얻는 심장이에요. 3단계 장비와 로켓 엔진에 들어가요.',
   [ItemId.Hide]: '동물에게서 채집해요. 옷과 끈에 써요.',
+  [ItemId.FireHide]: '화산의 불갈기에게서 채집해요. 질긴 옷감과 끈이고, 무기에 ‘뜨거움’ 특성을 줘요.',
   [ItemId.Meat]: '풀뜯이에게서 채집해요. 구워 먹거나 요리에 넣어요.',
   [ItemId.HideArmor]: '가방에 있으면 덜 다쳐요. 1시대부터 만들 수 있는 옷이에요.',
   [ItemId.Plank]: '손질한 나무예요. 자루에 쓰면 더 빠르고 길어요.',
@@ -242,7 +244,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.RoastMeat]: '그냥 먹어도 되고, 요리에 넣으면 많이 회복해요.',
   [ItemId.DriedMeat]: '오래 두고 먹는 고기예요. 요리에 넣으면 효과가 오래가요.',
   [ItemId.Claw]: '갈퀴늑대에게서 채집해요. 무기에 ‘날카로움’ 특성을 줘요.',
-  [ItemId.Fang]: '갈퀴늑대에게서 가끔 나와요. 무기에 ‘날카로움’ 특성을 줘요.',
+  [ItemId.Fang]: '갈퀴늑대나 불갈기에게서 가끔 나와요. 무기에 ‘날카로움’ 특성을 줘요.',
   [ItemId.ChargeHorn]: '돌진 왕에게서 채집해요. 무기에 ‘밀치기’ 특성을 줘요.',
   [ItemId.QueenSac]: '땅굴 여왕에게서 채집해요. 무기에 강한 ‘독’ 특성을 줘요.',
   [ItemId.StormFeather]: '폭풍 날개에게서 채집해요. 무기에 아주 강한 ‘가벼움’ 특성을 줘요.',
@@ -341,7 +343,7 @@ const ITEM_LEGEND: Partial<Record<ItemId, readonly [string, string]>> = {
 const FARM_ITEMS = new Set<ItemId>([ItemId.PlanterItem, ItemId.GrainSeed, ItemId.Spore, ItemId.Grain, ItemId.Mushroom,
   ItemId.GrowTrayItem, ItemId.CookTableItem, ItemId.PotItem]);
 const RESOURCE_ITEMS = new Set<ItemId>([ItemId.Bronze, ItemId.SteelPlate, ItemId.AlloyPlate, ItemId.Glass, ItemId.CopperIngot, ItemId.IronIngot, ItemId.RareIngot, ItemId.NestCrystal, ItemId.MechanicalPart,
-  ItemId.Carapace, ItemId.VenomSac, ItemId.BigBone, ItemId.FineWood, ItemId.FineStone, ItemId.FineCrystal, ItemId.FineIron, ItemId.FineTitanium, ItemId.ChargeHorn, ItemId.QueenSac, ItemId.StormFeather, ItemId.ColossusPlate, ItemId.MotherCore, ItemId.Hide, ItemId.Meat, ItemId.Claw, ItemId.Fang]);
+  ItemId.Carapace, ItemId.VenomSac, ItemId.BigBone, ItemId.FineWood, ItemId.FineStone, ItemId.FineCrystal, ItemId.FineIron, ItemId.FineTitanium, ItemId.ChargeHorn, ItemId.QueenSac, ItemId.StormFeather, ItemId.ColossusPlate, ItemId.MotherCore, ItemId.Hide, ItemId.FireHide, ItemId.Meat, ItemId.Claw, ItemId.Fang]);
 
 function chapterOf(id: ItemId): Chapter {
   const { category } = ITEM_REGISTRY[id];
@@ -450,6 +452,8 @@ const topics: Entry[] = [
     what: [['PC: WASD 이동 · Shift 구르기 · 좌클릭 채집·공격·설치 · 우클릭 채집·사용 · E 가방 · C 제작 · Q 작업·전투 전환'],
       ['나무·바위·풀·광맥·사체를 누르면 육각형 칸이 펼쳐져요. 재료를 고르면 하나씩 캐고, 다 떨어지면 다음 재료로 넘어가요. 캐다 보면 가끔 좋은 재료가 나와요. 도구는 가방에만 있어도 알아서 꺼내 써요.'],
       ['도구마다 캐는 것이 달라요. 벌목 도끼는 목재, 곡괭이는 돌과 광석, 칼은 사체의 가죽·발톱·껍질이에요. 맨손으로는 나뭇가지·잔돌·풀·열매·고기만 챙겨요. 목재나 돌을 다 캐면 남은 가지와 잔돌은 함께 사라져요.'],
+      ['야생 동물 머리 위의 Lv는 기지에서 먼 곳일수록 높아요. 셀수록 사체의 재료 레벨도 높아요. 앞에서 안 되겠으면 달아나세요.'],
+      ['지역마다 사는 동물이 달라요. 암석 지대의 바위등은 앞이 단단하니 뒤를 노리고, 발광 숲의 독꼬리는 멀리서 독을 뱉고, 화산의 불갈기는 붉은 길을 따라 돌진하니 옆으로 비키세요.'],
       ['무기가 없어도 적 가까이에서 좌클릭하면 맨손으로 때려요. 약하지만 빨라요. 창은 더 멀리, 더 세게 닿아요.'],
       ['마우스 없이: F 꾹 채집·공격·설치(좌클릭) · G 사용(우클릭). 바라보는 쪽을 알아서 겨누고, 마우스를 움직이면 마우스 조준으로 돌아와요.'],
       ['M 지도 · H 기지 귀환(신호기) · L 도전과제 · B 안내서 · F4 신호 원인 · V 몰입 모드 · P 핑 · Enter 팀 채팅 · Esc 메뉴'],

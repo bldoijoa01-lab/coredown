@@ -6,7 +6,9 @@ import type { ItemId, ItemStack } from '../items/itemTypes';
 import type { TileCoord } from '../world/coords';
 import type { NestArchetypeId, NestModifierId, NestSizeTier } from './nestCatalog';
 
-export type EnemyKind = 'charger' | 'burrower' | 'attracted' | 'flyer' | 'tank' | 'spore' | 'grazer' | 'beast';
+export type EnemyKind = 'charger' | 'burrower' | 'attracted' | 'flyer' | 'tank' | 'spore' | WildKind;
+/** 야생 동물(`wildlife.ts`). */
+export type WildKind = 'grazer' | 'beast' | 'rockback' | 'spitter' | 'firemane';
 
 export type CoreModuleId = 'scanner' | 'barrier' | 'repair_drone';
 
@@ -89,6 +91,11 @@ export interface EnemyEntity {
   rare?: boolean;
   /** 야생 동물. 습격 수에 들지 않도록 `isNestGuard`도 함께 켠다. */
   wild?: boolean;
+  /** 야생 동물의 레벨. 기지에서 먼 곳일수록 높다. */
+  lv?: number;
+  /** 불갈기가 지금 하는 일과 남은 초. 방향은 `heading`이다. */
+  prowl?: 'aim' | 'dash' | 'rest';
+  prowlLeft?: number;
   /** 배우기의 연습 상대: 이 사람만 쫓는다. `wild`도 함께 켠다. */
   lesson?: string;
   /** 맞아서 달아나거나(초식) 화난(맹수) 남은 초. */
@@ -143,6 +150,8 @@ export interface SporeCloud {
   /** 날아가는 남은 시간. */
   fly: number;
   life: number;
+  /** 적지 않으면 포자 구름의 피해. */
+  readonly damage?: number;
 }
 
 export interface MineEntity {

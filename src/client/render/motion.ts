@@ -48,6 +48,9 @@ const GAIT: Record<EnemyKind, { step: number; hop: number; sway: number; squash:
   spore: { step: 5, hop: 0.8, sway: 0.07, squash: 0.07 },
   grazer: { step: 7, hop: 1.2, sway: 0.04, squash: 0.05 },
   beast: { step: 11, hop: 2, sway: 0.05, squash: 0.08 },
+  rockback: { step: 5, hop: 0.8, sway: 0.05, squash: 0.03 },
+  spitter: { step: 10, hop: 1.4, sway: 0.07, squash: 0.06 },
+  firemane: { step: 13, hop: 2.2, sway: 0.05, squash: 0.09 },
 };
 
 /** 걷기·달려들기·맞기를 합친 자세. 가만히 있으면 숨만 쉰다. */

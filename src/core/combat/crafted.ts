@@ -89,7 +89,7 @@ export const HAFTS: Partial<Record<ItemId, Haft>> = {
   [ItemId.IronIngot]: haft(1.05, 0.1, 4), [ItemId.RareIngot]: haft(0.95, 0.15, 4), [ItemId.Carapace]: haft(1.04, 0.1), [ItemId.StormFeather]: haft(0.75, 0.1),
 };
 export const BINDINGS: Partial<Record<ItemId, Binding>> = {
-  [ItemId.Fiber]: binding(100, 2), [ItemId.Rope]: binding(150), [ItemId.Hide]: binding(170), [ItemId.Leather]: binding(230), [ItemId.Carapace]: binding(200), [ItemId.VenomSac]: binding(90),
+  [ItemId.Fiber]: binding(100, 2), [ItemId.Rope]: binding(150), [ItemId.Hide]: binding(170), [ItemId.FireHide]: binding(190), [ItemId.Leather]: binding(230), [ItemId.Carapace]: binding(200), [ItemId.VenomSac]: binding(90),
   [ItemId.Meat]: binding(80), [ItemId.Crystal]: binding(110), [ItemId.NestCrystal]: binding(150), [ItemId.QueenSac]: binding(180),
   [ItemId.StormFeather]: binding(160), [ItemId.MotherCore]: binding(260),
 };
@@ -99,7 +99,7 @@ export const PLATES: Partial<Record<ItemId, Cover>> = {
   [ItemId.FineStone]: cover(0.85, 2), [ItemId.FineIron]: cover(1.15, 2), [ItemId.FineTitanium]: cover(1.25, 2), [ItemId.ColossusPlate]: cover(1.5),
 };
 export const SHEETS: Partial<Record<ItemId, Cover>> = {
-  [ItemId.Fiber]: cover(0.7, 10), [ItemId.Hide]: cover(1, 2), [ItemId.Leather]: cover(1.25, 2), [ItemId.Carapace]: cover(1.1, 2),
+  [ItemId.Fiber]: cover(0.7, 10), [ItemId.Hide]: cover(1, 2), [ItemId.FireHide]: cover(1.15, 2), [ItemId.Leather]: cover(1.25, 2), [ItemId.Carapace]: cover(1.1, 2),
   [ItemId.QueenSac]: cover(1.2), [ItemId.StormFeather]: cover(1.3),
 };
 export const MEALS: Partial<Record<ItemId, Meal>> = {
