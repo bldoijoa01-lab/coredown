@@ -7,7 +7,7 @@ export const FIRST_DAY = {
   /** 아침이 오지 않으므로 쓰러지면 이만큼 뒤에 기지에서 일어난다. */
   WAKE_SECONDS: 15,
   /** 이 가운데 하나를 가지면 준비가 끝난 것이다. */
-  WEAPONS: [ItemId.WoodSpear, ItemId.CopperSword, ItemId.IronSword, ItemId.BoltRifle, ItemId.Shotgun],
+  WEAPONS: [ItemId.WoodSpear, ItemId.CopperSword, ItemId.IronSword, ItemId.BattleAxe, ItemId.Club, ItemId.Bow],
 } as const;
 
 export const FIRST_DAY_START = 'first-day:start';

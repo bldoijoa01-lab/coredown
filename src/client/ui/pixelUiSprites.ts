@@ -660,7 +660,21 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
       p(ctx, 5, 4, 1, 1, '#e8fdff'); p(ctx, 12, 9, 1, 1, '#e8fdff'); p(ctx, 9, 11, 1, 1, '#bff4ff');
       break;
     case ItemId.BurstRifle:
-      p(ctx, 1, 9, 5, 3, '#6b2f2a'); p(ctx, 5, 6, 8, 4, '#8a4a3a'); p(ctx, 6, 5, 5, 2, '#d9794f'); p(ctx, 12, 6, 3, 3, '#ffb35c'); p(ctx, 14, 7, 1, 1, '#fff2c4'); p(ctx, 7, 10, 2, 3, '#4d2622');
+      p(ctx, 5, 1, 3, 2, '#c0603f'); p(ctx, 8, 2, 2, 2, '#c0603f'); p(ctx, 10, 4, 2, 3, '#c0603f'); p(ctx, 11, 7, 2, 2, '#ffe066'); p(ctx, 10, 9, 2, 3, '#c0603f'); p(ctx, 8, 12, 2, 2, '#c0603f'); p(ctx, 5, 13, 3, 2, '#c0603f');
+      p(ctx, 5, 3, 1, 10, '#e8f4f0'); p(ctx, 2, 7, 11, 1, '#c9a063'); p(ctx, 12, 6, 2, 3, '#d8e4f0'); p(ctx, 1, 6, 2, 1, '#ff7a6a'); p(ctx, 1, 8, 2, 1, '#ff7a6a');
+      break;
+    case ItemId.Bow:
+      p(ctx, 5, 1, 3, 2, '#a86d3f'); p(ctx, 8, 2, 2, 2, '#a86d3f'); p(ctx, 10, 4, 2, 3, '#a86d3f'); p(ctx, 11, 7, 2, 2, '#5d3b22'); p(ctx, 10, 9, 2, 3, '#a86d3f'); p(ctx, 8, 12, 2, 2, '#a86d3f'); p(ctx, 5, 13, 3, 2, '#a86d3f');
+      p(ctx, 5, 3, 1, 10, '#e8f4f0'); p(ctx, 2, 7, 11, 1, '#c9a063'); p(ctx, 12, 6, 2, 3, '#d8e4f0'); p(ctx, 1, 6, 2, 1, '#ff7a6a'); p(ctx, 1, 8, 2, 1, '#ff7a6a');
+      break;
+    case ItemId.BattleAxe:
+      p(ctx, 7, 3, 2, 12, '#7a4c28'); p(ctx, 3, 2, 10, 2, '#8fa3b8'); p(ctx, 2, 3, 5, 6, '#a3b3c4'); p(ctx, 9, 3, 5, 6, '#a3b3c4'); p(ctx, 2, 4, 1, 4, '#eef8ff'); p(ctx, 13, 4, 1, 4, '#eef8ff'); p(ctx, 6, 9, 4, 1, '#5d3b22');
+      break;
+    case ItemId.Club:
+      p(ctx, 3, 11, 3, 3, '#5d3b22'); p(ctx, 5, 9, 3, 3, '#7a4c28'); p(ctx, 7, 5, 6, 6, '#b07c48'); p(ctx, 8, 3, 6, 6, '#c9955c'); p(ctx, 9, 4, 2, 2, '#f0d2a8'); p(ctx, 12, 7, 2, 2, '#d8e4f0'); p(ctx, 7, 4, 2, 2, '#d8e4f0');
+      break;
+    case ItemId.Arrow:
+      p(ctx, 3, 11, 2, 2, '#c9a063'); p(ctx, 5, 9, 2, 2, '#c9a063'); p(ctx, 7, 7, 2, 2, '#c9a063'); p(ctx, 9, 5, 2, 2, '#c9a063'); p(ctx, 10, 2, 4, 4, '#d8e4f0'); p(ctx, 12, 2, 2, 2, '#ffffff'); p(ctx, 1, 11, 2, 2, '#ff7a6a'); p(ctx, 3, 13, 2, 2, '#ff7a6a');
       break;
     case ItemId.ResonantPickaxe:
       p(ctx, 3, 3, 10, 3, '#b06cff'); p(ctx, 2, 5, 2, 3, '#d59bff'); p(ctx, 12, 5, 2, 3, '#d59bff'); p(ctx, 7, 2, 2, 3, '#f3e2ff'); p(ctx, 7, 6, 2, 9, '#4a3a63'); p(ctx, 1, 10, 2, 1, '#d59bff'); p(ctx, 13, 10, 2, 1, '#d59bff');

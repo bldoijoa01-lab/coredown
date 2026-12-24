@@ -1,7 +1,6 @@
-import { BALANCE } from '../config/balance';
 import { ItemId } from '../items/itemTypes';
 
-export type WeaponKind = 'melee_thrust' | 'melee_arc' | 'ranged' | 'thrown_explosive' | 'place_mine';
+export type WeaponKind = 'melee_thrust' | 'melee_arc' | 'ranged';
 
 /** 재료 특성이 맞은 적과 때린 사람에게 주는 효과. */
 export interface OnHit {
@@ -48,9 +47,21 @@ export interface WeaponDefinition {
  */
 export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
   {
+    id: 'battle_axe', itemId: ItemId.BattleAxe, displayName: '도끼', kind: 'melee_arc', damage: 30, cooldown: 0.65, range: 1.9, arcRad: 1.6, knockback: 4.5,
+    projectileSpeed: 0, ammoId: ItemId.None, consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#c7d3df',
+  },
+  {
+    id: 'club', itemId: ItemId.Club, displayName: '둔기', kind: 'melee_arc', damage: 24, cooldown: 0.7, range: 1.75, arcRad: 1.7, knockback: 7.5,
+    projectileSpeed: 0, ammoId: ItemId.None, consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#d9a26a',
+  },
+  {
+    id: 'bow', itemId: ItemId.Bow, displayName: '활', kind: 'ranged', damage: 24, cooldown: 0.65, range: 11, arcRad: 0, knockback: 1.8,
+    projectileSpeed: 18, ammoId: ItemId.Arrow, consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#f2d49b',
+  },
+  {
     id: 'wood_spear',
     itemId: ItemId.WoodSpear,
-    displayName: '목재/돌 창',
+    displayName: '창',
     kind: 'melee_thrust',
     damage: 18,
     cooldown: 0.45,
@@ -102,84 +113,6 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
     color: '#9ee0ff',
   },
   {
-    id: 'bolt_rifle',
-    itemId: ItemId.BoltRifle,
-    displayName: '볼트 소총',
-    kind: 'ranged',
-    damage: 40,
-    cooldown: 0.4,
-    range: 14,
-    arcRad: 0,
-    knockback: 1.6,
-    projectileSpeed: 22,
-    ammoId: ItemId.BasicAmmo,
-    consumable: false,
-    fuseSeconds: 0,
-    blastRadius: 0,
-    friendlyFire: false,
-    color: '#8ee6ff',
-  },
-  {
-    id: 'shotgun',
-    itemId: ItemId.Shotgun,
-    displayName: '산탄총',
-    kind: 'ranged',
-    damage: 20,
-    cooldown: 0.62,
-    range: 7.5,
-    arcRad: 0,
-    knockback: 3.4,
-    projectileSpeed: 21,
-    ammoId: ItemId.ShotgunAmmo,
-    pelletCount: 5,
-    spreadRad: 0.42,
-    consumable: false,
-    fuseSeconds: 0,
-    blastRadius: 0,
-    friendlyFire: false,
-    color: '#ffba5c',
-  },
-  {
-    id: 'frag_grenade',
-    itemId: ItemId.FragGrenade,
-    displayName: '파편 수류탄',
-    kind: 'thrown_explosive',
-    damage: 65,
-    cooldown: 0.85,
-    range: 7.5,
-    arcRad: 0,
-    knockback: 6.2,
-    projectileSpeed: 0,
-    ammoId: ItemId.None,
-    consumable: true,
-    fuseSeconds: 1.0,
-    blastRadius: 2.8,
-    friendlyFire: true, // v0.5 §4-4: explosive environmental damage affects teammates too
-    color: '#ff7059',
-  },
-  {
-    id: 'molotov', itemId: ItemId.Molotov, displayName: '화염병', kind: 'thrown_explosive', damage: 10, cooldown: 0.85, range: 7.5, arcRad: 0, knockback: 0,
-    projectileSpeed: 0, ammoId: ItemId.None, consumable: true, fuseSeconds: 0.7, blastRadius: 2.6, friendlyFire: false, burnSeconds: 6, color: '#ff9c54',
-  },
-  {
-    id: 'shock_mine',
-    itemId: ItemId.ShockMine,
-    displayName: '충격 지뢰',
-    kind: 'place_mine',
-    damage: BALANCE.SHOCK_MINE_DAMAGE,
-    cooldown: 0.55,
-    range: 3.5,
-    arcRad: 0,
-    knockback: BALANCE.SHOCK_MINE_KNOCKBACK,
-    projectileSpeed: 0,
-    ammoId: ItemId.None,
-    consumable: true,
-    fuseSeconds: BALANCE.SHOCK_MINE_ARM_SECONDS,
-    blastRadius: BALANCE.SHOCK_MINE_BLAST_RADIUS,
-    friendlyFire: true, // v0.5 §4-4: trap explosion affects teammates too
-    color: '#ff944d',
-  },
-  {
     id: 'storm_spear', itemId: ItemId.StormSpear, displayName: '천둥 창', kind: 'melee_thrust',
     damage: 34, cooldown: 0.45, range: 2.6, arcRad: 0.72, knockback: 4.5, projectileSpeed: 0, ammoId: ItemId.None,
     consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#9ad8ff',
@@ -192,8 +125,8 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
     slowSeconds: 2,
   },
   {
-    id: 'burst_rifle', itemId: ItemId.BurstRifle, displayName: '파열 소총', kind: 'ranged',
-    damage: 44, cooldown: 0.46, range: 14, arcRad: 0, knockback: 2.2, projectileSpeed: 22, ammoId: ItemId.BasicAmmo,
+    id: 'burst_rifle', itemId: ItemId.BurstRifle, displayName: '파열 활', kind: 'ranged',
+    damage: 44, cooldown: 0.46, range: 14, arcRad: 0, knockback: 2.2, projectileSpeed: 22, ammoId: ItemId.Arrow,
     consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#ff9a5c',
     burst: { radius: 1.7, damage: 30 },
   },
@@ -201,11 +134,6 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
     id: 'great_sword', itemId: ItemId.GreatSword, displayName: '핵 대검', kind: 'melee_arc',
     damage: 55, cooldown: 0.46, range: 2.4, arcRad: 2.1, knockback: 8, projectileSpeed: 0, ammoId: ItemId.None,
     consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#ff7a8a',
-  },
-  {
-    id: 'pierce_rifle', itemId: ItemId.PierceRifle, displayName: '관통총', kind: 'ranged',
-    damage: 80, cooldown: 0.65, range: 15, arcRad: 0, knockback: 2.2, projectileSpeed: 26, ammoId: ItemId.BasicAmmo,
-    consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#d3b0ff', armorPierce: true,
   },
 ];
 

@@ -141,8 +141,8 @@ export interface NightState {
   workshops?: string[];
   /** 핵 갑옷이 마지막으로 버틴 날(사람마다). */
   armorUsed?: Record<string, number>;
-  /** 탄약 공장이 만들어 둔 내 총알. */
-  bullets?: number;
+  /** 사람(이름)마다 무기를 만든 횟수. 제작 숙련이 된다. */
+  mastery?: Record<string, number>;
   /** 이번 밤에 모두 쓰러진 적이 있다. 새벽 카드가 없다. */
   wiped?: boolean;
   /** 외다리 방어가 키우는 쪽(라디안). */
@@ -156,7 +156,7 @@ export interface WorkOrder {
   left: number;
   /** 장비는 주문한 제작대(타일 키)에서 먼저 만든다. */
   at?: string;
-  /** 앞 단계 무기에 넣었던 재료. 새 무기로 이어진다. */
+  /** 부품 무기 주문의 재료·특성. 다 만들면 그 무기에 담긴다. */
   forge?: Forge;
 }
 
@@ -166,8 +166,8 @@ export const createNights = (): NightState => ({
 });
 
 export const cloneNights = (n: NightState): NightState => ({
-  ...n, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
-    kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o, ...(o.forge ? { forge: { ...o.forge, mats: [...o.forge.mats] } } : {}) })), workshops: n.workshops && [...n.workshops],
+  ...n, mastery: n.mastery && { ...n.mastery }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
+    kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o, ...(o.forge ? { forge: { ...o.forge, mats: [...o.forge.mats], ...(o.forge.part ? { part: { ...o.forge.part } } : {}) } } : {}) })), workshops: n.workshops && [...n.workshops],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
     outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events), sites: n.sites?.map((s) => ({ ...s })),
   attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],

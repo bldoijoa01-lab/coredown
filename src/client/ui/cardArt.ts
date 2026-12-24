@@ -145,7 +145,7 @@ const SCENES: Record<CardId, readonly [CardSky, (ctx: Ctx) => void]> = {
     for (let x = 2; x < 60; x += 7) { box(ctx, x, 30, 4, 3, '#2b3440'); box(ctx, x + 1, 31, 2, 1, '#8faac4'); }
     box(ctx, 0, 6, 15, 22, '#131a24'); box(ctx, 1, 7, 13, 21, '#3f5266'); box(ctx, 1, 7, 13, 2, '#8faac4'); box(ctx, 3, 12, 5, 4, '#ffd659'); box(ctx, 8, 18, 7, 10, '#0d141c'); box(ctx, 4, 1, 4, 6, '#4c5c70');
     for (const [x, y, r] of [[8, -1, 3], [12, 2, 2]] as const) box(ctx, x, y, r, r, '#cfd8d577');
-    big(ctx, ItemId.ShockMine, 19, 14, 1); big(ctx, ItemId.ShockMine, 34, 14, 1); big(ctx, ItemId.ShockMine, 49, 14, 1);
+    big(ctx, ItemId.Arrow, 19, 14, 1); big(ctx, ItemId.Arrow, 34, 14, 1); big(ctx, ItemId.Arrow, 49, 14, 1);
   }],
   mechanic: ['개척자', (ctx) => {
     stand(ctx, buildStoneWallBuiltCanvas(), 2, GROUND + 5); stand(ctx, buildStoneWallBuiltCanvas(), 42, GROUND + 5);
@@ -158,7 +158,7 @@ const SCENES: Record<CardId, readonly [CardSky, (ctx: Ctx) => void]> = {
     ctx.strokeStyle = '#ff6e66'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(34.5, 20.5, 11, 0, Math.PI * 2); ctx.stroke();
     for (const [x, y, w, h] of [[34, 5, 1, 9], [34, 27, 1, 9], [19, 20, 9, 1], [41, 20, 9, 1]] as const) box(ctx, x, y, w, h, '#ff6e66');
     box(ctx, 33, 19, 3, 3, '#ffffff'); box(ctx, 34, 20, 1, 1, '#ff3b3b');
-    big(ctx, ItemId.BoltRifle, 0, 25, 1);
+    big(ctx, ItemId.Bow, 0, 25, 1);
   }],
   overcharge: ['도박', (ctx) => {
     big(ctx, ItemId.BatteryItem, 14, 3, 2);
@@ -188,7 +188,7 @@ const SCENES: Record<CardId, readonly [CardSky, (ctx: Ctx) => void]> = {
     ctx.strokeStyle = '#8dffaa'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(30, 19, 14, -2.6, -0.4); ctx.stroke(); ctx.beginPath(); ctx.arc(30, 19, 14, 0.5, 2.7); ctx.stroke();
     for (let i = 0; i < 4; i++) { box(ctx, 40 + i, 10 + i, 7 - i * 2 > 0 ? 7 - i * 2 : 1, 1, '#8dffaa'); box(ctx, 14 + i, 27 - i, 7 - i * 2 > 0 ? 7 - i * 2 : 1, 1, '#8dffaa'); }
-    big(ctx, ItemId.BasicAmmo, 22, 11, 1);
+    big(ctx, ItemId.Arrow, 22, 11, 1);
   }],
   firstshot: ['화력', (ctx) => {
     stand(ctx, buildChargerCanvas(0), 38, GROUND + 5, true); turret(ctx, 2, GROUND + 5);
