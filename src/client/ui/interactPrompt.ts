@@ -1,10 +1,10 @@
-import { carcassName, isGatherable } from '../../core/simulation/gathering';
+import { carcassName, isGatherable, sureOf } from '../../core/simulation/gathering';
 import { DAY_EVENTS } from '../../core';
 import { ELEVATOR_COST } from '../../core/simulation/underground';
 import { tileKey } from '../../core/world/coords';
 import { CROPS, FARM, HARVEST_YIELD, POT_SERVINGS } from '../../core/simulation/farming';
 import {
-  BALANCE, CARGO_LOOT, ItemId, ToolTier, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
+  BALANCE, CARGO_LOOT, ItemId, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
   ToolKind, isStorageObject, type GameSimulation, type TileCoord,
   buildingFor } from '../../core';
 
@@ -148,10 +148,10 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   }
   // 채집물은 마우스를 댔을 때만 알려 준다.
   if (!hovered || def.isPlayerBuilt || def.primaryDrop === ItemId.None) return null;
-  const held = getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id);
-  const items = [{ id: def.primaryDrop, count: sim.world.generator.dropsOf(object).primary }];
-  if (def.requiredToolTier > ToolTier.Hand && held.toolTier < def.requiredToolTier) return { ...at, items, key: '', action: '더 좋은 곡괭이가 필요해' };
-  return { ...at, items, key: '우클릭', action: inReach ? '채집' : '걸어가서 채집' };
+  const all = sureOf(sim.tileYields(object, sim.player.id)), items = all.filter((y) => !sim.gatherLock(y)).slice(0, 2).map(({ id, count }) => ({ id, count }));
+  const lock = all.map((y) => sim.gatherLock(y)).find((need) => need);
+  if (!items.length) return { ...at, items: [{ id: def.primaryDrop, count: all[0]!.count }], key: '', action: `${lock} 필요` };
+  return { ...at, items, key: '우클릭', action: `${inReach ? '채집' : '걸어가서 채집'}${lock ? ` · ${lock} 있으면 더 캠` : ''}` };
 }
 
 /** 지금 머리 위에 띄울 안내. 쓰러진 팀원 → 마우스를 댄 것 → 가장 가까운 설비 순서다. */

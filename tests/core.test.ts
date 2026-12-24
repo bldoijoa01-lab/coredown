@@ -234,6 +234,11 @@ describe('Coredown Core', () => {
     expect([sim.player.inventory.countOf(ItemId.Wood), sim.world.getTile({ x: 2, y: 1, layer: 0 }).object]).toEqual([0, TileObjectType.AlienTree]);
     gather(2, 0);
     expect(sim.player.inventory.countOf(ItemId.Fiber)).toBe(2);
+    // 맨손으로는 나뭇가지만 나오고, 도끼가 있어야 목재가 나온다.
+    gather(2, 1);
+    expect([ItemId.Wood, ItemId.Twig].map((id) => sim.player.inventory.countOf(id))).toEqual([0, 3]);
+    expect(sim.world.getTile({ x: 2, y: 1, layer: 0 }).object).toBe(TileObjectType.AlienTree);
+    sim.player.inventory.addItem(ItemId.StoneAxe, 1);
     gather(2, 1);
     expect(sim.player.inventory.countOf(ItemId.Wood)).toBe(3);
     expect(sim.world.getTile({ x: 2, y: 1, layer: 0 }).regrowTimer).toBeGreaterThan(0);

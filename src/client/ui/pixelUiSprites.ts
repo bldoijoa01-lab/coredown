@@ -493,6 +493,13 @@ export function installPixelUiTheme(): void {
   for (const [k, value] of Object.entries(storageThemeVars())) root.style.setProperty(k, value);
 }
 
+function drawKnife(ctx: CanvasRenderingContext2D, main: string, light: string, dark: string): void {
+  p(ctx, 2, 12, 2, 2, '#5c3718'); p(ctx, 3, 11, 2, 2, '#87562e'); p(ctx, 4, 10, 2, 2, '#a36b3c');
+  p(ctx, 5, 8, 2, 3, '#d8bd7a');
+  for (let i = 0; i < 5; i++) { p(ctx, 7 + i, 8 - i, 3, 2, main); p(ctx, 7 + i, 7 - i, 1, 1, light); p(ctx, 8 + i, 9 - i, 2, 1, dark); }
+  p(ctx, 12, 2, 2, 2, light);
+}
+
 function drawPickaxe(ctx: CanvasRenderingContext2D, head: string, hi: string, dark: string): void {
   p(ctx, 4, 11, 2, 2, '#694222');
   p(ctx, 6, 9, 2, 2, '#80532c');
@@ -699,6 +706,22 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
       break;
     case ItemId.Plank:
       for (const y of [4, 8]) { p(ctx, 2, y, 12, 3, '#d9a566'); p(ctx, 2, y, 12, 1, '#f0cd94'); p(ctx, 2, y + 2, 12, 1, '#9a6433'); p(ctx, 5, y + 1, 3, 1, '#b98150'); }
+      break;
+    case ItemId.Twig:
+      for (let i = 0; i < 9; i++) p(ctx, 3 + i, 12 - i, 2, 2, i % 3 ? '#9a6b3f' : '#7a5230');
+      p(ctx, 8, 5, 1, 3, '#7a5230'); p(ctx, 7, 3, 1, 2, '#9a6b3f'); p(ctx, 9, 9, 3, 1, '#7a5230'); p(ctx, 12, 8, 1, 1, '#9a6b3f'); p(ctx, 11, 3, 2, 1, '#c79762');
+      p(ctx, 5, 2, 2, 2, '#6fb36a'); p(ctx, 13, 6, 2, 2, '#6fb36a');
+      break;
+    case ItemId.Pebble:
+      for (const [x, y, w, h] of [[2, 8, 6, 4], [8, 5, 5, 4], [9, 10, 5, 3]] as const) {
+        p(ctx, x, y, w, h, '#8b96a2'); p(ctx, x + 1, y - 1, w - 2, 1, '#b4bec8'); p(ctx, x + 1, y, 2, 1, '#d5dde4'); p(ctx, x, y + h - 1, w, 1, '#5a646f');
+      }
+      break;
+    case ItemId.StoneKnife:
+      drawKnife(ctx, '#8c96a3', '#c8d1db', '#525b66');
+      break;
+    case ItemId.IronKnife:
+      drawKnife(ctx, '#b0c0d1', '#edf5fc', '#667585');
       break;
     case ItemId.SharpStone:
       p(ctx, 7, 2, 3, 2, '#e8f0f8'); p(ctx, 6, 4, 4, 3, '#c8d2de'); p(ctx, 5, 7, 5, 3, '#9ea9b5'); p(ctx, 4, 10, 6, 3, '#7b8591'); p(ctx, 9, 4, 1, 8, '#4f5761'); p(ctx, 6, 5, 1, 6, '#e8f0f8');

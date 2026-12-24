@@ -1,8 +1,9 @@
+import { tileTools, toolLabel } from '../../core/simulation/gathering';
 import { BAG } from '../../core/items/bag';
 import {
   ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, BALANCE, CraftingSystem, 
   ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
-  RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, getTierDisplayName, ToolTier,
+  RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition,
 } from '../../core';
 import { FARM } from '../../core/simulation/farming';
 import { MATERIALS, TRAIT_NAMES } from '../../core/combat/forge';
@@ -54,8 +55,8 @@ function sourcesOf(id: ItemId): Line[] {
   for (const type of Object.values(TileObjectType).filter((t): t is TileObjectType => typeof t === 'number')) {
     const def = getObjectDefinition(type);
     if (def.isPlayerBuilt || (def.primaryDrop !== id && def.secondaryDrop !== id)) continue;
-    const tool = def.requiredToolTier === ToolTier.Hand ? '맨손으로도 캘 수 있어요' : `${getTierDisplayName(def.requiredToolTier)} 이상 도구가 필요해요`;
-    lines.push([`채집: ${def.displayName} (${tool})`]);
+    const need = tileTools(type, def.requiredToolTier, [{ id, count: 1 }])[0]!;
+    lines.push([`채집: ${def.displayName} (${!need.tool || need.bare ? '맨손으로도 돼요' : `${toolLabel(need)}가 필요해요`})`]);
   }
   const spec = BUILDINGS.find((b) => b.item === id);
   if (spec) {
@@ -132,6 +133,8 @@ const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.Carapace]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
   [ItemId.VenomSac]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
   [ItemId.BigBone]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
+  [ItemId.Twig]: [['채집: 나무에서 맨손으로 주워요']],
+  [ItemId.Pebble]: [['채집: 바위에서 맨손으로 주워요']],
   [ItemId.FineWood]: [['캐다 보면 가끔 나와 창고에 들어와요']],
   [ItemId.FineStone]: [['캐다 보면 가끔 나와 창고에 들어와요']],
   [ItemId.FineCrystal]: [['캐다 보면 가끔 나와 창고에 들어와요']],
@@ -157,7 +160,11 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.Stone]: '암벽에서 캐는 기본 재료예요.',
   [ItemId.CopperOre]: '기지에 쓰는 기본 자원이에요. 첫 광맥은 함선 바로 옆에 있고, 채굴기를 네 면에 붙일 수 있어요.',
   [ItemId.IronOre]: '제련하면 철 주괴가 돼요. 암석 지대에 있어요.',
-  [ItemId.StonePickaxe]: '광석을 캐는 첫 도구예요.',
+  [ItemId.Twig]: '나무에서 맨손으로 꺾는 가지예요. 첫 도구의 자루로 써요.',
+  [ItemId.Pebble]: '바위에서 맨손으로 줍는 돌이에요. 첫 도구의 날로 써요.',
+  [ItemId.StoneKnife]: '사체에서 가죽·발톱·껍질·뼈를 발라내는 칼이에요. 가방에 있으면 돼요.',
+  [ItemId.IronKnife]: '날에 쇠붙이를 넣은 칼이에요. 사체를 더 빨리 발라내요.',
+  [ItemId.StonePickaxe]: '바위와 광석을 캐는 첫 도구예요. 가방에 있으면 돼요.',
   [ItemId.CopperPickaxe]: '철 광맥까지 캘 수 있는 곡괭이예요.',
   [ItemId.IronPickaxe]: '티타늄 광맥까지 캘 수 있는 곡괭이예요. 날에 쇠붙이를 넣어 만들어요.',
   [ItemId.WoodWallItem]: '가장 값싼 벽이에요. 적의 길을 늦춰요.',
@@ -169,8 +176,8 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.CopperIngot]: '전선·포탑에 쓰는 핵심 금속이에요.',
   [ItemId.IronIngot]: '상위 도구와 설비, 코어 성장에 쓰는 금속이에요.',
   [ItemId.BasicAmmo]: '예전 탄약이에요. 지금은 화살이 됐어요.',
-  [ItemId.StoneAxe]: '나무를 빨리 베는 도끼예요.',
-  [ItemId.StoneShovel]: '땅을 파는 삽이에요.',
+  [ItemId.StoneAxe]: '나무에서 목재를 얻는 도끼예요. 가방에 있으면 돼요.',
+  [ItemId.StoneShovel]: '높은 레벨의 섬유를 캐고 땅을 고르는 삽이에요.',
   [ItemId.StoneWrench]: '설비를 수리하고 회수해요. 들고 좌클릭하면 수리, 우클릭하면 회수예요.',
   [ItemId.CopperAxe]: '돌 도끼보다 빠른 도끼예요.',
   [ItemId.CopperShovel]: '돌 삽보다 빠른 삽이에요.',
@@ -435,13 +442,14 @@ const topics: Entry[] = [
       ['왼쪽에서 항목을 고르거나 위에서 검색해요. 밑줄 친 낱말을 누르면 그 항목으로 가요.']],
   }),
   topic('살아남기', 'first-day', '첫날', {
-    what: [['움직이기 → 화물 상자 → 창 → 함선 기지 가동 → 곡괭이 → 첫 밤 순서로 해요. 첫 밤은 창으로 직접 막아요. 그 뒤에 기지를 올리고 대포 → 벽·연결기·채굴기 → 화살 포탑 → 연구소로 키워요. 다친 건물은 우클릭을 꾹 눌러 고치고, 코어를 자원으로 올리면 대포(Lv2)와 화살 포탑(Lv3)이 열려요.']],
+    what: [['움직이기 → 화물 상자 → 창 → 함선 기지 가동 → 도구 셋 → 첫 밤 순서로 해요. 첫 밤은 창으로 직접 막아요. 그 뒤에 기지를 올리고 대포 → 벽·연결기·채굴기 → 화살 포탑 → 연구소로 키워요. 다친 건물은 우클릭을 꾹 눌러 고치고, 코어를 자원으로 올리면 대포(Lv2)와 화살 포탑(Lv3)이 열려요.']],
     tips: [['첫 붉은 크리스탈 광맥은 함선 바로 옆에 있어요.'], ['큰 바위산을 파면 숨은 광석 덩어리와 반짝이는 바위, 상자가 있는 방이 나와요.'], ['제작소에서 만들기: ', link(ItemId.CannonItem), ' → ', link(ItemId.WoodWallItem), ' → ', link(ItemId.RelayItem), ' → ', link(ItemId.MinerItem)]],
     legend: ['first-day', '첫 개척단은 첫날 밤 불을 끄지 않아 살았다고도, 그래서 들켰다고도 한다.'],
   }),
   topic('살아남기', 'controls', '조작', {
     what: [['PC: WASD 이동 · Shift 구르기 · 좌클릭 채집·공격·설치 · 우클릭 채집·사용 · E 가방 · C 제작 · Q 작업·전투 전환'],
       ['나무·바위·풀·광맥·사체를 누르면 육각형 칸이 펼쳐져요. 재료를 고르면 하나씩 캐고, 다 떨어지면 다음 재료로 넘어가요. 캐다 보면 가끔 좋은 재료가 나와요. 도구는 가방에만 있어도 알아서 꺼내 써요.'],
+      ['도구마다 캐는 것이 달라요. 벌목 도끼는 목재, 곡괭이는 돌과 광석, 칼은 사체의 가죽·발톱·껍질이에요. 맨손으로는 나뭇가지·잔돌·풀·열매·고기만 챙겨요. 목재나 돌을 다 캐면 남은 가지와 잔돌은 함께 사라져요.'],
       ['무기가 없어도 적 가까이에서 좌클릭하면 맨손으로 때려요. 약하지만 빨라요. 창은 더 멀리, 더 세게 닿아요.'],
       ['마우스 없이: F 꾹 채집·공격·설치(좌클릭) · G 사용(우클릭). 바라보는 쪽을 알아서 겨누고, 마우스를 움직이면 마우스 조준으로 돌아와요.'],
       ['M 지도 · H 기지 귀환(신호기) · L 도전과제 · B 안내서 · F4 신호 원인 · V 몰입 모드 · P 핑 · Enter 팀 채팅 · Esc 메뉴'],
@@ -499,7 +507,7 @@ const topics: Entry[] = [
       [`가방의 ‘스탯’에서 칸을 찍어요. 큰 칸은 그 레벨이 되고 같은 줄의 작은 칸을 ${TREE.NEED_SMALL}개 넘게 찍어야 열려요. 다음 줄은 앞의 큰 칸을 찍으면 가요.`],
       [`찍은 칸은 연구 시간이 지나야 열려요. 한 번에 하나씩, ${TREE.QUEUE}개까지 줄 세워요. 게임을 꺼 둬도 시간이 흘러요.`],
       ['하루에 한 번 ‘다시 찍기’로 모두 돌려받아요. 직업이 연 칸은 남고, 다시 찍은 칸은 연구도 다시 해요.'],
-      ['처음 들어오면 도담이 채집, 창 만들기, 작은 적 잡기를 차례로 알려 주고 직업을 고르게 해요. 건너뛰어도 되고, 직업은 가방의 ‘스탯’에서 나중에 골라도 돼요.'],
+      ['처음 들어오면 도담이 채집, 창과 벌목 도끼 만들기, 작은 적 잡기를 차례로 알려 주고 직업을 고르게 해요. 건너뛰어도 되고, 직업은 가방의 ‘스탯’에서 나중에 골라도 돼요.'],
       [`직업은 하나만 고르고 바꿀 수 없어요. 고른 스탯이 ${JOB_LEVEL}에서 시작하고 그때까지의 칸이 모두 열려요.`],
       ...STAT_IDS.map((id): Line => [`${STATS[id].name}: ${STATS[id].how}. 큰 칸은 ${STATS[id].unlocks.map((x) => `${x.level} ${x.name}${x.desc ? `(${x.desc})` : ''}`).join(', ')}. 작은 칸은 ${SMALLS[id].map(([name, desc]) => `${name}(${desc(1)})`).join(', ')}.`]),
       ['내려찍기와 돌진 베기는 창·도끼·둔기·검·대검을 들고 써요. 벽이 뚫리면 내려찍기로 잠깐 막고, 뒤에서 쏘는 적에게는 돌진 베기로 붙어요.'],
@@ -518,6 +526,7 @@ const topics: Entry[] = [
   topic('살아남기', 'levels', '재료 레벨', {
     what: [[`모든 재료에는 Lv1부터 Lv${TOP_LEVEL}까지 있어요. 레벨이 높은 재료로 만들면 더 세고 오래가요.`],
       [`기지에서 멀수록 높아요. ${LEVEL_RINGS.map((far, i) => `${far}칸 밖은 Lv${i + 2}`).join(', ')}예요. 지하는 하나 더 높아요.`],
+      ['도구의 레벨보다 한 단계 높은 재료까지만 제 레벨로 나와요. Lv1 도구로는 Lv2까지예요. 캔 재료로 더 높은 레벨의 도구를 만들어 가요. 맨손이나 다 닳은 도구로는 레벨이 낮게 나와요.'],
       ['밤이 갈수록 적에게서 나오는 재료의 레벨도 올라요.'],
       ['채굴기·채집기가 모은 것은 전초기지에서도 늘 Lv1이에요. 자동은 양, 손은 질이에요. Lv2부터는 직접 캐고 사냥해야 나와요.'],
       ['창고에도 레벨마다 따로 쌓여요. 건물을 만들 때는 낮은 레벨부터 써요. 창고가 가득 차면 높은 레벨이 들어올 때 낮은 레벨을 밀어내요.']],

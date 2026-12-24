@@ -10,7 +10,7 @@ const dig = (sim: GameSimulation, id: ItemId, p = sim.player) => sim['giveDrop']
 const idle = (p: PlayerState): PlayerInputState => ({ ...createEmptyInput(p.selectedHotbarIndex), aimWorldX: p.x + 1, aimWorldY: p.y });
 const run = (sim: GameSimulation, seconds: number) => { for (let t = 0; t < seconds; t += 0.05) sim.tickMultiplayer(0.05, new Map(sim.getConnectedPlayers().map((p) => [p.id, idle(p)]))); };
 const foes = (sim: GameSimulation, id = sim.player.id) => sim.enemies.filter((e) => e.lesson === id);
-const toFoe = (sim: GameSimulation, p = sim.player) => { dig(sim, ItemId.Wood, p); dig(sim, ItemId.Stone, p); p.inventory.addItem(ItemId.WoodSpear, 1); };
+const toFoe = (sim: GameSimulation, p = sim.player) => { dig(sim, ItemId.Wood, p); dig(sim, ItemId.Stone, p); p.inventory.addItem(ItemId.WoodSpear, 1); p.inventory.addItem(ItemId.StoneAxe, 1); };
 const kill = (sim: GameSimulation, by: PlayerState, e = foes(sim)[0]!) => sim['strikeByHand'](by, e, 999, 0, 0, false, undefined);
 const save = (sim: GameSimulation) => JSON.parse(JSON.stringify(serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' })));
 
@@ -24,6 +24,9 @@ describe('배우기', () => {
     run(sim, 1.5);
     expect([sim.lessonOf(), foes(sim).length]).toEqual(['spear', 0]);
     sim.player.inventory.addItem(ItemId.WoodSpear, 1);
+    run(sim, 1.5);
+    expect(sim.lessonOf()).toBe('spear');
+    sim.player.inventory.addItem(ItemId.StoneAxe, 1);
     run(sim, 2.5);
     expect([sim.lessonOf(), foes(sim).length, sim.coreCoord]).toEqual(['foe', 1, null]);
     kill(sim, sim.player);

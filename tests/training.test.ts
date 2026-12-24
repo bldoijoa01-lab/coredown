@@ -24,8 +24,8 @@ describe('훈련장', () => {
     expect(sim.canPlaceObjectAt({ x: 1, y: 1, layer: 1 }, TileObjectType.Workbench)).toBe(false);
     for (const id of [ItemId.Wood, ItemId.Stone]) sim['learnGather'](p, id);
     expect(sim.lessonOf()).toBe('spear');
-    for (const [id, n] of [[ItemId.Wood, 4], [ItemId.Stone, 4], [ItemId.Fiber, 2]] as const) p.inventory.addItem(id, n);
-    expect(sim.tryAssemble('spear', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], [])).toBe(true);
+    for (const [id, n] of [[ItemId.Twig, 4], [ItemId.Pebble, 4], [ItemId.Fiber, 4]] as const) p.inventory.addItem(id, n);
+    for (const type of ['spear', 'hatchet'] as const) expect(sim.tryAssemble(type, [ItemId.Pebble, ItemId.Twig, ItemId.Fiber], [])).toBe(true);
     // 밤이어도 연습 상대가 온다.
     sim.timeOfDay = 0.9;
     run(sim, 2.5);
@@ -78,6 +78,7 @@ describe('하나씩 채집', () => {
   const tree = () => {
     const sim = fresh(), p = sim.player, at = { x: Math.floor(p.x) + 2, y: Math.floor(p.y), layer: 0 }, tile = sim.world.getTile(at);
     sim.world.setTile(at, createTileWithObject(tile.ground, tile.biome, TileObjectType.AlienTree));
+    p.inventory.addItem(ItemId.StoneAxe, 1);
     return { sim, p, at, aim: { aimWorldX: at.x + .5, aimWorldY: at.y + .5 } };
   };
 
@@ -116,7 +117,6 @@ describe('하나씩 채집', () => {
 
   it('좌클릭으로 때려서는 자연물이 캐지지 않는다', () => {
     const { sim, p, at, aim } = tree(), hp = sim.world.getTile(at).objectHp;
-    p.inventory.addItem(ItemId.StoneAxe, 1);
     for (let i = 0; i < 100; i++) sim.tick(0.05, { ...createEmptyInput(), ...aim, primaryPressed: true, primaryHeld: true });
     expect([sim.world.getTile(at).objectHp, p.inventory.countOf(ItemId.Wood)]).toEqual([hp, 0]);
   });

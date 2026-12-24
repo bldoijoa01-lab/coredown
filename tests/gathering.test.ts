@@ -6,6 +6,7 @@ import {
 const base = () => {
   const sim = new GameSimulation(7, 256, { worldLayout: NEW_WORLD_LAYOUT });
   sim['activateShipBase'](sim.player);
+  for (const id of [ItemId.StoneAxe, ItemId.StonePickaxe, ItemId.StoneKnife]) sim.player.inventory.addItem(id, 1);
   return sim;
 };
 const at = (sim: GameSimulation) => ({ x: Math.floor(sim.player.x) + 1, y: Math.floor(sim.player.y), layer: 0 });

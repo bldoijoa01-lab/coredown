@@ -22,6 +22,7 @@ export enum ToolKind {
   Axe = 2,
   Shovel = 3,
   Wrench = 4,
+  Knife = 5,
 }
 
 export enum ItemId {
@@ -191,6 +192,11 @@ export enum ItemId {
   Leather = 153,
   RoastMeat = 154,
   DriedMeat = 155,
+  /** 맨손으로 줍는 것. */
+  Twig = 156,
+  Pebble = 157,
+  StoneKnife = 158,
+  IronKnife = 159,
 }
 
 export interface ItemDefinition {
@@ -242,6 +248,10 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.HideArmor]: { id: ItemId.HideArmor, displayName: '가죽옷', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b8824e' },
   [ItemId.Plank]: { id: ItemId.Plank, displayName: '다듬은 나무', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#e2b878' },
   [ItemId.SharpStone]: { id: ItemId.SharpStone, displayName: '갈아낸 돌', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#c3d2dc' },
+  [ItemId.Twig]: { id: ItemId.Twig, displayName: '나뭇가지', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#9a6b3f' },
+  [ItemId.Pebble]: { id: ItemId.Pebble, displayName: '잔돌', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#9aa3ad' },
+  [ItemId.StoneKnife]: { id: ItemId.StoneKnife, displayName: '돌칼', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Stone, toolKind: ToolKind.Knife, miningPower: 20, placesObject: TileObjectType.None, color: '#a7b0b8' },
+  [ItemId.IronKnife]: { id: ItemId.IronKnife, displayName: '철 칼', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Iron, toolKind: ToolKind.Knife, miningPower: 50, placesObject: TileObjectType.None, color: '#dfe9f5' },
   [ItemId.Rope]: { id: ItemId.Rope, displayName: '꼰 끈', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d8c07a' },
   [ItemId.Leather]: { id: ItemId.Leather, displayName: '무두질한 가죽', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#9a5f34' },
   [ItemId.RoastMeat]: { id: ItemId.RoastMeat, displayName: '구운 고기', category: ItemCategory.Food, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#a8552f' },

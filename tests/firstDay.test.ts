@@ -61,8 +61,10 @@ describe('천천히 배우는 첫날', () => {
       expect(step(sim)?.step).toBe(3);
       expect(sim.practicing).toBe(true);
       sim.player.inventory.addItem(ItemId.WoodSpear, 1);
-      expect(step(sim)?.title).toBe('돌 곡괭이 만들기');
-      sim.player.inventory.addItem(ItemId.StonePickaxe, 1);
+      expect(step(sim)?.title).toBe('첫 도구 셋 갖추기');
+      for (const id of [ItemId.StonePickaxe, ItemId.StoneAxe]) sim.player.inventory.addItem(id, 1);
+      expect(step(sim)?.materials.map((m) => m.have)).toEqual([1, 1, 0]);
+      sim.player.inventory.addItem(ItemId.StoneKnife, 1);
       expect(step(sim)?.title).toBe('해 지기 전에 재료 모으기');
       run(sim, .3);
       expect(sim.practicing).toBe(false);

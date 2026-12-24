@@ -2,7 +2,7 @@
  * 채집과 사냥: 우클릭하면 얻는 재료가 육각형 칸으로 펼쳐지고, 누른 칸의 재료를 한 번에 하나씩 캔다.
  * 좋은 재료는 따로 누르지 않고, 하나 캘 때마다 확률로 나온다. 값은 초안이다.
  */
-import { ItemId } from '../items/itemTypes';
+import { ItemId, ToolKind, ToolTier } from '../items/itemTypes';
 import { BOSS_NAMES, type BossKind } from './bosses';
 import type { TileCoord } from '../world/coords';
 import { TileObjectType, isWildPlant } from '../world/types';
@@ -16,6 +16,10 @@ export const GATHER = {
   MAX_SECONDS: 6,
   /** 하나를 캐는 가장 짧은 시간. */
   UNIT_MIN: 0.6,
+  /** 나무·바위 하나에서 맨손으로 줍는 나뭇가지·잔돌. */
+  SCRAP: 3,
+  /** 부스러기를 다 주웠을 때의 채집 경험 배율. */
+  SCRAP_XP: 0.3,
   /** 하나를 다 캤을 때 좋은 재료가 나올 확률. */
   FINE_CHANCE: 0.2,
   CARCASS_LIFE: 180,
@@ -65,7 +69,7 @@ export interface GatherState {
 
 /** 재료가 타고난 특성. 무기를 만들 때 그대로 물려받는다. */
 export const TRAITS: Partial<Record<ItemId, string>> = {
-  [ItemId.Wood]: '가벼움', [ItemId.GlowWood]: '회복', [ItemId.CrystalWood]: '전기', [ItemId.Stone]: '묵직함', [ItemId.CopperOre]: '뜨거움', [ItemId.IronOre]: '단단함',
+  [ItemId.Twig]: '가벼움', [ItemId.Pebble]: '묵직함', [ItemId.Wood]: '가벼움', [ItemId.GlowWood]: '회복', [ItemId.CrystalWood]: '전기', [ItemId.Stone]: '묵직함', [ItemId.CopperOre]: '뜨거움', [ItemId.IronOre]: '단단함',
   [ItemId.RareOre]: '예리함', [ItemId.Crystal]: '전기', [ItemId.NestCrystal]: '흡혈',
   [ItemId.Carapace]: '방어', [ItemId.VenomSac]: '독',
   [ItemId.Hide]: '질김', [ItemId.Meat]: '회복', [ItemId.Claw]: '날카로움', [ItemId.Fang]: '날카로움',
@@ -89,13 +93,48 @@ const NODES: ReadonlySet<TileObjectType> = new Set([
 ]);
 export const isGatherable = (object: TileObjectType): boolean => NODES.has(object) || isWildPlant(object);
 
-export interface Yield { readonly id: ItemId; readonly count: number; /** 늘 나오지는 않는다. */ readonly chance?: number }
+export interface Yield {
+  readonly id: ItemId;
+  readonly count: number;
+  /** 늘 나오지는 않는다. */
+  readonly chance?: number;
+  /** 캐는 데 맞는 도구. 없으면 누구나 줍는다. */
+  readonly tool?: ToolKind;
+  /** 도구가 이 등급은 되어야 한다. */
+  readonly tier?: ToolTier;
+  /** 맨손으로도 된다. 도구가 있으면 더 높은 레벨로 나온다. */
+  readonly bare?: boolean;
+  /** 맨손으로 줍는 부스러기. 나머지를 다 캐면 함께 사라진다. */
+  readonly scrap?: boolean;
+}
+
+/** 도구마다 캐는 것이 다르다(2026-12-24 사용자 결정). */
+export const TOOL_NAMES: Partial<Record<ToolKind, string>> = { [ToolKind.Axe]: '벌목 도끼', [ToolKind.Pickaxe]: '곡괭이', [ToolKind.Shovel]: '삽', [ToolKind.Knife]: '칼' };
+export const toolLabel = (y: Pick<Yield, 'tool' | 'tier'>): string => `${(y.tier ?? 0) >= ToolTier.Iron ? '쇠날 ' : ''}${TOOL_NAMES[y.tool!] ?? '도구'}`;
+const TREES: ReadonlySet<TileObjectType> = new Set([TileObjectType.AlienTree, TileObjectType.GlowTree, TileObjectType.CrystalTree]);
+/** 그 자연물에 맞는 도구. */
+export const toolOf = (object: TileObjectType): ToolKind =>
+  isWildPlant(object) ? ToolKind.None : TREES.has(object) ? ToolKind.Axe : object === TileObjectType.AlienGrass ? ToolKind.Shovel : ToolKind.Pickaxe;
+
+/** 땅의 것에 필요한 도구를 적고, 맨손으로 줍는 부스러기를 더한다. */
+export function tileTools(object: TileObjectType, tier: ToolTier, items: readonly Yield[]): Yield[] {
+  const tool = toolOf(object);
+  if (tool === ToolKind.None) return [...items];
+  const out = items.map((y): Yield => ({ ...y, tool, ...(tool === ToolKind.Shovel ? { bare: true } : { tier }) }));
+  const scrap = TREES.has(object) ? ItemId.Twig : object === TileObjectType.StoneWall ? ItemId.Pebble : null;
+  if (scrap !== null) out.push({ id: scrap, count: GATHER.SCRAP, tool, bare: true, scrap: true });
+  return out;
+}
+/** 사체는 칼로 발라낸다. 고기만 맨손으로 뜯는다. */
+export const bodyTools = (items: readonly Yield[]): Yield[] => items.map((y) => ({ ...y, tool: ToolKind.Knife, ...(y.id === ItemId.Meat ? { bare: true } : {}) }));
 
 /** 캐서 나오는 것과, 캐다가 가끔 나오는 것. */
 export const sureOf = (items: readonly Yield[]): Yield[] => items.filter((y) => y.chance === undefined);
 export const findsOf = (items: readonly Yield[]): Yield[] => items.filter((y) => y.chance !== undefined);
-export const unitCount = (items: readonly Yield[]): number => sureOf(items).reduce((sum, y) => sum + y.count, 0);
+export const unitCount = (items: readonly Yield[]): number => sureOf(items).reduce((sum, y) => sum + (y.scrap ? 0 : y.count), 0);
 export const leftOf = (y: Yield, got: GotCount): number => Math.max(0, y.count - (got[y.id] ?? 0));
+/** 나뭇가지·잔돌을 빼고 다 캤는가. */
+export const emptied = (items: readonly Yield[], got: GotCount): boolean => !sureOf(items).some((y) => !y.scrap && leftOf(y, got) > 0);
 /** 하나를 캐는 시간. 전부 캐는 시간을 수대로 나눈다. */
 export const unitSeconds = (items: readonly Yield[], base: number): number => Math.max(GATHER.UNIT_MIN, Math.round((base / Math.max(1, unitCount(items))) * 100) / 100);
 /** 하나를 캘 때마다의 확률. 끝까지 캐면 한 번이라도 나올 확률이 `chance`가 된다. */

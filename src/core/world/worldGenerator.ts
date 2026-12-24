@@ -566,7 +566,6 @@ export const NEW_WORLD_LAYOUT: WorldLayout = 'crash_groves';
 /** 새 월드의 추락 지점: 착륙하자마자 화면에 보이는 거리. [x, y]는 선체 해치 타일이다. */
 const CRASH_SITES = [[0, -3], [-3, -3], [1, -4], [-1, -4]] as const;
 
-/** 화물 상자를 여는 순서대로 나오는 재료. 창 → 곡괭이 → 작업대 몫이다. */
 /** 처음 온 사람의 훈련장. 지상(0)·지하(-1)와 떨어진 층에 사람마다 하나씩 있고 늘 같은 모양이다. */
 export const TRAINING = { HALF_W: 9, HALF_H: 6, START: { x: 0, y: 1 } } as const;
 const TRAINING_THINGS: ReadonlyMap<string, TileObjectType> = new Map([
@@ -581,10 +580,11 @@ export function trainingTile(x: number, y: number): TileData {
   return createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, wall ? TileObjectType.CargoBulkhead : TileObjectType.None);
 }
 
+/** 화물 상자를 여는 순서대로 나오는 재료. 창과 첫 도구 셋을 만들 만큼이다. */
 export const CARGO_LOOT: readonly (readonly { id: ItemId; count: number }[])[] = [
   // 첫 상자에는 텃밭을 만들기 전까지 버틸 비상 식량이 든다.
-  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 4 }, { id: ItemId.Fiber, count: 2 }],
-  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 4 }, { id: ItemId.Fiber, count: 2 }],
+  [{ id: ItemId.Twig, count: 4 }, { id: ItemId.Pebble, count: 4 }, { id: ItemId.Fiber, count: 4 }],
+  [{ id: ItemId.Twig, count: 4 }, { id: ItemId.Pebble, count: 4 }, { id: ItemId.Fiber, count: 4 }],
   // 첫 습격에 쓸 비상 포탑.
   [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.TurretItem, count: 1 }],
 ];
