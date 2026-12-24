@@ -1,8 +1,9 @@
-/** 스탯 트리 창: 네 줄기에서 칸을 골라 찍고, 연구가 끝나기까지 남은 시간을 본다. */
+/** 스탯 트리 창: 왼쪽에서 스탯을 고르면 뿌리에서 가지가 뻗은 트리가 보인다. 칸을 골라 찍고 남은 연구 시간을 본다. */
 import { isTouchDevice, touchWording } from '../input/touchControls';
 import {
-  COOK, STATS, STAT_IDS, STAT_TOP, TREE, TREE_BANDS, TREE_TABLE, isOpen, resetWait, statXpFor, unlocked, type GameSimulation, type PickBlock, type TreeNode,
+  COOK, ItemId, STATS, STAT_IDS, STAT_TOP, TREE, TREE_TABLE, isOpen, resetWait, statXpFor, unlocked, type GameSimulation, type PickBlock, type StatId, type TreeNode,
 } from '../../core';
+import { getHudIconUrl, getItemIconUrl, type HudIconKind } from './pixelUiSprites';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] =>
   Object.assign(document.createElement(tag), { className, textContent: text });
@@ -14,6 +15,23 @@ export function spanText(ms: number): string {
   return h ? `${h}시간${m ? ` ${m}분` : ''}` : m ? `${m}분${m < 10 && s % 60 ? ` ${s % 60}초` : ''}` : `${s}초`;
 }
 
+/** 칸의 그림: 작은 칸 세 갈래, 그다음 큰 칸 여섯. */
+const ART: Record<StatId, readonly (ItemId | HudIconKind)[]> = {
+  combat: [ItemId.Club, 'hp', 'dash', ItemId.BattleAxe, ItemId.RocketBoots, ItemId.IronSword, 'slam', ItemId.GreatSword, 'rush'],
+  craft: [ItemId.SharpStone, ItemId.SteelPlate, ItemId.SwiftGloves, ItemId.Plank, ItemId.Backpack, ItemId.IronArmor, ItemId.VenomSac, ItemId.CoreArmor, ItemId.GuardianHeart],
+  build: [ItemId.StoneWrench, ItemId.Stone, ItemId.WorkbenchItem, ItemId.IronWrench, ItemId.SpikeTrapItem, ItemId.StoneWallItem, ItemId.Wood, ItemId.CannonItem, ItemId.CoreKit],
+  gather: [ItemId.StonePickaxe, ItemId.Berry, ItemId.CopperOre, ItemId.Hide, ItemId.IronOre, ItemId.Claw, ItemId.NestCrystal, ItemId.BossHeart, ItemId.ChestItem],
+};
+/** 트리 그림판의 크기와 칸의 한가운데 자리. 줄기는 물결치며 오른쪽으로 자란다. */
+const BOARD = { W: 716, H: 236 } as const;
+const trunk = (band: number): number => 106 + (band < 0 ? 0 : band % 2 ? 24 : -24);
+export function nodeSpot(band: number, slot: number): readonly [number, number] {
+  const x = 78 + band * 107;
+  if (slot === 3) return [x + 51, trunk(band)];
+  return [x + (slot === 1 ? 4 : -3), slot === 0 ? 30 : slot === 2 ? 188 : Math.round((trunk(band - 1) + trunk(band)) / 2)];
+}
+const ROOT = [22, trunk(-1)] as const;
+
 export interface TreeActions { act(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void; chooseJob(): void; beforeOpen(): void }
 
 export class TreePanel {
@@ -21,6 +39,7 @@ export class TreePanel {
   private world: unknown = null;
   private sig = '';
   private at: number | null = null;
+  private stat: StatId | null = null;
   private asking = false;
 
   constructor(parent: HTMLElement, private readonly on: TreeActions) {
@@ -42,21 +61,23 @@ export class TreePanel {
   }
 
   public update(sim: GameSimulation): void {
-    if (this.world !== sim.world) { this.world = sim.world; this.at = null; this.close(); }
+    if (this.world !== sim.world) { this.world = sim.world; this.at = null; this.stat = null; this.close(); }
     if (!this.isOpen) return;
     if (!sim.nights) { this.close(); return; }
     const tree = sim.treeOf(), now = sim.wallNow();
-    const sig = JSON.stringify([tree, STAT_IDS.map((id) => Math.floor(sim.statXp(id))), sim.jobOf(), sim.cookLevel(), this.at, this.asking, resetWait(tree, now) > 0]);
+    const sig = JSON.stringify([tree, STAT_IDS.map((id) => Math.floor(sim.statXp(id))), sim.jobOf(), sim.cookLevel(), this.at, this.stat, this.asking, resetWait(tree, now) > 0]);
     if (sig !== this.sig) { this.sig = sig; this.draw(sim, now); }
     for (const t of this.root.querySelectorAll<HTMLElement>('[data-end]')) {
       const text = spanText(Number(t.dataset.end) - now);
       if (t.textContent !== text) t.textContent = text;
     }
+    const first = tree.queue[0], full = first ? TREE_TABLE[first[0]]!.minutes * 60_000 : 1;
+    this.root.querySelector<HTMLElement>('.tree-node.now')?.style.setProperty('--done', `${first ? Math.round(Math.max(0, 1 - (first[1] - now) / full) * 100) : 0}%`);
   }
 
   private draw(sim: GameSimulation, now: number): void {
     const tree = sim.treeOf(), job = sim.jobOf(), points = sim.treePoints();
-    const held = this.root.querySelector('.tree-list'), scroll = held?.scrollTop ?? 0, focus = this.root.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
+    const scroll = this.root.querySelector('.tree-view')?.scrollLeft ?? 0, focus = this.root.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
     const box = el('div', 'job-box'), top = el('header'), close = button('tree-close', '×', () => this.close());
     close.setAttribute('aria-label', '닫기');
     top.append(el('h2', '', '스탯'), el('b', 'tree-points', `포인트 ${points}`), el('small', '', `${COOK.icon} 요리 숙련 ${sim.cookLevel()}단계`), close);
@@ -66,38 +87,67 @@ export class TreePanel {
       note.append(el('span', '', '전에 열린 것은 첫 칸을 찍기 전까지 그대로예요. 받은 포인트로 찍는 칸은 기다리지 않아요.'), button('', '지금처럼 채우기', () => this.on.act('fill')));
       box.append(note);
     }
-    const list = el('div', 'tree-list');
+    const stat = (this.stat ??= job ?? 'combat'), list = el('div', 'tree-main'), tabs = el('nav', 'tree-tabs'), view = el('div', 'tree-view');
     for (const id of STAT_IDS) {
-      const level = sim.statLevel(id), from = statXpFor(level), next = statXpFor(level + 1), column = el('div', `tree-stat${job === id ? ' mine' : ''}`), head = el('div', 'tree-head'), bar = el('div', 'tree-xp'), fill = el('i');
+      const level = sim.statLevel(id), from = statXpFor(level), next = statXpFor(level + 1), bar = el('div', 'tree-xp'), fill = el('i');
+      const tab = button(`${id === stat ? 'on' : ''}${job === id ? ' mine' : ''}`, '', () => { this.stat = id; this.at = null; this.asking = false; this.update(sim); });
       fill.style.width = `${level >= STAT_TOP ? 100 : Math.floor(((sim.statXp(id) - from) / (next - from)) * 100)}%`;
       bar.append(fill);
-      head.append(el('b', '', `${STATS[id].icon} ${STATS[id].name}`), el('b', 'level', String(level)), bar);
-      head.title = STATS[id].how;
-      column.append(head);
-      for (let band = 0; band < TREE_BANDS.length; band++) {
-        const nodes = TREE_TABLE.filter((x) => x.stat === id && x.band === band), row = el('div', 'tree-band'), dots = el('div', 'tree-dots');
-        row.classList.toggle('lit', isOpen(tree, nodes[3]!.n));
-        dots.append(...nodes.slice(0, 3).map((x) => this.cell(sim, x)));
-        row.append(el('small', '', String(nodes[3]!.level)), dots, this.cell(sim, nodes[3]!));
-        column.append(row);
-      }
-      list.append(column);
+      tab.append(el('span', '', `${STATS[id].icon} ${STATS[id].name}`), el('b', '', String(level)), bar);
+      tab.classList.toggle('busy', tree.queue.some(([n]) => TREE_TABLE[n]!.stat === id));
+      tab.title = STATS[id].how;
+      tab.dataset.key = id;
+      tab.setAttribute('aria-pressed', String(id === stat));
+      tabs.append(tab);
     }
+    view.append(this.board(sim, stat));
+    list.append(tabs, view);
     box.append(list, this.foot(sim, now));
     this.root.replaceChildren(box);
-    list.scrollTop = scroll;
+    view.scrollLeft = scroll;
     if (focus) this.root.querySelector<HTMLElement>(`[data-key="${focus}"]`)?.focus({ preventScroll: true });
+  }
+
+  /** 뿌리에서 가지가 갈라졌다가 큰 칸에서 다시 모이는 트리. */
+  private board(sim: GameSimulation, stat: StatId): HTMLElement {
+    const board = el('div', 'tree-board'), tree = sim.treeOf(), nodes = TREE_TABLE.filter((x) => x.stat === stat), root = el('div', 'tree-root', STATS[stat].icon);
+    const paths: Record<'far' | 'can' | 'busy' | 'lit', string[]> = { far: [], can: [], busy: [], lit: [] };
+    const branch = ([x, y]: readonly [number, number], [tx, ty]: readonly [number, number], to: TreeNode, from?: TreeNode): void => {
+      const has = (n: TreeNode | undefined): boolean => !n || isOpen(tree, n.n), queued = tree.queue.some(([n]) => n === to.n), bend = Math.round((tx - x) * 0.55);
+      const kind = has(from) && has(to) ? 'lit' : has(from) && queued ? 'busy' : has(from) && !sim.treeBlock(to.n) ? 'can' : 'far';
+      paths[kind].push(`M${x} ${y}C${x + bend} ${y} ${tx - bend} ${ty} ${tx} ${ty}`);
+    };
+    for (const x of nodes) {
+      const here = nodeSpot(x.band, x.slot);
+      if (x.big) for (const small of nodes.filter((o) => o.band === x.band && !o.big)) branch(nodeSpot(small.band, small.slot), here, x, small);
+      else { const from = nodes.find((o) => o.big && o.band === x.band - 1); branch(from ? nodeSpot(from.band, 3) : ROOT, here, x, from); }
+    }
+    root.style.left = `${ROOT[0]}px`; root.style.top = `${ROOT[1]}px`;
+    board.innerHTML = `<svg width="${BOARD.W}" height="${BOARD.H}" viewBox="0 0 ${BOARD.W} ${BOARD.H}" aria-hidden="true">${Object.entries(paths).map(([kind, d]) => `<path class="under" d="${d.join('')}"/><path class="${kind}" d="${d.join('')}"/>`).join('')}</svg>`;
+    board.append(root, ...nodes.map((x) => this.cell(sim, x)));
+    return board;
   }
 
   private cell(sim: GameSimulation, x: TreeNode): HTMLElement {
     const tree = sim.treeOf(), open = isOpen(tree, x.n), queued = tree.queue.findIndex(([n]) => n === x.n);
     const was = !open && x.big && !!tree.keep && unlocked(tree, x.stat, x.level);
     const state = open ? 'open' : was ? 'was' : queued === 0 ? 'now' : queued > 0 ? 'wait' : sim.treeBlock(x.n) ? '' : 'can';
-    const cell = button(`tree-node ${x.big ? 'big' : 'dot'} ${state}${this.at === x.n ? ' on' : ''}`, x.big ? x.name : '', () => { this.at = x.n; this.asking = false; this.update(sim); });
+    const cell = button(`tree-node ${x.big ? 'big' : 'dot'} ${state}${this.at === x.n ? ' on' : ''}`, '', () => { this.at = x.n; this.asking = false; this.update(sim); });
+    const plate = el('i', 'plate'), img = el('img'), art = ART[x.stat][x.big ? 3 + x.band : x.slot]!, [left, top] = nodeSpot(x.band, x.slot);
+    img.src = typeof art === 'number' ? getItemIconUrl(art) : getHudIconUrl(art);
+    img.alt = '';
+    img.draggable = false;
+    plate.append(img);
+    cell.append(plate);
+    cell.style.left = `${left}px`; cell.style.top = `${top}px`;
     cell.dataset.key = String(x.n);
+    cell.title = x.name;
     cell.setAttribute('aria-label', `${STATS[x.stat].name} ${x.level} ${x.name}${open ? ' 열림' : queued >= 0 ? ' 연구 중' : ''}`);
     cell.setAttribute('aria-pressed', String(this.at === x.n));
-    if (queued === 0 && x.big) { const left = el('em'); left.dataset.end = String(tree.queue[0]![1]); cell.append(left); }
+    if (queued === 0) { const time = el('em'); time.dataset.end = String(tree.queue[0]![1]); cell.append(time); }
+    else if (queued > 0) cell.append(el('em', '', `${queued + 1}번째`));
+    else if (x.big) cell.append(el('span', '', x.name));
+    if (x.big && !open && !was) cell.append(el('b', '', String(x.level)));
     return cell;
   }
 
@@ -105,10 +155,10 @@ export class TreePanel {
   private foot(sim: GameSimulation, now: number): HTMLElement {
     const foot = el('footer'), line = el('div', 'tree-line'), text = el('div'), tree = sim.treeOf(), x = this.at === null ? undefined : TREE_TABLE[this.at];
     const word = (t: string): string => (isTouchDevice() ? touchWording(t) : t);
-    if (!x) text.append(el('b', '', '칸을 눌러 보세요'), el('span', '', '레벨이 오르면 포인트를 받아요. 빛나는 칸을 찍을 수 있어요.'));
+    if (!x) text.append(el('b', '', '칸을 눌러 보세요'), el('span', '', '레벨이 오르면 포인트를 받아요. 빛나는 칸부터 찍어 가지를 뻗어요.'));
     else {
       const queued = tree.queue.find(([n]) => n === x.n), open = isOpen(tree, x.n), title = el('b', '', x.name), block = sim.treeBlock(x.n);
-      if (!open && !queued) title.append(el('small', '', `${x.cost}점 · ${(tree.gift ?? 0) >= x.cost || !x.minutes ? '바로 열려요' : `연구 ${spanText(x.minutes * 60_000)}`}`));
+      if (!open && !queued) title.append(el('small', '', `${x.big ? `${STATS[x.stat].name} ${x.level} · ` : ''}${x.cost}점 · ${(tree.gift ?? 0) >= x.cost || !x.minutes ? '바로 열려요' : `연구 ${spanText(x.minutes * 60_000)}`}`));
       text.append(title, el('span', '', word(x.desc)));
       if (queued) {
         const left = el('span', 'left'), time = el('i');
