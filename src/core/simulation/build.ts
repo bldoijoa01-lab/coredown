@@ -44,7 +44,7 @@ export const ERA_LOCKS: Record<string, number> = { reinforced_wall: 2, watchtowe
 
 /** 그 등급·시대에 새로 만들 수 있게 되는 것의 이름. 알림과 안내가 함께 읽는다. */
 export const openedByCore = (level: number): string[] =>
-  [...BUILDINGS.filter((b) => CORE_LEVEL_LOCKS[b.id] === level).map((b) => b.name), ...(level === 2 ? ['소총', '지뢰'] : [])];
+  [...BUILDINGS.filter((b) => CORE_LEVEL_LOCKS[b.id] === level).map((b) => b.name), ];
 export const openedByEra = (era: number): string[] =>
   BUILDINGS.filter((b) => ERA_LOCKS[b.id] === era || (b.id === 'rocket' && era === 5)).map((b) => b.name);
 
@@ -133,7 +133,7 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'chest', item: ItemId.ChestItem, object: TileObjectType.Chest, name: '상자', icon: ItemId.ChestItem, cost: [c(ItemId.Wood, 10)], desc: '장비를 보관해요' },
   { id: 'furnace', item: ItemId.FurnaceItem, size: size(2, 2), object: TileObjectType.Furnace, name: '용광로', icon: ItemId.FurnaceItem, cost: [c(ItemId.Stone, 30)], desc: '이어 두면 창고의 광석을 알아서 구워요' },
   { id: 'assembler', bench: 2, item: ItemId.AssemblerItem, size: size(3, 2), object: TileObjectType.Assembler, name: '조립기', icon: ItemId.AssemblerItem, cost: [c(ItemId.Stone, 30), c(ItemId.IronIngot, 10)], desc: `이어 두면 ${ASSEMBLY.PARTS.map((p) => `${getItemDefinition(p.id).displayName} ${p.count}`).join('·')}로 기계 부품을 만들어요. 첨단 시대부터는 합금판도 만들어요` },
-  { id: 'ammo', item: ItemId.AmmoFactoryItem, size: size(2, 1), kind: 'ammo', object: TileObjectType.Assembler, name: '탄약 공장', icon: ItemId.AmmoFactoryItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 20)], desc: '창고의 크리스탈로 내 총알과 포탑 특수탄을 만들어요' },
+  { id: 'ammo', item: ItemId.AmmoFactoryItem, size: size(2, 1), kind: 'ammo', object: TileObjectType.Assembler, name: '탄약 공장', icon: ItemId.AmmoFactoryItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 20)], desc: '창고 재료로 포탑 특수탄을 만들어요' },
   { id: 'lab', item: ItemId.ResearchStationItem, size: size(2, 2), object: TileObjectType.ResearchStation, name: '연구소', icon: ItemId.ResearchStationItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 30)], desc: '이어 두면 자원을 넣어 새 건물을 연구해요' },
   { id: 'outpost', bench: 2, item: ItemId.OutpostItem, size: size(3, 3), object: TileObjectType.OutpostCore, name: '전초기지', icon: ItemId.OutpostItem, cost: [c(ItemId.Wood, 60), c(ItemId.Stone, 60), c(ItemId.IronIngot, 5)], desc: '먼 지역에 세우면 그곳의 광맥이 드러나고, 코어와 순간이동해요' },
   { id: 'rocket', bench: 3, item: ItemId.RocketPadItem, size: size(3, 3), object: TileObjectType.RocketPad, name: '탈출 로켓', icon: ItemId.RocketPadItem, cost: [c(ItemId.Stone, 100), c(ItemId.IronIngot, 40)], desc: '우주 시대에 지어요. 부품 다섯을 조립해 행성을 떠나요' },
@@ -190,11 +190,9 @@ export function upgradeCost(object: TileObjectType, mod: BuildingMod = {}): Buil
 }
 
 /** 탄약: 공장이 SECONDS마다 재료 하나로 SHOTS발을 만든다. 관통탄이 기본이고 나머지는 연구해야 고른다. */
-export const AMMO = { SECONDS: 8, SHOTS: 20, CAP: 200, PIERCE_DAMAGE: 1.25, BURN: 2, CHILL: 1.5, BULLETS: 10, BULLET_CAP: 200 } as const;
+export const AMMO = { SECONDS: 8, SHOTS: 20, CAP: 200, PIERCE_DAMAGE: 1.25, BURN: 2, CHILL: 1.5 } as const;
 /** 갑옷: 받는 피해 비율과 핵 갑옷이 버틸 때 남는 체력 비율. */
 export const ARMOR = { IRON: 0.75, CORE: 0.65, SAVE_HP: 0.3 } as const;
-/** 내 총알: 가방에 담는 한계. 코어 8칸 안에 가면 공장이 만들어 둔 것에서 채운다. */
-export const BULLET_CARRY: Partial<Record<ItemId, number>> = { [ItemId.BasicAmmo]: 60, [ItemId.ShotgunAmmo]: 24 };
 export const AMMO_COST: Record<AmmoKind, ItemId> = { pierce: ItemId.CopperOre, flame: ItemId.IronIngot, frost: ItemId.IronIngot };
 export const AMMO_NAMES: Record<AmmoKind, string> = { pierce: '관통탄', flame: '화염탄', frost: '냉기탄' };
 

@@ -185,8 +185,12 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     ],
   },
   {
+    id: 'arrow', displayName: '화살', outputId: ItemId.Arrow, outputCount: 5, requiresWorkbench: false,
+    ingredients: [{ id: ItemId.Wood, count: 2 }, { id: ItemId.Stone, count: 1 }],
+  },
+  {
     id: 'wood_spear',
-    displayName: '목재/돌 창',
+    displayName: '창',
     outputId: ItemId.WoodSpear,
     outputCount: 1,
     requiresWorkbench: false,
@@ -197,31 +201,6 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     ],
   },
   // 공방의 개인 장비 3단계. 값은 초안.
-  {
-    id: 'bolt_rifle', displayName: '볼트 소총', outputId: ItemId.BoltRifle, outputCount: 1,
-    requiresWorkbench: true, station: 'workshop', requiredCoreLevel: 2,
-    ingredients: [{ id: ItemId.Wood, count: 20 }, { id: ItemId.IronOre, count: 20 }],
-  },
-  {
-    id: 'iron_sword', displayName: '전투검', outputId: ItemId.IronSword, outputCount: 1,
-    requiresWorkbench: true, station: 'advanced', requiredEra: 2,
-    ingredients: [{ id: ItemId.WoodSpear, count: 1 }, { id: ItemId.IronIngot, count: 10 }, { id: ItemId.NestCrystal, count: 1 }],
-  },
-  {
-    id: 'shotgun', displayName: '산탄총', outputId: ItemId.Shotgun, outputCount: 1,
-    requiresWorkbench: true, station: 'advanced', requiredEra: 2,
-    ingredients: [{ id: ItemId.BoltRifle, count: 1 }, { id: ItemId.IronIngot, count: 15 }, { id: ItemId.NestCrystal, count: 1 }],
-  },
-  {
-    id: 'great_sword', displayName: '핵 대검', outputId: ItemId.GreatSword, outputCount: 1,
-    requiresWorkbench: true, station: 'elite', requiredEra: 4,
-    ingredients: [{ id: ItemId.IronSword, count: 1 }, { id: ItemId.AlloyPlate, count: 5 }, { id: ItemId.BossHeart, count: 1 }],
-  },
-  {
-    id: 'pierce_rifle', displayName: '관통총', outputId: ItemId.PierceRifle, outputCount: 1,
-    requiresWorkbench: true, station: 'elite', requiredEra: 4,
-    ingredients: [{ id: ItemId.Shotgun, count: 1 }, { id: ItemId.AlloyPlate, count: 5 }, { id: ItemId.MechanicalPart, count: 5 }, { id: ItemId.BossHeart, count: 1 }],
-  },
   {
     id: 'iron_armor', displayName: '철 갑옷', outputId: ItemId.IronArmor, outputCount: 1,
     requiresWorkbench: true, station: 'advanced', requiredEra: 2,
@@ -342,17 +321,6 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     ingredients: [
       { id: ItemId.CopperOre, count: 3 },
       { id: ItemId.Wood, count: 2 },
-    ],
-  },
-  {
-    id: 'frag_grenade',
-    displayName: '파편 수류탄',
-    outputId: ItemId.FragGrenade,
-    outputCount: 2,
-    requiresWorkbench: true,
-    ingredients: [
-      { id: ItemId.CopperOre, count: 2 },
-      { id: ItemId.Stone, count: 2 },
     ],
   },
   {
@@ -575,17 +543,6 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
   },
   // Stage 7: Tech-gated (Research Station) Workbench recipes
   {
-    id: 'shock_mine',
-    displayName: '충격 지뢰',
-    outputId: ItemId.ShockMine,
-    outputCount: 2,
-    requiresWorkbench: true, station: 'workshop', requiredCoreLevel: 2,
-    ingredients: [
-      { id: ItemId.Stone, count: 10 },
-      { id: ItemId.CopperOre, count: 5 },
-    ],
-  },
-  {
     id: 'reinforced_wall',
     displayName: '강화 벽',
     outputId: ItemId.ReinforcedWallItem,
@@ -736,29 +693,6 @@ export const ASSEMBLER_RECIPES: readonly AssemblerRecipeSpec[] = [
     ],
   },
   {
-    id: 'frag_grenade',
-    displayName: '파편 수류탄',
-    outputId: ItemId.FragGrenade,
-    outputCount: 2,
-    craftSeconds: 4.5,
-    ingredients: [
-      { id: ItemId.CopperOre, count: 2 },
-      { id: ItemId.Stone, count: 2 },
-    ],
-  },
-  {
-    id: 'shock_mine',
-    displayName: '충격 지뢰',
-    outputId: ItemId.ShockMine,
-    outputCount: 2,
-    craftSeconds: 4.5,
-    requiredTech: 'heavy_ballistics',
-    ingredients: [
-      { id: ItemId.IronIngot, count: 2 },
-      { id: ItemId.MechanicalPart, count: 1 },
-    ],
-  },
-  {
     id: 'fuse',
     displayName: '퓨즈',
     outputId: ItemId.FuseItem,
@@ -780,7 +714,7 @@ export function getAssemblerRecipe(id: string): AssemblerRecipeSpec | undefined 
   return ASSEMBLER_RECIPE_BY_ID.get(id);
 }
 
-const isGear = (id: ItemId): boolean => isToolGear(id) || id === ItemId.ShockMine || id === ItemId.IronArmor || id === ItemId.CoreArmor ||
+const isGear = (id: ItemId): boolean => isToolGear(id) || id === ItemId.Arrow || id === ItemId.IronArmor || id === ItemId.CoreArmor ||
   [ItemCategory.Tool, ItemCategory.Weapon, ItemCategory.Ammo].includes(getItemDefinition(id).category);
 
 export class CraftingSystem {

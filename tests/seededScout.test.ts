@@ -36,7 +36,7 @@ describe('early scout layouts', () => {
       bonuses.add(route.bonus.id);
     }
     expect(Object.values(sites).map(site => site.size)).toEqual([4, 4, 4]);
-    expect(bonuses).toEqual(new Set([ItemId.CopperOre, ItemId.BasicAmmo, ItemId.Glass]));
+    expect(bonuses).toEqual(new Set([ItemId.CopperOre, ItemId.Arrow, ItemId.Glass]));
   });
 
   it('reopens an unmarked old save with the old terrain, reward and surveyed state', () => {

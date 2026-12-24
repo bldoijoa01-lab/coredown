@@ -97,7 +97,7 @@ export function renderCraftPanel(sim: GameSimulation, state: { tab: CraftTab; se
   const entries = craftEntries(sim, state.showAll);
   const tab = state.tab === 'forge' && !forge ? 'all' : state.tab;
   const tabs = el('div', 'craft-tabs');
-  for (const [id, label] of [['all', '전체'], ['building', '건물'], ['gear', '도구·무기'], ['food', '요리'], ['forge', '무기 특성']] as const) {
+  for (const [id, label] of [['all', '전체'], ['building', '건물'], ['gear', '도구·무기'], ['food', '요리'], ['forge', '무기 만들기']] as const) {
     if (id === 'forge' ? !forge : id !== 'all' && !entries.some((e) => e.group === id)) continue;
     const button = el('button', id === tab ? 'on' : '', label);
     button.type = 'button';

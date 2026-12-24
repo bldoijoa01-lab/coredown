@@ -7,7 +7,6 @@ import { Application, Container, Graphics, RendererType, Sprite, Text } from 'pi
 import {
   BALANCE,
   GamePhase,
-  GroundType,
   ItemCategory,
   ItemId,
   NEST_ARCHETYPES,
@@ -16,7 +15,6 @@ import {
   getItemDefinition,
   getObjectDefinition,
   getWeaponByItemId,
-  isObjectSolid,
   isStackEmpty,
   isStorageObject,
   offsetTile,
@@ -554,7 +552,7 @@ export class PixiRenderer {
     this.syncCoreModulesAndShieldVfx(sim);
 
     this.markGatherables(sim, aimWorldX, aimWorldY);
-    this.drawAimAndPreviews(sim, aimWorldX, aimWorldY, hovered, inReach, heldDef);
+    this.drawAimAndPreviews(sim, hovered, inReach, heldDef);
     this.drawBuildAreaAndLinks(sim, hovered, inReach, heldDef);
     this.drawSignalSources(sim, hovered, halfTilesX, halfTilesY);
     this.drawRadarAndEdgeIndicators(sim, viewW, viewH);
@@ -671,8 +669,6 @@ export class PixiRenderer {
 
   private drawAimAndPreviews(
     sim: GameSimulation,
-    aimWorldX: number,
-    aimWorldY: number,
     _hovered: TileCoord,
     _inReach: boolean,
     heldDef: ReturnType<typeof getItemDefinition>,
@@ -684,7 +680,7 @@ export class PixiRenderer {
     const ax = sim.player.x * TILE_PX + Math.cos(sim.player.aimAngleRad) * aimDist;
     const ay = sim.player.y * TILE_PX + Math.sin(sim.player.aimAngleRad) * aimDist;
 
-    // BoltRifle sightline / Shotgun spread cone / FragGrenade & ShockMine previews
+    // 활의 조준선
     if (heldDef.category === ItemCategory.Weapon) {
       const weapon = getWeaponByItemId(heldDef.id);
       if (weapon?.kind === 'ranged') {
@@ -712,42 +708,6 @@ export class PixiRenderer {
             .lineTo(endX, endY)
             .stroke({ width: 0.8, color: 0x8ee6ff, alpha: 0.28 });
         }
-      } else if (weapon?.kind === 'thrown_explosive') {
-        const dx = aimWorldX - sim.player.x;
-        const dy = aimWorldY - sim.player.y;
-        const dist = Math.min(weapon.range, Math.hypot(dx, dy));
-        const tx = (sim.player.x + Math.cos(sim.player.aimAngleRad) * dist) * TILE_PX;
-        const ty = (sim.player.y + Math.sin(sim.player.aimAngleRad) * dist) * TILE_PX;
-        this.aimGraphics
-          .moveTo(sim.player.x * TILE_PX, sim.player.y * TILE_PX)
-          .lineTo(tx, ty)
-          .stroke({ width: 0.8, color: 0xffa666, alpha: 0.35 });
-        this.aimGraphics
-          .circle(tx, ty, weapon.blastRadius * TILE_PX)
-          .stroke({ width: 1.0, color: 0xff7059, alpha: 0.45 });
-      } else if (weapon?.kind === 'place_mine') {
-        const dx = aimWorldX - sim.player.x;
-        const dy = aimWorldY - sim.player.y;
-        const dist = Math.min(weapon.range, Math.hypot(dx, dy));
-        const mx = sim.player.x + Math.cos(sim.player.aimAngleRad) * dist;
-        const my = sim.player.y + Math.sin(sim.player.aimAngleRad) * dist;
-        const tc = { x: Math.floor(mx), y: Math.floor(my), layer: sim.player.layer };
-        const tile = sim.world.getTile(tc);
-        const valid = tile.ground !== GroundType.Lava && !isObjectSolid(tile.object);
-        const tx = mx * TILE_PX;
-        const ty = my * TILE_PX;
-        const outerCol = valid ? 0xff6e54 : 0xff4444;
-        const innerCol = valid ? 0xffb84d : 0xff4444;
-        this.aimGraphics
-          .moveTo(sim.player.x * TILE_PX, sim.player.y * TILE_PX)
-          .lineTo(tx, ty)
-          .stroke({ width: 0.8, color: innerCol, alpha: 0.35 });
-        this.aimGraphics
-          .circle(tx, ty, BALANCE.SHOCK_MINE_TRIGGER_RADIUS * TILE_PX)
-          .stroke({ width: 1.0, color: innerCol, alpha: 0.55 });
-        this.aimGraphics
-          .circle(tx, ty, weapon.blastRadius * TILE_PX)
-          .stroke({ width: 1.0, color: outerCol, alpha: 0.42 });
       }
     }
 
@@ -2093,24 +2053,25 @@ export class PixiRenderer {
     if (ev.source === 'turret' && ev.turretCoord) {
       this.turretRecoilTimers.set(tileKey(ev.turretCoord), 0.12);
     }
-    const isShotgun = ev.weaponId === 'shotgun';
+    // 활은 섬광 없이 손만 움직인다.
+    if (ev.weaponId === 'bow' || ev.weaponId === 'burst_rifle') return;
     this.shakeIntensity = Math.max(
       this.shakeIntensity,
-      ev.source === 'turret' ? 0.5 : isShotgun ? 1.7 : 0.9,
+      ev.source === 'turret' ? 0.5 : 0.9,
     );
     const mx = (ev.x + Math.cos(ev.angleRad) * 0.45) * TILE_PX;
     const my = (ev.y + Math.sin(ev.angleRad) * 0.45) * TILE_PX;
     const flash = new Graphics();
-    const big = isShotgun ? 1.5 : ev.source === 'turret' ? 0.9 : 1;
-    flash.poly([0, -2.2, 3, -1.4, 6, -4.2, 6.5, -1.2, 12, 0, 6.5, 1.2, 6, 4.2, 3, 1.4, 0, 2.2]).fill({ color: ev.source === 'turret' ? 0xffc94d : isShotgun ? 0xffa93d : 0x7fe3ff, alpha: 0.9 });
+    const big = ev.source === 'turret' ? 0.9 : 1;
+    flash.poly([0, -2.2, 3, -1.4, 6, -4.2, 6.5, -1.2, 12, 0, 6.5, 1.2, 6, 4.2, 3, 1.4, 0, 2.2]).fill({ color: ev.source === 'turret' ? 0xffc94d : 0x7fe3ff, alpha: 0.9 });
     flash.poly([0, -1.2, 4, -0.9, 8, 0, 4, 0.9, 0, 1.2]).fill({ color: 0xffffff });
     flash.position.set((ev.x + Math.cos(ev.angleRad) * 0.8) * TILE_PX, (ev.y + Math.sin(ev.angleRad) * 0.8) * TILE_PX - 2.5);
     flash.rotation = ev.angleRad;
     this.fxContainer.addChild(flash);
     this.clips.play(flash, 0.08, (t) => { flash.scale.set(big * (0.8 + t * 0.5), big * (1 - t * 0.7)); flash.alpha = 1 - t * 0.6; });
-    const count = isShotgun ? 8 : 4;
-    const spread = isShotgun ? 1.1 : 0.8;
-    const pColor = ev.source === 'turret' ? 0xffe37a : isShotgun ? 0xffcf6e : 0x9ef0ff;
+    const count = 4;
+    const spread = 0.8;
+    const pColor = ev.source === 'turret' ? 0xffe37a : 0x9ef0ff;
     for (let i = 0; i < count; i++) {
       const g = new Graphics();
       g.rect(-1.2, -1.2, 2.4, 2.4).fill({ color: pColor });

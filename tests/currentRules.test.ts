@@ -28,9 +28,9 @@ describe('지금 규칙', () => {
 
   it('철 장비와 요리를 제작 화면에서 만들 수 있다', () => {
     const sim = base(), made = new Set(sim.crafting.recipes.map((r) => r.outputId));
-    for (const id of [ItemId.Shotgun, ItemId.ShockMine, ItemId.IronSword, ItemId.IronAxe, ItemId.Stew, ItemId.MinerPie, ItemId.HealSoup]) expect(made.has(id), ItemId[id]).toBe(true);
-    // 총알은 손으로 만들지 않는다.
-    expect(made.has(ItemId.ShotgunAmmo) || made.has(ItemId.BasicAmmo)).toBe(false);
+    for (const id of [ItemId.Arrow, ItemId.IronArmor, ItemId.IronAxe, ItemId.Stew, ItemId.MinerPie, ItemId.HealSoup]) expect(made.has(id), ItemId[id]).toBe(true);
+    // 총과 총알은 없다.
+    expect(made.has(ItemId.BoltRifle) || made.has(ItemId.BasicAmmo) || made.has(ItemId.ShockMine)).toBe(false);
     for (const [id, n] of [[ItemId.Mushroom, 2], [ItemId.Fiber, 2]] as const) sim.player.inventory.addItem(id, n);
     expect(sim.tryCraft('heal_soup')).toBe(CraftResult.Success);
     expect(sim.player.inventory.countOf(ItemId.HealSoup)).toBe(1);
@@ -65,7 +65,7 @@ describe('지금 규칙', () => {
       expect(from, b.name).toContain(b.id === 'workshop' ? '가방 화면' : BENCH_NAMES[b.bench ?? 1]);
       expect(getItemDefinition(b.item).displayName, b.id).toBe(b.name);
     }
-    expect(openedByCore(2)).toEqual(expect.arrayContaining(['대포', '연구소', '소총']));
+    expect(openedByCore(2)).toEqual(expect.arrayContaining(['대포', '연구소']));
     expect(openedByCore(3)).toEqual(expect.arrayContaining(['화살 포탑', '끈끈이 늪']));
     for (const crate of FIELD_CARGO_LOOT) for (const { id } of crate) expect(isParkedItem(id), ItemId[id]).toBe(false);
     for (let seed = 1; seed < 20; seed++) expect(isParkedItem(new GameSimulation(seed, 256, { worldLayout: 'crash_site' }).world.generator.scoutRoute.bonus.id)).toBe(false);

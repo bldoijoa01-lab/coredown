@@ -9,45 +9,64 @@ const smithy = () => {
   const at = { x: Math.floor(sim.player.x) + 1, y: Math.floor(sim.player.y), layer: 0 };
   const tile = sim.world.getTile(at);
   sim.world.setTile(at, createTileWithObject(tile.ground, tile.biome, TileObjectType.Workbench));
-  sim.player.inventory.setSlot(0, { id: ItemId.WoodSpear, count: 1 });
-  for (const id of [ItemId.Crystal, ItemId.NestCrystal, ItemId.Claw]) sim['addStock'](id, 5);
+  sim.player.inventory.replaceAllSlots([]);
+  for (const id of [ItemId.Wood, ItemId.Stone, ItemId.Fiber, ItemId.IronOre]) sim['addStock'](id, 200);
+  for (const id of [ItemId.Crystal, ItemId.NestCrystal, ItemId.Claw, ItemId.Hide]) sim['addStock'](id, 10);
   return sim;
 };
+const slot = (sim: GameSimulation, id: ItemId) => sim.player.inventory.getSlotsSnapshot().findIndex((s) => s.id === id);
 
-describe('무기 특성', () => {
-  it('takes three materials and changes the weapon', () => {
+describe('부품 조합 무기', () => {
+  it('날·자루·끈 재료가 성능과 특성을 정한다', () => {
     const sim = smithy();
-    expect(sim.tryForge(0, [ItemId.Crystal, ItemId.Crystal, ItemId.NestCrystal])).toBe(true);
-    const spear = sim.player.inventory.getSlot(0);
-    expect(spear.forge?.by).toBe(sim.player.name);
-    expect(sim.stock.get(ItemId.Crystal)).toBe(3);
+    expect(sim.tryAssemble('spear', [ItemId.Claw, ItemId.Wood, ItemId.Hide], 0)).toBe(true);
+    const spear = sim.player.inventory.getSlot(slot(sim, ItemId.WoodSpear));
+    expect(spear.forge).toMatchObject({ by: sim.player.name, part: { prep: 0, level: 1, dur: 170, max: 170 } });
+    expect(sim.stock.get(ItemId.Claw)).toBe(9);
+    expect(sim.stock.get(ItemId.Wood)).toBe(272);
     const weapon = weaponFor(spear)!;
-    expect(weapon.chain?.targets).toBe(3);
-    expect(weapon.onHit?.leech).toBeGreaterThan(0);
+    expect(weapon.damage).toBeGreaterThan(18);
+    expect(weapon.onHit?.crit).toBeGreaterThan(0);
   });
 
-  it('keeps the forging through chests, saves and upgrades', () => {
-    const sim = smithy();
-    sim.tryForge(0, [ItemId.Claw, ItemId.Claw, ItemId.Claw]);
-    const forge = sim.player.inventory.getSlot(0).forge;
-    sim.player.inventory.transferSlotTo(0, sim.player.inventory);
-    expect(sim.player.inventory.getSlotsSnapshot().filter((s) => s.id === ItemId.WoodSpear)).toEqual([{ id: ItemId.WoodSpear, count: 1, forge }]);
-    sim['addStock'](ItemId.IronIngot, 10);
-    Object.assign(sim, { nearStations: () => new Set(['workshop', 'advanced']), coreLockedRecipe: () => false });
-    expect(sim.tryCraft('iron_sword')).toBe(0);
-    expect(sim.player.inventory.countOf(ItemId.WoodSpear)).toBe(0);
-    const sword = sim.player.inventory.getSlotsSnapshot().find((s) => s.id === ItemId.IronSword)!;
-    expect(sword.forge).toEqual(forge);
-    const loaded = deserializeSimulation(JSON.parse(JSON.stringify(serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' }))));
-    expect(loaded.player.inventory.getSlotsSnapshot().find((s) => s.id === ItemId.IronSword)?.forge).toEqual(forge);
+  it('가공은 숙련이 차야 하고, 만들수록 숙련이 오른다', () => {
+    const sim = smithy(), mats = [ItemId.Stone, ItemId.Wood, ItemId.Fiber];
+    expect(sim.tryAssemble('spear', mats, 1)).toBe(false);
+    for (let i = 0; i < 3; i++) expect(sim.tryAssemble('axe', mats, 0)).toBe(true);
+    expect(sim.craftLevel()).toBe(2);
+    expect(sim.tryAssemble('spear', mats, 1)).toBe(true);
+    expect(sim.tryAssemble('spear', mats, 2)).toBe(false);
+    // 검은 고급 제작대가 있어야 한다.
+    expect(sim.tryAssemble('sword', mats, 0)).toBe(false);
   });
 
-  it('burns what it hits', () => {
+  it('때릴 때마다 닳고, 다 닳으면 약해지며, 고치면 돌아온다', () => {
     const sim = smithy();
-    sim['addStock'](ItemId.FineCrystal, 3);
-    sim.tryForge(0, [ItemId.FineCrystal, ItemId.FineCrystal, ItemId.FineCrystal]);
+    sim.tryAssemble('spear', [ItemId.Crystal, ItemId.Wood, ItemId.Fiber], 0);
+    const i = slot(sim, ItemId.WoodSpear), full = sim.player.inventory.getSlot(i);
     const e = sim.spawnEnemy('tank', sim.player.x - 1.4, sim.player.y, 0, {});
-    sim.tick(0.05, { ...createEmptyInput(), primaryHeld: true, primaryPressed: true, aimWorldX: e.x, aimWorldY: e.y, selectedHotbarSlot: 0 });
-    expect(e.burnSeconds).toBeGreaterThan(0);
+    e.hp = e.maxHp = 9999;
+    sim.tick(0.05, { ...createEmptyInput(i), primaryHeld: true, primaryPressed: true, aimWorldX: e.x, aimWorldY: e.y });
+    expect(sim.player.inventory.getSlot(i).forge!.part!.dur).toBe(full.forge!.part!.dur - 1);
+    const worn = { ...full, forge: { ...full.forge!, part: { ...full.forge!.part!, dur: 0 } } };
+    expect(weaponFor(worn)!.damage).toBeLessThan(weaponFor(full)!.damage);
+    expect(weaponFor(worn)!.chain).toBeUndefined();
+    sim.player.inventory.setSlot(i, worn);
+    expect(sim.tryRepairWeapon(i)).toBe(true);
+    expect(sim.player.inventory.getSlot(i).forge!.part!.dur).toBe(full.forge!.part!.max);
+  });
+
+  it('저장해도 남고, 옛 총은 활로 바뀐다', () => {
+    const sim = smithy();
+    sim.tryAssemble('bow', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], 0, undefined, '첫 활');
+    sim.player.inventory.addItem(ItemId.BoltRifle, 1);
+    sim.player.inventory.addItem(ItemId.BasicAmmo, 12);
+    const loaded = deserializeSimulation(JSON.parse(JSON.stringify(serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' }))));
+    const bag = loaded.player.inventory;
+    expect(bag.countOf(ItemId.Bow)).toBe(2);
+    expect(bag.countOf(ItemId.Arrow)).toBe(12);
+    expect(bag.countOf(ItemId.BoltRifle) + bag.countOf(ItemId.BasicAmmo)).toBe(0);
+    expect(bag.getSlotsSnapshot().find((s) => s.forge?.name === '첫 활')?.forge?.part).toBeDefined();
+    expect(loaded.nights!.mastery?.[sim.player.name]).toBe(1);
   });
 });

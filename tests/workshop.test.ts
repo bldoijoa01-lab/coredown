@@ -40,29 +40,22 @@ const bench = (sim: core.GameSimulation, kind: 'advanced' | 'elite') => {
 };
 
 describe('공방과 개인 장비', () => {
-  it('makes gear only beside the workshop, each tier from the one before', () => {
+  it('makes gear only beside the workshop, the higher ones at higher benches', () => {
     const sim = world(), bag = sim.player.inventory;
     stock(sim);
     expect([sim.tryCraft('iron_armor'), sim.tryCraft('iron_pickaxe')]).toEqual([CraftResult.TechLocked, CraftResult.RequiresStation]);
     build(sim);
-    // 소총과 지뢰는 코어 Lv.2부터.
-    expect([sim.tryCraft('bolt_rifle'), sim.tryCraft('shock_mine')]).toEqual([CraftResult.TechLocked, CraftResult.TechLocked]);
-    sim['setCoreLevel'](2);
-    expect(sim.tryCraft('shock_mine')).toBe(CraftResult.Success);
-    expect(sim.tryCraft('bolt_rifle')).toBe(CraftResult.Success);
     // 2단계 장비는 제련 시대의 고급 제작대에서, 3단계는 첨단 제작대에서.
-    expect(sim.tryCraft('shotgun')).toBe(CraftResult.TechLocked);
+    expect(sim.tryCraft('iron_armor')).toBe(CraftResult.TechLocked);
     reachElite(sim);
-    expect(sim.tryCraft('shotgun')).toBe(CraftResult.RequiresStation);
+    expect(sim.tryCraft('iron_armor')).toBe(CraftResult.RequiresStation);
     bench(sim, 'advanced');
-    expect(sim.tryCraft('pierce_rifle')).toBe(CraftResult.RequiresStation);
+    expect(sim.tryCraft('core_armor')).toBe(CraftResult.RequiresStation);
     bench(sim, 'elite');
-    for (const id of ['shotgun', 'pierce_rifle', 'iron_armor', 'core_armor']) expect(sim.tryCraft(id), id).toBe(CraftResult.Success);
-    bag.addItem(ItemId.WoodSpear, 1);
-    for (const id of ['iron_sword', 'great_sword']) expect(sim.tryCraft(id), id).toBe(CraftResult.Success);
-    expect([ItemId.PierceRifle, ItemId.GreatSword, ItemId.CoreArmor].map((id) => bag.countOf(id))).toEqual([1, 1, 1]);
-    expect([ItemId.BoltRifle, ItemId.Shotgun, ItemId.WoodSpear, ItemId.IronSword, ItemId.IronArmor].map((id) => bag.countOf(id))).toEqual([0, 0, 0, 0, 0]);
-    expect(sim.stock.get(ItemId.BossHeart)).toBe(297);
+    for (const id of ['iron_armor', 'core_armor']) expect(sim.tryCraft(id), id).toBe(CraftResult.Success);
+    expect([ItemId.IronArmor, ItemId.CoreArmor].map((id) => bag.countOf(id))).toEqual([0, 1]);
+    // 무기는 부품 조합으로만 만든다.
+    expect(['bolt_rifle', 'iron_sword', 'great_sword'].map((id) => sim.crafting.getRecipe(id))).toEqual([undefined, undefined, undefined]);
     expect(sim.crafting.getRecipe('copper_sword')).toBeUndefined();
   });
 

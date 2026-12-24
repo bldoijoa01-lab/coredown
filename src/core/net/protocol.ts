@@ -71,7 +71,8 @@ export function generateRoomCode(length = 6): string {
 
 export type PlayerAction =
   | { type: 'craft'; recipeId: string }
-  | { type: 'forge'; slot: number; mats: readonly ItemId[]; name?: string }
+  | { type: 'assemble'; weapon: string; mats: readonly ItemId[]; prep: number; name?: string }
+  | { type: 'repair_weapon'; slot: number }
   | { type: 'transfer_to_chest'; playerSlotIndex: number }
   | { type: 'transfer_to_player'; chestSlotIndex: number }
   | { type: 'swap_slots'; indexA: number; indexB: number }

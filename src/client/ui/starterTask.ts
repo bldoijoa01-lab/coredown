@@ -49,7 +49,7 @@ const NAMES: Partial<Record<ItemId, string>> = {
   [ItemId.Wood]: '목재', [ItemId.Stone]: '돌', [ItemId.Fiber]: '섬유', [ItemId.CopperOre]: '붉은 크리스탈',
 };
 
-const SPEARS = [ItemId.WoodSpear, ItemId.CopperSword, ItemId.IronSword, ItemId.BoltRifle, ItemId.Shotgun, ItemId.StormSpear, ItemId.FrostBlade, ItemId.BurstRifle, ItemId.GreatSword, ItemId.PierceRifle];
+const SPEARS = [ItemId.WoodSpear, ItemId.CopperSword, ItemId.IronSword, ItemId.BattleAxe, ItemId.Club, ItemId.Bow, ItemId.StormSpear, ItemId.FrostBlade, ItemId.BurstRifle, ItemId.GreatSword];
 const PICKAXES = [ItemId.StonePickaxe, ItemId.CopperPickaxe, ItemId.IronPickaxe];
 
 export function hasStarterGear(count: (id: ItemId) => number): boolean {
@@ -188,9 +188,9 @@ export interface GrowthState {
 /** 연구소 뒤로는 시키지 않고, 시대가 바뀔 때 새로 열린 것과 다음 시대 조건만 알려 준다. */
 const ERA_WORDS: readonly (readonly [string, string])[] = [
   ['이제부턴 네 마음대로', `급할 것 없이 키워 봐. 연구소의 연구를 다 마치고, 낮에 코어에서 대습격을 불러 이기면 2시대가 열려. 막히면 안내서(B)의 ‘열리는 순서’를 봐.`],
-  ['2시대가 열렸어', '이제 ‘고급 제작대’를 만들 수 있어. 전투검·산탄총·철 갑옷이 거기서 나와. ‘전초기지’를 연구하면 먼 곳에 두 번째 기지도 세울 수 있어. 다음 시대 조건은 연구소에 적혀 있어.'],
+  ['2시대가 열렸어', '이제 ‘고급 제작대’를 만들 수 있어. 검·철 갑옷이 거기서 나와. ‘전초기지’를 연구하면 먼 곳에 두 번째 기지도 세울 수 있어. 다음 시대 조건은 연구소에 적혀 있어.'],
   ['3시대가 열렸어', '박격포와 방전 코일이 열렸어. 이제 먼 곳에 거대 둥지도 생겨. 여왕이 품은 보스의 심장은 3단계 장비와 로켓에 들어가. 다음 시대로 가려면 고대 칩도 모아 둬.'],
-  ['4시대가 열렸어', '고대 칩 하나로 ‘첨단 제작대’를 만들어. 레이저 포탑과 보호막, 핵 대검·관통총·핵 갑옷이 거기서 나와. 이제 조립기가 합금판도 만들어.'],
+  ['4시대가 열렸어', '고대 칩 하나로 ‘첨단 제작대’를 만들어. 레이저 포탑과 보호막, 대검·핵 갑옷이 거기서 나와. 이제 조립기가 합금판도 만들어.'],
   ['로켓을 만들 때야', '드디어 우주 시대야! 첨단 제작대 곁에서 C를 눌러 ‘탈출 로켓’을 만들고, 연결기가 닿는 곳에 놓아. 부품 다섯을 조립하면 집에 갈 수 있어.'],
 ];
 export function growthTask(s: GrowthState): StarterTask {

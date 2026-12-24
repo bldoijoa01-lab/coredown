@@ -2,7 +2,7 @@ import { ERA_NAMES, LAB_PER_SECOND, MAX_TIER, RESEARCH_EFFECT, createTech, curre
 import { BUG_SPEED, DAY_EVENTS, EVENT_MAX, ROBOT_SPEED, merchantOffers, type DayEvent, type DayEventKind } from './dayEvents';
 import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost, type Region } from './outposts';
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
-import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, BENCH_NAMES, DEFENSE, PLATE_ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, BULLET_CARRY, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS, DRAG_BUILDINGS, buildingForItem, openedByCore, openedByEra } from './build';
+import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, BENCH_NAMES, DEFENSE, PLATE_ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS, DRAG_BUILDINGS, buildingForItem, openedByCore, openedByEra } from './build';
 import { isParkedCard } from './dawnCards';
 import { CAVE_ROOMS, caveRoomTiles, CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, ELEVATOR_TIER, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
@@ -12,8 +12,9 @@ import { BUFF_TOASTS, CROPS, FARM, FOODS, HARVEST_YIELD, LUNCH_DASH_MULT, PIE_MI
 import { CLAIM_BLOCKED_SECONDS, CLAIM_BUDGET } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
-import { FORGEABLE, FORGE_SLOTS, MATERIALS, forgeText, guardMultiplier, weaponFor } from '../combat/forge';
-import { FIST, getWeaponByItemId, type OnHit, type WeaponDefinition } from '../combat/weaponCatalog';
+import { forgeText, guardMultiplier, weaponFor } from '../combat/forge';
+import { PREPS, PART_TABLES, CRAFTED, assembleCost, durabilityOf, findCrafted, masteryLevel, repairCost } from '../combat/crafted';
+import { FIST, type OnHit, type WeaponDefinition } from '../combat/weaponCatalog';
 import { weatherAt, type Weather } from './weather';
 import { BALANCE, CORE_LEVELS, getSolarEfficiency, type Difficulty } from '../config/balance';
 import {
@@ -35,7 +36,7 @@ import {
   getTierDisplayName,
   isPreservedOnDeath,
   isStackEmpty,
-  type Forge, type ItemStack,
+  type ItemStack,
 } from '../items/itemTypes';
 import { getTechDefinition, type TechId } from '../items/researchCatalog';
 import type { SimEventPacket } from '../net/protocol';
@@ -981,7 +982,6 @@ export class GameSimulation {
     this.tickPlanters(safeDt, isNight);
     this.tickMiners(safeDt);
     this.tickWorkshops(safeDt);
-    this.refillBullets();
     this.tickCave(safeDt);
     for (const p of this.getConnectedPlayers()) this.tickFood(p, safeDt, inputs.get(p.id));
     this.tickFurnaces(safeDt);
@@ -2149,7 +2149,7 @@ export class GameSimulation {
   /** 새벽마다 물건을 주는 카드. only가 있으면 그 카드만 준다. */
   private giveDawnGifts(only?: CardId): void {
     const gifts: ReadonlyArray<readonly [CardId, ItemId, number]> = [
-      ['mines', ItemId.ShockMine, CARD_FX.MINES_PER_PLAYER], ['decoy', ItemId.DecoyBeaconItem, CARD_FX.DECOYS_PER_PLAYER], ['molotov', ItemId.Molotov, CARD_FX.MOLOTOVS_PER_PLAYER],
+      ['mines', ItemId.Arrow, CARD_FX.ARROWS_PER_PLAYER], ['decoy', ItemId.DecoyBeaconItem, CARD_FX.DECOYS_PER_PLAYER],
     ];
     for (const [card, item, count] of gifts) {
       if (only ? card !== only : !this.hasCard(card)) continue;
@@ -3458,8 +3458,8 @@ export class GameSimulation {
 
     if (!isStackEmpty(held) && heldDef.category === ItemCategory.Weapon) {
       const weapon = weaponFor(held);
-      if (weapon && (weapon.kind === 'thrown_explosive' ? input.primaryPressed : true)) {
-        this.useWeaponFor(p, weapon, input.aimWorldX, input.aimWorldY);
+      if (weapon) {
+        this.useWeaponFor(p, weapon);
       }
       return;
     }
@@ -3479,7 +3479,7 @@ export class GameSimulation {
 
     // 무기가 없어도 앞에 적이나 둥지가 닿으면 주먹이 먼저 나간다. 놓을 물건을 들었을 때는 놓는다.
     if ((isStackEmpty(held) || heldDef.category !== ItemCategory.Placeable) && !p.primaryLocked && this.fistReaches(p)) {
-      this.useWeaponFor(p, FIST, input.aimWorldX, input.aimWorldY);
+      this.useWeaponFor(p, FIST);
       return;
     }
 
@@ -3804,7 +3804,7 @@ export class GameSimulation {
     return this.enemies.some((e) => !e.burrowed && touches(e)) || this.nests.some(touches);
   }
 
-  private useWeaponFor(p: PlayerState, weapon: WeaponDefinition, aimWorldX: number, aimWorldY: number): void {
+  private useWeaponFor(p: PlayerState, weapon: WeaponDefinition): void {
     if (p.attackCooldownTimer > 0) {
       return;
     }
@@ -3848,6 +3848,7 @@ export class GameSimulation {
         }
       }
       if (weapon.chain && struck[0]) this.chainLightning(struck, weapon.chain);
+      if (struck.length) this.wearHeld(p, weapon);
       for (let i = this.nests.length - 1; i >= 0; i--) {
         const n = this.nests[i];
         if (n.layer !== p.layer) continue;
@@ -3872,6 +3873,7 @@ export class GameSimulation {
         return;
       }
       p.attackCooldownTimer = weapon.cooldown;
+      this.wearHeld(p, weapon);
       const pellets = Math.max(1, weapon.pelletCount ?? 1);
       const spread = weapon.spreadRad ?? 0;
       for (let i = 0; i < pellets; i++) {
@@ -3900,74 +3902,6 @@ export class GameSimulation {
       }
       return;
     }
-
-    if (weapon.kind === 'place_mine') {
-      const dx = aimWorldX - p.x;
-      const dy = aimWorldY - p.y;
-      const dist = Math.min(weapon.range, Math.hypot(dx, dy));
-      const mx = p.x + Math.cos(angle) * dist;
-      const my = p.y + Math.sin(angle) * dist;
-      const tc = { x: Math.floor(mx), y: Math.floor(my), layer: p.layer };
-      const tile = this.world.getTile(tc);
-      if (tile.ground === GroundType.Lava || isObjectSolid(tile.object)) {
-        this.emitToast('막힌 지형이나 용암 위에는 지뢰를 설치할 수 없습니다.', p.id);
-        p.attackCooldownTimer = 0.25;
-        return;
-      }
-      if (this.mines.length >= BALANCE.SHOCK_MINE_MAX_ACTIVE) {
-        this.emitToast(`지뢰는 최대 ${BALANCE.SHOCK_MINE_MAX_ACTIVE}개까지 설치할 수 있습니다.`, p.id);
-        p.attackCooldownTimer = 0.25;
-        return;
-      }
-      if (weapon.consumable) {
-        p.inventory.removeAt(p.selectedHotbarSlot, 1);
-      }
-      p.attackCooldownTimer = weapon.cooldown;
-      this.mines.push({
-        id: this.nextEntityId++,
-        x: mx,
-        y: my,
-        layer: p.layer,
-        armTimer: weapon.fuseSeconds,
-        armed: weapon.fuseSeconds <= 0,
-        triggerRadius: BALANCE.SHOCK_MINE_TRIGGER_RADIUS,
-        blastRadius: weapon.blastRadius,
-        damage: weapon.damage,
-        knockback: weapon.knockback,
-        ownerPlayerId: p.id,
-      });
-      this.emitToast('충격 지뢰 설치! (0.8초 후 작동 · 아군 피해 주의)', p.id);
-      return;
-    }
-
-    if (weapon.kind === 'thrown_explosive') {
-      if (weapon.consumable) {
-        p.inventory.removeAt(p.selectedHotbarSlot, 1);
-      }
-      p.attackCooldownTimer = weapon.cooldown;
-      const dx = aimWorldX - p.x;
-      const dy = aimWorldY - p.y;
-      const dist = Math.min(weapon.range, Math.hypot(dx, dy));
-      const tx = p.x + Math.cos(angle) * dist;
-      const ty = p.y + Math.sin(angle) * dist;
-      this.grenades.push({
-        id: this.nextEntityId++,
-        x: p.x,
-        y: p.y,
-        layer: p.layer,
-        startX: p.x,
-        startY: p.y,
-        targetX: tx,
-        targetY: ty,
-        fuseTimer: weapon.fuseSeconds,
-        maxFuse: weapon.fuseSeconds,
-        damage: weapon.damage,
-        blastRadius: weapon.blastRadius,
-        knockback: weapon.knockback,
-        ownerPlayerId: p.id,
-        ...(weapon.burnSeconds ? { safe: true, burn: weapon.burnSeconds } : {}),
-      });
-    }
   }
 
   private spawnProjectile(
@@ -3992,7 +3926,7 @@ export class GameSimulation {
       ...(burst ? { burst } : {}),
       ...(armorPierce ? { armorPierce } : {}),
       ...(this.hasCard('pierce') ? { pierce: CARD_FX.PIERCE, hitIds: [] } : {}),
-      ...(weaponId === 'bolt_rifle' || weaponId === 'burst_rifle' || weaponId === 'pierce_rifle' ? { rifle: true } : {}),
+      ...(weaponId === 'bow' || weaponId === 'burst_rifle' ? { rifle: true } : {}),
       id: this.nextEntityId++,
       source,
       x: x + Math.cos(angleRad) * 0.45,
@@ -4819,10 +4753,6 @@ export class GameSimulation {
       if (planter && byPlayer && CROPS[planter.crop]) byPlayer.inventory.addItem(planter.crop, 1);
       this.planters.delete(key);
     } else if (broken === TileObjectType.Turret) {
-      const t = this.turrets.get(key);
-      if (t && byPlayer && t.ammo > 0) {
-        byPlayer.inventory.addItem(ItemId.BasicAmmo, t.ammo);
-      }
       this.turrets.delete(key);
       if (!byPlayer && this.hasCard('lastblast')) this.burstAt(target.x + 0.5, target.y + 0.5, target.layer, CARD_FX.LAST_BLAST, -1);
     }
@@ -5880,6 +5810,27 @@ continue;
   }
 
   /** 옛 저장: 없앤 드론 격납고·통신 안테나·온실에 넣은 재료와 드론이 모은 것을 창고에 돌려주고 자리를 비운다. */
+  /** 총을 없앤 뒤의 옛 저장: 총은 활로, 총알은 화살로, 던지는 무기·지뢰는 재료로 바꾼다. */
+  private adoptDurangoArms(): void {
+    const guns: ReadonlySet<ItemId> = new Set([ItemId.BoltRifle, ItemId.Shotgun, ItemId.PierceRifle]);
+    const rounds: ReadonlySet<ItemId> = new Set([ItemId.BasicAmmo, ItemId.ShotgunAmmo]);
+    const boom: ReadonlySet<ItemId> = new Set([ItemId.FragGrenade, ItemId.Molotov, ItemId.ShockMine]);
+    const inventories = [...[...this.players.values()].map((p) => p.inventory), ...this.chests.values()];
+    for (const inventory of inventories) inventory.getSlotsSnapshot().forEach((slot, i) => {
+      if (guns.has(slot.id)) inventory.setSlot(i, { ...slot, id: ItemId.Bow });
+      else if (rounds.has(slot.id)) inventory.setSlot(i, { ...slot, id: ItemId.Arrow });
+      else if (boom.has(slot.id)) {
+        inventory.setSlot(i, { id: ItemId.None, count: 0 });
+        this.addStock(ItemId.Stone, slot.count * 5);
+        this.addStock(ItemId.Wood, slot.count * 3);
+      }
+    });
+    for (const bag of this.dropBags) for (const item of bag.items) {
+      if (guns.has(item.id)) item.id = ItemId.Bow;
+      else if (rounds.has(item.id) || boom.has(item.id)) item.id = boom.has(item.id) ? ItemId.Stone : ItemId.Arrow;
+    }
+  }
+
   public adoptRemovedModules(old: RemovedModules): void {
     const refund = (id: ItemId, count: number): void => { if (count > 0) this.stock.set(id, (this.stock.get(id) ?? 0) + count); };
     for (const given of [old.hangarContributions, old.antennaContributions, old.greenhouseContributions]) for (const [id, count] of given ?? []) refund(id, count);
@@ -5896,6 +5847,7 @@ continue;
 
   /** 옛 저장: 구리 주괴는 붉은 크리스탈로, 광맥 위 채굴기는 광맥을 남기고 값을 창고에 돌려준다. */
   public adoptCrystalRules(): void {
+    this.adoptDurangoArms();
     const ingots = this.stock.get(ItemId.CopperIngot) ?? 0;
     if (ingots) {
       this.stock.delete(ItemId.CopperIngot);
@@ -6392,44 +6344,19 @@ return;
     }
   }
 
-  /** 탄약 공장: 한 번에 포탑 특수탄과 내 총알을 각각 재료 하나로 만든다. 가득 찬 쪽은 만들지 않는다. */
+  /** 탄약 공장: 재료 하나로 포탑 특수탄을 만든다. 가득 차면 쉰다. */
   private tickAmmoFactory(key: string, coord: TileCoord, dt: number, hubs: Hub[]): void {
     const n = this.nights;
     if (!n || !this.isLinked(coord, hubs)) { this.workSeconds.delete(key); return; }
     const ammo = (n.ammo ??= { type: 'pierce', charges: 0 });
     const material = AMMO_COST[ammo.type];
     const count = (id: ItemId) => this.stock.get(id) ?? 0;
-    const turret = ammo.charges < AMMO.CAP && count(material) > 0;
-    const bullets = (n.bullets ?? 0) < AMMO.BULLET_CAP && count(ItemId.CopperOre) > 0;
-    if (!turret && !bullets) { this.workSeconds.delete(key); return; }
+    if (ammo.charges >= AMMO.CAP || count(material) <= 0) { this.workSeconds.delete(key); return; }
     const time = (this.workSeconds.get(key) ?? 0) + dt;
     if (time < AMMO.SECONDS) { this.workSeconds.set(key, time); return; }
     this.workSeconds.set(key, 0);
-    if (turret) {
-      this.stock.set(material, count(material) - 1);
-      ammo.charges = Math.min(AMMO.CAP, ammo.charges + AMMO.SHOTS);
-    }
-    if (bullets && count(ItemId.CopperOre) > 0) {
-      this.stock.set(ItemId.CopperOre, count(ItemId.CopperOre) - 1);
-      n.bullets = Math.min(AMMO.BULLET_CAP, (n.bullets ?? 0) + AMMO.BULLETS);
-    }
-  }
-
-  /** 기지에 돌아오면 가진 총의 총알이 저절로 찬다. */
-  private refillBullets(): void {
-    const n = this.nights, core = this.coreCoord;
-    if (!n?.bullets || !core) return;
-    for (const p of this.players.values()) {
-      if (!p.connected || !p.isAlive || p.layer !== core.layer || Math.hypot(core.x + .5 - p.x, core.y + .5 - p.y) > CONNECT_RADIUS) continue;
-      const guns = new Set(p.inventory.getSlotsSnapshot().map((slot) => getWeaponByItemId(slot.id)?.ammoId));
-      for (const id of guns) {
-        const carry = id === undefined ? undefined : BULLET_CARRY[id];
-        if (id === undefined || !carry) continue;
-        const want = Math.min(carry - p.inventory.countOf(id), n.bullets);
-        if (want <= 0) continue;
-        n.bullets -= want - p.inventory.addItem(id, want);
-      }
-    }
+    this.stock.set(material, count(material) - 1);
+    ammo.charges = Math.min(AMMO.CAP, ammo.charges + AMMO.SHOTS);
   }
 
   private tickFurnaces(dt: number): void {
@@ -8857,12 +8784,11 @@ return;
     const cut = [...this.turrets.values(), ...this.miners.values(), ...this.furnaces.values(), ...this.assemblers.values()]
       .filter((m) => !this.isLinked(m.coord, hubs) || full.has(tileKey(m.coord))).length;
     const hurt = this.world.getModifiedTiles().filter(({ newTile }) => isPlayerBuiltStructure(newTile.object) && newTile.objectHp < newTile.objectMaxHp).length;
-    const guns = [...this.players.values()].flatMap((p) => p.inventory.getSlotsSnapshot()
-      .map((slot) => getWeaponByItemId(slot.id)?.ammoId).filter((id): id is ItemId => !!id).map((id) => p.inventory.countOf(id)));
+    const dry = [...this.players.values()].some((p) => (p.inventory.countOf(ItemId.Bow) || p.inventory.countOf(ItemId.BurstRifle)) && !p.inventory.countOf(ItemId.Arrow));
     const lines = [
       cut ? `멈춘 설비 ${cut}개(연결기)` : '',
       hurt ? `다친 건물 ${hurt}개(우클릭 꾹)` : '',
-      guns.includes(0) && !(this.nights?.bullets ?? 0) ? '총알 없음(탄약 공장)' : '',
+      dry ? '화살 없음(C에서 만들기)' : '',
     ].filter(Boolean);
     this.duskMemo = { stamp, lines };
     return lines;
@@ -9084,42 +9010,69 @@ return;
     if (recipe.station && !this.nearStations(p.id).has(recipe.station)) return CraftResult.RequiresStation;
     if (recipe.ingredients.some((i) => this.teamCount(i.id, p.id) < i.count) || this.chips < (recipe.chips ?? 0)) return CraftResult.MissingIngredients;
     if (!p.inventory.canFit(recipe.outputId, recipe.outputCount)) return CraftResult.InventoryFull;
-    let forge: Forge | undefined;
-    let rest = recipe.ingredients;
-    if (FORGEABLE.has(recipe.outputId)) {
-      const slots = p.inventory.getSlotsSnapshot();
-      const from = slots.findIndex((s) => s.forge && rest.some((i) => i.id === s.id));
-      if (from >= 0) {
-        forge = slots[from]!.forge;
-        p.inventory.removeAt(from, 1);
-        rest = rest.map((i) => (i.id === slots[from]!.id ? { ...i, count: i.count - 1 } : i)).filter((i) => i.count > 0);
-      }
-    }
-    this.spend(p, rest);
+    this.spend(p, recipe.ingredients);
     this.spendChips(recipe.chips ?? 0);
-    p.inventory.addStack({ id: recipe.outputId, count: recipe.outputCount, ...(forge ? { forge } : {}) });
+    p.inventory.addItem(recipe.outputId, recipe.outputCount);
     return CraftResult.Success;
   }
 
-  /** 제작소 곁에서 손에 든 무기에 재료 세 개를 넣는다. 전에 넣은 재료는 사라진다. */
-  public tryForge(slot: number, mats: readonly ItemId[], playerId = this.localPlayerId, rawName: unknown = ''): boolean {
+  /** 그 사람의 제작 숙련 단계(1~5). */
+  public craftLevel(playerId = this.localPlayerId): number {
     const p = this.players.get(playerId);
-    if (!p || !p.isAlive) return false;
-    const stack = p.inventory.getSlot(slot);
-    if (!FORGEABLE.has(stack.id) || mats.length !== FORGE_SLOTS || !mats.every((id) => MATERIALS[id])) return false;
-    if (!this.nearStations(p.id).has('workshop')) { this.emitToast('제작소 곁에서만 재료를 넣을 수 있어요.', p.id); return false; }
-    const need = new Map<ItemId, number>();
-    for (const id of mats) need.set(id, (need.get(id) ?? 0) + MATERIALS[id]!.cost);
-    const cost = [...need].map(([id, count]) => ({ id, count }));
+    return masteryLevel((p && this.nights?.mastery?.[p.name]) ?? 0);
+  }
+
+  /** 제작대 곁에서 날·자루·끈 재료를 골라 무기를 만든다. */
+  public tryAssemble(type: unknown, mats: readonly ItemId[], prep: number, playerId = this.localPlayerId, rawName: unknown = ''): boolean {
+    const p = this.players.get(playerId), spec = findCrafted(type);
+    // 네트워크에서 온 값이라 모양부터 확인한다.
+    if (!p?.isAlive || !spec || !Array.isArray(mats) || mats.length !== 3 || !mats.every((id, i) => PART_TABLES[i]![id as ItemId]) || !Number.isInteger(prep) || prep < 0 || prep > 7) return false;
+    if (!this.nearStations(p.id).has(spec.station)) { this.emitToast(`${BENCH_NAMES[spec.station === 'elite' ? 3 : spec.station === 'advanced' ? 2 : 1]} 곁에서만 만들 수 있어요.`, p.id); return false; }
+    if (this.nights && spec.era && this.era < spec.era) { this.emitToast(`‘${ERA_NAMES[spec.era - 1]}’ 시대가 되면 만들 수 있어요.`, p.id); return false; }
+    const level = this.craftLevel(p.id);
+    const locked = PREPS.find((x, i) => prep & (1 << i) && x.level > level);
+    if (locked) { this.emitToast(`‘${locked.name}’는 숙련 ${locked.level}단계부터 할 수 있어요.`, p.id); return false; }
+    const cost = assembleCost(spec, mats, prep);
     if (cost.some((c) => this.teamCount(c.id, p.id) < c.count)) { this.emitToast('재료가 부족합니다.', p.id); return false; }
+    if (!p.inventory.getSlotsSnapshot().some((s) => s.id === ItemId.None)) { this.emitToast('가방에 빈칸이 필요해요.', p.id); return false; }
     this.spend(p, cost);
-    // 네트워크에서 온 값이라 길이를 자르고 제어 문자를 뺀다. 비우면 전 이름이 남는다.
-    const typed = typeof rawName === 'string' ? Array.from(rawName.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()).slice(0, 12).join('') : '';
-    const name = typed || stack.forge?.name;
-    const forge = { mats: [...mats], by: p.name, ...(name ? { name } : {}) };
-    p.inventory.setSlot(slot, { ...stack, forge });
-    this.emitToast(`${getItemDefinition(stack.id).displayName}에 ‘${forgeText(forge)}’ 특성을 넣었어요!`, p.id);
+    const max = durabilityOf(mats, prep, level);
+    const name = typeof rawName === 'string' ? Array.from(rawName.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()).slice(0, 12).join('') : '';
+    const forge = { mats: [...mats], by: p.name, ...(name ? { name } : {}), part: { prep, level, dur: max, max } };
+    p.inventory.addStack({ id: spec.item, count: 1, forge });
+    if (this.nights) {
+      const xp = (this.nights.mastery?.[p.name] ?? 0) + 1;
+      (this.nights.mastery ??= {})[p.name] = xp;
+      if (masteryLevel(xp) > level) this.emitToast(`🔨 제작 숙련 ${masteryLevel(xp)}단계가 됐어요!`, p.id);
+    }
+    if (spec.id === 'spear') this.guideFlags.add('craft:wood_spear');
+    this.emitToast(`${spec.name} 완성! ${forgeText(forge)}`, p.id);
+    this.threat.addActivity(0.5);
     return true;
+  }
+
+  /** 닳은 무기를 제작대 곁에서 날·끈 재료로 고친다. */
+  public tryRepairWeapon(slot: number, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    if (!p?.isAlive || !Number.isInteger(slot)) return false;
+    const stack = p.inventory.getSlot(slot);
+    const spec = CRAFTED.find((c) => c.item === stack.id), part = stack.forge?.part;
+    if (!spec || !part || part.dur >= part.max) return false;
+    if (!this.nearStations(p.id).has('workshop')) { this.emitToast('제작소 곁에서 고칠 수 있어요.', p.id); return false; }
+    const cost = repairCost(spec, stack.forge!);
+    if (cost.some((c) => this.teamCount(c.id, p.id) < c.count)) { this.emitToast('고칠 재료가 부족합니다.', p.id); return false; }
+    this.spend(p, cost);
+    p.inventory.setSlot(slot, { ...stack, forge: { ...stack.forge!, part: { ...part, dur: part.max } } });
+    this.emitToast(`${spec.name}을(를) 고쳤어요.`, p.id);
+    return true;
+  }
+
+  /** 손에 든 부품 무기가 한 번 닳는다. */
+  private wearHeld(p: PlayerState, weapon: WeaponDefinition): void {
+    const slot = p.selectedHotbarSlot, stack = p.inventory.getSlot(slot), part = stack.forge?.part;
+    if (stack.id !== weapon.itemId || !part || part.dur <= 0) return;
+    p.inventory.setSlot(slot, { ...stack, forge: { ...stack.forge!, part: { ...part, dur: part.dur - 1 } } });
+    if (part.dur === 1) this.emitToast('⚠ 무기가 다 닳았어요. 힘이 절반이에요. 제작소에서 고치세요.', p.id);
   }
 
   /** 코어 등급이 모자라 잠긴 제작법인가. */

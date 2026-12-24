@@ -62,24 +62,3 @@ describe('red crystal and side mining', () => {
     expect(back.world.getTile(miner.coord).object).toBe(core.TileObjectType.CopperOreWall);
   });
 });
-
-describe('bullets from the factory', () => {
-  it('fills a gun carrier near the core up to the carry limit', () => {
-    const sim = world();
-    const c = sim.coreCoord!;
-    const at = { x: c.x + 3, y: c.y - 3, layer: 0 };
-    sim.world.setTile(at, { ...sim.world.getTile(at), object: core.TileObjectType.None, objectHp: 0, objectMaxHp: 0 });
-    sim.player.x = at.x - 1.5; sim.player.y = at.y + .5;
-    sim.stock.set(core.ItemId.Wood, 100); sim.stock.set(core.ItemId.Stone, 100); sim.stock.set(core.ItemId.CopperOre, 50);
-    expect(sim.tryBuild('ammo', at.x, at.y)).toBe(true);
-    sim.player.inventory.addItem(core.ItemId.BoltRifle, 1);
-    run(sim, 9);
-    expect(sim.player.inventory.countOf(core.ItemId.BasicAmmo)).toBe(core.AMMO.BULLETS);
-    run(sim, 80);
-    expect(sim.player.inventory.countOf(core.ItemId.BasicAmmo)).toBe(core.BULLET_CARRY[core.ItemId.BasicAmmo]);
-    sim.player.x = c.x + 40;
-    sim.player.inventory.removeItem(core.ItemId.BasicAmmo, 20);
-    run(sim, 2);
-    expect(sim.player.inventory.countOf(core.ItemId.BasicAmmo)).toBe(40);
-  });
-});

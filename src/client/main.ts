@@ -210,7 +210,7 @@ async function bootstrap(): Promise<void> {
       }),
       sim.onMeleeSwing(() => sfx.playMelee()),
       sim.onShot((ev) => {
-        if (ev.weaponId === 'shotgun') sfx.playShotgun();
+        if (ev.weaponId === 'bow' || ev.weaponId === 'burst_rifle') sfx.playBow();
         else sfx.playShot(ev.source === 'turret');
       }),
       sim.onExplosion(() => sfx.playExplosion()),

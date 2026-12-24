@@ -132,31 +132,20 @@ describe('Coredown Stage 3 (Multiplayer, Co-op Consensus & Persistence)', () => 
     expect(sim.coreProposal).toBeNull();
   });
 
-  it('supports 3s hold teammate revive (pausing bleedout), grenade friendly fire, and no direct-hit teamkill', () => {
+  it('supports 3s hold teammate revive (pausing bleedout), and no direct-hit teamkill', () => {
     const sim = new GameSimulation(42, 256, { localPlayerId: 'p1', localPlayerName: 'P1' });
     const p2 = sim.addOrReconnectPlayer('p2', 'P2')!;
     p2.x = 1.5;
     p2.y = 0.5;
 
-    // Direct rifle shot does not hurt teammate
-    sim.player.inventory.addItem(ItemId.BoltRifle, 1);
-    sim.player.inventory.addItem(ItemId.BasicAmmo, 2);
+    // Direct arrow shot does not hurt teammate
+    sim.player.inventory.addItem(ItemId.Bow, 1);
+    sim.player.inventory.addItem(ItemId.Arrow, 2);
     const rifleSlot = 1;
     const p2HpBefore = p2.hp;
     sim.tick(0.02, { ...createEmptyInput(rifleSlot), aimWorldX: 5, aimWorldY: 0.5, primaryPressed: true });
     for (let i = 0; i < 8; i++) sim.tick(0.02, createEmptyInput(rifleSlot));
     expect(p2.hp).toBe(p2HpBefore);
-
-    // FragGrenade hurts BOTH players inside blast radius
-    sim.player.inventory.addItem(ItemId.FragGrenade, 1);
-    const grenSlot = 3;
-    sim.player.invulnTimer = 0;
-    p2.invulnTimer = 0;
-    sim.tick(0.6, createEmptyInput(grenSlot));
-    sim.tick(0.02, { ...createEmptyInput(grenSlot), aimWorldX: 1.2, aimWorldY: 0.5, primaryPressed: true });
-    sim.tick(1.05, createEmptyInput(grenSlot));
-    expect(sim.player.hp).toBe(100 - Math.round(65 * 0.45));
-    expect(p2.hp).toBe(100 - Math.round(65 * 0.45));
 
     // Down P2 and verify E hold pauses bleedout and revives after 3.0s to 40% HP
     p2.invulnTimer = 0;
@@ -223,7 +212,7 @@ describe('Coredown Stage 3 (Multiplayer, Co-op Consensus & Persistence)', () => 
       createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TileObjectType.Chest),
     );
     const inv = new Inventory(16);
-    inv.addItem(ItemId.BasicAmmo, 25);
+    inv.addItem(ItemId.Arrow, 25);
     sim.chests.set(tileKey(chestCoord), inv);
 
     sim.furnaces.set(tileKey({ x: 2, y: 2, layer: 0 }), {
@@ -263,7 +252,7 @@ describe('Coredown Stage 3 (Multiplayer, Co-op Consensus & Persistence)', () => 
     expect(restored.difficulty).toBe('hard');
     expect(restored.hardcore).toBe(true);
     expect(restored.world.getTile(wallCoord).object).toBe(TileObjectType.StoneWallBuilt);
-    expect(restored.chests.get(tileKey(chestCoord))?.countOf(ItemId.BasicAmmo)).toBe(25);
+    expect(restored.chests.get(tileKey(chestCoord))?.countOf(ItemId.Arrow)).toBe(25);
     expect(restored.furnaces.get(tileKey({ x: 2, y: 2, layer: 0 }))?.fuel).toBe(4);
     expect(restored.turrets.get(tileKey({ x: 1, y: 2, layer: 0 }))?.ammo).toBe(12);
     expect(restored.players.get('p2')?.inventory.countOf(ItemId.IronOre)).toBe(7);

@@ -433,8 +433,11 @@ export class WebRtcHostTransport implements IGameTransport {
     }
   }
 
-  public requestForge(slot: number, mats: readonly ItemId[], name?: string): void {
-    this.sim.tryForge(slot, mats, undefined, name);
+  public requestAssemble(type: string, mats: readonly ItemId[], prep: number, name?: string): void {
+    this.sim.tryAssemble(type, mats, prep, undefined, name);
+  }
+  public requestRepairWeapon(slot: number): void {
+    this.sim.tryRepairWeapon(slot);
   }
 
   public requestCraft(recipeId: string): CraftResult {
@@ -862,8 +865,11 @@ export class WebRtcClientTransport implements IGameTransport {
     }
   }
 
-  public requestForge(slot: number, mats: readonly ItemId[], name?: string): void {
-    this.sendAction({ type: 'forge', slot, mats, name });
+  public requestAssemble(type: string, mats: readonly ItemId[], prep: number, name?: string): void {
+    this.sendAction({ type: 'assemble', weapon: type, mats, prep, name });
+  }
+  public requestRepairWeapon(slot: number): void {
+    this.sendAction({ type: 'repair_weapon', slot });
   }
 
   public requestCraft(recipeId: string): CraftResult {
