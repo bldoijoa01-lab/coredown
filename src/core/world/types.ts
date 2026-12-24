@@ -17,14 +17,6 @@ export const BIOME_NAMES: Record<BiomeType, string> = {
   [BiomeType.DeepRocks]: '깊은 암석 지대',
 };
 
-export const BIOME_MINIMAP_COLORS: Record<BiomeType, string> = {
-  [BiomeType.LandingPlains]: '#468c4c',
-  [BiomeType.ShallowRocks]: '#6b707a',
-  [BiomeType.GlowingForest]: '#2d9e9b',
-  [BiomeType.VolcanicZone]: '#8f3f2c',
-  [BiomeType.DeepRocks]: '#464d5e',
-};
-
 export enum GroundType {
   Grass = 0,
   Dirt = 1,

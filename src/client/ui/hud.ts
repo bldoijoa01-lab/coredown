@@ -1,4 +1,3 @@
-import { SITE_COLORS, SITE_NAMES } from '../../core/simulation/expeditions';
 import { FORGEABLE, FORGE_SLOTS, MATERIALS, TRAIT_EFFECTS, TRAIT_NAMES, combosOf, forgeText, traitPoints, weaponFor, type Trait } from '../../core/combat/forge';
 import type { Forge, ItemStack } from '../../core/items/itemTypes';
 import { BOSS_HINTS, BOSS_NAMES, bossForNight } from '../../core/simulation/bosses';
@@ -19,7 +18,6 @@ import { TipCard } from './tipCard';
 import { RelicCard } from './relicCard';
 import { DawnPanel } from './dawnPanel';
 import { REWARDS, TIP_MATERIALS, materialUse, rewardUse } from './materialHints';
-import { DAY_EVENTS } from '../../core/simulation/dayEvents';
 import { TOOL_GEAR, TOOL_GEAR_FX } from '../../core/simulation/tools';
 import { findRelic } from '../../core/simulation/relics';
 
@@ -27,10 +25,10 @@ import { interactPrompt, type Prompt } from './interactPrompt';
 import { keyGuide } from './keyGuide';
 import { RADIO_CALLER, hasStarterGear, growthTask, starterTask } from './starterTask';
 import { loadPins, savePins, togglePin, type MapPin } from './mapPins';
+import { WorldMapView } from './worldMapView';
 import type { SlotRef } from '../../core/simulation/playerState';
 import {
   BALANCE,
-  BIOME_MINIMAP_COLORS,
   BIOME_NAMES,
   openedByCore,
   openedByEra,
@@ -121,6 +119,9 @@ interface HeldSlot extends SlotRef {
   readonly take: number | null;
 }
 
+/** 미니맵 한 변에 보이는 칸. 화면에 보이는 것보다 두 배쯤 넓다. */
+const MINIMAP_TILES = 72;
+
 /** 지도에 그릴 습격 방향. 밤 습격은 낮부터 오늘 밤의 방향을 모두 보여 준다. */
 function raidDirections(sim: GameSimulation): { angle: number; name: string }[] {
   const n = sim.nights;
@@ -157,10 +158,9 @@ export class Stage1Hud {
   private readonly bannerEl: HTMLElement;
   private readonly minimapCanvas: HTMLCanvasElement;
   private readonly minimapButton = document.createElement('button');
-  private readonly minimapCtx: CanvasRenderingContext2D;
+  private readonly mapView = new WorldMapView();
   private readonly fullMapModalEl: HTMLElement;
   private readonly fullMapCanvas: HTMLCanvasElement;
-  private readonly fullMapCtx: CanvasRenderingContext2D;
   private readonly mapFocusLabel = document.createElement('span');
   private readonly mapReset = document.createElement('button');
   private mapFocus: { coord: TileCoord; label: string } | null = null;
@@ -230,7 +230,9 @@ export class Stage1Hud {
   public showMenu = false; // Integrated inventory + crafting (v0.5 §7-1)
   public showFullMap = false; // Full Fog of War map (M key)
   /** 전체 지도 확대 단계: 표본 하나가 차지하는 타일 수. */
-  private mapZoom = 1;
+  private mapZoom = .5;
+  /** 큰 지도를 끌어 옮긴 자리. null이면 나를 따라간다. */
+  private mapPan: { x: number; y: number; layer: number } | null = null;
   private pins: MapPin[] = [];
   private pinSeed: number | null = null;
   private craftTab: CraftTab = 'all';
@@ -281,11 +283,8 @@ export class Stage1Hud {
     this.minimapCanvas = document.createElement('canvas');
     this.minimapCanvas.setAttribute('aria-hidden', 'true');
     this.minimapCanvas.className = 'minimap-canvas';
-    this.minimapCanvas.width = 68;
-    this.minimapCanvas.height = 68;
-    this.minimapCtx = this.minimapCanvas.getContext('2d')!;
     this.skyCaption.className = 'sky-caption';
-    minimapPanel.append(this.skyCaption, mmTitle, this.minimapCanvas);
+    minimapPanel.append(this.skyCaption, this.minimapCanvas, mmTitle);
 
     this.starterCard.className = 'panel starter-card';
     this.starterCard.setAttribute('aria-label', '관제사 무전 · 지금 할 일');
@@ -298,10 +297,7 @@ export class Stage1Hud {
     });
     topRight.append(minimapPanel);
     const showLocation = (coord: TileCoord, title: string) => {
-      if (!this.showFullMap) this.toggleFullMap();
-      this.mapFocus = { coord, label: `${title} · (${coord.x}, ${coord.y})` };
-      this.renderFullMap(this.transport.getSimulation());
-      this.mapReset.focus();
+      this.focusMap(coord, `${title} · (${coord.x}, ${coord.y})`);
     };
     const explored = (coord: TileCoord) => this.transport.getSimulation().isWorldExplored(coord.x, coord.y, coord.layer);
     this.journal = new RoomJournalPanel(this.root, showLocation, explored);
@@ -335,67 +331,42 @@ export class Stage1Hud {
     reportClose.onclick = () => { this.hideRaidReport(); this.reportButton.focus(); };
     reportHeader.append(reportHeading, reportClose);
     this.reportPanel.append(reportHeader, this.reportBody);
-    // Full Map Modal
-    this.fullMapModalEl = this.createEl('div', 'panel fullmap-modal');
+    // 큰 지도(M): 화면을 다 채우고 버튼과 범례만 위에 띄운다.
+    this.fullMapModalEl = this.createEl('div', 'fullmap-modal');
     this.fullMapModalEl.style.display = 'none';
-    const fmHeader = document.createElement('div');
-    fmHeader.className = 'panel-header';
-    fmHeader.style.width = '100%';
-    fmHeader.innerHTML = '<span>행성 탐사 지도</span>';
-    const fmClose = document.createElement('button');
+    const mapButton = (text: string, label: string, act: () => void): HTMLButtonElement => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.textContent = text; button.setAttribute('aria-label', label); button.onclick = act;
+      return button;
+    };
+    const fmClose = mapButton(keyLabel('닫기 (M)'), '지도 닫기', () => this.toggleFullMap());
     fmClose.dataset.mapClose = '';
-    fmClose.className = 'btn';
-    fmClose.textContent = keyLabel('닫기 (M)');
-    fmClose.addEventListener('click', () => this.toggleFullMap());
-    fmHeader.appendChild(fmClose);
+    fmClose.className = 'fullmap-close';
     this.fullMapCanvas = document.createElement('canvas');
     this.fullMapCanvas.className = 'fullmap-canvas';
-    // 지형은 140칸으로 그리고, 표시는 2배 좌표(210)로 그려 420px로 또렷하게 보여 준다.
-    this.fullMapCanvas.width = 420;
-    this.fullMapCanvas.height = 420;
-    this.fullMapCtx = this.fullMapCanvas.getContext('2d')!;
     this.fullMapCanvas.setAttribute('role', 'img');
     this.fullMapCanvas.setAttribute('aria-label', '행성 탐사 지도');
-    const mapLocation = document.createElement('div');
-    mapLocation.className = 'fullmap-location';
-    this.mapReset.className = 'hud-control';
+    this.mapReset.type = 'button';
     this.mapReset.textContent = '내 위치';
     this.mapReset.hidden = true;
-    this.mapReset.onclick = () => { this.mapFocus = null; this.renderFullMap(this.transport.getSimulation()); fmClose.focus(); };
-    mapLocation.append(this.mapFocusLabel, this.mapReset);
-    const fmLegend = document.createElement('div');
-    fmLegend.className = 'fullmap-legend';
-    fmLegend.innerHTML =
-      '<span style="color:#38e8ff">■ 코어</span>' +
-      '<span style="color:#ffe066">○ 후보/가방</span>' +
-      '<span style="color:#5ee0ff">● 팀원</span>' +
-      '<span style="color:#62f58a">■ 포탑/용광로</span>' +
-      '<span style="color:#ffce54">■ 조립기</span>' +
-      '<span style="color:#5ef2ff">■ 연구소</span>' +
-      '<span style="color:#ffe066">▪ 센서</span>' +
-      '<span style="color:#e066ff">▪ 미끼</span>' +
-      '<span style="color:#ff5252">● 적</span>' +
-      '<span style="color:#ff5cd6">◆ 둥지</span>' +
-      '<span style="color:#ff6b6b">📍 내 핀</span><span style="color:#ffd84d">▲ 로켓</span><span style="color:#a5f8dc">■ 탐사 지점</span><span style="color:#ffcd81">○ 활동 신호</span><span style="color:#ff9c54">➜ 습격 방향</span>';
+    this.mapReset.onclick = () => { this.mapFocus = null; this.mapPan = null; this.renderFullMap(this.transport.getSimulation()); fmClose.focus(); };
+    const zoomBy = (factor: number): void => {
+      this.mapZoom = Math.min(4, Math.max(.5, this.mapZoom * factor));
+      this.renderFullMap(this.transport.getSimulation(), 40);
+    };
     const mapTools = document.createElement('div');
     mapTools.className = 'fullmap-tools';
-    const zoomBy = (factor: number): void => {
-      this.mapZoom = Math.min(4, Math.max(1, this.mapZoom * factor));
-      this.renderFullMap(this.transport.getSimulation());
-    };
-    for (const [text, label, factor] of [['＋', '지도 확대', .5], ['－', '지도 축소', 2]] as const) {
-      const control = document.createElement('button');
-      control.type = 'button'; control.className = 'hud-control'; control.textContent = text;
-      control.setAttribute('aria-label', label);
-      control.onclick = () => zoomBy(factor);
-      mapTools.append(control);
-    }
     const hint = document.createElement('span');
-    hint.textContent = isTouchDevice() ? '지도를 터치하면 핀 찍기/지우기' : '연 채로 WASD 이동 · 휠 확대 · 클릭 핀 찍기/지우기';
-    mapTools.append(hint);
+    hint.textContent = isTouchDevice() ? '끌어서 둘러보기 · 누르면 핀' : 'WASD 걷기 · 끌어서 둘러보기 · 휠 확대 · 클릭 핀';
+    this.mapFocusLabel.className = 'fullmap-focus';
+    mapTools.append(mapButton('＋', '지도 확대', () => zoomBy(.5)), mapButton('－', '지도 축소', () => zoomBy(2)), this.mapReset, this.mapFocusLabel, hint);
+    const fmLegend = document.createElement('div');
+    fmLegend.className = 'fullmap-legend';
+    fmLegend.innerHTML = [['#ffffff', '나'], ['#62f58a', '포탑'], ['#ffd78c', '건물'], ['#ff5252', '적'], ['#e04a64', '크리스탈'], ['#d8a27a', '철'], ['#a9c8ff', '티타늄'], ['#ff9c54', '습격 방향']]
+      .map(([color, name]) => `<span><i style="background:${color}"></i>${name}</span>`).join('');
     this.fullMapCanvas.addEventListener('wheel', (event) => { event.preventDefault(); zoomBy(event.deltaY < 0 ? .5 : 2); }, { passive: false });
-    this.fullMapCanvas.addEventListener('click', (event) => this.toggleMapPin(event));
-    this.fullMapModalEl.append(fmHeader, mapLocation, this.fullMapCanvas, mapTools, fmLegend);
+    this.wireMapDrag();
+    this.fullMapModalEl.append(this.fullMapCanvas, fmClose, mapTools, fmLegend);
 
     this.integratedModalEl = this.createEl('div', 'integrated-modal');
     this.integratedModalEl.style.display = 'none';
@@ -544,9 +515,11 @@ export class Stage1Hud {
     this.hideRaidReport();
     this.dawnPanel.close();
     this.mapFocus = null;
+    this.mapPan = null;
     this.fullMapModalEl.style.display = this.showFullMap ? '' : 'none';
+    this.root.classList.toggle('map-open', this.showFullMap);
     if (this.showFullMap) {
-      this.renderFullMap(this.transport.getSimulation());
+      this.renderFullMap(this.transport.getSimulation(), 60);
       this.fullMapModalEl.querySelector<HTMLButtonElement>('[data-map-close]')?.focus();
     } else if (hadFocus && !this.root.classList.contains('focus-play')) {
       this.minimapButton.focus();
@@ -627,6 +600,8 @@ export class Stage1Hud {
     this.showMenu = false;
     this.showFullMap = false;
     this.mapFocus = null;
+    this.mapPan = null;
+    this.root.classList.remove('map-open');
     this.fullMapModalEl.style.display = 'none';
     this.transport.requestCloseModals();
     this.lastMenuSig = '';
@@ -716,12 +691,10 @@ export class Stage1Hud {
     this.updateTips(sim, dt);
 
     this.minimapTimer += Math.max(dt, 0.08);
-    if (this.minimapTimer >= (this.showFullMap ? 0.1 : 0.25) || force) {
+    if (this.minimapTimer >= 0.1 || force) {
       this.minimapTimer = 0;
-      this.renderMinimap(sim);
-      if (this.showFullMap) {
-        this.renderFullMap(sim);
-      }
+      if (this.showFullMap) this.renderFullMap(sim);
+      else this.renderMinimap(sim);
     }
   }
 
@@ -2505,10 +2478,7 @@ return;
         button.textContent = `${label} · (${position}) →`;
         button.setAttribute('aria-label', `${label} (${position}) 지도에서 보기`);
         button.onclick = () => {
-          if (!this.showFullMap) this.toggleFullMap();
-          this.mapFocus = { coord: entry.coord, label: `${label} · (${position})` };
-          this.renderFullMap(this.transport.getSimulation());
-          this.mapReset.focus();
+          this.focusMap(entry.coord, `${label} · (${position})`);
         };
         li.append(button);
         list.append(li);
@@ -2523,338 +2493,80 @@ return;
     return entry.reason === 'fuse' ? '퓨즈 차단' : entry.reason === 'overload' ? '과부하 단선' : '파괴된 전선';
   }
 
-  private drawMapCanvas(
-    ctx: CanvasRenderingContext2D,
-    size: number,
-    step: number,
-    sim: GameSimulation,
-    focus?: TileCoord,
-  ): void {
-    const half = size / 2;
-    const center = focus ?? sim.player.currentTileCoord;
-
-    ctx.fillStyle = '#080d14';
-    ctx.fillRect(0, 0, size, size);
-
-    const full = size >= 120;
-    const samples = full ? 140 : size;
-    const cell = size / samples;
-    for (let py = 0; py < samples; py++) {
-      for (let px = 0; px < samples; px++) {
-        const wx = Math.floor(center.x + (px - samples / 2) * step * cell);
-        const wy = Math.floor(center.y + (py - samples / 2) * step * cell);
-        if (!sim.world.isInBounds({ x: wx, y: wy, layer: center.layer })) continue;
-        if (!sim.isWorldExplored(wx, wy, center.layer)) continue;
-        const tile = sim.world.getTile({ x: wx, y: wy, layer: center.layer });
-        ctx.fillStyle = BIOME_MINIMAP_COLORS[tile.biome];
-        ctx.fillRect(px * cell, py * cell, cell, cell);
-      }
-    }
-
-    // Core Proposal 10-tile ring
-    for (const c of sim.threat.signalCircles) {
-      if (c.layer !== center.layer) continue;
-      ctx.strokeStyle = '#ffcd81'; ctx.lineWidth = 1; ctx.beginPath();
-      ctx.arc(half + (c.x - center.x) / step, half + (c.y - center.y) / step, c.radius / step, 0, Math.PI * 2); ctx.stroke();
-    }
-    if (sim.coreProposal) {
-      const px = half + (sim.coreProposal.coord.x - center.x) / step;
-      const py = half + (sim.coreProposal.coord.y - center.y) / step;
-      ctx.strokeStyle = '#ffe066';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(px, py, sim.coreProposal.okRadius / step, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Scanner 120-tile radar ring on full map
-    if (size >= 120 && sim.coreCoord && sim.hasPoweredModule('scanner')) {
-      const cx = half + (sim.coreCoord.x - center.x) / step;
-      const cy = half + (sim.coreCoord.y - center.y) / step;
-      ctx.strokeStyle = 'rgba(75, 232, 255, 0.35)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(cx, cy, BALANCE.SCANNER_MODULE_RADIUS / step, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Core beacon
-    if (sim.coreCoord) {
-      const cx = half + (sim.coreCoord.x - center.x) / step;
-      const cy = half + (sim.coreCoord.y - center.y) / step;
-      ctx.fillStyle = '#38e8ff';
-      ctx.fillRect(cx - 2, cy - 2, 4, 4);
-    }
-
-    // Escape Rocket gold triangle beacon
-    if (sim.rocketState && sim.rocketState.coord.layer === center.layer) {
-      const rx = half + (sim.rocketState.coord.x - center.x) / step;
-      const ry = half + (sim.rocketState.coord.y - center.y) / step;
-      const rr = size >= 120 ? 3.8 : 3.0;
-      ctx.fillStyle = '#ffd84d';
-      ctx.beginPath();
-      ctx.moveTo(rx, ry - rr);
-      ctx.lineTo(rx + rr, ry + rr);
-      ctx.lineTo(rx - rr, ry + rr);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Visible nests (diamond markers; violet tint if cloaked/scanned)
-    for (const n of sim.nests) {
-      if (!sim.isNestVisibleOnMap(n)) continue;
-      const nx = half + (n.coord.x - center.x) / step;
-      const ny = half + (n.coord.y - center.y) / step;
-      if (nx < -4 || nx > size + 4 || ny < -4 || ny > size + 4) continue;
-      const r = n.sizeTier === 'large' ? 3.5 : n.sizeTier === 'medium' ? 2.8 : 2.1;
-      ctx.fillStyle = n.signalWarning !== undefined || (n.agitation ?? 0) > 0 ? '#ff936b' : n.modifiers.includes('cloaked') ? '#d470ff' : '#ff5cd6';
-      ctx.beginPath();
-      ctx.moveTo(nx, ny - r);
-      ctx.lineTo(nx + r, ny);
-      ctx.lineTo(nx, ny + r);
-      ctx.lineTo(nx - r, ny);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // 낮 사건: 노란 점, 상인은 초록.
-    for (const e of center.layer === 0 ? sim.dayEvents : []) {
-      const ex = Math.min(size - 4, Math.max(4, half + (e.x - center.x) / step));
-      const ey = Math.min(size - 4, Math.max(4, half + (e.y - center.y) / step));
-      ctx.fillStyle = e.kind === 'merchant' ? '#4ac27a' : '#ffe14a';
-      ctx.beginPath();
-      ctx.arc(ex, ey, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // 원정지: 마름모(괴수 굴 보라, 추락선 하늘색, 결정 동굴 흰색, 거대 둥지 분홍). 비어 있으면 지운다.
-    for (const site of center.layer === 0 ? sim.expeditions : []) {
-      if (site.cleared !== undefined) continue;
-      const ex = Math.min(size - 5, Math.max(5, half + (site.x - center.x) / step));
-      const ey = Math.min(size - 5, Math.max(5, half + (site.y - center.y) / step));
-      ctx.fillStyle = SITE_COLORS[site.kind];
-      ctx.beginPath();
-      ctx.moveTo(ex, ey - 4.5);
-      ctx.lineTo(ex + 4.5, ey);
-      ctx.lineTo(ex, ey + 4.5);
-      ctx.lineTo(ex - 4.5, ey);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // 전초기지: 주황 네모, 오늘 밤 노려지면 빨강.
-    for (const o of center.layer === 0 ? sim.outposts : []) {
-      const ox = Math.min(size - 4, Math.max(4, half + (o.x - center.x) / step));
-      const oy = Math.min(size - 4, Math.max(4, half + (o.y - center.y) / step));
-      ctx.fillStyle = sim.nights?.raidOn?.includes(`${o.x},${o.y},0`) ? '#ff4d4d' : '#ffc46b';
-      ctx.fillRect(ox - 3, oy - 3, 6, 6);
-    }
-
-    // Turrets & Furnaces on full map
-    for (const site of sim.landmarkSites) {
-      if (center.layer !== 0) continue;
-      let sx = half + (site.x - center.x) / step, sy = half + (site.y - center.y) / step;
-      if (!sim.guideFlags.has(`found:${site.kind}`)) {
-        // 아직 가 보지 않은 원정지는 물음표로만 알려 준다. 지도 밖이면 가장자리에 붙인다.
-        if (site.kind === 'cargo' && size >= 120) {
-          sx = Math.min(size - 8, Math.max(4, sx)); sy = Math.min(size - 4, Math.max(8, sy));
-          ctx.font = 'bold 10px system-ui'; ctx.strokeStyle = '#152124'; ctx.lineWidth = 3;
-          ctx.strokeText('?', sx - 3, sy + 4); ctx.fillStyle = '#ffd166'; ctx.fillText('?', sx - 3, sy + 4);
-        }
-        continue;
-      }
-      ctx.fillStyle = '#a5f8dc'; ctx.fillRect(sx - 1, sy - 1, 3, 3);
-      if (size >= 120) {
-        ctx.font = '6px system-ui'; ctx.strokeStyle = '#152124'; ctx.lineWidth = 2;
-        ctx.strokeText(site.label, sx + 3, sy); ctx.fillText(site.label, sx + 3, sy);
-      }
-    }
-    if (size >= 120) {
-      ctx.fillStyle = '#62f58a';
-      for (const t of sim.turrets.values()) {
-        const tx = half + (t.coord.x - center.x) / step;
-        const ty = half + (t.coord.y - center.y) / step;
-        ctx.fillRect(tx - 1, ty - 1, 2.5, 2.5);
-      }
-      ctx.fillStyle = '#ffa63d';
-      for (const f of sim.furnaces.values()) {
-        const fx = half + (f.coord.x - center.x) / step;
-        const fy = half + (f.coord.y - center.y) / step;
-        ctx.fillRect(fx - 1, fy - 1, 2.5, 2.5);
-      }
-      ctx.fillStyle = '#ffce54';
-      for (const a of sim.assemblers.values()) {
-        const ax = half + (a.coord.x - center.x) / step;
-        const ay = half + (a.coord.y - center.y) / step;
-        ctx.fillRect(ax - 1, ay - 1, 2.5, 2.5);
-      }
-      ctx.fillStyle = '#5ef2ff';
-      for (const rc of sim.researchStations.values()) {
-        const rx = half + (rc.x - center.x) / step;
-        const ry = half + (rc.y - center.y) / step;
-        ctx.fillRect(rx - 1, ry - 1, 2.5, 2.5);
-      }
-      ctx.fillStyle = '#ffe066';
-      for (const sc of sim.vibrationSensors.values()) {
-        const sx = half + (sc.x - center.x) / step;
-        const sy = half + (sc.y - center.y) / step;
-        ctx.fillRect(sx - 1, sy - 1, 2, 2);
-      }
-      ctx.fillStyle = '#e066ff';
-      for (const dc of sim.decoyBeacons.values()) {
-        const dx = half + (dc.x - center.x) / step;
-        const dy = half + (dc.y - center.y) / step;
-        ctx.fillRect(dx - 1, dy - 1, 2, 2);
-      }
-    }
-
-    // Death drop bags (yellow)
-    ctx.fillStyle = '#ffe066';
-    for (const bag of sim.dropBags) {
-      const bx = half + (bag.x - center.x) / step;
-      const by = half + (bag.y - center.y) / step;
-      ctx.fillRect(bx - 1.5, by - 1.5, 3, 3);
-    }
-
-    // Enemies (red)
-    ctx.fillStyle = '#ff5252';
-    for (const e of sim.enemies) {
-      if (e.wild || e.layer !== center.layer || !sim.isWorldExplored(Math.floor(e.x), Math.floor(e.y), e.layer)) continue;
-      const ex = half + (e.x - center.x) / step;
-      const ey = half + (e.y - center.y) / step;
-      ctx.fillRect(ex - 1.5, ey - 1.5, 3, 3);
-    }
-
-    // Remote teammates (their colors)
-    for (const p of sim.getConnectedPlayers()) {
-      if (p.id === sim.localPlayerId) continue;
-      const tx = half + (p.x - center.x) / step;
-      const ty = half + (p.y - center.y) / step;
-      ctx.fillStyle = p.color;
-      ctx.fillRect(tx - 1.8, ty - 1.8, 3.6, 3.6);
-    }
-
-    // Use the same bearing and shape on both maps; it indicates the incoming side, not the nest location.
-    for (const { angle, name } of raidDirections(sim)) {
-      const dx = Math.cos(angle), dy = Math.sin(angle);
-      const inset = ctx === this.minimapCtx ? 16 : 10;
-      const r = (half - inset) / Math.max(Math.abs(dx), Math.abs(dy));
-      ctx.save();
-      ctx.translate(half + dx * r, half + dy * r);
-      ctx.rotate(angle);
-      ctx.beginPath();
-      ctx.moveTo(6, 0);
-      ctx.lineTo(-1, -5);
-      ctx.lineTo(-1, -2);
-      ctx.lineTo(-6, -2);
-      ctx.lineTo(-6, 2);
-      ctx.lineTo(-1, 2);
-      ctx.lineTo(-1, 5);
-      ctx.closePath();
-      ctx.strokeStyle = '#281507';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = '#ff9c54';
-      ctx.fill();
-      ctx.restore();
-      if (full && name) {
-        ctx.font = '7px system-ui';
-        ctx.fillStyle = '#ff9c54'; ctx.strokeStyle = '#281507'; ctx.lineWidth = 2;
-        const width = ctx.measureText(name).width;
-        const tx = Math.min(size - width - 3, Math.max(3, half + dx * r - width / 2));
-        const ty = half + dy * r + (dy < 0 ? 15 : -9);
-        ctx.strokeText(name, tx, ty); ctx.fillText(name, tx, ty);
-      }
-    }
-
-    // Local player beacon
-    if (sim.player.layer === center.layer) {
-      const px = half + (sim.player.currentTileCoord.x - center.x) / step;
-      const py = half + (sim.player.currentTileCoord.y - center.y) / step;
-      ctx.fillStyle = sim.player.color;
-      ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 0.7;
-      ctx.strokeRect(px - 2, py - 2, 4, 4);
-    }
-    if (focus) {
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = '#ffcf7b';
-      ctx.strokeRect(half - 4, half - 4, 8, 8);
-    }
-    this.drawMapPlaces(ctx, size, step, sim, center);
-  }
-
-  /** 핀과 주요 장소. 화면 밖이면 가장자리에 방향을, 전체 지도에서는 거리도 적는다. */
-  private drawMapPlaces(ctx: CanvasRenderingContext2D, size: number, step: number, sim: GameSimulation, center: TileCoord): void {
-    const full = size >= 120;
-    const half = size / 2;
-    const places: { x: number; y: number; name: string; color: string; pin: boolean }[] =
-      this.mapPins(sim).map((pin, i) => ({ ...pin, name: `핀 ${i + 1}`, color: '#ff6b6b', pin: true }));
-    if (center.layer === 0) {
-      if (sim.coreCoord) places.push({ ...sim.coreCoord, name: '코어', color: '#38e8ff', pin: false });
-      const wreck = sim.landmarkSites.find((site) => site.kind === 'wreck');
-      if (wreck && sim.guideFlags.has('found:wreck')) places.push({ x: wreck.x, y: wreck.y, name: '함선', color: '#ffd98a', pin: false });
-      for (const site of sim.expeditions) if (site.cleared === undefined) places.push({ x: site.x, y: site.y, name: SITE_NAMES[site.kind], color: SITE_COLORS[site.kind], pin: true });
-      if (sim.player.tools.includes(ItemId.Detector)) {
-        for (const site of sim.landmarkSites) if (site.kind !== 'wreck') places.push({ x: site.x, y: site.y, name: site.label, color: '#6fe0a0', pin: true });
-        for (const e of sim.dayEvents) places.push({ x: e.x, y: e.y, name: DAY_EVENTS[e.kind].name, color: '#ffe14a', pin: true });
-      }
-    }
-    for (const place of places) {
-      const dx = (place.x - center.x) / step, dy = (place.y - center.y) / step;
-      const limit = half - (full ? 8 : 4);
-      const scale = Math.min(1, limit / Math.max(Math.abs(dx), Math.abs(dy), .001));
-      const x = half + dx * scale, y = half + dy * scale;
-      const away = scale < 1;
-      // 화면 안의 함선·코어는 이미 지점 표시가 있으므로 핀과 화면 밖 표시만 그린다.
-      if (!place.pin && !away) continue;
-      ctx.fillStyle = place.color; ctx.strokeStyle = '#10161f'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(x, y, full ? 3.5 : 2.5, 0, Math.PI * 2); ctx.stroke(); ctx.fill();
-      if (!full) continue;
-      const distance = Math.round(Math.hypot(place.x - center.x, place.y - center.y));
-      const text = away ? `${place.name} ${distance}` : place.name;
-      ctx.font = '7px system-ui';
-      const width = ctx.measureText(text).width;
-      const tx = Math.min(size - width - 2, Math.max(2, x - width / 2));
-      const ty = y < 16 ? y + 11 : y - 6;
-      ctx.lineWidth = 2; ctx.strokeText(text, tx, ty); ctx.fillText(text, tx, ty);
-    }
-  }
-
   private mapPins(sim: GameSimulation): MapPin[] {
     if (this.pinSeed !== sim.world.seed) { this.pinSeed = sim.world.seed; this.pins = loadPins(sim.world.seed); }
     return this.pins;
   }
 
+  /** 큰 지도에서 타일 하나의 크기. 짧은 쪽에 140칸 × 확대 단계가 들어간다. */
+  private mapScale(): number {
+    return Math.max(1, Math.min(this.fullMapCanvas.clientWidth, this.fullMapCanvas.clientHeight)) / (140 * this.mapZoom);
+  }
+
+  private mapCenter(sim: GameSimulation): { x: number; y: number; layer: number } {
+    return this.mapPan ?? sim.player;
+  }
+
   private toggleMapPin(event: MouseEvent): void {
-    const sim = this.transport.getSimulation();
-    const box = this.fullMapCanvas.getBoundingClientRect();
-    const center = this.mapFocus?.coord ?? sim.player.currentTileCoord;
-    // 테두리 4px를 뺀 그림 영역을 -0.5~0.5로 바꿔 타일 좌표를 구한다.
-    const fx = (event.clientX - box.left - 4) / (box.width - 8) - .5;
-    const fy = (event.clientY - box.top - 4) / (box.height - 8) - .5;
-    const span = 140 * this.mapZoom;
-    const at = { x: Math.round(center.x + fx * span), y: Math.round(center.y + fy * span) };
-    this.pins = togglePin(this.mapPins(sim), at, span / 30);
+    const sim = this.transport.getSimulation(), box = this.fullMapCanvas.getBoundingClientRect(), px = this.mapScale(), center = this.mapCenter(sim);
+    const at = { x: Math.floor(center.x + (event.clientX - box.left - box.width / 2) / px), y: Math.floor(center.y + (event.clientY - box.top - box.height / 2) / px) };
+    this.pins = togglePin(this.mapPins(sim), at, 14 / px);
     savePins(sim.world.seed, this.pins);
     this.renderFullMap(sim);
   }
 
-  private renderMinimap(sim: GameSimulation): void {
-    this.drawMapCanvas(this.minimapCtx, this.minimapCanvas.width, 3, sim);
+  /** 끌면 둘러보고, 끌지 않고 누르면 핀이다. */
+  private wireMapDrag(): void {
+    const canvas = this.fullMapCanvas;
+    let from: { id: number; x: number; y: number; moved: boolean } | null = null;
+    canvas.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || from) return;
+      from = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+      canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener('pointermove', (event) => {
+      if (!from || event.pointerId !== from.id) return;
+      const dx = event.clientX - from.x, dy = event.clientY - from.y;
+      if (!from.moved && Math.hypot(dx, dy) < 6) return;
+      const sim = this.transport.getSimulation(), px = this.mapScale(), center = this.mapCenter(sim);
+      this.mapPan = { x: center.x - dx / px, y: center.y - dy / px, layer: center.layer };
+      Object.assign(from, { x: event.clientX, y: event.clientY, moved: true });
+      this.renderFullMap(sim);
+    });
+    canvas.addEventListener('pointerup', (event) => {
+      if (!from || event.pointerId !== from.id) return;
+      if (!from.moved) this.toggleMapPin(event);
+      from = null;
+    });
+    canvas.addEventListener('pointercancel', () => { from = null; });
   }
 
-  private renderFullMap(sim: GameSimulation): void {
-    const label = this.mapFocus?.label || raidMapLabel(sim);
+  private focusMap(coord: TileCoord, label: string): void {
+    if (!this.showFullMap) this.toggleFullMap();
+    this.mapFocus = { coord, label };
+    this.mapPan = { x: coord.x + .5, y: coord.y + .5, layer: coord.layer };
+    this.renderFullMap(this.transport.getSimulation());
+    this.mapReset.focus();
+  }
+
+  private renderMinimap(sim: GameSimulation): void {
+    const size = this.minimapCanvas.clientWidth;
+    if (!size) return;
+    this.mapView.render(this.minimapCanvas, {
+      width: size, height: size, px: size / MINIMAP_TILES, center: sim.player, layer: sim.player.layer, full: false, pins: this.mapPins(sim), raids: raidDirections(sim),
+    }, sim, 3);
+  }
+
+  private renderFullMap(sim: GameSimulation, budget = 6): void {
+    const label = this.mapFocus?.label ?? '';
     if (this.mapFocusLabel.textContent !== label) this.mapFocusLabel.textContent = label;
-    const canvasLabel = label ? `행성 탐사 지도 · ${label}` : '행성 탐사 지도';
+    const spoken = label || raidMapLabel(sim), canvasLabel = spoken ? `행성 탐사 지도 · ${spoken}` : '행성 탐사 지도';
     if (this.fullMapCanvas.getAttribute('aria-label') !== canvasLabel) this.fullMapCanvas.setAttribute('aria-label', canvasLabel);
-    this.mapReset.hidden = !this.mapFocus;
-    const ctx = this.fullMapCtx;
-    ctx.setTransform(2, 0, 0, 2, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    // 논리 크기 210 안에 타일 140 × 확대 단계만큼을 담는다.
-    this.drawMapCanvas(ctx, this.fullMapCanvas.width / 2, (140 * this.mapZoom) / 210, sim, this.mapFocus?.coord);
+    this.mapReset.hidden = !this.mapPan;
+    const center = this.mapCenter(sim);
+    this.mapView.render(this.fullMapCanvas, {
+      width: this.fullMapCanvas.clientWidth, height: this.fullMapCanvas.clientHeight, px: this.mapScale(), center, layer: center.layer, full: true,
+      pins: this.mapPins(sim), raids: raidDirections(sim), ...(this.mapFocus ? { target: this.mapFocus.coord } : {}),
+    }, sim, budget);
   }
 }
