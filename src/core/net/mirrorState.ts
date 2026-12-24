@@ -485,6 +485,9 @@ export function applyClientAction(
     case 'move_slot':
       sim.tryMoveSlot(action.from, action.to, action.amount, playerId);
       break;
+    case 'sort_bag':
+      player.inventory.sortBag();
+      break;
     case 'swap_slots':
       player.inventory.swapSlots(action.indexA, action.indexB);
       break;

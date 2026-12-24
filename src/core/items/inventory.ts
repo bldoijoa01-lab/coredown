@@ -1,4 +1,5 @@
 import { ItemId, emptyStack, getItemDefinition, isStackEmpty, type ItemStack } from './itemTypes';
+import { HAND_SLOTS, bagMaterial, bagOrder, bagStack } from './bag';
 import { levelOf, sameKind, withLevel, type UsedLot } from './materialLevel';
 
 /** 옮길 수량. 'all'은 옮기는 순간 칸에 있는 전부. */
@@ -8,7 +9,8 @@ export class Inventory {
   private readonly slots: ItemStack[];
   private readonly listeners = new Set<() => void>();
 
-  constructor(slotCount: number) {
+  /** bagLimit을 주면 사람의 가방이다: 한 칸에 `bagStack`개까지, 앞에서 bagLimit()칸까지만 새로 담는다. */
+  constructor(slotCount: number, private readonly bagLimit?: () => number) {
     if (slotCount <= 0) {
       throw new RangeError('slotCount must be positive');
     }
@@ -20,6 +22,35 @@ export class Inventory {
 
   public get slotCount(): number {
     return this.slots.length;
+  }
+
+  /** 지금 담을 수 있는 칸 수. 배낭을 벗어 넘친 칸의 물건은 남아 있지만 새로 담지는 못한다. */
+  public get usableSlots(): number {
+    return Math.min(this.slots.length, this.bagLimit?.() ?? this.slots.length);
+  }
+
+  public stackSize(id: ItemId): number {
+    return this.bagLimit ? bagStack(id) : getItemDefinition(id).maxStack;
+  }
+
+  /** 손에 들지 않는 재료는 숫자 키 칸을 피해 뒤 칸부터 채운다. */
+  private emptyOrder(id: ItemId): number[] {
+    const all = Array.from({ length: this.usableSlots }, (_, i) => i);
+    return this.bagLimit && bagMaterial(id) ? [...all.slice(HAND_SLOTS), ...all.slice(0, HAND_SLOTS)] : all;
+  }
+
+  /** 숫자 키 칸은 두고 나머지를 종류별로 모은다. */
+  public sortBag(): void {
+    const items = this.slots.slice(HAND_SLOTS).filter((s) => !isStackEmpty(s)).sort(bagOrder);
+    const packed: ItemStack[] = [];
+    for (const s of items) {
+      const size = this.stackSize(s.id), last = packed[packed.length - 1];
+      const add = last && sameKind(last, s) ? Math.max(0, Math.min(s.count, size - last.count)) : 0;
+      if (add) last!.count += add;
+      if (s.count > add) packed.push({ ...s, count: s.count - add });
+    }
+    for (let i = HAND_SLOTS; i < this.slots.length; i++) this.slots[i] = packed[i - HAND_SLOTS] ?? emptyStack();
+    this.notifyChanged();
   }
 
   public get isEmpty(): boolean {
@@ -85,10 +116,10 @@ export class Inventory {
     if (stack.id === ItemId.None || stack.count <= 0) {
       return true;
     }
-    const maxStack = getItemDefinition(stack.id).maxStack;
+    const maxStack = this.stackSize(stack.id), usable = this.usableSlots;
     let capacity = 0;
-    for (const s of this.slots) {
-      if (isStackEmpty(s)) capacity += maxStack;
+    for (const [i, s] of this.slots.entries()) {
+      if (isStackEmpty(s)) capacity += i < usable ? maxStack : 0;
       else if (sameKind(s, stack)) capacity += Math.max(0, maxStack - s.count);
       if (capacity >= stack.count) {
         return true;
@@ -106,7 +137,7 @@ export class Inventory {
     if (stack.id === ItemId.None || stack.count <= 0) {
       return 0;
     }
-    const maxStack = getItemDefinition(stack.id).maxStack;
+    const maxStack = this.stackSize(stack.id);
     if (maxStack <= 0) {
       return stack.count;
     }
@@ -118,7 +149,8 @@ export class Inventory {
       s.count += add;
       remaining -= add;
     }
-    for (let i = 0; i < this.slots.length && remaining > 0; i++) {
+    for (const i of this.emptyOrder(stack.id)) {
+      if (remaining <= 0) break;
       if (!isStackEmpty(this.slots[i]!)) continue;
       const add = Math.min(remaining, maxStack);
       this.slots[i] = { ...stack, count: add };
@@ -216,11 +248,14 @@ export class Inventory {
     // 레벨이나 넣은 재료가 다르면 합치지 않고 자리를 바꾼다.
     if (!isStackEmpty(target) && !sameKind(target, source)) {
       if (wanted !== source.count) return 0;
+      // 상자의 큰 묶음은 가방 한 칸에 들어가지 않는다.
+      if (destination !== this && (source.count > destination.stackSize(source.id) || target.count > this.stackSize(target.id))) return 0;
       this.slots[fromIndex] = target;
       destination.slots[toIndex] = source;
       moved = source.count;
     } else {
-      const space = getItemDefinition(source.id).maxStack - (isStackEmpty(target) ? 0 : target.count);
+      if (isStackEmpty(target) && toIndex >= destination.usableSlots) return 0;
+      const space = Math.max(destination.stackSize(source.id), destination === this && isStackEmpty(target) ? source.count : 0) - (isStackEmpty(target) ? 0 : target.count);
       moved = Math.min(wanted, space);
       if (moved <= 0) return 0;
       destination.slots[toIndex] = { ...source, count: (isStackEmpty(target) ? 0 : target.count) + moved };

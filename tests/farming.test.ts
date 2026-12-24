@@ -31,7 +31,8 @@ describe('farming stage 1', () => {
     expect(sim.player.inventory.countOf(ItemId.GrainSeed)).toBe(0);
     sim.planters.get('1,0,0')!.progress = 1;
     sim.tick(0.05, { ...idle(), interactPressed: true });
-    sim.tick(0.05, { ...idle(), interactPressed: true });
+    // 씨앗은 숫자 키 칸으로 돌아오므로, 다시 심지 않게 빈 칸을 든다.
+    sim.tick(0.05, { ...createEmptyInput(5), aimWorldX: 1.5, aimWorldY: 0.5, interactPressed: true });
     expect(sim.player.inventory.countOf(ItemId.Grain)).toBe(2);
     expect(sim.player.inventory.countOf(ItemId.GrainSeed)).toBe(1);
   });

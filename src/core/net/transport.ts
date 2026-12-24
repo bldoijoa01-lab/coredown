@@ -26,6 +26,7 @@ export interface IGameTransport {
   requestTransferToChest(playerSlotIndex: number): number;
   requestTransferToPlayer(chestSlotIndex: number): number;
   requestSwapSlots(indexA: number, indexB: number): void;
+  requestSortBag(): void;
   requestMoveSlot(from: SlotRef, to: SlotRef, amount: MoveAmount): void;
   requestSelectHotbar(slotIndex: number): void;
   requestToggleHotbarSet(): void;
@@ -126,6 +127,9 @@ export class LocalTransport implements IGameTransport {
     this.sim.tryMoveSlot(from, to, amount);
   }
 
+  public requestSortBag(): void {
+    this.sim.player.inventory.sortBag();
+  }
   public requestSwapSlots(indexA: number, indexB: number): void {
     this.sim.player.inventory.swapSlots(indexA, indexB);
   }

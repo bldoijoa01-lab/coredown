@@ -456,6 +456,9 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.tryMoveSlot(from, to, amount);
   }
 
+  public requestSortBag(): void {
+    this.sim.player.inventory.sortBag();
+  }
   public requestSwapSlots(indexA: number, indexB: number): void {
     this.sim.player.inventory.swapSlots(indexA, indexB);
   }
@@ -894,6 +897,10 @@ export class WebRtcClientTransport implements IGameTransport {
     this.sendAction({ type: 'move_slot', from, to, amount });
   }
 
+  public requestSortBag(): void {
+    this.sim.player.inventory.sortBag();
+    this.sendAction({ type: 'sort_bag' });
+  }
   public requestSwapSlots(indexA: number, indexB: number): void {
     this.sim.player.inventory.swapSlots(indexA, indexB);
     this.sendAction({ type: 'swap_slots', indexA, indexB });
