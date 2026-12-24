@@ -7,6 +7,7 @@ import { BOSS_NAMES, type BossKind } from './bosses';
 import type { TileCoord } from '../world/coords';
 import { TileObjectType, isWildPlant } from '../world/types';
 import type { EnemyKind, HuntHow } from './entities';
+import { ANIMALS } from './wildlife';
 import { DIGGABLE } from './mountain';
 import { GATHER_FX } from './skills';
 
@@ -158,7 +159,7 @@ export function carcassYields(kind: EnemyKind, leader = false, boss?: BossKind, 
     const count = i === 0 && how === 'melee' ? y.count + 1 : i === 0 && how === 'blast' ? Math.max(1, y.count - 1) : y.count;
     return { id: y.id, count: rare ? count * 2 : count, ...(y.chance !== undefined && how !== 'shot' && !rare ? { chance: y.chance } : {}) };
   });
-  if (rare) out.push({ id: kind === 'beast' ? ItemId.FineCrystal : ItemId.FineWood, count: 2 }, { id: ItemId.BigBone, count: 1 });
+  if (rare) out.push({ id: kind === 'grazer' ? ItemId.FineWood : kind === 'rockback' ? ItemId.FineIron : ItemId.FineCrystal, count: 2 }, { id: ItemId.BigBone, count: 1 });
   return out;
 }
 
@@ -175,7 +176,7 @@ export function perkYields(items: readonly Yield[], open: number | ((at: number)
       return more ? { ...y, chance: Math.min(1, y.chance + more) } : y;
     }
     if (BOSS_PARTS.has(y.id)) return has(fx.BOSS_AT) ? { ...y, count: y.count + 1 } : y;
-    const extra = body && ((y.id === ItemId.Hide && has(fx.HIDE_AT)) || (y.id === ItemId.Claw && has(fx.CLAW_AT))) ? 1 : 0;
+    const extra = body && (((y.id === ItemId.Hide || y.id === ItemId.FireHide) && has(fx.HIDE_AT)) || (y.id === ItemId.Claw && has(fx.CLAW_AT))) ? 1 : 0;
     // 쏘아 잡아 꼭 나오게 된 괴수 핵도 두 배로 늘리지 않는다.
     return { ...y, count: (y.count + extra) * (has(fx.DOUBLE_AT) && y.id !== ItemId.NestCrystal ? 2 : 1) };
   });
@@ -188,13 +189,16 @@ function baseYields(kind: EnemyKind, leader: boolean, boss?: BossKind): Yield[] 
   if (leader) return [{ id: ItemId.BigBone, count: 2 }, { id: ItemId.Carapace, count: 2 }];
   if (kind === 'grazer') return [{ id: ItemId.Hide, count: 2 }, { id: ItemId.Meat, count: 2 }];
   if (kind === 'beast') return [{ id: ItemId.Claw, count: 2 }, { id: ItemId.Fang, count: 1, chance: 0.6 }, { id: ItemId.Hide, count: 1 }];
+  if (kind === 'rockback') return [{ id: ItemId.Carapace, count: 2 }, { id: ItemId.BigBone, count: 1 }];
+  if (kind === 'spitter') return [{ id: ItemId.VenomSac, count: 1 }, { id: ItemId.Hide, count: 1 }];
+  if (kind === 'firemane') return [{ id: ItemId.FireHide, count: 2 }, { id: ItemId.Fang, count: 1, chance: 0.3 }];
   if (kind === 'tank') return [{ id: ItemId.Carapace, count: 2 }, { id: ItemId.BigBone, count: 1 }, { id: ItemId.NestCrystal, count: 1, chance: 0.1 }];
   if (kind === 'spore') return [{ id: ItemId.Carapace, count: 1 }, { id: ItemId.VenomSac, count: 1 }];
   return [{ id: ItemId.Carapace, count: kind === 'burrower' ? 2 : 1 }, { id: ItemId.VenomSac, count: 1, chance: 0.25 }];
 }
 
 export const CARCASS_NAMES: Record<EnemyKind, string> = {
-  charger: '돌격 벌레', burrower: '땅굴 벌레', attracted: '배회 벌레', flyer: '비행 벌레', tank: '중장갑 괴수', spore: '포자 괴수', grazer: '풀뜯이', beast: '갈퀴늑대',
+  charger: '돌격 벌레', burrower: '땅굴 벌레', attracted: '배회 벌레', flyer: '비행 벌레', tank: '중장갑 괴수', spore: '포자 괴수', grazer: ANIMALS.grazer.name, beast: ANIMALS.beast.name, rockback: ANIMALS.rockback.name, spitter: ANIMALS.spitter.name, firemane: ANIMALS.firemane.name,
 };
 
 export const carcassName = (c: Pick<Carcass, 'kind' | 'leader' | 'boss' | 'how' | 'rare'>): string =>

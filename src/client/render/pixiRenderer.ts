@@ -1,3 +1,4 @@
+import { WILD, isAnimal } from '../../core/simulation/wildlife';
 import { isGatherable } from '../../core/simulation/gathering';
 import { standsOut } from '../input/gatherWalk';
 import { BOSS } from '../../core/simulation/bosses';
@@ -98,6 +99,8 @@ interface EnemyVisual {
   x: number;
   y: number;
   wasBurrowed?: boolean;
+  /** 야생 동물의 레벨. */
+  tag?: Text;
   readonly motion: EnemyMotion;
 }
 
@@ -110,6 +113,9 @@ const GATHER_GLOW = 5;
 
 /** 맞은 적이 멈춰 있는 시간. */
 const HITSTOP_SEC = 0.07;
+/** 동물의 레벨이 보이는 거리(칸)와 레벨마다의 색(`styles.css`의 .lv와 같다). */
+const LEVEL_TAG_RANGE = 12;
+const LEVEL_COLORS = ['#dfe6e2', '#a5cf62', '#7ec8e8', '#c9a2ef', '#ffdb75'] as const;
 
 export class PixiRenderer {
   public app!: Application;
@@ -1368,10 +1374,15 @@ export class PixiRenderer {
       if (e.layer !== sim.player.layer || e.burrowed) continue;
       this.drawEnemyMark(g, e);
       // 큰 놈은 때리기 직전에 발밑이 붉어진다.
-      if (!e.boss && (e.leader || e.den || e.kind === 'tank') && e.attackTimer > 0 && e.attackTimer < 0.45) {
+      if (!e.boss && (e.leader || e.den || e.kind === 'tank' || (e.kind === 'rockback' && e.angrySeconds)) && e.attackTimer > 0 && e.attackTimer < 0.45) {
         const r = (e.radius + 0.7) * TILE_PX;
         g.circle(e.x * TILE_PX, e.y * TILE_PX, r).fill({ color: 0xff3b30, alpha: pulse * 0.7 }).stroke({ width: 2, color: 0xfff2c2, alpha: 0.95 });
         g.circle(e.x * TILE_PX, e.y * TILE_PX, r * (e.attackTimer / 0.45)).stroke({ width: 1.5, color: 0xff3b30, alpha: 1 });
+      }
+      if (e.prowl === 'aim' && e.heading !== undefined) {
+        // 불갈기가 달려갈 길.
+        const x = e.x * TILE_PX, y = e.y * TILE_PX, length = WILD.DASH_SPEED * WILD.DASH_SECONDS * TILE_PX;
+        g.moveTo(x, y).lineTo(x + Math.cos(e.heading) * length, y + Math.sin(e.heading) * length).stroke({ width: 1.1 * TILE_PX, color: 0xff3b30, alpha: pulse * 0.8 });
       }
       if (!e.boss) continue;
       const x = e.x * TILE_PX, y = e.y * TILE_PX;
@@ -1432,10 +1443,8 @@ export class PixiRenderer {
               ? this.atlas.flyerTextures[Math.floor(this.animTime * 11 + e.id) & 1]
               : e.kind === 'tank'
                 ? this.atlas.tankTextures[Math.floor(this.animTime * 3) & 1]
-                : e.kind === 'grazer'
-                  ? this.atlas.grazerTextures[e.angrySeconds ? frame : Math.floor(this.animTime * 3) & 1]
-                : e.kind === 'beast'
-                  ? this.atlas.beastTextures[frame]
+                : isAnimal(e.kind)
+                  ? this.atlas.animalTextures[e.kind][e.kind === 'rockback' || (e.kind === 'grazer' && !e.angrySeconds) ? Math.floor(this.animTime * 3) & 1 : frame]
                 : e.kind === 'spore'
                   ? this.atlas.sporeTextures[Math.floor(this.animTime * 3) & 1]
                   : this.atlas.chargerTextures[frame];
@@ -1487,6 +1496,11 @@ export class PixiRenderer {
       // 공성 대장은 크고 붉게 보인다.
       const size = e.hive ? 3.6 : e.den ? 2.2 : e.boss === 'mother' ? 3.2 : e.boss ? 2.4 : e.leader ? 1.7 : e.rare ? 1.35 : 1;
       vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
+      if (e.lv && !vis.tag) { vis.tag = this.levelTag(e.lv); this.crispWorld.addChild(vis.tag); }
+      if (vis.tag) {
+        vis.tag.visible = Math.hypot(e.x - sim.player.x, e.y - sim.player.y) <= LEVEL_TAG_RANGE;
+        vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX - (e.rare ? 27 : 14));
+      }
       vis.sprite.zIndex = e.burrowed ? (vis.y - 0.2) * 100 : (vis.y + (lift ? 1.2 : 0.18)) * 100;
       vis.sprite.tint = frozen ? 0xff6a6a : e.hurtFlashTimer > 0 ? 0xffb3b3 : e.burnSeconds ? 0xffb070 : e.chillSeconds ? 0x9fd8ff : e.bossPhase === 'stun' || e.bossPhase === 'land' ? 0xfff08a : e.boss === 'queen' ? 0xc99bff : e.boss === 'storm' ? 0x8fd8ff : e.boss === 'colossus' ? 0xb8c4d0 : e.boss === 'mother' ? 0xff6ad5 : e.boss ? 0xff7a5c : e.leader ? 0xff9d7a : e.rare ? 0xffe27a : 0xffffff;
     }
@@ -1494,11 +1508,24 @@ export class PixiRenderer {
     for (const [id, vis] of this.enemyVisuals) {
       if (!seen.has(id)) {
         this.enemyVisuals.delete(id);
+        vis.tag?.destroy();
         if (this.dying.has(id)) this.playEnemyDeath(vis);
         else vis.sprite.destroy();
       }
     }
     this.dying.clear();
+  }
+
+  /** 야생 동물 머리 위의 레벨. */
+  private levelTag(lv: number): Text {
+    const t = new Text({
+      text: `Lv${lv}`,
+      style: { fontFamily: '"Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif', fontSize: 5, fontWeight: 'bold', fill: LEVEL_COLORS[lv - 1]!, stroke: { color: 0x0b1018, width: 1.6, join: 'round' } },
+      resolution: this.app.renderer.resolution * Math.max(1, this.zoom, this.targetZoom),
+      roundPixels: true,
+    });
+    t.anchor.set(0.5, 1);
+    return t;
   }
 
   /** 뒤로 튕겨 넘어진 뒤 가라앉으며 사라진다. */
@@ -1743,7 +1770,7 @@ export class PixiRenderer {
       if (!sp) {
         const frames = c.kind === 'burrower' ? this.atlas.burrowerTextures : c.kind === 'attracted' ? this.atlas.attractedTextures
           : c.kind === 'flyer' ? this.atlas.flyerTextures : c.kind === 'tank' ? this.atlas.tankTextures
-            : c.kind === 'spore' ? this.atlas.sporeTextures : c.kind === 'grazer' ? this.atlas.grazerTextures : c.kind === 'beast' ? this.atlas.beastTextures : this.atlas.chargerTextures;
+            : c.kind === 'spore' ? this.atlas.sporeTextures : isAnimal(c.kind) ? this.atlas.animalTextures[c.kind] : this.atlas.chargerTextures;
         sp = new Sprite(frames[0]);
         sp.anchor.set(0.5, 0.5);
         sp.rotation = Math.PI / 2;
@@ -1849,7 +1876,7 @@ export class PixiRenderer {
       if (e.markSeconds) this.entityFxGraphics.poly([ex - 4, ey - 22, ex + 4, ey - 22, ex, ey - 16]).fill({ color: 0xffd659, alpha: 0.95 });
       if (e.kind === 'flyer') this.entityFxGraphics.ellipse(ex, ey + 3, 5.5, 2).fill({ color: 0x000000, alpha: 0.3 });
       // 앞판이 막는 쪽을 보여 준다.
-      if (e.kind === 'tank' && e.heading !== undefined) {
+      if ((e.kind === 'tank' || (e.kind === 'rockback' && e.angrySeconds)) && e.heading !== undefined) {
         const r = 15;
         this.entityFxGraphics.moveTo(ex + Math.cos(e.heading - 0.95) * r, ey - 4 + Math.sin(e.heading - 0.95) * r)
           .arc(ex, ey - 4, r, e.heading - 0.95, e.heading + 0.95).stroke({ width: 2, color: 0xdbe3ea, alpha: 0.5 });
@@ -2501,6 +2528,7 @@ export class PixiRenderer {
     }
     this.remotePlayerVisuals.clear();
     for (const vis of this.enemyVisuals.values()) {
+      vis.tag?.destroy();
       this.objectLayer.container.removeChild(vis.sprite);
       vis.sprite.destroy();
     }

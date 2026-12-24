@@ -36,7 +36,7 @@ export const MATERIALS: Partial<Record<ItemId, { trait: Trait; points: number }>
   [ItemId.FineIron]: m('damage', 1.5), [ItemId.FineTitanium]: m('pierce', 1.5),
   [ItemId.Crystal]: m('shock'), [ItemId.NestCrystal]: m('leech'),
   [ItemId.Carapace]: m('guard'), [ItemId.VenomSac]: m('poison'), [ItemId.BigBone]: m('knock'),
-  [ItemId.Hide]: m('tough'), [ItemId.Meat]: m('mend'), [ItemId.Claw]: m('crit'), [ItemId.Fang]: m('crit'),
+  [ItemId.Hide]: m('tough'), [ItemId.FireHide]: m('fire', 1.2), [ItemId.Meat]: m('mend'), [ItemId.Claw]: m('crit'), [ItemId.Fang]: m('crit'),
   [ItemId.ChargeHorn]: m('knock', 3), [ItemId.QueenSac]: m('poison', 2),
   [ItemId.StormFeather]: m('speed', 3), [ItemId.ColossusPlate]: m('guard', 3), [ItemId.MotherCore]: m('leech', 3),
 };

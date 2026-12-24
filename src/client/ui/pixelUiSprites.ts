@@ -1329,6 +1329,7 @@ const ITEM_VARIANTS: Partial<Record<ItemId, readonly [ItemId, string]>> = {
   [ItemId.HideArmor]: [ItemId.IronArmor, '#c98a4a'],
   [ItemId.Carapace]: [ItemId.IronArmor, '#6b8f4a'],
   [ItemId.Hide]: [ItemId.IronArmor, '#b07a48'],
+  [ItemId.FireHide]: [ItemId.IronArmor, '#d9532c'],
   [ItemId.Meat]: [ItemId.Spore, '#d8656a'],
   [ItemId.Claw]: [ItemId.Wood, '#dcd6c4'],
   [ItemId.Fang]: [ItemId.Stone, '#f7f3e6'],

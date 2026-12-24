@@ -2,7 +2,8 @@ import { Texture } from 'pixi.js';
 import { TileObjectType } from '../../core';
 import { NO_OUTFIT, type Outfit } from '../../core/combat/outfit';
 import { lookOf } from './outfitLook';
-import { fineAttracted, fineBeast, fineBurrower, fineGrazer, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
+import type { WildKind } from '../../core';
+import { fineAttracted, fineBeast, fineBurrower, fineFiremane, fineRockback, fineSpitter, fineGrazer, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
 import { fineBerryBush, fineCrystalTree, fineRock } from './fineNature';
 import { WAVE_FRAMES, birch, crag, fir, frond, glowCap, glowOak, glowWillow, oak, spruce, type Colour, type Glow } from './forest';
 import { landscape, type Grove } from './landscape';
@@ -948,8 +949,7 @@ export class PixelSpriteAtlas {
   public readonly decoyBeaconTextures: readonly Texture[];
   public readonly turretBarrelTexture: Texture;
   public readonly chargerTextures: readonly Texture[];
-  public readonly grazerTextures: readonly Texture[];
-  public readonly beastTextures: readonly Texture[];
+  public readonly animalTextures: Record<WildKind, readonly Texture[]>;
   public readonly burrowerTextures: readonly Texture[];
   public readonly burrowerMoundTextures: readonly Texture[];
   public readonly attractedTextures: readonly Texture[];
@@ -1047,8 +1047,8 @@ export class PixelSpriteAtlas {
       toNearestTexture(buildDecoyBeaconCanvas(true)),
     ];
     this.turretBarrelTexture = toNearestTexture(buildTurretBarrelCanvas());
-    this.grazerTextures = [toNearestTexture(fineGrazer(0)), toNearestTexture(fineGrazer(1))];
-    this.beastTextures = [toNearestTexture(fineBeast(0)), toNearestTexture(fineBeast(1))];
+    const pair = (draw: (frame: number) => HTMLCanvasElement): readonly Texture[] => [toNearestTexture(draw(0)), toNearestTexture(draw(1))];
+    this.animalTextures = { grazer: pair(fineGrazer), beast: pair(fineBeast), rockback: pair(fineRockback), spitter: pair(fineSpitter), firemane: pair(fineFiremane) };
     this.chargerTextures = [
       toNearestTexture(fineCharger(0)),
       toNearestTexture(fineCharger(1)),
@@ -1301,7 +1301,7 @@ export class PixelSpriteAtlas {
     for (const t of this.vibrationSensorTextures) t.destroy(true);
     for (const t of this.decoyBeaconTextures) t.destroy(true);
     this.turretBarrelTexture.destroy(true);
-    for (const t of [...this.chargerTextures, ...this.grazerTextures, ...this.beastTextures]) t.destroy(true);
+    for (const t of [...this.chargerTextures, ...Object.values(this.animalTextures).flat()]) t.destroy(true);
     for (const t of this.burrowerTextures) t.destroy(true);
     for (const t of this.burrowerMoundTextures) t.destroy(true);
     for (const t of [...this.attractedTextures, ...this.flyerTextures, ...this.tankTextures, ...this.sporeTextures]) t.destroy(true);

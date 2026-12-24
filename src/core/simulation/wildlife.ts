@@ -2,6 +2,9 @@
  * 야생 동물(docs/GAME_DESIGN.md '채집과 사냥'). 순한 초식 동물은 맞으면 달아나고,
  * 사나운 짐승은 가까이 가면 덤빈다. 사람이 잡아야 사체가 남는다. 값은 초안이다.
  */
+import { BiomeType } from '../world/types';
+import type { WildKind } from './entities';
+
 export const WILD = {
   SPAWN_SECONDS: 6,
   FIRST_SPAWN_SECONDS: 3,
@@ -19,12 +22,39 @@ export const WILD = {
   /** 코어에서 이보다 가까이에는 나타나지 않는다. */
   GRAZER_FROM_CORE: 12,
   BEAST_FROM_CORE: 22,
-  GRAZER_HP: 40,
-  GRAZER_SPEED: 1.6,
   GRAZER_FLEE: 3.8,
-  BEAST_HP: 75,
-  BEAST_SPEED: 3.4,
-  BEAST_DAMAGE: 9,
-  BEAST_SIGHT: 5,
   ANGRY_SECONDS: 6,
+  /** 그 지역의 동물이 갈퀴늑대 대신 나올 확률. */
+  LOCAL_CHANCE: 0.65,
+  /** 레벨 1~5의 체력과 공격 배수. */
+  HP: [1, 1.25, 2, 2.8, 4],
+  DAMAGE: [1, 1.2, 1.67, 2.1, 2.67],
+  /** 독꼬리가 독을 뱉는 거리와 구름이 남는 초. */
+  SPIT_RANGE: 6.5,
+  SPIT_SECONDS: 2.5,
+  /** 불갈기의 돌진: 노리는 초, 달리는 초와 속도, 쉬는 초, 곁에 있으면 데는 거리와 피해(1초마다). */
+  AIM_SECONDS: 0.7,
+  DASH_SECONDS: 0.55,
+  DASH_SPEED: 11,
+  REST_SECONDS: 1.4,
+  DASH_RANGE: 5,
+  HEAT_RANGE: 1.5,
+  HEAT_DAMAGE: 2,
 } as const;
+
+export interface AnimalSpec { readonly name: string; readonly hp: number; readonly damage: number; readonly speed: number; readonly radius: number; readonly cooldown: number; /** 이 안에 들어오면 덤빈다. 0이면 순하다. */ readonly sight: number }
+export const ANIMALS: Record<WildKind, AnimalSpec> = {
+  grazer: { name: '풀뜯이', hp: 40, damage: 1, speed: 1.6, radius: 0.4, cooldown: 1.2, sight: 0 },
+  beast: { name: '갈퀴늑대', hp: 75, damage: 9, speed: 3.4, radius: 0.42, cooldown: 1.2, sight: 5 },
+  /** 앞이 단단하다. 천천히 돌므로 뒤를 노린다. */
+  rockback: { name: '바위등', hp: 95, damage: 13, speed: 1.7, radius: 0.55, cooldown: 1.6, sight: 4 },
+  /** 거리를 두고 독을 뱉는다. */
+  spitter: { name: '독꼬리', hp: 55, damage: 3, speed: 2.6, radius: 0.4, cooldown: 3.4, sight: 7 },
+  /** 잠깐 노린 뒤 돌진한다. 곁에 있기만 해도 덴다. */
+  firemane: { name: '불갈기', hp: 65, damage: 10, speed: 3, radius: 0.45, cooldown: 1.2, sight: 6.5 },
+};
+export const isAnimal = (kind: string): kind is WildKind => kind in ANIMALS;
+/** 지역마다 사는 사나운 동물. 없는 지역에는 갈퀴늑대만 있다. */
+export const LOCAL_BEAST: Partial<Record<BiomeType, WildKind>> = {
+  [BiomeType.ShallowRocks]: 'rockback', [BiomeType.DeepRocks]: 'rockback', [BiomeType.GlowingForest]: 'spitter', [BiomeType.VolcanicZone]: 'firemane',
+};

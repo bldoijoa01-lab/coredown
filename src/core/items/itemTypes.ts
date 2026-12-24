@@ -197,6 +197,7 @@ export enum ItemId {
   Pebble = 157,
   StoneKnife = 158,
   IronKnife = 159,
+  FireHide = 160,
 }
 
 export interface ItemDefinition {
@@ -787,6 +788,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.ColossusPlate]: { id: ItemId.ColossusPlate, displayName: '거신 갑각', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b8c4d0' },
   [ItemId.MotherCore]: { id: ItemId.MotherCore, displayName: '모체의 핵', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ff6ad5' },
   [ItemId.Hide]: { id: ItemId.Hide, displayName: '가죽', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b07a48' },
+  [ItemId.FireHide]: { id: ItemId.FireHide, displayName: '불가죽', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d9532c' },
   [ItemId.Meat]: { id: ItemId.Meat, displayName: '고기', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d8656a' },
   [ItemId.Claw]: { id: ItemId.Claw, displayName: '발톱', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#dcd6c4' },
   [ItemId.Fang]: { id: ItemId.Fang, displayName: '송곳니', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#f7f3e6' },

@@ -54,7 +54,7 @@ import {
 import { BiomeType, GroundType, TileObjectType, footprint, footprintCenter, isObjectSolid, type TileSize } from '../world/types';
 import { FIRST_DAY, FIRST_DAY_DONE, FIRST_DAY_START, isFirstDay } from './firstDay';
 import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
-import { WILD } from './wildlife';
+import { ANIMALS, LOCAL_BEAST, WILD, isAnimal } from './wildlife';
 import { CAVE, DEN, HIVE, HIVE_NAME, SITE_NAMES, WRECK, caveLayout, hiveLayout, hiveReward, hiveStage, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark, ROAD, TRAP, trapSpots } from './expeditions';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
 import { NO_TREE, TREE_BANDS, TREE_FX, TREE_TABLE, adoptTree, boostFor, cancelPick, fillTree, newTree, openJob, pick, pickBlock, pointsFor, pointsLeft, resetTree, settleTree, stepsOf, treeKey, unlocked, type PickBlock, type TreeState } from './statTree';
@@ -75,6 +75,7 @@ import type {
   EnemyDamagedEvent,
   EnemyEntity,
   EnemyKind,
+  WildKind,
   EscapeRocketState,
   FurnaceState,
   GeneratorState,
@@ -3740,7 +3741,7 @@ export class GameSimulation {
 
   private leaveCarcass(enemy: EnemyEntity): void {
     if (this.carcasses.length >= GATHER.CARCASS_MAX) this.carcasses.splice(Math.max(0, this.carcasses.findIndex((c) => !c.boss)), 1);
-    this.carcasses.push({ id: this.nextEntityId++, kind: enemy.kind, ...(enemy.leader ? { leader: true } : {}), ...(enemy.boss ? { boss: enemy.boss } : {}), ...(enemy.how ? { how: enemy.how } : {}), ...(enemy.rare ? { rare: true } : {}), lv: Math.min(TOP_LEVEL, Math.max(this.levelAt(enemy.x, enemy.y, enemy.layer), enemy.wild ? 1 : this.dangerLevel) + (enemy.boss ? 2 : enemy.leader || enemy.rare ? 1 : 0)), x: enemy.x, y: enemy.y, layer: enemy.layer, left: enemy.boss ? BOSS.CARCASS_LIFE : GATHER.CARCASS_LIFE });
+    this.carcasses.push({ id: this.nextEntityId++, kind: enemy.kind, ...(enemy.leader ? { leader: true } : {}), ...(enemy.boss ? { boss: enemy.boss } : {}), ...(enemy.how ? { how: enemy.how } : {}), ...(enemy.rare ? { rare: true } : {}), lv: Math.min(TOP_LEVEL, (enemy.lv ?? Math.max(this.levelAt(enemy.x, enemy.y, enemy.layer), enemy.wild ? 1 : this.dangerLevel)) + (enemy.boss ? 2 : enemy.leader || enemy.rare ? 1 : 0)), x: enemy.x, y: enemy.y, layer: enemy.layer, left: enemy.boss ? BOSS.CARCASS_LIFE : GATHER.CARCASS_LIFE });
   }
 
   /** 겨눈 곳이나 발밑의 사체. 화면의 안내와 채집이 같이 쓴다. */
@@ -6041,7 +6042,11 @@ export class GameSimulation {
   }
 
   private isInSporeCloud(p: PlayerState): boolean {
-    return this.sporeClouds.some((c) => c.fly <= 0 && c.layer === p.layer && Math.hypot(p.x - c.x, p.y - c.y) <= BALANCE.SPORE_CLOUD_RADIUS);
+    return this.sporeCloudsOn(p).length > 0;
+  }
+
+  private sporeCloudsOn(p: PlayerState): SporeCloud[] {
+    return this.sporeClouds.filter((c) => c.fly <= 0 && c.layer === p.layer && Math.hypot(p.x - c.x, p.y - c.y) <= BALANCE.SPORE_CLOUD_RADIUS);
   }
 
   private updateOxygenFor(p: PlayerState, dt: number): void {
@@ -7426,17 +7431,8 @@ return;
       radius = BALANCE.ATTRACTED_RADIUS;
       speed = BALANCE.ATTRACTED_SPEED;
       cooldown = BALANCE.ATTRACTED_ATTACK_COOLDOWN;
-    } else if (kind === 'grazer') {
-      baseHp = WILD.GRAZER_HP;
-      baseDmg = 1;
-      radius = 0.4;
-      speed = WILD.GRAZER_SPEED;
-    } else if (kind === 'beast') {
-      baseHp = WILD.BEAST_HP;
-      baseDmg = WILD.BEAST_DAMAGE;
-      radius = 0.42;
-      speed = WILD.BEAST_SPEED;
-      cooldown = 1.2;
+    } else if (isAnimal(kind)) {
+      ({ hp: baseHp, damage: baseDmg, radius, speed, cooldown } = ANIMALS[kind]);
     } else if (kind === 'flyer' || kind === 'tank' || kind === 'spore') {
       const k = kind.toUpperCase() as 'FLYER' | 'TANK' | 'SPORE';
       baseHp = BALANCE[`${k}_MAX_HP`];
@@ -7830,9 +7826,10 @@ return;
     if (boost !== 1) rawDamage = Math.round(rawDamage * boost);
     const push = Math.hypot(kx, ky);
     const stone = enemy.bossPattern === 'colossus';
-    const blocked = (enemy.kind === 'tank' || stone) && !pierce && push > 0 &&
+    const plated = enemy.kind === 'tank' || enemy.kind === 'rockback';
+    const blocked = (plated || stone) && !pierce && push > 0 &&
       (kx * Math.cos(enemy.heading ?? 0) + ky * Math.sin(enemy.heading ?? 0)) / push < -0.35;
-    if (enemy.kind === 'tank') { kx *= 0.25; ky *= 0.25; }
+    if (plated) { kx *= 0.25; ky *= 0.25; }
     const damage = blocked || enemy.modifiers?.includes('armored')
       ? Math.max(1, Math.round(rawDamage * (blocked ? (stone ? BOSS.COLOSSUS_FRONT : BALANCE.TANK_FRONT_DAMAGE_MULT) : 1) * (enemy.modifiers?.includes('armored') ? BALANCE.NEST_MOD_ARMORED_DAMAGE_MULT : 1)))
       : rawDamage;
@@ -8599,8 +8596,9 @@ return;
     for (const p of players) {
       const near = (kind: EnemyKind): number => this.enemies.filter((e) => e.kind === kind && Math.hypot(p.x - e.x, p.y - e.y) <= WILD.GONE).length;
       // 맹수는 기지를 켠 뒤부터 나온다.
-      const kind: EnemyKind | null = near('grazer') < WILD.GRAZERS && (!core || near('beast') >= WILD.BEASTS || roll() < 0.6) ? 'grazer'
-        : core && near('beast') < WILD.BEASTS ? 'beast' : null;
+      const fierce = this.enemies.filter((e) => e.wild && !e.lesson && e.kind !== 'grazer' && Math.hypot(p.x - e.x, p.y - e.y) <= WILD.GONE).length;
+      const kind: WildKind | null = near('grazer') < WILD.GRAZERS && (!core || fierce >= WILD.BEASTS || roll() < 0.6) ? 'grazer'
+        : core && fierce < WILD.BEASTS ? 'beast' : null;
       if (!kind) continue;
       const clear = kind === 'beast' ? WILD.BEAST_FROM_CORE : WILD.GRAZER_FROM_CORE;
       for (let tries = 0; tries < 8; tries++) {
@@ -8609,17 +8607,84 @@ return;
         const tile = { x: Math.floor(x), y: Math.floor(y), layer: 0 };
         if (!this.world.isInBounds(tile) || this.overlapsSolid(x, y, 0.45, 0) || this.isInBuildArea(tile)) continue;
         if (core && Math.hypot(x - core.x, y - core.y) < clear) continue;
-        const animal = this.spawnEnemy(kind, x, y, 0, { isNestGuard: true });
-        animal.wild = true;
+        const local = LOCAL_BEAST[this.world.getTile(tile).biome];
+        const animal = this.spawnAnimal(kind === 'beast' && local && roll() < WILD.LOCAL_CHANCE ? local : kind, x, y);
         // 따로 뽑는다. 자리를 정하는 굴림이 밀리지 않게.
         if (this.nestRand(animal.id * 31 + 977, this.day) < WILD.RARE_CHANCE) {
           animal.rare = true;
           animal.hp = animal.maxHp = Math.round(animal.maxHp * WILD.RARE_HP);
-          this.emitToast(`✨ 근처에 빛나는 ${kind === 'beast' ? '갈퀴늑대가' : '풀뜯이가'} 나타났어요!`, p.id);
+          this.emitToast(`✨ 근처에 빛나는 ${withParticle(ANIMALS[animal.kind as WildKind].name, '이', '가')} 나타났어요!`, p.id);
         }
         break;
       }
     }
+  }
+
+  /** 그 자리의 재료 레벨만큼 자란 야생 동물. */
+  public spawnAnimal(kind: WildKind, x: number, y: number, lv = this.levelAt(x, y)): EnemyEntity {
+    const e = this.spawnEnemy(kind, x, y, 0, { isNestGuard: true });
+    e.wild = true;
+    e.lv = lv;
+    e.hp = e.maxHp = Math.round(e.maxHp * WILD.HP[lv - 1]!);
+    e.attackDamage = Math.round(e.attackDamage * WILD.DAMAGE[lv - 1]!);
+    return e;
+  }
+
+  /** 지역 동물이 싸우는 법. 갈퀴늑대처럼 그냥 다가가 물면 false. */
+  private tickHunter(e: EnemyEntity, near: PlayerState, dist: number, dt: number, speed: number, damage: number): boolean {
+    const toward = Math.atan2(near.y - e.y, near.x - e.x);
+    if (e.kind === 'rockback') {
+      e.heading ??= toward;
+      const turn = angleDiff(toward, e.heading), most = BALANCE.TANK_TURN_PER_SEC * dt;
+      e.heading += Math.max(-most, Math.min(most, turn));
+      e.facingX = Math.cos(e.heading) >= 0 ? 1 : -1;
+      if (Math.abs(turn) > 0.6) return true;
+      if (dist > BALANCE.TANK_ATTACK_RANGE) this.walkAnimal(e, e.heading, speed, dt);
+      else if (e.attackTimer <= 0) { e.attackTimer = e.attackCooldown; this.damagePlayer(damage, near.id); }
+      return true;
+    }
+    if (e.kind === 'spitter') {
+      if (e.attackTimer <= 0 && dist <= WILD.SPIT_RANGE) {
+        e.attackTimer = e.attackCooldown;
+        this.addSporeCloud(e, near.x, near.y, BALANCE.SPORE_FLY_SECONDS, WILD.SPIT_SECONDS, damage);
+      }
+      if (dist < 3.2) this.walkAnimal(e, toward + Math.PI, speed, dt);
+      else if (dist > 5) this.walkAnimal(e, toward, speed, dt);
+      e.facingX = near.x >= e.x ? 1 : -1;
+      return true;
+    }
+    if (e.kind !== 'firemane') return false;
+    e.prowlLeft = (e.prowlLeft ?? 0) - dt;
+    const over = e.prowlLeft <= 0;
+    if (e.prowl === 'aim') {
+      if (over) { e.prowl = 'dash'; e.prowlLeft = WILD.DASH_SECONDS; }
+    } else if (e.prowl === 'dash') {
+      const hit = dist <= BALANCE.CHARGER_ATTACK_RANGE;
+      if (hit) { e.attackTimer = e.attackCooldown; this.damagePlayer(damage, near.id); }
+      if (hit || over || !this.walkAnimal(e, e.heading!, WILD.DASH_SPEED, dt, true)) { e.prowl = 'rest'; e.prowlLeft = WILD.REST_SECONDS; }
+    } else if (e.prowl === 'rest') {
+      if (over) e.prowl = undefined;
+    } else if (dist <= WILD.DASH_RANGE) {
+      // 노린 쪽으로만 달리므로 옆으로 비키면 피한다.
+      e.prowl = 'aim';
+      e.prowlLeft = WILD.AIM_SECONDS;
+      e.heading = toward;
+      e.facingX = near.x >= e.x ? 1 : -1;
+    } else this.walkAnimal(e, toward, speed, dt);
+    return true;
+  }
+
+  /** 막히면 비스듬히 돌아간다(straight면 멈춘다). 한 걸음이라도 가면 true. */
+  private walkAnimal(e: EnemyEntity, angle: number, pace: number, dt: number, straight = false): boolean {
+    for (const turn of straight ? [0] : [0, 0.8, -0.8, 1.6, -1.6]) {
+      const x = e.x + Math.cos(angle + turn) * pace * dt, y = e.y + Math.sin(angle + turn) * pace * dt;
+      if (this.overlapsSolid(x, y, e.radius, e.layer)) continue;
+      e.x = x;
+      e.y = y;
+      if (Math.abs(Math.cos(angle + turn)) > 0.1) e.facingX = Math.cos(angle + turn) > 0 ? 1 : -1;
+      return true;
+    }
+    return false;
   }
 
   private tickAnimal(e: EnemyEntity, dt: number, speed: number, damage: number, alive: readonly PlayerState[]): void {
@@ -8629,7 +8694,13 @@ return;
     const dist = near ? Math.hypot(near.x - e.x, near.y - e.y) : Infinity;
     let angle: number;
     let pace = speed;
-    if (near && (e.lesson || (e.kind === 'beast' && (dist <= WILD.BEAST_SIGHT || (e.angrySeconds > 0 && dist <= 14))))) {
+    const sight = isAnimal(e.kind) ? ANIMALS[e.kind].sight : 0;
+    if (near && e.kind === 'firemane' && dist <= WILD.HEAT_RANGE) {
+      const beat = this.threat.elapsedActiveTime + e.id * 0.37;
+      if (Math.floor(beat) !== Math.floor(beat - dt)) this.damagePlayer(Math.round(WILD.HEAT_DAMAGE * WILD.DAMAGE[(e.lv ?? 1) - 1]!), near.id, true);
+    }
+    if (near && (e.lesson || e.prowl || (sight > 0 && (dist <= sight || (e.angrySeconds > 0 && dist <= 14))))) {
+      if (!e.lesson && this.tickHunter(e, near, dist, dt, speed, damage)) return;
       if (dist <= BALANCE.CHARGER_ATTACK_RANGE) {
         // 연습 상대는 사람을 쓰러뜨리지 않는다.
         if (e.attackTimer <= 0 && !(e.lesson && near.hp <= near.maxHp * LESSON_FOE.SPARE_HP)) { e.attackTimer = e.attackCooldown; this.damagePlayer(damage, near.id); }
@@ -8646,15 +8717,8 @@ return;
       angle = this.nestRand(e.id, beat) * Math.PI * 2;
       pace = speed * 0.45;
     }
-    // 막히면 비스듬히 돌아간다.
-    for (const turn of [0, 0.8, -0.8, 1.6, -1.6]) {
-      const x = e.x + Math.cos(angle + turn) * pace * dt, y = e.y + Math.sin(angle + turn) * pace * dt;
-      if (this.overlapsSolid(x, y, e.radius, e.layer)) continue;
-      e.x = x;
-      e.y = y;
-      if (Math.abs(Math.cos(angle + turn)) > 0.1) e.facingX = Math.cos(angle + turn) > 0 ? 1 : -1;
-      return;
-    }
+    if (e.kind === 'rockback') e.heading = angle;
+    this.walkAnimal(e, angle, pace, dt);
   }
 
   private crownBoss(e: EnemyEntity, boss: BossKind, returns = false, name = BOSS_NAMES[boss]): void {
@@ -9137,9 +9201,9 @@ return;
     return best;
   }
 
-  private addSporeCloud(e: EnemyEntity, x: number, y: number, fly: number, life: number): void {
+  private addSporeCloud(e: EnemyEntity, x: number, y: number, fly: number, life: number, damage?: number): void {
     if (this.sporeClouds.length >= 24) this.sporeClouds.shift();
-    this.sporeClouds.push({ id: this.nextEntityId++, x, y, layer: e.layer, fromX: e.x, fromY: e.y, fly, life });
+    this.sporeClouds.push({ id: this.nextEntityId++, x, y, layer: e.layer, fromX: e.x, fromY: e.y, fly, life, ...(damage ? { damage } : {}) });
   }
 
   private tickSporeClouds(dt: number): void {
@@ -9154,7 +9218,7 @@ return;
     if (this.sporeDamageTimer > 0) return;
     this.sporeDamageTimer = BALANCE.SPORE_CLOUD_TICK;
     for (const p of this.getConnectedPlayers()) {
-      if (p.isAlive && p.inventory.countOf(ItemId.SporeMask) === 0 && this.isInSporeCloud(p)) this.damagePlayer(BALANCE.SPORE_CLOUD_DAMAGE, p.id, true);
+      if (p.isAlive && p.inventory.countOf(ItemId.SporeMask) === 0 && this.isInSporeCloud(p)) this.damagePlayer(Math.max(...this.sporeCloudsOn(p).map((c) => c.damage ?? BALANCE.SPORE_CLOUD_DAMAGE)), p.id, true);
     }
   }
 
