@@ -114,7 +114,7 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 - 물건의 효과는 넣은 재료를 읽는 함수로만 구한다: `weaponFor`·`toolFor`·`wearFor`·`packFor`·`foodFor`·`withArrow`(`forge.ts`). 아이템 정의의 값을 바로 읽으면 재료가 무시된다. 쇠붙이를 날에 넣은 도구는 철 도구 아이템이 된다(`craftedItem`).
 - 도구는 하나 캘 때, 옷은 한 번 맞을 때 1 닳는다(`wearDown`). 멘 배낭의 재료는 `PlayerState.packForge`에 있다.
 - 손질은 `PROCESSES`, 예약 이름은 `prep:<id>`이고 재료 레벨이 그대로 이어진다. 결과는 창고(먹을 것은 가방)로 간다.
-- 재료 레벨(`items/materialLevel.ts`)은 1~5이고 `ItemStack.lv`에 있다(없으면 1). 기지에서의 거리(`levelAt`)와 밤(`dangerLevel`)이 정한다. 재료를 주는 코드는 `addStock`·`withLevel`에 레벨을 넘겨야 한다. 창고(`Stock`)는 겉으로는 합계 `Map`이고 레벨은 `put`·`take`·`levels`로 다룬다.
+- 재료 레벨(`items/materialLevel.ts`)은 1~5이고 `ItemStack.lv`에 있다(없으면 1). 기지에서의 거리(`levelAt`)와 밤(`dangerLevel`)이 정한다. 채굴기·채집기가 모은 것은 전초기지를 포함해 늘 레벨 1이다(2026-12-24 사용자 결정 '자동은 양, 손은 질'). 재료를 주는 코드는 `addStock`·`withLevel`에 레벨을 넘겨야 한다. 창고(`Stock`)는 겉으로는 합계 `Map`이고 레벨은 `put`·`take`·`levels`로 다룬다.
 - 레벨을 고르지 않는 곳(건물·연구 등)은 낮은 레벨부터 쓴다. 가득 찬 창고에 높은 레벨이 오면 낮은 레벨을 밀어낸다. 예약 취소는 `used`로 레벨째 돌려주고, 철거는 Lv1로 돌려준다.
 - 가방(`items/bag.ts`, 같은 날 사용자 요청 '아이템 하나에 한칸'): 60칸, 배낭을 메면 +20(`BAG`). 물건 하나가 한 칸이고 많이 캐는 재료는 10개 묶음, 건물·화살은 그대로 겹친다(`bagStack`). 상자는 `maxStack` 그대로다. 겹치는 수는 `maxStack` 대신 `inventory.stackSize(id)`로 읽는다. 예전 저장의 큰 묶음은 나누지 않는다. 넘친 것은 `spillDrop`으로 바닥에 둔다.
 - 화면은 `assembleBench.ts`(골라 만들기·손질 탭)다. 석탄·주석은 아직 쓰는 곳이 없다.
