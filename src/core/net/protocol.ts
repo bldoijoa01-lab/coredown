@@ -1,3 +1,4 @@
+import type { Climate } from '../simulation/climate';
 import type { Outfit } from '../combat/outfit';
 import { type PackedStock } from '../items/materialLevel';
 import type { Carcass, GatherState } from '../simulation/gathering';
@@ -170,6 +171,8 @@ export interface SerializedPlayerLiveState {
   readonly packForge?: Forge;
   readonly recallCooldown?: number;
   readonly foodBuffTimer?: number;
+  readonly climate?: Climate;
+  readonly exposure?: number;
   readonly eatTimer?: number;
   readonly gather?: GatherState | null;
   readonly maxOxygen?: number;

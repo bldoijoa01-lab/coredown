@@ -6,8 +6,9 @@ import {
   BINDINGS, BLADES, CRAFTED, HAFTS, MEALS, PLATES, PROCESSES, PROCESS_MAX, PROPS, PROP_NAMES, SHEETS, assembleCost, craftedByItem, craftedItem, durabilityOf,
   forgeLevel, partCost, repairCost, stationOf, wearsOut, type CraftedKind, type CraftedSpec, type CraftedType, type Prop,
 } from '../../core/combat/crafted';
-import { MATERIALS, TRAIT_NAMES, combosOf, extraCost, fitsExtra, foodFor, packFor, toolFor, toolLevel, traitEffect, traitPoints, weaponFor, wearFor, withArrow, type Trait } from '../../core/combat/forge';
+import { MATERIALS, TRAIT_NAMES, combosOf, extraCost, fitsExtra, foodFor, packFor, toolFor, toolLevel, traitEffect, traitPoints, weaponFor, wearFor, wearShelter, withArrow, type Trait } from '../../core/combat/forge';
 import type { Forge } from '../../core/items/itemTypes';
+import { CLIMATES, SHELTER, shelterText, type Climate } from '../../core/simulation/climate';
 import { TOP_LEVEL } from '../../core/items/materialLevel';
 import { BUFF_NAMES } from '../../core/simulation/farming';
 import { growingItem } from './craftPanel';
@@ -51,7 +52,7 @@ const itemName = (id: ItemId): string => getItemDefinition(id).displayName;
 export const levelTag = (lv: number): HTMLElement => el('u', `lv lv${lv}`, `Lv${lv}`);
 
 /** 그 칸에 넣으면 무엇이 달라지는지 짧게. */
-function partHint(kind: CraftedKind, prop: Prop, id: ItemId): string {
+function partHint(kind: CraftedKind, prop: Prop, id: ItemId, coat = false): string {
   const bits: string[] = [];
   const power = kind === 'tool' ? '캐는 힘' : '피해';
   if (prop === 'hard') bits.push(`${power} ×${BLADES[id]!.damage}`);
@@ -59,6 +60,8 @@ function partHint(kind: CraftedKind, prop: Prop, id: ItemId): string {
   if (prop === 'string' && kind !== 'arrow') bits.push(`내구 ${BINDINGS[id]!.dur}`);
   if (prop === 'plate') bits.push(`보호 ×${PLATES[id]!.guard}`);
   if (prop === 'sheet') bits.push(`질김 ×${SHEETS[id]!.guard}`);
+  const shelter = coat && SHELTER[id];
+  if (shelter) bits.push(`${CLIMATES[shelter[0]].icon} ${CLIMATES[shelter[0]].name} 막음`);
   if (prop === 'food') { const m = MEALS[id]!; bits.push(`회복 +${m.heal}`); if (m.keep > 1) bits.push('효과가 오래감'); }
   const trait = kind === 'food' ? undefined : MATERIALS[id]?.trait;
   if (trait && traitEffect(kind, trait)) bits.push(TRAIT_NAMES[trait]);
@@ -139,7 +142,7 @@ function materialList(left: HTMLElement, sim: GameSimulation, spec: CraftedSpec,
   const p = spec.parts[slot]!;
   left.append(button('craft-more', '← 다른 물건 고르기', () => { state.slot = null; on.repaint(); }), el('div', 'craft-group', `${p.name}: ${PROP_NAMES[p.prop]}`));
   const lots = fitting(p.prop).flatMap((id) => lotsOf(sim, id)).sort((a, b) => Number(b.have > 0) - Number(a.have > 0) || b.lv - a.lv);
-  for (const lot of lots) left.append(lotRow(lot, partCost(p, lot.id), partHint(spec.kind, p.prop, lot.id), picks[slot]!.id === lot.id && picks[slot]!.lv === lot.lv, () => {
+  for (const lot of lots) left.append(lotRow(lot, partCost(p, lot.id), partHint(spec.kind, p.prop, lot.id, spec.kind === 'wear' && spec.id !== 'backpack'), picks[slot]!.id === lot.id && picks[slot]!.lv === lot.lv, () => {
     state.picks[spec.id] = picks.map((old, i) => (i === slot ? { id: lot.id, lv: lot.lv } : old));
     // 고르면 다음 칸으로 넘어간다. 마지막 칸이면 머문다.
     if (slot + 1 < spec.parts.length) state.slot = slot + 1;
@@ -187,7 +190,7 @@ function results(spec: CraftedSpec, forge: Forge): string[] {
     return [spec.id === 'wrench' ? `고치는 힘 ${t.repair}` : `캐는 힘 ${t.power}`, ...(t.pace < 1 ? [`${Math.round((1 / t.pace - 1) * 100)}% 빠름`] : t.pace > 1 ? [`${Math.round((1 - 1 / t.pace) * 100)}% 느림`] : []), ...(spec.id === 'wrench' ? [] : [...(spec.id === 'pickaxe' ? [spec.metal === stack.id ? '티타늄까지' : '철까지'] : []), `재료 Lv${Math.min(TOP_LEVEL, toolLevel(stack) + 1)}까지`]), ...lasting];
   }
   if (spec.id === 'backpack') return [`멀리서 캔 것 ×${Math.round(packFor(forge) * 100) / 100}`];
-  if (spec.kind === 'wear') return [`받는 피해 −${Math.round(wearFor(stack)!.cut * 100)}%`, ...lasting];
+  if (spec.kind === 'wear') return [`받는 피해 −${Math.round(wearFor(stack)!.cut * 100)}%`, ...(Object.keys(CLIMATES) as Climate[]).flatMap((c) => { const g = wearShelter(stack, c); return g > 0 ? [shelterText(g, c)] : []; }), ...lasting];
   if (spec.kind === 'arrow') {
     const bow = weaponFor({ id: ItemId.Bow, count: 1 })!, shot = withArrow(bow, stack);
     return [`${spec.count}개`, `피해 ×${Math.round((shot.damage / bow.damage) * 100) / 100}`];

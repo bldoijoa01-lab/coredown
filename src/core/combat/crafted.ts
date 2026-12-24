@@ -100,7 +100,7 @@ export const PLATES: Partial<Record<ItemId, Cover>> = {
 };
 export const SHEETS: Partial<Record<ItemId, Cover>> = {
   [ItemId.Fiber]: cover(0.7, 10), [ItemId.Hide]: cover(1, 2), [ItemId.FireHide]: cover(1.15, 2), [ItemId.Leather]: cover(1.25, 2), [ItemId.Carapace]: cover(1.1, 2),
-  [ItemId.QueenSac]: cover(1.2), [ItemId.StormFeather]: cover(1.3),
+  [ItemId.VenomSac]: cover(0.8, 2), [ItemId.QueenSac]: cover(1.2), [ItemId.StormFeather]: cover(1.3),
 };
 export const MEALS: Partial<Record<ItemId, Meal>> = {
   [ItemId.Grain]: meal(6), [ItemId.Mushroom]: meal(6), [ItemId.Berry]: meal(8), [ItemId.Meat]: meal(8),

@@ -1,6 +1,7 @@
 /** 캐릭터 탭: 왼쪽은 지금 모습과 입은 것, 오른쪽은 스탯 넷과 요리 숙련. */
 import { COOK, COOK_TOP, ItemId, PLAYER_LEVEL, levelXpFor, STATS, STAT_IDS, STAT_TOP, getItemDefinition, statXpFor, type GameSimulation } from '../../core';
-import { packFor, wearFor, wornSlot } from '../../core/combat/forge';
+import { CLIMATES, shelterText, type Climate } from '../../core/simulation/climate';
+import { packFor, wearFor, wearShelter, wornSlot } from '../../core/combat/forge';
 import type { Outfit } from '../../core/combat/outfit';
 import { BAG } from '../../core/items/bag';
 import { finePlayer } from '../render/fineCreatures';
@@ -31,7 +32,7 @@ export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void,
   const job = sim.jobOf();
   if (job) me.append(el('div', 'me-job', `직업 ${STATS[job].icon} ${STATS[job].name}`));
   else { const pick = el('button', 'me-job pick', '직업 고르기'); pick.type = 'button'; pick.onclick = chooseJob; me.append(pick); }
-  const slots = sim.player.inventory.getSlotsSnapshot(), worn = slots[wornSlot(slots)];
+  const slots = sim.player.inventory.getSlotsSnapshot(), worn = slots[wornSlot(slots, sim.player.climate)];
   const row = (id: ItemId | null, name: string, note: string): void => {
     const line = el('div', `me-worn${id === null ? ' none' : ''}`), text = el('span');
     if (id !== null) { const img = el('img'); img.src = getItemIconUrl(id); img.alt = ''; img.draggable = false; line.append(img); }
@@ -39,7 +40,8 @@ export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void,
     line.append(text);
     me.append(line);
   };
-  if (worn) row(worn.id, worn.forge?.name ?? getItemDefinition(worn.id).displayName, `받는 피해 −${Math.round(wearFor(worn)!.cut * 100)}%${worn.forge?.part ? ` · 내구 ${worn.forge.part.dur}/${worn.forge.part.max}` : ''}`);
+  const shelter = worn ? (Object.keys(CLIMATES) as Climate[]).map((c) => [c, wearShelter(worn, c)] as const).filter(([, g]) => g > 0).map(([c, g]) => ` · ${shelterText(g, c)}`).join('') : '';
+  if (worn) row(worn.id, worn.forge?.name ?? getItemDefinition(worn.id).displayName, `받는 피해 −${Math.round(wearFor(worn)!.cut * 100)}%${shelter}${worn.forge?.part ? ` · 내구 ${worn.forge.part.dur}/${worn.forge.part.max}` : ''}`);
   else row(null, '옷 없음', '가죽옷을 만들어 가방에 두면 입어요');
   if (sim.player.tools.includes(ItemId.Backpack)) row(ItemId.Backpack, getItemDefinition(ItemId.Backpack).displayName, `가방 +${BAG.PACK}칸 · 멀리서 캔 것 ×${Math.round(packFor(sim.player.packForge) * 100) / 100}`);
 

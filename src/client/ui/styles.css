@@ -1261,6 +1261,11 @@ body {
 .status-panel .bar-wrap { margin-bottom:5px; }
 .status-panel .bar-label { width:16px; }
 .level-row b { color:#ffe08a; font-size:12px; white-space:nowrap; }
+.climate-row { display:flex; gap:7px; align-items:baseline; margin-top:5px; padding:3px 7px; font-size:11px; color:#e8efe9; background:#0b1410b8; border-left:3px solid #8fd0e8; width:fit-content; }
+.climate-row.heat { border-color:#ff8a4a; } .climate-row.toxin { border-color:#a6d84a; }
+.climate-row.hurt { color:#ffb1a4; animation:climate-pulse 1.4s ease-in-out infinite; }
+@keyframes climate-pulse { 50% { background:#5a1c14c4; } }
+@media (prefers-reduced-motion: reduce) { .climate-row.hurt { animation:none; } }
 .level-row .bar-track { height:7px; border:1px solid #05080c; border-image:none; }
 .bar-fill-level { height:100%; background:#f2c14e; }
 .presence li small { color:#ffe08a; margin-right:4px; }
