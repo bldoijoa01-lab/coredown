@@ -147,4 +147,19 @@ describe('골라 만든 도구·옷·화살·요리', () => {
     expect(sim.tryAssemble('stew', [ItemId.Mushroom, ItemId.DriedMeat])).toBe(true);
     expect(foodFor(bagItem(sim, ItemId.Stew))!.seconds).toBeGreaterThan(foodFor({ id: ItemId.Stew, count: 1 })!.seconds);
   });
+
+  it('채굴기·채집기가 모은 것은 멀리서도 레벨 1이고, 창고의 높은 레벨은 그대로다', () => {
+    const sim = smithy(), c = sim.coreCoord!;
+    sim['addStock'](ItemId.CopperOre, 5, 4);
+    const had = sim.stock.countAt(ItemId.CopperOre, 1);
+    const at = { x: c.x + 100, y: c.y, layer: 0 };
+    sim.world.setTile({ ...at, x: at.x + 1 }, createTileWithObject(sim.world.getTile(at).ground, sim.world.getTile(at).biome, TileObjectType.CopperOreWall));
+    sim.miners.set('far', { coord: at, vein: TileObjectType.CopperOreWall, progress: 0, stored: 0 });
+    Object.assign(sim, { isLinked: () => true });
+    sim.power.satisfactionOf = () => 1;
+    expect(sim.levelAt(at.x, at.y)).toBe(5);
+    sim['tickMiners'](60);
+    expect(sim.stock.countAt(ItemId.CopperOre, 1)).toBe(had + 1);
+    expect([sim.stock.countAt(ItemId.CopperOre, 4), sim.stock.countAt(ItemId.CopperOre, 5)]).toEqual([5, 0]);
+  });
 });

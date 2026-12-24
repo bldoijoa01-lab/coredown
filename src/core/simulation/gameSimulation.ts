@@ -3107,7 +3107,7 @@ export class GameSimulation {
     if (op === 'collect') {
       for (const [id, count] of Object.entries(post.store) as [string, number][]) {
         const item = Number(id) as ItemId;
-        post.store[item] = p.inventory.addItem(item, count, this.levelAt(post.x, post.y));
+        post.store[item] = p.inventory.addItem(item, count);
       }
       this.emitToast(Object.values(post.store).some((v) => v) ? '가방이 가득 차 일부는 남겨 뒀어요.' : '쌓인 광물을 가방에 담았어요.', playerId);
     } else if (op === 'link') {
@@ -3118,7 +3118,7 @@ export class GameSimulation {
       }
       this.spend(p, OUTPOST.LINK_COST);
       post.link = true;
-      for (const [id, count] of Object.entries(post.store) as [string, number][]) post.store[Number(id) as ItemId] = count - this.addStock(Number(id) as ItemId, count, this.levelAt(post.x, post.y));
+      for (const [id, count] of Object.entries(post.store) as [string, number][]) post.store[Number(id) as ItemId] = count - this.addStock(Number(id) as ItemId, count);
       this.emitToast('장거리 전송을 달았어요. 캔 광물이 바로 창고로 가요.');
     } else {
       if (post.kind) return false;
@@ -4876,7 +4876,7 @@ export class GameSimulation {
     } else if (broken === TileObjectType.AutoMiner || broken === TileObjectType.Gatherer) {
       const miner = this.miners.get(key);
       const ore = miner ? VEIN_ORES[miner.vein] : undefined;
-      if (miner && ore !== undefined && byPlayer && miner.stored > 0) byPlayer.inventory.addItem(ore, miner.stored, this.levelAt(target.x, target.y, target.layer));
+      if (miner && ore !== undefined && byPlayer && miner.stored > 0) byPlayer.inventory.addItem(ore, miner.stored);
       this.miners.delete(key);
       this.power.removeNode(key);
     } else if (broken === TileObjectType.HeartyPot) {
@@ -4933,7 +4933,7 @@ export class GameSimulation {
     if (broken === TileObjectType.OutpostCore) {
       if (byPlayer) {
         const left = this.dropOutpost(target);
-        for (const [id, count] of Object.entries(left?.store ?? {}) as [string, number][]) this.addStock(Number(id) as ItemId, count, this.levelAt(target.x, target.y));
+        for (const [id, count] of Object.entries(left?.store ?? {}) as [string, number][]) this.addStock(Number(id) as ItemId, count);
       } else this.loseOutpost(target);
     }
     const mod = this.buildingMod(target);
@@ -5892,6 +5892,7 @@ return;
     return out;
   }
 
+  /** 자동은 양, 손은 질: 채굴기·채집기가 모은 것은 어디서든(전초기지 포함) 레벨 1이다. */
   private tickMiners(dt: number): void {
     const hubs = this.connectorHubs();
     for (const [key, miner] of this.miners) {
@@ -5911,7 +5912,7 @@ return;
       const post = this.outpostAt(miner.coord);
       for (const extra of gathered.slice(1)) {
         if (post && !post.link) post.store[extra] = Math.min(OUTPOST.STORE_MAX, (post.store[extra] ?? 0) + 1);
-        else this.addStock(extra, 1, this.levelAt(miner.coord.x, miner.coord.y, miner.coord.layer));
+        else this.addStock(extra, 1);
       }
       if (post && !post.link) {
         miner.stored += 1;
@@ -5922,8 +5923,7 @@ return;
         continue;
       }
       miner.stored += 1;
-miner.stored -= this.addStock(ore, miner.stored, this.levelAt(miner.coord.x, miner.coord.y, miner.coord.layer));
-continue;
+miner.stored -= this.addStock(ore, miner.stored);
     }
   }
 
