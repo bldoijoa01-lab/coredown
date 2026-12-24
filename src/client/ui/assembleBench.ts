@@ -321,18 +321,28 @@ export function renderProcessBench(sim: GameSimulation, state: BenchState, on: B
   const busy = (sim.nights?.orders ?? []).some((o) => o.id === orderId && o.owner === sim.player.id);
   const lots = spec.from.flatMap((id) => lotsOf(sim, id)).sort((a, b) => b.have - a.have);
   const from = lots.find((l) => l.id === state.from?.id && l.lv === state.from.lv) ?? lots[0]!;
-  const most = Math.min(PROCESS_MAX, Math.floor(from.have / spec.cost)), times = Math.max(1, Math.min(state.times, most));
-  box.append(head(stand(spec.to, busy ? orderId : null), el('div', 'craft-name', itemName(spec.to)), [`${Math.round(spec.seconds * times * sim.workPace('craft') * 10) / 10}초`, `재료 ${spec.cost * times}개`]));
+  const also = (spec.also ?? []).map((a) => ({ ...a, have: sim.teamCount(a.id) }));
+  const most = Math.min(PROCESS_MAX, Math.floor(from.have / spec.cost), ...also.map((a) => Math.floor(a.have / a.count))), times = Math.max(1, Math.min(state.times, most));
+  box.append(head(stand(spec.to, busy ? orderId : null), el('div', 'craft-name', itemName(spec.to)), [`${Math.round(spec.seconds * times * sim.workPace('craft') * 10) / 10}초`, `재료 ${also.reduce((sum, a) => sum + a.count, spec.cost) * times}개`]));
   if (busy) box.append(steps());
   const list = el('div', 'process-from');
   for (const lot of lots) list.append(lotRow(lot, spec.cost * times, `→ ${itemName(spec.to)}`, lot === from, () => { state.from = { id: lot.id, lv: lot.lv }; on.repaint(); }));
   box.append(list);
+  if (also.length) {
+    const more = el('div', 'craft-mats');
+    for (const a of also) {
+      const cell = el('div', `craft-mat${a.have >= a.count * times ? '' : ' lack'}`);
+      cell.append(icon(a.id), el('b', '', `${a.have > 999 ? '999+' : a.have}/${a.count * times}`), el('span', '', itemName(a.id)));
+      more.append(cell);
+    }
+    box.append(more);
+  }
   const count = el('div', 'process-count');
   const set = (n: number): void => { state.times = Math.max(1, Math.min(Math.max(1, most), n)); on.repaint(); };
   const minus = button('', '−', () => set(times - 1)), plus = button('', '+', () => set(times + 1)), all = button('', '최대', () => set(most));
   minus.setAttribute('aria-label', '하나 줄이기'); plus.setAttribute('aria-label', '하나 늘리기');
   count.append(minus, el('b', '', `${times}개`), plus, all);
-  const away = !sim.nearStations().has('workshop'), locked = !sim.canProcess(spec), short = from.have < spec.cost;
+  const away = !sim.nearStations().has('workshop'), locked = !sim.canProcess(spec), short = most < 1;
   const buttons = el('div', 'craft-buttons');
   const go = button('go', away ? '제작소 곁에서' : locked ? '스탯에서 열기' : short ? '재료 부족' : '손질하기', () => on.process(spec.id, from.id, from.lv, times));
   go.classList.toggle('off', away || locked || short);

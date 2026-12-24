@@ -77,7 +77,7 @@ const meal = (heal: number, keep = 1): Meal => ({ heal, keep, cost: 1 });
 
 export const BLADES: Partial<Record<ItemId, Blade>> = {
   [ItemId.Pebble]: blade(0.9, 2), [ItemId.Wood]: blade(0.85, 4), [ItemId.Stone]: blade(1, 4), [ItemId.SharpStone]: blade(1.15, 2), [ItemId.CopperOre]: blade(1.05, 8), [ItemId.IronOre]: blade(1.2, 8),
-  [ItemId.IronIngot]: blade(1.3, 4), [ItemId.RareOre]: blade(1.35, 8), [ItemId.RareIngot]: blade(1.45, 4), [ItemId.AlloyPlate]: blade(1.5, 3),
+  [ItemId.Bronze]: blade(1.28, 3), [ItemId.SteelPlate]: blade(1.42, 3), [ItemId.IronIngot]: blade(1.3, 4), [ItemId.RareOre]: blade(1.35, 8), [ItemId.RareIngot]: blade(1.45, 4), [ItemId.AlloyPlate]: blade(1.5, 3),
   [ItemId.Claw]: blade(1.2), [ItemId.Fang]: blade(1.2), [ItemId.BigBone]: blade(1.15),
   [ItemId.Carapace]: blade(1.1), [ItemId.Crystal]: blade(1.15), [ItemId.NestCrystal]: blade(1.35),
   [ItemId.FineStone]: blade(1.15), [ItemId.FineCrystal]: blade(1.2), [ItemId.FineIron]: blade(1.4), [ItemId.FineTitanium]: blade(1.55),
@@ -95,7 +95,7 @@ export const BINDINGS: Partial<Record<ItemId, Binding>> = {
 };
 export const PLATES: Partial<Record<ItemId, Cover>> = {
   [ItemId.Wood]: cover(0.6, 12), [ItemId.Stone]: cover(0.7, 12), [ItemId.BigBone]: cover(0.85, 2), [ItemId.Carapace]: cover(0.95, 2),
-  [ItemId.IronIngot]: cover(1, 7), [ItemId.RareIngot]: cover(1.15, 5), [ItemId.AlloyPlate]: cover(1.25, 4),
+  [ItemId.IronIngot]: cover(1, 7), [ItemId.Bronze]: cover(1.05, 4), [ItemId.SteelPlate]: cover(1.18, 4), [ItemId.RareIngot]: cover(1.15, 5), [ItemId.AlloyPlate]: cover(1.25, 4),
   [ItemId.FineStone]: cover(0.85, 2), [ItemId.FineIron]: cover(1.15, 2), [ItemId.FineTitanium]: cover(1.25, 2), [ItemId.ColossusPlate]: cover(1.5),
 };
 export const SHEETS: Partial<Record<ItemId, Cover>> = {
@@ -110,14 +110,14 @@ export const PROPS: Record<Prop, Partial<Record<ItemId, { readonly cost: number 
   hard: BLADES, long: HAFTS, string: BINDINGS, plate: PLATES, sheet: SHEETS, food: MEALS,
 };
 /** 넣으면 도구가 티타늄까지 캐는 쇠붙이. */
-const METALS: ReadonlySet<ItemId> = new Set([ItemId.IronOre, ItemId.IronIngot, ItemId.FineIron, ItemId.RareOre, ItemId.RareIngot, ItemId.FineTitanium, ItemId.AlloyPlate, ItemId.ColossusPlate, ItemId.ChargeHorn, ItemId.MotherCore]);
+const METALS: ReadonlySet<ItemId> = new Set([ItemId.IronOre, ItemId.IronIngot, ItemId.Bronze, ItemId.SteelPlate, ItemId.FineIron, ItemId.RareOre, ItemId.RareIngot, ItemId.FineTitanium, ItemId.AlloyPlate, ItemId.ColossusPlate, ItemId.ChargeHorn, ItemId.MotherCore]);
 
 /** 예전에 만든 무기에 남아 있는 가공 비트의 효과. 새로 만들 때는 손질한 재료를 넣는다. */
 export const PREP = { DAMAGE: 1.12, SPEED: 0.93, DUR: 1.3, COST: 1.5, TRAIT: 1.5 } as const;
 
 /** 손질: 재료를 미리 다듬어 더 좋은 재료로 바꾼다. 레벨은 넣은 재료를 그대로 따른다. */
 export interface ProcessSpec {
-  readonly id: string; readonly name: string; readonly from: readonly ItemId[]; readonly cost: number; readonly to: ItemId;
+  readonly id: string; readonly name: string; readonly from: readonly ItemId[]; readonly cost: number; /** 함께 드는 재료. 아무 레벨이나 낮은 것부터 쓴다. */ readonly also?: readonly { readonly id: ItemId; readonly count: number }[]; readonly to: ItemId;
   readonly seconds: number; /** 필요한 제작 스탯(요리는 요리 숙련 단계). */ readonly level: number; /** 요리 숙련으로 하는 손질. 없으면 제작 스탯. */ readonly skill?: 'cook'; readonly effect: string;
 }
 export const PROCESSES: readonly ProcessSpec[] = [
@@ -127,6 +127,8 @@ export const PROCESSES: readonly ProcessSpec[] = [
   { id: 'grind', name: '돌 갈기', from: [ItemId.Stone], cost: 2, to: ItemId.SharpStone, seconds: 2, level: 10, effect: '날에 쓰면 더 아프고 날카로워요' },
   { id: 'dry', name: '고기 말리기', from: [ItemId.Meat], cost: 1, to: ItemId.DriedMeat, seconds: 5, level: 2, skill: 'cook', effect: '요리하면 효과가 오래가요' },
   { id: 'tan', name: '가죽 무두질', from: [ItemId.Hide], cost: 2, to: ItemId.Leather, seconds: 4, level: 15, effect: '끈·옷감에 쓰면 가장 질겨요' },
+  { id: 'bronze', name: '청동 녹이기', from: [ItemId.CopperOre], cost: 3, also: [{ id: ItemId.TinOre, count: 1 }, { id: ItemId.Coal, count: 1 }], to: ItemId.Bronze, seconds: 5, level: 10, effect: '날에 쓰면 뜨겁고, 판에도 써요' },
+  { id: 'steel', name: '강철 두드리기', from: [ItemId.IronIngot], cost: 2, also: [{ id: ItemId.Coal, count: 1 }], to: ItemId.SteelPlate, seconds: 6, level: 15, effect: '날과 판에 쓰면 철보다 강해요' },
 ];
 export const PROCESS_MAX = 20;
 export const findProcess = (id: unknown): ProcessSpec | undefined => PROCESSES.find((p) => p.id === id);

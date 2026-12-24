@@ -82,7 +82,7 @@ function sourcesOf(id: ItemId): Line[] {
     lines.push([`${place}의 `, goto('forge', '골라 만들기'), `: ${made.parts.map((p) => p.name).join('·')} 재료를 골라요${made.need ? ` (스탯 ‘${unlockName(...made.need)}’ 필요)` : ''}`, ...(made.extra ? [' · ', ...cost(made.extra)] : []), ...(made.chips ? [` · 고대 칩 ${made.chips}`] : [])]);
     if (made.metal === id) lines.push([`${made.parts[0]!.name}에 `, link(ItemId.IronOre), ' 같은 쇠붙이를 넣으면 이것이 돼요']);
   }
-  for (const p of PROCESSES.filter((p) => p.to === id)) lines.push([`${BENCH_NAMES[1]}의 `, goto('prepare', '손질'), ` ‘${p.name}’: `, ...p.from.flatMap((f, i): Segment[] => [...(i ? [' 또는 '] : []), link(f)]), ` ${p.cost}개${p.level > 1 ? ` (${processNeed(p)})` : ''}`]);
+  for (const p of PROCESSES.filter((p) => p.to === id)) lines.push([`${BENCH_NAMES[1]}의 `, goto('prepare', '손질'), ` ‘${p.name}’: `, ...p.from.flatMap((f, i): Segment[] => [...(i ? [' 또는 '] : []), link(f)]), ` ${p.cost}개`, ...(p.also ?? []).flatMap((a): Segment[] => [' + ', link(a.id), ` ${a.count}개`]), `${p.level > 1 ? ` (${processNeed(p)})` : ''}`]);
   const relic = findRelic(id);
   if (relic) lines.push([`${RELIC_PLACES[relic.from]}에서 먼저 나와요. 만들 수 없고 월드마다 하나뿐이에요.`], [goto('relics', '전설 장비가 나오는 곳')]);
   for (const extra of EXTRA_SOURCES[id] ?? []) lines.push(extra);
@@ -91,7 +91,7 @@ function sourcesOf(id: ItemId): Line[] {
 }
 
 /** 예전 규칙에서 쓰던 재료. 아직 캘 수는 있지만 들어가는 곳이 없다. */
-const UNUSED: ReadonlySet<ItemId> = new Set([ItemId.Coal, ItemId.TinOre, ItemId.Bronze, ItemId.SteelPlate, ItemId.GrainSeed, ItemId.Spore]);
+const UNUSED: ReadonlySet<ItemId> = new Set([ItemId.GrainSeed, ItemId.Spore]);
 
 /** 이 아이템이 재료로 들어가는 곳. */
 function usesOf(id: ItemId): Line[] {
@@ -109,7 +109,7 @@ function usesOf(id: ItemId): Line[] {
   const forge = MATERIALS[id];
   const fits = (Object.keys(PROPS) as Prop[]).filter((p) => PROPS[p][id]);
   if (fits.length) lines.push([goto('forge', '골라 만들기'), `: ${fits.map((p) => PROP_NAMES[p]).join(', ')}${forge ? ` · 특성 ‘${TRAIT_NAMES[forge.trait]}’` : ''}`]);
-  for (const p of PROCESSES.filter((p) => p.from.includes(id))) lines.push([goto('prepare', '손질'), ` ‘${p.name}’ → `, link(p.to)]);
+  for (const p of PROCESSES.filter((p) => p.from.includes(id) || (p.also ?? []).some((a) => a.id === id))) lines.push([goto('prepare', '손질'), ` ‘${p.name}’ → `, link(p.to)]);
   if (!lines.length && UNUSED.has(id)) lines.push(['지금은 쓰는 곳이 없어요. 일부러 모으지 않아도 돼요.']);
   return lines;
 }
@@ -294,11 +294,11 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.Lunchbox]: '먹으면 5분 동안 구르기 대기가 25% 줄어요.',
   [ItemId.HealSoup]: '먹으면 5분 동안 안 맞을 때 체력이 차올라요.',
   [ItemId.PotItem]: '땅에 놓고 4명까지 한 번씩 먹어요. 받는 피해가 10% 줄어요.',
-  [ItemId.Coal]: '암석 지대의 광맥에서 캐요. 용광로·합금로·발전기 연료로 써요.',
+  [ItemId.Coal]: '암석 지대의 검은 광맥에서 캐요. 제작소 ‘손질’에서 청동과 강철을 만들 때 들어가요.',
   [ItemId.TinOre]: '암석 지대에서 캐는 광석이에요. 크리스탈과 섞어 청동을 만들어요.',
   [ItemId.Quartz]: '암석 지대에서 캐는 맑은 광물이에요. 유리의 재료예요.',
-  [ItemId.Bronze]: '크리스탈과 주석을 합친 단단한 합금이에요.',
-  [ItemId.SteelPlate]: '철을 석탄으로 단련한 판이에요.',
+  [ItemId.Bronze]: '크리스탈·주석·석탄으로 만드는 합금이에요. 날에 넣으면 ‘뜨거움’ 특성을 줘요.',
+  [ItemId.SteelPlate]: '철 주괴를 석탄으로 단련한 판이에요. 날과 갑옷 판에 넣으면 철보다 강해요.',
   [ItemId.Glass]: '석영을 구워 만든 유리예요.',
   [ItemId.AlloyFurnaceItem]: '곁에서 청동 합금과 강철판을 만드는 설비예요.',
   [ItemId.MinerItem]: '광맥 바로 옆에 지으면 5초마다 1개씩 팀 창고로 들어와요. 연결기로 코어까지 이어야 해요. 광맥은 마르지 않아요.',
