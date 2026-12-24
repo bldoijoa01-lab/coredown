@@ -1,7 +1,9 @@
+import { setLevel } from './statHelper';
+import { TREE_FX } from '../src/core/simulation/statTree';
 import { describe, expect, it } from 'vitest';
 import {
   BUILD_FX, CORE_FORTIFY_COST, CORE_LEVELS, GATHER_FX, GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, createTileWithObject, deserializeSimulation,
-  findBuilding, serializeSimulation, statXpFor, thriftCost, type StatId,
+  findBuilding, serializeSimulation, thriftCost,
 } from '../src/core';
 import { applyClientAction } from '../src/core/net/mirrorState';
 import { carcassYields, perkYields } from '../src/core/simulation/gathering';
@@ -14,7 +16,6 @@ const world = () => {
   sim.enemies.length = 0;
   return sim;
 };
-const setLevel = (sim: GameSimulation, id: StatId, level: number) => { (sim.nights!.stats ??= {})[`${id}:${sim.player.name}`] = statXpFor(level); };
 /** 코어 곁의 빈 땅. */
 const spot = (sim: GameSimulation, dx = 3, dy = 3) => {
   const at = { x: sim.coreCoord!.x + dx, y: sim.coreCoord!.y + dy, layer: 0 };
@@ -75,7 +76,7 @@ describe('건설 해금', () => {
     setLevel(sim, 'build', 4);
     expect(sim['repairScale'](sim.player.id)).toBe(1);
     setLevel(sim, 'build', 5);
-    expect(sim['repairScale'](sim.player.id)).toBe(BUILD_FX.REPAIR);
+    expect(sim['repairScale'](sim.player.id)).toBeCloseTo(BUILD_FX.REPAIR * (1 + TREE_FX.REPAIR));
   });
 
   it('함정은 10부터 놓으면 저절로, 있던 것은 우클릭으로 둘레까지 손본다', () => {
@@ -114,17 +115,17 @@ describe('건설 해금', () => {
     setLevel(sim, 'build', 15);
     place(sim, 'wood_wall', at);
     const hp = () => sim.world.getTile(at).objectMaxHp;
-    expect(hp()).toBe(Math.round(base * BUILD_FX.STURDY));
+    expect(hp()).toBe(Math.round(base * BUILD_FX.STURDY * (1 + 3 * TREE_FX.STURDY)));
     expect(sim.world.getTile(at).objectHp).toBe(hp());
     setLevel(sim, 'build', 1);
     sim['addStock'](ItemId.Stone, 200);
     sim['nightLosses'] = [];
     sim['destroyTileObject'](at, null);
     sim['restoreLosses']();
-    expect(hp()).toBe(Math.round(base * BUILD_FX.STURDY));
-    const stone = createTileWithObject(0, 0, TileObjectType.StoneWallBuilt).objectMaxHp;
+    expect(hp()).toBe(Math.round(base * BUILD_FX.STURDY * (1 + 3 * TREE_FX.STURDY)));
+    const before = hp(), stone = createTileWithObject(0, 0, TileObjectType.StoneWallBuilt).objectMaxHp;
     expect(sim.upgradeBuilding(at.x, at.y)).toBe(true);
-    expect(hp()).toBe(Math.round(stone * BUILD_FX.STURDY));
+    expect(hp()).toBe(Math.round(stone * before / base));
   });
 
   it('벽 속 연결기는 부서졌다 되살려도 체력이 같다', () => {

@@ -2035,8 +2035,6 @@ button.dawn-card:active { transform:translateY(-4px); }
 /* 직업과 스탯 */
 .me-job { width:100%; margin-bottom:6px; padding:6px 0 7px; text-align:center; font:inherit; font-size:12px; color:#fff0cf; background:#1d120ca0; border:0; }
 .me-job.pick { color:#1d120c; background:#ffdb75; cursor:pointer; touch-action:manipulation; }
-.skill summary { list-style:none; cursor:pointer; touch-action:manipulation; }
-.skill summary::-webkit-details-marker { display:none; }
 .skill.mine { box-shadow:inset 3px 0 #ffdb75; }
 .skill-head .level { font-size:15px; color:#ffdb75; }
 .skill .how { margin-top:6px; }
@@ -2045,8 +2043,6 @@ button.dawn-card:active { transform:translateY(-4px); }
 .unlocks b { flex:none; width:17px; text-align:right; font-weight:400; }
 .unlocks i { margin-left:auto; font-style:normal; font-size:9px; opacity:.8; }
 .unlocks .open { color:#b9e08c; }
-.skill .unlocks li { flex-wrap:wrap; row-gap:0; }
-.skill .unlocks small { flex-basis:100%; order:1; margin:-3px 0 4px; padding-left:24px; white-space:normal; line-height:1.5; font-size:10px; color:#c7ad82; }
 .job-panel { position:fixed; inset:0; z-index:26; display:grid; place-items:center; padding:12px; pointer-events:none; }
 .job-panel[hidden] { display:none; }
 .job-box { pointer-events:auto; box-sizing:border-box; max-width:100%; max-height:calc(100dvh - 24px); overflow:auto; padding:18px 20px; color:#fff0cf; text-shadow:0 1px #1d120c; border:12px solid transparent; border-image:var(--store-bag) 12 / 12px round; background:var(--fill-bag) padding-box; image-rendering:pixelated; filter:drop-shadow(0 4px 0 #0d090580); }
@@ -2063,5 +2059,75 @@ button.dawn-card:active { transform:translateY(-4px); }
 .job-box footer button { min-height:36px; padding:0 16px; font:inherit; font-size:12px; color:#fff0cf; border:0; background:#1d120ca0; cursor:pointer; touch-action:manipulation; }
 .job-box footer .go { color:#1d120c; text-shadow:none; background:#ffdb75; }
 .job-box footer button:disabled { opacity:.5; cursor:default; }
+/* 스탯 트리: 뿌리에서 가지가 작은 칸으로 갈라졌다가 큰 칸에서 모인다. */
+.bag-stat { align-self:flex-start; margin:0 0 8px; padding:6px 12px; font:inherit; font-size:12px; color:#fff0cf; text-shadow:0 1px #1d120c; border:0; background:#1d120ca0; cursor:pointer; touch-action:manipulation; }
+.bag-stat.some, .me-job.pick:not(.calm) { color:#1d120c; text-shadow:none; background:#ffdb75; }
+.me-job.calm { color:#fff0cf; background:#1d120ca0; }
+.tree-panel .job-box { display:flex; flex-direction:column; padding:12px 16px; }
+.tree-panel header { display:flex; align-items:baseline; gap:12px; margin-bottom:10px; }
+.tree-points { font-weight:400; font-size:13px; color:#ffdb75; }
+.tree-panel header small { margin-left:auto; font-size:11px; color:#e6cfa6; }
+.tree-close { align-self:center; width:28px; height:28px; padding:0; font:inherit; font-size:16px; color:#fff0cf; border:0; background:#1d120ca0; cursor:pointer; touch-action:manipulation; }
+.tree-note { display:flex; align-items:center; gap:12px; margin-bottom:10px; padding:8px 10px; font-size:11px; line-height:1.6; background:#1d120c8c; word-break:keep-all; }
+.tree-note span { flex:1; }
+.tree-main { flex:1; min-height:0; display:flex; gap:10px; }
+.tree-tabs { flex:none; display:flex; flex-direction:column; gap:6px; width:100px; }
+.tree-tabs button { position:relative; flex:1; display:flex; flex-wrap:wrap; align-content:center; justify-content:space-between; align-items:center; min-height:44px; padding:0 9px; font:inherit; font-size:12px; color:#e6cfa6; text-shadow:0 1px #1d120c; border:0; background:#1d120c8c; cursor:pointer; touch-action:manipulation; }
+.tree-tabs b { font-weight:400; font-size:15px; color:#ffdb75; }
+.tree-tabs .mine { box-shadow:inset 3px 0 #ffdb75; }
+.tree-tabs .on { color:#fff6dc; background:#1d120ce0; box-shadow:inset 0 0 0 2px #c98d52; }
+.tree-tabs .on.mine { box-shadow:inset 0 0 0 2px #ffdb75; }
+.tree-tabs .busy::after { content:''; position:absolute; right:5px; top:5px; width:6px; height:6px; background:#86bfe2; }
+.tree-xp { flex-basis:100%; height:4px; margin-top:6px; background:#0c0704b0; }
+.tree-xp i { display:block; height:100%; background:#8fbe5c; }
+/* 트리 뒤는 밤하늘 아래 숲 흙: 옅은 점이 박힌 어두운 판. */
+.tree-view { flex:1; min-width:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; background:radial-gradient(circle at 12% 45%, #4d6a3440, transparent 46%), radial-gradient(#ffffff0a 1px, transparent 1.5px) 0 0/14px 14px, #1a110bd0; box-shadow:inset 0 0 0 2px #0c070480; }
+.tree-board { position:relative; width:716px; height:236px; }
+.tree-board svg { position:absolute; inset:0; shape-rendering:crispEdges; }
+.tree-board path { fill:none; stroke-width:4; }
+.tree-board .under { stroke:#0b0603; stroke-width:8; }
+.tree-board .far { stroke:#4b3826; }
+.tree-board .can { stroke:#c79a45; }
+.tree-board .busy { stroke:#6fa9cf; }
+.tree-board .lit { stroke:#8fbe5c; }
+.tree-root { position:absolute; display:grid; place-items:center; width:36px; height:36px; margin:-18px; font-size:17px; background:#4f7a33; box-shadow:0 0 0 2px #9bc96a, 0 0 0 4px #0b0603; }
+/* 누르는 자리는 넓게(44), 보이는 판은 작은 칸 28·큰 칸 46. */
+.tree-node { --edge:#6d5236; --fill:#2b1c12; position:absolute; width:44px; height:44px; margin:-22px; padding:0; display:grid; place-items:center; font:inherit; color:#d9c096; border:0; background:none; cursor:pointer; touch-action:manipulation; }
+.tree-node.big { width:52px; height:52px; margin:-26px; }
+.tree-node .plate { position:relative; display:grid; place-items:center; width:28px; height:28px; background:var(--edge); clip-path:polygon(25% 0, 75% 0, 100% 25%, 100% 75%, 75% 100%, 25% 100%, 0 75%, 0 25%); }
+.tree-node.big .plate { width:46px; height:46px; }
+.tree-node .plate::before { content:''; position:absolute; inset:2px; background:var(--fill); clip-path:inherit; }
+.tree-node.big .plate::before { inset:3px; }
+.tree-node img { position:relative; width:16px; height:16px; object-fit:contain; image-rendering:pixelated; filter:grayscale(.9) brightness(.6); }
+.tree-node.big img { width:28px; height:28px; }
+.tree-node > span, .tree-node > em { position:absolute; left:50%; top:calc(100% - 1px); transform:translateX(-50%); font-style:normal; font-size:10px; line-height:14px; white-space:nowrap; text-shadow:0 1px #0b0603, 0 0 3px #0b0603, 0 0 3px #0b0603; pointer-events:none; }
+.tree-node.dot > em { top:calc(100% - 8px); }
+.tree-node > em { color:#b8e2ff; }
+.tree-node > b { position:absolute; right:0; top:0; padding:0 3px; font-weight:400; font-size:9px; line-height:13px; color:#e6cfa6; background:#0b0603; }
+.tree-node.open { --edge:#b9e08c; --fill:#4f7a33; color:#e3f7c4; }
+.tree-node.was { --edge:#7fae55; --fill:#36502a; color:#d5f2a4; }
+.tree-node.can { --edge:#ffdb75; --fill:#6f5320; color:#fff3cf; filter:drop-shadow(0 0 5px #ffdb75aa); }
+.tree-node.now, .tree-node.wait { --edge:#86bfe2; --fill:#243d4e; }
+/* 연구가 지난 만큼 아래에서 차오른다. */
+.tree-node.now { --fill:linear-gradient(to top, #4d86ab var(--done, 0%), #243d4e var(--done, 0%)); }
+.tree-node:is(.open, .was, .can, .now) img { filter:none; }
+.tree-node.wait img { filter:brightness(.85); }
+.tree-node.on { --edge:#fff; z-index:1; color:#fff; }
+.tree-panel .job-box footer { display:block; margin-top:10px; }
+.tree-line { display:flex; align-items:center; gap:14px; min-height:44px; }
+.tree-line > div { flex:1; min-width:0; font-size:11px; line-height:1.6; word-break:keep-all; }
+.tree-line b { display:block; font-weight:400; font-size:13px; }
+.tree-line b small { margin-left:10px; font-size:11px; color:#ffdb75; }
+.tree-line span { color:#e6cfa6; }
+.tree-line .left { margin-left:10px; color:#b8e2ff; }
+.tree-panel i[data-end] { font-style:normal; }
+.tree-line .done { font-style:normal; font-size:12px; color:#b9e08c; }
+.tree-under { display:flex; align-items:center; gap:10px; margin-top:6px; font-size:11px; color:#c7ad82; }
+.tree-under span { flex:1; min-width:0; }
+.tree-panel .job-box .tree-under button, .tree-note button, .tree-panel .job-box .tree-line button { flex:none; min-height:32px; padding:0 14px; font:inherit; font-size:12px; color:#fff0cf; border:0; background:#1d120ca0; cursor:pointer; touch-action:manipulation; }
+.tree-panel .job-box .tree-line .go, .tree-note button { color:#1d120c; text-shadow:none; background:#ffdb75; }
+.tree-panel .job-box .tree-under .sure { background:#8f3b2a; }
+@media (pointer: coarse) { .tree-close { width:40px; height:40px; } .tree-panel .job-box .tree-line button, .tree-panel .job-box .tree-under button, .tree-note button, .bag-stat { min-height:40px; } }
+@media (max-width: 860px) { .tree-panel { padding:4px; } .tree-panel .job-box { max-height:calc(100dvh - 8px); padding:4px 8px; } .tree-tabs { width:84px; } }
 @media (pointer: coarse) { .job-box footer button, .me-job.pick { min-height:44px; } }
 @media (max-width: 760px) { .job-list { grid-template-columns:repeat(2, minmax(0, 1fr)); } }

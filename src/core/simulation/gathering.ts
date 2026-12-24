@@ -120,20 +120,20 @@ const BOSS_PARTS: ReadonlySet<ItemId> = new Set(Object.values(BOSS_DROP));
 const FINE_ORES: ReadonlySet<ItemId> = new Set([ItemId.FineStone, ItemId.FineCrystal, ItemId.FineIron, ItemId.FineTitanium]);
 
 /** 채집 스탯에서 열린 것을 얹는다. 가끔 나오는 것과 보스 부위는 두 배가 되지 않는다. */
-export function perkYields(items: readonly Yield[], level: number, body?: Pick<Carcass, 'kind' | 'leader' | 'boss'>): Yield[] {
-  const fx = GATHER_FX;
+export function perkYields(items: readonly Yield[], open: number | ((at: number) => boolean), body?: Pick<Carcass, 'kind' | 'leader' | 'boss'>): Yield[] {
+  const fx = GATHER_FX, has = typeof open === 'number' ? (at: number): boolean => open >= at : open;
   const out = items.map((y): Yield => {
     if (y.chance !== undefined) {
-      if (y.id === ItemId.Fang && level >= fx.CLAW_AT) return { id: y.id, count: y.count };
-      const more = (FINE_ORES.has(y.id) && level >= fx.ORE_AT ? fx.ORE : 0) + (body && y.id === ItemId.NestCrystal && level >= fx.RARE_AT ? fx.RARE : 0);
+      if (y.id === ItemId.Fang && has(fx.CLAW_AT)) return { id: y.id, count: y.count };
+      const more = (FINE_ORES.has(y.id) && has(fx.ORE_AT) ? fx.ORE : 0) + (body && y.id === ItemId.NestCrystal && has(fx.RARE_AT) ? fx.RARE : 0);
       return more ? { ...y, chance: Math.min(1, y.chance + more) } : y;
     }
-    if (BOSS_PARTS.has(y.id)) return level >= fx.BOSS_AT ? { ...y, count: y.count + 1 } : y;
-    const extra = body && ((y.id === ItemId.Hide && level >= fx.HIDE_AT) || (y.id === ItemId.Claw && level >= fx.CLAW_AT)) ? 1 : 0;
+    if (BOSS_PARTS.has(y.id)) return has(fx.BOSS_AT) ? { ...y, count: y.count + 1 } : y;
+    const extra = body && ((y.id === ItemId.Hide && has(fx.HIDE_AT)) || (y.id === ItemId.Claw && has(fx.CLAW_AT))) ? 1 : 0;
     // 쏘아 잡아 꼭 나오게 된 괴수 핵도 두 배로 늘리지 않는다.
-    return { ...y, count: (y.count + extra) * (level >= fx.DOUBLE_AT && y.id !== ItemId.NestCrystal ? 2 : 1) };
+    return { ...y, count: (y.count + extra) * (has(fx.DOUBLE_AT) && y.id !== ItemId.NestCrystal ? 2 : 1) };
   });
-  if (body?.leader && !body.boss && level >= fx.RARE_AT) out.push({ id: ItemId.NestCrystal, count: 1, chance: fx.RARE });
+  if (body?.leader && !body.boss && has(fx.RARE_AT)) out.push({ id: ItemId.NestCrystal, count: 1, chance: fx.RARE });
   return out;
 }
 

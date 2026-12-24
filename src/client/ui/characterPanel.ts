@@ -1,11 +1,10 @@
 /** 캐릭터 탭: 왼쪽은 지금 모습과 입은 것, 오른쪽은 스탯 넷과 요리 숙련. */
-import { COOK, COOK_TOP, ItemId, STATS, STAT_IDS, STAT_TOP, getItemDefinition, statBoost, statXpFor, type GameSimulation } from '../../core';
+import { COOK, COOK_TOP, ItemId, STATS, STAT_IDS, STAT_TOP, getItemDefinition, statXpFor, type GameSimulation } from '../../core';
 import { packFor, wearFor, wornSlot } from '../../core/combat/forge';
 import type { Outfit } from '../../core/combat/outfit';
 import { BAG } from '../../core/items/bag';
 import { finePlayer } from '../render/fineCreatures';
 import { lookOf } from '../render/outfitLook';
-import { unlockLine } from './jobPanel';
 import { getItemIconUrl } from './pixelUiSprites';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
@@ -23,12 +22,9 @@ export function portrait(sim: GameSimulation, outfit: Outfit, facing: 'down' | '
   return canvas;
 }
 
-/** 펼쳐 둔 해금 표. 창을 다시 그려도 그대로 둔다. */
-const opened = new Set<string>();
+export const characterSignature = (sim: GameSimulation): string => `${STAT_IDS.map((id) => Math.floor(sim.statXp(id))).join()}|${sim.cookXp()}|${sim.jobOf() ?? ''}|${sim.player.color}${sim.player.visorColor ?? ''}|${JSON.stringify(sim.treeOf())}`;
 
-export const characterSignature = (sim: GameSimulation): string => `${STAT_IDS.map((id) => Math.floor(sim.statXp(id))).join()}|${sim.cookXp()}|${sim.jobOf() ?? ''}|${sim.player.color}${sim.player.visorColor ?? ''}`;
-
-export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void): HTMLElement {
+export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void, openTree: () => void): HTMLElement {
   const body = el('div', 'craft-body character'), me = el('div', 'me'), looks = el('div', 'me-looks');
   looks.append(portrait(sim, sim.player.outfit), portrait(sim, sim.player.outfit, 'up'));
   me.append(looks);
@@ -54,17 +50,14 @@ export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void)
     bar.append(fill, el('span', '', next === undefined ? '가장 높아요' : `${Math.floor(xp - from)}/${next - from}`));
     return bar;
   };
+  const points = sim.treePoints(), tree = el('button', `me-job pick${points ? '' : ' calm'}`, points ? `스탯 트리 · 포인트 ${points}` : '스탯 트리');
+  tree.type = 'button';
+  tree.onclick = openTree;
+  list.append(tree);
   for (const id of STAT_IDS) {
-    const spec = STATS[id], level = sim.statLevel(id), card = el('details', `skill${job === id ? ' mine' : ''}`), top = el('summary'), head = el('div', 'skill-head');
-    const next = spec.unlocks.find((x) => x.level > level), gains = spec.gains(statBoost(level));
-    head.append(el('b', '', `${spec.icon} ${spec.name}`), el('b', 'level', String(level)));
-    top.append(head, meter(statXpFor(level), sim.statXp(id), level < STAT_TOP ? statXpFor(level + 1) : undefined), el('small', '', gains || spec.how));
-    if (next) top.append(el('small', 'next', `${next.level}에 열려요: ${next.name}`));
-    const unlocks = el('ul', 'unlocks');
-    unlocks.append(...spec.unlocks.map((x) => unlockLine(x, level, true)));
-    card.open = opened.has(id);
-    card.ontoggle = () => { if (card.open) opened.add(id); else opened.delete(id); };
-    card.append(top, ...(gains ? [el('small', 'how', spec.how)] : []), unlocks);
+    const spec = STATS[id], level = sim.statLevel(id), card = el('div', `skill${job === id ? ' mine' : ''}`), top = el('div', 'skill-head');
+    top.append(el('b', '', `${spec.icon} ${spec.name}`), el('b', 'level', String(level)));
+    card.append(top, meter(statXpFor(level), sim.statXp(id), level < STAT_TOP ? statXpFor(level + 1) : undefined), el('small', '', spec.how));
     list.append(card);
   }
   const level = sim.cookLevel(), xp = sim.cookXp(), card = el('div', 'skill'), head = el('div', 'skill-head'), pips = el('span', 'skill-pips');

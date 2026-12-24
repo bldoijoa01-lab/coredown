@@ -2,7 +2,7 @@
  * 개인 스탯 넷과 직업, 그리고 따로 두는 요리 숙련(docs/GAME_DESIGN.md '직업과 개인 스탯').
  * 모두 사람 이름마다 저장한다. 경험의 양과 덤은 초안이다.
  */
-import { MASTERY, type ProcessSpec } from '../combat/crafted';
+import { type ProcessSpec } from '../combat/crafted';
 
 export type StatId = 'combat' | 'craft' | 'build' | 'gather';
 export const STAT_IDS: readonly StatId[] = ['combat', 'craft', 'build', 'gather'];
@@ -70,29 +70,23 @@ export interface StatSpec {
   /** 직업으로 골랐을 때의 한 줄 소개. */
   readonly job: string;
   readonly how: string;
-  /** 지금 받는 덤. up은 statBoost. */
-  readonly gains: (up: number) => string;
   readonly unlocks: readonly Unlock[];
 }
 const u = (level: number, name: string, desc?: string): Unlock => ({ level, name, ...(desc ? { desc } : {}) });
 const skill = (id: SkillId, desc: string): Unlock => ({ level: SKILLS[id].at, name: SKILLS[id].name, key: SKILLS[id].key, desc: `${SKILLS[id].key} 키. ${desc}. 근접 무기를 들고 ${SKILLS[id].cooldown}초마다` });
 export const STATS: Record<StatId, StatSpec> = {
   combat: { name: '전투', icon: '⚔️', job: '앞에서 직접 싸워요', how: '적과 동물을 때리고 잡으면 올라요',
-    gains: (up) => (up ? `피해 +${pct(SKILL_FX.HUNT_DAMAGE * up)}%` : ''),
     unlocks: [u(1, '창·둔기·활'), u(5, '전투 도끼'), u(10, '구르기 자주', `구르기 대기 −${pct(1 - COMBAT_FX.DASH)}%`), u(15, '검'), skill('slam', '둘레의 적을 때려 멀리 밀쳐요'), u(25, '대검'), skill('rush', '앞으로 뛰며 지나는 적을 세게 베요')] },
   craft: { name: '제작', icon: '🔨', job: '좋은 장비를 만들어요', how: '무기·도구·옷을 만들고 손질하면 올라요',
-    gains: (up) => (up ? `만든 무기의 피해 +${pct(MASTERY.DAMAGE * up)}%, 내구 +${pct(MASTERY.DUR * up)}%` : ''),
-    unlocks: [u(1, '돌 도구·가죽옷'), u(5, '나무·끈 손질'), u(10, '원정 배낭·돌 갈기'), u(15, '갑옷·무두질'), u(20, '특성 더 잘 살림', `만든 무기·도구·옷·화살의 특성이 ${pct(CRAFT_FX.KEEN - 1)}% 더 세요`), u(25, '핵 갑옷'), u(30, '특성 칸 하나 더', '골라 만들 때 특성만 얹는 재료를 하나 더 넣어요 (무기·도구·옷)')] },
+    unlocks: [u(1, '돌 도구·가죽옷'), u(5, '나무·끈 손질'), u(10, '배낭·돌 갈기'), u(15, '갑옷·무두질'), u(20, '특성 살리기', `만든 무기·도구·옷·화살의 특성이 ${pct(CRAFT_FX.KEEN - 1)}% 더 세요`), u(25, '핵 갑옷'), u(30, '특성 칸 추가', '골라 만들 때 특성만 얹는 재료를 하나 더 넣어요 (무기·도구·옷)')] },
   build: { name: '건설', icon: '🧱', job: '기지를 짓고 고쳐요', how: '건물을 짓고, 적에게 다친 건물을 고치면 올라요',
-    gains: () => '',
     unlocks: [u(1, '수리'), u(5, '빠른 수리', `고치는 양 +${pct(BUILD_FX.REPAIR - 1)}%`),
       u(10, '함정 손보기', '가시 피해 2배, 늪은 더 느리게. 놓을 때 저절로, 있던 것은 우클릭'),
-      u(15, '지은 건물 튼튼', `내가 지은 건물 체력 +${pct(BUILD_FX.STURDY - 1)}%`),
+      u(15, '튼튼한 건물', `내가 지은 건물 체력 +${pct(BUILD_FX.STURDY - 1)}%`),
       u(20, '재료 덜 듦', `건물을 만들 때 재료 −${pct(1 - BUILD_FX.THRIFT)}%`),
       u(25, '포탑 손보기', `포탑 피해 +${pct(BUILD_FX.TURRET - 1)}%. 놓을 때 저절로, 있던 것은 우클릭`),
-      u(30, '핵심 건물 강화', `코어 창에서 코어 체력 +${pct(BUILD_FX.CORE - 1)}% (한 번)`)] },
+      u(30, '코어 강화', `코어 창에서 코어 체력 +${pct(BUILD_FX.CORE - 1)}% (한 번)`)] },
   gather: { name: '채집', icon: '🌿', job: '좋은 재료를 구해 와요', how: '직접 캐고 사체를 채집하면 올라요',
-    gains: (up) => (up ? `${pct(gatherCut(up))}% 빨리 캐고 ${pct(SKILL_FX.GATHER_BONUS * up)}% 확률로 하나 더, 사체는 ${pct(carcassCut(up))}% 빨리` : ''),
     unlocks: [u(1, '나무·돌·가죽'), u(5, '가죽 더 많이', '사체에서 가죽 +1'),
       u(10, '좋은 광석', `돌·광석에서 좋은 재료 확률 +${pct(GATHER_FX.ORE)}%p`),
       u(15, '발톱·송곳니', '발톱 +1, 송곳니는 꼭 나옴'),
@@ -109,8 +103,10 @@ export const COOK = {
 export const COOK_TOP = COOK.xp.length;
 export const cookLevelOf = (xp: number): number => COOK.xp.filter((need) => xp >= need).length;
 
+/** 그 레벨에 있는 큰 칸의 이름. */
+export const unlockName = (id: StatId, level: number): string => STATS[id].unlocks.find((x) => x.level === level)?.name ?? '';
 /** 손질에 필요한 것을 글로. */
-export const processNeed = (p: ProcessSpec): string => (p.skill === 'cook' ? `${COOK.name} 숙련 ${p.level}단계` : `${STATS.craft.name} ${p.level}`);
+export const processNeed = (p: ProcessSpec): string => (p.skill === 'cook' ? `${COOK.name} 숙련 ${p.level}단계부터` : `스탯에서 ‘${unlockName('craft', p.level)}’ 칸을 열면`);
 
 // ── 예전 5단계 숙련(채집·사냥·제작)을 스탯으로 옮긴다 ──
 const OLD_XP = { gather: [0, 30, 90, 200, 400], hunt: [0, 20, 60, 140, 280], craft: [0, 3, 8, 16, 28] } as const;

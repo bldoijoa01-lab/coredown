@@ -51,7 +51,7 @@ export function craftEntries(sim: GameSimulation, showAll: boolean): CraftEntry[
   const buildings: CraftEntry[] = !sim.nights || !sim.coreCoord ? [] : BUILDINGS.filter((b) => !sim.lockedBy(b.id)).map((b) => {
     const direct = DIRECT_BUILDINGS.has(b.id), bench = b.bench ?? 1, chips = b.chips ?? 0, cost = sim.buildCost(b);
     return { key: `b:${b.id}`, id: b.id, group: 'building', item: b.item, name: b.name, cost, chips,
-      away: direct || tier >= bench ? null : BENCH_NAMES[bench], affordable: enough(cost, chips), seconds: direct ? 0 : BUILD_SECONDS[b.id] ?? 10,
+      away: direct || tier >= bench ? null : BENCH_NAMES[bench], affordable: enough(cost, chips), seconds: direct ? 0 : Math.round((BUILD_SECONDS[b.id] ?? 10) * sim.workPace('build')),
       note: b.size && b.size.w * b.size.h > 1 ? `${b.size.w}×${b.size.h}칸` : '' };
   });
   const making = new Set((sim.nights?.orders ?? []).filter((o) => o.owner === sim.player.id).map((o) => o.id));

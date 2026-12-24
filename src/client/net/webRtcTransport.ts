@@ -442,6 +442,9 @@ export class WebRtcHostTransport implements IGameTransport {
   public requestSkipLesson(): void {
     this.sim.skipLesson();
   }
+  public requestTree(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void {
+    this.sim.tryTree(act, node);
+  }
   public requestChooseJob(job: string): void {
     this.sim.tryChooseJob(job);
   }
@@ -895,6 +898,9 @@ export class WebRtcClientTransport implements IGameTransport {
   }
   public requestSkipLesson(): void {
     this.sendAction({ type: 'skip_lesson' });
+  }
+  public requestTree(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void {
+    this.sendAction({ type: 'tree', act, ...(node === undefined ? {} : { node }) });
   }
   public requestChooseJob(job: string): void {
     this.sendAction({ type: 'choose_job', job });
