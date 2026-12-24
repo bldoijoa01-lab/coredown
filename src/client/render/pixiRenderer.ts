@@ -1253,7 +1253,7 @@ export class PixiRenderer {
   /** 제작소 곁에 서서 일을 거드는 사람과 그 방향. */
   private readonly workers = new Map<string, { angle: number; x: number; y: number }>();
   /** 망치가 닿을 때마다. mine은 내 캐릭터인지. */
-  public onHammer: ((mine: boolean) => void) | null = null;
+  public onHammer: ((mine: boolean, at: { readonly x: number; readonly y: number }) => void) | null = null;
 
   private findWorkers(sim: GameSimulation): void {
     this.workers.clear();
@@ -1272,7 +1272,7 @@ export class PixiRenderer {
     if (!held.update(p.heldItemId, p, body, dt, job?.angle) || !job) return;
     // 튀는 불꽃은 망치 끝이 닿은 자리에서.
     if (this.atmosphere.effectsEnabled) this.miningFx.burst((p.x + (job.x - p.x) * 0.55) * TILE_PX, (p.y + (job.y - p.y) * 0.55 - 0.3) * TILE_PX, p.x * TILE_PX, p.y * TILE_PX, 0xffc65c, 5, 0.7);
-    this.onHammer?.(p.id === this.sim?.localPlayerId);
+    this.onHammer?.(p.id === this.sim?.localPlayerId, { x: job.x, y: job.y });
   }
 
   private spawnAfterimage(body: Sprite, dt: number): void {

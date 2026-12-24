@@ -143,17 +143,19 @@ export class MusicPlayer {
     if (has('tremolo') && at % 2 === 0) {
       // 한 구간 동안 서서히 커진다.
       const grow = 0.35 + 0.65 * (p.step / (section.bars * 16));
-      for (const midi of tones.slice(-2)) band.bow(hz(midi + 12), time, s * 1.7, 0.016 * grow * (at % 4 ? 0.75 : 1));
+      tones.slice(-2).forEach((midi, i) => band.bow(hz(midi + 12), time, s * 1.7, 0.016 * grow * (at % 4 ? 0.75 : 1), i ? 0.4 : -0.4));
     }
     const plucked = take.arp.indexOf(at);
     if (plucked >= 0) {
       const order = take.up ? plucked + bar : take.arp.length * 2 - plucked + bar;
       const midi = tones[order % tones.length]! + 12;
-      if (has('arp')) band.pluck(hz(midi), time, s * 4, 0.045);
+      // 양쪽을 오가며, 사람이 뜯듯 세기와 때가 조금씩 다르다.
+      const side = plucked % 2 ? 0.38 : -0.38;
+      if (has('arp')) band.pluck(hz(midi), time + this.random() * 0.012, s * 4, 0.045 * (0.78 + this.random() * 0.34), side);
       // 태엽이 늘어진 오르골처럼 음이 조금씩 처지고 가끔 빠진다.
-      if (has('box') && this.random() > 0.12) band.musicBox(hz(midi + 12), time + this.random() * 0.03, 0.085, this.random() < 0.15 ? -45 : -8 - this.random() * 14);
+      if (has('box') && this.random() > 0.12) band.musicBox(hz(midi + 12), time + this.random() * 0.03, 0.085, this.random() < 0.15 ? -45 : -8 - this.random() * 14, side);
     }
-    if (has('bell') && at === (bar % 2 ? 8 : 0) && this.random() < 0.6) band.bell(hz(this.pick(tones) + 12), time, 0.028);
+    if (has('bell') && at === (bar % 2 ? 8 : 0) && this.random() < 0.6) band.bell(hz(this.pick(tones) + 12), time, 0.028, this.random() - 0.5);
     if (has('bass') || has('grind')) for (const [on, interval, length] of take.bass) if (on === at) {
       if (has('grind')) band.grind(hz(chord[0]! + interval), time, s * length, 0.085 + hard * 0.02);
       else band.bass(hz(chord[0]! + interval), time, s * length);
@@ -173,10 +175,10 @@ export class MusicPlayer {
       const fill = bar === section.bars - 1 && at >= 12;
       if (take.drums.kick.includes(at)) band.kick(time, p.mood === 'day' ? 0.14 : 0.32);
       if (fill || take.drums.snare.includes(at)) band.hit(time, fill ? 900 + at * 90 : 1800, 0.16, fill ? 0.07 : 0.09, 'bandpass');
-      if (take.drums.hat.includes(at) && hard > 0.2) band.hit(time, 7000, 0.04, (at % 4 ? 0.022 : 0.036) * (p.mood === 'day' ? 0.6 : 1), 'highpass');
+      if (take.drums.hat.includes(at) && hard > 0.2) band.hit(time, 7000, 0.04, (at % 4 ? 0.022 : 0.036) * (p.mood === 'day' ? 0.6 : 1) * (0.8 + this.random() * 0.3), 'highpass', 0.28);
     }
     if ((has('toms') && [0, 3, 6, 8, 11, 14].includes(at)) || (has('drums') && hard > 0.65 && [10, 13].includes(at))) {
-      band.tom(time, at % 8 ? 82 + (at % 3) * 14 : 62, 0.16 + hard * 0.08);
+      band.tom(time, at % 8 ? 82 + (at % 3) * 14 : 62, 0.16 + hard * 0.08, at % 8 ? (at % 3 - 1) * 0.4 : 0);
     }
   }
 
@@ -184,7 +186,7 @@ export class MusicPlayer {
     const time = p.time + this.random() * s * 12;
     const { band } = p;
     switch (this.pick(p.song.scares!.kinds)) {
-      case 'bell': band.bell(hz(chord[0]! + (this.random() < 0.5 ? 13 : 18)), time, 0.06); break;
+      case 'bell': band.bell(hz(chord[0]! + (this.random() < 0.5 ? 13 : 18)), time, 0.06, this.random() * 1.4 - 0.7); break;
       case 'screech': band.screech(time, 1.6 + this.random() * 2, 0.02, this.random); break;
       case 'whisper': band.whisper(time, 1.4 + this.random() * 1.6, 0.05, this.random); break;
       case 'swell': band.swell(time, 2.5, 0.05); break;

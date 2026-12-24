@@ -27,6 +27,10 @@ import {
 } from '../core';
 import { SoundFx } from './audio/soundFx';
 import { MoodPicker } from './audio/mood';
+import { footingOf, habitatOf, materialOf } from './audio/material';
+import { listenAround, type Nearby } from './audio/nearby';
+import { landscape } from './render/landscape';
+import type { TurretKind } from '../core/simulation/build';
 import { playIntroCutscene } from './ui/introCutscene';
 import { BrowserInput } from './input/browserInput';
 import { SystemNotice, findNewerBuild, reloadInto, retryBoot, takeResumePoint, type ResumePoint } from './appUpdate';
@@ -86,6 +90,11 @@ async function bootstrap(): Promise<void> {
   let containerOpen = false;
   let carriedSim: unknown = null;
   let carriedCount = 0;
+  let skySim: unknown = null;
+  let nearby: Nearby | null = null;
+  let nearbyTimer = 0;
+  let wasNight = false;
+  let wasUp = true;
   // 브라우저는 첫 입력 전에는 소리를 막는다. 메인 화면에서도 어디를 누르든 바로 켠다.
   for (const type of ['pointerdown', 'keydown'] as const) {
     document.addEventListener(type, () => sfx.unlock(), true);
@@ -208,41 +217,30 @@ async function bootstrap(): Promise<void> {
       sim.onCorePlaced(() => {
         void saveCurrentWorld('auto', true);
       }),
-      sim.onMeleeSwing(() => sfx.playMelee()),
+      sim.onMeleeSwing((ev) => sfx.playMelee(ev.kind === 'arc', ev)),
       sim.onShot((ev) => {
-        if (ev.weaponId === 'bow' || ev.weaponId === 'burst_rifle') sfx.playBow();
-        else sfx.playShot(ev.source === 'turret');
+        const at = { x: ev.x, y: ev.y, layer: ev.turretCoord?.layer };
+        if (ev.source === 'turret') sfx.playTurret((ev.turretCoord && sim.buildingMod(ev.turretCoord)?.kind as TurretKind | undefined) ?? 'arrow', at);
+        else sfx.playBow(at);
       }),
-      sim.onExplosion(() => sfx.playExplosion()),
+      sim.onExplosion((ev) => sfx.playExplosion(ev.radius, ev)),
       sim.onCorePulse((ev) => {
         if (ev.radius >= BALANCE.CORE_EMERGENCY_SHIELD_RADIUS) {
-          sfx.playEmergencyShield();
+          sfx.playEmergencyShield(ev.coord);
         } else {
-          sfx.playCorePulse();
+          sfx.playCorePulse(ev.coord);
         }
       }),
       sim.onCoreDamaged((ev) => sfx.playCoreHit(ev.shielded)),
       sim.onPowerEvent((ev) => sfx.playPowerSpark(ev.kind === 'fuse')),
       sim.onTileDamaged((ev) => {
-        const t = sim.world.getTile(ev.coord).object;
-        const isWood =
-          t === TileObjectType.AlienTree ||
-          t === TileObjectType.GlowTree ||
-          t === TileObjectType.CrystalTree ||
-          t === TileObjectType.AlienGrass ||
-          t === TileObjectType.WoodWall;
-        if (ev.hp > 0) sfx.playMineHit(isWood, 1 - ev.hp / ev.maxHp);
+        // 다 고친 벽은 맞은 것이 아니다.
+        if (ev.hp > 0 && ev.hp < ev.maxHp) sfx.playMineHit(materialOf(sim.world.getTile(ev.coord).object), 1 - ev.hp / ev.maxHp, ev.coord);
       }),
       sim.onTileBroken((ev) => {
-        const t = ev.objectType;
-        const isWood =
-          t === TileObjectType.AlienTree ||
-          t === TileObjectType.GlowTree ||
-          t === TileObjectType.CrystalTree ||
-          t === TileObjectType.AlienGrass ||
-          t === TileObjectType.WoodWall;
-        sfx.playTileBreak(isWood);
-        if (t === TileObjectType.GlitterRock) sfx.playJackpot();
+        if (ev.partial) sfx.playMineHit(materialOf(ev.objectType), 1, ev.coord);
+        else sfx.playTileBreak(materialOf(ev.objectType), ev.coord);
+        if (ev.objectType === TileObjectType.GlitterRock) sfx.playJackpot();
       }),
       sim.onRocketEvent((ev) => {
         if (ev.kind === 'stage_complete') {
@@ -260,20 +258,22 @@ async function bootstrap(): Promise<void> {
           sfx.playRocketCountdown(ev.countdownSec ?? 10);
         } else if (ev.kind === 'launched') {
           sfx.playRocketLaunch();
-          setTimeout(() => sfx.playVictoryFanfare(), 450);
+          setTimeout(() => sfx.playVictoryFanfare(), 1600);
           void saveCurrentWorld('manual', true);
         } else if (ev.kind === 'regressed') {
           sfx.playExplosion();
         }
       }),
       sim.onEnemyDamaged((ev) => {
-        if (ev.killed) sfx.playKill();
-        else sfx.playHit();
-        if (ev.damage >= 35 || ev.blocked) sfx.playThud();
+        if (ev.killed) sfx.playKill(ev);
+        else if (ev.blocked) sfx.playClang(ev);
+        else sfx.playHit(ev);
+        if (ev.damage >= 35) sfx.playThud(ev);
       }),
-      sim.onStructureRepaired(() => sfx.playRepair()),
-      sim.onPlayerRevived(() => sfx.playRevive()),
-      sim.onPing(() => sfx.playPing()),
+      sim.onPlayerDamaged((ev) => { if (ev.playerId === sim.localPlayerId) sfx.playHurt(ev.damage); else sfx.playHit(ev); }),
+      sim.onStructureRepaired((ev) => sfx.playRepair(ev.coord)),
+      sim.onPlayerRevived((ev) => sfx.playRevive(ev)),
+      sim.onPing((ev) => sfx.playPing(ev.kind === 'help', ev)),
       sim.onChat((ev) => {
         chat.add(ev);
         if (ev.playerId !== sim.localPlayerId) sfx.playPing();
@@ -502,7 +502,7 @@ async function bootstrap(): Promise<void> {
     hud.showToast(opts.initialSnapshot ? `${opts.worldName} · 이어서 탐사해요.` : `${opts.worldName} · 착륙 준비`, 2.4);
   };
 
-  renderer.onHammer = (mine) => sfx.playHammer(mine);
+  renderer.onHammer = (mine, at) => sfx.playHammer(mine, at);
   hud = new Stage1Hud(
     hudRoot,
     transport,
@@ -552,7 +552,7 @@ async function bootstrap(): Promise<void> {
       onWorkDone: () => sfx.playPlace(),
       onRelicFound: () => sfx.playVictoryFanfare(),
       onRadio: () => sfx.playRadio(),
-      onBoss: () => sfx.playWarningSiren(),
+      onBoss: () => sfx.playRoar(),
       onRadioChar: (char) => sfx.speak(char),
     },
     {
@@ -1036,8 +1036,28 @@ async function bootstrap(): Promise<void> {
     if (inSession && sim === carriedSim && carried > carriedCount && !opened) sfx.playPickup();
     carriedSim = sim;
     carriedCount = carried;
-    sfx.updateBgm(bgmMode, inSession ? { night: sim.isNight(), rain: sim.weather === 'rain' } : null, Math.min(1, 0.25 + foes.length / 16));
-    sfx.updateSteps(dt, inSession && !blocked && sim.player.isMoving && !sim.player.isDashing && sim.player.lifeState === 'alive');
+    const { player } = sim, night = sim.isNight(), up = player.lifeState === 'alive';
+    // 해가 뜨고 지는 순간과 쓰러지는 순간. 방금 들어온 월드에서는 울리지 않는다.
+    if (inSession && sim === skySim && !cinematic) {
+      if (night !== wasNight) { if (night) sfx.playNightfall(); else sfx.playDaybreak(); }
+      if (wasUp && !up) sfx.playDowned();
+    }
+    skySim = inSession ? sim : null;
+    wasNight = night;
+    wasUp = up;
+    sfx.updateListener(inSession ? { x: player.x, y: player.y, layer: player.layer } : null, blocked ? 0 : dt, player.hp / player.maxHp, up);
+    const under = sim.world.getTile({ x: Math.floor(player.x), y: Math.floor(player.y), layer: player.layer });
+    // 둘레의 나무·불·기계는 천천히 살펴도 충분하다.
+    if ((nearbyTimer -= dt) <= 0 && inSession) { nearbyTimer = 0.4; const hubs = sim.connectorHubs(); nearby = listenAround(sim.world, player, (coord) => sim.isLinked(coord, hubs)); }
+    // 강까지의 거리(타일). 안쪽이면 양수다.
+    const shore = inSession && player.layer === 0 ? landscape()?.flow(player.x, player.y) ?? -99 : -99;
+    sfx.updateBgm(bgmMode, inSession ? {
+      night, dusk: sim.timeOfDay >= 0.68 && !night, weather: sim.weather, habitat: habitatOf(under.biome, player.layer),
+      water: Math.max(0, Math.min(1, 1 + shore / 9)) ** 1.6,
+      ...nearby,
+    } : null, Math.min(1, 0.25 + foes.length / 16));
+    const wading = shore > 0 && !!landscape()?.isWater(player.x, player.y);
+    sfx.updateSteps(dt, inSession && !blocked && sim.player.isMoving && !sim.player.isDashing && up, footingOf(under.ground, wading));
 
     if (inSession) renderer.render(dt, frameInput.aimWorldX, frameInput.aimWorldY);
     hud.update(dt, false, inSession && !blocked && renderer.showSignalOverlay
