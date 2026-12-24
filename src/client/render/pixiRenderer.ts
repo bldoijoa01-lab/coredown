@@ -1395,6 +1395,12 @@ export class PixiRenderer {
       g.poly([x, y - r * 1.6, x + r * 0.45, y - r * 0.45, x + r * 1.6, y, x + r * 0.45, y + r * 0.45, x, y + r * 1.6, x - r * 0.45, y + r * 0.45, x - r * 1.6, y, x - r * 0.45, y - r * 0.45]).fill({ color: 0xfff3a0 }).stroke({ width: 1, color: 0x6a4a00, alpha: 0.8 });
       return;
     }
+    if (e.lesson && e.lesson === this.sim?.player.id) {
+      // 배우기의 연습 상대: 노란 화살표가 까딱인다.
+      const x = e.x * TILE_PX, y = e.y * TILE_PX - 19 + Math.sin(this.animTime * 5) * 1.5;
+      g.poly([x - 5, y - 6, x + 5, y - 6, x, y + 1]).fill({ color: 0xffd76a }).stroke({ width: 1.2, color: 0x10131a, alpha: 0.95 });
+      return;
+    }
     if (e.boss || e.wild) return;
     const x = e.x * TILE_PX, y = e.y * TILE_PX - 17 * (e.leader || e.den ? 1.6 : 1);
     const outline = { width: 1.2, color: 0x10131a, alpha: 0.95 };

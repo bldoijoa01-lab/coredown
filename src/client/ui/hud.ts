@@ -30,7 +30,7 @@ import { findRelic } from '../../core/simulation/relics';
 
 import { interactPrompt, type Prompt } from './interactPrompt';
 import { keyGuide } from './keyGuide';
-import { RADIO_CALLER, hasStarterGear, growthTask, starterTask } from './starterTask';
+import { RADIO_CALLER, hasStarterGear, growthTask, starterTask, lessonTask } from './starterTask';
 import { loadPins, savePins, togglePin, type MapPin } from './mapPins';
 import { WorldMapView } from './worldMapView';
 import type { SlotRef } from '../../core/simulation/playerState';
@@ -701,7 +701,7 @@ export class Stage1Hud {
     this.renderRaidReport(sim);
     this.dawnPanel.update(sim, sim.phase !== GamePhase.ActiveDefense || !this.reportPanel.hidden || (this.hasBlockingPanel() && !this.dawnPanel.isOpen) ||
       sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer));
-    this.jobPanel.update(sim, sim.phase !== GamePhase.ActiveDefense || !this.reportPanel.hidden || !!sim.nights?.dawn || this.hasBlockingPanel() || sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer));
+    this.jobPanel.update(sim, sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory || !!document.querySelector('.intro-cut:not(.out)') || !this.reportPanel.hidden || !!sim.nights?.dawn || this.hasBlockingPanel() || sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer));
     this.advancements.update(sim.world, sim.guideFlags);
     this.root.classList.toggle('show-dock', this.showMenu || sim.player.hp < sim.player.maxHp || !!(sim.coreState && sim.coreState.hp < sim.coreState.maxHp));
     this.renderBottomDock(sim);
@@ -860,7 +860,7 @@ export class Stage1Hud {
       try { localStorage.setItem(key, '1'); } catch { /* 저장 공간이 없으면 이번 접속에만 기억한다. */ }
     }
     this.walkStart ??= { x: sim.player.x, y: sim.player.y };
-    this.walked ||= Math.hypot(sim.player.x - this.walkStart.x, sim.player.y - this.walkStart.y) > 1.5;
+    this.walked ||= Math.hypot(sim.player.x - this.walkStart.x, sim.player.y - this.walkStart.y) > 1.5 || sim.lessonProgress() > 0;
     const early = starterTask({
       shared: this.transport.mode !== 'local', geared: this.geared,
       hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: sim.coreState?.level ?? 1,
@@ -890,10 +890,12 @@ export class Stage1Hud {
       minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked, count: (id) => sim.teamCount(id),
       era: sim.era, rocketBuilt: !!sim.rocketState,
     });
-    const task = alarm ?? early ?? handover;
-    this.radioLater = !early;
+    const step = sim.lessonOf(), night = sim.isNight();
+    const lesson = step && !(step === 'job' && (night || this.jobPanel.wasAsked)) ? lessonTask({ step, night, progress: sim.lessonProgress(), moved: this.walked, crates: sim.cargoCratesLeft, count: (id) => sim.teamCount(id) }) : null;
+    const task = lesson ?? alarm ?? early ?? handover;
+    this.radioLater = !early && !lesson;
     this.starterCard.hidden = !task || this.jobPanel.isOpen || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
-    const sig = JSON.stringify([task, isKeyboardMode()]);
+    const sig = JSON.stringify([task, step, isKeyboardMode()]);
     if (sig === this.starterSig) return;
     this.starterSig = sig;
     if (!task) return;
@@ -912,7 +914,7 @@ export class Stage1Hud {
     const head = make('div', '', 'radio-head');
     const face = make('span', '', 'radio-face'); face.setAttribute('aria-hidden', 'true');
     const who = make('small', '', 'radio-caller');
-    who.append(make('b', RADIO_CALLER), make('span', task.total ? `교신 ${task.step}/${task.total}` : '교신 · 눌러서 접기·펴기'));
+    who.append(make('b', RADIO_CALLER), make('span', lesson ? `배우기 ${task.step}/${task.total}` : task.total ? `교신 ${task.step}/${task.total}` : '교신 · 눌러서 접기·펴기'));
     const signal = make('span', '', 'radio-signal'); signal.setAttribute('aria-hidden', 'true');
     signal.append(make('i', ''), make('i', ''), make('i', ''));
     head.append(face, who, signal);
@@ -932,6 +934,12 @@ export class Stage1Hud {
       open.type = 'button';
       open.onclick = () => { if (!this.showMenu) this.toggleMenu(); };
       bubble.append(open);
+    }
+    if (lesson && step !== 'job') {
+      const skip = make('button', '배우기 건너뛰기', 'radio-skip') as HTMLButtonElement;
+      skip.type = 'button';
+      skip.onclick = () => { this.transport.requestSkipLesson(); this.forceRefresh(); };
+      head.append(skip);
     }
     // 지금 할 일 하나는 말풍선을 접어도 크게 남는다.
     this.starterCard.replaceChildren(head, make('strong', task.title, 'radio-now'), bubble);

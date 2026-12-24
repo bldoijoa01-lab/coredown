@@ -1410,6 +1410,9 @@ body {
 .starter-card li.done { color:#62f58a; }
 .starter-card button { margin-top:8px; }
 @media (max-width:620px), (max-height:520px) { .starter-card { top:max(78px, var(--status-bottom, 0px)); width:min(190px, 52vw); padding:6px 8px; } .starter-card p { font-size:11px; } }
+.starter-card .radio-skip { margin:0 0 0 auto; padding:5px 8px; font:inherit; font-size:11px; color:#c5e6de; background:#0b1f27e0; border:1px solid #62f5c866; border-radius:6px; cursor:pointer; touch-action:manipulation; }
+.starter-card .radio-skip:hover { color:#fff; }
+@media (pointer: coarse) { .starter-card .radio-skip { min-height:40px; padding:4px 8px; } }
 .radio-head { display:flex; align-items:center; gap:8px; margin-bottom:9px; }
 .radio-face { flex:none; width:40px; height:40px; background:url('./dodam.svg') center / cover; image-rendering:pixelated; border:2px solid #62f5c8; border-radius:6px; }
 .starter-card .radio-caller { display:flex; flex-direction:column; line-height:1.4; text-shadow:0 1px 3px #000; }

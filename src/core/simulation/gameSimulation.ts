@@ -57,6 +57,7 @@ import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './
 import { WILD } from './wildlife';
 import { CAVE, DEN, HIVE, HIVE_NAME, SITE_NAMES, WRECK, caveLayout, hiveLayout, hiveReward, hiveStage, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark, ROAD, TRAP, trapSpots } from './expeditions';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
+import { LESSON, LESSON_FOE, lessonKey, lessonStep, type LessonStep } from './lessons';
 import { BUILD_FX, COMBAT_FX, COOK, CRAFT_FX, GATHER_FX, SKILLS, SKILL_IDS, type SkillId, thriftCost, JOB_LEVEL, SKILL_FX, STATS, STAT_XP, STAT_XP_TOP, adoptStats, carcassCut, cookLevelOf, gatherCut, isStatId, processNeed, statBoost, statLevelOf, statXpFor, type StatId } from './skills';
 import { FINE_OF, GATHER, carcassName, carcassYields, perkYields, isGatherable, pickSeconds, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
@@ -333,6 +334,7 @@ export class GameSimulation {
   private nextSurvey = 0;
   private nightRoamerTimer: number = BALANCE.NIGHT_ROAMER_INTERVAL;
   private wildTimer: number = WILD.FIRST_SPAWN_SECONDS;
+  private lessonTimer = 0;
   private wildRolls = 0;
   public readonly crafting: CraftingSystem;
   public readonly chests = new Map<string, Inventory>();
@@ -1005,6 +1007,7 @@ export class GameSimulation {
     this.tickPower(safeDt);
     this.tickAssemblers(safeDt);
     this.tickFirstDay();
+    this.tickLessons(safeDt);
     this.tickResearch(safeDt);
     this.tickOutposts(safeDt);
     this.tickDayEvents(safeDt);
@@ -3855,6 +3858,7 @@ export class GameSimulation {
       const up = this.boostOf('gather', p.id);
       if (up > 0 && this.nestRand(++this.gatherRolls + 2203, this.day) < SKILL_FX.GATHER_BONUS * up) amount += 1;
       this.train(p, 'gather', STAT_XP.GATHER);
+      this.learnGather(p, id);
       const slot = p.selectedHotbarSlot, held = p.inventory.getSlot(slot);
       if (held.forge?.part && getItemDefinition(held.id).category === ItemCategory.Tool) {
         if (this.nestRand(++this.gatherRolls + 1511, this.day) < toolFor(held).bonus) amount += 1;
@@ -7737,6 +7741,7 @@ return;
         if (!enemy.wild) { this.stats.enemiesKilled += 1; this.threat.addActivity(0.1); }
         const killer = !enemy.wild && enemy.hunted && enemy.lastBy ? this.players.get(enemy.lastBy)?.name : undefined;
         if (killer && this.nights) (this.nights.tally ??= {})[killer] = (this.nights.tally[killer] ?? 0) + 1;
+        this.learnFight(enemy, fighter);
         if (fighter) this.train(fighter, 'combat', enemy.boss || enemy.den || enemy.hive || enemy.leader ? STAT_XP.KILL_BIG : enemy.wild ? STAT_XP.KILL_WILD : STAT_XP.KILL);
         killed = true;
         // 둥지 여왕은 심장이 바로 창고로 간다. 모체의 전용 재료는 나오지 않는다.
@@ -8508,14 +8513,15 @@ return;
 
   private tickAnimal(e: EnemyEntity, dt: number, speed: number, damage: number, alive: readonly PlayerState[]): void {
     e.angrySeconds = Math.max(0, (e.angrySeconds ?? 0) - dt);
-    const near = alive.filter((p) => p.layer === e.layer)
+    const near = alive.filter((p) => p.layer === e.layer && (!e.lesson || p.id === e.lesson))
       .reduce<PlayerState | null>((best, p) => (!best || Math.hypot(p.x - e.x, p.y - e.y) < Math.hypot(best.x - e.x, best.y - e.y) ? p : best), null);
     const dist = near ? Math.hypot(near.x - e.x, near.y - e.y) : Infinity;
     let angle: number;
     let pace = speed;
-    if (e.kind === 'beast' && near && (dist <= WILD.BEAST_SIGHT || (e.angrySeconds > 0 && dist <= 14))) {
+    if (near && (e.lesson || (e.kind === 'beast' && (dist <= WILD.BEAST_SIGHT || (e.angrySeconds > 0 && dist <= 14))))) {
       if (dist <= BALANCE.CHARGER_ATTACK_RANGE) {
-        if (e.attackTimer <= 0) { e.attackTimer = e.attackCooldown; this.damagePlayer(damage, near.id); }
+        // 연습 상대는 사람을 쓰러뜨리지 않는다.
+        if (e.attackTimer <= 0 && !(e.lesson && near.hp <= near.maxHp * LESSON_FOE.SPARE_HP)) { e.attackTimer = e.attackCooldown; this.damagePlayer(damage, near.id); }
         return;
       }
       angle = Math.atan2(near.y - e.y, near.x - e.x);
@@ -9437,6 +9443,69 @@ return;
     if (own) this.selfHurt.set(key, this.selfHurt.get(key)! - own);
     const p = this.players.get(playerId);
     if (p) this.train(p, 'build', (gained - own) * STAT_XP.REPAIR);
+  }
+
+  /** 지금 배우는 것. 직업까지 골랐으면 null. */
+  public lessonOf(playerId = this.localPlayerId): LessonStep | null {
+    const name = this.players.get(playerId)?.name;
+    if (name === undefined || !this.nights || this.jobOf(playerId)) return null;
+    return lessonStep(this.nights.lessons ? this.nights.lessons[lessonKey(name)] ?? 0 : LESSON.JOB);
+  }
+
+  /** 배우기 첫 단계에서 캔 것(나무 1, 돌 2). */
+  public lessonProgress(playerId = this.localPlayerId): number { return this.nights?.lessons?.[lessonKey(this.players.get(playerId)?.name ?? '')] ?? 0; }
+
+  private setLesson(p: PlayerState, progress: number): void { (this.nights!.lessons ??= {})[lessonKey(p.name)] = progress; }
+
+  /** 배우기를 건너뛴다. 직업은 그래도 고른다. */
+  public skipLesson(playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId), step = this.lessonOf(playerId);
+    if (!p || !step || step === 'job') return false;
+    this.setLesson(p, LESSON.JOB);
+    return true;
+  }
+
+  private learnGather(p: PlayerState, id: ItemId): void {
+    const bit = id === ItemId.Wood ? LESSON.WOOD : id === ItemId.Stone ? LESSON.STONE : 0;
+    if (bit && this.lessonOf(p.id) === 'gather') this.setLesson(p, this.lessonProgress(p.id) | bit);
+  }
+
+  /** 적을 하나 잡으면 다음으로 간다. 연습 상대는 다른 사람이 잡아 줘도 된다. */
+  private learnFight(enemy: EnemyEntity, fighter?: PlayerState): void {
+    if (enemy.kind === 'grazer') return;
+    for (const p of [fighter, enemy.lesson ? this.players.get(enemy.lesson) : undefined]) if (p && this.lessonOf(p.id) === 'foe') this.setLesson(p, LESSON.JOB);
+  }
+
+  private tickLessons(dt: number): void {
+    if (!this.nights?.lessons) return;
+    this.lessonTimer -= dt;
+    if (this.lessonTimer > 0) return;
+    this.lessonTimer = LESSON_FOE.RETRY_SECONDS;
+    const learning = (p?: PlayerState): p is PlayerState => !!p?.connected && p.isAlive && p.layer === 0 && this.lessonOf(p.id) === 'foe';
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i]!, p = e.lesson ? this.players.get(e.lesson) : undefined;
+      if (e.lesson && (!learning(p) || Math.hypot(p.x - e.x, p.y - e.y) > LESSON_FOE.GONE)) this.enemies.splice(i, 1);
+    }
+    // 밤이나 싸움 중에는 몰려온 적 하나를 잡으면 된다.
+    const busy = this.isNight() || this.enemies.some((e) => !e.isNestGuard && !e.nightRoamer);
+    for (const p of this.getConnectedPlayers()) {
+      if (this.lessonOf(p.id) === 'spear' && FIRST_DAY.WEAPONS.some((id) => p.inventory.countOf(id) > 0)) this.setLesson(p, LESSON.FOE);
+      if (!busy && learning(p) && !this.enemies.some((e) => e.lesson === p.id)) this.sendLessonFoe(p);
+    }
+  }
+
+  /** 걸어올 길이 트인 가까운 곳에 약한 놈 하나를 세운다. 자리가 없으면 다음 번에 다시 찾는다. */
+  private sendLessonFoe(p: PlayerState): void {
+    const start = this.nestRand(++this.wildRolls + 6101, this.day) * Math.PI * 2;
+    for (let r = LESSON_FOE.FAR; r >= LESSON_FOE.NEAR; r -= 1) for (let i = 0; i < 12; i++) {
+      const angle = start + (i / 12) * Math.PI * 2, dx = Math.cos(angle), dy = Math.sin(angle);
+      let open = true;
+      for (let d = 1; open && d <= r; d += 0.5) open = !this.overlapsSolid(p.x + dx * d, p.y + dy * d, 0.45, 0);
+      if (!open || !this.world.isInBounds({ x: Math.floor(p.x + dx * r), y: Math.floor(p.y + dy * r), layer: 0 })) continue;
+      const foe = this.spawnEnemy('charger', p.x + dx * r, p.y + dy * r, 0, { isNestGuard: true });
+      Object.assign(foe, { wild: true, lesson: p.id, hp: LESSON_FOE.HP, maxHp: LESSON_FOE.HP, speed: LESSON_FOE.SPEED, attackDamage: LESSON_FOE.DAMAGE });
+      return;
+    }
   }
 
   /** 고른 직업. 아직이면 null. */

@@ -375,6 +375,9 @@ export class WebSocketTransport implements IGameTransport {
   public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string, extra?: Forge['extra']): void {
     this.sendAction({ type: 'assemble', weapon: type, mats, lvs, name, ...(extra ? { extra } : {}) });
   }
+  public requestSkipLesson(): void {
+    this.sendAction({ type: 'skip_lesson' });
+  }
   public requestChooseJob(job: string): void {
     this.sendAction({ type: 'choose_job', job });
   }

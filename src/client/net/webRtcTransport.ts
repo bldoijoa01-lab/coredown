@@ -439,6 +439,9 @@ export class WebRtcHostTransport implements IGameTransport {
   public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string, extra?: Forge['extra']): void {
     this.sim.tryAssemble(type, mats, lvs, undefined, name, extra);
   }
+  public requestSkipLesson(): void {
+    this.sim.skipLesson();
+  }
   public requestChooseJob(job: string): void {
     this.sim.tryChooseJob(job);
   }
@@ -889,6 +892,9 @@ export class WebRtcClientTransport implements IGameTransport {
 
   public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string, extra?: Forge['extra']): void {
     this.sendAction({ type: 'assemble', weapon: type, mats, lvs, name, ...(extra ? { extra } : {}) });
+  }
+  public requestSkipLesson(): void {
+    this.sendAction({ type: 'skip_lesson' });
   }
   public requestChooseJob(job: string): void {
     this.sendAction({ type: 'choose_job', job });
