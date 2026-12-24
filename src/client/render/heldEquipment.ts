@@ -8,6 +8,28 @@ type Palette = Readonly<Record<string, string>>;
 type Motion = 'gun' | 'thrust' | 'slash' | 'tool';
 
 // 모든 그림은 오른쪽을 본다. G가 쥔 손의 한가운데이고 회전축이다.
+const BOW = [
+    '...oo....',
+    '..owwo...',
+    '..t.owo..',
+    '..t..owo.',
+    '..t..obo.',
+    'ohGgwwwo.',
+    '..t..obo.',
+    '..t..owo.',
+    '..t.owo..',
+    '..owwo...',
+    '...oo....',
+  ];
+const CLUB = [
+  '..........oooo..',
+  '.........oawwao.',
+  '........owwwwwwo',
+  'oogg....owwwwwwo',
+  'owgGwwwwwwwwwwo.',
+  'oogg.....oawwo..',
+  '..........oooo..',
+];
 const PICKAXE = [
   '..........oo....',
   '.........ohho...',
@@ -56,14 +78,6 @@ const SWORD = [
   '....obo.ooooooo..',
   '....oo...........',
 ];
-const SHOTGUN = [
-  '.ooo..............',
-  'owwoooooooooooooo.',
-  'owwwwaahaahhhhhhho',
-  '.owwGgawwwwaaaaao.',
-  '..oogooowwwoooooo.',
-  '....oo..ooo.......',
-];
 
 const HAMMER = [
   '.........ooooo..',
@@ -102,8 +116,6 @@ const art: ReadonlyMap<ItemId, Art> = new Map<ItemId, Art>([
   [ItemId.CopperSword, { rows: SWORD, tint: COPPER, motion: 'slash' }],
   [ItemId.IronSword, { rows: SWORD, tint: IRON, motion: 'slash' }],
   [ItemId.GreatSword, { rows: SWORD, tint: { w: '#4a2a33', a: '#e0465c', h: '#ffc4cc' }, motion: 'slash' }],
-  [ItemId.PierceRifle, { rows: SHOTGUN, tint: { w: '#3b2f55', a: '#8f6fd0', h: '#e6d8ff' }, motion: 'gun' }],
-  [ItemId.Shotgun, { rows: SHOTGUN, tint: { w: '#8a5230', a: '#5f6c78', h: '#b9c6d0' }, motion: 'gun' }],
   [ItemId.ResonantPickaxe, { rows: PICKAXE, tint: { w: '#4a3a63', a: '#b06cff', h: '#f3e2ff' }, motion: 'tool' }],
   [ItemId.FrostBlade, { rows: [
     '....oo...........',
@@ -123,15 +135,10 @@ const art: ReadonlyMap<ItemId, Art> = new Map<ItemId, Art>([
     '.............ohao..',
     '..............oo...',
   ], tint: { w: '#7a66b0', a: '#5fb8ff', h: '#f2fbff' }, motion: 'thrust' }],
-  [ItemId.BurstRifle, { rows: [
-    '......ooo.........',
-    '.ooo.ohhho........',
-    'oaaoohaaaaoooooo..',
-    'owgGaaahtttaaahhao',
-    '.oggooooaaaooooo..',
-    '........oaao......',
-    '.........oo.......',
-  ], tint: { w: '#6b2f2a', a: '#c0603f', h: '#ffd08a', t: '#ffe066' }, motion: 'gun' }],
+  [ItemId.Bow, { rows: BOW, motion: 'gun' }],
+  [ItemId.BurstRifle, { rows: BOW, tint: { w: '#6b2f2a', a: '#c0603f', h: '#ffd08a', t: '#ffe066' }, motion: 'gun' }],
+  [ItemId.BattleAxe, { rows: AXE, tint: { w: '#7a4c28', a: '#8fa3b8', h: '#eef8ff' }, motion: 'slash' }],
+  [ItemId.Club, { rows: CLUB, motion: 'slash' }],
   [ItemId.WoodSpear, { rows: [
     '...................',
     '.............oo....',
@@ -141,15 +148,6 @@ const art: ReadonlyMap<ItemId, Art> = new Map<ItemId, Art>([
     '.............oo....',
     '...................',
   ], motion: 'thrust' }],
-  [ItemId.BoltRifle, { rows: [
-    '.......oo.........',
-    '.ooo..oho.........',
-    'oaaooohaaaoooooo..',
-    'owgGaaahtahaaaaao.',
-    '.ogg.ooooooaoooo..',
-    '.........oao......',
-    '.........oo.......',
-  ], motion: 'gun' }],
 ]);
 const colors: Palette = {
   o: '#15202b', w: '#a86d3f', b: '#5d3b22', a: '#718f99', h: '#c9dce0', t: '#78e3d1', g: '#547e85', G: '#c9eee4',

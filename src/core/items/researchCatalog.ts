@@ -19,13 +19,13 @@ export const RESEARCH_CATALOG: readonly TechDefinition[] = [
   {
     id: 'heavy_ballistics',
     displayName: '중화기·함정 공학',
-    summary: '근거리 산탄총, 폭발 충격 지뢰, 철 전투검 제작 및 조립기 자동 생산을 해금합니다.',
+    summary: '철 전투검 제작 및 조립기 자동 생산을 해금합니다.',
     cost: [
       { id: ItemId.IronIngot, count: 6 },
       { id: ItemId.MechanicalPart, count: 3 },
       { id: ItemId.CopperOre, count: 6 },
     ],
-    unlocks: ['산탄총', '산탄 탄약', '충격 지뢰', '철 전투검'],
+    unlocks: ['철 전투검'],
   },
   {
     id: 'fortified_defense',

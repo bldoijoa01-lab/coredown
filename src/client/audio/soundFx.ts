@@ -348,10 +348,9 @@ export class SoundFx {
 
   // ── Polish & Tactical Feedback SFX (v0.7 Polish) ──
 
-  public playShotgun(): void {
-    this.tone(170, 52, 0.16, 'sawtooth', 0.11);
-    this.noiseBurst(0.14, 1100, 0.1, 'bandpass');
-    this.noiseBurst(0.05, 2800, 0.05, 'highpass');
+  public playBow(): void {
+    this.tone(420, 150, 0.09, 'triangle', 0.08);
+    this.noiseBurst(0.12, 1800, 0.045, 'bandpass', 0.02);
   }
 
   public playDash(): void {

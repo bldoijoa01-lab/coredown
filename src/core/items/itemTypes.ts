@@ -180,6 +180,10 @@ export enum ItemId {
   StormFeather = 142,
   ColossusPlate = 143,
   MotherCore = 144,
+  BattleAxe = 145,
+  Club = 146,
+  Bow = 147,
+  Arrow = 148,
 }
 
 export interface ItemDefinition {
@@ -201,6 +205,8 @@ export interface Forge {
   readonly by: string;
   /** 만든 사람이 붙인 이름. */
   name?: string;
+  /** 부품 조합 무기: mats가 날·자루·끈이다. prep은 가공한 부품 비트, level은 만든 사람의 숙련 단계. */
+  part?: { readonly prep: number; readonly level: number; readonly dur: number; readonly max: number };
 }
 
 export interface ItemStack {
@@ -210,6 +216,10 @@ export interface ItemStack {
 }
 
 export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
+  [ItemId.BattleAxe]: { id: ItemId.BattleAxe, displayName: '도끼', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#a3b3c4' },
+  [ItemId.Club]: { id: ItemId.Club, displayName: '둔기', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b07c48' },
+  [ItemId.Bow]: { id: ItemId.Bow, displayName: '활', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#c9a063' },
+  [ItemId.Arrow]: { id: ItemId.Arrow, displayName: '화살', category: ItemCategory.Ammo, maxStack: 200, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#e6d3a3' },
   [ItemId.None]: {
     id: ItemId.None,
     displayName: '빈 슬롯',
@@ -450,7 +460,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   // Weapons (MVP data-driven catalog)
   [ItemId.WoodSpear]: {
     id: ItemId.WoodSpear,
-    displayName: '목재/돌 창',
+    displayName: '창',
     category: ItemCategory.Weapon,
     maxStack: 1,
     toolTier: ToolTier.Hand,
@@ -820,7 +830,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     miningPower: 10, placesObject: TileObjectType.None, color: '#bff4ff',
   },
   [ItemId.BurstRifle]: {
-    id: ItemId.BurstRifle, displayName: '파열 소총', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    id: ItemId.BurstRifle, displayName: '파열 활', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
     miningPower: 10, placesObject: TileObjectType.None, color: '#ff9a5c',
   },
   [ItemId.ResonantPickaxe]: {

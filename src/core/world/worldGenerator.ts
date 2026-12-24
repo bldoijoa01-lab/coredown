@@ -578,7 +578,7 @@ export const CARGO_LOOT: readonly (readonly { id: ItemId; count: number }[])[] =
 /** 원정지 '추락한 화물칸'. 착륙지에서 멀리 떨어진 네 곳 중 하나이며 새 배치의 월드에만 있다. */
 const CARGO_SITES = [[-38, -118], [52, 124], [121, -68], [-128, -52]] as const;
 export const FIELD_CARGO_LOOT: typeof CARGO_LOOT = [
-  [{ id: ItemId.MechanicalPart, count: 3 }, { id: ItemId.BasicAmmo, count: 20 }],
+  [{ id: ItemId.MechanicalPart, count: 3 }, { id: ItemId.Arrow, count: 20 }],
   [{ id: ItemId.Glass, count: 5 }, { id: ItemId.CopperOre, count: 15 }],
   [{ id: ItemId.IronIngot, count: 6 }, { id: ItemId.CopperOre, count: 10 }],
 ];
@@ -613,7 +613,7 @@ const SCOUT_ROUTES = [
   { wreck: [-10, 8], copper: [28, 15], iron: [49, 22] },
   { wreck: [-14, 4], copper: [33, -9], iron: [53, 12] },
 ] as const;
-const SCOUT_BONUSES = [ItemId.CopperOre, ItemId.BasicAmmo, ItemId.Glass] as const;
+const SCOUT_BONUSES = [ItemId.CopperOre, ItemId.Arrow, ItemId.Glass] as const;
 
 function pickScoutVariant<T>(variants: readonly T[], roll: number): T {
   return variants[Math.min(variants.length - 1, Math.floor(roll * variants.length))]!;
@@ -629,7 +629,7 @@ export function getEarlyScoutRoute(seed: number, layout: WorldLayout) {
     : route.wreck;
   const id = layout === 'legacy' ? ItemId.CopperOre
     : pickScoutVariant(SCOUT_BONUSES, hash01(21, -4, 0, Math.imul(seed, 0x85ebca6b)));
-  return { ...route, wreck, bonus: { id, count: id === ItemId.BasicAmmo ? 10 : 5 } };
+  return { ...route, wreck, bonus: { id, count: id === ItemId.Arrow ? 10 : 5 } };
 }
 
 export function getLandmarkSites(seed: number, layout: WorldLayout = 'seeded_scout') {

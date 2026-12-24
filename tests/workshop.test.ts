@@ -43,32 +43,22 @@ const bench = (sim: core.GameSimulation, kind: 'advanced' | 'elite') => {
 };
 
 describe('공방과 개인 장비', () => {
-  it('makes gear only beside the workshop, each tier from the one before', () => {
+  it('makes gear only beside the workshop, the higher ones at higher benches', () => {
     const sim = world(), bag = sim.player.inventory;
     stock(sim);
     expect([sim.tryCraft('iron_armor'), sim.tryCraft('iron_pickaxe')]).toEqual([CraftResult.TechLocked, CraftResult.RequiresStation]);
     build(sim);
-    // 소총과 지뢰는 코어 Lv.2부터.
-    expect([sim.tryCraft('bolt_rifle'), sim.tryCraft('shock_mine')]).toEqual([CraftResult.TechLocked, CraftResult.TechLocked]);
-    sim['setCoreLevel'](2);
-    expect(sim.tryCraft('shock_mine')).toBe(CraftResult.Success);
-    expect(sim.tryCraft('bolt_rifle')).toBe(CraftResult.Success);
-    expect(bag.countOf(ItemId.BoltRifle)).toBe(0);
-    finish(sim);
-    expect([bag.countOf(ItemId.BoltRifle), bag.countOf(ItemId.ShockMine)]).toEqual([1, 2]);
     // 2단계 장비는 제련 시대의 고급 제작대에서, 3단계는 첨단 제작대에서.
-    expect(sim.tryCraft('shotgun')).toBe(CraftResult.TechLocked);
+    expect(sim.tryCraft('iron_armor')).toBe(CraftResult.TechLocked);
     reachElite(sim);
-    expect(sim.tryCraft('shotgun')).toBe(CraftResult.RequiresStation);
+    expect(sim.tryCraft('iron_armor')).toBe(CraftResult.RequiresStation);
     bench(sim, 'advanced');
-    expect(sim.tryCraft('pierce_rifle')).toBe(CraftResult.RequiresStation);
+    expect(sim.tryCraft('core_armor')).toBe(CraftResult.RequiresStation);
     bench(sim, 'elite');
-    for (const id of ['shotgun', 'pierce_rifle', 'iron_armor', 'core_armor']) { expect(sim.tryCraft(id), id).toBe(CraftResult.Success); finish(sim); }
-    bag.addItem(ItemId.WoodSpear, 1);
-    for (const id of ['iron_sword', 'great_sword']) { expect(sim.tryCraft(id), id).toBe(CraftResult.Success); finish(sim); }
-    expect([ItemId.PierceRifle, ItemId.GreatSword, ItemId.CoreArmor].map((id) => bag.countOf(id))).toEqual([1, 1, 1]);
-    expect([ItemId.BoltRifle, ItemId.Shotgun, ItemId.WoodSpear, ItemId.IronSword, ItemId.IronArmor].map((id) => bag.countOf(id))).toEqual([0, 0, 0, 0, 0]);
-    expect(sim.stock.get(ItemId.BossHeart)).toBe(297);
+    for (const id of ['iron_armor', 'core_armor']) { expect(sim.tryCraft(id), id).toBe(CraftResult.Success); finish(sim); }
+    expect([ItemId.IronArmor, ItemId.CoreArmor].map((id) => bag.countOf(id))).toEqual([0, 1]);
+    // 무기는 부품 조합으로만 만든다.
+    expect(['bolt_rifle', 'iron_sword', 'great_sword'].map((id) => sim.crafting.getRecipe(id))).toEqual([undefined, undefined, undefined]);
     expect(sim.crafting.getRecipe('copper_sword')).toBeUndefined();
   });
 
@@ -142,35 +132,17 @@ describe('만드는 과정', () => {
   it('장비는 주문한 제작대에서 하던 건물보다 먼저 만들고, 건물은 멈춘 데서 이어 간다', () => {
     const sim = world(), n = sim['nights']!;
     build(sim); stock(sim); sim['setCoreLevel'](2);
+    for (const id of [ItemId.Fiber, ItemId.Stone, ItemId.Wood]) sim.stock.set(id, 300);
     sim.orderBuilding('cannon');
     sim['tickWorkshops'](2);
     const left = n.orders![0]!.left;
-    expect(sim.tryCraft('bolt_rifle')).toBe(CraftResult.Success);
+    expect(sim.tryAssemble('spear', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], 0)).toBe(true);
     expect(n.orders![1]!.at).toBe(n.workshops![0]);
-    expect(sim.workJobs().map((j) => j.order.id)).toEqual(['bolt_rifle']);
+    expect(sim.workJobs().map((j) => j.order.id)).toEqual(['arm:spear']);
+    // 저장했다가 이어도 재료와 내구도를 기억한다.
+    expect(core.cloneNights(JSON.parse(JSON.stringify(n))).orders![1]!.forge).toEqual(n.orders![1]!.forge);
     sim['tickWorkshops'](core.GEAR_SECONDS.workshop!);
-    expect(sim.player.inventory.countOf(ItemId.BoltRifle)).toBe(1);
+    expect(sim.player.inventory.countOf(ItemId.WoodSpear)).toBe(1);
     expect(sim.workJobs().map((j) => [j.order.id, j.order.left])).toEqual([['cannon', left]]);
-  });
-
-  it('창은 손으로 바로 만들고, 취소하면 특성이 든 앞 단계 무기가 돌아온다', () => {
-    const sim = world(), bag = sim.player.inventory;
-    build(sim); stock(sim); sim.stock.set(ItemId.Fiber, 10);
-    expect(sim.tryCraft('wood_spear')).toBe(CraftResult.Success);
-    expect(bag.countOf(ItemId.WoodSpear)).toBe(1);
-    const slot = bag.getSlotsSnapshot().findIndex((s) => s.id === ItemId.WoodSpear);
-    sim.stock.set(ItemId.Crystal, 50);
-    expect(sim.tryForge(slot, [ItemId.Crystal, ItemId.Crystal, ItemId.Crystal])).toBe(true);
-    const forge = bag.getSlot(slot).forge;
-    reachElite(sim); bench(sim, 'advanced');
-    const iron = sim.stock.get(ItemId.IronIngot);
-    expect(sim.tryCraft('iron_sword')).toBe(CraftResult.Success);
-    expect(bag.countOf(ItemId.WoodSpear)).toBe(0);
-    // 저장했다가 이어도 특성을 기억한다.
-    const copy = core.cloneNights(JSON.parse(JSON.stringify(sim['nights']!)));
-    expect(copy.orders![0]!.forge).toEqual(forge);
-    expect(sim.cancelOrder('iron_sword')).toBe(true);
-    expect(bag.getSlotsSnapshot().find((s) => s.id === ItemId.WoodSpear)?.forge).toEqual(forge);
-    expect(sim.stock.get(ItemId.IronIngot)).toBe(iron);
   });
 });

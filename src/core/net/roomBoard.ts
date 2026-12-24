@@ -6,13 +6,13 @@ export const SUPPLY_ORDER_LIMIT = 5;
 export const SUPPLY_ORDER_MAX = 99;
 export const MINING_CONTRACT = { item: ItemId.IronOre, target: 6, reward: ItemId.MechanicalPart, rewardCount: 1 } as const;
 export const RUIN_EXPEDITION = { partySize: 2, reward: ItemId.MechanicalPart, rewardCount: 2 } as const;
-export const SUPPLY_ITEMS = [ItemId.Wood, ItemId.Stone, ItemId.CopperOre, ItemId.IronIngot, ItemId.MechanicalPart, ItemId.BasicAmmo] as const;
+export const SUPPLY_ITEMS = [ItemId.Wood, ItemId.Stone, ItemId.CopperOre, ItemId.IronIngot, ItemId.MechanicalPart, ItemId.Arrow] as const;
 
 const ALL_OUTPOST_STEPS = [
   { id: 'built', label: '지정 위치에 연결기, 주변에 포탑 설치' },
   { id: 'wired', label: '중계기와 포탑에 코어 전력 공급' },
   { id: 'lit', label: '주변에 횃불 또는 켜진 전등 설치' },
-  { id: 'stocked', label: '전력이 들어오는 포탑에 탄약 보급' },
+  { id: 'stocked', label: '전력이 들어오는 포탑에 화살 보급' },
 ] as const;
 export type OutpostStep = typeof ALL_OUTPOST_STEPS[number]['id'];
 /** 끈 규칙(전력·탄약)의 단계는 보여 주지 않는다. */
