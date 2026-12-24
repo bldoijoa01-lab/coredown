@@ -89,6 +89,8 @@ export interface EnemyEntity {
   rare?: boolean;
   /** 야생 동물. 습격 수에 들지 않도록 `isNestGuard`도 함께 켠다. */
   wild?: boolean;
+  /** 배우기의 연습 상대: 이 사람만 쫓는다. `wild`도 함께 켠다. */
+  lesson?: string;
   /** 맞아서 달아나거나(초식) 화난(맹수) 남은 초. */
   angrySeconds?: number;
   poisonSeconds?: number;

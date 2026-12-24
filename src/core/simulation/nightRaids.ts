@@ -151,6 +151,8 @@ export interface NightState {
   stats?: Record<string, number>;
   /** 고른 직업. 키는 `job:이름`이다. 이 칸이 없으면 스탯 전의 저장이다. */
   jobs?: Record<string, StatId>;
+  /** 배우기 진도(LESSON). 키는 `lesson:이름`이다. */
+  lessons?: Record<string, number>;
   /** 철거해서 다시 지어도 건설 경험을 주지 않을 건물 수. */
   razed?: Record<string, number>;
   /** 재료를 덜 들여 만든 건물의 수(건물별). 철거할 때 그만큼은 덜 돌려준다. */
@@ -183,11 +185,11 @@ export interface WorkOrder {
 
 export const createNights = (): NightState => ({
   night: 1, planned: false, started: false, attacks: [], waves: 0, sent: 0, noise: 0, remaining: 0, hold: 0,
-  damaged: false, raided: false, lost: false, killsAt: 0, cards: [], dawn: null, jobs: {},
+  damaged: false, raided: false, lost: false, killsAt: 0, cards: [], dawn: null, jobs: {}, lessons: {},
 });
 
 export const cloneNights = (n: NightState): NightState => ({
-  ...n, mastery: n.mastery && { ...n.mastery }, skills: n.skills && { ...n.skills }, stats: n.stats && { ...n.stats }, jobs: n.jobs && { ...n.jobs }, razed: n.razed && { ...n.razed }, cheap: n.cheap && { ...n.cheap }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
+  ...n, mastery: n.mastery && { ...n.mastery }, skills: n.skills && { ...n.skills }, stats: n.stats && { ...n.stats }, jobs: n.jobs && { ...n.jobs }, lessons: n.lessons && { ...n.lessons }, razed: n.razed && { ...n.razed }, cheap: n.cheap && { ...n.cheap }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
     kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o, ...(o.forge ? { forge: { ...o.forge, mats: [...o.forge.mats], ...(o.forge.part ? { part: { ...o.forge.part } } : {}) } } : {}) })), workshops: n.workshops && [...n.workshops],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
     outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events), sites: n.sites?.map((s) => ({ ...s })),

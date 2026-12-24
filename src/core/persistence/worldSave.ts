@@ -4,6 +4,7 @@ import { SEEN_ALL, SEEN_TRACKING } from '../items/recipeReveal';
 import type { ElevatorState } from '../simulation/underground';
 import type { MinerState } from '../simulation/industry';
 import type { FoodBuff, PlanterState, PotState } from '../simulation/farming';
+import { LESSON, lessonKey } from '../simulation/lessons';
 import { cloneNights, createNights, resumeNights, type NightState } from '../simulation/nightRaids';
 import { BALANCE, type Difficulty } from '../config/balance';
 import { Inventory } from '../items/inventory';
@@ -579,6 +580,8 @@ export function deserializeSimulation(
     sim.players.set(p.id, p);
   }
 
+  // 배우기가 생기기 전부터 하던 사람은 직업만 고른다.
+  if (!snapshot.nights?.lessons) sim.nights!.lessons = Object.fromEntries(snapshot.players.map((p) => [lessonKey(p.name), LESSON.JOB]));
   if (!sim.players.has(targetLocalId)) {
     sim.addOrReconnectPlayer(targetLocalId, localPlayerName);
   }
@@ -628,7 +631,7 @@ function renameGrowth(n: NightState, from: string, to: string): NightState {
   const move = <T>(all: Record<string, T> | undefined, prefix: RegExp): Record<string, T> | undefined => all && Object.fromEntries(
     Object.entries(all).map(([key, value]) => [key.replace(prefix, '') === from ? key.slice(0, key.length - from.length) + to : key, value]));
   const tag = /^[a-z]+:/;
-  return { ...n, stats: move(n.stats, tag), jobs: move(n.jobs, tag), skills: move(n.skills, tag), mastery: move(n.mastery, /^(?!)/) };
+  return { ...n, stats: move(n.stats, tag), jobs: move(n.jobs, tag), lessons: move(n.lessons, tag), skills: move(n.skills, tag), mastery: move(n.mastery, /^(?!)/) };
 }
 
 /** 다른 브라우저에서 내보낸 솔로 저장이면 그 캐릭터(가방·위치)를 지금 플레이어가 이어받는다. */

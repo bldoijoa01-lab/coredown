@@ -29,6 +29,8 @@ export class JobPanel {
     parent.append(this.root);
   }
 
+  /** 이 월드에서 이미 한 번 띄웠는지. ‘나중에’를 누르면 더 조르지 않는다. */
+  public get wasAsked(): boolean { return this.asked; }
   public get isOpen(): boolean { return !this.root.hidden; }
   public close(): void { this.root.hidden = true; }
   public open(sim: GameSimulation): void {
@@ -42,8 +44,9 @@ export class JobPanel {
 
   public update(sim: GameSimulation, busy: boolean): void {
     if (this.world !== sim.world) { this.world = sim.world; this.asked = false; this.readyAt = 0; this.close(); }
-    const need = !!sim.nights?.jobs && !!sim.coreCoord && sim.player.isAlive && !sim.jobOf();
-    if (!need) { this.close(); return; }
+    if (!sim.player.isAlive || !sim.nights || sim.jobOf()) { this.close(); return; }
+    // 배우기를 마치거나 건너뛰면 저절로 뜬다. 캐릭터 탭에서는 언제든 연다.
+    if (sim.lessonOf() !== 'job') return;
     if (this.asked || this.isOpen) return;
     if (busy) { this.readyAt = 0; return; }
     this.readyAt ||= performance.now() + WAIT_MS;

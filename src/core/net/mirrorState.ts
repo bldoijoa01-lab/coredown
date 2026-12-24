@@ -480,6 +480,9 @@ export function applyClientAction(
     case 'process':
       sim.tryProcess(action.process, action.from, action.lv, action.times, playerId);
       break;
+    case 'skip_lesson':
+      sim.skipLesson(playerId);
+      break;
     case 'choose_job':
       sim.tryChooseJob(action.job, playerId);
       break;
