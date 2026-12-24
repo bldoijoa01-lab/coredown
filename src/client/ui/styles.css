@@ -1998,3 +1998,14 @@ button.dawn-card:active { transform:translateY(-4px); }
 #hud-root:has(.integrated-modal[style*="flex"]) .key-guide { visibility:hidden; }
 #hud-root:has(.integrated-modal[style*="flex"]) .toast-bar { top:10px; bottom:auto; z-index:21; }
 @media (max-height: 560px) and (orientation: landscape) { .integrated-modal { width:max-content; max-width:calc(100vw - 6px); max-height:calc(100dvh - 8px); } .integrated-modal > .panel { flex:none; max-height:none; } .integrated-modal .storage-bag .grid-5 .slot-btn { width:var(--cell); } }
+
+.weapon-bench .forge-row .btn { display:flex; align-items:center; gap:4px; }
+.bench-part { display:flex; align-items:center; gap:8px; }
+.bench-part b { flex:none; width:48px; font-size:12px; color:#ffdb75; }
+.bench-part select { flex:1; min-width:0; }
+.bench-prep { flex:none; width:92px; white-space:nowrap; display:flex; align-items:center; gap:4px; font-size:12px; cursor:pointer; }
+.bench-prep input { width:auto; min-height:0; }
+.craft-col .forge-box .bench-prep input { min-height:0; }
+.bench-cost { display:flex; flex-wrap:wrap; gap:10px; }
+.bench-cost span, .bench-own { display:flex; align-items:center; gap:4px; font-size:12px; }
+.bench-own span { flex:1; }

@@ -28,6 +28,7 @@ import {
 import { SoundFx } from './audio/soundFx';
 import { MoodPicker } from './audio/mood';
 import { footingOf, habitatOf, materialOf } from './audio/material';
+import { listenAround, type Nearby } from './audio/nearby';
 import { landscape } from './render/landscape';
 import type { TurretKind } from '../core/simulation/build';
 import { playIntroCutscene } from './ui/introCutscene';
@@ -90,6 +91,8 @@ async function bootstrap(): Promise<void> {
   let carriedSim: unknown = null;
   let carriedCount = 0;
   let skySim: unknown = null;
+  let nearby: Nearby | null = null;
+  let nearbyTimer = 0;
   let wasNight = false;
   let wasUp = true;
   // 브라우저는 첫 입력 전에는 소리를 막는다. 메인 화면에서도 어디를 누르든 바로 켠다.
@@ -218,8 +221,7 @@ async function bootstrap(): Promise<void> {
       sim.onShot((ev) => {
         const at = { x: ev.x, y: ev.y, layer: ev.turretCoord?.layer };
         if (ev.source === 'turret') sfx.playTurret((ev.turretCoord && sim.buildingMod(ev.turretCoord)?.kind as TurretKind | undefined) ?? 'arrow', at);
-        else if (ev.weaponId === 'shotgun') sfx.playShotgun(at);
-        else sfx.playShot(ev.weaponId === 'pierce_rifle' ? 'pierce' : 'rifle', at);
+        else sfx.playBow(at);
       }),
       sim.onExplosion((ev) => sfx.playExplosion(ev.radius, ev)),
       sim.onCorePulse((ev) => {
@@ -1045,11 +1047,14 @@ async function bootstrap(): Promise<void> {
     wasUp = up;
     sfx.updateListener(inSession ? { x: player.x, y: player.y, layer: player.layer } : null, blocked ? 0 : dt, player.hp / player.maxHp, up);
     const under = sim.world.getTile({ x: Math.floor(player.x), y: Math.floor(player.y), layer: player.layer });
+    // 둘레의 나무·불·기계는 천천히 살펴도 충분하다.
+    if ((nearbyTimer -= dt) <= 0 && inSession) { nearbyTimer = 0.4; const hubs = sim.connectorHubs(); nearby = listenAround(sim.world, player, (coord) => sim.isLinked(coord, hubs)); }
     // 강까지의 거리(타일). 안쪽이면 양수다.
     const shore = inSession && player.layer === 0 ? landscape()?.flow(player.x, player.y) ?? -99 : -99;
     sfx.updateBgm(bgmMode, inSession ? {
       night, dusk: sim.timeOfDay >= 0.68 && !night, weather: sim.weather, habitat: habitatOf(under.biome, player.layer),
       water: Math.max(0, Math.min(1, 1 + shore / 9)) ** 1.6,
+      ...nearby,
     } : null, Math.min(1, 0.25 + foes.length / 16));
     const wading = shore > 0 && !!landscape()?.isWater(player.x, player.y);
     sfx.updateSteps(dt, inSession && !blocked && sim.player.isMoving && !sim.player.isDashing && up, footingOf(under.ground, wading));

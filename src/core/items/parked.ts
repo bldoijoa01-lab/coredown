@@ -9,6 +9,8 @@ export function isParkedItem(id: ItemId): boolean {
   if ([ItemId.WorkbenchItem, ItemId.CookTableItem, ItemId.AlloyFurnaceItem, ItemId.AssemblerItem, ItemId.ResearchStationItem,
     ItemId.RocketPadItem, ItemId.PowerSwitchItem, ItemId.ScannerModuleItem, ItemId.BarrierModuleItem, ItemId.RepairDroneModuleItem,
     ItemId.GrowTrayItem].includes(id)) return true;
+  // 총·총알·던지는 무기·지뢰는 없앴다(듀랑고식 무기만). 옛 저장은 불러올 때 바꾼다.
+  if ([ItemId.BoltRifle, ItemId.Shotgun, ItemId.PierceRifle, ItemId.BasicAmmo, ItemId.ShotgunAmmo, ItemId.FragGrenade, ItemId.Molotov, ItemId.ShockMine].includes(id)) return true;
   // 구리는 붉은 크리스탈로 바뀌었다. 옛 저장의 구리 주괴는 불러올 때 바꾼다.
   // 개인 장비가 3단계가 되며 크리스탈 검은 빠졌다. 가진 것은 그대로 쓴다.
   return id === ItemId.Bread || id === ItemId.CopperIngot || id === ItemId.CopperSword

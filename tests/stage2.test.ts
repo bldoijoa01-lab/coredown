@@ -10,7 +10,6 @@ import {
   createEmptyInput,
   tileKey,
   type CorePulseEvent,
-  type ExplosionEvent,
   type WaveWarningEvent,
 } from '../src/core';
 
@@ -53,12 +52,12 @@ function addCharger(
 
 describe('Coredown Stage 2 (v0.5)', () => {
 
-  it('executes weapon catalog combat: spear thrust, sword arc, rifle ammo, and grenade friendly fire', () => {
+  it('executes weapon catalog combat: spear thrust, sword arc, bow arrows', () => {
     const sim = new GameSimulation(42);
     sim.player.inventory.addItem(ItemId.WoodSpear, 1);
     sim.player.inventory.addItem(ItemId.CopperSword, 1);
-    sim.player.inventory.addItem(ItemId.BoltRifle, 1);
-    sim.player.inventory.addItem(ItemId.BasicAmmo, 3);
+    sim.player.inventory.addItem(ItemId.Bow, 1);
+    sim.player.inventory.addItem(ItemId.Arrow, 3);
     sim.player.inventory.addItem(ItemId.FragGrenade, 1);
 
     // WoodSpear thrust + knockback
@@ -87,10 +86,10 @@ describe('Coredown Stage 2 (v0.5)', () => {
     expect(eA.hp).toBe(45 - 24);
     expect(eB.hp).toBe(45 - 24);
 
-    // BoltRifle consumes BasicAmmo and kills ranged target
+    // Bow consumes arrows and kills ranged target
     sim.enemies.length = 0;
-    addCharger(sim, 4.5, 0.5, 25);
-    const rifleSlot = findSlot(sim.player.inventory, ItemId.BoltRifle);
+    addCharger(sim, 4.5, 0.5, 20);
+    const rifleSlot = findSlot(sim.player.inventory, ItemId.Bow);
     sim.tick(0.6, createEmptyInput(rifleSlot));
     sim.tick(0.02, {
       ...createEmptyInput(rifleSlot),
@@ -98,34 +97,12 @@ describe('Coredown Stage 2 (v0.5)', () => {
       aimWorldY: 0.5,
       primaryPressed: true,
     });
-    expect(sim.player.inventory.countOf(ItemId.BasicAmmo)).toBe(2);
+    expect(sim.player.inventory.countOf(ItemId.Arrow)).toBe(2);
     for (let i = 0; i < 16; i++) {
       sim.tick(0.02, createEmptyInput(rifleSlot));
     }
     expect(sim.enemies.length).toBe(0);
     expect(sim.stats.enemiesKilled).toBe(1);
-
-    // FragGrenade delayed blast damages enemy and player (friendlyFire)
-    sim.enemies.length = 0;
-    const grenSlot = findSlot(sim.player.inventory, ItemId.FragGrenade);
-    sim.tick(0.6, createEmptyInput(grenSlot));
-    const targetEnemy = addCharger(sim, 2.0, 0.5, 60);
-    targetEnemy.attackTimer = 2.0;
-    sim.player.invulnTimer = 0;
-    const startHp = sim.player.hp;
-    const explosions: ExplosionEvent[] = [];
-    sim.onExplosion((ev) => explosions.push(ev));
-    sim.tick(0.02, {
-      ...createEmptyInput(grenSlot),
-      aimWorldX: 1.5,
-      aimWorldY: 0.5,
-      primaryPressed: true,
-    });
-    expect(sim.grenades.length).toBe(1);
-    sim.tick(1.05, createEmptyInput(grenSlot));
-    expect(explosions.length).toBe(1);
-    expect(sim.enemies.length).toBe(0);
-    expect(sim.player.hp).toBe(startHp - Math.round(65 * 0.45));
   });
 
   it('runs Core Lv1 500 HP, 10s defense pulse, GameOver, and safe recovery', () => {

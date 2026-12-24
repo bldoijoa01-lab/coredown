@@ -290,7 +290,7 @@ describe('카드 효과', () => {
       const row = [0, 1.2, 2.4, 3.6].map((d) => sim.spawnEnemy('charger', x + 4 + d, y + 6.5));
       row.forEach((e) => { e.hp = e.maxHp = 500; e.shockSeconds = 9; e.shockStun = true; });
       row[0]!.leader = true;
-      sim['spawnProjectile']('player', x + 2, y + 6.5, 0, 0, 20, 10, 0, 12, '#fff', undefined, undefined, true, 'bolt_rifle');
+      sim['spawnProjectile']('player', x + 2, y + 6.5, 0, 0, 20, 10, 0, 12, '#fff', undefined, undefined, true, 'bow');
       for (let i = 0; i < 60; i++) sim['tickProjectiles'](0.02);
       return row.map((e) => 500 - e.hp);
     };
@@ -326,12 +326,12 @@ describe('카드 효과', () => {
     expect(tile.objectHp).toBe(tile.objectMaxHp);
     expect(sim.nights!.dawn).toMatchObject({ clean: false, lost: 1 });
   });
-  it('지뢰 공장 gives mines now and each dawn; 전투 수리공 doubles repairs', () => {
+  it('화살 공방 gives arrows now and each dawn; 전투 수리공 doubles repairs', () => {
     const sim = withCards(base(), 'mechanic');
     sim.nights!.dawn = { night: 1, options: ['mines'], votes: {}, rerolled: false, clean: false, kills: 0, lost: 0, voteTimer: null };
     sim.voteCard(0);
-    expect(sim.player.inventory.countOf(ItemId.ShockMine)).toBe(2);
+    expect(sim.player.inventory.countOf(ItemId.Arrow)).toBe(20);
     pass(sim);
-    expect(sim.player.inventory.countOf(ItemId.ShockMine)).toBe(4);
+    expect(sim.player.inventory.countOf(ItemId.Arrow)).toBe(40);
   });
 });

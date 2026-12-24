@@ -12,7 +12,7 @@ export function currentUses(id: ItemId): { build: string[]; auto: string[]; craf
   return {
     build: [...BUILDINGS.filter((b) => has(b.cost)).map((b) => b.name), ...(has(OUTPOST.LINK_COST) ? ['장거리 전송'] : [])],
     auto: [...(has([...CORE_UPGRADE_COSTS[2], ...CORE_UPGRADE_COSTS[3]]) ? ['기지 올리기'] : []),
-      ...(AMMO_COST.pierce === id ? ['총알·관통탄'] : []), ...(smelted ? [`용광로에서 ${nameOf(smelted[1])}`] : []), ...(has(ASSEMBLY.PARTS) ? ['조립기에서 기계 부품'] : []),
+      ...(AMMO_COST.pierce === id ? ['관통 포탄'] : []), ...(smelted ? [`용광로에서 ${nameOf(smelted[1])}`] : []), ...(has(ASSEMBLY.PARTS) ? ['조립기에서 기계 부품'] : []),
       ...(AMMO_COST.flame === id ? ['화염탄·냉기탄'] : [])],
     craft: [...new Set(crafted.filter((r) => has(r.ingredients)).map((r) => r.outputId))],
     research: RESEARCH.filter((r) => has(r.cost)).map((r) => r.name),
@@ -35,7 +35,7 @@ export const REWARDS: readonly ItemId[] = [
 export function rewardUse(id: ItemId): string {
   const { build, auto, craft, research } = currentUses(id);
   const trait = MATERIALS[id];
-  return [...auto, ...build, ...craft.map(nameOf), ...(research.length ? ['연구'] : []), ...(trait ? [`무기 특성 ‘${TRAIT_NAMES[trait.trait]}’`] : [])].slice(0, 5).join(', ');
+  return [...auto, ...build, ...craft.map(nameOf), ...(research.length ? ['연구'] : []), ...(trait ? [`무기 재료 ‘${TRAIT_NAMES[trait.trait]}’`] : [])].slice(0, 5).join(', ');
 }
 
 /** "조립기에서 기계 부품 · 강화 벽 · 연구" 꼴. 알려 줄 게 없는 물건은 빈 문자열. */

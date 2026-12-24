@@ -1,17 +1,12 @@
 /**
- * 무기 커스터마이징(docs/GAME_DESIGN.md). 재료 세 개를 넣으면 무기가 그 특성을 물려받는다.
+ * 무기 특성. 부품 조합(crafted.ts)에 쓴 재료가 특성을 물려준다.
  * 같은 특성을 겹치면 강해진다. 값은 초안이다.
  */
 import { ItemId, type Forge, type ItemStack } from '../items/itemTypes';
+import { BLADES, HAFTS, MASTERY, PREP } from './crafted';
 import { getWeaponByItemId, type OnHit, type WeaponDefinition } from './weaponCatalog';
 
 export type Trait = 'damage' | 'pierce' | 'speed' | 'knock' | 'fire' | 'shock' | 'leech' | 'guard' | 'tough' | 'mend' | 'crit' | 'poison';
-
-export const FORGE_SLOTS = 3;
-
-export const FORGEABLE: ReadonlySet<ItemId> = new Set([
-  ItemId.WoodSpear, ItemId.IronSword, ItemId.GreatSword, ItemId.BoltRifle, ItemId.Shotgun, ItemId.PierceRifle,
-]);
 
 export const TRAIT_NAMES: Record<Trait, string> = {
   damage: '단단함', pierce: '예리함', speed: '가벼움', knock: '묵직함', fire: '뜨거움', shock: '전기',
@@ -24,7 +19,7 @@ export const TRAIT_EFFECTS: Record<Trait, string> = {
   tough: '체력이 낮을 때 들고 있으면 훨씬 덜 다쳐요', mend: '적을 쓰러뜨리면 체력을 회복해요', crit: '가끔 두 배로 때려요', poison: '맞은 적이 중독돼요',
 };
 
-/** 넣을 수 있는 재료와 그 특성의 세기, 한 칸에 드는 수. */
+/** 재료가 주는 특성과 그 세기. cost는 안내서에 쓴다. */
 const m = (trait: Trait, points = 1, cost = 1) => ({ trait, points, cost });
 export const MATERIALS: Partial<Record<ItemId, { trait: Trait; points: number; cost: number }>> = {
   [ItemId.Wood]: m('speed', 1, 10), [ItemId.Stone]: m('knock', 1, 10), [ItemId.CopperOre]: m('fire', 1, 10),
@@ -40,10 +35,10 @@ export const MATERIALS: Partial<Record<ItemId, { trait: Trait; points: number; c
 
 export function traitPoints(forge: Forge | undefined): Partial<Record<Trait, number>> {
   const total: Partial<Record<Trait, number>> = {};
-  for (const id of forge?.mats ?? []) {
+  forge?.mats.forEach((id, i) => {
     const mat = MATERIALS[id];
-    if (mat) total[mat.trait] = (total[mat.trait] ?? 0) + mat.points;
-  }
+    if (mat) total[mat.trait] = (total[mat.trait] ?? 0) + mat.points * (forge.part && forge.part.prep & (1 << i) ? PREP.TRAIT : 1);
+  });
   return total;
 }
 
@@ -75,10 +70,26 @@ export function guardMultiplier(held: ItemStack, lowHp: boolean): number {
   return Math.max(0.4, 1 - 0.07 * (t.guard ?? 0) - (lowHp ? 0.15 * (t.tough ?? 0) : 0) - wall);
 }
 
+/** 부품이 정하는 기본 성능. 옛 특성 무기(part 없음)는 그대로다. */
+function withParts(base: WeaponDefinition, forge: Forge): WeaponDefinition {
+  const part = forge.part;
+  if (!part) return base;
+  const head = BLADES[forge.mats[0]!], shaft = HAFTS[forge.mats[1]!];
+  return {
+    ...base,
+    damage: Math.round(base.damage * (head?.damage ?? 1) * (part.prep & 1 ? PREP.DAMAGE : 1) * (1 + MASTERY.DAMAGE * (part.level - 1))),
+    cooldown: base.cooldown * (shaft?.speed ?? 1) * (part.prep & 2 ? PREP.SPEED : 1),
+    range: base.range + (shaft?.reach ?? 0) * (base.kind === 'ranged' ? 6 : 1),
+  };
+}
+
 /** 그 칸의 무기. 재료를 넣었으면 특성을 얹는다. */
 export function weaponFor(stack: ItemStack): WeaponDefinition | undefined {
-  const base = getWeaponByItemId(stack.id);
-  if (!base || !stack.forge) return base;
+  const plain = getWeaponByItemId(stack.id);
+  if (!plain || !stack.forge) return plain;
+  const base = withParts(plain, stack.forge);
+  // 다 닳으면 힘이 절반이고 특성이 잠든다. 고치면 돌아온다.
+  if (stack.forge.part && stack.forge.part.dur <= 0) return { ...base, damage: Math.round(base.damage * 0.5), onHit: undefined, chain: undefined };
   const t = traitPoints(stack.forge);
   const has = new Set(combosOf(stack.forge).map((c) => c.name));
   const damage = Math.round(base.damage * (1 + 0.12 * (t.damage ?? 0) + 0.05 * (t.pierce ?? 0) + (has.has('강타') ? 0.15 : 0)));

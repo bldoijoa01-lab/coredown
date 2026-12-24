@@ -185,23 +185,6 @@ describe('개척자 카드', () => {
     sim.damagePlayer(20); expect(sim.player.maxHp - sim.player.hp).toBe(35);
   });
 
-  it('새벽마다 화염병과 미끼를 주고 화염병은 태운다', () => {
-    const sim = base();
-    pass(sim);
-    pickCard(sim, 'molotov');
-    expect(sim.player.inventory.countOf(ItemId.Molotov)).toBe(2);
-    pass(sim);
-    expect(sim.player.inventory.countOf(ItemId.Molotov)).toBe(4);
-    const e = foe(sim, 8); e.shockSeconds = 99; e.shockStun = true;
-    sim.timeOfDay = 0.5;
-    const p = sim.player; p.x = e.x - 3; p.y = e.y;
-    const slot = p.inventory.getSlotsSnapshot().findIndex((s) => s.id === ItemId.Molotov);
-    p.inventory.setSlot(0, { id: ItemId.Molotov, count: 1 }); expect(slot).toBeGreaterThanOrEqual(0);
-    p.selectedHotbarIndex = 0;
-    sim.tick(0.05, { ...createEmptyInput(), selectedHotbarSlot: 0, primaryPressed: true, primaryHeld: true, aimWorldX: e.x, aimWorldY: e.y });
-    run(sim, 9);
-    expect(1000 - e.hp).toBe(10 + 24);
-  });
 });
 
 describe('도박 카드', () => {

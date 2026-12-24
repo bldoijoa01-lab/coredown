@@ -237,24 +237,12 @@ export class SoundFx {
     });
   }
 
-  public playShot(weapon: 'rifle' | 'pierce' = 'rifle', at: Spot | null = null): void {
-    this.sound('shot', at, 0.035, () => {
-      const pierce = weapon === 'pierce';
-      this.noiseBurst(0.035, 3600, 0.12, 'highpass');
-      this.noiseBurst(pierce ? 0.2 : 0.11, 1700, 0.12, 'bandpass', 0, 420);
-      this.tone(pierce ? 300 : 380, 70, pierce ? 0.16 : 0.1, 'square', 0.085);
-      if (pierce) this.ring(1240, 0.22, 0.02, 0.01);
-    });
-  }
-
-  public playShotgun(at: Spot | null = null): void {
-    this.sound('shotgun', at, 0.05, () => {
-      this.noiseBurst(0.05, 2600, 0.16, 'highpass');
-      this.noiseBurst(0.26, 1500, 0.2, 'lowpass', 0, 260);
-      this.tone(170, 42, 0.2, 'sawtooth', 0.16);
-      // 다음 탄을 밀어 넣는 철컥.
-      this.noiseBurst(0.03, 2400, 0.03, 'bandpass', 0.27);
-      this.noiseBurst(0.035, 1700, 0.035, 'bandpass', 0.36);
+  /** 활시위가 튕기고 화살이 바람을 가른다. */
+  public playBow(at: Spot | null = null): void {
+    this.sound('bow', at, 0.04, () => {
+      this.tone(300, 135, 0.13, 'triangle', 0.1);
+      this.tone(610, 420, 0.06, 'sine', 0.03);
+      this.noiseBurst(0.17, 2600, 0.06, 'bandpass', 0.02, 1100, 0.03);
     });
   }
 

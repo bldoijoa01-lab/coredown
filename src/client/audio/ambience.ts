@@ -1,7 +1,8 @@
 import type { Habitat } from './material';
+import type { Nearby } from './nearby';
 import { NOISE_SECONDS, type Mixer } from './mixer';
 
-export interface Surroundings {
+export interface Surroundings extends Partial<Nearby> {
   readonly night: boolean;
   /** 해가 기울어 새와 벌레가 함께 우는 때. */
   readonly dusk: boolean;
@@ -17,7 +18,11 @@ export class Ambience {
   private readonly rain: GainNode;
   private readonly river: GainNode;
   private readonly rumble: GainNode;
+  private readonly leaves: GainNode;
+  private readonly hum: GainNode;
   private next = 0;
+  private nextCrackle = 0;
+  private nextThunder = 0;
   private nextDrop = 0;
   private nextHowl = 0;
 
@@ -39,6 +44,19 @@ export class Ambience {
     this.rain = this.loop('bandpass', 3200, ambient);
     this.river = this.loop('bandpass', 760, ambient);
     this.rumble = this.loop('lowpass', 85, ambient);
+    // 잎은 바람과 함께 일렁인다.
+    this.leaves = this.loop('bandpass', 4200, swell);
+    this.hum = ctx.createGain();
+    this.hum.gain.value = 0;
+    this.hum.connect(ambient);
+    for (const [frequency, level] of [[73.4, 1], [73.9, 0.8], [146.8, 0.35], [220, 0.12]] as const) {
+      const osc = ctx.createOscillator(), part = ctx.createGain();
+      osc.frequency.value = frequency;
+      part.gain.value = level;
+      osc.connect(part);
+      part.connect(this.hum);
+      osc.start();
+    }
   }
 
   /** 양쪽 귀에 다른 자리의 잡음을 들려줘 넓게 퍼지게 한다. */
@@ -74,8 +92,21 @@ export class Ambience {
     set(this.rain, raining ? 0.06 : 0, 1.5);
     set(this.river, around && !cave ? 0.05 * around.water : 0, 0.4);
     set(this.rumble, hot ? 0.2 : cave ? 0.12 : 0, 1.5);
+    set(this.leaves, around && !cave ? 0.022 * (around.trees ?? 0) * (around.weather === 'fog' ? 0.5 : 1) : 0, 0.8);
+    set(this.hum, 0.008 * (around?.machines ?? 0), 0.6);
     if (!around) return;
 
+    const fire = around.fire ?? 0;
+    if (this.nextCrackle < now) this.nextCrackle = now;
+    while (this.nextCrackle < until) {
+      if (fire > 0.02) this.crackle(this.nextCrackle, fire, around.firePan ?? 0);
+      this.nextCrackle += 0.03 + Math.random() ** 2 * 0.45;
+    }
+    if (!raining) this.nextThunder = 0;
+    else if (this.nextThunder < now) {
+      if (this.nextThunder > 0) this.thunder(now + 0.1);
+      this.nextThunder = now + 18 + Math.random() * 45;
+    }
     if (this.nextHowl < now) {
       if (this.nextHowl > 0 && around.night && !cave) this.howl(now + 0.1);
       this.nextHowl = now + 28 + Math.random() * 50;
@@ -142,6 +173,41 @@ export class Ambience {
     const pan = Math.random() * 1.6 - 0.8;
     const base = [587, 740, 880, 1109][Math.floor(Math.random() * 4)]!;
     for (let i = 0; i < 3; i++) this.chirp(time + i * 0.24, base * [1, 1.5, 2][i]!, base * [1, 1.5, 2][i]! * 1.01, 0.5, 0.009, pan);
+  }
+
+  private burst(time: number, type: BiquadFilterType, from: number, to: number, attack: number, length: number, peak: number, pan: number, wet: number): void {
+    const { ctx, ambient, reverb, noise } = this.mixer;
+    const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain(), place = ctx.createStereoPanner(), send = ctx.createGain();
+    source.buffer = noise;
+    source.loop = true;
+    filter.type = type;
+    filter.frequency.setValueAtTime(from, time);
+    filter.frequency.exponentialRampToValueAtTime(to, time + length);
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.exponentialRampToValueAtTime(peak, time + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + length);
+    place.pan.value = pan;
+    send.gain.value = ambient.gain.value * wet;
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(place);
+    place.connect(ambient);
+    place.connect(send);
+    send.connect(reverb);
+    source.start(time, Math.random() * (NOISE_SECONDS - 1));
+    source.stop(time + length + 0.05);
+  }
+
+  /** 장작이 타닥 튄다. */
+  private crackle(time: number, level: number, pan: number): void {
+    const pop = 900 + Math.random() * 2600;
+    this.burst(time, 'bandpass', pop, pop * 0.8, 0.002, 0.015 + Math.random() * 0.03, (0.08 + Math.random() * 0.22) * level, pan, 0.1);
+  }
+
+  /** 먼 하늘에서 구르는 천둥. 두세 번 겹쳐 구른다. */
+  private thunder(time: number): void {
+    const pan = Math.random() * 1.2 - 0.6;
+    for (let i = 0; i < 3; i++) this.burst(time + i * (0.5 + Math.random() * 0.5), 'lowpass', 320 - i * 60, 60, 0.12 + i * 0.1, 2.2 + Math.random() * 1.5, 0.34 - i * 0.07, pan + i * 0.15, 0.7);
   }
 
   private drip(time: number): void {

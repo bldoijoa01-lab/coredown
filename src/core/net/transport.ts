@@ -20,7 +20,8 @@ export interface IGameTransport {
   getPlayerCount(): number;
   sendInput(input: PlayerInputState): void;
   requestCraft(recipeId: string): CraftResult;
-  requestForge(slot: number, mats: readonly ItemId[], name?: string): void;
+  requestAssemble(type: string, mats: readonly ItemId[], prep: number, name?: string): void;
+  requestRepairWeapon(slot: number): void;
   requestTransferToChest(playerSlotIndex: number): number;
   requestTransferToPlayer(chestSlotIndex: number): number;
   requestSwapSlots(indexA: number, indexB: number): void;
@@ -98,8 +99,11 @@ export class LocalTransport implements IGameTransport {
     this.latestInput = { ...input };
   }
 
-  public requestForge(slot: number, mats: readonly ItemId[], name?: string): void {
-    this.sim.tryForge(slot, mats, undefined, name);
+  public requestAssemble(type: string, mats: readonly ItemId[], prep: number, name?: string): void {
+    this.sim.tryAssemble(type, mats, prep, undefined, name);
+  }
+  public requestRepairWeapon(slot: number): void {
+    this.sim.tryRepairWeapon(slot);
   }
 
   public requestCraft(recipeId: string): CraftResult {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BiomeType, GroundType, TileObjectType } from '../src/core';
 import { footingOf, habitatOf, materialOf } from '../src/client/audio/material';
+import { listenAround } from '../src/client/audio/nearby';
 import { SoundGate, placeSound } from '../src/client/audio/space';
 
 const ear = { x: 10, y: 10, layer: 0 };
@@ -43,5 +44,18 @@ describe('소리의 결', () => {
     expect(footingOf(GroundType.Grass, true)).toBe('water');
     expect(habitatOf(BiomeType.LandingPlains, 1)).toBe('cave');
     expect(habitatOf(BiomeType.VolcanicZone, 0)).toBe('volcano');
+  });
+});
+
+describe('둘레의 소리', () => {
+  const at = (object: TileObjectType) => ({ getTile: ({ x, y }: { x: number; y: number }) => ({ object: x === 13 && y === 10 ? object : TileObjectType.None }) }) as unknown as Parameters<typeof listenAround>[0];
+  it('횃불은 있는 쪽에서 타닥거리고, 멈춘 용광로와 기계는 조용하다', () => {
+    const torch = listenAround(at(TileObjectType.Torch), ear, () => false);
+    expect(torch.fire).toBeGreaterThan(0);
+    expect(torch.firePan).toBeGreaterThan(0);
+    expect(listenAround(at(TileObjectType.Furnace), ear, () => false).fire).toBe(0);
+    expect(listenAround(at(TileObjectType.AutoMiner), ear, () => false).machines).toBe(0);
+    expect(listenAround(at(TileObjectType.AutoMiner), ear, () => true).machines).toBeGreaterThan(0);
+    expect(listenAround(at(TileObjectType.AlienTree), ear, () => false).trees).toBeGreaterThan(0);
   });
 });
