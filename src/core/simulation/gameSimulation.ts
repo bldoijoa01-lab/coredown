@@ -13,7 +13,7 @@ import { CLAIM_BLOCKED_SECONDS, CLAIM_BUDGET } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
 import { foodFor, forgeText, guardMultiplier, packFor, toolFor, weaponFor, wearFor, withArrow, wornSlot, type WearStats } from '../combat/forge';
-import { TOP_LEVEL, Stock, clampLevel, ringLevel, withLevel, type LevelCost, type UsedLot } from '../items/materialLevel';
+import { sameKind, TOP_LEVEL, Stock, clampLevel, ringLevel, withLevel, type LevelCost, type UsedLot } from '../items/materialLevel';
 import { PROCESS_MAX, assembleCost, craftedByItem, craftedItem, durabilityOf, findCrafted, findProcess, fitsPart, masteryLevel, repairCost, wearsOut } from '../combat/crafted';
 import { FIST, type OnHit, type WeaponDefinition } from '../combat/weaponCatalog';
 import { weatherAt, type Weather } from './weather';
@@ -3734,8 +3734,18 @@ export class GameSimulation {
     const lv = isStockItem(id) ? this.levelAt(target.x, target.y, target.layer) : 1;
     const left = p.inventory.addItem(id, amount, lv);
     if (left > 0 && spill) this.addStock(id, left, lv);
-    else if (left > 0 && primary) this.emitToast('인벤토리가 가득 차 일부 아이템을 놓쳤습니다!', p.id);
+    else if (left > 0) this.spillDrop(p, withLevel(id, left, lv));
     return amount - left;
+  }
+
+  /** 가방에 못 넣은 것을 발밑에 둔다. 곁에 둔 것이 있으면 합친다. */
+  private spillDrop(p: PlayerState, stack: ItemStack): void {
+    const near = this.dropBags.find((b) => b.layer === p.layer && Math.hypot(b.x - p.x, b.y - p.y) < 2);
+    const same = near?.items.find((s) => sameKind(s, stack));
+    if (same) same.count += stack.count;
+    else if (near) near.items.push({ ...stack });
+    else this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: [{ ...stack }] });
+    this.emitToast('가방이 가득 차 바닥에 뒀어요. 창고나 상자에 비우고 오세요.', p.id);
   }
 
   private tickCarcasses(dt: number): void {
@@ -4213,7 +4223,7 @@ export class GameSimulation {
 
   private giveStack(p: PlayerState, stack: ItemStack): void {
     const left = p.inventory.addStack(stack);
-    if (left) this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: [{ ...stack, count: left }] });
+    if (left) this.spillDrop(p, { ...stack, count: left });
   }
 
   /** 곁에서 그 단계의 일을 하는 가장 가까운 제작대. */

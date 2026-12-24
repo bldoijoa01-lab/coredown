@@ -97,8 +97,8 @@ it('resumes an optional ruin expedition, requires an alive teammate at the termi
   await complete.shutdown();
   const saved = JSON.parse(disk.get(roomCode)!);
   expect(saved.roomBoard.expedition).toBe('claimed');
-  expect(saved.latest.players.find((p: { id: string }) => p.id === 'peer').inventorySlots)
-    .toContainEqual({ id: ItemId.MechanicalPart, count: 2 });
+  expect(saved.latest.players.find((p: { id: string }) => p.id === 'peer').inventorySlots
+    .filter((s: { id: number }) => s.id === ItemId.MechanicalPart)).toEqual([{ id: ItemId.MechanicalPart, count: 1 }, { id: ItemId.MechanicalPart, count: 1 }]);
   expect(saved.roomJournal.entries.filter((entry: { kind: string }) => entry.kind.startsWith('expedition_')).map((entry: { kind: string }) => entry.kind))
     .toEqual(['expedition_started', 'expedition_completed', 'expedition_claimed']);
 });

@@ -30,7 +30,7 @@ describe('협동 안내', () => {
     expect(guest.cargoCratesLeft).toBe(0);
     guest.player.x = crate.x + .5; guest.player.y = crate.y + 1.5;
     expect(interactPrompt(guest, crate)?.items).toEqual([]);
-    expect(sim.tryTransferPlayerToChest(0, 'a')).toBeGreaterThan(0);
+    expect(sim.tryTransferPlayerToChest(sim.player.inventory.getSlotsSnapshot().findIndex((s) => s.count > 0), 'a')).toBeGreaterThan(0);
     expect(sim.cargoCratesLeft).toBe(0);
     expect(deserializeSimulation(save(sim), 'a', 'a').cargoCratesLeft).toBe(0);
   });

@@ -114,8 +114,8 @@ describe('mining contract', () => {
     await restored.shutdown();
     const saved = JSON.parse(records.get(roomCode)!);
     expect(saved.roomBoard.mining).toEqual({ quantity: 6, claimed: true });
-    expect(saved.latest.players.find((p: { id: string }) => p.id === 'host').inventorySlots)
-      .toContainEqual({ id: ItemId.IronOre, count: 18 });
+    expect(saved.latest.players.find((p: { id: string }) => p.id === 'host').inventorySlots
+      .reduce((n: number, s: { id: number; count: number }) => n + (s.id === ItemId.IronOre ? s.count : 0), 0)).toBe(18);
     expect(saved.latest.players.find((p: { id: string }) => p.id === 'peer').inventorySlots).toEqual(expect.arrayContaining([
       { id: ItemId.IronOre, count: 2 }, { id: ItemId.MechanicalPart, count: 1 },
     ]));

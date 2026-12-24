@@ -1,3 +1,4 @@
+import type { Inventory } from '../../core/items/inventory';
 import { forgeText } from '../../core/combat/forge';
 import { benchSignature, levelTag, newBenchState, renderAssembleBench, renderProcessBench } from './assembleBench';
 import { forgeLevel } from '../../core/combat/crafted';
@@ -114,6 +115,10 @@ export interface HudActions {
   onRadioChar?(char: string): void;
 }
 
+
+/** 배낭을 벗어 넘친 칸도 물건이 있으면 보인다. */
+const shownSlots = (bag: Inventory): number => bag.getSlotsSnapshot().reduce((last, s, i) => (isStackEmpty(s) ? last : Math.max(last, i + 1)), bag.usableSlots);
+const bagRoom = (bag: Inventory): string => `${bag.getSlotsSnapshot().filter((s) => !isStackEmpty(s)).length}/${bag.usableSlots}칸`;
 
 interface HeldSlot extends SlotRef {
   readonly id: ItemId;
@@ -1645,13 +1650,19 @@ export class Stage1Hud {
     // 칸에는 이름을 적지 않으므로 가리킨 것의 이름을 제목 옆에 보인다.
     const nameItem = (target: EventTarget | null): void => {
       const icon = target instanceof Element ? target.closest('.slot-btn')?.querySelector<HTMLImageElement>('.slot-icon') : null;
-      bagHint.textContent = icon?.alt ?? '누르면 손의 물건과 바꿔요';
+      bagHint.textContent = icon?.alt ?? bagRoom(sim.player.inventory);
     };
     nameItem(null);
     invPanel.addEventListener('pointerover', (event) => nameItem(event.target));
     invPanel.addEventListener('focusin', (event) => nameItem(event.target));
     invPanel.addEventListener('pointerleave', () => nameItem(null));
-    invHeader.append(bagTitle, bagHint);
+    const sort = document.createElement('button');
+    sort.className = 'bag-sort';
+    sort.type = 'button';
+    sort.textContent = '정리';
+    sort.title = '숫자 키 칸은 그대로 두고 나머지를 종류별로 모아요';
+    sort.onclick = () => { this.transport.requestSortBag(); this.forceRefresh(); };
+    invHeader.append(bagTitle, bagHint, sort);
     invPanel.appendChild(invHeader);
 
     // 착용 칸은 착용 중이거나 가방에 탐험 도구가 있을 때만 맨 위에 보인다.
@@ -1682,7 +1693,7 @@ export class Stage1Hud {
     const sections: Array<[string, number, number]> = [
       ['작업 칸', 0, 10],
       ['전투 칸', 10, 20],
-      ['나머지', 20, sim.player.inventory.slotCount],
+      ['가방', 20, shownSlots(sim.player.inventory)],
     ];
     for (const [label, start, end] of sections) {
       const lbl = document.createElement('div');
@@ -1977,12 +1988,12 @@ export class Stage1Hud {
         box.innerHTML = `<div class="status-row"><strong>팀 창고</strong><span class="muted">${items.length ? '누르면 10개씩 가방으로' : '비어 있어요'}</span></div>`;
         const grid = this.createEl('div', 'stock-grid');
         for (const { id, lv, count } of items.flatMap(([id]) => sim.stock.levels(id).map((count, i) => ({ id, lv: i + 1, count })).filter((lot) => lot.count > 0))) {
-          const { displayName, maxStack } = getItemDefinition(id);
+          const { displayName } = getItemDefinition(id);
           const take = this.createEl('button', 'btn stock-item');
-          take.title = `${displayName} 꺼내기 (Shift+클릭: 한 묶음)`;
+          take.title = `${displayName} 꺼내기 (Shift+클릭: 50개)`;
           take.innerHTML = `<img src="${getItemIconUrl(id)}" alt="" /><span>${displayName}</span><b>${count}</b>`;
           if (lv > 1) take.querySelector('span')!.append(levelTag(lv));
-          take.onclick = (e) => { this.transport.requestWithdrawStock(id, e.shiftKey ? maxStack : 10, lv); this.forceRefresh(); };
+          take.onclick = (e) => { this.transport.requestWithdrawStock(id, e.shiftKey ? 50 : 10, lv); this.forceRefresh(); };
           grid.append(take);
         }
         box.append(grid);
@@ -2080,7 +2091,7 @@ return;
       invPanel.innerHTML = '<div class="panel-header"><span>내 가방</span></div>';
       const pGrid = document.createElement('div');
       pGrid.className = 'grid-5';
-      for (let i = 0; i < sim.player.inventory.slotCount; i++) {
+      for (let i = 0; i < shownSlots(sim.player.inventory); i++) {
         const s = sim.player.inventory.getSlot(i);
         pGrid.appendChild(this.makeStorageSlot(sim, { box: 'bag', index: i }, s));
       }
@@ -2120,8 +2131,9 @@ return;
         const source = box === 'chest' ? sim.getOpenChestInventory() : sim.player.inventory;
         const available = source?.getSlot(index).count ?? 0;
         const amount = secondary ? 1 : Math.min(take ?? available, available);
+        const into = ref.box === 'chest' ? sim.getOpenChestInventory() : sim.player.inventory;
         const clash = !empty && s.id !== from.id;
-        const space = getItemDefinition(from.id).maxStack - (empty ? 0 : s.count);
+        const space = (into?.stackSize(from.id) ?? 0) - (empty ? 0 : s.count);
         // 일부만 들고는 다른 아이템과 바꿀 수 없고, 가득 찬 칸에는 놓을 수 없다. 이때는 계속 들고 있는다.
         if (clash ? amount < available : space <= 0) return;
         this.transport.requestMoveSlot({ box, index }, ref, !secondary && take === null ? 'all' : amount);
@@ -2360,7 +2372,7 @@ return;
       name.textContent = def.displayName;
       const c = document.createElement('span');
       c.className = 'slot-count';
-      c.textContent = `${count}`;
+      c.textContent = count > 1 ? `${count}` : '';
       btn.append(icon, name, c);
       if (lv > 1) { btn.append(levelTag(lv)); icon.alt = `${def.displayName} Lv${lv}`; btn.title = btn.title.replace(def.displayName, `${def.displayName} Lv${lv}`); }
     } else {

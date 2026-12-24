@@ -2,6 +2,7 @@ import type { GatherState } from './gathering';
 import { CLAIM_BUDGET } from '../net/movementPrediction';
 import { BALANCE } from '../config/balance';
 import { Inventory } from '../items/inventory';
+import { BAG } from '../items/bag';
 import { ItemId, type Forge } from '../items/itemTypes';
 import { SATIETY, type FoodBuff } from './farming';
 import type { TileCoord } from '../world/coords';
@@ -14,7 +15,7 @@ export interface SlotRef {
   readonly index: number;
 }
 
-export const DEFAULT_INVENTORY_SLOTS = 30; // 0..9 work set, 10..19 combat set, 20..29 backpack
+export const DEFAULT_INVENTORY_SLOTS = BAG.SLOTS + BAG.PACK; // 0..9 work set, 10..19 combat set, 20.. bag (마지막 PACK칸은 배낭을 멨을 때만)
 
 /** 들어온 순서대로 쓰고, 다 쓰면 처음 색으로 돌아간다. */
 export const PLAYER_COLORS = [
@@ -155,7 +156,7 @@ export class PlayerState {
     this.id = id;
     this.name = name;
     this.color = color;
-    this.inventory = new Inventory(DEFAULT_INVENTORY_SLOTS);
+    this.inventory = new Inventory(DEFAULT_INVENTORY_SLOTS, () => BAG.SLOTS + (this.tools.includes(ItemId.Backpack) ? BAG.PACK : 0));
     if (giveCoreKit) {
       this.inventory.addItem(ItemId.CoreKit, 1);
     }

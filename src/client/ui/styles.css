@@ -1981,3 +1981,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 .bench .craft-wait { text-align:center; }
 .bench .process-from { flex:1 1 90px; min-height:90px; overflow-y:auto; scrollbar-width:thin; }
 .bench .process-count { justify-content:center; }
+.storage-bag .bag-sort { flex:none; margin-left:auto; padding:4px 9px 5px; border:0; background:#1d120ca0; color:#fff0cf; font:inherit; font-size:11px; cursor:pointer; touch-action:manipulation; }
+.storage-bag .bag-sort:hover { background:#1d120ce0; }
+.storage-bag .panel-header { position:sticky; top:-3px; z-index:3; background:var(--fill); }
+@media (pointer: coarse) { .storage-bag .bag-sort { padding:9px 14px 10px; } }

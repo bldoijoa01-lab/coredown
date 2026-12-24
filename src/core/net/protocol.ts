@@ -77,6 +77,7 @@ export type PlayerAction =
   | { type: 'repair_weapon'; slot: number }
   | { type: 'transfer_to_chest'; playerSlotIndex: number }
   | { type: 'transfer_to_player'; chestSlotIndex: number }
+  | { type: 'sort_bag' }
   | { type: 'swap_slots'; indexA: number; indexB: number }
   | { type: 'move_slot'; from: SlotRef; to: SlotRef; amount: MoveAmount }
   | { type: 'select_hotbar'; slotIndex: number }

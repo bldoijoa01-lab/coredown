@@ -1,3 +1,4 @@
+import { BAG } from '../../core/items/bag';
 import {
   ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, BALANCE, CraftingSystem, 
   ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
@@ -210,7 +211,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.MortarItem]: '멀리 뭉친 적을 폭격해요. 가까운 적과 비행형에는 약해요.',
   [ItemId.LaserItem]: '한 놈을 오래 지질수록 세져요. 보스에 강해요.',
   [ItemId.ShieldTowerItem]: '코어 둘레가 맞으면 잠깐 보호막을 쳐요. 연결기가 닿아야 해요.',
-  [ItemId.Backpack]: '착용하면 코어에서 30칸 넘게 나가 캔 것과 낮 사건 보상이 늘어요. 좋은 옷감일수록 많이 늘어요. 손에 들고 좌클릭해 착용해요.',
+  [ItemId.Backpack]: '착용하면 가방이 20칸 늘고, 코어에서 30칸 넘게 나가 캔 것과 낮 사건 보상이 늘어요. 좋은 옷감일수록 많이 늘어요. 손에 들고 좌클릭해 착용해요.',
   [ItemId.Detector]: '착용하면 큰 지도(M)에 원정지와 낮 사건의 이름·거리가 보여요.',
   [ItemId.SignalBeacon]: '착용하면 H 키나 가방 화면에서 기지로 돌아와요. 2분마다 한 번이에요.',
   [ItemId.RocketBoots]: '착용하면 25% 빨리 걷고 구르기가 1.4배 멀리 가요.',
@@ -487,6 +488,12 @@ const topics: Entry[] = [
     what: [['제작소 곁에서 C를 눌러 ‘손질’에서 재료를 다듬어요. 여러 개를 맡겨 두고 다른 일을 해도 돼요.'],
       ...PROCESSES.map((p): Line => [`${p.name}: `, link(p.to), ` — ${p.effect}${p.level > 1 ? ` (숙련 ${p.level}단계부터)` : ''}`]),
       ['손질해도 재료의 레벨은 그대로예요. 다 되면 팀 창고로, 먹을 것은 가방으로 와요.']],
+  }),
+  topic('살아남기', 'bag', '가방', {
+    what: [[`가방은 ${BAG.SLOTS}칸이고, `, link(ItemId.Backpack), `을 메면 ${BAG.PACK}칸이 늘어요.`],
+      [`물건 하나가 한 칸이에요. 목재·돌·광석처럼 많이 캐는 것은 ${BAG.BUNDLE}개가 한 칸이에요. 레벨이 다르면 칸도 달라요.`],
+      ['가득 차면 캔 것이 발밑에 떨어져요. 코어 창고나 상자에 비우고 다시 와서 주워요.']],
+    tips: [['가방 화면의 ‘정리’는 숫자 키 칸을 그대로 두고 나머지를 종류별로 모아요.']],
   }),
   topic('살아남기', 'levels', '재료 레벨', {
     what: [[`모든 재료에는 Lv1부터 Lv${TOP_LEVEL}까지 있어요. 레벨이 높은 재료로 만들면 더 세고 오래가요.`],
