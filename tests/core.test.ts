@@ -225,66 +225,28 @@ describe('Coredown Core', () => {
       createTileWithObject(GroundType.RockFloor, BiomeType.DeepRocks, TileObjectType.IronOreWall),
     );
 
-    sim.tick(0.02, {
-      ...createEmptyInput(1),
-      aimWorldX: 2.5,
-      aimWorldY: 0.5,
-      primaryPressed: true,
-    });
+    // 우클릭으로 창을 열고 한 번 더 눌러 캔다. 도구는 가방에만 있어도 된다.
+    const gather = (x: number, y: number) => {
+      for (let i = 0; i < 160; i++) sim.tick(0.1, { ...createEmptyInput(1), aimWorldX: x + 0.5, aimWorldY: y + 0.5, interactPressed: i < 2 });
+    };
+    // 좌클릭으로 때려서는 캐지지 않는다.
+    for (let i = 0; i < 20; i++) sim.tick(0.35, { ...createEmptyInput(1), aimWorldX: 2.5, aimWorldY: 1.5, primaryPressed: true, primaryHeld: true });
+    expect([sim.player.inventory.countOf(ItemId.Wood), sim.world.getTile({ x: 2, y: 1, layer: 0 }).object]).toEqual([0, TileObjectType.AlienTree]);
+    gather(2, 0);
     expect(sim.player.inventory.countOf(ItemId.Fiber)).toBe(2);
-
-    for (let i = 0; i < 3; i++) {
-      sim.tick(0.35, {
-        ...createEmptyInput(1),
-        aimWorldX: 2.5,
-        aimWorldY: 1.5,
-        primaryHeld: true,
-      });
-    }
+    gather(2, 1);
     expect(sim.player.inventory.countOf(ItemId.Wood)).toBe(3);
     expect(sim.world.getTile({ x: 2, y: 1, layer: 0 }).regrowTimer).toBeGreaterThan(0);
 
     const toasts: string[] = [];
     sim.onToast((m) => toasts.push(m));
-    sim.tick(0.35, {
-      ...createEmptyInput(1),
-      aimWorldX: 2.5,
-      aimWorldY: -0.5,
-      primaryHeld: true,
-    });
+    gather(2, -1);
     expect(sim.player.inventory.countOf(ItemId.CopperOre)).toBe(0);
     expect(toasts.length).toBeGreaterThan(0);
-
     sim.player.inventory.addItem(ItemId.StonePickaxe, 1);
-    const stoneSlot = findSlot(sim.player.inventory, ItemId.StonePickaxe);
-    for (let i = 0; i < 3; i++) {
-      sim.tick(0.35, {
-        ...createEmptyInput(stoneSlot),
-        aimWorldX: 2.5,
-        aimWorldY: -0.5,
-        primaryHeld: true,
-      });
-    }
+    gather(2, -1);
     expect(sim.player.inventory.countOf(ItemId.CopperOre)).toBe(2);
-
-    sim.tick(0.35, {
-      ...createEmptyInput(stoneSlot),
-      aimWorldX: 1.5,
-      aimWorldY: -1.5,
-      primaryHeld: true,
-    });
-    expect(sim.player.inventory.countOf(ItemId.IronOre)).toBe(0);
-
-    sim.player.inventory.addItem(ItemId.CopperPickaxe, 1);
-    const copperSlot = findSlot(sim.player.inventory, ItemId.CopperPickaxe);
-    for (let i = 0; i < 3; i++) {
-      sim.tick(0.35, {
-        ...createEmptyInput(copperSlot),
-        aimWorldX: 1.5,
-        aimWorldY: -1.5,
-        primaryHeld: true,
-      });
-    }
+    gather(1, -2);
     expect(sim.player.inventory.countOf(ItemId.IronOre)).toBe(2);
   });
 

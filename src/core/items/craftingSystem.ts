@@ -115,69 +115,7 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     requiresWorkbench: true,
     ingredients: [{ id: ItemId.Grain, count: 2 }],
   },
-  // 0단계: 맨손 제작 (도구 4종 + 초반 무기 창 + 횃불 + 기초 건축)
-  {
-    id: 'stone_pickaxe',
-    displayName: '돌 곡괭이',
-    outputId: ItemId.StonePickaxe,
-    outputCount: 1,
-    requiresWorkbench: false,
-    ingredients: [
-      { id: ItemId.Wood, count: 3 },
-      { id: ItemId.Fiber, count: 2 },
-    ],
-  },
-  {
-    id: 'stone_axe',
-    displayName: '돌 도끼',
-    outputId: ItemId.StoneAxe,
-    outputCount: 1,
-    requiresWorkbench: false,
-    ingredients: [
-      { id: ItemId.Wood, count: 3 },
-      { id: ItemId.Fiber, count: 2 },
-    ],
-  },
-  {
-    id: 'stone_shovel',
-    displayName: '돌 삽',
-    outputId: ItemId.StoneShovel,
-    outputCount: 1,
-    requiresWorkbench: false,
-    ingredients: [
-      { id: ItemId.Wood, count: 2 },
-      { id: ItemId.Stone, count: 2 },
-      { id: ItemId.Fiber, count: 1 },
-    ],
-  },
-  {
-    id: 'stone_wrench',
-    displayName: '돌 렌치',
-    outputId: ItemId.StoneWrench,
-    outputCount: 1,
-    requiresWorkbench: false,
-    ingredients: [
-      { id: ItemId.Wood, count: 2 },
-      { id: ItemId.Stone, count: 3 },
-      { id: ItemId.Fiber, count: 1 },
-    ],
-  },
-  {
-    id: 'arrow', displayName: '화살', outputId: ItemId.Arrow, outputCount: 5, requiresWorkbench: false,
-    ingredients: [{ id: ItemId.Wood, count: 2 }, { id: ItemId.Stone, count: 1 }],
-  },
-  {
-    id: 'wood_spear',
-    displayName: '창',
-    outputId: ItemId.WoodSpear,
-    outputCount: 1,
-    requiresWorkbench: false,
-    ingredients: [
-      { id: ItemId.Wood, count: 4 },
-      { id: ItemId.Stone, count: 2 },
-      { id: ItemId.Fiber, count: 2 },
-    ],
-  },
+  // 0단계: 맨손 제작. 창과 도구는 재료를 골라 만든다(`CRAFTED`).
   // 공방의 개인 장비 3단계. 값은 초안.
   {
     id: 'detector', displayName: '탐지기', outputId: ItemId.Detector, outputCount: 1,

@@ -567,10 +567,24 @@ export const NEW_WORLD_LAYOUT: WorldLayout = 'crash_groves';
 const CRASH_SITES = [[0, -3], [-3, -3], [1, -4], [-1, -4]] as const;
 
 /** 화물 상자를 여는 순서대로 나오는 재료. 창 → 곡괭이 → 작업대 몫이다. */
+/** 처음 온 사람의 훈련장. 지상(0)·지하(-1)와 떨어진 층에 사람마다 하나씩 있고 늘 같은 모양이다. */
+export const TRAINING = { HALF_W: 9, HALF_H: 6, START: { x: 0, y: 1 } } as const;
+const TRAINING_THINGS: ReadonlyMap<string, TileObjectType> = new Map([
+  ...['-6,-3', '-4,-4', '-7,0', '-4,2'].map((k) => [k, TileObjectType.AlienTree] as const),
+  ...['5,-4', '7,-2', '6,2'].map((k) => [k, TileObjectType.StoneWall] as const),
+  ...['-1,3', '2,3', '-1,-4', '3,-4', '-7,3'].map((k) => [k, TileObjectType.AlienGrass] as const),
+]);
+export function trainingTile(x: number, y: number): TileData {
+  const { HALF_W, HALF_H } = TRAINING, inside = Math.abs(x) < HALF_W && Math.abs(y) < HALF_H;
+  if (inside) return createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, TRAINING_THINGS.get(`${x},${y}`) ?? TileObjectType.None);
+  const wall = Math.abs(x) <= HALF_W && Math.abs(y) <= HALF_H;
+  return createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, wall ? TileObjectType.CargoBulkhead : TileObjectType.None);
+}
+
 export const CARGO_LOOT: readonly (readonly { id: ItemId; count: number }[])[] = [
   // 첫 상자에는 텃밭을 만들기 전까지 버틸 비상 식량이 든다.
-  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.Fiber, count: 2 }],
-  [{ id: ItemId.Wood, count: 3 }, { id: ItemId.Fiber, count: 2 }],
+  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 4 }, { id: ItemId.Fiber, count: 2 }],
+  [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 4 }, { id: ItemId.Fiber, count: 2 }],
   // 첫 습격에 쓸 비상 포탑.
   [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.TurretItem, count: 1 }],
 ];
@@ -696,6 +710,7 @@ export class ConcentricWorldGenerator {
 
   /** 착륙지 주변의 빈 풀밭에 다시 자라는 야생 작물을 더한다. */
   public generateTile(x: number, y: number, layer: number): TileData {
+    if (layer > 0) return trainingTile(x, y);
     const crystal = layer === 0 ? getStarterCrystal(this.seed, this.layout) : null;
     if (crystal && Math.abs(x - crystal.x) + Math.abs(y - crystal.y) <= 1) {
       const vein = x === crystal.x && y === crystal.y;

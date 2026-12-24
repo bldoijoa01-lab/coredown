@@ -30,6 +30,17 @@ export const STAT_XP = {
   GATHER: 5,
 } as const;
 
+/** 플레이어 레벨: 무엇을 해도 오르는 전체 성장. 스탯 경험이 그대로 쌓이고, 밤을 넘기면 덤이 붙는다. 값은 초안이다. */
+export const PLAYER_LEVEL = { TOP: 50, HP: 1, NIGHT: 30 } as const;
+/** 그 레벨이 되는 데 드는 경험의 합. */
+export const levelXpFor = (level: number): number => 15 * level * (level - 1);
+export function playerLevelOf(xp: number): number {
+  let level = 1;
+  while (level < PLAYER_LEVEL.TOP && xp >= levelXpFor(level + 1)) level++;
+  return level;
+}
+export const levelKey = (name: string): string => `level:${name}`;
+
 /** 단계마다의 덤(1레벨·1단계는 0). */
 export const SKILL_FX = {
   GATHER_PACE: 0.06, GATHER_FINE: 0.04, GATHER_BONUS: 0.05,
@@ -78,7 +89,7 @@ export const STATS: Record<StatId, StatSpec> = {
   combat: { name: '전투', icon: '⚔️', job: '앞에서 직접 싸워요', how: '적과 동물을 때리고 잡으면 올라요',
     unlocks: [u(1, '창·둔기·활'), u(5, '전투 도끼'), u(10, '구르기 자주', `구르기 대기 −${pct(1 - COMBAT_FX.DASH)}%`), u(15, '검'), skill('slam', '둘레의 적을 때려 멀리 밀쳐요'), u(25, '대검'), skill('rush', '앞으로 뛰며 지나는 적을 세게 베요')] },
   craft: { name: '제작', icon: '🔨', job: '좋은 장비를 만들어요', how: '무기·도구·옷을 만들고 손질하면 올라요',
-    unlocks: [u(1, '돌 도구·가죽옷'), u(5, '나무·끈 손질'), u(10, '배낭·돌 갈기'), u(15, '갑옷·무두질'), u(20, '특성 살리기', `만든 무기·도구·옷·화살의 특성이 ${pct(CRAFT_FX.KEEN - 1)}% 더 세요`), u(25, '핵 갑옷'), u(30, '특성 칸 추가', '골라 만들 때 특성만 얹는 재료를 하나 더 넣어요 (무기·도구·옷)')] },
+    unlocks: [u(1, '도구·가죽옷'), u(5, '나무·끈 손질'), u(10, '배낭·돌 갈기'), u(15, '갑옷·무두질'), u(20, '특성 살리기', `만든 무기·도구·옷·화살의 특성이 ${pct(CRAFT_FX.KEEN - 1)}% 더 세요`), u(25, '핵 갑옷'), u(30, '특성 칸 추가', '골라 만들 때 특성만 얹는 재료를 하나 더 넣어요 (무기·도구·옷)')] },
   build: { name: '건설', icon: '🧱', job: '기지를 짓고 고쳐요', how: '건물을 짓고, 적에게 다친 건물을 고치면 올라요',
     unlocks: [u(1, '수리'), u(5, '빠른 수리', `고치는 양 +${pct(BUILD_FX.REPAIR - 1)}%`),
       u(10, '함정 손보기', '가시 피해 2배, 늪은 더 느리게. 놓을 때 저절로, 있던 것은 우클릭'),
@@ -88,7 +99,7 @@ export const STATS: Record<StatId, StatSpec> = {
       u(30, '코어 강화', `코어 창에서 코어 체력 +${pct(BUILD_FX.CORE - 1)}% (한 번)`)] },
   gather: { name: '채집', icon: '🌿', job: '좋은 재료를 구해 와요', how: '직접 캐고 사체를 채집하면 올라요',
     unlocks: [u(1, '나무·돌·가죽'), u(5, '가죽 더 많이', '사체에서 가죽 +1'),
-      u(10, '좋은 광석', `돌·광석에서 좋은 재료 확률 +${pct(GATHER_FX.ORE)}%p`),
+      u(10, '좋은 광석', `돌·광석에서 좋은 재료가 나올 확률 +${pct(GATHER_FX.ORE)}%p`),
       u(15, '발톱·송곳니', '발톱 +1, 송곳니는 꼭 나옴'),
       u(20, '희귀 재료', `중장갑·공성 대장 사체에서 괴수 핵 확률 +${pct(GATHER_FX.RARE)}%p`),
       u(25, '보스 부위 더', '보스 전용 재료 +1'),

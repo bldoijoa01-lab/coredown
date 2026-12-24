@@ -1260,6 +1260,10 @@ body {
 .status-panel .bar-track, .core-pill .bar-track { height:9px; border:1px solid #0008; background:#021015; }
 .status-panel .bar-wrap { margin-bottom:5px; }
 .status-panel .bar-label { width:16px; }
+.level-row b { color:#ffe08a; font-size:12px; white-space:nowrap; }
+.level-row .bar-track { height:7px; border:1px solid #05080c; border-image:none; }
+.bar-fill-level { height:100%; background:#f2c14e; }
+.presence li small { color:#ffe08a; margin-right:4px; }
 .status-panel .bar-wrap, .status-panel .status-row, .status-panel .team-row { text-shadow:0 1px 2px #000; }
 .status-panel .power-readout { justify-content:flex-start; gap:8px; margin:0; }
 .hud-control, .bottom-meta .btn {
@@ -1607,11 +1611,11 @@ body {
 .hex-item span { max-width:78px; font-size:11px; line-height:1.15; word-break:keep-all; }
 .hex-item em { font-style:normal; font-size:10px; color:#8fe8c8; }
 .hex-item > i { position:absolute; top:13px; right:21px; font-style:normal; font-size:11px; font-weight:700; }
-.hex-rare .hex-face { stroke:#ffd659; stroke-dasharray:5 4; }
-.hex-rare > i { color:#ffd659; right:17px; }
 .hex-title { position:absolute; top:50px; right:-28px; display:flex; gap:8px; padding:3px 12px; background:#101c22d9; clip-path:polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%); font-size:12px; white-space:nowrap; }
 .hex-title-left { right:auto; left:-28px; }
 .hex-title span { color:#ffd659; font-weight:700; }
+.hex-title small { display:flex; align-items:center; gap:3px; color:#b9c7c4; font-size:11px; }
+.hex-title small img { width:16px; height:16px; image-rendering:pixelated; }
 @keyframes hex-in { from { transform:scale(.4); opacity:0; } }
 @media (prefers-reduced-motion: reduce) { .hex-item { animation:none; } }
 .slot-btn.forged { box-shadow:inset 0 0 0 2px #8fe8c8; }

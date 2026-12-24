@@ -4,7 +4,7 @@ import type { Outfit } from '../../core/combat/outfit';
 import { portrait } from './characterPanel';
 import {
   BINDINGS, BLADES, CRAFTED, HAFTS, MEALS, PLATES, PROCESSES, PROCESS_MAX, PROPS, PROP_NAMES, SHEETS, assembleCost, craftedByItem, craftedItem, durabilityOf,
-  forgeLevel, partCost, repairCost, wearsOut, type CraftedKind, type CraftedSpec, type CraftedType, type Prop,
+  forgeLevel, partCost, repairCost, stationOf, wearsOut, type CraftedKind, type CraftedSpec, type CraftedType, type Prop,
 } from '../../core/combat/crafted';
 import { MATERIALS, TRAIT_NAMES, combosOf, extraCost, fitsExtra, foodFor, packFor, toolFor, traitEffect, traitPoints, weaponFor, wearFor, withArrow, type Trait } from '../../core/combat/forge';
 import type { Forge } from '../../core/items/itemTypes';
@@ -261,7 +261,7 @@ function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], ro
     name.onkeydown = (event) => event.stopPropagation();
     foot.append(name);
   }
-  const away = spec.station && !sim.nearStations().has(spec.station) ? STATIONS[spec.station] : null;
+  const station = stationOf(spec, mats), away = station && !sim.nearStations().has(station) ? STATIONS[station] : null;
   const short = !!sim.shortOf(cost) || sim.chips < (spec.chips ?? 0);
   const buttons = el('div', 'craft-buttons');
   const make = button('go', away ? `${away} 곁에서` : short ? '재료 부족' : busy ? '하나 더' : '만들기', () => { on.assemble(spec.id, mats, lvs, state.name, extra); if (!away && !short) state.name = ''; });

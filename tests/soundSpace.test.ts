@@ -42,7 +42,7 @@ describe('소리의 결', () => {
     expect(materialOf(TileObjectType.Turret)).toBe('metal');
     expect(footingOf(GroundType.Grass, false)).toBe('grass');
     expect(footingOf(GroundType.Grass, true)).toBe('water');
-    expect(habitatOf(BiomeType.LandingPlains, 1)).toBe('cave');
+    expect(habitatOf(BiomeType.LandingPlains, -1)).toBe('cave');
     expect(habitatOf(BiomeType.VolcanicZone, 0)).toBe('volcano');
   });
 });

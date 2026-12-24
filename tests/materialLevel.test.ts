@@ -53,9 +53,9 @@ describe('재료 레벨', () => {
     sim.player.inventory.replaceAllSlots([]);
     expect(make(sim, 'spear', mats, [5, 5, 5])).toBe(false);
     for (const id of mats) sim['addStock'](id, 20, 5);
-    expect(sim.tryAssemble('spear', mats, [5, 5, 5])).toBe(true);
+    expect(sim.tryAssemble('club', mats, [5, 5, 5])).toBe(true);
     expect(sim.stock.countAt(ItemId.Stone, 5)).toBe(12);
-    sim.cancelOrder('arm:spear');
+    sim.cancelOrder('arm:club');
     expect(sim.stock.countAt(ItemId.Stone, 5)).toBe(20);
     make(sim, 'spear', mats, [5, 5, 5]);
     const fine = bagItem(sim, ItemId.WoodSpear);
@@ -124,7 +124,7 @@ describe('골라 만든 도구·옷·화살·요리', () => {
     const at = { x: Math.floor(sim.player.x) - 1, y: Math.floor(sim.player.y), layer: 0 }, tile = sim.world.getTile(at);
     sim.world.setTile(at, createTileWithObject(tile.ground, tile.biome, TileObjectType.StoneWall));
     const i = sim.player.inventory.getSlotsSnapshot().findIndex((s) => s.id === ItemId.IronPickaxe);
-    for (let t = 0; t < 200 && sim.world.getTile(at).object === TileObjectType.StoneWall; t++) sim.tick(0.05, { ...createEmptyInput(i), primaryHeld: true, aimWorldX: at.x + .5, aimWorldY: at.y + .5 });
+    for (let t = 0; t < 400 && sim.world.getTile(at).object === TileObjectType.StoneWall; t++) sim.tick(0.05, { ...createEmptyInput(i), interactPressed: t < 2, aimWorldX: at.x + .5, aimWorldY: at.y + .5 });
     expect(sim.world.getTile(at).object).toBe(TileObjectType.None);
     expect(sim.player.inventory.getSlot(i).forge!.part!.dur).toBe(pick.forge!.part!.dur - 1);
   });

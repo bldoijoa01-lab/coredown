@@ -27,7 +27,7 @@ describe('스탯과 직업', () => {
     sim.onToast((message) => { toasts.push(message); });
     expect([1, 2, 15, 30].map((l) => [statLevelOf(statXpFor(l)), statLevelOf(statXpFor(l) - 1)])).toEqual([[1, 1], [2, 1], [15, 14], [30, 29]]);
     const at = { x: Math.floor(sim.player.x), y: Math.floor(sim.player.y), layer: 0 };
-    for (let i = 0; i < 4; i++) sim['giveDrop'](sim.player, at, ItemId.Wood, 1, true);
+    for (let i = 0; i < 4; i++) sim['giveDrop'](sim.player, at, ItemId.Wood, 0, 1, 1, true);
     expect([sim.statLevel('gather'), sim.statLevel('combat')]).toEqual([2, 1]);
     expect(toasts.filter((t) => t.includes('채집 2!'))).toHaveLength(1);
     expect(reload(sim).statXp('gather')).toBe(20);
@@ -77,7 +77,7 @@ describe('스탯과 직업', () => {
       sim['handlePrimaryActionFor'](p, { ...createEmptyInput(), aimWorldX: e.x, aimWorldY: e.y, primaryPressed: true, primaryHeld: true });
       const damage = 1000 - e.hp;
       sim['damageEnemy'](e, 99999, 0, 0, true, undefined, true);
-      const chance = sim.gatherInfo({ carcass: sim.carcasses.at(-1)!.id, tile: null, object: TileObjectType.None, pick: null, taken: [], base: 1, left: 1, total: 1, x: 0, y: 0, hp: 1 })!.items.find((y) => y.id === ItemId.Fang)!.chance;
+      const chance = sim.gatherInfo({ carcass: sim.carcasses.at(-1)!.id, tile: null, object: TileObjectType.None, pick: null, got: {}, base: 1, left: 1, total: 1, x: 0, y: 0, hp: 1 })!.items.find((y) => y.id === ItemId.Fang)!.chance;
       return { damage, chance, gained: sim.statXp('combat') - before };
     };
     const first = hunt(1, 1), last = hunt(15, 15);

@@ -497,6 +497,9 @@ export function applyClientAction(
     case 'process':
       sim.tryProcess(action.process, action.from, action.lv, action.times, playerId);
       break;
+    case 'enter_training':
+      sim.enterTraining(playerId);
+      break;
     case 'skip_lesson':
       sim.skipLesson(playerId);
       break;

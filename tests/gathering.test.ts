@@ -30,17 +30,17 @@ describe('채집', () => {
     expect(sim.player.gather).toBeTruthy();
     expect(sim.gatherInfo(sim.player.gather!)!.items.map((i) => i.id)).toContain(ItemId.FineWood);
     // 누르기 전에는 아무것도 캐지 않는다.
-    step(sim, 4);
+    step(sim, 6);
     expect(sim.player.inventory.countOf(ItemId.Wood)).toBe(wood);
     expect(sim.pickGather(ItemId.Wood)).toBe(true);
-    step(sim, 4);
+    step(sim, 6);
     // 목재만 챙겼으므로 나무는 남고, 같은 칸은 다시 못 누른다.
     expect(sim.player.inventory.countOf(ItemId.Wood)).toBeGreaterThan(wood);
     expect(sim.world.getTile(tree).object).toBe(TileObjectType.AlienTree);
     expect(sim.pickGather(ItemId.Wood)).toBe(false);
     const got = sim.player.inventory.countOf(ItemId.Wood);
     // 다시 우클릭하면 남은 것을 캐고, 다 챙기면 나무가 사라진다.
-    step(sim, 4, { interactPressed: true });
+    step(sim, 6, { interactPressed: true });
     expect(sim.player.gather).toBeNull();
     expect(sim.world.getTile(tree).object).toBe(TileObjectType.None);
     expect(sim.player.inventory.countOf(ItemId.Wood)).toBe(got);
@@ -51,7 +51,7 @@ describe('채집', () => {
     const tree = put(sim, TileObjectType.AlienTree);
     step(sim, 0.1, { interactPressed: true });
     sim.pickGather(ItemId.Wood);
-    step(sim, 4);
+    step(sim, 6);
     const wood = sim.player.inventory.countOf(ItemId.Wood), fiber = sim.player.inventory.countOf(ItemId.Fiber);
     sim['destroyTileObject'](tree, sim.player);
     expect(sim.player.inventory.countOf(ItemId.Wood)).toBe(wood);

@@ -166,7 +166,7 @@ describe('제작 해금', () => {
 
   it('20부터 만든 물건의 특성이 세지고, 섞인 화살은 겹치지 않는다', () => {
     const low = bench(19), high = bench(20);
-    expect([low, high].map((s) => s.tryAssemble('spear', mats))).toEqual([true, true]);
+    expect([low, high].map((s) => s.tryAssemble('club', mats))).toEqual([true, true]);
     expect([made(low).keen, made(high).keen]).toEqual([undefined, true]);
     expect(traitPoints(made(high)).knock! / traitPoints(made(low)).knock!).toBeCloseTo(CRAFT_FX.KEEN);
     const plain = { mats, by: 'a' };
@@ -176,32 +176,32 @@ describe('제작 해금', () => {
 
   it('30부터 특성 칸에 하나 더 넣고, 재료가 들며 취소하면 돌아온다', () => {
     const extra = { id: ItemId.CopperOre, lv: 1 }, low = bench(29);
-    expect(low.tryAssemble('spear', mats, [], low.player.id, '', extra)).toBe(false);
+    expect(low.tryAssemble('club', mats, [], low.player.id, '', extra)).toBe(false);
     const sim = bench(30), has = () => [ItemId.Stone, ItemId.CopperOre].map((id) => sim.stock.get(id)), before = has();
-    applyClientAction(sim, sim.player.id, { type: 'assemble', weapon: 'spear', mats, lvs: [1, 1, 1], extra });
+    applyClientAction(sim, sim.player.id, { type: 'assemble', weapon: 'club', mats, lvs: [1, 1, 1], extra });
     expect(made(sim).extra).toEqual(extra);
     expect(sim.stock.get(ItemId.CopperOre)).toBe(before[1]! - 8);
     expect(traitPoints(made(sim)).fire).toBeCloseTo(CRAFT_FX.KEEN);
     // 특성만 얹고 피해·레벨은 그대로다.
     const { extra: _, ...rest } = made(sim);
-    expect(weaponFor({ id: ItemId.WoodSpear, count: 1, forge: made(sim) })!.damage).toBe(weaponFor({ id: ItemId.WoodSpear, count: 1, forge: rest })!.damage);
+    expect(weaponFor({ id: ItemId.Club, count: 1, forge: made(sim) })!.damage).toBe(weaponFor({ id: ItemId.Club, count: 1, forge: rest })!.damage);
     const loaded = deserializeSimulation(JSON.parse(JSON.stringify(serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' }))));
     expect(loaded.nights!.orders!.at(-1)!.forge).toMatchObject({ extra, keen: true });
-    expect(sim.cancelOrder('arm:spear')).toBe(true);
+    expect(sim.cancelOrder('arm:club')).toBe(true);
     expect(has()).toEqual(before);
   });
 
   it('같은 재료를 날과 특성 칸에 함께 넣으면 합쳐서 센다', () => {
     const sim = bench(30);
-    sim.stock.set(ItemId.Stone, 12);
-    expect(sim.tryAssemble('spear', mats, [], sim.player.id, '', { id: ItemId.Stone, lv: 1 })).toBe(false);
-    expect(sim.stock.get(ItemId.Stone)).toBe(12);
+    sim.stock.set(ItemId.Stone, 11);
+    expect(sim.tryAssemble('club', mats, [], sim.player.id, '', { id: ItemId.Stone, lv: 1 })).toBe(false);
+    expect(sim.stock.get(ItemId.Stone)).toBe(11);
   });
 
   it('듣지 않는 재료와 엉뚱한 값은 받지 않는다', () => {
     const sim = bench(30);
     for (const bad of [{ id: ItemId.Fiber, lv: 1 }, { id: 9999, lv: 1 }, { id: '__proto__', lv: 1 }, { id: undefined, lv: NaN }]) {
-      expect(sim.tryAssemble('spear', mats, [], sim.player.id, '', bad as never), JSON.stringify(bad)).toBe(false);
+      expect(sim.tryAssemble('club', mats, [], sim.player.id, '', bad as never), JSON.stringify(bad)).toBe(false);
     }
     expect(fitsExtra(findCrafted('armor')!, ItemId.Claw)).toBe(false);
     expect(fitsExtra(findCrafted('armor')!, ItemId.Hide)).toBe(true);

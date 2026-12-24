@@ -24,7 +24,7 @@ export interface CraftedSpec {
   readonly metal?: ItemId;
   readonly name: string;
   readonly parts: readonly PartSpec[];
-  /** 없으면 어디서든 바로 만든다. */
+  /** 없으면 어디서든 바로 만든다. 다만 쇠붙이 날은 제작소가 필요하다(`stationOf`). */
   readonly station?: 'workshop' | 'advanced' | 'elite';
   /** 만드는 데 필요한 스탯. 무기는 쓰는 데도 필요하다. */
   readonly need?: readonly [StatId, number];
@@ -39,21 +39,21 @@ export interface CraftedSpec {
 const part = (name: string, prop: Prop, size = 1): PartSpec => ({ name, prop, size });
 const cord = part('끈', 'string');
 export const CRAFTED: readonly CraftedSpec[] = [
-  { id: 'spear', kind: 'weapon', item: ItemId.WoodSpear, name: '창', parts: [part('날', 'hard'), part('자루', 'long'), cord], station: 'workshop', desc: '길게 찔러요' },
+  { id: 'spear', kind: 'weapon', item: ItemId.WoodSpear, name: '창', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '길게 찔러요' },
   { id: 'axe', kind: 'weapon', item: ItemId.BattleAxe, name: '전투 도끼', parts: [part('도끼날', 'hard', 2), part('자루', 'long'), cord], station: 'workshop', need: ['combat', 5], desc: '세게 내려찍어요' },
   { id: 'club', kind: 'weapon', item: ItemId.Club, name: '둔기', parts: [part('머리', 'hard', 2), part('자루', 'long'), cord], station: 'workshop', desc: '적을 멀리 밀쳐요' },
   { id: 'bow', kind: 'weapon', item: ItemId.Bow, name: '활', parts: [part('장식', 'hard'), part('활대', 'long', 2), part('시위', 'string')], station: 'workshop', desc: '멀리서 화살을 쏴요' },
   { id: 'sword', kind: 'weapon', item: ItemId.IronSword, name: '검', parts: [part('검날', 'hard', 2), part('손잡이', 'long'), cord], station: 'workshop', seconds: 8, need: ['combat', 15], extra: [{ id: ItemId.NestCrystal, count: 1 }], desc: '넓게 베어요' },
   { id: 'greatsword', kind: 'weapon', item: ItemId.GreatSword, name: '대검', parts: [part('검날', 'hard', 3), part('손잡이', 'long', 2), cord], station: 'workshop', seconds: 10, need: ['combat', 25], extra: [{ id: ItemId.BossHeart, count: 1 }], desc: '가장 무겁고 세요' },
-  { id: 'pickaxe', kind: 'tool', item: ItemId.StonePickaxe, metal: ItemId.IronPickaxe, name: '곡괭이', parts: [part('날', 'hard'), part('자루', 'long'), cord], station: 'workshop', desc: '바위와 광맥을 캐요' },
-  { id: 'hatchet', kind: 'tool', item: ItemId.StoneAxe, metal: ItemId.IronAxe, name: '벌목 도끼', parts: [part('날', 'hard'), part('자루', 'long'), cord], station: 'workshop', desc: '나무를 빨리 베요' },
-  { id: 'shovel', kind: 'tool', item: ItemId.StoneShovel, metal: ItemId.IronShovel, name: '삽', parts: [part('날', 'hard'), part('자루', 'long'), cord], station: 'workshop', desc: '풀을 거두고 땅을 골라요' },
-  { id: 'wrench', kind: 'tool', item: ItemId.StoneWrench, metal: ItemId.IronWrench, name: '렌치', parts: [part('머리', 'hard'), part('자루', 'long'), cord], station: 'workshop', desc: '다친 건물을 고쳐요' },
+  { id: 'pickaxe', kind: 'tool', item: ItemId.StonePickaxe, metal: ItemId.IronPickaxe, name: '곡괭이', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '바위와 광맥을 캐요' },
+  { id: 'hatchet', kind: 'tool', item: ItemId.StoneAxe, metal: ItemId.IronAxe, name: '벌목 도끼', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '나무를 빨리 베요' },
+  { id: 'shovel', kind: 'tool', item: ItemId.StoneShovel, metal: ItemId.IronShovel, name: '삽', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '풀을 거두고 땅을 골라요' },
+  { id: 'wrench', kind: 'tool', item: ItemId.StoneWrench, metal: ItemId.IronWrench, name: '렌치', parts: [part('머리', 'hard'), part('자루', 'long'), cord], desc: '다친 건물을 고쳐요' },
   { id: 'hide_armor', kind: 'wear', item: ItemId.HideArmor, name: '가죽옷', parts: [part('옷감', 'sheet', 2), cord], station: 'workshop', desc: '가방에 두면 덜 다쳐요' },
   { id: 'armor', kind: 'wear', item: ItemId.IronArmor, name: '갑옷', parts: [part('판', 'plate', 2), part('안감', 'sheet'), cord], station: 'workshop', seconds: 8, need: ['craft', 15], extra: [{ id: ItemId.NestCrystal, count: 1 }], desc: '가방에 두면 훨씬 덜 다쳐요' },
   { id: 'core_armor', kind: 'wear', item: ItemId.CoreArmor, name: '핵 갑옷', parts: [part('판', 'plate', 3), part('안감', 'sheet', 2), cord], station: 'workshop', seconds: 10, need: ['craft', 25], extra: [{ id: ItemId.BossHeart, count: 1 }], desc: '하루 한 번 쓰러지지 않게 버텨 줘요' },
   { id: 'backpack', kind: 'wear', item: ItemId.Backpack, name: '원정 배낭', parts: [part('몸통', 'sheet', 2), part('어깨끈', 'string', 2)], station: 'workshop', seconds: 8, need: ['craft', 10], chips: 1, extra: [{ id: ItemId.IronIngot, count: 4 }], desc: '멀리서 캔 것이 더 많아져요. 들고 좌클릭해 메요' },
-  { id: 'arrow', kind: 'arrow', item: ItemId.Arrow, count: 10, name: '좋은 화살', parts: [part('촉', 'hard', 0.25), part('화살대', 'long', 0.25), part('깃', 'string', 0.25)], desc: '촉의 특성이 맞은 적에게 옮겨 가요' },
+  { id: 'arrow', kind: 'arrow', item: ItemId.Arrow, count: 10, name: '화살', parts: [part('촉', 'hard', 0.25), part('화살대', 'long', 0.25), part('깃', 'string', 0.25)], desc: '촉의 특성이 맞은 적에게 옮겨 가요' },
   { id: 'pie', kind: 'food', item: ItemId.MinerPie, name: '광부의 파이', parts: [part('반죽', 'food', 2), part('속', 'food')], desc: '한동안 빨리 캐요' },
   { id: 'lunchbox', kind: 'food', item: ItemId.Lunchbox, name: '개척자 도시락', parts: [part('밥', 'food', 2), part('반찬', 'food')], desc: '한동안 자주 구를 수 있어요' },
   { id: 'soup', kind: 'food', item: ItemId.HealSoup, name: '회복 수프', parts: [part('건더기', 'food', 2), part('국물', 'food')], desc: '안 맞는 동안 체력이 차올라요' },
@@ -75,7 +75,7 @@ const cover = (guard: number, cost = 1): Cover => ({ guard, cost });
 const meal = (heal: number, keep = 1): Meal => ({ heal, keep, cost: 1 });
 
 export const BLADES: Partial<Record<ItemId, Blade>> = {
-  [ItemId.Wood]: blade(0.85, 8), [ItemId.Stone]: blade(1, 8), [ItemId.SharpStone]: blade(1.15, 3), [ItemId.CopperOre]: blade(1.05, 8), [ItemId.IronOre]: blade(1.2, 8),
+  [ItemId.Wood]: blade(0.85, 4), [ItemId.Stone]: blade(1, 4), [ItemId.SharpStone]: blade(1.15, 2), [ItemId.CopperOre]: blade(1.05, 8), [ItemId.IronOre]: blade(1.2, 8),
   [ItemId.IronIngot]: blade(1.3, 4), [ItemId.RareOre]: blade(1.35, 8), [ItemId.RareIngot]: blade(1.45, 4), [ItemId.AlloyPlate]: blade(1.5, 3),
   [ItemId.Claw]: blade(1.2), [ItemId.Fang]: blade(1.2), [ItemId.BigBone]: blade(1.15),
   [ItemId.Carapace]: blade(1.1), [ItemId.Crystal]: blade(1.15), [ItemId.NestCrystal]: blade(1.35),
@@ -83,12 +83,12 @@ export const BLADES: Partial<Record<ItemId, Blade>> = {
   [ItemId.ChargeHorn]: blade(1.6), [ItemId.QueenSac]: blade(1.4), [ItemId.ColossusPlate]: blade(1.5), [ItemId.MotherCore]: blade(1.6),
 };
 export const HAFTS: Partial<Record<ItemId, Haft>> = {
-  [ItemId.Wood]: haft(1, 0, 8), [ItemId.GlowWood]: haft(0.98, 0, 8), [ItemId.CrystalWood]: haft(1, 0.05, 8), [ItemId.Plank]: haft(0.92, 0.1, 3),
+  [ItemId.Wood]: haft(1, 0, 4), [ItemId.GlowWood]: haft(0.98, 0, 4), [ItemId.CrystalWood]: haft(1, 0.05, 4), [ItemId.Plank]: haft(0.92, 0.1, 2),
   [ItemId.FineWood]: haft(0.88, 0.1), [ItemId.BigBone]: haft(1.08, 0.3),
   [ItemId.IronIngot]: haft(1.05, 0.1, 4), [ItemId.RareIngot]: haft(0.95, 0.15, 4), [ItemId.Carapace]: haft(1.04, 0.1), [ItemId.StormFeather]: haft(0.75, 0.1),
 };
 export const BINDINGS: Partial<Record<ItemId, Binding>> = {
-  [ItemId.Fiber]: binding(100, 4), [ItemId.Rope]: binding(150), [ItemId.Hide]: binding(170), [ItemId.Leather]: binding(230), [ItemId.Carapace]: binding(200), [ItemId.VenomSac]: binding(90),
+  [ItemId.Fiber]: binding(100, 2), [ItemId.Rope]: binding(150), [ItemId.Hide]: binding(170), [ItemId.Leather]: binding(230), [ItemId.Carapace]: binding(200), [ItemId.VenomSac]: binding(90),
   [ItemId.Meat]: binding(80), [ItemId.Crystal]: binding(110), [ItemId.NestCrystal]: binding(150), [ItemId.QueenSac]: binding(180),
   [ItemId.StormFeather]: binding(160), [ItemId.MotherCore]: binding(260),
 };
@@ -140,6 +140,9 @@ export function findCrafted(type: unknown): CraftedSpec | undefined {
 }
 export const craftedByItem = (item: ItemId): CraftedSpec | undefined => CRAFTED.find((c) => c.item === item || c.metal === item);
 export const craftedItem = (spec: CraftedSpec, mats: readonly ItemId[]): ItemId => (spec.metal !== undefined && METALS.has(mats[0]!) ? spec.metal : spec.item);
+/** 만들고 고칠 때 필요한 제작대. 돌·나무·뼈로 만드는 창과 도구는 처음부터 어디서든 만든다. */
+export const stationOf = (spec: CraftedSpec, mats: readonly ItemId[]): CraftedSpec['station'] =>
+  spec.station ?? ((spec.kind === 'weapon' || spec.kind === 'tool') && METALS.has(mats[0]!) ? 'workshop' : undefined);
 /** 닳고 고칠 수 있는가. 화살·요리·배낭은 닳지 않는다. */
 export const wearsOut = (spec: CraftedSpec): boolean => spec.kind === 'weapon' || spec.kind === 'tool' || (spec.kind === 'wear' && spec.id !== 'backpack');
 export const fitsPart = (spec: CraftedSpec, i: number, id: ItemId): boolean => !!spec.parts[i] && !!PROPS[spec.parts[i]!.prop][id];

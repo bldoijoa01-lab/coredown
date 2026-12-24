@@ -17,7 +17,7 @@ export const RELICS: readonly Relic[] = [
   { id: ItemId.JetBoots, effect: '가방에 있으면 구르기가 1.6배 멀리 가요.', from: 'hold' },
   { id: ItemId.FrostBlade, effect: '벤 적이 2초 동안 느려져요.', from: 'hold' },
   { id: ItemId.SporeMask, effect: '가방에 있으면 독 포자가 안 통해요.', from: 'hold' },
-  { id: ItemId.ResonantPickaxe, effect: '맞닿은 같은 광맥과 바위까지 한꺼번에 캐요.', from: 'hold' },
+  { id: ItemId.ResonantPickaxe, effect: '맞닿은 같은 광맥과 바위에서도 하나씩 함께 캐요.', from: 'hold' },
   { id: ItemId.SwiftGloves, effect: '가방에 있으면 채굴과 공격이 25% 빨라져요.', from: 'hold' },
   { id: ItemId.GuardianHeart, effect: '가방에 있으면 쓰러질 피해를 2분에 한 번 버텨요.', from: 'old_chest' },
   { id: ItemId.BurstRifle, effect: '화살이 맞은 자리에서 터져 둘레의 적도 다쳐요. 화살을 써요.', from: 'nest' },

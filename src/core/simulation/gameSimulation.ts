@@ -14,7 +14,7 @@ import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
 import { extraCost, fitsExtra, foodFor, forgeText, guardMultiplier, packFor, toolFor, weaponFor, wearFor, withArrow, wornSlot, type WearStats } from '../combat/forge';
 import { sameKind, TOP_LEVEL, Stock, clampLevel, ringLevel, withLevel, type LevelCost, type UsedLot } from '../items/materialLevel';
-import { PROCESS_MAX, assembleCost, craftedByItem, craftedItem, durabilityOf, findCrafted, findProcess, fitsPart, repairCost, wearsOut, type CraftedSpec, type ProcessSpec } from '../combat/crafted';
+import { PROCESS_MAX, assembleCost, craftedByItem, craftedItem, durabilityOf, stationOf, findCrafted, findProcess, fitsPart, repairCost, wearsOut, type CraftedSpec, type ProcessSpec } from '../combat/crafted';
 import { FIST, type OnHit, type WeaponDefinition } from '../combat/weaponCatalog';
 import { weatherAt, type Weather } from './weather';
 import { BALANCE, CORE_LEVELS, getSolarEfficiency, type Difficulty } from '../config/balance';
@@ -59,10 +59,10 @@ import { CAVE, DEN, HIVE, HIVE_NAME, SITE_NAMES, WRECK, caveLayout, hiveLayout, 
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
 import { NO_TREE, TREE_BANDS, TREE_FX, TREE_TABLE, adoptTree, boostFor, cancelPick, fillTree, newTree, openJob, pick, pickBlock, pointsFor, pointsLeft, resetTree, settleTree, stepsOf, treeKey, unlocked, type PickBlock, type TreeState } from './statTree';
 import { LESSON, LESSON_FOE, lessonKey, lessonStep, type LessonStep } from './lessons';
-import { BUILD_FX, COMBAT_FX, COOK, CRAFT_FX, GATHER_FX, SKILLS, SKILL_IDS, type SkillId, thriftCost, JOB_LEVEL, SKILL_FX, STATS, STAT_XP, STAT_XP_TOP, adoptStats, carcassCut, cookLevelOf, gatherCut, isStatId, processNeed, STAT_IDS, unlockName, statLevelOf, statXpFor, type StatId } from './skills';
-import { FINE_OF, GATHER, carcassName, carcassYields, perkYields, isGatherable, pickSeconds, type Carcass, type GatherState, type Yield } from './gathering';
+import { BUILD_FX, COMBAT_FX, COOK, CRAFT_FX, SKILLS, SKILL_IDS, type SkillId, thriftCost, JOB_LEVEL, SKILL_FX, STATS, STAT_XP, STAT_XP_TOP, adoptStats, carcassCut, cookLevelOf, gatherCut, isStatId, processNeed, STAT_IDS, unlockName, statLevelOf, statXpFor, PLAYER_LEVEL, levelKey, levelXpFor, playerLevelOf, type StatId } from './skills';
+import { FINE_OF, GATHER, carcassName, carcassYields, findsOf, isGatherable, leftOf, perkYields, sureOf, unitChance, unitCount, unitSeconds, type Carcass, type GatherState, type GotCount, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
-import { isCrashLayout, CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
+import { isCrashLayout, CARGO_LOOT, TRAINING, trainingTile, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
 import { PowerGrid, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
 import { WorldMap } from '../world/worldMap';
 import type {
@@ -312,6 +312,18 @@ export interface RemovedModules {
 /** 굴을 다시 만들 때 치워도 되는 자연물. */
 const DEN_SOFT: ReadonlySet<TileObjectType> = new Set([TileObjectType.StoneWall, TileObjectType.AlienTree, TileObjectType.GlowTree, TileObjectType.CrystalTree]);
 
+/** 도구가 그것을 캐는 힘. 도끼는 나무, 곡괭이는 돌, 삽은 풀에 맞는다. */
+function digPower(object: TileObjectType, basePower: number, toolKind: ToolKind): number {
+  const wood = object === TileObjectType.AlienTree || object === TileObjectType.GlowTree || object === TileObjectType.CrystalTree
+    || object === TileObjectType.AlienGrass || object === TileObjectType.WoodWall;
+  const stone = DIGGABLE.has(object) || object === TileObjectType.CopperOreWall || object === TileObjectType.IronOreWall || object === TileObjectType.RareOreWall
+    || object === TileObjectType.QuartzWall || object === TileObjectType.GlassWall || object === TileObjectType.StoneWallBuilt || object === TileObjectType.ReinforcedWall;
+  if (toolKind === ToolKind.Axe) return wood ? Math.round(basePower * 1.5) : Math.max(8, Math.round(basePower * 0.5));
+  if (toolKind === ToolKind.Pickaxe) return stone ? basePower : Math.max(10, Math.round(basePower * 0.5));
+  if (toolKind === ToolKind.Shovel && object === TileObjectType.AlienGrass) return Math.round(basePower * 1.5);
+  return basePower;
+}
+
 export class GameSimulation {
   public readonly world: WorldMap;
   public readonly players = new Map<string, PlayerState>();
@@ -380,7 +392,7 @@ export class GameSimulation {
   public readonly carcasses: Carcass[] = [];
   private gatherRolls = 0;
   /** 일부만 챙긴 나무·바위. 저장하지 않는다. */
-  private readonly gatherTaken = new Map<string, { readonly object: TileObjectType; readonly ids: ItemId[] }>();
+  private readonly gatherGot = new Map<string, { readonly object: TileObjectType; readonly got: GotCount }>();
 
   public readonly exploredCells = new Set<string>();
   public readonly stats: GameStats = {
@@ -540,6 +552,9 @@ export class GameSimulation {
     return this.players.get(playerId ?? this.localPlayerId);
   }
 
+  /** 접속한 사람 가운데 훈련장에 있지 않은 사람. 습격의 크기와 투표는 이 수로 정한다. */
+  public surfaceCrew(): PlayerState[] { return this.getConnectedPlayers().filter((p) => p.layer <= 0); }
+
   public getConnectedPlayers(): PlayerState[] {
     const list: PlayerState[] = [];
     for (const p of this.players.values()) {
@@ -575,7 +590,7 @@ export class GameSimulation {
       existing.connected = true;
       if (name && name.trim()) this.renamePlayer(existing, name);
       this.revealFogAround(existing.x, existing.y, existing.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
-      this.threat.setScaling(this.getConnectedPlayers().length, this.difficulty);
+      this.threat.setScaling(this.surfaceCrew().length, this.difficulty);
       this.emitToast(`${existing.name} 재참가! (${this.getConnectedPlayers().length}명 접속 중)`);
       return existing;
     }
@@ -608,7 +623,7 @@ export class GameSimulation {
     this.players.set(id, p);
     this.world.ensureChunksAround(p.currentTileCoord, 1);
     this.revealFogAround(p.x, p.y, p.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
-    this.threat.setScaling(this.getConnectedPlayers().length, this.difficulty);
+    this.threat.setScaling(this.surfaceCrew().length, this.difficulty);
     this.emitToast(`${p.name} 합류! (${this.getConnectedPlayers().length}명 접속 중)`);
     return p;
   }
@@ -629,7 +644,7 @@ export class GameSimulation {
       this.rocketState.boardedPlayerIds = this.rocketState.boardedPlayerIds.filter((bid) => bid !== id);
     }
 
-    const remaining = this.getConnectedPlayers();
+    const remaining = this.surfaceCrew();
     this.threat.setScaling(Math.max(1, remaining.length), this.difficulty);
 
     if (this.coreProposal) {
@@ -876,7 +891,7 @@ export class GameSimulation {
   /** 접속한 모두가 쓰러져 아침을 기다리는 중인지. */
   public get fastForward(): boolean {
     if (!this.coreCoord || !this.nights || isFirstDay(this.guideFlags)) return false;
-    const connected = this.getConnectedPlayers();
+    const connected = this.surfaceCrew();
     return connected.length > 0 && connected.every((p) => !p.isAlive);
   }
 
@@ -1348,7 +1363,7 @@ export class GameSimulation {
   }
 
   private wakeHive(site: ExpeditionSite): void {
-    const team = Math.max(1, this.getConnectedPlayers().length);
+    const team = Math.max(1, this.surfaceCrew().length);
     const stage = hiveStage(site, this.day);
     const at = { x: site.x + 0.5, y: site.y + 0.5, key: `hive:${site.visit}` };
     const queen = this.spawnEnemy('charger', at.x, at.y, 0, { isNestGuard: true });
@@ -1408,7 +1423,7 @@ export class GameSimulation {
   }
 
   private wakeSwarm(site: ExpeditionSite, salt: number): void {
-    const team = Math.max(1, this.getConnectedPlayers().length);
+    const team = Math.max(1, this.surfaceCrew().length);
     const key = `cave:${site.visit}`;
     const alive = this.enemies.filter((e) => e.guardAt?.key === key).length;
     const count = Math.min(CAVE.SWARM + team - 1, CAVE.SWARM_MAX - alive);
@@ -1560,7 +1575,7 @@ export class GameSimulation {
   }
 
   private wakeRoom(site: ExpeditionSite, room: number, key: string): void {
-    const team = Math.max(1, this.getConnectedPlayers().length);
+    const team = Math.max(1, this.surfaceCrew().length);
     const middle = wreckLayout(this.siteRoll(site)).rooms[room]!;
     const at = { x: site.x + middle.dx + 0.5, y: site.y + middle.dy + 0.5, key };
     const odd: EnemyKind = site.visit % 2 ? 'spore' : 'charger';
@@ -1592,7 +1607,7 @@ export class GameSimulation {
   }
 
   private wakeDen(site: ExpeditionSite): void {
-    const team = Math.max(1, this.getConnectedPlayers().length);
+    const team = Math.max(1, this.surfaceCrew().length);
     const stage = siteStage(site, this.day);
     const at = { x: site.x + 0.5, y: site.y + 0.5, key: `den:${site.x},${site.y}` };
     const boss = this.spawnEnemy('tank', at.x, at.y, 0, { isNestGuard: true });
@@ -1904,7 +1919,7 @@ export class GameSimulation {
 
   /** 창고에 작물이 넉넉하면 해가 질 때 모두 먹고 그 밤 동안 힘을 낸다. */
   private serveNightMeal(n: NightState): void {
-    const need = FARM.MEAL * Math.max(1, this.getConnectedPlayers().length);
+    const need = FARM.MEAL * Math.max(1, this.surfaceCrew().length);
     const eat = (id: ItemId): boolean => {
       if ((this.stock.get(id) ?? 0) < need) return false;
       this.stock.set(id, this.stock.get(id)! - need);
@@ -2147,6 +2162,7 @@ export class GameSimulation {
     }
     if (n.cards.includes('mend')) this.mendWalls(lost);
     this.giveDawnGifts();
+    if (raided || won) for (const p of this.surfaceCrew()) this.gainLevelXp(p, PLAYER_LEVEL.NIGHT);
     if (!raided && !won) return;
     // 카드는 첫 밤, 5의 배수 밤, 대습격 승리에만 준다. 모두 쓰러진 밤에는 없다.
     // '다음 밤' 카드(침묵·피의 신호)는 보상이 없는 새벽에도 여기서 끝난다. 피의 신호는 버티면 카드를 준다.
@@ -2298,7 +2314,7 @@ export class GameSimulation {
     if (!dawn || !this.players.get(playerId)?.connected || !Number.isInteger(index) || !dawn.options[index]) return;
     dawn.votes[playerId] = index;
     dawn.voteTimer ??= NIGHT.VOTE_SECONDS;
-    if (this.getConnectedPlayers().every((p) => dawn.votes[p.id] !== undefined)) this.settleCard();
+    if (this.surfaceCrew().length && this.surfaceCrew().every((p) => dawn.votes[p.id] !== undefined)) this.settleCard();
   }
 
   /** 새벽마다 한 번, 모두의 카드를 다시 뽑는다. */
@@ -2320,7 +2336,7 @@ export class GameSimulation {
     if (!dawn) return;
     // 나간 사람의 표는 세지 않는다.
     for (const id of Object.keys(dawn.votes)) if (!this.players.get(id)?.connected) delete dawn.votes[id];
-    const connected = this.getConnectedPlayers();
+    const connected = this.surfaceCrew();
     if (dawn.voteTimer !== null) dawn.voteTimer -= dt;
     const late = this.timeOfDay >= NIGHT.PICK_UNTIL;
     const all = connected.length > 0 && connected.every((p) => dawn.votes[p.id] !== undefined);
@@ -3208,7 +3224,7 @@ export class GameSimulation {
   /** 신호기: 어디서든 기지로. */
   public recallBase(playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId), core = this.coreCoord;
-    if (!p?.isAlive || !core || !p.tools.includes(ItemId.SignalBeacon)) return false;
+    if (!p?.isAlive || !core || p.layer > 0 || !p.tools.includes(ItemId.SignalBeacon)) return false;
     if (p.recallCooldown > 0) {
       this.emitToast(`신호기가 충전 중이에요. ${Math.ceil(p.recallCooldown)}초`, playerId);
       return false;
@@ -3230,7 +3246,7 @@ export class GameSimulation {
   /** 코어와 전초기지 사이의 순간이동. to가 null이면 본진이다. */
   public travelOutpost(to: number | null, playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId), core = this.coreCoord;
-    if (!p?.isAlive || !core) return false;
+    if (!p?.isAlive || !core || p.layer > 0) return false;
     const here = this.playersNear(p, core) || this.outposts.some((o) => this.playersNear(p, o));
     const goal = to === null ? core : this.outposts[to];
     if (!here || !goal) {
@@ -3306,7 +3322,7 @@ export class GameSimulation {
   }
 
   private raidOutposts(n: NightState): void {
-    const online = Math.max(1, this.getConnectedPlayers().length);
+    const online = Math.max(1, this.surfaceCrew().length);
     const scale = online === 1 ? 0.7 : 0.7 + online * 0.3;
     const count = Math.max(3, Math.round((4 + nightStrength(n.night, strengthCap(n.tier ?? 0)) * 0.6) * scale * (n.weak ? CORE_LOSS.WEAK_SCALE : 1)));
     for (const o of this.outposts) {
@@ -3549,6 +3565,7 @@ export class GameSimulation {
     if (!this.world.isInBounds(target)) {
       return false;
     }
+    if (target.layer > 0) return false;
     const existing = this.world.getTile(target);
     if (existing.ground === GroundType.Lava) {
       return false;
@@ -3714,16 +3731,9 @@ export class GameSimulation {
       }
     }
 
-    pace *= this.gatherPace(p);
-    const struck = this.world.getTile(target).object;
+    // 자연의 것은 채집 창에서만 캔다. 좌클릭은 지은 것을 철거한다.
+    if (target.layer > 0 || isGatherable(this.world.getTile(target).object)) return;
     this.tryMineTileFor(p, target, tier, power, toolKind);
-    if (held.id === ItemId.ResonantPickaxe && (struck === TileObjectType.StoneWall || struck === TileObjectType.IronOreWall ||
-      struck === TileObjectType.CopperOreWall || struck === TileObjectType.RareOreWall || VEIN_ORES[struck] !== undefined || DIGGABLE.has(struck))) {
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-        const next = offsetTile(target, dx, dy);
-        if (this.world.getTile(next).object === struck) this.tryMineTileFor(p, next, tier, power, toolKind);
-      }
-    }
     p.swingCooldownTimer = p.swingInterval * pace;
   }
 
@@ -3741,13 +3751,14 @@ export class GameSimulation {
 
   private beginGather(p: PlayerState, carcass: number | null, tile: TileCoord | null, object: TileObjectType, seconds: number): void {
     this.closeModals(p.id);
-    p.gather = { carcass, tile, object, pick: null, taken: this.takenOf(carcass, tile, object), base: seconds, left: seconds, total: seconds, x: p.x, y: p.y, hp: p.hp };
+    p.gather = { carcass, tile, object, pick: null, got: this.gotOf(carcass, tile, object), base: seconds, left: seconds, total: seconds, x: p.x, y: p.y, hp: p.hp };
   }
 
-  private takenOf(carcass: number | null, tile: TileCoord | null, object: TileObjectType): ItemId[] {
-    if (!tile) return [...(this.carcasses.find((c) => c.id === carcass)?.taken ?? [])];
-    const known = this.gatherTaken.get(tileKey(tile));
-    return known?.object === object ? [...known.ids] : [];
+  /** 이미 챙긴 수. */
+  private gotOf(carcass: number | null, tile: TileCoord | null, object: TileObjectType): GotCount {
+    if (!tile) return { ...this.carcasses.find((c) => c.id === carcass)?.got };
+    const known = this.gatherGot.get(tileKey(tile));
+    return known?.object === object ? { ...known.got } : {};
   }
 
   /** 채집 창에서 누른 칸의 재료를 캐기 시작한다. */
@@ -3755,17 +3766,17 @@ export class GameSimulation {
     this.guideFlags.add('gathered');
     const g = this.getPlayer(playerId)?.gather;
     const items = g && this.gatherInfo(g, playerId)?.items;
-    if (!g || !items || g.pick === id || g.taken.includes(id) || !items.some((y) => y.id === id)) return false;
+    if (!g || !items || g.pick === id || !sureOf(items).some((y) => y.id === id && leftOf(y, g.got) > 0)) return false;
     g.pick = id;
-    g.left = g.total = pickSeconds(items, id, g.base);
+    g.left = g.total = unitSeconds(items, g.base);
     return true;
   }
 
-  /** 창이 열린 채 다시 우클릭하면 늘 나오는 것부터 차례로 캔다. */
+  /** 창이 열린 채 다시 우클릭하면 앞의 칸부터 차례로 캔다. */
   private pickNext(p: PlayerState): void {
     const g = p.gather;
     if (!g || g.pick !== null) return;
-    const next = this.gatherInfo(g, p.id)?.items.find((y) => y.chance === undefined && !g.taken.includes(y.id));
+    const next = sureOf(this.gatherInfo(g, p.id)?.items ?? []).find((y) => leftOf(y, g.got) > 0);
     if (next) this.pickGather(next.id, p.id);
   }
 
@@ -3784,15 +3795,14 @@ export class GameSimulation {
     const current = p.gather?.tile;
     if (current && current.x === target.x && current.y === target.y && current.layer === target.layer) { this.pickNext(p); return true; }
     const def = getObjectDefinition(object);
-    const held = p.inventory.getSlot(p.selectedHotbarSlot);
-    const tool = !isStackEmpty(held) && getItemDefinition(held.id).category === ItemCategory.Tool ? toolFor(held) : null;
+    const slot = this.toolSlotFor(p, object), tool = slot < 0 ? null : toolFor(p.inventory.getSlot(slot));
     if ((tool?.tier ?? ToolTier.Hand) < def.requiredToolTier) {
       this.emitToast(`${def.displayName}은 더 좋은 도구가 있어야 해요. (${getTierDisplayName(def.requiredToolTier)} 이상)`, p.id);
       return true;
     }
-    const hits = Math.ceil(tile.objectHp / Math.max(10, tool?.power ?? 10));
-    const seconds = Math.min(GATHER.MAX_SECONDS, Math.max(GATHER.MIN_SECONDS, hits * p.swingInterval * (tool?.pace ?? 1) * GATHER.SLOW));
-    this.beginGather(p, null, { ...target }, object, seconds * this.gatherPace(p));
+    const hits = Math.ceil(tile.objectHp / Math.max(10, (tool ? digPower(object, tool.power, tool.kind) : 10) * (p.foodBuff === 'pie' ? PIE_MINING_MULT : 1)));
+    const seconds = Math.min(GATHER.MAX_SECONDS, Math.max(GATHER.MIN_SECONDS, hits * p.swingInterval * (tool?.pace ?? 1)));
+    this.beginGather(p, null, { ...target }, object, seconds * this.gatherPace(p) * (p.inventory.countOf(ItemId.SwiftGloves) > 0 ? GLOVES_COOLDOWN_MULT : 1));
     return true;
   }
 
@@ -3808,22 +3818,24 @@ export class GameSimulation {
   /** 채집 창에 보여 줄 이름과 얻는 것. */
   private gatherPerk(playerId: string): (at: number) => boolean { return (at) => !!this.nights && this.hasUnlock('gather', at, playerId); }
 
-  /** 땅에서 직접 캔 재료의 수. 채집 30이면 두 배. */
-  private dugCount(count: number, p: PlayerState): number { return this.gatherPerk(p.id)(GATHER_FX.DOUBLE_AT) ? count * 2 : count; }
-
   public gatherInfo(gather: GatherState, playerId = this.localPlayerId): { title: string; items: Yield[] } | null {
     if (gather.carcass !== null) {
       const body = this.carcasses.find((c) => c.id === gather.carcass);
       const more = SKILL_FX.HUNT_CHANCE * this.boostOf('gather', 2, playerId);
       return body ? { title: carcassName(body), items: perkYields(carcassYields(body.kind, body.leader, body.boss, body.how, body.rare).map((y) => (y.chance === undefined ? y : { ...y, chance: Math.min(1, y.chance + more) })), this.gatherPerk(playerId), body) } : null;
     }
-    const def = getObjectDefinition(gather.object), amount = this.world.generator.dropsOf(gather.object);
+    return { title: getObjectDefinition(gather.object).displayName, items: this.tileYields(gather.object, playerId) };
+  }
+
+  /** 땅의 것 하나에서 나오는 것. 때려서 캐도 같다. */
+  private tileYields(object: TileObjectType, playerId: string): Yield[] {
+    const def = getObjectDefinition(object), amount = this.world.generator.dropsOf(object);
     const items: Yield[] = [];
     if (def.primaryDrop !== ItemId.None) items.push({ id: def.primaryDrop, count: amount.primary });
     if (def.secondaryDrop !== ItemId.None) items.push({ id: def.secondaryDrop, count: amount.secondary });
     const fine = FINE_OF[def.primaryDrop];
     if (fine !== undefined) items.push({ id: fine, count: 1, chance: GATHER.FINE_CHANCE + SKILL_FX.GATHER_FINE * this.boostOf('gather', 2, playerId) });
-    return { title: def.displayName, items: perkYields(items, this.gatherPerk(playerId)) };
+    return perkYields(items, this.gatherPerk(playerId));
   }
 
   private tickGather(p: PlayerState, dt: number): void {
@@ -3832,63 +3844,114 @@ export class GameSimulation {
     const body = g.carcass === null ? null : this.carcasses.find((c) => c.id === g.carcass);
     const gone = g.tile ? this.world.getTile(g.tile).object !== g.object : !body;
     if (gone || p.hp < g.hp || Math.hypot(p.x - g.x, p.y - g.y) > GATHER.MOVE_CANCEL) { p.gather = null; return; }
-    g.taken = this.takenOf(g.carcass, g.tile, g.object);
+    g.got = this.gotOf(g.carcass, g.tile, g.object);
+    const items = this.gatherInfo(g, p.id)!.items, picked = items.find((y) => y.id === g.pick);
     // 팀원이 먼저 챙겼으면 다시 고른다.
-    if (g.pick !== null && g.taken.includes(g.pick)) g.pick = null;
-    if (g.pick === null) return;
+    if (!picked || leftOf(picked, g.got) <= 0) { g.pick = null; return; }
     g.left -= dt;
     if (g.left > 0) return;
-    const items = this.gatherInfo(g, p.id)!.items, id = g.pick, picked = items.find((y) => y.id === id)!;
-    g.pick = null;
-    g.left = g.total = g.base;
-    const name = getItemDefinition(id).displayName;
-    const vein = !!g.tile && VEIN_ORES[g.object] !== undefined && !DIGGABLE.has(g.object);
-    if (picked.chance !== undefined) {
-      const found = this.nestRand(++this.gatherRolls + 977, this.day) < picked.chance;
-      if (found) this.addStock(id, picked.count, this.gatherLevel(g));
-      this.emitToast(found ? `${name}을(를) 찾았어요! 팀 창고에 넣었어요.` : `이번에는 ${name}이(가) 없었어요.`, p.id);
-    } else if (body) {
-      this.addStock(id, picked.count, this.gatherLevel(g));
-      this.emitToast(`채집 · ${name} ${picked.count} (팀 창고)`, p.id);
-    }
-    if (body) this.train(p, 'gather', STAT_XP.GATHER);
-    const taken = [...g.taken, id];
-    const last = picked.chance === undefined && items.every((y) => y.chance !== undefined || taken.includes(y.id));
-    if (body) {
-      // 늘 나오는 것을 다 챙기면 사체가 사라진다.
-      if (last) { this.carcasses.splice(this.carcasses.indexOf(body), 1); p.gather = null; } else body.taken = taken;
-    } else if (vein) {
-      // 마르지 않는 광맥은 칸이 비지 않아 몇 번이고 누를 수 있다.
-      if (picked.chance === undefined) this.destroyTileObject(g.tile!, p, items.filter((y) => y.id !== id).map((y) => y.id));
-    } else if (last) {
-      p.gather = null;
-      this.destroyTileObject(g.tile!, p);
-    } else {
-      this.gatherTaken.set(tileKey(g.tile!), { object: g.object, ids: taken });
-      if (picked.chance === undefined) {
-        const count = this.giveDrop(p, g.tile!, id, picked.count, id === getObjectDefinition(g.object).primaryDrop);
-        this.guideFlags.add('gather');
-        for (const listener of this.tileBrokenListeners) listener({ coord: g.tile!, objectType: g.object, partial: true, drops: count > 0 ? [{ id, count }] : [] });
+    g.left = g.total = unitSeconds(items, g.base);
+    if (body) this.takeFromBody(p, body, picked, items);
+    else {
+      const at = g.tile!, slot = this.toolSlotFor(p, g.object);
+      this.takeFromTile(p, at, g.object, picked, items, slot);
+      // 공명 곡괭이는 붙어 있는 같은 것에서도 하나씩 캔다.
+      if (slot >= 0 && p.inventory.getSlot(slot).id === ItemId.ResonantPickaxe) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const next = offsetTile(at, dx, dy), got = this.gotOf(null, next, g.object);
+        const y = this.world.getTile(next).object === g.object ? [picked, ...sureOf(items)].find((o) => leftOf(o, got) > 0) : undefined;
+        if (y) this.takeFromTile(p, next, g.object, y, items, slot);
       }
     }
-    if (p.gather) g.taken = this.takenOf(g.carcass, g.tile, g.object);
+    if (!p.gather) return;
+    g.got = this.gotOf(g.carcass, g.tile, g.object);
+    if (leftOf(picked, g.got) > 0) return;
+    // 그 재료가 떨어지면 다음 재료로 넘어가고, 마르지 않는 광맥은 다시 누를 때까지 쉰다.
+    const vein = !!g.tile && this.isEndless(g.object);
+    if (vein) this.gatherGot.delete(tileKey(g.tile!));
+    g.pick = null;
+    if (vein) g.got = {}; else this.pickNext(p);
   }
 
-  /** 땅에서 캔 재료를 가방에 넣고 실제로 넣은 수를 돌려준다. */
-  private giveDrop(p: PlayerState, target: TileCoord, id: ItemId, count: number, primary: boolean, spill = false): number {
-    let amount = count;
+  private isEndless(object: TileObjectType): boolean { return VEIN_ORES[object] !== undefined && !DIGGABLE.has(object); }
+
+  private takeFromBody(p: PlayerState, body: Carcass, picked: Yield, items: readonly Yield[]): void {
+    const lv = body.lv ?? 1, got = (body.got ??= {});
+    got[picked.id] = (got[picked.id] ?? 0) + 1;
+    this.addStock(picked.id, 1, lv);
+    this.emitToast(`채집 · ${getItemDefinition(picked.id).displayName} ${got[picked.id]}/${picked.count} (팀 창고)`, p.id);
+    this.rollFinds(p, items, got, 1, lv);
+    this.train(p, 'gather', (STAT_XP.GATHER * items.length) / unitCount(items));
+    if (sureOf(items).some((y) => leftOf(y, got) > 0)) return;
+    this.carcasses.splice(this.carcasses.indexOf(body), 1);
+    for (const o of this.players.values()) if (o.gather?.carcass === body.id) o.gather = null;
+  }
+
+  /** 땅의 것에서 재료를 하나 챙긴다. 남은 것이 없으면 없애고, 마르지 않는 광맥은 처음부터 다시 센다. */
+  private takeFromTile(p: PlayerState, at: TileCoord, object: TileObjectType, picked: Yield, items: readonly Yield[], slot: number): void {
+    const got = this.gotOf(null, at, object), from = got[picked.id] ?? 0, mine = !!p.gather?.tile && tileEquals(p.gather.tile, at);
+    got[picked.id] = from + 1;
+    this.gatherGot.set(tileKey(at), { object, got });
+    const count = this.giveDrop(p, at, picked.id, from, from + 1, picked.count, picked.id === getObjectDefinition(object).primaryDrop, slot);
+    this.rollFinds(p, items, got, 1, this.levelAt(at.x, at.y, at.layer));
+    this.guideFlags.add('gather');
+    const endless = this.isEndless(object);
+    if (endless && from + 1 >= picked.count) {
+      this.threat.addActivity(0.15);
+      this.addSignalNoise(at, 1.3);
+      if (!mine) this.gatherGot.delete(tileKey(at));
+    }
+    const last = !endless && !sureOf(items).some((y) => leftOf(y, got) > 0);
+    for (const listener of this.tileBrokenListeners) listener({ coord: at, objectType: object, partial: true, drops: count > 0 ? [{ id: picked.id, count }] : [] });
+    if (!last) return;
+    if (mine) p.gather = null;
+    this.destroyTileObject(at, p);
+  }
+
+  /** 가방에서 그것을 캐기에 가장 좋은 도구의 칸. 맨손이면 -1. 손에 들지 않아도 알아서 꺼내 쓴다. */
+  public toolSlotFor(p: PlayerState, object: TileObjectType): number {
+    const required = getObjectDefinition(object).requiredToolTier;
+    let best = -1, top = 0;
+    p.inventory.getSlotsSnapshot().forEach((stack, i) => {
+      if (isStackEmpty(stack) || getItemDefinition(stack.id).category !== ItemCategory.Tool) return;
+      const tool = toolFor(stack), force = digPower(object, tool.power, tool.kind) / tool.pace + (tool.tier >= required ? 1000 : 0);
+      if (tool.kind === ToolKind.Wrench || force <= Math.max(top, 10)) return;
+      best = i; top = force;
+    });
+    return best;
+  }
+
+  /** 하나를 캘 때마다 좋은 재료가 나오는지 본다. 나온 것은 got에 적어 한 번만 나온다. */
+  private rollFinds(p: PlayerState, items: readonly Yield[], got: GotCount, units: number, lv: number): void {
+    const all = unitCount(items);
+    for (const y of findsOf(items)) {
+      if (p.layer > 0 || got[y.id]) continue;
+      if (this.nestRand(++this.gatherRolls + 977, this.day) >= 1 - (1 - unitChance(y.chance!, all)) ** units) continue;
+      got[y.id] = y.count;
+      this.addStock(y.id, y.count, lv);
+      this.emitToast(`✨ ${getItemDefinition(y.id).displayName}을(를) 찾았어요! 팀 창고에 넣었어요.`, p.id);
+    }
+  }
+
+  /** 땅에서 캔 재료의 from+1번째부터 to번째까지를 가방에 넣고 실제로 넣은 수를 돌려준다. 덤과 도구가 닳는 것은 마지막 하나에서 셈한다. */
+  private giveDrop(p: PlayerState, target: TileCoord, id: ItemId, from: number, to: number, total: number, primary: boolean, slot = -1, spill = false): number {
+    let amount = to - from;
     if (primary) {
       const far = !!this.coreCoord && (target.layer !== this.coreCoord.layer || Math.hypot(target.x - this.coreCoord.x, target.y - this.coreCoord.y) > TOOL_GEAR_FX.FAR);
-      const base = count * (ORES.has(id) && this.hasCard('greed') ? CARD_FX.GREED_ORE : 1);
-      amount = far ? this.withBackpack(p, base) : base;
+      const grown = (n: number): number => {
+        const base = Math.round(n * (ORES.has(id) && this.hasCard('greed') ? CARD_FX.GREED_ORE : 1));
+        return far ? this.withBackpack(p, base) : base;
+      };
+      amount = grown(to) - grown(from);
+      this.train(p, 'gather', (STAT_XP.GATHER * (to - from)) / total);
+      this.learnGather(p, id);
+    }
+    if (primary && to >= total) {
       const up = this.boostOf('gather', 1, p.id);
       if (up > 0 && this.nestRand(++this.gatherRolls + 2203, this.day) < SKILL_FX.GATHER_BONUS * up) amount += 1;
-      this.train(p, 'gather', STAT_XP.GATHER);
-      this.learnGather(p, id);
-      const slot = p.selectedHotbarSlot, held = p.inventory.getSlot(slot);
-      if (held.forge?.part && getItemDefinition(held.id).category === ItemCategory.Tool) {
+      const held = slot < 0 ? null : p.inventory.getSlot(slot);
+      if (held?.forge?.part) {
         if (this.nestRand(++this.gatherRolls + 1511, this.day) < toolFor(held).bonus) amount += 1;
-        this.wearDown(p, slot, held, '도구가 다 닳았어요. 힘이 절반이에요. 제작소에서 고치세요.');
+        this.wearDown(p, slot, held, '도구가 다 닳았어요. 힘이 절반이에요. C의 ‘골라 만들기’에서 고치세요.');
       }
     }
     const lv = isStockItem(id) ? this.levelAt(target.x, target.y, target.layer) : 1;
@@ -4210,7 +4273,9 @@ export class GameSimulation {
 
   /** 가방과 팀 창고를 합친 수. lv를 주면 그 레벨만 센다. */
   public teamCount(id: ItemId, playerId = this.localPlayerId, lv?: number): number {
-    return (lv === undefined ? this.stock.get(id) ?? 0 : this.stock.countAt(id, lv)) + (this.players.get(playerId)?.inventory.countOf(id, lv) ?? 0);
+    const p = this.players.get(playerId), own = p?.inventory.countOf(id, lv) ?? 0;
+    // 훈련장에서는 팀 창고를 쓰지 않는다.
+    return p && p.layer > 0 ? own : own + (lv === undefined ? this.stock.get(id) ?? 0 : this.stock.countAt(id, lv));
   }
 
   /** 모자란 첫 재료. 레벨을 고른 것을 먼저 떼어 놓고 나머지를 센다. */
@@ -4223,7 +4288,7 @@ export class GameSimulation {
   private spend(p: PlayerState, cost: readonly LevelCost[]): UsedLot[] {
     const used: UsedLot[] = [];
     for (const { id, count, lv } of [...cost].sort((a, b) => Number(b.lv !== undefined) - Number(a.lv !== undefined))) {
-      const lots = this.stock.take(id, count, lv), fromStock = lots.reduce((sum, l) => sum + l[2], 0);
+      const lots = p.layer > 0 ? [] : this.stock.take(id, count, lv), fromStock = lots.reduce((sum, l) => sum + l[2], 0);
       if (fromStock) this.logStock(p.name, id, fromStock);
       used.push(...lots, ...(count > fromStock ? p.inventory.takeItem(id, count - fromStock, lv) : []));
     }
@@ -4239,6 +4304,7 @@ export class GameSimulation {
 
   /** 그 자리에서 나는 재료의 레벨. 코어에서 멀수록 높고 지하는 한 단계 더 높다. */
   public levelAt(x: number, y: number, layer = 0): number {
+    if (layer > 0) return 1;
     const core = this.coreCoord;
     return Math.min(TOP_LEVEL, ringLevel(Math.hypot(x - (core?.x ?? 0), y - (core?.y ?? 0))) + (layer === 0 ? 0 : 1));
   }
@@ -4309,6 +4375,7 @@ export class GameSimulation {
     const spec = findBuilding(buildingId);
     if (!spec) return '지을 수 없어요.';
     if (!this.coreCoord) return '먼저 함선 기지를 켜 주세요.';
+    if (target.layer > 0) return '훈련장에서는 지을 수 없어요.';
     // 만든 것을 가방에서 꺼내 놓는다(nights가 없는 시험 월드는 재료로 바로).
     const made = !!this.nights;
     const short = made ? undefined : spec.cost.find((cost) => this.teamCount(cost.id, playerId) < cost.count);
@@ -4426,7 +4493,7 @@ export class GameSimulation {
   public orderSpec(id: string, order?: Pick<WorkOrder, 'forge' | 'n' | 'pace'>): { item: ItemId; count: number; name: string; cost: readonly { id: ItemId; count: number }[]; chips: number; seconds: number } | null {
     const pace = order?.pace ?? 1;
     const arm = id.startsWith('arm:') ? findCrafted(id.slice(4)) : undefined;
-    if (arm) return { item: order?.forge ? craftedItem(arm, order.forge.mats) : arm.item, count: arm.count ?? 1, name: arm.name, cost: order?.forge ? assembleCost(arm, order.forge.mats) : [], chips: arm.chips ?? 0, seconds: this.gearSeconds(arm) * pace };
+    if (arm) return { item: order?.forge ? craftedItem(arm, order.forge.mats) : arm.item, count: arm.count ?? 1, name: arm.name, cost: order?.forge ? assembleCost(arm, order.forge.mats) : [], chips: arm.chips ?? 0, seconds: this.gearSeconds({ station: order?.forge ? stationOf(arm, order.forge.mats) : arm.station, seconds: arm.seconds }) * pace };
     const prep = id.startsWith('prep:') ? findProcess(id.slice(5)) : undefined;
     const n = order?.n ?? 1;
     if (prep) return { item: prep.to, count: n, name: prep.name, cost: [], chips: 0, seconds: prep.seconds * n * pace };
@@ -4632,6 +4699,7 @@ export class GameSimulation {
 
   private tryPlaceItemFor(p: PlayerState, target: TileCoord, objType: TileObjectType,
     pay: () => void = () => { p.inventory.removeAt(p.selectedHotbarSlot, 1); }, size?: TileSize): boolean {
+    if (target.layer > 0) { this.emitToast('훈련장에서는 설치할 수 없어요.', p.id); return false; }
     const existing = this.world.getTile(target);
     if (existing.ground === GroundType.Lava) {
       this.emitToast('용암 위에는 설치할 수 없습니다.', p.id);
@@ -4927,7 +4995,7 @@ export class GameSimulation {
     }
     this.revealFogAround(target.x + 0.5, target.y + 0.5, target.layer, BALANCE.CORE_FOG_REVEAL_RADIUS_TILES);
     this.threat.coreLevel = 1;
-    this.threat.setScaling(this.getConnectedPlayers().length, this.difficulty);
+    this.threat.setScaling(this.surfaceCrew().length, this.difficulty);
     this.threat.activate();
     this.initInitialNests();
     this.threat.timeUntilNextWave = 0;
@@ -5012,30 +5080,7 @@ export class GameSimulation {
       }
     }
 
-    let power = basePower;
-    const isWoodLike =
-      tile.object === TileObjectType.AlienTree ||
-      tile.object === TileObjectType.GlowTree ||
-      tile.object === TileObjectType.CrystalTree ||
-      tile.object === TileObjectType.AlienGrass ||
-      tile.object === TileObjectType.WoodWall;
-    const isStoneLike =
-      DIGGABLE.has(tile.object) ||
-      tile.object === TileObjectType.CopperOreWall ||
-      tile.object === TileObjectType.IronOreWall ||
-      tile.object === TileObjectType.RareOreWall ||
-      tile.object === TileObjectType.QuartzWall ||
-      tile.object === TileObjectType.GlassWall ||
-      tile.object === TileObjectType.StoneWallBuilt ||
-      tile.object === TileObjectType.ReinforcedWall;
-
-    if (toolKind === ToolKind.Axe) {
-      power = isWoodLike ? Math.round(basePower * 1.5) : Math.max(8, Math.round(basePower * 0.5));
-    } else if (toolKind === ToolKind.Pickaxe) {
-      power = isStoneLike ? basePower : Math.max(10, Math.round(basePower * 0.5));
-    } else if (toolKind === ToolKind.Shovel && tile.object === TileObjectType.AlienGrass) {
-      power = Math.round(basePower * 1.5);
-    }
+    let power = digPower(tile.object, basePower, toolKind);
 
     if (p.oxygen <= 0) {
       power = Math.max(1, Math.round(power * BALANCE.OXYGEN_ZERO_SPEED_MULT));
@@ -5055,8 +5100,9 @@ export class GameSimulation {
     return true;
   }
 
-  /** skip: 이미 챙겨서(또는 누르지 않아서) 주지 않을 재료. */
-  private destroyTileObject(target: TileCoord, byPlayer: PlayerState | null, skip: readonly ItemId[] = this.takenOf(null, target, this.world.getTile(target).object)): void {
+  /** 이미 챙긴 것은 빼고 남은 재료를 준다. */
+  private destroyTileObject(target: TileCoord, byPlayer: PlayerState | null): void {
+    const got = this.gotOf(null, target, this.world.getTile(target).object);
     const tile = this.world.getTile(target);
     const broken = tile.object;
     if (broken === TileObjectType.None || broken === TileObjectType.Core) {
@@ -5064,7 +5110,7 @@ export class GameSimulation {
     }
     const def = getObjectDefinition(broken);
     const key = tileKey(target);
-    this.gatherTaken.delete(key);
+    this.gatherGot.delete(key);
     this.selfHurt.delete(key);
     if (this.activeWaveInProgress && !byPlayer && def.isPlayerBuilt) {
       this.raidEntries.push({ kind: 'structure', coord: { ...target }, object: broken });
@@ -5207,22 +5253,22 @@ export class GameSimulation {
           this.emitToast(`${def.displayName} 회수 완료`, byPlayer.id);
         }
       } else {
-        if (def.primaryDrop !== ItemId.None && def.primaryDropCount > 0 && !skip.includes(def.primaryDrop)) {
-          const gained = this.giveDrop(byPlayer, target, def.primaryDrop, this.dugCount(this.world.generator.dropsOf(broken).primary, byPlayer), true, broken === TileObjectType.GlitterRock);
-          if (gained > 0) drops.push({ id: def.primaryDrop, count: gained });
+        const items = this.tileYields(broken, byPlayer.id), lv = this.levelAt(target.x, target.y, target.layer);
+        for (const y of sureOf(items)) {
+          const left = leftOf(y, got);
+          if (left <= 0) continue;
+          const gained = this.giveDrop(byPlayer, target, y.id, y.count - left, y.count, y.count, y.id === def.primaryDrop, -1, broken === TileObjectType.GlitterRock);
+          if (gained > 0) drops.push({ id: y.id, count: gained });
+          this.rollFinds(byPlayer, items, got, left, lv);
         }
         if (broken === TileObjectType.GlitterRock) {
           for (const { id, count } of glitterLoot(tile.biome)) {
             // 대박은 가방이 차도 잃지 않게 창고로 보낸다.
-            const lv = this.levelAt(target.x, target.y, target.layer), left = byPlayer.inventory.addItem(id, count, lv);
+            const left = byPlayer.inventory.addItem(id, count, lv);
             if (left > 0) this.addStock(id, left, lv);
             drops.push({ id, count });
           }
           this.emitToast('대박! 광석이 쏟아졌어요!', byPlayer.id);
-        }
-        if (def.secondaryDrop !== ItemId.None && def.secondaryDropCount > 0 && !skip.includes(def.secondaryDrop)) {
-          const gained = this.giveDrop(byPlayer, target, def.secondaryDrop, this.dugCount(this.world.generator.dropsOf(broken).secondary, byPlayer), false);
-          if (gained > 0) drops.push({ id: def.secondaryDrop, count: gained });
         }
         this.threat.addActivity(0.15);
         this.addSignalNoise(target, 1.3);
@@ -6256,6 +6302,7 @@ miner.stored -= this.addStock(ore, miner.stored);
     this.adoptDurangoArms();
     this.adoptPersonalStats();
     this.adoptTrees();
+    this.adoptLevels();
     const ingots = this.stock.get(ItemId.CopperIngot) ?? 0;
     if (ingots) {
       this.stock.delete(ItemId.CopperIngot);
@@ -7113,7 +7160,7 @@ return;
       this.emitToast('로켓에 연결기가 닿지 않아요.', playerId);
       return false;
     }
-    const connected = this.getConnectedPlayers().map((other) => other.id);
+    const connected = this.surfaceCrew().map((other) => other.id);
     const votes = (rocket.votes ?? []).filter((id) => connected.includes(id) && id !== playerId);
     if (!(rocket.votes ?? []).includes(playerId)) votes.push(playerId);
     rocket.votes = votes;
@@ -8517,7 +8564,7 @@ return;
     this.wildTimer -= dt;
     if (this.wildTimer > 0) return;
     this.wildTimer = WILD.SPAWN_SECONDS;
-    const players = this.getConnectedPlayers().filter((p) => p.isAlive && p.layer === 0);
+    const players = this.surfaceCrew().filter((p) => p.isAlive && p.layer === 0);
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i]!;
       if (e.wild && !players.some((p) => Math.hypot(p.x - e.x, p.y - e.y) <= WILD.GONE)) this.enemies.splice(i, 1);
@@ -8586,7 +8633,7 @@ return;
   }
 
   private crownBoss(e: EnemyEntity, boss: BossKind, returns = false, name = BOSS_NAMES[boss]): void {
-    const team = Math.max(1, this.getConnectedPlayers().length);
+    const team = Math.max(1, this.surfaceCrew().length);
     e.boss = boss;
     e.bossReturns = returns;
     e.hp = e.maxHp = Math.round(e.maxHp * BOSS.HP[boss] * (returns ? BOSS.RETURN_HP : 1) * (1 + (team - 1) * BOSS.HP_PER_PLAYER));
@@ -8776,7 +8823,7 @@ return;
       if (p.layer === e.layer && Math.hypot(p.x - e.x, p.y - e.y) <= BOSS.QUEEN_HIT) this.damagePlayer(damage, p.id);
     }
     this.smashAround(e, 1, damage);
-    const brood = Math.min(BOSS.QUEEN_BROOD + this.getConnectedPlayers().length - 1, BOSS.QUEEN_BROOD_MAX - (e.brood ?? 0));
+    const brood = Math.min(BOSS.QUEEN_BROOD + this.surfaceCrew().length - 1, BOSS.QUEEN_BROOD_MAX - (e.brood ?? 0));
     for (let i = 0; i < brood; i++) {
       const angle = (i / Math.max(1, brood)) * Math.PI * 2;
       const x = e.x + Math.cos(angle) * 1.2, y = e.y + Math.sin(angle) * 1.2;
@@ -9244,7 +9291,7 @@ return;
       great: false, forced: false, greatVotes: [], weak: CORE_LOSS.WEAK_NIGHTS, fell: true });
     if (this.timeOfDay >= 0.2) this.day += 1;
     this.timeOfDay = 0.2;
-    for (const p of this.players.values()) this.respawnPlayerAtCore(p, '코어가 다시 켜졌어요. 기지에서 일어났어요.');
+    for (const p of this.players.values()) if (p.layer <= 0) this.respawnPlayerAtCore(p, '코어가 다시 켜졌어요. 기지에서 일어났어요.');
     this.emitToast(first
       ? '코어가 깨졌지만 함선이 다시 켰어요. 부서진 건물까지 모두 되살렸어요.'
       : `코어가 깨졌어요. 창고 자원 ${CORE_LOSS.STOCK * 100}%와 코어 등급 1, 본진 건물을 잃었어요.`);
@@ -9311,7 +9358,7 @@ return;
     if (!isFirstDay(this.guideFlags)) return;
     // 이미 밤이면(늦게 켠 월드) 배우는 시간은 끝난 것이다.
     if (this.isNight()) { this.guideFlags.add(FIRST_DAY_DONE); return; }
-    const armed = this.guideFlags.has('craft:wood_spear') || [...this.players.values()].some((p) => FIRST_DAY.WEAPONS.some((id) => p.inventory.countOf(id) > 0));
+    const armed = this.guideFlags.has('craft:wood_spear') || [...this.players.values()].some((p) => p.layer <= 0 && FIRST_DAY.WEAPONS.some((id) => p.inventory.countOf(id) > 0));
     if (!armed) return;
     this.guideFlags.add(FIRST_DAY_DONE);
     this.emitToast('창이 생겼어요! 해가 지면 첫 밤이 와요.');
@@ -9343,7 +9390,7 @@ return;
       this.emitToast('대습격은 낮에 부를 수 있어요.', playerId);
       return false;
     }
-    const connected = this.getConnectedPlayers().map((other) => other.id);
+    const connected = this.surfaceCrew().map((other) => other.id);
     const votes = (n.greatVotes ?? []).filter((id) => connected.includes(id) && id !== playerId);
     if (!(n.greatVotes ?? []).includes(playerId)) votes.push(playerId);
     n.greatVotes = votes;
@@ -9539,9 +9586,9 @@ return;
     }
   }
 
-  /** 최대 체력을 트리에 맞춘다. 늘어난 만큼은 채워 준다. */
+  /** 최대 체력을 트리와 레벨에 맞춘다. 늘어난 만큼은 채워 준다. */
   private fitHealth(p: PlayerState): void {
-    const max = BALANCE.PLAYER_MAX_HP + TREE_FX.HP * stepsOf(this.treeOf(p.id), 'combat', 1);
+    const max = BALANCE.PLAYER_MAX_HP + TREE_FX.HP * stepsOf(this.treeOf(p.id), 'combat', 1) + PLAYER_LEVEL.HP * (this.playerLevel(p.id) - 1);
     if (p.maxHp === max) return;
     if (p.isAlive) p.hp = Math.min(max, p.hp + Math.max(0, max - p.maxHp));
     p.maxHp = max;
@@ -9558,12 +9605,40 @@ return;
 
   private train(p: PlayerState, id: StatId, amount: number): void {
     if (!this.nights || amount <= 0) return;
+    this.gainLevelXp(p, amount);
     const before = this.statLevel(id, p.id), xp = Math.min(STAT_XP_TOP, Math.round((this.statXp(id, p.id) + amount) * 100) / 100);
     (this.nights.stats ??= {})[`${id}:${p.name}`] = xp;
     const now = statLevelOf(xp);
     if (now <= before) return;
     const near = STATS[id].unlocks.filter((o) => o.level > before && o.level <= now && !this.hasUnlock(id, o.level, p.id)).map((o) => `‘${o.name}’`);
     this.emitToast(`${STATS[id].icon} ${STATS[id].name} ${now}! 스탯 포인트 +${pointsFor(now) - pointsFor(before)}${near.length ? ` · ${near.join(', ')} 칸의 레벨이 됐어요` : ''}`, p.id);
+  }
+
+  /** 플레이어 레벨과 그 경험. */
+  public levelXp(playerId = this.localPlayerId): number { return this.nights?.levels?.[levelKey(this.players.get(playerId)?.name ?? '')] ?? 0; }
+  public playerLevel(playerId = this.localPlayerId): number { return playerLevelOf(this.levelXp(playerId)); }
+
+  private gainLevelXp(p: PlayerState, amount: number): void {
+    if (!this.nights) return;
+    const before = this.playerLevel(p.id);
+    (this.nights.levels ??= {})[levelKey(p.name)] = Math.min(levelXpFor(PLAYER_LEVEL.TOP), Math.round((this.levelXp(p.id) + amount) * 100) / 100);
+    const now = this.playerLevel(p.id);
+    if (now === before) return;
+    this.fitHealth(p);
+    if (p.isAlive) p.hp = p.maxHp;
+    this.emitToast(`⭐ 레벨 ${now}! 최대 체력이 ${p.maxHp}이 되고 체력이 가득 찼어요.`, p.id);
+  }
+
+  /** 레벨 전의 저장: 그때까지 쌓은 스탯 경험만큼 레벨을 준다. 직업으로 받은 몫은 뺀다. */
+  private adoptLevels(): void {
+    const n = this.nights;
+    if (!n || n.levels) return;
+    n.levels = {};
+    for (const [key, xp] of Object.entries(n.stats ?? {})) {
+      const at = key.indexOf(':'), name = key.slice(at + 1), gift = n.jobs?.[`job:${name}`] === key.slice(0, at) ? statXpFor(JOB_LEVEL) : 0;
+      n.levels[levelKey(name)] = Math.min(levelXpFor(PLAYER_LEVEL.TOP), (n.levels[levelKey(name)] ?? 0) + Math.max(0, xp - gift));
+    }
+    for (const p of this.players.values()) this.fitHealth(p);
   }
 
   private trainBuild(p: PlayerState, spec: BuildingSpec): void {
@@ -9592,6 +9667,48 @@ return;
 
   private setLesson(p: PlayerState, progress: number): void { (this.nights!.lessons ??= {})[lessonKey(p.name)] = progress; }
 
+  /** 아직 아무것도 배우지 않아 훈련장으로 갈 사람인지. */
+  public needsTraining(playerId = this.localPlayerId): boolean {
+    return this.players.get(playerId)?.layer === 0 && this.lessonOf(playerId) === 'gather' && !this.lessonProgress(playerId);
+  }
+
+  /** 처음 온 사람을 혼자만의 훈련장으로 보낸다. 착륙 연출이 끝난 화면이 한 번 부른다. */
+  public enterTraining(playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    if (!p?.connected || !p.isAlive || !this.needsTraining(playerId)) return false;
+    let layer = 1;
+    while ([...this.players.values()].some((o) => o.layer === layer)) layer++;
+    // 앞사람이 캔 것을 되돌려 놓는다.
+    for (const { coord } of this.world.getModifiedTiles()) if (coord.layer === layer) this.world.setTile(coord, trainingTile(coord.x, coord.y));
+    for (const key of this.gatherGot.keys()) if (key.endsWith(`,${layer}`)) this.gatherGot.delete(key);
+    this.movePlayer(p, TRAINING.START.x + 0.5, TRAINING.START.y + 0.5, layer);
+    return true;
+  }
+
+  /** 직업까지 고르면 팀이 있는 곳에 내린다. */
+  private leaveTraining(p: PlayerState): void {
+    const base = this.coreCoord ? offsetTile(this.coreCoord, 0, 1) : { x: 0, y: 0, layer: 0 };
+    let at = base;
+    search: for (let r = 0; r <= 4; r++) for (let dy = 0; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (this.overlapsSolid(base.x + dx + 0.5, base.y + dy + 0.5, p.radius, 0)) continue;
+      at = { x: base.x + dx, y: base.y + dy, layer: 0 };
+      break search;
+    }
+    this.movePlayer(p, at.x + 0.5, at.y + 0.5, 0);
+    p.hp = p.maxHp;
+    p.invulnTimer = Math.max(p.invulnTimer, 3);
+  }
+
+  private movePlayer(p: PlayerState, x: number, y: number, layer: number): void {
+    this.closeModals(p.id);
+    p.gather = null;
+    Object.assign(p, { x, y, layer });
+    p.moveEpoch++;
+    this.world.ensureChunksAround(p.currentTileCoord, 1);
+    this.revealFogAround(x, y, layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
+    this.threat.setScaling(Math.max(1, this.surfaceCrew().length), this.difficulty);
+  }
+
   /** 배우기를 건너뛴다. 직업은 그래도 고른다. */
   public skipLesson(playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId), step = this.lessonOf(playerId);
@@ -9616,16 +9733,17 @@ return;
     this.lessonTimer -= dt;
     if (this.lessonTimer > 0) return;
     this.lessonTimer = LESSON_FOE.RETRY_SECONDS;
-    const learning = (p?: PlayerState): p is PlayerState => !!p?.connected && p.isAlive && p.layer === 0 && this.lessonOf(p.id) === 'foe';
+    const learning = (p?: PlayerState): p is PlayerState => !!p?.connected && p.isAlive && p.layer >= 0 && this.lessonOf(p.id) === 'foe';
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i]!, p = e.lesson ? this.players.get(e.lesson) : undefined;
-      if (e.lesson && (!learning(p) || Math.hypot(p.x - e.x, p.y - e.y) > LESSON_FOE.GONE)) this.enemies.splice(i, 1);
+      if (e.lesson && (!learning(p) || p.layer !== e.layer || Math.hypot(p.x - e.x, p.y - e.y) > LESSON_FOE.GONE)) this.enemies.splice(i, 1);
     }
     // 밤이나 싸움 중에는 몰려온 적 하나를 잡으면 된다.
     const busy = this.isNight() || this.enemies.some((e) => !e.isNestGuard && !e.nightRoamer);
     for (const p of this.getConnectedPlayers()) {
       if (this.lessonOf(p.id) === 'spear' && FIRST_DAY.WEAPONS.some((id) => p.inventory.countOf(id) > 0)) this.setLesson(p, LESSON.FOE);
-      if (!busy && learning(p) && !this.enemies.some((e) => e.lesson === p.id)) this.sendLessonFoe(p);
+      if (p.layer > 0 && !this.lessonOf(p.id)) this.leaveTraining(p);
+      if ((!busy || p.layer > 0) && learning(p) && !this.enemies.some((e) => e.lesson === p.id)) this.sendLessonFoe(p);
     }
   }
 
@@ -9635,9 +9753,9 @@ return;
     for (let r = LESSON_FOE.FAR; r >= LESSON_FOE.NEAR; r -= 1) for (let i = 0; i < 12; i++) {
       const angle = start + (i / 12) * Math.PI * 2, dx = Math.cos(angle), dy = Math.sin(angle);
       let open = true;
-      for (let d = 1; open && d <= r; d += 0.5) open = !this.overlapsSolid(p.x + dx * d, p.y + dy * d, 0.45, 0);
-      if (!open || !this.world.isInBounds({ x: Math.floor(p.x + dx * r), y: Math.floor(p.y + dy * r), layer: 0 })) continue;
-      const foe = this.spawnEnemy('charger', p.x + dx * r, p.y + dy * r, 0, { isNestGuard: true });
+      for (let d = 1; open && d <= r; d += 0.5) open = !this.overlapsSolid(p.x + dx * d, p.y + dy * d, 0.45, p.layer);
+      if (!open || !this.world.isInBounds({ x: Math.floor(p.x + dx * r), y: Math.floor(p.y + dy * r), layer: p.layer })) continue;
+      const foe = this.spawnEnemy('charger', p.x + dx * r, p.y + dy * r, p.layer, { isNestGuard: true });
       Object.assign(foe, { wild: true, lesson: p.id, hp: LESSON_FOE.HP, maxHp: LESSON_FOE.HP, speed: LESSON_FOE.SPEED, attackDamage: LESSON_FOE.DAMAGE });
       return;
     }
@@ -9659,6 +9777,7 @@ return;
     openJob(tree, job);
     this.fitHealth(p);
     this.emitToast(`${STATS[job].icon} 직업: ${STATS[job].name}! ${STATS[job].name} 스탯이 ${this.statLevel(job, playerId)}이고 15까지의 칸이 열렸어요.`, playerId);
+    if (p.layer > 0) this.leaveTraining(p);
     return true;
   }
 
@@ -9704,7 +9823,8 @@ return;
     if (!p?.isAlive || !spec || !Array.isArray(mats) || mats.length !== spec.parts.length || !mats.every((id, i) => fitsPart(spec, i, id as ItemId))) return false;
     const lvs = mats.map((_, i) => clampLevel(Array.isArray(levels) ? levels[i] : 1));
     const fail = (text: string): false => { this.emitToast(text, p.id); return false; };
-    if (spec.station && !this.nearStations(p.id).has(spec.station)) return fail(`${BENCH_NAMES[spec.station === 'elite' ? 3 : spec.station === 'advanced' ? 2 : 1]} 곁에서만 만들 수 있어요.`);
+    const station = stationOf(spec, mats);
+    if (station && !this.nearStations(p.id).has(station)) return fail(`${BENCH_NAMES[station === 'elite' ? 3 : station === 'advanced' ? 2 : 1]} 곁에서만 만들 수 있어요.`);
     const need = this.craftNeed(spec, p.id);
     if (need) return fail(`${spec.name}은(는) 스탯에서 ‘${unlockName(...need)}’ 칸을 열어야 만들 수 있어요.`);
     if ((spec.chips ?? 0) > this.chips) return fail(`고대 칩 ${spec.chips}개가 필요해요. 원정 상자나 추락 화물에서 찾아요.`);
@@ -9713,7 +9833,7 @@ return;
     const cost = assembleCost(spec, mats, lvs, extra && { ...extra, count: extraCost(extra.id) });
     const short = this.shortOf(cost, p.id);
     if (short) return fail(`재료 부족: ${getItemDefinition(short.id).displayName}${short.lv && short.lv > 1 ? ` Lv${short.lv}` : ''} ${short.count}개 필요`);
-    const seconds = this.gearSeconds(spec), level = this.craftQuality(p.id);
+    const seconds = this.gearSeconds({ station, seconds: spec.seconds }), level = this.craftQuality(p.id);
     const lasting = wearsOut(spec), max = lasting ? durabilityOf(spec, { mats, lvs }, this.craftLasting(p.id)) : 0;
     const name = lasting && typeof rawName === 'string' ? Array.from(rawName.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()).slice(0, 12).join('') : '';
     const forge: Forge = { mats: [...mats], ...(lvs.some((lv) => lv > 1) ? { lvs } : {}), by: p.name, ...(name ? { name } : {}), ...(this.hasUnlock('craft', CRAFT_FX.KEEN_AT, p.id) && (lasting || spec.kind === 'arrow') ? { keen: true as const } : {}), ...(extra ? { extra } : {}), ...(lasting ? { part: { prep: 0, level, dur: max, max } } : {}), ...(spec.kind === 'food' && this.cookLevel(p.id) > 1 ? { cook: this.cookLevel(p.id) } : {}) };
@@ -9723,15 +9843,15 @@ return;
     const used = this.spend(p, cost);
     this.spendChips(spec.chips ?? 0);
     if (seconds) {
-      const at = this.nearestBench(p, spec.station!);
+      const at = this.nearestBench(p, station!);
       (this.nights!.orders ??= []).push({ id: `arm:${spec.id}`, owner: p.id, ...this.timed(seconds, 'craft', p.id), used, ...(at ? { at } : {}), forge });
       this.noteNearWorkshops(p.id);
     } else {
       p.inventory.addStack(made);
       if (spec.kind === 'food') this.learnCook(p);
-      else this.train(p, 'craft', spec.station ? STAT_XP.GEAR : STAT_XP.SMALL);
+      else this.train(p, 'craft', spec.kind === 'arrow' ? STAT_XP.SMALL : STAT_XP.BASIC);
     }
-    if (spec.id === 'spear') this.guideFlags.add('craft:wood_spear');
+    if (spec.id === 'spear' && p.layer <= 0) this.guideFlags.add('craft:wood_spear');
     if (spec.id === 'pickaxe') this.guideFlags.add('craft:stone_pickaxe');
     this.emitToast(seconds ? `${spec.name}을(를) 만들기 시작했어요. 곁에 있으면 빨라요.` : `${spec.name} 완성!${spec.kind === 'food' ? '' : ` ${forgeText(forge)}`}`, p.id);
     this.threat.addActivity(0.5);
@@ -9756,14 +9876,14 @@ return;
     return true;
   }
 
-  /** 닳은 물건을 제작대 곁에서 첫 칸과 끈 재료로 고친다. */
+  /** 닳은 물건을 첫 칸과 끈 재료로 고친다. */
   public tryRepairWeapon(slot: number, playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
     if (!p?.isAlive || !Number.isInteger(slot)) return false;
     const stack = p.inventory.getSlot(slot);
     const spec = craftedByItem(stack.id), part = stack.forge?.part;
     if (!spec || !part || part.dur >= part.max) return false;
-    if (!this.nearStations(p.id).has('workshop')) { this.emitToast('제작소 곁에서 고칠 수 있어요.', p.id); return false; }
+    if (stationOf(spec, stack.forge!.mats) && !this.nearStations(p.id).has('workshop')) { this.emitToast('제작소 곁에서 고칠 수 있어요.', p.id); return false; }
     const cost = repairCost(spec, stack.forge!);
     if (this.shortOf(cost, p.id)) { this.emitToast('고칠 재료가 부족합니다.', p.id); return false; }
     this.spend(p, cost);
@@ -9802,7 +9922,7 @@ return;
     const result = this.craftFromStock(p, recipe);
 
     if (result === CraftResult.Success && recipe) {
-      if (['stone_pickaxe','stone_axe','stone_shovel','stone_wrench','wood_spear','workbench','furnace','chest'].includes(recipe.id)) this.guideFlags.add(`craft:${recipe.id}`);
+      if (['workbench','furnace','chest'].includes(recipe.id)) this.guideFlags.add(`craft:${recipe.id}`);
       if (!this.gearSeconds(recipe)) this.emitToast(`${recipe.displayName} x${recipe.outputCount} 제작 완료!`, playerId);
       this.threat.addActivity(0.5);
     } else if (result === CraftResult.TechLocked && recipe?.requiredCoreLevel) {

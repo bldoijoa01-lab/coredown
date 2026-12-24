@@ -30,7 +30,7 @@ describe('부품 조합 무기', () => {
     const spear = sim.player.inventory.getSlot(slot(sim, ItemId.WoodSpear));
     expect(spear.forge).toMatchObject({ by: sim.player.name, part: { prep: 0, level: 1, dur: 170, max: 170 } });
     expect(sim.stock.get(ItemId.Claw)).toBe(9);
-    expect(sim.stock.get(ItemId.Wood)).toBe(272);
+    expect(sim.stock.get(ItemId.Wood)).toBe(276);
     const weapon = weaponFor(spear)!;
     expect(weapon.damage).toBeGreaterThan(18);
     expect(weapon.onHit?.crit).toBeGreaterThan(0);
@@ -78,14 +78,14 @@ describe('부품 조합 무기', () => {
 
   it('제작소에서 시간이 걸리고, 취소하면 재료가 돌아오며 제작은 오르지 않는다', () => {
     const sim = smithy();
-    expect(sim.tryAssemble('spear', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], [])).toBe(true);
-    expect(slot(sim, ItemId.WoodSpear)).toBe(-1);
+    expect(sim.tryAssemble('club', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], [])).toBe(true);
+    expect(slot(sim, ItemId.Club)).toBe(-1);
     const stone = sim.stock.get(ItemId.Stone)!;
-    expect(sim.cancelOrder('arm:spear')).toBe(true);
+    expect(sim.cancelOrder('arm:club')).toBe(true);
     expect(sim.stock.get(ItemId.Stone)).toBe(stone + 8);
     expect(sim.stock.get(ItemId.Fiber)).toBe(200);
     sim['tickWorkshops'](20);
-    expect(slot(sim, ItemId.WoodSpear)).toBe(-1);
+    expect(slot(sim, ItemId.Club)).toBe(-1);
     expect(sim.statXp('craft')).toBe(0);
   });
 });

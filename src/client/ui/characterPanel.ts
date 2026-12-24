@@ -1,5 +1,5 @@
 /** 캐릭터 탭: 왼쪽은 지금 모습과 입은 것, 오른쪽은 스탯 넷과 요리 숙련. */
-import { COOK, COOK_TOP, ItemId, STATS, STAT_IDS, STAT_TOP, getItemDefinition, statXpFor, type GameSimulation } from '../../core';
+import { COOK, COOK_TOP, ItemId, PLAYER_LEVEL, levelXpFor, STATS, STAT_IDS, STAT_TOP, getItemDefinition, statXpFor, type GameSimulation } from '../../core';
 import { packFor, wearFor, wornSlot } from '../../core/combat/forge';
 import type { Outfit } from '../../core/combat/outfit';
 import { BAG } from '../../core/items/bag';
@@ -22,7 +22,7 @@ export function portrait(sim: GameSimulation, outfit: Outfit, facing: 'down' | '
   return canvas;
 }
 
-export const characterSignature = (sim: GameSimulation): string => `${STAT_IDS.map((id) => Math.floor(sim.statXp(id))).join()}|${sim.cookXp()}|${sim.jobOf() ?? ''}|${sim.player.color}${sim.player.visorColor ?? ''}|${JSON.stringify(sim.treeOf())}`;
+export const characterSignature = (sim: GameSimulation): string => `${Math.floor(sim.levelXp())}|${STAT_IDS.map((id) => Math.floor(sim.statXp(id))).join()}|${sim.cookXp()}|${sim.jobOf() ?? ''}|${sim.player.color}${sim.player.visorColor ?? ''}|${JSON.stringify(sim.treeOf())}`;
 
 export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void, openTree: () => void): HTMLElement {
   const body = el('div', 'craft-body character'), me = el('div', 'me'), looks = el('div', 'me-looks');
@@ -50,6 +50,10 @@ export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void,
     bar.append(fill, el('span', '', next === undefined ? '가장 높아요' : `${Math.floor(xp - from)}/${next - from}`));
     return bar;
   };
+  const lv = sim.playerLevel(), whole = el('div', 'skill level-card'), crown = el('div', 'skill-head');
+  crown.append(el('b', '', '⭐ 레벨'), el('b', 'level', String(lv)));
+  whole.append(crown, meter(levelXpFor(lv), sim.levelXp(), lv < PLAYER_LEVEL.TOP ? levelXpFor(lv + 1) : undefined), el('small', '', `무엇을 해도 올라요. 레벨마다 최대 체력 +${PLAYER_LEVEL.HP}, 오를 때 체력이 가득 차요`));
+  list.append(whole);
   const points = sim.treePoints(), tree = el('button', `me-job pick${points ? '' : ' calm'}`, points ? `스탯 트리 · 포인트 ${points}` : '스탯 트리');
   tree.type = 'button';
   tree.onclick = openTree;

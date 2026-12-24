@@ -31,6 +31,7 @@ import { findRelic } from '../../core/simulation/relics';
 
 import { interactPrompt, type Prompt } from './interactPrompt';
 import { keyGuide } from './keyGuide';
+import { PLAYER_LEVEL, levelXpFor } from '../../core';
 import { RADIO_CALLER, hasStarterGear, growthTask, starterTask, lessonTask } from './starterTask';
 import { loadPins, savePins, togglePin, type MapPin } from './mapPins';
 import { WorldMapView } from './worldMapView';
@@ -251,7 +252,8 @@ export class Stage1Hud {
   private mapPan: { x: number; y: number; layer: number } | null = null;
   private pins: MapPin[] = [];
   private pinSeed: number | null = null;
-  private craftTab: CraftTab = 'all';
+  /** 고르기 전에는 창과 곡괭이가 없을 때 '골라 만들기'를 먼저 보인다. */
+  private craftTab: CraftTab | null = null;
   private craftPick = '';
   private readonly workBubbles: WorkBubbles;
 
@@ -711,10 +713,10 @@ export class Stage1Hud {
     this.renderThreatBanner(sim);
     this.renderSignalInspector(sim, signalTarget);
     this.renderRaidReport(sim);
-    this.dawnPanel.update(sim, sim.phase !== GamePhase.ActiveDefense || !this.reportPanel.hidden || (this.hasBlockingPanel() && !this.dawnPanel.isOpen) ||
+    this.dawnPanel.update(sim, sim.phase !== GamePhase.ActiveDefense || sim.player.layer > 0 || !this.reportPanel.hidden || (this.hasBlockingPanel() && !this.dawnPanel.isOpen) ||
       sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer));
     this.treePanel.update(sim);
-    this.jobPanel.update(sim, sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory || !!document.querySelector('.intro-cut:not(.out)') || !this.reportPanel.hidden || !!sim.nights?.dawn || this.hasBlockingPanel() || sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer));
+    this.jobPanel.update(sim, sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory || !!document.querySelector('.intro-cut:not(.out)') || !this.reportPanel.hidden || this.hasBlockingPanel() || (sim.player.layer <= 0 && (!!sim.nights?.dawn || sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer))));
     this.advancements.update(sim.world, sim.guideFlags);
     this.root.classList.toggle('show-dock', this.showMenu || sim.player.hp < sim.player.maxHp || !!(sim.coreState && sim.coreState.hp < sim.coreState.maxHp));
     this.renderBottomDock(sim);
@@ -769,11 +771,11 @@ export class Stage1Hud {
     const body = gather.tile ? null : sim.carcasses.find((c) => c.id === gather.carcass);
     this.gatherAt = gather.tile ? { x: gather.tile.x + 0.5, y: gather.tile.y + 0.5 } : body ? { x: body.x, y: body.y } : { x: gather.x, y: gather.y };
     const side = this.gatherAt.x < gather.x - 0.2 ? -1 : 1;
-    const sig = JSON.stringify([info, side, gather.pick, gather.taken, gather.base]);
+    const sig = JSON.stringify([info, side, gather.pick, gather.got, gather.base]);
     if (sig !== this.gatherSig) {
       this.gatherSig = sig;
       // 같은 창에서 고르기만 바뀌면 칸이 다시 튀어나오지 않는다.
-      this.gatherEl.classList.toggle('settled', gather.pick !== null || gather.taken.length > 0);
+      this.gatherEl.classList.toggle('settled', gather.pick !== null || Object.keys(gather.got).length > 0);
       this.gatherEl.replaceChildren(...gatherHexes(`${info.title} · Lv${sim.gatherLevel(gather)}`, info.items, gather, side, (id) => this.transport.requestPickGather(id)));
     }
     setGatherProgress(this.gatherEl, gather.pick === null ? null : (1 - gather.left / gather.total) * 100);
@@ -903,8 +905,8 @@ export class Stage1Hud {
       minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked, count: (id) => sim.teamCount(id),
       era: sim.era, rocketBuilt: !!sim.rocketState,
     });
-    const step = sim.lessonOf(), night = sim.isNight();
-    const lesson = step && !(step === 'job' && (night || this.jobPanel.wasAsked)) ? lessonTask({ step, night, progress: sim.lessonProgress(), moved: this.walked, crates: sim.cargoCratesLeft, count: (id) => sim.teamCount(id) }) : null;
+    const step = sim.lessonOf(), night = sim.isNight() && sim.player.layer <= 0;
+    const lesson = step && !(step === 'job' && sim.player.layer <= 0 && (night || this.jobPanel.wasAsked)) ? lessonTask({ step, night, progress: sim.lessonProgress(), moved: this.walked, crates: sim.player.layer > 0 ? 0 : sim.cargoCratesLeft, count: (id) => sim.teamCount(id) }) : null;
     const task = lesson ?? alarm ?? early ?? handover;
     this.radioLater = !early && !lesson;
     this.starterCard.hidden = !task || this.jobPanel.isOpen || this.treePanel.isOpen || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
@@ -1037,7 +1039,7 @@ export class Stage1Hud {
       this.treeCheckAt = performance.now() + 1000;
       this.bagButton.classList.toggle('has-points', sim.treeReady());
     }
-    const sky = `${sim.day}일차 · ${timeLabelFor(sim.timeOfDay)} · ${WEATHER_LABELS[sim.weather]}`;
+    const sky = sim.player.layer > 0 ? '훈련장' : `${sim.day}일차 · ${timeLabelFor(sim.timeOfDay)} · ${WEATHER_LABELS[sim.weather]}`;
     if (this.skyCaption.textContent !== sky) this.skyCaption.textContent = sky;
     // 새로 연 월드의 첫 날씨는 맑음이 아닐 때만 알린다.
     const known = this.lastWeather?.sim === sim ? this.lastWeather.weather : 'clear';
@@ -1047,7 +1049,8 @@ export class Stage1Hud {
     if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
     this.renderSettings(sim, visualSig);
     this.buildingPanel.update(sim);
-    const sig = `${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}|${Math.round(sim.player.satiety)}|${sim.player.eatTimer > 0 ? 1 : 0}|${sim.player.foodBuff ? Math.ceil(sim.player.foodBuffTimer / 60) : 0}`;
+    const level = sim.playerLevel(), levelPct = level >= PLAYER_LEVEL.TOP ? 100 : Math.floor(100 * (sim.levelXp() - levelXpFor(level)) / (levelXpFor(level + 1) - levelXpFor(level)));
+    const sig = `${level}/${levelPct}|${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}|${Math.round(sim.player.satiety)}|${sim.player.eatTimer > 0 ? 1 : 0}|${sim.player.foodBuff ? Math.ceil(sim.player.foodBuffTimer / 60) : 0}`;
     if (sig === this.lastStatusSig) {
       return;
     }
@@ -1076,6 +1079,16 @@ export class Stage1Hud {
       rowPower.title = `쓰는 전기 ${Math.round(pw.demandWatts)}W / 만드는 전기 ${Math.round(pw.supplyWatts)}W. 눌러서 설명 보기`;
       rowPower.style.cursor = 'pointer';
       rowPower.onclick = () => this.openHandbook('power');
+    }
+    if (sim.nights) {
+      const row = this.createEl('div', 'bar-wrap level-row'), track = this.createEl('div', 'bar-track'), fill = this.createEl('div', 'bar-fill-level');
+      row.title = `레벨 ${level} · 다음 레벨까지 ${levelPct}%`;
+      fill.style.width = `${levelPct}%`;
+      track.append(fill);
+      const tag = this.createEl('b', '');
+      tag.textContent = `Lv.${level}`;
+      row.append(tag, track);
+      this.statusEl.append(row);
     }
     this.statusEl.append(hpBar, dashBar);
     const food = Math.round(sim.player.satiety);
@@ -1309,7 +1322,7 @@ export class Stage1Hud {
   }
 
   private renderThreatBanner(sim: GameSimulation): void {
-    this.bannerEl.hidden = sim.phase === GamePhase.Victory;
+    this.bannerEl.hidden = sim.phase === GamePhase.Victory || sim.player.layer > 0;
     if (this.bannerEl.hidden) {
       this.lastBannerSig = '';
       return;
@@ -1798,10 +1811,10 @@ export class Stage1Hud {
       repair: (slot: number) => { this.transport.requestRepairWeapon(slot); repaint(); },
       cancel: (id: string) => { this.transport.requestCancelOrder(id); repaint(); },
     };
-    const bench = sim.nights && sim.coreCoord ? {
+    const bench = sim.nights ? {
       forge: () => renderAssembleBench(sim, this.bench, benchActions), prep: () => renderProcessBench(sim, this.bench, benchActions), me: () => renderCharacterPanel(sim, () => this.jobPanel.open(sim), () => this.treePanel.open(sim)),
     } : null;
-    const craftPanel = renderCraftPanel(sim, { tab: this.craftTab, selected: this.craftPick, showAll: this.showAllRecipes }, bench, {
+    const craftPanel = renderCraftPanel(sim, { tab: this.craftTab ?? (sim.coreCoord && hasStarterGear((id) => sim.player.inventory.countOf(id)) ? 'all' : 'forge'), selected: this.craftPick, showAll: this.showAllRecipes }, bench, {
       craft: (entry, count, from) => {
         this.craftPick = entry.key;
         const can = entry.affordable && !entry.away;

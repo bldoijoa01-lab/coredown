@@ -96,10 +96,10 @@ export class GatherWalk {
 }
 
 /** 상호작용 버튼·G 키처럼 가리키는 곳이 없을 때 고를 가장 가까운 채집물. 큰 바위산의 안쪽은 뺀다.
- *  손에 든 것으로 못 캐는 것은 다른 것이 없을 때만 고른다(착륙지 곁의 광맥이 늘 먼저 잡히지 않게). */
+ *  가진 도구로 못 캐는 것은 다른 것이 없을 때만 고른다(착륙지 곁의 광맥이 늘 먼저 잡히지 않게). */
 export function nearestGatherable(sim: GameSimulation, range: number): Step | null {
-  const p = sim.player, r = Math.ceil(range), held = p.inventory.getSlot(p.selectedHotbarSlot);
-  const tier = getItemDefinition(held.id).category === ItemCategory.Tool ? toolFor(held).tier : ToolTier.Hand;
+  const p = sim.player, r = Math.ceil(range);
+  const tier = Math.max(ToolTier.Hand, ...p.inventory.getSlotsSnapshot().filter((s) => getItemDefinition(s.id).category === ItemCategory.Tool).map((s) => toolFor(s).tier));
   let best: Step | null = null, gap = Infinity;
   for (let y = Math.floor(p.y) - r; y <= Math.floor(p.y) + r; y++) for (let x = Math.floor(p.x) - r; x <= Math.floor(p.x) + r; x++) {
     const far = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y);
