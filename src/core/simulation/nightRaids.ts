@@ -153,6 +153,10 @@ export interface NightState {
   jobs?: Record<string, StatId>;
   /** 철거해서 다시 지어도 건설 경험을 주지 않을 건물 수. */
   razed?: Record<string, number>;
+  /** 재료를 덜 들여 만든 건물의 수(건물별). 철거할 때 그만큼은 덜 돌려준다. */
+  cheap?: Record<string, number>;
+  /** 건설 스탯으로 코어를 강화했다. */
+  fortified?: true;
   /** 이번 밤에 모두 쓰러진 적이 있다. 새벽 카드가 없다. */
   wiped?: boolean;
   /** 외다리 방어가 키우는 쪽(라디안). */
@@ -173,6 +177,8 @@ export interface WorkOrder {
   lv?: number;
   /** 쓴 재료. 취소하면 레벨까지 그대로 돌려준다. */
   used?: readonly UsedLot[];
+  /** 건설 스탯으로 재료를 덜 들인 건물. */
+  cheap?: true;
 }
 
 export const createNights = (): NightState => ({
@@ -181,7 +187,7 @@ export const createNights = (): NightState => ({
 });
 
 export const cloneNights = (n: NightState): NightState => ({
-  ...n, mastery: n.mastery && { ...n.mastery }, skills: n.skills && { ...n.skills }, stats: n.stats && { ...n.stats }, jobs: n.jobs && { ...n.jobs }, razed: n.razed && { ...n.razed }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
+  ...n, mastery: n.mastery && { ...n.mastery }, skills: n.skills && { ...n.skills }, stats: n.stats && { ...n.stats }, jobs: n.jobs && { ...n.jobs }, razed: n.razed && { ...n.razed }, cheap: n.cheap && { ...n.cheap }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
     kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o, ...(o.forge ? { forge: { ...o.forge, mats: [...o.forge.mats], ...(o.forge.part ? { part: { ...o.forge.part } } : {}) } } : {}) })), workshops: n.workshops && [...n.workshops],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
     outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events), sites: n.sites?.map((s) => ({ ...s })),

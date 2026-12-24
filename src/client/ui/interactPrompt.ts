@@ -106,6 +106,10 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
   const kind = sim.buildingMod(coord)?.kind;
+  if (hovered && (object === TileObjectType.SpikeTrap || object === TileObjectType.StickyBog)) {
+    const tuned = !!sim.world.getTile(coord).tuned;
+    if (tuned || (inReach && sim.canTune(coord))) return { ...at, key: tuned ? '' : '우클릭', action: tuned ? '손본 함정이에요' : '함정 손보기' };
+  }
   if (object === TileObjectType.Relay && hovered) {
     const name = buildingFor(object, kind)?.name ?? '연결기';
     const linked = sim.isLinked(coord);

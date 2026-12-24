@@ -112,6 +112,8 @@ export type PlayerAction =
   | { type: 'manage_outpost'; x: number; y: number; op: 'mine' | 'fort' | 'link' | 'collect' }
   | { type: 'pick_research'; id: string | null }
   | { type: 'upgrade_building'; x: number; y: number }
+  | { type: 'tune_building'; x: number; y: number }
+  | { type: 'fortify_core' }
   | { type: 'set_ammo'; ammo: 'pierce' | 'flame' | 'frost' }
   | { type: 'vote_card'; index: number }
   | { type: 'reroll_cards' }

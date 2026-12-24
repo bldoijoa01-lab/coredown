@@ -522,6 +522,14 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.tryBuild(buildingId, x, y);
   }
 
+  public requestTuneBuilding(x: number, y: number): void {
+    this.sim.tryTune(x, y);
+  }
+
+  public requestFortifyCore(): void {
+    this.sim.tryFortifyCore();
+  }
+
   public requestUpgradeBuilding(x: number, y: number): void {
     this.sim.upgradeBuilding(x, y);
   }
@@ -974,6 +982,14 @@ export class WebRtcClientTransport implements IGameTransport {
   }
   public requestBuild(buildingId: string, x: number, y: number): void {
     this.sendAction({ type: 'build', buildingId, x, y });
+  }
+
+  public requestTuneBuilding(x: number, y: number): void {
+    this.sendAction({ type: 'tune_building', x, y });
+  }
+
+  public requestFortifyCore(): void {
+    this.sendAction({ type: 'fortify_core' });
   }
 
   public requestUpgradeBuilding(x: number, y: number): void {

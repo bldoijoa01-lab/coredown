@@ -2025,6 +2025,8 @@ button.dawn-card:active { transform:translateY(-4px); }
 .unlocks b { flex:none; width:17px; text-align:right; font-weight:400; }
 .unlocks i { margin-left:auto; font-style:normal; font-size:9px; opacity:.8; }
 .unlocks .open { color:#b9e08c; }
+.skill .unlocks li { flex-wrap:wrap; row-gap:0; }
+.skill .unlocks small { flex-basis:100%; order:1; margin:-3px 0 4px; padding-left:24px; white-space:normal; line-height:1.5; font-size:10px; color:#c7ad82; }
 .unlocks .soon span { opacity:.65; }
 .job-panel { position:fixed; inset:0; z-index:26; display:grid; place-items:center; padding:12px; pointer-events:none; }
 .job-panel[hidden] { display:none; }

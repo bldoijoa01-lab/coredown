@@ -45,7 +45,16 @@ const least = (cut: number): number => Math.min(SKILL_FX.PACE_MOST, cut);
 export const gatherCut = (up: number): number => least(SKILL_FX.GATHER_PACE * up);
 export const carcassCut = (up: number): number => least(SKILL_FX.HUNT_PACE * up);
 
-export interface Unlock { readonly level: number; readonly name: string; /** 아직 만들지 않은 해금. */ readonly soon?: true }
+/** 레벨에 닿으면 열리는 것의 크기(초안). */
+export const BUILD_FX = {
+  QUICK: 5, TRAP: 10, STRONG: 15, SAVE: 20, TUNE: 25, FORTIFY: 30,
+  REPAIR: 1.6, SPIKE: 2, BOG: 0.35, STURDY: 1.3, THRIFT: 0.8, TURRET: 1.2, CORE: 1.5,
+} as const;
+export const GATHER_FX = { HIDE_AT: 5, ORE_AT: 10, CLAW_AT: 15, RARE_AT: 20, BOSS_AT: 25, DOUBLE_AT: 30, ORE: 0.15, RARE: 0.2 } as const;
+/** 재료 덜 듦: 값을 줄인다. 적어도 1개는 든다. */
+export const thriftCost = <T extends { readonly count: number }>(cost: readonly T[]): T[] => cost.map((c) => ({ ...c, count: Math.max(1, Math.ceil(c.count * BUILD_FX.THRIFT)) }));
+
+export interface Unlock { readonly level: number; readonly name: string; /** 무엇이 달라지는지. */ readonly desc?: string; /** 아직 만들지 않은 해금. */ readonly soon?: true }
 export interface StatSpec {
   readonly name: string;
   readonly icon: string;
@@ -56,7 +65,7 @@ export interface StatSpec {
   readonly gains: (up: number) => string;
   readonly unlocks: readonly Unlock[];
 }
-const u = (level: number, name: string): Unlock => ({ level, name });
+const u = (level: number, name: string, desc?: string): Unlock => ({ level, name, ...(desc ? { desc } : {}) });
 const soon = (level: number, name: string): Unlock => ({ level, name, soon: true });
 export const STATS: Record<StatId, StatSpec> = {
   combat: { name: '전투', icon: '⚔️', job: '앞에서 직접 싸워요', how: '적과 동물을 때리고 잡으면 올라요',
@@ -67,10 +76,20 @@ export const STATS: Record<StatId, StatSpec> = {
     unlocks: [u(1, '돌 도구·가죽옷'), u(5, '나무·끈 손질'), u(10, '원정 배낭·돌 갈기'), u(15, '갑옷·무두질'), soon(20, '특성 더 잘 살림'), u(25, '핵 갑옷'), soon(30, '특성 칸 하나 더')] },
   build: { name: '건설', icon: '🧱', job: '기지를 짓고 고쳐요', how: '건물을 짓고, 적에게 다친 건물을 고치면 올라요',
     gains: () => '',
-    unlocks: [u(1, '수리'), soon(5, '빠른 수리'), soon(10, '함정 손보기'), soon(15, '지은 건물 튼튼'), soon(20, '재료 덜 듦'), soon(25, '포탑 손보기'), soon(30, '핵심 건물 강화')] },
+    unlocks: [u(1, '수리'), u(5, '빠른 수리', `고치는 양 +${pct(BUILD_FX.REPAIR - 1)}%`),
+      u(10, '함정 손보기', '가시 피해 2배, 늪은 더 느리게. 놓을 때 저절로, 있던 것은 우클릭'),
+      u(15, '지은 건물 튼튼', `내가 지은 건물 체력 +${pct(BUILD_FX.STURDY - 1)}%`),
+      u(20, '재료 덜 듦', `건물을 만들 때 재료 −${pct(1 - BUILD_FX.THRIFT)}%`),
+      u(25, '포탑 손보기', `포탑 피해 +${pct(BUILD_FX.TURRET - 1)}%. 놓을 때 저절로, 있던 것은 우클릭`),
+      u(30, '핵심 건물 강화', `코어 창에서 코어 체력 +${pct(BUILD_FX.CORE - 1)}% (한 번)`)] },
   gather: { name: '채집', icon: '🌿', job: '좋은 재료를 구해 와요', how: '직접 캐고 사체를 채집하면 올라요',
     gains: (up) => (up ? `${pct(gatherCut(up))}% 빨리 캐고 ${pct(SKILL_FX.GATHER_BONUS * up)}% 확률로 하나 더, 사체는 ${pct(carcassCut(up))}% 빨리` : ''),
-    unlocks: [u(1, '나무·돌·가죽'), soon(5, '가죽 더 많이'), soon(10, '좋은 광석'), soon(15, '발톱·송곳니'), soon(20, '희귀 재료'), soon(25, '보스 부위 더'), soon(30, '한 번에 두 배')] },
+    unlocks: [u(1, '나무·돌·가죽'), u(5, '가죽 더 많이', '사체에서 가죽 +1'),
+      u(10, '좋은 광석', `돌·광석에서 좋은 재료 확률 +${pct(GATHER_FX.ORE)}%p`),
+      u(15, '발톱·송곳니', '발톱 +1, 송곳니는 꼭 나옴'),
+      u(20, '희귀 재료', `중장갑·공성 대장 사체에서 괴수 핵 확률 +${pct(GATHER_FX.RARE)}%p`),
+      u(25, '보스 부위 더', '보스 전용 재료 +1'),
+      u(30, '한 번에 두 배', '직접 캔 것과 사체의 재료가 2배 (보스 부위·가끔 나오는 것 빼고)')] },
 };
 
 /** 요리만 5단계 숙련으로 남는다. 누구나 올리고 직업과 상관없다. */
