@@ -473,6 +473,9 @@ export function applyClientAction(
     case 'process':
       sim.tryProcess(action.process, action.from, action.lv, action.times, playerId);
       break;
+    case 'choose_job':
+      sim.tryChooseJob(action.job, playerId);
+      break;
     case 'repair_weapon':
       sim.tryRepairWeapon(action.slot, playerId);
       break;

@@ -214,8 +214,10 @@ export interface Forge {
   readonly by: string;
   /** 만든 사람이 붙인 이름. */
   name?: string;
-  /** 부품 조합 무기: mats가 날·자루·끈이다. prep은 가공한 부품 비트, level은 만든 사람의 숙련 단계. */
+  /** 부품 조합 무기: mats가 날·자루·끈이다. prep은 가공한 부품 비트, level은 1 + 만든 사람의 제작 덤(statBoost). */
   part?: { readonly prep: number; readonly level: number; readonly dur: number; readonly max: number };
+  /** 스탯이 생기기 전에 만든 무기. 레벨이 낮아도 쓸 수 있다. */
+  readonly old?: true;
   /** 요리: 만든 사람의 요리 숙련 단계. 1이면 적지 않는다. */
   readonly cook?: number;
 }

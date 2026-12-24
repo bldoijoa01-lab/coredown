@@ -436,6 +436,9 @@ export class WebRtcHostTransport implements IGameTransport {
   public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string): void {
     this.sim.tryAssemble(type, mats, lvs, undefined, name);
   }
+  public requestChooseJob(job: string): void {
+    this.sim.tryChooseJob(job);
+  }
   public requestProcess(process: string, from: ItemId, lv: number, times: number): void {
     this.sim.tryProcess(process, from, lv, times);
   }
@@ -873,6 +876,9 @@ export class WebRtcClientTransport implements IGameTransport {
 
   public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string): void {
     this.sendAction({ type: 'assemble', weapon: type, mats, lvs, name });
+  }
+  public requestChooseJob(job: string): void {
+    this.sendAction({ type: 'choose_job', job });
   }
   public requestProcess(process: string, from: ItemId, lv: number, times: number): void {
     this.sendAction({ type: 'process', process, from, lv, times });
