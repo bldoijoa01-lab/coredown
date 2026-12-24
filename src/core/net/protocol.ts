@@ -1,3 +1,4 @@
+import type { Outfit } from '../combat/outfit';
 import { type PackedStock } from '../items/materialLevel';
 import type { Carcass, GatherState } from '../simulation/gathering';
 import type { ElevatorState } from '../simulation/underground';
@@ -189,6 +190,7 @@ export interface SerializedPlayerLiveState {
   readonly inventorySlots?: readonly ItemStack[];
   /** 팀원에게만: 손에 든 물건과 휘두르는 시간. */
   readonly heldItem?: ItemId;
+  readonly outfit?: Outfit;
   readonly swingTimer?: number;
   readonly attackTimer?: number;
 }

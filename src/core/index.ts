@@ -19,6 +19,7 @@ export * from './simulation/weather';
 export * from './simulation/farming';
 export * from './simulation/mountain';
 export * from './simulation/gathering';
+export * from './simulation/skills';
 export * from './simulation/bosses';
 export * from './simulation/wildlife';
 export * from './combat/forge';

@@ -5,9 +5,14 @@ import { Brush, groundShadow, mix, ramp, rgb, type Rgb } from './pixelRefine';
 const WHITE = rgb('#ffffff');
 
 /** step: 0은 선 자세, 1과 2는 번갈아 내딛는 발. */
-export function finePlayer(suit?: string, visor?: string, facing: PlayerFacing = 'down', step = 0): HTMLCanvasElement {
+/** 입은 옷과 배낭의 색. 투구와 유리는 늘 고른 색이라 누구인지 알아볼 수 있다. */
+export interface OutfitLook { readonly wear?: { readonly kind: 'hide' | 'plate' | 'core'; readonly main: string; readonly lining: string }; readonly pack?: string }
+
+export function finePlayer(suit?: string, visor?: string, facing: PlayerFacing = 'down', step = 0, look: OutfitLook = {}): HTMLCanvasElement {
   const b = new Brush(32, 40);
-  const shell = ramp(suit ?? '#e4ebf3'), vest = ramp(suit ?? '#ffab47'), cloth = ramp('#e07028'), pack = ramp('#a9582a');
+  const shell = ramp(suit ?? '#e4ebf3'), vest = ramp(suit ?? '#ffab47'), wear = look.wear, big = look.pack !== undefined;
+  const cloth = ramp(!wear ? '#e07028' : wear.kind === 'hide' ? wear.main : wear.lining), pack = ramp(look.pack ?? '#a9582a');
+  const main = ramp(wear?.main ?? '#b4c2cf'), trim = ramp(wear?.kind === 'hide' ? '#ead9b0' : '#6f7f92'), ember = ramp('#ff5a4a');
   const glass = ramp(visor ?? '#24c4f0'), boot = ramp('#46536c'), glove = ramp('#3a465c'), metal = ramp('#9fb0c2');
   const line = rgb('#171d29');
   const leg = (x: number, lift: boolean) => {
@@ -21,15 +26,40 @@ export function finePlayer(suit?: string, visor?: string, facing: PlayerFacing =
     // 목을 잡아 주는 테
     b.rect(cx - 7, 17, 14, 2, metal[1]!); b.rect(cx - 6, 17, 12, 1, metal[3]!);
   };
+  // 어깨판과 뿔: 갑옷에만 있다.
+  const shoulder = (x: number, w: number) => {
+    if (wear?.kind === 'hide') { b.plate(x, 18, w, 4, trim, 1); b.dot(x + 1, 21, trim[1]!); b.dot(x + w - 2, 21, trim[1]!); }
+    else if (wear) { b.plate(x, 17, w, 6, main, 1); b.rect(x + 1, 21, w - 2, 1, main[0]!); if (wear.kind === 'core') { b.rect(x + (w >> 1) - 1, 15, 2, 2, main[4]!); b.dot(x + (w >> 1), 19, ember[3]!); } }
+  };
+  const horn = (x: number, dir: number) => { if (wear?.kind === 'core') { b.rect(x, 3, 2, 4, main[2]!); b.rect(x + dir, 1, 2, 3, main[3]!); b.dot(x + dir * 2, 0, main[4]!); } };
+  /** 옷자락: 가죽옷은 털 단을 댄 자락, 갑옷은 겹친 판. */
+  const hem = (x: number, w: number) => {
+    if (!wear) return;
+    if (wear.kind === 'hide') { b.rect(x, 28, w, 3, cloth[2]!); b.rect(x, 28, w, 1, cloth[1]!); b.rect(x, 31, w, 1, trim[3]!); for (let i = 1; i < w; i += 3) b.dot(x + i, 31, trim[1]!); }
+    else for (let i = 0; i + 3 < w + 1; i += 4) b.plate(x + i, 28, 4, 4, main, 0);
+  };
+  /** 가슴: 가죽옷은 여민 끈 사이로 우주복이 보이고, 갑옷은 판이 덮는다. */
+  const chest = (x: number, w: number, mid: number) => {
+    if (!wear) return;
+    if (wear.kind === 'hide') {
+      b.rect(x, 19, w, 8, cloth[2]!); b.rect(mid - 1, 19, 3, 7, vest[2]!); b.rect(mid - 2, 19, 1, 8, cloth[4]!); b.rect(mid + 2, 19, 1, 8, cloth[0]!);
+      b.rect(mid - 2, 21, 5, 1, trim[3]!); b.rect(mid - 2, 24, 5, 1, trim[3]!); b.rect(x, 18, w, 2, trim[3]!); for (let i = 0; i < w; i += 2) b.dot(x + i, 19, trim[1]!);
+    } else {
+      b.plate(x, 18, w, 9, main, 1); b.rect(mid, 20, 1, 5, main[1]!); b.rect(x + 1, 25, w - 2, 1, main[1]!); b.dot(x + 1, 20, WHITE); b.dot(x + w - 2, 20, main[4]!);
+      if (wear.kind === 'core') { b.ball(mid + 0.5, 22, 2.6, 2.6, ember, 0); b.dot(mid - 1, 20, WHITE); } else b.rect(mid - 1, 21, 3, 2, vest[3]!);
+    }
+  };
   const lamp = (x: number) => { b.rect(x, 0, 2, 4, metal[1]!); b.rect(x, 0, 2, 2, '#ffd859'); b.dot(x, 0, rgb('#fff7cf')); };
   if (facing === 'side') {
     if (step === 0) { leg(12, false); leg(17, false); } else { leg(step === 1 ? 9 : 11, step === 2); leg(step === 1 ? 19 : 17, step === 1); }
-    b.plate(5, 16, 8, 14, pack, 2); b.rect(6, 21, 6, 1, pack[0]!); b.rect(7, 23, 3, 4, metal[2]!); b.dot(7, 23, WHITE);
+    if (big) { b.plate(1, 14, 12, 16, pack, 2); b.rect(2, 20, 10, 1, pack[0]!); b.plate(2, 22, 6, 6, pack, 1); b.rect(4, 24, 2, 1, metal[4]!); b.plate(2, 10, 9, 5, trim, 1); b.rect(5, 10, 1, 5, pack[0]!); }
+    else { b.plate(5, 16, 8, 14, pack, 2); b.rect(6, 21, 6, 1, pack[0]!); b.rect(7, 23, 3, 4, metal[2]!); b.dot(7, 23, WHITE); }
     b.plate(10, 18, 13, 12, cloth, 2);
     b.plate(13, 19, 10, 7, vest, 1); b.rect(10, 27, 13, 2, pack[0]!); b.rect(17, 27, 3, 2, metal[4]!);
     b.rect(20, 21, 2, 2, glass[3]!);
-    b.plate(12, 20, 6, 8, cloth, 2); b.plate(13, 26, 5, 4, glove, 1);
-    helmet(15.5);
+    chest(14, 9, 20); hem(10, 13);
+    b.plate(12, 20, 6, 8, cloth, 2); b.plate(13, 26, 5, 4, glove, 1); shoulder(11, 7);
+    helmet(15.5); horn(14, -1);
     b.ball(20, 10.5, 5, 5.6, [glass[0]!, glass[1]!, glass[2]!, glass[2]!, glass[3]!], 0);
     b.rect(20, 7, 3, 2, glass[4]!); b.rect(19, 14, 3, 1, glass[1]!); b.rect(21, 9, 2, 4, line); b.dot(21, 9, WHITE);
     b.rect(8, 9, 3, 4, metal[1]!); b.rect(8, 9, 2, 3, metal[3]!); b.rect(12, 3, 5, 1, shell[4]!); b.rect(10, 6, 1, 1, shell[4]!);
@@ -38,22 +68,28 @@ export function finePlayer(suit?: string, visor?: string, facing: PlayerFacing =
     leg(10, step === 1); leg(17, step === 2);
     b.plate(5, 19, 6, 9, cloth, 2); b.plate(21, 19, 6, 9, cloth, 2); b.plate(5, 26, 5, 4, glove, 1); b.plate(22, 26, 5, 4, glove, 1);
     b.plate(8, 18, 16, 12, cloth, 1); b.rect(9, 28, 14, 2, pack[0]!);
-    helmet(16);
+    hem(8, 16); shoulder(4, 7); shoulder(21, 7);
+    helmet(16); horn(7, -1); horn(23, 1);
     b.rect(11, 5, 5, 1, shell[4]!); b.rect(15, 2, 1, 13, shell[1]!); b.rect(16, 2, 1, 13, shell[3]!);
     // 등에 멘 산소통 두 개
-    b.plate(9, 16, 14, 12, pack, 2);
-    for (const x of [11, 17]) { b.plate(x, 17, 4, 9, metal, 1); b.rect(x, 20, 4, 1, metal[0]!); }
-    b.rect(12, 23, 2, 2, '#ffd859'); b.rect(18, 23, 2, 2, glass[3]!); b.rect(15, 18, 2, 1, metal[4]!);
+    if (big) {
+      b.plate(6, 13, 20, 17, pack, 2); b.rect(7, 20, 18, 1, pack[0]!); b.plate(9, 22, 14, 7, pack, 1); b.rect(14, 19, 4, 3, metal[3]!); b.rect(15, 20, 2, 1, metal[0]!);
+      b.plate(6, 9, 20, 5, trim, 2); b.rect(10, 9, 1, 5, pack[0]!); b.rect(21, 9, 1, 5, pack[0]!);
+    } else b.plate(9, 16, 14, 12, pack, 2);
+    if (!big) for (const x of [11, 17]) { b.plate(x, 17, 4, 9, metal, 1); b.rect(x, 20, 4, 1, metal[0]!); }
+    if (!big) { b.rect(12, 23, 2, 2, '#ffd859'); b.rect(18, 23, 2, 2, glass[3]!); b.rect(15, 18, 2, 1, metal[4]!); }
     lamp(9);
   } else {
-    b.plate(5, 17, 4, 11, pack, 1); b.plate(23, 17, 4, 11, pack, 1);
+    if (big) { b.plate(2, 14, 28, 15, pack, 3); b.plate(4, 11, 24, 5, trim, 2); } else { b.plate(5, 17, 4, 11, pack, 1); b.plate(23, 17, 4, 11, pack, 1); }
     leg(10, step === 1); leg(17, step === 2);
     b.plate(8, 18, 16, 12, cloth, 2);
     b.plate(10, 19, 12, 7, vest, 1); b.rect(15, 20, 1, 6, vest[1]!); b.rect(16, 20, 1, 6, vest[4]!);
     b.rect(12, 21, 2, 2, glass[3]!); b.dot(12, 21, WHITE); b.rect(18, 21, 3, 1, metal[4]!); b.rect(18, 23, 3, 1, metal[1]!);
     b.rect(8, 27, 16, 2, pack[0]!); b.rect(14, 27, 4, 2, metal[4]!); b.dot(15, 28, metal[0]!);
-    b.plate(5, 19, 5, 9, cloth, 2); b.plate(22, 19, 5, 9, cloth, 2); b.plate(5, 26, 5, 4, glove, 1); b.plate(22, 26, 5, 4, glove, 1);
-    helmet(16);
+    chest(9, 14, 16); hem(8, 16);
+    if (big) { b.rect(10, 18, 2, 9, pack[1]!); b.rect(20, 18, 2, 9, pack[1]!); b.dot(10, 22, metal[4]!); b.dot(20, 22, metal[4]!); }
+    b.plate(5, 19, 5, 9, cloth, 2); b.plate(22, 19, 5, 9, cloth, 2); b.plate(5, 26, 5, 4, glove, 1); b.plate(22, 26, 5, 4, glove, 1); shoulder(4, 7); shoulder(21, 7);
+    helmet(16); horn(7, -1); horn(23, 1);
     b.ball(16, 11, 7, 5.6, [line, glass[0]!, glass[0]!], 0); b.ball(16, 11, 6.2, 4.8, [glass[1]!, glass[1]!, glass[2]!, glass[2]!, glass[3]!], 0);
     b.rect(12, 8, 4, 2, glass[4]!); b.rect(12, 10, 2, 1, glass[4]!); b.dot(12, 8, WHITE); b.dot(20, 14, glass[4]!);
     for (const x of [13, 18]) { b.rect(x, 10, 2, 4, line); b.dot(x, 10, WHITE); }

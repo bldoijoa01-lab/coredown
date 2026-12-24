@@ -6,6 +6,7 @@ import {
 } from '../../core';
 import { FARM } from '../../core/simulation/farming';
 import { MATERIALS, TRAIT_NAMES } from '../../core/combat/forge';
+import { SKILLS, SKILL_IDS, SKILL_TOP } from '../../core/simulation/skills';
 import { CRAFTED, MASTERY_XP, PROCESSES, PROPS, PROP_NAMES, craftedByItem, type Prop } from '../../core/combat/crafted';
 import { LEVEL_RINGS, TOP_LEVEL } from '../../core/items/materialLevel';
 import { REGIONS } from '../../core/simulation/outposts';
@@ -79,7 +80,7 @@ function sourcesOf(id: ItemId): Line[] {
     lines.push([`${place}의 `, goto('forge', '골라 만들기'), `: ${made.parts.map((p) => p.name).join('·')} 재료를 골라요${made.era ? ` (${made.era}시대 필요)` : ''}`, ...(made.extra ? [' · ', ...cost(made.extra)] : []), ...(made.chips ? [` · 고대 칩 ${made.chips}`] : [])]);
     if (made.metal === id) lines.push([`${made.parts[0]!.name}에 `, link(ItemId.IronOre), ' 같은 쇠붙이를 넣으면 이것이 돼요']);
   }
-  for (const p of PROCESSES.filter((p) => p.to === id)) lines.push([`${BENCH_NAMES[1]}의 `, goto('prepare', '손질'), ` ‘${p.name}’: `, ...p.from.flatMap((f, i): Segment[] => [...(i ? [' 또는 '] : []), link(f)]), ` ${p.cost}개${p.level > 1 ? ` (숙련 ${p.level}단계부터)` : ''}`]);
+  for (const p of PROCESSES.filter((p) => p.to === id)) lines.push([`${BENCH_NAMES[1]}의 `, goto('prepare', '손질'), ` ‘${p.name}’: `, ...p.from.flatMap((f, i): Segment[] => [...(i ? [' 또는 '] : []), link(f)]), ` ${p.cost}개${p.level > 1 ? ` (${SKILLS[p.skill ?? 'craft'].name} 숙련 ${p.level}단계부터)` : ''}`]);
   const relic = findRelic(id);
   if (relic) lines.push([`${RELIC_PLACES[relic.from]}에서 먼저 나와요. 만들 수 없고 월드마다 하나뿐이에요.`], [goto('relics', '전설 장비가 나오는 곳')]);
   for (const extra of EXTRA_SOURCES[id] ?? []) lines.push(extra);
@@ -480,14 +481,20 @@ const topics: Entry[] = [
       ...(Object.keys(PROPS) as Prop[]).map((p): Line => [`${PROP_NAMES[p]}: `, ...(Object.keys(PROPS[p]).map(Number) as ItemId[]).filter((id) => !isParkedItem(id)).slice(0, 9).flatMap((id, i): Segment[] => [...(i ? [', '] : []), link(id)])]),
       ['날은 피해, 자루는 속도와 길이, 끈은 내구도를 정해요. 옷은 판과 옷감이 막아 주는 정도를 정하고, 요리는 재료가 회복량과 효과 시간을 정해요.'],
       ['재료마다 특성이 있어요. 같은 특성이 겹치거나 짝이 맞으면 더 세져요.'],
-      [`만들수록 숙련이 올라요(모두 ${MASTERY_XP.length}단계). 숙련이 높으면 더 세고 오래가요.`],
+      [`무기·도구·옷을 만들수록 제작 숙련이 올라요(모두 ${MASTERY_XP.length}단계). 숙련이 높으면 더 세고 오래가요.`],
       ['무기·도구·옷은 쓸 때마다 닳아요. 다 닳으면 힘이 절반이 돼요. 제작소 곁에서 ‘내 물건 고치기’로 고쳐요.']],
     tips: [['맨손 창·돌 도구·화살은 ‘전체’ 목록에서 재료를 고르지 않고 바로 만들 수 있어요.'], ['만든 무기를 들고 동료를 우클릭하면 선물해요. 만든 사람 이름이 남아요.']],
   }),
   topic('살아남기', 'prepare', '재료 손질', {
     what: [['제작소 곁에서 C를 눌러 ‘손질’에서 재료를 다듬어요. 여러 개를 맡겨 두고 다른 일을 해도 돼요.'],
-      ...PROCESSES.map((p): Line => [`${p.name}: `, link(p.to), ` — ${p.effect}${p.level > 1 ? ` (숙련 ${p.level}단계부터)` : ''}`]),
+      ...PROCESSES.map((p): Line => [`${p.name}: `, link(p.to), ` — ${p.effect}${p.level > 1 ? ` (${SKILLS[p.skill ?? 'craft'].name} 숙련 ${p.level}단계부터)` : ''}`]),
       ['손질해도 재료의 레벨은 그대로예요. 다 되면 팀 창고로, 먹을 것은 가방으로 와요.']],
+  }),
+  topic('살아남기', 'skills', '숙련과 옷차림', {
+    what: [['숙련은 하는 일마다 따로 올라요. C를 눌러 ‘캐릭터’에서 봐요. 사람마다 따로 쌓여요.'],
+      ...SKILL_IDS.map((id): Line => [`${SKILLS[id].name}: ${SKILLS[id].how}. ${SKILL_TOP}단계가 되면 ${SKILLS[id].gains(SKILL_TOP - 1)}.`]),
+      ['가방에 둔 옷 가운데 가장 잘 막아 주는 것을 입어요. ', link(ItemId.HideArmor), '과 갑옷은 넣은 재료의 색으로 캐릭터에 보이고, 멘 배낭도 보여요.']],
+    tips: [['옷을 만들기 전에 재료를 바꿔 보면 입은 모습이 미리 보여요.']],
   }),
   topic('살아남기', 'bag', '가방', {
     what: [[`가방은 ${BAG.SLOTS}칸이고, `, link(ItemId.Backpack), `을 메면 ${BAG.PACK}칸이 늘어요.`],

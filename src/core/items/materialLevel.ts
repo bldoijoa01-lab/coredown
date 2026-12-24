@@ -19,7 +19,7 @@ export function sameKind(a: ItemStack, b: ItemStack): boolean {
   if (a.id !== b.id || levelOf(a) !== levelOf(b)) return false;
   if (!a.forge && !b.forge) return true;
   if (!a.forge || !b.forge || a.forge.part || b.forge.part || a.forge.name || b.forge.name) return false;
-  return a.forge.mats.join() === b.forge.mats.join() && (a.forge.lvs ?? []).join() === (b.forge.lvs ?? []).join();
+  return (a.forge.cook ?? 1) === (b.forge.cook ?? 1) && a.forge.mats.join() === b.forge.mats.join() && (a.forge.lvs ?? []).join() === (b.forge.lvs ?? []).join();
 }
 
 /** 쓰거나 돌려준 재료 한 뭉치: [재료, 레벨, 수]. */

@@ -113,14 +113,14 @@ export const PREP = { DAMAGE: 1.12, SPEED: 0.93, DUR: 1.3, COST: 1.5, TRAIT: 1.5
 /** 손질: 재료를 미리 다듬어 더 좋은 재료로 바꾼다. 레벨은 넣은 재료를 그대로 따른다. */
 export interface ProcessSpec {
   readonly id: string; readonly name: string; readonly from: readonly ItemId[]; readonly cost: number; readonly to: ItemId;
-  readonly seconds: number; /** 필요한 제작 숙련. */ readonly level: number; readonly effect: string;
+  readonly seconds: number; /** 필요한 숙련 단계. */ readonly level: number; /** 어느 숙련인지. 없으면 제작. */ readonly skill?: 'cook'; readonly effect: string;
 }
 export const PROCESSES: readonly ProcessSpec[] = [
   { id: 'trim', name: '나무 다듬기', from: [ItemId.Wood, ItemId.GlowWood, ItemId.CrystalWood], cost: 2, to: ItemId.Plank, seconds: 2, level: 1, effect: '자루에 쓰면 더 빠르고 길어요' },
   { id: 'twist', name: '끈 꼬기', from: [ItemId.Fiber], cost: 3, to: ItemId.Rope, seconds: 2, level: 1, effect: '끈에 쓰면 오래가요' },
-  { id: 'roast', name: '고기 굽기', from: [ItemId.Meat], cost: 1, to: ItemId.RoastMeat, seconds: 3, level: 1, effect: '그냥 먹어도 되고, 요리하면 많이 회복해요' },
+  { id: 'roast', name: '고기 굽기', from: [ItemId.Meat], cost: 1, to: ItemId.RoastMeat, seconds: 3, level: 1, skill: 'cook', effect: '그냥 먹어도 되고, 요리하면 많이 회복해요' },
   { id: 'grind', name: '돌 갈기', from: [ItemId.Stone], cost: 2, to: ItemId.SharpStone, seconds: 2, level: 2, effect: '날에 쓰면 더 아프고 날카로워요' },
-  { id: 'dry', name: '고기 말리기', from: [ItemId.Meat], cost: 1, to: ItemId.DriedMeat, seconds: 5, level: 2, effect: '요리하면 효과가 오래가요' },
+  { id: 'dry', name: '고기 말리기', from: [ItemId.Meat], cost: 1, to: ItemId.DriedMeat, seconds: 5, level: 2, skill: 'cook', effect: '요리하면 효과가 오래가요' },
   { id: 'tan', name: '가죽 무두질', from: [ItemId.Hide], cost: 2, to: ItemId.Leather, seconds: 4, level: 3, effect: '끈·옷감에 쓰면 가장 질겨요' },
 ];
 export const PROCESS_MAX = 20;

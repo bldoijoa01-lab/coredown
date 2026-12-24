@@ -1,3 +1,4 @@
+import { NO_OUTFIT } from '../combat/outfit';
 import { packStock, unpackStock } from '../items/materialLevel';
 import { Inventory } from '../items/inventory';
 import { ItemId } from '../items/itemTypes';
@@ -60,7 +61,7 @@ export function buildStatePacket(
     if (p.id === recipientPlayerId) {
       players.push({ ...base, inventorySlots: p.inventory.getSlotsSnapshot() });
     } else {
-      players.push({ ...base, heldItem: p.heldItemId, swingTimer: p.swingCooldownTimer, attackTimer: p.attackCooldownTimer });
+      players.push({ ...base, heldItem: p.heldItemId, outfit: p.outfit, swingTimer: p.swingCooldownTimer, attackTimer: p.attackCooldownTimer });
     }
   }
 
@@ -293,8 +294,10 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     if (sp.inventorySlots) {
       p.inventory.replaceAllSlots(sp.inventorySlots);
       p.sharedHeldItem = null;
+      p.sharedOutfit = null;
     } else {
       p.sharedHeldItem = sp.heldItem ?? ItemId.None;
+      p.sharedOutfit = sp.outfit ?? NO_OUTFIT;
       p.swingCooldownTimer = sp.swingTimer ?? 0;
       p.attackCooldownTimer = sp.attackTimer ?? 0;
     }

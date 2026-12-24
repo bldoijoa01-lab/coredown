@@ -216,6 +216,8 @@ export interface Forge {
   name?: string;
   /** 부품 조합 무기: mats가 날·자루·끈이다. prep은 가공한 부품 비트, level은 만든 사람의 숙련 단계. */
   part?: { readonly prep: number; readonly level: number; readonly dur: number; readonly max: number };
+  /** 요리: 만든 사람의 요리 숙련 단계. 1이면 적지 않는다. */
+  readonly cook?: number;
 }
 
 export interface ItemStack {
