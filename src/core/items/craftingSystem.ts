@@ -594,6 +594,8 @@ export const CORE_UPGRADE_COSTS: Record<2 | 3, readonly RecipeIngredient[]> = {
     { id: ItemId.IronOre, count: 40 },
   ],
 };
+/** 건설 30의 코어 강화(초안). */
+export const CORE_FORTIFY_COST: readonly RecipeIngredient[] = [{ id: ItemId.Stone, count: 200 }, { id: ItemId.IronIngot, count: 40 }, { id: ItemId.MechanicalPart, count: 10 }];
 
 export const CORE_MODULE_ITEMS: Record<'scanner' | 'barrier' | 'repair_drone', ItemId> = {
   scanner: ItemId.ScannerModuleItem,

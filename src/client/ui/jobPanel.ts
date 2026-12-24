@@ -7,9 +7,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
 const WAIT_MS = 3000;
 
 /** 해금 한 줄. 아직 만들지 않은 것은 '준비 중'이라고 적는다. */
-export function unlockLine(unlock: Unlock, level: number): HTMLElement {
+export function unlockLine(unlock: Unlock, level: number, full = false): HTMLElement {
   const line = el('li', unlock.soon ? 'soon' : level >= unlock.level ? 'open' : '');
-  line.append(el('b', '', String(unlock.level)), el('span', '', unlock.name), ...(unlock.soon ? [el('i', '', '준비 중')] : []));
+  line.append(el('b', '', String(unlock.level)), el('span', '', unlock.name), ...(full && unlock.desc ? [el('small', '', unlock.desc)] : []), ...(unlock.soon ? [el('i', '', '준비 중')] : []));
   return line;
 }
 

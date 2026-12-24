@@ -1,5 +1,5 @@
 import { CRAFTED } from '../../core/combat/crafted';
-import { AMMO_COST, ASSEMBLY, BUILDINGS, CORE_UPGRADE_COSTS, CraftingSystem, ItemId, OUTPOST, RESEARCH, SMELTING, getItemDefinition } from '../../core';
+import { AMMO_COST, ASSEMBLY, BUILDINGS, CORE_FORTIFY_COST, CORE_UPGRADE_COSTS, CraftingSystem, ItemId, OUTPOST, RESEARCH, SMELTING, getItemDefinition } from '../../core';
 
 import { MATERIALS, TRAIT_NAMES } from '../../core/combat/forge';
 
@@ -12,7 +12,7 @@ export function currentUses(id: ItemId): { build: string[]; auto: string[]; craf
   const smelted = SMELTING.RECIPES.find(([ore]) => ore === id);
   return {
     build: [...BUILDINGS.filter((b) => has(b.cost)).map((b) => b.name), ...(has(OUTPOST.LINK_COST) ? ['장거리 전송'] : [])],
-    auto: [...(has([...CORE_UPGRADE_COSTS[2], ...CORE_UPGRADE_COSTS[3]]) ? ['기지 올리기'] : []),
+    auto: [...(has([...CORE_UPGRADE_COSTS[2], ...CORE_UPGRADE_COSTS[3]]) ? ['기지 올리기'] : []), ...(has(CORE_FORTIFY_COST) ? ['코어 강화'] : []),
       ...(AMMO_COST.pierce === id ? ['관통 포탄'] : []), ...(smelted ? [`용광로에서 ${nameOf(smelted[1])}`] : []), ...(has(ASSEMBLY.PARTS) ? ['조립기에서 기계 부품'] : []),
       ...(AMMO_COST.flame === id ? ['화염탄·냉기탄'] : [])],
     craft: [...new Set([...crafted.filter((r) => has(r.ingredients)).map((r) => r.outputId), ...CRAFTED.filter((c) => has(c.extra ?? [])).map((c) => c.item)])],

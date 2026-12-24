@@ -83,7 +83,8 @@ describe('스탯과 직업', () => {
     const first = hunt(1, 1), last = hunt(15, 15);
     expect(first).toMatchObject({ chance: 0.6, gained: 108 });
     expect(last.damage).toBeGreaterThan(first.damage);
-    expect(last.chance).toBe(1);
+    // 채집 15면 송곳니가 꼭 나온다.
+    expect(last.chance).toBeUndefined();
   });
 
   it('채집이 높으면 채집이 빨리 끝난다', () => {

@@ -40,6 +40,8 @@ import {
   openedByEra,
   CORE_LEVELS,
   CORE_UPGRADE_COSTS,
+  CORE_FORTIFY_COST,
+  BUILD_FX,
   DIFFICULTY_MODIFIERS,
   GamePhase,
   HOTBAR_SLOT_COUNT,
@@ -1108,7 +1110,7 @@ export class Stage1Hud {
   private renderCoreUpgrade(sim: GameSimulation, panel: HTMLElement, level: number): void {
     const label = this.createEl('div', 'inv-section-label');
     label.textContent = `기지 업그레이드 · 코어 Lv.${level}`;
-    if (level >= 3) { panel.append(label); return; }
+    if (level >= 3) { panel.append(label); this.renderFortify(sim, panel); return; }
     const next = (level + 1) as 2 | 3;
     const cost = CORE_UPGRADE_COSTS[next];
     const guide = this.createEl('p', 'core-upgrade-guide');
@@ -1121,6 +1123,22 @@ export class Stage1Hud {
     button.textContent = ready ? `코어 Lv.${next}로 올리기` : '재료가 더 필요해요';
     button.onclick = () => { this.transport.requestUpgradeCore(); this.forceRefresh(); };
     panel.append(label, guide, button);
+    this.renderFortify(sim, panel);
+  }
+
+  /** 건설 30: 코어 강화. 할 수 있는 사람에게만 보인다. */
+  private renderFortify(sim: GameSimulation, panel: HTMLElement): void {
+    const more = `최대 체력 +${Math.round((BUILD_FX.CORE - 1) * 100)}%`, guide = this.createEl('p', 'core-upgrade-guide');
+    if (sim.nights?.fortified) { guide.textContent = `강화한 코어 · ${more}`; panel.append(guide); return; }
+    if (sim.statLevel('build') < BUILD_FX.FORTIFY) return;
+    guide.textContent = `코어 강화: ${more}. ${CORE_FORTIFY_COST.map(({ id, count }) => `${getItemDefinition(id).displayName} ${Math.min(count, sim.teamCount(id))}/${count}`).join(' · ')}`;
+    const ready = CORE_FORTIFY_COST.every(({ id, count }) => sim.teamCount(id) >= count), button = document.createElement('button');
+    button.className = `btn ${ready ? 'btn-primary' : 'btn-disabled'}`;
+    button.style.width = '100%';
+    button.disabled = !ready;
+    button.textContent = ready ? '코어 강화하기' : '강화할 재료가 더 필요해요';
+    button.onclick = () => { this.transport.requestFortifyCore(); this.forceRefresh(); };
+    panel.append(guide, button);
   }
 
   /** 누가 창고를 얼마나 썼는지. 가장 최근 것부터 보여 준다. */
@@ -1831,7 +1849,7 @@ export class Stage1Hud {
         sig += `${sim.teamCount(reqId)},`;
       }
     }
-    if (coreOpen) sig += `|${sim.coreState?.level}|${sim.player.inventory.countOf(ItemId.Wood)}|${sim.player.inventory.countOf(ItemId.Stone)}|${sim.practicing}|${sim.nights?.great}|${sim.nights?.greatVotes?.join()}|${sim.nights?.tier}|${sim.nights?.greatDue}|${sim.isNight()}|${sim.getConnectedPlayers().length}|${packStock(sim.stock).join()}`;
+    if (coreOpen) sig += `|${sim.coreState?.level}|${sim.nights?.fortified}|${sim.statLevel('build')}|${sim.player.inventory.countOf(ItemId.Wood)}|${sim.player.inventory.countOf(ItemId.Stone)}|${sim.practicing}|${sim.nights?.great}|${sim.nights?.greatVotes?.join()}|${sim.nights?.tier}|${sim.nights?.greatDue}|${sim.isNight()}|${sim.getConnectedPlayers().length}|${packStock(sim.stock).join()}`;
     if (sig === this.lastSideSig) return;
     this.lastSideSig = sig;
     const opening = !this.sideModalEl.childElementCount;

@@ -20,6 +20,7 @@ import { weatherAt, type Weather } from './weather';
 import { BALANCE, CORE_LEVELS, getSolarEfficiency, type Difficulty } from '../config/balance';
 import {
   CORE_MODULE_ITEMS,
+  CORE_FORTIFY_COST,
   CORE_UPGRADE_COSTS,
   CraftingSystem,
   type CraftingRecipe,
@@ -56,8 +57,8 @@ import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './
 import { WILD } from './wildlife';
 import { CAVE, DEN, HIVE, HIVE_NAME, SITE_NAMES, WRECK, caveLayout, hiveLayout, hiveReward, hiveStage, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark, ROAD, TRAP, trapSpots } from './expeditions';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
-import { COOK, JOB_LEVEL, SKILL_FX, STATS, STAT_XP, STAT_XP_TOP, adoptStats, carcassCut, cookLevelOf, gatherCut, isStatId, processNeed, statBoost, statLevelOf, statXpFor, type StatId } from './skills';
-import { FINE_OF, GATHER, carcassName, carcassYields, isGatherable, pickSeconds, type Carcass, type GatherState, type Yield } from './gathering';
+import { BUILD_FX, COOK, GATHER_FX, thriftCost, JOB_LEVEL, SKILL_FX, STATS, STAT_XP, STAT_XP_TOP, adoptStats, carcassCut, cookLevelOf, gatherCut, isStatId, processNeed, statBoost, statLevelOf, statXpFor, type StatId } from './skills';
+import { FINE_OF, GATHER, carcassName, carcassYields, perkYields, isGatherable, pickSeconds, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
 import { isCrashLayout, CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
 import { PowerGrid, type PowerComponentStats, type PowerEvent, type PowerNodeKind } from './powerSystem';
@@ -285,6 +286,7 @@ const LEDGER_MAX = 80;
 export const DODGE = { DAMAGE: 1.8, SECONDS: 3, COOLDOWN: 0.4 } as const;
 
 /** 벽은 업그레이드하면 종류가 바뀌므로 하나로 센다. */
+const TRAPS: ReadonlySet<TileObjectType> = new Set([TileObjectType.SpikeTrap, TileObjectType.StickyBog]);
 const razeKey = (spec: BuildingSpec): string => (WALLS.has(spec.object) ? 'wall' : spec.id);
 const WALLS: ReadonlySet<TileObjectType> = new Set([TileObjectType.WoodWall, TileObjectType.StoneWallBuilt, TileObjectType.ReinforcedWall, TileObjectType.GlassWall]);
 
@@ -394,7 +396,7 @@ export class GameSimulation {
   /** 이번 밤에 부서진 구조물. 새벽 결산과 자가 수리에 쓴다. */
   private raidFieldCache: { core: TileCoord; at: number; x0: number; y0: number; steps: Int16Array } | null = null;
   private readonly raidWaypoints = new WeakMap<EnemyEntity, { x: number; y: number; direct: boolean; until: number }>();
-  private nightLosses: Array<{ coord: TileCoord; object: TileObjectType; vein?: TileObjectType; mod?: BuildingMod; size?: TileSize }> = [];
+  private nightLosses: Array<{ coord: TileCoord; object: TileObjectType; vein?: TileObjectType; mod?: BuildingMod; size?: TileSize; maxHp: number; tuned?: true }> = [];
   /** 이번 틱에 코어가 깨졌다. 적을 도는 중에는 치우지 않는다. */
   private coreFell = false;
   /** 사람이 스스로 때린 건물의 피해. */
@@ -3551,7 +3553,7 @@ export class GameSimulation {
     }
 
     if (toolKind === ToolKind.Wrench) {
-      if (this.tryRepairStructure(target, (repairPower || 25) * (this.hasCard('mechanic') ? CARD_FX.MECHANIC_REPAIR : 1), p.id)) {
+      if (this.tryRepairStructure(target, (repairPower || 25) * this.repairScale(p.id), p.id)) {
         p.swingCooldownTimer = p.swingInterval * pace;
         return;
       }
@@ -3667,11 +3669,16 @@ export class GameSimulation {
   public get dangerLevel(): number { return Math.min(TOP_LEVEL, 1 + Math.floor(((this.nights?.night ?? 1) - 1) / 5)); }
 
   /** 채집 창에 보여 줄 이름과 얻는 것. */
+  private gatherPerkLevel(playerId: string): number { return this.nights ? this.statLevel('gather', playerId) : 1; }
+
+  /** 땅에서 직접 캔 재료의 수. 채집 30이면 두 배. */
+  private dugCount(count: number, p: PlayerState): number { return this.gatherPerkLevel(p.id) >= GATHER_FX.DOUBLE_AT ? count * 2 : count; }
+
   public gatherInfo(gather: GatherState, playerId = this.localPlayerId): { title: string; items: Yield[] } | null {
     if (gather.carcass !== null) {
       const body = this.carcasses.find((c) => c.id === gather.carcass);
       const more = SKILL_FX.HUNT_CHANCE * this.boostOf('gather', playerId);
-      return body ? { title: carcassName(body), items: carcassYields(body.kind, body.leader, body.boss, body.how, body.rare).map((y) => (y.chance === undefined ? y : { ...y, chance: Math.min(1, y.chance + more) })) } : null;
+      return body ? { title: carcassName(body), items: perkYields(carcassYields(body.kind, body.leader, body.boss, body.how, body.rare).map((y) => (y.chance === undefined ? y : { ...y, chance: Math.min(1, y.chance + more) })), this.gatherPerkLevel(playerId), body) } : null;
     }
     const def = getObjectDefinition(gather.object), amount = this.world.generator.dropsOf(gather.object);
     const items: Yield[] = [];
@@ -3679,7 +3686,7 @@ export class GameSimulation {
     if (def.secondaryDrop !== ItemId.None) items.push({ id: def.secondaryDrop, count: amount.secondary });
     const fine = FINE_OF[def.primaryDrop];
     if (fine !== undefined) items.push({ id: fine, count: 1, chance: GATHER.FINE_CHANCE + SKILL_FX.GATHER_FINE * this.boostOf('gather', playerId) });
-    return { title: def.displayName, items };
+    return { title: def.displayName, items: perkYields(items, this.gatherPerkLevel(playerId)) };
   }
 
   private tickGather(p: PlayerState, dt: number): void {
@@ -3769,6 +3776,59 @@ export class GameSimulation {
   }
 
   /** 우클릭을 누르고 있으면 겨눈 건물을 고친다. 재료는 들지 않는다. */
+  private canBuild(level: number, playerId: string): boolean { return !!this.nights && this.statLevel('build', playerId) >= level; }
+
+  private repairScale(playerId: string): number {
+    return (this.hasCard('mechanic') ? CARD_FX.MECHANIC_REPAIR : 1) * (this.canBuild(BUILD_FX.QUICK, playerId) ? BUILD_FX.REPAIR : 1);
+  }
+
+  /** 지금 그 사람이 이 건물을 손볼 수 있는지(함정 10, 포탑 25). */
+  public canTune(coord: TileCoord, playerId = this.localPlayerId): boolean {
+    const tile = this.world.getTile(coord);
+    const need = TRAPS.has(tile.object) ? BUILD_FX.TRAP : tile.object === TileObjectType.Turret ? BUILD_FX.TUNE : null;
+    return need !== null && !tile.tuned && this.canBuild(need, playerId);
+  }
+
+  /** 함정이나 포탑을 손본다. 함정은 둘레 8칸의 함정도 함께. */
+  public tryTune(x: number, y: number, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    if (!p?.isAlive || !Number.isInteger(x) || !Number.isInteger(y)) return false;
+    const target = { x, y, layer: p.layer };
+    if (!this.world.isInBounds(target)) return false;
+    const at = this.world.anchorOf(target);
+    if (this.distanceTo(at, playerId) > 6) return false;
+    const trap = TRAPS.has(this.world.getTile(at).object), spots = [at];
+    if (trap) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) spots.push(offsetTile(at, dx, dy));
+    let done = 0;
+    for (const spot of spots) {
+      if (!this.world.isInBounds(spot) || !this.canTune(spot, playerId) || TRAPS.has(this.world.getTile(spot).object) !== trap) continue;
+      this.world.setTile(spot, { ...this.world.getTile(spot), tuned: true });
+      done += 1;
+    }
+    if (done) this.emitToast(trap ? `함정 ${done}개를 손봤어요.` : `포탑을 손봤어요. 피해 +${Math.round((BUILD_FX.TURRET - 1) * 100)}%`, playerId);
+    return done > 0;
+  }
+
+  /** 건설 30: 재료를 들여 코어의 최대 체력을 한 번 올린다. */
+  public tryFortifyCore(playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId), core = this.coreState, at = this.coreCoord;
+    if (!p?.isAlive || !core || !at || !this.nights || this.nights.fortified || !this.canBuild(BUILD_FX.FORTIFY, playerId)) return false;
+    if (p.layer !== at.layer || Math.hypot(at.x + 0.5 - p.x, at.y + 0.5 - p.y) > BALANCE.ROCKET_BOARD_RADIUS) {
+      this.emitToast('코어 곁에서 강화할 수 있어요.', playerId);
+      return false;
+    }
+    const short = CORE_FORTIFY_COST.find(({ id, count }) => this.teamCount(id, playerId) < count);
+    if (short) {
+      this.emitToast(`재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`, playerId);
+      return false;
+    }
+    this.spend(p, CORE_FORTIFY_COST);
+    this.nights.fortified = true;
+    this.setCoreLevel(core.level);
+    this.emitToast(`${p.name}님이 코어를 강화했어요! 최대 체력 ${core.maxHp}`);
+    return true;
+  }
+
   private handRepair(p: PlayerState, dt: number, inp: PlayerInputState, reviving: ReadonlyMap<string, PlayerState>): void {
     const busy = !inp.interactHeld || [...reviving.values()].includes(p);
     const target = busy ? null : this.getAimedTile(inp.aimWorldX, inp.aimWorldY, p.id);
@@ -3776,7 +3836,7 @@ export class GameSimulation {
     const time = (this.repairTimers.get(p.id) ?? 0) + dt;
     if (time < HAND_REPAIR.SECONDS) { this.repairTimers.set(p.id, time); return; }
     this.repairTimers.set(p.id, 0);
-    const amount = HAND_REPAIR.HP * (this.hasCard('mechanic') ? CARD_FX.MECHANIC_REPAIR : 1);
+    const amount = HAND_REPAIR.HP * this.repairScale(p.id);
     this.tryRepairStructure(target, amount, p.id, true);
     // 벽이나 문을 가리키면 둘레 8칸의 벽·문도 함께 고친다.
     const aimed = this.world.getTile(target).object;
@@ -4168,11 +4228,24 @@ export class GameSimulation {
     if (buildingId === 'rocket' && this.rocketState) return '탈출 로켓은 하나만 지을 수 있어요.';
     if ((this.nights.orders?.length ?? 0) >= ORDER_CAP) return `예약은 ${ORDER_CAP}개까지예요.`;
     if ((spec.chips ?? 0) > this.chips) return `고대 칩 ${spec.chips}개가 필요해요. 원정 상자나 추락 화물에서 찾아요.`;
-    const short = spec.cost.find((cost) => this.teamCount(cost.id, playerId) < cost.count);
+    const short = this.buildCost(spec, playerId).find((cost) => this.teamCount(cost.id, playerId) < cost.count);
     return short ? `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요` : null;
   }
 
   /** 제작소에 예약한다. 재료는 지금 창고(모자라면 가방)에서 빠진다. 예약한 수를 돌려준다. */
+  /** 그 사람이 이 건물을 만들 때 드는 재료. 건설 20이면 덜 든다. */
+  public buildCost(spec: BuildingSpec, playerId = this.localPlayerId): BuildingSpec['cost'] {
+    return this.canBuild(BUILD_FX.SAVE, playerId) ? thriftCost(spec.cost) : spec.cost;
+  }
+
+  /** 덜 들여 만든 건물의 수를 센다. 뺄 것이 없으면 false. */
+  private countCheap(id: string, by: 1 | -1): boolean {
+    const all = (this.nights!.cheap ??= {}), left = (all[id] ?? 0) + by;
+    if (left < 0) return false;
+    if (left) all[id] = left; else delete all[id];
+    return true;
+  }
+
   public orderBuilding(buildingId: string, count = 1, playerId = this.localPlayerId): number {
     if (!Number.isInteger(count) || count < 1) return 0;
     let done = 0;
@@ -4183,11 +4256,13 @@ export class GameSimulation {
         break;
       }
       const player = this.players.get(playerId)!, spec = findBuilding(buildingId)!;
-      const used = this.spend(player, spec.cost);
+      const cheap = this.canBuild(BUILD_FX.SAVE, playerId);
+      const used = this.spend(player, this.buildCost(spec, playerId));
+      if (cheap) this.countCheap(spec.id, 1);
       this.spendChips(spec.chips ?? 0);
       // 제작소는 손으로 바로 만든다.
       if (DIRECT_BUILDINGS.has(buildingId)) this.grantRewards(player, [{ id: spec.item, count: 1 }]);
-      else (this.nights!.orders ??= []).push({ id: buildingId, owner: playerId, left: BUILD_SECONDS[buildingId] ?? 10, used });
+      else (this.nights!.orders ??= []).push({ id: buildingId, owner: playerId, left: BUILD_SECONDS[buildingId] ?? 10, used, ...(cheap ? { cheap: true as const } : {}) });
     }
     // 예전에 지은 작업대도 제작소로 센다.
     if (done) this.noteNearWorkshops(playerId);
@@ -4212,6 +4287,7 @@ export class GameSimulation {
     const spec = this.orderSpec(buildingId, orders[index]!);
     if (!spec) return false;
     const [order] = orders.splice(index, 1);
+    if (order!.cheap) this.countCheap(buildingId, -1);
     // 쓴 재료를 레벨까지 그대로 돌려준다. 예전 저장의 예약에는 쓴 기록이 없다.
     const lots: readonly UsedLot[] = order!.used ?? spec.cost.map(({ id, count }) => [id, 1, count] as const);
     for (const [id, lv, count] of lots) {
@@ -4325,6 +4401,16 @@ export class GameSimulation {
     }
   }
 
+  /** 지은 사람의 건설 스탯을 건물에 남긴다: 튼튼함(15), 손본 함정(10)·포탑(25). */
+  private finishBuilding(p: PlayerState, target: TileCoord): void {
+    const sturdy = this.canBuild(BUILD_FX.STRONG, p.id), tuned = this.canTune(target, p.id);
+    if (!sturdy && !tuned) return;
+    const tile = this.world.getTile(target), maxHp = Math.round(tile.objectMaxHp * (sturdy ? BUILD_FX.STURDY : 1));
+    this.world.setTile(target, { ...tile, objectHp: maxHp, objectMaxHp: maxHp, ...(tuned ? { tuned: true as const } : {}) });
+    // 로켓은 체력을 따로 들고 있다.
+    if (tile.object === TileObjectType.RocketPad && this.rocketState) Object.assign(this.rocketState, { hp: maxHp, maxHp });
+  }
+
   private armorTile(coord: TileCoord): void {
     const tile = this.world.getTile(coord);
     tile.objectMaxHp *= ARMORED_HP;
@@ -4370,7 +4456,12 @@ export class GameSimulation {
       return false;
     }
     this.spend(p, cost);
-    if (wall !== undefined) this.world.setTile(target, createTileWithObject(tile.ground, tile.biome, wall));
+    if (wall !== undefined) {
+      // 전에 튼튼하게 지은 벽은 바꿔도 튼튼하다.
+      const next = createTileWithObject(tile.ground, tile.biome, wall);
+      const scale = this.canBuild(BUILD_FX.STRONG, playerId) || tile.objectMaxHp > getObjectDefinition(tile.object).maxHp ? BUILD_FX.STURDY : 1;
+      this.world.setTile(target, { ...next, objectHp: Math.round(next.objectHp * scale), objectMaxHp: Math.round(next.objectMaxHp * scale) });
+    }
     else this.setBuildingMod(target, { ...mod, level: level + 1 });
     return true;
   }
@@ -4401,6 +4492,7 @@ export class GameSimulation {
       this.guideFlags.add(`build:${spec.id}`);
       if (spec.kind) this.setBuildingMod(target, { kind: spec.kind });
       if (spec.kind === 'armored') this.armorTile(target);
+      this.finishBuilding(p, target);
       if (spec.id === 'outpost') this.foundOutpost(target);
       if (spec.object === TileObjectType.Workbench) this.noteWorkshop(tileKey(target));
     }
@@ -4847,11 +4939,12 @@ export class GameSimulation {
       this.raidEntries.push({ kind: 'structure', coord: { ...target }, object: broken });
     }
     if (!byPlayer) this.alertBreach(target, broken);
-    if (this.nights && !byPlayer && def.isPlayerBuilt) this.nightLosses.push({ coord: { ...target }, object: broken, vein: this.miners.get(tileKey(target))?.vein, mod: this.buildingMod(target), size: tile.size });
+    if (this.nights && !byPlayer && def.isPlayerBuilt) this.nightLosses.push({ coord: { ...target }, object: broken, vein: this.miners.get(tileKey(target))?.vein, mod: this.buildingMod(target), size: tile.size, maxHp: tile.objectMaxHp, tuned: tile.tuned });
 
     tile.object = TileObjectType.None;
     tile.objectHp = 0;
     tile.objectMaxHp = 0;
+    delete tile.tuned;
     if (def.regrowSeconds > 0) {
       tile.regrowObject = broken;
       tile.regrowTimer = def.regrowSeconds;
@@ -4971,7 +5064,9 @@ export class GameSimulation {
         if (this.nights) (this.nights.razed ??= {})[razeKey(built)] = (this.nights.razed[razeKey(built)] ?? 0) + 1;
         // 올린 단계에 낸 것까지 돌려준다(1 + 1 + 2 + …배).
         const level = mod?.level ?? 1;
-        for (const { id, count } of built.cost) this.addStock(id, count * (1 + (level * (level - 1)) / 2));
+        // 덜 들여 만든 것은 실제로 든 만큼만 돌려준다. 단계를 올린 값은 그대로다.
+        const paid = this.nights && this.countCheap(built.id, -1) ? thriftCost(built.cost) : built.cost;
+        built.cost.forEach(({ id, count }, i) => this.addStock(id, paid[i]!.count + (count * level * (level - 1)) / 2));
         this.spendChips(-(built.chips ?? 0));
         this.emitToast(`${built.name} 철거 · 재료가 창고로 돌아왔어요`, byPlayer.id);
       } else if (def.isPlayerBuilt) {
@@ -4982,7 +5077,7 @@ export class GameSimulation {
         }
       } else {
         if (def.primaryDrop !== ItemId.None && def.primaryDropCount > 0 && !skip.includes(def.primaryDrop)) {
-          const gained = this.giveDrop(byPlayer, target, def.primaryDrop, this.world.generator.dropsOf(broken).primary, true, broken === TileObjectType.GlitterRock);
+          const gained = this.giveDrop(byPlayer, target, def.primaryDrop, this.dugCount(this.world.generator.dropsOf(broken).primary, byPlayer), true, broken === TileObjectType.GlitterRock);
           if (gained > 0) drops.push({ id: def.primaryDrop, count: gained });
         }
         if (broken === TileObjectType.GlitterRock) {
@@ -4995,7 +5090,7 @@ export class GameSimulation {
           this.emitToast('대박! 광석이 쏟아졌어요!', byPlayer.id);
         }
         if (def.secondaryDrop !== ItemId.None && def.secondaryDropCount > 0 && !skip.includes(def.secondaryDrop)) {
-          const gained = this.giveDrop(byPlayer, target, def.secondaryDrop, this.world.generator.dropsOf(broken).secondary, false);
+          const gained = this.giveDrop(byPlayer, target, def.secondaryDrop, this.dugCount(this.world.generator.dropsOf(broken).secondary, byPlayer), false);
           if (gained > 0) drops.push({ id: def.secondaryDrop, count: gained });
         }
         this.threat.addActivity(0.15);
@@ -5065,6 +5160,8 @@ export class GameSimulation {
       this.useSiteMark(p, mark);
       return;
     }
+
+    if (aimed && TRAPS.has(this.world.getTile(aimed).object) && this.tryTune(aimed.x, aimed.y, p.id)) return;
 
     // 특성을 넣은 무기를 든 채 동료를 우클릭하면 건넨다.
     const friend = held.forge ? this.getConnectedPlayers().find((o) => o.id !== p.id && o.isAlive && o.layer === p.layer && Math.hypot(o.x - aimWorldX, o.y - aimWorldY) < 0.9 && Math.hypot(o.x - p.x, o.y - p.y) <= 2.5) : undefined;
@@ -6630,7 +6727,7 @@ return;
             t.coord.layer,
             t.aimAngleRad,
             BALANCE.TURRET_PROJECTILE_SPEED * (kind === 'sniper' || kind === 'laser' ? 2 : 1),
-            Math.round(this.turretDamage(t.coord) * (stats.damage / TURRET_STATS.arrow.damage) * levelScale(mod?.level) * (special === 'pierce' ? AMMO.PIERCE_DAMAGE : 1) * (kind === 'cannon' && this.researched('cannon') ? RESEARCH_EFFECT.CANNON : 1) * ramp),
+            Math.round(this.turretDamage(t.coord) * (stats.damage / TURRET_STATS.arrow.damage) * levelScale(mod?.level) * (this.world.getTile(t.coord).tuned ? BUILD_FX.TURRET : 1) * (special === 'pierce' ? AMMO.PIERCE_DAMAGE : 1) * (kind === 'cannon' && this.researched('cannon') ? RESEARCH_EFFECT.CANNON : 1) * ramp),
             1.4,
             range + 1.5,
             stats.color,
@@ -7941,12 +8038,12 @@ return;
       if (e.shockSeconds > 0 && e.shockStun) continue;
       const stuck = e.kind !== 'flyer' && !e.burrowed && sticky.some((s) => s.layer === e.layer && Math.hypot(s.x - e.x, s.y - e.y) <= CARD_FX.STICKY_RADIUS);
       const moveSpeed = e.speed * nocMult * (e.shockSeconds > 0 ? .45 : 1) * (e.chillSeconds ? CARD_FX.FROST_SPEED : 1) * (stuck ? CARD_FX.STICKY_SPEED : 1)
-        * (this.underfoot(e) === TileObjectType.StickyBog ? DEFENSE.BOG_SPEED : 1);
+        * this.bogSpeed(e);
       const effDamage = Math.max(1, Math.round(e.attackDamage * nocMult));
 
       if (e.boss) {
         e.vx = e.vy = 0;
-        this.tickBoss(e, dt, e.speed * nocMult * (e.chillSeconds ? CARD_FX.FROST_SPEED : 1) * (this.underfoot(e) === TileObjectType.StickyBog ? DEFENSE.BOG_SPEED : 1), Math.max(1, Math.round(e.attackDamage * nocMult)), alivePlayers);
+        this.tickBoss(e, dt, e.speed * nocMult * (e.chillSeconds ? CARD_FX.FROST_SPEED : 1) * this.bogSpeed(e), Math.max(1, Math.round(e.attackDamage * nocMult)), alivePlayers);
         continue;
       }
 
@@ -8580,7 +8677,7 @@ return;
       if (e.spikeSeconds) e.spikeSeconds = Math.max(0, e.spikeSeconds - dt);
       if (e.spikeSeconds || this.underfoot(e) !== TileObjectType.SpikeTrap) continue;
       e.spikeSeconds = DEFENSE.SPIKE_SECONDS;
-      this.damageEnemy(e, DEFENSE.SPIKE_DAMAGE, 0, 0, true);
+      this.damageEnemy(e, DEFENSE.SPIKE_DAMAGE * (this.groundOf(e).tuned ? BUILD_FX.SPIKE : 1), 0, 0, true);
     }
     const time = (this.workSeconds.get('towers') ?? DEFENSE.REPAIR_SECONDS) + dt;
     if (time < DEFENSE.REPAIR_SECONDS) { this.workSeconds.set('towers', time); return; }
@@ -8607,7 +8704,13 @@ return;
   /** 땅을 걷는 적이 밟고 있는 것. */
   private underfoot(e: EnemyEntity): TileObjectType {
     if (e.kind === 'flyer' || e.burrowed) return TileObjectType.None;
-    return this.world.getTile({ x: Math.floor(e.x), y: Math.floor(e.y), layer: e.layer }).object;
+    return this.groundOf(e).object;
+  }
+
+  private groundOf(e: EnemyEntity) { return this.world.getTile({ x: Math.floor(e.x), y: Math.floor(e.y), layer: e.layer }); }
+
+  private bogSpeed(e: EnemyEntity): number {
+    return this.underfoot(e) !== TileObjectType.StickyBog ? 1 : this.groundOf(e).tuned ? BUILD_FX.BOG : DEFENSE.BOG_SPEED;
   }
 
   /** 곁에 이어진 감시탑이 있는 포탑은 더 멀리 쏜다. 여러 개여도 한 번만. */
@@ -9022,13 +9125,12 @@ return;
 
   /** 그 밤에 부서진 건물을 되세우고 다친 건물을 모두 고친다. */
   private restoreLosses(): void {
-    for (const { coord, object, vein, mod, size } of this.nightLosses) {
+    for (const { coord, object, vein, mod, size, maxHp, tuned } of this.nightLosses) {
       const tile = this.world.getTile(coord);
       if (tile.object !== TileObjectType.None || (object === TileObjectType.AutoMiner && vein === undefined)) continue;
       const key = tileKey(coord);
-      this.world.setTile(coord, { ...createTileWithObject(tile.ground, tile.biome, object), size: this.sizeThatFits(coord, size, []) });
+      this.world.setTile(coord, { ...createTileWithObject(tile.ground, tile.biome, object), size: this.sizeThatFits(coord, size, []), objectHp: maxHp, objectMaxHp: maxHp, ...(tuned ? { tuned } : {}) });
       if (mod) this.setBuildingMod(coord, { ...mod });
-      if (mod?.kind === 'armored') this.armorTile(coord);
       if (object === TileObjectType.Chest) this.chests.set(key, new Inventory(CHEST_INVENTORY_SLOTS));
       else if (object === TileObjectType.Assembler) this.assemblers.set(key, { coord: { ...coord }, recipeId: null, progress: 0, craftSeconds: 0, outputId: ItemId.None, outputCount: 0, outputMaxStack: BALANCE.ASSEMBLER_OUTPUT_MAX, status: 'idle' });
       else if (object === TileObjectType.ResearchStation) { this.researchStations.set(key, { ...coord }); this.addPowerNodeFor(coord, 'consumer', BALANCE.POWER_RESEARCH_STATION_WATTS); }
@@ -9128,15 +9230,16 @@ return;
   private setCoreLevel(level: 1 | 2 | 3): void {
     const core = this.coreState!;
     const cfg = CORE_LEVELS[level];
-    const hpDelta = cfg.maxHp - core.maxHp;
+    const maxHp = Math.round(cfg.maxHp * (this.nights?.fortified ? BUILD_FX.CORE : 1));
+    const hpDelta = maxHp - core.maxHp;
     core.level = level;
-    core.maxHp = cfg.maxHp;
-    core.hp = Math.min(cfg.maxHp, core.hp + Math.max(0, hpDelta));
+    core.maxHp = maxHp;
+    core.hp = Math.min(maxHp, core.hp + Math.max(0, hpDelta));
     this.coreBuildRadius = cfg.buildRadius;
     this.threat.coreLevel = level;
     const tile = this.world.getTile(core.coord);
     if (tile.object === TileObjectType.Core) {
-      tile.objectMaxHp = cfg.maxHp;
+      tile.objectMaxHp = maxHp;
       tile.objectHp = core.hp;
       this.world.setTile(core.coord, tile);
     }

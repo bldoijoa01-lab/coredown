@@ -491,6 +491,14 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'build', buildingId, x, y });
   }
 
+  public requestTuneBuilding(x: number, y: number): void {
+    this.sendAction({ type: 'tune_building', x, y });
+  }
+
+  public requestFortifyCore(): void {
+    this.sendAction({ type: 'fortify_core' });
+  }
+
   public requestUpgradeBuilding(x: number, y: number): void {
     this.sendAction({ type: 'upgrade_building', x, y });
   }

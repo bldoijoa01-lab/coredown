@@ -146,6 +146,8 @@ export interface TileData {
   size?: TileSize;
   /** 나머지 칸: 기준 칸까지의 거리. */
   part?: { dx: number; dy: number };
+  /** 건설 스탯이 높은 사람이 손본 함정·포탑. */
+  tuned?: true;
 }
 
 export interface TileSize { readonly w: number; readonly h: number }
@@ -203,5 +205,6 @@ export function cloneTile(tile: TileData): TileData {
     regrowObject: tile.regrowObject,
     ...(tile.size ? { size: tile.size } : {}),
     ...(tile.part ? { part: tile.part } : {}),
+    ...(tile.tuned ? { tuned: true } : {}),
   };
 }

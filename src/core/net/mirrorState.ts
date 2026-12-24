@@ -568,6 +568,12 @@ export function applyClientAction(
     case 'manage_outpost':
       sim.manageOutpost(action.x, action.y, action.op, playerId);
       break;
+    case 'tune_building':
+      sim.tryTune(action.x, action.y, playerId);
+      break;
+    case 'fortify_core':
+      sim.tryFortifyCore(playerId);
+      break;
     case 'upgrade_building':
       sim.upgradeBuilding(action.x, action.y, playerId);
       break;

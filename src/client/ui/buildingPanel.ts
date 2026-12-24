@@ -1,4 +1,4 @@
-import { AMMO_COST, AMMO_NAMES, ERA_CHIPS, ERA_NAMES, OUTPOST, RESEARCH, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
+import { AMMO_COST, BUILD_FX, AMMO_NAMES, ERA_CHIPS, ERA_NAMES, OUTPOST, RESEARCH, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
   type AmmoKind, type GameSimulation, type IGameTransport } from '../../core';
 
 /** 곁의 건물을 우클릭하면 뜨는 업그레이드 창. */
@@ -132,7 +132,8 @@ export class BuildingPanel {
     const max = MAX_LEVEL[sim.coreState?.level ?? 1];
     const ammo = sim.nights?.ammo;
     const lab = object === TileObjectType.ResearchStation;
-    const sig = JSON.stringify([coord, object, level, max, cost?.map((c) => sim.teamCount(c.id)), mod?.kind === 'ammo' && [ammo, sim.researched('ammo'), sim.stock.get(AMMO_COST[ammo?.type ?? 'pierce'])], lab && [sim.nights?.tech, sim.era]]);
+    const tuned = !!sim.world.getTile(coord).tuned, canTune = sim.canTune(coord);
+    const sig = JSON.stringify([coord, tuned, canTune, object, level, max, cost?.map((c) => sim.teamCount(c.id)), mod?.kind === 'ammo' && [ammo, sim.researched('ammo'), sim.stock.get(AMMO_COST[ammo?.type ?? 'pierce'])], lab && [sim.nights?.tech, sim.era]]);
     if (sig === this.sig) return;
     this.sig = sig;
     this.element.hidden = false;
@@ -179,6 +180,11 @@ export class BuildingPanel {
       const capped = document.createElement('p');
       capped.textContent = max < MAX_LEVEL[3] ? '대습격을 이기면 더 올릴 수 있어요.' : '최고 단계예요.';
       this.element.appendChild(capped);
+    }
+    if (object === TileObjectType.Turret && (tuned || canTune)) {
+      const more = `피해 +${Math.round((BUILD_FX.TURRET - 1) * 100)}%`;
+      if (tuned) this.element.append(Object.assign(document.createElement('p'), { textContent: `손본 포탑 · ${more}` }));
+      else this.element.append(Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: `손보기 (${more})`, onclick: () => { this.transport().requestTuneBuilding(coord.x, coord.y); this.sig = ''; } }));
     }
     const close = document.createElement('button');
     close.type = 'button';
