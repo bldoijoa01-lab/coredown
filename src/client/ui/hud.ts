@@ -235,6 +235,7 @@ export class Stage1Hud {
   /** Esc 세션 메뉴에 붙는 화면·소리 설정. */
   public readonly settingsElement = document.createElement('div');
   private readonly dockActions = document.createElement('div');
+  private treeCheckAt = 0;
   private readonly bagButton = document.createElement('button');
   private readonly mapCaption = document.createElement('div');
   private readonly skyCaption = document.createElement('div');
@@ -1031,6 +1032,11 @@ export class Stage1Hud {
       ? `${Math.round(pw.supplyWatts)}/${Math.round(pw.demandWatts)}/${Math.round(pw.storedWs / 60)}/${Math.round(pw.satisfaction * 100)}`
       : '-';
     this.bagButton.classList.toggle('btn-active', this.showMenu);
+    // 찍을 수 있는 스탯 칸이 있으면 가방 버튼에 점을 띄운다.
+    if (performance.now() > this.treeCheckAt) {
+      this.treeCheckAt = performance.now() + 1000;
+      this.bagButton.classList.toggle('has-points', sim.treeReady());
+    }
     const sky = `${sim.day}일차 · ${timeLabelFor(sim.timeOfDay)} · ${WEATHER_LABELS[sim.weather]}`;
     if (this.skyCaption.textContent !== sky) this.skyCaption.textContent = sky;
     // 새로 연 월드의 첫 날씨는 맑음이 아닐 때만 알린다.

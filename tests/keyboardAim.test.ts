@@ -34,6 +34,16 @@ describe('keyboard aim', () => {
     expect(keyboardAim(sim, EAST, 'interact')).toEqual({ x: 1.5, y: 20.5 });
     expect(keyboardAim(sim, WEST, 'idle')).toEqual({ x: 1.5, y: 20.5 });
   });
+  it('맨손일 때는 곁의 광맥 대신 지금 캘 수 있는 것을 고른다', () => {
+    const { sim, put } = world();
+    put(1, 20, core.TileObjectType.CopperOreWall);
+    expect(keyboardAim(sim, EAST, 'interact')).toEqual({ x: 1.5, y: 20.5 });
+    put(-3, 20, core.TileObjectType.AlienTree);
+    expect(keyboardAim(sim, EAST, 'interact')).toEqual({ x: -2.5, y: 20.5 });
+    const slot = sim.player.selectedHotbarSlot;
+    sim.player.inventory.replaceAllSlots(sim.player.inventory.getSlotsSnapshot().map((x, i) => (i === slot ? { id: core.ItemId.StonePickaxe, count: 1 } : x)));
+    expect(keyboardAim(sim, EAST, 'interact')).toEqual({ x: 1.5, y: 20.5 });
+  });
   it('points a weapon at the nearest enemy and places on the tile ahead', () => {
     const { sim } = world();
     const hold = (id: core.ItemId) => sim.player.inventory.replaceAllSlots(

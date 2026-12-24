@@ -332,3 +332,22 @@ export function attackCount(attack: NightAttack, scale: number, noise: number, a
 
 /** k번째 차수의 몫. 나머지는 뒤 차수로 몰려 마지막이 가장 크다. */
 export const waveShare = (total: number, waves: number, k: number): number => Math.floor(total / waves) + (k >= waves - (total % waves) ? 1 : 0);
+
+const GROWTH = ['stats', 'jobs', 'lessons', 'trees', 'skills', 'mastery'] as const;
+const ownerOf = (key: string): string => key.slice(key.indexOf(':') + 1);
+/** 그 이름으로 쌓은 스탯·직업·트리·배우기·숙련이 있는지. */
+export const hasGrowth = (n: NightState, name: string): boolean => GROWTH.some((k) => Object.keys(n[k] ?? {}).some((key) => (k === 'mastery' ? key : ownerOf(key)) === name));
+/** 이름마다 쌓은 기록을 새 이름으로 옮긴다. keep이면 옛 이름에도 남긴다. */
+export function carryGrowth(n: NightState, from: string, to: string, keep = false): NightState {
+  const out: Record<string, unknown> = { ...n };
+  for (const k of GROWTH) {
+    const all = cloneNights(n)[k] as Record<string, unknown> | undefined;
+    if (!all) continue;
+    out[k] = Object.fromEntries(Object.entries(all).flatMap(([key, value]) => {
+      if ((k === 'mastery' ? key : ownerOf(key)) !== from) return [[key, value]];
+      const moved = [key.slice(0, key.length - from.length) + to, value];
+      return keep ? [[key, value], k === 'trees' ? [moved[0], cloneTree(value as TreeState)] : moved] : [moved];
+    }));
+  }
+  return out as unknown as NightState;
+}

@@ -1,7 +1,7 @@
 /** 스탯 트리 창: 왼쪽에서 스탯을 고르면 뿌리에서 가지가 뻗은 트리가 보인다. 칸을 골라 찍고 남은 연구 시간을 본다. */
 import { isTouchDevice, touchWording } from '../input/touchControls';
 import {
-  COOK, ItemId, STATS, STAT_IDS, STAT_TOP, TREE, TREE_TABLE, isOpen, resetWait, statXpFor, unlocked, type GameSimulation, type PickBlock, type StatId, type TreeNode,
+  COOK, ItemId, SMALLS, STATS, STAT_IDS, STAT_TOP, TREE, TREE_TABLE, isOpen, resetWait, statXpFor, stepsOf, unlocked, type GameSimulation, type PickBlock, type StatId, type TreeNode,
 } from '../../core';
 import { getHudIconUrl, getItemIconUrl, type HudIconKind } from './pixelUiSprites';
 
@@ -155,11 +155,19 @@ export class TreePanel {
   private foot(sim: GameSimulation, now: number): HTMLElement {
     const foot = el('footer'), line = el('div', 'tree-line'), text = el('div'), tree = sim.treeOf(), x = this.at === null ? undefined : TREE_TABLE[this.at];
     const word = (t: string): string => (isTouchDevice() ? touchWording(t) : t);
-    if (!x) text.append(el('b', '', '칸을 눌러 보세요'), el('span', '', '레벨이 오르면 포인트를 받아요. 빛나는 칸부터 찍어 가지를 뻗어요.'));
+    if (!x) {
+      const id = this.stat ?? 'combat', level = sim.statLevel(id), title = el('b', '', `${STATS[id].name} ${level}`);
+      if (level < STAT_TOP) title.append(el('small', '', `다음 레벨까지 ${Math.ceil(statXpFor(level + 1) - sim.statXp(id))}`));
+      text.append(title, el('span', '', `${STATS[id].how}. ${sim.treeReady() ? '빛나는 칸을 눌러 찍어요.' : '레벨이 오르면 포인트를 받아요.'}`));
+    }
     else {
       const queued = tree.queue.find(([n]) => n === x.n), open = isOpen(tree, x.n), title = el('b', '', x.name), block = sim.treeBlock(x.n);
       if (!open && !queued) title.append(el('small', '', `${x.big ? `${STATS[x.stat].name} ${x.level} · ` : ''}${x.cost}점 · ${(tree.gift ?? 0) >= x.cost || !x.minutes ? '바로 열려요' : `연구 ${spanText(x.minutes * 60_000)}`}`));
       text.append(title, el('span', '', word(x.desc)));
+      if (!x.big && !tree.keep) {
+        const steps = stepsOf(tree, x.stat, x.slot);
+        if (steps > (open ? 1 : 0)) text.append(el('span', 'sum', `지금 ${steps}칸: ${SMALLS[x.stat][x.slot]![1](steps).replace(/\. .*/, '')}`));
+      } else if (x.big && tree.keep && !open && unlocked(tree, x.stat, x.level)) text.append(el('span', 'sum', '지금은 전처럼 쓸 수 있어요'));
       if (queued) {
         const left = el('span', 'left'), time = el('i');
         time.dataset.end = String(queued[1]);

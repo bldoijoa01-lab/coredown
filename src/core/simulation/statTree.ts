@@ -44,17 +44,17 @@ export interface TreeNode { readonly n: number; readonly stat: StatId; readonly 
 const pct = (n: number): string => `${Math.round(n * 1000) / 10}%`;
 const STEP = statBoost(STAT_TOP) / TREE_BANDS.length;
 /** 스탯마다 세 갈래의 작은 칸. */
-export const SMALLS: Record<StatId, readonly (readonly [string, string])[]> = {
-  combat: [['피해', `피해 +${pct(SKILL_FX.HUNT_DAMAGE * STEP)}`], ['체력', `최대 체력 +${TREE_FX.HP}`], ['몸놀림', `구르기와 기술 대기 −${pct(TREE_FX.WAIT)}`]],
-  craft: [['만든 것의 힘', `만든 무기의 피해 +${pct(MASTERY.DAMAGE * STEP)}. 도구와 옷도 좋아져요`], ['내구', `만든 물건의 내구 +${pct(MASTERY.DUR * STEP)}`], ['손놀림', `장비 제작·손질 시간 −${pct(TREE_FX.CRAFT_TIME)}`]],
-  build: [['수리', `고치는 양 +${pct(TREE_FX.REPAIR)}`], ['단단함', `내가 지은 건물 체력 +${pct(TREE_FX.STURDY)}`], ['건물 제작', `건물 만드는 시간 −${pct(TREE_FX.BUILD_TIME)}`]],
-  gather: [['빠른 채집', `캐는 시간 −${pct(gatherCut(STEP))}, 사체는 −${pct(carcassCut(STEP))}`], ['하나 더', `하나 더 나올 확률 +${pct(SKILL_FX.GATHER_BONUS * STEP)}p`], ['좋은 재료', `좋은 재료 확률 +${pct(SKILL_FX.GATHER_FINE * STEP)}p, 사체는 +${pct(SKILL_FX.HUNT_CHANCE * STEP)}p`]],
+export const SMALLS: Record<StatId, readonly (readonly [string, (n: number) => string])[]> = {
+  combat: [['피해', (n) => `피해 +${pct(SKILL_FX.HUNT_DAMAGE * STEP * n)}`], ['체력', (n) => `최대 체력 +${TREE_FX.HP * n}`], ['몸놀림', (n) => `구르기와 기술 대기 −${pct(TREE_FX.WAIT * n)}`]],
+  craft: [['만든 것의 힘', (n) => `만든 무기의 피해 +${pct(MASTERY.DAMAGE * STEP * n)}. 도구와 옷도 좋아져요`], ['내구', (n) => `만든 물건의 내구 +${pct(MASTERY.DUR * STEP * n)}`], ['손놀림', (n) => `장비 제작·손질 시간 −${pct(TREE_FX.CRAFT_TIME * n)}`]],
+  build: [['수리', (n) => `고치는 양 +${pct(TREE_FX.REPAIR * n)}`], ['단단함', (n) => `내가 지은 건물 체력 +${pct(TREE_FX.STURDY * n)}`], ['건물 제작', (n) => `건물 만드는 시간 −${pct(TREE_FX.BUILD_TIME * n)}`]],
+  gather: [['빠른 채집', (n) => `캐는 시간 −${pct(gatherCut(STEP * n))}, 사체는 −${pct(carcassCut(STEP * n))}`], ['하나 더', (n) => `하나 더 나올 확률 +${pct(SKILL_FX.GATHER_BONUS * STEP * n)}p`], ['좋은 재료', (n) => `좋은 재료 확률 +${pct(SKILL_FX.GATHER_FINE * STEP * n)}p, 사체는 +${pct(SKILL_FX.HUNT_CHANCE * STEP * n)}p`]],
 };
 
 export const TREE_TABLE: readonly TreeNode[] = STAT_IDS.flatMap((stat, s) => TREE_BANDS.flatMap((b, band) => Array.from({ length: SLOTS }, (_, slot): TreeNode => {
   const big = slot === SMALL, unlock = STATS[stat].unlocks.find((u) => u.level === b.level)!;
   return { n: s * PER_STAT + band * SLOTS + slot, stat, band, slot, big, cost: big ? b.big : b.small, minutes: big ? b.bigTime : b.smallTime, level: b.level,
-    name: big ? unlock.name : SMALLS[stat][slot]![0], desc: big ? unlock.desc ?? '새로 만들고 쓸 수 있어요' : SMALLS[stat][slot]![1] };
+    name: big ? unlock.name : SMALLS[stat][slot]![0], desc: big ? unlock.desc ?? '새로 만들고 쓸 수 있어요' : SMALLS[stat][slot]![1](1) };
 })));
 
 const bitOf = (n: number): number => 1 << (n % PER_STAT);

@@ -167,6 +167,23 @@ describe('스탯 트리', () => {
     expect(moved.hasUnlock('gather', 15)).toBe(true);
   });
 
+  it('이름을 바꾸면 스탯과 트리가 따라오고, 접속 중인 사람과 겹치면 번호가 붙는다', () => {
+    const { sim } = world();
+    const a = sim.addOrReconnectPlayer('a', '민수'), b = sim.addOrReconnectPlayer('b', '민수');
+    expect([a.name, b.name]).toEqual(['민수', '민수 2']);
+    sim.tryChooseJob('combat', 'a');
+    expect([sim.jobOf('b'), sim.treePoints('b')]).toEqual([null, 0]);
+    // 번호가 붙은 사람은 다시 들어와도 그대로다.
+    b.connected = false; sim.addOrReconnectPlayer('b', '민수');
+    expect(b.name).toBe('민수 2');
+    a.connected = false; sim.addOrReconnectPlayer('a', '새이름');
+    expect([a.name, sim.jobOf('a'), sim.hasUnlock('combat', 15, 'a')]).toEqual(['새이름', 'combat', true]);
+    // 남이 쌓아 둔 이름으로 바꿔도 그 기록을 덮지 않고, 접속 중이면 가져가지도 못한다.
+    sim.tryChooseJob('build', 'b');
+    b.connected = false; sim.addOrReconnectPlayer('b', '새이름');
+    expect([b.name, sim.jobOf('b'), sim.jobOf('a')]).toEqual(['새이름 2', 'build', 'combat']);
+  });
+
   it('건물과 장비 제작이 칸만큼 빨라진다', () => {
     const { sim } = world();
     xp(sim, { build: 5 });

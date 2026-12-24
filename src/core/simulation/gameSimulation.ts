@@ -113,7 +113,7 @@ import {
 } from './playerState';
 import { ThreatSystem, directionLabel } from './threatSystem';
 import { CARD_FX, CARDS, LASTING_CARDS, drawCards, tallyVotes, type CardId } from './dawnCards';
-import { NIGHT, attackCount, bossStrength, createNights, isBossNight, nightStrength, noiseBonus, planAttacks, planGreatRaid, strengthCap, wildAttacks, waveShare, waveTimes, type NightState, type WorkOrder } from './nightRaids';
+import { carryGrowth, hasGrowth, NIGHT, attackCount, bossStrength, createNights, isBossNight, nightStrength, noiseBonus, planAttacks, planGreatRaid, strengthCap, wildAttacks, waveShare, waveTimes, type NightState, type WorkOrder } from './nightRaids';
 import { evaluateAdvancements } from './advancements';
 import { evaluateLore } from './lore';
 import { DASH_BOOTS_MULT, GLOVES_COOLDOWN_MULT, HEART_COOLDOWN_SECONDS, HEART_HP_RATIO, RELICS, RELIC_FALLBACK, pickRelic, relicFlag, relicFoundFlag, type RelicSource } from './relics';
@@ -548,13 +548,32 @@ export class GameSimulation {
     return list;
   }
 
+  /** 접속 중인 다른 사람과 이름이 겹치면 뒤에 번호를 붙인다. 스탯과 트리가 이름마다 쌓이기 때문이다. */
+  private freeName(wanted: string, self?: PlayerState): string {
+    const taken = new Set(this.getConnectedPlayers().filter((p) => p !== self).map((p) => p.name));
+    if (!taken.has(wanted)) return wanted;
+    for (let i = 2; ; i++) {
+      const name = `${wanted.slice(0, 17)} ${i}`;
+      if (!taken.has(name) && !(this.nights && hasGrowth(this.nights, name))) return name;
+    }
+  }
+
+  /** 이름을 바꾸고 그 이름으로 쌓은 스탯·직업·트리를 함께 옮긴다. */
+  public renamePlayer(p: PlayerState, name: string): void {
+    const wanted = name.trim().slice(0, 20), from = p.name;
+    // 번호를 붙여 준 사람이 다시 들어온 것이면 그 이름을 그대로 쓴다.
+    if (!wanted || (from.startsWith(`${wanted.slice(0, 17)} `) && /^\d+$/.test(from.slice(wanted.slice(0, 17).length + 1)))) return;
+    const to = this.freeName(wanted, p);
+    if (to === from) return;
+    if (this.nights && !hasGrowth(this.nights, to)) this.nights = carryGrowth(this.nights, from, to, [...this.players.values()].some((o) => o !== p && o.name === from));
+    p.name = to;
+  }
+
   public addOrReconnectPlayer(id: string, name?: string): PlayerState {
     const existing = this.players.get(id);
     if (existing) {
       existing.connected = true;
-      if (name && name.trim()) {
-        existing.name = name.trim().slice(0, 20);
-      }
+      if (name && name.trim()) this.renamePlayer(existing, name);
       this.revealFogAround(existing.x, existing.y, existing.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
       this.threat.setScaling(this.getConnectedPlayers().length, this.difficulty);
       this.emitToast(`${existing.name} 재참가! (${this.getConnectedPlayers().length}명 접속 중)`);
@@ -570,7 +589,7 @@ export class GameSimulation {
       }
     }
     const giveCoreKit = this.coreCoord === null && !anyHasCoreKit && !this.hasShipBase;
-    const displayName = name && name.trim() ? name.trim().slice(0, 20) : `개척자 ${idx}`;
+    const displayName = this.freeName(name && name.trim() ? name.trim().slice(0, 20) : `개척자 ${idx}`);
     const color = PLAYER_COLORS[(idx - 1) % PLAYER_COLORS.length];
     const p = new PlayerState(id, displayName, color, giveCoreKit);
 
@@ -9469,6 +9488,11 @@ return;
   public wallNow(): number { return this.clock() + this.clockSkew; }
 
   public treePoints(playerId = this.localPlayerId): number { return pointsLeft(this.treeOf(playerId), this.levelsOf(playerId)); }
+  /** 지금 찍을 수 있는 칸이 있는지. */
+  public treeReady(playerId = this.localPlayerId): boolean {
+    const tree = this.treeOf(playerId), levels = this.levelsOf(playerId);
+    return !!this.nights && TREE_TABLE.some((x) => !pickBlock(tree, levels, x.n));
+  }
   public treeBlock(n: number, playerId = this.localPlayerId): PickBlock | null { return pickBlock(this.treeOf(playerId), this.levelsOf(playerId), n); }
 
   /** 스탯 트리에서 하는 일: 찍기, 연구 물리기, 다시 찍기, 예전처럼 채우기. */
@@ -9538,7 +9562,8 @@ return;
     (this.nights.stats ??= {})[`${id}:${p.name}`] = xp;
     const now = statLevelOf(xp);
     if (now <= before) return;
-    this.emitToast(`${STATS[id].icon} ${STATS[id].name} ${now}! 스탯 포인트 +${pointsFor(now) - pointsFor(before)}`, p.id);
+    const near = STATS[id].unlocks.filter((o) => o.level > before && o.level <= now && !this.hasUnlock(id, o.level, p.id)).map((o) => `‘${o.name}’`);
+    this.emitToast(`${STATS[id].icon} ${STATS[id].name} ${now}! 스탯 포인트 +${pointsFor(now) - pointsFor(before)}${near.length ? ` · ${near.join(', ')} 칸의 레벨이 됐어요` : ''}`, p.id);
   }
 
   private trainBuild(p: PlayerState, spec: BuildingSpec): void {
