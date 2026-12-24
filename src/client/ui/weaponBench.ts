@@ -7,12 +7,14 @@ import { getItemIconUrl } from './pixelUiSprites';
 /** 무기 만들기: 종류를 고르고 날·자루·끈 재료를 골라 조합한다. */
 export interface BenchState { type: CraftedType; picks: ItemId[]; prep: number; name: string }
 export const newBenchState = (): BenchState => ({ type: 'spear', picks: [ItemId.Stone, ItemId.Wood, ItemId.Fiber], prep: 0, name: '' });
-export const benchSignature = (s: BenchState): string => `${s.type}:${s.picks.join('.')}:${s.prep}`;
+const armOrders = (sim: GameSimulation) => (sim.nights?.orders ?? []).filter((o) => o.owner === sim.player.id && o.id.startsWith('arm:'));
+export const benchSignature = (s: BenchState, sim: GameSimulation): string => `${s.type}:${s.picks.join('.')}:${s.prep}:${armOrders(sim).map((o) => o.id).join()}`;
 
 export interface BenchActions {
   repaint(): void;
   assemble(type: CraftedType, mats: ItemId[], prep: number, name: string): void;
   repair(slot: number): void;
+  cancel(orderId: string): void;
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
@@ -102,6 +104,15 @@ export function renderWeaponBench(sim: GameSimulation, state: BenchState, on: Be
   make.disabled = cost.some((c) => sim.teamCount(c.id) < c.count);
   make.addEventListener('click', () => { on.assemble(spec.id, mats, usable, state.name); state.name = ''; });
   box.append(need, name, make);
+
+  for (const order of armOrders(sim)) {
+    const spec = sim.orderSpec(order.id)!;
+    const row = el('div', 'bench-own');
+    const stop = el('button', 'btn', '취소');
+    stop.addEventListener('click', () => on.cancel(order.id));
+    row.append(icon(spec.item), el('span', '', `${spec.name} 만드는 중 — 곁에 있으면 빨라요`), stop);
+    box.append(row);
+  }
 
   const worn = sim.player.inventory.getSlotsSnapshot().map((stack, slot) => ({ stack, slot })).filter((w) => w.stack.forge?.part);
   if (worn.length) box.append(el('div', 'inv-section-label', '내 무기'));

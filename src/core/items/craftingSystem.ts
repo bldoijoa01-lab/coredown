@@ -31,6 +31,9 @@ export interface CraftingRecipe {
 
 export type CraftStation = 'cook' | 'alloy' | 'furnace' | 'workshop' | 'advanced' | 'elite';
 
+/** 제작대에서 장비 하나를 만드는 데 걸리는 초(초안). 여기 없는 것은 손으로 바로 만든다. */
+export const GEAR_SECONDS: Partial<Record<CraftStation, number>> = { workshop: 5, advanced: 8, elite: 10 };
+
 export enum CraftResult {
   Success = 0,
   UnknownRecipe = 1,
@@ -39,6 +42,7 @@ export enum CraftResult {
   InventoryFull = 4,
   TechLocked = 5,
   RequiresStation = 6,
+  QueueFull = 7,
 }
 
 const DEFAULT_RECIPES: readonly CraftingRecipe[] = [

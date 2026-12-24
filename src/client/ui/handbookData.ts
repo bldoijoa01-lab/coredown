@@ -94,7 +94,7 @@ function usesOf(id: ItemId): Line[] {
   const stages = ROCKET_STAGE_SPECS.filter((s) => has(s.ingredients)).map((s) => s.stage);
   if (stages.length) lines.push([goto('rocket', '탈출 로켓'), ` ${stages.join('·')}단계 조립`]);
   const forge = MATERIALS[id];
-  if (forge) lines.push([goto('forge', '무기 특성'), ` ‘${TRAIT_NAMES[forge.trait]}’ (한 칸에 ${forge.cost}개)`]);
+  if (forge) lines.push([goto('forge', '무기 만들기'), ` ‘${TRAIT_NAMES[forge.trait]}’ (한 칸에 ${forge.cost}개)`]);
   if (!lines.length && UNUSED.has(id)) lines.push(['지금은 쓰는 곳이 없어요. 일부러 모으지 않아도 돼요.']);
   return lines;
 }
@@ -513,9 +513,9 @@ const topics: Entry[] = [
   }),
   topic('설비', 'workshop', '제작소', {
     icon: ItemId.WorkbenchItem,
-    what: [['건물을 만드는 곳이에요. 곁에서 C를 눌러 ‘제작’으로 예약해요. 시간이 걸리고, 다 되면 가방에 들어와요. 손에 들고 땅을 눌러 놓아요.'], ['개인 장비도 여기서 만들어요. 곁에서 C를 눌러요. 2단계는 괴수 핵, 3단계는 보스의 심장이 들고 앞 단계를 재료로 써요.']],
+    what: [['건물을 만드는 곳이에요. 곁에서 C를 눌러 ‘제작’으로 예약해요. 시간이 걸리고, 다 되면 가방에 들어와요. 손에 들고 땅을 눌러 놓아요.'], ['무기·갑옷·철 도구 같은 장비도 여기서 만들어요. 5~10초 걸리고, 건물보다 먼저 만들어요. 2단계는 괴수 핵, 3단계는 보스의 심장이 들고 앞 단계를 재료로 써요.']],
     from: [...sourcesOf(ItemId.WorkbenchItem), ['만든 것을 손에 들고 땅을 눌러 놓아요.']],
-    uses: [['제작소를 더 지으면 그만큼 동시에 만들어요. 예약을 물리면 재료가 창고로 돌아와요.'], ['갑옷은 가방에 있으면 입은 거예요. 장비는 코어가 깨져도 남아요.']],
+    uses: [['제작소를 더 지으면 그만큼 동시에 만들어요. 예약을 물리면 재료가 돌아와요.'], ['갑옷은 가방에 있으면 입은 거예요. 장비는 코어가 깨져도 남아요.']],
     legend: ['workshop', '제작소의 망치 소리가 나면 누군가 밖에서 살아 돌아온 것이라고 한다.'],
   }),
   topic('설비', 'unlocks', '열리는 순서', {

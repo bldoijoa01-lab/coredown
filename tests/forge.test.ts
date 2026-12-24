@@ -14,12 +14,18 @@ const smithy = () => {
   for (const id of [ItemId.Crystal, ItemId.NestCrystal, ItemId.Claw, ItemId.Hide]) sim['addStock'](id, 10);
   return sim;
 };
+/** 주문하고 제작소가 다 만들 때까지 돌린다. */
+const make = (sim: GameSimulation, ...args: Parameters<GameSimulation['tryAssemble']>) => {
+  const ok = sim.tryAssemble(...args);
+  sim['tickWorkshops'](20);
+  return ok;
+};
 const slot = (sim: GameSimulation, id: ItemId) => sim.player.inventory.getSlotsSnapshot().findIndex((s) => s.id === id);
 
 describe('부품 조합 무기', () => {
   it('날·자루·끈 재료가 성능과 특성을 정한다', () => {
     const sim = smithy();
-    expect(sim.tryAssemble('spear', [ItemId.Claw, ItemId.Wood, ItemId.Hide], 0)).toBe(true);
+    expect(make(sim, 'spear', [ItemId.Claw, ItemId.Wood, ItemId.Hide], 0)).toBe(true);
     const spear = sim.player.inventory.getSlot(slot(sim, ItemId.WoodSpear));
     expect(spear.forge).toMatchObject({ by: sim.player.name, part: { prep: 0, level: 1, dur: 170, max: 170 } });
     expect(sim.stock.get(ItemId.Claw)).toBe(9);
@@ -31,18 +37,18 @@ describe('부품 조합 무기', () => {
 
   it('가공은 숙련이 차야 하고, 만들수록 숙련이 오른다', () => {
     const sim = smithy(), mats = [ItemId.Stone, ItemId.Wood, ItemId.Fiber];
-    expect(sim.tryAssemble('spear', mats, 1)).toBe(false);
-    for (let i = 0; i < 3; i++) expect(sim.tryAssemble('axe', mats, 0)).toBe(true);
+    expect(make(sim, 'spear', mats, 1)).toBe(false);
+    for (let i = 0; i < 3; i++) expect(make(sim, 'axe', mats, 0)).toBe(true);
     expect(sim.craftLevel()).toBe(2);
-    expect(sim.tryAssemble('spear', mats, 1)).toBe(true);
-    expect(sim.tryAssemble('spear', mats, 2)).toBe(false);
+    expect(make(sim, 'spear', mats, 1)).toBe(true);
+    expect(make(sim, 'spear', mats, 2)).toBe(false);
     // 검은 고급 제작대가 있어야 한다.
-    expect(sim.tryAssemble('sword', mats, 0)).toBe(false);
+    expect(make(sim, 'sword', mats, 0)).toBe(false);
   });
 
   it('때릴 때마다 닳고, 다 닳으면 약해지며, 고치면 돌아온다', () => {
     const sim = smithy();
-    sim.tryAssemble('spear', [ItemId.Crystal, ItemId.Wood, ItemId.Fiber], 0);
+    make(sim, 'spear', [ItemId.Crystal, ItemId.Wood, ItemId.Fiber], 0);
     const i = slot(sim, ItemId.WoodSpear), full = sim.player.inventory.getSlot(i);
     const e = sim.spawnEnemy('tank', sim.player.x - 1.4, sim.player.y, 0, {});
     e.hp = e.maxHp = 9999;
@@ -58,7 +64,7 @@ describe('부품 조합 무기', () => {
 
   it('저장해도 남고, 옛 총은 활로 바뀐다', () => {
     const sim = smithy();
-    sim.tryAssemble('bow', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], 0, undefined, '첫 활');
+    make(sim, 'bow', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], 0, undefined, '첫 활');
     sim.player.inventory.addItem(ItemId.BoltRifle, 1);
     sim.player.inventory.addItem(ItemId.BasicAmmo, 12);
     const loaded = deserializeSimulation(JSON.parse(JSON.stringify(serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' }))));
@@ -68,5 +74,18 @@ describe('부품 조합 무기', () => {
     expect(bag.countOf(ItemId.BoltRifle) + bag.countOf(ItemId.BasicAmmo)).toBe(0);
     expect(bag.getSlotsSnapshot().find((s) => s.forge?.name === '첫 활')?.forge?.part).toBeDefined();
     expect(loaded.nights!.mastery?.[sim.player.name]).toBe(1);
+  });
+
+  it('제작소에서 시간이 걸리고, 취소하면 재료가 돌아오며 숙련은 오르지 않는다', () => {
+    const sim = smithy();
+    expect(sim.tryAssemble('spear', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], 0)).toBe(true);
+    expect(slot(sim, ItemId.WoodSpear)).toBe(-1);
+    const stone = sim.stock.get(ItemId.Stone)!;
+    expect(sim.cancelOrder('arm:spear')).toBe(true);
+    expect(sim.stock.get(ItemId.Stone)).toBe(stone + 8);
+    expect(sim.stock.get(ItemId.Fiber)).toBe(200);
+    sim['tickWorkshops'](20);
+    expect(slot(sim, ItemId.WoodSpear)).toBe(-1);
+    expect(sim.nights!.mastery?.[sim.player.name]).toBeUndefined();
   });
 });

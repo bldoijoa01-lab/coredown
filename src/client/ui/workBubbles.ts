@@ -1,4 +1,4 @@
-import { findBuilding, tileKey, type GameSimulation } from '../../core';
+import { tileKey, type GameSimulation } from '../../core';
 import { growingItem } from './craftPanel';
 import { play } from './play';
 import { orderDone, workStage, WORK_STAGES } from './workStages';
@@ -15,6 +15,8 @@ export class WorkBubbles {
     for (const job of hidden ? [] : sim.workJobs()) {
       const { x, y } = sim.buildingCenter(job.at);
       if (job.at.layer !== sim.player.layer || Math.hypot(x - sim.player.x, y - sim.player.y) > 14) continue;
+      const item = sim.orderSpec(job.order.id)?.item;
+      if (item === undefined) continue;
       const key = tileKey(job.at), { id, owner, left } = job.order;
       live.add(key);
       let b = this.shown.get(key);
@@ -28,13 +30,13 @@ export class WorkBubbles {
         const el = document.createElement('div');
         el.className = 'work-bubble';
         const bar = document.createElement('i'), label = document.createElement('span');
-        el.append(growingItem(findBuilding(id)!.item), bar, label);
+        el.append(growingItem(item), bar, label);
         this.root.append(el);
         b = { el, x, y, id, owner, left, gone: 0 };
         this.shown.set(key, b);
       }
       b.left = left; b.x = x; b.y = y - (sim.world.getTile(job.at).size?.h ?? 1) / 2 - 0.9;
-      const done = orderDone(job.order);
+      const done = orderDone(sim, job.order);
       b.el.style.setProperty('--done', done.toFixed(3));
       b.el.classList.toggle('helped', job.helpers.length > 0);
       const text = WORK_STAGES[workStage(done)], label = b.el.querySelector('span:last-child')!;

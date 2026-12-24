@@ -35,7 +35,7 @@ export const REWARDS: readonly ItemId[] = [
 export function rewardUse(id: ItemId): string {
   const { build, auto, craft, research } = currentUses(id);
   const trait = MATERIALS[id];
-  return [...auto, ...build, ...craft.map(nameOf), ...(research.length ? ['연구'] : []), ...(trait ? [`무기 특성 ‘${TRAIT_NAMES[trait.trait]}’`] : [])].slice(0, 5).join(', ');
+  return [...auto, ...build, ...craft.map(nameOf), ...(research.length ? ['연구'] : []), ...(trait ? [`무기 재료 ‘${TRAIT_NAMES[trait.trait]}’`] : [])].slice(0, 5).join(', ');
 }
 
 /** "조립기에서 기계 부품 · 강화 벽 · 연구" 꼴. 알려 줄 게 없는 물건은 빈 문자열. */

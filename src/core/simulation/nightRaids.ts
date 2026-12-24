@@ -1,3 +1,4 @@
+import type { Forge } from '../items/itemTypes';
 import type { ExpeditionSite } from './expeditions';
 import { cloneEvents, type DayEvent } from './dayEvents';
 import { cloneOutposts, type Outpost } from './outposts';
@@ -135,7 +136,7 @@ export interface NightState {
   /** 만들어 둔 건물(사람마다, 건물 id별). */
   kits?: Record<string, Record<string, number>>;
   /** 제작소 예약. 앞에서부터 제작소 수만큼 동시에 만든다. */
-  orders?: { id: string; owner: string; left: number }[];
+  orders?: WorkOrder[];
   /** 제작소가 놓인 칸. */
   workshops?: string[];
   /** 핵 갑옷이 마지막으로 버틴 날(사람마다). */
@@ -148,6 +149,17 @@ export interface NightState {
   stance?: number | null;
 }
 
+/** 제작소 예약 하나. id는 건물이거나 장비 제작법이다. */
+export interface WorkOrder {
+  id: string;
+  owner: string;
+  left: number;
+  /** 장비는 주문한 제작대(타일 키)에서 먼저 만든다. */
+  at?: string;
+  /** 부품 무기 주문의 재료·특성. 다 만들면 그 무기에 담긴다. */
+  forge?: Forge;
+}
+
 export const createNights = (): NightState => ({
   night: 1, planned: false, started: false, attacks: [], waves: 0, sent: 0, noise: 0, remaining: 0, hold: 0,
   damaged: false, raided: false, lost: false, killsAt: 0, cards: [], dawn: null,
@@ -155,7 +167,7 @@ export const createNights = (): NightState => ({
 
 export const cloneNights = (n: NightState): NightState => ({
   ...n, mastery: n.mastery && { ...n.mastery }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
-    kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o })), workshops: n.workshops && [...n.workshops],
+    kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o, ...(o.forge ? { forge: { ...o.forge, mats: [...o.forge.mats], ...(o.forge.part ? { part: { ...o.forge.part } } : {}) } } : {}) })), workshops: n.workshops && [...n.workshops],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
     outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events), sites: n.sites?.map((s) => ({ ...s })),
   attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],

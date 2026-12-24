@@ -25,6 +25,9 @@ const build = (sim: core.GameSimulation) => {
   expect(sim.tryBuild('workshop', at.x, at.y)).toBe(true);
 };
 
+/** 예약한 것이 다 될 때까지 제작소를 돌린다. */
+const finish = (sim: core.GameSimulation) => { for (let i = 0; i < 50 && sim['nights']!.orders?.length; i++) sim['tickWorkshops'](10); };
+
 /** 모든 연구·대습격 4승·칩을 채워 첨단 시대로. */
 const reachElite = (sim: core.GameSimulation) => {
   const n = sim['nights']!;
@@ -52,7 +55,7 @@ describe('공방과 개인 장비', () => {
     bench(sim, 'advanced');
     expect(sim.tryCraft('core_armor')).toBe(CraftResult.RequiresStation);
     bench(sim, 'elite');
-    for (const id of ['iron_armor', 'core_armor']) expect(sim.tryCraft(id), id).toBe(CraftResult.Success);
+    for (const id of ['iron_armor', 'core_armor']) { expect(sim.tryCraft(id), id).toBe(CraftResult.Success); finish(sim); }
     expect([ItemId.IronArmor, ItemId.CoreArmor].map((id) => bag.countOf(id))).toEqual([0, 1]);
     // 무기는 부품 조합으로만 만든다.
     expect(['bolt_rifle', 'iron_sword', 'great_sword'].map((id) => sim.crafting.getRecipe(id))).toEqual([undefined, undefined, undefined]);
@@ -124,5 +127,22 @@ describe('만드는 과정', () => {
     expect(find('cannon')).toMatchObject({ away: null, affordable: true, seconds: core.BUILD_SECONDS.cannon });
     sim.stock.set(ItemId.Stone, 0);
     expect(find('cannon')).toMatchObject({ affordable: false });
+  });
+
+  it('장비는 주문한 제작대에서 하던 건물보다 먼저 만들고, 건물은 멈춘 데서 이어 간다', () => {
+    const sim = world(), n = sim['nights']!;
+    build(sim); stock(sim); sim['setCoreLevel'](2);
+    for (const id of [ItemId.Fiber, ItemId.Stone, ItemId.Wood]) sim.stock.set(id, 300);
+    sim.orderBuilding('cannon');
+    sim['tickWorkshops'](2);
+    const left = n.orders![0]!.left;
+    expect(sim.tryAssemble('spear', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], 0)).toBe(true);
+    expect(n.orders![1]!.at).toBe(n.workshops![0]);
+    expect(sim.workJobs().map((j) => j.order.id)).toEqual(['arm:spear']);
+    // 저장했다가 이어도 재료와 내구도를 기억한다.
+    expect(core.cloneNights(JSON.parse(JSON.stringify(n))).orders![1]!.forge).toEqual(n.orders![1]!.forge);
+    sim['tickWorkshops'](core.GEAR_SECONDS.workshop!);
+    expect(sim.player.inventory.countOf(ItemId.WoodSpear)).toBe(1);
+    expect(sim.workJobs().map((j) => [j.order.id, j.order.left])).toEqual([['cannon', left]]);
   });
 });

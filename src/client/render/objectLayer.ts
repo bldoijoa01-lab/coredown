@@ -5,6 +5,7 @@ import { Container, Sprite, type Texture } from 'pixi.js';
 import { GroundType, TileObjectType, isCrashLayout, footprintCenter, type TileSize, type WorldMap } from '../../core';
 import { ART_BASE, bigBuildingTexture, buildingGlow } from './buildingArt';
 import { hearthAt, type Hearth } from './diorama';
+import { mossy, strawy } from './barrens';
 import { TUFT, fineTuft } from './fineNature';
 import { WAVE_FRAMES } from './forest';
 import { landscape } from './landscape';
@@ -198,8 +199,16 @@ export class ObjectLayer {
   private readonly sown = new Map<string, number>();
   private sownFor: unknown = null;
 
+  /** 흙·바위·화산 바닥에 나는 것. */
+  private barrenTuft(ground: GroundType, x: number, y: number, pick: number, which: number): number {
+    const one = (n: number) => Math.floor(which * n);
+    if (ground === GroundType.VolcanicFloor) return pick < 0.35 ? TUFT.snag + one(2) : pick < 0.72 ? TUFT.cinder + one(2) : TUFT.pebble + one(3);
+    if (ground === GroundType.RockFloor) return mossy(x, y) > 0.6 ? TUFT.grass + one(3) : pick < 0.62 ? TUFT.pebble + one(3) : pick < 0.8 ? TUFT.scrub + one(2) : TUFT.straw + one(3);
+    return pick < 0.2 ? TUFT.scrub + one(2) : pick < 0.32 ? TUFT.pebble + one(3) : TUFT.straw + one(3);
+  }
+
   /** 자리의 빛깔(`meadow.ts`)에 맞는 풀이 자란다: 꽃 무리, 그늘의 덤불, 볕의 키 큰 풀, 나머지는 풀포기. */
-  private growTufts(wx: number, wy: number, seen: Set<string>): void {
+  private growTufts(wx: number, wy: number, ground: GroundType, seen: Set<string>): void {
     if (this.sownFor !== landscape() || this.sown.size > 6000) { this.sown.clear(); this.sownFor = landscape(); }
     const tile = `${wx},${wy}`;
     let spots = this.sown.get(tile);
@@ -208,10 +217,17 @@ export class ObjectLayer {
       // 강가에는 고사리가 우거진다.
       const lush = (landscape()?.flow(wx + 0.5, wy + 0.5) ?? -9) > -1.6 ? 0.35 : 0;
       const [bloom] = flowerDrift(wx + 0.5, wy + 0.5);
+      const grass = ground === GroundType.Grass, thick = grass ? (bloom > 0 ? 0.42 : 0.2) + lush : 0.05 + (ground === GroundType.Dirt ? strawy(wx, wy) : ground === GroundType.RockFloor ? mossy(wx, wy) : 0.3) * 0.16;
       spots = 0;
-      for (let i = 0; i < 3; i++) if (hash(wx * 4 + i, wy, 952) - lush <= (bloom > 0 ? 0.42 : 0.2) - i * 0.08) spots |= 1 << i;
+      for (let i = 0; i < 3; i++) if (hash(wx * 4 + i, wy, 952) <= thick - i * 0.08) spots |= 1 << i;
+      // 빛버섯이 돋을 자리와 굳은 용암 줄기는 밤에 은은하게 빛난다.
+      const land = landscape();
+      if (land && (land.burnt(wx + 0.5, wy + 0.5) ? hash(wx, wy, 962) < 0.3 && land.flow(wx + 0.5, wy + 0.5) > 0.3 : grass && land.glowing(wx, wy) > 0.5 && hash(wx, wy, 962) < (lush ? 0.2 : 0.05))) spots |= grass ? 9 : 8;
       this.sown.set(tile, spots);
     }
+    if (spots & 8 && this.lights.length < 40) this.lights.push(ground === GroundType.Grass
+      ? { worldX: wx + 0.5, worldY: wy + 0.5, radiusTiles: 2.4, colorHex: '#a98cff', bloomHex: 0x9a7cff, intensity: 0.5, flickerSeed: wx * 13 + wy * 5 }
+      : { worldX: wx + 0.5, worldY: wy + 0.5, radiusTiles: 2.2, colorHex: '#ff6a2a', bloomHex: 0xff6b24, intensity: 0.5, flickerSeed: wx * 13 + wy * 5 });
     for (let i = 0; i < 3; i++) {
       if (!(spots & (1 << i))) continue;
       const roll = (salt: number) => hash(wx * 4 + i, wy, salt);
@@ -223,13 +239,16 @@ export class ObjectLayer {
         if (this.isWater(px, py) || landscape()?.isFace(px, py)) { this.sown.set(tile, spots &= ~(1 << i)); seen.delete(key); continue; }
         const [bloom, red] = flowerDrift(wx + 0.5, wy + 0.5), tone = meadowTone(px, py), reeds = smoothNoise(wx / 3.5, wy / 2.5, 956);
         const land = landscape(), bank = land ? land.flow(px, py) : -9;
-        const kind = bank > -1.1 && roll(960) < 0.7 ? TUFT.fern + (roll(959) > 0.5 ? 1 : 0)
+        const kind = ground !== GroundType.Grass ? this.barrenTuft(ground, wx + 0.5, wy + 0.5, pick, roll(959))
+          : i === 0 && spots & 8 ? TUFT.shroom + Math.floor(roll(959) * 3)
+          : land && land.glowing(px, py) > 0.5 && pick < 0.45 ? TUFT.sprout + (roll(959) > 0.5 ? 1 : 0)
+          : bank > -1.1 && roll(960) < 0.7 ? TUFT.fern + (roll(959) > 0.5 ? 1 : 0)
           : roll(957) < bloom * 0.85 ? TUFT.flower + flowerKind(red, pick, roll(958)) * 2 + (roll(959) > 0.5 ? 1 : 0)
           : i === 0 && tone < 0.5 && pick < 0.34 ? TUFT.shrub + Math.floor(roll(959) * 3)
           : reeds > 0.6 && pick < 0.6 ? TUFT.reed + Math.floor(roll(959) * 3)
           : TUFT.grass + (tone > 0.5 ? 3 : 0) + Math.floor(roll(959) * 3);
         sprite = new Sprite(this.tuftTextures[kind]!);
-        sprite.label = kind >= TUFT.shrub ? 'bush' : 'grass';
+        sprite.label = kind >= TUFT.pebble && kind !== TUFT.sprout && kind !== TUFT.sprout + 1 ? 'still' : kind >= TUFT.shrub && kind < TUFT.straw || kind === TUFT.scrub || kind === TUFT.scrub + 1 ? 'bush' : 'grass';
         sprite.anchor.set(0.5, 0.92);
         sprite.position.set(px * TILE_PX, py * TILE_PX);
         sprite.scale.set(pick > 0.5 ? 1 : -1, 1);
@@ -239,6 +258,7 @@ export class ObjectLayer {
         this.flat.add(sprite);
       }
       const x = sprite.x / TILE_PX, y = sprite.y / TILE_PX;
+      if (sprite.label === 'still') continue;
       let lean = this.wind(x, y);
       // 바람을 받아 누운 풀은 햇빛에 반짝인다.
       const shine = Math.round(222 + Math.max(0, Math.min(1, lean * 4)) * 33);
@@ -339,7 +359,7 @@ export class ObjectLayer {
         }
 
         if (tile.object === TileObjectType.None || tile.object === TileObjectType.BuildingPart) {
-          if (effectsEnabled && tile.object === TileObjectType.None && tile.ground === GroundType.Grass) this.growTufts(wx, wy, grown);
+          if (effectsEnabled && tile.object === TileObjectType.None && layer === 0 && tile.ground !== GroundType.Lava && tile.ground !== GroundType.GeothermalVent) this.growTufts(wx, wy, tile.ground, grown);
           continue;
         }
 
@@ -503,12 +523,13 @@ export class ObjectLayer {
             flickerSeed: 0,
           });
         } else if (tile.object === TileObjectType.GlowTree) {
+          const red = landscape() !== null && landscape()!.glowing(wx, wy) <= 0.5;
           this.lights.push({
             worldX: wx + 0.5,
             worldY: wy + 0.2,
             radiusTiles: 3.6,
-            colorHex: '#40f2e4',
-            bloomHex: 0x45f5e8,
+            colorHex: red ? '#ffb45e' : '#40f2e4',
+            bloomHex: red ? 0xffa24a : 0x45f5e8,
             intensity: 0.72,
             flickerSeed: wx * 11 + wy * 23,
           });
