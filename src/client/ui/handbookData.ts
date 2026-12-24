@@ -493,7 +493,8 @@ const topics: Entry[] = [
   topic('살아남기', 'skills', '직업·스탯과 옷차림', {
     what: [[`스탯은 ${STAT_IDS.map((id) => STATS[id].name).join('·')} 넷이고 ${STAT_TOP}까지 올라요. C를 눌러 ‘캐릭터’에서 봐요. 사람마다 따로 쌓이고 쓰러져도 줄지 않아요.`],
       [`직업은 하나만 고르고 바꿀 수 없어요. 고른 스탯이 ${JOB_LEVEL}에서 시작해요. 나머지도 누구나 끝까지 올릴 수 있어요.`],
-      ...STAT_IDS.map((id): Line => [`${STATS[id].name}: ${STATS[id].how}. ${STATS[id].unlocks.map((x) => `${x.level} ${x.name}${x.soon ? '(준비 중)' : x.desc ? `(${x.desc})` : ''}`).join(', ')}.`]),
+      ...STAT_IDS.map((id): Line => [`${STATS[id].name}: ${STATS[id].how}. ${STATS[id].unlocks.map((x) => `${x.level} ${x.name}${x.desc ? `(${x.desc})` : ''}`).join(', ')}.`]),
+      ['내려찍기와 돌진 베기는 창·도끼·둔기·검·대검을 들고 써요. 벽이 뚫리면 내려찍기로 잠깐 막고, 뒤에서 쏘는 적에게는 돌진 베기로 붙어요.'],
       ['재료를 덜 들여 만든 건물을 철거하면 실제로 든 만큼만 돌아와요.'],
       ['도끼·검·대검은 만들 때도 쓸 때도 전투 스탯이 있어야 해요. 모자라면 들고 있어도 주먹으로 싸워요. 스탯이 생기기 전에 만든 무기는 누구나 써요.'],
       [`요리는 스탯이 아니라 ${COOK_TOP}단계 숙련이에요. ${COOK.how}. ${COOK_TOP}단계가 되면 ${COOK.gains(COOK_TOP - 1)}.`],

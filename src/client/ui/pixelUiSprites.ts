@@ -4,6 +4,8 @@ import { storageThemeVars } from './storageArt';
 export type HudIconKind =
   | 'hp'
   | 'dash'
+  | 'slam'
+  | 'rush'
   | 'o2'
   | 'power'
   | 'sun'
@@ -1132,6 +1134,28 @@ function drawHudIconSprite(kind: HudIconKind): HTMLCanvasElement {
       p(ctx, 7, 3, 2, 2, '#c4fbff');
       p(ctx, 7, 8, 2, 1, '#45cfff');
       p(ctx, 9, 5, 2, 3, '#e6fdff');
+      break;
+    case 'slam':
+      p(ctx, 5, 1, 2, 5, '#ffe2a0');
+      p(ctx, 3, 5, 6, 1, '#ffd06a');
+      p(ctx, 4, 6, 4, 1, '#ffb347');
+      p(ctx, 5, 7, 2, 1, '#ff8a3c');
+      p(ctx, 1, 9, 3, 1, '#ffe2a0');
+      p(ctx, 8, 9, 3, 1, '#ffe2a0');
+      p(ctx, 3, 10, 6, 1, '#d98a4a');
+      p(ctx, 0, 7, 1, 2, '#d98a4a');
+      p(ctx, 11, 7, 1, 2, '#d98a4a');
+      break;
+    case 'rush':
+      p(ctx, 9, 1, 2, 2, '#ffffff');
+      p(ctx, 7, 3, 2, 2, '#d8f6ff');
+      p(ctx, 5, 5, 2, 2, '#a8e6ff');
+      p(ctx, 2, 6, 2, 1, '#c58a4a');
+      p(ctx, 4, 7, 1, 2, '#c58a4a');
+      p(ctx, 2, 8, 2, 2, '#8a5a30');
+      p(ctx, 1, 2, 5, 1, '#7cf2ff');
+      p(ctx, 6, 9, 5, 1, '#7cf2ff');
+      p(ctx, 0, 4, 3, 1, '#45cfff');
       break;
     case 'o2':
       p(ctx, 3, 2, 6, 8, '#38e1ff');

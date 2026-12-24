@@ -211,6 +211,7 @@ export class RoomHub {
     for (const m of room.members.values()) {
       inputs.set(m.playerId, { ...m.latestInput });
       m.latestInput.dashPressed = false;
+      delete m.latestInput.skillPressed;
       m.latestInput.primaryPressed = false;
       m.latestInput.interactPressed = false;
       m.latestInput.toggleHotbarSetPressed = false;

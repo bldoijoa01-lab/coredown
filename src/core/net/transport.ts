@@ -2,7 +2,7 @@ import type { ResearchId } from '../simulation/research';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from '../simulation/playerState';
 import { CraftResult } from '../items/craftingSystem';
-import type { ItemId } from '../items/itemTypes';
+import type { Forge, ItemId } from '../items/itemTypes';
 import type { TechId } from '../items/researchCatalog';
 import { deserializeSimulation, type WorldSaveSnapshot } from '../persistence/worldSave';
 import { GameSimulation, type GameSimulationOptions } from '../simulation/gameSimulation';
@@ -20,7 +20,7 @@ export interface IGameTransport {
   getPlayerCount(): number;
   sendInput(input: PlayerInputState): void;
   requestCraft(recipeId: string): CraftResult;
-  requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string): void;
+  requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string, extra?: Forge['extra']): void;
   requestChooseJob(job: string): void;
   requestProcess(process: string, from: ItemId, lv: number, times: number): void;
   requestRepairWeapon(slot: number): void;
@@ -106,8 +106,8 @@ export class LocalTransport implements IGameTransport {
     this.latestInput = { ...input };
   }
 
-  public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string): void {
-    this.sim.tryAssemble(type, mats, lvs, undefined, name);
+  public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string, extra?: Forge['extra']): void {
+    this.sim.tryAssemble(type, mats, lvs, undefined, name, extra);
   }
   public requestChooseJob(job: string): void {
     this.sim.tryChooseJob(job);
@@ -326,6 +326,7 @@ export class LocalTransport implements IGameTransport {
   public tick(dt: number, isNight = false): void {
     this.sim.tick(dt, this.latestInput, isNight);
     this.latestInput.dashPressed = false;
+    delete this.latestInput.skillPressed;
     this.latestInput.primaryPressed = false;
     this.latestInput.interactPressed = false;
     this.latestInput.toggleHotbarSetPressed = false;

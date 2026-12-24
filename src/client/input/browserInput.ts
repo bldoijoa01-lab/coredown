@@ -1,4 +1,4 @@
-import { HOTBAR_SLOT_COUNT, type PlayerInputState } from '../../core';
+import { HOTBAR_SLOT_COUNT, type PlayerInputState, type SkillId } from '../../core';
 import { isKeyboardMode, setKeyboardMode, type KeyAimKind } from './keyboardAim';
 
 export interface HudHotkeys {
@@ -22,6 +22,9 @@ export interface HudHotkeys {
 export class BrowserInput {
   private readonly keysDown = new Set<string>();
   private dashQueued = false;
+  private skillQueued: SkillId | null = null;
+  /** 화면 버튼으로 쓴 기술은 가리키는 곳이 없어 가까운 적을 겨눈다. */
+  private skillByTouch = false;
   private interactQueued = false;
   private toggleSetQueued = false;
   private skipBleedoutQueued = false;
@@ -95,6 +98,7 @@ export class BrowserInput {
   }
 
   public pressTouchDash(): void { this.dashQueued = true; }
+  public pressTouchSkill(id: SkillId): void { this.skillQueued = id; this.skillByTouch = true; }
   public setTouchInteract(down: boolean): void {
     if (down && !this.touchInteractHeld) this.touchInteractQueued = true;
     this.touchInteractHeld = down;
@@ -139,6 +143,9 @@ export class BrowserInput {
           else { this.keyInteractHeld = true; this.keyInteractQueued = true; }
           this.pointerAnchor = null;
           setKeyboardMode(true);
+        } else if (code === 'KeyX' || code === 'KeyZ') {
+          this.skillQueued = code === 'KeyX' ? 'slam' : 'rush';
+          this.skillByTouch = false;
         } else if (code === 'KeyQ') {
           this.toggleSetQueued = true;
         } else if (code === 'KeyR') {
@@ -306,9 +313,9 @@ export class BrowserInput {
 
     if (moveX || moveY) this.facing = { x: moveX, y: moveY };
     const kind: KeyAimKind = this.keyInteractQueued || this.keyInteractHeld ? 'interact'
-      : this.keyPrimaryHeld || this.primaryPressedQueued ? 'primary' : 'idle';
+      : this.keyPrimaryHeld || this.primaryPressedQueued || this.skillQueued ? 'primary' : 'idle';
 
-    const aim = keyAim && isKeyboardMode() ? keyAim(this.facing, kind) : this.hasPointer
+    const aim = keyAim && (isKeyboardMode() || (this.skillQueued && this.skillByTouch)) ? keyAim(this.facing, kind) : this.hasPointer
       ? screenToWorld(this.pointerClientX, this.pointerClientY)
       : { x: fallbackAimX, y: fallbackAimY };
 
@@ -318,6 +325,7 @@ export class BrowserInput {
       aimWorldX: aim.x,
       aimWorldY: aim.y,
       dashPressed: this.dashQueued,
+      ...(this.skillQueued ? { skillPressed: this.skillQueued } : {}),
       primaryHeld: this.primaryHeld || this.keyPrimaryHeld,
       primaryPressed: this.primaryPressedQueued,
       interactPressed: this.interactQueued || this.keyInteractQueued || this.touchInteractQueued,
@@ -328,6 +336,7 @@ export class BrowserInput {
     };
 
     this.dashQueued = false;
+    this.skillQueued = null;
     this.primaryPressedQueued = false;
     const touchInteract = this.touchInteractQueued;
     this.touchInteractQueued = false;

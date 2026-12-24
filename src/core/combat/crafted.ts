@@ -153,13 +153,14 @@ export function forgeLevel(forge: Forge | undefined): number {
 }
 
 /** lvs를 주면 칸마다 고른 레벨을 쓰고, 없으면 아무 레벨이나 센다. */
-export function assembleCost(spec: CraftedSpec, mats: readonly ItemId[], lvs?: readonly number[]): LevelCost[] {
+export function assembleCost(spec: CraftedSpec, mats: readonly ItemId[], lvs?: readonly number[], more?: LevelCost | null): LevelCost[] {
   const need = new Map<string, { id: ItemId; count: number; lv?: number }>();
   const add = (id: ItemId, count: number, lv?: number): void => {
     const key = `${id}:${lv ?? ''}`, old = need.get(key);
     if (old) old.count += count; else need.set(key, { id, count, ...(lv === undefined ? {} : { lv }) });
   };
   mats.forEach((id, i) => { if (fitsPart(spec, i, id)) add(id, partCost(spec.parts[i]!, id), lvs ? lvs[i] ?? 1 : undefined); });
+  if (more) add(more.id, more.count, more.lv);
   for (const e of spec.extra ?? []) add(e.id, e.count);
   return [...need.values()];
 }

@@ -59,7 +59,7 @@ export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void)
     const next = spec.unlocks.find((x) => x.level > level), gains = spec.gains(statBoost(level));
     head.append(el('b', '', `${spec.icon} ${spec.name}`), el('b', 'level', String(level)));
     top.append(head, meter(statXpFor(level), sim.statXp(id), level < STAT_TOP ? statXpFor(level + 1) : undefined), el('small', '', gains || spec.how));
-    if (next) top.append(el('small', 'next', `${next.level}에 열려요: ${next.name}${next.soon ? ' (준비 중)' : ''}`));
+    if (next) top.append(el('small', 'next', `${next.level}에 열려요: ${next.name}`));
     const unlocks = el('ul', 'unlocks');
     unlocks.append(...spec.unlocks.map((x) => unlockLine(x, level, true)));
     card.open = opened.has(id);

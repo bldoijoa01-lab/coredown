@@ -12,7 +12,7 @@ import { BUFF_TOASTS, CROPS, FARM, HARVEST_YIELD, LUNCH_DASH_MULT, PIE_MINING_MU
 import { CLAIM_BLOCKED_SECONDS, CLAIM_BUDGET } from '../net/movementPrediction';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
-import { foodFor, forgeText, guardMultiplier, packFor, toolFor, weaponFor, wearFor, withArrow, wornSlot, type WearStats } from '../combat/forge';
+import { extraCost, fitsExtra, foodFor, forgeText, guardMultiplier, packFor, toolFor, weaponFor, wearFor, withArrow, wornSlot, type WearStats } from '../combat/forge';
 import { sameKind, TOP_LEVEL, Stock, clampLevel, ringLevel, withLevel, type LevelCost, type UsedLot } from '../items/materialLevel';
 import { PROCESS_MAX, assembleCost, craftedByItem, craftedItem, durabilityOf, findCrafted, findProcess, fitsPart, repairCost, wearsOut, type CraftedSpec, type ProcessSpec } from '../combat/crafted';
 import { FIST, type OnHit, type WeaponDefinition } from '../combat/weaponCatalog';
@@ -57,7 +57,7 @@ import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './
 import { WILD } from './wildlife';
 import { CAVE, DEN, HIVE, HIVE_NAME, SITE_NAMES, WRECK, caveLayout, hiveLayout, hiveReward, hiveStage, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark, ROAD, TRAP, trapSpots } from './expeditions';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
-import { BUILD_FX, COOK, GATHER_FX, thriftCost, JOB_LEVEL, SKILL_FX, STATS, STAT_XP, STAT_XP_TOP, adoptStats, carcassCut, cookLevelOf, gatherCut, isStatId, processNeed, statBoost, statLevelOf, statXpFor, type StatId } from './skills';
+import { BUILD_FX, COMBAT_FX, COOK, CRAFT_FX, GATHER_FX, SKILLS, SKILL_IDS, type SkillId, thriftCost, JOB_LEVEL, SKILL_FX, STATS, STAT_XP, STAT_XP_TOP, adoptStats, carcassCut, cookLevelOf, gatherCut, isStatId, processNeed, statBoost, statLevelOf, statXpFor, type StatId } from './skills';
 import { FINE_OF, GATHER, carcassName, carcassYields, perkYields, isGatherable, pickSeconds, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
 import { isCrashLayout, CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
@@ -157,6 +157,7 @@ export interface MeleeSwingEvent {
   readonly arcRad: number;
   readonly kind: 'thrust' | 'arc';
   readonly color: string;
+  readonly skill?: SkillId;
 }
 
 export interface ExplosionEvent {
@@ -282,6 +283,8 @@ const RIDGE = { RADIUS: 15, COUNT: 3, HALF: 0.45 } as const;
 /** 제작소 곁에서 거들 때(초안). */
 export const HELP = { REACH: 3.5, SPEED: 1.5 } as const;
 const LEDGER_MAX = 80;
+/** 참가자의 입력과 위치가 늦게 닿는 만큼 봐주는 시간(초). */
+const CLAIM_LAG = 0.3;
 /** 아슬아슬 구르기 보상(초안): 다음 공격 배수, 남는 시간, 구르기 대기 배수. */
 export const DODGE = { DAMAGE: 1.8, SECONDS: 3, COOLDOWN: 0.4 } as const;
 
@@ -943,8 +946,10 @@ export class GameSimulation {
           p.aimAngleRad = Math.atan2(aimDy, aimDx);
         }
 
+        if (inp.skillPressed) this.trySkill(p, inp.skillPressed);
         this.updateMovementAndDashFor(p, safeDt, inp);
         this.acceptClaimedPosition(p, inp, safeDt);
+        this.tickRush(p, safeDt);
         const curKey = tileKey(p.currentTileCoord);
         if (curKey !== this.lastFogByPlayer.get(p.id)) {
           this.lastFogByPlayer.set(p.id, curKey);
@@ -974,6 +979,8 @@ export class GameSimulation {
           }
         }
       } else {
+        p.rush = null;
+        p.rushTimer = 0;
         p.isMoving = false;
         p.gather = null;
         p.openChestCoord = null;
@@ -2576,6 +2583,8 @@ export class GameSimulation {
     if (p.dashCooldownTimer > 0) {
       p.dashCooldownTimer = Math.max(0, p.dashCooldownTimer - dt);
     }
+    p.slamCooldown = Math.max(0, p.slamCooldown - dt);
+    p.rushCooldown = Math.max(0, p.rushCooldown - dt);
 
     let mx = input.moveX;
     let my = input.moveY;
@@ -2591,7 +2600,16 @@ export class GameSimulation {
       p.isMoving = false;
     }
 
-    if (input.dashPressed && !p.isDashing && p.dashCooldownTimer <= 0) {
+    if (input.skillPressed === 'rush' && !this.skillBlock(p, 'rush')) {
+      p.dashTimer = 0;
+      p.dashDirX = Math.cos(p.aimAngleRad);
+      p.dashDirY = Math.sin(p.aimAngleRad);
+      p.rushTimer = SKILLS.rush.seconds;
+      p.rushCooldown = SKILLS.rush.cooldown;
+      p.rush = { left: SKILLS.rush.seconds + (p.claimAge === null ? 0 : CLAIM_LAG), x: p.x, y: p.y, layer: p.layer, hits: new Set(), weapon: null };
+      p.invulnTimer = Math.max(p.invulnTimer, SKILLS.rush.seconds);
+    }
+    if (input.dashPressed && !p.isDashing && p.rushTimer <= 0 && p.dashCooldownTimer <= 0) {
       if (mx === 0 && my === 0) {
         p.dashDirX = Math.cos(p.aimAngleRad);
         p.dashDirY = Math.sin(p.aimAngleRad);
@@ -2600,13 +2618,20 @@ export class GameSimulation {
         p.dashDirY = my;
       }
       p.dashTimer = p.dashDuration * (p.inventory.countOf(ItemId.JetBoots) > 0 ? DASH_BOOTS_MULT : 1) * (p.tools.includes(ItemId.RocketBoots) ? TOOL_GEAR_FX.BOOTS_DASH : 1);
-      p.dashCooldownTimer = p.dashCooldown * (p.foodBuff === 'lunch' ? LUNCH_DASH_MULT : 1);
+      p.dashCooldownTimer = this.dashWait(p);
       p.invulnTimer = Math.max(p.invulnTimer, BALANCE.PLAYER_DASH_INVULN_DURATION);
     }
 
     let vx: number;
     let vy: number;
-    if (p.isDashing) {
+    if (p.rushTimer > 0) {
+      // 마지막 조각은 남은 시간만큼만 움직여야 화면이 느려도 같은 거리를 간다.
+      const speed = SKILLS.rush.speed * (dt > 0 ? Math.min(1, p.rushTimer / dt) : 1);
+      vx = p.dashDirX * speed;
+      vy = p.dashDirY * speed;
+      p.rushTimer = Math.max(0, p.rushTimer - dt);
+      p.isMoving = true;
+    } else if (p.isDashing) {
       vx = p.dashDirX * p.dashSpeed;
       vy = p.dashDirY * p.dashSpeed;
       p.dashTimer = Math.max(0, p.dashTimer - dt);
@@ -2625,7 +2650,90 @@ export class GameSimulation {
     this.movePlayerWithCollision(p, vx * dt, vy * dt);
   }
 
-  /** 참가자 화면용: 내 캐릭터의 이동·구르기만 먼저 계산한다. */
+  /** 한 번 구른 뒤 다시 구를 때까지의 시간. */
+  public dashWait(p = this.player): number {
+    return p.dashCooldown * (p.foodBuff === 'lunch' ? LUNCH_DASH_MULT : 1) * (this.statLevel('combat', p.id) >= COMBAT_FX.DASH_AT ? COMBAT_FX.DASH : 1);
+  }
+
+  /** 전투 스탯으로 열린 기술. */
+  public skillsOf(playerId = this.localPlayerId): SkillId[] {
+    return this.nights ? SKILL_IDS.filter((id) => this.statLevel('combat', playerId) >= SKILLS[id].at) : [];
+  }
+
+  /** 기술을 못 쓰는 까닭. 쓸 수 있으면 null. */
+  private skillBlock(p: PlayerState, id: SkillId): 'locked' | 'wait' | 'weapon' | null {
+    if (!p.isAlive || !this.skillsOf(p.id).includes(id)) return 'locked';
+    // 참가자 화면에서는 이미 뛰었으므로, 회선 때문에 조금 일찍 닿은 것은 받아 준다.
+    const wait = id === 'slam' ? p.slamCooldown : p.rushCooldown;
+    if (p.rushTimer > 0 || wait > (id === 'rush' && p.claimAge !== null ? CLAIM_LAG : 0)) return 'wait';
+    return this.meleeInHand(p) ? null : 'weapon';
+  }
+
+  /** 손에 든 것이 지금 쓸 수 있는 근접 무기면 그 무기. */
+  private meleeInHand(p: PlayerState): WeaponDefinition | null {
+    const held = p.inventory.getSlot(p.selectedHotbarSlot);
+    const weapon = isStackEmpty(held) || this.useNeed(held, p.id) ? undefined : weaponFor(held);
+    return weapon && weapon.kind !== 'ranged' ? weapon : null;
+  }
+
+  /** 내려찍기는 여기서 바로, 돌진 베기는 이어지는 이동에서 시작한다. */
+  private trySkill(p: PlayerState, id: SkillId): void {
+    if (!SKILL_IDS.includes(id)) return;
+    const block = this.skillBlock(p, id);
+    if (block) {
+      if (block === 'weapon') this.emitToast(`${withParticle(SKILLS[id].name, '은', '는')} 창·도끼·검 같은 근접 무기를 들고 써요.`, p.id);
+      return;
+    }
+    p.gather = null;
+    p.eatTimer = 0;
+    if (id !== 'slam') return;
+    const { radius, push, slow, damage, cooldown } = SKILLS.slam, base = this.sharpened(p, this.meleeInHand(p)!);
+    const weapon = { ...base, damage: Math.round(base.damage * damage), knockback: Math.max(push, base.knockback), slowSeconds: Math.max(slow, base.slowSeconds ?? 0) };
+    p.slamCooldown = cooldown;
+    p.attackCooldownTimer = Math.max(p.attackCooldownTimer, 0.45);
+    this.emitSwing(p, { range: radius, arcRad: Math.PI * 2, kind: 'arc', color: weapon.color, skill: 'slam' });
+    if (this.meleeHit(p, weapon, (o) => Math.hypot(o.x - p.x, o.y - p.y) <= radius + o.radius)) this.wearHeld(p, weapon);
+  }
+
+  /** 돌진하며 지나간 자리의 적을 한 번씩 벤다. 멈추면 앞을 크게 휘두른다. */
+  private tickRush(p: PlayerState, dt: number): void {
+    const run = p.rush;
+    if (!run) return;
+    const step = Math.hypot(p.x - run.x, p.y - run.y), reach = SKILLS.rush.radius;
+    // 도중에 다른 곳으로 옮겨졌으면 그만둔다.
+    if (run.layer !== p.layer || step > SKILLS.rush.speed * SKILLS.rush.seconds + 1.5) { p.rush = null; return; }
+    const fresh = !run.weapon;
+    if (!run.weapon) {
+      const held = this.meleeInHand(p);
+      if (!held) { p.rush = null; return; }
+      const base = this.sharpened(p, held);
+      run.weapon = { ...base, damage: Math.round(base.damage * SKILLS.rush.damage) };
+      p.attackCooldownTimer = Math.max(p.attackCooldownTimer, SKILLS.rush.seconds);
+      this.emitSwing(p, { range: base.range, arcRad: 2.4, kind: 'arc', color: base.color, skill: 'rush' });
+    }
+    const weapon = run.weapon, fromX = run.x, fromY = run.y, dx = p.x - fromX, dy = p.y - fromY;
+    const onPath = (o: { x: number; y: number; radius: number }): boolean => {
+      const t = step > 0 ? Math.max(0, Math.min(1, ((o.x - fromX) * dx + (o.y - fromY) * dy) / (step * step))) : 0;
+      return Math.hypot(o.x - fromX - dx * t, o.y - fromY - dy * t) <= reach + o.radius;
+    };
+    const none = !run.hits.size;
+    this.meleeHit(p, weapon, onPath, run.hits);
+    run.x = p.x; run.y = p.y;
+    run.left -= dt;
+    if (!fresh && run.left <= 1e-6) {
+      const angle = Math.atan2(p.dashDirY, p.dashDirX);
+      this.emitSwing(p, { range: weapon.range, arcRad: 2.4, kind: 'arc', color: weapon.color }, angle);
+      this.meleeHit(p, weapon, (o) => Math.hypot(o.x - p.x, o.y - p.y) <= weapon.range + o.radius && Math.abs(angleDiff(Math.atan2(o.y - p.y, o.x - p.x), angle)) <= 1.2, run.hits);
+      p.rush = null;
+    }
+    if (none && run.hits.size) this.wearHeld(p, weapon);
+  }
+
+  private emitSwing(p: PlayerState, swing: Omit<MeleeSwingEvent, 'x' | 'y' | 'angleRad'>, angleRad = p.aimAngleRad): void {
+    for (const listener of this.meleeSwingListeners) listener({ x: p.x, y: p.y, angleRad, ...swing });
+  }
+
+  /** 참가자 화면용: 내 캐릭터의 이동·구르기·돌진만 먼저 계산한다. */
   public predictMovement(input: PlayerInputState, dt: number): void {
     const p = this.player;
     p.aimAngleRad = Math.atan2(input.aimWorldY - p.y, input.aimWorldX - p.x);
@@ -3927,66 +4035,52 @@ export class GameSimulation {
     return this.enemies.some((e) => !e.burrowed && touches(e)) || this.nests.some(touches);
   }
 
-  private useWeaponFor(p: PlayerState, weapon: WeaponDefinition): void {
-    if (p.attackCooldownTimer > 0) {
-      return;
-    }
+  /** 전투 스탯의 덤과, 아슬아슬하게 피한 뒤 첫 공격의 덤을 얹는다. */
+  private sharpened(p: PlayerState, weapon: WeaponDefinition): WeaponDefinition {
     const hunt = this.boostOf('combat', p.id);
     if (hunt > 0) weapon = { ...weapon, damage: Math.round(weapon.damage * (1 + SKILL_FX.HUNT_DAMAGE * hunt)) };
-    // 아슬아슬하게 피한 뒤 첫 공격은 세다.
     if (p.perfectSeconds > 0) {
       weapon = { ...weapon, damage: Math.round(weapon.damage * DODGE.DAMAGE) };
       p.perfectSeconds = 0;
     }
+    return weapon;
+  }
+
+  /** 닿는 적과 둥지를 모두 때린다. hits에 있는 것은 건너뛰고 새로 때린 것을 적는다. 적을 때렸으면 true. */
+  private meleeHit(p: PlayerState, weapon: WeaponDefinition, touches: (o: { x: number; y: number; radius: number }) => boolean, hits = new Set<number>()): boolean {
+    const struck: EnemyEntity[] = [];
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e || e.layer !== p.layer || hits.has(e.id) || e.burrowed || (e.bossPattern === 'storm' && e.bossPhase !== 'land') || !touches(e)) continue;
+      hits.add(e.id);
+      const toEnemy = Math.atan2(e.y - p.y, e.x - p.x);
+      this.strikeByHand(p, e, weapon.damage, Math.cos(toEnemy) * weapon.knockback, Math.sin(toEnemy) * weapon.knockback, !!weapon.armorPierce, weapon.onHit);
+      if (weapon.slowSeconds) { e.shockSeconds = weapon.slowSeconds; e.shockStun = false; }
+      struck.push(e);
+    }
+    if (weapon.chain && struck[0]) this.chainLightning(struck, weapon.chain);
+    for (let i = this.nests.length - 1; i >= 0; i--) {
+      const n = this.nests[i];
+      if (!n || n.layer !== p.layer || hits.has(n.id) || !touches(n)) continue;
+      hits.add(n.id);
+      this.damageNest(n, weapon.damage, p);
+    }
+    return struck.length > 0;
+  }
+
+  private useWeaponFor(p: PlayerState, weapon: WeaponDefinition): void {
+    if (p.attackCooldownTimer > 0) {
+      return;
+    }
+    weapon = this.sharpened(p, weapon);
 
     const angle = p.aimAngleRad;
     if (weapon.kind === 'melee_thrust' || weapon.kind === 'melee_arc') {
       p.attackCooldownTimer = weapon.cooldown;
-      const swingEvent: MeleeSwingEvent = {
-        x: p.x,
-        y: p.y,
-        angleRad: angle,
-        range: weapon.range,
-        arcRad: weapon.arcRad,
-        kind: weapon.kind === 'melee_thrust' ? 'thrust' : 'arc',
-        color: weapon.color,
-      };
-      for (const listener of this.meleeSwingListeners) {
-        listener(swingEvent);
-      }
-
-      const halfArc = weapon.arcRad * 0.5;
-      const struck: EnemyEntity[] = [];
-      for (let i = this.enemies.length - 1; i >= 0; i--) {
-        const e = this.enemies[i];
-        if (e.burrowed || (e.bossPattern === 'storm' && e.bossPhase !== 'land')) continue;
-        const dx = e.x - p.x;
-        const dy = e.y - p.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist <= weapon.range + e.radius) {
-          const toEnemy = Math.atan2(dy, dx);
-          if (Math.abs(angleDiff(toEnemy, angle)) <= halfArc) {
-            this.strikeByHand(p, e, weapon.damage, Math.cos(toEnemy) * weapon.knockback, Math.sin(toEnemy) * weapon.knockback, !!weapon.armorPierce, weapon.onHit);
-            if (weapon.slowSeconds) { e.shockSeconds = weapon.slowSeconds; e.shockStun = false; }
-            struck.push(e);
-          }
-        }
-      }
-      if (weapon.chain && struck[0]) this.chainLightning(struck, weapon.chain);
-      if (struck.length) this.wearHeld(p, weapon);
-      for (let i = this.nests.length - 1; i >= 0; i--) {
-        const n = this.nests[i];
-        if (n.layer !== p.layer) continue;
-        const dx = n.x - p.x;
-        const dy = n.y - p.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist <= weapon.range + n.radius) {
-          const toNest = Math.atan2(dy, dx);
-          if (Math.abs(angleDiff(toNest, angle)) <= halfArc) {
-            this.damageNest(n, weapon.damage, p);
-          }
-        }
-      }
+      this.emitSwing(p, { range: weapon.range, arcRad: weapon.arcRad, kind: weapon.kind === 'melee_thrust' ? 'thrust' : 'arc', color: weapon.color }, angle);
+      const near = (o: { x: number; y: number; radius: number }): boolean =>
+        Math.hypot(o.x - p.x, o.y - p.y) <= weapon.range + o.radius && Math.abs(angleDiff(Math.atan2(o.y - p.y, o.x - p.x), angle)) <= weapon.arcRad * 0.5;
+      if (this.meleeHit(p, weapon, near)) this.wearHeld(p, weapon);
       return;
     }
 
@@ -9327,7 +9421,7 @@ return;
     (this.nights.stats ??= {})[`${id}:${p.name}`] = xp;
     const now = statLevelOf(xp);
     if (now <= before) return;
-    const opened = STATS[id].unlocks.filter((o) => !o.soon && o.level > before && o.level <= now).map((o) => o.name);
+    const opened = STATS[id].unlocks.filter((o) => o.level > before && o.level <= now).map((o) => (o.key ? `${o.name}(${o.key} 키)` : o.name));
     this.emitToast(`${STATS[id].icon} ${STATS[id].name} ${now}!${opened.length ? ` 새로 열린 것: ${opened.join(', ')}` : ''}`, p.id);
   }
 
@@ -9397,7 +9491,7 @@ return;
   }
 
   /** 조건 칸마다 재료와 레벨을 골라 만든다. 시간이 드는 것은 제작대에 예약된다. */
-  public tryAssemble(type: unknown, mats: readonly ItemId[], levels: readonly number[] = [], playerId = this.localPlayerId, rawName: unknown = ''): boolean {
+  public tryAssemble(type: unknown, mats: readonly ItemId[], levels: readonly number[] = [], playerId = this.localPlayerId, rawName: unknown = '', rawExtra?: Forge['extra']): boolean {
     const p = this.players.get(playerId), spec = findCrafted(type);
     // 네트워크에서 온 값이라 모양부터 확인한다.
     if (!p?.isAlive || !spec || !Array.isArray(mats) || mats.length !== spec.parts.length || !mats.every((id, i) => fitsPart(spec, i, id as ItemId))) return false;
@@ -9407,13 +9501,15 @@ return;
     const need = this.craftNeed(spec, p.id);
     if (need) return fail(`${spec.name}은(는) ${STATS[need[0]].name} ${need[1]}부터 만들 수 있어요.`);
     if ((spec.chips ?? 0) > this.chips) return fail(`고대 칩 ${spec.chips}개가 필요해요. 원정 상자나 추락 화물에서 찾아요.`);
-    const cost = assembleCost(spec, mats, lvs);
+    const extra = rawExtra && typeof rawExtra === 'object' ? { id: rawExtra.id, lv: clampLevel(rawExtra.lv) } : null, craft = this.statLevel('craft', p.id);
+    if (extra && (craft < CRAFT_FX.SLOT_AT || !fitsExtra(spec, extra.id))) return false;
+    const cost = assembleCost(spec, mats, lvs, extra && { ...extra, count: extraCost(extra.id) });
     const short = this.shortOf(cost, p.id);
     if (short) return fail(`재료 부족: ${getItemDefinition(short.id).displayName}${short.lv && short.lv > 1 ? ` Lv${short.lv}` : ''} ${short.count}개 필요`);
     const seconds = this.gearSeconds(spec), level = this.craftQuality(p.id);
     const lasting = wearsOut(spec), max = lasting ? durabilityOf(spec, { mats, lvs }, level) : 0;
     const name = lasting && typeof rawName === 'string' ? Array.from(rawName.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()).slice(0, 12).join('') : '';
-    const forge: Forge = { mats: [...mats], ...(lvs.some((lv) => lv > 1) ? { lvs } : {}), by: p.name, ...(name ? { name } : {}), ...(lasting ? { part: { prep: 0, level, dur: max, max } } : {}), ...(spec.kind === 'food' && this.cookLevel(p.id) > 1 ? { cook: this.cookLevel(p.id) } : {}) };
+    const forge: Forge = { mats: [...mats], ...(lvs.some((lv) => lv > 1) ? { lvs } : {}), by: p.name, ...(name ? { name } : {}), ...(craft >= CRAFT_FX.KEEN_AT && (lasting || spec.kind === 'arrow') ? { keen: true as const } : {}), ...(extra ? { extra } : {}), ...(lasting ? { part: { prep: 0, level, dur: max, max } } : {}), ...(spec.kind === 'food' && this.cookLevel(p.id) > 1 ? { cook: this.cookLevel(p.id) } : {}) };
     const made: ItemStack = { id: craftedItem(spec, mats), count: spec.count ?? 1, forge };
     if (seconds && (this.nights!.orders?.length ?? 0) >= ORDER_CAP) return fail(`예약은 ${ORDER_CAP}개까지예요.`);
     if (!seconds && !p.inventory.canFitStack(made)) return fail('가방에 빈칸이 필요해요.');

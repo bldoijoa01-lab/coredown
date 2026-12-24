@@ -1,12 +1,12 @@
 /** 골라 만들기와 손질: 왼쪽에서 물건이나 재료를 고르고, 오른쪽 칸에 넣어 만든다(듀랑고처럼). */
-import { ItemId, getItemDefinition, type GameSimulation, COOK, STATS, STAT_TOP, processNeed, statXpFor } from '../../core';
+import { ItemId, getItemDefinition, type GameSimulation, COOK, CRAFT_FX, STATS, STAT_TOP, processNeed, statXpFor } from '../../core';
 import type { Outfit } from '../../core/combat/outfit';
 import { portrait } from './characterPanel';
 import {
   BINDINGS, BLADES, CRAFTED, HAFTS, MEALS, PLATES, PROCESSES, PROCESS_MAX, PROPS, PROP_NAMES, SHEETS, assembleCost, craftedByItem, craftedItem, durabilityOf,
   forgeLevel, partCost, repairCost, wearsOut, type CraftedKind, type CraftedSpec, type CraftedType, type Prop,
 } from '../../core/combat/crafted';
-import { MATERIALS, TRAIT_NAMES, combosOf, foodFor, packFor, toolFor, traitEffect, traitPoints, weaponFor, wearFor, withArrow, type Trait } from '../../core/combat/forge';
+import { MATERIALS, TRAIT_NAMES, combosOf, extraCost, fitsExtra, foodFor, packFor, toolFor, traitEffect, traitPoints, weaponFor, wearFor, withArrow, type Trait } from '../../core/combat/forge';
 import type { Forge } from '../../core/items/itemTypes';
 import { TOP_LEVEL } from '../../core/items/materialLevel';
 import { BUFF_NAMES } from '../../core/simulation/farming';
@@ -15,13 +15,13 @@ import { getItemIconUrl } from './pixelUiSprites';
 import { WORK_STAGES } from './workStages';
 
 interface Lot { id: ItemId; lv: number }
-export interface BenchState { type: CraftedType; picks: Partial<Record<CraftedType, Lot[]>>; /** 재료를 고르는 중인 칸. null이면 물건을 고른다. */ slot: number | null; name: string; process: string; from: Lot | null; times: number }
-export const newBenchState = (): BenchState => ({ type: 'spear', picks: {}, slot: null, name: '', process: 'trim', from: null, times: 1 });
-export const benchSignature = (s: BenchState): string => JSON.stringify([s.type, s.picks[s.type], s.slot, s.process, s.from, s.times]);
+export interface BenchState { type: CraftedType; /** 특성 칸(제작 30)에 넣은 재료. */ extras: Partial<Record<CraftedType, Lot>>; picks: Partial<Record<CraftedType, Lot[]>>; /** 재료를 고르는 중인 칸. null이면 물건을 고른다. */ slot: number | null; name: string; process: string; from: Lot | null; times: number }
+export const newBenchState = (): BenchState => ({ type: 'spear', extras: {}, picks: {}, slot: null, name: '', process: 'trim', from: null, times: 1 });
+export const benchSignature = (s: BenchState): string => JSON.stringify([s.type, s.picks[s.type], s.extras[s.type], s.slot, s.process, s.from, s.times]);
 
 export interface BenchActions {
   repaint(): void;
-  assemble(type: CraftedType, mats: ItemId[], lvs: number[], name: string): void;
+  assemble(type: CraftedType, mats: ItemId[], lvs: number[], name: string, extra?: Lot): void;
   process(id: string, from: ItemId, lv: number, times: number): void;
   repair(slot: number): void;
   cancel(orderId: string): void;
@@ -94,10 +94,13 @@ export function renderAssembleBench(sim: GameSimulation, state: BenchState, on: 
   const spec = open.find((c) => c.id === state.type) ?? open[0]!;
   const picks = picksOf(sim, state, spec);
   const left = el('div', 'craft-list');
-  if (state.slot !== null && state.slot >= spec.parts.length) state.slot = null;
+  const roomy = wearsOut(spec) && sim.statLevel('craft') >= CRAFT_FX.SLOT_AT;
+  if (!roomy) delete state.extras[spec.id];
+  if (state.slot !== null && state.slot >= spec.parts.length + (roomy ? 1 : 0)) state.slot = null;
   if (state.slot === null) typeList(left, sim, open, spec, state, on);
+  else if (state.slot === spec.parts.length) extraList(left, sim, spec, state, on);
   else materialList(left, sim, spec, state.slot, picks, state, on);
-  body.append(left, assembleDetail(sim, spec, picks, state, on));
+  body.append(left, assembleDetail(sim, spec, picks, roomy, state, on));
   return body;
 }
 
@@ -142,6 +145,23 @@ function materialList(left: HTMLElement, sim: GameSimulation, spec: CraftedSpec,
   }));
 }
 
+/** 특성 칸에 넣을 재료. 이 물건에서 듣는 특성만 보인다. */
+function extraList(left: HTMLElement, sim: GameSimulation, spec: CraftedSpec, state: BenchState, on: BenchActions): void {
+  const now = state.extras[spec.id];
+  const pick = (lot: Lot | null): void => {
+    if (lot) state.extras[spec.id] = { id: lot.id, lv: lot.lv }; else delete state.extras[spec.id];
+    on.repaint();
+  };
+  left.append(button('craft-more', '← 다른 물건 고르기', () => { state.slot = null; on.repaint(); }), el('div', 'craft-group', '특성 칸: 특성만 얹어요'));
+  if (now) left.append(button('craft-more', '비우기', () => pick(null)));
+  const lots = (Object.keys(MATERIALS).map(Number) as ItemId[]).filter((id) => fitsExtra(spec, id)).flatMap((id) => lotsOf(sim, id))
+    .sort((a, b) => Number(b.have > 0) - Number(a.have > 0) || b.lv - a.lv);
+  for (const lot of lots) {
+    const { trait, points } = MATERIALS[lot.id]!;
+    left.append(lotRow(lot, extraCost(lot.id), `${TRAIT_NAMES[trait]}${points >= 1.5 ? ' ▲' : ''} — ${traitEffect(spec.kind, trait)}`, now?.id === lot.id && now.lv === lot.lv, () => pick(lot)));
+  }
+}
+
 function lotRow(lot: Lot & { have: number }, need: number, hint: string, on: boolean, pick: () => void): HTMLElement {
   const row = button(`lot-row${on ? ' on' : ''}${lot.have >= need ? '' : ' short'}`, '', pick);
   row.setAttribute('aria-pressed', String(on));
@@ -174,11 +194,12 @@ function results(spec: CraftedSpec, forge: Forge): string[] {
   return [`체력 +${food.fullness}${food.fullness > was.fullness ? ' ▲' : ''}`, ...(food.buff ? [`${BUFF_NAMES[food.buff]} ${round(food.seconds / 60)}분`] : [])];
 }
 
-function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], state: BenchState, on: BenchActions): HTMLElement {
+function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], roomy: boolean, state: BenchState, on: BenchActions): HTMLElement {
   const box = el('div', 'craft-detail bench');
   const mats = picks.map((l) => l.id), lvs = picks.map((l) => l.lv), level = sim.craftQuality();
   const max = wearsOut(spec) ? durabilityOf(spec, { mats, lvs }, level) : 0;
-  const forge: Forge = { mats, lvs, by: '', ...(spec.kind === 'food' ? { cook: sim.cookLevel() } : {}), ...(max ? { part: { prep: 0, level, dur: max, max } } : {}) };
+  const extra = roomy ? state.extras[spec.id] : undefined, keen = sim.statLevel('craft') >= CRAFT_FX.KEEN_AT;
+  const forge: Forge = { mats, lvs, by: '', ...(keen && (max || spec.kind === 'arrow') ? { keen } : {}), ...(extra ? { extra } : {}), ...(spec.kind === 'food' ? { cook: sim.cookLevel() } : {}), ...(max ? { part: { prep: 0, level, dur: max, max } } : {}) };
   const item = craftedItem(spec, mats), orderId = `arm:${spec.id}`;
   const busy = (sim.nights?.orders ?? []).some((o) => o.id === orderId && o.owner === sim.player.id);
   const title = el('div', 'craft-name', spec.metal === item ? `철 ${spec.name}` : spec.name);
@@ -202,6 +223,14 @@ function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], st
     cell.append(el('small', '', p.name), icon(lot.id), levelTag(lot.lv), el('b', '', `${have > 999 ? '999+' : have}/${need}`), el('span', '', itemName(lot.id)));
     slots.append(cell);
   });
+  if (roomy) {
+    const need = extra ? extraCost(extra.id) : 0, have = extra ? sim.teamCount(extra.id, undefined, extra.lv) : 0, at = spec.parts.length;
+    const cell = button(`part-slot extra${state.slot === at ? ' on' : ''}${have >= need ? '' : ' lack'}`, '', () => { state.slot = state.slot === at ? null : at; on.repaint(); });
+    cell.title = '특성 칸: 특성만 얹는 재료 (비워도 돼요)';
+    cell.setAttribute('aria-pressed', String(state.slot === at));
+    cell.append(el('small', '', '특성'), ...(extra ? [icon(extra.id), levelTag(extra.lv), el('b', '', `${have > 999 ? '999+' : have}/${need}`), el('span', '', itemName(extra.id))] : [el('em', '', '+'), el('span', '', '빈칸')]));
+    slots.append(cell);
+  }
   box.append(slots);
 
   if (spec.kind !== 'food') {
@@ -214,7 +243,7 @@ function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], st
     if (traits.childElementCount) box.append(traits);
   }
 
-  const cost = assembleCost(spec, mats, lvs), foot = el('div', 'craft-mats');
+  const cost = assembleCost(spec, mats, lvs, extra && { ...extra, count: extraCost(extra.id) }), foot = el('div', 'craft-mats');
   for (const e of spec.extra ?? []) {
     const have = sim.teamCount(e.id), cell = el('div', `craft-mat${have >= e.count ? '' : ' lack'}`);
     cell.append(icon(e.id), el('b', '', `${have}/${e.count}`), el('span', '', itemName(e.id)));
@@ -235,7 +264,7 @@ function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], st
   const away = spec.station && !sim.nearStations().has(spec.station) ? STATIONS[spec.station] : null;
   const short = !!sim.shortOf(cost) || sim.chips < (spec.chips ?? 0);
   const buttons = el('div', 'craft-buttons');
-  const make = button('go', away ? `${away} 곁에서` : short ? '재료 부족' : busy ? '하나 더' : '만들기', () => { on.assemble(spec.id, mats, lvs, state.name); if (!away && !short) state.name = ''; });
+  const make = button('go', away ? `${away} 곁에서` : short ? '재료 부족' : busy ? '하나 더' : '만들기', () => { on.assemble(spec.id, mats, lvs, state.name, extra); if (!away && !short) state.name = ''; });
   make.classList.toggle('off', !!away || short);
   buttons.append(make);
   if (busy) buttons.append(button('', '취소', () => on.cancel(orderId)));

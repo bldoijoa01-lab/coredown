@@ -46,6 +46,9 @@ export function buildStatePacket(
       hurtFlashTimer: p.hurtFlashTimer,
       dashTimer: p.dashTimer,
       dashCooldownTimer: p.dashCooldownTimer,
+      rushTimer: p.rushTimer,
+      slamCooldown: p.slamCooldown,
+      rushCooldown: p.rushCooldown,
       aimAngleRad: p.aimAngleRad,
       activeHotbarSet: p.activeHotbarSet,
       selectedHotbarIndex: p.selectedHotbarIndex,
@@ -280,6 +283,9 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.hurtFlashTimer = sp.hurtFlashTimer;
     p.dashTimer = sp.dashTimer;
     p.dashCooldownTimer = sp.dashCooldownTimer;
+    p.rushTimer = sp.rushTimer ?? 0;
+    p.slamCooldown = sp.slamCooldown ?? 0;
+    p.rushCooldown = sp.rushCooldown ?? 0;
     p.aimAngleRad = sp.aimAngleRad;
     p.activeHotbarSet = sp.activeHotbarSet;
     p.selectedHotbarIndex = sp.selectedHotbarIndex;
@@ -451,6 +457,7 @@ export function mergePlayerInput(previous: PlayerInputState, next: PlayerInputSt
   return {
     ...next,
     dashPressed: previous.dashPressed || next.dashPressed,
+    skillPressed: next.skillPressed ?? previous.skillPressed,
     primaryPressed: previous.primaryPressed || next.primaryPressed,
     interactPressed: previous.interactPressed || next.interactPressed,
     toggleHotbarSetPressed: Boolean(previous.toggleHotbarSetPressed || next.toggleHotbarSetPressed),
@@ -468,7 +475,7 @@ export function applyClientAction(
 
   switch (action.type) {
     case 'assemble':
-      sim.tryAssemble(action.weapon, action.mats, action.lvs, playerId, action.name);
+      sim.tryAssemble(action.weapon, action.mats, action.lvs, playerId, action.name, action.extra);
       break;
     case 'process':
       sim.tryProcess(action.process, action.from, action.lv, action.times, playerId);

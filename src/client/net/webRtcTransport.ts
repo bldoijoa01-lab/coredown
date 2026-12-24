@@ -1,4 +1,5 @@
 import type { ResearchId } from '../../core';
+import type { Forge } from '../../core';
 import { MovementPredictor } from '../../core/net/movementPrediction';
 import type { MoveAmount } from '../../core/items/inventory';
 import type { SlotRef } from '../../core/simulation/playerState';
@@ -392,6 +393,7 @@ export class WebRtcHostTransport implements IGameTransport {
     const inputs = new Map<string, PlayerInputState>();
     inputs.set(this.localPlayerId, { ...this.localInput });
     this.localInput.dashPressed = false;
+    delete this.localInput.skillPressed;
     this.localInput.primaryPressed = false;
     this.localInput.interactPressed = false;
     this.localInput.toggleHotbarSetPressed = false;
@@ -400,6 +402,7 @@ export class WebRtcHostTransport implements IGameTransport {
     for (const peer of this.peers.values()) {
       inputs.set(peer.peerId, { ...peer.latestInput });
       peer.latestInput.dashPressed = false;
+      delete peer.latestInput.skillPressed;
       peer.latestInput.primaryPressed = false;
       peer.latestInput.interactPressed = false;
       peer.latestInput.toggleHotbarSetPressed = false;
@@ -433,8 +436,8 @@ export class WebRtcHostTransport implements IGameTransport {
     }
   }
 
-  public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string): void {
-    this.sim.tryAssemble(type, mats, lvs, undefined, name);
+  public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string, extra?: Forge['extra']): void {
+    this.sim.tryAssemble(type, mats, lvs, undefined, name, extra);
   }
   public requestChooseJob(job: string): void {
     this.sim.tryChooseJob(job);
@@ -857,6 +860,7 @@ export class WebRtcClientTransport implements IGameTransport {
     this.latestInput = { ...input };
     if (
       input.dashPressed ||
+      input.skillPressed ||
       input.primaryPressed ||
       input.interactPressed ||
       input.toggleHotbarSetPressed ||
@@ -875,6 +879,7 @@ export class WebRtcClientTransport implements IGameTransport {
       this.pendingDiscrete = false;
       this.dc.send(JSON.stringify({ type: 'input', input: this.latestInput } satisfies ClientToHostMessage));
       this.latestInput.dashPressed = false;
+      delete this.latestInput.skillPressed;
       this.latestInput.primaryPressed = false;
       this.latestInput.interactPressed = false;
       this.latestInput.toggleHotbarSetPressed = false;
@@ -882,8 +887,8 @@ export class WebRtcClientTransport implements IGameTransport {
     }
   }
 
-  public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string): void {
-    this.sendAction({ type: 'assemble', weapon: type, mats, lvs, name });
+  public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string, extra?: Forge['extra']): void {
+    this.sendAction({ type: 'assemble', weapon: type, mats, lvs, name, ...(extra ? { extra } : {}) });
   }
   public requestChooseJob(job: string): void {
     this.sendAction({ type: 'choose_job', job });

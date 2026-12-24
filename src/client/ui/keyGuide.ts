@@ -1,3 +1,4 @@
+import { SKILLS, type SkillId } from '../../core/simulation/skills';
 import { ItemCategory, ToolKind } from '../../core/items/itemTypes';
 import { TileObjectType } from '../../core/world/types';
 
@@ -19,6 +20,8 @@ export interface KeyGuideState {
   readonly placeable: boolean;
   /** 함선을 아직 기지로 바꾸지 않았는지. */
   readonly shipIdle: boolean;
+  /** 전투 스탯으로 열린 기술. */
+  readonly skills?: readonly SkillId[];
 }
 
 const OPEN = [TileObjectType.Chest, TileObjectType.RestoredWreck, TileObjectType.CargoCrate];
@@ -48,7 +51,7 @@ export function keyGuide(s: KeyGuideState): KeyHint[] {
   else if (USE.includes(s.target)) hints.push(hint('우클릭', '사용'));
   else if (SURVEY.includes(s.target)) hints.push(hint('우클릭', '조사'));
   else if (s.mineable) hints.push(hint('우클릭', '채집'));
-  if (s.category === ItemCategory.Weapon) hints.push(hint('좌클릭', '공격'));
+  if (s.category === ItemCategory.Weapon) hints.push(hint('좌클릭', '공격'), ...(s.skills ?? []).map((id) => hint(SKILLS[id].key, SKILLS[id].name)));
   else if (s.category === ItemCategory.Food) hints.push(hint('좌클릭', '먹기'));
   else if (s.tool === ToolKind.Wrench) hints.push(hint('좌클릭', '수리'));
   else if (s.placeable) hints.push(hint('좌클릭', '설치'));

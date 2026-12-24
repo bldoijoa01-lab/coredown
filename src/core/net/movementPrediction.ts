@@ -31,7 +31,7 @@ export class MovementPredictor {
     const before = sim.player;
     const local = {
       x: before.x, y: before.y, layer: before.layer, epoch: before.moveEpoch, aim: before.aimAngleRad, moving: before.isMoving,
-      dashTimer: before.dashTimer, dashCooldownTimer: before.dashCooldownTimer, alive: before.lifeState === 'alive',
+      dashTimer: before.dashTimer, dashCooldownTimer: before.dashCooldownTimer, rushTimer: before.rushTimer, rushCooldown: before.rushCooldown, alive: before.lifeState === 'alive',
     };
     applyServerState();
     const p = sim.player;
@@ -42,5 +42,7 @@ export class MovementPredictor {
     p.isMoving = local.moving;
     p.dashTimer = local.dashTimer;
     p.dashCooldownTimer = local.dashCooldownTimer;
+    p.rushTimer = local.rushTimer;
+    p.rushCooldown = local.rushCooldown;
   }
 }

@@ -1314,6 +1314,16 @@ body {
 .bottom-meta .btn { background:var(--glass); color:#ffdf90; border:1px solid var(--rim); }
 .bottom-meta .btn-danger { color:#ffab99; }
 .core-pill { cursor:default !important; min-width:156px; }
+/* 전투 기술: 다시 될 때까지 위에서부터 걷힌다. */
+.bottom-meta > .arts-bar { flex:none; display:flex; gap:3px; padding:0; min-height:0; background:none; border:0; box-shadow:none; }
+.bottom-meta > .arts-bar[hidden] { display:none; }
+.arts-cell { flex:none; position:relative; width:26px; height:26px; background:#081721cc; border:1px solid #ffdb75; box-shadow:0 2px #03101488; }
+.arts-cell img { width:18px; height:18px; margin:3px; display:block; image-rendering:pixelated; }
+.arts-cell b { position:absolute; right:2px; bottom:0; font:400 9px/1.1 inherit; color:#ffe48d; text-shadow:0 1px #000, 1px 0 #000; }
+:is(.arts-cell, .touch-skill)::before { content:''; position:absolute; inset:0; background:#04101acc; clip-path:inset(calc(100% - var(--wait, 0%)) 0 0 0); }
+.arts-cell:not([data-left="0"]) { border-color:#bacfd368; }
+.arts-cell:not([data-left="0"]) b { display:none; }
+:is(.arts-cell, .touch-skill):not([data-left="0"])::after { content:attr(data-left); position:absolute; inset:0; display:grid; place-items:center; font-size:12px; color:#fff; text-shadow:0 1px #000; }
 .hotbar-panel { background:none; padding:0; border:0; filter:none; gap:3px; }
 .hotbar-panel .slot-btn { width:min(47px,calc((100vw - 43px)/10)); height:46px; padding:0; justify-content:center; background:#081721ac; border:1px solid #bacfd368; box-shadow:0 2px #03101488; }
 .hotbar-panel .slot-btn:hover { background:#224148e0; }
@@ -1458,6 +1468,12 @@ body {
 .touch-controls button { right:max(14px, env(safe-area-inset-right)); border-radius:50%; border:2px solid #9fc4bd99; background:#04101aaa; color:#e6f4f0; font:700 12px system-ui; }
 .touch-interact { bottom:62px; width:74px; height:74px; }
 .touch-dash { bottom:146px; width:58px; height:58px; }
+.touch-controls .touch-skill { overflow:hidden; border-color:#ffdb75; word-break:keep-all; padding:0; line-height:1.15; }
+.touch-controls .touch-skill[hidden] { display:none; }
+.touch-controls .touch-skill:not([data-left="0"]) { color:transparent; text-shadow:none; }
+.touch-controls .touch-skill::after { font-size:20px !important; }
+.touch-slam { bottom:152px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 112px) !important; }
+.touch-rush { bottom:72px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 192px) !important; }
 /* 폰은 index.html에서 화면을 넓게 잡아 PC 배치를 그대로 축소한다. 여기서는 손가락으로 누를 것만 키우고 비켜 놓는다. */
 @media (pointer: coarse) {
   .touch-stick { width:150px; height:150px; }
@@ -1952,12 +1968,13 @@ button.dawn-card:active { transform:translateY(-4px); }
 .lot-row:disabled { cursor:default; opacity:.65; }
 .craft-list > .craft-more { margin-bottom:9px; }
 .part-slots { flex:none; display:flex; justify-content:center; gap:3px; margin-top:9px; }
-.part-slot { position:relative; isolation:isolate; width:60px; padding:6px 3px 7px; display:grid; justify-items:center; gap:2px; border:0; background:none; }
+.part-slot { flex:0 1 60px; min-width:0; position:relative; isolation:isolate; padding:6px 3px 7px; display:grid; justify-items:center; gap:2px; border:0; background:none; }
 .part-slot small { font-size:10px; color:#f3ddb4; white-space:nowrap; }
 .part-slot img { width:32px; height:32px; image-rendering:pixelated; }
 .part-slot .lv { margin:0; }
 .part-slot b { font-weight:400; font-size:11px; color:#c9e59a; }
-.part-slot span { width:52px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; text-align:center; font-size:10px; color:#e6cfa6; }
+.part-slot span { width:100%; box-sizing:border-box; padding:0 2px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; text-align:center; font-size:10px; color:#e6cfa6; }
+.part-slot.extra em { width:32px; height:32px; display:grid; place-items:center; font-style:normal; font-size:20px; color:#ffdb75; opacity:.8; }
 .part-slot.lack b { color:#ff9e80; } .part-slot.lack img { opacity:.45; }
 .part-traits { flex:none; align-self:stretch; margin:9px 0 0; padding:0; list-style:none; font-size:11px; line-height:1.6; color:#8fe8c8; word-break:keep-all; }
 .part-traits .combo { color:#ffdb75; }
@@ -2027,7 +2044,6 @@ button.dawn-card:active { transform:translateY(-4px); }
 .unlocks .open { color:#b9e08c; }
 .skill .unlocks li { flex-wrap:wrap; row-gap:0; }
 .skill .unlocks small { flex-basis:100%; order:1; margin:-3px 0 4px; padding-left:24px; white-space:normal; line-height:1.5; font-size:10px; color:#c7ad82; }
-.unlocks .soon span { opacity:.65; }
 .job-panel { position:fixed; inset:0; z-index:26; display:grid; place-items:center; padding:12px; pointer-events:none; }
 .job-panel[hidden] { display:none; }
 .job-box { pointer-events:auto; box-sizing:border-box; max-width:100%; max-height:calc(100dvh - 24px); overflow:auto; padding:18px 20px; color:#fff0cf; text-shadow:0 1px #1d120c; border:12px solid transparent; border-image:var(--store-bag) 12 / 12px round; background:var(--fill-bag) padding-box; image-rendering:pixelated; filter:drop-shadow(0 4px 0 #0d090580); }

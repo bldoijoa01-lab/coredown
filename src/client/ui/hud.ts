@@ -14,6 +14,7 @@ import { BUFF_NAMES } from '../../core/simulation/farming';
 import { NAMED_RAIDS } from '../../core/simulation/namedRaids';
 import { nextPrologueWave } from '../../core/simulation/prologue';
 import { SATIETY } from '../../core/simulation/farming';
+import { SkillBar } from './skillBar';
 import { isTouchDevice, keyLabel, keyboardWording, touchWording } from '../input/touchControls';
 import { isKeyboardMode } from '../input/keyboardAim';
 import { AdvancementTree } from './advancementTree';
@@ -184,6 +185,7 @@ export class Stage1Hud {
   private renderedReportWave: number | null = null;
   private readonly bottomDockEl: HTMLElement;
   private readonly bottomMetaEl: HTMLElement;
+  private readonly skillBar = new SkillBar();
   private readonly hotbarEl: HTMLElement;
   private readonly integratedModalEl: HTMLElement;
   private readonly sideModalEl: HTMLElement;
@@ -824,6 +826,7 @@ export class Stage1Hud {
       category: held.category, tool: held.toolKind,
       placeable: held.placesObject !== TileObjectType.None,
       shipIdle: sim.hasShipBase && !sim.coreCoord,
+      skills: sim.skillsOf(),
     });
     // 마우스를 쓰는 중에는 키보드로도 된다는 것을 알려 준다.
     const shown = isKeyboardMode()
@@ -988,7 +991,7 @@ export class Stage1Hud {
     const hp = Math.ceil(sim.player.hp);
     const maxHp = sim.player.maxHp;
     const dashPct = Math.round(
-      100 * (1 - Math.min(1, sim.player.dashCooldownTimer / Math.max(0.1, sim.player.dashCooldown))),
+      100 * (1 - Math.min(1, sim.player.dashCooldownTimer / Math.max(0.1, sim.dashWait()))),
     );
     const o2 = Math.round(sim.player.oxygen);
     const maxO2 = Math.round(sim.player.maxOxygen);
@@ -1558,6 +1561,7 @@ export class Stage1Hud {
       const s = sim.player.inventory.getSlot(baseOffset + i);
       sig += `${s.id}:${s.count}L${s.lv ?? 1}${s.forge ? `${s.forge.mats.join('.')}/${s.forge.lvs?.join('.') ?? ''}/${s.forge.part?.dur ?? ''}` : ''},`;
     }
+    if (!isTouchDevice()) this.skillBar.update(sim);
     if (sig === this.lastHotbarSig) return;
     this.lastHotbarSig = sig;
     // 단축바는 통째로 다시 그리므로, 무엇이 바뀌었는지 기억했다가 그 칸만 움직인다.
@@ -1576,7 +1580,7 @@ export class Stage1Hud {
       this.transport.requestToggleHotbarSet();
       this.forceRefresh();
     });
-    this.bottomMetaEl.appendChild(swapBtn);
+    this.bottomMetaEl.append(swapBtn, this.skillBar.element);
 
     if (sim.coreState) {
       const core = sim.coreState;
@@ -1755,7 +1759,7 @@ export class Stage1Hud {
     const repaint = (): void => { this.lastMenuSig = ''; this.forceRefresh(); };
     const benchActions = {
       repaint,
-      assemble: (type: string, mats: ItemId[], lvs: number[], name: string) => { this.transport.requestAssemble(type, mats, lvs, name); repaint(); },
+      assemble: (type: string, mats: ItemId[], lvs: number[], name: string, extra?: { id: ItemId; lv: number }) => { this.transport.requestAssemble(type, mats, lvs, name, extra); repaint(); },
       process: (id: string, from: ItemId, lv: number, times: number) => { this.transport.requestProcess(id, from, lv, times); repaint(); },
       repair: (slot: number) => { this.transport.requestRepairWeapon(slot); repaint(); },
       cancel: (id: string) => { this.transport.requestCancelOrder(id); repaint(); },

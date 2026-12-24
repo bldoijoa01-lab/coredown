@@ -7,8 +7,8 @@ import { levelOf } from '../items/materialLevel';
 import { FOODS, SATIETY, type FoodBuff } from '../simulation/farming';
 import { ARMOR } from '../simulation/build';
 import { TOOL_GEAR_FX } from '../simulation/tools';
-import { SKILL_FX } from '../simulation/skills';
-import { BINDINGS, BLADES, HAFTS, MASTERY, MEALS, PLATES, PREP, QUALITY, SHEETS, craftedByItem, forgeLevel, type CraftedKind } from './crafted';
+import { CRAFT_FX, SKILL_FX } from '../simulation/skills';
+import { BINDINGS, BLADES, HAFTS, MASTERY, MEALS, PLATES, PREP, QUALITY, SHEETS, craftedByItem, forgeLevel, wearsOut, type CraftedKind, type CraftedSpec } from './crafted';
 import { getWeaponByItemId, type OnHit, type WeaponDefinition } from './weaponCatalog';
 
 export type Trait = 'damage' | 'pierce' | 'speed' | 'knock' | 'fire' | 'shock' | 'leech' | 'guard' | 'tough' | 'mend' | 'crit' | 'poison';
@@ -42,11 +42,13 @@ export const MATERIALS: Partial<Record<ItemId, { trait: Trait; points: number }>
 };
 
 export function traitPoints(forge: Forge | undefined): Partial<Record<Trait, number>> {
-  const total: Partial<Record<Trait, number>> = {};
-  forge?.mats.forEach((id, i) => {
+  const total: Partial<Record<Trait, number>> = {}, keen = forge?.keen ? CRAFT_FX.KEEN : 1;
+  const add = (id: ItemId, lv: number, scale: number): void => {
     const mat = MATERIALS[id];
-    if (mat) total[mat.trait] = (total[mat.trait] ?? 0) + mat.points * (forge.part && forge.part.prep & (1 << i) ? PREP.TRAIT : 1) * (1 + QUALITY.TRAIT * ((forge.lvs?.[i] ?? 1) - 1));
-  });
+    if (mat) total[mat.trait] = (total[mat.trait] ?? 0) + mat.points * scale * keen * (1 + QUALITY.TRAIT * (lv - 1));
+  };
+  forge?.mats.forEach((id, i) => add(id, forge.lvs?.[i] ?? 1, forge.part && forge.part.prep & (1 << i) ? PREP.TRAIT : 1));
+  if (forge?.extra) add(forge.extra.id, forge.extra.lv, 1);
   return total;
 }
 
@@ -207,3 +209,7 @@ const OTHER_EFFECTS: Partial<Record<CraftedKind, Partial<Record<Trait, string>>>
 };
 export const traitEffect = (kind: CraftedKind, trait: Trait): string | undefined =>
   kind === 'weapon' || kind === 'arrow' ? (kind === 'arrow' && (trait === 'speed' || trait === 'guard' || trait === 'tough' || trait === 'damage') ? undefined : TRAIT_EFFECTS[trait]) : OTHER_EFFECTS[kind]?.[trait];
+
+/** 특성 칸(제작 30)에 넣을 수 있는 재료인가. 그 물건에서 듣는 특성만 받는다. */
+export const fitsExtra = (spec: CraftedSpec, id: ItemId): boolean => wearsOut(spec) && !!MATERIALS[id] && !!traitEffect(spec.kind, MATERIALS[id]!.trait);
+export const extraCost = (id: ItemId): number => BLADES[id]?.cost ?? HAFTS[id]?.cost ?? BINDINGS[id]?.cost ?? 1;
