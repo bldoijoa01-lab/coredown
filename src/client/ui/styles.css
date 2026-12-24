@@ -2011,3 +2011,36 @@ button.dawn-card:active { transform:translateY(-4px); }
 .try-on { flex:none; display:flex; justify-content:center; margin:6px 0 0; }
 .try-on .portrait { width:64px; height:80px; }
 .slot-worn { position:absolute; left:0; bottom:0; padding:0 3px; font-style:normal; font-size:9px; line-height:13px; background:#4f7d33; color:#f6ffe6; }
+
+/* 직업과 스탯 */
+.me-job { width:100%; margin-bottom:6px; padding:6px 0 7px; text-align:center; font:inherit; font-size:12px; color:#fff0cf; background:#1d120ca0; border:0; }
+.me-job.pick { color:#1d120c; background:#ffdb75; cursor:pointer; touch-action:manipulation; }
+.skill summary { list-style:none; cursor:pointer; touch-action:manipulation; }
+.skill summary::-webkit-details-marker { display:none; }
+.skill.mine { box-shadow:inset 3px 0 #ffdb75; }
+.skill-head .level { font-size:15px; color:#ffdb75; }
+.skill .how { margin-top:6px; }
+.unlocks { margin:7px 0 0; padding:0; list-style:none; font-size:11px; line-height:1.9; color:#c7ad82; text-align:left; }
+.unlocks li { display:flex; gap:7px; white-space:nowrap; }
+.unlocks b { flex:none; width:17px; text-align:right; font-weight:400; }
+.unlocks i { margin-left:auto; font-style:normal; font-size:9px; opacity:.8; }
+.unlocks .open { color:#b9e08c; }
+.unlocks .soon span { opacity:.65; }
+.job-panel { position:fixed; inset:0; z-index:26; display:grid; place-items:center; padding:12px; pointer-events:none; }
+.job-panel[hidden] { display:none; }
+.job-box { pointer-events:auto; box-sizing:border-box; max-width:100%; max-height:calc(100dvh - 24px); overflow:auto; padding:18px 20px; color:#fff0cf; text-shadow:0 1px #1d120c; border:12px solid transparent; border-image:var(--store-bag) 12 / 12px round; background:var(--fill-bag) padding-box; image-rendering:pixelated; filter:drop-shadow(0 4px 0 #0d090580); }
+.job-box h2 { margin:0; font-size:17px; font-weight:400; }
+.job-box p { margin:6px 0 14px; font-size:12px; line-height:1.6; color:#e6cfa6; word-break:keep-all; }
+.job-list { display:grid; grid-template-columns:repeat(4, 172px); gap:8px; }
+.job-card { display:flex; flex-direction:column; align-items:stretch; padding:12px 12px 11px; font:inherit; color:inherit; text-align:left; border:0; background:#1d120c8c; cursor:pointer; touch-action:manipulation; }
+.job-card:hover { background:#1d120cc0; }
+.job-card.on { box-shadow:0 0 0 3px #ffdb75; }
+.job-card strong { font-size:14px; font-weight:400; }
+.job-card small { margin-top:4px; font-size:11px; color:#e6cfa6; }
+.job-card em { margin-top:9px; font-style:normal; font-size:11px; color:#ffdb75; }
+.job-box footer { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
+.job-box footer button { min-height:36px; padding:0 16px; font:inherit; font-size:12px; color:#fff0cf; border:0; background:#1d120ca0; cursor:pointer; touch-action:manipulation; }
+.job-box footer .go { color:#1d120c; text-shadow:none; background:#ffdb75; }
+.job-box footer button:disabled { opacity:.5; cursor:default; }
+@media (pointer: coarse) { .job-box footer button, .me-job.pick { min-height:44px; } }
+@media (max-width: 760px) { .job-list { grid-template-columns:repeat(2, minmax(0, 1fr)); } }

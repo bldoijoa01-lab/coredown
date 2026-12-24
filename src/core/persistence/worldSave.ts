@@ -623,6 +623,14 @@ export function encodeSaveFile(snapshot: WorldSaveSnapshot): string {
   return JSON.stringify(snapshot);
 }
 
+/** 스탯·직업·요리 숙련은 이름마다 있어, 이름이 바뀌면 함께 옮긴다. */
+function renameGrowth(n: NightState, from: string, to: string): NightState {
+  const move = <T>(all: Record<string, T> | undefined, prefix: RegExp): Record<string, T> | undefined => all && Object.fromEntries(
+    Object.entries(all).map(([key, value]) => [key.replace(prefix, '') === from ? key.slice(0, key.length - from.length) + to : key, value]));
+  const tag = /^[a-z]+:/;
+  return { ...n, stats: move(n.stats, tag), jobs: move(n.jobs, tag), skills: move(n.skills, tag), mastery: move(n.mastery, /^(?!)/) };
+}
+
 /** 다른 브라우저에서 내보낸 솔로 저장이면 그 캐릭터(가방·위치)를 지금 플레이어가 이어받는다. */
 export function adoptSoloSave(snapshot: WorldSaveSnapshot, playerId: string, playerName: string): WorldSaveSnapshot {
   const [solo, ...others] = snapshot.players;
@@ -631,6 +639,7 @@ export function adoptSoloSave(snapshot: WorldSaveSnapshot, playerId: string, pla
   return {
     ...snapshot,
     players: [{ ...solo, id: playerId, name: playerName }],
+    ...(snapshot.nights && solo.name !== playerName ? { nights: renameGrowth(snapshot.nights, solo.name, playerName) } : {}),
     rocketState: snapshot.rocketState && {
       ...snapshot.rocketState, boardedPlayerIds: (snapshot.rocketState.boardedPlayerIds ?? []).map(swap),
     },

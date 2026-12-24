@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { STAT_XP } from '../src/core/simulation/skills';
 import {
   GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, createEmptyInput, createTileWithObject, deserializeSimulation, serializeSimulation, weaponFor,
 } from '../src/core';
@@ -35,13 +36,13 @@ describe('부품 조합 무기', () => {
     expect(weapon.onHit?.crit).toBeGreaterThan(0);
   });
 
-  it('조건에 안 맞는 재료는 넣을 수 없고, 만들수록 숙련이 오른다', () => {
+  it('조건에 안 맞는 재료는 넣을 수 없고, 만들수록 제작이 오른다', () => {
     const sim = smithy(), mats = [ItemId.Stone, ItemId.Wood, ItemId.Fiber];
     expect(make(sim, 'spear', [ItemId.Fiber, ItemId.Wood, ItemId.Fiber])).toBe(false);
     expect(make(sim, 'spear', [ItemId.Stone, ItemId.Wood])).toBe(false);
-    for (let i = 0; i < 3; i++) expect(make(sim, 'axe', mats)).toBe(true);
-    expect(sim.craftLevel()).toBe(2);
-    // 검은 고급 제작대가 있어야 한다.
+    for (let i = 0; i < 3; i++) expect(make(sim, 'club', mats)).toBe(true);
+    expect([sim.statXp('craft'), sim.statLevel('craft')]).toEqual([3 * STAT_XP.GEAR, 4]);
+    // 검은 전투 스탯이 있어야 한다.
     expect(make(sim, 'sword', mats)).toBe(false);
   });
 
@@ -72,10 +73,10 @@ describe('부품 조합 무기', () => {
     expect(bag.countOf(ItemId.Arrow)).toBe(12);
     expect(bag.countOf(ItemId.BoltRifle) + bag.countOf(ItemId.BasicAmmo)).toBe(0);
     expect(bag.getSlotsSnapshot().find((s) => s.forge?.name === '첫 활')?.forge?.part).toBeDefined();
-    expect(loaded.nights!.mastery?.[sim.player.name]).toBe(1);
+    expect(loaded.statXp('craft')).toBe(STAT_XP.GEAR);
   });
 
-  it('제작소에서 시간이 걸리고, 취소하면 재료가 돌아오며 숙련은 오르지 않는다', () => {
+  it('제작소에서 시간이 걸리고, 취소하면 재료가 돌아오며 제작은 오르지 않는다', () => {
     const sim = smithy();
     expect(sim.tryAssemble('spear', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], [])).toBe(true);
     expect(slot(sim, ItemId.WoodSpear)).toBe(-1);
@@ -85,6 +86,6 @@ describe('부품 조합 무기', () => {
     expect(sim.stock.get(ItemId.Fiber)).toBe(200);
     sim['tickWorkshops'](20);
     expect(slot(sim, ItemId.WoodSpear)).toBe(-1);
-    expect(sim.nights!.mastery?.[sim.player.name]).toBeUndefined();
+    expect(sim.statXp('craft')).toBe(0);
   });
 });

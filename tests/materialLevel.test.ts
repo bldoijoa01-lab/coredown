@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { statXpFor } from '../src/core/simulation/skills';
 import {
   GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, createEmptyInput, createTileWithObject, deserializeSimulation, serializeSimulation, weaponFor,
 } from '../src/core';
@@ -74,6 +75,7 @@ describe('재료 레벨', () => {
     const sim = smithy();
     sim['addStock'](ItemId.Wood, 9, 4);
     sim.player.inventory.addItem(ItemId.Stone, 6, 3);
+    sim.nights!.stats = { [`craft:${sim.player.name}`]: statXpFor(5) };
     sim.tryProcess('trim', ItemId.Wood, 4, 2);
     const loaded = reload(sim);
     expect(loaded.stock.countAt(ItemId.Wood, 4)).toBe(5);
@@ -93,8 +95,10 @@ describe('손질', () => {
     expect(isStockItem(ItemId.RoastMeat) ? sim.stock.countAt(ItemId.RoastMeat, 2) : sim.player.inventory.countOf(ItemId.RoastMeat, 2)).toBe(3);
   });
 
-  it('숙련·재료·이상한 값은 막고, 취소하면 그대로 돌아온다', () => {
+  it('스탯·재료·이상한 값은 막고, 취소하면 그대로 돌아온다', () => {
     const sim = smithy();
+    expect(sim.tryProcess('trim', ItemId.Wood, 1, 1)).toBe(false);
+    sim.nights!.stats = { [`craft:${sim.player.name}`]: statXpFor(5) };
     expect(sim.tryProcess('grind', ItemId.Stone, 1, 1)).toBe(false);
     expect(sim.tryProcess('trim', ItemId.Stone, 1, 1)).toBe(false);
     expect(sim.tryProcess('trim', ItemId.Wood, 5, 1)).toBe(false);

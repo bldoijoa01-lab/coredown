@@ -1,41 +1,128 @@
 /**
- * 하는 일마다 따로 오르는 숙련(2026-12-24 사용자 결정, 듀랑고처럼). 사람 이름마다 저장한다. 값은 초안이다.
- * 제작 숙련은 먼저 있던 nights.mastery를 그대로 쓴다.
+ * 개인 스탯 넷과 직업, 그리고 따로 두는 요리 숙련(docs/GAME_DESIGN.md '직업과 개인 스탯').
+ * 모두 사람 이름마다 저장한다. 경험의 양과 덤은 초안이다.
  */
-import { MASTERY, MASTERY_XP } from '../combat/crafted';
+import { MASTERY, type ProcessSpec } from '../combat/crafted';
 
-export type GrownSkill = 'gather' | 'hunt' | 'cook';
-export type SkillId = GrownSkill | 'craft';
-export const SKILL_IDS: readonly SkillId[] = ['gather', 'hunt', 'cook', 'craft'];
+export type StatId = 'combat' | 'craft' | 'build' | 'gather';
+export const STAT_IDS: readonly StatId[] = ['combat', 'craft', 'build', 'gather'];
+export const STAT_TOP = 30;
+/** 직업을 고르면 그 스탯이 시작하는 레벨. */
+export const JOB_LEVEL = 15;
+export const isStatId = (id: unknown): id is StatId => STAT_IDS.includes(id as StatId);
 
-/** 단계마다의 덤(1단계는 0). */
+/** 그 레벨이 되는 데 드는 경험의 합. 다음 레벨까지 20 × 지금 레벨이 든다. */
+export const statXpFor = (level: number): number => 10 * level * (level - 1);
+export const STAT_XP_TOP = statXpFor(STAT_TOP);
+export function statLevelOf(xp: number): number {
+  let level = 1;
+  while (level < STAT_TOP && xp >= statXpFor(level + 1)) level++;
+  return level;
+}
+/** 덤의 단계. 레벨 15가 예전 숙련 5단계(4)와 같고 30까지 고르게 오른다. */
+export const statBoost = (level: number): number => ((level - 1) * 4) / (JOB_LEVEL - 1);
+
+/** 일마다 얻는 경험. 건설은 재료 수에 따라 MIN~MAX. */
+export const STAT_XP = {
+  DAMAGE: 0.1, KILL: 5, KILL_WILD: 8, KILL_BIG: 30,
+  GEAR: 40, BASIC: 10, SMALL: 4, PROCESS: 2,
+  BUILD_PER: 0.2, BUILD_MIN: 2, BUILD_MAX: 30, REPAIR: 0.05,
+  GATHER: 5,
+} as const;
+
+/** 단계마다의 덤(1레벨·1단계는 0). */
 export const SKILL_FX = {
   GATHER_PACE: 0.06, GATHER_FINE: 0.04, GATHER_BONUS: 0.05,
   HUNT_DAMAGE: 0.04, HUNT_PACE: 0.1, HUNT_CHANCE: 0.1,
   COOK_HEAL: 0.08, COOK_KEEP: 0.1,
+  /** 아무리 올라도 채집 시간이 이만큼보다 더 줄지는 않는다. */
+  PACE_MOST: 0.7,
 } as const;
-/** 잡았을 때 얻는 사냥 경험. */
-export const HUNT_XP = { BUG: 1, WILD: 3, BIG: 10 } as const;
 
 const pct = (n: number): number => Math.round(n * 100);
-export interface SkillSpec {
+const least = (cut: number): number => Math.min(SKILL_FX.PACE_MOST, cut);
+/** 채집 시간이 줄어드는 비율. */
+export const gatherCut = (up: number): number => least(SKILL_FX.GATHER_PACE * up);
+export const carcassCut = (up: number): number => least(SKILL_FX.HUNT_PACE * up);
+
+export interface Unlock { readonly level: number; readonly name: string; /** 아직 만들지 않은 해금. */ readonly soon?: true }
+export interface StatSpec {
   readonly name: string;
   readonly icon: string;
+  /** 직업으로 골랐을 때의 한 줄 소개. */
+  readonly job: string;
   readonly how: string;
-  /** 단계마다 필요한 경험. */
-  readonly xp: readonly number[];
-  /** 그 단계에서 받는 것. up은 1단계보다 얼마나 올랐는지(단계 - 1). */
+  /** 지금 받는 덤. up은 statBoost. */
   readonly gains: (up: number) => string;
+  readonly unlocks: readonly Unlock[];
 }
-export const SKILLS: Record<SkillId, SkillSpec> = {
-  gather: { name: '채집', icon: '🌿', how: '나무·바위·풀·작물을 캐면 올라요', xp: [0, 30, 90, 200, 400],
-    gains: (up) => `${pct(SKILL_FX.GATHER_PACE * up)}% 빨리 캐고, ${pct(SKILL_FX.GATHER_BONUS * up)}% 확률로 하나 더` },
-  hunt: { name: '사냥', icon: '🏹', how: '동물과 벌레를 직접 잡으면 올라요', xp: [0, 20, 60, 140, 280],
-    gains: (up) => `피해 +${pct(SKILL_FX.HUNT_DAMAGE * up)}%, 사체를 ${pct(SKILL_FX.HUNT_PACE * up)}% 빨리 손질` },
-  cook: { name: '요리', icon: '🍲', how: '음식을 만들고 고기를 손질하면 올라요', xp: [0, 3, 8, 16, 28],
-    gains: (up) => `만든 요리의 회복 +${pct(SKILL_FX.COOK_HEAL * up)}%, 효과 시간 +${pct(SKILL_FX.COOK_KEEP * up)}%` },
-  craft: { name: '제작', icon: '🔨', how: '무기·도구·옷을 골라 만들면 올라요', xp: MASTERY_XP,
-    gains: (up) => `만든 무기의 피해 +${pct(MASTERY.DAMAGE * up)}%, 내구 +${pct(MASTERY.DUR * up)}%` },
+const u = (level: number, name: string): Unlock => ({ level, name });
+const soon = (level: number, name: string): Unlock => ({ level, name, soon: true });
+export const STATS: Record<StatId, StatSpec> = {
+  combat: { name: '전투', icon: '⚔️', job: '앞에서 직접 싸워요', how: '적과 동물을 때리고 잡으면 올라요',
+    gains: (up) => (up ? `피해 +${pct(SKILL_FX.HUNT_DAMAGE * up)}%` : ''),
+    unlocks: [u(1, '창·둔기·활'), u(5, '전투 도끼'), soon(10, '구르기 자주'), u(15, '검'), soon(20, '내려찍기'), u(25, '대검'), soon(30, '돌진 베기')] },
+  craft: { name: '제작', icon: '🔨', job: '좋은 장비를 만들어요', how: '무기·도구·옷을 만들고 손질하면 올라요',
+    gains: (up) => (up ? `만든 무기의 피해 +${pct(MASTERY.DAMAGE * up)}%, 내구 +${pct(MASTERY.DUR * up)}%` : ''),
+    unlocks: [u(1, '돌 도구·가죽옷'), u(5, '나무·끈 손질'), u(10, '원정 배낭·돌 갈기'), u(15, '갑옷·무두질'), soon(20, '특성 더 잘 살림'), u(25, '핵 갑옷'), soon(30, '특성 칸 하나 더')] },
+  build: { name: '건설', icon: '🧱', job: '기지를 짓고 고쳐요', how: '건물을 짓고, 적에게 다친 건물을 고치면 올라요',
+    gains: () => '',
+    unlocks: [u(1, '수리'), soon(5, '빠른 수리'), soon(10, '함정 손보기'), soon(15, '지은 건물 튼튼'), soon(20, '재료 덜 듦'), soon(25, '포탑 손보기'), soon(30, '핵심 건물 강화')] },
+  gather: { name: '채집', icon: '🌿', job: '좋은 재료를 구해 와요', how: '직접 캐고 사체를 채집하면 올라요',
+    gains: (up) => (up ? `${pct(gatherCut(up))}% 빨리 캐고 ${pct(SKILL_FX.GATHER_BONUS * up)}% 확률로 하나 더, 사체는 ${pct(carcassCut(up))}% 빨리` : ''),
+    unlocks: [u(1, '나무·돌·가죽'), soon(5, '가죽 더 많이'), soon(10, '좋은 광석'), soon(15, '발톱·송곳니'), soon(20, '희귀 재료'), soon(25, '보스 부위 더'), soon(30, '한 번에 두 배')] },
 };
-export const SKILL_TOP = MASTERY_XP.length;
-export const skillLevelOf = (id: SkillId, xp: number): number => SKILLS[id].xp.filter((need) => xp >= need).length;
+
+/** 요리만 5단계 숙련으로 남는다. 누구나 올리고 직업과 상관없다. */
+export const COOK = {
+  name: '요리', icon: '🍲', how: '음식을 만들고 고기를 손질하면 올라요', xp: [0, 3, 8, 16, 28],
+  gains: (up: number): string => `만든 요리의 회복 +${pct(SKILL_FX.COOK_HEAL * up)}%, 효과 시간 +${pct(SKILL_FX.COOK_KEEP * up)}%`,
+} as const;
+export const COOK_TOP = COOK.xp.length;
+export const cookLevelOf = (xp: number): number => COOK.xp.filter((need) => xp >= need).length;
+
+/** 손질에 필요한 것을 글로. */
+export const processNeed = (p: ProcessSpec): string => (p.skill === 'cook' ? `${COOK.name} 숙련 ${p.level}단계` : `${STATS.craft.name} ${p.level}`);
+
+// ── 예전 5단계 숙련(채집·사냥·제작)을 스탯으로 옮긴다 ──
+const OLD_XP = { gather: [0, 30, 90, 200, 400], hunt: [0, 20, 60, 140, 280], craft: [0, 3, 8, 16, 28] } as const;
+/** 예전 단계마다 옮겨 갈 레벨. 제작은 돌 갈기(2단계)·무두질(3단계)을 계속할 수 있게 맞췄다. */
+const TO_LEVEL = { gather: [1, 5, 8, 11, 15], hunt: [1, 5, 8, 11, 15], craft: [1, 10, 15, 16, 18] } as const;
+
+/** 단계 사이에 쌓인 양도 비율대로 옮긴다. */
+export function movedXp(from: keyof typeof OLD_XP, xp: number): number {
+  const steps = OLD_XP[from], levels = TO_LEVEL[from];
+  const at = steps.filter((need) => xp >= need).length - 1;
+  if (at < 0) return 0;
+  const base = statXpFor(levels[at]!);
+  if (at === steps.length - 1) return base;
+  return Math.floor(base + ((xp - steps[at]!) / (steps[at + 1]! - steps[at]!)) * (statXpFor(levels[at + 1]!) - base));
+}
+
+export interface StatBook {
+  /** 키는 `스탯:이름`. */
+  stats?: Record<string, number>;
+  /** 고른 직업. 키는 `job:이름`. 이 칸이 없으면 스탯 전의 저장이다. */
+  jobs?: Record<string, StatId>;
+  mastery?: Record<string, number>;
+  skills?: Record<string, number>;
+}
+/** 옛 저장의 숙련을 스탯으로 한 번 옮긴다. 옮겼으면 true. */
+export function adoptStats(n: StatBook): boolean {
+  if (n.jobs) return false;
+  const stats: Record<string, number> = {}, cook: Record<string, number> = {};
+  const raise = (id: StatId, name: string, xp: number): void => { if (xp > 0) stats[`${id}:${name}`] = Math.max(stats[`${id}:${name}`] ?? 0, xp); };
+  for (const [name, xp] of Object.entries(n.mastery ?? {})) raise('craft', name, movedXp('craft', xp));
+  for (const [key, xp] of Object.entries(n.skills ?? {})) {
+    const cut = key.indexOf(':'), kind = key.slice(0, cut), name = key.slice(cut + 1);
+    if (kind === 'cook') cook[key] = xp;
+    if (kind === 'gather') raise('gather', name, movedXp('gather', xp));
+    // 사냥의 공격력 덤은 전투로, 사체 손질 덤은 채집으로 간다.
+    if (kind === 'hunt') for (const id of ['combat', 'gather'] as const) raise(id, name, movedXp('hunt', xp));
+  }
+  n.stats = stats;
+  n.jobs = {};
+  n.skills = cook;
+  delete n.mastery;
+  return true;
+}

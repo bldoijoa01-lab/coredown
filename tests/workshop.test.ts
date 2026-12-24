@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { statXpFor } from '../src/core/simulation/skills';
 import * as core from '../src/core';
 import { craftEntries } from '../src/client/ui/craftPanel';
 
@@ -43,20 +44,18 @@ const bench = (sim: core.GameSimulation, kind: 'advanced' | 'elite') => {
 };
 
 describe('공방과 개인 장비', () => {
-  it('makes gear only beside the workshop, the higher ones at higher benches', () => {
+  it('makes gear only beside the workshop, the higher ones with a higher craft stat', () => {
     const sim = world(), bag = sim.player.inventory;
     stock(sim);
     sim.stock.set(ItemId.Fiber, 300);
     const armor = [ItemId.IronIngot, ItemId.Fiber, ItemId.Fiber];
     expect([sim.tryAssemble('armor', armor), sim.tryAssemble('hide_armor', [ItemId.Fiber, ItemId.Fiber])]).toEqual([false, false]);
     build(sim);
-    // 2단계 장비는 제련 시대의 고급 제작대에서, 3단계는 첨단 제작대에서.
+    // 시대와 상관없이 제작 스탯이 되면 제작소에서 만든다.
     expect(sim.tryAssemble('armor', armor)).toBe(false);
-    reachElite(sim);
-    expect(sim.tryAssemble('armor', armor)).toBe(false);
-    bench(sim, 'advanced');
+    sim.nights!.stats = { [`craft:${sim.player.name}`]: statXpFor(15) };
     expect(sim.tryAssemble('core_armor', armor)).toBe(false);
-    bench(sim, 'elite');
+    sim.nights!.stats = { [`craft:${sim.player.name}`]: statXpFor(25) };
     for (const id of ['armor', 'core_armor']) { expect(sim.tryAssemble(id, armor), id).toBe(true); finish(sim); }
     expect([ItemId.IronArmor, ItemId.CoreArmor].map((id) => bag.countOf(id))).toEqual([1, 1]);
     // 무기는 부품 조합으로만 만든다.

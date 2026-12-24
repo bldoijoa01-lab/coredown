@@ -22,6 +22,7 @@ import { itemEntryId } from './handbookData';
 import { TipCard } from './tipCard';
 import { RelicCard } from './relicCard';
 import { DawnPanel } from './dawnPanel';
+import { JobPanel } from './jobPanel';
 import { REWARDS, TIP_MATERIALS, materialUse, rewardUse } from './materialHints';
 import { TOOL_GEAR, TOOL_GEAR_FX } from '../../core/simulation/tools';
 import { findRelic } from '../../core/simulation/relics';
@@ -207,6 +208,7 @@ export class Stage1Hud {
   private readonly tips: TipCard;
   private readonly relicCard: RelicCard;
   private readonly dawnPanel: DawnPanel;
+  private readonly jobPanel: JobPanel;
   /** 아직 안 열린 제작법까지 펼쳐 볼지. */
   private showAllRecipes = false;
   private gearedSeed: number | null = null;
@@ -419,6 +421,10 @@ export class Stage1Hud {
       reroll: () => { this.transport.requestRerollCards(); this.update(0, true); },
       beforeOpen: () => this.closePanels(),
     });
+    this.jobPanel = new JobPanel(this.root, {
+      choose: (job) => { this.transport.requestChooseJob(job); this.update(0, true); },
+      beforeOpen: () => this.closePanels(),
+    });
     topRight.append(this.dawnPanel.button);
     this.relicCard = new RelicCard(this.root, () => this.actions.onRelicFound?.());
     this.dockActions.append(handbookButton, advancementButton, this.bagButton, menuButton);
@@ -508,6 +514,7 @@ export class Stage1Hud {
 
   public toggleMenu(): void {
     this.hideRaidReport();
+    this.jobPanel.close();
     this.dawnPanel.close();
     if (this.showFullMap) this.toggleFullMap();
     this.showMenu = !this.showMenu;
@@ -520,6 +527,7 @@ export class Stage1Hud {
     const hadFocus = this.fullMapModalEl.contains(document.activeElement);
     this.showFullMap = !this.showFullMap;
     this.hideRaidReport();
+    this.jobPanel.close();
     this.dawnPanel.close();
     this.mapFocus = null;
     this.mapPan = null;
@@ -558,6 +566,7 @@ export class Stage1Hud {
   public dismissOverlay(): boolean {
     if (this.handbook.isOpen) this.handbook.close();
     else if (this.buildingPanel.close()) return true;
+    else if (this.jobPanel.isOpen) this.jobPanel.close();
     else if (this.dawnPanel.isOpen) this.dawnPanel.close();
     else if (this.advancements.isOpen) this.advancements.close();
     else if (this.showFullMap) this.toggleFullMap();
@@ -569,7 +578,7 @@ export class Stage1Hud {
 
   /** 가방·설비·지도 창이 열려 있으면 터치 조작을 감춘다. */
   public hasBlockingPanel(): boolean {
-    return this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.advancements.isOpen || this.handbook.isOpen || this.hasOpenFacility();
+    return this.dawnPanel.isOpen || this.jobPanel.isOpen || this.showMenu || this.showFullMap || this.advancements.isOpen || this.handbook.isOpen || this.hasOpenFacility();
   }
 
   public toggleAdvancements(): void {
@@ -601,6 +610,7 @@ export class Stage1Hud {
 
   public closePanels(): void {
     this.handbook.close();
+    this.jobPanel.close();
     this.dawnPanel.close();
     this.advancements.close();
     this.hideRaidReport();
@@ -687,6 +697,7 @@ export class Stage1Hud {
     this.renderRaidReport(sim);
     this.dawnPanel.update(sim, sim.phase !== GamePhase.ActiveDefense || !this.reportPanel.hidden || (this.hasBlockingPanel() && !this.dawnPanel.isOpen) ||
       sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer));
+    this.jobPanel.update(sim, sim.phase !== GamePhase.ActiveDefense || !this.reportPanel.hidden || !!sim.nights?.dawn || this.hasBlockingPanel() || sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer));
     this.advancements.update(sim.world, sim.guideFlags);
     this.root.classList.toggle('show-dock', this.showMenu || sim.player.hp < sim.player.maxHp || !!(sim.coreState && sim.coreState.hp < sim.coreState.maxHp));
     this.renderBottomDock(sim);
@@ -876,7 +887,7 @@ export class Stage1Hud {
     });
     const task = alarm ?? early ?? handover;
     this.radioLater = !early;
-    this.starterCard.hidden = !task || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
+    this.starterCard.hidden = !task || this.jobPanel.isOpen || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
     const sig = JSON.stringify([task, isKeyboardMode()]);
     if (sig === this.starterSig) return;
     this.starterSig = sig;
@@ -1732,7 +1743,7 @@ export class Stage1Hud {
       cancel: (id: string) => { this.transport.requestCancelOrder(id); repaint(); },
     };
     const bench = sim.nights && sim.coreCoord ? {
-      forge: () => renderAssembleBench(sim, this.bench, benchActions), prep: () => renderProcessBench(sim, this.bench, benchActions), me: () => renderCharacterPanel(sim),
+      forge: () => renderAssembleBench(sim, this.bench, benchActions), prep: () => renderProcessBench(sim, this.bench, benchActions), me: () => renderCharacterPanel(sim, () => this.jobPanel.open(sim)),
     } : null;
     const craftPanel = renderCraftPanel(sim, { tab: this.craftTab, selected: this.craftPick, showAll: this.showAllRecipes }, bench, {
       craft: (entry, count, from) => {

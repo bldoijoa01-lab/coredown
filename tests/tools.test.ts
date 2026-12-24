@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { statXpFor } from '../src/core/simulation/skills';
 import * as core from '../src/core';
 import { ItemId } from '../src/core/items/itemTypes';
 import { serializeSimulation } from '../src/core/persistence/worldSave';
@@ -38,7 +39,8 @@ describe('탐험 도구', () => {
   it('pays the chip along with the materials and keeps the tools across saves', () => {
     const sim = world(), n = sim['nights']!;
     n.tier = 4; n.data = 1;
-    sim['nearStations'] = () => new Set(['advanced']);
+    sim.nights!.stats = { [`craft:${sim.player.name}`]: statXpFor(10) };
+    sim['nearStations'] = () => new Set(['workshop']);
     sim.stock.set(ItemId.Wood, 100); sim.stock.set(ItemId.IronIngot, 100);
     Object.defineProperty(sim, 'era', { get: () => 2 });
     sim.stock.set(ItemId.Hide, 20);

@@ -21,6 +21,7 @@ export interface IGameTransport {
   sendInput(input: PlayerInputState): void;
   requestCraft(recipeId: string): CraftResult;
   requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string): void;
+  requestChooseJob(job: string): void;
   requestProcess(process: string, from: ItemId, lv: number, times: number): void;
   requestRepairWeapon(slot: number): void;
   requestTransferToChest(playerSlotIndex: number): number;
@@ -103,6 +104,9 @@ export class LocalTransport implements IGameTransport {
 
   public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string): void {
     this.sim.tryAssemble(type, mats, lvs, undefined, name);
+  }
+  public requestChooseJob(job: string): void {
+    this.sim.tryChooseJob(job);
   }
   public requestProcess(process: string, from: ItemId, lv: number, times: number): void {
     this.sim.tryProcess(process, from, lv, times);

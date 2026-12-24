@@ -1,5 +1,5 @@
 /** 골라 만들기와 손질: 왼쪽에서 물건이나 재료를 고르고, 오른쪽 칸에 넣어 만든다(듀랑고처럼). */
-import { ItemId, SKILLS, getItemDefinition, type GameSimulation, type SkillId } from '../../core';
+import { ItemId, getItemDefinition, type GameSimulation, COOK, STATS, STAT_TOP, processNeed, statXpFor } from '../../core';
 import type { Outfit } from '../../core/combat/outfit';
 import { portrait } from './characterPanel';
 import {
@@ -90,7 +90,7 @@ function picksOf(sim: GameSimulation, state: BenchState, spec: CraftedSpec): Lot
 
 export function renderAssembleBench(sim: GameSimulation, state: BenchState, on: BenchActions): HTMLElement {
   const body = el('div', 'craft-body');
-  const open = CRAFTED.filter((c) => !(sim.nights && c.era && sim.era < c.era));
+  const open = CRAFTED.filter((c) => !sim.craftNeed(c));
   const spec = open.find((c) => c.id === state.type) ?? open[0]!;
   const picks = picksOf(sim, state, spec);
   const left = el('div', 'craft-list');
@@ -176,9 +176,9 @@ function results(spec: CraftedSpec, forge: Forge): string[] {
 
 function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], state: BenchState, on: BenchActions): HTMLElement {
   const box = el('div', 'craft-detail bench');
-  const mats = picks.map((l) => l.id), lvs = picks.map((l) => l.lv), level = sim.craftLevel();
+  const mats = picks.map((l) => l.id), lvs = picks.map((l) => l.lv), level = sim.craftQuality();
   const max = wearsOut(spec) ? durabilityOf(spec, { mats, lvs }, level) : 0;
-  const forge: Forge = { mats, lvs, by: '', ...(spec.kind === 'food' ? { cook: sim.skillLevel('cook') } : {}), ...(max ? { part: { prep: 0, level, dur: max, max } } : {}) };
+  const forge: Forge = { mats, lvs, by: '', ...(spec.kind === 'food' ? { cook: sim.cookLevel() } : {}), ...(max ? { part: { prep: 0, level, dur: max, max } } : {}) };
   const item = craftedItem(spec, mats), orderId = `arm:${spec.id}`;
   const busy = (sim.nights?.orders ?? []).some((o) => o.id === orderId && o.owner === sim.player.id);
   const title = el('div', 'craft-name', spec.metal === item ? `철 ${spec.name}` : spec.name);
@@ -239,7 +239,7 @@ function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], st
   make.classList.toggle('off', !!away || short);
   buttons.append(make);
   if (busy) buttons.append(button('', '취소', () => on.cancel(orderId)));
-  box.append(foot, buttons, mastery(sim, spec.kind === 'food' ? 'cook' : 'craft'));
+  box.append(foot, buttons, mastery(sim, spec.kind === 'food'));
   return box;
 }
 
@@ -261,21 +261,25 @@ const steps = (): DocumentFragment => {
   all.append(list, el('div', 'craft-wait'));
   return all;
 };
-function mastery(sim: GameSimulation, id: SkillId = 'craft'): HTMLElement {
-  const level = sim.skillLevel(id), xp = sim.skillXp(id), next = SKILLS[id].xp[level];
-  return el('div', 'craft-mastery', `${SKILLS[id].name} 숙련 ${level}단계${next === undefined ? '' : ` · 다음까지 ${next - xp}번`}`);
+function mastery(sim: GameSimulation, cook: boolean): HTMLElement {
+  if (!cook) {
+    const level = sim.statLevel('craft'), left = Math.ceil(statXpFor(level + 1) - sim.statXp('craft'));
+    return el('div', 'craft-mastery', `${STATS.craft.name} ${level}${level < STAT_TOP ? ` · 다음까지 ${left}` : ''}`);
+  }
+  const level = sim.cookLevel(), next = COOK.xp[level];
+  return el('div', 'craft-mastery', `${COOK.name} 숙련 ${level}단계${next === undefined ? '' : ` · 다음까지 ${next - sim.cookXp()}번`}`);
 }
 
 /** 손질: 재료를 미리 다듬는다. 예약해 두고 다른 일을 해도 된다. */
 export function renderProcessBench(sim: GameSimulation, state: BenchState, on: BenchActions): HTMLElement {
   const body = el('div', 'craft-body'), left = el('div', 'craft-list');
-  const spec = PROCESSES.find((p) => p.id === state.process) ?? PROCESSES[0]!, level = sim.skillLevel(spec.skill ?? 'craft');
+  const spec = PROCESSES.find((p) => p.id === state.process) ?? PROCESSES[0]!;
   for (const p of PROCESSES) {
-    const closed = sim.skillLevel(p.skill ?? 'craft') < p.level;
+    const closed = !sim.canProcess(p);
     const row = button(`lot-row${p === spec ? ' on' : ''}${closed ? ' short' : ''}`, '', () => { state.process = p.id; state.from = null; state.times = 1; on.repaint(); });
     row.setAttribute('aria-pressed', String(p === spec));
     const text = el('span');
-    text.append(el('b', '', p.name), el('small', '', closed ? `${SKILLS[p.skill ?? 'craft'].name} 숙련 ${p.level}단계부터` : p.effect));
+    text.append(el('b', '', p.name), el('small', '', closed ? `${processNeed(p)}부터` : p.effect));
     row.append(icon(p.to), text);
     left.append(row);
   }
@@ -294,13 +298,13 @@ export function renderProcessBench(sim: GameSimulation, state: BenchState, on: B
   const minus = button('', '−', () => set(times - 1)), plus = button('', '+', () => set(times + 1)), all = button('', '최대', () => set(most));
   minus.setAttribute('aria-label', '하나 줄이기'); plus.setAttribute('aria-label', '하나 늘리기');
   count.append(minus, el('b', '', `${times}개`), plus, all);
-  const away = !sim.nearStations().has('workshop'), locked = level < spec.level, short = from.have < spec.cost;
+  const away = !sim.nearStations().has('workshop'), locked = !sim.canProcess(spec), short = from.have < spec.cost;
   const buttons = el('div', 'craft-buttons');
-  const go = button('go', away ? '제작소 곁에서' : locked ? `${SKILLS[spec.skill ?? 'craft'].name} 숙련 ${spec.level}단계` : short ? '재료 부족' : '손질하기', () => on.process(spec.id, from.id, from.lv, times));
+  const go = button('go', away ? '제작소 곁에서' : locked ? `${processNeed(spec)}부터` : short ? '재료 부족' : '손질하기', () => on.process(spec.id, from.id, from.lv, times));
   go.classList.toggle('off', away || locked || short);
   buttons.append(go);
   if (busy) buttons.append(button('', '취소', () => on.cancel(orderId)));
-  box.append(count, buttons, mastery(sim, spec.skill));
+  box.append(count, buttons, mastery(sim, spec.skill === 'cook'));
   body.append(left, box);
   return body;
 }

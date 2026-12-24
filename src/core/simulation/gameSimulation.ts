@@ -2,7 +2,7 @@ import { ERA_NAMES, LAB_PER_SECOND, MAX_TIER, RESEARCH_EFFECT, createTech, curre
 import { BUG_SPEED, DAY_EVENTS, EVENT_MAX, ROBOT_SPEED, merchantOffers, type DayEvent, type DayEventKind } from './dayEvents';
 import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost, type Region } from './outposts';
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
-import { ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, BENCH_NAMES, DEFENSE, PLATE_ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS, DRAG_BUILDINGS, buildingForItem, openedByCore, openedByEra } from './build';
+import { type BuildingSpec, ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, BENCH_NAMES, DEFENSE, PLATE_ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS, DRAG_BUILDINGS, buildingForItem, openedByCore, openedByEra } from './build';
 import { isParkedCard } from './dawnCards';
 import { CAVE_ROOMS, caveRoomTiles, CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, ELEVATOR_TIER, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
@@ -14,7 +14,7 @@ import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from './playerState';
 import { foodFor, forgeText, guardMultiplier, packFor, toolFor, weaponFor, wearFor, withArrow, wornSlot, type WearStats } from '../combat/forge';
 import { sameKind, TOP_LEVEL, Stock, clampLevel, ringLevel, withLevel, type LevelCost, type UsedLot } from '../items/materialLevel';
-import { PROCESS_MAX, assembleCost, craftedByItem, craftedItem, durabilityOf, findCrafted, findProcess, fitsPart, repairCost, wearsOut } from '../combat/crafted';
+import { PROCESS_MAX, assembleCost, craftedByItem, craftedItem, durabilityOf, findCrafted, findProcess, fitsPart, repairCost, wearsOut, type CraftedSpec, type ProcessSpec } from '../combat/crafted';
 import { FIST, type OnHit, type WeaponDefinition } from '../combat/weaponCatalog';
 import { weatherAt, type Weather } from './weather';
 import { BALANCE, CORE_LEVELS, getSolarEfficiency, type Difficulty } from '../config/balance';
@@ -56,7 +56,7 @@ import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './
 import { WILD } from './wildlife';
 import { CAVE, DEN, HIVE, HIVE_NAME, SITE_NAMES, WRECK, caveLayout, hiveLayout, hiveReward, hiveStage, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark, ROAD, TRAP, trapSpots } from './expeditions';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
-import { HUNT_XP, SKILLS, SKILL_FX, skillLevelOf, type SkillId } from './skills';
+import { COOK, JOB_LEVEL, SKILL_FX, STATS, STAT_XP, STAT_XP_TOP, adoptStats, carcassCut, cookLevelOf, gatherCut, isStatId, processNeed, statBoost, statLevelOf, statXpFor, type StatId } from './skills';
 import { FINE_OF, GATHER, carcassName, carcassYields, isGatherable, pickSeconds, type Carcass, type GatherState, type Yield } from './gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from './mountain';
 import { isCrashLayout, CARGO_LOOT, FIELD_CARGO_LOOT, createTileWithObject, getCargoCrates, getFieldCargoCrates, getFieldCargoSite, getLandmarkSites, getObjectDefinition, type WorldLayout } from '../world/worldGenerator';
@@ -284,6 +284,8 @@ const LEDGER_MAX = 80;
 /** 아슬아슬 구르기 보상(초안): 다음 공격 배수, 남는 시간, 구르기 대기 배수. */
 export const DODGE = { DAMAGE: 1.8, SECONDS: 3, COOLDOWN: 0.4 } as const;
 
+/** 벽은 업그레이드하면 종류가 바뀌므로 하나로 센다. */
+const razeKey = (spec: BuildingSpec): string => (WALLS.has(spec.object) ? 'wall' : spec.id);
 const WALLS: ReadonlySet<TileObjectType> = new Set([TileObjectType.WoodWall, TileObjectType.StoneWallBuilt, TileObjectType.ReinforcedWall, TileObjectType.GlassWall]);
 
 /** 코어 등급이 올라야 짓는 포탑. */
@@ -395,6 +397,8 @@ export class GameSimulation {
   private nightLosses: Array<{ coord: TileCoord; object: TileObjectType; vein?: TileObjectType; mod?: BuildingMod; size?: TileSize }> = [];
   /** 이번 틱에 코어가 깨졌다. 적을 도는 중에는 치우지 않는다. */
   private coreFell = false;
+  /** 사람이 스스로 때린 건물의 피해. */
+  private readonly selfHurt = new Map<string, number>();
   private readonly repairTimers = new Map<string, number>();
   /** 자동 용광로·조립기가 이번 산물에 들인 초. 저장하지 않는다. */
   private readonly workSeconds = new Map<string, number>();
@@ -3476,8 +3480,12 @@ export class GameSimulation {
     const heldDef = getItemDefinition(held.id);
 
     if (!isStackEmpty(held) && heldDef.category === ItemCategory.Weapon) {
-      const weapon = weaponFor(held);
-      if (weapon) {
+      const weapon = weaponFor(held), need = this.useNeed(held, p.id);
+      if (need) {
+        // 아직 못 쓰는 무기를 들면 주먹으로 싸운다.
+        if (input.primaryPressed) this.emitToast(`${craftedByItem(held.id)!.name}은(는) ${STATS[need[0]].name} ${need[1]}부터 쓸 수 있어요.`, p.id);
+        this.useWeaponFor(p, FIST);
+      } else if (weapon) {
         this.useWeaponFor(p, weapon);
       }
       return;
@@ -3626,7 +3634,7 @@ export class GameSimulation {
     const body = this.carcassNear(p, aimX, aimY);
     if (!body) return false;
     if (p.gather?.carcass === body.id) this.pickNext(p);
-    else this.beginGather(p, body.id, null, TileObjectType.None, GATHER.CARCASS_SECONDS * (1 - SKILL_FX.HUNT_PACE * (this.skillLevel('hunt', p.id) - 1)));
+    else this.beginGather(p, body.id, null, TileObjectType.None, GATHER.CARCASS_SECONDS * (1 - carcassCut(this.boostOf('gather', p.id))));
     return true;
   }
 
@@ -3662,7 +3670,7 @@ export class GameSimulation {
   public gatherInfo(gather: GatherState, playerId = this.localPlayerId): { title: string; items: Yield[] } | null {
     if (gather.carcass !== null) {
       const body = this.carcasses.find((c) => c.id === gather.carcass);
-      const more = SKILL_FX.HUNT_CHANCE * (this.skillLevel('hunt', playerId) - 1);
+      const more = SKILL_FX.HUNT_CHANCE * this.boostOf('gather', playerId);
       return body ? { title: carcassName(body), items: carcassYields(body.kind, body.leader, body.boss, body.how, body.rare).map((y) => (y.chance === undefined ? y : { ...y, chance: Math.min(1, y.chance + more) })) } : null;
     }
     const def = getObjectDefinition(gather.object), amount = this.world.generator.dropsOf(gather.object);
@@ -3670,7 +3678,7 @@ export class GameSimulation {
     if (def.primaryDrop !== ItemId.None) items.push({ id: def.primaryDrop, count: amount.primary });
     if (def.secondaryDrop !== ItemId.None) items.push({ id: def.secondaryDrop, count: amount.secondary });
     const fine = FINE_OF[def.primaryDrop];
-    if (fine !== undefined) items.push({ id: fine, count: 1, chance: GATHER.FINE_CHANCE + SKILL_FX.GATHER_FINE * (this.skillLevel('gather', playerId) - 1) });
+    if (fine !== undefined) items.push({ id: fine, count: 1, chance: GATHER.FINE_CHANCE + SKILL_FX.GATHER_FINE * this.boostOf('gather', playerId) });
     return { title: def.displayName, items };
   }
 
@@ -3699,6 +3707,7 @@ export class GameSimulation {
       this.addStock(id, picked.count, this.gatherLevel(g));
       this.emitToast(`채집 · ${name} ${picked.count} (팀 창고)`, p.id);
     }
+    if (body) this.train(p, 'gather', STAT_XP.GATHER);
     const taken = [...g.taken, id];
     const last = picked.chance === undefined && items.every((y) => y.chance !== undefined || taken.includes(y.id));
     if (body) {
@@ -3728,9 +3737,9 @@ export class GameSimulation {
       const far = !!this.coreCoord && (target.layer !== this.coreCoord.layer || Math.hypot(target.x - this.coreCoord.x, target.y - this.coreCoord.y) > TOOL_GEAR_FX.FAR);
       const base = count * (ORES.has(id) && this.hasCard('greed') ? CARD_FX.GREED_ORE : 1);
       amount = far ? this.withBackpack(p, base) : base;
-      const up = this.skillLevel('gather', p.id) - 1;
+      const up = this.boostOf('gather', p.id);
       if (up > 0 && this.nestRand(++this.gatherRolls + 2203, this.day) < SKILL_FX.GATHER_BONUS * up) amount += 1;
-      this.learn(p, 'gather');
+      this.train(p, 'gather', STAT_XP.GATHER);
       const slot = p.selectedHotbarSlot, held = p.inventory.getSlot(slot);
       if (held.forge?.part && getItemDefinition(held.id).category === ItemCategory.Tool) {
         if (this.nestRand(++this.gatherRolls + 1511, this.day) < toolFor(held).bonus) amount += 1;
@@ -3794,6 +3803,7 @@ export class GameSimulation {
       const next = Math.min(this.coreState.maxHp, this.coreState.hp + amount);
       const gained = next - this.coreState.hp;
       this.coreState.hp = next;
+      this.trainRepair(target, gained, playerId);
       const ev: StructureRepairedEvent = {
         coord: target,
         amount: gained,
@@ -3810,6 +3820,7 @@ export class GameSimulation {
     const next = Math.min(tile.objectMaxHp, tile.objectHp + amount);
     const gained = next - tile.objectHp;
     tile.objectHp = next;
+    this.trainRepair(target, gained, playerId);
     if (tile.object === TileObjectType.RocketPad && this.rocketState) {
       this.rocketState.hp = next;
     }
@@ -3860,7 +3871,7 @@ export class GameSimulation {
     if (p.attackCooldownTimer > 0) {
       return;
     }
-    const hunt = this.skillLevel('hunt', p.id) - 1;
+    const hunt = this.boostOf('combat', p.id);
     if (hunt > 0) weapon = { ...weapon, damage: Math.round(weapon.damage * (1 + SKILL_FX.HUNT_DAMAGE * hunt)) };
     // 아슬아슬하게 피한 뒤 첫 공격은 세다.
     if (p.perfectSeconds > 0) {
@@ -4225,8 +4236,8 @@ export class GameSimulation {
   }
 
   /** 장비를 만드는 데 걸리는 초. 0이면 손으로 바로 만든다. */
-  public gearSeconds(recipe: { station?: CraftStation }): number {
-    return this.nights && recipe.station ? GEAR_SECONDS[recipe.station] ?? 0 : 0;
+  public gearSeconds(recipe: { station?: CraftStation; seconds?: number }): number {
+    return this.nights && recipe.station ? recipe.seconds ?? GEAR_SECONDS[recipe.station] ?? 0 : 0;
   }
 
   private giveStack(p: PlayerState, stack: ItemStack): void {
@@ -4300,12 +4311,13 @@ export class GameSimulation {
         // 손질한 재료는 팀 창고로, 먹을 것은 만든 사람의 가방으로 간다.
         const lv = o.lv ?? 1, left = isStockItem(spec.item) ? spec.count - this.addStock(spec.item, spec.count, lv) : spec.count;
         if (owner && left > 0) this.giveStack(owner, withLevel(spec.item, left, lv));
-        if (owner && findProcess(o.id.slice(5))?.skill === 'cook') this.learn(owner, 'cook');
+        if (owner && findProcess(o.id.slice(5))?.skill === 'cook') this.learnCook(owner);
+        else if (owner) this.train(owner, 'craft', STAT_XP.PROCESS * (o.n ?? 1));
         this.emitToast(`${getItemDefinition(spec.item).displayName} ${spec.count}개를 다 손질했어요.${isStockItem(spec.item) ? ' (팀 창고)' : ''}`, o.owner);
         continue;
       }
       if (owner) this.giveStack(owner, { id: spec.item, count: spec.count, ...(o.forge ? { forge: o.forge } : {}) });
-      if (owner && o.id.startsWith('arm:')) this.learnCraft(owner);
+      if (owner && !findBuilding(o.id)) this.train(owner, 'craft', STAT_XP.GEAR);
       // 같은 것을 여러 개 예약했으면 마지막 것이 끝날 때 한 번만 알린다.
       if (!n.orders.some((left) => left.id === o.id && left.owner === o.owner)) {
         this.emitToast(`${spec.name} 제작이 끝나 가방에 들어왔어요.${findBuilding(o.id) ? ' 들고 땅을 눌러 놓으세요.' : ''}`, o.owner);
@@ -4385,6 +4397,7 @@ export class GameSimulation {
       else p.inventory.removeItem(spec.item, 1);
     }, spec.size);
     if (built) {
+      this.trainBuild(p, spec);
       this.guideFlags.add(`build:${spec.id}`);
       if (spec.kind) this.setBuildingMod(target, { kind: spec.kind });
       if (spec.kind === 'armored') this.armorTile(target);
@@ -4806,6 +4819,8 @@ export class GameSimulation {
     }
     power = Math.max(1, Math.round(power * satietyMultiplier(p.satiety, SATIETY.FULL_MINING_MULT) * (p.foodBuff === 'pie' ? PIE_MINING_MULT : 1)));
 
+    // 스스로 때린 만큼은 고쳐도 건설 경험이 되지 않는다.
+    if (isPlayerBuiltStructure(tile.object)) this.selfHurt.set(tileKey(target), (this.selfHurt.get(tileKey(target)) ?? 0) + power);
     tile.objectHp -= power;
     if (tile.objectHp > 0) {
       this.world.setTile(target, tile);
@@ -4827,6 +4842,7 @@ export class GameSimulation {
     const def = getObjectDefinition(broken);
     const key = tileKey(target);
     this.gatherTaken.delete(key);
+    this.selfHurt.delete(key);
     if (this.activeWaveInProgress && !byPlayer && def.isPlayerBuilt) {
       this.raidEntries.push({ kind: 'structure', coord: { ...target }, object: broken });
     }
@@ -4952,6 +4968,7 @@ export class GameSimulation {
     if (byPlayer) {
       const built = buildingFor(broken, mod?.kind);
       if (built) {
+        if (this.nights) (this.nights.razed ??= {})[razeKey(built)] = (this.nights.razed[razeKey(built)] ?? 0) + 1;
         // 올린 단계에 낸 것까지 돌려준다(1 + 1 + 2 + …배).
         const level = mod?.level ?? 1;
         for (const { id, count } of built.cost) this.addStock(id, count * (1 + (level * (level - 1)) / 2));
@@ -5953,6 +5970,18 @@ miner.stored -= this.addStock(ore, miner.stored);
     return ores.length > 0 && ores.every(full);
   }
 
+  /** 옛 저장: 숙련을 스탯으로 옮기고, 이미 만든 무기는 레벨이 낮아도 쓸 수 있게 표시한다. */
+  private adoptPersonalStats(): void {
+    if (!this.nights || !adoptStats(this.nights)) return;
+    const made = (item: ItemStack): boolean => !!item.forge && craftedByItem(item.id)?.kind === 'weapon';
+    const keep = (forge: Forge): Forge => ({ ...forge, old: true });
+    for (const inventory of [...[...this.players.values()].map((p) => p.inventory), ...this.chests.values()]) inventory.getSlotsSnapshot().forEach((slot, i) => {
+      if (made(slot)) inventory.setSlot(i, { ...slot, forge: keep(slot.forge!) });
+    });
+    for (const bag of this.dropBags) for (const item of bag.items) if (made(item)) item.forge = keep(item.forge!);
+    for (const order of this.nights.orders ?? []) if (order.forge?.part) order.forge = keep(order.forge);
+  }
+
   /** 옛 저장: 없앤 드론 격납고·통신 안테나·온실에 넣은 재료와 드론이 모은 것을 창고에 돌려주고 자리를 비운다. */
   /** 총을 없앤 뒤의 옛 저장: 총은 활로, 총알은 화살로, 던지는 무기·지뢰는 재료로 바꾼다. */
   private adoptDurangoArms(): void {
@@ -5992,6 +6021,7 @@ miner.stored -= this.addStock(ore, miner.stored);
   /** 옛 저장: 구리 주괴는 붉은 크리스탈로, 광맥 위 채굴기는 광맥을 남기고 값을 창고에 돌려준다. */
   public adoptCrystalRules(): void {
     this.adoptDurangoArms();
+    this.adoptPersonalStats();
     const ingots = this.stock.get(ItemId.CopperIngot) ?? 0;
     if (ingots) {
       this.stock.delete(ItemId.CopperIngot);
@@ -7500,6 +7530,8 @@ return;
     const damage = blocked || enemy.modifiers?.includes('armored')
       ? Math.max(1, Math.round(rawDamage * (blocked ? (stone ? BOSS.COLOSSUS_FRONT : BALANCE.TANK_FRONT_DAMAGE_MULT) : 1) * (enemy.modifiers?.includes('armored') ? BALANCE.NEST_MOD_ARMORED_DAMAGE_MULT : 1)))
       : rawDamage;
+    const fighter = hunter && enemy.lastBy ? this.players.get(enemy.lastBy) : undefined;
+    if (fighter) this.train(fighter, 'combat', Math.min(damage, Math.max(0, enemy.hp)) * STAT_XP.DAMAGE);
     enemy.hp -= damage;
     if (!enemy.leader && !enemy.den && !enemy.hive && enemy.hp > 0 && enemy.hp < enemy.maxHp * CARD_FX.EXECUTE_BELOW && this.hasCard('execute')) enemy.hp = 0;
     enemy.hurtFlashTimer = 0.16;
@@ -7514,8 +7546,7 @@ return;
         if (!enemy.wild) { this.stats.enemiesKilled += 1; this.threat.addActivity(0.1); }
         const killer = !enemy.wild && enemy.hunted && enemy.lastBy ? this.players.get(enemy.lastBy)?.name : undefined;
         if (killer && this.nights) (this.nights.tally ??= {})[killer] = (this.nights.tally[killer] ?? 0) + 1;
-        const hunter = enemy.hunted && enemy.lastBy ? this.players.get(enemy.lastBy) : undefined;
-        if (hunter) this.learn(hunter, 'hunt', enemy.boss || enemy.den || enemy.hive || enemy.leader ? HUNT_XP.BIG : enemy.wild ? HUNT_XP.WILD : HUNT_XP.BUG);
+        if (fighter) this.train(fighter, 'combat', enemy.boss || enemy.den || enemy.hive || enemy.leader ? STAT_XP.KILL_BIG : enemy.wild ? STAT_XP.KILL_WILD : STAT_XP.KILL);
         killed = true;
         // 둥지 여왕은 심장이 바로 창고로 간다. 모체의 전용 재료는 나오지 않는다.
         if (!enemy.hive && (enemy.hunted || enemy.boss || enemy.den)) this.leaveCarcass(enemy);
@@ -9168,44 +9199,98 @@ return;
       this.noteNearWorkshops(p.id);
     } else {
       p.inventory.addItem(recipe.outputId, recipe.outputCount);
-      if (getItemDefinition(recipe.outputId).category === ItemCategory.Food) this.learn(p, 'cook');
+      if (getItemDefinition(recipe.outputId).category === ItemCategory.Food) this.learnCook(p);
+      else this.train(p, 'craft', getItemDefinition(recipe.outputId).maxStack > 1 ? STAT_XP.SMALL : STAT_XP.BASIC);
     }
     return CraftResult.Success;
   }
 
-  /** 그 사람의 제작 숙련 단계(1~5). */
-  public craftLevel(playerId = this.localPlayerId): number {
-    return this.skillLevel('craft', playerId);
-  }
-
-  /** 무기를 하나 다 만들면 숙련이 는다. */
-  private learnCraft(p: PlayerState): void {
-    this.learn(p, 'craft');
-  }
-
-  /** 그 사람의 숙련 경험과 단계(1~5). */
-  public skillXp(id: SkillId, playerId = this.localPlayerId): number {
+  /** 그 사람이 스탯에 쌓은 경험과 레벨(1~30). */
+  public statXp(id: StatId, playerId = this.localPlayerId): number {
     const name = this.players.get(playerId)?.name;
-    if (name === undefined || !this.nights) return 0;
-    return (id === 'craft' ? this.nights.mastery?.[name] : this.nights.skills?.[`${id}:${name}`]) ?? 0;
+    return name === undefined ? 0 : this.nights?.stats?.[`${id}:${name}`] ?? 0;
   }
 
-  public skillLevel(id: SkillId, playerId = this.localPlayerId): number {
-    return skillLevelOf(id, this.skillXp(id, playerId));
+  public statLevel(id: StatId, playerId = this.localPlayerId): number { return statLevelOf(this.statXp(id, playerId)); }
+
+  private boostOf(id: StatId, playerId: string): number { return statBoost(this.statLevel(id, playerId)); }
+
+  /** 만든 물건에 남는 품질(1 + 제작 덤). */
+  public craftQuality(playerId = this.localPlayerId): number { return Math.round((1 + this.boostOf('craft', playerId)) * 100) / 100; }
+
+  private train(p: PlayerState, id: StatId, amount: number): void {
+    if (!this.nights || amount <= 0) return;
+    const before = this.statLevel(id, p.id), xp = Math.min(STAT_XP_TOP, Math.round((this.statXp(id, p.id) + amount) * 100) / 100);
+    (this.nights.stats ??= {})[`${id}:${p.name}`] = xp;
+    const now = statLevelOf(xp);
+    if (now <= before) return;
+    const opened = STATS[id].unlocks.filter((o) => !o.soon && o.level > before && o.level <= now).map((o) => o.name);
+    this.emitToast(`${STATS[id].icon} ${STATS[id].name} ${now}!${opened.length ? ` 새로 열린 것: ${opened.join(', ')}` : ''}`, p.id);
   }
 
-  private learn(p: PlayerState, id: SkillId, amount: number = 1): void {
+  private trainBuild(p: PlayerState, spec: BuildingSpec): void {
+    const key = razeKey(spec), razed = this.nights?.razed;
+    // 철거한 것을 다시 짓는 동안에는 오르지 않는다.
+    if (razed?.[key]) { razed[key]! -= 1; return; }
+    this.train(p, 'build', Math.min(STAT_XP.BUILD_MAX, Math.max(STAT_XP.BUILD_MIN, spec.cost.reduce((sum, c) => sum + c.count, 0) * STAT_XP.BUILD_PER)));
+  }
+
+  private trainRepair(target: TileCoord, gained: number, playerId: string): void {
+    const key = tileKey(target), own = Math.min(gained, this.selfHurt.get(key) ?? 0);
+    if (own) this.selfHurt.set(key, this.selfHurt.get(key)! - own);
+    const p = this.players.get(playerId);
+    if (p) this.train(p, 'build', (gained - own) * STAT_XP.REPAIR);
+  }
+
+  /** 고른 직업. 아직이면 null. */
+  public jobOf(playerId = this.localPlayerId): StatId | null {
+    const name = this.players.get(playerId)?.name;
+    return name === undefined ? null : this.nights?.jobs?.[`job:${name}`] ?? null;
+  }
+
+  /** 직업은 한 번만 고른다. 그 스탯이 15보다 낮으면 15에서 시작한다. */
+  public tryChooseJob(job: unknown, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    if (!p || !this.nights || !isStatId(job) || this.jobOf(playerId)) return false;
+    (this.nights.jobs ??= {})[`job:${p.name}`] = job;
+    (this.nights.stats ??= {})[`${job}:${p.name}`] = Math.max(this.statXp(job, playerId), statXpFor(JOB_LEVEL));
+    this.emitToast(`${STATS[job].icon} 직업: ${STATS[job].name}! ${STATS[job].name} 스탯이 ${this.statLevel(job, playerId)}이에요.`, playerId);
+    return true;
+  }
+
+  /** 만드는 데 모자란 스탯. 없으면 null. */
+  public craftNeed(spec: CraftedSpec, playerId = this.localPlayerId): readonly [StatId, number] | null {
+    return this.nights && spec.need && this.statLevel(spec.need[0], playerId) < spec.need[1] ? spec.need : null;
+  }
+
+  /** 무기를 쓰는 데 모자란 스탯. 스탯 전에 만든 것과 전설 무기는 누구나 쓴다. */
+  public useNeed(stack: ItemStack, playerId = this.localPlayerId): readonly [StatId, number] | null {
+    const spec = stack.forge && !stack.forge.old ? craftedByItem(stack.id) : undefined;
+    return spec?.kind === 'weapon' ? this.craftNeed(spec, playerId) : null;
+  }
+
+  public canProcess(spec: ProcessSpec, playerId = this.localPlayerId): boolean {
+    return (spec.skill === 'cook' ? this.cookLevel(playerId) : this.statLevel('craft', playerId)) >= spec.level;
+  }
+
+  /** 요리 숙련의 경험과 단계(1~5). */
+  public cookXp(playerId = this.localPlayerId): number {
+    const name = this.players.get(playerId)?.name;
+    return name === undefined ? 0 : this.nights?.skills?.[`cook:${name}`] ?? 0;
+  }
+
+  public cookLevel(playerId = this.localPlayerId): number { return cookLevelOf(this.cookXp(playerId)); }
+
+  private learnCook(p: PlayerState): void {
     if (!this.nights) return;
-    const before = this.skillLevel(id, p.id), xp = this.skillXp(id, p.id) + amount;
-    if (id === 'craft') (this.nights.mastery ??= {})[p.name] = xp;
-    else (this.nights.skills ??= {})[`${id}:${p.name}`] = xp;
-    const now = skillLevelOf(id, xp), spec = SKILLS[id];
-    if (now > before) this.emitToast(`${spec.icon} ${spec.name} 숙련 ${now}단계! ${spec.gains(now - 1)}`, p.id);
+    const before = this.cookLevel(p.id), xp = this.cookXp(p.id) + 1, now = cookLevelOf(xp);
+    (this.nights.skills ??= {})[`cook:${p.name}`] = xp;
+    if (now > before) this.emitToast(`${COOK.icon} ${COOK.name} 숙련 ${now}단계! ${COOK.gains(now - 1)}`, p.id);
   }
 
-  /** 채집 숙련만큼 캐는 간격이 줄어든다. */
+  /** 채집 스탯만큼 캐는 간격이 줄어든다. */
   private gatherPace(p: PlayerState): number {
-    return 1 - SKILL_FX.GATHER_PACE * (this.skillLevel('gather', p.id) - 1);
+    return 1 - gatherCut(this.boostOf('gather', p.id));
   }
 
   /** 조건 칸마다 재료와 레벨을 골라 만든다. 시간이 드는 것은 제작대에 예약된다. */
@@ -9216,15 +9301,16 @@ return;
     const lvs = mats.map((_, i) => clampLevel(Array.isArray(levels) ? levels[i] : 1));
     const fail = (text: string): false => { this.emitToast(text, p.id); return false; };
     if (spec.station && !this.nearStations(p.id).has(spec.station)) return fail(`${BENCH_NAMES[spec.station === 'elite' ? 3 : spec.station === 'advanced' ? 2 : 1]} 곁에서만 만들 수 있어요.`);
-    if (this.nights && spec.era && this.era < spec.era) return fail(`‘${ERA_NAMES[spec.era - 1]}’ 시대가 되면 만들 수 있어요.`);
+    const need = this.craftNeed(spec, p.id);
+    if (need) return fail(`${spec.name}은(는) ${STATS[need[0]].name} ${need[1]}부터 만들 수 있어요.`);
     if ((spec.chips ?? 0) > this.chips) return fail(`고대 칩 ${spec.chips}개가 필요해요. 원정 상자나 추락 화물에서 찾아요.`);
     const cost = assembleCost(spec, mats, lvs);
     const short = this.shortOf(cost, p.id);
     if (short) return fail(`재료 부족: ${getItemDefinition(short.id).displayName}${short.lv && short.lv > 1 ? ` Lv${short.lv}` : ''} ${short.count}개 필요`);
-    const seconds = this.gearSeconds(spec), level = this.craftLevel(p.id);
+    const seconds = this.gearSeconds(spec), level = this.craftQuality(p.id);
     const lasting = wearsOut(spec), max = lasting ? durabilityOf(spec, { mats, lvs }, level) : 0;
     const name = lasting && typeof rawName === 'string' ? Array.from(rawName.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()).slice(0, 12).join('') : '';
-    const forge: Forge = { mats: [...mats], ...(lvs.some((lv) => lv > 1) ? { lvs } : {}), by: p.name, ...(name ? { name } : {}), ...(lasting ? { part: { prep: 0, level, dur: max, max } } : {}), ...(spec.kind === 'food' && this.skillLevel('cook', p.id) > 1 ? { cook: this.skillLevel('cook', p.id) } : {}) };
+    const forge: Forge = { mats: [...mats], ...(lvs.some((lv) => lv > 1) ? { lvs } : {}), by: p.name, ...(name ? { name } : {}), ...(lasting ? { part: { prep: 0, level, dur: max, max } } : {}), ...(spec.kind === 'food' && this.cookLevel(p.id) > 1 ? { cook: this.cookLevel(p.id) } : {}) };
     const made: ItemStack = { id: craftedItem(spec, mats), count: spec.count ?? 1, forge };
     if (seconds && (this.nights!.orders?.length ?? 0) >= ORDER_CAP) return fail(`예약은 ${ORDER_CAP}개까지예요.`);
     if (!seconds && !p.inventory.canFitStack(made)) return fail('가방에 빈칸이 필요해요.');
@@ -9236,8 +9322,8 @@ return;
       this.noteNearWorkshops(p.id);
     } else {
       p.inventory.addStack(made);
-      if (spec.kind === 'food') this.learn(p, 'cook');
-      else if (spec.station) this.learnCraft(p);
+      if (spec.kind === 'food') this.learnCook(p);
+      else this.train(p, 'craft', spec.station ? STAT_XP.GEAR : STAT_XP.SMALL);
     }
     if (spec.id === 'spear') this.guideFlags.add('craft:wood_spear');
     if (spec.id === 'pickaxe') this.guideFlags.add('craft:stone_pickaxe');
@@ -9253,8 +9339,7 @@ return;
     const n = Math.max(1, Math.min(PROCESS_MAX, times as number)), lv = clampLevel(level);
     const fail = (text: string): false => { this.emitToast(text, p.id); return false; };
     if (!this.nearStations(p.id).has('workshop')) return fail('제작소 곁에서 손질할 수 있어요.');
-    const skill = spec.skill ?? 'craft';
-    if (this.skillLevel(skill, p.id) < spec.level) return fail(`‘${spec.name}’는 ${SKILLS[skill].name} 숙련 ${spec.level}단계부터 할 수 있어요.`);
+    if (!this.canProcess(spec, p.id)) return fail(`‘${spec.name}’는 ${processNeed(spec)}부터 할 수 있어요.`);
     if ((this.nights.orders?.length ?? 0) >= ORDER_CAP) return fail(`예약은 ${ORDER_CAP}개까지예요.`);
     if (this.teamCount(from, p.id, lv) < spec.cost * n) return fail(`재료 부족: ${getItemDefinition(from).displayName} ${spec.cost * n}개 필요`);
     const used = this.spend(p, [{ id: from, count: spec.cost * n, lv }]);

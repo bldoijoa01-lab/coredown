@@ -1,5 +1,5 @@
 import type { UsedLot } from '../items/materialLevel';
-import type { GrownSkill } from './skills';
+import type { StatId } from './skills';
 import type { Forge } from '../items/itemTypes';
 import type { ExpeditionSite } from './expeditions';
 import { cloneEvents, type DayEvent } from './dayEvents';
@@ -143,10 +143,16 @@ export interface NightState {
   workshops?: string[];
   /** 핵 갑옷이 마지막으로 버틴 날(사람마다). */
   armorUsed?: Record<string, number>;
-  /** 사람(이름)마다 무기를 만든 횟수. 제작 숙련이 된다. */
+  /** 옛 저장의 제작 숙련. adoptStats가 스탯으로 옮기고 지운다. */
   mastery?: Record<string, number>;
-  /** 채집·사냥·요리에서 쌓은 경험. 키는 `숙련:이름`이다. */
-  skills?: Partial<Record<`${GrownSkill}:${string}`, number>>;
+  /** 요리 숙련의 경험. 키는 `cook:이름`이다. */
+  skills?: Record<string, number>;
+  /** 스탯마다 쌓은 경험. 키는 `스탯:이름`이다. */
+  stats?: Record<string, number>;
+  /** 고른 직업. 키는 `job:이름`이다. 이 칸이 없으면 스탯 전의 저장이다. */
+  jobs?: Record<string, StatId>;
+  /** 철거해서 다시 지어도 건설 경험을 주지 않을 건물 수. */
+  razed?: Record<string, number>;
   /** 이번 밤에 모두 쓰러진 적이 있다. 새벽 카드가 없다. */
   wiped?: boolean;
   /** 외다리 방어가 키우는 쪽(라디안). */
@@ -171,11 +177,11 @@ export interface WorkOrder {
 
 export const createNights = (): NightState => ({
   night: 1, planned: false, started: false, attacks: [], waves: 0, sent: 0, noise: 0, remaining: 0, hold: 0,
-  damaged: false, raided: false, lost: false, killsAt: 0, cards: [], dawn: null,
+  damaged: false, raided: false, lost: false, killsAt: 0, cards: [], dawn: null, jobs: {},
 });
 
 export const cloneNights = (n: NightState): NightState => ({
-  ...n, mastery: n.mastery && { ...n.mastery }, skills: n.skills && { ...n.skills }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
+  ...n, mastery: n.mastery && { ...n.mastery }, skills: n.skills && { ...n.skills }, stats: n.stats && { ...n.stats }, jobs: n.jobs && { ...n.jobs }, razed: n.razed && { ...n.razed }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
     kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o, ...(o.forge ? { forge: { ...o.forge, mats: [...o.forge.mats], ...(o.forge.part ? { part: { ...o.forge.part } } : {}) } } : {}) })), workshops: n.workshops && [...n.workshops],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
     outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events), sites: n.sites?.map((s) => ({ ...s })),
