@@ -1,3 +1,4 @@
+import { packStock, unpackStock, type PackedStock } from '../items/materialLevel';
 import type { RemovedModules } from '../simulation/gameSimulation';
 import { SEEN_ALL, SEEN_TRACKING } from '../items/recipeReveal';
 import type { ElevatorState } from '../simulation/underground';
@@ -6,7 +7,7 @@ import type { FoodBuff, PlanterState, PotState } from '../simulation/farming';
 import { cloneNights, createNights, resumeNights, type NightState } from '../simulation/nightRaids';
 import { BALANCE, type Difficulty } from '../config/balance';
 import { Inventory } from '../items/inventory';
-import { ItemId, type ItemStack } from '../items/itemTypes';
+import { ItemId, type Forge, type ItemStack } from '../items/itemTypes';
 import type { TechId } from '../items/researchCatalog';
 import type {
   AssemblerState,
@@ -54,6 +55,7 @@ export interface SerializedPlayerState {
   readonly satiety?: number;
   readonly foodBuff?: FoodBuff | null;
   readonly tools?: readonly ItemId[];
+  readonly packForge?: Forge;
   readonly foodBuffTimer?: number;
   readonly maxOxygen?: number;
   readonly inLowOxygenZone?: boolean;
@@ -131,7 +133,7 @@ export interface WorldSaveSnapshot {
   readonly vibrationSensors?: readonly TileCoord[];
   readonly decoyBeacons?: readonly TileCoord[];
   readonly unlockedTechs?: readonly TechId[];
-  readonly stock?: readonly (readonly [ItemId, number])[];
+  readonly stock?: PackedStock;
   readonly mines?: readonly MineEntity[];
   readonly turrets: readonly TurretState[];
   /** 4단계에서 추가. 이전 세이브에는 없을 수 있다. */
@@ -195,6 +197,7 @@ export function serializeSimulation(
       satiety: p.satiety,
       foodBuff: p.foodBuff,
       tools: [...p.tools],
+      ...(p.packForge ? { packForge: p.packForge } : {}),
       foodBuffTimer: p.foodBuffTimer,
       maxOxygen: p.maxOxygen,
       inLowOxygenZone: p.inLowOxygenZone,
@@ -274,7 +277,7 @@ export function serializeSimulation(
     vibrationSensors: Array.from(sim.vibrationSensors.values()).map((c) => ({ ...c })),
     decoyBeacons: Array.from(sim.decoyBeacons.values()).map((c) => ({ ...c })),
     unlockedTechs: Array.from(sim.unlockedTechs),
-    stock: Array.from(sim.stock),
+    stock: packStock(sim.stock),
     mines: sim.mines.map((m) => ({ ...m })),
     turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
     timeOfDay: sim.timeOfDay,
@@ -481,8 +484,7 @@ export function deserializeSimulation(
     sim.decoyBeacons.set(tileKey(c), { ...c });
   }
 
-  sim.stock.clear();
-  for (const [id, count] of snapshot.stock ?? []) sim.stock.set(id, count);
+  unpackStock(sim.stock, snapshot.stock);
   sim.unlockedTechs.clear();
   for (const t of snapshot.unlockedTechs ?? []) {
     sim.unlockedTechs.add(t);
@@ -551,6 +553,7 @@ export function deserializeSimulation(
     p.satiety = sp.satiety ?? p.satiety;
     p.foodBuff = sp.foodBuff ?? null;
     p.tools = [...(sp.tools ?? [])];
+    p.packForge = sp.packForge;
     p.foodBuffTimer = sp.foodBuffTimer ?? 0;
     p.maxOxygen = sp.maxOxygen ?? p.maxOxygen;
     p.inLowOxygenZone = sp.inLowOxygenZone ?? false;

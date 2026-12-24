@@ -1,6 +1,8 @@
 import { forgeText } from '../../core/combat/forge';
-import { benchSignature, newBenchState, renderWeaponBench } from './weaponBench';
-import type { Forge, ItemStack } from '../../core/items/itemTypes';
+import { benchSignature, levelTag, newBenchState, renderAssembleBench, renderProcessBench } from './assembleBench';
+import { forgeLevel } from '../../core/combat/crafted';
+import { packStock } from '../../core/items/materialLevel';
+import type { ItemStack } from '../../core/items/itemTypes';
 import { BOSS_HINTS, BOSS_NAMES, bossForNight } from '../../core/simulation/bosses';
 import { gatherHexes, setGatherProgress } from './gatherHex';
 import { renderCraftPanel, updateCraftProgress, type CraftTab } from './craftPanel';
@@ -738,7 +740,7 @@ export class Stage1Hud {
       this.gatherSig = sig;
       // 같은 창에서 고르기만 바뀌면 칸이 다시 튀어나오지 않는다.
       this.gatherEl.classList.toggle('settled', gather.pick !== null || gather.taken.length > 0);
-      this.gatherEl.replaceChildren(...gatherHexes(info.title, info.items, gather, side, (id) => this.transport.requestPickGather(id)));
+      this.gatherEl.replaceChildren(...gatherHexes(`${info.title} · Lv${sim.gatherLevel(gather)}`, info.items, gather, side, (id) => this.transport.requestPickGather(id)));
     }
     setGatherProgress(this.gatherEl, gather.pick === null ? null : (1 - gather.left / gather.total) * 100);
   }
@@ -1519,7 +1521,7 @@ export class Stage1Hud {
     let sig = `${sim.player.activeHotbarSet}|${sim.player.selectedHotbarIndex}|${coreSig}|A${ammoSig}|F${sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).forge?.mats.join('.') ?? ''}:${sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).forge?.part?.dur ?? ''}|`;
     for (let i = 0; i < HOTBAR_SLOT_COUNT; i++) {
       const s = sim.player.inventory.getSlot(baseOffset + i);
-      sig += `${s.id}:${s.count}${s.forge?.mats.join('.') ?? ''},`;
+      sig += `${s.id}:${s.count}L${s.lv ?? 1}${s.forge ? `${s.forge.mats.join('.')}/${s.forge.lvs?.join('.') ?? ''}/${s.forge.part?.dur ?? ''}` : ''},`;
     }
     if (sig === this.lastHotbarSig) return;
     this.lastHotbarSig = sig;
@@ -1596,6 +1598,7 @@ export class Stage1Hud {
         keyLabel,
         () => this.pickHotbar(i),
         sim,
+        stack,
       );
       this.hotbarEl.appendChild(btn);
       btn.setAttribute('aria-label', `${keyLabel}번 ${stack.count ? getItemDefinition(stack.id).displayName + ' ' + stack.count + '개' : '빈 슬롯'}`);
@@ -1621,12 +1624,12 @@ export class Stage1Hud {
 
     const nearWb = sim.isNearWorkbench();
     const techSig = Array.from(sim.unlockedTechs).sort().join(',');
-    let sig = `${(sim.nights?.orders ?? []).map((o) => `${o.id}${o.owner}`).join()}|${sim.coreState?.level ?? 0}|${sim.era}|${sim.chips}|${sim.player.tools.join()}|${Math.ceil(sim.player.recallCooldown)}|${Array.from(sim.stock).join()}|${nearWb ? 1 : 0}|${[...sim.nearStations()].join()}|${sim.player.selectedHotbarSlot}|${techSig}|${this.craftTab}|${this.craftPick}|${this.showAllRecipes}|${[...sim.guideFlags].filter((f) => f.startsWith('seen:') || f.startsWith('placed:')).length}|`;
+    let sig = `${(sim.nights?.orders ?? []).map((o) => `${o.id}${o.owner}`).join()}|${sim.coreState?.level ?? 0}|${sim.era}|${sim.chips}|${sim.player.tools.join()}|${Math.ceil(sim.player.recallCooldown)}|${packStock(sim.stock).join()}|${nearWb ? 1 : 0}|${[...sim.nearStations()].join()}|${sim.player.selectedHotbarSlot}|${techSig}|${this.craftTab}|${this.craftPick}|${this.showAllRecipes}|${[...sim.guideFlags].filter((f) => f.startsWith('seen:') || f.startsWith('placed:')).length}|`;
     for (let i = 0; i < sim.player.inventory.slotCount; i++) {
       const s = sim.player.inventory.getSlot(i);
-      sig += `${s.id}:${s.count}${s.forge?.mats.join('.') ?? ''},`;
+      sig += `${s.id}:${s.count}L${s.lv ?? 1}${s.forge ? `${s.forge.mats.join('.')}/${s.forge.lvs?.join('.') ?? ''}/${s.forge.part?.dur ?? ''}` : ''},`;
     }
-    sig += `|forge:${benchSignature(this.bench, sim)}:${sim.craftLevel()}`;
+    sig += `|forge:${benchSignature(this.bench)}:${sim.craftLevel()}`;
     if (sig === this.lastMenuSig) { updateCraftProgress(this.integratedModalEl, sim); return; }
     this.lastMenuSig = sig;
     // 다시 그려도 보던 자리에 머문다.
@@ -1663,7 +1666,7 @@ export class Stage1Hud {
         gearGrid.appendChild(this.makeSlotButton(worn[i] ?? ItemId.None, worn[i] === undefined ? 0 : 1, false, '', () => {
           this.transport.requestTakeOff(i);
           this.forceRefresh();
-        }, sim));
+        }, sim, worn[i] === ItemId.Backpack ? { id: ItemId.Backpack, count: 1, forge: sim.player.packForge } : undefined));
       }
       invPanel.append(gearLabel, gearGrid);
       if (worn.includes(ItemId.SignalBeacon)) {
@@ -1700,7 +1703,7 @@ export class Stage1Hud {
               this.forceRefresh();
             },
             sim,
-            stack.forge,
+            stack,
           ),
         );
       }
@@ -1708,13 +1711,17 @@ export class Stage1Hud {
     }
 
     const repaint = (): void => { this.lastMenuSig = ''; this.forceRefresh(); };
-    const forge = sim.nearStations().has('workshop') ? renderWeaponBench(sim, this.bench, {
-      repaint: () => { this.lastMenuSig = ''; },
-      assemble: (type, mats, prep, name) => { this.transport.requestAssemble(type, mats, prep, name); this.forceRefresh(); },
-      repair: (slot) => { this.transport.requestRepairWeapon(slot); this.forceRefresh(); },
-      cancel: (id) => { this.transport.requestCancelOrder(id); this.forceRefresh(); },
-    }) : null;
-    const craftPanel = renderCraftPanel(sim, { tab: this.craftTab, selected: this.craftPick, showAll: this.showAllRecipes }, forge, {
+    const benchActions = {
+      repaint,
+      assemble: (type: string, mats: ItemId[], lvs: number[], name: string) => { this.transport.requestAssemble(type, mats, lvs, name); repaint(); },
+      process: (id: string, from: ItemId, lv: number, times: number) => { this.transport.requestProcess(id, from, lv, times); repaint(); },
+      repair: (slot: number) => { this.transport.requestRepairWeapon(slot); repaint(); },
+      cancel: (id: string) => { this.transport.requestCancelOrder(id); repaint(); },
+    };
+    const bench = sim.nights && sim.coreCoord ? {
+      forge: () => renderAssembleBench(sim, this.bench, benchActions), prep: () => renderProcessBench(sim, this.bench, benchActions),
+    } : null;
+    const craftPanel = renderCraftPanel(sim, { tab: this.craftTab, selected: this.craftPick, showAll: this.showAllRecipes }, bench, {
       craft: (entry, count, from) => {
         this.craftPick = entry.key;
         const can = entry.affordable && !entry.away;
@@ -1774,16 +1781,16 @@ export class Stage1Hud {
       sig += this.heldSlot ? `${this.heldSlot.box}${this.heldSlot.index}|` : '';
       for (let i = 0; i < chest.slotCount; i++) {
         const s = chest.getSlot(i);
-        sig += `${s.id}:${s.count}${s.forge?.mats.join('.') ?? ''},`;
+        sig += `${s.id}:${s.count}L${s.lv ?? 1}${s.forge ? `${s.forge.mats.join('.')}/${s.forge.lvs?.join('.') ?? ''}/${s.forge.part?.dur ?? ''}` : ''},`;
       }
       sig += '|';
       for (let i = 0; i < sim.player.inventory.slotCount; i++) {
         const s = sim.player.inventory.getSlot(i);
-        sig += `${s.id}:${s.count}${s.forge?.mats.join('.') ?? ''},`;
+        sig += `${s.id}:${s.count}L${s.lv ?? 1}${s.forge ? `${s.forge.mats.join('.')}/${s.forge.lvs?.join('.') ?? ''}/${s.forge.part?.dur ?? ''}` : ''},`;
       }
     } else if (rocketOpen && sim.rocketState) {
       const r = sim.rocketState;
-      sig += `${r.stage}|${r.status}|${Math.round(r.hp)}|${Math.floor(r.chargeSeconds)}|${r.powerPaused}|${r.filling}|${JSON.stringify(r.paid)}|${r.votes?.join()}|${Math.ceil(r.launchCountdown)}|${r.boardedPlayerIds.join(',')}|${sim.getConnectedPlayers().length}|${Array.from(sim.stock).join()}|${sim.outposts.length}`;
+      sig += `${r.stage}|${r.status}|${Math.round(r.hp)}|${Math.floor(r.chargeSeconds)}|${r.powerPaused}|${r.filling}|${JSON.stringify(r.paid)}|${r.votes?.join()}|${Math.ceil(r.launchCountdown)}|${r.boardedPlayerIds.join(',')}|${sim.getConnectedPlayers().length}|${packStock(sim.stock).join()}|${sim.outposts.length}`;
     } else if (coreOpen && sim.coreState) {
       const c = sim.coreState;
       const pw = sim.getCorePowerStats();
@@ -1800,7 +1807,7 @@ export class Stage1Hud {
         sig += `${sim.teamCount(reqId)},`;
       }
     }
-    if (coreOpen) sig += `|${sim.coreState?.level}|${sim.player.inventory.countOf(ItemId.Wood)}|${sim.player.inventory.countOf(ItemId.Stone)}|${sim.practicing}|${sim.nights?.great}|${sim.nights?.greatVotes?.join()}|${sim.nights?.tier}|${sim.nights?.greatDue}|${sim.isNight()}|${sim.getConnectedPlayers().length}|${Array.from(sim.stock).join()}`;
+    if (coreOpen) sig += `|${sim.coreState?.level}|${sim.player.inventory.countOf(ItemId.Wood)}|${sim.player.inventory.countOf(ItemId.Stone)}|${sim.practicing}|${sim.nights?.great}|${sim.nights?.greatVotes?.join()}|${sim.nights?.tier}|${sim.nights?.greatDue}|${sim.isNight()}|${sim.getConnectedPlayers().length}|${packStock(sim.stock).join()}`;
     if (sig === this.lastSideSig) return;
     this.lastSideSig = sig;
     const opening = !this.sideModalEl.childElementCount;
@@ -1969,12 +1976,13 @@ export class Stage1Hud {
         const items = Array.from(sim.stock).filter(([, count]) => count > 0);
         box.innerHTML = `<div class="status-row"><strong>팀 창고</strong><span class="muted">${items.length ? '누르면 10개씩 가방으로' : '비어 있어요'}</span></div>`;
         const grid = this.createEl('div', 'stock-grid');
-        for (const [id, count] of items) {
+        for (const { id, lv, count } of items.flatMap(([id]) => sim.stock.levels(id).map((count, i) => ({ id, lv: i + 1, count })).filter((lot) => lot.count > 0))) {
           const { displayName, maxStack } = getItemDefinition(id);
           const take = this.createEl('button', 'btn stock-item');
           take.title = `${displayName} 꺼내기 (Shift+클릭: 한 묶음)`;
           take.innerHTML = `<img src="${getItemIconUrl(id)}" alt="" /><span>${displayName}</span><b>${count}</b>`;
-          take.onclick = (e) => { this.transport.requestWithdrawStock(id, e.shiftKey ? maxStack : 10); this.forceRefresh(); };
+          if (lv > 1) take.querySelector('span')!.append(levelTag(lv));
+          take.onclick = (e) => { this.transport.requestWithdrawStock(id, e.shiftKey ? maxStack : 10, lv); this.forceRefresh(); };
           grid.append(take);
         }
         box.append(grid);
@@ -2085,7 +2093,7 @@ return;
   private makeStorageSlot(sim: GameSimulation, ref: SlotRef, s: ItemStack): HTMLButtonElement {
     const held = this.heldSlot;
     const picked = held?.box === ref.box && held.index === ref.index;
-    const button = this.makeSlotButton(s.id, s.count, picked, '', () => {}, undefined, s.forge);
+    const button = this.makeSlotButton(s.id, s.count, picked, '', () => {}, undefined, s);
     const empty = isStackEmpty(s);
     button.setAttribute('aria-label', empty ? '빈 슬롯' : `${getItemDefinition(s.id).displayName} ${s.count}개`);
     button.setAttribute('aria-pressed', String(picked));
@@ -2324,8 +2332,9 @@ return;
     keyLabel: string,
     onClick: () => void,
     sim?: GameSimulation,
-    forge?: Forge,
+    stack?: ItemStack,
   ): HTMLButtonElement {
+    const forge = stack?.forge, lv = forge ? Math.round(forgeLevel(forge)) : stack?.lv ?? 1;
     const def = getItemDefinition(id);
     const btn = document.createElement('button');
     btn.className = `slot-btn${selected ? ' selected' : ''}${findRelic(id) ? ' relic' : ''}`;
@@ -2353,6 +2362,7 @@ return;
       c.className = 'slot-count';
       c.textContent = `${count}`;
       btn.append(icon, name, c);
+      if (lv > 1) { btn.append(levelTag(lv)); icon.alt = `${def.displayName} Lv${lv}`; btn.title = btn.title.replace(def.displayName, `${def.displayName} Lv${lv}`); }
     } else {
       const empty = document.createElement('span');
       empty.className = 'muted';

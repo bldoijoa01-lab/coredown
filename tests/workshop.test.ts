@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
 import { craftEntries } from '../src/client/ui/craftPanel';
 
-const { ItemId, CraftResult } = core;
+const { ItemId } = core;
 const world = () => {
   const sim = new core.GameSimulation(42, 256, { worldLayout: core.NEW_WORLD_LAYOUT });
   sim['activateShipBase'](sim.player);
@@ -46,17 +46,19 @@ describe('공방과 개인 장비', () => {
   it('makes gear only beside the workshop, the higher ones at higher benches', () => {
     const sim = world(), bag = sim.player.inventory;
     stock(sim);
-    expect([sim.tryCraft('iron_armor'), sim.tryCraft('iron_pickaxe')]).toEqual([CraftResult.TechLocked, CraftResult.RequiresStation]);
+    sim.stock.set(ItemId.Fiber, 300);
+    const armor = [ItemId.IronIngot, ItemId.Fiber, ItemId.Fiber];
+    expect([sim.tryAssemble('armor', armor), sim.tryAssemble('hide_armor', [ItemId.Fiber, ItemId.Fiber])]).toEqual([false, false]);
     build(sim);
     // 2단계 장비는 제련 시대의 고급 제작대에서, 3단계는 첨단 제작대에서.
-    expect(sim.tryCraft('iron_armor')).toBe(CraftResult.TechLocked);
+    expect(sim.tryAssemble('armor', armor)).toBe(false);
     reachElite(sim);
-    expect(sim.tryCraft('iron_armor')).toBe(CraftResult.RequiresStation);
+    expect(sim.tryAssemble('armor', armor)).toBe(false);
     bench(sim, 'advanced');
-    expect(sim.tryCraft('core_armor')).toBe(CraftResult.RequiresStation);
+    expect(sim.tryAssemble('core_armor', armor)).toBe(false);
     bench(sim, 'elite');
-    for (const id of ['iron_armor', 'core_armor']) { expect(sim.tryCraft(id), id).toBe(CraftResult.Success); finish(sim); }
-    expect([ItemId.IronArmor, ItemId.CoreArmor].map((id) => bag.countOf(id))).toEqual([0, 1]);
+    for (const id of ['armor', 'core_armor']) { expect(sim.tryAssemble(id, armor), id).toBe(true); finish(sim); }
+    expect([ItemId.IronArmor, ItemId.CoreArmor].map((id) => bag.countOf(id))).toEqual([1, 1]);
     // 무기는 부품 조합으로만 만든다.
     expect(['bolt_rifle', 'iron_sword', 'great_sword'].map((id) => sim.crafting.getRecipe(id))).toEqual([undefined, undefined, undefined]);
     expect(sim.crafting.getRecipe('copper_sword')).toBeUndefined();
@@ -136,7 +138,7 @@ describe('만드는 과정', () => {
     sim.orderBuilding('cannon');
     sim['tickWorkshops'](2);
     const left = n.orders![0]!.left;
-    expect(sim.tryAssemble('spear', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], 0)).toBe(true);
+    expect(sim.tryAssemble('spear', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], [])).toBe(true);
     expect(n.orders![1]!.at).toBe(n.workshops![0]);
     expect(sim.workJobs().map((j) => j.order.id)).toEqual(['arm:spear']);
     // 저장했다가 이어도 재료와 내구도를 기억한다.

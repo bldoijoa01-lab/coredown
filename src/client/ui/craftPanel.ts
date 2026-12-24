@@ -11,7 +11,7 @@ const objectParticle = (word: string): string => {
 };
 
 /** 제작 창: 왼쪽 칸에서 물건을 고르면 오른쪽에 재료 칸과 만드는 과정이 보인다. */
-export type CraftTab = 'all' | 'building' | 'gear' | 'food' | 'forge';
+export type CraftTab = 'all' | 'building' | 'gear' | 'food' | 'forge' | 'prep';
 type Group = 'building' | 'gear' | 'food';
 const GROUP_NAMES: Record<Group, string> = { building: '건물', gear: '도구·무기', food: '요리' };
 
@@ -87,7 +87,7 @@ export function growingItem(id: ItemId): HTMLElement {
 
 const whatIs = (item: ItemId): string => (findEntry(itemEntryId(item))?.what ?? []).flat().map((s) => typeof s === 'string' ? s : s.text).join('').split(/(?<=[.!?])\s/)[0] ?? '';
 
-export function renderCraftPanel(sim: GameSimulation, state: { tab: CraftTab; selected: string; showAll: boolean }, forge: HTMLElement | null, on: CraftActions): HTMLElement {
+export function renderCraftPanel(sim: GameSimulation, state: { tab: CraftTab; selected: string; showAll: boolean }, bench: { readonly forge: () => HTMLElement; readonly prep: () => HTMLElement } | null, on: CraftActions): HTMLElement {
   const panel = el('div', 'panel craft-col store-crate');
   const head = el('div', 'panel-header');
   const close = el('button', 'btn', 'X');
@@ -96,10 +96,11 @@ export function renderCraftPanel(sim: GameSimulation, state: { tab: CraftTab; se
   head.append(el('span', '', '만들기'), close);
 
   const entries = craftEntries(sim, state.showAll);
-  const tab = state.tab === 'forge' && !forge ? 'all' : state.tab;
+  const special = (tab: CraftTab): tab is 'forge' | 'prep' => tab === 'forge' || tab === 'prep';
+  const tab = special(state.tab) && !bench ? 'all' : state.tab;
   const tabs = el('div', 'craft-tabs');
-  for (const [id, label] of [['all', '전체'], ['building', '건물'], ['gear', '도구·무기'], ['food', '요리'], ['forge', '무기 만들기']] as const) {
-    if (id === 'forge' ? !forge : id !== 'all' && !entries.some((e) => e.group === id)) continue;
+  for (const [id, label] of [['all', '전체'], ['building', '건물'], ['gear', '도구·무기'], ['food', '요리'], ['forge', '골라 만들기'], ['prep', '손질']] as const) {
+    if (special(id) ? !bench : id !== 'all' && !entries.some((e) => e.group === id)) continue;
     const button = el('button', id === tab ? 'on' : '', label);
     button.type = 'button';
     button.setAttribute('aria-pressed', String(id === tab));
@@ -107,7 +108,7 @@ export function renderCraftPanel(sim: GameSimulation, state: { tab: CraftTab; se
     tabs.append(button);
   }
   panel.append(head, tabs);
-  if (tab === 'forge') { panel.append(forge!); return panel; }
+  if (special(tab)) { panel.append(bench![tab]()); return panel; }
 
   const shown = entries.filter((e) => tab === 'all' || e.group === tab);
   const chosen = shown.find((e) => e.key === state.selected) ?? shown.find((e) => e.affordable && !e.away) ?? shown[0];

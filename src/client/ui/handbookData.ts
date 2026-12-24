@@ -5,6 +5,8 @@ import {
 } from '../../core';
 import { FARM } from '../../core/simulation/farming';
 import { MATERIALS, TRAIT_NAMES } from '../../core/combat/forge';
+import { CRAFTED, MASTERY_XP, PROCESSES, PROPS, PROP_NAMES, craftedByItem, type Prop } from '../../core/combat/crafted';
+import { LEVEL_RINGS, TOP_LEVEL } from '../../core/items/materialLevel';
 import { REGIONS } from '../../core/simulation/outposts';
 import { TOOL_GEAR } from '../../core/simulation/tools';
 import { POWER_USE, currentUses } from './materialHints';
@@ -70,6 +72,13 @@ function sourcesOf(id: ItemId): Line[] {
     const need = r.requiredEra ? ` (${r.requiredEra}시대 필요)` : r.requiredCoreLevel ? ` (코어 Lv.${r.requiredCoreLevel} 필요)` : '';
     lines.push([`${place}에서 ${r.outputCount}개${need}: `, ...cost(r.ingredients), ...(r.chips ? [` · 고대 칩 ${r.chips}`] : [])]);
   }
+  const made = craftedByItem(id);
+  if (made) {
+    const place = made.station === 'elite' ? BENCH_NAMES[3] : made.station === 'advanced' ? BENCH_NAMES[2] : made.station ? BENCH_NAMES[1] : '가방 화면(C)';
+    lines.push([`${place}의 `, goto('forge', '골라 만들기'), `: ${made.parts.map((p) => p.name).join('·')} 재료를 골라요${made.era ? ` (${made.era}시대 필요)` : ''}`, ...(made.extra ? [' · ', ...cost(made.extra)] : []), ...(made.chips ? [` · 고대 칩 ${made.chips}`] : [])]);
+    if (made.metal === id) lines.push([`${made.parts[0]!.name}에 `, link(ItemId.IronOre), ' 같은 쇠붙이를 넣으면 이것이 돼요']);
+  }
+  for (const p of PROCESSES.filter((p) => p.to === id)) lines.push([`${BENCH_NAMES[1]}의 `, goto('prepare', '손질'), ` ‘${p.name}’: `, ...p.from.flatMap((f, i): Segment[] => [...(i ? [' 또는 '] : []), link(f)]), ` ${p.cost}개${p.level > 1 ? ` (숙련 ${p.level}단계부터)` : ''}`]);
   const relic = findRelic(id);
   if (relic) lines.push([`${RELIC_PLACES[relic.from]}에서 먼저 나와요. 만들 수 없고 월드마다 하나뿐이에요.`], [goto('relics', '전설 장비가 나오는 곳')]);
   for (const extra of EXTRA_SOURCES[id] ?? []) lines.push(extra);
@@ -78,7 +87,7 @@ function sourcesOf(id: ItemId): Line[] {
 }
 
 /** 예전 규칙에서 쓰던 재료. 아직 캘 수는 있지만 들어가는 곳이 없다. */
-const UNUSED: ReadonlySet<ItemId> = new Set([ItemId.Coal, ItemId.TinOre, ItemId.Bronze, ItemId.SteelPlate, ItemId.GlowWood, ItemId.CrystalWood, ItemId.GrainSeed, ItemId.Spore]);
+const UNUSED: ReadonlySet<ItemId> = new Set([ItemId.Coal, ItemId.TinOre, ItemId.Bronze, ItemId.SteelPlate, ItemId.GrainSeed, ItemId.Spore]);
 
 /** 이 아이템이 재료로 들어가는 곳. */
 function usesOf(id: ItemId): Line[] {
@@ -88,13 +97,15 @@ function usesOf(id: ItemId): Line[] {
   if (now.auto.length) lines.push([now.auto.join(' · ')]);
   if (now.build.length) lines.push([`짓기: ${now.build.join(' · ')}`]);
   if (now.research.length) lines.push([`연구: ${now.research.join(' · ')}`]);
-  const made = [...new Set(recipes.filter((r) => has(r.ingredients)).map((r) => r.outputId))];
+  const made = [...new Set([...recipes.filter((r) => has(r.ingredients)).map((r) => r.outputId), ...CRAFTED.filter((c) => has(c.extra ?? [])).map((c) => c.item)])];
   if (made.length) lines.push(['재료로 만드는 것: ', ...made.flatMap((m, i) => [...(i ? [', '] : []), link(m)])]);
   if (has(ELEVATOR_COST)) lines.push([goto('site-underground', '지하 승강기'), ' 고치기']);
   const stages = ROCKET_STAGE_SPECS.filter((s) => has(s.ingredients)).map((s) => s.stage);
   if (stages.length) lines.push([goto('rocket', '탈출 로켓'), ` ${stages.join('·')}단계 조립`]);
   const forge = MATERIALS[id];
-  if (forge) lines.push([goto('forge', '무기 만들기'), ` ‘${TRAIT_NAMES[forge.trait]}’ (한 칸에 ${forge.cost}개)`]);
+  const fits = (Object.keys(PROPS) as Prop[]).filter((p) => PROPS[p][id]);
+  if (fits.length) lines.push([goto('forge', '골라 만들기'), `: ${fits.map((p) => PROP_NAMES[p]).join(', ')}${forge ? ` · 특성 ‘${TRAIT_NAMES[forge.trait]}’` : ''}`]);
+  for (const p of PROCESSES.filter((p) => p.from.includes(id))) lines.push([goto('prepare', '손질'), ` ‘${p.name}’ → `, link(p.to)]);
   if (!lines.length && UNUSED.has(id)) lines.push(['지금은 쓰는 곳이 없어요. 일부러 모으지 않아도 돼요.']);
   return lines;
 }
@@ -145,7 +156,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.IronOre]: '제련하면 철 주괴가 돼요. 암석 지대에 있어요.',
   [ItemId.StonePickaxe]: '광석을 캐는 첫 도구예요.',
   [ItemId.CopperPickaxe]: '철 광맥까지 캘 수 있는 곡괭이예요.',
-  [ItemId.IronPickaxe]: '티타늄 광맥까지 캘 수 있는 곡괭이예요.',
+  [ItemId.IronPickaxe]: '티타늄 광맥까지 캘 수 있는 곡괭이예요. 날에 쇠붙이를 넣어 만들어요.',
   [ItemId.WoodWallItem]: '가장 값싼 벽이에요. 적의 길을 늦춰요.',
   [ItemId.StoneWallItem]: '나무 벽보다 두 배 튼튼한 벽이에요.',
   [ItemId.WorkbenchItem]: '놓아 두면 곁에서 더 많은 것을 만들 수 있어요.',
@@ -165,8 +176,8 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.WoodSpear]: '앞을 길게 찌르는 첫 무기예요.',
   [ItemId.BattleAxe]: '세게 내려찍는 도끼예요. 제작소에서 도끼날·자루·끈을 골라 만들어요.',
   [ItemId.Club]: '적을 멀리 밀치는 둔기예요. 제작소에서 머리·자루·끈을 골라 만들어요.',
-  [ItemId.Bow]: '화살을 쏘는 활이에요. 제작소에서 화살촉·활대·시위를 골라 만들어요.',
-  [ItemId.Arrow]: '활로 쏘는 화살이에요. C를 눌러 목재 2·돌 1로 5개를 만들어요.',
+  [ItemId.Bow]: '화살을 쏘는 활이에요. 제작소에서 장식·활대·시위를 골라 만들어요.',
+  [ItemId.Arrow]: '활로 쏘는 화살이에요. C를 눌러 만들고, ‘골라 만들기’에서는 재료를 골라 더 아픈 화살을 만들어요. 가방에서 앞에 있는 것부터 쏴요.',
   [ItemId.CopperSword]: '앞을 넓게 베는 검이에요.',
   [ItemId.BoltRifle]: '예전 총이에요. 지금은 활이 됐어요.',
   [ItemId.FragGrenade]: '예전 폭탄이에요. 지금은 없어요.',
@@ -180,7 +191,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.OxygenTank]: '가방에 있으면 산소가 옅은 곳에서 훨씬 오래 버텨요.',
   [ItemId.OxygenGeneratorItem]: '주변에 산소를 채우는 설비예요.',
   [ItemId.FuseItem]: '전선이 과부하될 때 전선 대신 끊어져요.',
-  [ItemId.NestCrystal]: '직접 싸워서 얻어요. 검·철 갑옷에 들어가요.',
+  [ItemId.NestCrystal]: '직접 싸워서 얻어요. 검·갑옷에 들어가요.',
   [ItemId.RareOre]: '제련하면 티타늄 주괴가 돼요.',
   [ItemId.RareIngot]: '코어 Lv3와 로켓에 쓰는 귀한 금속이에요.',
   [ItemId.GeothermalGeneratorItem]: `지열 간헐천 위에 놓으면 밤낮 없이 ${BALANCE.POWER_GEOTHERMAL_WATTS}W를 만들어요.`,
@@ -199,7 +210,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.MortarItem]: '멀리 뭉친 적을 폭격해요. 가까운 적과 비행형에는 약해요.',
   [ItemId.LaserItem]: '한 놈을 오래 지질수록 세져요. 보스에 강해요.',
   [ItemId.ShieldTowerItem]: '코어 둘레가 맞으면 잠깐 보호막을 쳐요. 연결기가 닿아야 해요.',
-  [ItemId.Backpack]: '착용하면 코어에서 30칸 넘게 나가 캔 것과 낮 사건 보상이 50% 늘어요. 손에 들고 좌클릭해 착용해요.',
+  [ItemId.Backpack]: '착용하면 코어에서 30칸 넘게 나가 캔 것과 낮 사건 보상이 늘어요. 좋은 옷감일수록 많이 늘어요. 손에 들고 좌클릭해 착용해요.',
   [ItemId.Detector]: '착용하면 큰 지도(M)에 원정지와 낮 사건의 이름·거리가 보여요.',
   [ItemId.SignalBeacon]: '착용하면 H 키나 가방 화면에서 기지로 돌아와요. 2분마다 한 번이에요.',
   [ItemId.RocketBoots]: '착용하면 25% 빨리 걷고 구르기가 1.4배 멀리 가요.',
@@ -211,8 +222,15 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.OutpostItem]: '먼 지역에 놓으면 새 기지가 돼요. 코어에서 40칸 넘게 떨어져야 해요.',
   [ItemId.GathererItem]: '나무나 바위 2칸 안에 지으면 목재·돌이 팀 창고로 들어와요. 연결기로 코어까지 이어야 해요.',
   [ItemId.BossHeart]: '대습격이나 거대 둥지 여왕에게서 얻는 심장이에요. 3단계 장비와 로켓 엔진에 들어가요.',
-  [ItemId.Hide]: '동물에게서 채집해요. 무기에 ‘질김’ 특성을 줘요.',
-  [ItemId.Meat]: '풀뜯이에게서 채집해요. 무기에 ‘회복’ 특성을 줘요.',
+  [ItemId.Hide]: '동물에게서 채집해요. 옷과 끈에 써요.',
+  [ItemId.Meat]: '풀뜯이에게서 채집해요. 구워 먹거나 요리에 넣어요.',
+  [ItemId.HideArmor]: '가방에 있으면 덜 다쳐요. 1시대부터 만들 수 있는 옷이에요.',
+  [ItemId.Plank]: '손질한 나무예요. 자루에 쓰면 더 빠르고 길어요.',
+  [ItemId.SharpStone]: '날을 세운 돌이에요. 날에 쓰면 더 아파요.',
+  [ItemId.Rope]: '섬유를 꼬아 만든 끈이에요. 오래가요.',
+  [ItemId.Leather]: '부드럽고 질긴 가죽이에요. 옷감과 끈에 가장 좋아요.',
+  [ItemId.RoastMeat]: '그냥 먹어도 되고, 요리에 넣으면 많이 회복해요.',
+  [ItemId.DriedMeat]: '오래 두고 먹는 고기예요. 요리에 넣으면 효과가 오래가요.',
   [ItemId.Claw]: '갈퀴늑대에게서 채집해요. 무기에 ‘날카로움’ 특성을 줘요.',
   [ItemId.Fang]: '갈퀴늑대에게서 가끔 나와요. 무기에 ‘날카로움’ 특성을 줘요.',
   [ItemId.ChargeHorn]: '돌진 왕에게서 채집해요. 무기에 ‘밀치기’ 특성을 줘요.',
@@ -243,8 +261,8 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.IronSword]: '앞을 넓게 베는 검이에요. 고급 제작대에서 날·손잡이·끈을 골라 만들어요.',
   [ItemId.GreatSword]: '가장 강한 검이에요. 맞은 적을 멀리 밀쳐요.',
   [ItemId.PierceRifle]: '예전 총이에요. 지금은 활이 됐어요.',
-  [ItemId.IronArmor]: '가방에 있으면 받는 피해가 25% 줄어요. 갑옷은 겹치지 않아요.',
-  [ItemId.CoreArmor]: '가방에 있으면 피해가 35% 줄고, 하루에 한 번은 쓰러지지 않아요.',
+  [ItemId.IronArmor]: '가방에 있으면 받는 피해가 줄어요. 판과 안감이 좋을수록 많이 막아요. 옷은 겹치지 않아요.',
+  [ItemId.CoreArmor]: '가방에 있으면 피해가 많이 줄고, 하루에 한 번은 쓰러지지 않아요.',
   [ItemId.IronShovel]: '가장 좋은 삽이에요.',
   [ItemId.IronWrench]: '가장 빨리 고치는 렌치예요.',
   [ItemId.PowerSwitchItem]: '우클릭으로 그 아래 가지의 전력을 끊고 이어요.',
@@ -381,7 +399,7 @@ Object.assign(ITEM_TEXT, {
 });
 Object.assign(ITEM_TEXT, {
   [ItemId.FurnaceItem]: '연결기로 이어 두면 4초마다 창고의 광석을 알아서 구워요. 재료를 넣는 창은 없어요.',
-  [ItemId.NestCrystal]: '직접 싸워서 얻어요. 검·철 갑옷에 들어가요.',
+  [ItemId.NestCrystal]: '직접 싸워서 얻어요. 검·갑옷에 들어가요.',
   [ItemId.RareIngot]: '로켓에 쓰는 귀한 금속이에요.',
 });
 Object.assign(ITEM_TEXT, {
@@ -456,13 +474,25 @@ const topics: Entry[] = [
       ['7일 뒤 새 여왕이 들어와요.']],
     tips: [['여럿이 가세요. 죽더라도 동료가 일으킬 수 있어요. 해가 지기 전에 돌아올지 정하세요.']],
   }),
-  topic('살아남기', 'forge', '무기 만들기', {
-    what: [['제작소 곁에서 C를 누르면 ‘무기 만들기’ 칸이 나와요. 창·도끼·둔기·활을 만들고, 고급 제작대에서 검, 첨단 제작대에서 대검을 만들어요.'],
-      ['날·자루·끈에 넣을 재료를 골라요. 날은 피해, 자루는 속도와 길이, 끈은 내구도를 정하고 재료마다 특성이 붙어요. 활은 화살촉·활대·시위예요.'],
-      ['가공(갈기·말리기·무두질)은 숙련 2·3·4단계부터 하고 재료가 1.5배 들어요. 무기를 만들 때마다 숙련이 올라요.'],
-      ['나무 가벼움 · 돌 묵직함 · 크리스탈 뜨거움 · 철 단단함 · 티타늄 예리함 · 결정 전기 · 괴수 핵 흡혈 · 껍질 방어 · 가죽 질김 · 고기 회복 · 발톱·송곳니 날카로움 · 독샘 독 · 큰 뼈 묵직함.'],
-      ['무기는 적을 때릴 때마다 닳아요. 다 닳으면 힘이 절반이 되고 특성이 잠들어요. ‘내 무기’의 고치기로 날·끈 재료를 절반 내면 돌아와요.']],
-    tips: [['만든 무기를 들고 동료를 우클릭하면 선물해요. 만든 사람 이름이 남아요.']],
+  topic('살아남기', 'forge', '골라 만들기', {
+    what: [['C를 눌러 ‘골라 만들기’에서 물건을 고르고 칸마다 재료를 넣어요. 칸이 바라는 성질에 맞으면 무엇이든 들어가요.'],
+      ...(Object.keys(PROPS) as Prop[]).map((p): Line => [`${PROP_NAMES[p]}: `, ...(Object.keys(PROPS[p]).map(Number) as ItemId[]).filter((id) => !isParkedItem(id)).slice(0, 9).flatMap((id, i): Segment[] => [...(i ? [', '] : []), link(id)])]),
+      ['날은 피해, 자루는 속도와 길이, 끈은 내구도를 정해요. 옷은 판과 옷감이 막아 주는 정도를 정하고, 요리는 재료가 회복량과 효과 시간을 정해요.'],
+      ['재료마다 특성이 있어요. 같은 특성이 겹치거나 짝이 맞으면 더 세져요.'],
+      [`만들수록 숙련이 올라요(모두 ${MASTERY_XP.length}단계). 숙련이 높으면 더 세고 오래가요.`],
+      ['무기·도구·옷은 쓸 때마다 닳아요. 다 닳으면 힘이 절반이 돼요. 제작소 곁에서 ‘내 물건 고치기’로 고쳐요.']],
+    tips: [['맨손 창·돌 도구·화살은 ‘전체’ 목록에서 재료를 고르지 않고 바로 만들 수 있어요.'], ['만든 무기를 들고 동료를 우클릭하면 선물해요. 만든 사람 이름이 남아요.']],
+  }),
+  topic('살아남기', 'prepare', '재료 손질', {
+    what: [['제작소 곁에서 C를 눌러 ‘손질’에서 재료를 다듬어요. 여러 개를 맡겨 두고 다른 일을 해도 돼요.'],
+      ...PROCESSES.map((p): Line => [`${p.name}: `, link(p.to), ` — ${p.effect}${p.level > 1 ? ` (숙련 ${p.level}단계부터)` : ''}`]),
+      ['손질해도 재료의 레벨은 그대로예요. 다 되면 팀 창고로, 먹을 것은 가방으로 와요.']],
+  }),
+  topic('살아남기', 'levels', '재료 레벨', {
+    what: [[`모든 재료에는 Lv1부터 Lv${TOP_LEVEL}까지 있어요. 레벨이 높은 재료로 만들면 더 세고 오래가요.`],
+      [`기지에서 멀수록 높아요. ${LEVEL_RINGS.map((far, i) => `${far}칸 밖은 Lv${i + 2}`).join(', ')}예요. 지하는 하나 더 높아요.`],
+      ['밤이 갈수록 적에게서 나오는 재료의 레벨도 올라요.'],
+      ['창고에도 레벨마다 따로 쌓여요. 건물을 만들 때는 낮은 레벨부터 써요. 창고가 가득 차면 높은 레벨이 들어올 때 낮은 레벨을 밀어내요.']],
   }),
   topic('살아남기', 'day-night', '낮과 밤·날씨', {
     what: [['하루는 10분(낮 6분·밤 4분)이에요.'], [`밤에는 활동 신호 반경이 ${BALANCE.SIGNAL_NIGHT_MULTIPLIER}배가 되고 밤 배회 개체가 나와요.`]],
@@ -513,7 +543,7 @@ const topics: Entry[] = [
   }),
   topic('설비', 'workshop', '제작소', {
     icon: ItemId.WorkbenchItem,
-    what: [['건물을 만드는 곳이에요. 곁에서 C를 눌러 ‘제작’으로 예약해요. 시간이 걸리고, 다 되면 가방에 들어와요. 손에 들고 땅을 눌러 놓아요.'], ['무기·갑옷·철 도구 같은 장비도 여기서 만들어요. 5~10초 걸리고, 건물보다 먼저 만들어요. 2단계는 괴수 핵, 3단계는 보스의 심장이 들고 앞 단계를 재료로 써요.']],
+    what: [['건물을 만드는 곳이에요. 곁에서 C를 눌러 ‘제작’으로 예약해요. 시간이 걸리고, 다 되면 가방에 들어와요. 손에 들고 땅을 눌러 놓아요.'], ['무기·도구·옷은 ', goto('forge', '골라 만들기'), '에서 만들고, 재료는 ', goto('prepare', '손질'), '할 수 있어요. 건물보다 먼저 만들어요.']],
     from: [...sourcesOf(ItemId.WorkbenchItem), ['만든 것을 손에 들고 땅을 눌러 놓아요.']],
     uses: [['제작소를 더 지으면 그만큼 동시에 만들어요. 예약을 물리면 재료가 돌아와요.'], ['갑옷은 가방에 있으면 입은 거예요. 장비는 코어가 깨져도 남아요.']],
     legend: ['workshop', '제작소의 망치 소리가 나면 누군가 밖에서 살아 돌아온 것이라고 한다.'],
@@ -526,7 +556,7 @@ const topics: Entry[] = [
       ['코어 Lv.2: ', unlockList((b) => CORE_LEVEL_LOCKS[b.id] === 2)],
       ['코어 Lv.3: ', unlockList((b) => CORE_LEVEL_LOCKS[b.id] === 3)],
       ...RESEARCH.filter((r) => r.unlocks.length).map((r) => [`${r.era}시대 연구 ‘${r.name}’: `, unlockList((b) => r.unlocks.includes(b.id))]),
-      ['2시대: ', unlockList((b) => ERA_LOCKS[b.id] === 2), ', 검, 철 갑옷, 원정 배낭, 탐지기'],
+      ['2시대: ', unlockList((b) => ERA_LOCKS[b.id] === 2), ', 검, 갑옷, 원정 배낭, 탐지기'],
       ['4시대: ', unlockList((b) => ERA_LOCKS[b.id] === 4), ', 대검, 핵 갑옷, 합금판, 귀환 신호기, 제트 부츠'],
       ['5시대: 탈출 로켓'],
       ['고급 제작대에서 만드는 건물: ', unlockList((b) => b.bench === 2)],

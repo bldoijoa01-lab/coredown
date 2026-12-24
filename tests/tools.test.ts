@@ -41,10 +41,16 @@ describe('탐험 도구', () => {
     sim['nearStations'] = () => new Set(['advanced']);
     sim.stock.set(ItemId.Wood, 100); sim.stock.set(ItemId.IronIngot, 100);
     Object.defineProperty(sim, 'era', { get: () => 2 });
-    expect(sim.tryCraft('backpack')).toBe(core.CraftResult.Success);
+    sim.stock.set(ItemId.Hide, 20);
+    expect(sim.tryAssemble('backpack', [ItemId.Hide, ItemId.Hide])).toBe(true);
     expect(sim.chips).toBe(0);
+    // 제작소가 다 만든 것과 같다. 배낭이 무엇으로 만들어졌는지는 벗어도 남는다.
+    const { forge } = sim.nights!.orders!.pop()!;
+    sim.player.inventory.addStack({ id: ItemId.Backpack, count: 1, forge });
     wear(sim, ItemId.Backpack);
     const saved = serializeSimulation(sim, { worldId: 'w', worldName: 'w', reason: 'manual' });
     expect(saved.players.find((p) => p.id === sim.player.id)!.tools).toEqual([ItemId.Backpack]);
+    sim.takeOffTool(0);
+    expect(sim.player.inventory.getSlotsSnapshot().find((s) => s.id === ItemId.Backpack)?.forge).toEqual(forge);
   });
 });

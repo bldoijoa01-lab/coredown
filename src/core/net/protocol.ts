@@ -1,3 +1,4 @@
+import { type PackedStock } from '../items/materialLevel';
 import type { Carcass, GatherState } from '../simulation/gathering';
 import type { ElevatorState } from '../simulation/underground';
 import type { MinerState } from '../simulation/industry';
@@ -6,7 +7,7 @@ import type { FoodBuff, PlanterState, PotState } from '../simulation/farming';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from '../simulation/playerState';
 import type { Difficulty } from '../config/balance';
-import type { ItemId, ItemStack } from '../items/itemTypes';
+import type { Forge, ItemId, ItemStack } from '../items/itemTypes';
 import type { TechId } from '../items/researchCatalog';
 import type {
   AssemblerState,
@@ -71,7 +72,8 @@ export function generateRoomCode(length = 6): string {
 
 export type PlayerAction =
   | { type: 'craft'; recipeId: string }
-  | { type: 'assemble'; weapon: string; mats: readonly ItemId[]; prep: number; name?: string }
+  | { type: 'assemble'; weapon: string; mats: readonly ItemId[]; lvs: readonly number[]; name?: string }
+  | { type: 'process'; process: string; from: ItemId; lv: number; times: number }
   | { type: 'repair_weapon'; slot: number }
   | { type: 'transfer_to_chest'; playerSlotIndex: number }
   | { type: 'transfer_to_player'; chestSlotIndex: number }
@@ -98,7 +100,7 @@ export type PlayerAction =
   | { type: 'pick_gather'; itemId: ItemId }
   | { type: 'build'; buildingId: string; x: number; y: number }
   | { type: 'deposit_stock' }
-  | { type: 'withdraw_stock'; itemId: ItemId; count: number }
+  | { type: 'withdraw_stock'; itemId: ItemId; count: number; lv?: number }
   | { type: 'call_great_raid' }
   | { type: 'travel_outpost'; to: number | null }
   | { type: 'take_off'; index: number }
@@ -157,6 +159,7 @@ export interface SerializedPlayerLiveState {
   readonly satiety?: number;
   readonly foodBuff?: FoodBuff | null;
   readonly tools?: readonly ItemId[];
+  readonly packForge?: Forge;
   readonly recallCooldown?: number;
   readonly foodBuffTimer?: number;
   readonly eatTimer?: number;
@@ -245,7 +248,7 @@ export interface StatePacket {
   readonly vibrationSensors?: readonly TileCoord[];
   readonly decoyBeacons?: readonly TileCoord[];
   readonly unlockedTechs?: readonly TechId[];
-  readonly stock?: readonly (readonly [ItemId, number])[];
+  readonly stock?: PackedStock;
   readonly turrets: readonly TurretState[];
   readonly generators: readonly GeneratorState[];
   readonly solarPanels?: readonly TileCoord[];

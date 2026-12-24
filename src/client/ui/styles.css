@@ -1593,11 +1593,6 @@ body {
 .hex-title span { color:#ffd659; font-weight:700; }
 @keyframes hex-in { from { transform:scale(.4); opacity:0; } }
 @media (prefers-reduced-motion: reduce) { .hex-item { animation:none; } }
-.forge-box { display:flex; flex-direction:column; gap:6px; margin:6px 0; padding:8px; border:1px solid #3d7a68; border-radius:6px; }
-.forge-box p { margin:0; font-size:12px; }
-.forge-row { display:flex; flex-wrap:wrap; gap:6px; }
-.forge-row select { flex:1; min-width:110px; background:#0a1a24; color:#e8f7f3; border:1px solid #3d7a68; border-radius:4px; padding:4px; font:inherit; font-size:12px; }
-.forge-tag { font-style:normal; color:#8fe8c8; margin-left:6px; }
 .slot-btn.forged { box-shadow:inset 0 0 0 2px #8fe8c8; }
 .prompt-items i { display:flex; align-items:center; gap:2px; font-style:normal; }
 .prompt-items img { width:20px; height:20px; image-rendering:pixelated; }
@@ -1812,8 +1807,6 @@ button.dawn-card:active { transform:translateY(-4px); }
 @media (prefers-reduced-motion: no-preference) { .boss-bar.enter { animation:boss-enter .7s ease-out; } }
 @keyframes boss-enter { from { transform:translateX(-50%) scale(1.8); opacity:0; } 60% { transform:translateX(-50%) scale(.96); opacity:1; } }
 
-.forge-compare { margin:4px 0; font-size:12px; color:#ffd76a; }
-.forge-name { width:100%; margin:4px 0; padding:6px 8px; background:#04101a; border:1px solid #9fc4bd88; border-radius:6px; color:#e6f4f0; font:inherit; font-size:12px; }
 
 .celebrate { position:fixed; left:50%; top:32%; transform:translate(-50%, -50%); z-index:8; pointer-events:none; text-align:center; padding:16px 32px; background:#0b1f27ee; border:3px solid #ffd76a; border-radius:14px; }
 .celebrate b { display:block; font-size:24px; color:#ffd76a; }
@@ -1938,20 +1931,53 @@ button.dawn-card:active { transform:translateY(-4px); }
 }
 @keyframes work-knock { 0% { translate:0 0; } 25% { translate:0 2px; } 40% { translate:0 0; } }
 @keyframes work-done { 60% { opacity:1; } to { opacity:0; margin-top:-18px; } }
-/* 무기 특성: 같은 나무 바탕 위에. */
-.craft-col .forge-box { width:413px; margin:0; padding:9px; border:0; border-radius:0; background:#1d120c8c; overflow-y:auto; }
-.craft-col .forge-box :is(select, input) { background:#1d120c; color:#fff0cf; border:0; border-radius:0; box-shadow:inset 0 0 0 1px #a66a3c; min-height:32px; }
-#hud-root:has(.integrated-modal[style*="flex"]) .key-guide { visibility:hidden; }
+.craft-col #hud-root:has(.integrated-modal[style*="flex"]) .key-guide { visibility:hidden; }
 #hud-root:has(.integrated-modal[style*="flex"]) .toast-bar { top:10px; bottom:auto; z-index:21; }
 @media (max-height: 560px) and (orientation: landscape) { .integrated-modal { width:max-content; max-width:calc(100vw - 6px); max-height:calc(100dvh - 8px); } .integrated-modal > .panel { flex:none; max-height:none; } .integrated-modal .storage-bag .grid-5 .slot-btn { width:var(--cell); } }
 
-.weapon-bench .forge-row .btn { display:flex; align-items:center; gap:4px; }
-.bench-part { display:flex; align-items:center; gap:8px; }
-.bench-part b { flex:none; width:48px; font-size:12px; color:#ffdb75; }
-.bench-part select { flex:1; min-width:0; }
-.bench-prep { flex:none; width:92px; white-space:nowrap; display:flex; align-items:center; gap:4px; font-size:12px; cursor:pointer; }
-.bench-prep input { width:auto; min-height:0; }
-.craft-col .forge-box .bench-prep input { min-height:0; }
-.bench-cost { display:flex; flex-wrap:wrap; gap:10px; }
-.bench-cost span, .bench-own { display:flex; align-items:center; gap:4px; font-size:12px; }
-.bench-own span { flex:1; }
+/* 골라 만들기·손질: 재료 줄과 넣는 칸. 제작 창과 같은 나무 바탕을 쓴다. */
+.lv { display:inline-block; margin-left:5px; padding:0 4px; font:400 10px/14px inherit; font-size:10px; line-height:14px; text-decoration:none; text-shadow:none; color:#1d120c; background:#b9ad95; }
+.lv2 { background:#a5cf62; } .lv3 { background:#7ec8e8; } .lv4 { background:#c9a2ef; } .lv5 { background:#ffdb75; }
+.slot-btn .lv { position:absolute; z-index:1; top:4px; right:4px; margin:0; font-size:9px; line-height:12px; padding:0 3px; pointer-events:none; }
+.lot-row { position:relative; isolation:isolate; display:flex; align-items:center; gap:8px; width:189px; min-height:45px; margin-bottom:3px; padding:5px 8px; border:0; background:none; text-align:left; }
+.lot-row::before, .part-slot::before { content:''; position:absolute; inset:0; z-index:-1; border:6px solid transparent; border-image:var(--hole) 6 fill / 6px stretch; }
+.lot-row:hover::before, .part-slot:hover::before { filter:brightness(1.4); }
+.lot-row.on, .part-slot.on { box-shadow:inset 0 0 0 3px #ffdb75; }
+.lot-row img { flex:none; width:24px; height:24px; image-rendering:pixelated; }
+.lot-row > span { flex:1; min-width:0; }
+.lot-row b { display:block; font-weight:400; font-size:12px; white-space:nowrap; }
+.lot-row small { display:block; font-size:10px; line-height:1.45; color:#e6cfa6; word-break:keep-all; }
+.lot-row i { flex:none; font-style:normal; font-size:11px; color:#c9e59a; }
+.lot-row.short img { opacity:.45; } .lot-row.short i { color:#ff9e80; }
+.lot-row:disabled { cursor:default; opacity:.65; }
+.craft-list > .craft-more { margin-bottom:9px; }
+.part-slots { flex:none; display:flex; justify-content:center; gap:3px; margin-top:9px; }
+.part-slot { position:relative; isolation:isolate; width:60px; padding:6px 3px 7px; display:grid; justify-items:center; gap:2px; border:0; background:none; }
+.part-slot small { font-size:10px; color:#f3ddb4; white-space:nowrap; }
+.part-slot img { width:32px; height:32px; image-rendering:pixelated; }
+.part-slot .lv { margin:0; }
+.part-slot b { font-weight:400; font-size:11px; color:#c9e59a; }
+.part-slot span { width:52px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; text-align:center; font-size:10px; color:#e6cfa6; }
+.part-slot.lack b { color:#ff9e80; } .part-slot.lack img { opacity:.45; }
+.part-traits { flex:none; align-self:stretch; margin:9px 0 0; padding:0; list-style:none; font-size:11px; line-height:1.6; color:#8fe8c8; word-break:keep-all; }
+.part-traits .combo { color:#ffdb75; }
+.craft-facts { text-align:center; word-break:keep-all; }
+.forge-name { align-self:stretch; width:100%; min-height:32px; padding:0 9px; font:inherit; font-size:12px; color:#fff0cf; background:#1d120c; border:0; box-shadow:inset 0 0 0 1px #a66a3c; }
+.craft-mastery { flex:none; margin-top:7px; font-size:10px; color:#e6cfa6; }
+.process-from { flex:none; margin-top:9px; }
+.process-count { flex:none; margin-top:auto; padding-top:9px; display:flex; align-items:center; gap:3px; }
+.process-count b { min-width:52px; text-align:center; font-weight:400; font-size:13px; }
+.process-count button { min-width:32px; min-height:32px; border:0; background:#1d120ce6; font-size:13px; }
+@media (pointer: coarse) { .process-count button { min-width:44px; min-height:42px; } .lot-row { min-height:51px; } }
+.lot-row.on::before, .part-slot.on::before { inset:3px; filter:brightness(1.5); }
+.craft-detail.bench { align-items:stretch; }
+.bench-head { flex:none; display:flex; align-items:center; gap:10px; }
+.bench-head .craft-stand { width:66px; height:66px; }
+.bench-head :is(.craft-item, .growing) { width:48px; height:48px; }
+.bench-head .craft-name { margin:0 0 4px; font-size:14px; white-space:nowrap; }
+.bench-facts { display:flex; flex-direction:column; font-size:11px; line-height:1.45; color:#f3ddb4; white-space:nowrap; }
+.bench .craft-buttons { position:sticky; bottom:-9px; z-index:1; padding-bottom:9px; margin-bottom:-9px; }
+.bench .craft-mastery { text-align:center; margin-top:12px; }
+.bench .craft-wait { text-align:center; }
+.bench .process-from { flex:1 1 90px; min-height:90px; overflow-y:auto; scrollbar-width:thin; }
+.bench .process-count { justify-content:center; }

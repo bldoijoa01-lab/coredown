@@ -1,4 +1,5 @@
 import { ItemId, emptyStack, getItemDefinition, isStackEmpty, type ItemStack } from './itemTypes';
+import { levelOf, sameKind, withLevel, type UsedLot } from './materialLevel';
 
 /** 옮길 수량. 'all'은 옮기는 순간 칸에 있는 전부. */
 export type MoveAmount = 'all' | number;
@@ -66,87 +67,64 @@ export class Inventory {
     this.notifyChanged();
   }
 
-  public countOf(id: ItemId): number {
+  /** lv를 주면 그 레벨만 센다. */
+  public countOf(id: ItemId, lv?: number): number {
     if (id === ItemId.None) {
       return 0;
     }
     let total = 0;
-    for (let i = 0; i < this.slots.length; i++) {
-      if (this.slots[i].id === id && this.slots[i].count > 0) {
-        total += this.slots[i].count;
-      }
-    }
+    for (const s of this.slots) if (s.id === id && s.count > 0 && (lv === undefined || levelOf(s) === lv)) total += s.count;
     return total;
   }
 
-  public canFit(id: ItemId, count: number): boolean {
-    if (id === ItemId.None || count <= 0) {
+  public canFit(id: ItemId, count: number, lv = 1): boolean {
+    return this.canFitStack(withLevel(id, count, lv));
+  }
+
+  public canFitStack(stack: ItemStack): boolean {
+    if (stack.id === ItemId.None || stack.count <= 0) {
       return true;
     }
-    const maxStack = getItemDefinition(id).maxStack;
-    if (maxStack <= 0) {
-      return false;
-    }
+    const maxStack = getItemDefinition(stack.id).maxStack;
     let capacity = 0;
-    for (let i = 0; i < this.slots.length; i++) {
-      const s = this.slots[i];
-      if (isStackEmpty(s)) {
-        capacity += maxStack;
-      } else if (s.id === id && s.count < maxStack) {
-        capacity += maxStack - s.count;
-      }
-      if (capacity >= count) {
+    for (const s of this.slots) {
+      if (isStackEmpty(s)) capacity += maxStack;
+      else if (sameKind(s, stack)) capacity += Math.max(0, maxStack - s.count);
+      if (capacity >= stack.count) {
         return true;
       }
     }
     return false;
   }
 
-  /** 재료를 넣은 무기는 내용을 지닌 채 빈 칸에 놓는다. 못 넣은 수를 돌려준다. */
-  public addStack(stack: ItemStack): number {
-    if (!stack.forge) return this.addItem(stack.id, stack.count);
-    const at = this.slots.findIndex(isStackEmpty);
-    if (at < 0) return stack.count;
-    this.slots[at] = { ...stack };
-    this.notifyChanged();
-    return 0;
+  public addItem(id: ItemId, count: number, lv = 1): number {
+    return this.addStack(withLevel(id, count, lv));
   }
 
-  public addItem(id: ItemId, count: number): number {
-    if (id === ItemId.None || count <= 0) {
+  /** 같은 레벨·같은 재료로 만든 것끼리만 겹친다. 못 넣은 수를 돌려준다. */
+  public addStack(stack: ItemStack): number {
+    if (stack.id === ItemId.None || stack.count <= 0) {
       return 0;
     }
-    const maxStack = getItemDefinition(id).maxStack;
+    const maxStack = getItemDefinition(stack.id).maxStack;
     if (maxStack <= 0) {
-      return count;
+      return stack.count;
     }
-
-    let remaining = count;
-    let changed = false;
-
+    let remaining = stack.count;
+    for (const s of this.slots) {
+      if (remaining <= 0) break;
+      if (isStackEmpty(s) || s.count >= maxStack || !sameKind(s, stack)) continue;
+      const add = Math.min(remaining, maxStack - s.count);
+      s.count += add;
+      remaining -= add;
+    }
     for (let i = 0; i < this.slots.length && remaining > 0; i++) {
-      const s = this.slots[i];
-      if (s.id === id && s.count > 0 && s.count < maxStack) {
-        const space = maxStack - s.count;
-        const add = Math.min(remaining, space);
-        s.count += add;
-        remaining -= add;
-        changed = true;
-      }
+      if (!isStackEmpty(this.slots[i]!)) continue;
+      const add = Math.min(remaining, maxStack);
+      this.slots[i] = { ...stack, count: add };
+      remaining -= add;
     }
-
-    for (let i = 0; i < this.slots.length && remaining > 0; i++) {
-      if (isStackEmpty(this.slots[i])) {
-        const add = Math.min(remaining, maxStack);
-        this.slots[i] = { id, count: add };
-        remaining -= add;
-        changed = true;
-      }
-    }
-
-    if (changed) {
-      this.notifyChanged();
-    }
+    if (remaining < stack.count) this.notifyChanged();
     return remaining;
   }
 
@@ -157,20 +135,25 @@ export class Inventory {
     if (id === ItemId.None || this.countOf(id) < count) {
       return false;
     }
-    let remaining = count;
-    for (let i = this.slots.length - 1; i >= 0 && remaining > 0; i--) {
-      const s = this.slots[i];
-      if (s.id === id && s.count > 0) {
-        const take = Math.min(remaining, s.count);
-        s.count -= take;
-        remaining -= take;
-        if (s.count <= 0) {
-          this.slots[i] = emptyStack();
-        }
-      }
-    }
-    this.notifyChanged();
+    this.takeItem(id, count);
     return true;
+  }
+
+  /** 낮은 레벨부터(또는 그 레벨만), 뒤 칸부터 꺼내고 무엇을 꺼냈는지 돌려준다. */
+  public takeItem(id: ItemId, count: number, lv?: number): UsedLot[] {
+    const lots: UsedLot[] = [];
+    const order = this.slots.map((s, i) => ({ s, i })).filter(({ s }) => s.id === id && s.count > 0 && (lv === undefined || levelOf(s) === lv))
+      .sort((a, b) => levelOf(a.s) - levelOf(b.s) || b.i - a.i);
+    for (const { s, i } of order) {
+      if (count <= 0) break;
+      const take = Math.min(count, s.count);
+      lots.push([id, levelOf(s), take]);
+      s.count -= take;
+      count -= take;
+      if (s.count <= 0) this.slots[i] = emptyStack();
+    }
+    if (lots.length) this.notifyChanged();
+    return lots;
   }
 
   public removeAt(slotIndex: number, count: number): number {
@@ -205,7 +188,7 @@ export class Inventory {
       if (leftover <= 0) {
         this.slots[slotIndex] = emptyStack();
       } else {
-        this.slots[slotIndex] = { id: s.id, count: leftover };
+        this.slots[slotIndex] = { ...s, count: leftover };
       }
       this.notifyChanged();
     }
@@ -230,8 +213,8 @@ export class Inventory {
     if (!source || !target || isStackEmpty(source) || (destination === this && fromIndex === toIndex)) return 0;
     const wanted = amount === 'all' ? source.count : Math.min(amount, source.count);
     let moved: number;
-    // 재료를 넣은 무기끼리는 합치지 않고 자리를 바꾼다.
-    if (!isStackEmpty(target) && (target.id !== source.id || source.forge || target.forge)) {
+    // 레벨이나 넣은 재료가 다르면 합치지 않고 자리를 바꾼다.
+    if (!isStackEmpty(target) && !sameKind(target, source)) {
       if (wanted !== source.count) return 0;
       this.slots[fromIndex] = target;
       destination.slots[toIndex] = source;

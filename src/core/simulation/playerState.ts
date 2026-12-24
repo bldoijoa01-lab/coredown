@@ -2,7 +2,7 @@ import type { GatherState } from './gathering';
 import { CLAIM_BUDGET } from '../net/movementPrediction';
 import { BALANCE } from '../config/balance';
 import { Inventory } from '../items/inventory';
-import { ItemId } from '../items/itemTypes';
+import { ItemId, type Forge } from '../items/itemTypes';
 import { SATIETY, type FoodBuff } from './farming';
 import type { TileCoord } from '../world/coords';
 
@@ -133,6 +133,8 @@ export class PlayerState {
   /** 수호자의 심장이 다시 뛸 때까지 남은 시간. */
   /** 착용한 탐험 도구. 가방에서 빠져 여기에 있다. */
   public tools: ItemId[] = [];
+  /** 멘 배낭을 무엇으로 만들었는지. */
+  public packForge: Forge | undefined;
   public recallCooldown = 0;
   public heartCooldown = 0;
   public openRocketConsole = false;

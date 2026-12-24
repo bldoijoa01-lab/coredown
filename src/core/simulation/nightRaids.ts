@@ -1,3 +1,4 @@
+import type { UsedLot } from '../items/materialLevel';
 import type { Forge } from '../items/itemTypes';
 import type { ExpeditionSite } from './expeditions';
 import { cloneEvents, type DayEvent } from './dayEvents';
@@ -158,6 +159,11 @@ export interface WorkOrder {
   at?: string;
   /** 부품 무기 주문의 재료·특성. 다 만들면 그 무기에 담긴다. */
   forge?: Forge;
+  /** 손질: 몇 번 분량인지와 재료의 레벨. */
+  n?: number;
+  lv?: number;
+  /** 쓴 재료. 취소하면 레벨까지 그대로 돌려준다. */
+  used?: readonly UsedLot[];
 }
 
 export const createNights = (): NightState => ({

@@ -695,6 +695,28 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
     case ItemId.MinerHelmet:
       p(ctx, 3, 7, 10, 5, '#ffd34a'); p(ctx, 5, 4, 6, 3, '#ffd34a'); p(ctx, 2, 11, 12, 2, '#c99a20'); p(ctx, 7, 6, 2, 2, '#f2fff9');
       break;
+    case ItemId.Plank:
+      for (const y of [4, 8]) { p(ctx, 2, y, 12, 3, '#d9a566'); p(ctx, 2, y, 12, 1, '#f0cd94'); p(ctx, 2, y + 2, 12, 1, '#9a6433'); p(ctx, 5, y + 1, 3, 1, '#b98150'); }
+      break;
+    case ItemId.SharpStone:
+      p(ctx, 7, 2, 3, 2, '#e8f0f8'); p(ctx, 6, 4, 4, 3, '#c8d2de'); p(ctx, 5, 7, 5, 3, '#9ea9b5'); p(ctx, 4, 10, 6, 3, '#7b8591'); p(ctx, 9, 4, 1, 8, '#4f5761'); p(ctx, 6, 5, 1, 6, '#e8f0f8');
+      break;
+    case ItemId.Rope:
+      p(ctx, 4, 4, 8, 2, '#d8bd7a'); p(ctx, 3, 6, 2, 5, '#c4a45c'); p(ctx, 11, 6, 2, 5, '#a8863f'); p(ctx, 4, 11, 8, 2, '#a8863f'); p(ctx, 6, 7, 4, 1, '#d8bd7a'); p(ctx, 6, 9, 4, 1, '#c4a45c');
+      for (const x of [5, 8, 11]) p(ctx, x, 4, 1, 2, '#8a6a2c');
+      p(ctx, 12, 12, 2, 2, '#d8bd7a');
+      break;
+    case ItemId.Leather:
+      p(ctx, 3, 3, 10, 10, '#a8693a'); p(ctx, 2, 4, 1, 3, '#a8693a'); p(ctx, 13, 4, 1, 3, '#a8693a'); p(ctx, 3, 3, 10, 2, '#cf9258'); p(ctx, 4, 12, 8, 1, '#6f4120');
+      for (const [x, y] of [[5, 6], [9, 7], [6, 10], [10, 10]] as const) p(ctx, x, y, 2, 1, '#8a5229');
+      break;
+    case ItemId.RoastMeat:
+      p(ctx, 5, 3, 8, 7, '#a4562a'); p(ctx, 6, 3, 6, 2, '#d98a4a'); p(ctx, 5, 9, 7, 1, '#6b3216'); p(ctx, 4, 9, 2, 2, '#f4efdc'); p(ctx, 2, 11, 3, 2, '#f4efdc'); p(ctx, 8, 5, 1, 3, '#6b3216'); p(ctx, 10, 6, 1, 2, '#6b3216');
+      break;
+    case ItemId.DriedMeat:
+      for (const x of [3, 7, 11]) { p(ctx, x, 4, 3, 9, '#8a3b2a'); p(ctx, x, 4, 1, 9, '#b85a40'); p(ctx, x + 1, 6, 1, 2, '#5c2318'); p(ctx, x + 1, 10, 1, 2, '#5c2318'); }
+      p(ctx, 2, 3, 13, 1, '#d8bd7a');
+      break;
     case ItemId.Stew:
       p(ctx, 3, 8, 10, 5, '#8a5a34'); p(ctx, 2, 7, 12, 2, '#b98150'); p(ctx, 4, 6, 8, 2, '#59c9b0'); p(ctx, 6, 6, 2, 1, '#d8fff6'); p(ctx, 6, 2, 1, 3, '#cfd8d5'); p(ctx, 9, 1, 1, 4, '#cfd8d5');
       break;
@@ -1246,6 +1268,7 @@ const ITEM_VARIANTS: Partial<Record<ItemId, readonly [ItemId, string]>> = {
   [ItemId.Detector]: [ItemId.RelayItem, '#6fe0a0'],
   [ItemId.SignalBeacon]: [ItemId.RelayItem, '#ff6b6b'],
   [ItemId.RocketBoots]: [ItemId.JetBoots, '#ff8a4a'],
+  [ItemId.HideArmor]: [ItemId.IronArmor, '#c98a4a'],
   [ItemId.Carapace]: [ItemId.IronArmor, '#6b8f4a'],
   [ItemId.Hide]: [ItemId.IronArmor, '#b07a48'],
   [ItemId.Meat]: [ItemId.Spore, '#d8656a'],

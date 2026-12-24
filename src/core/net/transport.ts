@@ -20,7 +20,8 @@ export interface IGameTransport {
   getPlayerCount(): number;
   sendInput(input: PlayerInputState): void;
   requestCraft(recipeId: string): CraftResult;
-  requestAssemble(type: string, mats: readonly ItemId[], prep: number, name?: string): void;
+  requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string): void;
+  requestProcess(process: string, from: ItemId, lv: number, times: number): void;
   requestRepairWeapon(slot: number): void;
   requestTransferToChest(playerSlotIndex: number): number;
   requestTransferToPlayer(chestSlotIndex: number): number;
@@ -47,7 +48,7 @@ export interface IGameTransport {
   requestPickGather(itemId: ItemId): void;
   requestBuild(buildingId: string, x: number, y: number): void;
   requestDepositStock(): void;
-  requestWithdrawStock(itemId: ItemId, count: number): void;
+  requestWithdrawStock(itemId: ItemId, count: number, lv?: number): void;
   requestCallGreatRaid(): void;
   requestTravelOutpost(to: number | null): void;
   requestTakeOff(index: number): void;
@@ -99,8 +100,11 @@ export class LocalTransport implements IGameTransport {
     this.latestInput = { ...input };
   }
 
-  public requestAssemble(type: string, mats: readonly ItemId[], prep: number, name?: string): void {
-    this.sim.tryAssemble(type, mats, prep, undefined, name);
+  public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string): void {
+    this.sim.tryAssemble(type, mats, lvs, undefined, name);
+  }
+  public requestProcess(process: string, from: ItemId, lv: number, times: number): void {
+    this.sim.tryProcess(process, from, lv, times);
   }
   public requestRepairWeapon(slot: number): void {
     this.sim.tryRepairWeapon(slot);
@@ -255,8 +259,8 @@ export class LocalTransport implements IGameTransport {
     this.sim.depositStock();
   }
 
-  public requestWithdrawStock(itemId: ItemId, count: number): void {
-    this.sim.withdrawStock(itemId, count);
+  public requestWithdrawStock(itemId: ItemId, count: number, lv?: number): void {
+    this.sim.withdrawStock(itemId, count, undefined, lv);
   }
 
   public requestInstallCoreModule(moduleId: CoreModuleId): void {

@@ -1,101 +1,179 @@
 /**
- * 부품 조합 무기(2026-12-23 사용자 요청, 듀랑고 느낌). 날·자루·끈마다 재료를 고르고,
- * 재료가 피해·속도·사거리·내구도·특성을 정한다. 값은 초안이다.
+ * 재료를 골라 만드는 캐릭터 물건(2026-12-24 사용자 결정, 듀랑고처럼). 물건마다 조건 칸이 있고,
+ * 조건에 맞는 재료라면 무엇이든 넣는다. 넣은 재료와 그 레벨이 성능·내구도·특성을 정한다. 값은 초안이다.
  */
 import { ItemId, type Forge } from '../items/itemTypes';
+import type { LevelCost } from '../items/materialLevel';
 
-export type CraftedType = 'spear' | 'sword' | 'greatsword' | 'axe' | 'club' | 'bow';
-export type PartSlot = 0 | 1 | 2;
+/** 칸이 바라는 성질. */
+export type Prop = 'hard' | 'long' | 'string' | 'plate' | 'sheet' | 'food';
+export const PROP_NAMES: Record<Prop, string> = {
+  hard: '단단하거나 날카로운 것', long: '긴 막대가 되는 것', string: '묶을 수 있는 것', plate: '단단하고 넓은 것', sheet: '질기고 넓은 것', food: '먹을 수 있는 것',
+};
+export type CraftedKind = 'weapon' | 'tool' | 'wear' | 'arrow' | 'food';
+export type CraftedType = 'spear' | 'sword' | 'greatsword' | 'axe' | 'club' | 'bow' | 'pickaxe' | 'hatchet' | 'shovel' | 'wrench'
+  | 'hide_armor' | 'armor' | 'core_armor' | 'backpack' | 'arrow' | 'pie' | 'lunchbox' | 'soup' | 'stew';
 
+export interface PartSpec { readonly name: string; readonly prop: Prop; /** 재료를 몇 몫 쓰는지. */ readonly size: number }
 export interface CraftedSpec {
   readonly id: CraftedType;
+  readonly kind: CraftedKind;
   readonly item: ItemId;
+  /** 쇠붙이를 넣으면 나오는 윗단계 도구. */
+  readonly metal?: ItemId;
   readonly name: string;
-  /** 부품 이름: 날·자루·끈 자리. */
-  readonly parts: readonly [string, string, string];
-  /** 부품마다 재료를 몇 몫 쓰는지. */
-  readonly size: readonly [number, number, number];
-  readonly station: 'workshop' | 'advanced' | 'elite';
+  readonly parts: readonly PartSpec[];
+  /** 없으면 어디서든 바로 만든다. */
+  readonly station?: 'workshop' | 'advanced' | 'elite';
   readonly era?: number;
+  readonly chips?: number;
+  readonly count?: number;
   readonly extra?: readonly { readonly id: ItemId; readonly count: number }[];
   readonly desc: string;
 }
 
+const part = (name: string, prop: Prop, size = 1): PartSpec => ({ name, prop, size });
+const cord = part('끈', 'string');
 export const CRAFTED: readonly CraftedSpec[] = [
-  { id: 'spear', item: ItemId.WoodSpear, name: '창', parts: ['날', '자루', '끈'], size: [1, 1, 1], station: 'workshop', desc: '길게 찔러요' },
-  { id: 'axe', item: ItemId.BattleAxe, name: '도끼', parts: ['도끼날', '자루', '끈'], size: [2, 1, 1], station: 'workshop', desc: '세게 내려찍어요' },
-  { id: 'club', item: ItemId.Club, name: '둔기', parts: ['머리', '자루', '끈'], size: [2, 1, 1], station: 'workshop', desc: '적을 멀리 밀쳐요' },
-  { id: 'bow', item: ItemId.Bow, name: '활', parts: ['화살촉', '활대', '시위'], size: [1, 2, 1], station: 'workshop', desc: '멀리서 화살을 쏴요' },
-  { id: 'sword', item: ItemId.IronSword, name: '검', parts: ['검날', '손잡이', '끈'], size: [2, 1, 1], station: 'advanced', era: 2, extra: [{ id: ItemId.NestCrystal, count: 1 }], desc: '넓게 베어요' },
-  { id: 'greatsword', item: ItemId.GreatSword, name: '대검', parts: ['검날', '손잡이', '끈'], size: [3, 2, 1], station: 'elite', era: 4, extra: [{ id: ItemId.BossHeart, count: 1 }], desc: '가장 무겁고 세요' },
+  { id: 'spear', kind: 'weapon', item: ItemId.WoodSpear, name: '창', parts: [part('날', 'hard'), part('자루', 'long'), cord], station: 'workshop', desc: '길게 찔러요' },
+  { id: 'axe', kind: 'weapon', item: ItemId.BattleAxe, name: '전투 도끼', parts: [part('도끼날', 'hard', 2), part('자루', 'long'), cord], station: 'workshop', desc: '세게 내려찍어요' },
+  { id: 'club', kind: 'weapon', item: ItemId.Club, name: '둔기', parts: [part('머리', 'hard', 2), part('자루', 'long'), cord], station: 'workshop', desc: '적을 멀리 밀쳐요' },
+  { id: 'bow', kind: 'weapon', item: ItemId.Bow, name: '활', parts: [part('장식', 'hard'), part('활대', 'long', 2), part('시위', 'string')], station: 'workshop', desc: '멀리서 화살을 쏴요' },
+  { id: 'sword', kind: 'weapon', item: ItemId.IronSword, name: '검', parts: [part('검날', 'hard', 2), part('손잡이', 'long'), cord], station: 'advanced', era: 2, extra: [{ id: ItemId.NestCrystal, count: 1 }], desc: '넓게 베어요' },
+  { id: 'greatsword', kind: 'weapon', item: ItemId.GreatSword, name: '대검', parts: [part('검날', 'hard', 3), part('손잡이', 'long', 2), cord], station: 'elite', era: 4, extra: [{ id: ItemId.BossHeart, count: 1 }], desc: '가장 무겁고 세요' },
+  { id: 'pickaxe', kind: 'tool', item: ItemId.StonePickaxe, metal: ItemId.IronPickaxe, name: '곡괭이', parts: [part('날', 'hard'), part('자루', 'long'), cord], station: 'workshop', desc: '바위와 광맥을 캐요' },
+  { id: 'hatchet', kind: 'tool', item: ItemId.StoneAxe, metal: ItemId.IronAxe, name: '벌목 도끼', parts: [part('날', 'hard'), part('자루', 'long'), cord], station: 'workshop', desc: '나무를 빨리 베요' },
+  { id: 'shovel', kind: 'tool', item: ItemId.StoneShovel, metal: ItemId.IronShovel, name: '삽', parts: [part('날', 'hard'), part('자루', 'long'), cord], station: 'workshop', desc: '풀을 거두고 땅을 골라요' },
+  { id: 'wrench', kind: 'tool', item: ItemId.StoneWrench, metal: ItemId.IronWrench, name: '렌치', parts: [part('머리', 'hard'), part('자루', 'long'), cord], station: 'workshop', desc: '다친 건물을 고쳐요' },
+  { id: 'hide_armor', kind: 'wear', item: ItemId.HideArmor, name: '가죽옷', parts: [part('옷감', 'sheet', 2), cord], station: 'workshop', desc: '가방에 두면 덜 다쳐요' },
+  { id: 'armor', kind: 'wear', item: ItemId.IronArmor, name: '갑옷', parts: [part('판', 'plate', 2), part('안감', 'sheet'), cord], station: 'advanced', era: 2, extra: [{ id: ItemId.NestCrystal, count: 1 }], desc: '가방에 두면 훨씬 덜 다쳐요' },
+  { id: 'core_armor', kind: 'wear', item: ItemId.CoreArmor, name: '핵 갑옷', parts: [part('판', 'plate', 3), part('안감', 'sheet', 2), cord], station: 'elite', era: 4, extra: [{ id: ItemId.BossHeart, count: 1 }], desc: '하루 한 번 쓰러지지 않게 버텨 줘요' },
+  { id: 'backpack', kind: 'wear', item: ItemId.Backpack, name: '원정 배낭', parts: [part('몸통', 'sheet', 2), part('어깨끈', 'string', 2)], station: 'advanced', era: 2, chips: 1, extra: [{ id: ItemId.IronIngot, count: 4 }], desc: '멀리서 캔 것이 더 많아져요. 들고 좌클릭해 메요' },
+  { id: 'arrow', kind: 'arrow', item: ItemId.Arrow, count: 10, name: '좋은 화살', parts: [part('촉', 'hard', 0.25), part('화살대', 'long', 0.25), part('깃', 'string', 0.25)], desc: '촉의 특성이 맞은 적에게 옮겨 가요' },
+  { id: 'pie', kind: 'food', item: ItemId.MinerPie, name: '광부의 파이', parts: [part('반죽', 'food', 2), part('속', 'food')], desc: '한동안 빨리 캐요' },
+  { id: 'lunchbox', kind: 'food', item: ItemId.Lunchbox, name: '개척자 도시락', parts: [part('밥', 'food', 2), part('반찬', 'food')], desc: '한동안 자주 구를 수 있어요' },
+  { id: 'soup', kind: 'food', item: ItemId.HealSoup, name: '회복 수프', parts: [part('건더기', 'food', 2), part('국물', 'food')], desc: '안 맞는 동안 체력이 차올라요' },
+  { id: 'stew', kind: 'food', item: ItemId.Stew, name: '버섯 스튜', parts: [part('건더기', 'food'), part('국물', 'food')], desc: '한동안 밤눈이 밝아져요' },
 ];
 
-/** 날: 피해 배율. 자루: 휘두르는 간격 배율과 더 닿는 거리. 끈: 내구도. cost는 한 몫에 드는 수. */
+/** 날: 피해 배율. 자루: 휘두르는 간격 배율과 더 닿는 거리. 끈: 내구도. 판·옷감: 막아 주는 정도. cost는 한 몫에 드는 수. */
 export interface Blade { readonly cost: number; readonly damage: number }
 export interface Haft { readonly cost: number; readonly speed: number; readonly reach: number }
 export interface Binding { readonly cost: number; readonly dur: number }
+export interface Cover { readonly cost: number; readonly guard: number }
+/** 음식 재료: 회복량과, 요리 효과가 이어지는 배율. */
+export interface Meal { readonly cost: number; readonly heal: number; readonly keep: number }
 
 const blade = (damage: number, cost = 1): Blade => ({ damage, cost });
 const haft = (speed: number, reach = 0, cost = 1): Haft => ({ speed, reach, cost });
 const binding = (dur: number, cost = 1): Binding => ({ dur, cost });
+const cover = (guard: number, cost = 1): Cover => ({ guard, cost });
+const meal = (heal: number, keep = 1): Meal => ({ heal, keep, cost: 1 });
 
 export const BLADES: Partial<Record<ItemId, Blade>> = {
-  [ItemId.Wood]: blade(0.85, 8), [ItemId.Stone]: blade(1, 8), [ItemId.CopperOre]: blade(1.05, 8), [ItemId.IronOre]: blade(1.2, 8),
-  [ItemId.RareOre]: blade(1.35, 8), [ItemId.Claw]: blade(1.2), [ItemId.Fang]: blade(1.2), [ItemId.BigBone]: blade(1.15),
+  [ItemId.Wood]: blade(0.85, 8), [ItemId.Stone]: blade(1, 8), [ItemId.SharpStone]: blade(1.15, 3), [ItemId.CopperOre]: blade(1.05, 8), [ItemId.IronOre]: blade(1.2, 8),
+  [ItemId.IronIngot]: blade(1.3, 4), [ItemId.RareOre]: blade(1.35, 8), [ItemId.RareIngot]: blade(1.45, 4), [ItemId.AlloyPlate]: blade(1.5, 3),
+  [ItemId.Claw]: blade(1.2), [ItemId.Fang]: blade(1.2), [ItemId.BigBone]: blade(1.15),
   [ItemId.Carapace]: blade(1.1), [ItemId.Crystal]: blade(1.15), [ItemId.NestCrystal]: blade(1.35),
   [ItemId.FineStone]: blade(1.15), [ItemId.FineCrystal]: blade(1.2), [ItemId.FineIron]: blade(1.4), [ItemId.FineTitanium]: blade(1.55),
   [ItemId.ChargeHorn]: blade(1.6), [ItemId.QueenSac]: blade(1.4), [ItemId.ColossusPlate]: blade(1.5), [ItemId.MotherCore]: blade(1.6),
 };
 export const HAFTS: Partial<Record<ItemId, Haft>> = {
-  [ItemId.Wood]: haft(1, 0, 8), [ItemId.FineWood]: haft(0.88, 0.1), [ItemId.BigBone]: haft(1.08, 0.3), [ItemId.Stone]: haft(1.12, 0, 8),
-  [ItemId.IronOre]: haft(1.08, 0.1, 8), [ItemId.RareOre]: haft(0.95, 0.15, 8), [ItemId.Carapace]: haft(1.04, 0.1), [ItemId.StormFeather]: haft(0.75, 0.1),
+  [ItemId.Wood]: haft(1, 0, 8), [ItemId.GlowWood]: haft(0.98, 0, 8), [ItemId.CrystalWood]: haft(1, 0.05, 8), [ItemId.Plank]: haft(0.92, 0.1, 3),
+  [ItemId.FineWood]: haft(0.88, 0.1), [ItemId.BigBone]: haft(1.08, 0.3),
+  [ItemId.IronIngot]: haft(1.05, 0.1, 4), [ItemId.RareIngot]: haft(0.95, 0.15, 4), [ItemId.Carapace]: haft(1.04, 0.1), [ItemId.StormFeather]: haft(0.75, 0.1),
 };
 export const BINDINGS: Partial<Record<ItemId, Binding>> = {
-  [ItemId.Fiber]: binding(100, 4), [ItemId.Hide]: binding(170), [ItemId.Carapace]: binding(200), [ItemId.VenomSac]: binding(90),
+  [ItemId.Fiber]: binding(100, 4), [ItemId.Rope]: binding(150), [ItemId.Hide]: binding(170), [ItemId.Leather]: binding(230), [ItemId.Carapace]: binding(200), [ItemId.VenomSac]: binding(90),
   [ItemId.Meat]: binding(80), [ItemId.Crystal]: binding(110), [ItemId.NestCrystal]: binding(150), [ItemId.QueenSac]: binding(180),
   [ItemId.StormFeather]: binding(160), [ItemId.MotherCore]: binding(260),
 };
-export const PART_TABLES = [BLADES, HAFTS, BINDINGS] as const;
+export const PLATES: Partial<Record<ItemId, Cover>> = {
+  [ItemId.Wood]: cover(0.6, 12), [ItemId.Stone]: cover(0.7, 12), [ItemId.BigBone]: cover(0.85, 2), [ItemId.Carapace]: cover(0.95, 2),
+  [ItemId.IronIngot]: cover(1, 7), [ItemId.RareIngot]: cover(1.15, 5), [ItemId.AlloyPlate]: cover(1.25, 4),
+  [ItemId.FineStone]: cover(0.85, 2), [ItemId.FineIron]: cover(1.15, 2), [ItemId.FineTitanium]: cover(1.25, 2), [ItemId.ColossusPlate]: cover(1.5),
+};
+export const SHEETS: Partial<Record<ItemId, Cover>> = {
+  [ItemId.Fiber]: cover(0.7, 10), [ItemId.Hide]: cover(1, 2), [ItemId.Leather]: cover(1.25, 2), [ItemId.Carapace]: cover(1.1, 2),
+  [ItemId.QueenSac]: cover(1.2), [ItemId.StormFeather]: cover(1.3),
+};
+export const MEALS: Partial<Record<ItemId, Meal>> = {
+  [ItemId.Grain]: meal(6), [ItemId.Mushroom]: meal(6), [ItemId.Berry]: meal(8), [ItemId.Meat]: meal(8),
+  [ItemId.RoastMeat]: meal(20), [ItemId.DriedMeat]: meal(10, 1.5),
+};
+export const PROPS: Record<Prop, Partial<Record<ItemId, { readonly cost: number }>>> = {
+  hard: BLADES, long: HAFTS, string: BINDINGS, plate: PLATES, sheet: SHEETS, food: MEALS,
+};
+/** 넣으면 도구가 티타늄까지 캐는 쇠붙이. */
+const METALS: ReadonlySet<ItemId> = new Set([ItemId.IronOre, ItemId.IronIngot, ItemId.FineIron, ItemId.RareOre, ItemId.RareIngot, ItemId.FineTitanium, ItemId.AlloyPlate, ItemId.ColossusPlate, ItemId.ChargeHorn, ItemId.MotherCore]);
 
-/** 가공: 부품마다 한 가지. 숙련 단계가 차야 하고 재료가 1.5배 든다. */
-export const PREPS: readonly { readonly name: string; readonly level: number; readonly effect: string }[] = [
-  { name: '갈기', level: 2, effect: '피해 +12%, 날의 특성이 세져요' },
-  { name: '말리기', level: 3, effect: '7% 빨라지고 자루의 특성이 세져요' },
-  { name: '무두질', level: 4, effect: '내구도 +30%, 끈의 특성이 세져요' },
-];
+/** 예전에 만든 무기에 남아 있는 가공 비트의 효과. 새로 만들 때는 손질한 재료를 넣는다. */
 export const PREP = { DAMAGE: 1.12, SPEED: 0.93, DUR: 1.3, COST: 1.5, TRAIT: 1.5 } as const;
+
+/** 손질: 재료를 미리 다듬어 더 좋은 재료로 바꾼다. 레벨은 넣은 재료를 그대로 따른다. */
+export interface ProcessSpec {
+  readonly id: string; readonly name: string; readonly from: readonly ItemId[]; readonly cost: number; readonly to: ItemId;
+  readonly seconds: number; /** 필요한 제작 숙련. */ readonly level: number; readonly effect: string;
+}
+export const PROCESSES: readonly ProcessSpec[] = [
+  { id: 'trim', name: '나무 다듬기', from: [ItemId.Wood, ItemId.GlowWood, ItemId.CrystalWood], cost: 2, to: ItemId.Plank, seconds: 2, level: 1, effect: '자루에 쓰면 더 빠르고 길어요' },
+  { id: 'twist', name: '끈 꼬기', from: [ItemId.Fiber], cost: 3, to: ItemId.Rope, seconds: 2, level: 1, effect: '끈에 쓰면 오래가요' },
+  { id: 'roast', name: '고기 굽기', from: [ItemId.Meat], cost: 1, to: ItemId.RoastMeat, seconds: 3, level: 1, effect: '그냥 먹어도 되고, 요리하면 많이 회복해요' },
+  { id: 'grind', name: '돌 갈기', from: [ItemId.Stone], cost: 2, to: ItemId.SharpStone, seconds: 2, level: 2, effect: '날에 쓰면 더 아프고 날카로워요' },
+  { id: 'dry', name: '고기 말리기', from: [ItemId.Meat], cost: 1, to: ItemId.DriedMeat, seconds: 5, level: 2, effect: '요리하면 효과가 오래가요' },
+  { id: 'tan', name: '가죽 무두질', from: [ItemId.Hide], cost: 2, to: ItemId.Leather, seconds: 4, level: 3, effect: '끈·옷감에 쓰면 가장 질겨요' },
+];
+export const PROCESS_MAX = 20;
+export const findProcess = (id: unknown): ProcessSpec | undefined => PROCESSES.find((p) => p.id === id);
 
 /** 숙련: 만들 때마다 1씩. 단계마다 피해 +5%, 내구도 +10%. */
 export const MASTERY_XP = [0, 3, 8, 16, 28] as const;
 export const masteryLevel = (xp: number): number => MASTERY_XP.filter((need) => xp >= need).length;
 export const MASTERY = { DAMAGE: 0.05, DUR: 0.1 } as const;
+/** 재료 레벨이 1 오를 때마다의 덤. */
+export const QUALITY = { POWER: 0.08, DUR: 0.15, TRAIT: 0.1, FOOD: 0.12, BUFF: 0.15 } as const;
 
 export function findCrafted(type: unknown): CraftedSpec | undefined {
   return CRAFTED.find((c) => c.id === type);
 }
+export const craftedByItem = (item: ItemId): CraftedSpec | undefined => CRAFTED.find((c) => c.item === item || c.metal === item);
+export const craftedItem = (spec: CraftedSpec, mats: readonly ItemId[]): ItemId => (spec.metal !== undefined && METALS.has(mats[0]!) ? spec.metal : spec.item);
+/** 닳고 고칠 수 있는가. 화살·요리·배낭은 닳지 않는다. */
+export const wearsOut = (spec: CraftedSpec): boolean => spec.kind === 'weapon' || spec.kind === 'tool' || (spec.kind === 'wear' && spec.id !== 'backpack');
+export const fitsPart = (spec: CraftedSpec, i: number, id: ItemId): boolean => !!spec.parts[i] && !!PROPS[spec.parts[i]!.prop][id];
+export const partCost = (p: PartSpec, id: ItemId): number => Math.max(1, Math.ceil((PROPS[p.prop][id]?.cost ?? 0) * p.size));
 
-export function assembleCost(spec: CraftedSpec, mats: readonly ItemId[], prep: number): { id: ItemId; count: number }[] {
-  const need = new Map<ItemId, number>();
-  mats.forEach((id, i) => {
-    const part = PART_TABLES[i]?.[id];
-    if (!part) return;
-    need.set(id, (need.get(id) ?? 0) + Math.ceil(part.cost * spec.size[i]! * (prep & (1 << i) ? PREP.COST : 1)));
-  });
-  for (const e of spec.extra ?? []) need.set(e.id, (need.get(e.id) ?? 0) + e.count);
-  return [...need].map(([id, count]) => ({ id, count }));
+/** 만든 것의 레벨. 첫 칸(날·판·옷감)을 두 배로 친다. */
+export function forgeLevel(forge: Forge | undefined): number {
+  const lvs = forge?.lvs;
+  if (!lvs?.length) return 1;
+  return (lvs[0]! * 2 + lvs.slice(1).reduce((a, b) => a + b, 0)) / (lvs.length + 1);
 }
 
-export function durabilityOf(mats: readonly ItemId[], prep: number, level: number): number {
-  const base = BINDINGS[mats[2]!]?.dur ?? 100;
-  return Math.round(base * (prep & 4 ? PREP.DUR : 1) * (1 + MASTERY.DUR * (level - 1)));
+/** lvs를 주면 칸마다 고른 레벨을 쓰고, 없으면 아무 레벨이나 센다. */
+export function assembleCost(spec: CraftedSpec, mats: readonly ItemId[], lvs?: readonly number[]): LevelCost[] {
+  const need = new Map<string, { id: ItemId; count: number; lv?: number }>();
+  const add = (id: ItemId, count: number, lv?: number): void => {
+    const key = `${id}:${lv ?? ''}`, old = need.get(key);
+    if (old) old.count += count; else need.set(key, { id, count, ...(lv === undefined ? {} : { lv }) });
+  };
+  mats.forEach((id, i) => { if (fitsPart(spec, i, id)) add(id, partCost(spec.parts[i]!, id), lvs ? lvs[i] ?? 1 : undefined); });
+  for (const e of spec.extra ?? []) add(e.id, e.count);
+  return [...need.values()];
 }
 
-/** 다 닳은 무기를 고치는 값: 날과 끈 재료를 만들 때의 절반. */
+export function durabilityOf(spec: CraftedSpec, forge: Pick<Forge, 'mats' | 'lvs'>, level: number): number {
+  const at = spec.parts.findIndex((p) => p.prop === 'string');
+  const base = BINDINGS[forge.mats[at]!]?.dur ?? 100;
+  return Math.round(base * (1 + QUALITY.DUR * ((forge.lvs?.[at] ?? 1) - 1)) * (1 + MASTERY.DUR * (level - 1)));
+}
+
+/** 닳은 물건을 고치는 값: 첫 칸과 끈 재료를 만들 때의 절반. 레벨은 가리지 않는다. */
 export function repairCost(spec: CraftedSpec, forge: Forge): { id: ItemId; count: number }[] {
   const need = new Map<ItemId, number>();
-  for (const i of [0, 2] as const) {
-    const id = forge.mats[i]!, part = PART_TABLES[i][id];
-    if (part) need.set(id, (need.get(id) ?? 0) + Math.max(1, Math.ceil((part.cost * spec.size[i]!) / 2)));
-  }
+  spec.parts.forEach((p, i) => {
+    const id = forge.mats[i]!;
+    if ((i === 0 || p.prop === 'string') && PROPS[p.prop][id]) need.set(id, (need.get(id) ?? 0) + Math.max(1, Math.ceil(partCost(p, id) / 2)));
+  });
   return [...need].map(([id, count]) => ({ id, count }));
 }

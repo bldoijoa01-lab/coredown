@@ -184,6 +184,13 @@ export enum ItemId {
   Club = 146,
   Bow = 147,
   Arrow = 148,
+  HideArmor = 149,
+  Plank = 150,
+  SharpStone = 151,
+  Rope = 152,
+  Leather = 153,
+  RoastMeat = 154,
+  DriedMeat = 155,
 }
 
 export interface ItemDefinition {
@@ -202,6 +209,8 @@ export interface ItemDefinition {
 /** 무기에 넣은 재료와 만든 사람. */
 export interface Forge {
   readonly mats: readonly ItemId[];
+  /** mats마다의 재료 레벨. 없으면 모두 1. */
+  readonly lvs?: readonly number[];
   readonly by: string;
   /** 만든 사람이 붙인 이름. */
   name?: string;
@@ -212,14 +221,23 @@ export interface Forge {
 export interface ItemStack {
   id: ItemId;
   count: number;
+  /** 재료 레벨(1~5). 1이면 적지 않는다. */
+  lv?: number;
   forge?: Forge;
 }
 
 export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
-  [ItemId.BattleAxe]: { id: ItemId.BattleAxe, displayName: '도끼', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#a3b3c4' },
+  [ItemId.BattleAxe]: { id: ItemId.BattleAxe, displayName: '전투 도끼', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#a3b3c4' },
   [ItemId.Club]: { id: ItemId.Club, displayName: '둔기', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b07c48' },
   [ItemId.Bow]: { id: ItemId.Bow, displayName: '활', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#c9a063' },
   [ItemId.Arrow]: { id: ItemId.Arrow, displayName: '화살', category: ItemCategory.Ammo, maxStack: 200, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#e6d3a3' },
+  [ItemId.HideArmor]: { id: ItemId.HideArmor, displayName: '가죽옷', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b8824e' },
+  [ItemId.Plank]: { id: ItemId.Plank, displayName: '다듬은 나무', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#e2b878' },
+  [ItemId.SharpStone]: { id: ItemId.SharpStone, displayName: '갈아낸 돌', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#c3d2dc' },
+  [ItemId.Rope]: { id: ItemId.Rope, displayName: '꼰 끈', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d8c07a' },
+  [ItemId.Leather]: { id: ItemId.Leather, displayName: '무두질한 가죽', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#9a5f34' },
+  [ItemId.RoastMeat]: { id: ItemId.RoastMeat, displayName: '구운 고기', category: ItemCategory.Food, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#a8552f' },
+  [ItemId.DriedMeat]: { id: ItemId.DriedMeat, displayName: '말린 고기', category: ItemCategory.Food, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#8c3f34' },
   [ItemId.None]: {
     id: ItemId.None,
     displayName: '빈 슬롯',
@@ -1283,7 +1301,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     miningPower: 10, placesObject: TileObjectType.None, color: '#d3b0ff',
   },
   [ItemId.IronArmor]: {
-    id: ItemId.IronArmor, displayName: '철 갑옷', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
+    id: ItemId.IronArmor, displayName: '갑옷', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None,
     miningPower: 10, placesObject: TileObjectType.None, color: '#b9c6d0',
   },
   [ItemId.CoreArmor]: {
