@@ -58,21 +58,6 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     ],
   },
   {
-    id: 'miner_pie', displayName: '광부의 파이', outputId: ItemId.MinerPie, outputCount: 1,
-    requiresWorkbench: false, station: 'cook',
-    ingredients: [{ id: ItemId.Grain, count: 3 }, { id: ItemId.Mushroom, count: 1 }],
-  },
-  {
-    id: 'lunchbox', displayName: '개척자 도시락', outputId: ItemId.Lunchbox, outputCount: 1,
-    requiresWorkbench: false, station: 'cook',
-    ingredients: [{ id: ItemId.Grain, count: 2 }, { id: ItemId.Berry, count: 2 }],
-  },
-  {
-    id: 'heal_soup', displayName: '회복 수프', outputId: ItemId.HealSoup, outputCount: 1,
-    requiresWorkbench: false, station: 'cook',
-    ingredients: [{ id: ItemId.Mushroom, count: 2 }, { id: ItemId.Fiber, count: 2 }],
-  },
-  {
     id: 'hearty_pot', displayName: '든든 냄비', outputId: ItemId.PotItem, outputCount: 1,
     requiresWorkbench: false, station: 'cook',
     ingredients: [{ id: ItemId.Grain, count: 4 }, { id: ItemId.Mushroom, count: 2 }],
@@ -129,17 +114,6 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     outputCount: 1,
     requiresWorkbench: true,
     ingredients: [{ id: ItemId.Grain, count: 2 }],
-  },
-  {
-    id: 'stew',
-    displayName: '버섯 스튜',
-    outputId: ItemId.Stew,
-    outputCount: 1,
-    requiresWorkbench: true,
-    ingredients: [
-      { id: ItemId.Mushroom, count: 1 },
-      { id: ItemId.Grain, count: 1 },
-    ],
   },
   // 0단계: 맨손 제작 (도구 4종 + 초반 무기 창 + 횃불 + 기초 건축)
   {
@@ -205,21 +179,6 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
     ],
   },
   // 공방의 개인 장비 3단계. 값은 초안.
-  {
-    id: 'iron_armor', displayName: '철 갑옷', outputId: ItemId.IronArmor, outputCount: 1,
-    requiresWorkbench: true, station: 'advanced', requiredEra: 2,
-    ingredients: [{ id: ItemId.IronIngot, count: 15 }, { id: ItemId.NestCrystal, count: 1 }],
-  },
-  {
-    id: 'core_armor', displayName: '핵 갑옷', outputId: ItemId.CoreArmor, outputCount: 1,
-    requiresWorkbench: true, station: 'elite', requiredEra: 4,
-    ingredients: [{ id: ItemId.IronArmor, count: 1 }, { id: ItemId.AlloyPlate, count: 8 }, { id: ItemId.BossHeart, count: 1 }],
-  },
-  {
-    id: 'backpack', displayName: '원정 배낭', outputId: ItemId.Backpack, outputCount: 1,
-    requiresWorkbench: true, station: 'advanced', requiredEra: 2, chips: 1,
-    ingredients: [{ id: ItemId.Wood, count: 60 }, { id: ItemId.IronIngot, count: 8 }],
-  },
   {
     id: 'detector', displayName: '탐지기', outputId: ItemId.Detector, outputCount: 1,
     requiresWorkbench: true, station: 'advanced', requiredEra: 2, chips: 1,
@@ -372,14 +331,6 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
       { id: ItemId.CopperOre, count: 6 },
       { id: ItemId.IronIngot, count: 3 },
     ],
-  },
-  {
-    id: 'iron_pickaxe',
-    displayName: '철 곡괭이',
-    outputId: ItemId.IronPickaxe,
-    outputCount: 1,
-    requiresWorkbench: true, station: 'workshop',
-    ingredients: [{ id: ItemId.IronOre, count: 10 }, { id: ItemId.Wood, count: 10 }],
   },
   {
     id: 'stone_wall_bulk',
@@ -606,30 +557,6 @@ const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
       { id: ItemId.CopperOre, count: 3 },
       { id: ItemId.GlowWood, count: 1 },
     ],
-  },
-  {
-    id: 'iron_axe',
-    displayName: '철 도끼',
-    outputId: ItemId.IronAxe,
-    outputCount: 1,
-    requiresWorkbench: true, station: 'workshop',
-    ingredients: [{ id: ItemId.IronOre, count: 10 }, { id: ItemId.Wood, count: 10 }],
-  },
-  {
-    id: 'iron_shovel',
-    displayName: '철 삽',
-    outputId: ItemId.IronShovel,
-    outputCount: 1,
-    requiresWorkbench: true, station: 'workshop',
-    ingredients: [{ id: ItemId.IronOre, count: 8 }, { id: ItemId.Wood, count: 8 }],
-  },
-  {
-    id: 'iron_wrench',
-    displayName: '철 렌치',
-    outputId: ItemId.IronWrench,
-    outputCount: 1,
-    requiresWorkbench: true, station: 'workshop',
-    ingredients: [{ id: ItemId.IronOre, count: 10 }, { id: ItemId.Wood, count: 5 }],
   },
 ];
 

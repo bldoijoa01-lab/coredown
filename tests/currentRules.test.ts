@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, CraftResult, FIELD_CARGO_LOOT, GameSimulation, ItemId, TileObjectType, advancementFlag, evaluateAdvancements, getItemDefinition, isParkedItem, openedByCore, openedByEra, seenFlag,
 } from '../src/core';
+import { CRAFTED } from '../src/core/combat/crafted';
 import { ENTRIES, findEntry, itemEntryId } from '../src/client/ui/handbookData';
 import { TIP_MATERIALS, materialUse } from '../src/client/ui/materialHints';
 import { interactPrompt } from '../src/client/ui/interactPrompt';
@@ -27,12 +28,14 @@ describe('지금 규칙', () => {
   });
 
   it('철 장비와 요리를 제작 화면에서 만들 수 있다', () => {
-    const sim = base(), made = new Set(sim.crafting.recipes.map((r) => r.outputId));
+    const sim = base(), made = new Set([...sim.crafting.recipes.map((r) => r.outputId), ...CRAFTED.flatMap((c) => [c.item, c.metal])]);
     for (const id of [ItemId.Arrow, ItemId.IronArmor, ItemId.IronAxe, ItemId.Stew, ItemId.MinerPie, ItemId.HealSoup]) expect(made.has(id), ItemId[id]).toBe(true);
     // 총과 총알은 없다.
     expect(made.has(ItemId.BoltRifle) || made.has(ItemId.BasicAmmo) || made.has(ItemId.ShockMine)).toBe(false);
     for (const [id, n] of [[ItemId.Mushroom, 2], [ItemId.Fiber, 2]] as const) sim.player.inventory.addItem(id, n);
-    expect(sim.tryCraft('heal_soup')).toBe(CraftResult.Success);
+    expect(sim.tryCraft('heal_soup')).not.toBe(CraftResult.Success);
+    sim.player.inventory.addItem(ItemId.Mushroom, 1);
+    expect(sim.tryAssemble('soup', [ItemId.Mushroom, ItemId.Mushroom])).toBe(true);
     expect(sim.player.inventory.countOf(ItemId.HealSoup)).toBe(1);
   });
 

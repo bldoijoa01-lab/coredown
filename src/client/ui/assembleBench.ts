@@ -1,0 +1,296 @@
+/** 골라 만들기와 손질: 왼쪽에서 물건이나 재료를 고르고, 오른쪽 칸에 넣어 만든다(듀랑고처럼). */
+import { ItemId, getItemDefinition, type GameSimulation } from '../../core';
+import {
+  BINDINGS, BLADES, CRAFTED, HAFTS, MASTERY_XP, MEALS, PLATES, PROCESSES, PROCESS_MAX, PROPS, PROP_NAMES, SHEETS, assembleCost, craftedByItem, craftedItem, durabilityOf,
+  forgeLevel, partCost, repairCost, wearsOut, type CraftedKind, type CraftedSpec, type CraftedType, type Prop,
+} from '../../core/combat/crafted';
+import { MATERIALS, TRAIT_NAMES, combosOf, foodFor, packFor, toolFor, traitEffect, traitPoints, weaponFor, wearFor, withArrow, type Trait } from '../../core/combat/forge';
+import type { Forge } from '../../core/items/itemTypes';
+import { TOP_LEVEL } from '../../core/items/materialLevel';
+import { BUFF_NAMES } from '../../core/simulation/farming';
+import { growingItem } from './craftPanel';
+import { getItemIconUrl } from './pixelUiSprites';
+import { WORK_STAGES } from './workStages';
+
+interface Lot { id: ItemId; lv: number }
+export interface BenchState { type: CraftedType; picks: Partial<Record<CraftedType, Lot[]>>; /** 재료를 고르는 중인 칸. null이면 물건을 고른다. */ slot: number | null; name: string; process: string; from: Lot | null; times: number }
+export const newBenchState = (): BenchState => ({ type: 'spear', picks: {}, slot: null, name: '', process: 'trim', from: null, times: 1 });
+export const benchSignature = (s: BenchState): string => JSON.stringify([s.type, s.picks[s.type], s.slot, s.process, s.from, s.times]);
+
+export interface BenchActions {
+  repaint(): void;
+  assemble(type: CraftedType, mats: ItemId[], lvs: number[], name: string): void;
+  process(id: string, from: ItemId, lv: number, times: number): void;
+  repair(slot: number): void;
+  cancel(orderId: string): void;
+}
+
+const KIND_NAMES: readonly (readonly [CraftedKind, string])[] = [['weapon', '무기'], ['arrow', '화살'], ['tool', '도구'], ['wear', '옷·배낭'], ['food', '요리']];
+const STATIONS = { workshop: '제작소', advanced: '고급 제작대', elite: '첨단 제작대' } as const;
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+};
+const icon = (id: ItemId): HTMLImageElement => {
+  const img = el('img');
+  img.src = getItemIconUrl(id); img.alt = ''; img.draggable = false;
+  return img;
+};
+const button = (className: string, text: string, run: () => void): HTMLButtonElement => {
+  const node = el('button', className, text);
+  node.type = 'button';
+  node.onclick = run;
+  return node;
+};
+const itemName = (id: ItemId): string => getItemDefinition(id).displayName;
+export const levelTag = (lv: number): HTMLElement => el('u', `lv lv${lv}`, `Lv${lv}`);
+
+/** 그 칸에 넣으면 무엇이 달라지는지 짧게. */
+function partHint(kind: CraftedKind, prop: Prop, id: ItemId): string {
+  const bits: string[] = [];
+  const power = kind === 'tool' ? '캐는 힘' : '피해';
+  if (prop === 'hard') bits.push(`${power} ×${BLADES[id]!.damage}`);
+  if (prop === 'long') { const h = HAFTS[id]!; if (h.speed !== 1) bits.push(h.speed < 1 ? '빠름' : '느림'); if (h.reach && kind !== 'tool') bits.push('긺'); }
+  if (prop === 'string' && kind !== 'arrow') bits.push(`내구 ${BINDINGS[id]!.dur}`);
+  if (prop === 'plate') bits.push(`보호 ×${PLATES[id]!.guard}`);
+  if (prop === 'sheet') bits.push(`질김 ×${SHEETS[id]!.guard}`);
+  if (prop === 'food') { const m = MEALS[id]!; bits.push(`회복 +${m.heal}`); if (m.keep > 1) bits.push('효과가 오래감'); }
+  const trait = kind === 'food' ? undefined : MATERIALS[id]?.trait;
+  if (trait && traitEffect(kind, trait)) bits.push(TRAIT_NAMES[trait]);
+  return bits.join(' · ') || '기본';
+}
+
+/** 그 재료를 레벨마다. 가진 것이 없으면 레벨 1 하나만 흐리게 보인다. */
+function lotsOf(sim: GameSimulation, id: ItemId): (Lot & { have: number })[] {
+  const lots: (Lot & { have: number })[] = [];
+  for (let lv = 1; lv <= TOP_LEVEL; lv++) { const have = sim.teamCount(id, undefined, lv); if (have) lots.push({ id, lv, have }); }
+  return lots.length ? lots : [{ id, lv: 1, have: 0 }];
+}
+const fitting = (prop: Prop): ItemId[] => Object.keys(PROPS[prop]).map(Number) as ItemId[];
+
+/** 처음 채워 둘 흔한 재료. */
+const USUAL: Record<Prop, ItemId> = { hard: ItemId.Stone, long: ItemId.Wood, string: ItemId.Fiber, plate: ItemId.IronIngot, sheet: ItemId.Hide, food: ItemId.Mushroom };
+/** 고른 재료. 처음에는 가진 것 가운데 넉넉한 것을 채워 둔다. */
+function picksOf(sim: GameSimulation, state: BenchState, spec: CraftedSpec): Lot[] {
+  const kept = state.picks[spec.id];
+  if (kept) return kept;
+  return (state.picks[spec.id] = spec.parts.map((p) => {
+    const all = fitting(p.prop).flatMap((id) => lotsOf(sim, id));
+    // 귀한 것을 모르고 쓰지 않게, 흔한 것이나 가장 많이 가진 것을 고른다.
+    const usual = (l: Lot): number => Number(l.id === USUAL[p.prop]);
+    const best = all.filter((l) => l.have >= partCost(p, l.id)).sort((a, b) => usual(b) - usual(a) || b.have - a.have)[0] ?? all.find((l) => usual(l)) ?? all[0]!;
+    return { id: best.id, lv: best.lv };
+  }));
+}
+
+export function renderAssembleBench(sim: GameSimulation, state: BenchState, on: BenchActions): HTMLElement {
+  const body = el('div', 'craft-body');
+  const open = CRAFTED.filter((c) => !(sim.nights && c.era && sim.era < c.era));
+  const spec = open.find((c) => c.id === state.type) ?? open[0]!;
+  const picks = picksOf(sim, state, spec);
+  const left = el('div', 'craft-list');
+  if (state.slot !== null && state.slot >= spec.parts.length) state.slot = null;
+  if (state.slot === null) typeList(left, sim, open, spec, state, on);
+  else materialList(left, sim, spec, state.slot, picks, state, on);
+  body.append(left, assembleDetail(sim, spec, picks, state, on));
+  return body;
+}
+
+function typeList(left: HTMLElement, sim: GameSimulation, open: readonly CraftedSpec[], spec: CraftedSpec, state: BenchState, on: BenchActions): void {
+  const stations = sim.nearStations(), orders = sim.nights?.orders ?? [];
+  for (const [kind, label] of KIND_NAMES) {
+    const grid = el('div', 'craft-grid');
+    for (const c of open.filter((c) => c.kind === kind)) {
+      const cell = button(`craft-cell${c === spec ? ' on' : ''}${c.station && !stations.has(c.station) ? ' short' : ''}`, '', () => { state.type = c.id; state.slot = null; on.repaint(); });
+      cell.title = `${c.name} — ${c.desc}`;
+      cell.setAttribute('aria-label', c.name);
+      cell.setAttribute('aria-pressed', String(c === spec));
+      cell.append(icon(c.item));
+      const mine = orders.filter((o) => o.id === `arm:${c.id}` && o.owner === sim.player.id).length;
+      if (mine) cell.append(el('i', '', String(mine)));
+      grid.append(cell);
+    }
+    if (grid.childElementCount) left.append(el('div', 'craft-group', label), grid);
+  }
+  const worn = sim.player.inventory.getSlotsSnapshot().map((stack, slot) => ({ stack, slot })).filter((w) => w.stack.forge?.part && craftedByItem(w.stack.id));
+  if (worn.length) left.append(el('div', 'craft-group', '내 물건 고치기'));
+  for (const { stack, slot } of worn) {
+    const part = stack.forge!.part!, need = repairCost(craftedByItem(stack.id)!, stack.forge!).map((c) => `${itemName(c.id)} ${c.count}`).join(', ');
+    const row = button('lot-row', '', () => on.repair(slot));
+    row.disabled = part.dur >= part.max;
+    const text = el('span');
+    text.append(el('b', '', stack.forge!.name ?? itemName(stack.id)), el('small', '', part.dur < part.max ? `내구 ${part.dur}/${part.max} · ${need}` : `내구 ${part.dur}/${part.max}`));
+    row.append(icon(stack.id), text);
+    left.append(row);
+  }
+}
+
+function materialList(left: HTMLElement, sim: GameSimulation, spec: CraftedSpec, slot: number, picks: Lot[], state: BenchState, on: BenchActions): void {
+  const p = spec.parts[slot]!;
+  left.append(button('craft-more', '← 다른 물건 고르기', () => { state.slot = null; on.repaint(); }), el('div', 'craft-group', `${p.name}: ${PROP_NAMES[p.prop]}`));
+  const lots = fitting(p.prop).flatMap((id) => lotsOf(sim, id)).sort((a, b) => Number(b.have > 0) - Number(a.have > 0) || b.lv - a.lv);
+  for (const lot of lots) left.append(lotRow(lot, partCost(p, lot.id), partHint(spec.kind, p.prop, lot.id), picks[slot]!.id === lot.id && picks[slot]!.lv === lot.lv, () => {
+    state.picks[spec.id] = picks.map((old, i) => (i === slot ? { id: lot.id, lv: lot.lv } : old));
+    // 고르면 다음 칸으로 넘어간다. 마지막 칸이면 머문다.
+    if (slot + 1 < spec.parts.length) state.slot = slot + 1;
+    on.repaint();
+  }));
+}
+
+function lotRow(lot: Lot & { have: number }, need: number, hint: string, on: boolean, pick: () => void): HTMLElement {
+  const row = button(`lot-row${on ? ' on' : ''}${lot.have >= need ? '' : ' short'}`, '', pick);
+  row.setAttribute('aria-pressed', String(on));
+  const text = el('span'), name = el('b', '', itemName(lot.id));
+  name.append(levelTag(lot.lv));
+  text.append(name, el('small', '', hint));
+  row.append(icon(lot.id), text, el('i', '', `${lot.have}/${need}`));
+  return row;
+}
+
+/** 그 재료로 만들면 어떤 물건이 되는지. */
+function results(spec: CraftedSpec, forge: Forge): string[] {
+  const stack = { id: craftedItem(spec, forge.mats), count: 1, forge }, round = (n: number): number => Math.round(n * 10) / 10;
+  const lasting = forge.part ? [`내구 ${forge.part.max}`] : [];
+  if (spec.kind === 'weapon') {
+    const made = weaponFor(stack)!;
+    return [`피해 ${made.damage}`, `초당 ${round(1 / made.cooldown)}번`, made.kind === 'ranged' ? `사거리 ${Math.round(made.range)}` : `길이 ${round(made.range)}`, ...lasting];
+  }
+  if (spec.kind === 'tool') {
+    const t = toolFor(stack);
+    return [spec.id === 'wrench' ? `고치는 힘 ${t.repair}` : `캐는 힘 ${t.power}`, ...(t.pace < 1 ? [`${Math.round((1 / t.pace - 1) * 100)}% 빠름`] : t.pace > 1 ? [`${Math.round((1 - 1 / t.pace) * 100)}% 느림`] : []), spec.metal === stack.id ? '티타늄까지' : '철까지', ...lasting];
+  }
+  if (spec.id === 'backpack') return [`멀리서 캔 것 ×${Math.round(packFor(forge) * 100) / 100}`];
+  if (spec.kind === 'wear') return [`받는 피해 −${Math.round(wearFor(stack)!.cut * 100)}%`, ...lasting];
+  if (spec.kind === 'arrow') {
+    const bow = weaponFor({ id: ItemId.Bow, count: 1 })!, shot = withArrow(bow, stack);
+    return [`${spec.count}개`, `피해 ×${Math.round((shot.damage / bow.damage) * 100) / 100}`];
+  }
+  const food = foodFor(stack)!, was = foodFor({ id: spec.item, count: 1 })!;
+  return [`체력 +${food.fullness}${food.fullness > was.fullness ? ' ▲' : ''}`, ...(food.buff ? [`${BUFF_NAMES[food.buff]} ${round(food.seconds / 60)}분`] : [])];
+}
+
+function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], state: BenchState, on: BenchActions): HTMLElement {
+  const box = el('div', 'craft-detail bench');
+  const mats = picks.map((l) => l.id), lvs = picks.map((l) => l.lv), level = sim.craftLevel();
+  const max = wearsOut(spec) ? durabilityOf(spec, { mats, lvs }, level) : 0;
+  const forge: Forge = { mats, lvs, by: '', ...(max ? { part: { prep: 0, level, dur: max, max } } : {}) };
+  const item = craftedItem(spec, mats), orderId = `arm:${spec.id}`;
+  const busy = (sim.nights?.orders ?? []).some((o) => o.id === orderId && o.owner === sim.player.id);
+  const title = el('div', 'craft-name', spec.metal === item ? `철 ${spec.name}` : spec.name);
+  title.append(levelTag(Math.round(forgeLevel(forge))));
+  box.append(head(stand(item, busy ? orderId : null), title, results(spec, forge)));
+  if (busy) box.append(steps());
+
+  const slots = el('div', 'part-slots');
+  spec.parts.forEach((p, i) => {
+    const lot = picks[i]!, need = partCost(p, lot.id), have = sim.teamCount(lot.id, undefined, lot.lv);
+    const cell = button(`part-slot${state.slot === i ? ' on' : ''}${have >= need ? '' : ' lack'}`, '', () => { state.slot = state.slot === i ? null : i; on.repaint(); });
+    cell.title = `${p.name}: ${PROP_NAMES[p.prop]}`;
+    cell.setAttribute('aria-pressed', String(state.slot === i));
+    cell.append(el('small', '', p.name), icon(lot.id), levelTag(lot.lv), el('b', '', `${have > 999 ? '999+' : have}/${need}`), el('span', '', itemName(lot.id)));
+    slots.append(cell);
+  });
+  box.append(slots);
+
+  if (spec.kind !== 'food') {
+    const traits = el('ul', 'part-traits');
+    for (const [trait, points] of Object.entries(traitPoints(forge)) as [Trait, number][]) {
+      const effect = traitEffect(spec.kind, trait);
+      if (effect && !(spec.kind === 'arrow' && MATERIALS[mats[0]!]?.trait !== trait)) traits.append(el('li', '', `${TRAIT_NAMES[trait]}${points >= 1.5 ? ' ▲' : ''} — ${effect}`));
+    }
+    if (spec.kind === 'weapon') for (const c of combosOf(forge)) traits.append(el('li', 'combo', `✦${c.name} — ${c.effect}`));
+    if (traits.childElementCount) box.append(traits);
+  }
+
+  const cost = assembleCost(spec, mats, lvs), foot = el('div', 'craft-mats');
+  for (const e of spec.extra ?? []) {
+    const have = sim.teamCount(e.id), cell = el('div', `craft-mat${have >= e.count ? '' : ' lack'}`);
+    cell.append(icon(e.id), el('b', '', `${have}/${e.count}`), el('span', '', itemName(e.id)));
+    foot.append(cell);
+  }
+  if (spec.chips) {
+    const cell = el('div', `craft-mat${sim.chips >= spec.chips ? '' : ' lack'}`);
+    cell.append(el('em', '', '칩'), el('b', '', `${sim.chips}/${spec.chips}`), el('span', '', '고대 칩'));
+    foot.append(cell);
+  }
+  if (wearsOut(spec)) {
+    const name = el('input', 'forge-name');
+    name.maxLength = 12; name.placeholder = '이름 짓기 (선택)'; name.value = state.name;
+    name.oninput = () => { state.name = name.value; };
+    name.onkeydown = (event) => event.stopPropagation();
+    foot.append(name);
+  }
+  const away = spec.station && !sim.nearStations().has(spec.station) ? STATIONS[spec.station] : null;
+  const short = !!sim.shortOf(cost) || sim.chips < (spec.chips ?? 0);
+  const buttons = el('div', 'craft-buttons');
+  const make = button('go', away ? `${away} 곁에서` : short ? '재료 부족' : busy ? '하나 더' : '만들기', () => { on.assemble(spec.id, mats, lvs, state.name); if (!away && !short) state.name = ''; });
+  make.classList.toggle('off', !!away || short);
+  buttons.append(make);
+  if (busy) buttons.append(button('', '취소', () => on.cancel(orderId)));
+  box.append(foot, buttons, mastery(sim));
+  return box;
+}
+
+const head = (picture: HTMLElement, name: HTMLElement, facts: readonly string[]): HTMLElement => {
+  const row = el('div', 'bench-head'), text = el('div'), list = el('div', 'bench-facts');
+  list.append(...facts.map((f) => el('span', '', f)));
+  text.append(name, list);
+  row.append(picture, text);
+  return row;
+};
+const stand = (item: ItemId, order: string | null): HTMLElement => {
+  const box = el('div', 'craft-stand');
+  if (order) { box.dataset.order = order; box.append(growingItem(item)); } else { const img = icon(item); img.className = 'craft-item'; box.append(img); }
+  return box;
+};
+const steps = (): DocumentFragment => {
+  const all = document.createDocumentFragment(), list = el('ol', 'craft-steps');
+  list.append(...WORK_STAGES.map((name) => el('li', '', name)));
+  all.append(list, el('div', 'craft-wait'));
+  return all;
+};
+function mastery(sim: GameSimulation): HTMLElement {
+  const level = sim.craftLevel(), xp = sim.nights?.mastery?.[sim.player.name] ?? 0, next = MASTERY_XP[level];
+  return el('div', 'craft-mastery', `제작 숙련 ${level}단계${next === undefined ? '' : ` · 다음까지 ${next - xp}번`}`);
+}
+
+/** 손질: 재료를 미리 다듬는다. 예약해 두고 다른 일을 해도 된다. */
+export function renderProcessBench(sim: GameSimulation, state: BenchState, on: BenchActions): HTMLElement {
+  const body = el('div', 'craft-body'), left = el('div', 'craft-list');
+  const spec = PROCESSES.find((p) => p.id === state.process) ?? PROCESSES[0]!, level = sim.craftLevel();
+  for (const p of PROCESSES) {
+    const row = button(`lot-row${p === spec ? ' on' : ''}${level < p.level ? ' short' : ''}`, '', () => { state.process = p.id; state.from = null; state.times = 1; on.repaint(); });
+    row.setAttribute('aria-pressed', String(p === spec));
+    const text = el('span');
+    text.append(el('b', '', p.name), el('small', '', level < p.level ? `숙련 ${p.level}단계부터` : p.effect));
+    row.append(icon(p.to), text);
+    left.append(row);
+  }
+  const box = el('div', 'craft-detail bench'), orderId = `prep:${spec.id}`;
+  const busy = (sim.nights?.orders ?? []).some((o) => o.id === orderId && o.owner === sim.player.id);
+  const lots = spec.from.flatMap((id) => lotsOf(sim, id)).sort((a, b) => b.have - a.have);
+  const from = lots.find((l) => l.id === state.from?.id && l.lv === state.from.lv) ?? lots[0]!;
+  const most = Math.min(PROCESS_MAX, Math.floor(from.have / spec.cost)), times = Math.max(1, Math.min(state.times, most));
+  box.append(head(stand(spec.to, busy ? orderId : null), el('div', 'craft-name', itemName(spec.to)), [`${spec.seconds * times}초`, `재료 ${spec.cost * times}개`]));
+  if (busy) box.append(steps());
+  const list = el('div', 'process-from');
+  for (const lot of lots) list.append(lotRow(lot, spec.cost * times, `→ ${itemName(spec.to)}`, lot === from, () => { state.from = { id: lot.id, lv: lot.lv }; on.repaint(); }));
+  box.append(list);
+  const count = el('div', 'process-count');
+  const set = (n: number): void => { state.times = Math.max(1, Math.min(Math.max(1, most), n)); on.repaint(); };
+  const minus = button('', '−', () => set(times - 1)), plus = button('', '+', () => set(times + 1)), all = button('', '최대', () => set(most));
+  minus.setAttribute('aria-label', '하나 줄이기'); plus.setAttribute('aria-label', '하나 늘리기');
+  count.append(minus, el('b', '', `${times}개`), plus, all);
+  const away = !sim.nearStations().has('workshop'), locked = level < spec.level, short = from.have < spec.cost;
+  const buttons = el('div', 'craft-buttons');
+  const go = button('go', away ? '제작소 곁에서' : locked ? `숙련 ${spec.level}단계부터` : short ? '재료 부족' : '손질하기', () => on.process(spec.id, from.id, from.lv, times));
+  go.classList.toggle('off', away || locked || short);
+  buttons.append(go);
+  if (busy) buttons.append(button('', '취소', () => on.cancel(orderId)));
+  box.append(count, buttons, mastery(sim));
+  body.append(left, box);
+  return body;
+}

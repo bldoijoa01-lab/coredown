@@ -2,8 +2,12 @@
  * 무기 특성. 부품 조합(crafted.ts)에 쓴 재료가 특성을 물려준다.
  * 같은 특성을 겹치면 강해진다. 값은 초안이다.
  */
-import { ItemId, type Forge, type ItemStack } from '../items/itemTypes';
-import { BLADES, HAFTS, MASTERY, PREP } from './crafted';
+import { ItemId, ToolTier, getItemDefinition, type Forge, type ItemStack, type ToolKind } from '../items/itemTypes';
+import { levelOf } from '../items/materialLevel';
+import { FOODS, SATIETY, type FoodBuff } from '../simulation/farming';
+import { ARMOR } from '../simulation/build';
+import { TOOL_GEAR_FX } from '../simulation/tools';
+import { BINDINGS, BLADES, HAFTS, MASTERY, MEALS, PLATES, PREP, QUALITY, SHEETS, craftedByItem, forgeLevel, type CraftedKind } from './crafted';
 import { getWeaponByItemId, type OnHit, type WeaponDefinition } from './weaponCatalog';
 
 export type Trait = 'damage' | 'pierce' | 'speed' | 'knock' | 'fire' | 'shock' | 'leech' | 'guard' | 'tough' | 'mend' | 'crit' | 'poison';
@@ -19,11 +23,14 @@ export const TRAIT_EFFECTS: Record<Trait, string> = {
   tough: '체력이 낮을 때 들고 있으면 훨씬 덜 다쳐요', mend: '적을 쓰러뜨리면 체력을 회복해요', crit: '가끔 두 배로 때려요', poison: '맞은 적이 중독돼요',
 };
 
-/** 재료가 주는 특성과 그 세기. cost는 안내서에 쓴다. */
-const m = (trait: Trait, points = 1, cost = 1) => ({ trait, points, cost });
-export const MATERIALS: Partial<Record<ItemId, { trait: Trait; points: number; cost: number }>> = {
-  [ItemId.Wood]: m('speed', 1, 10), [ItemId.Stone]: m('knock', 1, 10), [ItemId.CopperOre]: m('fire', 1, 10),
-  [ItemId.IronOre]: m('damage', 1, 10), [ItemId.RareOre]: m('pierce', 1, 10),
+/** 재료가 주는 특성과 그 세기. */
+const m = (trait: Trait, points = 1) => ({ trait, points });
+export const MATERIALS: Partial<Record<ItemId, { trait: Trait; points: number }>> = {
+  [ItemId.Wood]: m('speed'), [ItemId.Stone]: m('knock'), [ItemId.CopperOre]: m('fire'),
+  [ItemId.IronOre]: m('damage'), [ItemId.RareOre]: m('pierce'),
+  [ItemId.GlowWood]: m('mend'), [ItemId.CrystalWood]: m('shock'),
+  [ItemId.IronIngot]: m('damage', 1.2), [ItemId.RareIngot]: m('pierce', 1.2), [ItemId.AlloyPlate]: m('damage', 1.6),
+  [ItemId.Plank]: m('speed', 1.3), [ItemId.SharpStone]: m('crit', 0.8), [ItemId.Rope]: m('tough', 0.8), [ItemId.Leather]: m('tough', 1.6),
   [ItemId.FineWood]: m('speed', 1.5), [ItemId.FineStone]: m('knock', 1.5), [ItemId.FineCrystal]: m('fire', 1.5),
   [ItemId.FineIron]: m('damage', 1.5), [ItemId.FineTitanium]: m('pierce', 1.5),
   [ItemId.Crystal]: m('shock'), [ItemId.NestCrystal]: m('leech'),
@@ -37,7 +44,7 @@ export function traitPoints(forge: Forge | undefined): Partial<Record<Trait, num
   const total: Partial<Record<Trait, number>> = {};
   forge?.mats.forEach((id, i) => {
     const mat = MATERIALS[id];
-    if (mat) total[mat.trait] = (total[mat.trait] ?? 0) + mat.points * (forge.part && forge.part.prep & (1 << i) ? PREP.TRAIT : 1);
+    if (mat) total[mat.trait] = (total[mat.trait] ?? 0) + mat.points * (forge.part && forge.part.prep & (1 << i) ? PREP.TRAIT : 1) * (1 + QUALITY.TRAIT * ((forge.lvs?.[i] ?? 1) - 1));
   });
   return total;
 }
@@ -77,7 +84,7 @@ function withParts(base: WeaponDefinition, forge: Forge): WeaponDefinition {
   const head = BLADES[forge.mats[0]!], shaft = HAFTS[forge.mats[1]!];
   return {
     ...base,
-    damage: Math.round(base.damage * (head?.damage ?? 1) * (part.prep & 1 ? PREP.DAMAGE : 1) * (1 + MASTERY.DAMAGE * (part.level - 1))),
+    damage: Math.round(base.damage * (head?.damage ?? 1) * (part.prep & 1 ? PREP.DAMAGE : 1) * (1 + MASTERY.DAMAGE * (part.level - 1)) * (1 + QUALITY.POWER * (forgeLevel(forge) - 1))),
     cooldown: base.cooldown * (shaft?.speed ?? 1) * (part.prep & 2 ? PREP.SPEED : 1),
     range: base.range + (shaft?.reach ?? 0) * (base.kind === 'ranged' ? 6 : 1),
   };
@@ -111,3 +118,90 @@ export function weaponFor(stack: ItemStack): WeaponDefinition | undefined {
     ...(Object.keys(onHit).length ? { onHit } : {}),
   };
 }
+
+/** 화살의 촉·대·깃이 이번 한 발에 얹는 것. 특성은 무기의 절반만 듣는다. */
+export function withArrow(weapon: WeaponDefinition, arrow: ItemStack): WeaponDefinition {
+  const forge = arrow.forge;
+  if (!forge) return weapon;
+  const t = traitPoints({ ...forge, mats: forge.mats.slice(0, 1) }), hit = weapon.onHit ?? {};
+  const more = (a: number | undefined, b: number): number => (a ?? 0) + b;
+  const damage = Math.round(weapon.damage * (BLADES[forge.mats[0]!]?.damage ?? 1) * (1 + QUALITY.POWER * (forgeLevel(forge) - 1)));
+  const onHit: OnHit = {
+    ...hit,
+    ...(t.fire ? { burn: more(hit.burn, 0.75 * t.fire) } : {}), ...(t.poison ? { poison: more(hit.poison, 1.5 * t.poison) } : {}),
+    ...(t.leech ? { leech: more(hit.leech, t.leech) } : {}), ...(t.mend ? { mend: more(hit.mend, 3 * t.mend) } : {}),
+    ...(t.crit ? { crit: Math.min(0.6, more(hit.crit, 0.08 * t.crit)) } : {}),
+  };
+  return {
+    ...weapon, damage,
+    range: weapon.range + (HAFTS[forge.mats[1]!]?.reach ?? 0) * 6,
+    projectileSpeed: weapon.projectileSpeed / (HAFTS[forge.mats[1]!]?.speed ?? 1),
+    knockback: weapon.knockback * (1 + 0.3 * (t.knock ?? 0)),
+    armorPierce: weapon.armorPierce || !!t.pierce,
+    ...(Object.keys(onHit).length ? { onHit } : {}),
+    ...(t.shock && !weapon.chain ? { chain: { targets: 1, radius: 3, damage: Math.max(1, Math.round(damage * 0.12 * t.shock)) } } : {}),
+  };
+}
+
+export interface ToolStats { readonly tier: ToolTier; readonly kind: ToolKind; readonly power: number; readonly repair: number; /** 휘두르는 간격 배율. */ readonly pace: number; /** 하나 더 나올 확률. */ readonly bonus: number }
+/** 손에 든 도구의 성능. 다 닳으면 힘이 절반이다. */
+export function toolFor(stack: ItemStack): ToolStats {
+  const def = getItemDefinition(stack.id), forge = stack.forge;
+  const base = { tier: def.toolTier, kind: def.toolKind, power: def.miningPower, repair: def.repairPower ?? 0, pace: 1, bonus: 0 };
+  if (!forge?.part || !craftedByItem(stack.id)) return base;
+  if (forge.part.dur <= 0) return { ...base, power: Math.max(10, Math.round(base.power / 2)), repair: Math.round(base.repair / 2) };
+  const t = traitPoints(forge), usual = def.toolTier >= ToolTier.Iron ? 1.2 : 1;
+  const scale = ((BLADES[forge.mats[0]!]?.damage ?? 1) / usual) * (1 + QUALITY.POWER * (forgeLevel(forge) - 1)) * (1 + MASTERY.DAMAGE * (forge.part.level - 1))
+    * (1 + 0.05 * ((t.damage ?? 0) + (t.pierce ?? 0) + (t.knock ?? 0)));
+  return {
+    ...base, power: Math.round(base.power * scale), repair: Math.round(base.repair * scale),
+    pace: Math.max(0.6, (HAFTS[forge.mats[1]!]?.speed ?? 1) * (1 - 0.04 * (t.speed ?? 0))),
+    bonus: Math.min(0.5, 0.12 * (t.crit ?? 0)),
+  };
+}
+
+export interface WearStats { /** 줄여 주는 피해의 비율. */ readonly cut: number; readonly move: number; readonly rest: number }
+const PLAIN_CUT: Partial<Record<ItemId, number>> = { [ItemId.HideArmor]: 1 - ARMOR.HIDE, [ItemId.IronArmor]: 1 - ARMOR.IRON, [ItemId.CoreArmor]: 1 - ARMOR.CORE };
+/** 옷이 막아 주는 것. 옷이 아니면 null. */
+export function wearFor(stack: ItemStack): WearStats | null {
+  const base = PLAIN_CUT[stack.id], forge = stack.forge;
+  if (base === undefined) return null;
+  if (!forge?.part) return { cut: base, move: 1, rest: 0 };
+  const parts = craftedByItem(stack.id)!.parts, t = traitPoints(forge);
+  const quality = parts.map((p, i) => p.prop === 'plate' ? PLATES[forge.mats[i]!]?.guard : p.prop === 'sheet' ? SHEETS[forge.mats[i]!]?.guard : undefined).filter((q) => q !== undefined);
+  // 판을 안감보다 두 배로 친다.
+  const guard = quality.length > 1 ? (quality[0]! * 2 + quality[1]!) / 3 : quality[0] ?? 1;
+  const cut = base * guard * (1 + QUALITY.POWER * (forgeLevel(forge) - 1)) * (1 + 0.03 * (forge.part.level - 1)) + 0.015 * ((t.guard ?? 0) + (t.tough ?? 0) + (t.damage ?? 0) + (t.pierce ?? 0));
+  const spent = forge.part.dur <= 0;
+  return { cut: Math.min(0.6, spent ? cut / 2 : cut), move: spent ? 1 : 1 + Math.min(0.12, 0.03 * (t.speed ?? 0)), rest: spent ? 0 : 0.5 * ((t.mend ?? 0) + (t.leech ?? 0)) };
+}
+/** 가방 속 옷 가운데 입은 것(가장 많이 막아 주는 것)의 칸. */
+export function wornSlot(slots: readonly ItemStack[]): number {
+  let best = -1, cut = 0;
+  slots.forEach((s, i) => { const w = PLAIN_CUT[s.id] === undefined ? null : wearFor(s); if (w && w.cut > cut) { cut = w.cut; best = i; } });
+  return best;
+}
+
+/** 배낭이 늘려 주는 배율. */
+export function packFor(forge: Forge | undefined): number {
+  if (!forge) return TOOL_GEAR_FX.BACKPACK;
+  return TOOL_GEAR_FX.BACKPACK + 0.4 * ((SHEETS[forge.mats[0]!]?.guard ?? 1) - 1) + 0.08 * (forgeLevel(forge) - 1) + ((BINDINGS[forge.mats[1]!]?.dur ?? 100) - 100) / 1000;
+}
+
+/** 먹으면 얻는 것. 재료와 레벨을 따른다. */
+export function foodFor(stack: ItemStack): { fullness: number; buff?: FoodBuff; seconds: number } | undefined {
+  const base = FOODS[stack.id], forge = stack.forge;
+  if (!base) return undefined;
+  const lv = forge ? forgeLevel(forge) : levelOf(stack);
+  const heal = forge ? base.fullness - 12 + forge.mats.reduce((sum, id) => sum + (MEALS[id]?.heal ?? 6), 0) : base.fullness;
+  const keep = forge ? Math.max(...forge.mats.map((id) => MEALS[id]?.keep ?? 1)) : 1;
+  return { fullness: Math.round(heal * (1 + QUALITY.FOOD * (lv - 1))), ...(base.buff ? { buff: base.buff } : {}), seconds: Math.round(SATIETY.BUFF_SECONDS * keep * (1 + QUALITY.BUFF * (lv - 1))) };
+}
+
+/** 그 물건에서 실제로 듣는 특성만 적은 설명. 무기는 TRAIT_EFFECTS를 그대로 쓴다. */
+const OTHER_EFFECTS: Partial<Record<CraftedKind, Partial<Record<Trait, string>>>> = {
+  tool: { speed: '더 빨리 휘둘러요', damage: '더 세게 캐요', pierce: '더 세게 캐요', knock: '더 세게 캐요', crit: '가끔 하나 더 나와요' },
+  wear: { guard: '덜 다쳐요', tough: '덜 다쳐요', damage: '덜 다쳐요', pierce: '덜 다쳐요', speed: '빨리 걸어요', mend: '쉴 때 더 빨리 나아요', leech: '쉴 때 더 빨리 나아요' },
+};
+export const traitEffect = (kind: CraftedKind, trait: Trait): string | undefined =>
+  kind === 'weapon' || kind === 'arrow' ? (kind === 'arrow' && (trait === 'speed' || trait === 'guard' || trait === 'tough' || trait === 'damage') ? undefined : TRAIT_EFFECTS[trait]) : OTHER_EFFECTS[kind]?.[trait];

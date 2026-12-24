@@ -369,8 +369,11 @@ export class WebSocketTransport implements IGameTransport {
     }
   }
 
-  public requestAssemble(type: string, mats: readonly ItemId[], prep: number, name?: string): void {
-    this.sendAction({ type: 'assemble', weapon: type, mats, prep, name });
+  public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string): void {
+    this.sendAction({ type: 'assemble', weapon: type, mats, lvs, name });
+  }
+  public requestProcess(process: string, from: ItemId, lv: number, times: number): void {
+    this.sendAction({ type: 'process', process, from, lv, times });
   }
   public requestRepairWeapon(slot: number): void {
     this.sendAction({ type: 'repair_weapon', slot });
@@ -521,8 +524,8 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'deposit_stock' });
   }
 
-  public requestWithdrawStock(itemId: ItemId, count: number): void {
-    this.sendAction({ type: 'withdraw_stock', itemId, count });
+  public requestWithdrawStock(itemId: ItemId, count: number, lv?: number): void {
+    this.sendAction({ type: 'withdraw_stock', itemId, count, lv });
   }
 
   public requestOrderBuilding(buildingId: string, count: number): void {

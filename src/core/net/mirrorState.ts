@@ -1,3 +1,4 @@
+import { packStock, unpackStock } from '../items/materialLevel';
 import { Inventory } from '../items/inventory';
 import { ItemId } from '../items/itemTypes';
 import { CHEST_INVENTORY_SLOTS, type GameSimulation } from '../simulation/gameSimulation';
@@ -29,6 +30,7 @@ export function buildStatePacket(
       satiety: p.satiety,
       foodBuff: p.foodBuff,
       tools: [...p.tools],
+      ...(p.packForge ? { packForge: p.packForge } : {}),
       recallCooldown: p.recallCooldown,
       foodBuffTimer: p.foodBuffTimer,
       eatTimer: p.eatTimer,
@@ -160,7 +162,7 @@ export function buildStatePacket(
     vibrationSensors: Array.from(sim.vibrationSensors.values()).map((c) => ({ ...c })),
     decoyBeacons: Array.from(sim.decoyBeacons.values()).map((c) => ({ ...c })),
     unlockedTechs: Array.from(sim.unlockedTechs),
-    stock: Array.from(sim.stock),
+    stock: packStock(sim.stock),
     turrets: Array.from(sim.turrets.values()).map((t) => ({ ...t, coord: { ...t.coord } })),
     timeOfDay: sim.timeOfDay,
     day: sim.day,
@@ -262,6 +264,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.satiety = sp.satiety ?? p.satiety;
     p.foodBuff = sp.foodBuff ?? null;
     p.tools = [...(sp.tools ?? [])];
+    p.packForge = sp.packForge;
     p.recallCooldown = sp.recallCooldown ?? 0;
     p.foodBuffTimer = sp.foodBuffTimer ?? 0;
     p.eatTimer = sp.eatTimer ?? 0;
@@ -394,8 +397,7 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     mirrorSim.decoyBeacons.set(tileKey(c), { ...c });
   }
 
-  mirrorSim.stock.clear();
-  for (const [id, count] of packet.stock ?? []) mirrorSim.stock.set(id, count);
+  unpackStock(mirrorSim.stock, packet.stock);
   mirrorSim.unlockedTechs.clear();
   for (const t of packet.unlockedTechs ?? []) {
     mirrorSim.unlockedTechs.add(t);
@@ -463,7 +465,10 @@ export function applyClientAction(
 
   switch (action.type) {
     case 'assemble':
-      sim.tryAssemble(action.weapon, action.mats, action.prep, playerId, action.name);
+      sim.tryAssemble(action.weapon, action.mats, action.lvs, playerId, action.name);
+      break;
+    case 'process':
+      sim.tryProcess(action.process, action.from, action.lv, action.times, playerId);
       break;
     case 'repair_weapon':
       sim.tryRepairWeapon(action.slot, playerId);
@@ -570,7 +575,7 @@ export function applyClientAction(
       sim.depositStock(playerId);
       break;
     case 'withdraw_stock':
-      sim.withdrawStock(action.itemId, action.count, playerId);
+      sim.withdrawStock(action.itemId, action.count, playerId, action.lv);
       break;
     case 'order_building':
       sim.orderBuilding(action.buildingId, action.count, playerId);

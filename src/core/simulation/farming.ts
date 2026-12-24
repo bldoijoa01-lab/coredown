@@ -21,6 +21,8 @@ export type FoodBuff = 'stew' | 'pie' | 'lunch' | 'soup' | 'pot';
 export const FOODS: Partial<Record<ItemId, { fullness: number; buff?: FoodBuff }>> = {
   [ItemId.Berry]: { fullness: 15 },
   [ItemId.Bread]: { fullness: 35 },
+  [ItemId.RoastMeat]: { fullness: 30 },
+  [ItemId.DriedMeat]: { fullness: 20 },
   [ItemId.Stew]: { fullness: 60, buff: 'stew' },
   [ItemId.MinerPie]: { fullness: 50, buff: 'pie' },
   [ItemId.Lunchbox]: { fullness: 45, buff: 'lunch' },

@@ -192,7 +192,7 @@ export function upgradeCost(object: TileObjectType, mod: BuildingMod = {}): Buil
 /** 탄약: 공장이 SECONDS마다 재료 하나로 SHOTS발을 만든다. 관통탄이 기본이고 나머지는 연구해야 고른다. */
 export const AMMO = { SECONDS: 8, SHOTS: 20, CAP: 200, PIERCE_DAMAGE: 1.25, BURN: 2, CHILL: 1.5 } as const;
 /** 갑옷: 받는 피해 비율과 핵 갑옷이 버틸 때 남는 체력 비율. */
-export const ARMOR = { IRON: 0.75, CORE: 0.65, SAVE_HP: 0.3 } as const;
+export const ARMOR = { HIDE: 0.88, IRON: 0.75, CORE: 0.65, SAVE_HP: 0.3 } as const;
 export const AMMO_COST: Record<AmmoKind, ItemId> = { pierce: ItemId.CopperOre, flame: ItemId.IronIngot, frost: ItemId.IronIngot };
 export const AMMO_NAMES: Record<AmmoKind, string> = { pierce: '관통탄', flame: '화염탄', frost: '냉기탄' };
 

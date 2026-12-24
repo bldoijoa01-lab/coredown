@@ -30,6 +30,8 @@ export interface Carcass {
   readonly boss?: BossKind;
   readonly how?: HuntHow;
   readonly rare?: boolean;
+  /** 나오는 재료의 레벨. */
+  readonly lv?: number;
   /** 이미 챙긴 재료. */
   taken?: ItemId[];
   x: number;
@@ -58,7 +60,7 @@ export interface GatherState {
 
 /** 재료가 타고난 특성. 무기를 만들 때 그대로 물려받는다. */
 export const TRAITS: Partial<Record<ItemId, string>> = {
-  [ItemId.Wood]: '가벼움', [ItemId.Stone]: '묵직함', [ItemId.CopperOre]: '뜨거움', [ItemId.IronOre]: '단단함',
+  [ItemId.Wood]: '가벼움', [ItemId.GlowWood]: '회복', [ItemId.CrystalWood]: '전기', [ItemId.Stone]: '묵직함', [ItemId.CopperOre]: '뜨거움', [ItemId.IronOre]: '단단함',
   [ItemId.RareOre]: '예리함', [ItemId.Crystal]: '전기', [ItemId.NestCrystal]: '흡혈',
   [ItemId.Carapace]: '방어', [ItemId.VenomSac]: '독',
   [ItemId.Hide]: '질김', [ItemId.Meat]: '회복', [ItemId.Claw]: '날카로움', [ItemId.Fang]: '날카로움',
