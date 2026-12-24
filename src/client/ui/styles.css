@@ -1611,10 +1611,19 @@ body {
 .hex-item span { max-width:78px; font-size:11px; line-height:1.15; word-break:keep-all; }
 .hex-item em { font-style:normal; font-size:10px; color:#8fe8c8; }
 .hex-item > i { position:absolute; top:13px; right:21px; font-style:normal; font-size:11px; font-weight:700; }
+.hex-item > .lv { position:absolute; top:12px; left:17px; margin:0; font-size:9px; line-height:12px; padding:0 3px; }
+.hex-item.locked .hex-face { fill:#0b1216e6; stroke:#dfeee666; stroke-dasharray:5 4; }
+.hex-item.locked img { filter:grayscale(1) brightness(.6); }
+.hex-item.locked > span, .hex-item.locked > i { opacity:.6; }
+.hex-item .hex-need { color:#ffb27a; font-weight:700; }
+/* 도트 자물쇠: 고리와 몸통. */
+.hex-item > .hex-lock { position:absolute; top:19px; left:20px; width:12px; height:8px; background:linear-gradient(#0b1216,#0b1216) center/2px 4px no-repeat #ffb27a; }
+.hex-lock::before { content:''; position:absolute; left:2px; bottom:100%; width:8px; height:6px; box-sizing:border-box; border:2px solid #ffb27a; border-bottom:0; }
 .hex-title { position:absolute; top:50px; right:-28px; display:flex; gap:8px; padding:3px 12px; background:#101c22d9; clip-path:polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%); font-size:12px; white-space:nowrap; }
 .hex-title-left { right:auto; left:-28px; }
 .hex-title span { color:#ffd659; font-weight:700; }
 .hex-title small { display:flex; align-items:center; gap:3px; color:#b9c7c4; font-size:11px; }
+.hex-title .hex-weak { color:#ffb27a; }
 .hex-title small img { width:16px; height:16px; image-rendering:pixelated; }
 @keyframes hex-in { from { transform:scale(.4); opacity:0; } }
 @media (prefers-reduced-motion: reduce) { .hex-item { animation:none; } }

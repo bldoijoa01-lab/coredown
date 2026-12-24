@@ -3,7 +3,7 @@
  * 같은 특성을 겹치면 강해진다. 값은 초안이다.
  */
 import { ItemId, ToolTier, getItemDefinition, type Forge, type ItemStack, type ToolKind } from '../items/itemTypes';
-import { levelOf } from '../items/materialLevel';
+import { TOP_LEVEL, levelOf } from '../items/materialLevel';
 import { FOODS, SATIETY, type FoodBuff } from '../simulation/farming';
 import { ARMOR } from '../simulation/build';
 import { TOOL_GEAR_FX } from '../simulation/tools';
@@ -27,7 +27,7 @@ export const TRAIT_EFFECTS: Record<Trait, string> = {
 /** 재료가 주는 특성과 그 세기. */
 const m = (trait: Trait, points = 1) => ({ trait, points });
 export const MATERIALS: Partial<Record<ItemId, { trait: Trait; points: number }>> = {
-  [ItemId.Wood]: m('speed'), [ItemId.Stone]: m('knock'), [ItemId.CopperOre]: m('fire'),
+  [ItemId.Twig]: m('speed', 0.6), [ItemId.Pebble]: m('knock', 0.6), [ItemId.Wood]: m('speed'), [ItemId.Stone]: m('knock'), [ItemId.CopperOre]: m('fire'),
   [ItemId.IronOre]: m('damage'), [ItemId.RareOre]: m('pierce'),
   [ItemId.GlowWood]: m('mend'), [ItemId.CrystalWood]: m('shock'),
   [ItemId.IronIngot]: m('damage', 1.2), [ItemId.RareIngot]: m('pierce', 1.2), [ItemId.AlloyPlate]: m('damage', 1.6),
@@ -161,6 +161,13 @@ export function toolFor(stack: ItemStack): ToolStats {
     pace: Math.max(0.6, (HAFTS[forge.mats[1]!]?.speed ?? 1) * (1 - 0.04 * (t.speed ?? 0))),
     bonus: Math.min(0.5, 0.12 * (t.crit ?? 0)),
   };
+}
+
+/** 도구의 레벨. 이보다 한 단계 높은 재료까지 제 레벨로 캔다. 다 닳은 것은 맨손과 같다. */
+export function toolLevel(stack: ItemStack): number {
+  if (stack.id === ItemId.ResonantPickaxe) return TOP_LEVEL;
+  if (stack.forge?.part) return stack.forge.part.dur <= 0 ? 0 : Math.round(forgeLevel(stack.forge));
+  return getItemDefinition(stack.id).toolTier >= ToolTier.Iron ? 3 : 1;
 }
 
 export interface WearStats { /** 줄여 주는 피해의 비율. */ readonly cut: number; readonly move: number; readonly rest: number }

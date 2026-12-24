@@ -79,6 +79,16 @@ const SWORD = [
   '....oo...........',
 ];
 
+const KNIFE = [
+  '....oo.......',
+  '....obooooo..',
+  '.ooooohhhhho.',
+  'owwgGbaaaaaho',
+  '.oooooaaaoo..',
+  '....obooo....',
+  '....oo.......',
+];
+
 const HAMMER = [
   '.........ooooo..',
   '.........ohhao..',
@@ -110,6 +120,8 @@ const art: ReadonlyMap<ItemId, Art> = new Map<ItemId, Art>([
   [ItemId.StoneShovel, { rows: SHOVEL, tint: STONE, motion: 'tool' }],
   [ItemId.CopperShovel, { rows: SHOVEL, tint: COPPER, motion: 'tool' }],
   [ItemId.IronShovel, { rows: SHOVEL, tint: IRON, motion: 'tool' }],
+  [ItemId.StoneKnife, { rows: KNIFE, tint: STONE, motion: 'tool' }],
+  [ItemId.IronKnife, { rows: KNIFE, tint: IRON, motion: 'tool' }],
   [ItemId.StoneWrench, { rows: WRENCH, tint: STONE, motion: 'tool' }],
   [ItemId.CopperWrench, { rows: WRENCH, tint: COPPER, motion: 'tool' }],
   [ItemId.IronWrench, { rows: WRENCH, tint: IRON, motion: 'tool' }],

@@ -12,7 +12,7 @@ const gear: Items = { [ItemId.WoodSpear]: 1, [ItemId.StonePickaxe]: 1 };
 describe('starter task', () => {
   it('walks from the first spear to the core', () => {
     expect(starterTask(state())).toMatchObject({ step: 1, craft: false });
-    expect(starterTask(state({ [ItemId.Wood]: 4, [ItemId.Stone]: 4, [ItemId.Fiber]: 2 }))).toMatchObject({ step: 1, craft: true });
+    expect(starterTask(state({ [ItemId.Twig]: 2, [ItemId.Pebble]: 2, [ItemId.Fiber]: 2 }))).toMatchObject({ step: 1, craft: true });
     expect(starterTask(state({ [ItemId.WoodSpear]: 1 }))?.step).toBe(2);
   });
   it('asks to place a crafted workbench and does not go back after materials are spent', () => {

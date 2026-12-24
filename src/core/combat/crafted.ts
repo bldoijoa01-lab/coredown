@@ -12,7 +12,7 @@ export const PROP_NAMES: Record<Prop, string> = {
   hard: '단단하거나 날카로운 것', long: '긴 막대가 되는 것', string: '묶을 수 있는 것', plate: '단단하고 넓은 것', sheet: '질기고 넓은 것', food: '먹을 수 있는 것',
 };
 export type CraftedKind = 'weapon' | 'tool' | 'wear' | 'arrow' | 'food';
-export type CraftedType = 'spear' | 'sword' | 'greatsword' | 'axe' | 'club' | 'bow' | 'pickaxe' | 'hatchet' | 'shovel' | 'wrench'
+export type CraftedType = 'spear' | 'sword' | 'greatsword' | 'axe' | 'club' | 'bow' | 'pickaxe' | 'hatchet' | 'knife' | 'shovel' | 'wrench'
   | 'hide_armor' | 'armor' | 'core_armor' | 'backpack' | 'arrow' | 'pie' | 'lunchbox' | 'soup' | 'stew';
 
 export interface PartSpec { readonly name: string; readonly prop: Prop; /** 재료를 몇 몫 쓰는지. */ readonly size: number }
@@ -46,8 +46,9 @@ export const CRAFTED: readonly CraftedSpec[] = [
   { id: 'sword', kind: 'weapon', item: ItemId.IronSword, name: '검', parts: [part('검날', 'hard', 2), part('손잡이', 'long'), cord], station: 'workshop', seconds: 8, need: ['combat', 15], extra: [{ id: ItemId.NestCrystal, count: 1 }], desc: '넓게 베어요' },
   { id: 'greatsword', kind: 'weapon', item: ItemId.GreatSword, name: '대검', parts: [part('검날', 'hard', 3), part('손잡이', 'long', 2), cord], station: 'workshop', seconds: 10, need: ['combat', 25], extra: [{ id: ItemId.BossHeart, count: 1 }], desc: '가장 무겁고 세요' },
   { id: 'pickaxe', kind: 'tool', item: ItemId.StonePickaxe, metal: ItemId.IronPickaxe, name: '곡괭이', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '바위와 광맥을 캐요' },
-  { id: 'hatchet', kind: 'tool', item: ItemId.StoneAxe, metal: ItemId.IronAxe, name: '벌목 도끼', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '나무를 빨리 베요' },
-  { id: 'shovel', kind: 'tool', item: ItemId.StoneShovel, metal: ItemId.IronShovel, name: '삽', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '풀을 거두고 땅을 골라요' },
+  { id: 'hatchet', kind: 'tool', item: ItemId.StoneAxe, metal: ItemId.IronAxe, name: '벌목 도끼', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '나무를 베어 목재를 얻어요' },
+  { id: 'knife', kind: 'tool', item: ItemId.StoneKnife, metal: ItemId.IronKnife, name: '칼', parts: [part('날', 'hard'), part('손잡이', 'long'), cord], desc: '사체에서 가죽·발톱·껍질을 발라내요' },
+  { id: 'shovel', kind: 'tool', item: ItemId.StoneShovel, metal: ItemId.IronShovel, name: '삽', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '높은 레벨의 섬유를 캐고 땅을 골라요' },
   { id: 'wrench', kind: 'tool', item: ItemId.StoneWrench, metal: ItemId.IronWrench, name: '렌치', parts: [part('머리', 'hard'), part('자루', 'long'), cord], desc: '다친 건물을 고쳐요' },
   { id: 'hide_armor', kind: 'wear', item: ItemId.HideArmor, name: '가죽옷', parts: [part('옷감', 'sheet', 2), cord], station: 'workshop', desc: '가방에 두면 덜 다쳐요' },
   { id: 'armor', kind: 'wear', item: ItemId.IronArmor, name: '갑옷', parts: [part('판', 'plate', 2), part('안감', 'sheet'), cord], station: 'workshop', seconds: 8, need: ['craft', 15], extra: [{ id: ItemId.NestCrystal, count: 1 }], desc: '가방에 두면 훨씬 덜 다쳐요' },
@@ -75,7 +76,7 @@ const cover = (guard: number, cost = 1): Cover => ({ guard, cost });
 const meal = (heal: number, keep = 1): Meal => ({ heal, keep, cost: 1 });
 
 export const BLADES: Partial<Record<ItemId, Blade>> = {
-  [ItemId.Wood]: blade(0.85, 4), [ItemId.Stone]: blade(1, 4), [ItemId.SharpStone]: blade(1.15, 2), [ItemId.CopperOre]: blade(1.05, 8), [ItemId.IronOre]: blade(1.2, 8),
+  [ItemId.Pebble]: blade(0.9, 2), [ItemId.Wood]: blade(0.85, 4), [ItemId.Stone]: blade(1, 4), [ItemId.SharpStone]: blade(1.15, 2), [ItemId.CopperOre]: blade(1.05, 8), [ItemId.IronOre]: blade(1.2, 8),
   [ItemId.IronIngot]: blade(1.3, 4), [ItemId.RareOre]: blade(1.35, 8), [ItemId.RareIngot]: blade(1.45, 4), [ItemId.AlloyPlate]: blade(1.5, 3),
   [ItemId.Claw]: blade(1.2), [ItemId.Fang]: blade(1.2), [ItemId.BigBone]: blade(1.15),
   [ItemId.Carapace]: blade(1.1), [ItemId.Crystal]: blade(1.15), [ItemId.NestCrystal]: blade(1.35),
@@ -83,7 +84,7 @@ export const BLADES: Partial<Record<ItemId, Blade>> = {
   [ItemId.ChargeHorn]: blade(1.6), [ItemId.QueenSac]: blade(1.4), [ItemId.ColossusPlate]: blade(1.5), [ItemId.MotherCore]: blade(1.6),
 };
 export const HAFTS: Partial<Record<ItemId, Haft>> = {
-  [ItemId.Wood]: haft(1, 0, 4), [ItemId.GlowWood]: haft(0.98, 0, 4), [ItemId.CrystalWood]: haft(1, 0.05, 4), [ItemId.Plank]: haft(0.92, 0.1, 2),
+  [ItemId.Twig]: haft(1.06, 0, 2), [ItemId.Wood]: haft(1, 0, 4), [ItemId.GlowWood]: haft(0.98, 0, 4), [ItemId.CrystalWood]: haft(1, 0.05, 4), [ItemId.Plank]: haft(0.92, 0.1, 2),
   [ItemId.FineWood]: haft(0.88, 0.1), [ItemId.BigBone]: haft(1.08, 0.3),
   [ItemId.IronIngot]: haft(1.05, 0.1, 4), [ItemId.RareIngot]: haft(0.95, 0.15, 4), [ItemId.Carapace]: haft(1.04, 0.1), [ItemId.StormFeather]: haft(0.75, 0.1),
 };

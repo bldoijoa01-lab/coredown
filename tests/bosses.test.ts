@@ -67,6 +67,7 @@ describe('보스', () => {
 
   it('leaves its own material even when a turret lands the last hit', () => {
     const sim = arena();
+    sim.player.inventory.addItem(ItemId.StoneKnife, 1);
     sim['damageEnemy'](summon(sim, 'charge', 1), 99999, 0, 0, true);
     expect(sim.carcasses[0]).toMatchObject({ boss: 'charge' });
     const c = sim.carcasses[0]!;

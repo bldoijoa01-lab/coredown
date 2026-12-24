@@ -6,7 +6,7 @@ import {
   BINDINGS, BLADES, CRAFTED, HAFTS, MEALS, PLATES, PROCESSES, PROCESS_MAX, PROPS, PROP_NAMES, SHEETS, assembleCost, craftedByItem, craftedItem, durabilityOf,
   forgeLevel, partCost, repairCost, stationOf, wearsOut, type CraftedKind, type CraftedSpec, type CraftedType, type Prop,
 } from '../../core/combat/crafted';
-import { MATERIALS, TRAIT_NAMES, combosOf, extraCost, fitsExtra, foodFor, packFor, toolFor, traitEffect, traitPoints, weaponFor, wearFor, withArrow, type Trait } from '../../core/combat/forge';
+import { MATERIALS, TRAIT_NAMES, combosOf, extraCost, fitsExtra, foodFor, packFor, toolFor, toolLevel, traitEffect, traitPoints, weaponFor, wearFor, withArrow, type Trait } from '../../core/combat/forge';
 import type { Forge } from '../../core/items/itemTypes';
 import { TOP_LEVEL } from '../../core/items/materialLevel';
 import { BUFF_NAMES } from '../../core/simulation/farming';
@@ -73,6 +73,8 @@ function lotsOf(sim: GameSimulation, id: ItemId): (Lot & { have: number })[] {
 }
 const fitting = (prop: Prop): ItemId[] => Object.keys(PROPS[prop]).map(Number) as ItemId[];
 
+/** 가진 것이 모자랄 때 보여 줄, 맨손으로 줍는 재료. */
+const FIRST: Partial<Record<Prop, ItemId>> = { hard: ItemId.Pebble, long: ItemId.Twig };
 /** 처음 채워 둘 흔한 재료. */
 const USUAL: Record<Prop, ItemId> = { hard: ItemId.Stone, long: ItemId.Wood, string: ItemId.Fiber, plate: ItemId.IronIngot, sheet: ItemId.Hide, food: ItemId.Mushroom };
 /** 고른 재료. 처음에는 가진 것 가운데 넉넉한 것을 채워 둔다. */
@@ -83,7 +85,7 @@ function picksOf(sim: GameSimulation, state: BenchState, spec: CraftedSpec): Lot
     const all = fitting(p.prop).flatMap((id) => lotsOf(sim, id));
     // 귀한 것을 모르고 쓰지 않게, 흔한 것이나 가장 많이 가진 것을 고른다.
     const usual = (l: Lot): number => Number(l.id === USUAL[p.prop]);
-    const best = all.filter((l) => l.have >= partCost(p, l.id)).sort((a, b) => usual(b) - usual(a) || b.have - a.have)[0] ?? all.find((l) => usual(l)) ?? all[0]!;
+    const best = all.filter((l) => l.have >= partCost(p, l.id)).sort((a, b) => usual(b) - usual(a) || b.have - a.have)[0] ?? all.find((l) => l.id === (partCost(p, l.id) <= 2 ? FIRST[p.prop] : undefined)) ?? all.find((l) => usual(l)) ?? all[0]!;
     return { id: best.id, lv: best.lv };
   }));
 }
@@ -182,7 +184,7 @@ function results(spec: CraftedSpec, forge: Forge): string[] {
   }
   if (spec.kind === 'tool') {
     const t = toolFor(stack);
-    return [spec.id === 'wrench' ? `고치는 힘 ${t.repair}` : `캐는 힘 ${t.power}`, ...(t.pace < 1 ? [`${Math.round((1 / t.pace - 1) * 100)}% 빠름`] : t.pace > 1 ? [`${Math.round((1 - 1 / t.pace) * 100)}% 느림`] : []), spec.metal === stack.id ? '티타늄까지' : '철까지', ...lasting];
+    return [spec.id === 'wrench' ? `고치는 힘 ${t.repair}` : `캐는 힘 ${t.power}`, ...(t.pace < 1 ? [`${Math.round((1 / t.pace - 1) * 100)}% 빠름`] : t.pace > 1 ? [`${Math.round((1 - 1 / t.pace) * 100)}% 느림`] : []), ...(spec.id === 'wrench' ? [] : [...(spec.id === 'pickaxe' ? [spec.metal === stack.id ? '티타늄까지' : '철까지'] : []), `재료 Lv${Math.min(TOP_LEVEL, toolLevel(stack) + 1)}까지`]), ...lasting];
   }
   if (spec.id === 'backpack') return [`멀리서 캔 것 ×${Math.round(packFor(forge) * 100) / 100}`];
   if (spec.kind === 'wear') return [`받는 피해 −${Math.round(wearFor(stack)!.cut * 100)}%`, ...lasting];

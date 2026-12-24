@@ -8,7 +8,7 @@ export const BAG = { SLOTS: 60, PACK: 20, BUNDLE: 10 } as const;
 
 /** 한 번에 수십 개씩 캐는 것은 열 개를 한 묶음으로 친다. */
 const BUNDLES: ReadonlySet<ItemId> = new Set([
-  ItemId.Wood, ItemId.GlowWood, ItemId.CrystalWood, ItemId.Fiber, ItemId.Stone, ItemId.CopperOre, ItemId.IronOre, ItemId.RareOre,
+  ItemId.Twig, ItemId.Pebble, ItemId.Wood, ItemId.GlowWood, ItemId.CrystalWood, ItemId.Fiber, ItemId.Stone, ItemId.CopperOre, ItemId.IronOre, ItemId.RareOre,
   ItemId.Coal, ItemId.TinOre, ItemId.Quartz, ItemId.Grain, ItemId.Mushroom, ItemId.Berry, ItemId.GrainSeed, ItemId.Spore,
 ]);
 

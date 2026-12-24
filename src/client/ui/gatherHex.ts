@@ -1,6 +1,6 @@
 /** 채집 창: 캐는 물건을 가운데 육각형에 두고, 나오는 재료를 벌집처럼 둘레에 붙인다. 칸을 누르면 그 재료를 하나씩 캔다. */
 import { getItemDefinition, type ItemId } from '../../core/items/itemTypes';
-import { TRAITS, findsOf, leftOf, sureOf, type GatherState, type Yield } from '../../core/simulation/gathering';
+import { TRAITS, findsOf, leftOf, sureOf, toolLabel, type GatherState, type Yield } from '../../core/simulation/gathering';
 import { getItemIconUrl } from './pixelUiSprites';
 
 /** 육각형의 반지름과 칸 사이 틈(화면 픽셀). */
@@ -20,25 +20,34 @@ function hex(className: string, angle: number | null): HTMLElement {
   return el;
 }
 
+/** 칸에 함께 보일 것: 잠겼는지와, 지금 도구로 캐면 나오는 레벨. */
+export interface HexTool { readonly lock: string | null; readonly lv: number }
+
 /** side: 재료를 펼칠 쪽(1 오른쪽, -1 왼쪽). 내 캐릭터를 가리지 않게 반대쪽으로 펼친다. */
-export function gatherHexes(title: string, items: readonly Yield[], gather: Pick<GatherState, 'base' | 'pick' | 'got'>, side: 1 | -1, pick: (id: ItemId) => void): HTMLElement[] {
+export function gatherHexes(title: string, items: readonly Yield[], gather: Pick<GatherState, 'base' | 'pick' | 'got'>, side: 1 | -1, raw: number, tools: ReadonlyMap<ItemId, HexTool>, pick: (id: ItemId) => void): HTMLElement[] {
   const angles = side > 0 ? [-30, 30, -90, 90, 210, 150] : [210, 150, -90, 90, -30, 30];
   const core = hex('hex-core', null);
   const plate = document.createElement('div'); plate.className = side > 0 ? 'hex-title' : 'hex-title hex-title-left';
   const name = document.createElement('b'); name.textContent = title;
   const percent = document.createElement('span'); percent.textContent = gather.pick === null ? '칸을 눌러 캐기' : '하나씩 캐는 중';
   plate.append(name, percent);
-  const finds = findsOf(items);
+  // 도구가 모자라 레벨이 깎이면 어떤 도구를 더 좋게 만들어야 하는지 알린다.
+  const weak = sureOf(items).find((y) => y.tool && !y.scrap && !tools.get(y.id)?.lock && (tools.get(y.id)?.lv ?? raw) < raw);
+  if (weak) { const warn = document.createElement('small'); warn.className = 'hex-weak'; warn.textContent = `더 높은 레벨의 ${toolLabel({ tool: weak.tool })} 필요`; plate.append(warn); }
+  const finds = findsOf(items).filter((y) => !tools.get(y.id)?.lock);
   if (finds.length) {
     const luck = document.createElement('small');
     luck.append('운 좋으면 ', ...finds.map(({ id }) => { const img = document.createElement('img'); img.src = getItemIconUrl(id); img.alt = getItemDefinition(id).displayName; img.title = img.alt; return img; }));
     plate.append(luck);
   }
-  const cells = sureOf(items).slice(0, 6).map((y, i) => {
-    const { id } = y, left = leftOf(y, gather.got);
+  // 지금 캘 수 있는 칸을 앞에 둔다.
+  const order = sureOf(items).sort((a, b) => Number(!!tools.get(a.id)?.lock) - Number(!!tools.get(b.id)?.lock));
+  const cells = order.slice(0, 6).map((y, i) => {
+    const { id } = y, left = leftOf(y, gather.got), { lock, lv } = tools.get(id) ?? { lock: null, lv: raw };
     const el = hex('hex-item', angles[i]!) as HTMLButtonElement;
     el.type = 'button';
     el.classList.toggle('picked', gather.pick === id);
+    el.classList.toggle('locked', !!lock);
     el.disabled = left <= 0;
     el.dataset.item = String(id);
     // 좌클릭이든 우클릭이든 누르는 순간 고른다.
@@ -50,6 +59,14 @@ export function gatherHexes(title: string, items: readonly Yield[], gather: Pick
     const label = document.createElement('span'); label.textContent = getItemDefinition(id).displayName;
     el.append(icon, amount, label);
     const trait = TRAITS[id];
+    if (lock) {
+      const need = document.createElement('em'); need.className = 'hex-need'; need.textContent = lock;
+      const bolt = document.createElement('b'); bolt.className = 'hex-lock';
+      el.append(need, bolt);
+      el.title = `${lock} 필요`;
+      return el;
+    }
+    const level = document.createElement('u'); level.className = `lv lv${lv}`; level.textContent = `Lv${lv}`; el.append(level);
     if (trait) { const tag = document.createElement('em'); tag.textContent = trait; el.append(tag); }
     return el;
   });

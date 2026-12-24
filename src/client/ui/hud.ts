@@ -771,12 +771,13 @@ export class Stage1Hud {
     const body = gather.tile ? null : sim.carcasses.find((c) => c.id === gather.carcass);
     this.gatherAt = gather.tile ? { x: gather.tile.x + 0.5, y: gather.tile.y + 0.5 } : body ? { x: body.x, y: body.y } : { x: gather.x, y: gather.y };
     const side = this.gatherAt.x < gather.x - 0.2 ? -1 : 1;
-    const sig = JSON.stringify([info, side, gather.pick, gather.got, gather.base]);
+    const raw = sim.gatherLevel(gather), tools = new Map(info.items.map((y) => [y.id, { lock: sim.gatherLock(y), lv: sim.gatheredLevel(sim.player, y, raw) }]));
+    const sig = JSON.stringify([info, side, gather.pick, gather.got, gather.base, raw, [...tools]]);
     if (sig !== this.gatherSig) {
       this.gatherSig = sig;
       // 같은 창에서 고르기만 바뀌면 칸이 다시 튀어나오지 않는다.
       this.gatherEl.classList.toggle('settled', gather.pick !== null || Object.keys(gather.got).length > 0);
-      this.gatherEl.replaceChildren(...gatherHexes(`${info.title} · Lv${sim.gatherLevel(gather)}`, info.items, gather, side, (id) => this.transport.requestPickGather(id)));
+      this.gatherEl.replaceChildren(...gatherHexes(`${info.title} · Lv${raw}`, info.items, gather, side, raw, tools, (id) => this.transport.requestPickGather(id)));
     }
     setGatherProgress(this.gatherEl, gather.pick === null ? null : (1 - gather.left / gather.total) * 100);
   }
@@ -1526,6 +1527,7 @@ export class Stage1Hud {
     if (def.toolKind === ToolKind.Pickaxe) return `채굴력 ${def.miningPower}`;
     if (def.toolKind === ToolKind.Axe) return `벌목력 ${def.miningPower}`;
     if (def.toolKind === ToolKind.Shovel) return `굴착력 ${def.miningPower}`;
+    if (def.toolKind === ToolKind.Knife) return `발라내는 힘 ${def.miningPower}`;
     if (def.toolKind === ToolKind.Wrench) return `수리 ${def.miningPower} · 철거`;
 
     const plain = this.facilityNote(itemId);

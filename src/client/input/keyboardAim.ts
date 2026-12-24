@@ -1,5 +1,5 @@
 import {
-  getItemDefinition, getObjectDefinition, ItemCategory, TileObjectType, ToolKind, ToolTier, type GameSimulation,
+  getItemDefinition, getObjectDefinition, ItemCategory, TileObjectType, ToolKind, type GameSimulation,
 } from '../../core';
 import { nearestGatherable } from './gatherWalk';
 import { isInteractable } from './touchControls';
@@ -66,11 +66,15 @@ export function keyboardAim(sim: GameSimulation, facing: Point, kind: KeyAimKind
     // 설치와 렌치·삽은 엉뚱한 칸을 건드리지 않게 바로 앞 칸만 쓴다.
     if (held.category === ItemCategory.Placeable || held.toolKind === ToolKind.Wrench || held.toolKind === ToolKind.Shovel) return front;
     // 도구는 가방에만 있어도 채집에 쓰인다.
-    const tier = Math.max(ToolTier.Hand, ...p.inventory.getSlotsSnapshot().map((s) => { const d = getItemDefinition(s.id); return d.category === ItemCategory.Tool ? d.toolTier : ToolTier.Hand; }));
+    const known = new Map<TileObjectType, boolean>();
     const minable = (object: TileObjectType): boolean => {
       if (object === TileObjectType.None) return false;
+      const old = known.get(object);
+      if (old !== undefined) return old;
       const def = getObjectDefinition(object);
-      return !def.isPlayerBuilt && def.maxHp > 0 && def.primaryDrop !== 0 && tier >= def.requiredToolTier;
+      const can = !def.isPlayerBuilt && def.maxHp > 0 && def.primaryDrop !== 0 && sim.canGather(object, p.id);
+      known.set(object, can);
+      return can;
     };
     const turned = miningFacing !== `${facing.x},${facing.y}`;
     miningFacing = `${facing.x},${facing.y}`;
