@@ -3,7 +3,8 @@ import { FORGEABLE, FORGE_SLOTS, MATERIALS, TRAIT_EFFECTS, TRAIT_NAMES, combosOf
 import type { Forge, ItemStack } from '../../core/items/itemTypes';
 import { BOSS_HINTS, BOSS_NAMES, bossForNight } from '../../core/simulation/bosses';
 import { gatherHexes, setGatherProgress } from './gatherHex';
-import { renderBuildingRows } from './buildingRows';
+import { renderCraftPanel, updateCraftProgress, type CraftTab } from './craftPanel';
+import { WorkBubbles } from './workBubbles';
 import { BuildingPanel } from './buildingPanel';
 import { BUFF_NAMES } from '../../core/simulation/farming';
 import { NAMED_RAIDS } from '../../core/simulation/namedRaids';
@@ -20,7 +21,6 @@ import { DawnPanel } from './dawnPanel';
 import { REWARDS, TIP_MATERIALS, materialUse, rewardUse } from './materialHints';
 import { DAY_EVENTS } from '../../core/simulation/dayEvents';
 import { TOOL_GEAR, TOOL_GEAR_FX } from '../../core/simulation/tools';
-import { isRecipeRevealed, nextMaterial } from '../../core/items/recipeReveal';
 import { findRelic } from '../../core/simulation/relics';
 
 import { interactPrompt, type Prompt } from './interactPrompt';
@@ -31,17 +31,14 @@ import type { SlotRef } from '../../core/simulation/playerState';
 import {
   BALANCE,
   BIOME_MINIMAP_COLORS,
-  BENCH_NAMES,
   BIOME_NAMES,
   openedByCore,
   openedByEra,
   CORE_LEVELS,
   CORE_UPGRADE_COSTS,
-  CraftResult,
   DIFFICULTY_MODIFIERS,
   GamePhase,
   HOTBAR_SLOT_COUNT,
-  ItemCategory,
   ItemId,
   ROCKET_STAGE_SPECS,
   ToolKind,
@@ -95,11 +92,6 @@ export interface HudVisualControls {
   toggleBgm?(): void;
 }
 
-/** 받침이 있으면 '을', 없으면 '를'. */
-const objectParticle = (word: string): string => {
-  const code = word.charCodeAt(word.length - 1) - 0xac00;
-  return code >= 0 && code < 11172 && code % 28 === 0 ? '를' : '을';
-};
 
 export interface HudActions {
   onOpenLobby(): void;
@@ -109,6 +101,8 @@ export interface HudActions {
   onRecoverFromBackup(): void;
   onNewSeed(): Promise<void>;
   onCraftFeedback?(): void;
+  /** 제작소에서 만들던 것이 완성됐을 때. */
+  onWorkDone?(): void;
   /** 팀이 전설 장비를 처음 찾았을 때. */
   onRelicFound?(): void;
   /** 새 무전이 들어오기 시작할 때. */
@@ -119,7 +113,6 @@ export interface HudActions {
   onRadioChar?(char: string): void;
 }
 
-type CraftFilter = 'all' | 'craftable' | 'gear' | 'defense' | 'industry';
 
 interface HeldSlot extends SlotRef {
   readonly id: ItemId;
@@ -240,7 +233,9 @@ export class Stage1Hud {
   private mapZoom = 1;
   private pins: MapPin[] = [];
   private pinSeed: number | null = null;
-  private craftFilter: CraftFilter = 'all';
+  private craftTab: CraftTab = 'all';
+  private craftPick = '';
+  private readonly workBubbles: WorkBubbles;
 
   private toastTimer = 0;
   private lastUiSync = 0;
@@ -456,6 +451,7 @@ export class Stage1Hud {
     this.promptEl.className = 'interact-prompt';
     this.promptEl.hidden = true;
     this.root.append(this.promptEl);
+    this.workBubbles = new WorkBubbles(this.root, () => this.actions.onWorkDone?.());
     this.gatherEl.className = 'gather-hexes';
     this.gatherEl.hidden = true;
     this.root.append(this.gatherEl);
@@ -702,6 +698,7 @@ export class Stage1Hud {
     this.renderKeyGuide(sim);
     this.renderPrompt(sim);
     this.renderGather(sim);
+    this.workBubbles.update(sim, this.showFullMap);
     this.renderStatus(sim);
     this.renderThreatBanner(sim);
     this.renderSignalInspector(sim, signalTarget);
@@ -776,6 +773,9 @@ export class Stage1Hud {
 
   private renderPrompt(sim: GameSimulation): void {
     this.prompt = this.hasBlockingPanel() || !this.buildingPanel.element.hidden || sim.player.gather ? null : interactPrompt(sim, this.lastAim);
+    // 만드는 중인 제작소에는 과정 말풍선이 대신 뜬다.
+    const under = this.prompt && sim.world.anchorOf({ x: Math.floor(this.prompt.x), y: Math.floor(this.prompt.y), layer: sim.player.layer });
+    if (under && sim.workJobs().some((job) => tileEquals(job.at, under))) this.prompt = null;
     const prompt = this.prompt;
     if (!prompt) return;
     const key = !isTouchDevice() ? deviceWording(prompt.key)
@@ -799,6 +799,7 @@ export class Stage1Hud {
 
   /** 카메라가 움직여도 말풍선이 물건을 따라가도록 매 프레임 자리를 잡는다. null이면 숨긴다. */
   public placePrompt(project: ((x: number, y: number) => { x: number; y: number }) | null): void {
+    this.workBubbles.place(this.showFullMap || this.hasBlockingPanel() ? null : project);
     if (project && !this.gatherEl.hidden) {
       const at = project(this.gatherAt.x, this.gatherAt.y);
       this.gatherEl.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
@@ -867,7 +868,9 @@ export class Stage1Hud {
     const early = starterTask({
       shared: this.transport.mode !== 'local', geared: this.geared,
       hasCore: !!sim.coreCoord, turrets: sim.turrets.size, coreLevel: sim.coreState?.level ?? 1,
-      flags: sim.guideFlags, count: (id) => sim.teamCount(id),
+      flags: sim.guideFlags,
+      // 제작대에서 만드는 중인 무기도 가진 것으로 본다. 앞 단계를 재료로 쓴 동안 '창 만들기'로 돌아가지 않는다.
+      count: (id) => sim.teamCount(id) + (sim.nights?.orders ?? []).filter((o) => o.owner === sim.player.id && sim.orderSpec(o.id)?.item === id).length,
       teamBuild: true, firstNightDone: (sim.nights?.night ?? 1) > 1,
       night: sim.isNight(),
       players: sim.getConnectedPlayers().length,
@@ -1646,21 +1649,34 @@ export class Stage1Hud {
 
     const nearWb = sim.isNearWorkbench();
     const techSig = Array.from(sim.unlockedTechs).sort().join(',');
-    let sig = `${(sim.nights?.orders ?? []).map((o) => `${o.id}${o.owner}${Math.ceil(o.left)}`).join()}|${sim.coreState?.level ?? 0}|${sim.era}|${sim.chips}|${sim.player.tools.join()}|${Math.ceil(sim.player.recallCooldown)}|${Array.from(sim.stock).join()}|${nearWb ? 1 : 0}|${[...sim.nearStations()].join()}|${sim.player.selectedHotbarSlot}|${techSig}|${this.craftFilter}|${this.showAllRecipes}|${[...sim.guideFlags].filter((f) => f.startsWith('seen:') || f.startsWith('placed:')).length}|`;
+    let sig = `${(sim.nights?.orders ?? []).map((o) => `${o.id}${o.owner}`).join()}|${sim.coreState?.level ?? 0}|${sim.era}|${sim.chips}|${sim.player.tools.join()}|${Math.ceil(sim.player.recallCooldown)}|${Array.from(sim.stock).join()}|${nearWb ? 1 : 0}|${[...sim.nearStations()].join()}|${sim.player.selectedHotbarSlot}|${techSig}|${this.craftTab}|${this.craftPick}|${this.showAllRecipes}|${[...sim.guideFlags].filter((f) => f.startsWith('seen:') || f.startsWith('placed:')).length}|`;
     for (let i = 0; i < sim.player.inventory.slotCount; i++) {
       const s = sim.player.inventory.getSlot(i);
       sig += `${s.id}:${s.count}${s.forge?.mats.join('.') ?? ''},`;
     }
     sig += `|forge:${this.forgeSlot}:${this.forgePick.join('.')}`;
-    if (sig === this.lastMenuSig) return;
+    if (sig === this.lastMenuSig) { updateCraftProgress(this.integratedModalEl, sim); return; }
     this.lastMenuSig = sig;
+    // 다시 그려도 보던 자리에 머문다.
+    const scrolls = ['.craft-list', '.craft-detail', '.storage-bag'].map((q) => [q, this.integratedModalEl.querySelector(q)?.scrollTop ?? 0] as const);
     this.integratedModalEl.innerHTML = '';
 
     const invPanel = document.createElement('div');
-    invPanel.className = 'panel';
+    invPanel.className = 'panel storage-bag';
     const invHeader = document.createElement('div');
     invHeader.className = 'panel-header';
-    invHeader.innerHTML = `<span>${deviceWording('통합 인벤토리 (클릭→현재 핫바 교체)')}</span>`;
+    const bagTitle = document.createElement('span'), bagHint = document.createElement('small');
+    bagTitle.textContent = '내 가방';
+    // 칸에는 이름을 적지 않으므로 가리킨 것의 이름을 제목 옆에 보인다.
+    const nameItem = (target: EventTarget | null): void => {
+      const icon = target instanceof Element ? target.closest('.slot-btn')?.querySelector<HTMLImageElement>('.slot-icon') : null;
+      bagHint.textContent = icon?.alt ?? '누르면 손의 물건과 바꿔요';
+    };
+    nameItem(null);
+    invPanel.addEventListener('pointerover', (event) => nameItem(event.target));
+    invPanel.addEventListener('focusin', (event) => nameItem(event.target));
+    invPanel.addEventListener('pointerleave', () => nameItem(null));
+    invHeader.append(bagTitle, bagHint);
     invPanel.appendChild(invHeader);
 
     // 착용 칸은 착용 중이거나 가방에 탐험 도구가 있을 때만 맨 위에 보인다.
@@ -1689,9 +1705,9 @@ export class Stage1Hud {
     }
 
     const sections: Array<[string, number, number]> = [
-      ['작업 핫바 (세트 1 · 1~0)', 0, 10],
-      ['전투 핫바 (세트 2 · 1~0)', 10, 20],
-      ['가방', 20, sim.player.inventory.slotCount],
+      ['작업 칸', 0, 10],
+      ['전투 칸', 10, 20],
+      ['나머지', 20, sim.player.inventory.slotCount],
     ];
     for (const [label, start, end] of sections) {
       const lbl = document.createElement('div');
@@ -1719,237 +1735,50 @@ export class Stage1Hud {
       invPanel.append(lbl, grid);
     }
 
-    const craftPanel = document.createElement('div');
-    craftPanel.className = 'panel craft-col';
-    const cHeader = document.createElement('div');
-    cHeader.className = 'panel-header';
-    const cTitle = document.createElement('span');
-    cTitle.textContent = '제작 (건물·장비·요리)';
-    const closeBtn = document.createElement('button');
-    closeBtn.className = 'btn';
-    closeBtn.textContent = 'X';
-    closeBtn.addEventListener('click', () => {
-      this.showMenu = false;
-      this.integratedModalEl.style.display = 'none';
+    const repaint = (): void => { this.lastMenuSig = ''; this.forceRefresh(); };
+    const forge = sim.nearStations().has('workshop') ? this.renderForge(sim) : null;
+    const craftPanel = renderCraftPanel(sim, { tab: this.craftTab, selected: this.craftPick, showAll: this.showAllRecipes }, forge, {
+      craft: (entry, count, from) => {
+        this.craftPick = entry.key;
+        const can = entry.affordable && !entry.away;
+        if (can) this.flyMaterials(from);
+        if (entry.group === 'building') this.transport.requestOrderBuilding(entry.id, count);
+        else this.transport.requestCraft(entry.id);
+        if (can) this.actions.onCraftFeedback?.();
+        repaint();
+      },
+      cancel: (id) => { this.transport.requestCancelOrder(id); repaint(); },
+      help: (item) => this.openHandbook(itemEntryId(item)),
+      tab: (tab) => { this.craftTab = tab; repaint(); },
+      select: (key) => { this.craftPick = key; repaint(); },
+      showAll: () => { this.showAllRecipes = !this.showAllRecipes; repaint(); },
+      close: () => { this.showMenu = false; this.integratedModalEl.style.display = 'none'; },
     });
-    cHeader.append(cTitle, closeBtn);
-    craftPanel.appendChild(cHeader);
-
-    const filterRow = document.createElement('div');
-    filterRow.className = 'craft-filter-row';
-    const filters: Array<[CraftFilter, string]> = [
-      ['all', '전체'],
-      ['craftable', '제작가능'],
-      ['gear', '도구·무기'],
-      // 2단계 규칙의 설비는 건물 목록에서 짓는다.
-      ...([]),
-    ];
-    for (const [id, label] of filters) {
-      const fBtn = document.createElement('button');
-      fBtn.className = `btn ${this.craftFilter === id ? 'btn-active' : ''}`;
-      fBtn.textContent = label;
-      fBtn.addEventListener('click', () => {
-        this.craftFilter = id;
-        this.lastMenuSig = '';
-        this.update(0, true);
-      });
-      filterRow.appendChild(fBtn);
-    }
-    craftPanel.appendChild(filterRow);
-
-    const defenseSet = new Set<ItemId>([
-      ItemId.WoodWallItem,
-      ItemId.StoneWallItem,
-      ItemId.ReinforcedWallItem,
-      ItemId.TurretItem,
-      ItemId.ElectricFenceItem,
-      ItemId.DischargeCoilItem,
-      ItemId.TorchItem,
-      ItemId.ElectricLampItem,
-      ItemId.VibrationSensorItem,
-      ItemId.DecoyBeaconItem,
-      ItemId.ScannerModuleItem,
-      ItemId.BarrierModuleItem,
-      ItemId.RepairDroneModuleItem,
-      ItemId.RocketPadItem,
-    ]);
-    const industrySet = new Set<ItemId>([
-      ItemId.PlanterItem, ItemId.Bread, ItemId.Stew,
-      ItemId.Bronze, ItemId.SteelPlate, ItemId.Glass, ItemId.AlloyFurnaceItem, ItemId.MinerItem, ItemId.PipeItem, ItemId.GlassWallItem,
-      ItemId.GrowTrayItem, ItemId.CookTableItem, ItemId.MinerPie, ItemId.Lunchbox, ItemId.HealSoup, ItemId.PotItem,
-      ItemId.WorkbenchItem,
-      ItemId.ChestItem,
-      ItemId.FurnaceItem,
-      ItemId.RelayItem,
-      ItemId.PowerSwitchItem,
-      ItemId.GeneratorItem,
-      ItemId.BatteryItem,
-      ItemId.SolarPanelItem,
-      ItemId.GeothermalGeneratorItem,
-      ItemId.OxygenGeneratorItem,
-      ItemId.FuseItem,
-      ItemId.AssemblerItem,
-      ItemId.ResearchStationItem,
-      ItemId.MechanicalPart,
-      ItemId.AlloyPlate,
-    ]);
-
-    const matchesFilter = (
-      r: (typeof sim.crafting.recipes)[number],
-      status: CraftResult,
-    ): boolean => {
-      if (this.craftFilter === 'all') return true;
-      if (this.craftFilter === 'craftable') return status === CraftResult.Success;
-      const outDef = getItemDefinition(r.outputId);
-      if (this.craftFilter === 'gear') {
-        return (
-          outDef.category === ItemCategory.Tool ||
-          outDef.category === ItemCategory.Weapon ||
-          r.outputId === ItemId.BasicAmmo ||
-          r.outputId === ItemId.ShotgunAmmo ||
-          r.outputId === ItemId.OxygenTank
-        );
-      }
-      if (this.craftFilter === 'defense') return defenseSet.has(r.outputId);
-      return industrySet.has(r.outputId);
-    };
-
-    let totalRendered = 0;
-    const revealed = new Set(sim.crafting.recipes.filter((r) => isRecipeRevealed(r, sim.guideFlags, sim.unlockedTechs)).map((r) => r.id));
-    const hiddenCount = sim.crafting.recipes.length - revealed.size;
-    const renderGroup = (
-      title: string,
-      predicate: (r: (typeof sim.crafting.recipes)[number]) => boolean,
-    ): void => {
-      const matched = sim.crafting.recipes
-        .filter(predicate)
-        .map((r) => ({
-          recipe: r,
-          status: (r.requiredTech && !sim.unlockedTechs.has(r.requiredTech)) || sim.coreLockedRecipe(r) ? CraftResult.TechLocked
-            : r.station && !sim.nearStations().has(r.station) ? CraftResult.RequiresStation
-            : r.ingredients.some((i) => sim.teamCount(i.id) < i.count) || sim.chips < (r.chips ?? 0) ? CraftResult.MissingIngredients : CraftResult.Success,
-        }))
-        .filter(({ recipe, status }) => this.showAllRecipes || revealed.has(recipe.id) || status === CraftResult.Success)
-        .filter(({ recipe, status }) => status !== CraftResult.TechLocked && matchesFilter(recipe, status));
-      if (matched.length === 0) return;
-      totalRendered += matched.length;
-
-      const t = document.createElement('div');
-      t.className = 'inv-section-label';
-      t.textContent = title;
-      craftPanel.appendChild(t);
-
-      for (const { recipe: r, status } of matched) {
-        const row = document.createElement('div');
-        row.className = 'recipe-row';
-
-        const left = document.createElement('div');
-        left.className = 'recipe-left';
-        const icon = document.createElement('img');
-        icon.className = 'recipe-icon';
-        icon.src = getItemIconUrl(r.outputId);
-        icon.alt = '';
-        icon.draggable = false;
-
-        const powerTag = '';
-        const info = document.createElement('div');
-        info.innerHTML =
-          `<div class="recipe-name">${r.displayName} ×${r.outputCount}${powerTag}</div>` +
-          `<div class="recipe-ings">${r.ingredients
-            .map((ing) => {
-              const owned = sim.teamCount(ing.id);
-              const cls = owned >= ing.count ? 'ing-ok' : 'ing-missing';
-              return `<span class="${cls}">${getItemDefinition(ing.id).displayName} ${owned}/${ing.count}</span>`;
-            })
-            .join(' · ')}${r.chips ? ` · <span class="${sim.chips >= r.chips ? 'ing-ok' : 'ing-missing'}">고대 칩 ${sim.chips}/${r.chips}</span>` : ''}</div>`;
-        const help = document.createElement('button');
-        help.type = 'button';
-        help.className = 'recipe-help';
-        help.textContent = '?';
-        help.setAttribute('aria-label', `${r.displayName} 안내서에서 보기`);
-        help.onclick = () => this.openHandbook(itemEntryId(r.outputId));
-        info.querySelector('.recipe-name')!.append(' ', help);
-        left.append(icon, info);
-
-        const btn = document.createElement('button');
-        btn.className = `btn ${status === CraftResult.Success ? 'btn-primary' : 'btn-disabled'}`;
-        btn.textContent =
-          status === CraftResult.RequiresStation
-              ? `${r.station === 'elite' ? BENCH_NAMES[3] : r.station === 'advanced' ? BENCH_NAMES[2] : BENCH_NAMES[1]} 곁에서`
-              : status === CraftResult.RequiresWorkbench
-              ? '작업대'
-              : '제작';
-        btn.addEventListener('click', () => {
-          const canDo = status === CraftResult.Success;
-          this.transport.requestCraft(r.id);
-          if (canDo) this.actions.onCraftFeedback?.();
-          this.forceRefresh();
-        });
-        row.append(left, btn);
-        craftPanel.appendChild(row);
-      }
-    };
-
-    const isFood = (r: { readonly outputId: ItemId }): boolean => getItemDefinition(r.outputId).category === ItemCategory.Food;
-    // 제작소 곁에서는 건물을 맨 위에, 그 밖에서는 도구·무기(창) 아래에 둔다.
-    const atWorkshop = sim.nearStations().has('workshop');
-    const renderBuildings = (): void => {
-      totalRendered += renderBuildingRows(craftPanel, sim, this.craftFilter, {
-        order: (id, count) => { this.transport.requestOrderBuilding(id, count); this.forceRefresh(); },
-        cancel: (id) => { this.transport.requestCancelOrder(id); this.forceRefresh(); },
-        help: (item) => this.openHandbook(itemEntryId(item)),
-      });
-    };
-    if (atWorkshop && (this.craftFilter === 'all' || this.craftFilter === 'gear')) totalRendered += this.renderForge(craftPanel, sim);
-    if (atWorkshop) renderBuildings();
-    renderGroup('제작소 (곁에서) · 무기·도구·갑옷', (r) => r.station === 'workshop');
-    renderGroup('고급 제작대 (곁에서)', (r) => r.station === 'advanced');
-    renderGroup('첨단 제작대 (곁에서)', (r) => r.station === 'elite');
-    renderGroup('무기·도구', (r) => !r.requiresWorkbench && !r.station && !isFood(r));
-    if (!atWorkshop) renderBuildings();
-    renderGroup('요리', isFood);
-    renderGroup('1단계: 기본 작업대', (r) => r.requiresWorkbench && !r.requiredTech && !r.station);
-    renderGroup('2단계: 연구·모듈 해금 (작업대)', (r) => Boolean(r.requiredTech));
-    renderGroup('조리대 요리', (r) => r.station === 'cook');
-    renderGroup('합금로 (곁에서)', (r) => r.station === 'alloy');
-    renderGroup('용광로 (곁에서)', (r) => r.station === 'furnace');
-
-    if (hiddenCount > 0 && this.craftFilter !== 'craftable') {
-      const more = document.createElement('div');
-      more.className = 'recipe-more';
-      const next = nextMaterial(sim.crafting.recipes, sim.guideFlags, sim.unlockedTechs);
-      const text = document.createElement('span');
-      text.textContent = this.showAllRecipes ? '아직 안 만난 제작법까지 모두 보고 있어요.'
-        : next ? `${next.name}${objectParticle(next.name)} 얻으면 제작법 ${next.opens}개가 더 열려요.` : '새 설비를 지으면 제작법이 더 열려요.';
-      const toggle = document.createElement('button');
-      toggle.className = 'btn';
-      toggle.textContent = this.showAllRecipes ? '지금 쓸 것만' : `모두 보기 (+${hiddenCount})`;
-      toggle.addEventListener('click', () => {
-        this.showAllRecipes = !this.showAllRecipes;
-        this.lastMenuSig = '';
-        this.update(0, true);
-      });
-      more.append(text, toggle);
-      craftPanel.insertBefore(more, filterRow.nextSibling);
-    }
-
-    if (totalRendered === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'muted';
-      empty.style.padding = '12px 4px';
-      empty.style.fontSize = '11.5px';
-      empty.textContent = '현재 조건에 맞는 레시피가 없습니다.';
-      craftPanel.appendChild(empty);
-    }
-
     this.integratedModalEl.append(invPanel, craftPanel);
+    for (const [q, top] of scrolls) { const el = this.integratedModalEl.querySelector(q); if (el) el.scrollTop = top; }
+    updateCraftProgress(this.integratedModalEl, sim);
+  }
+
+  /** 재료 그림이 칸에서 나와 만들 물건으로 모인다. */
+  private flyMaterials(from: HTMLElement): void {
+    const goal = from.querySelector('.craft-stand')?.getBoundingClientRect();
+    if (!goal || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    from.querySelectorAll<HTMLImageElement>('.craft-mat img').forEach((img, i) => {
+      const at = img.getBoundingClientRect(), copy = img.cloneNode() as HTMLImageElement;
+      copy.className = 'craft-fly';
+      copy.style.left = `${at.left}px`; copy.style.top = `${at.top}px`;
+      document.body.append(copy);
+      const dx = goal.left + goal.width / 2 - at.left - at.width / 2, dy = goal.top + goal.height / 2 - at.top - at.height / 2;
+      copy.animate([{ translate: '0 0' }, { translate: `${dx * 0.5}px ${dy * 0.5 - 26}px`, offset: 0.55 }, { translate: `${dx}px ${dy}px`, scale: '0.4', opacity: 0.4 }],
+        { duration: 380, delay: i * 70, easing: 'ease-in', fill: 'both' }).finished.finally(() => copy.remove());
+    });
   }
 
   /** 제작소 곁: 가진 무기에 재료 세 개를 넣어 특성을 얻는다. */
-  private renderForge(panel: HTMLElement, sim: GameSimulation): number {
+  private renderForge(sim: GameSimulation): HTMLElement | null {
     const inv = sim.player.inventory;
     const weapons = inv.getSlotsSnapshot().map((stack, slot) => ({ stack, slot })).filter((w) => FORGEABLE.has(w.stack.id));
-    if (!weapons.length) return 0;
+    if (!weapons.length) return null;
     const chosen = weapons.find((w) => w.slot === this.forgeSlot) ?? weapons[0]!;
     const repaint = (): void => { this.lastMenuSig = ''; };
     const box = document.createElement('div');
@@ -2014,8 +1843,7 @@ export class Stage1Hud {
     apply.disabled = !enough;
     apply.addEventListener('click', () => { this.transport.requestForge(chosen.slot, mats, this.forgeName ?? ''); this.forgeName = null; this.forceRefresh(); });
     box.append(label, tabs, picks, preview, compare, name, apply);
-    panel.appendChild(box);
-    return 1;
+    return box;
   }
 
   private renderSideModal(sim: GameSimulation): void {

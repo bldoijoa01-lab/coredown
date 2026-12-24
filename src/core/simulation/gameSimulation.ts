@@ -24,6 +24,7 @@ import {
   CraftResult,
   ROCKET_STAGE_SPECS,
   getAssemblerRecipe,
+  GEAR_SECONDS,
 } from '../items/craftingSystem';
 import { Inventory } from '../items/inventory';
 import {
@@ -105,7 +106,7 @@ import {
 } from './playerState';
 import { ThreatSystem, directionLabel } from './threatSystem';
 import { CARD_FX, CARDS, LASTING_CARDS, drawCards, tallyVotes, type CardId } from './dawnCards';
-import { NIGHT, attackCount, bossStrength, createNights, isBossNight, nightStrength, noiseBonus, planAttacks, planGreatRaid, strengthCap, wildAttacks, waveShare, waveTimes, type NightState } from './nightRaids';
+import { NIGHT, attackCount, bossStrength, createNights, isBossNight, nightStrength, noiseBonus, planAttacks, planGreatRaid, strengthCap, wildAttacks, waveShare, waveTimes, type NightState, type WorkOrder } from './nightRaids';
 import { evaluateAdvancements } from './advancements';
 import { evaluateLore } from './lore';
 import { DASH_BOOTS_MULT, GLOVES_COOLDOWN_MULT, HEART_COOLDOWN_SECONDS, HEART_HP_RATIO, RELICS, RELIC_FALLBACK, pickRelic, relicFlag, relicFoundFlag, type RelicSource } from './relics';
@@ -4183,12 +4184,73 @@ export class GameSimulation {
   public cancelOrder(buildingId: string, playerId = this.localPlayerId): boolean {
     const orders = this.nights?.orders;
     const index = orders?.map((o) => o.id === buildingId && o.owner === playerId).lastIndexOf(true) ?? -1;
-    if (!orders || index < 0) return false;
-    orders.splice(index, 1);
-    for (const { id, count } of findBuilding(buildingId)!.cost) this.addStock(id, count);
-    this.spendChips(-(findBuilding(buildingId)!.chips ?? 0));
+    const spec = this.orderSpec(buildingId), player = this.players.get(playerId);
+    if (!orders || index < 0 || !spec || !player) return false;
+    let forge = orders.splice(index, 1)[0]!.forge;
+    for (const { id, count } of spec.cost) {
+      if (isStockItem(id)) { this.addStock(id, count); continue; }
+      // 재료로 쓴 앞 단계 장비는 넣었던 특성까지 가방으로 돌아온다.
+      const back = FORGEABLE.has(id) ? forge : undefined;
+      if (back) forge = undefined;
+      this.giveStack(player, { id, count, ...(back ? { forge: back } : {}) });
+    }
+    this.spendChips(-spec.chips);
     return true;
   }
+
+  /** 예약의 내용. 건물이면 건물 목록에서, 아니면 장비 제작법에서 읽는다. */
+  public orderSpec(id: string): { item: ItemId; count: number; name: string; cost: readonly { id: ItemId; count: number }[]; chips: number; seconds: number } | null {
+    const b = findBuilding(id);
+    if (b) return { item: b.item, count: 1, name: b.name, cost: b.cost, chips: b.chips ?? 0, seconds: BUILD_SECONDS[id] ?? 10 };
+    const r = this.crafting.getRecipe(id);
+    return r ? { item: r.outputId, count: r.outputCount, name: r.displayName, cost: r.ingredients, chips: r.chips ?? 0, seconds: this.gearSeconds(r) } : null;
+  }
+
+  /** 장비를 만드는 데 걸리는 초. 0이면 손으로 바로 만든다. */
+  public gearSeconds(recipe: { station?: CraftStation }): number {
+    return this.nights && recipe.station ? GEAR_SECONDS[recipe.station] ?? 0 : 0;
+  }
+
+  private giveStack(p: PlayerState, stack: ItemStack): void {
+    const left = p.inventory.addStack(stack);
+    if (left) this.dropBags.push({ id: this.nextEntityId++, x: p.x, y: p.y, layer: p.layer, items: [{ ...stack, count: left }] });
+  }
+
+  /** 곁에서 그 단계의 일을 하는 가장 가까운 제작대. */
+  private nearestBench(p: PlayerState, station: CraftStation): string | undefined {
+    const need = station === 'elite' ? 3 : station === 'advanced' ? 2 : 1;
+    const x = Math.floor(p.x), y = Math.floor(p.y);
+    let best: string | undefined, near = Infinity;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const at = this.world.anchorOf({ x: x + dx, y: y + dy, layer: p.layer });
+      if (this.world.getTile(at).object !== TileObjectType.Workbench || this.benchTierAt(at) < need) continue;
+      const far = Math.hypot(x + dx + 0.5 - p.x, y + dy + 0.5 - p.y);
+      if (far < near) { near = far; best = tileKey(at); }
+    }
+    return best;
+  }
+
+  /** 제작소마다 지금 만드는 것과, 곁에서 거드는 사람. */
+  public workJobs(): { order: WorkOrder; at: TileCoord; helpers: PlayerState[] }[] {
+    const waiting = [...(this.nights?.orders ?? [])];
+    if (!waiting.length) return [];
+    const benches = this.nights?.workshops ?? [];
+    // 장비는 주문한 제작대가 하던 일을 잠깐 멈추고 먼저 만든다. 나머지는 빈 제작대가 앞에서부터 맡는다.
+    const own = new Map<string, WorkOrder>();
+    for (const key of benches) {
+      const i = waiting.findIndex((o) => o.at === key);
+      if (i >= 0) own.set(key, waiting.splice(i, 1)[0]!);
+    }
+    return benches.flatMap((key) => {
+      const order = own.get(key) ?? waiting.shift();
+      if (!order) return [];
+      const [x, y, layer] = key.split(',').map(Number) as [number, number, number];
+      return [{ order, at: { x, y, layer },
+        helpers: this.getConnectedPlayers().filter((p) => p.isAlive && p.layer === layer && Math.hypot(p.x - x - 0.5, p.y - y - 0.5) <= HELP.REACH) }];
+    });
+  }
+
+  public get helpSpeed(): number { return HELP.SPEED; }
 
   private tickWorkshops(dt: number): void {
     const n = this.nights;
@@ -4204,25 +4266,22 @@ export class GameSimulation {
       const [x, y, layer] = key.split(',').map(Number);
       return this.world.getTile({ x: x!, y: y!, layer: layer! }).object === TileObjectType.Workbench;
     });
-    const done = new Set<number>();
-    for (let i = 0; i < Math.min(n.workshops.length, n.orders.length); i++) {
-      const order = n.orders[i]!;
-      // 누가 그 제작소 곁에서 거들면 빨리 끝난다.
-      const [x, y, layer] = n.workshops[i]!.split(',').map(Number) as [number, number, number];
-      const helped = this.getConnectedPlayers().some((p) => p.isAlive && p.layer === layer && Math.hypot(p.x - x - 0.5, p.y - y - 0.5) <= HELP.REACH);
-      order.left -= dt * (helped ? HELP.SPEED : 1);
-      if (order.left > 0) continue;
-      done.add(i);
-    }
+    const done = new Set<WorkOrder>();
+    // 누가 그 제작소 곁에서 거들면 빨리 끝난다.
+    this.workJobs().forEach(({ order, helpers }) => {
+      order.left -= dt * (helpers.length ? HELP.SPEED : 1);
+      if (order.left <= 0) done.add(order);
+    });
     if (!done.size) return;
-    const finished = n.orders.filter((_, i) => done.has(i));
-    n.orders = n.orders.filter((_, i) => !done.has(i));
+    const finished = n.orders.filter((o) => done.has(o));
+    n.orders = n.orders.filter((o) => !done.has(o));
     for (const o of finished) {
-      const owner = this.players.get(o.owner);
-      if (owner) this.grantRewards(owner, [{ id: findBuilding(o.id)!.item, count: 1 }]);
+      const owner = this.players.get(o.owner), spec = this.orderSpec(o.id);
+      if (!spec) continue;
+      if (owner) this.giveStack(owner, { id: spec.item, count: spec.count, ...(o.forge ? { forge: o.forge } : {}) });
       // 같은 것을 여러 개 예약했으면 마지막 것이 끝날 때 한 번만 알린다.
       if (!n.orders.some((left) => left.id === o.id && left.owner === o.owner)) {
-        this.emitToast(`${findBuilding(o.id)!.name} 제작이 끝나 가방에 들어왔어요. 들고 땅을 눌러 놓으세요.`, o.owner);
+        this.emitToast(`${spec.name} 제작이 끝나 가방에 들어왔어요.${findBuilding(o.id) ? ' 들고 땅을 눌러 놓으세요.' : ''}`, o.owner);
       }
     }
   }
@@ -9076,6 +9135,8 @@ return;
     if (recipe.station && !this.nearStations(p.id).has(recipe.station)) return CraftResult.RequiresStation;
     if (recipe.ingredients.some((i) => this.teamCount(i.id, p.id) < i.count) || this.chips < (recipe.chips ?? 0)) return CraftResult.MissingIngredients;
     if (!p.inventory.canFit(recipe.outputId, recipe.outputCount)) return CraftResult.InventoryFull;
+    const seconds = this.gearSeconds(recipe);
+    if (seconds && (this.nights!.orders?.length ?? 0) >= ORDER_CAP) return CraftResult.QueueFull;
     let forge: Forge | undefined;
     let rest = recipe.ingredients;
     if (FORGEABLE.has(recipe.outputId)) {
@@ -9089,7 +9150,11 @@ return;
     }
     this.spend(p, rest);
     this.spendChips(recipe.chips ?? 0);
-    p.inventory.addStack({ id: recipe.outputId, count: recipe.outputCount, ...(forge ? { forge } : {}) });
+    if (seconds) {
+      const at = this.nearestBench(p, recipe.station!);
+      (this.nights!.orders ??= []).push({ id: recipe.id, owner: p.id, left: seconds, ...(at ? { at } : {}), ...(forge ? { forge } : {}) });
+      this.noteNearWorkshops(p.id);
+    } else p.inventory.addStack({ id: recipe.outputId, count: recipe.outputCount, ...(forge ? { forge } : {}) });
     return CraftResult.Success;
   }
 
@@ -9127,7 +9192,7 @@ return;
 
     if (result === CraftResult.Success && recipe) {
       if (['stone_pickaxe','stone_axe','stone_shovel','stone_wrench','wood_spear','workbench','furnace','chest'].includes(recipe.id)) this.guideFlags.add(`craft:${recipe.id}`);
-      this.emitToast(`${recipe.displayName} x${recipe.outputCount} 제작 완료!`, playerId);
+      if (!this.gearSeconds(recipe)) this.emitToast(`${recipe.displayName} x${recipe.outputCount} 제작 완료!`, playerId);
       this.threat.addActivity(0.5);
     } else if (result === CraftResult.TechLocked && recipe?.requiredCoreLevel) {
       this.emitToast(`코어를 Lv.${recipe.requiredCoreLevel}로 올리면 만들 수 있어요.`, playerId);
@@ -9144,6 +9209,8 @@ return;
       this.emitToast('재료가 부족합니다.', playerId);
     } else if (result === CraftResult.InventoryFull) {
       this.emitToast('인벤토리 공간이 부족합니다.', playerId);
+    } else if (result === CraftResult.QueueFull) {
+      this.emitToast(`예약은 ${ORDER_CAP}개까지예요.`, playerId);
     }
     return result;
   }

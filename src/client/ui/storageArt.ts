@@ -1,5 +1,5 @@
 /**
- * 상자 창의 테두리·바탕·칸. 맵에 놓인 상자·함선·배낭과 같은 색으로, 맵의 도트 크기(화면 3px)에 맞춰 찍는다.
+ * 상자 창과 제작 창의 테두리·바탕·칸. 맵에 놓인 상자·함선·배낭과 같은 색으로, 맵의 도트 크기(화면 3px)에 맞춰 찍는다.
  * 색을 바꿀 때는 `pixelSprites.ts`의 상자 그림과 맞춘다.
  */
 const DOT = 3;
@@ -97,6 +97,14 @@ function hole(fill: string, shade: string, lip: string): string {
   });
 }
 
+/** 튀어나온 단추. */
+function plate(face: string, light: string, dark: string): string {
+  return draw(12, 12, (dot) => {
+    dot(1, 0, 10, 12, '#1d120c'); dot(0, 1, 12, 10, '#1d120c');
+    dot(1, 1, 10, 10, face); dot(1, 1, 10, 1, light); dot(1, 9, 10, 2, dark);
+  });
+}
+
 export function storageThemeVars(): Record<string, string> {
   return {
     '--store-crate': frame({ line: '#1d120c', light: '#d29a5c', body: '#a66a3c', dark: '#6e4429', cap: ['#a9bab8', '#6d828a', '#43545d'] }),
@@ -107,6 +115,8 @@ export function storageThemeVars(): Record<string, string> {
     '--fill-chest': planks('#8a571d', '#a06a28', '#7a4b18', '#4d2f10'),
     '--fill-ship': hull(),
     '--fill-bag': cloth(),
+    '--plate-go': plate('#5f8f3c', '#a5cf62', '#3b5f2a'),
+    '--plate-wood': plate('#a66a3c', '#d29a5c', '#6e4429'),
     '--hole-crate': hole('#38220f', '#1e1108', '#a3714a'),
     '--hole-chest': hole('#3d260c', '#211406', '#c08a3e'),
     '--hole-ship': hole('#22323a', '#111c21', '#7f9a99'),

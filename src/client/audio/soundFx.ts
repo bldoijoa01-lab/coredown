@@ -675,6 +675,16 @@ export class SoundFx {
     }, true);
   }
 
+  /** 제작소의 망치질. 팀원 것은 작게, 제작소가 있는 쪽에서 들린다. */
+  public playHammer(mine: boolean, at: Spot | null = null): void {
+    const loud = mine ? 1 : 0.45;
+    this.sound('hammer', at, 0.05, () => {
+      this.ring(1050, 0.16, 0.03 * loud);
+      this.tone(190, 85, 0.07, 'sine', 0.09 * loud);
+      this.noiseBurst(0.035, 2600, 0.05 * loud, 'bandpass');
+    });
+  }
+
   // ── 로켓과 축하 ──
 
   public playRocketStage(stage: number): void {

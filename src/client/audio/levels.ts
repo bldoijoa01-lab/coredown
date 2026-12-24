@@ -51,6 +51,7 @@ export const MIX = {
   'collect': 2.2,
   'place': 1.7,
   'mine-place': 1.2,
+  'hammer': 3,
   'craft': 0.71,
   'research': 0.52,
   'spark': 1,

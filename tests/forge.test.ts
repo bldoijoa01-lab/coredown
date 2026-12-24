@@ -35,6 +35,7 @@ describe('무기 특성', () => {
     sim['addStock'](ItemId.IronIngot, 10);
     Object.assign(sim, { nearStations: () => new Set(['workshop', 'advanced']), coreLockedRecipe: () => false });
     expect(sim.tryCraft('iron_sword')).toBe(0);
+    sim['tickWorkshops'](10);
     expect(sim.player.inventory.countOf(ItemId.WoodSpear)).toBe(0);
     const sword = sim.player.inventory.getSlotsSnapshot().find((s) => s.id === ItemId.IronSword)!;
     expect(sword.forge).toEqual(forge);

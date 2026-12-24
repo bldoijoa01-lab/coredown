@@ -539,8 +539,9 @@ export class PixiRenderer {
     }
 
     this.syncArrivals(sim, dt);
+    this.findWorkers(sim);
     this.syncPlayerVisual(sim, dt);
-    this.heldEquipment.update(sim.player.heldItemId, sim.player, this.playerSprite, dt);
+    this.work(sim.player, this.heldEquipment, this.playerSprite, dt);
     if (this.playerMotion.rolling) this.heldEquipment.sprite.visible = false;
     this.syncRemotePlayers(sim, dt);
     this.syncEnemies(sim, dt);
@@ -1282,10 +1283,36 @@ export class PixiRenderer {
 
   /** 조준하는 쪽을 보고, 걸을 때는 발을 번갈아 내딛는다. */
   private dressPlayer(sprite: Sprite, p: PlayerState, walk: number): void {
-    const facing = p.lifeState === 'downed' ? 'down' : facingOf(p.aimAngleRad);
+    const aim = this.workers.get(p.id)?.angle ?? p.aimAngleRad;
+    const facing = p.lifeState === 'downed' ? 'down' : facingOf(aim);
     const step = p.isMoving ? 1 + (Math.floor(walk / Math.PI) & 1) : 0;
     sprite.texture = this.atlas.getPlayerTexture(p.color, p.visorColor, facing, step);
-    sprite.scale.x = facing === 'side' && Math.cos(p.aimAngleRad) < 0 ? -1 : 1;
+    sprite.scale.x = facing === 'side' && Math.cos(aim) < 0 ? -1 : 1;
+  }
+
+  /** 제작소 곁에 서서 일을 거드는 사람과 그 방향. */
+  private readonly workers = new Map<string, { angle: number; x: number; y: number }>();
+  /** 망치가 닿을 때마다. mine은 내 캐릭터인지. */
+  public onHammer: ((mine: boolean, at: { readonly x: number; readonly y: number }) => void) | null = null;
+
+  private findWorkers(sim: GameSimulation): void {
+    this.workers.clear();
+    for (const job of sim.workJobs()) {
+      const { x, y } = sim.buildingCenter(job.at);
+      for (const p of job.helpers) {
+        // 움직이거나 싸우거나 캐거나 먹는 동안에는 하던 일을 그대로 보여 준다.
+        if (p.isMoving || p.isDashing || p.gather || p.eatTimer > 0 || p.attackCooldownTimer > 0 || p.swingCooldownTimer > 0 || this.workers.has(p.id)) continue;
+        this.workers.set(p.id, { angle: Math.atan2(y - p.y, x - p.x), x, y });
+      }
+    }
+  }
+
+  private work(p: PlayerState, held: HeldEquipment, body: Sprite, dt: number): void {
+    const job = this.workers.get(p.id);
+    if (!held.update(p.heldItemId, p, body, dt, job?.angle) || !job) return;
+    // 튀는 불꽃은 망치 끝이 닿은 자리에서.
+    if (this.atmosphere.effectsEnabled) this.miningFx.burst((p.x + (job.x - p.x) * 0.55) * TILE_PX, (p.y + (job.y - p.y) * 0.55 - 0.3) * TILE_PX, p.x * TILE_PX, p.y * TILE_PX, 0xffc65c, 5, 0.7);
+    this.onHammer?.(p.id === this.sim?.localPlayerId, { x: job.x, y: job.y });
   }
 
   private spawnAfterimage(body: Sprite, dt: number): void {
@@ -1347,7 +1374,7 @@ export class PixiRenderer {
             ? 0x999999
             : p.visorColor ? 0xffffff : parseInt(p.color.slice(1), 16);
       vis.sprite.alpha = p.isDashing ? 0.78 : 1.0;
-      vis.held.update(p.heldItemId, p, vis.sprite, dt);
+      this.work(p, vis.held, vis.sprite, dt);
       if (vis.motion.rolling) vis.held.sprite.visible = false;
 
       vis.label.set(p.name, p.visorColor ?? p.color, p.lifeState === 'downed', this.worldContainer.scale.x);
