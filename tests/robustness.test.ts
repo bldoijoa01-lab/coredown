@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GameSimulation, ItemId, Inventory, adoptSoloSave, applyClientAction, createEmptyInput, deserializeSimulation,
+import { GameSimulation, ItemId, Inventory, adoptSoloSave, applyClientAction, createEmptyInput, deserializeSimulation, NEW_WORLD_LAYOUT, isParkedItem,
   mergePlayerInput, serializeSimulation, type PlayerAction, type PlayerInputState } from '../src/core';
 import { RoomHub, type HubClient } from '../src/server/roomHub';
 
@@ -36,7 +36,8 @@ describe('malformed co-op messages', () => {
     const sim = new GameSimulation(5, 256, { localPlayerId: 'p' });
     const before = sim.player.inventory.getSlotsSnapshot();
     for (const action of [undefined, { type: 'select_hotbar', slotIndex: 'x' }, { type: 'select_hotbar', slotIndex: 99 },
-      { type: 'swap_slots', indexA: 0, indexB: 1.5 }]) applyClientAction(sim, 'p', action as unknown as PlayerAction);
+      { type: 'swap_slots', indexA: 0, indexB: 1.5 }, { type: 'swap_slots', indexA: 0, indexB: '__proto__' }, { type: 'swap_slots', indexA: 'constructor', indexB: 0 },
+      { type: 'take_off', index: 'constructor' }, { type: 'travel_outpost', to: 'constructor' }, { type: 'set_ammo', ammo: 'constructor' }, { type: 'withdraw_stock', itemId: '__proto__', count: NaN }]) applyClientAction(sim, 'p', action as unknown as PlayerAction);
     expect(sim.player.selectedHotbarSlot).toBe(0);
     expect(sim.player.inventory.getSlotsSnapshot()).toEqual(before);
     sim.furnaces.set('1,0,0', { coord: { x: 1, y: 0, layer: 0 }, fuel: 0, inputOre: ItemId.None, inputCount: 0,
@@ -44,6 +45,19 @@ describe('malformed co-op messages', () => {
     sim.player.openFurnaceCoord = { x: 1, y: 0, layer: 0 };
     expect(sim.tryLoadFurnaceFuel(-5)).toBe(false);
     expect(sim.furnaces.get('1,0,0')!.fuel).toBe(0);
+  });
+
+  it('지금 쓰는 물건은 저장했다 열어도 가방과 상자에 그대로 있다', () => {
+    const sim = new GameSimulation(5, 256, { localPlayerId: 'p', localPlayerName: '점검', worldLayout: NEW_WORLD_LAYOUT });
+    const ids = Object.values(ItemId).filter((id): id is ItemId => typeof id === 'number' && id !== ItemId.None && !isParkedItem(id));
+    const changed: string[] = [];
+    for (const id of ids) {
+      sim.player.inventory.replaceAllSlots([{ id, count: 1 }]);
+      const loaded = deserializeSimulation(JSON.parse(JSON.stringify(serializeSimulation(sim, { worldId: 'w', worldName: 'w', reason: 'auto' }))), 'p');
+      const got = loaded.player.inventory.getSlot(0).id;
+      if (got !== id) changed.push(`${ItemId[id]}→${ItemId[got]}`);
+    }
+    expect(changed).toEqual([]);
   });
 
   it('moves only whole positive amounts between bag and chest', () => {

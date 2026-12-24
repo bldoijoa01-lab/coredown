@@ -5,7 +5,7 @@ import type { ElevatorState } from '../simulation/underground';
 import type { MinerState } from '../simulation/industry';
 import type { FoodBuff, PlanterState, PotState } from '../simulation/farming';
 import { LESSON, lessonKey } from '../simulation/lessons';
-import { cloneNights, createNights, resumeNights, type NightState } from '../simulation/nightRaids';
+import { carryGrowth, cloneNights, createNights, resumeNights, type NightState } from '../simulation/nightRaids';
 import { BALANCE, type Difficulty } from '../config/balance';
 import { Inventory } from '../items/inventory';
 import { ItemId, type Forge, type ItemStack } from '../items/itemTypes';
@@ -38,7 +38,6 @@ export const SAVE_FORMAT_VERSION = 1;
 // Retired storage identifiers are reserved for reading v1 saves only.
 const LEGACY_LOCKER_OBJECT = 38 as TileObjectType;
 const LEGACY_LOCKER_ITEM = 64 as ItemId;
-const sharedStack = (stack: ItemStack): ItemStack => stack.id === LEGACY_LOCKER_ITEM ? { ...stack, id: ItemId.ChestItem } : stack;
 
 export type SaveReason = 'auto' | 'wave_clear' | 'pre_wave' | 'manual' | 'exit';
 
@@ -326,6 +325,8 @@ export function deserializeSimulation(
   localPlayerName?: string,
   legacyLockers?: readonly SerializedChest[],
 ): GameSimulation {
+  // 락커의 번호는 이제 텃밭이 쓴다. 밤 습격이 생기기 전의 저장에서만 락커로 읽는다.
+  const sharedStack = (stack: ItemStack): ItemStack => !snapshot.nights && stack.id === LEGACY_LOCKER_ITEM ? { ...stack, id: ItemId.ChestItem } : stack;
   const converted = new Set(snapshot.modifiedTiles.filter(tile => tile.newTile.object === LEGACY_LOCKER_OBJECT).map(tile => tileKey(tile.coord)));
   const oldChests = new Map(legacyLockers?.map(chest => [chest.key, chest.slots]));
   const targetLocalId =
@@ -626,14 +627,6 @@ export function encodeSaveFile(snapshot: WorldSaveSnapshot): string {
   return JSON.stringify(snapshot);
 }
 
-/** 스탯·직업·요리 숙련은 이름마다 있어, 이름이 바뀌면 함께 옮긴다. */
-function renameGrowth(n: NightState, from: string, to: string): NightState {
-  const move = <T>(all: Record<string, T> | undefined, prefix: RegExp): Record<string, T> | undefined => all && Object.fromEntries(
-    Object.entries(all).map(([key, value]) => [key.replace(prefix, '') === from ? key.slice(0, key.length - from.length) + to : key, value]));
-  const tag = /^[a-z]+:/;
-  return { ...n, stats: move(n.stats, tag), jobs: move(n.jobs, tag), lessons: move(n.lessons, tag), trees: move(n.trees, tag), skills: move(n.skills, tag), mastery: move(n.mastery, /^(?!)/) };
-}
-
 /** 다른 브라우저에서 내보낸 솔로 저장이면 그 캐릭터(가방·위치)를 지금 플레이어가 이어받는다. */
 export function adoptSoloSave(snapshot: WorldSaveSnapshot, playerId: string, playerName: string): WorldSaveSnapshot {
   const [solo, ...others] = snapshot.players;
@@ -642,7 +635,7 @@ export function adoptSoloSave(snapshot: WorldSaveSnapshot, playerId: string, pla
   return {
     ...snapshot,
     players: [{ ...solo, id: playerId, name: playerName }],
-    ...(snapshot.nights && solo.name !== playerName ? { nights: renameGrowth(snapshot.nights, solo.name, playerName) } : {}),
+    ...(snapshot.nights && solo.name !== playerName ? { nights: carryGrowth(snapshot.nights, solo.name, playerName) } : {}),
     rocketState: snapshot.rocketState && {
       ...snapshot.rocketState, boardedPlayerIds: (snapshot.rocketState.boardedPlayerIds ?? []).map(swap),
     },

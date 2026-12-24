@@ -1267,6 +1267,8 @@ body {
   min-height:25px; padding:3px 7px; background:#83bcca1f; box-shadow:none; filter:none; white-space:nowrap;
 }
 .dock-actions { position:fixed; right:10px; bottom:12px; z-index:4; display:flex; gap:4px; pointer-events:auto; }
+.dock-actions .has-points { position:relative; }
+.dock-actions .has-points::after { content:''; position:absolute; right:-3px; top:-3px; width:9px; height:9px; background:#ffdb75; box-shadow:0 0 0 2px #1d120c, 0 0 7px #ffdb75; }
 .dock-actions .hud-control { background:#081721ac; border:1px solid #bacfd348; padding:6px 10px; }
 .dock-actions .btn-active { border-color:#ffdb75; color:#ffe48d; }
 .session-menu .hud-settings { margin-top:12px; border-top:1px solid #426360; padding-top:6px; }
@@ -2098,9 +2100,9 @@ button.dawn-card:active { transform:translateY(-4px); }
 .tree-node.big .plate { width:46px; height:46px; }
 .tree-node .plate::before { content:''; position:absolute; inset:2px; background:var(--fill); clip-path:inherit; }
 .tree-node.big .plate::before { inset:3px; }
-.tree-node img { position:relative; width:16px; height:16px; object-fit:contain; image-rendering:pixelated; filter:grayscale(.9) brightness(.6); }
+.tree-node img { position:relative; width:16px; height:16px; object-fit:contain; image-rendering:pixelated; filter:grayscale(.55) brightness(.85); }
 .tree-node.big img { width:28px; height:28px; }
-.tree-node > span, .tree-node > em { position:absolute; left:50%; top:calc(100% - 1px); transform:translateX(-50%); font-style:normal; font-size:10px; line-height:14px; white-space:nowrap; text-shadow:0 1px #0b0603, 0 0 3px #0b0603, 0 0 3px #0b0603; pointer-events:none; }
+.tree-node > span, .tree-node > em { position:absolute; left:50%; top:calc(100% - 1px); transform:translateX(-50%); font-style:normal; font-size:11px; line-height:14px; white-space:nowrap; text-shadow:0 1px #0b0603, 0 0 3px #0b0603, 0 0 3px #0b0603; pointer-events:none; }
 .tree-node.dot > em { top:calc(100% - 8px); }
 .tree-node > em { color:#b8e2ff; }
 .tree-node > b { position:absolute; right:0; top:0; padding:0 3px; font-weight:400; font-size:9px; line-height:13px; color:#e6cfa6; background:#0b0603; }
@@ -2119,6 +2121,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 .tree-line b { display:block; font-weight:400; font-size:13px; }
 .tree-line b small { margin-left:10px; font-size:11px; color:#ffdb75; }
 .tree-line span { color:#e6cfa6; }
+.tree-line .sum { margin-left:10px; color:#b9e08c; }
 .tree-line .left { margin-left:10px; color:#b8e2ff; }
 .tree-panel i[data-end] { font-style:normal; }
 .tree-line .done { font-style:normal; font-size:12px; color:#b9e08c; }

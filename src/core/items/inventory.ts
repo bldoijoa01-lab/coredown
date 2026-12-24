@@ -228,6 +228,7 @@ export class Inventory {
   }
 
   public swapSlots(indexA: number, indexB: number): void {
+    if (![indexA, indexB].every(Number.isInteger)) return;
     if (!this.slots[indexA] || !this.slots[indexB] || indexA === indexB) return;
     const tmp = this.slots[indexA];
     this.slots[indexA] = this.slots[indexB];

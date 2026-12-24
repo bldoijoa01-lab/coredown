@@ -53,7 +53,7 @@ export function touchWording(text: string): string {
     .replaceAll('우클릭', '상호작용 버튼')
     .replaceAll('클릭', '터치')
     .replaceAll('C를 눌러', '가방을 열어')
-    .replaceAll('(X 키)', '').replaceAll('(Z 키)', '')
+    .replace(/(^|\s)[XZ] 키\. /g, '$1').replaceAll('(X 키)', '').replaceAll('(Z 키)', '')
     .replaceAll('X 키', '화면 버튼').replaceAll('Z 키', '화면 버튼');
 }
 

@@ -467,13 +467,28 @@ export function mergePlayerInput(previous: PlayerInputState, next: PlayerInputSt
   };
 }
 
+const NUMBERS = new Set(['node', 'slot', 'playerSlotIndex', 'chestSlotIndex', 'indexA', 'indexB', 'slotIndex', 'woodCount', 'count', 'x', 'y', 'index', 'event', 'itemId', 'oreId', 'lv', 'times']);
+const fine = (v: unknown): boolean => typeof v === 'number' ? Number.isFinite(v) : typeof v !== 'string' || !(v in Object.prototype);
+/** 방으로 들어온 동작의 모양을 확인한다. 이상한 숫자나 이름 하나가 가방과 위치를 망가뜨리면 방 전체가 멈추기 때문이다. */
+function wellFormed(action: PlayerAction): boolean {
+  if (typeof action !== 'object' || typeof action.type !== 'string') return false;
+  for (const [key, v] of Object.entries(action) as [string, unknown][]) {
+    if (key === 'text' || key === 'name') continue;
+    if (NUMBERS.has(key) && v !== undefined && typeof v !== 'number') return false;
+    if (!(Array.isArray(v) ? v : [v]).every(fine)) return false;
+  }
+  if (action.type === 'process' && typeof action.from !== 'number') return false;
+  if (action.type === 'assemble' && !(Array.isArray(action.mats) && Array.isArray(action.lvs) && [...action.mats, ...action.lvs].every((n) => typeof n === 'number'))) return false;
+  return action.type !== 'travel_outpost' || action.to === null || Number.isInteger(action.to);
+}
+
 export function applyClientAction(
   sim: GameSimulation,
   playerId: string,
   action: PlayerAction,
 ): void {
   const player = sim.players.get(playerId);
-  if (!player || !action) return;
+  if (!player || !action || !wellFormed(action)) return;
 
   switch (action.type) {
     case 'assemble':

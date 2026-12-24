@@ -689,7 +689,7 @@ export class RoomHub {
     const p = room.sim.players.get(playerId);
     if (p) {
       p.connected = true;
-      if (playerName.trim()) p.name = playerName.trim().slice(0, 20);
+      room.sim.renamePlayer(p, playerName);
     }
     room.sim.threat.setScaling(room.sim.getConnectedPlayers().length, room.sim.difficulty);
 

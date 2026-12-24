@@ -1,5 +1,6 @@
 /** 멀리 있는 채집물을 우클릭하면 걸어가서 채집 창을 연다. 규칙은 그대로이고 이동 입력만 대신 넣는다. */
-import { TileObjectType, isObjectSolid, type GameSimulation, type PlayerInputState, type TileCoord } from '../../core';
+import { ItemCategory, TileObjectType, ToolTier, getItemDefinition, getObjectDefinition, isObjectSolid, type GameSimulation, type PlayerInputState, type TileCoord } from '../../core';
+import { toolFor } from '../../core/combat/forge';
 import { isGatherable } from '../../core/simulation/gathering';
 
 /** 이보다 먼 것은 걸어가지 않는다(칸). */
@@ -94,13 +95,17 @@ export class GatherWalk {
   }
 }
 
-/** 상호작용 버튼·G 키처럼 가리키는 곳이 없을 때 고를 가장 가까운 채집물. 큰 바위산의 안쪽은 뺀다. */
+/** 상호작용 버튼·G 키처럼 가리키는 곳이 없을 때 고를 가장 가까운 채집물. 큰 바위산의 안쪽은 뺀다.
+ *  손에 든 것으로 못 캐는 것은 다른 것이 없을 때만 고른다(착륙지 곁의 광맥이 늘 먼저 잡히지 않게). */
 export function nearestGatherable(sim: GameSimulation, range: number): Step | null {
-  const p = sim.player, r = Math.ceil(range);
-  let best: Step | null = null, gap = range;
+  const p = sim.player, r = Math.ceil(range), held = p.inventory.getSlot(p.selectedHotbarSlot);
+  const tier = getItemDefinition(held.id).category === ItemCategory.Tool ? toolFor(held).tier : ToolTier.Hand;
+  let best: Step | null = null, gap = Infinity;
   for (let y = Math.floor(p.y) - r; y <= Math.floor(p.y) + r; y++) for (let x = Math.floor(p.x) - r; x <= Math.floor(p.x) + r; x++) {
-    const d = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y);
-    if (d > gap || !standsOut(sim, x, y, p.layer)) continue;
+    const far = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y);
+    if (far > range || far > gap || !standsOut(sim, x, y, p.layer)) continue;
+    const d = getObjectDefinition(sim.world.getTile({ x, y, layer: p.layer }).object).requiredToolTier > tier ? far + range : far;
+    if (d > gap) continue;
     best = { x: x + 0.5, y: y + 0.5 }; gap = d;
   }
   return best;
