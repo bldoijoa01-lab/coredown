@@ -74,7 +74,8 @@ describe('지금 규칙', () => {
     for (let seed = 1; seed < 20; seed++) expect(isParkedItem(new GameSimulation(seed, 256, { worldLayout: 'crash_site' }).world.generator.scoutRoute.bonus.id)).toBe(false);
     expect(openedByEra(5)).toEqual(['탈출 로켓']);
     for (const { id } of [...CORE_UPGRADE_COSTS[2], ...CORE_UPGRADE_COSTS[3]]) expect(text(itemEntryId(id))).toContain('기지 올리기');
-    expect(text(itemEntryId(ItemId.TinOre))).toContain('쓰는 곳이 없어요');
+    expect(text(itemEntryId(ItemId.TinOre))).toContain('청동 녹이기');
+    expect(text(itemEntryId(ItemId.Coal))).toContain('강철 두드리기');
     expect(JSON.stringify(ENTRIES)).not.toMatch(/짓기\(T\)|기본 포탑|다음 업데이트/);
   });
 });

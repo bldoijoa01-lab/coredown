@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BiomeType, GameSimulation, GroundType, ItemId, NEW_WORLD_LAYOUT, TileObjectType, createTileWithObject, type ItemStack } from '../src/core';
 import { wearShelter, wornSlot } from '../src/core/combat/forge';
+import { applyStatePacket, buildStatePacket } from '../src/core/net/mirrorState';
 import { CLIMATE } from '../src/core/simulation/climate';
 
 const suit = (id: ItemId, ...mats: ItemId[]): ItemStack => ({ id, count: 1, forge: { mats, part: { max: 100, dur: 100, level: 1 } } as unknown as ItemStack['forge'] });
@@ -68,5 +69,18 @@ describe('climate', () => {
     p.gather = { hp: p.hp } as NonNullable<typeof p.gather>;
     wait(sim, 5);
     expect(p.hp).toBeCloseTo(p.gather.hp);
+  });
+});
+
+describe('mirror', () => {
+  it('sends the weather and animal levels to a guest', () => {
+    const sim = volcano(), guest = sim.addOrReconnectPlayer('guest', '손님');
+    Object.assign(guest, { x: sim.player.x, y: sim.player.y });
+    sim.spawnAnimal('firemane', sim.player.x + 2, sim.player.y, 4);
+    for (let t = 0; t < 4; t += 0.25) sim['tickClimate'](guest, 0.25);
+    const mirror = new GameSimulation(7, 256, { worldLayout: NEW_WORLD_LAYOUT, localPlayerId: 'guest' });
+    applyStatePacket(mirror, JSON.parse(JSON.stringify(buildStatePacket(sim, 1, 'guest'))));
+    expect([mirror.players.get('guest')!.climate, mirror.players.get('guest')!.exposure]).toEqual(['heat', 4]);
+    expect(mirror.enemies.find((e) => e.kind === 'firemane')).toMatchObject({ lv: 4, wild: true });
   });
 });

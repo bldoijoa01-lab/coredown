@@ -31,7 +31,7 @@ export const MATERIALS: Partial<Record<ItemId, { trait: Trait; points: number }>
   [ItemId.Twig]: m('speed', 0.6), [ItemId.Pebble]: m('knock', 0.6), [ItemId.Wood]: m('speed'), [ItemId.Stone]: m('knock'), [ItemId.CopperOre]: m('fire'),
   [ItemId.IronOre]: m('damage'), [ItemId.RareOre]: m('pierce'),
   [ItemId.GlowWood]: m('mend'), [ItemId.CrystalWood]: m('shock'),
-  [ItemId.IronIngot]: m('damage', 1.2), [ItemId.RareIngot]: m('pierce', 1.2), [ItemId.AlloyPlate]: m('damage', 1.6),
+  [ItemId.IronIngot]: m('damage', 1.2), [ItemId.Bronze]: m('fire', 1.4), [ItemId.SteelPlate]: m('damage', 1.4), [ItemId.RareIngot]: m('pierce', 1.2), [ItemId.AlloyPlate]: m('damage', 1.6),
   [ItemId.Plank]: m('speed', 1.3), [ItemId.SharpStone]: m('crit', 0.8), [ItemId.Rope]: m('tough', 0.8), [ItemId.Leather]: m('tough', 1.6),
   [ItemId.FineWood]: m('speed', 1.5), [ItemId.FineStone]: m('knock', 1.5), [ItemId.FineCrystal]: m('fire', 1.5),
   [ItemId.FineIron]: m('damage', 1.5), [ItemId.FineTitanium]: m('pierce', 1.5),

@@ -3,7 +3,7 @@ import { setLevel } from './statHelper';
 import {
   GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, createEmptyInput, createTileWithObject, deserializeSimulation, serializeSimulation, weaponFor,
 } from '../src/core';
-import { CRAFTED, PROCESSES, PROPS, craftedByItem } from '../src/core/combat/crafted';
+import { BLADES, CRAFTED, PLATES, PROCESSES, PROPS, craftedByItem, craftedItem, findCrafted } from '../src/core/combat/crafted';
 import { foodFor, toolFor, wearFor, withArrow } from '../src/core/combat/forge';
 import { Stock, packStock, ringLevel, unpackStock } from '../src/core/items/materialLevel';
 import { isStockItem } from '../src/core/simulation/build';
@@ -107,6 +107,32 @@ describe('손질', () => {
     expect(sim.stock.get(ItemId.Wood)).toBe(160);
     sim.cancelOrder('prep:trim');
     expect(sim.stock.get(ItemId.Wood)).toBe(200);
+  });
+
+  it('합금은 함께 드는 재료까지 쓰고, 취소하면 모두 돌려준다', () => {
+    const sim = smithy(), have = () => [ItemId.CopperOre, ItemId.TinOre, ItemId.Coal].map((id) => sim.stock.get(id) ?? 0);
+    setLevel(sim, 'craft', 15);
+    for (const id of [ItemId.CopperOre, ItemId.TinOre, ItemId.Coal]) sim.stock.set(id, 0);
+    sim.stock.put(ItemId.CopperOre, 30, 3);
+    sim.stock.put(ItemId.TinOre, 2, 1);
+    sim.stock.put(ItemId.Coal, 9, 1);
+    expect(sim.tryProcess('bronze', ItemId.CopperOre, 3, 3)).toBe(false);
+    expect(have()).toEqual([30, 2, 9]);
+    expect(sim.tryProcess('bronze', ItemId.CopperOre, 3, 2)).toBe(true);
+    expect(have()).toEqual([24, 0, 7]);
+    sim.cancelOrder('prep:bronze');
+    expect(have()).toEqual([30, 2, 9]);
+    expect(sim.tryProcess('bronze', ItemId.CopperOre, 3, 2)).toBe(true);
+    for (let t = 0; t < 30; t += 0.5) sim['tickWorkshops'](0.5);
+    // 레벨은 크리스탈을 따른다.
+    expect(sim.teamCount(ItemId.Bronze, undefined, 3)).toBe(2);
+  });
+
+  it('강철은 철보다 강하고 티타늄 합금판보다 약하다', () => {
+    const cut = (id: ItemId) => [BLADES[id]!.damage, PLATES[id]!.guard];
+    const [iron, steel, alloy] = [ItemId.IronIngot, ItemId.SteelPlate, ItemId.AlloyPlate].map(cut);
+    for (const i of [0, 1]) { expect(steel![i]!).toBeGreaterThan(iron![i]!); expect(steel![i]!).toBeLessThan(alloy![i]!); }
+    expect(craftedItem(findCrafted('pickaxe')!, [ItemId.SteelPlate, ItemId.Wood, ItemId.Fiber])).toBe(ItemId.IronPickaxe);
   });
 
   it('손질한 재료는 모두 쓰는 칸이 있다', () => {

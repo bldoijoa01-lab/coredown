@@ -1,4 +1,4 @@
-import { CRAFTED } from '../../core/combat/crafted';
+import { CRAFTED, PROCESSES, PROPS } from '../../core/combat/crafted';
 import { AMMO_COST, ASSEMBLY, BUILDINGS, CORE_FORTIFY_COST, CORE_UPGRADE_COSTS, CraftingSystem, ItemId, OUTPOST, RESEARCH, SMELTING, getItemDefinition } from '../../core';
 
 import { MATERIALS, TRAIT_NAMES } from '../../core/combat/forge';
@@ -14,7 +14,8 @@ export function currentUses(id: ItemId): { build: string[]; auto: string[]; craf
     build: [...BUILDINGS.filter((b) => has(b.cost)).map((b) => b.name), ...(has(OUTPOST.LINK_COST) ? ['장거리 전송'] : [])],
     auto: [...(has([...CORE_UPGRADE_COSTS[2], ...CORE_UPGRADE_COSTS[3]]) ? ['기지 올리기'] : []), ...(has(CORE_FORTIFY_COST) ? ['코어 강화'] : []),
       ...(AMMO_COST.pierce === id ? ['관통 포탄'] : []), ...(smelted ? [`용광로에서 ${nameOf(smelted[1])}`] : []), ...(has(ASSEMBLY.PARTS) ? ['조립기에서 기계 부품'] : []),
-      ...(AMMO_COST.flame === id ? ['화염탄·냉기탄'] : [])],
+      ...(AMMO_COST.flame === id ? ['화염탄·냉기탄'] : []),
+      ...PROCESSES.filter((p) => p.also && (p.from.includes(id) || has(p.also))).map((p) => `손질에서 ${nameOf(p.to)}`)],
     craft: [...new Set([...crafted.filter((r) => has(r.ingredients)).map((r) => r.outputId), ...CRAFTED.filter((c) => has(c.extra ?? [])).map((c) => c.item)])],
     research: RESEARCH.filter((r) => has(r.cost)).map((r) => r.name),
   };
@@ -23,7 +24,8 @@ export function currentUses(id: ItemId): { build: string[]; auto: string[]; craf
 function briefUse(id: ItemId): string {
   const { build, auto, craft, research } = currentUses(id);
   // 목재·돌처럼 어디에나 쓰는 것은 앞의 셋만 보여 준다.
-  return [...auto, ...build, ...craft.map(nameOf)].slice(0, research.length ? 2 : 3).concat(research.length ? ['연구'] : []).join(' · ');
+  const uses = [...auto, ...build, ...craft.map(nameOf)].slice(0, research.length ? 2 : 3).concat(research.length ? ['연구'] : []);
+  return (uses.length ? uses : Object.values(PROPS).some((t) => t[id]) ? ['골라 만들기'] : []).join(' · ');
 }
 
 /** 원정·보스에서 얻는 귀한 것. 창고에 늘면 쓰는 곳을 바로 보여 준다. */
