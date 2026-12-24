@@ -42,7 +42,7 @@ export interface StarterTask {
   readonly craft: boolean;
 }
 
-const GATHER = '나무·돌·풀을 우클릭해 채집해. 멀리 있어도 걸어가서 캐.';
+const GATHER = '나무·돌·풀을 눌러 채집해. 멀리 있어도 걸어가서 캐.';
 const CRATE_COUNT = 3;
 const SALVAGE = '추락한 함선 옆 화물 상자를 가리키고 우클릭을 눌러 열어. 안에 든 건 Shift+클릭으로 가방에 담아.';
 const NAMES: Partial<Record<ItemId, string>> = {
@@ -79,15 +79,14 @@ export function starterTask(s: StarterState): StarterTask | null {
   const done = [spear, s.hasCore, pickaxe, bench, furnace];
   if (teamAhead) {
     const need: readonly [ItemId, number][] = spear
-      ? [[ItemId.Wood, 3], [ItemId.Fiber, 2]]
-      : [[ItemId.Wood, 4], [ItemId.Stone, 2], [ItemId.Fiber, 2]];
+      ? [[ItemId.Wood, 4], [ItemId.Stone, 4], [ItemId.Fiber, 2]]
+      : [[ItemId.Wood, 4], [ItemId.Stone, 4], [ItemId.Fiber, 2]];
     const materials = need.map(([id, n]) => ({ name: NAMES[id] ?? '', have: Math.min(n, s.count(id)), need: n }));
     const craft = materials.every((m) => m.have >= m.need);
-    const item = spear ? '돌 곡괭이' : '목재/돌 창';
     return {
       step: spear ? 2 : 1, total: 2, materials, craft,
       title: `합류 준비: ${spear ? '곡괭이' : '창'} 만들기`,
-      how: `왔구나! 팀은 벌써 코어 Lv${s.coreLevel}, 포탑 ${s.turrets}개야. 네 장비부터 챙겨. ${craft ? `C를 눌러 ‘${item}’를 만들어.` : s.crates ? SALVAGE : GATHER}`,
+      how: `왔구나! 팀은 벌써 코어 Lv${s.coreLevel}, 포탑 ${s.turrets}개야. 네 장비부터 챙겨. ${craft ? `C를 눌러 ‘골라 만들기’에서 만들어.` : s.crates ? SALVAGE : GATHER}`,
     };
   }
   const step = done.indexOf(false) < 0 ? done.length : done.indexOf(false);
@@ -103,7 +102,7 @@ export function starterTask(s: StarterState): StarterTask | null {
   if (prologue && step >= done.length) return null;
   switch (step) {
     case 0: return task('몸을 지킬 창 만들기', `${s.shipBase ? '기지가 켜졌어, 잘했어.' : '들려? 살아 있구나! WASD로 움직여 봐.'} 뭐가 나올지 모르니 창부터 만들자. ${GATHER}`,
-      [[ItemId.Wood, 4], [ItemId.Stone, 2], [ItemId.Fiber, 2]], '재료는 다 모였네. C를 눌러 ‘목재/돌 창’을 만들어.');
+      [[ItemId.Wood, 4], [ItemId.Stone, 4], [ItemId.Fiber, 2]], '재료는 다 모였네. C를 눌러 ‘골라 만들기’에서 ‘창’을 만들어.');
     case 1:
       if (s.players > 1) {
         return task('기지 코어 설치하기', s.count(ItemId.CoreKit) > 0
@@ -112,7 +111,7 @@ export function starterTask(s: StarterState): StarterTask | null {
       }
       return task('기지 코어 설치하기', '이제 버틸 자리가 필요해. 1번을 누르고 빈 땅을 클릭해. 코어를 켜기 전엔 그놈들이 안 오니까 천천히 골라.');
     case 2: return task('돌 곡괭이 만들기', `코어 신호 잡혔어, 잘했어. 광석을 캐려면 곡괭이가 있어야 해. ${GATHER}`,
-      [[ItemId.Wood, 3], [ItemId.Fiber, 2]], '됐다. C를 눌러 ‘돌 곡괭이’를 만들어.');
+      [[ItemId.Wood, 4], [ItemId.Stone, 4], [ItemId.Fiber, 2]], '됐다. C를 눌러 ‘골라 만들기’에서 ‘곡괭이’를 만들어.');
     case 3: if (teammateMade('workbench', ItemId.WorkbenchItem)) {
         return task('작업대 기다리기', '동료가 작업대를 갖고 있어. 놓을 때까지 돌이랑 목재를 더 모아 둬.');
       }
@@ -127,7 +126,7 @@ export function starterTask(s: StarterState): StarterTask | null {
       : task('용광로 만들기', `광석을 녹일 불이 필요해. ${GATHER}`, [[ItemId.Stone, 10], [ItemId.Wood, 4]], '작업대 옆에서 C를 눌러 ‘용광로’를 만들어.');
     default: return s.count(ItemId.TurretItem) > 0
       ? task('포탑 세우기', '코어 근처에 세워. 세우면 탄약 없이 알아서 쏴.')
-      : task('첫 포탑 만들기', '함선 옆 붉은 광맥을 곡괭이로 캐 와.',
+      : task('첫 포탑 만들기', '함선 옆 붉은 광맥을 눌러 캐 와.',
         [[ItemId.CopperOre, 6], [ItemId.Stone, 5], [ItemId.Wood, 3]], '작업대 옆에서 C를 눌러 ‘기본 포탑’을 만들어. 거의 다 왔어.');
   }
 }
@@ -150,17 +149,17 @@ function landingTask(s: StarterState, total: number): StarterTask {
 export function lessonTask(s: { readonly step: LessonStep; readonly progress: number; readonly moved: boolean; readonly crates: number; readonly night: boolean; count(id: ItemId): number }): StarterTask {
   const say = (step: number, title: string, how: string, materials: StarterTask['materials'] = []): StarterTask => ({ step, total: 4, title, how, materials, craft: false });
   if (s.step === 'gather') {
-    if (!s.moved) return say(1, '몸부터 움직여 보기', '들려? 살아 있구나! 난 관제사 도담이야. 처음이니까 짧게 알려 줄게. 일단 WASD로 움직여 봐.');
-    return say(1, '나무와 돌 캐 보기', '좋아, 멀쩡하네. 나무랑 바위를 하나씩 우클릭해. 칸이 펼쳐지면 재료를 골라 캐면 돼. 조금 멀어도 알아서 걸어가.', [
+    if (!s.moved) return say(1, '몸부터 움직여 보기', '반가워! 난 관제사 도담이야. 내려가기 전에 여기 훈련장에서 몸부터 풀자. WASD로 움직여 봐.');
+    return say(1, '나무와 돌 캐 보기', '좋아! 나무랑 바위를 하나씩 눌러 봐. 육각형 칸이 펼쳐지면 재료를 골라. 하나씩 캐지고, 조금 멀어도 알아서 걸어가.', [
       { name: '나무 캐기', have: s.progress & LESSON.WOOD ? 1 : 0, need: 1 }, { name: '돌 캐기', have: s.progress & LESSON.STONE ? 1 : 0, need: 1 }]);
   }
   if (s.step === 'spear') {
-    const needs = [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.Fiber, count: 2 }];
+    const needs = [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 4 }, { id: ItemId.Fiber, count: 2 }];
     const ready = needs.every((n) => s.count(n.id) >= n.count);
-    return taskOf(s, 2, 4, '창 만들기', ready ? '재료는 다 모였네. C를 눌러 ‘목재/돌 창’을 만들어.' : s.crates ? '이제 창을 만들자. 모자란 건 함선 옆 화물 상자에 있어. 상자를 우클릭해 열고 Shift+클릭으로 가방에 담아.' : '이제 창을 만들자. 모자란 건 나무, 바위, 풀을 우클릭해 캐. 섬유는 풀에서 나와.', needs, true);
+    return taskOf(s, 2, 4, '창 만들기', ready ? '재료는 다 모였네. C를 눌러 ‘골라 만들기’에서 ‘창’을 골라. 날엔 돌, 자루엔 나무, 끈엔 섬유를 넣고 ‘만들기’를 누르면 돼.' : s.crates ? '이제 창을 만들자. 모자란 건 함선 옆 화물 상자에 있어. 상자를 우클릭해 열고 Shift+클릭으로 가방에 담아.' : '이제 창을 만들자. 모자란 건 나무, 바위, 풀을 눌러 캐. 섬유는 풀에서 나와.', needs, true);
   }
   if (s.step === 'foe') return say(3, '작은 적 하나 잡기', s.night ? '놈들이 와 있어! 창을 들고 하나만 향해 클릭해서 찔러.' : '저기 작은 놈 하나가 너한테 와. 창을 고르고 놈을 향해 클릭해서 찔러. 약하니까 겁먹지 마.');
-  return say(4, '직업 고르기', '잘했어, 이제 어엿한 개척자야! 마지막으로 뭘 잘하고 싶은지 골라 봐. 그다음엔 가방의 ‘스탯’에서 하나씩 열면 돼.');
+  return say(4, '직업 고르기', '잘했어, 이제 어엿한 개척자야! 마지막으로 직업을 골라. 고르면 바로 착륙이야. 그다음엔 가방의 ‘스탯’에서 하나씩 열면 돼.');
 }
 
 const taskOf = (s: Pick<StarterState, 'count'>, step: number, total: number, title: string, how: string, needs: readonly { id: ItemId; count: number }[] = [], craft = false): StarterTask => {
@@ -176,14 +175,14 @@ function teamTask(s: StarterState): StarterTask | null {
   const landing = s.hasCore ? null : landingTask(s, total);
   if (landing && landing.step < 3) return landing;
   if (!SPEARS.some((id) => s.count(id) > 0)) {
-    return taskOf(s, 3, total, '몸을 지킬 창 만들기', '서두를 것 없어. 창을 만들 때까지 해는 안 져. C를 눌러 ‘목재/돌 창’부터 만들어. 재료는 화물 상자에서 챙긴 걸로 충분해.',
-      [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 2 }, { id: ItemId.Fiber, count: 2 }], true);
+    return taskOf(s, 3, total, '몸을 지킬 창 만들기', '서두를 것 없어. 창을 만들 때까지 해는 안 져. C를 눌러 ‘골라 만들기’에서 ‘창’부터 만들어. 재료는 화물 상자에 있던 걸로 충분해.',
+      [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 4 }, { id: ItemId.Fiber, count: 2 }], true);
   }
   if (landing) return { ...landing, step: 4 };
   if (s.night) return taskOf(s, 6, total, '첫 밤은 창으로!', '온다! 화살표가 가리키는 쪽이야. 창을 들고 놈을 향해 클릭해서 찔러. 기지 곁에서 싸우면 기지도 같이 쏴 줘.');
   if (!PICKAXES.some((id) => s.count(id) > 0)) {
-    return taskOf(s, 5, total, '돌 곡괭이 만들기', '오늘 밤은 창 하나로 버틸 거야. 해 지기 전에 곡괭이부터 챙기자. C를 눌러 ‘돌 곡괭이’를 만들어.',
-      [{ id: ItemId.Wood, count: 3 }, { id: ItemId.Fiber, count: 2 }], true);
+    return taskOf(s, 5, total, '돌 곡괭이 만들기', '오늘 밤은 창 하나로 버틸 거야. 해 지기 전에 곡괭이부터 챙기자. C를 눌러 ‘골라 만들기’에서 ‘곡괭이’를 만들어.',
+      [{ id: ItemId.Wood, count: 4 }, { id: ItemId.Stone, count: 4 }, { id: ItemId.Fiber, count: 2 }], true);
   }
   return taskOf(s, 5, total, '해 지기 전에 재료 모으기', '함선 옆 붉은 크리스탈을 캐 둬. 내일 이걸로 기지를 올리면 대포가 열려. 첫 밤은 약하니까 창으로 막을 수 있어.', CORE_UPGRADE_COSTS[2]);
 }
@@ -243,8 +242,8 @@ function prologueTask(s: StarterState): StarterTask | null {
   if (first) {
     return SPEARS.some((id) => s.count(id) > 0)
       ? say('첫 습격: 창으로 막기', '온다! 창을 고르고 놈을 향해 클릭해서 찔러. 기지 곁에 있으면 기지도 같이 쏴 줘.')
-      : say('첫 습격: 창부터 만들기', '놈들이 신호를 잡았어! C를 눌러 ‘목재/돌 창’을 만들어. 재료는 화물 상자에 있었어.',
-        [[ItemId.Wood, 4], [ItemId.Stone, 2], [ItemId.Fiber, 2]]);
+      : say('첫 습격: 창부터 만들기', '놈들이 신호를 잡았어! C를 눌러 ‘골라 만들기’에서 ‘창’을 만들어. 재료는 화물 상자에 있었어.',
+        [[ItemId.Wood, 4], [ItemId.Stone, 4], [ItemId.Fiber, 2]]);
   }
   if (second) {
     return s.turrets === 0

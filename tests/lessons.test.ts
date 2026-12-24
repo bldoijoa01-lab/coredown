@@ -6,7 +6,7 @@ import { applyClientAction, applyStatePacket, buildStatePacket } from '../src/co
 import { lessonTask } from '../src/client/ui/starterTask';
 
 const fresh = () => new GameSimulation(7, 256, { worldLayout: NEW_WORLD_LAYOUT });
-const dig = (sim: GameSimulation, id: ItemId, p = sim.player) => sim['giveDrop'](p, p.currentTileCoord, id, 1, true);
+const dig = (sim: GameSimulation, id: ItemId, p = sim.player) => sim['giveDrop'](p, p.currentTileCoord, id, 0, 1, 1, true);
 const idle = (p: PlayerState): PlayerInputState => ({ ...createEmptyInput(p.selectedHotbarIndex), aimWorldX: p.x + 1, aimWorldY: p.y });
 const run = (sim: GameSimulation, seconds: number) => { for (let t = 0; t < seconds; t += 0.05) sim.tickMultiplayer(0.05, new Map(sim.getConnectedPlayers().map((p) => [p.id, idle(p)]))); };
 const foes = (sim: GameSimulation, id = sim.player.id) => sim.enemies.filter((e) => e.lesson === id);

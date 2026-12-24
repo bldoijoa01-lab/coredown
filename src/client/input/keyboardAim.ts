@@ -65,7 +65,8 @@ export function keyboardAim(sim: GameSimulation, facing: Point, kind: KeyAimKind
     }
     // 설치와 렌치·삽은 엉뚱한 칸을 건드리지 않게 바로 앞 칸만 쓴다.
     if (held.category === ItemCategory.Placeable || held.toolKind === ToolKind.Wrench || held.toolKind === ToolKind.Shovel) return front;
-    const tier = held.category === ItemCategory.Tool ? held.toolTier : ToolTier.Hand;
+    // 도구는 가방에만 있어도 채집에 쓰인다.
+    const tier = Math.max(ToolTier.Hand, ...p.inventory.getSlotsSnapshot().map((s) => { const d = getItemDefinition(s.id); return d.category === ItemCategory.Tool ? d.toolTier : ToolTier.Hand; }));
     const minable = (object: TileObjectType): boolean => {
       if (object === TileObjectType.None) return false;
       const def = getObjectDefinition(object);

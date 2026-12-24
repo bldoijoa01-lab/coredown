@@ -24,6 +24,8 @@ export interface IGameTransport {
   requestChooseJob(job: string): void;
   requestTree(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void;
   requestSkipLesson(): void;
+  /** 처음 온 사람이 훈련장으로 들어간다. */
+  requestTraining(): void;
   requestProcess(process: string, from: ItemId, lv: number, times: number): void;
   requestRepairWeapon(slot: number): void;
   requestTransferToChest(playerSlotIndex: number): number;
@@ -110,6 +112,9 @@ export class LocalTransport implements IGameTransport {
 
   public requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string, extra?: Forge['extra']): void {
     this.sim.tryAssemble(type, mats, lvs, undefined, name, extra);
+  }
+  public requestTraining(): void {
+    this.sim.enterTraining();
   }
   public requestSkipLesson(): void {
     this.sim.skipLesson();

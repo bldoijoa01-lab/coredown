@@ -381,7 +381,8 @@ export class PixiRenderer {
     }
     this.knownPlayers = new Set(online.map((p) => p.id));
     for (const p of online) {
-      if (this.holdArrivals || !this.arrivalQueue.delete(p.id)) continue;
+      // 훈련장에 있는 사람은 직업을 고르고 내려올 때 수송선을 보여 준다.
+      if (this.holdArrivals || p.layer > 0 || sim.needsTraining(p.id) || !this.arrivalQueue.delete(p.id) || p.layer !== sim.player.layer) continue;
       this.arrivals.get(p.id)?.destroy();
       this.arrivals.set(p.id, new ArrivalShip(this.objectLayer.container,
         { x: p.x * TILE_PX, y: (p.y + 0.15) * TILE_PX }, this.atlas.getPlayerTexture(p.color, p.visorColor)));
@@ -605,9 +606,11 @@ export class PixiRenderer {
 
     this.drawBarsAndReviveArcs(sim, dt);
 
-    this.atmosphere.timeOfDay = sim.timeOfDay;
+    // 훈련장은 늘 맑은 낮이다.
+    const indoors = sim.player.layer > 0, time = indoors ? 0.4 : sim.timeOfDay;
+    this.atmosphere.timeOfDay = time;
     this.objectLayer.lightScale = sim.hasCard('dim') ? CARD_FX.DIM_LIGHT : 1;
-    this.atmosphere.weather = sim.weather;
+    this.atmosphere.weather = indoors ? 'clear' : sim.weather;
     this.atmosphere.underground = sim.player.layer < 0 || sim.inDarkCave();
     this.atmosphere.update(
       dt,
@@ -624,7 +627,7 @@ export class PixiRenderer {
         : this.objectLayer.visibleLights,
     );
     if (this.atmosphere.effectsEnabled) {
-      this.castShadows.update(this.objectLayer.container, this.objectLayer.visibleLights, sim.timeOfDay, this.atmosphere.darkness,
+      this.castShadows.update(this.objectLayer.container, this.objectLayer.visibleLights, time, this.atmosphere.darkness,
         this.atmosphere.overcast, sim.player.layer < 0, this.objectLayer.flat);
     } else this.castShadows.hide();
     const night = this.atmosphere.darkness;
@@ -1337,7 +1340,7 @@ export class PixiRenderer {
       this.work(p, vis.held, vis.sprite, dt);
       if (vis.motion.rolling) vis.held.sprite.visible = false;
 
-      vis.label.set(p.name, p.visorColor ?? p.color, p.lifeState === 'downed', this.worldContainer.scale.x);
+      vis.label.set(sim.nights ? `Lv.${sim.playerLevel(p.id)} ${p.name}` : p.name, p.visorColor ?? p.color, p.lifeState === 'downed', this.worldContainer.scale.x);
       vis.label.x = vis.x * TILE_PX;
       vis.label.y = vis.y * TILE_PX - 21;
       vis.label.zIndex = (vis.y + 0.5) * 100 + 20;

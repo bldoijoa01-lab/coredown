@@ -38,7 +38,8 @@ describe('overhaul stage 1', () => {
   it('keeps parked items out of crafting and parked cards out of the draw', () => {
     const outputs = new core.CraftingSystem().recipes.map((r) => r.outputId);
     for (const id of [core.ItemId.GeneratorItem, core.ItemId.SolarPanelItem, core.ItemId.OxygenTank, core.ItemId.Bread]) expect(outputs).not.toContain(id);
-    expect(outputs).toContain(core.ItemId.WoodSpear);
+    // 창과 도구는 재료를 골라 만든다.
+    expect(outputs).not.toContain(core.ItemId.WoodSpear);
     expect(outputs).not.toContain(core.ItemId.TurretItem);
     for (let night = 1; night < 30; night++) {
       for (const id of core.drawCards([], 4, (salt) => ((salt * 37 + night * 11) % 97) / 97, [], night)) expect(core.isParkedCard(id)).toBe(false);
@@ -125,7 +126,7 @@ describe('overhaul stage 2', () => {
     p.inventory.replaceAllSlots(p.inventory.getSlotsSnapshot().map((_, i) =>
       i === p.selectedHotbarSlot ? { id: core.ItemId.StonePickaxe, count: 1 } : { id: core.ItemId.None, count: 0 }));
     p.x = vein.x + 1.5; p.y = vein.y + .5;
-    for (let i = 0; i < 40; i++) sim.tick(.5, { ...core.createEmptyInput(), aimWorldX: vein.x + .5, aimWorldY: vein.y + .5, primaryPressed: true, primaryHeld: true });
+    for (let i = 0; i < 40; i++) sim.tick(.5, { ...core.createEmptyInput(), aimWorldX: vein.x + .5, aimWorldY: vein.y + .5, interactPressed: i < 2 });
     expect(p.inventory.countOf(core.ItemId.CopperOre)).toBeGreaterThan(1);
     expect(sim.world.getTile(vein).object).toBe(core.TileObjectType.CopperOreWall);
     p.x = base.x + 1.5; p.y = base.y + .5;

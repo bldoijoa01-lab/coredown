@@ -35,7 +35,7 @@ export function footingOf(ground: GroundType, wet: boolean): Footing {
 export type Habitat = 'meadow' | 'rocks' | 'glow' | 'volcano' | 'cave';
 
 export function habitatOf(biome: BiomeType, layer: number): Habitat {
-  if (layer !== 0) return 'cave';
+  if (layer < 0) return 'cave';
   if (biome === BiomeType.VolcanicZone) return 'volcano';
   if (biome === BiomeType.GlowingForest) return 'glow';
   return biome === BiomeType.LandingPlains ? 'meadow' : 'rocks';

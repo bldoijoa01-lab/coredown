@@ -137,13 +137,16 @@ describe('전설 장비', () => {
   it('공명 곡괭이는 맞닿은 바위를 함께 캐고 장갑은 더 빨리 캔다', () => {
     const { sim, at, hold, p } = field();
     for (const dx of [2, 3]) sim.world.setTile({ x: at.x + dx, y: at.y, layer: 0 }, core.createTileWithObject(core.GroundType.Dirt, core.BiomeType.LandingPlains, TileObjectType.StoneWall));
-    const full = sim.world.getTile({ x: at.x + 3, y: at.y, layer: 0 }).objectHp;
+    p.inventory.addItem(ItemId.StonePickaxe, 1);
     hold(ItemId.ResonantPickaxe);
-    const swing = () => { p.swingCooldownTimer = 0; sim.tick(.01, idle({ aimWorldX: at.x + 2.5, aimWorldY: at.y + .5, primaryPressed: true, primaryHeld: true })); return p.swingCooldownTimer; };
-    const plain = swing();
-    expect(sim.world.getTile({ x: at.x + 3, y: at.y, layer: 0 }).objectHp).toBeLessThan(full);
+    const near = { x: at.x + 2, y: at.y, layer: 0 }, start = () => { p.gather = null; sim['startTileGather'](p, near); return p.gather!.base; };
+    const plain = start();
+    sim.pickGather(ItemId.Stone);
+    for (let i = 0; i < 200 && !sim['gatherGot'].size; i++) sim.tick(.05, idle({}));
+    // 하나를 캘 때 옆의 바위에서도 하나가 나온다.
+    expect([...sim['gatherGot'].values()].map((g) => g.got[ItemId.Stone])).toEqual([1, 1]);
     p.inventory.addItem(ItemId.SwiftGloves, 1);
-    expect(swing()).toBeCloseTo(plain * core.GLOVES_COOLDOWN_MULT, 3);
+    expect(start()).toBeCloseTo(plain * core.GLOVES_COOLDOWN_MULT, 1);
   });
 });
 

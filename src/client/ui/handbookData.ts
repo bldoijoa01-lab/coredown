@@ -7,7 +7,7 @@ import {
 import { FARM } from '../../core/simulation/farming';
 import { MATERIALS, TRAIT_NAMES } from '../../core/combat/forge';
 import { SMALLS, TREE, TREE_COST, pointsFor } from '../../core/simulation/statTree';
-import { COOK, COOK_TOP, JOB_LEVEL, STATS, STAT_IDS, STAT_TOP, processNeed, unlockName } from '../../core/simulation/skills';
+import { PLAYER_LEVEL, COOK, COOK_TOP, JOB_LEVEL, STATS, STAT_IDS, STAT_TOP, processNeed, unlockName } from '../../core/simulation/skills';
 import { CRAFTED, PROCESSES, PROPS, PROP_NAMES, craftedByItem, type Prop } from '../../core/combat/crafted';
 import { LEVEL_RINGS, TOP_LEVEL } from '../../core/items/materialLevel';
 import { REGIONS } from '../../core/simulation/outposts';
@@ -132,11 +132,11 @@ const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.Carapace]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
   [ItemId.VenomSac]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
   [ItemId.BigBone]: [['사람이 잡은 적의 사체를 우클릭해 채집']],
-  [ItemId.FineWood]: [['손으로 우클릭 채집하면 가끔 창고에 들어와요']],
-  [ItemId.FineStone]: [['손으로 우클릭 채집하면 가끔 창고에 들어와요']],
-  [ItemId.FineCrystal]: [['손으로 우클릭 채집하면 가끔 창고에 들어와요']],
-  [ItemId.FineIron]: [['손으로 우클릭 채집하면 가끔 창고에 들어와요']],
-  [ItemId.FineTitanium]: [['손으로 우클릭 채집하면 가끔 창고에 들어와요']],
+  [ItemId.FineWood]: [['캐다 보면 가끔 나와 창고에 들어와요']],
+  [ItemId.FineStone]: [['캐다 보면 가끔 나와 창고에 들어와요']],
+  [ItemId.FineCrystal]: [['캐다 보면 가끔 나와 창고에 들어와요']],
+  [ItemId.FineIron]: [['캐다 보면 가끔 나와 창고에 들어와요']],
+  [ItemId.FineTitanium]: [['캐다 보면 가끔 나와 창고에 들어와요']],
   [ItemId.Crystal]: [['밤에 노려진 전초기지를 곁에서 지키면 새벽에 창고로 들어와요'], ['결정 동굴의 광맥을 캐기 (2시대부터)']],
   [ItemId.RareOre]: [[goto('nest', '큰 외계 둥지'), ' 파괴']],
   [ItemId.BatteryItem]: [['함선 잔해 보상, 화물칸 상자']],
@@ -244,11 +244,11 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.Carapace]: '사람이 잡은 벌레에게서 채집해요. 무기에 ‘방어’ 특성을 줘요.',
   [ItemId.VenomSac]: '벌레에게서 가끔, 포자 괴수에게서 늘 나와요. 무기에 ‘독’ 특성을 줘요.',
   [ItemId.BigBone]: '중장갑 괴수와 공성 대장에게서 채집해요. 무기에 ‘묵직함’ 특성을 줘요.',
-  [ItemId.FineWood]: '나무를 손으로 채집하면 가끔 나와요. 더 강한 ‘가벼움’ 특성이에요.',
-  [ItemId.FineStone]: '바위를 손으로 채집하면 가끔 나와요. 더 강한 ‘묵직함’ 특성이에요.',
-  [ItemId.FineCrystal]: '크리스탈을 손으로 채집하면 가끔 나와요. 더 강한 ‘뜨거움’ 특성이에요.',
-  [ItemId.FineIron]: '철 광맥을 손으로 채집하면 가끔 나와요. 더 강한 ‘단단함’ 특성이에요.',
-  [ItemId.FineTitanium]: '티타늄 광맥을 손으로 채집하면 가끔 나와요. 더 강한 ‘예리함’ 특성이에요.',
+  [ItemId.FineWood]: '나무를 채집하다 보면 가끔 나와요. 더 강한 ‘가벼움’ 특성이에요.',
+  [ItemId.FineStone]: '바위를 채집하다 보면 가끔 나와요. 더 강한 ‘묵직함’ 특성이에요.',
+  [ItemId.FineCrystal]: '크리스탈을 채집하다 보면 가끔 나와요. 더 강한 ‘뜨거움’ 특성이에요.',
+  [ItemId.FineIron]: '철 광맥을 채집하다 보면 가끔 나와요. 더 강한 ‘단단함’ 특성이에요.',
+  [ItemId.FineTitanium]: '티타늄 광맥을 채집하다 보면 가끔 나와요. 더 강한 ‘예리함’ 특성이에요.',
   [ItemId.Crystal]: '전초기지를 지키거나 결정 동굴에서 얻어요. 로켓 연료와 무기의 ‘전기’ 특성에 들어가요.',
   [ItemId.MechanicalPart]: '고급 설비와 로켓에 들어가는 부품이에요.',
   [ItemId.RocketPadItem]: '행성을 떠나는 로켓의 발사대예요.',
@@ -440,7 +440,8 @@ const topics: Entry[] = [
     legend: ['first-day', '첫 개척단은 첫날 밤 불을 끄지 않아 살았다고도, 그래서 들켰다고도 한다.'],
   }),
   topic('살아남기', 'controls', '조작', {
-    what: [['PC: WASD 이동 · Shift 구르기 · 좌클릭 채집·공격·설치 · 우클릭 사용 · E 가방 · C 제작 · Q 작업·전투 전환'],
+    what: [['PC: WASD 이동 · Shift 구르기 · 좌클릭 채집·공격·설치 · 우클릭 채집·사용 · E 가방 · C 제작 · Q 작업·전투 전환'],
+      ['나무·바위·풀·광맥·사체를 누르면 육각형 칸이 펼쳐져요. 재료를 고르면 하나씩 캐고, 다 떨어지면 다음 재료로 넘어가요. 캐다 보면 가끔 좋은 재료가 나와요. 도구는 가방에만 있어도 알아서 꺼내 써요.'],
       ['무기가 없어도 적 가까이에서 좌클릭하면 맨손으로 때려요. 약하지만 빨라요. 창은 더 멀리, 더 세게 닿아요.'],
       ['마우스 없이: F 꾹 채집·공격·설치(좌클릭) · G 사용(우클릭). 바라보는 쪽을 알아서 겨누고, 마우스를 움직이면 마우스 조준으로 돌아와요.'],
       ['M 지도 · H 기지 귀환(신호기) · L 도전과제 · B 안내서 · F4 신호 원인 · V 몰입 모드 · P 핑 · Enter 팀 채팅 · Esc 메뉴'],
@@ -484,7 +485,7 @@ const topics: Entry[] = [
       ['재료마다 특성이 있어요. 같은 특성이 겹치거나 짝이 맞으면 더 세져요.'],
       ['무기·도구·옷을 만들수록 ', goto('skills', '제작 스탯'), '이 올라요. 포인트로 만든 것의 힘과 내구를 키워요.'],
       ['무기·도구·옷은 쓸 때마다 닳아요. 다 닳으면 힘이 절반이 돼요. 제작소 곁에서 ‘내 물건 고치기’로 고쳐요.']],
-    tips: [['맨손 창·돌 도구·화살은 ‘전체’ 목록에서 재료를 고르지 않고 바로 만들 수 있어요.'], ['만든 무기를 들고 동료를 우클릭하면 선물해요. 만든 사람 이름이 남아요.']],
+    tips: [['창과 도구는 처음부터 재료를 골라 어디서든 바로 만들어요. 날에 쇠붙이를 넣을 때만 제작소 곁이어야 해요.'], ['만든 무기를 들고 동료를 우클릭하면 선물해요. 만든 사람 이름이 남아요.']],
   }),
   topic('살아남기', 'prepare', '재료 손질', {
     what: [['제작소 곁에서 C를 눌러 ‘손질’에서 재료를 다듬어요. 여러 개를 맡겨 두고 다른 일을 해도 돼요.'],
@@ -493,7 +494,8 @@ const topics: Entry[] = [
   }),
   topic('살아남기', 'skills', '직업·스탯과 옷차림', {
     what: [[`스탯은 ${STAT_IDS.map((id) => STATS[id].name).join('·')} 넷이고 ${STAT_TOP}까지 올라요. 사람마다 따로 쌓이고 쓰러져도 줄지 않아요.`],
-      [`레벨이 오르면 포인트를 ${TREE.LEVEL_POINTS}점, 5의 배수에서는 ${TREE.FIVE_POINTS}점 받아요. 모두 ${pointsFor(STAT_TOP) * STAT_IDS.length}점이고 다 찍는 데는 ${TREE_COST}점이 들어요. 잘 골라 찍어요.`],
+      [`이름 옆의 ‘Lv.’은 플레이어 레벨이에요. 무엇을 해도, 밤을 버텨도 올라요. ${PLAYER_LEVEL.TOP}까지이고 오를 때마다 최대 체력이 ${PLAYER_LEVEL.HP} 늘고 체력이 가득 차요.`],
+      [`스탯 레벨이 오르면 포인트를 ${TREE.LEVEL_POINTS}점, 5의 배수에서는 ${TREE.FIVE_POINTS}점 받아요. 모두 ${pointsFor(STAT_TOP) * STAT_IDS.length}점이고 다 찍는 데는 ${TREE_COST}점이 들어요. 잘 골라 찍어요.`],
       [`가방의 ‘스탯’에서 칸을 찍어요. 큰 칸은 그 레벨이 되고 같은 줄의 작은 칸을 ${TREE.NEED_SMALL}개 넘게 찍어야 열려요. 다음 줄은 앞의 큰 칸을 찍으면 가요.`],
       [`찍은 칸은 연구 시간이 지나야 열려요. 한 번에 하나씩, ${TREE.QUEUE}개까지 줄 세워요. 게임을 꺼 둬도 시간이 흘러요.`],
       ['하루에 한 번 ‘다시 찍기’로 모두 돌려받아요. 직업이 연 칸은 남고, 다시 찍은 칸은 연구도 다시 해요.'],

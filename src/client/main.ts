@@ -22,6 +22,8 @@ import {
   type Difficulty,
   type GameSimulation,
   type IGameTransport,
+  type PlayerInputState,
+  ItemCategory,
   type SaveReason,
   type WorldSaveSnapshot,
 } from '../core';
@@ -30,6 +32,7 @@ import { MoodPicker } from './audio/mood';
 import { footingOf, habitatOf, materialOf } from './audio/material';
 import { listenAround, type Nearby } from './audio/nearby';
 import { landscape } from './render/landscape';
+import { isToolGear } from '../core/simulation/tools';
 import type { TurretKind } from '../core/simulation/build';
 import { playIntroCutscene } from './ui/introCutscene';
 import { BrowserInput } from './input/browserInput';
@@ -288,6 +291,22 @@ async function bootstrap(): Promise<void> {
     gameRoot.classList.toggle('arriving', profile.shake);
   };
 
+  // 처음 온 사람은 훈련장에서 배우고 직업을 고른 뒤에 착륙한다.
+  let training = false, trainingAskedAt = -Infinity, landingNext: 'crash' | 'ship' | null = null;
+  const land = (kind: 'crash' | 'ship'): void => { if (kind === 'crash') playLanding(); else renderer.playArrival(transport.getSimulation().localPlayerId); };
+  const welcome = (kind: 'crash' | 'ship'): void => {
+    const sim = transport.getSimulation();
+    if (sim.player.layer > 0) { landingNext = kind; return; }
+    if (!sim.needsTraining()) { land(kind); return; }
+    landingNext = kind;
+    askTraining();
+  };
+  const askTraining = (): void => { trainingAskedAt = performance.now(); transport.requestTraining(); };
+  const followTraining = (sim: GameSimulation): void => {
+    if (sim.player.layer > 0) { if (!training) { training = true; arrive(); } return; }
+    if (training) { training = false; land(landingNext ?? 'ship'); landingNext = null; return; }
+    if (sim.needsTraining() && sim.player.isAlive && performance.now() - trainingAskedAt > 2000) askTraining();
+  };
   const switchTransport = (
     nextTransport: IGameTransport,
     worldId: string,
@@ -305,6 +324,8 @@ async function bootstrap(): Promise<void> {
     transport = nextTransport;
     currentWorldId = worldId;
     currentWorldName = worldName;
+    training = false;
+    landingNext = null;
     autosaveTimer = 0;
 
     const sim = transport.getSimulation();
@@ -616,7 +637,7 @@ async function bootstrap(): Promise<void> {
         ...opts,
         worldId,
       });
-      playLanding();
+      welcome('crash');
     },
     onLoadWorld: async (worldId, mode, wsUrl) => {
       const snap = await store.loadWorld(worldId);
@@ -641,7 +662,7 @@ async function bootstrap(): Promise<void> {
           playerName: identity.playerName,
         });
         switchTransport(ws, `room-${ws.roomCode}`, `방 ${ws.roomCode}`);
-        renderer.playArrival(ws.getSimulation().localPlayerId);
+        welcome('ship');
         if (ws.journal) hud.journal.open();
         hud.showToast(`WebSocket 방 '${ws.roomCode}' 합류 완료!`, 3.2);
       } else {
@@ -652,7 +673,7 @@ async function bootstrap(): Promise<void> {
           playerName: identity.playerName,
         });
         switchTransport(rtc, `room-${rtc.roomCode}`, `방 ${rtc.roomCode}`);
-        renderer.playArrival(rtc.getSimulation().localPlayerId);
+        welcome('ship');
         hud.showToast(`WebRTC P2P 방 '${rtc.roomCode}' 합류 완료!`, 3.2);
       }
     },
@@ -768,9 +789,8 @@ async function bootstrap(): Promise<void> {
     entered: (ws, roomName) => {
       switchTransport(ws, `room-${ws.roomCode}`, roomName);
       // 대기실에서 함께 출발하면 착륙 장면을, 나중에 들어오면 합류 수송선을 보여 준다.
-      if (ws.crew?.landing) playLanding();
-      else {
-        renderer.playArrival(ws.localPlayerId);
+      welcome(ws.crew?.landing ? 'crash' : 'ship');
+      if (!ws.crew?.landing) {
         if (ws.journal) hud.journal.open();
       }
       hud.showToast(`'${roomName}'에 들어왔어요.`, 3.2);
@@ -900,6 +920,19 @@ async function bootstrap(): Promise<void> {
       || at.layer === 0 && [...sim.siteMarks, ...sim.dayEvents].some((e) => Math.hypot(e.x - x, e.y - y) < 1.2)) return null;
     return renderer.gatherableAt(x, y);
   };
+  /** 채집물을 누른 좌클릭은 채집 창을 연다. 놓을 물건·음식을 들었거나 싸우는 중이면 그대로 둔다. */
+  let clickedNode = false;
+  const clickToGather = (sim: GameSimulation, input: PlayerInputState): PlayerInputState => {
+    if (!input.primaryHeld && !input.primaryPressed) clickedNode = false;
+    if (input.primaryPressed) {
+      const held = getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id), weapon = held.category === ItemCategory.Weapon;
+      const busy = held.category === ItemCategory.Placeable || held.category === ItemCategory.Food || held.toolKind === ToolKind.Wrench || isToolGear(held.id) || hud.hasBlockingPanel()
+        || sim.enemies.some((e) => e.layer === sim.player.layer && (Math.hypot(e.x - input.aimWorldX, e.y - input.aimWorldY) < 1.5 || Math.hypot(e.x - sim.player.x, e.y - sim.player.y) < (weapon && !e.wild ? 7 : 2)));
+      clickedNode = !busy && !!pointedGatherable(sim, input.aimWorldX, input.aimWorldY);
+      if (clickedNode) return { ...input, primaryPressed: false, primaryHeld: false, interactPressed: true };
+    }
+    return clickedNode ? { ...input, primaryHeld: false } : input;
+  };
   const promptTile = (sim: GameSimulation, x: number, y: number) => {
     const at = pointedGatherable(sim, x, y);
     return at ? { x: at.x, y: at.y, layer: sim.player.layer } : sim.getAimedTile(x, y);
@@ -923,6 +956,7 @@ async function bootstrap(): Promise<void> {
     const autoAim = touchInteract && getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind !== ToolKind.Wrench
       ? nearestInteractable(sim) ?? nearestGatherable(sim, KEY_GATHER_RANGE) : null;
     let frameInput = autoAim ? { ...polled, aimWorldX: autoAim.x, aimWorldY: autoAim.y } : polled;
+    if (inSession) frameInput = clickToGather(sim, frameInput);
     // 건물을 들고 있으면 놓을 자리를 미리 보여 준다.
     const holding = inSession ? buildingForItem(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id) : undefined;
     if (inSession && frameInput.interactPressed) {
@@ -982,7 +1016,8 @@ async function bootstrap(): Promise<void> {
 
     const blocked = portraitTouch.matches || lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen || hud.isHandbookOpen;
     chat.setEnabled(inSession && !blocked && transport.mode !== 'local');
-    dayBanner.update(inSession ? transport.getSimulation() : null, blocked || hud.hasBlockingPanel());
+    if (inSession && !cinematic) followTraining(transport.getSimulation());
+    dayBanner.update(inSession && !training ? transport.getSimulation() : null, blocked || hud.hasBlockingPanel());
     presence.update(transport.getSimulation(), inSession && transport.mode !== 'local', !blocked);
     touchControls?.setEnabled(inSession && !blocked && !hud.hasBlockingPanel());
     if (inSession) touchControls?.updateSkills(sim);
@@ -1017,7 +1052,7 @@ async function bootstrap(): Promise<void> {
 
     // 멀리서 혼자 떠도는 놈이나 둥지 지킴이는 곁에 왔을 때만 싸움으로 친다.
     const near = (e: (typeof sim.enemies)[number]) => e.layer === sim.player.layer && Math.hypot(e.x - sim.player.x, e.y - sim.player.y) < 11;
-    const foes = inSession ? sim.enemies.filter((e) => !e.wild && ((!e.isNestGuard && !e.nightRoamer) || near(e))) : [];
+    const foes = inSession ? sim.enemies.filter((e) => !e.wild && (!training || near(e)) && ((!e.isNestGuard && !e.nightRoamer) || near(e))) : [];
     const bgmMode = moods.pick({
       inSession,
       silent: sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory || cinematic,

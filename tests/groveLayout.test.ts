@@ -56,13 +56,13 @@ describe('드문 자원 배치', () => {
     }
   });
 
-  it('창에 보이는 양과 실제로 받는 양이 같고, 때려 캐도 같다', () => {
+  it('창에 보이는 양과 실제로 받는 양이 같다', () => {
     const { sim, at } = lone(2, 0);
     sim.tick(0.05, { ...createEmptyInput(), aimWorldX: at.x + 0.5, aimWorldY: at.y + 0.5, interactPressed: true });
     const shown = sim.gatherInfo(sim.player.gather!)!.items[0]!;
     expect(shown).toMatchObject({ id: ItemId.Wood, count: sim.world.generator.dropsOf(TileObjectType.AlienTree).primary });
     const had = sim.player.inventory.countOf(ItemId.Wood);
-    sim['destroyTileObject'](at, sim.player, []);
+    sim['destroyTileObject'](at, sim.player);
     expect(sim.player.inventory.countOf(ItemId.Wood) - had).toBe(shown.count);
   });
 });

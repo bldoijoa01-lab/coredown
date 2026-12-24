@@ -35,6 +35,7 @@ export class JobPanel {
   public open(sim: GameSimulation): void {
     // beforeOpen이 화면을 다시 그리므로 먼저 적어 둬야 되풀이해 열지 않는다.
     this.asked = true;
+    this.readyAt = 0;
     this.on.beforeOpen();
     this.picked = null;
     this.root.hidden = false;
@@ -46,9 +47,10 @@ export class JobPanel {
     if (!sim.player.isAlive || !sim.nights || sim.jobOf()) { this.close(); return; }
     // 배우기를 마치거나 건너뛰면 저절로 뜬다. 캐릭터 탭에서는 언제든 연다.
     if (sim.lessonOf() !== 'job') return;
-    if (this.asked || this.isOpen) return;
+    // 훈련장에서는 직업을 골라야 내려가므로 닫아도 다시 띄운다.
+    if ((this.asked && sim.player.layer <= 0) || this.isOpen) return;
     if (busy) { this.readyAt = 0; return; }
-    this.readyAt ||= performance.now() + WAIT_MS;
+    this.readyAt ||= performance.now() + (sim.player.layer > 0 ? WAIT_MS / 3 : WAIT_MS);
     if (performance.now() >= this.readyAt) this.open(sim);
   }
 
@@ -71,7 +73,7 @@ export class JobPanel {
     later.onclick = () => this.close();
     go.disabled = !this.picked;
     go.onclick = () => { if (!this.picked) return; this.on.choose(this.picked); this.close(); };
-    foot.append(later, go);
+    foot.append(...(sim.player.layer > 0 ? [] : [later]), go);
     box.append(top, list, foot);
     this.root.replaceChildren(box);
   }

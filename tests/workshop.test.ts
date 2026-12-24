@@ -137,13 +137,13 @@ describe('만드는 과정', () => {
     sim.orderBuilding('cannon');
     sim['tickWorkshops'](2);
     const left = n.orders![0]!.left;
-    expect(sim.tryAssemble('spear', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], [])).toBe(true);
+    expect(sim.tryAssemble('club', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], [])).toBe(true);
     expect(n.orders![1]!.at).toBe(n.workshops![0]);
-    expect(sim.workJobs().map((j) => j.order.id)).toEqual(['arm:spear']);
+    expect(sim.workJobs().map((j) => j.order.id)).toEqual(['arm:club']);
     // 저장했다가 이어도 재료와 내구도를 기억한다.
     expect(core.cloneNights(JSON.parse(JSON.stringify(n))).orders![1]!.forge).toEqual(n.orders![1]!.forge);
     sim['tickWorkshops'](core.GEAR_SECONDS.workshop!);
-    expect(sim.player.inventory.countOf(ItemId.WoodSpear)).toBe(1);
+    expect(sim.player.inventory.countOf(ItemId.Club)).toBe(1);
     expect(sim.workJobs().map((j) => [j.order.id, j.order.left])).toEqual([['cannon', left]]);
   });
 });

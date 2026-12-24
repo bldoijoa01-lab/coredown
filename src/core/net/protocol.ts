@@ -79,6 +79,7 @@ export type PlayerAction =
   | { type: 'choose_job'; job: string }
   | { type: 'tree'; act: string; node?: number }
   | { type: 'skip_lesson' }
+  | { type: 'enter_training' }
   | { type: 'transfer_to_chest'; playerSlotIndex: number }
   | { type: 'transfer_to_player'; chestSlotIndex: number }
   | { type: 'sort_bag' }

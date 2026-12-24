@@ -58,8 +58,8 @@ describe('가방', () => {
     p.inventory.addItem(ItemId.Hide, 999);
     sim.dropBags.length = 0;
     const at = { x: Math.floor(p.x), y: Math.floor(p.y), layer: 0 };
-    sim['giveDrop'](p, at, ItemId.Stone, 5, true);
-    sim['giveDrop'](p, at, ItemId.Stone, 5, true);
+    sim['giveDrop'](p, at, ItemId.Stone, 0, 5, 5, true);
+    sim['giveDrop'](p, at, ItemId.Stone, 0, 5, 5, true);
     expect(sim.dropBags.map((b) => b.items)).toEqual([[expect.objectContaining({ id: ItemId.Stone, count: 10 })]]);
   });
 });

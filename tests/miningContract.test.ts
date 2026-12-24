@@ -77,16 +77,17 @@ describe('mining contract', () => {
     miner.inventory.setSlot(0, { id: ItemId.CopperPickaxe, count: 1 });
     sim.disconnectPlayer('peer');
     const veins = [point(-1), point(1), point(2), point(0, -1)];
-    // One swing per fixture vein; use the actual simulation mining path.
+    // One gather round per fixture vein; use the actual simulation gathering path.
     for (const coord of veins) sim.world.setTile(coord, { ...ground(TileObjectType.IronOreWall), objectHp: 1 });
     const open = new RoomHub({ store });
     await host.send(open, { type: 'ws_create', initialSnapshot: snapshot(sim) });
     const roomCode = host.latest('welcome').roomCode;
     const mine = async (hub: RoomHub, coord: ReturnType<typeof point>, player = host) => {
-      await player.send(hub, { type: 'input', input: { ...createEmptyInput(), aimWorldX: coord.x + .5, aimWorldY: coord.y + .5, primaryPressed: true } });
+      await player.send(hub, { type: 'input', input: { ...createEmptyInput(), aimWorldX: coord.x + .5, aimWorldY: coord.y + .5, interactPressed: true } });
       hub['tickRooms']();
+      await player.send(hub, { type: 'input', input: { ...createEmptyInput(), aimWorldX: coord.x + .5, aimWorldY: coord.y + .5, interactPressed: true } });
       // Use controlled elapsed simulation time rather than waiting on UI timing.
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 80; i++) {
         hub['lastTickTime'] = Date.now() - 100;
         hub['tickRooms']();
       }

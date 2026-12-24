@@ -164,6 +164,14 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 - 찍을 칸이 있으면(`sim.treeReady`) 가방 버튼에 점이 뜬다. 방으로 들어온 동작은 `applyClientAction`의 `wellFormed`가 먼저 거른다. 새 숫자 칸은 `NUMBERS`에 넣는다.
 - 테스트에서 칸까지 열려면 `tests/statHelper.ts`의 `setLevel`을 쓴다.
 
+훈련장·하나씩 채집·플레이어 레벨(2026-12-24 사용자 결정). 값은 초안이다. **위아래 설명의 '좌클릭 채굴'·'가끔 칸'·'첫날용 창·돌 도구·기본 화살 제작법'은 지금 게임에 없다.**
+
+- 자연물은 채집 창으로만 캔다. 좌클릭도 `main.ts`의 `clickToGather`가 채집으로 바꾸고, `handlePrimaryActionFor`는 자연물을 캐지 않는다. 철거는 좌클릭 그대로다.
+- 고른 재료는 하나씩 들어온다(`takeFromTile`, `unitSeconds`). 캔 수는 `got`에 있고 좋은 재료는 하나 캘 때마다 `unitChance`로 굴린다(`rollFinds`). 끝까지 캤을 때의 확률은 예전과 같다. 도구는 가방에서 가장 좋은 것을 쓴다(`toolSlotFor`).
+- 창·곡괭이·도끼·삽·렌치·화살은 기지가 없어도 골라 만든다. 제작대가 필요한지는 재료까지 보는 `stationOf(spec, mats)`로 묻는다.
+- 훈련장은 지상보다 위의 층(`layer > 0`)이고 사람마다 하나다(`trainingTile`, `enterTraining`·`leaveTraining`). 동굴은 `layer < 0`이므로 `layer !== 0`으로 동굴을 가리지 않는다. 습격 규모·투표·모두 쓰러짐은 `surfaceCrew()`로 센다. 짓기·팀 창고는 막혀 있다. 들어가기와 착륙 연출의 순서는 `main.ts`의 `welcome`·`followTraining`이 맡는다.
+- 플레이어 레벨(`PLAYER_LEVEL`, 50까지)은 `nights.levels`(키 `level:이름`)의 경험이고 `train`과 밤 버티기에서 오른다. 레벨마다 최대 체력 +1. 옛 저장은 `adoptLevels`가 스탯 경험으로 채운다.
+
 함선 모듈 제거(2026-12-23 사용자 결정). **아래 설명의 드론 격납고·통신 안테나·온실·안테나 원정지·폐광은 지금 게임에 없다.**
 
 - 옛 저장에 넣은 모듈 재료와 드론이 모은 것은 창고로 돌려주고 자리를 비운다(`adoptRemovedModules`). `TileObjectType`의 번호는 남겨 둔다.
