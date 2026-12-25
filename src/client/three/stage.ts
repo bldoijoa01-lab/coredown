@@ -2,11 +2,12 @@ import type { Container } from 'pixi.js';
 import * as THREE from 'three';
 import { TileObjectType as O, isCrashLayout, type GameSimulation, type TileCoord } from '../../core';
 import { landscape, useLandscape } from '../render/landscape';
+import { ContactMap, type Spot } from './contact';
 import { Figures } from './figures';
 import { Finish } from './finish';
 import { LampMap, type Lamp } from './lamps';
 import { shuttleModel } from './models';
-import { Scatter, cragHeight, isCrag, isTree, plant, type Planted } from './scatter';
+import { Scatter, cragHeight, isCrag, isTree, plant, shades, type Planted } from './scatter';
 import { RISEN, TILT, shared, solid } from './shade';
 import { Structures, isStructure, type Workings } from './structures';
 import { CHUNK, Ground, buildGround, water, type GroundPiece } from './terrain';
@@ -26,7 +27,7 @@ interface Piece { readonly x: number; readonly y: number; ground: GroundPiece; p
 interface Job { readonly key: string; readonly work: Generator<void, void> }
 /** 화면 위아래로 기울어 보이는 비율. 높이 1칸은 땅의 몇 칸을 가리는지. */
 export const SLOPE = RISEN / TILT;
-const REACH = 34, FAR = 130, MAX_RADIUS = 46;
+const FAR = 130, MAX_RADIUS = 46;
 const C = (tone: string): THREE.Color => new THREE.Color(tone);
 const DAY = { sun: C('#ffd693'), sky: C('#a9cfe0'), low: C('#a8935c'), back: C('#173a3a') }, DUSK = C('#ff9d55'), NIGHT = { sun: C('#6f9cff'), sky: C('#3d5fa8'), low: C('#2a2a55'), back: C('#0a1430') };
 
@@ -46,6 +47,11 @@ export class Stage {
   private readonly scatter = new Scatter();
   private readonly figures = new Figures();
   private readonly lamps = new LampMap();
+  private readonly contact = new ContactMap();
+  /** 심은 것이 바뀐 횟수. 그늘 그림을 다시 그릴 때를 안다. */
+  private grown = 0;
+  /** 그림자 그림이 덮는 반지름. 보이는 만큼만 덮어야 또렷하다. */
+  private reach = 0;
   private readonly sun = new THREE.DirectionalLight('#fff', 3);
   private readonly sky = new THREE.HemisphereLight('#fff', '#fff', 1);
   private readonly pieces = new Map<string, Piece>();
@@ -75,7 +81,7 @@ export class Stage {
     container.appendChild(this.canvas);
     this.finish = new Finish(this.renderer);
     this.sun.castShadow = true; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05;
-    Object.assign(this.sun.shadow.camera, { left: -REACH, right: REACH, top: REACH, bottom: -REACH, near: 1, far: FAR });
+    Object.assign(this.sun.shadow.camera, { near: 1, far: FAR });
     this.scene.background = new THREE.Color();
     this.scene.add(this.sun, this.sun.target, this.sky, this.scatter.group, this.figures.group);
   }
@@ -148,7 +154,7 @@ export class Stage {
       }
       if (this.job.work.next().done) this.job = null;
     }
-    if (this.refill && (done || budget < 100 || !this.job)) { this.scatter.fill([...this.pieces.values()].map((p) => p.planted.props)); this.refill = false; }
+    if (this.refill && (done || budget < 100 || !this.job)) { this.scatter.fill([...this.pieces.values()].map((p) => p.planted.props)); this.refill = false; this.grown++; }
   }
 
   private setDetail(detail: Detail): void {
@@ -176,15 +182,21 @@ export class Stage {
 
   private light(sky: Sky, view: View): number {
     const { sun, scene } = this, turn = -0.95 + (sky.time - 0.5) * 0.7, night = sky.night, mix = (to: THREE.Color, a: THREE.Color, b: THREE.Color): THREE.Color => to.copy(a).lerp(b, night);
-    // 그림자 그림도 한 칸씩만 옮겨 걸을 때 일렁이지 않게 한다.
-    const step = REACH * 2 / 2048 * 16, tx = Math.round(view.x / step) * step, tz = Math.round(view.y / step) * step, dim = 1 - sky.gray * 0.45;
-    sun.target.position.set(tx, 0, tz); sun.position.set(Math.sin(turn) * 60, 0.76 * 48, Math.cos(turn) * 24).normalize().multiplyScalar(62).add(sun.target.position);
+    const dim = 1 - sky.gray * 0.45, reach = Math.ceil((this.radius + 4) / 4) * 4, eye = sun.shadow.camera;
+    if (reach !== this.reach) { this.reach = reach; Object.assign(eye, { left: -reach, right: reach, top: reach, bottom: -reach }); eye.updateProjectionMatrix(); }
+    // 해가 보는 쪽의 도트에 맞춰서만 옮겨, 걸을 때 그림자 가장자리가 일렁이지 않게 한다.
+    const from = new THREE.Vector3(Math.sin(turn) * 60, 36.5, Math.cos(turn) * 24).normalize(), side = new THREE.Vector3(from.z, 0, -from.x).normalize(), over = new THREE.Vector3().crossVectors(from, side), dot = reach * 2 / sun.shadow.mapSize.x;
+    const here = new THREE.Vector3(view.x, this.eyeHeight, view.y), snap = (v: number): number => Math.round(v / dot) * dot;
+    sun.target.position.copy(side.clone().multiplyScalar(snap(here.dot(side)))).addScaledVector(over, snap(here.dot(over))).addScaledVector(from, here.dot(from));
+    sun.position.copy(from).multiplyScalar(62).add(sun.target.position);
     mix(sun.color, DAY.sun, NIGHT.sun).lerp(DUSK, sky.golden * 0.45); mix(this.sky.color, DAY.sky, NIGHT.sky); mix(this.sky.groundColor, DAY.low, NIGHT.low); mix(scene.background as THREE.Color, DAY.back, NIGHT.back);
-    sun.intensity = sky.dark ? 0 : (3.8 - night * 2.75) * dim * dim; this.sky.intensity = sky.dark ? 0.32 : (2.0 - night * 0.75) * (1 - sky.gray * 0.2);
+    sun.intensity = sky.dark ? 0 : (4.7 - night * 3.3) * dim * dim; this.sky.intensity = sky.dark ? 0.5 : (1.5 - night * 0.4) * (1 - sky.gray * 0.2);
     if (sky.dark) (scene.background as THREE.Color).set('#04060b');
     shared.uLampPower.value = sky.dark ? 2.3 : 0.25 + night * 1.9;
     water.uniforms.uSun!.value.setRGB(1.05 - night * 0.8, 1.05 - night * 0.7, 1.02 - night * 0.42).multiplyScalar(dim);
-    return Math.atan2(sun.position.x - tx, sun.position.z - tz);
+    shared.uCloud.value = sky.dark ? 0 : 0.45 * (1 - night) * (1 - sky.gray);
+    shared.uShade.value = sun.castShadow && !sky.dark ? 0.5 : 0.8;
+    return Math.atan2(from.x, from.z);
   }
 
   private rise(dt: number, more: boolean): void {
@@ -219,6 +231,8 @@ export class Stage {
     this.glow.push(...extra);
     this.lamps.draw(view.x, view.y, shared.uTime.value, this.lampScale === 1 ? this.glow : this.glow.map((l) => ({ ...l, radius: l.radius * this.lampScale })));
     this.figures.update(actors, this.ground, turn, this.sun.castShadow && !sky.dark, FAR - 1);
+    const { pieces, structures } = this;
+    this.contact.draw(view.x, view.y, turn, sky.dark || this.sun.castShadow ? 0 : 0.9 * (1 - sky.gray * 0.6), `${this.layer}:${this.grown}:${structures.version}`, function* (): Generator<Spot> { for (const p of pieces.values()) yield* shades(p.planted.props); yield* structures.spots(); }, this.figures.spots);
     this.rise(dt, detail !== 'low');
     const spot = (to: THREE.Vector3, x: number, y: number): void => { to.set(x, this.ground.stand(x, y) + 0.7, y).project(this.camera); to.set((to.x * 0.5 + 0.5) * this.finish.width, (to.y * 0.5 + 0.5) * this.finish.height, to.z * 0.5 + 0.5); };
     spot(shared.uHero.value, player.x, player.y); if (!player.isAlive) shared.uHero.value.z = -9;

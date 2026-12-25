@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Spot } from './contact';
 import { TileObjectType as O, footprintCenter, tileKey, type GameSimulation, type TileCoord, type TileSize } from '../../core';
 import type { Lamp } from './lamps';
 import { markModel, modelOf, type Model } from './models';
@@ -121,6 +122,14 @@ export class Structures {
     const mid = footprintCenter(plan.size), x = plan.x + mid.x, z = plan.y + mid.y;
     this.ghost.set.position.set(x, this.ground.height(x, z), z);
     for (const mesh of this.ghost.parts) mesh.material = plan.ok ? GHOST.yes : GHOST.no;
+  }
+
+  /** 서 있는 건물이 바뀔 때마다 달라지는 값. */
+  public get version(): string { let sum = 0; for (const b of this.built.values()) sum = (sum * 31 + b.coord.x * 7 + b.coord.y * 131 + 1) % 1e9; return `${this.built.size}:${sum}:${this.marks.size}`; }
+  /** 건물이 땅에 닿은 자리. */
+  public *spots(): Generator<Spot> {
+    for (const b of this.built.values()) { const { size } = this.sim.world.getTile(b.coord); yield { x: b.mid.x, z: b.mid.y, w: (size?.w ?? 1) + 0.6, d: (size?.h ?? 1) + 0.6, dark: 0.95, tall: b.model.high, square: true }; }
+    for (const { node } of this.marks.values()) yield { x: node.position.x, z: node.position.z, w: 1.2, d: 1, dark: 0.8, tall: 0 };
   }
 
   public update(dt: number, lamps: Lamp[]): void {
