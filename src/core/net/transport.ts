@@ -65,6 +65,10 @@ export interface IGameTransport {
   requestUpgradeBuilding(x: number, y: number): void;
   /** 함정·포탑 손보기(건설 10·25). */
   requestTuneBuilding(x: number, y: number): void;
+  /** 포탑 특화를 고른다. */
+  requestSpecialize(x: number, y: number, special: string): void;
+  /** 길들인 동물에 타거나 내린다. */
+  requestRide(): void;
   /** 코어 강화(건설 30). */
   requestFortifyCore(): void;
   requestSetAmmo(ammo: 'pierce' | 'flame' | 'frost'): void;
@@ -246,6 +250,14 @@ export class LocalTransport implements IGameTransport {
 
   public requestTuneBuilding(x: number, y: number): void {
     this.sim.tryTune(x, y);
+  }
+
+  public requestSpecialize(x: number, y: number, special: string): void {
+    this.sim.trySpecialize(x, y, special);
+  }
+
+  public requestRide(): void {
+    this.sim.tryRide();
   }
 
   public requestFortifyCore(): void {

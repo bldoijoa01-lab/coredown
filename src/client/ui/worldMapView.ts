@@ -28,9 +28,9 @@ const GROVE = { green: 0x3f6b2c, lemon: 0x9a9a34, amber: 0xb8712a, plum: 0x8d559
 const OBJECT: Partial<Record<TileObjectType, number>> = {
   [T.GlowTree]: 0x3cc2b4, [T.CrystalTree]: 0x9fd4ff, [T.WildBerry]: 0xa04a8c, [T.WildGrain]: 0xd9b44a, [T.WildMushroom]: 0x5fe0c8,
   [T.CopperOreWall]: 0xe04a64, [T.CrystalLump]: 0xe04a64, [T.IronOreWall]: 0xd8a27a, [T.IronLump]: 0xd8a27a, [T.RareOreWall]: 0xa9c8ff, [T.TitaniumLump]: 0xa9c8ff,
-  [T.CoalWall]: 0x232126, [T.BlackIronWall]: 0x5d7fe0, [T.FrostIronWall]: 0xc8f6ff, [T.DeepShaft]: 0x7cf2ff, [T.TinWall]: 0x6f7076, [T.QuartzWall]: 0x85798a, [T.GlitterRock]: 0xffe28a,
+  [T.CoalWall]: 0x232126, [T.BlackIronWall]: 0x5d7fe0, [T.FrostIronWall]: 0xc8f6ff, [T.HeartStoneWall]: 0xff6a3d, [T.DeepShaft]: 0x7cf2ff, [T.TinWall]: 0x6f7076, [T.QuartzWall]: 0x85798a, [T.GlitterRock]: 0xffe28a,
   [T.Core]: 0x7ff3ff, [T.WreckHull]: 0xb4c0bd, [T.ShipWreck]: 0xb4c0bd, [T.CargoCrate]: 0xe0793a, [T.CargoBulkhead]: 0x8f9a9c,
-  [T.WoodWall]: 0xc79a5c, [T.StoneWallBuilt]: 0xcfc9ba, [T.ReinforcedWall]: 0xe6ecee, [T.SteelWall]: 0xa9c4ea, [T.Gate]: 0xf0c878, [T.Torch]: 0xffc45a,
+  [T.WoodWall]: 0xc79a5c, [T.StoneWallBuilt]: 0xcfc9ba, [T.ReinforcedWall]: 0xe6ecee, [T.SteelWall]: 0xa9c4ea, [T.GreatWall]: 0x8fa3c4, [T.Gate]: 0xf0c878, [T.Torch]: 0xffc45a,
 };
 const STONE = 0x3d3a3a, STONE_LIT = 0x8d8675, BUILT = 0xffd78c;
 const WATER = 0x2c6d92, SHORE = 0x6fb0bd;

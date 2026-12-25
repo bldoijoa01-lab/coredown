@@ -118,6 +118,8 @@ export type PlayerAction =
   | { type: 'pick_research'; id: string | null }
   | { type: 'upgrade_building'; x: number; y: number }
   | { type: 'tune_building'; x: number; y: number }
+  | { type: 'specialize_turret'; x: number; y: number; special: string }
+  | { type: 'ride' }
   | { type: 'fortify_core' }
   | { type: 'set_ammo'; ammo: 'pierce' | 'flame' | 'frost' }
   | { type: 'vote_card'; index: number }
@@ -193,6 +195,9 @@ export interface SerializedPlayerLiveState {
   readonly parryCooldown?: number;
   readonly whirlTimer?: number;
   readonly whirlCooldown?: number;
+  readonly starTimer?: number;
+  readonly starCooldown?: number;
+  readonly riding?: boolean;
   readonly aimAngleRad: number;
   readonly activeHotbarSet: 0 | 1;
   readonly selectedHotbarIndex: number;

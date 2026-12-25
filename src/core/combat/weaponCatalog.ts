@@ -39,6 +39,8 @@ export interface WeaponDefinition {
   readonly burst?: { readonly radius: number; readonly damage: number };
   /** 중장갑의 앞면도 그대로 뚫는다. */
   readonly armorPierce?: boolean;
+  /** 화살이 더 꿰뚫는 적의 수. */
+  readonly through?: number;
 }
 
 /**
@@ -119,6 +121,14 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
   {
     id: 'halberd', itemId: ItemId.Halberd, displayName: '미늘창', kind: 'melee_arc', damage: 62, cooldown: 0.68, range: 3.3, arcRad: 2.3, knockback: 6,
     projectileSpeed: 0, ammoId: ItemId.None, consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#ffd9a0',
+  },
+  {
+    id: 'crossbow', itemId: ItemId.Crossbow, displayName: '석궁', kind: 'ranged', damage: 78, cooldown: 1.3, range: 15, arcRad: 0, knockback: 5,
+    projectileSpeed: 27, ammoId: ItemId.Arrow, consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#ffe0a8', armorPierce: true, through: 2,
+  },
+  {
+    id: 'beast_blade', itemId: ItemId.BeastBlade, displayName: '괴수검', kind: 'melee_arc', damage: 66, cooldown: 0.5, range: 2.6, arcRad: 2.2, knockback: 5,
+    projectileSpeed: 0, ammoId: ItemId.None, consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#ff9a72',
   },
   {
     id: 'storm_spear', itemId: ItemId.StormSpear, displayName: '천둥 창', kind: 'melee_thrust',

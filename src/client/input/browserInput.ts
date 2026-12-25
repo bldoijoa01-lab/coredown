@@ -15,6 +15,7 @@ export interface HudHotkeys {
   toggleHandbook: boolean;
   pingPressed: boolean;
   helpPressed: boolean;
+  ridePressed: boolean;
   escape: boolean;
 }
 
@@ -61,6 +62,7 @@ export class BrowserInput {
     toggleHandbook: false,
     pingPressed: false,
     helpPressed: false,
+    ridePressed: false,
     escape: false,
   };
 
@@ -96,6 +98,7 @@ export class BrowserInput {
   }
 
   public pressTouchDash(): void { this.dashQueued = true; }
+  public pressTouchRide(): void { this.hotkeys.ridePressed = true; }
   public pressTouchSkill(id: SkillId): void { this.skillQueued = id; this.skillByTouch = true; }
   public setTouchInteract(down: boolean): void {
     if (down && !this.touchInteractHeld) this.touchInteractQueued = true;
@@ -141,9 +144,11 @@ export class BrowserInput {
           else { this.keyInteractHeld = true; this.keyInteractQueued = true; }
           this.pointerAnchor = null;
           setKeyboardMode(true);
-        } else if (code === 'KeyX' || code === 'KeyZ' || code === 'KeyT' || code === 'KeyY') {
-          this.skillQueued = code === 'KeyX' ? 'slam' : code === 'KeyZ' ? 'rush' : code === 'KeyT' ? 'parry' : 'whirl';
+        } else if (code === 'KeyX' || code === 'KeyZ' || code === 'KeyT' || code === 'KeyY' || code === 'KeyU') {
+          this.skillQueued = code === 'KeyX' ? 'slam' : code === 'KeyZ' ? 'rush' : code === 'KeyT' ? 'parry' : code === 'KeyY' ? 'whirl' : 'star';
           this.skillByTouch = false;
+        } else if (code === 'KeyJ') {
+          this.hotkeys.ridePressed = true;
         } else if (code === 'KeyQ') {
           this.toggleSetQueued = true;
         } else if (code === 'KeyR') {
@@ -355,6 +360,7 @@ export class BrowserInput {
     this.hotkeys.toggleHandbook = false;
     this.hotkeys.pingPressed = false;
     this.hotkeys.helpPressed = false;
+    this.hotkeys.ridePressed = false;
     this.hotkeys.escape = false;
 
     return { input, hotkeys, touchInteract };

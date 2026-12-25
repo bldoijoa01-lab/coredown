@@ -208,7 +208,7 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 - 막아내기(T, `SKILLS.parry`)는 `damagePlayer`가 `parryTimer`를 보고 `parried`로 되받아친다. `bypassInvuln`인 피해는 못 막는다. T로 만들기 화면을 열던 단축키는 없앴다(C).
 - 건물의 `need`는 만드는 사람에게 필요한 건설 스탯 칸이다. `lockedBy(id, playerId)`에 사람을 넘겨야 한다. 투석 함정(`tickThrowers`)은 연결기가 필요 없다.
 
-60레벨 2단계 '41~50'(2026-12-25 사용자 결정). 값은 초안이다. **위의 '스탯 40까지'·'재료 레벨은 7까지'는 지금 게임과 다르다**(스탯 50, 재료 9, 160칸·받는 포인트 512). 3단계(51~60)는 사용자가 말하면 한다.
+60레벨 2단계 '41~50'(2026-12-25 사용자 결정). 값은 초안이다. **위의 '스탯 40까지'·'재료 레벨은 7까지'는 지금 게임과 다르다**(스탯 50, 재료 9, 160칸·받는 포인트 512).
 
 - 지하 3층은 `layer -3`(`underground.ts`의 `LAKE`)이고 좌표는 위층과 같다. 얼음 갱도는 `iceShaftAt()`, 열렸는지는 `elevator.lake`, 호수 주인을 잡은 날은 `elevator.lord`다. 갱도를 탈 수 있는지는 `shaftLock(자리, 사람)`(null이면 됨)로 묻고 `rideShaft(p, 자리)`로 탄다. 층마다의 재료 레벨 상한은 `layerTop(층)`이다. 짐승과 주인은 두 층 모두 `tickFloor`가 맡는다.
 - 호수의 추위는 `climateAt`이 갱도(`WARM_SHAFT`)와 횃불(`WARM_TORCH`) 둘레만 뺀다. 얼음(`GroundType.Ice`)은 꾸밈이고 걷는 규칙은 바닥과 같다.
@@ -216,6 +216,16 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 - 길들인 동물(`pets.ts`)은 `nights.pets`(키 `pet:이름`)에 종류와 레벨만 남고, 몸은 `sim.pets`에 있다(저장하지 않고 `tickPets`가 다시 만든다). `enemies`에 넣지 않으므로 맞지 않는다. 겨눈 동물은 `tameTarget`, 터치와 F·G의 자동 겨눔은 `weakBeastNear`다.
 - 회오리는 Y(`SKILLS.whirl`, `tickWhirl`)이고 도는 동안 걸을 수 있다. 무기를 바꾸면 멈춘다. 증기 포탑(`blowSteam`)은 `MeleeSwingEvent.skill`의 `'steam'`으로 화면에 알린다.
 - 전초기지의 채굴형·요새형은 `post.kind`를 바로 보지 말고 `isMine`·`isFort`로 묻는다(강화한 곳은 둘 다 참). 탐험복은 `Coat`이고 안감도 날씨를 온전히 막는다.
+
+60레벨 3단계 '51~60'(2026-12-25 사용자 결정). 값은 초안이다. **위의 '스탯 50까지'·'재료 9'·'160칸·받는 포인트 512'는 지금 게임과 다르다**(스탯 60, 재료 10, 192칸 1468점·받는 포인트 616). 플레이어 레벨은 60 그대로다. 칸 번호의 자리(48)가 꼭 찼으므로 더 올리려면 `PER_STAT`과 저장을 함께 바꿔야 한다.
+
+- 지하 2~4층은 `underground.ts`의 `FLOORS`(`DEEP`·`LAKE`·`HEART`) 한 줄씩이다. 갱도는 `ensureShafts`가 만들고 자리는 `shaftOf(층)`, 누른 자리의 층은 `shaftFloor`, 막힌 까닭은 `shaftLock`, 이름은 `floorName`·`wardenName`으로 읽는다. 층을 더하면 표에 한 줄과 `tiles` 함수를 넣는다. `heartTiles`는 갱도·상자·주인 자리가 이어져야 한다(`tests/planetHeart.test.ts`가 시드 40개를 본다).
+- 지하 4층 '행성의 심장'(`layer -4`)은 모두 Lv10이고 갱도 곁(`COOL_SHAFT`)만 덥지 않다. 심장석(`HeartStoneWall`)은 채집 60의 칸이 있어야 캔다.
+- 용암아귀(`magmaw`)는 `spots`에 불기둥을, 심장지기는 `KEEPER_ACTS`의 공격을 번갈아 쓴다. 지금 무엇을 하는지는 `wildAct(e)`로 묻는다. 어두운 지하라 예고 자리는 `pixiRenderer.ts`의 `emberLights`가 밝힌다.
+- 별 떨구기는 U(`SKILLS.star`, `tickStar`), 타기는 J(`canRide`·`tryRide`, `p.riding`)다. 맞거나 공격하거나 구르면 내린다. 탄 속도 때문에 참가자 위치의 허용 속도(`CLAIM_BUDGET.SPEED`)를 13으로 올렸다.
+- 괴수검의 날은 보스 부위(`Prop` 'boss')만 받고 힘은 `BOSS_EDGES`에 있다. 다 만든 무기를 쓰는 데는 스탯이 필요 없다(`anyone`). 석궁은 `through`만큼 적을 더 꿰뚫는다.
+- 걸작(`forge.master`)은 장비 예약이 끝날 때 `masterwork`가 정한다. 무기·도구·옷의 효과는 전처럼 `weaponFor`·`wearFor` 등이 읽고, 내구는 만들 때 한 번만 늘린다.
+- 포탑 특화는 `nights.mods`의 `special`(`trySpecialize`, `TURRET_SPECIALS`)이고, 값을 다시 내면 다른 것으로 바꾼다. 거대 방벽(`great_wall`)은 2×2 건물이다.
 
 함선 모듈 제거(2026-12-23 사용자 결정). **아래 설명의 드론 격납고·통신 안테나·온실·안테나 원정지·폐광은 지금 게임에 없다.**
 

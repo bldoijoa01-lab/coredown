@@ -119,6 +119,10 @@ export enum TileObjectType {
   SteelWall = 97,
   /** 지하 3층의 광맥. */
   FrostIronWall = 98,
+  /** 행성의 심장의 심장석 광맥. */
+  HeartStoneWall = 99,
+  /** 2×2 크기의 거대 방벽. */
+  GreatWall = 100,
   /** 큰 건물이 차지하는 나머지 칸. 진짜 건물은 `part`가 가리키는 기준 칸에 있다. */
   BuildingPart = 70,
   /** 방어 건물. 문은 우리만 지나가고, 가시·늪은 밟고 지나갈 수 있다. */

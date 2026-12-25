@@ -220,7 +220,7 @@ async function bootstrap(): Promise<void> {
       sim.onCorePlaced(() => {
         void saveCurrentWorld('auto', true);
       }),
-      sim.onMeleeSwing((ev) => { if (ev.skill === 'steam') { sfx.playTurret('steam', ev); return; } sfx.playMelee(ev.kind === 'arc', ev); if (ev.skill === 'slam') sfx.playThud(ev); }),
+      sim.onMeleeSwing((ev) => { if (ev.skill === 'steam') { sfx.playTurret('steam', ev); return; } sfx.playMelee(ev.kind === 'arc', ev); if (ev.skill === 'star') sfx.playExplosion(2, ev); else if (ev.skill === 'slam') sfx.playThud(ev); }),
       sim.onShot((ev) => {
         const at = { x: ev.x, y: ev.y, layer: ev.turretCoord?.layer };
         if (ev.source === 'turret') sfx.playTurret((ev.turretCoord && sim.buildingMod(ev.turretCoord)?.kind as TurretKind | undefined) ?? 'arrow', at);
@@ -988,7 +988,7 @@ async function bootstrap(): Promise<void> {
       // 안내서를 읽는 동안에는 다른 게임 키를 받지 않는다.
       const playKeys = !hud.isHandbookOpen;
       if (!playKeys) Object.assign(hotkeys, { toggleCrafting: false, toggleInventory: false, toggleFullMap: false, toggleAdvancements: false,
-        toggleFocus: false, recallPressed: false, togglePowerOverlay: false, toggleBuildOverlay: false, toggleOxygenOverlay: false, toggleSignalOverlay: false, pingPressed: false, helpPressed: false });
+        toggleFocus: false, recallPressed: false, togglePowerOverlay: false, toggleBuildOverlay: false, toggleOxygenOverlay: false, toggleSignalOverlay: false, pingPressed: false, helpPressed: false, ridePressed: false });
       // 설비 창이 열려 있으면 가방 키(E)는 그 창을 닫는다.
       if (hotkeys.toggleInventory && hud.hasOpenFacility()) hud.closePanels();
       else if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
@@ -1011,6 +1011,7 @@ async function bootstrap(): Promise<void> {
       if (hotkeys.toggleSignalOverlay) { renderer.showSignalOverlay = !renderer.showSignalOverlay; hud.forceRefresh(); }
       // 터치에서는 겨눈 곳이 없으므로 '여기'는 내 자리를 알린다.
       if (hotkeys.pingPressed) { if (touchControls) transport.requestPing(sim.player.x, sim.player.y); else transport.requestPing(frameInput.aimWorldX, frameInput.aimWorldY); }
+      if (hotkeys.ridePressed) transport.requestRide();
       if (hotkeys.helpPressed) transport.requestPing(sim.player.x, sim.player.y, 'help');
     }
 

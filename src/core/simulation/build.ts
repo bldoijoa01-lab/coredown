@@ -34,7 +34,7 @@ export const BUILD_SECONDS: Record<string, number> = { mortar: 60, discharge_coi
   connector: 3, armored_connector: 3, wood_wall: 3, stone_wall: 3, reinforced_wall: 3, torch: 3,
   chest: 10, miner: 15, gatherer: 15, turret: 15, planter: 15,
   furnace: 40, ammo: 40, cannon: 40, lab: 40, assembler: 40,
-  steam_turret: 120, frost: 120, flame: 120, sniper: 120, outpost: 120,
+  great_wall: 120, steam_turret: 120, frost: 120, flame: 120, sniper: 120, outpost: 120,
 };
 /** 팀이 한 번에 예약해 둘 수 있는 수. */
 export const ORDER_CAP = 100;
@@ -125,6 +125,7 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'stone_wall', item: ItemId.StoneWallItem, object: TileObjectType.StoneWallBuilt, name: '돌 벽', icon: ItemId.StoneWallItem, cost: [c(ItemId.Stone, 5)], desc: '더 튼튼한 벽' },
   { id: 'reinforced_wall', bench: 2, item: ItemId.ReinforcedWallItem, object: TileObjectType.ReinforcedWall, name: '강화 벽', icon: ItemId.ReinforcedWallItem, cost: [c(ItemId.Stone, 10), c(ItemId.IronIngot, 1)], desc: '아주 튼튼한 벽' },
   { id: 'steel_wall', bench: 2, need: 40, item: ItemId.SteelWallItem, object: TileObjectType.SteelWall, name: '강철 벽', icon: ItemId.SteelWallItem, cost: [c(ItemId.Stone, 10), c(ItemId.SteelPlate, 2)], desc: '강화 벽보다 훨씬 튼튼해요' },
+  { id: 'great_wall', bench: 3, need: 60, item: ItemId.GreatWallItem, size: size(2, 2), object: TileObjectType.GreatWall, name: '거대 방벽', icon: ItemId.GreatWallItem, cost: [c(ItemId.Stone, 80), c(ItemId.SteelPlate, 6), c(ItemId.BlackIron, 4)], desc: '네 칸을 한 덩어리로 막는 가장 튼튼한 벽' },
   { id: 'gate', item: ItemId.GateItem, object: TileObjectType.Gate, name: '문', icon: ItemId.GateItem, cost: [c(ItemId.Wood, 15), c(ItemId.Stone, 5)], desc: '우리는 지나가고 적은 부수기 전엔 못 지나가요' },
   { id: 'spikes', item: ItemId.SpikeTrapItem, object: TileObjectType.SpikeTrap, name: '가시 함정', icon: ItemId.SpikeTrapItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 5)], desc: '밟은 적이 다쳐요. 비행형은 안 밟아요' },
   { id: 'bog', item: ItemId.StickyBogItem, object: TileObjectType.StickyBog, name: '끈끈이 늪', icon: ItemId.StickyBogItem, cost: [c(ItemId.Wood, 15), c(ItemId.CopperOre, 3)], desc: '밟은 적이 느려져요' },
@@ -159,7 +160,16 @@ export const BENCH_NAMES = ['', '제작소', '고급 제작대', '첨단 제작�
 export type TurretKind = 'cannon' | 'frost' | 'flame' | 'sniper' | 'mortar' | 'laser' | 'steam';
 export type AmmoKind = 'pierce' | 'flame' | 'frost';
 /** 건물 하나의 종류와 등급(없으면 1). */
-export interface BuildingMod { kind?: BuildingKind; level?: number }
+export interface BuildingMod { kind?: BuildingKind; level?: number; /** 포탑 특화(건설 55). */ special?: TurretSpecial }
+export type TurretSpecial = 'rapid' | 'power' | 'reach';
+/** 포탑 특화: 하나만 고르고, 값을 다시 내면 바꾼다. 값은 초안이다. */
+export const TURRET_SPECIALS: Record<TurretSpecial, { readonly name: string; readonly desc: string; readonly pace?: number; readonly damage?: number; readonly range?: number }> = {
+  rapid: { name: '연사', desc: '쏘는 간격 −25%', pace: 0.75 },
+  power: { name: '강타', desc: '피해 +35%', damage: 1.35 },
+  reach: { name: '장거리', desc: '사거리 +30%', range: 1.3 },
+};
+export const isSpecial = (id: unknown): id is TurretSpecial => typeof id === 'string' && Object.keys(TURRET_SPECIALS).includes(id);
+export const SPECIAL_COST: BuildingSpec['cost'] = [c(ItemId.MechanicalPart, 6), c(ItemId.FrostIron, 2)];
 
 export interface TurretStats {
   readonly damage: number; readonly interval: number; readonly range: number;

@@ -20,6 +20,9 @@ export const PET = {
   DAMAGE: 0.9,
   /** 풀뜯이는 싸우지 않고 캐는 시간을 줄여 준다. */
   GATHER: 0.1,
+  /** 타고 다닐 때 빨라지는 배율과, 타려면 다가가야 하는 거리(채집 55). */
+  RIDE_SPEED: 1.5,
+  RIDE_REACH: 5,
 } as const;
 
 export interface PetRecord { readonly kind: WildKind; readonly lv: number }

@@ -236,6 +236,30 @@ export function fineFrosthorn(frame: number): HTMLCanvasElement {
   return groundShadow(b.done('#101a26'), 12, 21, 9.5, 2.2, 0.42);
 }
 
+/** 용암아귀: 식은 용암 껍질을 두른 커다란 두꺼비. 등에서 불이 새고 입안이 달아올라 있다. 오른쪽을 본다. */
+export function fineMagmaw(frame: number): HTMLCanvasElement {
+  const b = new Brush(48, 42), crust = ramp('#4a3038'), rock = ramp('#6e4a48'), fire = ramp('#ff6a2c'), glow = ramp('#ffcf5a'), claw = ramp('#d9c3a4'), y = frame & 1;
+  for (const [x, up] of [[9, 0], [16, 1], [29, 1], [35, 0]] as const) {
+    const k = up === y ? 0 : 1;
+    b.ball(x + 2, 29, 4.5, 4.5, crust, 0.16, x); b.rect(x - 1, 34 - k, 8, 3, rock[1]!);
+    for (const c of [0, 3, 6]) b.rect(x - 1 + c, 36 - k, 2, 2, claw[3]!);
+  }
+  b.ball(17, 22 + y, 14, 10.5, crust, 0.2, 3); b.ball(31, 23 + y, 12, 9.5, crust, 0.18, 7);
+  // 껍질 틈으로 비치는 용암
+  for (const [x, dy, x2, y2] of [[6, 22, 11, 17], [11, 17, 17, 21], [17, 21, 22, 15], [10, 27, 17, 25], [17, 25, 23, 28], [24, 22, 29, 17]] as const) { b.line(x, dy + y, x2, y2 + y, fire[2]!, 2); b.line(x, dy + y, x2, y2 + y, glow[3]!, 1); }
+  // 등의 화구
+  for (const [x, dy, h] of [[9, 13, 4], [17, 11, 6], [25, 13, 4]] as const) {
+    b.ball(x, dy + 1 + y, 4, 3, rock, 0.18, x); b.rect(x - 2, dy - 2 + y, 4, 2, fire[3]!);
+    b.line(x, dy - 2 + y, x - 1, dy - 2 - h + y * 2, fire[3]!, 3); b.line(x, dy - 2 + y, x - 1, dy - h + y * 2, glow[4]!, 1);
+  }
+  // 넓게 벌어진 입
+  b.ball(35, 21 + y, 9, 7, rock, 0.14, 2); b.rect(27, 23 + y, 18, 5, fire[1]!); b.rect(28, 24 + y, 17, 3, glow[2]!); b.rect(30, 25 + y, 13, 1, WHITE);
+  b.rect(26, 27 + y, 18, 4, rock[1]!); b.rect(26, 27 + y, 18, 1, rock[3]!);
+  for (const x of [29, 34, 39, 43]) { b.rect(x, 23 + y, 2, 2, claw[4]!); if (x < 43) b.rect(x + 2, 26 + y, 2, 2, claw[3]!); }
+  for (const x of [31, 39]) { b.ball(x, 14 + y, 3.4, 3, rock, 0.08); eye(b, x, 13 + y, '#ffe36a', 3, 2); }
+  return groundShadow(b.done('#170b0d'), 12, 19.5, 10.5, 2.4, 0.44);
+}
+
 /** 불갈기: 검게 그을린 몸에 타오르는 갈기와 꼬리. 오른쪽을 본다. */
 export function fineFiremane(frame: number): HTMLCanvasElement {
   const b = new Brush(38, 36), hide = ramp('#5a2f2a'), coal = ramp('#33232a'), fire = ramp('#ff7a2a'), glow = ramp('#ffd04a'), y = frame & 1;

@@ -22,7 +22,7 @@ const world = () => {
 const atIce = () => {
   const w = world(), { sim, p } = w, c = sim.coreCoord!;
   sim.elevator = { x: c.x + 30, y: c.y, open: true };
-  sim['ensureShaft']();
+  sim['ensureShafts']();
   const first = sim.shaftAt()!, ice = sim.iceShaftAt()!;
   setLevel(sim, 'combat', 40);
   Object.assign(p, { layer: -1, x: first.x + 0.5, y: first.y + 1.5 });
@@ -63,10 +63,10 @@ describe('지하 3층 얼음 호수', () => {
     const { sim, p, ice } = atIce(), at = { ...ice, layer: DEEP.LAYER }, was = sim.world.getTile(at);
     sim.world.setTile(at, createTileWithObject(was.ground, was.biome, TileObjectType.StoneWall));
     sim.guideFlags.delete('ice_shaft');
-    sim['ensureIceShaft']();
+    sim['ensureShafts']();
     expect(sim.world.getTile(at).object).toBe(TileObjectType.StoneWall); // 사람이 서 있다
     p.layer = -1;
-    sim['ensureIceShaft']();
+    sim['ensureShafts']();
     expect(sim.world.getTile(at).object).toBe(TileObjectType.DeepShaft);
   });
 

@@ -2,8 +2,7 @@
  * 스탯 트리(docs/GAME_DESIGN.md '스탯 트리와 연구'). 레벨이 오르면 포인트를 받고, 포인트로 칸을 찍고,
  * 연구 시간이 실제 시각으로 지나면 열린다. 사람 이름마다 `nights.trees`에 저장한다. 값은 초안이다.
  *
- * 칸 번호는 스탯 × 48 + 구간 × 4 + 자리(0~2 작은 칸, 3 큰 칸)이다. 60레벨(열두 구간)까지 자리를 비워 두어
- * 구간이 늘어도 저장된 번호가 밀리지 않는다. 큰 칸은 STATS의 해금이다.
+ * 칸 번호는 스탯 × 48 + 구간 × 4 + 자리(0~2 작은 칸, 3 큰 칸)이다. 열두 구간(60레벨)이 꼭 찬다. 큰 칸은 STATS의 해금이다.
  */
 import { JOB_LEVEL, SKILL_FX, STATS, STAT_IDS, carcassCut, gatherCut, statBoost, type StatId } from './skills';
 import { MASTERY } from '../combat/crafted';
@@ -20,6 +19,8 @@ export const TREE_BANDS: readonly TreeBand[] = [
   { level: 40, small: 6, big: 20, smallTime: 120, bigTime: 1200 },
   { level: 45, small: 6, big: 20, smallTime: 150, bigTime: 1440 },
   { level: 50, small: 6, big: 24, smallTime: 180, bigTime: 1680 },
+  { level: 55, small: 6, big: 24, smallTime: 210, bigTime: 1920 },
+  { level: 60, small: 6, big: 30, smallTime: 240, bigTime: 2160 },
 ];
 const SMALL = 3, SLOTS = SMALL + 1, PER_STAT = 12 * SLOTS;
 /** 40레벨 전의 저장이 쓰던 스탯마다의 칸 수. */
