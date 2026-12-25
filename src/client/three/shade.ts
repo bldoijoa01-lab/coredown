@@ -65,6 +65,14 @@ function shaded(shader: Program, at: '#include <map_fragment>' | '#include <colo
 }
 export function earthy(shader: Program): void { lamplit(shader, false); shaded(shader, '#include <map_fragment>'); }
 
+/** 나와 가까운 사람·적을 가리면 도트를 성기게 비운다. */
+export function peek(shader: Program): void {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHero, uOthers[8]; uniform int uMany;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        float peek = length((gl_FragCoord.xy - uHero.xy) * vec2(1., .8));
+        if (gl_FragCoord.z < uHero.z - .004 && peek < 34. && (peek < 24. || mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.)) discard;
+        if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.) for (int i = 0; i < 8; i++) { if (i >= uMany) break; if (gl_FragCoord.z < uOthers[i].z - .004 && length((gl_FragCoord.xy - uOthers[i].xy) * vec2(1., .8)) < 22.) discard; }`);
+}
+
 /** 해와 그림자를 받는 기본 재질에 불빛·바람·비침을 더한다. */
 export function solid({ map, sway, see = true, glow = 0, flat, dim, skin }: Options = {}): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...(map ? { map, alphaTest: 0.5, side: THREE.DoubleSide } : {}), ...(flat ? { flatShading: true } : {}), ...(dim ? { color: '#7d828d' } : {}) });
@@ -84,13 +92,8 @@ export function solid({ map, sway, see = true, glow = 0, flat, dim, skin }: Opti
     // 잎과 풀은 앞뒤 어느 쪽에서 봐도 같은 볕을 받는다.
     if (map) fragment = fragment.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
     if (glow) fragment = fragment.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ${glow.toFixed(2)};`).replace('.rgb * uLampPower;', '.rgb * uLampPower * .2;');
-    if (see) {
-      fragment = fragment.replace('#include <common>', '#include <common>\nuniform vec3 uHero, uOthers[8]; uniform int uMany;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        float peek = length((gl_FragCoord.xy - uHero.xy) * vec2(1., .8));
-        if (gl_FragCoord.z < uHero.z - .004 && peek < 34. && (peek < 24. || mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.)) discard;
-        if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.) for (int i = 0; i < 8; i++) { if (i >= uMany) break; if (gl_FragCoord.z < uOthers[i].z - .004 && length((gl_FragCoord.xy - uOthers[i].xy) * vec2(1., .8)) < 22.) discard; }`);
-    }
     shader.fragmentShader = fragment;
+    if (see) peek(shader);
   };
   material.customProgramCacheKey = () => `${!!map}${!!sway}${see}${glow}${!!flat}${skin}`;
   return material;
