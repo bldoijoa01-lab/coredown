@@ -1,3 +1,4 @@
+import { SkyClock } from './skyClock';
 import type { Inventory } from '../../core/items/inventory';
 import { CLIMATE, CLIMATES } from '../../core/simulation/climate';
 import { trimSlots, wornSlot, forgeText } from '../../core/combat/forge';
@@ -173,6 +174,10 @@ export class Stage1Hud {
   private bossShown = -1;
   private rewardSeen: { seed: number; counts: number[] } | null = null;
   private readonly bannerEl: HTMLElement;
+  private readonly skyClock = new SkyClock();
+  private readonly skyNote = document.createElement('div');
+  private skyNoteHtml = '';
+  private skyNoteNext = '';
   private readonly minimapCanvas: HTMLCanvasElement;
   private readonly minimapButton = document.createElement('button');
   private readonly mapView = new WorldMapView();
@@ -315,7 +320,12 @@ export class Stage1Hud {
       this.radioIdle = 0;
       this.starterCard.classList.toggle('tucked');
     });
-    topRight.append(minimapPanel);
+    const skyRow = document.createElement('div');
+    skyRow.className = 'sky-row';
+    skyRow.append(this.skyClock.el, minimapPanel);
+    this.skyNote.className = 'panel sky-note';
+    this.skyNote.hidden = true;
+    topRight.append(skyRow, this.skyNote);
     const showLocation = (coord: TileCoord, title: string) => {
       this.focusMap(coord, `${title} · (${coord.x}, ${coord.y})`);
     };
@@ -1042,7 +1052,10 @@ export class Stage1Hud {
       this.treeCheckAt = performance.now() + 1000;
       this.bagButton.classList.toggle('has-points', sim.treeReady());
     }
-    const sky = sim.player.layer > 0 ? '훈련장' : `${sim.day}일차 · ${timeLabelFor(sim.timeOfDay)} · ${WEATHER_LABELS[sim.weather]}`;
+    // 시각과 날씨는 옆의 시계가 보여 준다. 미니맵 글자는 훈련장에서만 쓴다.
+    const sky = sim.player.layer > 0 ? '훈련장' : '';
+    this.skyClock.el.hidden = sim.player.layer > 0;
+    this.skyClock.update(sim.timeOfDay, sim.day, timeLabelFor(sim.timeOfDay), WEATHER_LABELS[sim.weather]);
     if (this.skyCaption.textContent !== sky) this.skyCaption.textContent = sky;
     // 새로 연 월드의 첫 날씨는 맑음이 아닐 때만 알린다.
     const known = this.lastWeather?.sim === sim ? this.lastWeather.weather : 'clear';
@@ -1335,6 +1348,17 @@ export class Stage1Hud {
   }
 
   private renderThreatBanner(sim: GameSimulation): void {
+    this.skyNoteNext = '';
+    this.renderBanner(sim);
+    const html = this.skyNoteNext;
+    this.skyNote.hidden = !html;
+    if (html === this.skyNoteHtml) return;
+    this.skyNoteHtml = html;
+    this.skyNote.innerHTML = html;
+  }
+
+  /** 기지 선정·발사처럼 눌러야 하거나 급한 것은 위 가운데에, 낮밤과 오늘 밤 예고는 시계 아래에 둔다. */
+  private renderBanner(sim: GameSimulation): void {
     this.bannerEl.hidden = sim.phase === GamePhase.Victory || sim.player.layer > 0;
     if (this.bannerEl.hidden) {
       this.lastBannerSig = '';
@@ -1458,14 +1482,15 @@ export class Stage1Hud {
       return;
     }
 
-    const phaseIcon = getHudIconUrl(sim.isNight() ? 'moon' : 'sun');
+    this.bannerEl.hidden = true;
+    this.lastBannerSig = '';
     if (nights && nextPrologueWave(sim.guideFlags) === null && sim.phase === GamePhase.ActiveDefense) {
       const noise = Math.round(nights.noise * 100);
       const [title, detail] = sim.isNight()
         ? [`${nights.night}번째 밤 · ${nights.started && nights.raided ? '오늘 습격을 다 막았어요' : '조용한 밤이에요'}`, '']
-        : sim.practicing ? [`${timeLabel} · 첫 밤 준비`, '창을 만들 때까지 해가 지지 않아요. 천천히 해요']
-        : !nights.planned ? [`${timeLabel} · 오늘 밤은 조용해요`, '다음 날부터 밤마다 습격이 와요']
-        : !nights.attacks.length ? [`${timeLabel} · 오늘 밤은 조용해요`, '오늘 밤 올 둥지를 없앴어요']
+        : sim.practicing ? ['첫 밤 준비', '창을 만들 때까지 해가 지지 않아요. 천천히 해요']
+        : !nights.planned ? ['오늘 밤은 조용해요', '다음 날부터 밤마다 습격이 와요']
+        : !nights.attacks.length ? ['오늘 밤은 조용해요', '오늘 밤 올 둥지를 없앴어요']
         : [`오늘 밤: ${nightAttackText(sim)}`, `${nights.great ? '대습격 · ' : ''}약 ${sim.nightEnemyTotal}마리${noise ? ` (소음 +${noise}%)` : ''}`];
       // 보스를 어떻게 막는지는 낮에 미리 알려 준다.
       const boss = sim.isNight() || !nights.attacks.length ? null : tonightBoss(sim);
@@ -1474,22 +1499,14 @@ export class Stage1Hud {
       const check = !sim.isNight() && sim.timeOfDay >= 0.6 && nights.attacks.length ? sim.duskCheck() : [];
       const votes = !nights.great && nights.greatVotes?.length ? `🗳 대습격 투표 ${nights.greatVotes.length}/${Math.floor(sim.getConnectedPlayers().length / 2) + 1} · 코어에서 동의할 수 있어요` : '';
       const extra = [check.length ? `해 지기 전 점검: ${check.join(' · ')}` : '', votes].filter(Boolean);
-      const sig = `night|${title}|${detail}|${tip}|${phaseIcon}|${extra.join('|')}`;
-      if (sig === this.lastBannerSig) return;
-      this.lastBannerSig = sig;
-      this.bannerEl.className = 'panel threat-banner minimal';
-      this.bannerEl.innerHTML =
-        `<div class="threat-title"><img class="hud-px-icon" src="${phaseIcon}" width="16" height="16" alt="" />${title}</div>${detail && `<div class="threat-sub">${detail}</div>`}${tip && `<div class="threat-sub">${tip}</div>`}${extra.map((line) => `<div class="threat-sub threat-check">${line}</div>`).join('')}`;
+      this.skyNoteNext =
+        `<div class="threat-title">${title}</div>${detail && `<div class="threat-sub">${detail}</div>`}${tip && `<div class="threat-sub">${tip}</div>`}${extra.map((line) => `<div class="threat-sub threat-check">${line}</div>`).join('')}`;
       return;
     }
     const radius = (sim.threat.signalCircles[0]?.radius ?? 0).toFixed(1);
     const agitated = sim.nests.filter((n) => (n.agitation ?? 0) > 0).length;
-    const sig = `min|${timeLabel}|${sim.isNight() ? 1 : 0}|${radius}|${agitated}|${sim.threat.threatLevel.toFixed(1)}`;
-    if (sig === this.lastBannerSig) return;
-    this.lastBannerSig = sig;
-    this.bannerEl.className = 'panel threat-banner minimal';
-    this.bannerEl.innerHTML =
-      `<div class="threat-title"><img class="hud-px-icon" src="${phaseIcon}" width="16" height="16" alt="" />${timeLabel} · 활동 신호 ${radius}타일</div>` +
+    this.skyNoteNext =
+      `<div class="threat-title">${timeLabel} · 활동 신호 ${radius}타일</div>` +
       `<div class="threat-sub">반응 둥지 ${agitated}개 · 최대 자극 ${Math.round(sim.threat.threatLevel)}%</div>`;
   }
 
