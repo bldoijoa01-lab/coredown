@@ -3,7 +3,7 @@ import { GroundType, TileObjectType, type WorldMap } from '../../core';
 import { drawGround } from '../render/fineNature';
 import type { Landscape } from '../render/landscape';
 import { clamp, hash, smoothNoise } from '../render/pixelRefine';
-import { lamplit, pixelMap, shared } from './shade';
+import { earthy, pixelMap, shared, CLOUD } from './shade';
 
 /** 땅을 나눠 만드는 크기(타일)와 타일 한 칸의 세로 조각 수. */
 export const CHUNK = 16;
@@ -61,12 +61,24 @@ export class Ground {
 /** 물: 흐름을 따라 늘어진 물결, 기슭과 돌 둘레의 거품, 볕에 튀는 반짝임. */
 export const water = new THREE.ShaderMaterial({
   transparent: true,
-  uniforms: { ...shared, uSun: { value: new THREE.Color(1, 1, 1) } },
+  lights: true,
+  uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...shared, uSun: { value: new THREE.Color(1, 1, 1) } },
   vertexShader: `
+    #include <common>
+    #include <shadowmap_pars_vertex>
     attribute vec4 aFlow; varying vec4 vFlow; varying vec3 vAt;
-    void main() { vFlow = aFlow; vec4 at = modelMatrix * vec4(position, 1.); vAt = at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }`,
+    void main() { vFlow = aFlow; vec4 at = modelMatrix * vec4(position, 1.); vAt = at.xyz;
+      vec4 worldPosition = at; vec3 transformedNormal = normalMatrix * vec3(0., 1., 0.);
+      #include <shadowmap_vertex>
+      gl_Position = projectionMatrix * viewMatrix * at; }`,
   fragmentShader: `
+    #include <common>
+    #include <packing>
+    #include <lights_pars_begin>
+    #include <shadowmap_pars_fragment>
+    #include <shadowmask_pars_fragment>
     uniform float uTime; uniform vec3 uSun; varying vec4 vFlow; varying vec3 vAt;
+    ${CLOUD}
     float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
       return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -81,6 +93,7 @@ export const water = new THREE.ShaderMaterial({
       color = mix(color, vec3(.80, .95, .86), clamp(foam, 0., 1.) * .8);
       float spark = hash(floor(vAt.xz * 16.)), blink = sin(uTime * (1.5 + spark * 3.) + spark * 90.);
       color += vec3(1., .97, .8) * step(.982, spark) * step(.55, blink) * 1.1;
+      color *= mix(.55, 1., min(getShadowMask(), cloudAt(vAt.xz)));
       gl_FragColor = vec4(color * uSun, mix(.80, .95, clamp(foam, 0., 1.)));
       #include <colorspace_fragment>
     }`,
@@ -98,7 +111,7 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
   for (let ty = 0; ty < CHUNK; ty++, yield) for (let tx = 0; tx < CHUNK; tx++) {
     const wx = cx * CHUNK + tx, wy = cy * CHUNK + ty, own = at(wx, wy);
     if (!world.isInBounds({ x: wx, y: wy, layer })) { ctx.fillStyle = '#0a0f16'; ctx.fillRect(tx * DOTS, ty * DOTS, DOTS, DOTS); continue; }
-    const lawn: number[] = own === GroundType.Grass ? [-1] : [];
+    const lawn = new Set<number>(own === GroundType.Grass ? Array.from({ length: 64 }, (_, k) => k) : []);
     ctx.save(); ctx.scale(DOTS / 32, DOTS / 32);
     drawGround(ctx, own, wx, wy, 0, 0, 32, 32, tx * 32, ty * 32);
     if ([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([i, j]) => at(wx + i!, wy + j!) !== own)) {
@@ -107,13 +120,14 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
         const other = at(x + (smoothNoise(x * 1.6, y * 1.6, 31) - 0.5) * GROUND_EDGE * 2, y + (smoothNoise(x * 1.6, y * 1.6, 32) - 0.5) * GROUND_EDGE * 2);
         if (other === own || other === GroundType.Lava) continue;
         drawGround(ctx, other, wx, wy, i * 4, j * 4, 4, 4, tx * 32 + i * 4, ty * 32 + j * 4);
-        if (other === GroundType.Grass) lawn.push(j * 8 + i);
+        if (other === GroundType.Grass) lawn.add(j * 8 + i); else lawn.delete(j * 8 + i);
       }
     }
     ctx.restore();
     // 그늘은 3D가 만들므로 풀밭 그림에 이미 칠해 둔 어두운 자락은 밝혀 둔다.
     ctx.globalCompositeOperation = 'lighten'; ctx.fillStyle = '#6a8438';
-    for (const k of lawn) if (k < 0) ctx.fillRect(tx * DOTS, ty * DOTS, DOTS, DOTS); else ctx.fillRect(tx * DOTS + (k % 8) * 2, ty * DOTS + (k >> 3) * 2, 2, 2);
+    if (lawn.size === 64) ctx.fillRect(tx * DOTS, ty * DOTS, DOTS, DOTS);
+    else for (const k of lawn) ctx.fillRect(tx * DOTS + (k % 8) * 2, ty * DOTS + (k >> 3) * 2, 2, 2);
     ctx.globalCompositeOperation = 'source-over';
     if (!layer) for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
       const x = wx + (i + 0.5) / 8, y = wy + (j + 0.5) / 8, rough = hash(x * 8, y * 8, 33), flow = ground.flow(x, y), [up, down] = ground.land.rises(x, y);
@@ -158,7 +172,7 @@ export function* buildGround(world: WorldMap, ground: Ground, cx: number, cy: nu
   shape.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   shape.setIndex(index);
   const map = yield* paint(world, ground, cx, cy), material = new THREE.MeshLambertMaterial({ map }), land = new THREE.Mesh(shape, material);
-  material.onBeforeCompile = lamplit; material.customProgramCacheKey = () => 'ground';
+  material.onBeforeCompile = earthy; material.customProgramCacheKey = () => 'ground';
   land.position.set(ox, 0, oy); land.receiveShadow = true;
   let stream: THREE.Mesh | null = null;
   if (wet.length) {
@@ -166,7 +180,7 @@ export function* buildGround(world: WorldMap, ground: Ground, cx: number, cy: nu
     sheet.setAttribute('position', new THREE.BufferAttribute(top, 3));
     sheet.setAttribute('aFlow', new THREE.BufferAttribute(flow, 4));
     sheet.setIndex(wet);
-    stream = new THREE.Mesh(sheet, water); stream.position.copy(land.position);
+    stream = new THREE.Mesh(sheet, water); stream.receiveShadow = true; stream.position.copy(land.position);
   }
   return { land, river: stream, dispose: () => { shape.dispose(); map.dispose(); material.dispose(); stream?.geometry.dispose(); } };
 }

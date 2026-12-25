@@ -5,6 +5,11 @@ import { SKIN_FRAGMENT, SKIN_VERTEX, SKIN_VERTEX_BODY, skinPaint, skinSheet } fr
 export const PITCH = 0.82, TILT = Math.sin(PITCH), RISEN = Math.cos(PITCH);
 /** 불빛 그림이 덮는 넓이(타일)와 한 변의 도트 수. */
 export const LAMP_SPAN = 96, LAMP_DOTS = 192;
+/** 땅에 닿은 자리의 그늘 그림이 덮는 넓이와 도트 수. */
+export const SHADE_SPAN = 72, SHADE_DOTS = 432;
+/** 땅을 지나가는 구름 그림자. 1이면 볕, 작을수록 그늘. */
+export const CLOUD = `uniform float uCloud;
+    float cloudAt(vec2 p) { p += vec2(uTime * .55, uTime * .2);\n      float n = sin(p.x * .115 + sin(p.y * .083) * 1.7) + sin(p.y * .147 + sin(p.x * .071 + 2.) * 1.9) + .45 * sin(p.x * .33 + p.y * .21) + .3 * sin(p.y * .47 - p.x * .29); return 1. - uCloud * smoothstep(.95, 1.6, n); }`;
 
 /** 모든 재질이 함께 읽는 값. 해마다 하나씩 두지 않고 한 번만 바꾼다. */
 export const shared = {
@@ -18,6 +23,11 @@ export const shared = {
   uLamps: { value: null as THREE.Texture | null },
   uLampAt: { value: new THREE.Vector2() },
   uLampPower: { value: 1 },
+  uShades: { value: null as THREE.Texture | null },
+  uShadeAt: { value: new THREE.Vector2() },
+  /** 닿은 자리의 그늘과 구름 그림자의 짙기. */
+  uShade: { value: 0.5 },
+  uCloud: { value: 0 },
   /** 방금 맞아 흔들리는 칸(x, z)과 세기. */
   uJolt: { value: new THREE.Vector3(-999, -999, 0) },
 };
@@ -28,16 +38,24 @@ type Program = Parameters<THREE.Material['onBeforeCompile']>[0];
 /** 횃불·코어·용암의 빛을 자리로 읽어 더한다. */
 export function lamplit(shader: Program): void {
   Object.assign(shader.uniforms, shared);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse *= cloudAt(vLampAt);');
   shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLampAt;').replace('#include <project_vertex>', `#include <project_vertex>
     #ifdef USE_INSTANCING
       vLampAt = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xz;
     #else
       vLampAt = (modelMatrix * vec4(transformed, 1.)).xz;
     #endif`);
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLampAt; uniform sampler2D uLamps; uniform vec2 uLampAt; uniform float uLampPower;')
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLampAt; uniform sampler2D uLamps; uniform vec2 uLampAt; uniform float uLampPower, uTime;\n' + CLOUD)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance += diffuseColor.rgb * texture2D(uLamps, (vLampAt - uLampAt) / ${LAMP_SPAN.toFixed(1)} + .5).rgb * uLampPower;`);
 }
+
+/** 물건과 몸이 닿은 자리의 땅과 풀을 어둡게 한다. */
+function shaded(shader: Program, at: '#include <map_fragment>' | '#include <color_fragment>'): void {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uShades; uniform vec2 uShadeAt; uniform float uShade;')
+    .replace(at, `${at}\n diffuseColor.rgb *= 1. - vec3(1., .94, .8) * uShade * texture2D(uShades, (vLampAt - uShadeAt) / ${SHADE_SPAN.toFixed(1)} + .5).r;`);
+}
+export function earthy(shader: Program): void { lamplit(shader); shaded(shader, '#include <map_fragment>'); }
 
 /** 해와 그림자를 받는 기본 재질에 불빛·바람·비침을 더한다. */
 export function solid({ map, sway, see = true, glow = 0, flat, dim, skin }: Options = {}): THREE.MeshLambertMaterial {
@@ -54,6 +72,7 @@ export function solid({ map, sway, see = true, glow = 0, flat, dim, skin }: Opti
     if (skin) shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', '').replace('#include <common>', SKIN_VERTEX).replace('#include <begin_vertex>', SKIN_VERTEX_BODY);
     let fragment = shader.fragmentShader;
     if (skin) { shader.uniforms.uSkins = { value: skinSheet() }; fragment = fragment.replace('#include <common>', SKIN_FRAGMENT).replace('#include <color_fragment>', skinPaint(skin === 'building')).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (vSkin > 14.5) totalEmissiveRadiance += diffuseColor.rgb;'); }
+    if (sway && !see) { shader.fragmentShader = fragment; shaded(shader, '#include <color_fragment>'); fragment = shader.fragmentShader; }
     // 잎과 풀은 앞뒤 어느 쪽에서 봐도 같은 볕을 받는다.
     if (map) fragment = fragment.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
     if (glow) fragment = fragment.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ${glow.toFixed(2)};`);

@@ -1,4 +1,5 @@
 import { Sprite, type Container, type Texture } from 'pixi.js';
+import type { Spot } from './contact';
 import * as THREE from 'three';
 import { castOf, type Cast } from './cast';
 import { Puppet, type Rig } from './rig';
@@ -88,6 +89,8 @@ export class Figures {
   private readonly bodies = new Map<Sprite, Body>();
   private readonly spare = new Map<string, Body[]>();
   private frame = 0;
+  /** 이번 장면에서 땅에 드리운 그늘. */
+  public readonly spots: Spot[] = [];
 
   /** 그림 대신 세울 몸. 사라진 적의 몸은 같은 종류가 다시 쓴다. */
   private body(sprite: Sprite, cast: Cast): Body {
@@ -124,6 +127,9 @@ export class Figures {
     // 그림이 기운 만큼 몸도 화면 쪽으로 기운다. 사체는 다리를 위로 하고 뒤집혀 눕는다.
     (lying ? mesh.matrix.makeRotationX(2.05) : mesh.matrix.makeRotationZ(-sprite.rotation)).multiply(turn).scale(new THREE.Vector3(w, h, w));
     mesh.matrix.setPosition(wx, foot + (lying ? rig.tall * h * 0.36 + rig.girth * w * 0.45 : Math.max(0, lift)), wz - (lying ? rig.tall * h * 0.45 : 0));
+    // 높이 뜬 몸의 그늘은 작고 옅다.
+    const up = lying ? 0 : Math.max(0, lift), near = 1 / (1 + up * 0.7), wide = Math.max(0.7, rig.girth * w * 3.2) * (0.6 + 0.4 * near);
+    if (!cast.ghost) this.spots.push({ x: wx, z: wz, w: wide, d: wide * 0.8, dark: sprite.alpha * near, tall: up > 0.2 || lying ? 0 : rig.tall * h });
     mesh.matrixWorldNeedsUpdate = true; mesh.castShadow = shadows && sprite.alpha > 0.5; if (body.held) body.held.castShadow = mesh.castShadow;
     material.color.set(sprite.tint); material.opacity = sprite.alpha; material.emissive.set(cast.ghost ? '#2f9fc0' : '#000000');
   }
@@ -140,7 +146,7 @@ export class Figures {
 
   /** `sun`은 해가 있는 방위. 그림자는 해를 보고 선 판이 만든다. */
   public update(from: Container, ground: Ground, sun: number, shadows: boolean, depth: number): void {
-    let used = 0; this.frame++;
+    let used = 0; this.frame++; this.spots.length = 0;
     for (const child of from.children) {
       if (!(child instanceof Sprite) || !child.visible || child.alpha < 0.02) continue;
       const cast = castOf(child);
@@ -157,6 +163,7 @@ export class Figures {
       const mx = (0.5 - anchor.x) * ax + (0.5 - anchor.y) * bx, my = (0.5 - anchor.x) * ay + (0.5 - anchor.y) * by, tall = 1 / RISEN;
       front.matrix.set(ax, -bx, 0, wx + mx, -ay * tall, by * tall, 0, foot + (lift - my) * tall, 0, 0, 1, wz, 0, 0, 0, 1);
       front.visible = true; front.matrixWorldNeedsUpdate = true;
+      if (anchor.y > 0.7 && child.alpha > 0.3) { const wide = Math.max(0.3, Math.abs(ax) * 0.8); this.spots.push({ x: wx, z: wz, w: wide, d: wide * 0.6, dark: child.alpha * 0.8 / (1 + lift), tall: 0 }); }
       shade.visible = shadows && anchor.y > 0.7 && child.alpha > 0.5;
       if (shade.visible) {
         const wide = Math.abs(ax) + Math.abs(bx), high = Math.abs(by) + Math.abs(ay);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Spot } from './contact';
 import { GroundType, TileObjectType as O, type WorldMap } from '../../core';
 import { hash, smoothNoise } from '../render/pixelRefine';
 import type { Lamp } from './lamps';
@@ -108,6 +109,15 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
 
 /** 꾸밈이 아니라 칸을 차지하는 것. */
 const STOUT = new Set<Kind>(['trunk', 'oakA', 'oakB', 'fir', 'glowTree', 'cragA', 'cragB', 'mass', 'crystal', 'bush', 'red', 'cap', 'grain']);
+
+/** 땅에 드리우는 그늘의 너비, 짙기, 높이. 풀과 꽃은 뺀다. */
+const UNDER: Partial<Record<Kind, readonly [number, number, number]>> = { trunk: [0.9, 0.9, 0], oakA: [2.7, 0.62, 2.6], oakB: [2.5, 0.62, 2.8], fir: [2.1, 0.66, 3], glowTree: [2.4, 0.6, 2.6], bush: [1.3, 0.7, 0.3], rockA: [1.5, 0.75, 0.4], rockB: [1.5, 0.75, 0.4], cragA: [1.9, 0.9, 0.6], cragB: [1.9, 0.9, 0.6], cap: [0.5, 0.5, 0] };
+export function* shades(props: Props): Generator<Spot> {
+  for (const [kind, { matrix: m }] of Object.entries(props) as [Kind, Batch][]) {
+    const under = UNDER[kind];
+    if (under) for (let k = 0; k < m.length; k += 16) { const size = Math.hypot(m[k]!, m[k + 2]!) * under[0]; if (size > 0.25) yield { x: m[k + 12]!, z: m[k + 14]!, w: size, d: size * 0.9, dark: under[1], tall: under[2] * m[k + 5]! }; }
+  }
+}
 
 /** 화면에 있는 땅의 물건을 종류마다 한 번에 그린다. */
 export class Scatter {
