@@ -74,12 +74,12 @@ export function pile(shape: THREE.BufferGeometry, limbs: readonly number[], orig
       }
     }
   });
-  const made = new THREE.BufferGeometry(), n = out.bone.length, set = (name: string, data: ArrayLike<number>, width: number): void => { made.setAttribute(name, new THREE.BufferAttribute(new Float32Array(data), width)); };
-  set('position', out.at, 3); set('normal', out.n, 3); set('color', out.c, 3); set('aSkin', out.skin, 1); set('uv', new Float32Array(n * 2).fill(0.51), 2);
-  set('aFace', Array.from({ length: n * 4 }, (_, k) => (k % 4 < 2 ? 9 : 18)), 4);
-  const index = new Uint16Array(n * 4), weight = new Float32Array(n * 4);
-  out.bone.forEach((bone, k) => { index[k * 4] = bone; weight[k * 4] = 1; });
-  made.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4)); made.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4));
+  // 도트가 많아 꼭짓점 하나를 작게 담는다. 결의 자리(`uv`, `aFace`)는 쓰지 않으므로 비워 둔다.
+  const made = new THREE.BufferGeometry(), n = out.bone.length, normal = new Int8Array(n * 4), index = new Uint8Array(n * 4), weight = new Uint8Array(n * 4);
+  for (let k = 0; k < n; k++) { for (let a = 0; a < 3; a++) normal[k * 4 + a] = Math.round(out.n[k * 3 + a]! * 127); index[k * 4] = out.bone[k]!; weight[k * 4] = 255; }
+  made.setAttribute('position', new THREE.BufferAttribute(new Float32Array(out.at), 3)); made.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true));
+  made.setAttribute('color', new THREE.BufferAttribute(Uint16Array.from(out.c, (v) => Math.round(v * 65535)), 3, true)); made.setAttribute('aSkin', new THREE.BufferAttribute(new Float32Array(out.skin), 1));
+  made.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4)); made.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4, true));
   made.setIndex(out.index);
   return made;
 }

@@ -41,10 +41,15 @@ const crown = (r: Rig, y: number, z: number, wide: number): void => {
   for (let k = 0; k < 5; k++) { const a = (k / 4 - 0.5) * 2.4; r.as('metal').limbTo([Math.sin(a) * wide, y, z + Math.cos(a) * wide * 0.4], [Math.sin(a) * wide * 1.45, y + 0.2 + (k % 2 ? 0 : 0.07), z + Math.cos(a) * wide * 0.4 - 0.08], 0.045, 0.006, '#ffcf5a', 4); }
 };
 
+/** 도트로 쌓는 몸. 가시와 발톱은 끝까지 한 도트로 이어진다. 덩치가 크면 도트도 조금 크다. */
+const rig = (dot = 0.04): Rig => { const r = new Rig(); r.dot = dot * grain; r.slim = r.dot * 0.85; return r; };
+/** 크게 그리는 보스는 도트를 잘게 쪼개 둘레와 굵기를 맞춘다. */
+let grain = 1;
+
 const RIGS: Record<BeastKey, Beast['build']> = {
   // 돌격형: 가시 돋은 붉은 딱지와 여섯 다리, 집게턱.
   charger: (boss) => {
-    const r = new Rig(); r.girth = 0.4; r.tall = 0.75;
+    const r = rig(); r.girth = 0.4; r.tall = 0.75;
     r.bone('body', '', 0, 0.42, 0).as('scale').ball(0, 0.04, -0.06, 0.4, 0.31, 0.42, '#b02c5c', '#5a2140', 12, 8).as('scale').ball(0, 0.1, -0.12, 0.415, 0.27, 0.34, '#c93a68', '#8a2448', 12, 6).as('plain').box(0, 0.32, -0.12, 0.03, 0.05, 0.5, '#6a1c38');
     for (const [x, z, h] of [[0.2, 0.04, 0.2], [0.24, -0.2, 0.22], [0.1, -0.36, 0.2]] as const) for (const m of SIDES) r.as('plain').limbTo([m * x, 0.26, z], [m * (x + 0.07), 0.3 + h, z - 0.08], 0.05, 0.005, CLAW, 5);
     r.bone('head', 'body', 0, -0.04, 0.3).as('scale').ball(0, 0, 0.04, 0.25, 0.19, 0.2, '#8f2a50', '#4a1a34', 10, 6); eyes(r, 0.1, 0.0, 0.2, 0.095, '#ff5a4a', '#4a1a30');
@@ -59,7 +64,7 @@ const RIGS: Record<BeastKey, Beast['build']> = {
   },
   // 굴착형: 겹친 등판과 파는 발톱, 긴 주둥이.
   burrower: (boss) => {
-    const r = new Rig(); r.girth = 0.32; r.tall = 0.7;
+    const r = rig(); r.girth = 0.32; r.tall = 0.7;
     r.bone('body', '', 0, 0.38, 0).as('hide').ball(0, 0, 0, 0.29, 0.25, 0.44, '#a86a3c', '#6a3c26', 11, 7);
     for (const [z, k] of [[-0.3, 0.84], [-0.13, 1], [0.05, 1.02], [0.21, 0.9]] as const) r.as('scale').ball(0, 0.04, z, 0.31 * k, 0.26 * k, 0.13, '#c48448', '#7a4a2a', 11, 6);
     spine(r, 0.24, -0.36, 5, (t) => 0.27 - (t - 0.4) ** 2 * 0.3, 0.17, CLAW);
@@ -71,7 +76,7 @@ const RIGS: Record<BeastKey, Beast['build']> = {
   },
   // 유인형: 떠다니는 외눈과 촉수.
   attracted: () => {
-    const r = new Rig(); r.girth = 0.35; r.tall = 1;
+    const r = rig(); r.girth = 0.35; r.tall = 1;
     r.bone('body', '', 0, 0.78, 0).as('hide').ball(0, 0, 0, 0.36, 0.33, 0.34, '#9a52e0', '#4a2a7a', 12, 8);
     for (const [x, y, z] of [[0.2, 0.22, -0.12], [-0.22, 0.17, -0.1], [0.05, 0.3, -0.1], [-0.1, 0.26, 0.08]] as const) r.as('lit').ball(x, y, z, 0.06, 0.05, 0.06, '#7fe8ff', undefined, 6, 4);
     r.bone('head', 'body', 0, 0.0, 0.2).as('plain').ball(0, 0, 0.06, 0.2, 0.2, 0.12, '#f2eaff', '#b8a4e0', 10, 6).as('lit').ball(0, 0, 0.13, 0.105, 0.13, 0.08, '#6af0ff', undefined, 8, 5).as('plain').box(0, -0.075, 0.2, 0.05, 0.15, 0.03, INK, 0.01).as('hide').limbTo([-0.2, 0.15, 0.08], [0.2, 0.15, 0.08], 0.05, 0.05, '#5a3490', 6);
@@ -84,7 +89,7 @@ const RIGS: Record<BeastKey, Beast['build']> = {
   },
   // 비행형: 깃을 겹친 큰 날개의 올빼미.
   flyer: (boss) => {
-    const r = new Rig(); r.girth = 0.25; r.tall = 0.6;
+    const r = rig(); r.girth = 0.25; r.tall = 0.6;
     r.bone('body', '', 0, 0.42, 0).as('fur').ball(0, 0, 0, 0.21, 0.25, 0.24, '#3f7fa8', '#c8b89a', 10, 7);
     r.bone('head', 'body', 0, 0.22, 0.1).as('fur').ball(0, 0.04, 0, 0.18, 0.16, 0.16, '#4a8cb8', '#2f5f86', 9, 6); eyes(r, 0.085, 0.01, 0.13, 0.1, '#ffd23a', '#1f3f5c'); r.as('plain').limbTo([0, 0.03, 0.14], [0, -0.05, 0.24], 0.045, 0.006, '#f0a050', 4);
     for (const m of SIDES) horn(r, m, [[0.09, 0.14, 0], [0.15, 0.3, -0.05]], 0.05, '#28506e', 'fur');
@@ -99,7 +104,7 @@ const RIGS: Record<BeastKey, Beast['build']> = {
   },
   // 중장갑: 얼굴부터 등까지 겹친 철판, 뒤에는 물컹한 약점.
   tank: (boss) => {
-    const r = new Rig(); r.girth = 0.5; r.tall = 1.1;
+    const r = rig(0.047); r.girth = 0.5; r.tall = 1.1;
     r.bone('body', '', 0, 0.62, 0).as('hide').ball(0, 0, -0.32, 0.38, 0.36, 0.4, '#d0566e', '#8a3048', 11, 7); for (const [x, y, z] of [[0.2, 0.24, -0.5], [-0.15, 0.28, -0.45], [0.02, 0.12, -0.7], [-0.28, 0.02, -0.52], [0.3, 0.0, -0.45]] as const) r.as('plain').ball(x, y, z, 0.07, 0.07, 0.07, '#ffa0a8', undefined, 6, 4);
     for (const [z, k] of [[-0.12, 0.98], [0.08, 1.06], [0.28, 1]] as const) r.as('metal').ball(0, 0.02, z, 0.5 * k, 0.46 * k, 0.19, '#8d98a6', '#586272', 12, 8);
     for (const m of SIDES) for (const z of [-0.12, 0.1, 0.3]) r.as('metal').limbTo([m * 0.4, 0.2, z], [m * 0.56, 0.34, z - 0.04], 0.06, 0.01, '#c8d0da', 5);
@@ -111,7 +116,7 @@ const RIGS: Record<BeastKey, Beast['build']> = {
   },
   // 포자형: 걸어 다니는 버섯.
   spore: () => {
-    const r = new Rig(); r.girth = 0.42; r.tall = 1.05;
+    const r = rig(); r.girth = 0.42; r.tall = 1.05;
     r.bone('body', '', 0, 0.2, 0).as('hide').tube(0, -0.04, 0, 0.25, 0.2, 0.5, '#c0b070', 9).as('lit').box(-0.09, 0.2, 0.2, 0.08, 0.12, 0.04, '#ffe04a').box(0.09, 0.2, 0.2, 0.08, 0.12, 0.04, '#ffe04a').as('plain').box(-0.085, 0.21, 0.215, 0.035, 0.09, 0.03, INK).box(0.085, 0.21, 0.215, 0.035, 0.09, 0.03, INK).box(0, 0.09, 0.215, 0.18, 0.06, 0.03, '#3a3020'); for (const x of [-0.05, 0.02, 0.07]) r.box(x, 0.11, 0.225, 0.03, 0.04, 0.03, '#fffbe8');
     r.bone('head', 'body', 0, 0.42, 0).as('hide').ball(0, 0.02, 0, 0.47, 0.34, 0.47, '#8fc42e', '#e8e0a0', 13, 8).as('plain').tube(0, -0.07, 0, 0.3, 0.38, 0.07, '#d8d098', 12);
     for (const [x, z, s] of [[0.2, 0.22, 0.09], [-0.24, 0.14, 0.1], [0.02, -0.02, 0.1], [0.3, -0.12, 0.08], [-0.16, -0.26, 0.09], [-0.03, 0.36, 0.07]] as const) r.as('lit').ball(x, 0.02 + 0.34 * Math.sqrt(Math.max(0, 1 - (x * x + z * z) / 0.22)), z, s, s * 0.45, s, '#e8ff8a', undefined, 7, 4);
@@ -120,7 +125,7 @@ const RIGS: Record<BeastKey, Beast['build']> = {
   },
   // 풀뜯이: 큰 귀와 흰 배, 순한 눈.
   grazer: () => {
-    const r = new Rig(); r.girth = 0.26; r.tall = 0.85;
+    const r = rig(); r.girth = 0.26; r.tall = 0.85;
     r.bone('body', '', 0, 0.52, 0).as('fur').ball(0, 0, 0, 0.24, 0.23, 0.38, '#d09a58', '#f6e8cc', 11, 7); for (const [x, z] of [[0.12, -0.1], [-0.1, -0.2], [0.06, -0.26], [-0.14, 0.02]] as const) r.as('plain').ball(x, 0.17, z, 0.04, 0.03, 0.04, '#f8e8c0', undefined, 5, 4);
     r.bone('tail', 'body', 0, 0.08, -0.35).as('fur').limbTo([0, 0, 0], [0, 0.1, -0.09], 0.06, 0.03, '#fff6e4', 6);
     r.bone('neck', 'body', 0, 0.08, 0.28).as('fur').limbTo([0, -0.06, -0.03], [0, 0.2, 0.11], 0.14, 0.095, '#cc9452', 8);
@@ -130,7 +135,7 @@ const RIGS: Record<BeastKey, Beast['build']> = {
   },
   // 갈퀴늑대: 곤두선 갈기와 노란 눈.
   beast: (boss) => {
-    const r = new Rig(); r.girth = 0.26; r.tall = 0.85;
+    const r = rig(); r.girth = 0.26; r.tall = 0.85;
     r.bone('body', '', 0, 0.5, 0).as('fur').ball(0, 0.03, 0.12, 0.25, 0.25, 0.28, '#56698e', '#36405c', 10, 7).ball(0, 0.0, -0.2, 0.2, 0.2, 0.26, '#4c5d80', '#30384f', 10, 7); spine(r, 0.3, -0.36, 8, (t) => 0.27 - t * 0.09, 0.2, '#232c44', 'fur');
     r.bone('tail', 'body', 0, 0.05, -0.42).as('fur').limbTo([0, 0, 0], [0, 0.04, -0.2], 0.075, 0.1, '#3f4d6c', 7).limbTo([0, 0.04, -0.2], [0, 0.12, -0.38], 0.1, 0.01, '#28324a', 7);
     r.bone('neck', 'body', 0, 0.1, 0.32).as('fur').limbTo([0, -0.06, -0.08], [0, 0.08, 0.1], 0.19, 0.15, '#4c5d80', 8);
@@ -142,7 +147,7 @@ const RIGS: Record<BeastKey, Beast['build']> = {
   },
   // 바위등: 이끼 낀 바위를 진 거북.
   rockback: (boss) => {
-    const r = new Rig(); r.girth = 0.42; r.tall = 0.85; const s = (n: number) => (k: number): number => (((k * 73 + n * 37) % 11) / 11 - 0.5) * 0.09;
+    const r = rig(); r.girth = 0.42; r.tall = 0.85; const s = (n: number) => (k: number): number => (((k * 73 + n * 37) % 11) / 11 - 0.5) * 0.09;
     r.bone('body', '', 0, 0.36, 0).as('hide').ball(0, 0, 0, 0.38, 0.23, 0.5, '#96643c', '#5e3c28', 11, 6);
     r.as('stone').box(0, 0.02, -0.04, 0.78, 0.3, 0.84, '#8a8c90', 0.09, 0, s(1)).box(-0.08, 0.28, -0.08, 0.5, 0.22, 0.52, '#a0a2a6', 0.09, 0.3, s(2)).box(0.2, 0.26, 0.18, 0.26, 0.17, 0.26, '#7a7c82', 0.06, 0.8, s(3)).box(0.16, 0.26, -0.3, 0.26, 0.2, 0.24, '#94969a', 0.06, 0.4, s(4)).box(-0.3, 0.2, 0.2, 0.2, 0.16, 0.24, '#8a8c90', 0.05, 0.2, s(5));
     r.as('cloth').box(-0.1, 0.49, -0.1, 0.3, 0.03, 0.3, '#7da33c', 0.05, 0.3).box(0.22, 0.42, 0.18, 0.18, 0.03, 0.16, '#6b9034', 0.04, 0.8).box(-0.24, 0.3, 0.05, 0.16, 0.04, 0.24, '#6b9034', 0.03); for (const [x, z] of [[-0.12, -0.05], [0.2, 0.2], [-0.02, -0.18]] as const) r.as('plain').limbTo([x, 0.5, z], [x + 0.02, 0.6, z], 0.02, 0.006, '#9ac24a', 4);
@@ -154,7 +159,7 @@ const RIGS: Record<BeastKey, Beast['build']> = {
   },
   // 독꼬리: 등 위로 말아 올린 꼬리 끝의 독주머니.
   spitter: () => {
-    const r = new Rig(); r.girth = 0.28; r.tall = 0.95;
+    const r = rig(); r.girth = 0.28; r.tall = 0.95;
     r.bone('body', '', 0, 0.36, 0).as('scale').ball(0, 0, 0, 0.23, 0.19, 0.38, '#7a52b0', '#c8b0e0', 11, 7); spine(r, 0.26, -0.3, 6, () => 0.18, 0.14, '#8ad03a');
     r.bone('tail', 'body', 0, 0.06, -0.34).as('scale').limbTo([0, 0, 0], [0, 0.22, -0.2], 0.12, 0.1, '#64409a', 7);
     r.bone('tail2', 'tail', 0, 0.22, -0.2).as('scale').limbTo([0, 0, 0], [0, 0.3, 0.0], 0.1, 0.075, '#583690', 7);
@@ -166,7 +171,7 @@ const RIGS: Record<BeastKey, Beast['build']> = {
   },
   // 불갈기: 타오르는 갈기와 꼬리.
   firemane: (boss) => {
-    const r = new Rig(); r.girth = 0.28; r.tall = 1;
+    const r = rig(); r.girth = 0.28; r.tall = 1;
     r.bone('body', '', 0, 0.58, 0).as('fur').ball(0, 0, 0.1, 0.24, 0.25, 0.3, '#8a3426', '#4a1c1a', 10, 7).ball(0, 0, -0.2, 0.21, 0.22, 0.26, '#7a2c22', '#421818', 10, 7); for (const m of SIDES) for (const z of [-0.2, -0.02, 0.16]) r.as('lit').box(m * 0.225, -0.02, z, 0.03, 0.05, 0.13, '#ff9a3a', 0, 0.2);
     r.bone('tail', 'body', 0, 0.1, -0.42).as('lit').limbTo([0, 0, 0], [0, 0.16, -0.16], 0.075, 0.09, '#ff7a2a', 6).limbTo([0, 0.16, -0.16], [0, 0.42, -0.24], 0.09, 0.006, '#ffd24a', 6);
     r.bone('neck', 'body', 0, 0.12, 0.3).as('fur').limbTo([0, -0.08, -0.08], [0, 0.2, 0.12], 0.18, 0.13, '#8a3426', 8);
@@ -178,7 +183,7 @@ const RIGS: Record<BeastKey, Beast['build']> = {
   },
   // 동굴곰: 넓은 어깨와 흰 발톱, 푸르게 빛나는 눈.
   cavebear: (boss) => {
-    const r = new Rig(); r.girth = 0.48; r.tall = 1.25;
+    const r = rig(0.047); r.girth = 0.48; r.tall = 1.25;
     r.bone('body', '', 0, 0.68, 0).as('fur').ball(0, 0.08, 0.2, 0.44, 0.42, 0.42, '#5a4c70', '#3a3050', 12, 8).ball(0, 0, -0.26, 0.4, 0.38, 0.44, '#50435f', '#332a46', 12, 8); spine(r, 0.42, -0.5, 7, (t) => 0.47 - t * 0.14, 0.26, '#2c243e', 'fur'); for (const [x, z] of [[0.3, 0.25], [0.24, 0.16], [0.34, 0.34]] as const) r.as('plain').limbTo([x, 0.32, z], [x + 0.08, 0.1, z - 0.04], 0.018, 0.01, '#c8a0a8', 4);
     r.bone('tail', 'body', 0, 0.06, -0.66).as('fur').ball(0, 0, 0, 0.09, 0.09, 0.1, '#3a3050', undefined, 7, 5);
     r.bone('head', 'body', 0, 0.04, 0.58).as('fur').ball(0, 0, 0.04, 0.27, 0.25, 0.24, '#64557c', '#453a5c', 11, 7).limbTo([0, -0.06, 0.18], [0, -0.1, 0.4], 0.16, 0.12, '#b09a98', 8).as('plain').box(0, -0.05, 0.4, 0.12, 0.08, 0.05, INK, 0.01); eyes(r, 0.14, 0.02, 0.23, 0.095, '#8fe4ff', '#2c243e'); for (const m of SIDES) r.as('fur').ball(m * 0.2, 0.2, -0.02, 0.08, 0.09, 0.05, '#453a5c', undefined, 7, 5);
@@ -189,7 +194,7 @@ const RIGS: Record<BeastKey, Beast['build']> = {
   },
   // 서리뿔: 얼음 뿔과 흰 앞가슴 털.
   frosthorn: (boss) => {
-    const r = new Rig(); r.girth = 0.38; r.tall = 1.4;
+    const r = rig(); r.girth = 0.38; r.tall = 1.4;
     r.bone('body', '', 0, 0.76, 0).as('fur').ball(0, 0, 0.04, 0.33, 0.32, 0.5, '#a8c4d8', '#7f9fb8', 12, 8).ball(0, 0.02, 0.3, 0.34, 0.36, 0.26, '#f4f8fb', '#dce8f0', 11, 7).as('plain').ball(0, 0.22, -0.15, 0.22, 0.12, 0.3, '#ffffff', undefined, 9, 5);
     for (let k = 0; k < 5; k++) r.as('fur').limbTo([(k - 2) * 0.1, -0.1, 0.42], [(k - 2) * 0.09, -0.36, 0.44], 0.09, 0.01, '#ffffff', 5);
     r.bone('tail', 'body', 0, 0.12, -0.46).as('fur').limbTo([0, 0, 0], [0, -0.06, -0.14], 0.08, 0.02, '#ffffff', 6);
@@ -202,7 +207,7 @@ const RIGS: Record<BeastKey, Beast['build']> = {
   },
   // 용암아귀: 갈라진 등에서 불이 새고, 큰 입이 벌어진다.
   magmaw: (boss) => {
-    const r = new Rig(); r.girth = 0.5; r.tall = 1.05;
+    const r = rig(0.047); r.girth = 0.5; r.tall = 1.05;
     r.bone('body', '', 0, 0.5, 0).as('stone').ball(0, 0, -0.06, 0.48, 0.38, 0.56, '#7a4c46', '#4a2c2e', 13, 8);
     for (const [x, z, h] of [[0, -0.04, 0.34], [0.22, 0.08, 0.24], [-0.24, 0.02, 0.26], [0.1, -0.36, 0.24], [-0.14, -0.34, 0.2]] as const) r.as('stone').tube(x, 0.24, z, 0.13, 0.075, h * 0.6, '#5a3634', 6).as('lit').tube(x, 0.24 + h * 0.52, z, 0.066, 0.02, h * 0.55, '#ff9a2a', 6);
     for (const m of SIDES) for (const [y, z] of [[0.08, -0.3], [-0.06, -0.12], [0.1, 0.06]] as const) r.as('lit').limbTo([m * 0.45, y, z], [m * 0.44, y - 0.09, z + 0.15], 0.032, 0.02, '#ff7a1e', 4);
@@ -215,20 +220,20 @@ const RIGS: Record<BeastKey, Beast['build']> = {
   },
   // 땅속으로 다니는 자리: 밀려 올라온 흙더미.
   mound: () => {
-    const r = new Rig(); r.girth = 0.1; r.tall = 0.3;
+    const r = rig(); r.girth = 0.1; r.tall = 0.3;
     r.bone('body', '', 0, 0, 0).as('earth').ball(0, 0, 0, 0.42, 0.17, 0.4, '#8a6038', '#6a4628', 11, 6);
     for (let k = 0; k < 7; k++) { const a = k * 0.9, d = 0.2 + (k % 3) * 0.1; r.bone(`clod${k}`, 'body', Math.cos(a) * d, 0.08, Math.sin(a) * d).as('earth').box(0, 0, 0, 0.13 + (k % 2) * 0.05, 0.11, 0.13, k % 2 ? '#a5764a' : '#7a5230', 0.025, a); }
     return r;
   },
   nest_small: () => nest(0.62, 1), nest_medium: () => nest(0.98, 3), nest_large: () => nest(1.35, 5),
   drone: () => {
-    const r = new Rig(); r.tall = 0.3;
+    const r = rig(); r.tall = 0.3;
     r.bone('body', '', 0, 0, 0).as('metal').box(0, -0.08, 0, 0.3, 0.15, 0.3, '#dfe6ee', 0.03).box(0, 0.06, 0, 0.16, 0.05, 0.16, '#5d687a', 0.02).as('lit').box(0, -0.04, 0.15, 0.14, 0.06, 0.02, '#7dffa8').as('plain').limbTo([0, -0.08, 0], [0, -0.2, 0.03], 0.03, 0.015, '#e08347', 5);
     [[1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(([x, z], k) => { r.on('body').as('metal').limbTo([x! * 0.1, 0, z! * 0.1], [x! * 0.25, 0.03, z! * 0.25], 0.025, 0.02, '#5d687a', 5); r.bone(`rotor${k}`, 'body', x! * 0.25, 0.06, z! * 0.25).as('plain').box(0, 0, 0, 0.26, 0.012, 0.04, '#39414e').box(0, 0, 0, 0.04, 0.012, 0.26, '#39414e'); });
     return r;
   },
   bag: () => {
-    const r = new Rig(); r.tall = 0.5;
+    const r = rig(); r.tall = 0.5;
     r.bone('body', '', 0, 0, 0).as('cloth').ball(0, 0.18, 0, 0.24, 0.2, 0.2, '#b98a4a', '#8a6030', 10, 7).tube(0, 0.32, 0, 0.09, 0.16, 0.12, '#d0a060', 9).as('hide').tube(0, 0.315, 0, 0.105, 0.105, 0.04, '#7a4a2c', 9).as('plain').box(0, 0.13, 0.19, 0.12, 0.1, 0.03, '#ffd76a', 0.01).as('hide').limbTo([-0.18, 0.02, 0.1], [-0.2, 0.3, 0.06], 0.02, 0.02, '#7a4a2c', 5);
     return r;
   },
@@ -236,7 +241,7 @@ const RIGS: Record<BeastKey, Beast['build']> = {
 
 /** 둥지: 숨 쉬는 살덩이와 빛나는 알집, 땅을 움켜쥔 뿌리. */
 function nest(size: number, pods: number): Rig {
-  const r = new Rig(); r.tall = size;
+  const r = rig(0.055); r.tall = size;
   r.bone('body', '', 0, 0, 0).as('hide').ball(0, size * 0.42, 0, size * 0.56, size * 0.52, size * 0.54, '#94305a', '#4a1a34', 14, 9).ball(size * 0.22, size * 0.22, size * 0.16, size * 0.36, size * 0.3, size * 0.36, '#7e284e', '#431830', 11, 7).ball(-size * 0.26, size * 0.2, -size * 0.05, size * 0.34, size * 0.32, size * 0.38, '#862a52', '#431830', 11, 7);
   for (let k = 0; k < 6 + pods; k++) { const a = k * 2.4, y = 0.55 + (k % 3) * 0.12, d = 0.42 * Math.sqrt(Math.max(0.1, 1.15 - y)); r.as('plain').limbTo([Math.cos(a) * d * size, y * size, Math.sin(a) * d * size], [Math.cos(a) * (d + 0.12) * size, (y + 0.2) * size, Math.sin(a) * (d + 0.12) * size], size * 0.055, 0.006, '#f0c8a0', 5); }
   r.bone('heart', 'body', 0, size * 0.52, size * 0.42).as('hide').ball(0, 0, -size * 0.02, size * 0.2, size * 0.2, size * 0.14, '#5a1c3c', undefined, 10, 6).as('lit').ball(0, 0, size * 0.03, size * 0.145, size * 0.15, size * 0.13, '#ff4ad0', '#b01e94', 9, 6);
@@ -294,5 +299,17 @@ function beat(b: Bones, s: Stance): void {
   for (let k = 0; k < 7; k++) b[`root${k}`]!.rotation.set(Math.sin(s.time * 1.1 + k) * 0.06, Math.sin(s.time * 0.9 + k * 2) * 0.08, 0);
 }
 
-export const beastRig = (key: BeastKey, boss = false): Rig => RIGS[key](boss);
+const made = new Map<string, Rig>();
+/** 한 종류의 몸은 한 번만 만들어 함께 쓴다. */
+export function beastRig(key: BeastKey, boss = false): Rig {
+  const name = `${key}${boss}`; let r = made.get(name);
+  if (!r) { grain = boss ? 0.72 : 1; made.set(name, r = RIGS[key](boss)); grain = 1; }
+  return r;
+}
+/** 처음 만나는 순간 끊기지 않게 한가할 때 하나씩 미리 만든다. */
+export function warmBeasts(): void {
+  const kinds = Object.keys(RIGS) as BeastKey[], todo = [...kinds.map((key) => [key, false] as const), ...kinds.filter((key) => !key.startsWith('nest') && !['mound', 'drone', 'bag', 'grazer'].includes(key)).map((key) => [key, true] as const)];
+  const next = (): void => { const one = todo.shift(); if (one) { void beastRig(one[0], one[1]).geometry; setTimeout(next, 400); } };
+  setTimeout(next, 3000);
+}
 export const poseBeast = (key: BeastKey): ((b: Bones, s: Stance) => void) => POSES[key] ?? trot;

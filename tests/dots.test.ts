@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { beastRig, type BeastKey } from '../src/client/three/beasts';
 import { personRig } from '../src/client/three/people';
 import { Rig } from '../src/client/three/rig';
 
@@ -27,5 +28,14 @@ describe('도트로 쌓은 몸', () => {
     const g = person(0).geometry, at = g.getAttribute('position'), tint = g.getAttribute('color'), nose = g.getAttribute('normal'), eyes = { left: 0, right: 0 };
     for (let k = 0; k < at.count; k += 4) if (at.getZ(k) > 0.14 && at.getY(k) > 1.15 && at.getY(k) < 1.28 && nose.getZ(k) > 0.5 && tint.getX(k) + tint.getY(k) + tint.getZ(k) < 0.12) { const x = (at.getX(k) + at.getX(k + 2)) / 2; if (x > 0) eyes.left++; else eyes.right++; }
     expect(eyes.left).toBeGreaterThan(1); expect(eyes.left).toBe(eyes.right);
+  });
+
+  it('적과 동물은 다리와 턱까지 모든 마디에 도트가 있고 너무 무겁지 않다', () => {
+    const kinds: BeastKey[] = ['charger', 'burrower', 'attracted', 'flyer', 'tank', 'spore', 'grazer', 'beast', 'rockback', 'spitter', 'firemane', 'cavebear', 'frosthorn', 'magmaw', 'nest_large'];
+    for (const key of kinds) for (const boss of [false, true]) {
+      const r = beastRig(key, boss), g = r.geometry, bones = new Set(Array.from({ length: g.getAttribute('position').count }, (_, k) => g.getAttribute('skinIndex').getX(k)));
+      expect(bones.size, key).toBe(r.joints.length);
+      expect(g.index!.count / 3, key).toBeLessThan(boss ? 26000 : 13000);
+    }
   });
 });
