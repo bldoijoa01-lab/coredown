@@ -3,6 +3,7 @@
  * 모두 사람 이름마다 저장한다. 경험의 양과 덤은 초안이다.
  */
 import { MASTERWORK, type ProcessSpec } from '../combat/crafted';
+import { modsAt } from '../combat/mods';
 
 export type StatId = 'combat' | 'craft' | 'build' | 'gather';
 export const STAT_IDS: readonly StatId[] = ['combat', 'craft', 'build', 'gather'];
@@ -81,6 +82,11 @@ export const CRAFT_FX = { KEEN_AT: 20, SLOT_AT: 30, MASTER_AT: 60, KEEN: 1.25 } 
 export const thriftCost = <T extends { readonly count: number }>(cost: readonly T[]): T[] => cost.map((c) => ({ ...c, count: Math.max(1, Math.ceil(c.count * BUILD_FX.THRIFT)) }));
 
 export interface Unlock { readonly level: number; readonly name: string; /** 무엇이 달라지는지. */ readonly desc?: string; /** 쓰는 키. */ readonly key?: string }
+/** 제작 칸의 설명에 함께 열리는 개조를 덧붙인다. */
+const withMods = (unlock: Unlock): Unlock => {
+  const mods = modsAt(unlock.level);
+  return mods ? { ...unlock, desc: `${unlock.desc ? `${unlock.desc}. ` : ''}개조 ‘${mods}’도 열려요` } : unlock;
+};
 export interface StatSpec {
   readonly name: string;
   readonly icon: string;
@@ -95,7 +101,7 @@ export const STATS: Record<StatId, StatSpec> = {
   combat: { name: '전투', icon: '⚔️', job: '앞에서 직접 싸워요', how: '적과 동물을 때리고 잡으면 올라요',
     unlocks: [u(1, '창·둔기·활'), u(5, '전투 도끼'), u(10, '구르기 자주', `구르기 대기 −${pct(1 - COMBAT_FX.DASH)}%`), u(15, '검'), skill('slam', '둘레의 적을 때려 멀리 밀쳐요'), u(25, '대검'), skill('rush', '앞으로 뛰며 지나는 적을 세게 베요'), u(35, '쌍검'), skill('parry', `맞기 직전에 누르면 ${SKILLS.parry.seconds}초 동안 막고, 막으면 둘레의 적을 세게 되받아쳐요`), u(45, '미늘창'), skill('whirl', `걸으면서 ${SKILLS.whirl.seconds}초 동안 돌며 둘레를 계속 베요`), u(55, '석궁', '화살 하나로 줄지은 적을 꿰뚫는 무기를 만들고 써요'), skill('star', '뛰어올라 떨어지며 넓은 곳의 적을 한꺼번에 내리쳐요. 떠 있는 동안 안 다쳐요')] },
   craft: { name: '제작', icon: '🔨', job: '좋은 장비를 만들어요', how: '무기·도구·옷을 만들고 손질하면 올라요',
-    unlocks: [u(1, '도구·가죽옷'), u(5, '나무·끈 손질'), u(10, '배낭·돌 갈기·청동'), u(15, '갑옷·무두질·강철'), u(20, '특성 살리기', `만든 무기·도구·옷·화살의 특성이 ${pct(CRAFT_FX.KEEN - 1)}% 더 세요`), u(25, '핵 갑옷'), u(30, '특성 칸 추가', '골라 만들 때 특성만 얹는 재료를 하나 더 넣어요 (무기·도구·옷)'), u(35, '모자·장갑', '모자는 덜 다치고, 장갑은 빨리 캐요'), u(40, '신발', '더 빨리 걸어요'), u(45, '흑철 벼리기', '흑철을 석탄과 벼려 더 강한 흑철판을 만들어요'), u(50, '탐험복', '두 날씨를 함께 막는 옷이에요'), u(55, '보스 무기', '보스의 부위로 괴수검을 만들어요. 부위마다 다른 힘이 깃들어요'), u(60, '걸작', `무기·도구·옷을 다 만들면 ${pct(MASTERWORK.CHANCE)}% 확률로 더 세고 오래가는 걸작이 돼요`)] },
+    unlocks: [u(1, '도구·가죽옷'), u(5, '나무·끈 손질'), u(10, '배낭·돌 갈기·청동'), u(15, '갑옷·무두질·강철'), u(20, '특성 살리기', `만든 무기·도구·옷·화살의 특성이 ${pct(CRAFT_FX.KEEN - 1)}% 더 세요`), u(25, '핵 갑옷'), u(30, '특성 칸 추가', '골라 만들 때 특성만 얹는 재료를 하나 더 넣어요 (무기·도구·옷)'), u(35, '모자·장갑', '모자는 덜 다치고, 장갑은 빨리 캐요'), u(40, '신발', '더 빨리 걸어요'), u(45, '흑철 벼리기', '흑철을 석탄과 벼려 더 강한 흑철판을 만들어요'), u(50, '탐험복', '두 날씨를 함께 막는 옷이에요'), u(55, '보스 무기', '보스의 부위로 괴수검을 만들어요. 부위마다 다른 힘이 깃들어요'), u(60, '걸작', `무기·도구·옷을 다 만들면 ${pct(MASTERWORK.CHANCE)}% 확률로 더 세고 오래가는 걸작이 돼요`)].map(withMods) },
   build: { name: '건설', icon: '🧱', job: '기지를 짓고 고쳐요', how: '건물을 짓고, 적에게 다친 건물을 고치면 올라요',
     unlocks: [u(1, '수리'), u(5, '빠른 수리', `고치는 양 +${pct(BUILD_FX.REPAIR - 1)}%`),
       u(10, '함정 손보기', '가시 피해 2배, 늪은 더 느리게. 놓을 때 저절로, 있던 것은 우클릭'),

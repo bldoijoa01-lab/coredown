@@ -393,6 +393,9 @@ export class WebSocketTransport implements IGameTransport {
   public requestRepairWeapon(slot: number): void {
     this.sendAction({ type: 'repair_weapon', slot });
   }
+  public requestModify(slot: number, mod: string, lv: number): void {
+    this.sendAction({ type: 'modify', slot, mod, lv });
+  }
 
   public requestCraft(recipeId: string): CraftResult {
     this.sendAction({ type: 'craft', recipeId });

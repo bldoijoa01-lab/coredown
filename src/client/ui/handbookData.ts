@@ -3,8 +3,7 @@ import { BAG } from '../../core/items/bag';
 import {
   ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, DEEP, LAKE, LORD_LOOT, HEART, KEEPER_LOOT, GATHER_FX, CRAFT_FX, PET, PET_HELP, petFoodName, ANIMALS, type WildKind, SKILLS, WARDEN_LOOT, BALANCE, CraftingSystem, 
   ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
-  RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition,
-} from '../../core';
+  RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, MODS, modText } from '../../core';
 import { FARM } from '../../core/simulation/farming';
 import { MATERIALS, TRAIT_NAMES } from '../../core/combat/forge';
 import { SMALLS, TREE, TREE_COST, pointsFor } from '../../core/simulation/statTree';
@@ -109,6 +108,8 @@ function usesOf(id: ItemId): Line[] {
   const forge = MATERIALS[id];
   const fits = (Object.keys(PROPS) as Prop[]).filter((p) => PROPS[p][id]);
   if (fits.length) lines.push([goto('forge', '골라 만들기'), `: ${fits.map((p) => PROP_NAMES[p]).join(', ')}${forge ? ` · 특성 ‘${TRAIT_NAMES[forge.trait]}’` : ''}`]);
+  const mods = MODS.filter((x) => x.cost.some((c) => c.id === id));
+  if (mods.length) lines.push([goto('modify', '개조'), `: ${mods.map((x) => x.name).join(', ')}`]);
   for (const p of PROCESSES.filter((p) => p.from.includes(id) || (p.also ?? []).some((a) => a.id === id))) lines.push([goto('prepare', '손질'), ` ‘${p.name}’ → `, link(p.to)]);
   if (!lines.length && UNUSED.has(id)) lines.push(['지금은 쓰는 곳이 없어요. 일부러 모으지 않아도 돼요.']);
   return lines;
@@ -127,6 +128,7 @@ const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.FrostIron]: [[goto('site-lake', '지하 3층 얼음 호수'), '의 하늘빛 광맥. 채집 스탯에서 ‘심층 광맥’ 칸을 열고 쇠날 곡괭이로 캐요']],
   [ItemId.HeartStone]: [[goto('site-heart', '지하 4층 행성의 심장'), '의 붉게 달아오른 광맥. 채집 스탯에서 ‘전설 재료’ 칸을 열고 쇠날 곡괭이로 캐요. 심장지기를 잡아도 나와요']],
   [ItemId.MagmaHide]: [[goto('site-heart', '지하 4층 행성의 심장'), '의 용암아귀 사체를 칼로 채집, 심장지기 잡기']],
+  [ItemId.Tusk]: [[goto('site-lake', '지하 3층 얼음 호수'), '의 서리뿔 사체를 칼로 채집']],
   [ItemId.FrostHide]: [[goto('site-lake', '지하 3층 얼음 호수'), '의 서리뿔 사체를 칼로 채집, 호수 주인 잡기']],
   [ItemId.DarkHide]: [[goto('site-deep', '지하 2층 검은 굴'), '의 굴곰 사체를 칼로 채집, 굴 주인 잡기']],
   [ItemId.Meat]: [['들의 풀뜯이 사체를 채집']],
@@ -240,6 +242,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.DarkHide]: '굴곰의 두꺼운 가죽이에요. 쌍검·모자·장갑·신발에 꼭 들어가고, 옷에 넣으면 추위를 막고 무기에는 ‘흡혈’ 특성을 줘요.',
   [ItemId.BlackPlate]: '흑철을 석탄과 벼린 판이에요. 날과 판에 쓰면 흑철보다 강하고 덜 들어요. 전초기지를 강화할 때도 들어가요.',
   [ItemId.FrostIron]: '얼음 호수의 쇠예요. 심장석 다음으로 좋은 날과 판이고, 무기에는 급소를 노리는 ‘날카로움’ 특성을 줘요.',
+  [ItemId.Tusk]: '서리뿔의 희고 단단한 상아예요. 무기에 상아 장식을 달거나 날로 써요.',
   [ItemId.FrostHide]: '서리뿔의 희고 두꺼운 가죽이에요. 추위를 다 막아요. 탐험복에 꼭 들어가요.',
   [ItemId.HeartStone]: '행성의 심장에서 자란 전설의 돌이에요. 가장 좋은 날과 판이고, 무기에는 센 ‘예리함’ 특성을 줘요.',
   [ItemId.MagmaHide]: '용암아귀의 식지 않는 가죽이에요. 가장 질기고 더위를 다 막아요.',
@@ -368,7 +371,7 @@ const ITEM_LEGEND: Partial<Record<ItemId, readonly [string, string]>> = {
 const FARM_ITEMS = new Set<ItemId>([ItemId.PlanterItem, ItemId.GrainSeed, ItemId.Spore, ItemId.Grain, ItemId.Mushroom,
   ItemId.GrowTrayItem, ItemId.CookTableItem, ItemId.PotItem]);
 const RESOURCE_ITEMS = new Set<ItemId>([ItemId.Bronze, ItemId.SteelPlate, ItemId.AlloyPlate, ItemId.Glass, ItemId.CopperIngot, ItemId.IronIngot, ItemId.RareIngot, ItemId.NestCrystal, ItemId.MechanicalPart,
-  ItemId.Carapace, ItemId.VenomSac, ItemId.BigBone, ItemId.FineWood, ItemId.FineStone, ItemId.FineCrystal, ItemId.FineIron, ItemId.FineTitanium, ItemId.ChargeHorn, ItemId.QueenSac, ItemId.StormFeather, ItemId.ColossusPlate, ItemId.MotherCore, ItemId.Hide, ItemId.FireHide, ItemId.BlackIron, ItemId.BlackPlate, ItemId.FrostIron, ItemId.FrostHide, ItemId.HeartStone, ItemId.MagmaHide, ItemId.DarkHide, ItemId.Meat, ItemId.Claw, ItemId.Fang]);
+  ItemId.Carapace, ItemId.VenomSac, ItemId.BigBone, ItemId.Tusk, ItemId.FineWood, ItemId.FineStone, ItemId.FineCrystal, ItemId.FineIron, ItemId.FineTitanium, ItemId.ChargeHorn, ItemId.QueenSac, ItemId.StormFeather, ItemId.ColossusPlate, ItemId.MotherCore, ItemId.Hide, ItemId.FireHide, ItemId.BlackIron, ItemId.BlackPlate, ItemId.FrostIron, ItemId.FrostHide, ItemId.HeartStone, ItemId.MagmaHide, ItemId.DarkHide, ItemId.Meat, ItemId.Claw, ItemId.Fang]);
 
 function chapterOf(id: ItemId): Chapter {
   const { category } = ITEM_REGISTRY[id];
@@ -525,6 +528,12 @@ const topics: Entry[] = [
       ['무기·도구·옷을 만들수록 ', goto('skills', '제작 스탯'), '이 올라요. 포인트로 만든 것의 힘과 내구를 키워요.'],
       ['무기·도구·옷은 쓸 때마다 닳아요. 다 닳으면 힘이 절반이 돼요. 제작소 곁에서 ‘내 물건 고치기’로 고쳐요.']],
     tips: [['창과 도구는 처음부터 재료를 골라 어디서든 바로 만들어요. 날에 쇠붙이를 넣을 때만 제작소 곁이어야 해요.'], ['만든 무기를 들고 동료를 우클릭하면 선물해요. 만든 사람 이름이 남아요.']],
+  }),
+  topic('살아남기', 'modify', '개조', {
+    what: [['다 만든 근접 무기와 옷, 배낭을 제작소 곁에서 고쳐 더 좋게 만들어요. C를 눌러 ‘개조’에서 물건과 개조를 골라요.'],
+      ...MODS.map((x): Line => [`${x.name} (제작 ${x.level}): ${modText(x)} — `, ...x.cost.flatMap((c, i): Segment[] => [...(i ? [', '] : []), link(c.id), ` ${c.count}`])]),
+      ['물건 하나에 개조는 하나예요. 다시 개조하면 앞의 것이 사라져요. 첫 재료의 레벨이 높을수록 효과가 커요.'],
+      ['가방에 칼이나 벌목 도끼가 있어야 하고 한 번에 1씩 닳아요. 활과 석궁은 개조하지 못해요. 멘 배낭은 벗어서 가방에 두고 개조해요.']],
   }),
   topic('살아남기', 'prepare', '재료 손질', {
     what: [['제작소 곁에서 C를 눌러 ‘손질’에서 재료를 다듬어요. 여러 개를 맡겨 두고 다른 일을 해도 돼요.'],

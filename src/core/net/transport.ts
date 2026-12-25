@@ -28,6 +28,7 @@ export interface IGameTransport {
   requestTraining(): void;
   requestProcess(process: string, from: ItemId, lv: number, times: number): void;
   requestRepairWeapon(slot: number): void;
+  requestModify(slot: number, mod: string, lv: number): void;
   requestTransferToChest(playerSlotIndex: number): number;
   requestTransferToPlayer(chestSlotIndex: number): number;
   requestSwapSlots(indexA: number, indexB: number): void;
@@ -134,6 +135,9 @@ export class LocalTransport implements IGameTransport {
   }
   public requestRepairWeapon(slot: number): void {
     this.sim.tryRepairWeapon(slot);
+  }
+  public requestModify(slot: number, mod: string, lv: number): void {
+    this.sim.tryModify(slot, mod, lv);
   }
 
   public requestCraft(recipeId: string): CraftResult {

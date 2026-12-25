@@ -457,6 +457,9 @@ export class WebRtcHostTransport implements IGameTransport {
   public requestRepairWeapon(slot: number): void {
     this.sim.tryRepairWeapon(slot);
   }
+  public requestModify(slot: number, mod: string, lv: number): void {
+    this.sim.tryModify(slot, mod, lv);
+  }
 
   public requestCraft(recipeId: string): CraftResult {
     return this.sim.tryCraft(recipeId);
@@ -924,6 +927,9 @@ export class WebRtcClientTransport implements IGameTransport {
   }
   public requestRepairWeapon(slot: number): void {
     this.sendAction({ type: 'repair_weapon', slot });
+  }
+  public requestModify(slot: number, mod: string, lv: number): void {
+    this.sendAction({ type: 'modify', slot, mod, lv });
   }
 
   public requestCraft(recipeId: string): CraftResult {

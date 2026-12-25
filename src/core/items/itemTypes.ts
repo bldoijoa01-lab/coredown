@@ -219,6 +219,8 @@ export enum ItemId {
   /** 보스의 부위로 만드는 무기. */
   BeastBlade = 178,
   GreatWallItem = 179,
+  /** 서리뿔의 상아(개조 재료). */
+  Tusk = 180,
 }
 
 export interface ItemDefinition {
@@ -250,6 +252,8 @@ export interface Forge {
   readonly keen?: true;
   /** 특성만 얹는 덤 재료(제작 30). */
   readonly extra?: { readonly id: ItemId; readonly lv: number };
+  /** 다 만든 뒤에 한 개조(`combat/mods.ts`)와 첫 재료의 레벨. */
+  readonly mod?: { readonly id: string; readonly lv: number };
   /** 걸작(제작 60). 더 세고 오래가고 특성도 세다. */
   readonly master?: true;
   /** 요리: 만든 사람의 요리 숙련 단계. 1이면 적지 않는다. */
@@ -821,6 +825,7 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.SteelWallItem]: { id: ItemId.SteelWallItem, displayName: '강철 벽', category: ItemCategory.Placeable, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.SteelWall, color: '#8fa6c4' },
   [ItemId.BlackPlate]: { id: ItemId.BlackPlate, displayName: '흑철판', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#465a94' },
   [ItemId.FrostIron]: { id: ItemId.FrostIron, displayName: '서리철', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#9fe6ff' },
+  [ItemId.Tusk]: { id: ItemId.Tusk, displayName: '상아', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#f4ead2' },
   [ItemId.FrostHide]: { id: ItemId.FrostHide, displayName: '서리 가죽', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#cfe6f2' },
   [ItemId.Halberd]: { id: ItemId.Halberd, displayName: '미늘창', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ffd9a0' },
   [ItemId.Coat]: { id: ItemId.Coat, displayName: '탐험복', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d8b48a' },
