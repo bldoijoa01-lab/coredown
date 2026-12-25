@@ -1530,7 +1530,7 @@ body {
 }
 /* 낮은 터치 화면의 오른쪽 위: 상호작용 버튼까지 내려오지 않게 일지와 보드를 나란히 둔다. */
 @media (pointer: coarse) and (max-height: 560px) {
-  .top-right-stack { display:grid; grid-template-columns:1fr 1fr; width:136px; }
+  .top-right-stack { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); width:136px; }
   .top-right-stack > * { grid-column:1 / -1; box-sizing:border-box; }
   .top-right-stack .minimap-wrap { --map-size:112px; justify-self:end; }
   .top-right-stack .journal-button { grid-column:auto; width:auto; min-width:0; min-height:36px; padding:2px; }
@@ -1681,8 +1681,8 @@ body {
 #hud-root.focus-play .tip-card { display:none; }
 .held-item-pill button, .recipe-help { pointer-events:auto; background:none; border:1px solid #bacfd348; border-radius:4px; color:#8fd8ff; font:inherit; font-size:11px; cursor:pointer; padding:0 6px; }
 /* 낮은 화면은 단축칸을 가리지 않게 안내서 버튼만 지도 옆에 둔다. */
-@media (max-height:520px) { .dock-actions .handbook-button { position:fixed; right:126px; top:10px; } }
-@media (pointer:coarse) and (max-height:560px) { .dock-actions .handbook-button { position:fixed; right:156px; top:10px; } }
+@media (max-height:520px) { .dock-actions .handbook-button { position:fixed; right:206px; top:10px; } }
+@media (pointer:coarse) and (max-height:560px) { .dock-actions .handbook-button { position:fixed; right:208px; top:10px; } }
 
 .crew-dialog { width: min(470px, calc(100vw - 36px)); }
 .crew-card { border: 1px solid #477471; padding: 10px 12px; margin: 10px 0; }
@@ -2165,3 +2165,28 @@ button.dawn-card:active { transform:translateY(-4px); }
 .special-row small { display:block; margin-top:2px; font-size:10px; opacity:.85; }
 .slot-btn.master { box-shadow:inset 0 0 0 2px #ffdb75; }
 .craft-luck { align-self:stretch; font-size:10px; color:#ffdb75; }
+
+/* 시계: 미니맵 왼쪽의 둥근 게이지. 그 아래에 오늘 밤 예고를 작게 둔다. */
+.sky-row { display:flex; align-items:flex-start; gap:8px; }
+.sky-row > .minimap-wrap { pointer-events:auto; }
+.sky-clock { display:flex; flex-direction:column; align-items:center; gap:3px; margin-top:6px; pointer-events:none; }
+.sky-clock[hidden] { display:none; }
+.sky-dial { position:relative; width:64px; height:64px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; border-radius:50%; background:#14242aee; box-shadow:0 0 0 2px #829a9d, 0 0 0 5px #141f24; }
+.sky-dial svg { position:absolute; inset:0; width:100%; height:100%; fill:none; stroke-width:6; }
+.sky-track { stroke:#31464f; }
+.sky-ticks { stroke:#141f24; stroke-dasharray:1.5 12.64; }
+.sky-dial img { position:relative; width:16px; height:16px; }
+.sky-dial b { position:relative; font-size:11px; line-height:13px; color:#fff0cf; font-variant-numeric:tabular-nums; }
+.sky-clock > span { font-size:10px; line-height:13px; color:#fff0cf; white-space:nowrap; text-shadow:0 1px #10181c, 1px 0 #10181c, -1px 0 #10181c, 0 -1px #10181c; }
+.top-right-stack > .panel.sky-note { max-width:220px; margin-right:3px; text-align:right; word-break:keep-all; pointer-events:none; }
+.top-right-stack > .sky-note[hidden] { display:none; }
+.sky-note .threat-title { font-size:12px; justify-content:flex-end; }
+.sky-note .threat-sub { font-size:11px; }
+.minimap-wrap .sky-caption:empty { display:none; }
+@media (pointer: coarse) and (max-height: 560px) {
+  .sky-row { justify-self:end; width:max-content; }
+  .top-right-stack > .panel.sky-note { justify-self:end; width:max-content; }
+  .sky-row > .minimap-wrap { --map-size:112px; }
+  .sky-dial { width:52px; height:52px; }
+  .sky-dial img { width:12px; height:12px; }
+}
