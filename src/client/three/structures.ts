@@ -194,7 +194,12 @@ export class Structures {
       const f = this.falling[k]!, t = (f.age += dt) / f.life;
       if (t >= 1) { this.group.remove(f.node); this.falling.splice(k, 1); continue; }
       if (f.folds) { const stage = Math.floor(t * 3), since = t * 3 % 1, k = 1 - (stage + Math.min(1, since * 3)) / 3 * 0.85; f.node.scale.set(k, 1 + (1 - k) * 0.25, 0.4 + k * 0.6); f.node.position.x = f.base + (since < 0.3 ? Math.sin(since * 60) * 0.1 : 0); }
-      else if (f.fell) { const fall = Math.min(1, t / 0.6); f.node.rotation.z = -f.fell * 1.45 * fall ** 2.6; if (t > 0.75) f.node.position.y -= dt * 1.6; }
+      else if (f.fell) { const fall = Math.min(1, t / 0.6); 
+        // 층은 눕지 않고 옆으로 밀리며 내려앉는다. 통째로 눕히면 층이 옆에서 보여 사라진다.
+        const lean = 1.32 * fall ** 2.6, { x, y, z } = f.node.position;
+        if (t > 0.75) f.node.position.y -= dt * 1.6;
+        f.node.matrixAutoUpdate = false; f.node.matrix.set(1, f.fell * Math.sin(lean), 0, x, 0, Math.cos(lean), 0, y, 0, 0, 1, z, 0, 0, 0, 1); f.node.matrixWorldNeedsUpdate = true;
+      }
       else { f.node.position.x = f.base + Math.sin(t * 40) * (1 - t) * 0.09; f.node.scale.set(1 + t * 0.22, 1 - t * t * 0.95, 1 + t * 0.22); }
     }
   }

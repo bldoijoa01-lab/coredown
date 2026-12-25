@@ -32,7 +32,7 @@ export const shared = {
   uJolt: { value: new THREE.Vector3(-999, -999, 0) },
 };
 
-interface Options { readonly map?: THREE.Texture; readonly sway?: boolean; readonly see?: boolean; readonly glow?: number; readonly flat?: boolean; readonly dim?: boolean; /** 겉면의 결을 입힌다. */ readonly skin?: 'body'; /** 도트로 쌓은 건물의 그림판. 투명도 0인 도트는 빛난다. */ readonly blocks?: THREE.Texture }
+interface Options { readonly see?: boolean; readonly glow?: number; readonly flat?: boolean; readonly dim?: boolean; /** 겉면의 결을 입힌다. */ readonly skin?: 'body'; /** 도트로 쌓은 건물의 그림판. 투명도 0인 도트는 빛난다. */ readonly blocks?: THREE.Texture }
 type Program = Parameters<THREE.Material['onBeforeCompile']>[0];
 
 /**
@@ -59,7 +59,7 @@ export function lamplit(shader: Program, sides = true): void {
 }
 
 /** 물건과 몸이 닿은 자리의 땅과 풀을 어둡게 한다. */
-function shaded(shader: Program, at: '#include <map_fragment>' | '#include <color_fragment>'): void {
+export function shaded(shader: Program, at: '#include <map_fragment>' | '#include <color_fragment>'): void {
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uShades; uniform vec2 uShadeAt; uniform float uShade;')
     .replace(at, `${at}\n diffuseColor.rgb *= 1. - vec3(1., .94, .8) * uShade * texture2D(uShades, (vLampAt - uShadeAt) / ${SHADE_SPAN.toFixed(1)} + .5).r;`);
 }
@@ -73,30 +73,25 @@ export function peek(shader: Program): void {
         if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.) for (int i = 0; i < 8; i++) { if (i >= uMany) break; if (gl_FragCoord.z < uOthers[i].z - .004 && length((gl_FragCoord.xy - uOthers[i].xy) * vec2(1., .8)) < 22.) discard; }`);
 }
 
-/** 해와 그림자를 받는 기본 재질에 불빛·바람·비침을 더한다. */
-export function solid({ map, sway, see = true, glow = 0, flat, dim, skin, blocks }: Options = {}): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: !blocks, ...(blocks ? { map: blocks } : {}), ...(map ? { map, alphaTest: 0.5, side: THREE.DoubleSide } : {}), ...(flat ? { flatShading: true } : {}), ...(dim ? { color: '#7d828d' } : {}) });
+/** 해와 그림자를 받는 기본 재질에 불빛·비침을 더한다. */
+export function solid({ see = true, glow = 0, flat, dim, skin, blocks }: Options = {}): THREE.MeshLambertMaterial {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: !blocks, ...(blocks ? { map: blocks } : {}), ...(flat ? { flatShading: true } : {}), ...(dim ? { color: '#7d828d' } : {}) });
   material.onBeforeCompile = (shader) => {
     lamplit(shader);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec3 uJolt;').replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
         vec2 root = instanceMatrix[3].xz;
         if (uJolt.z > 0. && all(lessThan(abs(root - uJolt.xy), vec2(.52)))) transformed.x += sin(uTime * 90.) * uJolt.z * (.04 + max(position.y, 0.) * .05);
-        ${sway ? `float gust = sin(uTime * 1.3 - root.x * .35 + root.y * .2) * .5 + sin(uTime * 2.7 + root.x + position.y * 2.) * .25;
-        transformed.xz += vec2(gust, gust * .4) * .055 * position.y;` : ''}
       #endif`);
     if (skin) shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', '').replace('#include <common>', SKIN_VERTEX).replace('#include <begin_vertex>', SKIN_VERTEX_BODY);
     let fragment = shader.fragmentShader;
     if (skin) { shader.uniforms.uSkins = { value: skinSheet() }; fragment = fragment.replace('#include <common>', SKIN_FRAGMENT).replace('#include <color_fragment>', skinPaint).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (vSkin > 14.5) totalEmissiveRadiance += diffuseColor.rgb;'); }
-    if (sway && !see) { shader.fragmentShader = fragment; shaded(shader, '#include <color_fragment>'); fragment = shader.fragmentShader; }
-    // 잎과 풀은 앞뒤 어느 쪽에서 봐도 같은 볕을 받는다.
-    if (map) fragment = fragment.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
     if (blocks) fragment = fragment.replace('#include <map_fragment>', '#include <map_fragment>\n float ember = 1. - step(.5, texture2D(map, vMapUv).a);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ember;');
     if (glow) fragment = fragment.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ${glow.toFixed(2)};`).replace('.rgb * uLampPower;', '.rgb * uLampPower * .2;');
     shader.fragmentShader = fragment;
     if (see) peek(shader);
   };
-  material.customProgramCacheKey = () => `${!!map}${!!sway}${see}${glow}${!!flat}${skin}${!!blocks}`;
+  material.customProgramCacheKey = () => `${see}${glow}${!!flat}${skin}${!!blocks}`;
   return material;
 }
 
