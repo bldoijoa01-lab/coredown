@@ -242,6 +242,11 @@ export abstract class SimGrowth extends SimSpawning {
     return this.players.get(playerId)?.layer === 0 && this.lessonOf(playerId) === 'gather' && !this.lessonProgress(playerId);
   }
 
+  /** 훈련장에 막 들어와 아직 아무것도 하지 않은 사람인지. */
+  public needsBriefing(playerId = this.localPlayerId): boolean {
+    return (this.players.get(playerId)?.layer ?? 0) > 0 && this.lessonOf(playerId) === 'gather' && !this.lessonProgress(playerId);
+  }
+
   /** 처음 온 사람을 혼자만의 훈련장으로 보낸다. 착륙 연출이 끝난 화면이 한 번 부른다. */
   public enterTraining(playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);

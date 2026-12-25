@@ -61,6 +61,8 @@ export function mapColor(tile: Pick<TileData, 'ground' | 'biome' | 'object'>, x:
   return shade(base, speck * 0.12 - 0.08 + (object === T.AlienGrass ? -0.06 : 0));
 }
 
+/** 구워 두는 조각의 한도. */
+const KEPT = 1500;
 interface Block { canvas: HTMLCanvasElement | null; at: number }
 
 class Terrain {
@@ -84,6 +86,8 @@ class Terrain {
       if (performance.now() - now > budget) { missing ||= !it.block; continue; }
       this.blocks.set(`${it.bx},${it.by},${layer}`, it.block = this.bake(sim, it.bx, it.by, layer, it.block?.canvas ?? null));
     }
+    // 멀리 다녀온 땅의 그림은 잊었다가 다시 볼 때 굽는다.
+    if (this.blocks.size > KEPT) { const now = new Set(seen.map((it) => it.block)); for (const [key, block] of this.blocks) if (!now.has(block)) { this.blocks.delete(key); if (this.blocks.size <= KEPT / 2) break; } }
     ctx.imageSmoothingEnabled = false;
     const at = (v: number, from: number): number => Math.round((v * BLOCK - from) * px * 2) / 2;
     for (const { bx, by, block } of seen) {

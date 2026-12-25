@@ -676,6 +676,9 @@ export function getLandmarkSites(seed: number, layout: WorldLayout = 'seeded_sco
   ] as const;
 }
 
+/** 예전 월드가 끝나던 자리. 이 안의 땅은 저장된 월드와 같아야 하므로 바꾸지 않는다. */
+const FIRST_REACH = 256;
+
 export class ConcentricWorldGenerator {
   public readonly seed: number;
   public readonly worldRadius: number;
@@ -830,6 +833,10 @@ export class ConcentricWorldGenerator {
       return createTileWithObject(GroundType.RockFloor, BiomeType.ShallowRocks, TileObjectType.IronOreWall);
     }
 
+    // 예전에 세계가 끝나던 자리(256칸) 너머. 방향으로만 나누면 끝없이 같은 땅이라, 80칸에 걸쳐 잡음으로 나눈 지대로 바뀐다.
+    const beyond = Math.min(1, Math.max(0, Math.max(Math.abs(x), Math.abs(y)) - FIRST_REACH) / 80);
+    const mild = beyond > 0 && valueNoise(x, y, layer, 0.011, this.seed + 1523) * beyond > 0.58;
+
     const grove = this.grove(x, y, layer);
     // Central biome: Landing Plains
     if (r <= 45) {
@@ -850,7 +857,7 @@ export class ConcentricWorldGenerator {
     }
 
     // Middle ring: Shallow Rocks + Glowing Forest pockets
-    if (r <= 95) {
+    if (r <= 95 || mild) {
       const forestBand = valueNoise(x, y, layer, 0.035, this.seed + 401);
       if (forestBand > 0.66) {
         const gNoise = valueNoise(x, y, layer, 0.12, this.seed + 419);
@@ -890,7 +897,8 @@ export class ConcentricWorldGenerator {
     // Outer ring: Angular sectors split Volcanic Zone and Deep Rocks
     const angle = Math.atan2(y, x);
     const sectorOffset = (valueNoise(x, y, layer, 0.02, this.seed + 601) - 0.5) * 0.45;
-    const isVolcanic = Math.sin(angle * 2 + sectorOffset + (this.seed % 7)) > 0;
+    const sector = Math.sin(angle * 2 + sectorOffset + (this.seed % 7));
+    const isVolcanic = (beyond ? sector * (1 - beyond) + (valueNoise(x, y, layer, 0.013, this.seed + 1511) - 0.5) * 4 * beyond : sector) > 0;
 
     if (isVolcanic) {
       const vNoise = valueNoise(x, y, layer, 0.11, this.seed + 701);

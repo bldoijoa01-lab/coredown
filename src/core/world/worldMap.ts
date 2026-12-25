@@ -25,6 +25,11 @@ import {
   type WorldLayout,
 } from './worldGenerator';
 
+/** 땅은 걸어가는 만큼 계속 만들어진다. 이 수는 잘못된 좌표를 걸러 낼 뿐, 걸어서는 닿지 못한다(칸). */
+const COORD_LIMIT = 1_000_000;
+/** 이만큼 넘게 펼치면, 손대지 않은 땅은 잊고 다시 갈 때 시드로 똑같이 만든다. */
+const CHUNKS_KEPT = 1600;
+
 export type TileChangeListener = (delta: TileDelta) => void;
 
 export class WorldMap {
@@ -32,6 +37,8 @@ export class WorldMap {
   private readonly chunks = new Map<string, WorldChunk>();
   private readonly regrowingTiles = new Map<string, TileCoord>();
   private readonly modifiedTiles = new Map<string, TileDelta>();
+  /** 바뀐 칸이 있어 잊으면 안 되는 조각. */
+  private readonly touched = new Set<string>();
   private readonly listeners = new Set<TileChangeListener>();
 
   constructor(seed: number, worldRadius = 256, layout?: WorldLayout) {
@@ -42,6 +49,7 @@ export class WorldMap {
     return this.generator.seed;
   }
 
+  /** 끝이 있던 때의 반지름. 저장 형식에만 남아 있고 경계로 쓰지 않는다. */
   public get worldRadius(): number {
     return this.generator.worldRadius;
   }
@@ -58,8 +66,7 @@ export class WorldMap {
   }
 
   public isInBounds(coord: TileCoord): boolean {
-    const r = this.worldRadius;
-    return coord.x >= -r && coord.x <= r && coord.y >= -r && coord.y <= r;
+    return Math.abs(coord.x) <= COORD_LIMIT && Math.abs(coord.y) <= COORD_LIMIT;
   }
 
   public getOrCreateChunk(cc: ChunkCoord): WorldChunk {
@@ -67,9 +74,20 @@ export class WorldMap {
     let chunk = this.chunks.get(key);
     if (!chunk) {
       chunk = this.generator.generateChunk(cc);
+      if (this.chunks.size >= CHUNKS_KEPT + this.touched.size) this.forgetOld();
       this.chunks.set(key, chunk);
     }
     return chunk;
+  }
+
+  /** 먼저 펼친 순서로 절반을 잊는다. */
+  private forgetOld(): void {
+    let left = CHUNKS_KEPT / 2;
+    for (const key of this.chunks.keys()) {
+      if (this.touched.has(key)) continue;
+      this.chunks.delete(key);
+      if (--left <= 0) return;
+    }
   }
 
   public getTile(coord: TileCoord): TileData {
@@ -125,6 +143,7 @@ export class WorldMap {
     const ly = floorMod(coord.y, CHUNK_SIZE);
     const stored = cloneTile(data);
     chunk.setLocal(lx, ly, stored);
+    this.touched.add(chunkKey(cc));
 
     const tk = tileKey(coord);
     if (stored.regrowTimer > 0 && stored.regrowObject !== TileObjectType.None) {
@@ -158,6 +177,7 @@ export class WorldMap {
       const ly = floorMod(coord.y, CHUNK_SIZE);
       const stored = cloneTile(delta.newTile);
       chunk.setLocal(lx, ly, stored);
+      this.touched.add(chunkKey(cc));
 
       const tk = tileKey(coord);
       if (stored.regrowTimer > 0 && stored.regrowObject !== TileObjectType.None) {

@@ -303,7 +303,7 @@ async function bootstrap(): Promise<void> {
   };
   const askTraining = (): void => { trainingAskedAt = performance.now(); transport.requestTraining(); };
   const followTraining = (sim: GameSimulation): void => {
-    if (sim.player.layer > 0) { if (!training) { training = true; arrive(); } return; }
+    if (sim.player.layer > 0) { if (!training) { training = true; if (sim.needsBriefing()) playBriefing(); else arrive(); } return; }
     if (training) { training = false; land(landingNext ?? 'ship'); landingNext = null; return; }
     if (sim.needsTraining() && sim.player.isAlive && performance.now() - trainingAskedAt > 2000) askTraining();
   };
@@ -718,6 +718,16 @@ async function bootstrap(): Promise<void> {
   wireSimEvents(transport.getSimulation());
 
   const dayBanner = new DayBanner(hudRoot);
+  /** 훈련장에 처음 들어온 사람에게 왜 이 행성에 가는지 들려준다. */
+  const playBriefing = () => {
+    cinematic = true;
+    sfx.unlock();
+    let heard = false;
+    playIntroCutscene(hudRoot, !profile.shake, {
+      onBeat: () => { if (heard) sfx.playIntroBeat('goal'); else sfx.playIntroBeat('cruise'); heard = true; },
+      onFinish: () => { cinematic = false; sfx.stopIntro(); arrive(); },
+    }, true);
+  };
   const playLanding = () => {
     cinematic = true;
     let woke = false;

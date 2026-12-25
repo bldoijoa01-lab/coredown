@@ -232,7 +232,9 @@ export class Stage {
     this.setDetail(detail);
     shared.uTime.value += dt; shared.uJolt.value.z = Math.max(0, shared.uJolt.value.z - dt * 5.5);
     this.eyeHeight += (this.ground.step(view.x, view.y) - this.eyeHeight) * (1 - Math.exp(-7 * dt));
-    this.tend(4);
+    // 순간이동처럼 땅이 없는 곳에 갑자기 닿으면 그 자리를 먼저 만들어 빈 화면을 보이지 않는다.
+    if (this.pieces.has(this.keyOf(view.x, view.y))) this.tend(4);
+    else { this.job = null; this.eyeHeight = this.ground.step(view.x, view.y); this.tend(700); }
     const shift = this.aim(view), turn = this.light(sky, view);
     const { glow, flames, halos } = this, near = (o: { x: number; z: number }, room: number): boolean => Math.abs(o.x - view.x) < room && Math.abs(o.z - view.y) < room;
     glow.length = flames.length = halos.length = 0;
