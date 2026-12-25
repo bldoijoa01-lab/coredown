@@ -11,7 +11,7 @@ const shade = (hex: string, k: number): string => `#${[1, 3, 5].map((at) => Math
 /** 불시착한 개척자. 맨얼굴에 셔츠와 청바지, 등에는 배낭. 만든 옷을 입으면 겉이 바뀐다. */
 export function personRig({ shirt, hair, style, look }: Person): Rig {
   const r = new Rig(), wear = look.wear, hide = wear?.kind === 'hide', plate = !!wear && !hide, glove = look.gloves, boot = look.shoes ?? BOOT, top = hide ? wear!.main : shirt, sleeve = plate ? shade(shirt, 0.85) : top;
-  r.girth = 0.3; r.tall = 1.45;
+  r.girth = 0.3; r.tall = 1.45; r.dot = 0.04;
   // 골반과 다리.
   r.bone('hips', '', 0, 0.56, 0).as('cloth').box(0, -0.08, 0, 0.34, 0.14, 0.22, JEANS, 0.01).as('hide').box(0, 0.02, 0, 0.37, 0.07, 0.25, LEATHER).as('plain').box(0, 0.025, 0.125, 0.08, 0.06, 0.02, BUCKLE);
   r.as('hide').box(0.17, -0.07, 0.03, 0.08, 0.13, 0.14, LEATHER, 0.01).box(-0.15, -0.05, -0.08, 0.1, 0.1, 0.1, shade(LEATHER, 0.8), 0.01);
