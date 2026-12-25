@@ -1,4 +1,4 @@
-import { cloneTree, type TreeState } from './statTree';
+import { cloneTree, renumberTree, type TreeState } from './statTree';
 import type { UsedLot } from '../items/materialLevel';
 import type { StatId } from './skills';
 import type { Forge } from '../items/itemTypes';
@@ -209,6 +209,7 @@ export function resumeNights(saved: NightState): NightState {
   const n = cloneNights(saved);
   if (n.started && n.remaining > 0 && n.sent > 0) { n.sent -= 1; n.hold = 10; }
   n.remaining = 0;
+  if (n.trees) for (const [key, tree] of Object.entries(n.trees)) n.trees[key] = renumberTree(tree);
   return n;
 }
 

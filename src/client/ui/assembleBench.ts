@@ -6,7 +6,7 @@ import {
   BINDINGS, BLADES, CRAFTED, HAFTS, MEALS, PLATES, PROCESSES, PROCESS_MAX, PROPS, PROP_NAMES, SHEETS, assembleCost, craftedByItem, craftedItem, durabilityOf,
   forgeLevel, partCost, repairCost, stationOf, wearsOut, type CraftedKind, type CraftedSpec, type CraftedType, type Prop,
 } from '../../core/combat/crafted';
-import { MATERIALS, TRAIT_NAMES, combosOf, extraCost, fitsExtra, foodFor, packFor, toolFor, toolLevel, traitEffect, traitPoints, weaponFor, wearFor, wearShelter, withArrow, type Trait } from '../../core/combat/forge';
+import { MATERIALS, TRAIT_NAMES, TRIMS, combosOf, extraCost, fitsExtra, foodFor, packFor, toolFor, toolLevel, traitEffect, traitPoints, weaponFor, wearFor, wearShelter, withArrow, type WearStats, type Trait } from '../../core/combat/forge';
 import type { Forge } from '../../core/items/itemTypes';
 import { CLIMATES, SHELTER, shelterText, type Climate } from '../../core/simulation/climate';
 import { TOP_LEVEL } from '../../core/items/materialLevel';
@@ -189,8 +189,9 @@ function results(spec: CraftedSpec, forge: Forge): string[] {
     const t = toolFor(stack);
     return [spec.id === 'wrench' ? `고치는 힘 ${t.repair}` : `캐는 힘 ${t.power}`, ...(t.pace < 1 ? [`${Math.round((1 / t.pace - 1) * 100)}% 빠름`] : t.pace > 1 ? [`${Math.round((1 - 1 / t.pace) * 100)}% 느림`] : []), ...(spec.id === 'wrench' ? [] : [...(spec.id === 'pickaxe' ? [spec.metal === stack.id ? '티타늄까지' : '철까지'] : []), `재료 Lv${Math.min(TOP_LEVEL, toolLevel(stack) + 1)}까지`]), ...lasting];
   }
+  const wearLines = (w: WearStats): string[] => [...(w.cut > 0.004 ? [`받는 피해 −${Math.round(w.cut * 100)}%`] : []), ...(w.gather ? [`캐는 시간 −${Math.round(w.gather * 100)}%`] : []), ...(TRIMS[stack.id]?.move ? [`이동 +${Math.round((w.move - 1) * 100)}%`] : [])];
   if (spec.id === 'backpack') return [`멀리서 캔 것 ×${Math.round(packFor(forge) * 100) / 100}`];
-  if (spec.kind === 'wear') return [`받는 피해 −${Math.round(wearFor(stack)!.cut * 100)}%`, ...(Object.keys(CLIMATES) as Climate[]).flatMap((c) => { const g = wearShelter(stack, c); return g > 0 ? [shelterText(g, c)] : []; }), ...lasting];
+  if (spec.kind === 'wear') return [...wearLines(wearFor(stack)!), ...(Object.keys(CLIMATES) as Climate[]).flatMap((c) => { const g = wearShelter(stack, c); return g > 0 ? [shelterText(g, c)] : []; }), ...lasting];
   if (spec.kind === 'arrow') {
     const bow = weaponFor({ id: ItemId.Bow, count: 1 })!, shot = withArrow(bow, stack);
     return [`${spec.count}개`, `피해 ×${Math.round((shot.damage / bow.damage) * 100) / 100}`];
@@ -214,7 +215,9 @@ function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], ro
   // 옷과 배낭은 입은 모습을 미리 보여 준다. 재료를 바꾸면 색도 바뀐다.
   if (spec.kind === 'wear') {
     const pack = spec.id === 'backpack', now = sim.player.outfit, tryOn = el('div', 'try-on');
-    const next: Outfit = pack ? [now[0], now[1], now[2], ItemId.Backpack, mats[0]!] : [item, mats[0]!, spec.id === 'hide_armor' ? ItemId.Fiber : mats[1]!, now[3], now[4]];
+    const [wear, main, lining, bag, bagMain, ...trims] = now, trimAt = [ItemId.Hat, ItemId.Gloves, ItemId.Shoes].indexOf(item);
+    if (trimAt >= 0) trims[trimAt] = mats[0]!;
+    const next: Outfit = trimAt >= 0 ? [wear, main, lining, bag, bagMain, trims[0] ?? ItemId.None, trims[1] ?? ItemId.None, trims[2] ?? ItemId.None] : pack ? [now[0], now[1], now[2], ItemId.Backpack, mats[0]!] : [item, mats[0]!, spec.id === 'hide_armor' ? ItemId.Fiber : mats[1]!, now[3], now[4]];
     tryOn.append(portrait(sim, next), ...(pack ? [portrait(sim, next, 'up')] : []));
     box.append(tryOn);
   }

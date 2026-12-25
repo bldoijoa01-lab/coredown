@@ -113,6 +113,10 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
     color: '#9ee0ff',
   },
   {
+    id: 'twin_blades', itemId: ItemId.TwinBlades, displayName: '쌍검', kind: 'melee_arc', damage: 30, cooldown: 0.22, range: 1.95, arcRad: 1.9, knockback: 1.6,
+    projectileSpeed: 0, ammoId: ItemId.None, consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#c4ccff',
+  },
+  {
     id: 'storm_spear', itemId: ItemId.StormSpear, displayName: '천둥 창', kind: 'melee_thrust',
     damage: 34, cooldown: 0.45, range: 2.6, arcRad: 0.72, knockback: 4.5, projectileSpeed: 0, ammoId: ItemId.None,
     consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#9ad8ff',

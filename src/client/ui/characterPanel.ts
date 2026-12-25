@@ -1,7 +1,7 @@
 /** 캐릭터 탭: 왼쪽은 지금 모습과 입은 것, 오른쪽은 스탯 넷과 요리 숙련. */
 import { COOK, COOK_TOP, ItemId, PLAYER_LEVEL, levelXpFor, STATS, STAT_IDS, STAT_TOP, getItemDefinition, statXpFor, type GameSimulation } from '../../core';
 import { CLIMATES, shelterText, type Climate } from '../../core/simulation/climate';
-import { packFor, wearFor, wearShelter, wornSlot } from '../../core/combat/forge';
+import { packFor, trimSlots, wearFor, wearShelter, wornSlot } from '../../core/combat/forge';
 import type { Outfit } from '../../core/combat/outfit';
 import { BAG } from '../../core/items/bag';
 import { finePlayer } from '../render/fineCreatures';
@@ -43,6 +43,10 @@ export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void,
   const shelter = worn ? (Object.keys(CLIMATES) as Climate[]).map((c) => [c, wearShelter(worn, c)] as const).filter(([, g]) => g > 0).map(([c, g]) => ` · ${shelterText(g, c)}`).join('') : '';
   if (worn) row(worn.id, worn.forge?.name ?? getItemDefinition(worn.id).displayName, `받는 피해 −${Math.round(wearFor(worn)!.cut * 100)}%${shelter}${worn.forge?.part ? ` · 내구 ${worn.forge.part.dur}/${worn.forge.part.max}` : ''}`);
   else row(null, '옷 없음', '가죽옷을 만들어 가방에 두면 입어요');
+  for (const i of trimSlots(slots)) {
+    const it = slots[i]!, w = wearFor(it)!, bits = [w.cut > 0.004 ? `받는 피해 −${Math.round(w.cut * 100)}%` : '', w.gather ? `캐는 시간 −${Math.round(w.gather * 100)}%` : '', w.move > 1 ? `이동 +${Math.round((w.move - 1) * 100)}%` : ''].filter(Boolean);
+    row(it.id, it.forge?.name ?? getItemDefinition(it.id).displayName, `${bits.join(' · ')}${it.forge?.part ? ` · 내구 ${it.forge.part.dur}/${it.forge.part.max}` : ''}`);
+  }
   if (sim.player.tools.includes(ItemId.Backpack)) row(ItemId.Backpack, getItemDefinition(ItemId.Backpack).displayName, `가방 +${BAG.PACK}칸 · 멀리서 캔 것 ×${Math.round(packFor(sim.player.packForge) * 100) / 100}`);
 
   const list = el('div', 'skills');

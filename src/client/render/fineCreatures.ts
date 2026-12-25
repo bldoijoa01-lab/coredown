@@ -6,14 +6,14 @@ const WHITE = rgb('#ffffff');
 
 /** step: 0은 선 자세, 1과 2는 번갈아 내딛는 발. */
 /** 입은 옷과 배낭의 색. 투구와 유리는 늘 고른 색이라 누구인지 알아볼 수 있다. */
-export interface OutfitLook { readonly wear?: { readonly kind: 'hide' | 'plate' | 'core'; readonly main: string; readonly lining: string }; readonly pack?: string }
+export interface OutfitLook { readonly wear?: { readonly kind: 'hide' | 'plate' | 'core'; readonly main: string; readonly lining: string }; readonly pack?: string; readonly hat?: string; readonly gloves?: string; readonly shoes?: string }
 
 export function finePlayer(suit?: string, visor?: string, facing: PlayerFacing = 'down', step = 0, look: OutfitLook = {}): HTMLCanvasElement {
   const b = new Brush(32, 40);
   const shell = ramp(suit ?? '#e4ebf3'), vest = ramp(suit ?? '#ffab47'), wear = look.wear, big = look.pack !== undefined;
   const cloth = ramp(!wear ? '#e07028' : wear.kind === 'hide' ? wear.main : wear.lining), pack = ramp(look.pack ?? '#a9582a');
   const main = ramp(wear?.main ?? '#b4c2cf'), trim = ramp(wear?.kind === 'hide' ? '#ead9b0' : '#6f7f92'), ember = ramp('#ff5a4a');
-  const glass = ramp(visor ?? '#24c4f0'), boot = ramp('#46536c'), glove = ramp('#3a465c'), metal = ramp('#9fb0c2');
+  const glass = ramp(visor ?? '#24c4f0'), boot = ramp(look.shoes ?? '#46536c'), glove = ramp(look.gloves ?? '#3a465c'), metal = ramp('#9fb0c2');
   const line = rgb('#171d29');
   const leg = (x: number, lift: boolean) => {
     const y = lift ? -2 : 0;
@@ -25,6 +25,8 @@ export function finePlayer(suit?: string, visor?: string, facing: PlayerFacing =
     b.ball(cx, 10, 9, 8.6, shell, 0.03);
     // 목을 잡아 주는 테
     b.rect(cx - 7, 17, 14, 2, metal[1]!); b.rect(cx - 6, 17, 12, 1, metal[3]!);
+    // 헬멧 위에 눌러쓴 챙모자
+    if (look.hat) { const hat = ramp(look.hat); b.plate(cx - 6, 0, 13, 5, hat, 2); b.rect(cx - 6, 3, 13, 1, hat[0]!); b.rect(cx - 10, 5, 21, 2, hat[2]!); b.rect(cx - 9, 5, 19, 1, hat[4]!); b.rect(cx - 9, 7, 19, 1, hat[0]!); }
   };
   // 어깨판과 뿔: 갑옷에만 있다.
   const shoulder = (x: number, w: number) => {
@@ -49,7 +51,7 @@ export function finePlayer(suit?: string, visor?: string, facing: PlayerFacing =
       if (wear.kind === 'core') { b.ball(mid + 0.5, 22, 2.6, 2.6, ember, 0); b.dot(mid - 1, 20, WHITE); } else b.rect(mid - 1, 21, 3, 2, vest[3]!);
     }
   };
-  const lamp = (x: number) => { b.rect(x, 0, 2, 4, metal[1]!); b.rect(x, 0, 2, 2, '#ffd859'); b.dot(x, 0, rgb('#fff7cf')); };
+  const lamp = (x: number) => { if (look.hat) return; b.rect(x, 0, 2, 4, metal[1]!); b.rect(x, 0, 2, 2, '#ffd859'); b.dot(x, 0, rgb('#fff7cf')); };
   if (facing === 'side') {
     if (step === 0) { leg(12, false); leg(17, false); } else { leg(step === 1 ? 9 : 11, step === 2); leg(step === 1 ? 19 : 17, step === 1); }
     if (big) { b.plate(1, 14, 12, 16, pack, 2); b.rect(2, 20, 10, 1, pack[0]!); b.plate(2, 22, 6, 6, pack, 1); b.rect(4, 24, 2, 1, metal[4]!); b.plate(2, 10, 9, 5, trim, 1); b.rect(5, 10, 1, 5, pack[0]!); }
@@ -186,6 +188,27 @@ export function fineSpitter(frame: number): HTMLCanvasElement {
   b.ball(26, 19 + y, 5.5, 4.6, scale, 0.1); b.rect(29, 20 + y, 5, 3, scale[2]!); b.rect(29, 23 + y, 5, 1, rgb('#1b1030')); b.dot(33, 24 + y, sac[4]!); b.dot(33, 20 + y, leg[0]!);
   eye(b, 26, 18 + y, '#c4f04a', 3, 2);
   return groundShadow(b.done('#150f22'), 9, 16.4, 6.6, 1.9, 0.4);
+}
+
+/** 굴곰: 산처럼 굽은 검은 등에 흰 발톱, 어둠 속에서 빛나는 눈. 오른쪽을 본다. */
+export function fineCavebear(frame: number): HTMLCanvasElement {
+  const b = new Brush(46, 40), fur = ramp('#3b3550'), dark = ramp('#292438'), snout = ramp('#7d6a72'), claw = ramp('#eee8da'), y = frame & 1;
+  for (const [x, up] of [[7, 0], [14, 1], [26, 1], [32, 0]] as const) {
+    const k = up === y ? 0 : 1;
+    b.ball(x + 3, 29, 4, 5, x === 14 || x === 26 ? dark : fur, 0.12); b.rect(x, 33 - k, 8, 3, fur[1]!);
+    for (const c of [2, 5, 7]) b.rect(x + c, 35 - k, 1, 2, claw[4]!);
+  }
+  b.ball(15, 22 + y, 13, 10, fur, 0.18, 3); b.ball(26, 18 + y, 11, 11, fur, 0.18, 5);
+  // 등줄기의 거친 털
+  for (const [x, dy, h] of [[8, 13, 4], [13, 10, 5], [18, 7, 5], [23, 5, 5], [28, 6, 4]] as const) { b.line(x + 2, dy + 3 + y, x - 1, dy - h + 3 + y, fur[3]!, 2); b.dot(x - 1, dy - h + 2 + y, fur[4]!); }
+  for (const [x, dy] of [[9, 24], [14, 28], [20, 25], [25, 29], [18, 18]] as const) b.line(x, dy + y, x + 3, dy + 2 + y, dark[1]!);
+  // 옛 흉터
+  b.line(20, 13 + y, 26, 19 + y, snout[3]!); b.line(23, 12 + y, 27, 16 + y, snout[3]!);
+  b.ball(29, 9 + y, 3, 3, fur, 0.1); b.ball(37, 9 + y, 2.6, 2.6, dark, 0.1);
+  b.ball(35, 16 + y, 7, 6.5, fur, 0.12); b.ball(40, 19 + y, 4.6, 3.8, snout, 0.08); b.rect(42, 16 + y, 3, 2, dark[0]!);
+  b.rect(36, 22 + y, 8, 1, rgb('#120d18')); b.rect(38, 22 + y, 1, 3, claw[4]!); b.rect(42, 22 + y, 1, 2, claw[4]!);
+  eye(b, 34, 14 + y, '#9be8ff', 3, 2);
+  return groundShadow(b.done('#0d0a14'), 11.5, 18.3, 9.5, 2.3, 0.45);
 }
 
 /** 불갈기: 검게 그을린 몸에 타오르는 갈기와 꼬리. 오른쪽을 본다. */

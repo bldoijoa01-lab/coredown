@@ -1,6 +1,6 @@
 import type { Inventory } from '../../core/items/inventory';
 import { CLIMATE, CLIMATES } from '../../core/simulation/climate';
-import { wornSlot, forgeText } from '../../core/combat/forge';
+import { trimSlots, wornSlot, forgeText } from '../../core/combat/forge';
 import { characterSignature, renderCharacterPanel } from './characterPanel';
 import { benchSignature, levelTag, newBenchState, renderAssembleBench, renderProcessBench } from './assembleBench';
 import { forgeLevel } from '../../core/combat/crafted';
@@ -40,6 +40,7 @@ import type { SlotRef } from '../../core/simulation/playerState';
 import {
   BALANCE,
   BIOME_NAMES,
+  DEEP,
   openedByCore,
   openedByEra,
   CORE_LEVELS,
@@ -662,11 +663,11 @@ export class Stage1Hud {
   private updateBossBar(sim: GameSimulation): void {
     this.announceRewards(sim);
     const near = (e: { x: number; y: number; layer: number }, range: number): boolean => e.layer === sim.player.layer && Math.hypot(e.x - sim.player.x, e.y - sim.player.y) <= range;
-    const big = sim.enemies.filter((e) => e.boss ? !e.hive || near(e, 20) : (e.leader || (!!e.den && near(e, 14))));
+    const big = sim.enemies.filter((e) => e.boss ? !e.hive || near(e, 20) : (e.leader || (!!(e.den || e.warden) && near(e, 14))));
     const e = big.find((x) => x.boss) ?? big[0];
     this.bossBar.hidden = !e || this.showFullMap;
     if (!e) { this.bossShown = -1; return; }
-    const name = e.hive ? '둥지 여왕' : e.boss ? BOSS_NAMES[e.boss] : e.den ? '괴수 굴 주인' : '공성 대장';
+    const name = e.hive ? '둥지 여왕' : e.boss ? BOSS_NAMES[e.boss] : e.den ? '괴수 굴 주인' : e.warden ? '굴 주인' : '공성 대장';
     if (this.bossShown !== e.id) {
       this.bossShown = e.id;
       const title = document.createElement('b'); title.textContent = `⚠ ${name}`;
@@ -1047,7 +1048,7 @@ export class Stage1Hud {
     const known = this.lastWeather?.sim === sim ? this.lastWeather.weather : 'clear';
     if (known !== sim.weather) this.showToast(`함선 AI · ${WEATHER_NOTICES[sim.weather]}`, 4);
     this.lastWeather = { sim, weather: sim.weather };
-    const caption = keyLabel(`${BIOME_NAMES[tile.biome]} · M`);
+    const caption = keyLabel(`${sim.player.layer <= DEEP.LAYER ? '검은 굴' : BIOME_NAMES[tile.biome]} · M`);
     if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
     this.renderSettings(sim, visualSig);
     this.buildingPanel.update(sim);
@@ -1574,6 +1575,8 @@ export class Stage1Hud {
         return `전기 ${BALANCE.POWER_VIBRATION_SENSOR_WATTS}W 사용 · 감지 ${BALANCE.VIBRATION_SENSOR_RADIUS}/노출 ${BALANCE.VIBRATION_SENSOR_FORCE_SURFACE_RADIUS}`;
       case ItemId.DecoyBeaconItem:
         return `전기 ${BALANCE.POWER_DECOY_BEACON_WATTS}W 사용 · 유인 ${BALANCE.DECOY_BEACON_LURE_RADIUS}타일`;
+      case ItemId.SteelWallItem:
+        return `방벽 HP ${BALANCE.STEEL_WALL_MAX_HP}`;
       case ItemId.ReinforcedWallItem:
         return `방벽 HP ${BALANCE.REINFORCED_WALL_MAX_HP}`;
       case ItemId.RocketPadItem:
@@ -1784,7 +1787,7 @@ export class Stage1Hud {
       }
     }
 
-    const wornAt = wornSlot(sim.player.inventory.getSlotsSnapshot(), sim.player.climate);
+    const wornSlots = sim.player.inventory.getSlotsSnapshot(), wornAt = new Set([wornSlot(wornSlots, sim.player.climate), ...trimSlots(wornSlots)]);
     const sections: Array<[string, number, number]> = [
       ['작업 칸', 0, 10],
       ['전투 칸', 10, 20],
@@ -1810,7 +1813,7 @@ export class Stage1Hud {
           sim,
           stack,
         );
-        if (i === wornAt) { const tag = document.createElement('em'); tag.className = 'slot-worn'; tag.textContent = '입음'; cell.append(tag); }
+        if (wornAt.has(i)) { const tag = document.createElement('em'); tag.className = 'slot-worn'; tag.textContent = '입음'; cell.append(tag); }
         grid.appendChild(cell);
       }
       invPanel.append(lbl, grid);

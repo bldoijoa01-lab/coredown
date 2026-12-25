@@ -12,7 +12,7 @@ export function materialOf(object: TileObjectType): Material {
     case TileObjectType.AlienGrass: case TileObjectType.WildBerry: case TileObjectType.WildGrain: case TileObjectType.WildMushroom:
     case TileObjectType.Vine: case TileObjectType.StickyBog:
       return 'leaf';
-    case TileObjectType.CopperOreWall: case TileObjectType.IronOreWall: case TileObjectType.RareOreWall: case TileObjectType.CoalWall:
+    case TileObjectType.CopperOreWall: case TileObjectType.IronOreWall: case TileObjectType.RareOreWall: case TileObjectType.BlackIronWall: case TileObjectType.CoalWall:
     case TileObjectType.TinWall: case TileObjectType.IronLump: case TileObjectType.TitaniumLump:
       return 'ore';
     case TileObjectType.CrystalTree: case TileObjectType.QuartzWall: case TileObjectType.CrystalLump: case TileObjectType.GlitterRock:

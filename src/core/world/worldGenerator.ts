@@ -48,6 +48,13 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   [TileObjectType.Gate]: facility(TileObjectType.Gate, '문', 120, ItemId.GateItem),
   [TileObjectType.SpikeTrap]: facility(TileObjectType.SpikeTrap, '가시 함정', 40, ItemId.SpikeTrapItem),
   [TileObjectType.StickyBog]: facility(TileObjectType.StickyBog, '끈끈이 늪', 30, ItemId.StickyBogItem),
+  [TileObjectType.StoneThrower]: facility(TileObjectType.StoneThrower, '투석 함정', 90, ItemId.StoneThrowerItem),
+  [TileObjectType.SteelWall]: facility(TileObjectType.SteelWall, '강철 벽', BALANCE.STEEL_WALL_MAX_HP, ItemId.SteelWallItem),
+  [TileObjectType.DeepShaft]: facility(TileObjectType.DeepShaft, '깊은 갱도', 1),
+  [TileObjectType.BlackIronWall]: {
+    type: TileObjectType.BlackIronWall, displayName: '흑철 광맥', maxHp: 170, requiredToolTier: ToolTier.Iron, primaryDrop: ItemId.BlackIron, primaryDropCount: 3,
+    secondaryDrop: ItemId.None, secondaryDropCount: 0, isPlayerBuilt: false, refundItem: ItemId.None, regrowSeconds: 3600,
+  },
   [TileObjectType.RepairTower]: facility(TileObjectType.RepairTower, '수리 탑', 90, ItemId.RepairTowerItem),
   [TileObjectType.WatchTower]: facility(TileObjectType.WatchTower, '감시탑', 100, ItemId.WatchTowerItem),
   [TileObjectType.ShieldTower]: facility(TileObjectType.ShieldTower, '보호막 발생기', 120, ItemId.ShieldTowerItem),

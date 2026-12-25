@@ -987,11 +987,11 @@ async function bootstrap(): Promise<void> {
       if (hotkeys.toggleHandbook) hud.toggleHandbook();
       // 안내서를 읽는 동안에는 다른 게임 키를 받지 않는다.
       const playKeys = !hud.isHandbookOpen;
-      if (!playKeys) Object.assign(hotkeys, { toggleBuild: false, toggleCrafting: false, toggleInventory: false, toggleFullMap: false, toggleAdvancements: false,
+      if (!playKeys) Object.assign(hotkeys, { toggleCrafting: false, toggleInventory: false, toggleFullMap: false, toggleAdvancements: false,
         toggleFocus: false, recallPressed: false, togglePowerOverlay: false, toggleBuildOverlay: false, toggleOxygenOverlay: false, toggleSignalOverlay: false, pingPressed: false, helpPressed: false });
       // 설비 창이 열려 있으면 가방 키(E)는 그 창을 닫는다.
       if (hotkeys.toggleInventory && hud.hasOpenFacility()) hud.closePanels();
-      else if (hotkeys.toggleCrafting || hotkeys.toggleInventory || hotkeys.toggleBuild) hud.toggleMenu();
+      else if (hotkeys.toggleCrafting || hotkeys.toggleInventory) hud.toggleMenu();
       if (hotkeys.toggleFullMap) hud.toggleFullMap();
       if (hotkeys.toggleAdvancements) hud.toggleAdvancements();
       if (hotkeys.toggleFocus) hud.toggleFocus();

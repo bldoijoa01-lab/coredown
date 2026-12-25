@@ -6,7 +6,7 @@ import { type ProcessSpec } from '../combat/crafted';
 
 export type StatId = 'combat' | 'craft' | 'build' | 'gather';
 export const STAT_IDS: readonly StatId[] = ['combat', 'craft', 'build', 'gather'];
-export const STAT_TOP = 30;
+export const STAT_TOP = 40;
 /** 직업을 고르면 그 스탯이 시작하는 레벨. */
 export const JOB_LEVEL = 15;
 export const isStatId = (id: unknown): id is StatId => STAT_IDS.includes(id as StatId);
@@ -31,7 +31,7 @@ export const STAT_XP = {
 } as const;
 
 /** 플레이어 레벨: 무엇을 해도 오르는 전체 성장. 스탯 경험이 그대로 쌓이고, 밤을 넘기면 덤이 붙는다. 값은 초안이다. */
-export const PLAYER_LEVEL = { TOP: 50, HP: 1, NIGHT: 30 } as const;
+export const PLAYER_LEVEL = { TOP: 60, HP: 1, NIGHT: 30 } as const;
 /** 그 레벨이 되는 데 드는 경험의 합. */
 export const levelXpFor = (level: number): number => 15 * level * (level - 1);
 export function playerLevelOf(xp: number): number {
@@ -58,18 +58,20 @@ export const carcassCut = (up: number): number => least(SKILL_FX.HUNT_PACE * up)
 
 /** 레벨에 닿으면 열리는 것의 크기(초안). */
 export const BUILD_FX = {
-  QUICK: 5, TRAP: 10, STRONG: 15, SAVE: 20, TUNE: 25, FORTIFY: 30,
+  QUICK: 5, TRAP: 10, STRONG: 15, SAVE: 20, TUNE: 25, FORTIFY: 30, THROWER: 35, STEEL: 40,
   REPAIR: 1.6, SPIKE: 2, BOG: 0.35, STURDY: 1.3, THRIFT: 0.8, TURRET: 1.2, CORE: 1.5,
 } as const;
-export const GATHER_FX = { HIDE_AT: 5, ORE_AT: 10, CLAW_AT: 15, RARE_AT: 20, BOSS_AT: 25, DOUBLE_AT: 30, ORE: 0.15, RARE: 0.2 } as const;
+export const GATHER_FX = { HIDE_AT: 5, ORE_AT: 10, CLAW_AT: 15, RARE_AT: 20, BOSS_AT: 25, DOUBLE_AT: 30, BIG_AT: 35, BLACK_AT: 40, ORE: 0.15, RARE: 0.2 } as const;
 /** 전투 해금. 기술은 손에 든 근접 무기의 피해에 곱한다. */
-export const COMBAT_FX = { DASH_AT: 10, SLAM_AT: 20, RUSH_AT: 30, DASH: 0.75 } as const;
-export type SkillId = 'slam' | 'rush';
+export const COMBAT_FX = { DASH_AT: 10, SLAM_AT: 20, RUSH_AT: 30, PARRY_AT: 40, DASH: 0.75 } as const;
+export type SkillId = 'slam' | 'rush' | 'parry';
 export const SKILLS = {
   slam: { name: '내려찍기', key: 'X', at: COMBAT_FX.SLAM_AT, cooldown: 12, damage: 1.2, radius: 2.8, push: 20, slow: 1.5 },
+  /** 막는 시간 안에 맞으면 다치지 않고 되받아친다. 막으면 대기가 REFUND만큼만 남는다. */
+  parry: { name: '막아내기', key: 'T', at: COMBAT_FX.PARRY_AT, cooldown: 9, damage: 2.4, radius: 2.8, seconds: 0.55, push: 14, slow: 1.5, refund: 0.4 },
   rush: { name: '돌진 베기', key: 'Z', at: COMBAT_FX.RUSH_AT, cooldown: 15, damage: 2.2, radius: 1.1, seconds: 0.3, speed: 17 },
 } as const;
-export const SKILL_IDS: readonly SkillId[] = ['slam', 'rush'];
+export const SKILL_IDS: readonly SkillId[] = ['slam', 'rush', 'parry'];
 export const CRAFT_FX = { KEEN_AT: 20, SLOT_AT: 30, KEEN: 1.25 } as const;
 /** 재료 덜 듦: 값을 줄인다. 적어도 1개는 든다. */
 export const thriftCost = <T extends { readonly count: number }>(cost: readonly T[]): T[] => cost.map((c) => ({ ...c, count: Math.max(1, Math.ceil(c.count * BUILD_FX.THRIFT)) }));
@@ -87,23 +89,23 @@ const u = (level: number, name: string, desc?: string): Unlock => ({ level, name
 const skill = (id: SkillId, desc: string): Unlock => ({ level: SKILLS[id].at, name: SKILLS[id].name, key: SKILLS[id].key, desc: `${SKILLS[id].key} 키. ${desc}. 근접 무기를 들고 ${SKILLS[id].cooldown}초마다` });
 export const STATS: Record<StatId, StatSpec> = {
   combat: { name: '전투', icon: '⚔️', job: '앞에서 직접 싸워요', how: '적과 동물을 때리고 잡으면 올라요',
-    unlocks: [u(1, '창·둔기·활'), u(5, '전투 도끼'), u(10, '구르기 자주', `구르기 대기 −${pct(1 - COMBAT_FX.DASH)}%`), u(15, '검'), skill('slam', '둘레의 적을 때려 멀리 밀쳐요'), u(25, '대검'), skill('rush', '앞으로 뛰며 지나는 적을 세게 베요')] },
+    unlocks: [u(1, '창·둔기·활'), u(5, '전투 도끼'), u(10, '구르기 자주', `구르기 대기 −${pct(1 - COMBAT_FX.DASH)}%`), u(15, '검'), skill('slam', '둘레의 적을 때려 멀리 밀쳐요'), u(25, '대검'), skill('rush', '앞으로 뛰며 지나는 적을 세게 베요'), u(35, '쌍검'), skill('parry', `맞기 직전에 누르면 ${SKILLS.parry.seconds}초 동안 막고, 막으면 둘레의 적을 세게 되받아쳐요`)] },
   craft: { name: '제작', icon: '🔨', job: '좋은 장비를 만들어요', how: '무기·도구·옷을 만들고 손질하면 올라요',
-    unlocks: [u(1, '도구·가죽옷'), u(5, '나무·끈 손질'), u(10, '배낭·돌 갈기·청동'), u(15, '갑옷·무두질·강철'), u(20, '특성 살리기', `만든 무기·도구·옷·화살의 특성이 ${pct(CRAFT_FX.KEEN - 1)}% 더 세요`), u(25, '핵 갑옷'), u(30, '특성 칸 추가', '골라 만들 때 특성만 얹는 재료를 하나 더 넣어요 (무기·도구·옷)')] },
+    unlocks: [u(1, '도구·가죽옷'), u(5, '나무·끈 손질'), u(10, '배낭·돌 갈기·청동'), u(15, '갑옷·무두질·강철'), u(20, '특성 살리기', `만든 무기·도구·옷·화살의 특성이 ${pct(CRAFT_FX.KEEN - 1)}% 더 세요`), u(25, '핵 갑옷'), u(30, '특성 칸 추가', '골라 만들 때 특성만 얹는 재료를 하나 더 넣어요 (무기·도구·옷)'), u(35, '모자·장갑', '모자는 덜 다치고, 장갑은 빨리 캐요'), u(40, '신발', '더 빨리 걸어요')] },
   build: { name: '건설', icon: '🧱', job: '기지를 짓고 고쳐요', how: '건물을 짓고, 적에게 다친 건물을 고치면 올라요',
     unlocks: [u(1, '수리'), u(5, '빠른 수리', `고치는 양 +${pct(BUILD_FX.REPAIR - 1)}%`),
       u(10, '함정 손보기', '가시 피해 2배, 늪은 더 느리게. 놓을 때 저절로, 있던 것은 우클릭'),
       u(15, '튼튼한 건물', `내가 지은 건물 체력 +${pct(BUILD_FX.STURDY - 1)}%`),
       u(20, '재료 덜 듦', `건물을 만들 때 재료 −${pct(1 - BUILD_FX.THRIFT)}%`),
       u(25, '포탑 손보기', `포탑 피해 +${pct(BUILD_FX.TURRET - 1)}%. 놓을 때 저절로, 있던 것은 우클릭`),
-      u(30, '코어 강화', `코어 창에서 코어 체력 +${pct(BUILD_FX.CORE - 1)}% (한 번)`)] },
+      u(30, '코어 강화', `코어 창에서 코어 체력 +${pct(BUILD_FX.CORE - 1)}% (한 번)`), u(35, '투석 함정', '연결기 없이 가까운 떼에 돌을 던지는 함정을 만들어요'), u(40, '강철 벽', '강화 벽보다 두 배 가까이 튼튼한 벽을 만들고, 있던 벽도 바꿔요')] },
   gather: { name: '채집', icon: '🌿', job: '좋은 재료를 구해 와요', how: '직접 캐고 사체를 채집하면 올라요',
     unlocks: [u(1, '나무·돌·가죽'), u(5, '가죽 더 많이', '사체에서 가죽 +1'),
       u(10, '좋은 광석', `돌·광석에서 좋은 재료가 나올 확률 +${pct(GATHER_FX.ORE)}%p`),
       u(15, '발톱·송곳니', '발톱 +1, 송곳니는 꼭 나옴'),
       u(20, '희귀 재료', `중장갑·공성 대장 사체에서 괴수 핵 확률 +${pct(GATHER_FX.RARE)}%p`),
       u(25, '보스 부위 더', '보스 전용 재료 +1'),
-      u(30, '한 번에 두 배', '직접 캔 것과 사체의 재료가 2배 (보스 부위·가끔 나오는 것 빼고)')] },
+      u(30, '한 번에 두 배', '직접 캔 것과 사체의 재료가 2배 (보스 부위·가끔 나오는 것 빼고)'), u(35, '큰 짐승 손질', '바위등·불갈기·굴곰 사체의 재료가 하나씩 더 나와요'), u(40, '흑철 캐기', '지하 2층 검은 굴의 흑철을 캐요')] },
 };
 
 /** 요리만 5단계 숙련으로 남는다. 누구나 올리고 직업과 상관없다. */

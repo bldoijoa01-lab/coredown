@@ -25,7 +25,7 @@ export const CLIMATES: Record<Climate, { readonly name: string; readonly icon: s
 /** 옷에 넣었을 때 막아 주는 날씨와 그 힘(1이면 겉감 하나로 다 막는다). */
 export const SHELTER: Partial<Record<ItemId, readonly [Climate, number]>> = {
   [ItemId.FireHide]: ['heat', 1],
-  [ItemId.Leather]: ['cold', 1], [ItemId.Hide]: ['cold', 0.7], [ItemId.StormFeather]: ['cold', 1],
+  [ItemId.Leather]: ['cold', 1], [ItemId.DarkHide]: ['cold', 1], [ItemId.Hide]: ['cold', 0.7], [ItemId.StormFeather]: ['cold', 1],
   [ItemId.Carapace]: ['toxin', 1], [ItemId.VenomSac]: ['toxin', 1], [ItemId.QueenSac]: ['toxin', 1],
 };
 /** 겉감은 온전히, 안감·끈·특성 칸은 절반만 친다. */
