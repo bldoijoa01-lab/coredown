@@ -8,7 +8,7 @@ import type { NestArchetypeId, NestModifierId, NestSizeTier } from './nestCatalo
 
 export type EnemyKind = 'charger' | 'burrower' | 'attracted' | 'flyer' | 'tank' | 'spore' | WildKind;
 /** 야생 동물(`wildlife.ts`). */
-export type WildKind = 'grazer' | 'beast' | 'rockback' | 'spitter' | 'firemane' | 'cavebear';
+export type WildKind = 'grazer' | 'beast' | 'rockback' | 'spitter' | 'firemane' | 'cavebear' | 'frosthorn';
 
 export type CoreModuleId = 'scanner' | 'barrier' | 'repair_drone';
 
@@ -91,7 +91,7 @@ export interface EnemyEntity {
   rare?: boolean;
   /** 야생 동물. 습격 수에 들지 않도록 `isNestGuard`도 함께 켠다. */
   wild?: boolean;
-  /** 지하 2층의 굴 주인. */
+  /** 지하 2층의 굴 주인이나 지하 3층의 호수 주인(종류로 가른다). */
   warden?: boolean;
   /** 야생 동물의 레벨. 기지에서 먼 곳일수록 높다. */
   lv?: number;

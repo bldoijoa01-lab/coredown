@@ -23,7 +23,7 @@ const atShaft = () => {
   const shaft = sim.shaftAt()!;
   sim['ensureShaft']();
   Object.assign(p, { layer: -1, x: shaft.x + 0.5, y: shaft.y + 1.5 });
-  const use = () => sim['rideShaft'](p);
+  const use = () => sim['rideShaft'](p, { ...shaft, layer: p.layer });
   return { ...w, shaft, use };
 };
 const save = (sim: GameSimulation) => JSON.parse(JSON.stringify(serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' })));

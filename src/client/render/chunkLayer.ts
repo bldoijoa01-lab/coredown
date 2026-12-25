@@ -28,10 +28,10 @@ const CHUNK_PX = CHUNK_SIZE * DOTS;
 
 /** 높은 쪽이 낮은 쪽 위로 번진다. 지열 분출구는 제 그림이 있어 뺀다. */
 const GROUND_RANK: Partial<Record<GroundType, number>> = {
-  [GroundType.Grass]: 4, [GroundType.Dirt]: 3, [GroundType.RockFloor]: 2, [GroundType.VolcanicFloor]: 1, [GroundType.Lava]: 0,
+  [GroundType.Grass]: 5, [GroundType.Dirt]: 4, [GroundType.RockFloor]: 3, [GroundType.VolcanicFloor]: 2, [GroundType.Ice]: 1, [GroundType.Lava]: 0,
 };
 
-const GROUND_BY_RANK = [GroundType.Lava, GroundType.VolcanicFloor, GroundType.RockFloor, GroundType.Dirt, GroundType.Grass] as const;
+const GROUND_BY_RANK = [GroundType.Lava, GroundType.Ice, GroundType.VolcanicFloor, GroundType.RockFloor, GroundType.Dirt, GroundType.Grass] as const;
 /** 경계가 번지는 깊이(도트). 크기만큼 반복해도 이어지게 미리 구해 둔다. */
 const NOISE_SIZE = 320;
 const EDGE_REACH = new Float32Array(NOISE_SIZE * NOISE_SIZE);

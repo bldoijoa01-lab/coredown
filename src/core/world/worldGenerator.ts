@@ -55,6 +55,10 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
     type: TileObjectType.BlackIronWall, displayName: '흑철 광맥', maxHp: 170, requiredToolTier: ToolTier.Iron, primaryDrop: ItemId.BlackIron, primaryDropCount: 3,
     secondaryDrop: ItemId.None, secondaryDropCount: 0, isPlayerBuilt: false, refundItem: ItemId.None, regrowSeconds: 3600,
   },
+  [TileObjectType.FrostIronWall]: {
+    type: TileObjectType.FrostIronWall, displayName: '심층 광맥', maxHp: 210, requiredToolTier: ToolTier.Iron, primaryDrop: ItemId.FrostIron, primaryDropCount: 3,
+    secondaryDrop: ItemId.None, secondaryDropCount: 0, isPlayerBuilt: false, refundItem: ItemId.None, regrowSeconds: 3600,
+  },
   [TileObjectType.RepairTower]: facility(TileObjectType.RepairTower, '수리 탑', 90, ItemId.RepairTowerItem),
   [TileObjectType.WatchTower]: facility(TileObjectType.WatchTower, '감시탑', 100, ItemId.WatchTowerItem),
   [TileObjectType.ShieldTower]: facility(TileObjectType.ShieldTower, '보호막 발생기', 120, ItemId.ShieldTowerItem),

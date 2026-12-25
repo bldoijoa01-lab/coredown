@@ -17,7 +17,7 @@ const STALE = 900;
 
 const GROUND: Record<GroundType, number> = {
   [GroundType.Grass]: 0x6b8a3a, [GroundType.Dirt]: 0x8a6d45, [GroundType.RockFloor]: 0x77736a,
-  [GroundType.VolcanicFloor]: 0x5b3b35, [GroundType.Lava]: 0xf0702c, [GroundType.GeothermalVent]: 0xe0a04a,
+  [GroundType.VolcanicFloor]: 0x5b3b35, [GroundType.Lava]: 0xf0702c, [GroundType.GeothermalVent]: 0xe0a04a, [GroundType.Ice]: 0x8fc6dc,
 };
 /** 지역마다 풀밭과 돌바닥의 빛을 조금 옮긴다. */
 const BIOME_TINT: Record<BiomeType, readonly [number, number]> = {
@@ -28,7 +28,7 @@ const GROVE = { green: 0x3f6b2c, lemon: 0x9a9a34, amber: 0xb8712a, plum: 0x8d559
 const OBJECT: Partial<Record<TileObjectType, number>> = {
   [T.GlowTree]: 0x3cc2b4, [T.CrystalTree]: 0x9fd4ff, [T.WildBerry]: 0xa04a8c, [T.WildGrain]: 0xd9b44a, [T.WildMushroom]: 0x5fe0c8,
   [T.CopperOreWall]: 0xe04a64, [T.CrystalLump]: 0xe04a64, [T.IronOreWall]: 0xd8a27a, [T.IronLump]: 0xd8a27a, [T.RareOreWall]: 0xa9c8ff, [T.TitaniumLump]: 0xa9c8ff,
-  [T.CoalWall]: 0x232126, [T.BlackIronWall]: 0x5d7fe0, [T.DeepShaft]: 0x7cf2ff, [T.TinWall]: 0x6f7076, [T.QuartzWall]: 0x85798a, [T.GlitterRock]: 0xffe28a,
+  [T.CoalWall]: 0x232126, [T.BlackIronWall]: 0x5d7fe0, [T.FrostIronWall]: 0xc8f6ff, [T.DeepShaft]: 0x7cf2ff, [T.TinWall]: 0x6f7076, [T.QuartzWall]: 0x85798a, [T.GlitterRock]: 0xffe28a,
   [T.Core]: 0x7ff3ff, [T.WreckHull]: 0xb4c0bd, [T.ShipWreck]: 0xb4c0bd, [T.CargoCrate]: 0xe0793a, [T.CargoBulkhead]: 0x8f9a9c,
   [T.WoodWall]: 0xc79a5c, [T.StoneWallBuilt]: 0xcfc9ba, [T.ReinforcedWall]: 0xe6ecee, [T.SteelWall]: 0xa9c4ea, [T.Gate]: 0xf0c878, [T.Torch]: 0xffc45a,
 };
@@ -55,7 +55,7 @@ export function mapColor(tile: Pick<TileData, 'ground' | 'biome' | 'object'>, x:
   const flow = land?.flow(x + 0.5, y + 0.5) ?? 0;
   if (flow > 0) return flow < 0.7 ? SHORE : WATER;
   const [tint, much] = BIOME_TINT[tile.biome];
-  const base = tile.ground === GroundType.Lava || tile.ground === GroundType.GeothermalVent ? GROUND[tile.ground] : mix(GROUND[tile.ground], tint, much);
+  const base = tile.ground === GroundType.Lava || tile.ground === GroundType.GeothermalVent || tile.ground === GroundType.Ice ? GROUND[tile.ground] : mix(GROUND[tile.ground], tint, much);
   // 두 칸씩 묶은 옅은 얼룩. 민무늬 색면이 되지 않게 한다.
   const speck = (Math.imul((x >> 1) * 73 + (y >> 1) * 179, 2654435761) >>> 28) / 15;
   return shade(base, speck * 0.12 - 0.08 + (object === T.AlienGrass ? -0.06 : 0));

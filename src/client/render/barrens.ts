@@ -21,6 +21,7 @@ const STONE = tones('#2e2f3a', '#3f404a', '#545357', '#6d6961', '#887f6d', '#a49
 const DEEP = tones('#2b3048', '#373e58', '#465069', '#5a647a', '#717a8a', '#8c939b', '#adb0ae');
 const MOSS = tones('#223530', '#2d4734', '#3f5c37', '#58743b', '#758c44', '#93a352', '#b1ba68');
 /** 깊은 암석의 푸른 이끼. */
+const ICE = tones('#3f7396', '#4f8aac', '#639fbd', '#7bb4cc', '#98c9da', '#bbdfe8', '#e6f7fa');
 const LICHEN = tones('#26394a', '#30495a', '#3d5d68', '#507576', '#6b8f84', '#8ba996', '#adc4aa');
 const BASALT = tones('#231c23', '#30262c', '#3e3034', '#483637', '#5c4541', '#73584d', '#8b6e5c');
 const ASH = tones('#2c2a31', '#3d3a40', '#514c50', '#686163', '#817877', '#9b918c', '#b4aaa1');
@@ -91,6 +92,12 @@ export function barrenTile(ground: GroundType, wx: number, wy: number): HTMLCanv
     const u = x / C, v = y / C, i = (oy + y) * N + ox + x, r = rough[i]!, g = gap[i]!, mark = dash[i]!;
     const raw = clamp(light(u, v) + r, 0, 1), lit = raw < 0.5 ? raw * 0.86 : 0.5 + (raw - 0.5) * 0.9 + 0.06;
     let color: number;
+    if (ground === GroundType.Ice) {
+      // 언 호수: 넓은 색면에 가는 금과 비스듬한 빛줄기. 깊은 곳은 짙다.
+      const deepIce = clamp(land ? 0.5 + (land.deep(wx + u, wy + v) - 0.5) * 0.6 : 0.5, 0, 1), glint = (((wx * C + x) - (wy * C + y)) % 37 + 37) % 37 < 2 && r > 0.02;
+      const step = g < 0.8 && r < 0.06 ? 5 : glint ? 6 : clamp(Math.floor(2.4 + (raw - 0.5) * 2 - deepIce * 1.4 + r * 5) + (block[i]! > 0 ? 1 : 0), 0, 4);
+      color = ICE[step]!;
+    } else
     if (lava) {
       // 굳은 껍질 조각이 떠다니고 그 틈이 가장 밝다.
       const crust = g + r * 14, step = crust < 1.6 ? 6 : crust < 3.4 ? 5 : crust < 6 ? 4 : crust < 9.5 ? 3 : block[i]! > 0 && crust > 12 ? 1 : 2;

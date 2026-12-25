@@ -141,8 +141,8 @@ export class BrowserInput {
           else { this.keyInteractHeld = true; this.keyInteractQueued = true; }
           this.pointerAnchor = null;
           setKeyboardMode(true);
-        } else if (code === 'KeyX' || code === 'KeyZ' || code === 'KeyT') {
-          this.skillQueued = code === 'KeyX' ? 'slam' : code === 'KeyZ' ? 'rush' : 'parry';
+        } else if (code === 'KeyX' || code === 'KeyZ' || code === 'KeyT' || code === 'KeyY') {
+          this.skillQueued = code === 'KeyX' ? 'slam' : code === 'KeyZ' ? 'rush' : code === 'KeyT' ? 'parry' : 'whirl';
           this.skillByTouch = false;
         } else if (code === 'KeyQ') {
           this.toggleSetQueued = true;

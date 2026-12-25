@@ -4,7 +4,7 @@ import { getHudIconUrl } from './pixelUiSprites';
 
 /** 열린 기술마다 남은 초. */
 export const skillWaits = (sim: GameSimulation): { id: SkillId; wait: number }[] =>
-  sim.skillsOf().map((id) => ({ id, wait: id === 'slam' ? sim.player.slamCooldown : id === 'rush' ? sim.player.rushCooldown : sim.player.parryCooldown }));
+  sim.skillsOf().map((id) => ({ id, wait: sim.player[`${id}Cooldown`] }));
 
 /** 남은 만큼 어둡게 덮고 초를 적는다. */
 export function shadeSkill(node: HTMLElement, id: SkillId, wait: number): void {

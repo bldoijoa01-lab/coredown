@@ -138,6 +138,16 @@ const art: ReadonlyMap<ItemId, Art> = new Map<ItemId, Art>([
     '.ooooboaaaaaao..',
     '....oo.ooooooo..',
   ], tint: { w: '#3a3550', a: '#7f8fd6', h: '#eef1ff' }, motion: 'slash' }],
+  [ItemId.Halberd, { rows: [
+    '................ooo...',
+    '...............ohao...',
+    '..............ohaao...',
+    'oogg.........oahao.oo.',
+    'owgGwwwwwwwwwwbaahhhho',
+    'oogg.........oaaao.oo.',
+    '..............oaao....',
+    '...............oo.....',
+  ], tint: { w: '#6b4526', a: '#7f93c8', h: '#f2f8ff' }, motion: 'slash' }],
   [ItemId.GreatSword, { rows: SWORD, tint: { w: '#4a2a33', a: '#e0465c', h: '#ffc4cc' }, motion: 'slash' }],
   [ItemId.ResonantPickaxe, { rows: PICKAXE, tint: { w: '#4a3a63', a: '#b06cff', h: '#f3e2ff' }, motion: 'tool' }],
   [ItemId.FrostBlade, { rows: [

@@ -4,7 +4,7 @@
  */
 import type { ItemId, ItemStack } from './itemTypes';
 
-export const TOP_LEVEL = 7;
+export const TOP_LEVEL = 9;
 /** 지상과 지하 1층에서 나는 가장 높은 레벨. 그 위는 지하 2층부터 나온다. */
 export const SURFACE_TOP = 5;
 /** 코어(없으면 착륙지)에서 이만큼 떨어질 때마다 한 단계 오른다. */

@@ -211,6 +211,31 @@ export function fineCavebear(frame: number): HTMLCanvasElement {
   return groundShadow(b.done('#0d0a14'), 11.5, 18.3, 9.5, 2.3, 0.45);
 }
 
+/** 서리뿔: 얼음 뿔을 인 털북숭이 큰사슴. 목덜미 털이 길고 등에 서리가 앉았다. 오른쪽을 본다. */
+export function fineFrosthorn(frame: number): HTMLCanvasElement {
+  const b = new Brush(48, 46), fur = ramp('#8fa9bd'), dark = ramp('#4d6479'), mane = ramp('#e4f0f5'), ice = ramp('#7fdcff'), hoof = ramp('#2c3947'), y = frame & 1;
+  for (const [x, up] of [[8, 0], [14, 1], [25, 1], [30, 0]] as const) {
+    const k = up === y ? 0 : 1, back = x === 14 || x === 25;
+    b.line(x + 1, 29, x + 1, 38 - k, (back ? dark : fur)[1]!, 3); b.rect(x, 38 - k, 5, 3, hoof[2]!); b.rect(x, 36 - k, 5, 2, mane[back ? 1 : 3]!);
+  }
+  b.ball(14, 25 + y, 11, 8.5, fur, 0.16, 3); b.ball(25, 23 + y, 9.5, 9.5, fur, 0.16, 5);
+  // 등에 앉은 서리와 옆구리의 짙은 털
+  for (const [x, dy, w] of [[6, 18, 5], [12, 16, 6], [19, 14, 6]] as const) { b.rect(x, dy + y, w, 2, mane[4]!); b.rect(x + 1, dy + 2 + y, w - 2, 1, mane[2]!); }
+  for (const [x, dy] of [[8, 27], [13, 29], [19, 28]] as const) b.line(x, dy + y, x + 3, dy + 2 + y, dark[2]!);
+  // 앞으로 늘어진 목덜미 털
+  for (const [x, dy, h] of [[24, 18, 13], [27, 19, 15], [30, 20, 14], [33, 21, 10]] as const) { b.line(x, dy + y, x - 1, dy + h + y, mane[3]!, 3); b.line(x + 1, dy + 2 + y, x, dy + h - 2 + y, mane[4]!, 1); b.dot(x - 1, dy + h + 1 + y, mane[1]!); }
+  b.ball(34, 17 + y, 6, 5.5, fur, 0.1); b.ball(39, 20 + y, 4.4, 3.4, mane, 0.08); b.rect(41, 18 + y, 2, 2, hoof[1]!); b.rect(37, 22 + y, 5, 1, dark[0]!);
+  b.line(29, 15 + y, 26, 13 + y, fur[2]!, 2);
+  // 얼음 뿔: 뒤로 솟았다가 앞으로 갈라진다
+  const horn = (x: number, tone: number): void => {
+    b.line(x, 13 + y, x - 4, 5 + y, ice[tone]!, 3); b.line(x - 4, 5 + y, x + 1, 1 + y, ice[tone]!, 2); b.line(x - 2, 8 + y, x + 6, 5 + y, ice[tone]!, 2); b.line(x + 6, 5 + y, x + 8, 2 + y, ice[tone + 1]!, 1);
+    b.line(x - 1, 12 + y, x - 4, 5 + y, mane[4]!, 1); b.dot(x + 1, 1 + y, WHITE); b.dot(x + 8, 1 + y, WHITE);
+  };
+  horn(31, 1); horn(35, 2);
+  eye(b, 34, 15 + y, '#d8fbff', 3, 2);
+  return groundShadow(b.done('#101a26'), 12, 21, 9.5, 2.2, 0.42);
+}
+
 /** 불갈기: 검게 그을린 몸에 타오르는 갈기와 꼬리. 오른쪽을 본다. */
 export function fineFiremane(frame: number): HTMLCanvasElement {
   const b = new Brush(38, 36), hide = ramp('#5a2f2a'), coal = ramp('#33232a'), fire = ramp('#ff7a2a'), glow = ramp('#ffd04a'), y = frame & 1;

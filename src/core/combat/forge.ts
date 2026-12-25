@@ -31,13 +31,13 @@ export const MATERIALS: Partial<Record<ItemId, { trait: Trait; points: number }>
   [ItemId.Twig]: m('speed', 0.6), [ItemId.Pebble]: m('knock', 0.6), [ItemId.Wood]: m('speed'), [ItemId.Stone]: m('knock'), [ItemId.CopperOre]: m('fire'),
   [ItemId.IronOre]: m('damage'), [ItemId.RareOre]: m('pierce'),
   [ItemId.GlowWood]: m('mend'), [ItemId.CrystalWood]: m('shock'),
-  [ItemId.IronIngot]: m('damage', 1.2), [ItemId.Bronze]: m('fire', 1.4), [ItemId.SteelPlate]: m('damage', 1.4), [ItemId.RareIngot]: m('pierce', 1.2), [ItemId.AlloyPlate]: m('damage', 1.6), [ItemId.BlackIron]: m('pierce', 1.8),
+  [ItemId.IronIngot]: m('damage', 1.2), [ItemId.Bronze]: m('fire', 1.4), [ItemId.SteelPlate]: m('damage', 1.4), [ItemId.RareIngot]: m('pierce', 1.2), [ItemId.AlloyPlate]: m('damage', 1.6), [ItemId.BlackIron]: m('pierce', 1.8), [ItemId.BlackPlate]: m('pierce', 2.1), [ItemId.FrostIron]: m('crit', 2.2),
   [ItemId.Plank]: m('speed', 1.3), [ItemId.SharpStone]: m('crit', 0.8), [ItemId.Rope]: m('tough', 0.8), [ItemId.Leather]: m('tough', 1.6),
   [ItemId.FineWood]: m('speed', 1.5), [ItemId.FineStone]: m('knock', 1.5), [ItemId.FineCrystal]: m('fire', 1.5),
   [ItemId.FineIron]: m('damage', 1.5), [ItemId.FineTitanium]: m('pierce', 1.5),
   [ItemId.Crystal]: m('shock'), [ItemId.NestCrystal]: m('leech'),
   [ItemId.Carapace]: m('guard'), [ItemId.VenomSac]: m('poison'), [ItemId.BigBone]: m('knock'),
-  [ItemId.Hide]: m('tough'), [ItemId.FireHide]: m('fire', 1.2), [ItemId.DarkHide]: m('leech', 1.3), [ItemId.Meat]: m('mend'), [ItemId.Claw]: m('crit'), [ItemId.Fang]: m('crit'),
+  [ItemId.Hide]: m('tough'), [ItemId.FireHide]: m('fire', 1.2), [ItemId.DarkHide]: m('leech', 1.3), [ItemId.FrostHide]: m('guard', 1.8), [ItemId.Meat]: m('mend'), [ItemId.Claw]: m('crit'), [ItemId.Fang]: m('crit'),
   [ItemId.ChargeHorn]: m('knock', 3), [ItemId.QueenSac]: m('poison', 2),
   [ItemId.StormFeather]: m('speed', 3), [ItemId.ColossusPlate]: m('guard', 3), [ItemId.MotherCore]: m('leech', 3),
 };
@@ -172,7 +172,7 @@ export function toolLevel(stack: ItemStack): number {
 }
 
 export interface WearStats { /** 줄여 주는 피해의 비율. */ readonly cut: number; readonly move: number; readonly rest: number; /** 캐는 시간이 줄어드는 비율. */ readonly gather?: number }
-const PLAIN_CUT: Partial<Record<ItemId, number>> = { [ItemId.HideArmor]: 1 - ARMOR.HIDE, [ItemId.IronArmor]: 1 - ARMOR.IRON, [ItemId.CoreArmor]: 1 - ARMOR.CORE };
+const PLAIN_CUT: Partial<Record<ItemId, number>> = { [ItemId.HideArmor]: 1 - ARMOR.HIDE, [ItemId.IronArmor]: 1 - ARMOR.IRON, [ItemId.CoreArmor]: 1 - ARMOR.CORE, [ItemId.Coat]: 1 - ARMOR.COAT };
 /** 옷과 따로 하나씩 걸치는 것(초안): 기본으로 주는 것과, 날씨를 막는 몫. */
 export const TRIMS: Partial<Record<ItemId, { readonly cut?: number; readonly move?: number; readonly gather?: number }>> = {
   [ItemId.Hat]: { cut: 0.05 }, [ItemId.Gloves]: { gather: 0.1 }, [ItemId.Shoes]: { move: 0.07 },
@@ -230,13 +230,13 @@ export function shelterTotal(slots: readonly ItemStack[], climate: Climate): num
 }
 /** 재료를 고르지 않고 만든 옛 옷은 정해진 재료로 본다. */
 export const PLAIN_WEAR: Partial<Record<ItemId, readonly [ItemId, ItemId]>> = {
-  [ItemId.HideArmor]: [ItemId.Hide, ItemId.Fiber], [ItemId.IronArmor]: [ItemId.IronIngot, ItemId.Hide], [ItemId.CoreArmor]: [ItemId.AlloyPlate, ItemId.Leather],
+  [ItemId.HideArmor]: [ItemId.Hide, ItemId.Fiber], [ItemId.IronArmor]: [ItemId.IronIngot, ItemId.Hide], [ItemId.CoreArmor]: [ItemId.AlloyPlate, ItemId.Leather], [ItemId.Coat]: [ItemId.FireHide, ItemId.FrostHide],
 };
 /** 그 옷이 날씨를 막는 비율(0~1). 다 해지면 절반이다. */
 export function wearShelter(stack: ItemStack, climate: Climate): number {
   const plain = PLAIN_WEAR[stack.id], forge = stack.forge;
   if (!plain && !TRIMS[stack.id]) return 0;
-  const guard = shelterOf(forge?.part ? [...forge.mats, ...(forge.extra ? [forge.extra.id] : [])] : plain ?? [], climate);
+  const guard = shelterOf(forge?.part ? [...forge.mats, ...(forge.extra ? [forge.extra.id] : [])] : plain ?? [], climate, stack.id === ItemId.Coat ? 2 : 1);
   return forge?.part && forge.part.dur <= 0 ? guard / 2 : guard;
 }
 

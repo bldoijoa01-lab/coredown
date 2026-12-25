@@ -70,14 +70,14 @@ export class BuildingPanel {
     if (!post) { this.close(); return; }
     const region = sim.outpostRegion(post);
     const stored = Object.entries(post.store).filter(([, n]) => n).map(([id, n]) => `${getItemDefinition(Number(id)).displayName} ${n}`).join(' · ');
-    const sig = JSON.stringify(['outpost', x, y, post.kind, post.link, stored, Math.round(sim.outpostYield({ x, y, layer: 0 }) * 100)]);
+    const sig = JSON.stringify(['outpost', x, y, post.kind, post.link, post.strong, sim.hasUnlock('build', BUILD_FX.OUTPOST), stored, Math.round(sim.outpostYield({ x, y, layer: 0 }) * 100)]);
     this.element.hidden = false;
     if (sig === this.sig) return;
     this.sig = sig;
     const line = (tag: string, text: string): HTMLElement => Object.assign(document.createElement(tag), { textContent: text });
     const button = (text: string, onClick: () => void): HTMLElement => Object.assign(line('button', text), { type: 'button', className: 'btn', onclick: () => { onClick(); this.sig = ''; } });
     const rows = [
-      line('strong', `${region?.name ?? ''} 전초기지${post.kind ? ` · ${post.kind === 'mine' ? '채굴형' : '요새형'}` : ''}`),
+      line('strong', `${region?.name ?? ''} 전초기지${post.kind ? ` · ${post.strong ? '강화(채굴형+요새형)' : post.kind === 'mine' ? '채굴형' : '요새형'}` : ''}`),
       line('p', `${region?.trouble ?? ''}. 채굴 속도 ${Math.round(sim.outpostYield({ x, y, layer: 0 }) * 100)}%`),
       line('p', post.link ? '캔 광물이 바로 창고로 가요.' : `쌓인 광물: ${stored || '없음'}`),
     ];
@@ -86,6 +86,7 @@ export class BuildingPanel {
     if (!post.kind) rows.push(
       button('채굴형: 50% 더 캠', () => this.transport().requestManageOutpost(x, y, 'mine')),
       button('요새형: 코어 체력 2배, 포탑 +25%', () => this.transport().requestManageOutpost(x, y, 'fort')));
+    if (post.kind && !post.strong && sim.hasUnlock('build', BUILD_FX.OUTPOST)) rows.push(button(`강화: 채굴형과 요새형을 함께 (${OUTPOST.STRONG_COST.map((c) => `${getItemDefinition(c.id).displayName} ${c.count}`).join(' · ')})`, () => this.transport().requestManageOutpost(x, y, 'upgrade')));
     rows.push(button('본진으로 순간이동', () => { this.transport().requestTravelOutpost(null); this.close(); }), button('닫기', () => this.close()));
     this.element.replaceChildren(...rows);
   }

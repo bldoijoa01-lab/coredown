@@ -275,6 +275,10 @@ export class SoundFx {
         case 'flame':
           this.noiseBurst(0.26, 420, 0.1, 'bandpass', 0, 980, 0.07);
           break;
+        case 'steam':
+          this.noiseBurst(0.34, 2600, 0.09, 'bandpass', 0, 900, 0.03);
+          this.tone(120, 60, 0.12, 'sine', 0.05);
+          break;
         case 'laser':
           this.tone(940, 760, 0.12, 'sawtooth', 0.035, 0, 0.02);
           this.tone(1880, 1500, 0.1, 'sine', 0.012, 0, 0.02);

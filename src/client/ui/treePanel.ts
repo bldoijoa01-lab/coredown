@@ -17,13 +17,13 @@ export function spanText(ms: number): string {
 
 /** 칸의 그림: 작은 칸 세 갈래, 그다음 큰 칸 여덟. */
 const ART: Record<StatId, readonly (ItemId | HudIconKind)[]> = {
-  combat: [ItemId.Club, 'hp', 'dash', ItemId.BattleAxe, ItemId.RocketBoots, ItemId.IronSword, 'slam', ItemId.GreatSword, 'rush', ItemId.TwinBlades, 'parry'],
-  craft: [ItemId.SharpStone, ItemId.SteelPlate, ItemId.SwiftGloves, ItemId.Plank, ItemId.Backpack, ItemId.IronArmor, ItemId.VenomSac, ItemId.CoreArmor, ItemId.GuardianHeart, ItemId.Hat, ItemId.Shoes],
-  build: [ItemId.StoneWrench, ItemId.Stone, ItemId.WorkbenchItem, ItemId.IronWrench, ItemId.SpikeTrapItem, ItemId.StoneWallItem, ItemId.Wood, ItemId.CannonItem, ItemId.CoreKit, ItemId.StoneThrowerItem, ItemId.SteelWallItem],
-  gather: [ItemId.StonePickaxe, ItemId.Berry, ItemId.CopperOre, ItemId.Hide, ItemId.IronOre, ItemId.Claw, ItemId.NestCrystal, ItemId.BossHeart, ItemId.ChestItem, ItemId.DarkHide, ItemId.BlackIron],
+  combat: [ItemId.Club, 'hp', 'dash', ItemId.BattleAxe, ItemId.RocketBoots, ItemId.IronSword, 'slam', ItemId.GreatSword, 'rush', ItemId.TwinBlades, 'parry', ItemId.Halberd, 'whirl'],
+  craft: [ItemId.SharpStone, ItemId.SteelPlate, ItemId.SwiftGloves, ItemId.Plank, ItemId.Backpack, ItemId.IronArmor, ItemId.VenomSac, ItemId.CoreArmor, ItemId.GuardianHeart, ItemId.Hat, ItemId.Shoes, ItemId.BlackPlate, ItemId.Coat],
+  build: [ItemId.StoneWrench, ItemId.Stone, ItemId.WorkbenchItem, ItemId.IronWrench, ItemId.SpikeTrapItem, ItemId.StoneWallItem, ItemId.Wood, ItemId.CannonItem, ItemId.CoreKit, ItemId.StoneThrowerItem, ItemId.SteelWallItem, ItemId.SteamTurretItem, ItemId.OutpostItem],
+  gather: [ItemId.StonePickaxe, ItemId.Berry, ItemId.CopperOre, ItemId.Hide, ItemId.IronOre, ItemId.Claw, ItemId.NestCrystal, ItemId.BossHeart, ItemId.ChestItem, ItemId.DarkHide, ItemId.BlackIron, ItemId.Meat, ItemId.FrostIron],
 };
 /** 트리 그림판의 크기와 칸의 한가운데 자리. 줄기는 물결치며 오른쪽으로 자란다. */
-const BOARD = { W: 930, H: 236 } as const;
+const BOARD = { W: 1144, H: 236 } as const;
 const trunk = (band: number): number => 106 + (band < 0 ? 0 : band % 2 ? 24 : -24);
 export function nodeSpot(band: number, slot: number): readonly [number, number] {
   const x = 78 + band * 107;

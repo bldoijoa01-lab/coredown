@@ -1,10 +1,10 @@
 import { ERA_NAMES, LAB_PER_SECOND, MAX_TIER, RESEARCH_EFFECT, createTech, currentEra, findResearch, researchFor, type ResearchId } from './research';
 import { BUG_SPEED, DAY_EVENTS, EVENT_MAX, ROBOT_SPEED, merchantOffers, type DayEvent, type DayEventKind } from './dayEvents';
-import { OUTPOST, REGIONS, outpostTargets, regionOf, type Outpost, type Region } from './outposts';
+import { OUTPOST, REGIONS, isFort, isMine, outpostTargets, regionOf, type Outpost, type Region } from './outposts';
 import { connectorNetwork, overloadedKeys, type Hub } from './connectors';
 import { type BuildingSpec, ARMORED_HP, LINE_CAPACITY, AMMO, AMMO_COST, AMMO_NAMES, MAX_LEVEL, TURRET_STATS, WALL_UPGRADES, levelScale, upgradeCost, type AmmoKind, type BuildingMod, type TurretKind, ASSEMBLY, BENCH_NAMES, DEFENSE, PLATE_ASSEMBLY, SMELTING, CORE_LOSS, FAST_FORWARD_STEPS, GREAT_BOSS_MULT, HAND_REPAIR, buildingFor, findBuilding, isStockItem, CONNECT_RADIUS, STARTING_STOCK, STOCK_CAP, ARMOR, BUILD_SECONDS, DIRECT_BUILDINGS, ORDER_CAP, CORE_LEVEL_LOCKS, ERA_LOCKS, DRAG_BUILDINGS, buildingForItem, openedByCore, openedByEra } from './build';
 import { isParkedCard } from './dawnCards';
-import { DEEP, DEEP_CHEST_LOOT, WARDEN_LOOT, deepTiles, CAVE_ROOMS, caveRoomTiles, CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, ELEVATOR_TIER, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
+import { LAKE, LAKE_CHEST_LOOT, LORD_LOOT, lakeTiles, DEEP, DEEP_CHEST_LOOT, WARDEN_LOOT, deepTiles, CAVE_ROOMS, caveRoomTiles, CAVE_BURROWERS, CAVE_NOISE_LIMIT, ELEVATOR_COST, ELEVATOR_TIER, OLD_CHEST_LOOT, OLD_CHEST_OFFSET, caveTiles, type ElevatorState } from './underground';
 import type { CraftStation } from '../items/craftingSystem';
 import { COAL_FUEL_MULT, MINER_SECONDS, GATHER_REACH, GATHER_SOURCES, MINER_STORE_MAX, MINER_WATTS, VEIN_ORES, type MinerState } from './industry';
 import { NAMED_RAIDS, SIEGE_LEADER, raidEnemy, raidSize, raidTypeFor, type RaidTypeId } from './namedRaids';
@@ -55,7 +55,8 @@ import { BiomeType, GroundType, TileObjectType, footprint, footprintCenter, isOb
 import { FIRST_DAY, FIRST_DAY_DONE, FIRST_DAY_START, isFirstDay } from './firstDay';
 import { PROLOGUE, PROLOGUE_START, nextPrologueWave, prologueWaveFlag } from './prologue';
 import { CLIMATE, CLIMATES, CLIMATE_OF, type Climate } from './climate';
-import { ANIMALS, LOCAL_BEAST, WILD, isAnimal } from './wildlife';
+import { ANIMALS, LOCAL_BEAST, WILD, crackAngles, isAnimal } from './wildlife';
+import { PET, TAMABLE, petFood, petFoodName, petKey, type PetEntity, type PetRecord } from './pets';
 import { CAVE, DEN, HIVE, HIVE_NAME, SITE_NAMES, WRECK, caveLayout, hiveLayout, hiveReward, hiveStage, denLayout, denReward, siteStage, wreckLayout, type ExpeditionSite, type SiteKind, type SiteMark, ROAD, TRAP, trapSpots } from './expeditions';
 import { BOSS, BOSS_HINTS, BOSS_NAMES, bossForNight, bossPatternFor, bossReturns, withParticle, type BossKind } from './bosses';
 import { NO_TREE, TREE_BANDS, TREE_FX, TREE_TABLE, treeNode, adoptTree, boostFor, cancelPick, fillTree, newTree, openJob, pick, pickBlock, pointsFor, pointsLeft, resetTree, settleTree, stepsOf, treeKey, unlocked, type PickBlock, type TreeState } from './statTree';
@@ -161,7 +162,7 @@ export interface MeleeSwingEvent {
   readonly arcRad: number;
   readonly kind: 'thrust' | 'arc';
   readonly color: string;
-  readonly skill?: SkillId;
+  readonly skill?: SkillId | 'steam';
 }
 
 export interface ExplosionEvent {
@@ -316,13 +317,16 @@ export interface RemovedModules {
 /** 굴을 다시 만들 때 치워도 되는 자연물. */
 const DEN_SOFT: ReadonlySet<TileObjectType> = new Set([TileObjectType.StoneWall, TileObjectType.AlienTree, TileObjectType.GlowTree, TileObjectType.CrystalTree]);
 
+/** 그 층에서 나는 재료의 가장 높은 레벨. */
+const layerTop = (layer: number): number => (layer <= LAKE.LAYER ? TOP_LEVEL : layer <= DEEP.LAYER ? SURFACE_TOP + 2 : SURFACE_TOP);
+
 const TOOL_SPENT = '도구가 다 닳았어요. 힘이 절반이고 Lv1 재료만 나와요. C의 ‘골라 만들기’에서 고치세요.';
 /** 도구가 그것을 캐는 힘. 도끼는 나무, 곡괭이는 돌, 삽은 풀에 맞는다. */
 function digPower(object: TileObjectType, basePower: number, toolKind: ToolKind): number {
   const wood = object === TileObjectType.AlienTree || object === TileObjectType.GlowTree || object === TileObjectType.CrystalTree
     || object === TileObjectType.AlienGrass || object === TileObjectType.WoodWall;
   const stone = DIGGABLE.has(object) || object === TileObjectType.CopperOreWall || object === TileObjectType.IronOreWall || object === TileObjectType.RareOreWall
-    || object === TileObjectType.QuartzWall || object === TileObjectType.GlassWall || object === TileObjectType.StoneWallBuilt || object === TileObjectType.ReinforcedWall || object === TileObjectType.SteelWall || object === TileObjectType.BlackIronWall;
+    || object === TileObjectType.QuartzWall || object === TileObjectType.GlassWall || object === TileObjectType.StoneWallBuilt || object === TileObjectType.ReinforcedWall || object === TileObjectType.SteelWall || object === TileObjectType.BlackIronWall || object === TileObjectType.FrostIronWall;
   if (toolKind === ToolKind.Axe) return wood ? Math.round(basePower * 1.5) : Math.max(8, Math.round(basePower * 0.5));
   if (toolKind === ToolKind.Pickaxe) return stone ? basePower : Math.max(10, Math.round(basePower * 0.5));
   if (toolKind === ToolKind.Shovel && object === TileObjectType.AlienGrass) return Math.round(basePower * 1.5);
@@ -389,6 +393,8 @@ export class GameSimulation {
   public readonly enemies: EnemyEntity[] = [];
   public readonly projectiles: ProjectileEntity[] = [];
   public readonly grenades: GrenadeEntity[] = [];
+  /** 길들인 동물의 몸. 저장하지 않고 `nights.pets`에서 다시 만든다. */
+  public readonly pets: PetEntity[] = [];
   public readonly sporeClouds: SporeCloud[] = [];
   private sporeDamageTimer = 0;
   /** 파수꾼이 이미 깨어난 원정지. 모두 쓰러지면 guideFlags에 남는다. */
@@ -999,6 +1005,7 @@ export class GameSimulation {
         this.updateMovementAndDashFor(p, safeDt, inp);
         this.acceptClaimedPosition(p, inp, safeDt);
         this.tickRush(p, safeDt);
+        this.tickWhirl(p, safeDt);
         const curKey = tileKey(p.currentTileCoord);
         if (curKey !== this.lastFogByPlayer.get(p.id)) {
           this.lastFogByPlayer.set(p.id, curKey);
@@ -1030,6 +1037,7 @@ export class GameSimulation {
       } else {
         p.rush = null;
         p.rushTimer = 0;
+        p.whirlTimer = 0;
         p.isMoving = false;
         p.gather = null;
         p.openChestCoord = null;
@@ -1309,6 +1317,7 @@ export class GameSimulation {
       });
     }
     this.ensureShaft();
+    this.ensureIceShaft();
     CAVE_ROOMS.forEach((room, i) => {
       if (this.guideFlags.has(`cave_room:${i}`)) return;
       const x = elevator.x + room.x + 0.5, y = elevator.y + room.y + 0.5;
@@ -1872,6 +1881,7 @@ export class GameSimulation {
     this.tickCarcasses(dt);
     this.tickWildlife(dt);
     this.tickDeep(dt);
+    this.tickPets(dt);
     if (this.nights) {
       // 소음은 습격을 부르지 않고 그 밤의 적 수만 늘린다.
       const extra = t.signalSources.reduce((sum, s) => sum + s.power + s.machinery + s.noise, 0) / dayScale;
@@ -2251,7 +2261,8 @@ export class GameSimulation {
   }
 
   private turretDamage(coord: TileCoord): number {
-    let damage = BALANCE.TURRET_DAMAGE * (this.hasCard('overcharge') ? CARD_FX.OVERCHARGE_DAMAGE : 1) * (this.researched('turret_tune') ? RESEARCH_EFFECT.TURRET : 1);
+    const post = this.outpostAt(coord);
+    let damage = BALANCE.TURRET_DAMAGE * (post && isFort(post) ? OUTPOST.FORT_DAMAGE : 1) * (this.hasCard('overcharge') ? CARD_FX.OVERCHARGE_DAMAGE : 1) * (this.researched('turret_tune') ? RESEARCH_EFFECT.TURRET : 1);
     const stance = this.nights?.stance;
     if (this.hasCard('oneleg') && typeof stance === 'number' && this.coreCoord) {
       const gap = Math.abs(angleDiff(Math.atan2(coord.y - this.coreCoord.y, coord.x - this.coreCoord.x), stance));
@@ -2645,6 +2656,7 @@ export class GameSimulation {
     p.rushCooldown = Math.max(0, p.rushCooldown - dt);
     p.parryCooldown = Math.max(0, p.parryCooldown - dt);
     p.parryTimer = Math.max(0, p.parryTimer - dt);
+    p.whirlCooldown = Math.max(0, p.whirlCooldown - dt);
 
     let mx = input.moveX;
     let my = input.moveY;
@@ -2724,8 +2736,8 @@ export class GameSimulation {
   private skillBlock(p: PlayerState, id: SkillId): 'locked' | 'wait' | 'weapon' | null {
     if (!p.isAlive || !this.skillsOf(p.id).includes(id)) return 'locked';
     // 참가자 화면에서는 이미 뛰었으므로, 회선 때문에 조금 일찍 닿은 것은 받아 준다.
-    const wait = id === 'slam' ? p.slamCooldown : id === 'rush' ? p.rushCooldown : p.parryCooldown;
-    if (p.rushTimer > 0 || wait > (id === 'rush' && p.claimAge !== null ? CLAIM_LAG : 0)) return 'wait';
+    const wait = p[`${id}Cooldown`];
+    if (p.rushTimer > 0 || p.whirlTimer > 0 || wait > (id === 'rush' && p.claimAge !== null ? CLAIM_LAG : 0)) return 'wait';
     return this.meleeInHand(p) ? null : 'weapon';
   }
 
@@ -2766,6 +2778,14 @@ export class GameSimulation {
       p.parryCooldown = SKILLS.parry.cooldown * this.moveWait(p.id);
       return;
     }
+    if (id === 'whirl') {
+      p.whirlTimer = SKILLS.whirl.seconds;
+      p.whirlNext = 0;
+      p.whirlWorn = false;
+      p.whirlCooldown = SKILLS.whirl.cooldown * this.moveWait(p.id);
+      p.attackCooldownTimer = Math.max(p.attackCooldownTimer, SKILLS.whirl.seconds);
+      return;
+    }
     if (id !== 'slam') return;
     const { radius, push, slow, damage, cooldown } = SKILLS.slam, base = this.sharpened(p, this.meleeInHand(p)!);
     const weapon = { ...base, damage: Math.round(base.damage * damage), knockback: Math.max(push, base.knockback), slowSeconds: Math.max(slow, base.slowSeconds ?? 0) };
@@ -2773,6 +2793,20 @@ export class GameSimulation {
     p.attackCooldownTimer = Math.max(p.attackCooldownTimer, 0.45);
     this.emitSwing(p, { range: radius, arcRad: Math.PI * 2, kind: 'arc', color: weapon.color, skill: 'slam' });
     if (this.meleeHit(p, weapon, (o) => Math.hypot(o.x - p.x, o.y - p.y) <= radius + o.radius)) this.wearHeld(p, weapon);
+  }
+
+  /** 회오리: 걸으면서 도는 동안 둘레를 되풀이해 벤다. 무기를 바꾸면 멈춘다. */
+  private tickWhirl(p: PlayerState, dt: number): void {
+    if (p.whirlTimer <= 0) return;
+    const held = this.meleeInHand(p), { radius, damage, every } = SKILLS.whirl;
+    if (!held) { p.whirlTimer = 0; return; }
+    p.whirlTimer = Math.max(0, p.whirlTimer - dt);
+    const due = p.whirlNext <= 1e-6;
+    p.whirlNext += (due ? every : 0) - dt;
+    if (!due) return;
+    const base = this.sharpened(p, held), weapon = { ...base, damage: Math.round(base.damage * damage), knockback: Math.min(1.5, base.knockback) };
+    this.emitSwing(p, { range: radius, arcRad: Math.PI * 2, kind: 'arc', color: weapon.color, skill: 'whirl' }, p.whirlTimer * 14);
+    if (this.meleeHit(p, weapon, (o) => Math.hypot(o.x - p.x, o.y - p.y) <= radius + o.radius) && !p.whirlWorn) { p.whirlWorn = true; this.wearHeld(p, weapon); }
   }
 
   /** 돌진하며 지나간 자리의 적을 한 번씩 벤다. 멈추면 앞을 크게 휘두른다. */
@@ -3163,7 +3197,7 @@ export class GameSimulation {
     const old = Math.min(0.5, Math.max(0, this.day - o.born) * 0.1);
     const region = this.outpostRegion(o)?.id;
     const second = this.outposts.indexOf(o) > this.outposts.findIndex((other) => this.outpostRegion(other)?.id === region);
-    return (1 + far + old) * (o.kind === 'mine' ? OUTPOST.MINE_BONUS : 1) * (second ? OUTPOST.SECOND_IN_REGION : 1);
+    return (1 + far + old) * (isMine(o) ? OUTPOST.MINE_BONUS : 1) * (second ? OUTPOST.SECOND_IN_REGION : 1);
   }
 
   private outpostProblem(at: TileCoord): string | null {
@@ -3295,7 +3329,7 @@ export class GameSimulation {
     return true;
   }
 
-  public manageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect', playerId = this.localPlayerId): boolean {
+  public manageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect' | 'upgrade', playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
     const post = this.outposts.find((o) => o.x === x && o.y === y);
     if (!p?.isAlive || !post || !this.playersNear(p, post)) return false;
@@ -3315,15 +3349,26 @@ export class GameSimulation {
       post.link = true;
       for (const [id, count] of Object.entries(post.store) as [string, number][]) post.store[Number(id) as ItemId] = count - this.addStock(Number(id) as ItemId, count);
       this.emitToast('장거리 전송을 달았어요. 캔 광물이 바로 창고로 가요.');
+    } else if (op === 'upgrade') {
+      if (post.strong || !post.kind || !this.hasUnlock('build', BUILD_FX.OUTPOST, playerId)) return false;
+      const short = OUTPOST.STRONG_COST.find((c) => this.teamCount(c.id, playerId) < c.count);
+      if (short) { this.emitToast(`재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`, playerId); return false; }
+      this.spend(p, OUTPOST.STRONG_COST);
+      if (post.kind === 'mine') this.fortifyPost(x, y);
+      post.strong = true;
+      this.train(p, 'build', STAT_XP.KILL_BIG);
+      this.emitToast('전초기지를 강화했어요! 채굴형과 요새형을 함께 갖췄어요.');
     } else {
-      if (post.kind) return false;
+      if (post.kind || (op !== 'mine' && op !== 'fort')) return false;
       post.kind = op;
-      if (op === 'fort') {
-        const at = { x, y, layer: 0 }, tile = this.world.getTile(at);
-        this.world.setTile(at, { ...tile, objectHp: tile.objectHp * OUTPOST.FORT_HP, objectMaxHp: tile.objectMaxHp * OUTPOST.FORT_HP });
-      }
+      if (op === 'fort') this.fortifyPost(x, y);
     }
     return true;
+  }
+
+  private fortifyPost(x: number, y: number): void {
+    const at = { x, y, layer: 0 }, tile = this.world.getTile(at);
+    this.world.setTile(at, { ...tile, objectHp: tile.objectHp * OUTPOST.FORT_HP, objectMaxHp: tile.objectMaxHp * OUTPOST.FORT_HP });
   }
 
   /** 낮에 그 밤 노려지는 전초기지를 정한다. 세운 날에는 노리지 않는다. */
@@ -3779,7 +3824,7 @@ export class GameSimulation {
 
   private leaveCarcass(enemy: EnemyEntity): void {
     if (this.carcasses.length >= GATHER.CARCASS_MAX) this.carcasses.splice(Math.max(0, this.carcasses.findIndex((c) => !c.boss)), 1);
-    this.carcasses.push({ id: this.nextEntityId++, kind: enemy.kind, ...(enemy.leader ? { leader: true } : {}), ...(enemy.boss ? { boss: enemy.boss } : {}), ...(enemy.how ? { how: enemy.how } : {}), ...(enemy.rare ? { rare: true } : {}), lv: Math.min(enemy.layer <= DEEP.LAYER ? TOP_LEVEL : SURFACE_TOP, (enemy.lv ?? Math.max(this.levelAt(enemy.x, enemy.y, enemy.layer), enemy.wild ? 1 : this.dangerLevel)) + (enemy.boss ? 2 : enemy.leader || enemy.rare ? 1 : 0)), x: enemy.x, y: enemy.y, layer: enemy.layer, left: enemy.boss ? BOSS.CARCASS_LIFE : GATHER.CARCASS_LIFE });
+    this.carcasses.push({ id: this.nextEntityId++, kind: enemy.kind, ...(enemy.leader ? { leader: true } : {}), ...(enemy.boss ? { boss: enemy.boss } : {}), ...(enemy.how ? { how: enemy.how } : {}), ...(enemy.rare ? { rare: true } : {}), lv: Math.min(layerTop(enemy.layer), (enemy.lv ?? Math.max(this.levelAt(enemy.x, enemy.y, enemy.layer), enemy.wild ? 1 : this.dangerLevel)) + (enemy.boss ? 2 : enemy.leader || enemy.rare ? 1 : 0)), x: enemy.x, y: enemy.y, layer: enemy.layer, left: enemy.boss ? BOSS.CARCASS_LIFE : GATHER.CARCASS_LIFE });
   }
 
   /** 겨눈 곳이나 발밑의 사체. 화면의 안내와 채집이 같이 쓴다. */
@@ -3970,6 +4015,7 @@ export class GameSimulation {
   public gatherLock(y: Yield, playerId = this.localPlayerId): string | null {
     const p = this.players.get(playerId);
     if (p && y.id === ItemId.BlackIron && this.nights && !this.hasUnlock('gather', GATHER_FX.BLACK_AT, p.id)) return `채집 ‘${unlockName('gather', GATHER_FX.BLACK_AT)}’ 칸`;
+    if (p && y.id === ItemId.FrostIron && this.nights && !this.hasUnlock('gather', GATHER_FX.FROST_AT, p.id)) return `채집 ‘${unlockName('gather', GATHER_FX.FROST_AT)}’ 칸`;
     return !p || !y.tool || y.bare || this.toolSlotFor(p, y) >= 0 ? null : toolLabel(y);
   }
 
@@ -4370,6 +4416,10 @@ export class GameSimulation {
   /** 그 자리에서 나는 재료의 레벨. 코어에서 멀수록 높고 지하는 한 단계 더 높다. 지하 2층은 갱도에서의 거리로 정한다. */
   public levelAt(x: number, y: number, layer = 0): number {
     if (layer > 0) return 1;
+    if (layer <= LAKE.LAYER) {
+      const ice = this.iceShaftAt();
+      return SURFACE_TOP + (ice && Math.hypot(x - ice.x, y - ice.y) >= LAKE.FAR ? 4 : 3);
+    }
     if (layer <= DEEP.LAYER) {
       const shaft = this.shaftAt();
       return SURFACE_TOP + (shaft && Math.hypot(x - shaft.x, y - shaft.y) >= DEEP.FAR ? 2 : 1);
@@ -5412,6 +5462,8 @@ export class GameSimulation {
 
     if (aimed && TRAPS.has(this.world.getTile(aimed).object) && this.tryTune(aimed.x, aimed.y, p.id)) return;
 
+    if (this.tryTame(p, aimWorldX, aimWorldY)) return;
+
     // 특성을 넣은 무기를 든 채 동료를 우클릭하면 건넨다.
     const friend = held.forge ? this.getConnectedPlayers().find((o) => o.id !== p.id && o.isAlive && o.layer === p.layer && Math.hypot(o.x - aimWorldX, o.y - aimWorldY) < 0.9 && Math.hypot(o.x - p.x, o.y - p.y) <= 2.5) : undefined;
     if (friend) {
@@ -5480,7 +5532,7 @@ export class GameSimulation {
       }
       if (aimedObj === TileObjectType.DeepShaft) {
         this.closeModals(p.id);
-        this.rideShaft(p); return;
+        this.rideShaft(p, aimed); return;
       }
       if (aimedObj === TileObjectType.AutoMiner || aimedObj === TileObjectType.Gatherer) {
         this.closeModals(p.id);
@@ -6099,8 +6151,17 @@ export class GameSimulation {
     return this.sporeClouds.filter((c) => c.fly <= 0 && c.layer === p.layer && Math.hypot(p.x - c.x, p.y - c.y) <= BALANCE.SPORE_CLOUD_RADIUS);
   }
 
-  /** 그 자리의 날씨. 코어와 전초기지 둘레, 지하와 훈련장에는 없다. */
+  /** 그 자리의 날씨. 코어와 전초기지 둘레, 지하 1·2층과 훈련장에는 없다. */
   public climateAt(x: number, y: number, layer = 0): Climate | null {
+    // 얼음 호수는 갱도와 횃불 곁만 따뜻하다.
+    if (layer === LAKE.LAYER) {
+      const ice = this.iceShaftAt(), reach = LAKE.WARM_TORCH;
+      if (ice && Math.hypot(x - ice.x - 0.5, y - ice.y - 0.5) <= LAKE.WARM_SHAFT) return null;
+      for (let ty = Math.floor(y) - reach; ty <= Math.floor(y) + reach; ty++) for (let tx = Math.floor(x) - reach; tx <= Math.floor(x) + reach; tx++) {
+        if (Math.hypot(tx + 0.5 - x, ty + 0.5 - y) <= reach && this.world.getTile({ x: tx, y: ty, layer }).object === TileObjectType.Torch) return null;
+      }
+      return 'cold';
+    }
     if (layer !== 0) return null;
     const at = { x: Math.floor(x), y: Math.floor(y), layer }, kind = CLIMATE_OF[this.world.getTile(at).biome] ?? null, core = this.coreCoord;
     if (!kind || (core && Math.hypot(core.x - at.x, core.y - at.y) <= CLIMATE.CORE_SAFE) || this.outpostAt(at)) return null;
@@ -6551,70 +6612,192 @@ return;
     return this.statLevel('gather', playerId) >= DEEP.OPEN_AT || this.statLevel('combat', playerId) >= DEEP.OPEN_AT;
   }
 
-  private rideShaft(p: PlayerState): void {
-    const shaft = this.shaftAt(), elevator = this.elevator;
-    if (!shaft || !elevator || p.layer >= 0) return;
-    if (!elevator.deep) {
-      if (!this.canOpenShaft(p.id)) { this.emitToast(`너무 깊고 캄캄해요. 채집이나 전투 스탯이 ${DEEP.OPEN_AT}인 사람이 길을 열 수 있어요.`, p.id); return; }
-      elevator.deep = true;
-      for (const t of deepTiles(shaft, this.world.seed)) this.world.setTile({ x: t.x, y: t.y, layer: DEEP.LAYER }, createTileWithObject(t.ground, t.biome, t.object));
-      const chest = new Inventory(CHEST_INVENTORY_SLOTS);
-      for (const { id, count } of DEEP_CHEST_LOOT) chest.addItem(id, count, isStockItem(id) ? SURFACE_TOP + 1 : 1);
-      this.chests.set(tileKey({ x: shaft.x + DEEP.CHEST.x, y: shaft.y + DEEP.CHEST.y, layer: DEEP.LAYER }), chest);
-      this.emitToast('지하 2층 ‘검은 굴’로 가는 길이 열렸어요! 이제 모두 내려갈 수 있어요.');
-      this.news('검은 굴로 가는 길을 열었어');
+  /** 얼음 갱도의 자리. 지하 2층과 3층의 좌표는 같다. */
+  public iceShaftAt(): { x: number; y: number } | null {
+    const shaft = this.shaftAt();
+    return shaft && { x: shaft.x + LAKE.SHAFT.x, y: shaft.y + LAKE.SHAFT.y };
+  }
+
+  /** 얼음 갱도가 생기기 전에 열린 검은 굴에 갱도를 한 번 만든다. */
+  private ensureIceShaft(): void {
+    const ice = this.iceShaftAt();
+    if (!ice || !this.elevator?.deep || this.guideFlags.has('ice_shaft')) return;
+    if (this.getConnectedPlayers().some((p) => p.layer === DEEP.LAYER && Math.hypot(p.x - ice.x - 0.5, p.y - ice.y - 0.5) < 3)) return;
+    this.guideFlags.add('ice_shaft');
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const at = { x: ice.x + dx, y: ice.y + dy, layer: DEEP.LAYER }, tile = this.world.getTile(at);
+      this.world.setTile(at, createTileWithObject(tile.ground, tile.biome, dx || dy ? TileObjectType.None : TileObjectType.DeepShaft));
     }
-    const layer = p.layer <= DEEP.LAYER ? -1 : DEEP.LAYER;
+  }
+
+  /** 그 갱도가 닫혀 있으면 아직 못 여는 까닭. 열려 있거나 열 수 있으면 null. */
+  public shaftLock(at: TileCoord, playerId = this.localPlayerId): string | null {
+    const ice = this.iceShaftAt(), e = this.elevator;
+    if (!e) return null;
+    const lake = at.layer <= LAKE.LAYER || (at.layer === DEEP.LAYER && at.x === ice?.x && at.y === ice.y);
+    if (!lake) return e.deep || this.canOpenShaft(playerId) ? null : `너무 깊고 캄캄해요. 채집이나 전투 스탯이 ${DEEP.OPEN_AT}인 사람이 길을 열 수 있어요.`;
+    if (e.lake) return null;
+    if (e.warden === undefined) return '얼음으로 막혀 있어요. 굴 주인을 한 번 쓰러뜨려야 열려요.';
+    return Math.max(this.statLevel('gather', playerId), this.statLevel('combat', playerId)) >= LAKE.OPEN_AT ? null : `찬바람이 너무 거세요. 채집이나 전투 스탯이 ${LAKE.OPEN_AT}인 사람이 길을 열 수 있어요.`;
+  }
+
+  private rideShaft(p: PlayerState, at: TileCoord): void {
+    const first = this.shaftAt(), ice = this.iceShaftAt(), elevator = this.elevator;
+    if (!first || !ice || !elevator || p.layer >= 0) return;
+    const lake = p.layer <= LAKE.LAYER || (p.layer === DEEP.LAYER && at.x === ice.x && at.y === ice.y), shaft = lake ? ice : first;
+    const lock = this.shaftLock(at, p.id);
+    if (lock) { this.emitToast(lock, p.id); return; }
+    if (lake ? !elevator.lake : !elevator.deep) {
+      if (lake) elevator.lake = true;
+      else { elevator.deep = true; this.guideFlags.add('ice_shaft'); }
+      const floor = lake ? LAKE : DEEP, layer = floor.LAYER, name = lake ? '얼음 호수' : '검은 굴';
+      for (const t of (lake ? lakeTiles : deepTiles)(shaft, this.world.seed)) this.world.setTile({ x: t.x, y: t.y, layer }, createTileWithObject(t.ground, t.biome, t.object));
+      const chest = new Inventory(CHEST_INVENTORY_SLOTS);
+      for (const { id, count } of lake ? LAKE_CHEST_LOOT : DEEP_CHEST_LOOT) chest.addItem(id, count, isStockItem(id) ? layerTop(layer) - 1 : 1);
+      this.chests.set(tileKey({ x: shaft.x + floor.CHEST.x, y: shaft.y + floor.CHEST.y, layer }), chest);
+      this.emitToast(`지하 ${-layer}층 ‘${name}’로 가는 길이 열렸어요! 이제 모두 내려갈 수 있어요.`);
+      this.news(`${name}로 가는 길을 열었어`);
+    }
+    const layer = lake ? (p.layer <= LAKE.LAYER ? DEEP.LAYER : LAKE.LAYER) : p.layer <= DEEP.LAYER ? -1 : DEEP.LAYER;
     const spot = ([[0, 1], [-1, 1], [1, 1], [-1, 0], [1, 0], [0, -1]] as const).find(([dx, dy]) => !this.overlapsSolid(shaft.x + dx + 0.5, shaft.y + dy + 0.5, p.radius, layer));
     if (!spot) { this.emitToast('갱도 앞이 막혀 있어요.', p.id); return; }
     p.layer = layer;
     p.moveEpoch++;
     p.x = shaft.x + spot[0] + 0.5; p.y = shaft.y + spot[1] + 0.5;
     this.revealFogAround(p.x, p.y, p.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
-    this.emitToast(layer === -1 ? '지하 1층으로 올라왔어요.' : '검은 굴이에요. 여기서 나는 것은 Lv6부터예요.', p.id);
+    this.emitToast(layer === -1 ? '지하 1층으로 올라왔어요.' : layer === LAKE.LAYER ? '얼음 호수예요. 여기서 나는 것은 Lv8부터예요. 갱도와 횃불 곁은 따뜻해요.' : lake ? '검은 굴로 올라왔어요.' : '검은 굴이에요. 여기서 나는 것은 Lv6부터예요.', p.id);
   }
 
-  /** 검은 굴의 짐승을 채우고, 굴 주인을 자리에 둔다. 아무도 없으면 치운다. */
+  /** 지하 2·3층의 짐승을 채우고 주인을 자리에 둔다. 아무도 없는 층은 치운다. */
   private tickDeep(dt: number): void {
-    const shaft = this.shaftAt();
-    if (!shaft || !this.elevator?.deep) return;
+    const shaft = this.shaftAt(), ice = this.iceShaftAt(), elevator = this.elevator;
+    if (!shaft || !ice || !elevator?.deep) return;
     this.deepTimer -= dt;
     if (this.deepTimer > 0) return;
     this.deepTimer = WILD.SPAWN_SECONDS / 2;
-    const players = this.getConnectedPlayers().filter((p) => p.isAlive && p.layer === DEEP.LAYER);
+    this.tickFloor(DEEP, shaft, elevator.warden, ['cavebear', 0.4, 'beast', 0.65, 'spitter', 0.85, 'rockback'], (x, y, players) => this.wakeWarden('cavebear', x, y, players, DEEP.LAYER, DEEP.WARDEN_HP, DEEP.WARDEN_DAMAGE, '⚠ 굴 주인이 깨어났어요! 몸을 일으키면 멀리 피하세요.'));
+    if (elevator.lake) this.tickFloor(LAKE, ice, elevator.lord, ['frosthorn', 0.45, 'cavebear', 0.7, 'beast', 0.85, 'spitter'], (x, y, players) => this.wakeWarden('frosthorn', x, y, players, LAKE.LAYER, LAKE.LORD_HP, LAKE.LORD_DAMAGE, '⚠ 호수 주인이 깨어났어요! 얼음이 세 갈래로 갈라져요. 사이로 피하세요.'));
+  }
+
+  private tickFloor(floor: typeof DEEP | typeof LAKE, shaft: { x: number; y: number }, slain: number | undefined, kinds: readonly (WildKind | number)[], wake: (x: number, y: number, players: number) => void): void {
+    const layer = floor.LAYER, players = this.getConnectedPlayers().filter((p) => p.isAlive && p.layer === layer);
     if (!players.length) {
-      for (let i = this.enemies.length - 1; i >= 0; i--) if (this.enemies[i]!.layer === DEEP.LAYER) this.enemies.splice(i, 1);
+      for (let i = this.enemies.length - 1; i >= 0; i--) if (this.enemies[i]!.layer === layer) this.enemies.splice(i, 1);
       return;
     }
-    const lair = { x: shaft.x + DEEP.LAIR.x + 0.5, y: shaft.y + DEEP.LAIR.y + 0.5 }, slain = this.elevator.warden;
-    if ((slain === undefined || this.day >= slain + DEEP.RESPAWN_DAYS) && !this.enemies.some((e) => e.warden) && players.some((p) => Math.hypot(p.x - lair.x, p.y - lair.y) <= DEEP.WAKE)) {
-      const boss = this.spawnAnimal('cavebear', lair.x, lair.y, TOP_LEVEL, DEEP.LAYER);
-      boss.warden = true;
-      boss.radius *= 1.4;
-      boss.hp = boss.maxHp = Math.round(boss.maxHp * DEEP.WARDEN_HP * (1 + (players.length - 1) * BOSS.HP_PER_PLAYER));
-      boss.attackDamage = Math.round(boss.attackDamage * DEEP.WARDEN_DAMAGE);
-      this.emitToast('⚠ 굴 주인이 깨어났어요! 몸을 일으키면 멀리 피하세요.');
-    }
+    const lair = { x: shaft.x + floor.LAIR.x + 0.5, y: shaft.y + floor.LAIR.y + 0.5 };
+    if ((slain === undefined || this.day >= slain + floor.RESPAWN_DAYS) && !this.enemies.some((e) => e.warden && e.layer === layer) && players.some((p) => Math.hypot(p.x - lair.x, p.y - lair.y) <= floor.WAKE)) wake(lair.x, lair.y, players.length);
     const roll = (): number => this.nestRand(++this.wildRolls + 6131, this.day);
     for (const p of players) {
-      if (this.enemies.filter((e) => e.layer === DEEP.LAYER && !e.warden && Math.hypot(p.x - e.x, p.y - e.y) <= WILD.FAR).length >= DEEP.BEASTS) continue;
+      if (this.enemies.filter((e) => e.layer === layer && !e.warden && Math.hypot(p.x - e.x, p.y - e.y) <= WILD.FAR).length >= floor.BEASTS) continue;
       for (let tries = 0; tries < 8; tries++) {
         const angle = roll() * Math.PI * 2, r = WILD.NEAR - 1 + roll() * 7, x = p.x + Math.cos(angle) * r, y = p.y + Math.sin(angle) * r;
         const home = Math.hypot(x - shaft.x - 0.5, y - shaft.y - 0.5);
-        if (home < DEEP.CLEAR || home > DEEP.RADIUS - 1.5 || Math.hypot(x - lair.x, y - lair.y) < 6 || this.overlapsSolid(x, y, 0.7, DEEP.LAYER)) continue;
+        if (home < floor.CLEAR || home > floor.RADIUS - 1.5 || Math.hypot(x - lair.x, y - lair.y) < 6 || this.overlapsSolid(x, y, 0.7, layer)) continue;
         const kind = roll();
-        this.spawnAnimal(kind < 0.4 ? 'cavebear' : kind < 0.65 ? 'beast' : kind < 0.85 ? 'spitter' : 'rockback', x, y, this.levelAt(x, y, DEEP.LAYER), DEEP.LAYER);
+        let at = 0;
+        while (typeof kinds[at + 1] === 'number' && kind >= (kinds[at + 1] as number)) at += 2;
+        this.spawnAnimal(kinds[at] as WildKind, x, y, this.levelAt(x, y, layer), layer);
         break;
       }
     }
   }
 
-  /** 굴 주인을 쓰러뜨렸다: 귀한 재료가 창고로 가고 며칠 뒤 다시 온다. */
-  private clearWarden(): void {
-    if (this.elevator) this.elevator.warden = this.day;
-    for (const { id, count } of WARDEN_LOOT) this.addStock(id, count, RARE_MATERIALS.has(id) ? 1 : TOP_LEVEL);
-    this.emitToast(`굴 주인을 쓰러뜨렸어요! ${WARDEN_LOOT.map(({ id, count }) => `${getItemDefinition(id).displayName} ${count}`).join('·')}이(가) 창고로 갔어요. ${DEEP.RESPAWN_DAYS}일 뒤 다시 나타나요.`);
-    this.news('굴 주인을 쓰러뜨렸어');
+  private wakeWarden(kind: WildKind, x: number, y: number, players: number, layer: number, hp: number, damage: number, text: string): void {
+    const boss = this.spawnAnimal(kind, x, y, layerTop(layer), layer);
+    boss.warden = true;
+    boss.radius *= 1.4;
+    boss.hp = boss.maxHp = Math.round(boss.maxHp * hp * (1 + (players - 1) * BOSS.HP_PER_PLAYER));
+    boss.attackDamage = Math.round(boss.attackDamage * damage);
+    this.emitToast(text);
+  }
+
+  /** 굴·호수 주인을 쓰러뜨렸다: 귀한 재료가 창고로 가고 며칠 뒤 다시 온다. */
+  private clearWarden(e: EnemyEntity): void {
+    const lord = e.layer <= LAKE.LAYER, name = lord ? '호수 주인' : '굴 주인', loot = lord ? LORD_LOOT : WARDEN_LOOT;
+    if (this.elevator) this.elevator[lord ? 'lord' : 'warden'] = this.day;
+    for (const { id, count } of loot) this.addStock(id, count, RARE_MATERIALS.has(id) ? 1 : layerTop(e.layer));
+    this.emitToast(`${name}을 쓰러뜨렸어요! ${loot.map(({ id, count }) => `${getItemDefinition(id).displayName} ${count}`).join('·')}이(가) 창고로 갔어요. ${(lord ? LAKE : DEEP).RESPAWN_DAYS}일 뒤 다시 나타나요.`);
+    this.news(`${name}을 쓰러뜨렸어`);
+  }
+
+  /** 그 이름으로 길들인 동물. */
+  public petOf(playerId = this.localPlayerId): PetRecord | null {
+    return this.nights?.pets?.[petKey(this.players.get(playerId)?.name ?? '')] ?? null;
+  }
+
+  /** 길들일 수 있는 동물을 겨눴는지. 안내와 규칙이 같이 쓴다. */
+  public tameTarget(p: PlayerState, aimX: number, aimY: number): EnemyEntity | null {
+    if (!this.nights || !this.hasUnlock('gather', GATHER_FX.TAME_AT, p.id)) return null;
+    return this.enemies.find((e) => e.wild && !e.lesson && !e.warden && TAMABLE.has(e.kind) && e.layer === p.layer
+      && Math.hypot(e.x - aimX, e.y - aimY) <= e.radius + 0.6 && Math.hypot(e.x - p.x, e.y - p.y) <= PET.REACH) ?? null;
+  }
+
+  /** 손이 닿는 곳의 힘 빠진 동물. 마우스 없이 상호작용할 때 이것부터 겨눈다. */
+  public weakBeastNear(p = this.player): EnemyEntity | null {
+    return this.enemies.find((e) => e.wild && e.hp <= e.maxHp * PET.WEAK && this.tameTarget(p, e.x, e.y) === e) ?? null;
+  }
+
+  /** 힘 빠진 동물에게 가방의 먹이를 준다. 전에 길들인 동물은 자연으로 돌아간다. */
+  private tryTame(p: PlayerState, aimX: number, aimY: number): boolean {
+    const e = this.tameTarget(p, aimX, aimY);
+    if (!e || !this.nights) return false;
+    const kind = e.kind as WildKind, name = ANIMALS[kind].name, foods = petFood(kind);
+    if (e.hp > e.maxHp * PET.WEAK) { this.emitToast(`${withParticle(name, '은', '는')} 아직 힘이 넘쳐요. 체력을 ${Math.round(PET.WEAK * 100)}% 아래로 줄이면 먹이를 받아먹어요.`, p.id); return true; }
+    if (foods.reduce((sum, id) => sum + p.inventory.countOf(id), 0) < PET.FOOD) { this.emitToast(`${petFoodName(kind)} ${PET.FOOD}개가 있어야 길들여요.`, p.id); return true; }
+    let left = PET.FOOD;
+    for (const id of foods) { const use = Math.min(left, p.inventory.countOf(id)); if (use) p.inventory.removeItem(id, use); left -= use; }
+    this.enemies.splice(this.enemies.indexOf(e), 1);
+    const old = this.petOf(p.id);
+    (this.nights.pets ??= {})[petKey(p.name)] = { kind, lv: e.lv ?? 1 };
+    this.dropPet(p.id);
+    this.pets.push(this.petBody(p, { kind, lv: e.lv ?? 1 }, e.x, e.y));
+    this.train(p, 'gather', STAT_XP.KILL_BIG);
+    this.emitToast(`${withParticle(name, '을', '를')} 길들였어요! 이제 따라다니며 도와요.${old ? ` ${withParticle(ANIMALS[old.kind].name, '은', '는')} 자연으로 돌아갔어요.` : ''}`, p.id);
+    return true;
+  }
+
+  private dropPet(owner: string): void {
+    const at = this.pets.findIndex((o) => o.owner === owner);
+    if (at >= 0) this.pets.splice(at, 1);
+  }
+
+  private petBody(p: PlayerState, pet: PetRecord, x: number, y: number): PetEntity {
+    return { id: this.nextEntityId++, owner: p.id, kind: pet.kind, lv: pet.lv, x, y, layer: p.layer, facingX: 1, radius: 0.32, attackTimer: 0 };
+  }
+
+  /** 길들인 동물: 주인을 따라다니다 가까운 적에게 덤빈다. 풀뜯이는 싸우지 않는다. */
+  private tickPets(dt: number): void {
+    const owners = this.nights?.pets ? this.getConnectedPlayers().filter((p) => p.layer <= 0 && this.petOf(p.id)) : [];
+    for (let i = this.pets.length - 1; i >= 0; i--) if (!owners.some((p) => p.id === this.pets[i]!.owner)) this.pets.splice(i, 1);
+    for (const p of owners) {
+      const record = this.petOf(p.id)!;
+      let pet = this.pets.find((o) => o.owner === p.id);
+      if (pet && (pet.kind !== record.kind || pet.lv !== record.lv)) { this.dropPet(p.id); pet = undefined; }
+      if (!pet) this.pets.push(pet = this.petBody(p, record, p.x, p.y));
+      if (pet.layer !== p.layer || Math.hypot(p.x - pet.x, p.y - pet.y) > PET.LOST) { pet.x = p.x; pet.y = p.y; pet.layer = p.layer; }
+      pet.attackTimer = Math.max(0, pet.attackTimer - dt);
+      let foe: EnemyEntity | null = null, near: number = PET.SEE;
+      if (pet.kind !== 'grazer' && p.isAlive) for (const e of this.enemies) {
+        // 사람을 노리지 않는 야생 동물은 건드리지 않는다.
+        if (e.layer !== p.layer || e.burrowed || e.lesson || (e.wild && !e.prowl && !e.warden && (e.angrySeconds ?? 0) <= 0) || (e.bossPattern === 'storm' && e.bossPhase !== 'land')) continue;
+        const d = Math.hypot(e.x - p.x, e.y - p.y);
+        if (d < near) { near = d; foe = e; }
+      }
+      if (foe) {
+        const angle = Math.atan2(foe.y - pet.y, foe.x - pet.x), gap = Math.hypot(foe.x - pet.x, foe.y - pet.y) - foe.radius;
+        if (gap > (pet.kind === 'spitter' ? 4 : PET.BITE_RANGE)) { this.walkAnimal(pet, angle, PET.SPEED, dt); continue; }
+        pet.facingX = foe.x >= pet.x ? 1 : -1;
+        if (pet.attackTimer > 0) continue;
+        const spec = ANIMALS[pet.kind], damage = Math.round(spec.damage * WILD.DAMAGE[pet.lv - 1]! * PET.DAMAGE), push = pet.kind === 'rockback' ? 6 : 1;
+        pet.attackTimer = spec.cooldown;
+        foe.lastBy = p.id;
+        foe.how = 'melee';
+        this.damageEnemy(foe, damage, Math.cos(angle) * push, Math.sin(angle) * push, false, undefined, true);
+        if (pet.kind === 'spitter') this.applyOnHit(undefined, foe, { poison: Math.round(damage / 2) });
+        if (pet.kind === 'firemane') this.applyOnHit(undefined, foe, { burn: 2 });
+      } else if (Math.hypot(p.x - pet.x, p.y - pet.y) > PET.FOLLOW) this.walkAnimal(pet, Math.atan2(p.y - pet.y, p.x - pet.x), PET.SPEED, dt);
+    }
   }
 
   /** 채굴기 소음이 쌓이면 굴착형이 나오고, 옛 광부의 상자를 찾으면 설계도를 얻는다. */
@@ -7096,11 +7279,15 @@ return;
       if (target) {
         t.targetEnemyId = target.id;
         t.aimAngleRad = Math.atan2(target.y - ty, target.x - tx);
+        if (t.fireTimer <= 0 && kind === 'steam') {
+          t.fireTimer = (this.turretInterval() * (stats.interval / TURRET_STATS.arrow.interval)) / Math.min(1, powerSat);
+          this.blowSteam(t.coord, t.aimAngleRad, range, levelScale(mod?.level));
+        }
         if (t.fireTimer <= 0) {
           t.fireTimer = (this.turretInterval() * (stats.interval / TURRET_STATS.arrow.interval)) / Math.min(1, powerSat);
           const ammo = this.nights?.ammo;
           // 레이저는 총알을 먹지 않는다.
-          const special = kind !== 'laser' && ammo && ammo.charges > 0 ? ammo.type : null;
+          const special = kind !== 'laser' && kind !== 'steam' && ammo && ammo.charges > 0 ? ammo.type : null;
           if (kind === 'laser') {
             t.ramp = t.rampTarget === target.id ? (t.ramp ?? 0) + 1 : 0;
             t.rampTarget = target.id;
@@ -7138,6 +7325,21 @@ return;
         t.targetEnemyId = null;
       }
     }
+  }
+
+  /** 증기 포탑: 앞의 부채꼴을 한꺼번에 뿜어 밀친다. 총알을 먹지 않고 중장갑도 뚫는다. */
+  private blowSteam(coord: TileCoord, angle: number, range: number, scale: number): void {
+    const { x, y } = this.buildingCenter(coord), stats = TURRET_STATS.steam;
+    const damage = Math.round(this.turretDamage(coord) * (stats.damage / TURRET_STATS.arrow.damage) * scale * (this.world.getTile(coord).tuned ? BUILD_FX.TURRET : 1));
+    const inside = (o: { x: number; y: number; layer: number; radius: number }): boolean => o.layer === coord.layer && Math.hypot(o.x - x, o.y - y) <= range + o.radius
+      && Math.abs(angleDiff(Math.atan2(o.y - y, o.x - x), angle)) <= DEFENSE.STEAM_ARC / 2;
+    for (const listener of this.meleeSwingListeners) listener({ x, y, angleRad: angle, range, arcRad: DEFENSE.STEAM_ARC, kind: 'arc', color: stats.color, skill: 'steam' });
+    for (const e of this.enemies.filter((o) => !o.burrowed && !o.wild && !(o.bossPattern === 'storm' && o.bossPhase !== 'land') && inside(o))) {
+      const away = Math.atan2(e.y - y, e.x - x);
+      e.chillSeconds = Math.max(e.chillSeconds ?? 0, stats.chill ?? 0);
+      this.damageEnemy(e, damage, Math.cos(away) * DEFENSE.STEAM_PUSH, Math.sin(away) * DEFENSE.STEAM_PUSH, true);
+    }
+    for (const n of this.nests.filter(inside)) this.damageNest(n, damage);
   }
 
   private tickCore(dt: number): void {
@@ -8028,7 +8230,7 @@ return;
         // 둥지 여왕은 심장이 바로 창고로 간다. 모체의 전용 재료는 나오지 않는다.
         if (!enemy.hive && (enemy.hunted || enemy.boss || enemy.den)) this.leaveCarcass(enemy);
         if (enemy.den) this.clearDen();
-        if (enemy.warden) this.clearWarden();
+        if (enemy.warden) this.clearWarden(enemy);
         if (enemy.hive) this.clearHive();
         if (enemy.kind === 'spore') this.addSporeCloud(enemy, enemy.x, enemy.y, 0, BALANCE.SPORE_DEATH_CLOUD_SECONDS);
         if (enemy.leader) {
@@ -8827,6 +9029,7 @@ return;
       e.facingX = near.x >= e.x ? 1 : -1;
       return true;
     }
+    if (e.kind === 'frosthorn') return this.tickCracker(e, near, dist, dt, speed, damage);
     if (e.kind === 'cavebear') return this.tickPounder(e, near, dist, dt, speed, damage);
     if (e.kind !== 'firemane') return false;
     e.prowlLeft = (e.prowlLeft ?? 0) - dt;
@@ -8869,8 +9072,40 @@ return;
     return true;
   }
 
+  /** 서리뿔: 노린 쪽으로 땅을 찍어 얼음을 한 줄로 갈라 보내고 쉰다. 옆으로 비키면 피한다. */
+  private tickCracker(e: EnemyEntity, near: PlayerState, dist: number, dt: number, speed: number, damage: number): boolean {
+    e.prowlLeft = (e.prowlLeft ?? 0) - dt;
+    if (e.prowl === 'aim') {
+      if (e.prowlLeft > 0) return true;
+      const lines = crackAngles(e.heading!, !!e.warden).map((angle) => [angle, this.crackReach(e, angle)] as const);
+      for (const p of this.getConnectedPlayers()) {
+        if (!p.isAlive || p.layer !== e.layer) continue;
+        const dx = p.x - e.x, dy = p.y - e.y;
+        if (lines.some(([a, far]) => { const along = dx * Math.cos(a) + dy * Math.sin(a); return along >= -0.2 && along <= far + p.radius && Math.abs(dy * Math.cos(a) - dx * Math.sin(a)) <= WILD.CRACK_WIDTH + p.radius; })) this.damagePlayer(damage, p.id);
+      }
+      e.prowl = 'rest';
+      e.prowlLeft = WILD.CRACK_REST;
+      e.attackTimer = e.attackCooldown;
+    } else if (e.prowl === 'rest') {
+      if (e.prowlLeft <= 0) e.prowl = undefined;
+    } else if (dist <= WILD.CRACK_LENGTH * 0.7) {
+      e.prowl = 'aim';
+      e.prowlLeft = WILD.CRACK_AIM;
+      e.heading = Math.atan2(near.y - e.y, near.x - e.x);
+      e.facingX = near.x >= e.x ? 1 : -1;
+    } else this.walkAnimal(e, Math.atan2(near.y - e.y, near.x - e.x), speed, dt);
+    return true;
+  }
+
+  /** 얼음 줄기가 뻗는 길이. 바위에 막히면 거기서 끝난다. */
+  public crackReach(e: Pick<EnemyEntity, 'x' | 'y' | 'layer'>, angle: number): number {
+    let far = 0.5;
+    while (far < WILD.CRACK_LENGTH && !this.world.isSolid({ x: Math.floor(e.x + Math.cos(angle) * far), y: Math.floor(e.y + Math.sin(angle) * far), layer: e.layer })) far += 0.25;
+    return Math.min(far, WILD.CRACK_LENGTH);
+  }
+
   /** 막히면 비스듬히 돌아간다(straight면 멈춘다). 한 걸음이라도 가면 true. */
-  private walkAnimal(e: EnemyEntity, angle: number, pace: number, dt: number, straight = false): boolean {
+  private walkAnimal(e: Pick<EnemyEntity, 'x' | 'y' | 'layer' | 'radius'> & { facingX?: number }, angle: number, pace: number, dt: number, straight = false): boolean {
     for (const turn of straight ? [0] : [0, 0.8, -0.8, 1.6, -1.6]) {
       const x = e.x + Math.cos(angle + turn) * pace * dt, y = e.y + Math.sin(angle + turn) * pace * dt;
       if (this.overlapsSolid(x, y, e.radius, e.layer)) continue;
@@ -10117,7 +10352,7 @@ return;
 
   /** 채집 스탯만큼 캐는 간격이 줄어든다. */
   private gatherPace(p: PlayerState): number {
-    return (1 - gatherCut(this.boostOf('gather', 0, p.id))) * (1 - this.wornStats(p).gather);
+    return (this.petOf(p.id)?.kind === 'grazer' ? 1 - PET.GATHER : 1) * (1 - gatherCut(this.boostOf('gather', 0, p.id))) * (1 - this.wornStats(p).gather);
   }
 
   /** 조건 칸마다 재료와 레벨을 골라 만든다. 시간이 드는 것은 제작대에 예약된다. */

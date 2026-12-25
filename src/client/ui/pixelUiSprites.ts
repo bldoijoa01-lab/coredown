@@ -7,6 +7,7 @@ export type HudIconKind =
   | 'slam'
   | 'rush'
   | 'parry'
+  | 'whirl'
   | 'o2'
   | 'power'
   | 'sun'
@@ -702,6 +703,16 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
     case ItemId.SwiftGloves:
       p(ctx, 4, 6, 8, 7, '#d9a532'); p(ctx, 4, 2, 2, 5, '#ffd96a'); p(ctx, 7, 1, 2, 6, '#ffd96a'); p(ctx, 10, 2, 2, 5, '#ffd96a'); p(ctx, 2, 7, 2, 3, '#ffd96a'); p(ctx, 4, 12, 8, 2, '#7a5a1c'); p(ctx, 7, 8, 2, 2, '#fff6cf');
       break;
+    case ItemId.Meat:
+      p(ctx, 4, 3, 8, 8, '#d8656a'); p(ctx, 3, 5, 10, 5, '#d8656a'); p(ctx, 5, 3, 6, 2, '#f09a96'); p(ctx, 4, 10, 8, 2, '#a83e4a'); p(ctx, 6, 6, 4, 3, '#f7d9c8'); p(ctx, 7, 7, 2, 1, '#e6b8a4'); p(ctx, 11, 10, 3, 3, '#f3ead8'); p(ctx, 13, 12, 2, 2, '#ffffff'); p(ctx, 3, 5, 1, 4, '#f3c0b0');
+      break;
+    case ItemId.Halberd:
+      for (let i = 0; i < 11; i++) p(ctx, 2 + i, 13 - i, 2, 2, i % 2 ? '#8a5a30' : '#6b4526');
+      p(ctx, 12, 1, 3, 3, '#f2f8ff'); p(ctx, 14, 0, 2, 2, '#ffffff'); p(ctx, 6, 2, 5, 3, '#a9b9e6'); p(ctx, 5, 3, 3, 5, '#7f93c8'); p(ctx, 5, 3, 1, 5, '#eef4ff'); p(ctx, 12, 7, 3, 2, '#7f93c8'); p(ctx, 8, 5, 3, 2, '#ffd06a');
+      break;
+    case ItemId.Coat:
+      p(ctx, 4, 2, 8, 12, '#a8703a'); p(ctx, 2, 4, 3, 7, '#8a5a30'); p(ctx, 11, 4, 3, 7, '#8a5a30'); p(ctx, 4, 2, 8, 3, '#f0e4cf'); p(ctx, 7, 5, 2, 9, '#7a4c26'); p(ctx, 4, 13, 8, 1, '#f0e4cf'); p(ctx, 2, 10, 3, 1, '#f0e4cf'); p(ctx, 11, 10, 3, 1, '#f0e4cf'); p(ctx, 4, 9, 8, 1, '#4a2f1a'); p(ctx, 7, 9, 2, 1, '#ffd06a'); p(ctx, 5, 5, 1, 4, '#c98d4c');
+      break;
     case ItemId.TwinBlades:
       for (let i = 0; i < 7; i++) { p(ctx, 4 + i, 10 - i, 2, 2, i % 2 ? '#c4ccff' : '#eef1ff'); p(ctx, 10 - i, 10 - i, 2, 2, i % 2 ? '#7f8fd6' : '#c4ccff'); }
       p(ctx, 2, 10, 4, 1, '#ffd06a'); p(ctx, 10, 10, 4, 1, '#ffd06a'); p(ctx, 2, 12, 2, 2, '#4a4258'); p(ctx, 12, 12, 2, 2, '#4a4258');
@@ -1199,6 +1210,11 @@ function drawHudIconSprite(kind: HudIconKind): HTMLCanvasElement {
       p(ctx, 6, 9, 5, 1, '#7cf2ff');
       p(ctx, 0, 4, 3, 1, '#45cfff');
       break;
+    case 'whirl':
+      p(ctx, 3, 1, 6, 1, '#fff2c2'); p(ctx, 1, 3, 1, 5, '#ffd06a'); p(ctx, 2, 2, 1, 2, '#ffe9a8'); p(ctx, 9, 2, 1, 2, '#ffd06a'); p(ctx, 10, 4, 1, 4, '#c58a4a');
+      p(ctx, 3, 10, 6, 1, '#c58a4a'); p(ctx, 2, 8, 1, 2, '#ffd06a'); p(ctx, 9, 8, 1, 2, '#c58a4a'); p(ctx, 8, 0, 3, 1, '#ffffff'); p(ctx, 1, 11, 3, 1, '#ffffff');
+      p(ctx, 5, 3, 2, 6, '#e8f2ff'); p(ctx, 5, 8, 2, 1, '#8a5a30'); p(ctx, 4, 7, 4, 1, '#ffd06a');
+      break;
     case 'parry':
       p(ctx, 2, 1, 8, 6, '#8fa6c4');
       p(ctx, 3, 7, 6, 2, '#6f86a8');
@@ -1362,8 +1378,11 @@ const ITEM_VARIANTS: Partial<Record<ItemId, readonly [ItemId, string]>> = {
   [ItemId.FireHide]: [ItemId.IronArmor, '#d9532c'],
   [ItemId.BlackIron]: [ItemId.IronOre, '#2f4aa8'],
   [ItemId.DarkHide]: [ItemId.Leather, '#3b3550'],
+  [ItemId.BlackPlate]: [ItemId.SteelPlate, '#465a94'],
+  [ItemId.FrostIron]: [ItemId.IronOre, '#6fd6f7'],
+  [ItemId.FrostHide]: [ItemId.Leather, '#cfe6f2'],
+  [ItemId.SteamTurretItem]: [ItemId.TurretItem, '#d79a58'],
   [ItemId.SteelWallItem]: [ItemId.ReinforcedWallItem, '#8fb4ea'],
-  [ItemId.Meat]: [ItemId.Spore, '#d8656a'],
   [ItemId.Claw]: [ItemId.Wood, '#dcd6c4'],
   [ItemId.Fang]: [ItemId.Stone, '#f7f3e6'],
   [ItemId.ChargeHorn]: [ItemId.Wood, '#ff9d5c'],

@@ -208,6 +208,15 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 - 막아내기(T, `SKILLS.parry`)는 `damagePlayer`가 `parryTimer`를 보고 `parried`로 되받아친다. `bypassInvuln`인 피해는 못 막는다. T로 만들기 화면을 열던 단축키는 없앴다(C).
 - 건물의 `need`는 만드는 사람에게 필요한 건설 스탯 칸이다. `lockedBy(id, playerId)`에 사람을 넘겨야 한다. 투석 함정(`tickThrowers`)은 연결기가 필요 없다.
 
+60레벨 2단계 '41~50'(2026-12-25 사용자 결정). 값은 초안이다. **위의 '스탯 40까지'·'재료 레벨은 7까지'는 지금 게임과 다르다**(스탯 50, 재료 9, 160칸·받는 포인트 512). 3단계(51~60)는 사용자가 말하면 한다.
+
+- 지하 3층은 `layer -3`(`underground.ts`의 `LAKE`)이고 좌표는 위층과 같다. 얼음 갱도는 `iceShaftAt()`, 열렸는지는 `elevator.lake`, 호수 주인을 잡은 날은 `elevator.lord`다. 갱도를 탈 수 있는지는 `shaftLock(자리, 사람)`(null이면 됨)로 묻고 `rideShaft(p, 자리)`로 탄다. 층마다의 재료 레벨 상한은 `layerTop(층)`이다. 짐승과 주인은 두 층 모두 `tickFloor`가 맡는다.
+- 호수의 추위는 `climateAt`이 갱도(`WARM_SHAFT`)와 횃불(`WARM_TORCH`) 둘레만 뺀다. 얼음(`GroundType.Ice`)은 꾸밈이고 걷는 규칙은 바닥과 같다.
+- 서리뿔(`frosthorn`)은 `crackAngles`의 줄마다 `crackReach`까지 때린다. 판정과 빨간 줄 그림이 같은 두 함수를 읽는다.
+- 길들인 동물(`pets.ts`)은 `nights.pets`(키 `pet:이름`)에 종류와 레벨만 남고, 몸은 `sim.pets`에 있다(저장하지 않고 `tickPets`가 다시 만든다). `enemies`에 넣지 않으므로 맞지 않는다. 겨눈 동물은 `tameTarget`, 터치와 F·G의 자동 겨눔은 `weakBeastNear`다.
+- 회오리는 Y(`SKILLS.whirl`, `tickWhirl`)이고 도는 동안 걸을 수 있다. 무기를 바꾸면 멈춘다. 증기 포탑(`blowSteam`)은 `MeleeSwingEvent.skill`의 `'steam'`으로 화면에 알린다.
+- 전초기지의 채굴형·요새형은 `post.kind`를 바로 보지 말고 `isMine`·`isFort`로 묻는다(강화한 곳은 둘 다 참). 탐험복은 `Coat`이고 안감도 날씨를 온전히 막는다.
+
 함선 모듈 제거(2026-12-23 사용자 결정). **아래 설명의 드론 격납고·통신 안테나·온실·안테나 원정지·폐광은 지금 게임에 없다.**
 
 - 옛 저장에 넣은 모듈 재료와 드론이 모은 것은 창고로 돌려주고 자리를 비운다(`adoptRemovedModules`). `TileObjectType`의 번호는 남겨 둔다.

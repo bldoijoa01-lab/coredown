@@ -11,6 +11,8 @@ export const isInteractable = (object: TileObjectType): boolean =>
 
 /** 상호작용 버튼은 가리키는 곳이 없으므로, 손이 닿는 가장 가까운 설비나 지점을 고른다. */
 export function nearestInteractable(sim: GameSimulation): { x: number; y: number } | null {
+  const beast = sim.weakBeastNear();
+  if (beast) return { x: beast.x, y: beast.y };
   const p = sim.player;
   const reach = Math.ceil(p.reach);
   let best: { x: number; y: number } | null = null;
@@ -53,7 +55,7 @@ export function touchWording(text: string): string {
     .replaceAll('우클릭', '상호작용 버튼')
     .replaceAll('클릭', '터치')
     .replaceAll('C를 눌러', '가방을 열어')
-    .replace(/(^|\s)[XZ] 키\. /g, '$1').replaceAll('(X 키)', '').replaceAll('(Z 키)', '')
+    .replace(/(^|\s)[XZTY] 키\. /g, '$1').replaceAll('(X 키)', '').replaceAll('(Z 키)', '')
     .replaceAll('X 키', '화면 버튼').replaceAll('Z 키', '화면 버튼');
 }
 

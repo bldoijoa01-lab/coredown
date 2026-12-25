@@ -1,4 +1,6 @@
 /** 캐릭터 탭: 왼쪽은 지금 모습과 입은 것, 오른쪽은 스탯 넷과 요리 숙련. */
+import { ANIMALS } from '../../core/simulation/wildlife';
+import { PET_HELP, petFood } from '../../core/simulation/pets';
 import { COOK, COOK_TOP, ItemId, PLAYER_LEVEL, levelXpFor, STATS, STAT_IDS, STAT_TOP, getItemDefinition, statXpFor, type GameSimulation } from '../../core';
 import { CLIMATES, shelterText, type Climate } from '../../core/simulation/climate';
 import { packFor, trimSlots, wearFor, wearShelter, wornSlot } from '../../core/combat/forge';
@@ -23,7 +25,7 @@ export function portrait(sim: GameSimulation, outfit: Outfit, facing: 'down' | '
   return canvas;
 }
 
-export const characterSignature = (sim: GameSimulation): string => `${Math.floor(sim.levelXp())}|${STAT_IDS.map((id) => Math.floor(sim.statXp(id))).join()}|${sim.cookXp()}|${sim.jobOf() ?? ''}|${sim.player.color}${sim.player.visorColor ?? ''}|${JSON.stringify(sim.treeOf())}`;
+export const characterSignature = (sim: GameSimulation): string => `${Math.floor(sim.levelXp())}|${STAT_IDS.map((id) => Math.floor(sim.statXp(id))).join()}|${sim.cookXp()}|${sim.jobOf() ?? ''}|${JSON.stringify(sim.petOf())}|${sim.player.color}${sim.player.visorColor ?? ''}|${JSON.stringify(sim.treeOf())}`;
 
 export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void, openTree: () => void): HTMLElement {
   const body = el('div', 'craft-body character'), me = el('div', 'me'), looks = el('div', 'me-looks');
@@ -47,6 +49,8 @@ export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void,
     const it = slots[i]!, w = wearFor(it)!, bits = [w.cut > 0.004 ? `받는 피해 −${Math.round(w.cut * 100)}%` : '', w.gather ? `캐는 시간 −${Math.round(w.gather * 100)}%` : '', w.move > 1 ? `이동 +${Math.round((w.move - 1) * 100)}%` : ''].filter(Boolean);
     row(it.id, it.forge?.name ?? getItemDefinition(it.id).displayName, `${bits.join(' · ')}${it.forge?.part ? ` · 내구 ${it.forge.part.dur}/${it.forge.part.max}` : ''}`);
   }
+  const pet = sim.petOf();
+  if (pet) row(petFood(pet.kind)[0]!, `♥ ${ANIMALS[pet.kind].name} Lv${pet.lv}`, `따라다니며 도와요 · ${PET_HELP[pet.kind] ?? ''}`);
   if (sim.player.tools.includes(ItemId.Backpack)) row(ItemId.Backpack, getItemDefinition(ItemId.Backpack).displayName, `가방 +${BAG.PACK}칸 · 멀리서 캔 것 ×${Math.round(packFor(sim.player.packForge) * 100) / 100}`);
 
   const list = el('div', 'skills');

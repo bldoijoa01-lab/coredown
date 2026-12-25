@@ -206,6 +206,12 @@ export enum ItemId {
   Shoes = 166,
   StoneThrowerItem = 167,
   SteelWallItem = 168,
+  BlackPlate = 169,
+  FrostIron = 170,
+  FrostHide = 171,
+  Halberd = 172,
+  Coat = 173,
+  SteamTurretItem = 174,
 }
 
 export interface ItemDefinition {
@@ -804,6 +810,12 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.Shoes]: { id: ItemId.Shoes, displayName: '신발', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#7a5a44' },
   [ItemId.StoneThrowerItem]: { id: ItemId.StoneThrowerItem, displayName: '투석 함정', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.StoneThrower, color: '#b7a98c' },
   [ItemId.SteelWallItem]: { id: ItemId.SteelWallItem, displayName: '강철 벽', category: ItemCategory.Placeable, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.SteelWall, color: '#8fa6c4' },
+  [ItemId.BlackPlate]: { id: ItemId.BlackPlate, displayName: '흑철판', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#465a94' },
+  [ItemId.FrostIron]: { id: ItemId.FrostIron, displayName: '서리철', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#9fe6ff' },
+  [ItemId.FrostHide]: { id: ItemId.FrostHide, displayName: '서리 가죽', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#cfe6f2' },
+  [ItemId.Halberd]: { id: ItemId.Halberd, displayName: '미늘창', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ffd9a0' },
+  [ItemId.Coat]: { id: ItemId.Coat, displayName: '탐험복', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d8b48a' },
+  [ItemId.SteamTurretItem]: { id: ItemId.SteamTurretItem, displayName: '증기 포탑', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Turret, color: '#cfd9de' },
   [ItemId.FireHide]: { id: ItemId.FireHide, displayName: '불가죽', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d9532c' },
   [ItemId.Meat]: { id: ItemId.Meat, displayName: '고기', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d8656a' },
   [ItemId.Claw]: { id: ItemId.Claw, displayName: '발톱', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#dcd6c4' },

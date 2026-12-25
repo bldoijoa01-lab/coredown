@@ -220,7 +220,7 @@ async function bootstrap(): Promise<void> {
       sim.onCorePlaced(() => {
         void saveCurrentWorld('auto', true);
       }),
-      sim.onMeleeSwing((ev) => { sfx.playMelee(ev.kind === 'arc', ev); if (ev.skill === 'slam') sfx.playThud(ev); }),
+      sim.onMeleeSwing((ev) => { if (ev.skill === 'steam') { sfx.playTurret('steam', ev); return; } sfx.playMelee(ev.kind === 'arc', ev); if (ev.skill === 'slam') sfx.playThud(ev); }),
       sim.onShot((ev) => {
         const at = { x: ev.x, y: ev.y, layer: ev.turretCoord?.layer };
         if (ev.source === 'turret') sfx.playTurret((ev.turretCoord && sim.buildingMod(ev.turretCoord)?.kind as TurretKind | undefined) ?? 'arrow', at);
@@ -916,7 +916,7 @@ async function bootstrap(): Promise<void> {
     if (!sim.world.isInBounds(at)) return null;
     const object = sim.world.getTile(at).object;
     if (isGatherable(object)) return at;
-    if (object !== TileObjectType.None || sim.carcassNear(sim.player, x, y)
+    if (object !== TileObjectType.None || sim.carcassNear(sim.player, x, y) || sim.tameTarget(sim.player, x, y)
       || at.layer === 0 && [...sim.siteMarks, ...sim.dayEvents].some((e) => Math.hypot(e.x - x, e.y - y) < 1.2)) return null;
     return renderer.gatherableAt(x, y);
   };

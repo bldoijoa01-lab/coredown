@@ -34,7 +34,7 @@ export const BUILD_SECONDS: Record<string, number> = { mortar: 60, discharge_coi
   connector: 3, armored_connector: 3, wood_wall: 3, stone_wall: 3, reinforced_wall: 3, torch: 3,
   chest: 10, miner: 15, gatherer: 15, turret: 15, planter: 15,
   furnace: 40, ammo: 40, cannon: 40, lab: 40, assembler: 40,
-  frost: 120, flame: 120, sniper: 120, outpost: 120,
+  steam_turret: 120, frost: 120, flame: 120, sniper: 120, outpost: 120,
 };
 /** 팀이 한 번에 예약해 둘 수 있는 수. */
 export const ORDER_CAP = 100;
@@ -53,6 +53,8 @@ export const openedByEra = (era: number): string[] =>
 /** 방어 건물 값(초안). */
 export const DEFENSE = {
   THROW_RANGE: 5, THROW_SECONDS: 2.8, THROW_DAMAGE: 26, THROW_SPLASH: 1.5,
+  /** 증기 포탑: 뿜는 부채꼴의 폭과 밀치는 힘. */
+  STEAM_ARC: 1.5, STEAM_PUSH: 9,
   SPIKE_DAMAGE: 6, SPIKE_SECONDS: 0.6, BOG_SPEED: 0.5,
   REPAIR_RADIUS: 5, REPAIR_HP: 4, REPAIR_SECONDS: 2,
   WATCH_RADIUS: 6, WATCH_RANGE: 2, WATCH_WARN: 30,
@@ -132,6 +134,7 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'electric_fence', bench: 2, item: ItemId.ElectricFenceItem, object: TileObjectType.ElectricFence, name: '전기 울타리', icon: ItemId.ElectricFenceItem, cost: [c(ItemId.Stone, 10), c(ItemId.IronIngot, 2)], desc: '이어 두면 닿은 적을 감전시키고 늦춰요' },
   { id: 'mortar', bench: 2, item: ItemId.MortarItem, size: size(3, 3), kind: 'mortar', tint: 0xd8a35c, object: TileObjectType.Turret, name: '박격포', icon: ItemId.MortarItem, cost: [c(ItemId.Stone, 60), c(ItemId.IronIngot, 15)], desc: `멀리 뭉친 적을 폭격해요. ${DEFENSE.MORTAR_MIN}칸 안은 못 쏴요` },
   { id: 'discharge_coil', bench: 2, item: ItemId.DischargeCoilItem, object: TileObjectType.DischargeCoil, name: '방전 코일', icon: ItemId.DischargeCoilItem, cost: [c(ItemId.Stone, 20), c(ItemId.IronIngot, 8)], desc: '이어 두면 둘레를 한꺼번에 감전시켜요. 곁의 팀원도 맞아요' },
+  { id: 'steam_turret', bench: 2, need: 45, item: ItemId.SteamTurretItem, size: size(1, 2), kind: 'steam', object: TileObjectType.Turret, name: '증기 포탑', icon: ItemId.SteamTurretItem, cost: [c(ItemId.Stone, 50), c(ItemId.BlackIron, 6), c(ItemId.MechanicalPart, 5)], desc: '가까운 앞쪽을 한꺼번에 뿜어 밀쳐요. 중장갑도 뚫고 총알을 안 먹어요' },
   { id: 'laser', bench: 3, item: ItemId.LaserItem, size: size(2, 3), kind: 'laser', tint: 0xff4ad0, object: TileObjectType.Turret, name: '레이저 포탑', icon: ItemId.LaserItem, cost: [c(ItemId.MechanicalPart, 15), c(ItemId.AlloyPlate, 5), c(ItemId.Glass, 10)], desc: '한 놈을 오래 지질수록 세져요. 보스에 강해요' },
   { id: 'shield', bench: 3, item: ItemId.ShieldTowerItem, size: size(3, 2), object: TileObjectType.ShieldTower, name: '보호막 발생기', icon: ItemId.ShieldTowerItem, cost: [c(ItemId.MechanicalPart, 20), c(ItemId.AlloyPlate, 10)], desc: `이어 두면 코어 둘레가 맞을 때 ${DEFENSE.SHIELD_SECONDS}초 동안 막아요` },
   { id: 'torch', item: ItemId.TorchItem, object: TileObjectType.Torch, name: '횃불', icon: ItemId.TorchItem, cost: [c(ItemId.Wood, 2)], desc: '밤을 밝혀요' },
@@ -150,10 +153,10 @@ export const buildingForItem = (item: ItemId): BuildingSpec | undefined => BUILD
 export const findBuilding = (id: string): BuildingSpec | undefined => BUILDINGS.find((b) => b.id === id);
 export const buildingFor = (object: TileObjectType, kind?: BuildingKind): BuildingSpec | undefined => BUILDINGS.find((b) => b.object === object && b.kind === kind);
 
-export type BuildingKind = 'cannon' | 'frost' | 'flame' | 'sniper' | 'mortar' | 'laser' | 'ammo' | 'armored' | 'advanced' | 'elite';
+export type BuildingKind = 'cannon' | 'frost' | 'flame' | 'sniper' | 'mortar' | 'laser' | 'steam' | 'ammo' | 'armored' | 'advanced' | 'elite';
 /** 제작대 단계별 이름. 위 단계는 아래 단계 것도 만든다. */
 export const BENCH_NAMES = ['', '제작소', '고급 제작대', '첨단 제작대'] as const;
-export type TurretKind = 'cannon' | 'frost' | 'flame' | 'sniper' | 'mortar' | 'laser';
+export type TurretKind = 'cannon' | 'frost' | 'flame' | 'sniper' | 'mortar' | 'laser' | 'steam';
 export type AmmoKind = 'pierce' | 'flame' | 'frost';
 /** 건물 하나의 종류와 등급(없으면 1). */
 export interface BuildingMod { kind?: BuildingKind; level?: number }
@@ -171,6 +174,7 @@ export const TURRET_STATS: Record<'arrow' | TurretKind, TurretStats> = {
   flame: { damage: 5, interval: 0.35, range: 4.5, burn: 3, splash: 0.9, color: '#ff6a4a' },
   sniper: { damage: 130, interval: 3, range: 13, armorPierce: true, color: '#d3b0ff' },
   mortar: { damage: 60, interval: 3.5, range: 12, splash: 2.2, flyerMult: 0.35, color: '#e8b878' },
+  steam: { damage: 16, interval: 0.9, range: 4.2, armorPierce: true, chill: 0.8, color: '#e8f4f6' },
   laser: { damage: 7, interval: 0.2, range: 7, armorPierce: true, color: '#ff5ad8' },
 };
 
@@ -198,7 +202,7 @@ export function upgradeCost(object: TileObjectType, mod: BuildingMod = {}): Buil
 /** 탄약: 공장이 SECONDS마다 재료 하나로 SHOTS발을 만든다. 관통탄이 기본이고 나머지는 연구해야 고른다. */
 export const AMMO = { SECONDS: 8, SHOTS: 20, CAP: 200, PIERCE_DAMAGE: 1.25, BURN: 2, CHILL: 1.5 } as const;
 /** 갑옷: 받는 피해 비율과 핵 갑옷이 버틸 때 남는 체력 비율. */
-export const ARMOR = { HIDE: 0.88, IRON: 0.75, CORE: 0.65, SAVE_HP: 0.3 } as const;
+export const ARMOR = { HIDE: 0.88, IRON: 0.75, CORE: 0.65, COAT: 0.7, SAVE_HP: 0.3 } as const;
 export const AMMO_COST: Record<AmmoKind, ItemId> = { pierce: ItemId.CopperOre, flame: ItemId.IronIngot, frost: ItemId.IronIngot };
 export const AMMO_NAMES: Record<AmmoKind, string> = { pierce: '관통탄', flame: '화염탄', frost: '냉기탄' };
 

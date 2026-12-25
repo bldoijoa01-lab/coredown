@@ -1,4 +1,4 @@
-import { ANIMALS, WILD, isAnimal } from '../../core/simulation/wildlife';
+import { ANIMALS, crackAngles, WILD, isAnimal } from '../../core/simulation/wildlife';
 import { isGatherable } from '../../core/simulation/gathering';
 import { standsOut } from '../input/gatherWalk';
 import { BOSS } from '../../core/simulation/bosses';
@@ -115,7 +115,9 @@ const GATHER_GLOW = 5;
 const HITSTOP_SEC = 0.07;
 /** 동물의 이름표가 보이는 거리(칸)와 레벨마다의 색(`styles.css`의 .lv와 같다). */
 const LEVEL_TAG_RANGE = 12;
-const LEVEL_COLORS = ['#dfe6e2', '#a5cf62', '#7ec8e8', '#c9a2ef', '#ffdb75', '#ff9d6b', '#ff6f91'] as const;
+const LEVEL_COLORS = ['#dfe6e2', '#a5cf62', '#7ec8e8', '#c9a2ef', '#ffdb75', '#ff9d6b', '#ff6f91', '#6ff0e0', '#f3f7ff'] as const;
+
+type PetVisual = Pick<EnemyVisual, 'sprite' | 'x' | 'y' | 'motion'> & { tag: Container };
 
 export class PixiRenderer {
   public app!: Application;
@@ -152,6 +154,7 @@ export class PixiRenderer {
 
   private readonly remotePlayerVisuals = new Map<string, RemotePlayerVisual>();
   private readonly enemyVisuals = new Map<number, EnemyVisual>();
+  private readonly petVisuals = new Map<number, PetVisual>();
   private readonly turretBarrelSprites = new Map<string, Sprite>();
   private readonly turretRecoilTimers = new Map<string, number>();
   private readonly dropBagSprites = new Map<number, Sprite>();
@@ -550,6 +553,7 @@ export class PixiRenderer {
     if (this.playerMotion.rolling) this.heldEquipment.sprite.visible = false;
     this.syncRemotePlayers(sim, dt);
     this.syncEnemies(sim, dt);
+    this.syncPets(sim, dt);
     this.drawBossWarnings(sim);
     this.syncNests(sim);
     this.syncTurretBarrels(sim, dt);
@@ -1384,6 +1388,19 @@ export class PixiRenderer {
         const r = WILD.POUND_RANGE * (e.warden ? 1.35 : 1) * TILE_PX, full = 1 - Math.max(0, Math.min(1, (e.prowlLeft ?? 0) / WILD.REAR_SECONDS));
         g.circle(e.x * TILE_PX, e.y * TILE_PX, r).fill({ color: 0xff3b30, alpha: pulse * 0.45 }).stroke({ width: 2, color: 0xfff2c2, alpha: 0.9 });
         g.circle(e.x * TILE_PX, e.y * TILE_PX, r * full).fill({ color: 0xff3b30, alpha: 0.28 });
+      } else if (e.kind === 'frosthorn' && e.heading !== undefined && (e.prowl === 'aim' || e.prowl === 'rest')) {
+        // 얼음이 갈라질 줄. 노리는 동안 차오르고, 터지면 얼음 가시가 솟았다 스러진다.
+        const aim = e.prowl === 'aim', left = Math.max(0, e.prowlLeft ?? 0), full = aim ? 1 - Math.min(1, left / WILD.CRACK_AIM) : 1, burst = aim ? 0 : Math.max(0, 1 - (WILD.CRACK_REST - left) / 0.55);
+        if (aim || burst > 0) for (const angle of crackAngles(e.heading, !!e.warden)) {
+          const x = e.x * TILE_PX, y = e.y * TILE_PX, far = (this.sim?.crackReach(e, angle) ?? WILD.CRACK_LENGTH) * TILE_PX, ux = Math.cos(angle), uy = Math.sin(angle);
+          if (aim) {
+            g.moveTo(x, y).lineTo(x + ux * far, y + uy * far).stroke({ width: WILD.CRACK_WIDTH * 2 * TILE_PX, color: 0xff3b30, alpha: pulse * 0.45 });
+            g.moveTo(x, y).lineTo(x + ux * far * full, y + uy * far * full).stroke({ width: WILD.CRACK_WIDTH * 1.2 * TILE_PX, color: 0xff3b30, alpha: 0.32 });
+          } else for (let d = 10; d < far; d += 9) {
+            const side = ((d / 9) & 1 ? 1 : -1) * 3, px = Math.round(x + ux * d - uy * side), py = Math.round(y + uy * d + ux * side), h = (7 + (d % 5)) * Math.min(1, burst * 2.2);
+            g.poly([px - 3.5, py + 2, px, py - h, px + 3.5, py + 2]).fill({ color: 0x8fe4ff, alpha: 0.9 }).poly([px - 3.5, py + 2, px, py - h, px, py + 2]).fill({ color: 0xf0fdff, alpha: 0.95 });
+          }
+        }
       } else if (e.prowl === 'aim' && e.heading !== undefined) {
         // 불갈기가 달려갈 길.
         const x = e.x * TILE_PX, y = e.y * TILE_PX, length = WILD.DASH_SPEED * WILD.DASH_SECONDS * TILE_PX;
@@ -1501,7 +1518,7 @@ export class PixiRenderer {
       // 공성 대장은 크고 붉게 보인다.
       const size = e.hive ? 3.6 : e.den ? 2.2 : e.warden ? 1.7 : e.boss === 'mother' ? 3.2 : e.boss ? 2.4 : e.leader ? 1.7 : e.rare ? 1.35 : 1;
       vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
-      if (e.lv && isAnimal(e.kind) && !vis.tag) { vis.tag = this.animalTag(e.warden ? '굴 주인' : `${e.rare ? '빛나는 ' : ''}${ANIMALS[e.kind].name}`, e.lv); this.crispWorld.addChild(vis.tag); }
+      if (e.lv && isAnimal(e.kind) && !vis.tag) { vis.tag = this.animalTag(e.warden ? (e.kind === 'frosthorn' ? '호수 주인' : '굴 주인') : `${e.rare ? '빛나는 ' : ''}${ANIMALS[e.kind].name}`, e.lv); this.crispWorld.addChild(vis.tag); }
       if (vis.tag) {
         vis.tag.visible = Math.hypot(e.x - sim.player.x, e.y - sim.player.y) <= LEVEL_TAG_RANGE;
         vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX + (e.kind === 'rockback' ? 11 : 5) + (e.rare ? 2 : 0));
@@ -1519,6 +1536,45 @@ export class PixiRenderer {
       }
     }
     this.dying.clear();
+  }
+
+  /** 길들인 동물. 이름 앞에 하트를 붙여 야생과 가른다. */
+  private syncPets(sim: GameSimulation, dt: number): void {
+    const lerp = 1 - Math.exp(-14 * dt), frame = Math.floor(this.animTime * 7) & 1;
+    for (const pet of sim.pets) {
+      if (pet.layer !== sim.player.layer) continue;
+      let vis = this.petVisuals.get(pet.id);
+      if (!vis) {
+        const sprite = new Sprite(this.atlas.animalTextures[pet.kind][0]);
+        sprite.anchor.set(0.5, 0.82);
+        this.objectLayer.container.addChild(sprite);
+        const tag = this.animalTag(`♥ ${ANIMALS[pet.kind].name}`, pet.lv);
+        this.crispWorld.addChild(tag);
+        vis = { sprite, tag, x: pet.x, y: pet.y, motion: { speed: 0, velX: 0, lunge: 0, hit: 0, age: 1, lastAttack: 0 } };
+        this.petVisuals.set(pet.id, vis);
+      }
+      const m = vis.motion, fromX = vis.x, fromY = vis.y;
+      if (Math.hypot(pet.x - vis.x, pet.y - vis.y) > 4) { vis.x = pet.x; vis.y = pet.y; } else { vis.x += (pet.x - vis.x) * lerp; vis.y += (pet.y - vis.y) * lerp; }
+      if (dt > 0) { m.speed += (Math.min(8, Math.hypot(vis.x - fromX, vis.y - fromY) / dt) - m.speed) * (1 - Math.exp(-10 * dt)); m.velX = 0; }
+      if (pet.attackTimer > m.lastAttack + 0.05) m.lunge = LUNGE_SEC;
+      m.lastAttack = pet.attackTimer;
+      m.lunge = Math.max(0, m.lunge - dt);
+      m.age += dt;
+      const facing = pet.facingX >= 0 ? 1 : -1, pose = enemyPose(pet.kind, pet.id, this.animTime, facing, m), size = 0.8;
+      vis.sprite.texture = this.atlas.animalTextures[pet.kind][m.speed > 0.4 ? frame : 0]!;
+      vis.sprite.position.set(vis.x * TILE_PX + pose.x, (vis.y + 0.18) * TILE_PX + pose.y);
+      vis.sprite.rotation = pose.rot;
+      vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
+      vis.sprite.zIndex = (vis.y + 0.18) * 100;
+      vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX + 5);
+    }
+    for (const [id, vis] of this.petVisuals) if (!sim.pets.some((o) => o.id === id && o.layer === sim.player.layer)) this.dropPet(id, vis);
+  }
+
+  private dropPet(id: number, vis: PetVisual): void {
+    vis.sprite.destroy();
+    vis.tag.destroy({ children: true });
+    this.petVisuals.delete(id);
   }
 
   /** 야생 동물 발아래의 이름과 레벨. */
@@ -2056,6 +2112,7 @@ export class PixiRenderer {
 
   private handleMeleeSwing(ev: MeleeSwingEvent): void {
     if (ev.skill === 'slam' || ev.skill === 'parry') { this.slamWave(ev); return; }
+    if (ev.skill === 'steam') { this.steamCone(ev); return; }
     const g = new Graphics();
     const col = parseInt(ev.color.slice(1), 16);
     const cx = ev.x * TILE_PX;
@@ -2100,6 +2157,21 @@ export class PixiRenderer {
   }
 
   /** 내려찍기: 땅이 둥글게 울리고 흙먼지가 밀려난다. */
+  /** 증기 포탑이 앞으로 뿜는 김. */
+  private steamCone(ev: MeleeSwingEvent): void {
+    const x = ev.x * TILE_PX, y = ev.y * TILE_PX - 10, reach = ev.range * TILE_PX, g = new Graphics();
+    this.fxContainer.addChild(g);
+    const puffs = Array.from({ length: this.atmosphere.effectsEnabled ? 22 : 9 }, (_, i) => ({ a: ev.angleRad + (((i * 7) % 22) / 21 - 0.5) * ev.arcRad, far: 0.45 + ((i * 5) % 11) / 20, size: 2.5 + (i % 4) }));
+    this.clips.play(g, 0.5, (t) => {
+      g.clear();
+      const out = easeOutCubic(t);
+      for (const p of puffs) {
+        const s = Math.round(p.size * (0.6 + out)), px = Math.round(x + Math.cos(p.a) * reach * p.far * out * 1.05), py = Math.round(y + (Math.sin(p.a) * reach * p.far * out + 10 * out) - t * 5);
+        g.rect(px - s, py - s, s * 2, s * 2).fill({ color: p.size > 4 ? 0xffffff : 0xd6e4ea, alpha: 0.6 * (1 - t) });
+      }
+    });
+  }
+
   private slamWave(ev: MeleeSwingEvent): void {
     const x = ev.x * TILE_PX, y = (ev.y + 0.2) * TILE_PX, reach = ev.range * TILE_PX, color = parseInt(ev.color.slice(1), 16);
     const player = this.sim?.player;
@@ -2545,6 +2617,7 @@ export class PixiRenderer {
       vis.label.destroy({ children: true });
     }
     this.remotePlayerVisuals.clear();
+    for (const [id, vis] of this.petVisuals) this.dropPet(id, vis);
     for (const vis of this.enemyVisuals.values()) {
       vis.tag?.destroy({ children: true });
       this.objectLayer.container.removeChild(vis.sprite);

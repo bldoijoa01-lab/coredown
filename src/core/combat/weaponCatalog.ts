@@ -117,6 +117,10 @@ export const WEAPON_CATALOG: readonly WeaponDefinition[] = [
     projectileSpeed: 0, ammoId: ItemId.None, consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#c4ccff',
   },
   {
+    id: 'halberd', itemId: ItemId.Halberd, displayName: '미늘창', kind: 'melee_arc', damage: 62, cooldown: 0.68, range: 3.3, arcRad: 2.3, knockback: 6,
+    projectileSpeed: 0, ammoId: ItemId.None, consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#ffd9a0',
+  },
+  {
     id: 'storm_spear', itemId: ItemId.StormSpear, displayName: '천둥 창', kind: 'melee_thrust',
     damage: 34, cooldown: 0.45, range: 2.6, arcRad: 0.72, knockback: 4.5, projectileSpeed: 0, ammoId: ItemId.None,
     consumable: false, fuseSeconds: 0, blastRadius: 0, friendlyFire: false, color: '#9ad8ff',
