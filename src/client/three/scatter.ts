@@ -49,8 +49,8 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
     if (!world.isInBounds(here)) continue;
     const tile = world.getTile(here), what = tile.object, r = (n: number): number => hash(x, y, n), mx = x + 0.5, my = y + 0.5;
     const stone = STONES[layer < -2 && layer > -4 ? 'deep' : layer < -3 ? 'basalt' : layer < 0 ? 'deep' : land.rock(x, y)], stoneOf = (n: number): string => stone[Math.floor(r(n) * 3)]!;
-    const lamp = (color: string, radius: number, power: number): void => { lamps.push({ x: mx, z: my, radius, color, power, seed: x * 13 + y * 7 + 1 }); };
-    if (tile.ground === GroundType.Lava) { if ((x + y) % 2 === 0) lamp('#ff5e1f', 3, 0.7); } else if (tile.ground === GroundType.GeothermalVent) lamp('#ff8a2b', 3.6, 0.8);
+    const lamp = (color: string, radius: number, power: number, fire = false): void => { lamps.push({ x: mx, z: my, radius, color, power, seed: x * 13 + y * 7 + 1, fire }); };
+    if (tile.ground === GroundType.Lava) { if ((x + y) % 2 === 0) lamp('#ff5e1f', 3, 0.7, true); } else if (tile.ground === GroundType.GeothermalVent) lamp('#ff8a2b', 3.6, 0.8, true);
     if (what === O.AlienTree || what === O.GlowTree || what === O.CrystalTree) {
       const jx = mx + (r(1) - 0.5) * 0.3, jy = my + (r(2) - 0.5) * 0.3, big = 0.86 + r(3) * 0.34, spin = r(4) * 6.28, leaf = LEAVES[land.grove(x, y)], color = leaf[Math.floor(r(5) * 3)]!;
       put('trunk', jx, jy, big, big, spin, '#ffffff', 0.85 + r(6) * 0.3);

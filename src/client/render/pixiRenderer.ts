@@ -12,6 +12,7 @@ import {
   isStackEmpty,
   tileKey,
   type GameSimulation,
+  TURRET_STATS,
 } from '../../core';
 import type { Lamp } from '../three/lamps';
 import { TILT } from '../three/shade';
@@ -23,6 +24,9 @@ import { CrashLanding } from './crashLanding';
 import { SLOW_LIMIT_SEC } from './scene/shared';
 import { personOf } from './scene/bodies';
 import { SceneOverlays } from './scene/overlays';
+
+/** 빛나지 않는 탄: 화살, 박격포탄, 던지는 돌. */
+const DULL = new Set<string>([TURRET_STATS.arrow.color, TURRET_STATS.mortar.color, '#c9b99a']);
 
 /**
  * 게임 화면. 준비와 한 장면의 순서(`render`)만 여기에 둔다. 땅·건물·불빛은 3D 화면(`../three/stage`)이 그리고,
@@ -292,7 +296,9 @@ export class PixiRenderer extends SceneOverlays {
       ...sim.dayEvents.map((e) => ({ id: `e${e.id}`, kind: e.kind, x: e.x, y: e.y })),
     ]);
     this.stage.lampScale = sim.hasCard('dim') ? CARD_FX.DIM_LIGHT : 1;
-    const lamps: Lamp[] = this.emberLights(sim).map((l) => ({ x: l.worldX, z: l.worldY, radius: l.radiusTiles, color: l.colorHex, power: l.intensity, seed: l.flickerSeed }));
+    const lamps: Lamp[] = this.emberLights(sim).map((l) => ({ x: l.worldX, z: l.worldY, radius: l.radiusTiles, color: l.colorHex, power: l.intensity, seed: l.flickerSeed, fire: true }));
+    // 날아가는 포탄과 광선은 지나는 땅을 밝힌다. 화살과 돌은 빛나지 않는다.
+    for (const p of sim.projectiles) if (p.source === 'turret' && p.layer === player.layer && !DULL.has(p.color)) lamps.push({ x: p.x, z: p.y, radius: 2.4, color: p.color, power: 0.6, seed: p.id, fire: true });
     // 버섯 스튜의 밤눈과 광부 헬멧의 머리등: 내 캐릭터 둘레가 밝아진다.
     if (player.foodBuff === 'stew' || player.inventory.countOf(ItemId.MinerHelmet) > 0) lamps.push({ x: player.x, z: player.y, radius: 8, color: '#9ff5df', power: 0.75, seed: 1 });
 

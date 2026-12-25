@@ -3,7 +3,7 @@ import { GroundType, TileObjectType, type WorldMap } from '../../core';
 import { drawGround } from '../render/fineNature';
 import type { Landscape } from '../render/landscape';
 import { clamp, hash, smoothNoise } from '../render/pixelRefine';
-import { earthy, pixelMap, shared, CLOUD } from './shade';
+import { earthy, pixelMap, shared, CLOUD, LAMP_SPAN } from './shade';
 
 /** 땅을 나눠 만드는 크기(타일)와 타일 한 칸의 세로 조각 수. */
 export const CHUNK = 16;
@@ -77,7 +77,7 @@ export const water = new THREE.ShaderMaterial({
     #include <lights_pars_begin>
     #include <shadowmap_pars_fragment>
     #include <shadowmask_pars_fragment>
-    uniform float uTime; uniform vec3 uSun; varying vec4 vFlow; varying vec3 vAt;
+    uniform float uTime, uLampPower; uniform vec3 uSun; uniform sampler2D uLamps; uniform vec2 uLampAt; varying vec4 vFlow; varying vec3 vAt;
     ${CLOUD}
     float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -94,7 +94,12 @@ export const water = new THREE.ShaderMaterial({
       float spark = hash(floor(vAt.xz * 16.)), blink = sin(uTime * (1.5 + spark * 3.) + spark * 90.);
       color += vec3(1., .97, .8) * step(.982, spark) * step(.55, blink) * 1.1;
       color *= mix(.55, 1., min(getShadowMask(), cloudAt(vAt.xz)));
-      gl_FragColor = vec4(color * uSun, mix(.80, .95, clamp(foam, 0., 1.)));
+      // 물가의 불빛이 비쳐, 물결 따라 내 쪽으로 길게 부서진다.
+      float dash = noise(vec2(at.x * 1.6 + uTime * .25, at.y * 6.5 - uTime * .9));
+      vec3 glint = vec3(0.);
+      for (int i = 0; i < 4; i++) { float far = float(i) * .8; glint += texture2D(uLamps, (at + vec2((dash - .5) * (.6 + far * .7), -far) - uLampAt) / ${LAMP_SPAN.toFixed(1)} + .5).rgb * (1. - float(i) * .2); }
+      glint *= uLampPower * (.07 + .12 * step(.52, dash) + .28 * step(.68, dash) + min(foam, 1.) * .12);
+      gl_FragColor = vec4(color * uSun + glint, mix(.80, .95, clamp(foam, 0., 1.)));
       #include <colorspace_fragment>
     }`,
 });

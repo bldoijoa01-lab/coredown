@@ -35,8 +35,11 @@ export const shared = {
 interface Options { readonly map?: THREE.Texture; readonly sway?: boolean; readonly see?: boolean; readonly glow?: number; readonly flat?: boolean; readonly dim?: boolean; /** 겉면의 결을 입힌다. 건물은 바닥 쪽이 어둡고 철판에 못이 박힌다. */ readonly skin?: 'building' | 'body' }
 type Program = Parameters<THREE.Material['onBeforeCompile']>[0];
 
-/** 횃불·코어·용암의 빛을 자리로 읽어 더한다. */
-export function lamplit(shader: Program): void {
+/**
+ * 횃불·코어·용암의 빛을 자리로 읽어 더한다. `sides`면 빛이 짙어지는 쪽을 살펴, 불을 보는 면은 밝고 등진 면은 어둡다.
+ * 빛의 색은 물건의 색에 반쯤만 물든다. 다 물들이면 푸른 코어 곁의 풀이 형광 연두가 된다.
+ */
+export function lamplit(shader: Program, sides = true): void {
   Object.assign(shader.uniforms, shared);
   shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse *= cloudAt(vLampAt);');
   shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLampAt;').replace('#include <project_vertex>', `#include <project_vertex>
@@ -45,9 +48,14 @@ export function lamplit(shader: Program): void {
     #else
       vLampAt = (modelMatrix * vec4(transformed, 1.)).xz;
     #endif`);
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLampAt; uniform sampler2D uLamps; uniform vec2 uLampAt; uniform float uLampPower, uTime;\n' + CLOUD)
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vLampAt; uniform sampler2D uLamps; uniform vec2 uLampAt; uniform float uLampPower, uTime;\n vec3 lampAt(vec2 p) { return texture2D(uLamps, (p - uLampAt) / ${LAMP_SPAN.toFixed(1)} + .5).rgb; }\n${CLOUD}`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance += diffuseColor.rgb * texture2D(uLamps, (vLampAt - uLampAt) / ${LAMP_SPAN.toFixed(1)} + .5).rgb * uLampPower;`);
+      vec3 lampHere = lampAt(vLampAt), lampSkin = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.35, .5, .15))), .32);
+      ${sides ? `float lampSum = dot(lampHere, vec3(1.));
+      vec2 lampWay = vec2(dot(lampAt(vLampAt + vec2(.8, 0.)), vec3(1.)), dot(lampAt(vLampAt + vec2(0., .8)), vec3(1.))) - lampSum;
+      vec3 lampFace = inverseTransformDirection(normal, viewMatrix);
+      lampHere *= max(.3, 1. + dot(lampFace.xz, lampWay / (length(lampWay) + .02)) * .7);` : ''}
+      totalEmissiveRadiance += lampSkin * lampHere.rgb * uLampPower;`);
 }
 
 /** 물건과 몸이 닿은 자리의 땅과 풀을 어둡게 한다. */
@@ -55,7 +63,7 @@ function shaded(shader: Program, at: '#include <map_fragment>' | '#include <colo
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uShades; uniform vec2 uShadeAt; uniform float uShade;')
     .replace(at, `${at}\n diffuseColor.rgb *= 1. - vec3(1., .94, .8) * uShade * texture2D(uShades, (vLampAt - uShadeAt) / ${SHADE_SPAN.toFixed(1)} + .5).r;`);
 }
-export function earthy(shader: Program): void { lamplit(shader); shaded(shader, '#include <map_fragment>'); }
+export function earthy(shader: Program): void { lamplit(shader, false); shaded(shader, '#include <map_fragment>'); }
 
 /** 해와 그림자를 받는 기본 재질에 불빛·바람·비침을 더한다. */
 export function solid({ map, sway, see = true, glow = 0, flat, dim, skin }: Options = {}): THREE.MeshLambertMaterial {
@@ -75,7 +83,7 @@ export function solid({ map, sway, see = true, glow = 0, flat, dim, skin }: Opti
     if (sway && !see) { shader.fragmentShader = fragment; shaded(shader, '#include <color_fragment>'); fragment = shader.fragmentShader; }
     // 잎과 풀은 앞뒤 어느 쪽에서 봐도 같은 볕을 받는다.
     if (map) fragment = fragment.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
-    if (glow) fragment = fragment.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ${glow.toFixed(2)};`);
+    if (glow) fragment = fragment.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ${glow.toFixed(2)};`).replace('.rgb * uLampPower;', '.rgb * uLampPower * .2;');
     if (see) {
       fragment = fragment.replace('#include <common>', '#include <common>\nuniform vec3 uHero, uOthers[8]; uniform int uMany;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         float peek = length((gl_FragCoord.xy - uHero.xy) * vec2(1., .8));
