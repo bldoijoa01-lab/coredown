@@ -206,6 +206,9 @@ export class Landscape {
 
   private step(x: number, y: number): number { return this.field(1, x, y) > 0 ? CLIFF : this.field(2, x, y) > 0 ? -CLIFF : 0; }
 
+  /** 위 언덕과 아래 분지의 가장자리에서 떨어진 거리(안쪽이 양수, 타일). 3D 화면이 땅의 높낮이로 쓴다. */
+  public rises(x: number, y: number): readonly [number, number] { return [this.field(1, x, y), this.field(2, x, y)]; }
+
   /** 땅의 높이(도트). 물은 땅보다 낮다. */
   private height(x: number, y: number): number {
     return this.step(x, y) - (this.isWater(x, y) ? BANK : 0);

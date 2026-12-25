@@ -28,5 +28,7 @@ export default defineConfig({
     target: 'es2022',
     outDir: 'dist',
     sourcemap: true,
+    // 3D 시험 화면은 따로 떨어진 페이지라 게임을 여는 속도에 영향을 주지 않는다.
+    rollupOptions: { input: ['index.html', '3d.html'] },
   },
 });
