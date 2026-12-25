@@ -4,11 +4,12 @@ import { GroundType, TileObjectType as O, type WorldMap } from '../../core';
 import { hash, smoothNoise } from '../render/pixelRefine';
 import type { Lamp } from './lamps';
 import { solid } from './shade';
-import { Sculpt, crag, crown, crystals, firCrown, leafSheet, rock, trunk, tuft } from './shapes';
+import { crown, firCrown, leafSheet, trunk, tuft } from './shapes';
+import { STACKS, stackShadow, stackShape, stacked, type StackKind } from './stacks';
 import { CHUNK, type Ground } from './terrain';
 
 /** 심을 수 있는 것과 한 번에 그릴 수 있는 수. */
-const LIMITS = { trunk: 1400, oakA: 900, oakB: 900, fir: 700, glowTree: 700, bush: 1800, grass: 14000, fern: 2600, reed: 1600, red: 1600, yellow: 1600, violet: 1600, cap: 900, grain: 300, rockA: 5000, rockB: 5000, cragA: 5200, cragB: 5200, mass: 7000, crystal: 900 } as const;
+const LIMITS = { trunk: 1400, oakA: 900, oakB: 900, fir: 700, glowTree: 700, bush: 1800, grass: 14000, fern: 2600, reed: 1600, red: 1600, yellow: 1600, violet: 1600, cap: 900, grain: 300, rockA: 4000, rockB: 4000, rockC: 3000, cragA: 3000, cragB: 3000, cragC: 3000, slabA: 4000, slabB: 4000, slabC: 5000, mass: 7000, crystal: 900 } as const;
 type Kind = keyof typeof LIMITS;
 interface Batch { readonly matrix: number[]; readonly color: number[] }
 export type Props = Partial<Record<Kind, Batch>>;
@@ -48,7 +49,7 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
     const x = cx * CHUNK + tx, y = cy * CHUNK + ty, here = { x, y, layer };
     if (!world.isInBounds(here)) continue;
     const tile = world.getTile(here), what = tile.object, r = (n: number): number => hash(x, y, n), mx = x + 0.5, my = y + 0.5;
-    const stone = STONES[layer < -2 && layer > -4 ? 'deep' : layer < -3 ? 'basalt' : layer < 0 ? 'deep' : land.rock(x, y)], stoneOf = (n: number): string => stone[Math.floor(r(n) * 3)]!;
+    const stone = STONES[layer < -2 && layer > -4 ? 'deep' : layer < -3 ? 'basalt' : layer < 0 ? 'deep' : land.rock(x, y)], stoneOf = (n: number): string => stone[Math.floor(r(n) * 3)]!, bed = stone[Math.floor(smoothNoise(x / 4, y / 4, 76) * 2.99)]!;
     const lamp = (color: string, radius: number, power: number, fire = false): void => { lamps.push({ x: mx, z: my, radius, color, power, seed: x * 13 + y * 7 + 1, fire }); };
     if (tile.ground === GroundType.Lava) { if ((x + y) % 2 === 0) lamp('#ff5e1f', 3, 0.7, true); } else if (tile.ground === GroundType.GeothermalVent) lamp('#ff8a2b', 3.6, 0.8, true);
     if (what === O.AlienTree || what === O.GlowTree || what === O.CrystalTree) {
@@ -58,14 +59,15 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
       if (what !== O.AlienTree) put('glowTree', jx, jy, big, big, spin, GLOWS[what === O.CrystalTree ? 2 : Math.floor(smoothNoise(x / 6, y / 6, 71) * 2.99)]!);
       else if (land.grove(x, y) === 'teal' || r(7) < 0.14) put('fir', jx, jy, big, big * (0.95 + r(8) * 0.3), spin, LEAVES[r(7) < 0.5 ? 'teal' : 'green'][Math.floor(r(5) * 3)]!, 0.95);
       else put(r(9) < 0.5 ? 'oakA' : 'oakB', jx, jy, big, big, spin, color, 0.92 + r(10) * 0.18);
-    } else if (isCrag(what) && layer < 0 && !ORES[what] && AROUND.every(([i, j]) => isCrag(object(x + i, y + j)))) put('mass', mx, my, 1, 0.95, 0, stoneOf(13), 0.55);
+    } else if (isCrag(what) && layer < 0 && !ORES[what] && AROUND.every(([i, j]) => isCrag(object(x + i, y + j)))) put('mass', mx, my, 1, 0.8, Math.floor(r(12) * 4) * Math.PI / 2, bed, 0.92);
     else if (isCrag(what)) {
-      const high = cragHeight(world, ground, x, y);
-      put(r(11) < 0.5 ? 'cragA' : 'cragB', mx, my, 1, high, Math.floor(r(12) * 4) * Math.PI / 2, stoneOf(13), 0.92 + r(14) * 0.16);
+      // 안쪽은 높이를 몇 단으로 맞춰 너럭바위가 이어지게 한다.
+      const inner = AROUND.slice(0, 4).every(([i, j]) => isCrag(object(x + i, y + j))), tall = cragHeight(world, ground, x, y), high = !inner ? tall : layer < 0 ? 1 : Math.round(tall * 3) / 3;
+      put(inner ? (r(11) < 0.16 ? 'slabA' : r(11) < 0.34 ? 'slabB' : 'slabC') : (['cragA', 'cragB', 'cragC'] as const)[Math.floor(r(11) * 3)]!, mx, my, 1, high, Math.floor(r(12) * 4) * Math.PI / 2, inner ? bed : stoneOf(13), inner ? 1 : 0.92 + r(14) * 0.16);
       const ore = ORES[what];
       const shine = GLOWING[what];
       if (shine) lamp(...shine);
-      if (ore) for (const [i, j, k] of [[0, 0.36, 1], [-0.42, 0.1, 0.8], [0.4, 0.05, 0.75]] as const) put('crystal', mx + i, my + j, 0.8 * k, 0.8 * k, r(15) * 6 + i * 9, ore, 1, high * 0.72);
+      if (ore) for (const [i, j, k] of [[0, 0.36, 1], [-0.42, 0.1, 0.8], [0.4, 0.05, 0.75]] as const) put('crystal', mx + i, my + j, 0.62 * k, 0.66 * k, r(15) * 6 + i * 9, ore, 0.9, high * 0.74);
       for (let k = 0; k < 2; k++) {
         const [i, j] = [[0, 1], [1, 0], [-1, 0], [0, -1]][Math.floor(r(16 + k) * 4)]!;
         if (object(x + i!, y + j!) === O.None && r(18 + k) < 0.7) put(k ? 'rockA' : 'rockB', mx + i! * 0.72 + (r(20 + k) - 0.5) * 0.5, my + j! * 0.72 + (r(22 + k) - 0.5) * 0.5, 0.35 + r(24 + k) * 0.4, 0.35 + r(26 + k) * 0.4, r(28 + k) * 6, stoneOf(30 + k));
@@ -83,7 +85,7 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
     const lawn = tile.ground === GroundType.Grass, gold = land.gold(mx, my) > 0.5, green = gold ? ['#cdb543', '#dcc65a', '#b9a83c'] : ['#6f9f3e', '#87b047', '#4f8a48'];
     for (let k = 0; k < 9; k++) {
       const px = x + r(100 + k), py = y + r(120 + k), flow = ground.flow(px, py), spin = r(140 + k) * 6.28, pick = r(160 + k), color = green[Math.floor(r(180 + k) * 3)]!;
-      if (flow > -0.42 && flow < 0.12) { if (pick < 0.62) put(pick < 0.31 ? 'rockA' : 'rockB', px, py, 0.42 + r(200 + k) * 0.55, 0.42 + r(220 + k) * 0.5, spin, stoneOf(240 + k)); }
+      if (flow > -0.42 && flow < 0.12) { if (pick < 0.62) put(pick < 0.24 ? 'rockA' : pick < 0.44 ? 'rockB' : 'rockC', px, py, 0.42 + r(200 + k) * 0.55, 0.42 + r(220 + k) * 0.5, spin, stoneOf(240 + k)); }
       else if (flow >= 0.12) { if (pick < 0.045) put('rockA', px, py, 0.4 + r(200 + k) * 0.4, 0.9, spin, stoneOf(240 + k), 0.9, 0.3); }
       else if (flow > -1.15 && !land.burnt(px, py)) {
         if (pick < 0.5) put('grass', px, py, 1, 1 + r(200 + k) * 0.6, spin, color); else if (pick < 0.66) put('fern', px, py, 1, 1, spin, '#5c9c46');
@@ -91,7 +93,7 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
         else if (pick < 0.92) put('bush', px, py, 0.55, 0.5, spin, color);
       } else {
         const [rise, sink] = land.rises(px, py), edge = Math.min(Math.abs(rise), Math.abs(sink));
-        if (edge < 0.24) { if (pick < 0.75) put(pick < 0.4 ? 'rockA' : 'rockB', px, py, 0.55 + r(200 + k) * 0.5, 0.6 + r(220 + k) * 0.5, spin, stoneOf(240 + k)); }
+        if (edge < 0.24) { if (pick < 0.75) put(pick < 0.3 ? 'rockA' : pick < 0.55 ? 'rockB' : 'rockC', px, py, 0.55 + r(200 + k) * 0.5, 0.6 + r(220 + k) * 0.5, spin, stoneOf(240 + k)); }
         else if (lawn) {
           // 풀은 무리 지어 자라고 사이는 비워 둔다.
           const patch = smoothNoise(px / 2.6, py / 2.6, 73), bloom = smoothNoise(px / 3.4, py / 3.4, 74);
@@ -108,10 +110,10 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
 }
 
 /** 꾸밈이 아니라 칸을 차지하는 것. */
-const STOUT = new Set<Kind>(['trunk', 'oakA', 'oakB', 'fir', 'glowTree', 'cragA', 'cragB', 'mass', 'crystal', 'bush', 'red', 'cap', 'grain']);
+const STOUT = new Set<Kind>(['trunk', 'oakA', 'oakB', 'fir', 'glowTree', 'cragA', 'cragB', 'cragC', 'slabA', 'slabB', 'slabC', 'mass', 'crystal', 'bush', 'red', 'cap', 'grain']);
 
 /** 땅에 드리우는 그늘의 너비, 짙기, 높이. 풀과 꽃은 뺀다. */
-const UNDER: Partial<Record<Kind, readonly [number, number, number]>> = { trunk: [0.9, 0.9, 0], oakA: [2.7, 0.62, 2.6], oakB: [2.5, 0.62, 2.8], fir: [2.1, 0.66, 3], glowTree: [2.4, 0.6, 2.6], bush: [1.3, 0.7, 0.3], rockA: [1.5, 0.75, 0.4], rockB: [1.5, 0.75, 0.4], cragA: [1.9, 0.9, 0.6], cragB: [1.9, 0.9, 0.6], cap: [0.5, 0.5, 0] };
+const UNDER: Partial<Record<Kind, readonly [number, number, number]>> = { trunk: [0.9, 0.9, 0], oakA: [2.7, 0.62, 2.6], oakB: [2.5, 0.62, 2.8], fir: [2.1, 0.66, 3], glowTree: [2.4, 0.6, 2.6], bush: [1.3, 0.7, 0.3], rockA: [1.5, 0.75, 0.4], rockB: [1.5, 0.75, 0.4], cragA: [1.9, 0.9, 0.6], cragB: [1.9, 0.9, 0.6], cragC: [1.9, 0.9, 0.6], slabA: [1.9, 0.9, 0.6], slabB: [1.9, 0.9, 0.6], slabC: [1.9, 0.9, 0.6], rockC: [1.4, 0.75, 0.5], cap: [0.5, 0.5, 0] };
 export function* shades(props: Props): Generator<Spot> {
   for (const [kind, { matrix: m }] of Object.entries(props) as [Kind, Batch][]) {
     const under = UNDER[kind];
@@ -124,17 +126,19 @@ export class Scatter {
   public readonly group = new THREE.Group();
   private readonly meshes = new Map<Kind, THREE.InstancedMesh>();
   constructor() {
-    const sheet = leafSheet(), leaves = solid({ map: sheet, sway: true }), grass = solid({ map: sheet, sway: true, see: false }), lit = solid({ map: sheet, sway: true, glow: 0.55 }), wood = solid(), stone = solid({ flat: true }), gem = solid({ flat: true, glow: 0.45, see: false });
+    const sheet = leafSheet(), leaves = solid({ map: sheet, sway: true }), grass = solid({ map: sheet, sway: true, see: false }), lit = solid({ map: sheet, sway: true, glow: 0.55 }), wood = solid(), stone = stacked({ rocky: true }), gem = stacked({ glow: 0.28 }), under = stackShadow();
     const oakA = [[0, 2.5, 0, 0.92], [0.62, 2.05, 0.2, 0.66], [-0.6, 2.1, -0.1, 0.68], [0.05, 2.0, 0.62, 0.62], [-0.05, 2.15, -0.6, 0.6]] as const, oakB = [[0, 2.8, 0, 0.72], [0.35, 2.2, 0.3, 0.78], [-0.42, 2.25, 0.1, 0.74], [0.1, 1.95, -0.45, 0.68]] as const;
     const make: Record<Kind, readonly [THREE.BufferGeometry, THREE.Material, boolean]> = {
       trunk: [trunk(2.1, 0.15), wood, true], oakA: [crown(3, oakA, 17, 0.42), leaves, true], oakB: [crown(8, oakB, 18, 0.42), leaves, true], fir: [firCrown(4), leaves, true],
       glowTree: [crown(5, [[0, 2.5, 0, 1.05], [0.5, 1.95, 0.4, 0.5], [-0.5, 1.9, -0.2, 0.55]], 18, 0.4), lit, true], bush: [crown(6, [[0, 0.32, 0, 0.42], [0.3, 0.22, 0.12, 0.3], [-0.28, 0.24, -0.06, 0.32]], 12, 0.27), leaves, true],
       grass: [tuft('grass', 0.55, 0.5), grass, false], fern: [tuft('fern', 0.75, 0.6), grass, false], reed: [tuft('reed', 0.5, 0.95, 2), grass, true], red: [tuft('red', 0.55, 0.58), grass, false], yellow: [tuft('yellow', 0.55, 0.55), grass, false], violet: [tuft('violet', 0.55, 0.62), grass, false],
-      cap: [tuft('cap', 0.5, 0.5, 2), lit, false], grain: [tuft('grain', 0.6, 0.95), grass, true], rockA: [rock(1, 3, 0.5), stone, true], rockB: [rock(2, 2, 0.62), stone, true], cragA: [crag(1), stone, true], cragB: [crag(2), stone, true], mass: [new Sculpt().box(0, -0.2, 0, 1.02, 1.2, 1.02, '#ffffff').done(), stone, false], crystal: [crystals(), gem, false],
+      cap: [tuft('cap', 0.5, 0.5, 2), lit, false], grain: [tuft('grain', 0.6, 0.95), grass, true],
+      ...Object.fromEntries(STACKS.map((kind) => [kind, [stackShape(kind), kind === 'crystal' ? gem : stone, kind !== 'crystal' && kind !== 'mass']])) as unknown as Record<StackKind, readonly [THREE.BufferGeometry, THREE.Material, boolean]>,
     };
     for (const kind of Object.keys(LIMITS) as Kind[]) {
       const [shape, material, casts] = make[kind], mesh = new THREE.InstancedMesh(shape, material, LIMITS[kind]);
       mesh.setColorAt(0, tint.set('#fff'));
+      if ((STACKS as readonly string[]).includes(kind)) { mesh.customDepthMaterial = under; mesh.renderOrder = -1; }
       mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = casts; mesh.receiveShadow = true;
       this.meshes.set(kind, mesh); this.group.add(mesh);
     }

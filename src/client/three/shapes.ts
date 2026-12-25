@@ -210,34 +210,9 @@ export function tuft(kind: keyof typeof CELL, w: number, h: number, sheets = 3):
   return s.done();
 }
 
-/** 정으로 쫀 듯한 돌덩이 몇 개. */
-export function rock(salt: number, parts: number, tall: number): THREE.BufferGeometry {
-  const s = new Sculpt();
-  for (let k = 0; k < parts; k++) {
-    const r = (n: number): number => hash(k, n, salt), big = k === 0 ? 1 : 0.45 + r(1) * 0.4, a = r(2) * 6.28, off = k ? 0.34 : 0;
-    s.box(Math.cos(a) * off, -0.1, Math.sin(a) * off, 0.62 * big, tall * big * (0.8 + r(3) * 0.4) + 0.1, 0.56 * big, k % 2 ? '#e8e0dc' : '#ffffff', 0.09 * big, r(4) * 1.4, (n) => (r(20 + n) - 0.5) * 0.09);
-  }
-  return s.done();
-}
-
-/** 바위산 한 칸. 이웃과 틈 없이 맞물리고 윗면이 고르지 않다. */
-export function crag(salt: number): THREE.BufferGeometry {
-  const s = new Sculpt(), r = (n: number): number => hash(n, salt, 51);
-  s.box(0, -0.9, 0, 1.12, 1.75, 1.12, '#e6dedb', 0.05, 0, (n) => (r(n) - 0.5) * 0.08);
-  for (let k = 0; k < 3; k++) s.box((r(30 + k) - 0.5) * 0.5, 0.7, (r(40 + k) - 0.5) * 0.5, 0.5 + r(50 + k) * 0.3, 0.2 + r(60 + k) * 0.42, 0.46 + r(70 + k) * 0.3, k % 2 ? '#f4ecea' : '#ffffff', 0.08, r(80 + k) * 1.2, (n) => (r(90 + k * 30 + n) - 0.5) * 0.08);
-  return s.done();
-}
-
 export function trunk(h: number, r: number): THREE.BufferGeometry {
   const s = new Sculpt().tube(0, -0.2, 0, r * 1.7, r, 0.5, '#5a3527').tube(0, 0.28, 0, r, r * 0.72, h - 0.28, '#7a4a30', 7, [0.05, 0]);
   for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.5; s.box(Math.cos(a) * r * 1.6, -0.12, Math.sin(a) * r * 1.6, r * 1.5, 0.24, r * 0.7, '#5a3527', 0.03, a); }
   return s.done();
 }
 
-export function crystals(): THREE.BufferGeometry {
-  const s = new Sculpt();
-  for (const [x, z, r, h, lx, lz] of [[0, 0, 0.17, 0.95, 0.08, 0.02], [0.24, 0.12, 0.12, 0.6, 0.2, 0.1], [-0.22, 0.14, 0.13, 0.66, -0.2, 0.08], [0.04, 0.26, 0.09, 0.42, 0.04, 0.2]] as const) {
-    s.tube(x, 0, z, r * 0.8, r, h * 0.65, '#ffffff', 5, [lx * 0.6, lz * 0.6]).tube(x + lx * 0.6, h * 0.65, z + lz * 0.6, r, 0, h * 0.35, '#ffffff', 5, [lx * 0.3, lz * 0.3]);
-  }
-  return s.done();
-}
