@@ -1,14 +1,15 @@
 import * as THREE from 'three';
+import { blockSheet } from './blocks';
 import type { Spot } from './contact';
 import { TileObjectType as O, footprintCenter, tileKey, type GameSimulation, type TileCoord, type TileSize } from '../../core';
 import type { Lamp } from './lamps';
-import { markModel, modelOf, type Model } from './models';
+import { isStacked, markModel, modelOf, type Model } from './models';
 import type { Fire, Halo } from './fires';
 import { isPlanted } from './scatter';
 import { solid } from './shade';
 import type { Ground } from './terrain';
 
-const PLAIN = solid({ flat: true, skin: 'building' }), DIM = solid({ flat: true, dim: true, skin: 'building' }), LIT = solid({ flat: true, glow: 1.25, see: false }), OFF = solid({ flat: true, dim: true, see: false });
+const PLAIN = solid({ blocks: blockSheet }), DIM = solid({ blocks: blockSheet, dim: true }), LIT = solid({ blocks: blockSheet, glow: 0.7, see: false }), OFF = solid({ blocks: blockSheet, dim: true, see: false });
 const GHOST = { yes: new THREE.MeshBasicMaterial({ color: '#7dff9a', transparent: true, opacity: 0.5, depthWrite: false }), no: new THREE.MeshBasicMaterial({ color: '#ff6a5c', transparent: true, opacity: 0.5, depthWrite: false }) };
 
 /** 땅 조각에 심지 않고 하나씩 세우는 것: 사람이 지은 것, 상자와 잔해. */
@@ -53,6 +54,9 @@ export class Structures {
   private readonly marks = new Map<string, { readonly node: THREE.Group; readonly model: Model; readonly lamp?: Lamp }>();
   private ghost: { readonly key: string; readonly set: THREE.Group; readonly parts: THREE.Mesh[] } | null = null;
   private check = 0;
+  /** 모양을 아직 쌓지 못해 기다리는 건물. 한 장면에 하나씩만 쌓는다. */
+  private readonly waiting = new Map<string, { readonly coord: TileCoord; readonly fresh: boolean }>();
+  private room = 1;
   constructor(private readonly sim: GameSimulation, private readonly ground: Ground, private readonly workings: Workings) {}
 
   private look(coord: TileCoord, object: O): { kind: string | undefined; frame: number } {
@@ -71,8 +75,11 @@ export class Structures {
   public sync(coord: TileCoord, fresh = false, wait = 0): void {
     const key = tileKey(coord), tile = this.sim.world.getTile(coord), old = this.built.get(key);
     if (old) { this.group.remove(old.set); this.built.delete(key); }
+    this.waiting.delete(key);
     if (!isStructure(tile.object) || (tile.object === O.WreckHull && this.covered(coord))) return;
-    const { kind, frame } = this.look(coord, tile.object), w = tile.size?.w ?? 1, d = tile.size?.h ?? 1, model = modelOf(tile.object, kind, w, d, frame), mid = this.sim.buildingCenter(coord), made = parts(model, PLAIN, LIT), y = this.ground.height(mid.x, mid.y);
+    const { kind, frame } = this.look(coord, tile.object), w = tile.size?.w ?? 1, d = tile.size?.h ?? 1;
+    if (!isStacked(tile.object, kind, w, d, frame) && --this.room < 0) { this.waiting.set(key, { coord, fresh }); return; }
+    const model = modelOf(tile.object, kind, w, d, frame), mid = this.sim.buildingCenter(coord), made = parts(model, PLAIN, LIT), y = this.ground.height(mid.x, mid.y);
     made.set.position.set(mid.x, y, mid.y);
     const lamp: Lamp | undefined = model.lamp && { x: mid.x, z: mid.y + (d > 1 ? d / 2 : 0.1), ...model.lamp, seed: coord.x * 31 + coord.y * 19 + 1, fire: !!model.fires?.some((f) => f.kind !== 'mote') };
     this.group.add(made.set);
@@ -96,7 +103,10 @@ export class Structures {
     if (b) { this.built.delete(tileKey(b.coord)); this.falling.push({ node: b.set, age: 0, life: 1.65, base: b.mid.x, folds: true }); }
   }
   /** 땅 조각이 멀어지면 그 위의 건물도 치운다. */
-  public forget(x: number, y: number, size: number): void { for (const [key, b] of this.built) if (b.coord.x >= x && b.coord.x < x + size && b.coord.y >= y && b.coord.y < y + size) { this.group.remove(b.set); this.built.delete(key); } }
+  public forget(x: number, y: number, size: number): void {
+    for (const [key, { coord }] of this.waiting) if (coord.x >= x && coord.x < x + size && coord.y >= y && coord.y < y + size) this.waiting.delete(key);
+    for (const [key, b] of this.built) if (b.coord.x >= x && b.coord.x < x + size && b.coord.y >= y && b.coord.y < y + size) { this.group.remove(b.set); this.built.delete(key); }
+  }
   public nodeAt(x: number, y: number): THREE.Group | null { return this.built.get(`${x},${y},${this.ground.layer}`)?.set ?? null; }
 
   /** 화면 아래쪽에서 이 자리를 가리는 건물. 지붕이나 벽을 눌러도 그 건물을 고른다. */
@@ -149,6 +159,8 @@ export class Structures {
       if (lamp) { const core = coreOf(model); lamps.push(lamp); halos.push({ x: x + core.x, y: y + core.y, z: z + core.z, size: core.wide + 0.9 + lamp.radius * 0.28, lamp }); }
       for (const f of model.fires ?? []) fires.push({ x: x + f.at[0], y: y + f.at[1], z: z + f.at[2], size: f.size, kind: f.kind ?? 'fire', color: f.color ?? '#ff8a2c' });
     };
+    this.room = 1;
+    for (const { coord, fresh } of [...this.waiting.values()]) { if (this.room < 1) break; this.sync(coord, fresh); }
     this.check -= dt;
     const look = this.check < 0; if (look) this.check = 0.25;
     this.chimneys.length = 0;

@@ -28,6 +28,8 @@ export class Sculpt {
   private readonly faces: number[] = [];
   private readonly skins: number[] = [];
   private skin: number | null = null;
+  /** 가장 얇은 두께(칸). 도트보다 얇으면 쌓을 때 사라진다. */
+  public fine = 0;
   /** 지금 붙이는 마디(`rig.ts`)와 그 자리. */
   protected limb = 0;
   protected origin: V3 = [0, 0, 0];
@@ -54,6 +56,7 @@ export class Sculpt {
 
   /** 위가 조금 좁은 상자. (x, z)는 가운데, y는 바닥이다. */
   public box(x: number, y: number, z: number, w: number, h: number, d: number, tint: string, inset = 0, turn = 0, wobble?: (k: number) => number): this {
+    if (this.fine) { w = Math.max(w, this.fine); h = Math.max(h, this.fine); d = Math.max(d, this.fine); }
     const c = Math.cos(turn), s = Math.sin(turn), j = wobble ?? (() => 0);
     const point = (sx: number, sz: number, up: number, k: number): V3 => {
       const px = sx * (w / 2 - (up ? inset : 0)) + j(k), pz = sz * (d / 2 - (up ? inset : 0)) + j(k + 1);
@@ -68,6 +71,7 @@ export class Sculpt {
 
   /** 기둥이나 뿔. 옆면 수가 적어 도트 화면에서 각이 산다. */
   public tube(x: number, y: number, z: number, r0: number, r1: number, h: number, tint: string, sides = 7, lean: readonly [number, number] = [0, 0]): this {
+    if (this.fine) { r0 = Math.max(r0, this.fine * 1.05); if (r1 > 0.015) r1 = Math.max(r1, this.fine * 1.05); h = Math.max(h, this.fine); }
     const ring = (r: number, up: number, k: number): V3 => { const a = (k / sides) * Math.PI * 2; return [x + Math.cos(a) * r + lean[0] * up, y + h * up, z + Math.sin(a) * r + lean[1] * up]; };
     const wide = 2 * Math.max(r0, r1) * Math.sin(Math.PI / sides);
     for (let k = 0; k < sides; k++) {
@@ -93,6 +97,7 @@ export class Sculpt {
 
   /** 두 점을 잇는 굵은 막대나 뿔: 팔다리, 꼬리, 이빨. */
   public limbTo(from: V3, to: V3, r0: number, r1: number, tint: string, sides = 6): this {
+    if (this.fine) { r0 = Math.max(r0, this.fine * 0.75); r1 = Math.max(r1, this.fine * 0.75); }
     const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), dir = b.clone().sub(a), long = dir.length(); dir.normalize();
     const right = new THREE.Vector3(Math.abs(dir.x) > 0.9 ? 0 : 1, 0, Math.abs(dir.x) > 0.9 ? 1 : 0).cross(dir).normalize(), up = new THREE.Vector3().crossVectors(dir, right);
     const out = (k: number): THREE.Vector3 => { const t = (k / sides) * Math.PI * 2; return right.clone().multiplyScalar(Math.cos(t)).addScaledVector(up, Math.sin(t)); };

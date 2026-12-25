@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { TileObjectType as O } from '../../core';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Sculpt } from './shapes';
+import { BLOCK, stackBlocks } from './blocks';
 import { trims } from './trims';
 
 /** 건물 하나의 모양. 좌표는 차지한 땅의 한가운데가 (0, 0)이고 앞은 +z다. */
@@ -22,13 +23,17 @@ export interface Model {
 }
 
 const WOOD = ['#a9703f', '#b97d48', '#a36a3a'] as const, DARK = '#6b4028', PLANK = '#8a5a3a', STEEL = '#8b98aa', IRON = '#5d687a', COAL = '#39414e', PALE = '#dfe6ee', GOLD = '#ffd76a';
-const s = (): Sculpt => new Sculpt();
+const s = (): Sculpt => { const m = new Sculpt(); m.fine = BLOCK; return m; };
 
-/** 벽돌이 층층이 어긋난 벽 한 칸. */
+/** 벽돌이 층층이 어긋난 벽. 줄눈이 도트 하나만큼 들어가고, 옆 칸의 벽과 그대로 이어진다. */
 function bricks(m: Sculpt, high: number, tones: readonly string[], w = 1, d = 1): Sculpt {
-  const rows = Math.round(high / 0.27);
-  for (let y = 0; y < rows; y++) for (let k = 0; k < 2 * w; k++) m.box(-w / 2 + (k + 0.5) / 2 + (y % 2 ? 0.05 : -0.05), y * 0.27, 0, 0.47, 0.26, d * (0.92 + ((k + y) % 3) * 0.04), tones[(k * 3 + y * 2) % tones.length]!, 0.02);
-  return m;
+  const rows = Math.round(high / 0.25);
+  m.as('stone').box(0, 0, 0, w, rows * 0.25 - 0.02, d * 0.9, '#6e6260');
+  for (let y = 0; y < rows; y++) for (let k = 0; k <= 2 * w; k++) {
+    const from = Math.max(-w / 2, -w / 2 + k * 0.5 - (y % 2 ? 0.25 : 0)), to = Math.min(w / 2, -w / 2 + k * 0.5 + (y % 2 ? 0.195 : 0.445));
+    if (to - from > 0.1) m.box((from + to) / 2, y * 0.25, 0, to - from, y === rows - 1 ? 0.25 : 0.195, d, tones[(k * 3 + y * 2) % tones.length]!);
+  }
+  return m.as();
 }
 const legs = (m: Sculpt, w: number, d: number, h: number, tone: string, thick = 0.14): Sculpt => { for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) m.box(i * w / 2, 0, j * d / 2, thick, h, thick, tone); return m; };
 /** 양쪽으로 기운 지붕. */
@@ -216,14 +221,13 @@ export function markModel(kind: string): Model {
       default: return { body: roof(legs(s().box(0, 0.3, 0.3, 1.1, 0.1, 0.4, PLANK).tube(0, 0, -0.1, 0.24, 0.16, 0.62, '#4ac27a', 7).box(0, 0.6, -0.1, 0.26, 0.26, 0.24, '#f0c9a0', 0.04).box(0, 0.84, -0.1, 0.42, 0.06, 0.4, DARK), 1.1, 0.8, 1.25, DARK, 0.08), 1.2, 1.4, 1.2, 0.36, '#4ac27a', '#2a7a4a').done(), lit: s().box(0.5, 0.95, 0.4, 0.12, 0.16, 0.12, '#ffd27a').done(), lamp: { color: '#ffd27a', radius: 3.4, power: 0.6 } };
     }
   };
-  const model = make();
-  return { ...model, high: topOf(model) };
+  return cached(`mark:${kind}`, make);
 }
 
 /** 합류한 사람을 내려 주는 작은 수송선. */
 export const shuttleModel = (): Model => {
-  const model = { body: s().box(0, 0.3, 0, 2.6, 0.75, 1.5, '#789896', 0.16).box(0, 1, -0.05, 1.8, 0.44, 1.05, '#8fb0ac', 0.16).box(0, 0.6, 0, 2.66, 0.12, 1.44, '#e08347').box(-1, 0, 0, 0.4, 0.34, 1.3, '#2b4a53', 0.04).box(1, 0, 0, 0.4, 0.34, 1.3, '#2b4a53', 0.04).box(0, 0.24, 0.72, 0.7, 0.66, 0.12, '#3c5560').done(), lit: s().box(0, 1.12, 0.46, 1.1, 0.22, 0.08, '#8fe6ff').box(0, 0.3, 0.79, 0.5, 0.54, 0.04, '#ffc271').done() };
-  return { ...model, high: topOf(model) };
+  const make = (): Omit<Model, 'high'> => ({ body: s().box(0, 0.3, 0, 2.6, 0.75, 1.5, '#789896', 0.16).box(0, 1, -0.05, 1.8, 0.44, 1.05, '#8fb0ac', 0.16).box(0, 0.6, 0, 2.66, 0.12, 1.44, '#e08347').box(-1, 0, 0, 0.4, 0.34, 1.3, '#2b4a53', 0.04).box(1, 0, 0, 0.4, 0.34, 1.3, '#2b4a53', 0.04).box(0, 0.24, 0.72, 0.7, 0.66, 0.12, '#3c5560').done(), lit: s().box(0, 1.12, 0.46, 1.1, 0.22, 0.08, '#8fe6ff').box(0, 0.3, 0.79, 0.5, 0.54, 0.04, '#ffc271').done() });
+  return cached('shuttle', make);
 };
 
 const topOf = (m: Omit<Model, 'high'>): number => {
@@ -231,13 +235,20 @@ const topOf = (m: Omit<Model, 'high'>): number => {
   return Math.max(m.body.boundingBox!.max.y, m.head ? m.head.boundingBox!.max.y + (m.headAt ?? 0) : 0);
 };
 const models = new Map<string, Model>();
+/** 매끈하게 빚은 뼈대를 도트로 쌓는다. */
+function stacked(m: Omit<Model, 'high'>, more: THREE.BufferGeometry | null): Model {
+  const high = topOf(m), join = (base: THREE.BufferGeometry, lit?: THREE.BufferGeometry): THREE.BufferGeometry => lit ? mergeGeometries([base, lit]) : base, whole = more ? mergeGeometries([m.body, more]) : m.body;
+  const { body, lit } = stackBlocks(join(whole, m.lit), whole.getAttribute('position').count, true), top = m.head && stackBlocks(join(m.head, m.headLit), m.head.getAttribute('position').count, false);
+  const { lit: _lit, head: _head, headLit: _headLit, ...rest } = m;
+  return { ...rest, body: body!, high, ...(lit ? { lit } : {}), ...(top?.body ? { head: top.body } : {}), ...(top?.lit ? { headLit: top.lit } : {}) };
+}
 /** 같은 건물은 모양을 한 번만 만든다. */
-export function modelOf(object: O, kind: string | undefined, w: number, d: number, frame: number): Model {
-  const key = `${object}:${kind}:${w}:${d}:${frame}`;
+function cached(key: string, make: () => Omit<Model, 'high'>, more: () => THREE.BufferGeometry | null = () => null): Model {
   let model = models.get(key);
-  if (!model) {
-    const plain = design(object, kind, w, d, frame), more = trims(object, kind, w, d), made = more ? { ...plain, body: mergeGeometries([plain.body, more]) } : plain;
-    models.set(key, model = { ...made, high: topOf(plain) });
-  }
+  if (!model) models.set(key, model = stacked(make(), more()));
   return model;
 }
+const nameOf = (object: O, kind: string | undefined, w: number, d: number, frame: number): string => `${object}:${kind}:${w}:${d}:${frame}`;
+/** 이미 쌓아 둔 모양인지. 처음 쌓는 데는 수십 ms가 든다. */
+export const isStacked = (...look: Parameters<typeof nameOf>): boolean => models.has(nameOf(...look));
+export const modelOf = (object: O, kind: string | undefined, w: number, d: number, frame: number): Model => cached(nameOf(object, kind, w, d, frame), () => design(object, kind, w, d, frame), () => trims(object, kind, w, d));

@@ -88,10 +88,10 @@ export function skinSheet(): THREE.Texture {
 }
 
 /** 결과 모서리를 읽는 셰이더 조각. `aFace`는 면 안의 자리(칸)와 면의 크기, `aSkin`은 결의 번호다. */
-export const SKIN_VERTEX = '#include <common>\nattribute vec4 aFace; attribute float aSkin; varying vec4 vFace; flat varying float vSkin; varying vec2 vGrain; varying float vHigh;';
-export const SKIN_VERTEX_BODY = '#include <begin_vertex>\n vFace = aFace; vSkin = aSkin; vGrain = uv; vHigh = position.y;';
-export const SKIN_FRAGMENT = '#include <common>\nuniform sampler2D uSkins; varying vec4 vFace; flat varying float vSkin; varying vec2 vGrain; varying float vHigh;';
-export const skinPaint = (building: boolean): string => `#include <color_fragment>
+export const SKIN_VERTEX = '#include <common>\nattribute vec4 aFace; attribute float aSkin; varying vec4 vFace; flat varying float vSkin; varying vec2 vGrain;';
+export const SKIN_VERTEX_BODY = '#include <begin_vertex>\n vFace = aFace; vSkin = aSkin; vGrain = uv;';
+export const SKIN_FRAGMENT = '#include <common>\nuniform sampler2D uSkins; varying vec4 vFace; flat varying float vSkin; varying vec2 vGrain;';
+export const skinPaint = `#include <color_fragment>
   if (vSkin < 14.5) {
     vec2 dotAt = (floor(fract(vGrain * ${(DOTS / CELL).toFixed(3)}) * ${CELL}.) + .5) / ${CELL}.;
     diffuseColor.rgb *= texture2D(uSkins, (vec2(mod(vSkin, 4.), floor(vSkin / 4.)) + dotAt) * .25).rgb * ${(255 / EVEN).toFixed(3)};
@@ -99,10 +99,5 @@ export const skinPaint = (building: boolean): string => `#include <color_fragmen
     if (slim > .09) {
       // 위 모서리는 닳아 밝고, 아래와 옆은 때가 낀다.
       if (far.y < .034) diffuseColor.rgb *= 1.28; else if (vFace.y < .034) diffuseColor.rgb *= .7; else if (rim.x < .03) diffuseColor.rgb *= .84;
-      ${building ? `if (vSkin == 2. && slim > .26) {
-        vec2 run = abs(fract(vFace.xy / .25) - .5) * .25; vec2 row = abs(rim - .085);
-        if ((row.x < .024 && run.y < .024) || (row.y < .024 && run.x < .024)) diffuseColor.rgb *= 1.32; else if ((row.x < .045 && run.y < .045) || (row.y < .045 && run.x < .045)) diffuseColor.rgb *= .74;
-      }` : ''}
     }
-    ${building ? 'diffuseColor.rgb *= mix(vec3(.6, .62, .62), vec3(1.), smoothstep(-.02, .34, vHigh));' : ''}
   }`;
