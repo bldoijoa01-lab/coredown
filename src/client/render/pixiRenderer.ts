@@ -1,4 +1,4 @@
-import { WILD, isAnimal } from '../../core/simulation/wildlife';
+import { ANIMALS, WILD, isAnimal } from '../../core/simulation/wildlife';
 import { isGatherable } from '../../core/simulation/gathering';
 import { standsOut } from '../input/gatherWalk';
 import { BOSS } from '../../core/simulation/bosses';
@@ -99,8 +99,8 @@ interface EnemyVisual {
   x: number;
   y: number;
   wasBurrowed?: boolean;
-  /** 야생 동물의 레벨. */
-  tag?: Text;
+  /** 야생 동물의 이름과 레벨. */
+  tag?: Container;
   readonly motion: EnemyMotion;
 }
 
@@ -113,7 +113,7 @@ const GATHER_GLOW = 5;
 
 /** 맞은 적이 멈춰 있는 시간. */
 const HITSTOP_SEC = 0.07;
-/** 동물의 레벨이 보이는 거리(칸)와 레벨마다의 색(`styles.css`의 .lv와 같다). */
+/** 동물의 이름표가 보이는 거리(칸)와 레벨마다의 색(`styles.css`의 .lv와 같다). */
 const LEVEL_TAG_RANGE = 12;
 const LEVEL_COLORS = ['#dfe6e2', '#a5cf62', '#7ec8e8', '#c9a2ef', '#ffdb75'] as const;
 
@@ -1496,10 +1496,10 @@ export class PixiRenderer {
       // 공성 대장은 크고 붉게 보인다.
       const size = e.hive ? 3.6 : e.den ? 2.2 : e.boss === 'mother' ? 3.2 : e.boss ? 2.4 : e.leader ? 1.7 : e.rare ? 1.35 : 1;
       vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
-      if (e.lv && !vis.tag) { vis.tag = this.levelTag(e.lv); this.crispWorld.addChild(vis.tag); }
+      if (e.lv && isAnimal(e.kind) && !vis.tag) { vis.tag = this.animalTag(`${e.rare ? '빛나는 ' : ''}${ANIMALS[e.kind].name}`, e.lv); this.crispWorld.addChild(vis.tag); }
       if (vis.tag) {
         vis.tag.visible = Math.hypot(e.x - sim.player.x, e.y - sim.player.y) <= LEVEL_TAG_RANGE;
-        vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX - (e.rare ? 27 : 14));
+        vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX + (e.kind === 'rockback' ? 11 : 5) + (e.rare ? 2 : 0));
       }
       vis.sprite.zIndex = e.burrowed ? (vis.y - 0.2) * 100 : (vis.y + (lift ? 1.2 : 0.18)) * 100;
       vis.sprite.tint = frozen ? 0xff6a6a : e.hurtFlashTimer > 0 ? 0xffb3b3 : e.burnSeconds ? 0xffb070 : e.chillSeconds ? 0x9fd8ff : e.bossPhase === 'stun' || e.bossPhase === 'land' ? 0xfff08a : e.boss === 'queen' ? 0xc99bff : e.boss === 'storm' ? 0x8fd8ff : e.boss === 'colossus' ? 0xb8c4d0 : e.boss === 'mother' ? 0xff6ad5 : e.boss ? 0xff7a5c : e.leader ? 0xff9d7a : e.rare ? 0xffe27a : 0xffffff;
@@ -1508,7 +1508,7 @@ export class PixiRenderer {
     for (const [id, vis] of this.enemyVisuals) {
       if (!seen.has(id)) {
         this.enemyVisuals.delete(id);
-        vis.tag?.destroy();
+        vis.tag?.destroy({ children: true });
         if (this.dying.has(id)) this.playEnemyDeath(vis);
         else vis.sprite.destroy();
       }
@@ -1516,16 +1516,21 @@ export class PixiRenderer {
     this.dying.clear();
   }
 
-  /** 야생 동물 머리 위의 레벨. */
-  private levelTag(lv: number): Text {
-    const t = new Text({
-      text: `Lv${lv}`,
-      style: { fontFamily: '"Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif', fontSize: 5, fontWeight: 'bold', fill: LEVEL_COLORS[lv - 1]!, stroke: { color: 0x0b1018, width: 1.6, join: 'round' } },
+  /** 야생 동물 발아래의 이름과 레벨. */
+  private animalTag(name: string, lv: number): Container {
+    const tag = new Container();
+    const word = (text: string, fill: string): Text => new Text({
+      text,
+      style: { fontFamily: '"Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif', fontSize: 5, fontWeight: 'bold', fill, stroke: { color: 0x0b1018, width: 1.6, join: 'round' } },
       resolution: this.app.renderer.resolution * Math.max(1, this.zoom, this.targetZoom),
       roundPixels: true,
     });
-    t.anchor.set(0.5, 1);
-    return t;
+    const label = word(name, '#f4f1e6'), level = word(`Lv${lv}`, LEVEL_COLORS[lv - 1]!), gap = 1;
+    const left = -(label.width + gap + level.width) / 2;
+    label.position.x = left;
+    level.position.x = left + label.width + gap;
+    tag.addChild(label, level);
+    return tag;
   }
 
   /** 뒤로 튕겨 넘어진 뒤 가라앉으며 사라진다. */
@@ -2528,7 +2533,7 @@ export class PixiRenderer {
     }
     this.remotePlayerVisuals.clear();
     for (const vis of this.enemyVisuals.values()) {
-      vis.tag?.destroy();
+      vis.tag?.destroy({ children: true });
       this.objectLayer.container.removeChild(vis.sprite);
       vis.sprite.destroy();
     }
