@@ -2155,3 +2155,27 @@ button.dawn-card:active { transform:translateY(-4px); }
 @media (max-width: 860px) { .tree-panel { padding:4px; } .tree-panel .job-box { max-height:calc(100dvh - 8px); padding:4px 8px; } .tree-tabs { width:84px; } }
 @media (pointer: coarse) { .job-box footer button, .me-job.pick { min-height:44px; } }
 @media (max-width: 760px) { .job-list { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+
+/* 시계: 미니맵 왼쪽의 둥근 게이지. 그 아래에 오늘 밤 예고를 작게 둔다. */
+.sky-row { display:flex; align-items:flex-start; gap:8px; }
+.sky-row > .minimap-wrap { pointer-events:auto; }
+.sky-clock { display:flex; flex-direction:column; align-items:center; gap:3px; margin-top:6px; pointer-events:none; }
+.sky-clock[hidden] { display:none; }
+.sky-dial { position:relative; width:64px; height:64px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; border-radius:50%; background:#14242aee; box-shadow:0 0 0 2px #829a9d, 0 0 0 5px #141f24; }
+.sky-dial svg { position:absolute; inset:0; width:100%; height:100%; fill:none; stroke-width:6; }
+.sky-track { stroke:#31464f; }
+.sky-ticks { stroke:#141f24; stroke-dasharray:1.5 12.64; }
+.sky-dial img { position:relative; width:16px; height:16px; }
+.sky-dial b { position:relative; font-size:11px; line-height:13px; color:#fff0cf; font-variant-numeric:tabular-nums; }
+.sky-clock > span { font-size:10px; line-height:13px; color:#fff0cf; white-space:nowrap; text-shadow:0 1px #10181c, 1px 0 #10181c, -1px 0 #10181c, 0 -1px #10181c; }
+.top-right-stack > .panel.sky-note { max-width:220px; margin-right:3px; text-align:right; word-break:keep-all; pointer-events:none; }
+.top-right-stack > .sky-note[hidden] { display:none; }
+.sky-note .threat-title { font-size:12px; justify-content:flex-end; }
+.sky-note .threat-sub { font-size:11px; }
+.minimap-wrap .sky-caption:empty { display:none; }
+@media (pointer: coarse) and (max-height: 560px) {
+  .sky-row { justify-self:end; width:max-content; }
+  .sky-row > .minimap-wrap { --map-size:112px; }
+  .sky-dial { width:52px; height:52px; }
+  .sky-dial img { width:12px; height:12px; }
+}
