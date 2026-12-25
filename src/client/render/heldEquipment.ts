@@ -1,7 +1,8 @@
-import { Sprite, type Texture } from 'pixi.js';
+import type * as THREE from 'three';
 import { ItemId } from '../../core/items/itemTypes';
 import type { PlayerState } from '../../core/simulation/playerState';
-import { fineTexture, refine } from './pixelRefine';
+import { voxels } from '../three/voxels';
+import { refine } from './pixelRefine';
 import { getItemSprite } from '../ui/pixelUiSprites';
 
 type Palette = Readonly<Record<string, string>>;
@@ -206,53 +207,35 @@ const colors: Palette = {
   o: '#15202b', w: '#a86d3f', b: '#5d3b22', a: '#718f99', h: '#c9dce0', t: '#78e3d1', g: '#547e85', G: '#c9eee4',
 };
 
-/** 전용 그림이 없는 물건은 가방 아이콘을 작게 줄여 손에 든다. */
-const ICON_SCALE = 2 / 3;
-const SWING_SEC = { gun: 0.12, thrust: 0.19, slash: 0.24, tool: 0.26 } as const;
+const SWING_SEC = { gun: 0.12, thrust: 0.24, slash: 0.3, tool: 0.34 } as const;
 
-interface HeldTexture { readonly texture: Texture; readonly anchorX: number; readonly anchorY: number }
-const textures = new Map<ItemId, HeldTexture>();
-
-function heldTexture(id: ItemId): HeldTexture {
-  const cached = textures.get(id);
-  if (cached) return cached;
+/** 손에 쥘 3D 모양. 전용 그림이 없는 물건은 가방 아이콘에 두께를 준다. */
+export function heldShape(id: ItemId): THREE.BufferGeometry {
   const a = art.get(id);
-  let canvas: HTMLCanvasElement;
-  let anchorX = 0.5;
-  let anchorY = 0.62;
-  if (a) {
-    canvas = document.createElement('canvas');
-    canvas.width = Math.max(...a.rows.map((row) => row.length));
-    canvas.height = a.rows.length;
-    const ctx = canvas.getContext('2d')!;
-    a.rows.forEach((row, y) => [...row].forEach((ch, x) => {
-      const color = a.tint?.[ch] ?? colors[ch];
-      if (color) { ctx.fillStyle = color; ctx.fillRect(x, y, 1, 1); }
-      if (ch === 'G') { anchorX = (x + 0.5) / canvas.width; anchorY = (y + 0.5) / canvas.height; }
-    }));
-  } else canvas = getItemSprite(id);
-  const texture = fineTexture(refine(canvas));
-  const made = { texture, anchorX, anchorY };
-  textures.set(id, made);
-  return made;
+  if (!a) { const icon = getItemSprite(id); return voxels(icon, 0.5, 0.62, 0.5 / icon.width, true); }
+  const canvas = document.createElement('canvas');
+  let ax = 0.5, ay = 0.62;
+  canvas.width = Math.max(...a.rows.map((row) => row.length));
+  canvas.height = a.rows.length;
+  const ctx = canvas.getContext('2d')!;
+  a.rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    const color = a.tint?.[ch] ?? colors[ch];
+    if (color) { ctx.fillStyle = color; ctx.fillRect(x, y, 1, 1); }
+    if (ch === 'G') { ax = (x + 0.5) / canvas.width; ay = (y + 0.5) / canvas.height; }
+  }));
+  const fine = refine(canvas);
+  return voxels(fine, ax, ay, canvas.width / fine.width / 15, false);
 }
 
-/** 도구를 뒤로 젖혔다가 내리찍고 돌아오는 각도(라디안). t는 0~1. */
-function strike(t: number): number {
-  if (t < 0.3) return -0.85 * Math.sin((t / 0.3) * Math.PI / 2);
-  if (t < 0.6) return -0.85 + 1.55 * ((t - 0.3) / 0.3) ** 2;
-  return 0.7 * (1 - (t - 0.6) / 0.4);
-}
-
-/** 캐릭터 한 명이 손에 든 물건. 내 캐릭터와 팀원이 같이 쓴다. */
 const RAISE_SEC = 0.16;
 /** 망치질 한 번의 간격과, 그 안에서 닿는 순간. */
 const WORK_BEAT = 0.62;
-const WORK_HIT = 0.156;
+const WORK_HIT = 0.21;
 
+/** 캐릭터 한 명이 손에 든 물건과 그 동작의 진행. 팔을 어떻게 놀릴지는 `three/people.ts`가 정한다. */
 export class HeldEquipment {
-  public readonly sprite = new Sprite();
-  private selected = ItemId.None;
+  /** 지금 손에 보이는 물건. */
+  public item = ItemId.None;
   private lastAttack = 0;
   private lastSwing = 0;
   /** 진행 중인 동작의 남은 시간. */
@@ -261,98 +244,31 @@ export class HeldEquipment {
   private raise = 0;
   private beat = 0;
 
-  constructor() { this.reset(); }
+  private get motion(): Motion | undefined { return art.get(this.item)?.motion; }
+  public get grip(): Motion | 'carry' | 'none' { return this.item === ItemId.None ? this.action > 0 ? 'thrust' : 'none' : this.motion ?? 'carry'; }
+  /** 동작이 얼마나 나아갔는지(1이면 쉬는 중). */
+  public get act(): number { return 1 - this.action / SWING_SEC[this.motion ?? 'tool']; }
+  public get draw(): number { return (this.raise / RAISE_SEC) ** 2; }
 
-  public reset(): void {
-    this.sprite.visible = false;
-    this.selected = ItemId.None;
-    this.action = 0;
-    this.lastAttack = 0;
-    this.lastSwing = 0;
-  }
+  public reset(): void { this.item = ItemId.None; this.action = this.raise = this.lastAttack = this.lastSwing = 0; }
 
-  /** work: 제작소 일을 거드는 방향(라디안). 그동안은 망치를 두드리고, 내리친 순간 true를 돌려준다. */
-  public update(held: ItemId, player: PlayerState, body: Sprite, dt: number, work?: number): boolean {
-    const id = work === undefined ? held : WORK_HAMMER;
-    if (id === ItemId.None || !player.isAlive || !body.visible) { this.reset(); return false; }
-    const sprite = this.sprite;
-    const motion = art.get(id)?.motion;
-    if (this.selected !== id) {
-      const { texture, anchorX, anchorY } = heldTexture(id);
-      sprite.texture = texture;
-      sprite.anchor.set(anchorX, anchorY);
-      this.selected = id;
-      this.raise = RAISE_SEC;
-      this.action = 0;
-      this.lastAttack = player.attackCooldownTimer;
-      this.lastSwing = player.swingCooldownTimer;
-    }
+  /** `working`이면 제작소 일을 거드는 중: 망치를 두드리고, 내리친 순간 true를 돌려준다. */
+  public update(held: ItemId, player: PlayerState, dt: number, working = false): boolean {
+    const id = working ? WORK_HAMMER : held;
+    if (!player.isAlive) { this.reset(); return false; }
+    if (this.item !== id) { this.item = id; this.raise = RAISE_SEC; this.action = 0; this.lastAttack = player.attackCooldownTimer; this.lastSwing = player.swingCooldownTimer; }
     this.action = Math.max(0, this.action - dt);
     this.raise = Math.max(0, this.raise - dt);
-    const low = (this.raise / RAISE_SEC) ** 2;
-    // 총은 빈 탄창에도 대기 시간이 돌아서, 실제로 쏜 신호(kick)에만 반동을 준다.
-    if (motion !== 'gun' && (player.attackCooldownTimer > this.lastAttack + 0.001 || player.swingCooldownTimer > this.lastSwing + 0.001)) {
-      this.action = SWING_SEC[motion ?? 'tool'];
-    }
+    // 활은 화살이 없어도 대기 시간이 돌아서, 실제로 쏜 신호(kick)에만 반동을 준다.
+    if (this.motion !== 'gun' && (player.attackCooldownTimer > this.lastAttack + 0.001 || player.swingCooldownTimer > this.lastSwing + 0.001)) this.action = SWING_SEC[this.motion ?? 'tool'];
     this.lastAttack = player.attackCooldownTimer;
     this.lastSwing = player.swingCooldownTimer;
-
-    let struck = false;
-    if (work !== undefined) {
-      this.beat += dt;
-      if (this.beat >= WORK_BEAT) { this.beat = 0; this.action = SWING_SEC.tool; }
-      // 내려치는 끝(동작의 60%)에 닿는 순간.
-      struck = this.beat >= WORK_HIT && this.beat - dt < WORK_HIT;
-    } else this.beat = WORK_BEAT - 0.1;
-
-    const aim = work ?? player.aimAngleRad;
-    const dx = Math.cos(aim), dy = Math.sin(aim);
-    const side = dx < 0 ? -1 : 1;
-    // 위나 아래를 볼 때는 오른손 쪽으로 비켜 들어 몸에 가리지 않는다.
-    const hand = dy < -0.72 ? 6 : dy > 0.72 ? 3 : 0;
-    sprite.visible = true;
-    // 제작소 옆에서 두드리는 망치는 건물에 가리지 않게 앞에 그린다. 건물 뒤에 있으면 그대로 가린다.
-    sprite.zIndex = body.zIndex + (work !== undefined && dy < 0.6 ? 6 : dy < -0.5 ? -0.15 : 0.15);
-    sprite.alpha = body.alpha;
-    sprite.tint = body.tint;
-
-    if (!motion) {
-      // 물건은 돌리지 않고 몸 앞에 들고, 먹을 때는 입으로 가져간다.
-      const eating = player.eatTimer > 0;
-      const use = this.action > 0 ? 2.5 * Math.sin(Math.PI * this.action / SWING_SEC.tool) : 0;
-      sprite.rotation = 0;
-      sprite.scale.set(side * ICON_SCALE * (1 - low * 0.5), ICON_SCALE * (1 - low * 0.5));
-      sprite.position.set(
-        body.x + (eating ? side * 2.5 : dx * (6 + use) + hand),
-        body.y - (eating ? 8 + Math.abs(Math.sin(player.eatTimer * 14)) * 1.2 : 4.2 - dy * (2.6 + use)) + low * 4,
-      );
-      return false;
-    }
-
-    const left = this.action / SWING_SEC[motion];
-    let angle = aim;
-    let extension = 0;
-    if (motion === 'gun') extension = -2.4 * left;
-    else if (motion === 'thrust') extension = 4.5 * Math.sin(Math.PI * left);
-    else if (left > 0) {
-      const t = 1 - left;
-      angle += side * (motion === 'slash' ? -1.15 + 2.3 * (1 - (1 - t) ** 3) : strike(t));
-      extension = Math.sin(Math.PI * t) * 1.5;
-    } else if (motion === 'tool') {
-      // 쉬는 동안에는 도구를 살짝 들어 올려 옆모습이 잘 보인다.
-      angle -= side * 0.35;
-    }
-    // 바꿔 들면 아래에서 끌어 올린다.
-    if (left <= 0) angle += side * low * 1.1;
-    sprite.position.set(body.x + dx * 4.6 + hand + Math.cos(angle) * extension, body.y - 5.1 + dy * 2.8 + Math.sin(angle) * extension + (left > 0 ? 0 : low * 3));
-    sprite.rotation = angle;
-    sprite.scale.set(1, side);
-    return struck;
+    if (!working) { this.beat = WORK_BEAT - 0.1; return false; }
+    this.beat += dt;
+    if (this.beat >= WORK_BEAT) { this.beat = 0; this.action = SWING_SEC.tool; }
+    return this.beat >= WORK_HIT && this.beat - dt < WORK_HIT;
   }
 
-  /** 총을 실제로 쏜 순간의 반동. */
-  public kick(): void { if (art.get(this.selected)?.motion === 'gun') this.action = SWING_SEC.gun; }
-
-  // 텍스처는 모든 캐릭터가 함께 쓰므로 여기서 지우지 않는다.
-  public dispose(): void { this.sprite.destroy(); }
+  /** 활을 실제로 쏜 순간의 반동. */
+  public kick(): void { if (this.motion === 'gun') this.action = SWING_SEC.gun; }
 }

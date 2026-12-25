@@ -1,4 +1,5 @@
-import { Sprite, type Container, type Texture } from 'pixi.js';
+import { Sprite, type Container } from 'pixi.js';
+import type { Stance } from '../three/cast';
 import { TILE_PX } from './pixelSprites';
 
 /** 내려앉기, 해치 열기, 걸어 나오기, 해치 닫기, 다시 떠나기(초). */
@@ -40,12 +41,13 @@ interface Shuttle { place(x: number, y: number, lift: number): void; drop(): voi
 /** 합류한 사람을 내려 주고 다시 떠나는 작은 수송선. */
 export class ArrivalShip {
   private readonly walker = new Sprite();
+  private readonly stance: Stance;
   private time = 0;
 
   /** `home`은 합류한 사람이 설 자리(px). 배는 한 칸 위에 내린다. */
-  constructor(parent: Container, private readonly ship: Shuttle, private readonly home: { x: number; y: number }, pilot: Texture) {
+  constructor(parent: Container, private readonly ship: Shuttle, private readonly home: { x: number; y: number }, dress: (walker: Sprite) => Stance) {
     this.walker.anchor.set(0.5, 0.88);
-    this.walker.texture = pilot;
+    this.stance = dress(this.walker); this.stance.heading = Math.PI / 2;
     this.walker.visible = false;
     parent.addChild(this.walker);
   }
@@ -64,7 +66,8 @@ export class ArrivalShip {
     this.ship.place(this.home.x / TILE_PX, ground / TILE_PX, (pose.lift + (pose.lift === 0 ? 0 : Math.sin(this.time * 22))) / TILE_PX * 1.6);
     this.walker.visible = pose.riding && pose.walk > 0;
     const y = ground + 10 + (this.home.y - ground - 10) * step;
-    this.walker.position.set(this.home.x, y - Math.abs(Math.sin(pose.walk * 12)) * 2);
+    this.walker.position.set(this.home.x, y);
+    Object.assign(this.stance, { time: this.time, walk: this.time * 11, moving: pose.walk < 1 ? 1 : 0 });
     this.walker.alpha = clamp(pose.walk * 4);
     this.walker.zIndex = y / TILE_PX * 100;
   }

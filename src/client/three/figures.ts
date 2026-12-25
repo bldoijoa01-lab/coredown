@@ -1,6 +1,9 @@
 import { Sprite, type Container, type Texture } from 'pixi.js';
 import * as THREE from 'three';
+import { castOf, type Cast } from './cast';
+import { Puppet, type Rig } from './rig';
 import { RISEN, lamplit } from './shade';
+import { SKIN_FRAGMENT, SKIN_VERTEX, SKIN_VERTEX_BODY, skinPaint, skinSheet } from './skins';
 import type { Ground } from './terrain';
 
 /** 화면 쪽의 한 칸(px). 2D에서 쓰던 그림의 좌표가 이 단위다. */
@@ -41,6 +44,37 @@ function paper(): { material: THREE.MeshLambertMaterial; pull: { value: number }
   return { material, pull };
 }
 
+/** 흐려질 때 도트를 성기게 비운다. */
+const WEAVE = `#include <alphatest_fragment>
+        vec2 dot4 = mod(floor(gl_FragCoord.xy), 4.); vec2 dot2 = mod(dot4, 2.), half2 = floor(dot4 / 2.);
+        float weave = (dot2.x * 2. + dot2.y * 3. - dot2.x * dot2.y * 4.) * .25 + (half2.x * 2. + half2.y * 3. - half2.x * half2.y * 4.) * .0625 + .03;
+        if (opacity < weave) discard;`;
+
+/** 3D 몸의 재질: 털과 비늘의 결, 스스로 빛나는 눈, 몸 가장자리의 짙은 테. */
+export function flesh(): THREE.MeshLambertMaterial {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  material.onBeforeCompile = (shader) => {
+    lamplit(shader); shader.uniforms.uSkins = { value: skinSheet() };
+    shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', '').replace('#include <common>', SKIN_VERTEX).replace('#include <begin_vertex>', SKIN_VERTEX_BODY);
+    shader.fragmentShader = shader.fragmentShader.replace('.rgb * uLampPower;', '.rgb * uLampPower + diffuseColor.rgb * (uLampPower * .13 + (vSkin > 14.5 ? .95 : .06));')
+      .replace('#include <common>', SKIN_FRAGMENT).replace('#include <color_fragment>', skinPaint(false)).replace('#include <alphatest_fragment>', WEAVE)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n if (vSkin < 14.5) diffuseColor.rgb *= mix(.42, 1., smoothstep(.1, .42, normal.z));');
+  };
+  material.customProgramCacheKey = () => 'flesh';
+  return material;
+}
+
+interface Body { readonly puppet: Puppet; readonly key: string; held: THREE.Mesh | null; heldKey: number; heading: number; seen: number }
+const rigs = new Map<string, Rig>(), items = new Map<number, THREE.BufferGeometry>();
+function rigOf(cast: Cast): Rig {
+  let rig = rigs.get(cast.key);
+  if (rig) rigs.delete(cast.key); else rig = cast.build();
+  rigs.set(cast.key, rig);
+  // 옷이 섞이면 가짓수가 많다. 오래 안 쓴 모양부터 잊는다.
+  if (rigs.size > 90) rigs.delete(rigs.keys().next().value!);
+  return rig;
+}
+
 interface Figure { readonly front: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshLambertMaterial>; readonly shade: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; readonly pull: { value: number } }
 
 /**
@@ -51,6 +85,48 @@ export class Figures {
   public readonly group = new THREE.Group();
   private readonly pool: Figure[] = [];
   private readonly place = new THREE.Matrix4();
+  private readonly bodies = new Map<Sprite, Body>();
+  private readonly spare = new Map<string, Body[]>();
+  private frame = 0;
+
+  /** 그림 대신 세울 몸. 사라진 적의 몸은 같은 종류가 다시 쓴다. */
+  private body(sprite: Sprite, cast: Cast): Body {
+    let body = this.bodies.get(sprite);
+    if (body && body.key !== cast.key) { this.release(sprite, body); body = undefined; }
+    if (!body) {
+      body = this.spare.get(cast.key)?.pop();
+      if (body) { body.held = null; body.heldKey = 0; } else body = { puppet: new Puppet(rigOf(cast), flesh()), key: cast.key, held: null, heldKey: 0, heading: 0, seen: 0 };
+      body.heading = cast.stance.heading;
+      this.bodies.set(sprite, body); this.group.add(body.puppet.mesh);
+    }
+    const key = cast.held?.key ?? 0;
+    if (body.heldKey !== key) {
+      if (body.held) body.held.removeFromParent();
+      body.held = null; body.heldKey = key;
+      if (cast.held) { let shape = items.get(key); if (!shape) items.set(key, shape = cast.held.shape()); body.held = new THREE.Mesh(shape, body.puppet.mesh.material); body.held.castShadow = true; body.held.frustumCulled = false; body.puppet.bones.handR?.add(body.held); }
+    }
+    return body;
+  }
+  private release(sprite: Sprite, body: Body): void {
+    this.bodies.delete(sprite); this.group.remove(body.puppet.mesh); body.held?.removeFromParent();
+    const list = this.spare.get(body.key) ?? []; this.spare.set(body.key, list);
+    if (list.length < 6) list.push(body); else body.puppet.dispose();
+    if (this.spare.size > 40) { const old = this.spare.keys().next().value!; for (const b of this.spare.get(old)!) b.puppet.dispose(); this.spare.delete(old); }
+  }
+
+  private stand(sprite: Sprite, cast: Cast, ground: Ground, shadows: boolean): void {
+    const body = this.body(sprite, cast), { puppet } = body, { mesh, rig } = puppet, { stance: s } = cast, { material } = mesh, wx = sprite.x / TILE, wz = sprite.zIndex / 100, w = Math.abs(sprite.scale.x), h = Math.abs(sprite.scale.y), lift = (wz - sprite.y / TILE) / RISEN;
+    body.seen = this.frame;
+    // 몸은 바라보는 쪽으로 빠르게 돌아선다.
+    const gap = Math.atan2(Math.sin(s.heading - body.heading), Math.cos(s.heading - body.heading)); body.heading += gap * 0.3;
+    puppet.rest(); cast.pose(puppet.bones, s);
+    const foot = ground.stand(wx, wz), lying = cast.lying === true, turn = new THREE.Matrix4().makeRotationY(Math.PI / 2 - body.heading);
+    // 그림이 기운 만큼 몸도 화면 쪽으로 기운다. 누운 사체는 옆구리를 땅에 댄다.
+    mesh.matrix.makeRotationZ(lying ? -Math.PI / 2 : -sprite.rotation).multiply(turn).scale(new THREE.Vector3(w, h, w));
+    mesh.matrix.setPosition(wx - (lying ? rig.tall * h * 0.5 : 0), foot + (lying ? rig.girth * w * 0.8 : Math.max(0, lift)), wz);
+    mesh.matrixWorldNeedsUpdate = true; mesh.castShadow = shadows && sprite.alpha > 0.5; if (body.held) body.held.castShadow = mesh.castShadow;
+    material.color.set(sprite.tint); material.opacity = sprite.alpha; material.emissive.set(cast.ghost ? '#2f9fc0' : '#000000');
+  }
 
   private one(k: number): Figure {
     let figure = this.pool[k];
@@ -64,9 +140,11 @@ export class Figures {
 
   /** `sun`은 해가 있는 방위. 그림자는 해를 보고 선 판이 만든다. */
   public update(from: Container, ground: Ground, sun: number, shadows: boolean, depth: number): void {
-    let used = 0;
+    let used = 0; this.frame++;
     for (const child of from.children) {
       if (!(child instanceof Sprite) || !child.visible || child.alpha < 0.02) continue;
+      const cast = castOf(child);
+      if (cast !== undefined) { if (cast) this.stand(child, cast, ground, shadows); continue; }
       const map = mapOf(child.texture);
       if (!map) continue;
       const { front, shade, pull } = this.one(used++), { x, y, rotation, scale, skew, anchor, texture } = child, w = texture.width / TILE, h = texture.height / TILE;
@@ -86,6 +164,7 @@ export class Figures {
         shade.matrixWorldNeedsUpdate = true;
       }
     }
+    for (const [sprite, body] of this.bodies) if (body.seen !== this.frame) this.release(sprite, body);
     for (let k = used; k < this.pool.length; k++) this.pool[k]!.front.visible = this.pool[k]!.shade.visible = false;
   }
 }

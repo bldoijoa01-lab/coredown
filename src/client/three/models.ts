@@ -1,6 +1,8 @@
 import type * as THREE from 'three';
 import { TileObjectType as O } from '../../core';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Sculpt } from './shapes';
+import { trims } from './trims';
 
 /** 건물 하나의 모양. 좌표는 차지한 땅의 한가운데가 (0, 0)이고 앞은 +z다. */
 export interface Model {
@@ -231,6 +233,9 @@ const models = new Map<string, Model>();
 export function modelOf(object: O, kind: string | undefined, w: number, d: number, frame: number): Model {
   const key = `${object}:${kind}:${w}:${d}:${frame}`;
   let model = models.get(key);
-  if (!model) { const made = design(object, kind, w, d, frame); models.set(key, model = { ...made, high: topOf(made) }); }
+  if (!model) {
+    const plain = design(object, kind, w, d, frame), more = trims(object, kind, w, d), made = more ? { ...plain, body: mergeGeometries([plain.body, more]) } : plain;
+    models.set(key, model = { ...made, high: topOf(plain) });
+  }
   return model;
 }

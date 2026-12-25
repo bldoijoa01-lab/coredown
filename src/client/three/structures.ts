@@ -6,7 +6,7 @@ import { isPlanted } from './scatter';
 import { solid } from './shade';
 import type { Ground } from './terrain';
 
-const PLAIN = solid({ flat: true }), DIM = solid({ flat: true, dim: true }), LIT = solid({ flat: true, glow: 1.5, see: false }), OFF = solid({ flat: true, dim: true, see: false });
+const PLAIN = solid({ flat: true, skin: 'building' }), DIM = solid({ flat: true, dim: true, skin: 'building' }), LIT = solid({ flat: true, glow: 1.5, see: false }), OFF = solid({ flat: true, dim: true, see: false });
 const GHOST = { yes: new THREE.MeshBasicMaterial({ color: '#7dff9a', transparent: true, opacity: 0.5, depthWrite: false }), no: new THREE.MeshBasicMaterial({ color: '#ff6a5c', transparent: true, opacity: 0.5, depthWrite: false }) };
 
 /** 땅 조각에 심지 않고 하나씩 세우는 것: 사람이 지은 것, 상자와 잔해. */

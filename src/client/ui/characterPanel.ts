@@ -6,7 +6,7 @@ import { CLIMATES, shelterText, type Climate } from '../../core/simulation/clima
 import { packFor, trimSlots, wearFor, forgeName, wearShelter, wornSlot } from '../../core/combat/forge';
 import type { Outfit } from '../../core/combat/outfit';
 import { BAG } from '../../core/items/bag';
-import { finePlayer } from '../render/fineCreatures';
+import { personShot } from '../three/portrait';
 import { lookOf } from '../render/outfitLook';
 import { getItemIconUrl } from './pixelUiSprites';
 
@@ -20,7 +20,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
 /** 그 옷차림을 한 내 캐릭터. */
 export function portrait(sim: GameSimulation, outfit: Outfit, facing: 'down' | 'up' = 'down'): HTMLCanvasElement {
   const { color, visorColor } = sim.player;
-  const canvas = finePlayer(visorColor ? color : undefined, visorColor, facing, 0, lookOf(outfit));
+  const canvas = personShot(color, visorColor, lookOf(outfit), facing === 'up' ? Math.PI - 0.35 : 0.35, 96, 120);
   canvas.classList.add('portrait');
   return canvas;
 }

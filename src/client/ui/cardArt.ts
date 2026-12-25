@@ -1,6 +1,7 @@
+import { personShot } from '../three/portrait';
 import { ItemId, type CardId } from '../../core';
 import {
-  buildChargerCanvas, buildPlayerCanvas, buildRepairDroneCanvas, buildStoneWallBuiltCanvas, buildTankCanvas, buildTurretBarrelCanvas, buildTurretBaseCanvas,
+  buildChargerCanvas, buildRepairDroneCanvas, buildStoneWallBuiltCanvas, buildTankCanvas, buildTurretBarrelCanvas, buildTurretBaseCanvas,
   buildWoodWallCanvas, coarseArt, smoothNoise,
 } from '../render/pixelSprites';
 import { getItemSprite } from './pixelUiSprites';
@@ -60,9 +61,9 @@ function spark(ctx: Ctx, x: number, y: number, r: number, color = '#ffd659'): vo
 function plus(ctx: Ctx, x: number, y: number): void { box(ctx, x - 2, y, 5, 1, '#8dffaa'); box(ctx, x, y - 2, 1, 5, '#8dffaa'); box(ctx, x, y, 1, 1, '#ffffff'); }
 function big(ctx: Ctx, id: ItemId, x: number, y: number, scale: number): void { const s = getItemSprite(id); ctx.drawImage(s, x, y, s.width * scale, s.height * scale); }
 
-/** 우주복을 입은 개척자. */
-function person(ctx: Ctx, x: number, y: number, suit = '#e07a3c', visor = '#5ee0ff'): void {
-  const sprite = buildPlayerCanvas(suit, visor);
+/** 개척자. 게임 속 3D 몸을 작게 찍는다. */
+function person(ctx: Ctx, x: number, y: number, suit = '#e07a3c', visor?: string): void {
+  const sprite = personShot(suit, visor, {}, 0.6, 20, 25);
   stand(ctx, sprite, x + 4 - sprite.width / 2, y);
 }
 function lying(ctx: Ctx, x: number, y: number): void {

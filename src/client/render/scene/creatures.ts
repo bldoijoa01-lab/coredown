@@ -3,7 +3,10 @@ import { wardenName } from '../../../core/simulation/underground';
 import { BOSS } from '../../../core/simulation/bosses';
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import { NEST_ARCHETYPES, type GameSimulation, type EnemyEntity } from '../../../core';
-import { HIT_SEC, LUNGE_SEC, easeOutCubic, enemyPose } from '../motion';
+import type { EnemyKind } from '../../../core/simulation/entities';
+import type { Stance } from '../../three/cast';
+import { GAIT, HIT_SEC, LUNGE_SEC, easeOutCubic, popScale, turnToward, type EnemyMotion } from '../motion';
+import { beastOf } from './bodies';
 import { TILE_PX } from '../pixelSprites';
 import { type EnemyVisual, HITSTOP_SEC, LEVEL_TAG_RANGE, LEVEL_COLORS, UPRIGHT, type PetVisual } from './shared';
 import { SceneFightEvents } from './fightEvents';
@@ -105,34 +108,15 @@ export abstract class SceneCreatures extends SceneFightEvents {
   }
 
   protected syncEnemies(sim: GameSimulation, dt: number): void {
-    const frame = Math.floor(this.animTime * 7) & 1;
     const seen = new Set<number>();
     const lerp = 1 - Math.exp(-16 * dt);
 
     for (const e of sim.enemies) {
       if (e.layer !== sim.player.layer) continue;
       seen.add(e.id);
-      const tex =
-        e.kind === 'burrower'
-          ? e.burrowed
-            ? this.atlas.burrowerMoundTextures[frame]
-            : this.atlas.burrowerTextures[frame]
-          : e.kind === 'attracted'
-            ? this.atlas.attractedTextures[frame]
-            : e.kind === 'flyer'
-              ? this.atlas.flyerTextures[Math.floor(this.animTime * 11 + e.id) & 1]
-              : e.kind === 'tank'
-                ? this.atlas.tankTextures[Math.floor(this.animTime * 3) & 1]
-                : isAnimal(e.kind)
-                  ? this.atlas.animalTextures[e.kind][e.kind === 'rockback' || (e.kind === 'grazer' && !e.angrySeconds) ? Math.floor(this.animTime * 3) & 1 : frame]
-                : e.kind === 'spore'
-                  ? this.atlas.sporeTextures[Math.floor(this.animTime * 3) & 1]
-                  : this.atlas.chargerTextures[frame];
-
       let vis = this.enemyVisuals.get(e.id);
       if (!vis) {
-        const sp = new Sprite(tex);
-        sp.anchor.set(0.5, 0.82);
+        const sp = new Sprite();
         this.actors.addChild(sp);
         vis = { sprite: sp, x: e.x, y: e.y, wasBurrowed: Boolean(e.burrowed), motion: { speed: 0, velX: 0, lunge: 0, hit: 0, age: 0, lastAttack: e.attackTimer } };
         this.enemyVisuals.set(e.id, vis);
@@ -165,23 +149,26 @@ export abstract class SceneCreatures extends SceneFightEvents {
       }
       vis.wasBurrowed = Boolean(e.burrowed);
 
-      vis.sprite.texture = tex;
-      const facing = e.facingX >= 0 ? 1 : -1;
-      const pose = enemyPose(e.kind, e.id, this.animTime, facing, m);
-      vis.sprite.x = vis.x * TILE_PX + pose.x;
-      vis.sprite.rotation = e.burrowed ? 0 : pose.rot;
+      const facing = e.facingX >= 0 ? 1 : -1, stance = beastOf(vis.sprite, e.burrowed ? 'mound' : e.kind, e.id, !!(e.boss || e.leader || e.den || e.warden) && !e.burrowed);
+      this.moveBody(stance, m, vis.x - fromX, vis.y - fromY, frozen ? 0 : dt, e.kind);
+      if (m.lunge > 0 || m.age <= dt || e.prowl === 'aim') stance.heading = e.heading ?? this.toward(sim, e, facing);
+      stance.angry = !e.wild || !!e.angrySeconds; stance.ready = e.prowl === 'aim' ? Math.min(1, stance.ready + dt * 3) : Math.max(0, stance.ready - dt * 6);
+      if (e.kind === 'tank' && e.heading !== undefined) stance.heading = e.heading;
+      const push = (Math.sin(Math.PI * m.lunge / LUNGE_SEC) * 5 - m.hit / HIT_SEC * 2.6) / TILE_PX, px = vis.x + Math.cos(stance.heading) * push, py = vis.y + 0.18 + Math.sin(stance.heading) * push;
+      vis.sprite.x = px * TILE_PX;
       // 비행형은 땅에서 떠 있고 쪼을 때 내려온다.
-      const lift = e.kind === 'flyer' ? 11 + Math.sin(this.animTime * 4 + e.id) * 2 - Math.max(0, e.attackTimer - e.attackCooldown + 0.3) * 30 : 0;
-      vis.sprite.y = (vis.y + 0.18) * TILE_PX - lift + pose.y;
+      const lift = e.kind === 'flyer' ? 9 + Math.sin(this.animTime * 4 + e.id) * 2 - Math.max(0, e.attackTimer - e.attackCooldown + 0.3) * 24 : 0;
+      vis.sprite.y = py * TILE_PX - lift;
       // 공성 대장은 크고 붉게 보인다.
       const size = e.hive ? 3.6 : e.den ? 2.2 : e.warden ? 1.7 : e.boss === 'mother' ? 3.2 : e.boss ? 2.4 : e.leader ? 1.7 : e.rare ? 1.35 : 1;
-      vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
+      const pop = popScale(m.age), dent = m.hit / HIT_SEC * 0.16;
+      vis.sprite.scale.set(facing * size * (pop.x + dent), size * (pop.y - dent));
       if (e.lv && isAnimal(e.kind) && !vis.tag) { vis.tag = this.animalTag(e.warden ? wardenName(e.kind) : `${e.rare ? '빛나는 ' : ''}${ANIMALS[e.kind].name}`, e.lv); this.crispWorld.addChild(vis.tag); }
       if (vis.tag) {
         vis.tag.visible = Math.hypot(e.x - sim.player.x, e.y - sim.player.y) <= LEVEL_TAG_RANGE;
         vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX - this.rise(vis.x, vis.y) + (e.kind === 'rockback' ? 11 : 6) + (e.rare ? 2 : 0));
       }
-      vis.sprite.zIndex = e.burrowed ? (vis.y + 0.1) * 100 : (vis.y + 0.18) * 100;
+      vis.sprite.zIndex = py * 100;
       vis.sprite.tint = frozen ? 0xff6a6a : e.hurtFlashTimer > 0 ? 0xffb3b3 : e.burnSeconds ? 0xffb070 : e.chillSeconds ? 0x9fd8ff : e.bossPhase === 'stun' || e.bossPhase === 'land' ? 0xfff08a : e.boss === 'queen' ? 0xc99bff : e.boss === 'storm' ? 0x8fd8ff : e.boss === 'colossus' ? 0xb8c4d0 : e.boss === 'mother' ? 0xff6ad5 : e.boss ? 0xff7a5c : e.leader ? 0xff9d7a : e.rare ? 0xffe27a : 0xffffff;
     }
 
@@ -196,15 +183,26 @@ export abstract class SceneCreatures extends SceneFightEvents {
     this.dying.clear();
   }
 
+  /** 화면에서 움직인 만큼 다리를 놀리고 가는 쪽을 본다. */
+  private moveBody(s: Stance, m: EnemyMotion, dx: number, dy: number, dt: number, kind: EnemyKind): void {
+    s.time += dt; s.moving = Math.min(1, m.speed / 0.8); s.walk += dt * GAIT[kind] * Math.max(0.5, Math.min(1.6, m.speed / 1.6));
+    if (dt > 0 && Math.hypot(dx, dy) / dt > 0.35 && Math.hypot(dx, dy) < 1) s.heading = turnToward(s.heading, Math.atan2(dy, dx), 0.35);
+    s.lunge = Math.sin(Math.PI * m.lunge / LUNGE_SEC); s.hit = m.hit / HIT_SEC;
+  }
+  /** 달려들 때 보는 쪽: 가까운 사람, 없으면 좌우만 안다. */
+  private toward(sim: GameSimulation, e: EnemyEntity, facing: number): number {
+    const near = sim.getConnectedPlayers().filter((p) => p.layer === e.layer && Math.hypot(p.x - e.x, p.y - e.y) < 3).sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))[0];
+    return near ? Math.atan2(near.y - e.y, near.x - e.x) : facing > 0 ? 0 : Math.PI;
+  }
+
   /** 길들인 동물. 이름 앞에 하트를 붙여 야생과 가른다. */
   protected syncPets(sim: GameSimulation, dt: number): void {
-    const lerp = 1 - Math.exp(-14 * dt), frame = Math.floor(this.animTime * 7) & 1;
+    const lerp = 1 - Math.exp(-14 * dt);
     for (const pet of sim.pets) {
       if (pet.layer !== sim.player.layer) continue;
       let vis = this.petVisuals.get(pet.id);
       if (!vis) {
-        const sprite = new Sprite(this.atlas.animalTextures[pet.kind][0]);
-        sprite.anchor.set(0.5, 0.82);
+        const sprite = new Sprite();
         this.actors.addChild(sprite);
         const tag = this.animalTag(`♥ ${ANIMALS[pet.kind].name}`, pet.lv);
         this.crispWorld.addChild(tag);
@@ -221,11 +219,12 @@ export abstract class SceneCreatures extends SceneFightEvents {
       m.lastAttack = pet.attackTimer;
       m.lunge = Math.max(0, m.lunge - dt);
       m.age += dt;
-      const facing = pet.facingX >= 0 ? 1 : -1, pose = enemyPose(pet.kind, pet.id, this.animTime, facing, m), size = ridden ? 1 : 0.8;
-      vis.sprite.texture = this.atlas.animalTextures[pet.kind][m.speed > 0.4 ? frame : 0]!;
-      vis.sprite.position.set(vis.x * TILE_PX + pose.x, (vis.y + 0.18) * TILE_PX + pose.y);
-      vis.sprite.rotation = pose.rot;
-      vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
+      const facing = pet.facingX >= 0 ? 1 : -1, stance = beastOf(vis.sprite, pet.kind, pet.id), size = ridden ? 1.1 : 0.8;
+      this.moveBody(stance, m, vis.x - fromX, vis.y - fromY, dt, pet.kind);
+      if (m.lunge > 0) stance.heading = facing > 0 ? 0 : Math.PI;
+      if (ridden && rider) stance.heading = rider.aimAngleRad;
+      vis.sprite.position.set(vis.x * TILE_PX, (vis.y + (ridden ? 0.14 : 0.18)) * TILE_PX);
+      vis.sprite.scale.set(facing * size, size);
       vis.sprite.zIndex = (vis.y + (ridden ? 0.14 : 0.18)) * 100;
       vis.tag.visible = !ridden;
       vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX - this.rise(vis.x, vis.y) + 6);
@@ -284,20 +283,17 @@ export abstract class SceneCreatures extends SceneFightEvents {
   }
 
   protected syncNests(sim: GameSimulation): void {
-    const frame = Math.floor(this.animTime * 3) & 1;
     const seen = new Set<number>();
     for (const n of sim.nests) {
       if (n.layer !== sim.player.layer) continue;
       seen.add(n.id);
-      const tex = this.atlas.nestTextures[n.sizeTier][frame];
-      let sp = this.nestSprites.get(n.id);
+            let sp = this.nestSprites.get(n.id);
       if (!sp) {
-        sp = new Sprite(tex);
-        sp.anchor.set(0.5, 0.72);
+        sp = new Sprite();
         this.actors.addChild(sp);
         this.nestSprites.set(n.id, sp);
       }
-      sp.texture = tex;
+      beastOf(sp, `nest_${n.sizeTier}`, n.id).time = this.animTime;
       sp.x = n.x * TILE_PX;
       sp.y = (n.y + 0.2) * TILE_PX;
       sp.zIndex = (n.y + 0.2) * 100;

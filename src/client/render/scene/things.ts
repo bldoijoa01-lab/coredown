@@ -1,8 +1,8 @@
-import { isAnimal } from '../../../core/simulation/wildlife';
 import { SKILLS } from '../../../core/simulation/skills';
 import { Sprite } from 'pixi.js';
 import { BALANCE, type GameSimulation, type TileCoord } from '../../../core';
 import { TILE_PX } from '../pixelSprites';
+import { beastOf } from './bodies';
 import { ScenePeople } from './people';
 
 /** 코어·포탑·사체·떨어진 가방·날아가는 것. */
@@ -12,8 +12,8 @@ export abstract class SceneThings extends ScenePeople {
     const coreCoord = sim.coreCoord;
     const drones = core?.repairDrones ?? [];
     while (this.repairDroneSprites.length < drones.length) {
-      const sp = new Sprite(this.atlas.repairDroneTexture);
-      sp.anchor.set(0.5, 0.5);
+      const sp = new Sprite();
+      beastOf(sp, 'drone', this.repairDroneSprites.length * 2);
       this.actors.addChild(sp);
       this.repairDroneSprites.push(sp);
     }
@@ -50,6 +50,7 @@ export abstract class SceneThings extends ScenePeople {
       sp.x = d.x * TILE_PX;
       sp.y = d.y * TILE_PX - 14 + bob;
       sp.zIndex = d.y * 100;
+      beastOf(sp, 'drone', 0).time = this.animTime + i;
       if (d.targetCoord) {
         this.entityFxGraphics
           .moveTo(sp.x, sp.y)
@@ -105,19 +106,15 @@ export abstract class SceneThings extends ScenePeople {
       seen.add(c.id);
       let sp = this.carcassSprites.get(c.id);
       if (!sp) {
-        const frames = c.kind === 'burrower' ? this.atlas.burrowerTextures : c.kind === 'attracted' ? this.atlas.attractedTextures
-          : c.kind === 'flyer' ? this.atlas.flyerTextures : c.kind === 'tank' ? this.atlas.tankTextures
-            : c.kind === 'spore' ? this.atlas.sporeTextures : isAnimal(c.kind) ? this.atlas.animalTextures[c.kind] : this.atlas.chargerTextures;
-        sp = new Sprite(frames[0]);
-        sp.anchor.set(0.5, 0.5);
-        sp.rotation = Math.PI / 2;
+        sp = new Sprite();
+        beastOf(sp, c.kind, c.id, false, true).heading = Math.PI / 2 + (c.id % 5 - 2) * 0.3;
         sp.tint = 0x8a8a9a;
         if (c.leader) sp.scale.set(1.6);
         this.actors.addChild(sp);
         this.carcassSprites.set(c.id, sp);
       }
       sp.x = c.x * TILE_PX;
-      sp.y = c.y * TILE_PX - 4;
+      sp.y = (c.y + 0.1) * TILE_PX;
       sp.zIndex = (c.y + 0.1) * 100;
       sp.alpha = Math.min(1, c.left / 15);
     }
@@ -138,14 +135,14 @@ export abstract class SceneThings extends ScenePeople {
       seen.add(bag.id);
       let sp = this.dropBagSprites.get(bag.id);
       if (!sp) {
-        sp = new Sprite(this.atlas.dropBagTexture);
-        sp.anchor.set(0.5, 0.78);
+        sp = new Sprite();
         this.actors.addChild(sp);
         this.dropBagSprites.set(bag.id, sp);
       }
       sp.x = bag.x * TILE_PX;
       sp.y = bag.y * TILE_PX - 2 + bob;
       sp.zIndex = bag.y * 100;
+      beastOf(sp, 'bag', bag.id).time = this.animTime;
     }
     for (const [id, sp] of this.dropBagSprites) {
       if (!seen.has(id)) {

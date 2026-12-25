@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SKIN_FRAGMENT, SKIN_VERTEX, SKIN_VERTEX_BODY, skinPaint, skinSheet } from './skins';
 
 /** 고정된 카메라가 내려다보는 각. 땅의 세로는 `TILT`배, 높이는 `RISEN`배로 보인다. */
 export const PITCH = 0.82, TILT = Math.sin(PITCH), RISEN = Math.cos(PITCH);
@@ -21,7 +22,7 @@ export const shared = {
   uJolt: { value: new THREE.Vector3(-999, -999, 0) },
 };
 
-interface Options { readonly map?: THREE.Texture; readonly sway?: boolean; readonly see?: boolean; readonly glow?: number; readonly flat?: boolean; readonly dim?: boolean }
+interface Options { readonly map?: THREE.Texture; readonly sway?: boolean; readonly see?: boolean; readonly glow?: number; readonly flat?: boolean; readonly dim?: boolean; /** 겉면의 결을 입힌다. 건물은 바닥 쪽이 어둡고 철판에 못이 박힌다. */ readonly skin?: 'building' | 'body' }
 type Program = Parameters<THREE.Material['onBeforeCompile']>[0];
 
 /** 횃불·코어·용암의 빛을 자리로 읽어 더한다. */
@@ -39,7 +40,7 @@ export function lamplit(shader: Program): void {
 }
 
 /** 해와 그림자를 받는 기본 재질에 불빛·바람·비침을 더한다. */
-export function solid({ map, sway, see = true, glow = 0, flat, dim }: Options = {}): THREE.MeshLambertMaterial {
+export function solid({ map, sway, see = true, glow = 0, flat, dim, skin }: Options = {}): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...(map ? { map, alphaTest: 0.5, side: THREE.DoubleSide } : {}), ...(flat ? { flatShading: true } : {}), ...(dim ? { color: '#7d828d' } : {}) });
   material.onBeforeCompile = (shader) => {
     lamplit(shader);
@@ -50,7 +51,9 @@ export function solid({ map, sway, see = true, glow = 0, flat, dim }: Options = 
         ${sway ? `float gust = sin(uTime * 1.3 - root.x * .35 + root.y * .2) * .5 + sin(uTime * 2.7 + root.x + position.y * 2.) * .25;
         transformed.xz += vec2(gust, gust * .4) * .055 * position.y;` : ''}
       #endif`);
+    if (skin) shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', '').replace('#include <common>', SKIN_VERTEX).replace('#include <begin_vertex>', SKIN_VERTEX_BODY);
     let fragment = shader.fragmentShader;
+    if (skin) { shader.uniforms.uSkins = { value: skinSheet() }; fragment = fragment.replace('#include <common>', SKIN_FRAGMENT).replace('#include <color_fragment>', skinPaint(skin === 'building')).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (vSkin > 14.5) totalEmissiveRadiance += diffuseColor.rgb;'); }
     // 잎과 풀은 앞뒤 어느 쪽에서 봐도 같은 볕을 받는다.
     if (map) fragment = fragment.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
     if (glow) fragment = fragment.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ${glow.toFixed(2)};`);
@@ -62,7 +65,7 @@ export function solid({ map, sway, see = true, glow = 0, flat, dim }: Options = 
     }
     shader.fragmentShader = fragment;
   };
-  material.customProgramCacheKey = () => `${!!map}${!!sway}${see}${glow}${!!flat}`;
+  material.customProgramCacheKey = () => `${!!map}${!!sway}${see}${glow}${!!flat}${skin}`;
   return material;
 }
 

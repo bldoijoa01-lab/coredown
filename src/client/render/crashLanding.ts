@@ -1,6 +1,6 @@
-import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { Container, Graphics, Sprite } from 'pixi.js';
+import type { Stance } from '../three/cast';
 import { TILE_PX } from './pixelSprites';
-import { UPRIGHT } from './scene/shared';
 
 /** 화면에 내려앉기까지, 먼지가 가라앉기까지, 해치가 열리기까지, 조종사가 걸어 나오기까지(초). */
 const FALL = 1.6;
@@ -30,13 +30,15 @@ export class CrashLanding {
   private readonly ship = { x: 0, y: 0 };
   private readonly hatch = new Graphics();
   private readonly walker = new Sprite();
+  private readonly stance: Stance;
   private time = 0;
   private touched = false;
 
-  constructor(private readonly source: Wreck, private readonly onTouchdown: () => void) {
-    this.walker.anchor.set(0.5, 0.88);
+  constructor(private readonly source: Wreck, private readonly onTouchdown: () => void, actors: Container, dress: (walker: Sprite) => Stance) {
     this.walker.visible = false;
-    this.container.addChild(this.under, this.hatch, this.over, this.walker);
+    this.container.addChild(this.under, this.hatch, this.over);
+    actors.addChild(this.walker);
+    this.stance = dress(this.walker);
   }
 
   public get done(): boolean { return this.time >= FALL + SETTLE + DOOR + WALK; }
@@ -45,11 +47,12 @@ export class CrashLanding {
 
   public destroy(): void {
     this.source.pose(0, 0, 0);
+    this.walker.destroy();
     this.container.destroy({ children: true });
   }
 
-  /** `home`은 조종사가 걸어가 설 자리(px), `pilot`은 그 캐릭터 그림. */
-  public update(dt: number, home: { x: number; y: number }, pilot: Texture): LandingFrame {
+  /** `home`은 조종사가 걸어가 설 자리(px). */
+  public update(dt: number, home: { x: number; y: number }): LandingFrame {
     this.time += dt;
     const t = this.time;
     const p = clamp(t / FALL);
@@ -114,10 +117,10 @@ export class CrashLanding {
     this.walker.visible = walk > 0;
     if (walk > 0) {
       const step = smooth(walk);
-      this.walker.texture = pilot;
-      this.walker.scale.y = UPRIGHT;
       this.walker.x = door.x + (home.x - door.x) * step;
-      this.walker.y = door.y + (home.y - door.y) * step - (walk < 1 ? Math.abs(Math.sin(walk * 18)) * 3 : 0);
+      this.walker.y = door.y + (home.y - door.y) * step;
+      this.walker.zIndex = this.walker.y / TILE_PX * 100;
+      Object.assign(this.stance, { time: t, walk: t * 10, moving: walk < 1 ? 1 : 0, heading: Math.atan2(home.y - door.y, home.x - door.x) });
       this.walker.alpha = clamp(walk * 5);
     }
 

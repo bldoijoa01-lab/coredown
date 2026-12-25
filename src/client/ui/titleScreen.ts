@@ -2,19 +2,22 @@ import { isTouchDevice } from '../input/touchControls';
 import { UPDATE_NOTES, unseenNotes, type UpdateNote } from '../updateNotes';
 import { DIFFICULTY_MODIFIERS, type WorldSlotMeta } from '../../core';
 import type { LobbyTab } from './lobbyModal';
+import { HAIRS, hairOf } from '../hair';
+import { personShot } from '../three/portrait';
 import type { GraphicsQuality } from '../render/atmosphereLayer';
 
 export const SUITS = ['#e8eef6', '#e39965', '#e96f79', '#dfc66e', '#77bb94', '#78bcd7', '#a797d8', '#9ba6ba'];
-export const VISORS = ['#8af7ed', '#f8dd82', '#f79bc4', '#9aafff', '#aff784', '#ffffff'];
 export interface FlightProfile { suit: string; visor: string; master: number; sfx: number; ambient: number; mute: boolean; graphics: GraphicsQuality; shake: boolean }
 export const QUALITY_LABELS: Record<GraphicsQuality, string> = { low: '낮음', medium: '보통', high: '높음' };
 export function readFlightProfile(): FlightProfile {
-  const defaults = { suit: SUITS[0]!, visor: VISORS[0]!, master: 1, sfx: 1, ambient: 1, mute: false, graphics: 'high' as GraphicsQuality, shake: true };
+  const defaults = { suit: SUITS[0]!, visor: HAIRS[0].color, master: 1, sfx: 1, ambient: 1, mute: false, graphics: 'high' as GraphicsQuality, shake: true };
   try {
     const saved = JSON.parse(localStorage.getItem('coredown-flight') ?? '{}');
     // 예전 설정에서 동적 조명을 끈 사람은 낮음으로 옮긴다.
     if (!saved.graphics && saved.lights === false) saved.graphics = 'low';
-    return { ...defaults, ...saved };
+    const profile = { ...defaults, ...saved };
+    profile.visor = hairOf(profile.visor).color;
+    return profile;
   } catch { return defaults; }
 }
 
@@ -165,11 +168,11 @@ export class TitleScreen {
     pin.input.addEventListener('keydown', (event) => { if (event.key === 'Enter') submit(login, (n, p) => account.login(n, p)); });
     this.panel.append(info, name.label, pin.label, login, register, status);
   }
+  private shot(): HTMLCanvasElement { return personShot(this.profile.suit, this.profile.visor, {}, 0.35, 64, 80); }
   private sync(): void {
     this.accountButton.textContent = this.callbacks.account.name ? '계정 · 로그인됨' : '로그인 · 회원가입';
     this.pilot.textContent = this.callbacks.name();
-    this.avatar.style.setProperty('--suit', this.profile.suit);
-    this.avatar.style.setProperty('--visor', this.profile.visor);
+    this.avatar.replaceChildren(this.shot());
   }
   save(): void { localStorage.setItem('coredown-flight', JSON.stringify(this.profile)); this.callbacks.apply(); this.sync(); }
   /** 마지막으로 본 뒤에 나온 내역이 있으면 한 번만 띄운다. 처음 온 플레이어에게는 다음 업데이트부터 보여 준다. */
@@ -201,16 +204,16 @@ export class TitleScreen {
   }
   appearance(): void {
     this.open('개척자 외형');
-    const preview = this.avatar.cloneNode() as HTMLElement;
+    const preview = this.avatar.cloneNode() as HTMLElement; preview.append(this.shot());
     const label = document.createElement('label'); label.textContent = '닉네임';
     const nick = document.createElement('input'); nick.className = 'lobby-input'; nick.value = this.callbacks.name(); nick.maxLength = 20; nick.name = 'callsign'; nick.autocomplete = 'off'; nick.spellcheck = false;
     nick.addEventListener('change', () => { this.callbacks.rename(nick.value.trim() || this.callbacks.name()); this.sync(); });
     label.append(nick); this.panel.append(preview, label);
-    for (const [key, colors, name] of [['suit', SUITS, '우주복'], ['visor', VISORS, '바이저']] as const) {
+    for (const [key, colors, name] of [['suit', SUITS, '옷'], ['visor', HAIRS.map((hair) => hair.color), '머리']] as const) {
       const field = document.createElement('fieldset'); const legend = document.createElement('legend'); legend.textContent = name; field.append(legend);
       colors.forEach((color, i) => {
         const control = button(`${name} 색상 ${i + 1}`, () => {
-          this.profile[key] = color; this.save(); preview.style.cssText = this.avatar.style.cssText;
+          this.profile[key] = color; this.save(); preview.replaceChildren(this.shot());
           field.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === control)));
         }, 'flight-swatch');
         control.setAttribute('aria-label', control.textContent!); control.setAttribute('aria-pressed', String(this.profile[key] === color)); control.style.background = color; control.textContent = ''; field.append(control);

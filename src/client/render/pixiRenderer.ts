@@ -20,7 +20,8 @@ import type { Workings } from '../three/structures';
 import { HeldEquipment } from './heldEquipment';
 import { PixelSpriteAtlas, TILE_PX } from './pixelSprites';
 import { CrashLanding } from './crashLanding';
-import { SLOW_LIMIT_SEC, airOf } from './scene/shared';
+import { SLOW_LIMIT_SEC } from './scene/shared';
+import { personOf } from './scene/bodies';
 import { SceneOverlays } from './scene/overlays';
 
 /**
@@ -51,10 +52,10 @@ export class PixiRenderer extends SceneOverlays {
     container.appendChild(this.canvas);
 
     this.atlas = new PixelSpriteAtlas();
-    this.playerSprite = new Sprite(this.atlas.playerTexture);
+    this.playerSprite = new Sprite();
     this.playerSprite.anchor.set(0.5, 0.88);
     this.heldEquipment = new HeldEquipment();
-    this.actors.addChild(this.playerSprite, this.heldEquipment.sprite);
+    this.actors.addChild(this.playerSprite);
 
     this.proposalBannerText = new Text({
       text: '',
@@ -181,7 +182,7 @@ export class PixiRenderer extends SceneOverlays {
     const viewH = this.app.screen.height;
     const wreck = this.landingRequest && this.stage.wreck();
     if (this.landingRequest && wreck) {
-      this.landing = new CrashLanding(wreck, this.landingRequest);
+      this.landing = new CrashLanding(wreck, this.landingRequest, this.actors, (walker) => personOf(walker, sim.player));
       this.landingRequest = null;
       this.worldContainer.addChild(this.landing.container);
     }
@@ -190,8 +191,7 @@ export class PixiRenderer extends SceneOverlays {
     let zoom = this.zoom;
     if (this.landing) {
       const frame = this.landing.update(dt,
-        { x: sim.player.x * TILE_PX, y: (sim.player.y + 0.15) * TILE_PX },
-        this.atlas.getPlayerTexture(sim.player.color, sim.player.visorColor));
+        { x: sim.player.x * TILE_PX, y: (sim.player.y + 0.15) * TILE_PX });
       viewX += (this.landing.center.x - viewX) * frame.focus;
       viewY += (this.landing.center.y - viewY) * frame.focus;
       zoom *= frame.zoomScale;
@@ -229,9 +229,7 @@ export class PixiRenderer extends SceneOverlays {
     this.syncArrivals(sim, dt);
     this.findWorkers(sim);
     this.syncPlayerVisual(sim, dt);
-    this.work(sim.player, this.heldEquipment, this.playerSprite, dt);
-    this.heldEquipment.sprite.y -= airOf(sim.player);
-    if (this.playerMotion.rolling) this.heldEquipment.sprite.visible = false;
+    this.work(sim.player, this.heldEquipment, dt);
     this.syncRemotePlayers(sim, dt);
     this.syncEnemies(sim, dt);
     this.syncPets(sim, dt);
@@ -316,7 +314,6 @@ export class PixiRenderer extends SceneOverlays {
     for (const vis of this.remotePlayerVisuals.values()) {
       this.actors.removeChild(vis.sprite);
       vis.sprite.destroy();
-      vis.held.dispose();
       vis.label.destroy({ children: true });
     }
     this.remotePlayerVisuals.clear();
@@ -351,7 +348,6 @@ export class PixiRenderer extends SceneOverlays {
     }
     this.unsubscribers = [];
     this.clearDynamicSprites();
-    this.heldEquipment.dispose();
     this.stage.dispose();
     this.atmosphere.dispose();
     this.atlas.dispose();

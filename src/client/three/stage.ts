@@ -286,7 +286,7 @@ export class Stage {
 
   /** 합류한 사람을 내려 주는 배. 자리는 타일, 높이는 화면 px가 아니라 칸이다. */
   public shuttle(): { place(x: number, y: number, lift: number): void; drop(): void } {
-    const model = shuttleModel(), node = new THREE.Group(), body = new THREE.Mesh(model.body, solid({ flat: true, see: false })), lit = new THREE.Mesh(model.lit!, solid({ flat: true, glow: 1.5, see: false }));
+    const model = shuttleModel(), node = new THREE.Group(), body = new THREE.Mesh(model.body, solid({ flat: true, see: false, skin: 'building' })), lit = new THREE.Mesh(model.lit!, solid({ flat: true, glow: 1.5, see: false }));
     body.castShadow = true; node.add(body, lit); this.scene.add(node);
     return { place: (x, y, lift) => { node.position.set(x, this.ground.stand(x, y) + lift, y); }, drop: () => { this.scene.remove(node); model.body.dispose(); model.lit!.dispose(); } };
   }

@@ -28,7 +28,7 @@ export const CREW_OWNED_LIMIT = 3;
 /** 한 사람의 목록에 담기는 방. */
 export const CREW_LIST_LIMIT = 10;
 
-/** 대기실 안의 위치(0~1)와 우주복 색. */
+/** 대기실 안의 위치(0~1)와 옷·머리 색. */
 export interface CrewAvatar {
   readonly x: number;
   readonly y: number;
