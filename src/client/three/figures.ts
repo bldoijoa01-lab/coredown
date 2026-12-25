@@ -58,7 +58,7 @@ export function flesh(): THREE.MeshLambertMaterial {
     lamplit(shader); shader.uniforms.uSkins = { value: skinSheet() };
     shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', '').replace('#include <common>', SKIN_VERTEX).replace('#include <begin_vertex>', SKIN_VERTEX_BODY);
     shader.fragmentShader = shader.fragmentShader.replace('.rgb * uLampPower;', '.rgb * uLampPower + diffuseColor.rgb * (uLampPower * .13 + (vSkin > 14.5 ? .95 : .06));')
-      .replace('#include <common>', SKIN_FRAGMENT).replace('#include <color_fragment>', skinPaint(false)).replace('#include <alphatest_fragment>', WEAVE)
+      .replace('#include <common>', SKIN_FRAGMENT).replace('#include <color_fragment>', skinPaint).replace('#include <alphatest_fragment>', WEAVE)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n if (vSkin < 14.5) diffuseColor.rgb *= mix(.42, 1., smoothstep(.1, .42, normal.z));');
   };
   material.customProgramCacheKey = () => 'flesh';

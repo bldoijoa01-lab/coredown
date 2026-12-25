@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { TileObjectType as O } from '../../core';
+import { BLOCK } from './blocks';
 import { Sculpt, type V3 } from './shapes';
 
 /** 건물에 덧붙이는 살림: 창문, 통나무 더미, 자루, 배관, 난간. `models.ts`의 뼈대 위에 얹는다. */
@@ -59,7 +60,7 @@ function turret(m: Sculpt, kind: string): void {
 
 /** 그 건물에 덧붙일 살림. 없으면 null. */
 export function trims(object: O, kind: string | undefined, w: number, d: number): THREE.BufferGeometry | null {
-  const m = new Sculpt();
+  const m = new Sculpt(); m.fine = BLOCK;
   switch (object) {
     case O.Core: ring(m, 0.76, 12, 0.11, 'stone'); bolts(m, 0.52, 0.52, 8); pipe(m, [[-0.55, 0.36, 0.42], [-0.62, 0.62, 0.2], [-0.34, 0.6, 0.1]], 0.04); pipe(m, [[0.55, 0.46, 0.42], [0.62, 0.66, 0.2], [0.34, 0.6, 0.1]], 0.04, '#7f9ab8'); m.as('metal').box(0, 0.32, 0.5, 0.36, 0.24, 0.05, IRON, 0.02).as('lit').box(-0.08, 0.42, 0.53, 0.06, 0.06, 0.03, '#7dffa8').box(0.08, 0.42, 0.53, 0.06, 0.06, 0.03, '#ffbe55').as(); break;
     case O.Workbench:

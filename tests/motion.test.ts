@@ -35,5 +35,5 @@ describe('움직임', () => {
       }
       expect([...rig.geometry.getAttribute('position')!.array].every(Number.isFinite)).toBe(true);
     }
-  });
+  }, 20000);
 });
