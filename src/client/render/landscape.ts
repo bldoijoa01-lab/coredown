@@ -19,6 +19,10 @@ const FINE = 4, BLOCK = 16, GRID = BLOCK * FINE + 1, BLOCKS = 120;
 const CELL = D / FINE;
 /** 지대의 성질을 재는 간격(타일). */
 const ZONE = 4;
+/** 칸이나 조각의 자리를 숫자 하나로. 세계가 끝없이 이어지므로 넉넉히 벌린다. */
+const slot = (x: number, y: number): number => (y + 2 ** 21) * 2 ** 22 + x + 2 ** 21;
+/** 걸어간 만큼 쌓이는 기억의 한도. 넘으면 비우고 다시 잰다. */
+const KEPT = 60000;
 /** 가장자리 바위와 그늘을 찾아보는 거리(도트). */
 const EDGE = 8;
 
@@ -85,7 +89,7 @@ export class Landscape {
   private openBlock: readonly Float32Array[] | null = null;
   private blockKey = NaN;
   private open(bx: number, by: number): readonly Float32Array[] {
-    const key = (by + 512) * 1024 + bx + 512;
+    const key = slot(bx, by);
     if (key !== this.blockKey) {
       let block = this.blocks.get(key);
       if (!block) {
@@ -140,8 +144,9 @@ export class Landscape {
     if (Math.hypot(x, y) < REACH) return HOME;
     const gx = Math.floor(x / ZONE), gy = Math.floor(y / ZONE), u = x / ZONE - gx, v = y / ZONE - gy, share: [number, number, number, number] = [0, 0, 0, 0];
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
-      const key = (gy + j + 512) * 1024 + gx + i + 512, part = (i ? u : 1 - u) * (j ? v : 1 - v);
+      const key = slot(gx + i, gy + j), part = (i ? u : 1 - u) * (j ? v : 1 - v);
       let biome = this.zones.get(key);
+      if (biome === undefined && this.zones.size > KEPT) this.zones.clear();
       if (biome === undefined) this.zones.set(key, biome = this.world.generator.generateTile((gx + i) * ZONE, (gy + j) * ZONE, 0).biome);
       const at: number = biome === BiomeType.LandingPlains ? 0 : biome === BiomeType.VolcanicZone ? 1 : biome === BiomeType.GlowingForest ? 2 : biome === BiomeType.DeepRocks ? 3 : -1;
       if (at >= 0) share[at as 0] += part;
@@ -242,7 +247,7 @@ export class Landscape {
   /** 처음부터 나무나 열매 덤불이 있던 칸인지. 베어 내도 물길이 바뀌지 않는다. */
   private rootedTree(x: number, y: number): boolean {
     if (Math.abs(x) <= REACH && Math.abs(y) <= REACH) return this.trees.has(this.id(x, y));
-    const key = (y + 512) * 1024 + x + 512;
+    const key = slot(x, y);
     let tree = this.wild.get(key);
     if (tree === undefined) {
       if (this.wild.size > 20000) this.wild.clear();
@@ -288,8 +293,9 @@ export class Landscape {
   private readonly groves = new Map<number, Grove>();
   /** 그 자리 나무의 빛깔. */
   public grove(x: number, y: number): Grove {
-    const key = (y + 512) * 1024 + x + 512;
+    const key = slot(x, y);
     let grove = this.groves.get(key);
+    if (grove === undefined && this.groves.size > KEPT) this.groves.clear();
     if (grove === undefined) this.groves.set(key, grove = this.pickGrove(x, y));
     return grove;
   }

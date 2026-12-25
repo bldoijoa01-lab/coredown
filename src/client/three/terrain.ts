@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GroundType, TileObjectType, type WorldMap } from '../../core';
+import { GroundType, TRAINING, TileObjectType, type WorldMap } from '../../core';
 import { drawGround } from '../render/fineNature';
 import type { Landscape } from '../render/landscape';
 import { clamp, hash, smoothNoise } from '../render/pixelRefine';
@@ -95,16 +95,16 @@ export const water = new THREE.ShaderMaterial({
       color += vec3(1., .97, .8) * step(.982, spark) * step(.55, blink) * 1.1;
       color *= mix(.55, 1., min(getShadowMask(), cloudAt(vAt.xz)));
       // 물가의 불빛이 비쳐, 물결 따라 내 쪽으로 길게 부서진다.
-      float dash = noise(vec2(at.x * 1.6 + uTime * .25, at.y * 6.5 - uTime * .9));
+      float dash = noise(vec2(at.x * 4.2 + uTime * .3, at.y * 8.5 - uTime * .9)) * .7 + noise(vec2(at.x * 1.3 - uTime * .2, at.y * 3.1)) * .3;
       vec3 glint = vec3(0.);
       for (int i = 0; i < 4; i++) { float far = float(i) * .8; glint += texture2D(uLamps, (at + vec2((dash - .5) * (.6 + far * .7), -far) - uLampAt) / ${LAMP_SPAN.toFixed(1)} + .5).rgb * (1. - float(i) * .2); }
-      glint *= uLampPower * (.07 + .12 * step(.52, dash) + .28 * step(.68, dash) + min(foam, 1.) * .12);
+      glint = min(glint, vec3(1.6)) * uLampPower * (.06 + .09 * step(.54, dash) + .22 * step(.68, dash) + min(foam, 1.) * .12);
       gl_FragColor = vec4(color * uSun + glint, mix(.80, .95, clamp(foam, 0., 1.)));
       #include <colorspace_fragment>
     }`,
 });
 
-const SAND = [[222, 178, 92], [201, 152, 74], [168, 121, 63]] as const, FACE = [[150, 104, 66], [116, 78, 56], [88, 60, 50]] as const;
+const SAND = [[222, 178, 92], [201, 152, 74], [168, 121, 63]] as const, FACE = { stone: [[150, 104, 66], [116, 78, 56]], deep: [[112, 102, 128], [88, 80, 104]], basalt: [[84, 62, 56], [62, 46, 44]] } as const;
 const GROUND_EDGE = 0.9;
 
 /** 타일마다 2D와 같은 땅 그림을 옮기고, 기슭의 모래와 턱의 흙을 덧칠한다. */
@@ -113,9 +113,25 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
   canvas.width = canvas.height = CHUNK * DOTS;
   const ctx = canvas.getContext('2d')!, layer = ground.layer, at = (x: number, y: number): GroundType => { const to = { x: Math.floor(x), y: Math.floor(y), layer }; return world.isInBounds(to) ? world.getTile(to).ground : GroundType.RockFloor; };
   ctx.imageSmoothingEnabled = false;
+  /** 용암 칸 안의 한 점에서 가장 가까운 뭍의 종류와 거리. */
+  const shore = (x: number, y: number): [GroundType, number] => {
+    let side = GroundType.Lava, gap = 9;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const lx = Math.floor(x) + i, ly = Math.floor(y) + j, land = at(lx, ly); if (land === GroundType.Lava) continue;
+      const far = Math.hypot(Math.max(lx - x, x - lx - 1, 0), Math.max(ly - y, y - ly - 1, 0));
+      if (far < gap) { gap = far; side = land; }
+    }
+    return [side, gap];
+  };
   for (let ty = 0; ty < CHUNK; ty++, yield) for (let tx = 0; tx < CHUNK; tx++) {
     const wx = cx * CHUNK + tx, wy = cy * CHUNK + ty, own = at(wx, wy);
     if (!world.isInBounds({ x: wx, y: wy, layer })) { ctx.fillStyle = '#0a0f16'; ctx.fillRect(tx * DOTS, ty * DOTS, DOTS, DOTS); continue; }
+    if (layer > 0 && (Math.abs(wx) > TRAINING.HALF_W || Math.abs(wy) > TRAINING.HALF_H)) {
+      // 훈련장은 궤도 정거장 안이라 벽 밖은 우주다.
+      ctx.fillStyle = '#03060d'; ctx.fillRect(tx * DOTS, ty * DOTS, DOTS, DOTS);
+      for (let k = 0; k < 2; k++) if (hash(wx, wy, 41 + k) < 0.4) { ctx.fillStyle = k ? '#ffffff' : '#5f7f9a'; ctx.fillRect(tx * DOTS + Math.floor(hash(wx, wy, 43 + k) * 15), ty * DOTS + Math.floor(hash(wx, wy, 45 + k) * 15), 1, 1); }
+      continue;
+    }
     const lawn = new Set<number>(own === GroundType.Grass ? Array.from({ length: 64 }, (_, k) => k) : []);
     ctx.save(); ctx.scale(DOTS / 32, DOTS / 32);
     drawGround(ctx, own, wx, wy, 0, 0, 32, 32, tx * 32, ty * 32);
@@ -123,6 +139,16 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
       for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
         const x = wx + (i + 0.5) / 8, y = wy + (j + 0.5) / 8;
         const other = at(x + (smoothNoise(x * 1.6, y * 1.6, 31) - 0.5) * GROUND_EDGE * 2, y + (smoothNoise(x * 1.6, y * 1.6, 32) - 0.5) * GROUND_EDGE * 2);
+        if (own === GroundType.Lava) {
+          // 용암은 제 칸을 넘지 않고, 굳은 바위가 들쭉날쭉 파고든다. 닿는 자리는 검게 식었다.
+          const [side, gap] = shore(x, y);
+          if (gap < 0.5) {
+            const bite = gap - smoothNoise(x * 2.4, y * 2.4, 35) * 0.42 - hash(x * 8, y * 8, 36) * 0.06;
+            if (bite < 0) drawGround(ctx, side, wx, wy, i * 4, j * 4, 4, 4, tx * 32 + i * 4, ty * 32 + j * 4);
+            else if (bite < 0.13) { ctx.fillStyle = bite < 0.06 ? '#2a1412' : '#5e1f16'; ctx.fillRect(tx * 32 + i * 4, ty * 32 + j * 4, 4, 4); }
+          }
+          continue;
+        }
         if (other === own || other === GroundType.Lava) continue;
         drawGround(ctx, other, wx, wy, i * 4, j * 4, 4, 4, tx * 32 + i * 4, ty * 32 + j * 4);
         if (other === GroundType.Grass) lawn.add(j * 8 + i); else lawn.delete(j * 8 + i);
@@ -138,7 +164,7 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
       const x = wx + (i + 0.5) / 8, y = wy + (j + 0.5) / 8, rough = hash(x * 8, y * 8, 33), flow = ground.flow(x, y), [up, down] = ground.land.rises(x, y);
       const wet = flow > -0.42 + smoothNoise(x * 2, y * 2, 34) * 0.3, face = Math.min(Math.abs(up), Math.abs(down)) < 0.17;
       if (!wet && !face) continue;
-      const [r, g, b] = (wet ? SAND : FACE)[wet && flow > 0.3 ? 2 : rough < 0.25 ? 1 : 0]!;
+      const [r, g, b] = wet ? SAND[flow > 0.3 ? 2 : rough < 0.25 ? 1 : 0]! : FACE[ground.land.rock(x - 0.5, y - 0.5)][rough < 0.25 ? 1 : 0]!;
       ctx.fillStyle = `rgb(${r},${g},${b})`;
       ctx.fillRect(tx * DOTS + i * 2, ty * DOTS + j * 2, 2, 2);
     }

@@ -100,7 +100,7 @@ export abstract class HudStatus extends HudSettings {
     const known = this.lastWeather?.sim === sim ? this.lastWeather.weather : 'clear';
     if (known !== sim.weather) this.showToast(`함선 AI · ${WEATHER_NOTICES[sim.weather]}`, 4);
     this.lastWeather = { sim, weather: sim.weather };
-    const caption = keyLabel(`${floorName(sim.player.layer) ?? BIOME_NAMES[tile.biome]} · M`);
+    const caption = keyLabel(`${floorName(sim.player.layer) ?? (sim.player.layer > 0 ? '궤도 정거장' : BIOME_NAMES[tile.biome])} · M`);
     if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
     this.renderSettings(sim, visualSig);
     this.buildingPanel.update(sim);

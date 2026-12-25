@@ -192,9 +192,10 @@ export function stacked({ rocky = false, glow = 0, sway = false, low = false }: 
         }
         // 흙빛 바위에만 이끼가 낀다. 지하의 보랏빛 돌과 화산의 검은 돌은 맨살이다.
         float damp = sin(spot.x * 1.1 + sin(spot.y * .7) * 1.6) + sin(spot.y * 1.7 - spot.x * .6) + (fract(sin(dot(floor(spot * ${DOT}.), vec2(12.9898, 78.233))) * 43758.5453) - .5) * 1.3;
-        if (vColor.r > vColor.b * 2. && facing.y > .55 && damp > .75) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .27, .06) * (.7 + dot(diffuseColor.rgb, vec3(.8))), damp > 1.15 ? .85 : .45);` : ''}`)
+        damp -= (1. - smoothstep(1.5, 2.2, vColor.r / max(vColor.b, .001))) * 4.;
+        if (facing.y > .55 && damp > .75) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .27, .06) * (.7 + dot(diffuseColor.rgb, vec3(.8))), damp > 1.15 ? .85 : .45);` : ''}`)
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize((viewMatrix * vec4(facing, 0.)).xyz); vec3 nonPerturbedNormal = normal;');
-    if (glow) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ${sway ? `(smoothstep(.3, .95, texture2D(map, vMapUv).g) * ${(glow * 1.5).toFixed(2)} + .03)` : glow.toFixed(2)};`);
+    if (glow) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ${sway ? `(smoothstep(.3, .95, texture2D(map, vMapUv).g) * ${(glow * 1.5).toFixed(2)} + .03)` : glow.toFixed(2)};`).replace('.rgb * uLampPower;', '.rgb * uLampPower * .35;');
     if (!low && (sway || !glow)) peek(shader);
   };
   material.customProgramCacheKey = () => `stack${rocky}${glow}${sway}${low}`;

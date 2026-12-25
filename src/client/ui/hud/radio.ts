@@ -59,7 +59,7 @@ export abstract class HudRadio extends HudState {
       era: sim.era, rocketBuilt: !!sim.rocketState,
     });
     const step = sim.lessonOf(), night = sim.isNight() && sim.player.layer <= 0;
-    const lesson = step && !(step === 'job' && sim.player.layer <= 0 && (night || this.jobPanel.wasAsked)) ? lessonTask({ step, night, progress: sim.lessonProgress(), moved: this.walked, crates: sim.player.layer > 0 ? 0 : sim.cargoCratesLeft, count: (id) => sim.teamCount(id) }) : null;
+    const lesson = step && !(step === 'job' && sim.player.layer <= 0 && (night || this.jobPanel.wasAsked)) ? lessonTask({ step, night, training: sim.player.layer > 0, progress: sim.lessonProgress(), moved: this.walked, crates: sim.player.layer > 0 ? 0 : sim.cargoCratesLeft, count: (id) => sim.teamCount(id) }) : null;
     const task = lesson ?? alarm ?? early ?? handover;
     this.radioLater = !early && !lesson;
     this.starterCard.hidden = !task || this.jobPanel.isOpen || this.treePanel.isOpen || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();

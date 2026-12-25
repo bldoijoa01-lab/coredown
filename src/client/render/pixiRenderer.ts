@@ -169,6 +169,8 @@ export class PixiRenderer extends SceneOverlays {
     const me = sim.player;
     const watched = me.lifeState === 'downed' && sim.nights && !sim.fastForward && me.reviveProgress <= 0
       ? sim.getConnectedPlayers().find((o) => o.id !== me.id && o.isAlive && o.layer === me.layer) : undefined;
+    // 순간이동은 훑어 가지 않고 바로 그 자리로 옮긴다.
+    if (Math.hypot((watched ?? me).x - this.camX, (watched ?? me).y - this.camY) > 24) { this.camX = (watched ?? me).x; this.camY = (watched ?? me).y; }
     this.camX += ((watched ?? me).x - this.camX) * lerpFactor;
     this.camY += ((watched ?? me).y - this.camY) * lerpFactor;
 

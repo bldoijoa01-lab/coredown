@@ -36,6 +36,13 @@ export function cragHeight(world: WorldMap, ground: Ground, x: number, y: number
   return ground.level ? 0.7 + smoothNoise(x / 2.3, y / 2.3, 72) * 0.35 : 0.62 + deep * 0.17 + smoothNoise(x / 2.3, y / 2.3, 72) * 0.6;
 }
 
+const from = new THREE.Color(), to = new THREE.Color();
+/** 이어진 너럭바위의 색. 세 가지 돌빛 사이를 천천히 오가 칸마다 색이 끊기지 않는다. */
+function blend(stone: readonly string[], x: number, y: number): string {
+  const at = smoothNoise(x / 7, y / 7, 76) * 1.99, k = Math.floor(at);
+  return `#${from.set(stone[k]!).lerp(to.set(stone[k + 1]!), at - k).getHexString()}`;
+}
+
 /** 땅 한 조각에 나무·바위·풀을 심는다. 자리는 시드로만 정해져 다시 만들어도 같다. */
 export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number): Generator<void, Planted> {
   const props: Props = {}, lamps: Lamp[] = [], land = ground.land, layer = ground.layer, object = (x: number, y: number): O => { const to = { x, y, layer }; return world.isInBounds(to) ? world.getTile(to).object : O.Bedrock; };
@@ -48,7 +55,7 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
     const x = cx * CHUNK + tx, y = cy * CHUNK + ty, here = { x, y, layer };
     if (!world.isInBounds(here)) continue;
     const tile = world.getTile(here), what = tile.object, r = (n: number): number => hash(x, y, n), mx = x + 0.5, my = y + 0.5;
-    const stone = STONES[layer < -2 && layer > -4 ? 'deep' : layer < -3 ? 'basalt' : layer < 0 ? 'deep' : land.rock(x, y)], stoneOf = (n: number): string => stone[Math.floor(r(n) * 3)]!, bed = stone[Math.floor(smoothNoise(x / 4, y / 4, 76) * 2.99)]!;
+    const stone = STONES[layer < -2 && layer > -4 ? 'deep' : layer < -3 ? 'basalt' : layer < 0 ? 'deep' : land.rock(x, y)], stoneOf = (n: number): string => stone[Math.floor(r(n) * 3)]!, bed = blend(stone, x, y);
     const lamp = (color: string, radius: number, power: number, fire = false): void => { lamps.push({ x: mx, z: my, radius, color, power, seed: x * 13 + y * 7 + 1, fire }); };
     if (tile.ground === GroundType.Lava) { if ((x + y) % 2 === 0) lamp('#ff5e1f', 3, 0.7, true); } else if (tile.ground === GroundType.GeothermalVent) lamp('#ff8a2b', 3.6, 0.8, true);
     if (what === O.AlienTree || what === O.GlowTree || what === O.CrystalTree) {
@@ -78,7 +85,7 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
     else if (what === O.WildMushroom) { for (let k = 0; k < 3; k++) put('cap', x + 0.2 + r(k + 1) * 0.6, y + 0.2 + r(k + 5) * 0.6, 1, 1, r(k + 9) * 6, '#7ff0d8'); if (layer < 0) lamp('#8ff0e0', 3.2, 0.6); }
     else if (what === O.AlienGrass) { for (let k = 0; k < 6; k++) put('grass', x + r(k + 1), y + r(k + 11), 0.95, 1 + r(k + 21) * 0.7, r(k + 31) * 6, land.gold(mx, my) > 0.5 ? '#d8bf4a' : '#86b24a', 0.85 + r(k + 41) * 0.3); }
 
-    if (layer !== 0 && what === O.None && r(300) < 0.12 && tile.ground === GroundType.RockFloor) put('rockB', mx + r(301) - 0.5, my + r(302) - 0.5, 0.2 + r(303) * 0.25, 0.25, r(304) * 6, stoneOf(305));
+    if (layer < 0 && what === O.None && r(300) < 0.12 && tile.ground === GroundType.RockFloor) put('rockB', mx + r(301) - 0.5, my + r(302) - 0.5, 0.2 + r(303) * 0.25, 0.25, r(304) * 6, stoneOf(305));
     if (layer !== 0 || (what !== O.None && what !== O.AlienGrass && what !== O.AlienTree) || tile.ground === GroundType.Lava) continue;
     // 꾸밈: 강기슭의 돌과 풀, 턱을 두른 돌, 들판의 풀과 꽃.
     const lawn = tile.ground === GroundType.Grass, gold = land.gold(mx, my) > 0.5, green = gold ? ['#cdb543', '#dcc65a', '#b9a83c'] : ['#6f9f3e', '#87b047', '#4f8a48'];

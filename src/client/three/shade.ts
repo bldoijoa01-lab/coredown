@@ -55,6 +55,8 @@ export function lamplit(shader: Program, sides = true): void {
       vec2 lampWay = vec2(dot(lampAt(vLampAt + vec2(.8, 0.)), vec3(1.)), dot(lampAt(vLampAt + vec2(0., .8)), vec3(1.))) - lampSum;
       vec3 lampFace = inverseTransformDirection(normal, viewMatrix);
       lampHere *= max(.3, 1. + dot(lampFace.xz, lampWay / (length(lampWay) + .02)) * .7);` : ''}
+      // 불빛이 여럿 겹쳐도 도트의 결이 하얗게 날아가지 않게 부드럽게 누른다.
+      float lampTop = max(max(lampHere.r, lampHere.g), max(lampHere.b, .001)), lampOver = max(0., lampTop - .8); lampHere *= (lampTop - lampOver + lampOver / (1. + lampOver * 1.6)) / lampTop;
       totalEmissiveRadiance += lampSkin * lampHere.rgb * uLampPower;`);
 }
 
