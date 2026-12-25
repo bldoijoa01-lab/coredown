@@ -60,7 +60,7 @@ export interface IGameTransport {
   requestTakeOff(index: number): void;
   requestRecall(): void;
   requestTrade(event: number, index: number): void;
-  requestManageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect'): void;
+  requestManageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect' | 'upgrade'): void;
   requestPickResearch(id: ResearchId | null): void;
   requestUpgradeBuilding(x: number, y: number): void;
   /** 함정·포탑 손보기(건설 10·25). */
@@ -280,7 +280,7 @@ export class LocalTransport implements IGameTransport {
     this.sim.travelOutpost(to);
   }
 
-  public requestManageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect'): void {
+  public requestManageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect' | 'upgrade'): void {
     this.sim.manageOutpost(x, y, op);
   }
 

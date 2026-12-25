@@ -3,7 +3,7 @@ import { TileObjectType } from '../../core';
 import { NO_OUTFIT, type Outfit } from '../../core/combat/outfit';
 import { lookOf } from './outfitLook';
 import type { WildKind } from '../../core';
-import { fineAttracted, fineBeast, fineBurrower, fineCavebear, fineFiremane, fineRockback, fineSpitter, fineGrazer, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
+import { fineAttracted, fineBeast, fineBurrower, fineCavebear, fineFrosthorn, fineFiremane, fineRockback, fineSpitter, fineGrazer, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
 import { fineBerryBush, fineCrystalTree, fineRock } from './fineNature';
 import { WAVE_FRAMES, birch, crag, fir, frond, glowCap, glowOak, glowWillow, oak, spruce, type Colour, type Glow } from './forest';
 import { landscape, type Grove } from './landscape';
@@ -125,7 +125,7 @@ const ROCK_LUMPS: Partial<Record<TileObjectType, readonly [string, string, strin
 
 export function isRockWall(obj: TileObjectType): boolean {
   return obj === TileObjectType.StoneWall || obj === TileObjectType.CopperOreWall || obj === TileObjectType.IronOreWall ||
-    obj === TileObjectType.RareOreWall || obj === TileObjectType.BlackIronWall || obj === TileObjectType.CoalWall || obj === TileObjectType.TinWall ||
+    obj === TileObjectType.RareOreWall || obj === TileObjectType.BlackIronWall || obj === TileObjectType.FrostIronWall || obj === TileObjectType.CoalWall || obj === TileObjectType.TinWall ||
     obj === TileObjectType.QuartzWall || obj === TileObjectType.Bedrock || ROCK_LUMPS[obj] !== undefined;
 }
 
@@ -145,6 +145,7 @@ const ROCK_ORES: Partial<Record<TileObjectType, readonly [string, string]>> = {
   [TileObjectType.IronOreWall]: ['#b8cde8', '#ffffff'],
   [TileObjectType.RareOreWall]: ['#b06cff', '#f0c4ff'],
   [TileObjectType.BlackIronWall]: ['#26335f', '#8fb4ff'],
+  [TileObjectType.FrostIronWall]: ['#43b9e6', '#f0fdff'],
   [TileObjectType.CoalWall]: ['#14161c', '#6b7482'],
   [TileObjectType.TinWall]: ['#8fd0ab', '#e6fff0'],
   [TileObjectType.QuartzWall]: ['#dcc8ff', '#ffffff'],
@@ -1074,7 +1075,7 @@ export class PixelSpriteAtlas {
     ];
     this.turretBarrelTexture = toNearestTexture(buildTurretBarrelCanvas());
     const pair = (draw: (frame: number) => HTMLCanvasElement): readonly Texture[] => [toNearestTexture(draw(0)), toNearestTexture(draw(1))];
-    this.animalTextures = { grazer: pair(fineGrazer), beast: pair(fineBeast), rockback: pair(fineRockback), spitter: pair(fineSpitter), firemane: pair(fineFiremane), cavebear: pair(fineCavebear) };
+    this.animalTextures = { grazer: pair(fineGrazer), beast: pair(fineBeast), rockback: pair(fineRockback), spitter: pair(fineSpitter), firemane: pair(fineFiremane), cavebear: pair(fineCavebear), frosthorn: pair(fineFrosthorn) };
     this.chargerTextures = [
       toNearestTexture(fineCharger(0)),
       toNearestTexture(fineCharger(1)),
@@ -1173,7 +1174,7 @@ export class PixelSpriteAtlas {
         return this.glowTreeTextures[animFrame % WAVE_FRAMES]!;
       case TileObjectType.CrystalTree:
         return this.crystalTreeTexture;
-      case TileObjectType.StoneWall: case TileObjectType.CopperOreWall: case TileObjectType.IronOreWall: case TileObjectType.RareOreWall: case TileObjectType.BlackIronWall:
+      case TileObjectType.StoneWall: case TileObjectType.CopperOreWall: case TileObjectType.IronOreWall: case TileObjectType.RareOreWall: case TileObjectType.BlackIronWall: case TileObjectType.FrostIronWall:
       case TileObjectType.CoalWall: case TileObjectType.TinWall: case TileObjectType.QuartzWall:
       case TileObjectType.CrystalLump: case TileObjectType.IronLump: case TileObjectType.TitaniumLump: case TileObjectType.GlitterRock:
         return this.getRockTexture(obj, wx, wy, 0);

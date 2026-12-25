@@ -1,3 +1,4 @@
+import type { PetRecord } from './pets';
 import { cloneTree, renumberTree, type TreeState } from './statTree';
 import type { UsedLot } from '../items/materialLevel';
 import type { StatId } from './skills';
@@ -156,6 +157,8 @@ export interface NightState {
   jobs?: Record<string, StatId>;
   /** 스탯 트리. 키는 `tree:이름`이다. 이 칸이 없으면 트리 전의 저장이다. */
   trees?: Record<string, TreeState>;
+  /** 이름마다 길들인 동물. 키는 `pet:이름`. */
+  pets?: Record<string, PetRecord>;
   /** 배우기 진도(LESSON). 키는 `lesson:이름`이다. */
   lessons?: Record<string, number>;
   /** 철거해서 다시 지어도 건설 경험을 주지 않을 건물 수. */
@@ -196,7 +199,7 @@ export const createNights = (): NightState => ({
 });
 
 export const cloneNights = (n: NightState): NightState => ({
-  ...n, mastery: n.mastery && { ...n.mastery }, skills: n.skills && { ...n.skills }, stats: n.stats && { ...n.stats }, levels: n.levels && { ...n.levels }, jobs: n.jobs && { ...n.jobs }, lessons: n.lessons && { ...n.lessons }, trees: n.trees && Object.fromEntries(Object.entries(n.trees).map(([k, t]) => [k, cloneTree(t)])), razed: n.razed && { ...n.razed }, cheap: n.cheap && { ...n.cheap }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
+  ...n, mastery: n.mastery && { ...n.mastery }, skills: n.skills && { ...n.skills }, stats: n.stats && { ...n.stats }, levels: n.levels && { ...n.levels }, pets: n.pets && { ...n.pets }, jobs: n.jobs && { ...n.jobs }, lessons: n.lessons && { ...n.lessons }, trees: n.trees && Object.fromEntries(Object.entries(n.trees).map(([k, t]) => [k, cloneTree(t)])), razed: n.razed && { ...n.razed }, cheap: n.cheap && { ...n.cheap }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
     kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o, ...(o.forge ? { forge: { ...o.forge, mats: [...o.forge.mats], ...(o.forge.part ? { part: { ...o.forge.part } } : {}) } } : {}) })), workshops: n.workshops && [...n.workshops],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
     outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events), sites: n.sites?.map((s) => ({ ...s })),
@@ -336,7 +339,7 @@ export function attackCount(attack: NightAttack, scale: number, noise: number, a
 /** k번째 차수의 몫. 나머지는 뒤 차수로 몰려 마지막이 가장 크다. */
 export const waveShare = (total: number, waves: number, k: number): number => Math.floor(total / waves) + (k >= waves - (total % waves) ? 1 : 0);
 
-const GROWTH = ['stats', 'levels', 'jobs', 'lessons', 'trees', 'skills', 'mastery'] as const;
+const GROWTH = ['stats', 'levels', 'jobs', 'lessons', 'trees', 'skills', 'pets', 'mastery'] as const;
 const ownerOf = (key: string): string => key.slice(key.indexOf(':') + 1);
 /** 그 이름으로 쌓은 스탯·레벨·직업·트리·배우기·숙련이 있는지. */
 export const hasGrowth = (n: NightState, name: string): boolean => GROWTH.some((k) => Object.keys(n[k] ?? {}).some((key) => (k === 'mastery' ? key : ownerOf(key)) === name));

@@ -570,7 +570,7 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.travelOutpost(to);
   }
 
-  public requestManageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect'): void {
+  public requestManageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect' | 'upgrade'): void {
     this.sim.manageOutpost(x, y, op);
   }
 
@@ -1043,7 +1043,7 @@ export class WebRtcClientTransport implements IGameTransport {
     this.sendAction({ type: 'travel_outpost', to });
   }
 
-  public requestManageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect'): void {
+  public requestManageOutpost(x: number, y: number, op: 'mine' | 'fort' | 'link' | 'collect' | 'upgrade'): void {
     this.sendAction({ type: 'manage_outpost', x, y, op });
   }
 

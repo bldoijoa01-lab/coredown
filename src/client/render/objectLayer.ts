@@ -626,6 +626,10 @@ export class ObjectLayer {
           this.lights.push({
             worldX: wx + 0.5, worldY: wy + 0.45, radiusTiles: 2.2, colorHex: '#7fa2ff', bloomHex: 0x5d86ff, intensity: 0.6, flickerSeed: wx * 23 + wy * 11,
           });
+        } else if (tile.object === TileObjectType.FrostIronWall) {
+          this.lights.push({
+            worldX: wx + 0.5, worldY: wy + 0.45, radiusTiles: 2.6, colorHex: '#b8f2ff', bloomHex: 0x8fe4ff, intensity: 0.7, flickerSeed: wx * 23 + wy * 11,
+          });
         } else if (tile.object === TileObjectType.RareOreWall) {
           this.lights.push({
             worldX: wx + 0.5,

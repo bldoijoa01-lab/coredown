@@ -24,6 +24,8 @@ export enum GroundType {
   VolcanicFloor = 3,
   Lava = 4,
   GeothermalVent = 5,
+  /** 지하 3층의 얼음. */
+  Ice = 6,
 }
 
 export enum TileObjectType {
@@ -115,6 +117,8 @@ export enum TileObjectType {
   /** 연결 없이 가까운 떼에 돌을 던지는 함정. 밟고 지나갈 수 있다. */
   StoneThrower = 96,
   SteelWall = 97,
+  /** 지하 3층의 광맥. */
+  FrostIronWall = 98,
   /** 큰 건물이 차지하는 나머지 칸. 진짜 건물은 `part`가 가리키는 기준 칸에 있다. */
   BuildingPart = 70,
   /** 방어 건물. 문은 우리만 지나가고, 가시·늪은 밟고 지나갈 수 있다. */

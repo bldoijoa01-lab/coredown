@@ -1,3 +1,4 @@
+import type { PetEntity } from '../simulation/pets';
 import type { Climate } from '../simulation/climate';
 import type { Outfit } from '../combat/outfit';
 import { type PackedStock } from '../items/materialLevel';
@@ -113,7 +114,7 @@ export type PlayerAction =
   | { type: 'take_off'; index: number }
   | { type: 'recall' }
   | { type: 'trade'; event: number; index: number }
-  | { type: 'manage_outpost'; x: number; y: number; op: 'mine' | 'fort' | 'link' | 'collect' }
+  | { type: 'manage_outpost'; x: number; y: number; op: 'mine' | 'fort' | 'link' | 'collect' | 'upgrade' }
   | { type: 'pick_research'; id: string | null }
   | { type: 'upgrade_building'; x: number; y: number }
   | { type: 'tune_building'; x: number; y: number }
@@ -190,6 +191,8 @@ export interface SerializedPlayerLiveState {
   readonly rushCooldown?: number;
   readonly parryTimer?: number;
   readonly parryCooldown?: number;
+  readonly whirlTimer?: number;
+  readonly whirlCooldown?: number;
   readonly aimAngleRad: number;
   readonly activeHotbarSet: 0 | 1;
   readonly selectedHotbarIndex: number;
@@ -250,6 +253,7 @@ export interface StatePacket {
   readonly projectiles: readonly ProjectileEntity[];
   readonly grenades: readonly GrenadeEntity[];
   readonly mines?: readonly MineEntity[];
+  readonly pets?: readonly PetEntity[];
   readonly sporeClouds?: readonly SporeCloud[];
   readonly dropBags: readonly DeathDropBag[];
   readonly carcasses?: readonly Carcass[];

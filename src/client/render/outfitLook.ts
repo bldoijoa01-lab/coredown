@@ -8,6 +8,6 @@ const dye = (id: ItemId): string => DYE[id] ?? getItemDefinition(id).color;
 
 /** 입은 것의 재료에서 옷 색을 읽는다. */
 export function lookOf([wear, main, lining, pack, packMain, hat, gloves, shoes]: Outfit): OutfitLook {
-  const kind = wear === ItemId.HideArmor ? 'hide' : wear === ItemId.IronArmor ? 'plate' : wear === ItemId.CoreArmor ? 'core' : null;
+  const kind = wear === ItemId.HideArmor || wear === ItemId.Coat ? 'hide' : wear === ItemId.IronArmor ? 'plate' : wear === ItemId.CoreArmor ? 'core' : null;
   return { ...(kind ? { wear: { kind, main: dye(main), lining: dye(lining) } } : {}), ...(pack ? { pack: dye(packMain) } : {}), ...(hat ? { hat: dye(hat) } : {}), ...(gloves ? { gloves: dye(gloves) } : {}), ...(shoes ? { shoes: dye(shoes) } : {}) };
 }

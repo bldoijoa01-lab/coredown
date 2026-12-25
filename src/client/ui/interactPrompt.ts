@@ -1,6 +1,8 @@
 import { carcassName, isGatherable, sureOf } from '../../core/simulation/gathering';
 import { DAY_EVENTS } from '../../core';
-import { DEEP, ELEVATOR_COST } from '../../core/simulation/underground';
+import { ANIMALS, isAnimal } from '../../core/simulation/wildlife';
+import { PET, petFood, petFoodName } from '../../core/simulation/pets';
+import { DEEP, ELEVATOR_COST, LAKE } from '../../core/simulation/underground';
 import { tileKey } from '../../core/world/coords';
 import { CROPS, FARM, HARVEST_YIELD, POT_SERVINGS } from '../../core/simulation/farming';
 import {
@@ -80,7 +82,9 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
   if (object === TileObjectType.DeepShaft) {
-    const status = coord.layer <= DEEP.LAYER ? '올라가기' : sim.elevator?.deep ? '검은 굴로 내려가기' : sim.canOpenShaft() ? '길 열기' : `채집이나 전투 ${DEEP.OPEN_AT} 필요`;
+    const ice = sim.iceShaftAt(), lake = coord.layer === DEEP.LAYER && coord.x === ice?.x && coord.y === ice.y;
+    const open = lake ? sim.elevator?.lake : sim.elevator?.deep, stats = Math.max(sim.statLevel('gather'), sim.statLevel('combat')), need = lake ? LAKE.OPEN_AT : DEEP.OPEN_AT;
+    const status = coord.layer <= DEEP.LAYER && !lake ? '올라가기' : open ? `${lake ? '얼음 호수' : '검은 굴'}로 내려가기` : lake && sim.elevator?.warden === undefined ? '굴 주인을 먼저 쓰러뜨리기' : stats >= need ? '길 열기' : `채집이나 전투 ${need} 필요`;
     if (!inReach) return hovered ? { ...at, items: [], key: '', action: status } : null;
     return { ...at, items: [], key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
@@ -179,6 +183,11 @@ export function interactPrompt(sim: GameSimulation, aim: TileCoord | null): Prom
     const near = Math.hypot(event.x - p.x, event.y - p.y) <= 3.5;
     const status = event.kind === 'robot' && event.follow ? '코어로 데려가는 중' : event.hp > 1 ? `${cfg.verb} (${event.hp}번)` : cfg.verb;
     return { x: event.x, y: event.y - 0.5, title: cfg.name, key: near ? '우클릭' : '', action: near ? status : '가까이 가 주세요', items: [] };
+  }
+  const beast = aim ? sim.tameTarget(p, aim.x + 0.5, aim.y + 0.5) : null;
+  if (beast && isAnimal(beast.kind)) {
+    const foods = petFood(beast.kind), have = foods.reduce((n, id) => n + p.inventory.countOf(id), 0), weak = beast.hp <= beast.maxHp * PET.WEAK;
+    return { x: beast.x, y: beast.y - 0.9, title: ANIMALS[beast.kind].name, key: weak && have >= PET.FOOD ? '우클릭' : '', action: !weak ? `체력 ${Math.round(PET.WEAK * 100)}% 아래면 길들일 수 있어요` : have >= PET.FOOD ? '먹이 주고 길들이기' : `${petFoodName(beast.kind)} ${PET.FOOD}개 필요`, items: [] };
   }
   const body = sim.carcassNear(p, aim ? aim.x + 0.5 : p.x, aim ? aim.y + 0.5 : p.y);
   if (body) return { x: body.x, y: body.y - 0.5, title: carcassName(body), key: '우클릭', action: '채집', items: [] };

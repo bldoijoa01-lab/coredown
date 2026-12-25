@@ -73,7 +73,7 @@ export const TRAITS: Partial<Record<ItemId, string>> = {
   [ItemId.Twig]: '가벼움', [ItemId.Pebble]: '묵직함', [ItemId.Wood]: '가벼움', [ItemId.GlowWood]: '회복', [ItemId.CrystalWood]: '전기', [ItemId.Stone]: '묵직함', [ItemId.CopperOre]: '뜨거움', [ItemId.IronOre]: '단단함',
   [ItemId.RareOre]: '예리함', [ItemId.Crystal]: '전기', [ItemId.NestCrystal]: '흡혈',
   [ItemId.Carapace]: '방어', [ItemId.VenomSac]: '독',
-  [ItemId.Hide]: '질김', [ItemId.Meat]: '회복', [ItemId.BlackIron]: '아주 예리함', [ItemId.DarkHide]: '흡혈', [ItemId.Claw]: '날카로움', [ItemId.Fang]: '날카로움',
+  [ItemId.Hide]: '질김', [ItemId.Meat]: '회복', [ItemId.BlackIron]: '아주 예리함', [ItemId.DarkHide]: '흡혈', [ItemId.BlackPlate]: '아주 예리함', [ItemId.FrostIron]: '아주 날카로움', [ItemId.FrostHide]: '방어', [ItemId.Claw]: '날카로움', [ItemId.Fang]: '날카로움',
   [ItemId.ChargeHorn]: '밀치기',
   [ItemId.QueenSac]: '아주 독', [ItemId.StormFeather]: '아주 가벼움', [ItemId.ColossusPlate]: '아주 방어', [ItemId.MotherCore]: '아주 흡혈', [ItemId.BigBone]: '묵직함',
   [ItemId.FineWood]: '아주 가벼움', [ItemId.FineStone]: '아주 묵직함', [ItemId.FineCrystal]: '아주 뜨거움',
@@ -90,7 +90,7 @@ export const FINE_OF: Partial<Record<ItemId, ItemId>> = {
 const NODES: ReadonlySet<TileObjectType> = new Set([
   TileObjectType.AlienTree, TileObjectType.GlowTree, TileObjectType.CrystalTree, TileObjectType.AlienGrass,
   TileObjectType.StoneWall, TileObjectType.CoalWall, TileObjectType.TinWall, TileObjectType.QuartzWall,
-  TileObjectType.CopperOreWall, TileObjectType.IronOreWall, TileObjectType.RareOreWall, TileObjectType.BlackIronWall, ...DIGGABLE,
+  TileObjectType.CopperOreWall, TileObjectType.IronOreWall, TileObjectType.RareOreWall, TileObjectType.BlackIronWall, TileObjectType.FrostIronWall, ...DIGGABLE,
 ]);
 export const isGatherable = (object: TileObjectType): boolean => NODES.has(object) || isWildPlant(object);
 
@@ -176,7 +176,7 @@ export function perkYields(items: readonly Yield[], open: number | ((at: number)
       return more ? { ...y, chance: Math.min(1, y.chance + more) } : y;
     }
     if (BOSS_PARTS.has(y.id)) return has(fx.BOSS_AT) ? { ...y, count: y.count + 1 } : y;
-    const extra = body && (((y.id === ItemId.Hide || y.id === ItemId.FireHide || y.id === ItemId.DarkHide) && has(fx.HIDE_AT)) || (y.id === ItemId.Claw && has(fx.CLAW_AT))) ? 1 : 0;
+    const extra = body && (((y.id === ItemId.Hide || y.id === ItemId.FireHide || y.id === ItemId.DarkHide || y.id === ItemId.FrostHide) && has(fx.HIDE_AT)) || (y.id === ItemId.Claw && has(fx.CLAW_AT))) ? 1 : 0;
     const big = body && !body.boss && BIG_BEASTS.has(body.kind) && has(fx.BIG_AT) ? 1 : 0;
     // 쏘아 잡아 꼭 나오게 된 괴수 핵도 두 배로 늘리지 않는다.
     return { ...y, count: (y.count + extra + big) * (has(fx.DOUBLE_AT) && y.id !== ItemId.NestCrystal ? 2 : 1) };
@@ -194,13 +194,14 @@ function baseYields(kind: EnemyKind, leader: boolean, boss?: BossKind): Yield[] 
   if (kind === 'spitter') return [{ id: ItemId.VenomSac, count: 1 }, { id: ItemId.Hide, count: 1 }];
   if (kind === 'firemane') return [{ id: ItemId.FireHide, count: 2 }, { id: ItemId.Fang, count: 1, chance: 0.3 }];
   if (kind === 'cavebear') return [{ id: ItemId.DarkHide, count: 2 }, { id: ItemId.BigBone, count: 1 }, { id: ItemId.Meat, count: 3 }];
+  if (kind === 'frosthorn') return [{ id: ItemId.FrostHide, count: 2 }, { id: ItemId.BigBone, count: 2 }, { id: ItemId.Meat, count: 2 }];
   if (kind === 'tank') return [{ id: ItemId.Carapace, count: 2 }, { id: ItemId.BigBone, count: 1 }, { id: ItemId.NestCrystal, count: 1, chance: 0.1 }];
   if (kind === 'spore') return [{ id: ItemId.Carapace, count: 1 }, { id: ItemId.VenomSac, count: 1 }];
   return [{ id: ItemId.Carapace, count: kind === 'burrower' ? 2 : 1 }, { id: ItemId.VenomSac, count: 1, chance: 0.25 }];
 }
 
 export const CARCASS_NAMES: Record<EnemyKind, string> = {
-  charger: '돌격 벌레', burrower: '땅굴 벌레', attracted: '배회 벌레', flyer: '비행 벌레', tank: '중장갑 괴수', spore: '포자 괴수', grazer: ANIMALS.grazer.name, beast: ANIMALS.beast.name, rockback: ANIMALS.rockback.name, spitter: ANIMALS.spitter.name, firemane: ANIMALS.firemane.name, cavebear: ANIMALS.cavebear.name,
+  charger: '돌격 벌레', burrower: '땅굴 벌레', attracted: '배회 벌레', flyer: '비행 벌레', tank: '중장갑 괴수', spore: '포자 괴수', grazer: ANIMALS.grazer.name, beast: ANIMALS.beast.name, rockback: ANIMALS.rockback.name, spitter: ANIMALS.spitter.name, firemane: ANIMALS.firemane.name, cavebear: ANIMALS.cavebear.name, frosthorn: ANIMALS.frosthorn.name,
 };
 
 export const carcassName = (c: Pick<Carcass, 'kind' | 'leader' | 'boss' | 'how' | 'rare'>): string =>

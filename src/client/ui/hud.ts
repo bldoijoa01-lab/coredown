@@ -40,7 +40,7 @@ import type { SlotRef } from '../../core/simulation/playerState';
 import {
   BALANCE,
   BIOME_NAMES,
-  DEEP,
+  DEEP, LAKE,
   openedByCore,
   openedByEra,
   CORE_LEVELS,
@@ -667,7 +667,7 @@ export class Stage1Hud {
     const e = big.find((x) => x.boss) ?? big[0];
     this.bossBar.hidden = !e || this.showFullMap;
     if (!e) { this.bossShown = -1; return; }
-    const name = e.hive ? '둥지 여왕' : e.boss ? BOSS_NAMES[e.boss] : e.den ? '괴수 굴 주인' : e.warden ? '굴 주인' : '공성 대장';
+    const name = e.hive ? '둥지 여왕' : e.boss ? BOSS_NAMES[e.boss] : e.den ? '괴수 굴 주인' : e.warden ? (e.kind === 'frosthorn' ? '호수 주인' : '굴 주인') : '공성 대장';
     if (this.bossShown !== e.id) {
       this.bossShown = e.id;
       const title = document.createElement('b'); title.textContent = `⚠ ${name}`;
@@ -1048,7 +1048,7 @@ export class Stage1Hud {
     const known = this.lastWeather?.sim === sim ? this.lastWeather.weather : 'clear';
     if (known !== sim.weather) this.showToast(`함선 AI · ${WEATHER_NOTICES[sim.weather]}`, 4);
     this.lastWeather = { sim, weather: sim.weather };
-    const caption = keyLabel(`${sim.player.layer <= DEEP.LAYER ? '검은 굴' : BIOME_NAMES[tile.biome]} · M`);
+    const caption = keyLabel(`${sim.player.layer <= LAKE.LAYER ? '얼음 호수' : sim.player.layer <= DEEP.LAYER ? '검은 굴' : BIOME_NAMES[tile.biome]} · M`);
     if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
     this.renderSettings(sim, visualSig);
     this.buildingPanel.update(sim);

@@ -10,6 +10,8 @@ export interface Outpost {
   kind?: 'mine' | 'fort';
   /** 장거리 전송을 달면 캔 것이 바로 본진 창고로 간다. */
   link?: boolean;
+  /** 강화하면 채굴형과 요새형을 함께 갖춘다(건설 50). */
+  strong?: boolean;
   store: Partial<Record<ItemId, number>>;
 }
 
@@ -17,6 +19,7 @@ export const OUTPOST = {
   MAX: 8, FROM_CORE: 40, APART: 24, RADIUS: 16, STORE_MAX: 300, VEINS: 3,
   MINE_BONUS: 1.5, FORT_DAMAGE: 1.25, FORT_HP: 2, SECOND_IN_REGION: 0.5,
   LINK_COST: [{ id: ItemId.IronIngot, count: 20 }, { id: ItemId.MechanicalPart, count: 10 }],
+  STRONG_COST: [{ id: ItemId.Stone, count: 100 }, { id: ItemId.BlackPlate, count: 5 }, { id: ItemId.MechanicalPart, count: 10 }],
   /** 둥지가 본진으로 습격대를 보내기 시작하는 날수. */
   NEST_ELITE_DAYS: 3, NEST_RAID_DAYS: 5,
 } as const;
@@ -34,6 +37,8 @@ export function regionOf(biome: BiomeType): Region | null {
   if (biome === BiomeType.GlowingForest) return REGIONS.swamp;
   return null;
 }
+export const isMine = (o: Outpost): boolean => o.kind === 'mine' || !!o.strong;
+export const isFort = (o: Outpost): boolean => o.kind === 'fort' || !!o.strong;
 export const cloneOutposts = (list: readonly Outpost[]): Outpost[] => list.map((o) => ({ ...o, store: { ...o.store } }));
 /** 그날 밤 노려지는 곳의 수. */
 export const outpostTargets = (count: number, roll: number): number => (count === 0 || roll > 0.6 ? 0 : count >= 4 ? 2 : 1);

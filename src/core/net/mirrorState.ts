@@ -53,6 +53,8 @@ export function buildStatePacket(
       rushCooldown: p.rushCooldown,
       parryTimer: p.parryTimer,
       parryCooldown: p.parryCooldown,
+      whirlTimer: p.whirlTimer,
+      whirlCooldown: p.whirlCooldown,
       aimAngleRad: p.aimAngleRad,
       activeHotbarSet: p.activeHotbarSet,
       selectedHotbarIndex: p.selectedHotbarIndex,
@@ -155,6 +157,7 @@ export function buildStatePacket(
     projectiles: sim.projectiles.map((p) => ({ ...p })),
     grenades: sim.grenades.map((g) => ({ ...g })),
     mines: sim.mines.map((m) => ({ ...m })),
+    pets: sim.pets.map((o) => ({ ...o })),
     sporeClouds: sim.sporeClouds.map((c) => ({ ...c })),
     dropBags: sim.dropBags.map((b) => ({ ...b, items: b.items.map((it) => ({ ...it })) })),
     carcasses: sim.carcasses.map((c) => ({ ...c })),
@@ -295,6 +298,8 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.rushCooldown = sp.rushCooldown ?? 0;
     p.parryTimer = sp.parryTimer ?? 0;
     p.parryCooldown = sp.parryCooldown ?? 0;
+    p.whirlTimer = sp.whirlTimer ?? 0;
+    p.whirlCooldown = sp.whirlCooldown ?? 0;
     p.aimAngleRad = sp.aimAngleRad;
     p.activeHotbarSet = sp.activeHotbarSet;
     p.selectedHotbarIndex = sp.selectedHotbarIndex;
@@ -359,6 +364,9 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
   for (const g of packet.grenades) {
     mirrorSim.grenades.push({ ...g });
   }
+
+  mirrorSim.pets.length = 0;
+  for (const o of packet.pets ?? []) mirrorSim.pets.push({ ...o });
 
   mirrorSim.sporeClouds.length = 0;
   for (const c of packet.sporeClouds ?? []) mirrorSim.sporeClouds.push({ ...c });

@@ -24,6 +24,7 @@ export * from './simulation/lessons';
 export * from './simulation/statTree';
 export * from './simulation/bosses';
 export * from './simulation/wildlife';
+export * from './simulation/pets';
 export * from './combat/forge';
 export * from './simulation/namedRaids';
 export * from './playtest/playtestRecorder';

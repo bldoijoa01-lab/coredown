@@ -95,6 +95,15 @@ const mortar: Art = { up: 6, outline: '#201609', draw: (r) => {
   for (const x of [11, 35]) r(x, 28, 3, 3, '#ffd659');
 } };
 
+// 증기 포탑: 김이 새는 놋쇠 보일러와 넓은 주둥이. 1×2.
+const steamTurret: Art = { up: 12, outline: '#1f150c', draw: (r) => {
+  r(1, 22, 14, 9, '#4a4f59'); r(1, 22, 14, 2, '#717986'); for (const x of [2, 12]) r(x, 28, 2, 3, '#2b2f36');
+  r(2, 6, 12, 17, '#a8703a'); r(2, 6, 3, 17, '#d79a58'); r(5, 6, 1, 17, '#f0c98a'); r(12, 6, 2, 17, '#7a4c26');
+  r(1, 9, 14, 2, '#5d3b20'); r(1, 18, 14, 2, '#5d3b20'); for (const x of [3, 7, 11]) { r(x, 9, 1, 1, '#ffd98a'); r(x, 18, 1, 1, '#ffd98a'); }
+  r(5, 12, 6, 5, '#14161a'); r(6, 13, 4, 3, '#ff9a3c'); r(7, 13, 2, 2, '#ffe08a');
+  r(3, 2, 10, 5, '#c98d4c'); r(3, 2, 10, 1, '#f0c98a'); r(6, -6, 4, 9, '#6f7885'); r(6, -6, 1, 9, '#a5afbb'); r(4, -9, 8, 4, '#8b95a3'); r(4, -9, 8, 1, '#d3dbe4'); r(5, -10, 6, 1, '#2b2f36');
+} };
+
 // 레이저 포탑: 분홍 수정이 선 높은 탑. 2×3.
 const laser: Art = { up: 22, outline: '#220d20', draw: (r) => {
   r(2, 32, 28, 15, '#3f3550'); r(2, 32, 28, 2, '#6c5a86'); r(6, 24, 20, 10, '#544768');
@@ -184,7 +193,7 @@ const rocket: Art = { up: 40, outline: '#0b0e14', draw: (r, frame) => {
 
 function artOf(object: TileObjectType, size: TileSize): Art | undefined {
   switch (object) {
-    case TileObjectType.Turret: return size.w === 3 ? mortar : size.h === 3 ? laser : size.w === 2 ? cannon : sniper;
+    case TileObjectType.Turret: return size.w === 3 ? mortar : size.h === 3 ? laser : size.w === 1 && size.h === 2 ? steamTurret : size.w === 2 ? cannon : sniper;
     case TileObjectType.ShieldTower: return shieldTower;
     case TileObjectType.Assembler: return size.w === 3 ? assembler : ammo;
     case TileObjectType.Workbench: return size.w === 4 ? eliteBench : size.h === 3 ? advancedBench : workshop;
@@ -207,6 +216,7 @@ export function buildingGlow(object: TileObjectType, size: TileSize, frame: numb
     case advancedBench: return { smoke: [38, -16], windows: [[10, 15, 8, 5], [20, 15, 8, 5], [30, 15, 8, 5]] };
     case eliteBench: return { windows: [[30, 16, 24, 9]] };
     case furnace: return frame ? { smoke: [16, -13], windows: [[12, 18, 8, 9]] } : null;
+    case steamTurret: return { smoke: [8, -14], windows: [[6, 13, 4, 3]] };
     case watchTower: return { windows: [[8, -21, 7, 7], [17, -21, 7, 7]] };
     case lab: return { windows: [[5, 18, 4, 3], [23, 18, 2, 3]] };
     case outpost: return { windows: [[10, 23, 4, 4], [34, 23, 4, 4], [20, 29, 8, 12]] };

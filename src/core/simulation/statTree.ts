@@ -18,6 +18,8 @@ export const TREE_BANDS: readonly TreeBand[] = [
   { level: 30, small: 6, big: 19, smallTime: 60, bigTime: 720 },
   { level: 35, small: 6, big: 16, smallTime: 90, bigTime: 960 },
   { level: 40, small: 6, big: 20, smallTime: 120, bigTime: 1200 },
+  { level: 45, small: 6, big: 20, smallTime: 150, bigTime: 1440 },
+  { level: 50, small: 6, big: 24, smallTime: 180, bigTime: 1680 },
 ];
 const SMALL = 3, SLOTS = SMALL + 1, PER_STAT = 12 * SLOTS;
 /** 40레벨 전의 저장이 쓰던 스탯마다의 칸 수. */

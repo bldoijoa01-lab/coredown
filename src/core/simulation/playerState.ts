@@ -121,6 +121,11 @@ export class PlayerState {
   /** 막아내기: 막는 남은 초와 다시 쓰기까지. */
   public parryTimer = 0;
   public parryCooldown = 0;
+  /** 회오리: 도는 남은 초와 다시 쓰기까지. 다음에 벨 때까지의 초와 무기를 닳게 했는지는 서버만 쓴다. */
+  public whirlTimer = 0;
+  public whirlCooldown = 0;
+  public whirlNext = 0;
+  public whirlWorn = false;
   /** 이번 돌진에서 벤 것과 마지막 자리. 참가자의 위치는 늦게 오므로 뛰는 시간보다 조금 더 본다. */
   public rush: { left: number; x: number; y: number; layer: number; hits: Set<number>; weapon: WeaponDefinition | null } | null = null;
   public aimAngleRad = 0;

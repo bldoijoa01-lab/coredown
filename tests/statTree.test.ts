@@ -19,10 +19,10 @@ const second = (sim: GameSimulation) => { sim['treeTimer'] = 0; sim['tickTrees']
 const save = (sim: GameSimulation) => JSON.parse(JSON.stringify(serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' })));
 
 describe('스탯 트리', () => {
-  it('40까지 모두 408점을 받고 128칸을 다 찍으려면 788점이 든다', () => {
-    expect([pointsFor(1), pointsFor(5), pointsFor(15), pointsFor(30) * 4, pointsFor(40) * 4]).toEqual([0, 11, 37, 304, 408]);
-    expect([TREE_NODES, TREE_TABLE.length, TREE_COST]).toEqual([128, 128, 788]);
-    expect(new Set(TREE_TABLE.map((x) => x.n)).size === 128 && TREE_TABLE.every((x) => x.name && x.desc)).toBe(true);
+  it('50까지 모두 512점을 받고 160칸을 다 찍으려면 1108점이 든다', () => {
+    expect([pointsFor(1), pointsFor(5), pointsFor(15), pointsFor(30) * 4, pointsFor(50) * 4]).toEqual([0, 11, 37, 304, 512]);
+    expect([TREE_NODES, TREE_TABLE.length, TREE_COST]).toEqual([160, 160, 1108]);
+    expect(new Set(TREE_TABLE.map((x) => x.n)).size === 160 && TREE_TABLE.every((x) => x.name && x.desc)).toBe(true);
   });
 
   it('작은 칸 둘과 레벨이 있어야 큰 칸을 찍고, 첫 줄은 바로 열린다', () => {

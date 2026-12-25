@@ -140,7 +140,7 @@ describe('스탯과 직업', () => {
     const sim = world();
     expect(PROCESSES.map((p) => sim.canProcess(p))).toEqual(PROCESSES.map((p) => p.id === 'roast'));
     setLevel(sim, 'craft', 15);
-    expect(PROCESSES.filter((p) => !sim.canProcess(p)).map((p) => p.id)).toEqual(['dry']);
+    expect(PROCESSES.filter((p) => !sim.canProcess(p)).map((p) => p.id)).toEqual(['dry', 'blacksteel']);
     expect([sim.era, sim.craftNeed(findCrafted('armor')!), sim.craftNeed(findCrafted('core_armor')!)]).toEqual([1, null, ['craft', 25]]);
   });
 

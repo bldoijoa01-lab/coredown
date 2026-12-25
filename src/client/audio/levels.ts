@@ -11,6 +11,7 @@ export const MIX = {
   'turret-frost': 4.5,
   'turret-flame': 2.3,
   'turret-laser': 4,
+  'turret-steam': 2.6,
   'explosion': 0.55,
   'hit': 11,
   'thud': 1.2,

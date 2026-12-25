@@ -585,7 +585,7 @@ export function getAssemblerRecipe(id: string): AssemblerRecipeSpec | undefined 
   return ASSEMBLER_RECIPE_BY_ID.get(id);
 }
 
-const isGear = (id: ItemId): boolean => isToolGear(id) || id === ItemId.Arrow || id === ItemId.IronArmor || id === ItemId.CoreArmor ||
+const isGear = (id: ItemId): boolean => isToolGear(id) || id === ItemId.Arrow || id === ItemId.IronArmor || id === ItemId.CoreArmor || id === ItemId.Coat ||
   [ItemCategory.Tool, ItemCategory.Weapon, ItemCategory.Ammo].includes(getItemDefinition(id).category);
 
 export class CraftingSystem {

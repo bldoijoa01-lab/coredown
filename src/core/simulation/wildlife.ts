@@ -26,9 +26,9 @@ export const WILD = {
   ANGRY_SECONDS: 6,
   /** 그 지역의 동물이 갈퀴늑대 대신 나올 확률. */
   LOCAL_CHANCE: 0.65,
-  /** 레벨 1~7의 체력과 공격 배수. */
-  HP: [1, 1.25, 2, 2.8, 4, 5.2, 6.6],
-  DAMAGE: [1, 1.2, 1.67, 2.1, 2.67, 3.1, 3.5],
+  /** 레벨 1~9의 체력과 공격 배수. */
+  HP: [1, 1.25, 2, 2.8, 4, 5.2, 6.6, 8.2, 10],
+  DAMAGE: [1, 1.2, 1.67, 2.1, 2.67, 3.1, 3.5, 3.95, 4.4],
   /** 독꼬리가 독을 뱉는 거리와 구름이 남는 초. */
   SPIT_RANGE: 6.5,
   SPIT_SECONDS: 2.5,
@@ -42,6 +42,12 @@ export const WILD = {
   REAR_SECONDS: 0.9,
   POUND_RANGE: 2.4,
   POUND_REST: 1.1,
+  /** 서리뿔이 갈라 보내는 얼음: 노리는 초, 길이와 반너비, 쉬는 초. 호수 주인은 부채꼴로 셋을 보낸다. */
+  CRACK_AIM: 0.85,
+  CRACK_LENGTH: 7,
+  CRACK_WIDTH: 0.7,
+  CRACK_REST: 1.2,
+  CRACK_FAN: 0.5,
   HEAT_RANGE: 1.5,
   HEAT_DAMAGE: 2,
 } as const;
@@ -58,6 +64,8 @@ export const ANIMALS: Record<WildKind, AnimalSpec> = {
   firemane: { name: '불갈기', hp: 65, damage: 10, speed: 3, radius: 0.45, cooldown: 1.2, sight: 6.5 },
   /** 지하 2층에만 산다. 몸을 일으켰다가 둘레를 크게 내려찍는다. */
   cavebear: { name: '굴곰', hp: 210, damage: 15, speed: 2.7, radius: 0.65, cooldown: 1.4, sight: 6 },
+  /** 지하 3층에만 산다. 땅을 찍어 얼음을 한 줄로 갈라 보낸다. */
+  frosthorn: { name: '서리뿔', hp: 190, damage: 16, speed: 3.1, radius: 0.6, cooldown: 1.6, sight: 7.5 },
 };
 export const isAnimal = (kind: string): kind is WildKind => kind in ANIMALS;
 /** 지역마다 사는 사나운 동물. 없는 지역에는 갈퀴늑대만 있다. */
@@ -65,4 +73,6 @@ export const LOCAL_BEAST: Partial<Record<BiomeType, WildKind>> = {
   [BiomeType.ShallowRocks]: 'rockback', [BiomeType.DeepRocks]: 'rockback', [BiomeType.GlowingForest]: 'spitter', [BiomeType.VolcanicZone]: 'firemane',
 };
 /** 큰 짐승. 채집 '큰 짐승 손질'이면 재료가 하나씩 더 나온다. */
-export const BIG_BEASTS: ReadonlySet<string> = new Set<WildKind>(['rockback', 'firemane', 'cavebear']);
+export const BIG_BEASTS: ReadonlySet<string> = new Set<WildKind>(['rockback', 'firemane', 'cavebear', 'frosthorn']);
+/** 서리뿔이 보내는 얼음 줄기의 방향들. 화면의 예고와 판정이 같이 쓴다. */
+export const crackAngles = (heading: number, warden: boolean): number[] => (warden ? [heading - WILD.CRACK_FAN, heading, heading + WILD.CRACK_FAN] : [heading]);
