@@ -16,39 +16,40 @@ import { getItemIconUrl } from './pixelUiSprites';
 import { WORK_STAGES } from './workStages';
 
 interface Lot { id: ItemId; lv: number }
-export interface BenchState { type: CraftedType; /** 특성 칸(제작 30)에 넣은 재료. */ extras: Partial<Record<CraftedType, Lot>>; picks: Partial<Record<CraftedType, Lot[]>>; /** 재료를 고르는 중인 칸. null이면 물건을 고른다. */ slot: number | null; name: string; process: string; from: Lot | null; times: number }
-export const newBenchState = (): BenchState => ({ type: 'spear', extras: {}, picks: {}, slot: null, name: '', process: 'trim', from: null, times: 1 });
-export const benchSignature = (s: BenchState): string => JSON.stringify([s.type, s.picks[s.type], s.extras[s.type], s.slot, s.process, s.from, s.times]);
+export interface BenchState { type: CraftedType; /** 특성 칸(제작 30)에 넣은 재료. */ extras: Partial<Record<CraftedType, Lot>>; picks: Partial<Record<CraftedType, Lot[]>>; /** 재료를 고르는 중인 칸. null이면 물건을 고른다. */ slot: number | null; name: string; process: string; /** 개조할 물건의 칸과 고른 개조, 첫 재료의 레벨. */ mod: { slot: number; item: ItemId; id: string | null; lv: number }; from: Lot | null; times: number }
+export const newBenchState = (): BenchState => ({ type: 'spear', extras: {}, picks: {}, slot: null, name: '', process: 'trim', from: null, times: 1, mod: { slot: -1, item: ItemId.None, id: null, lv: 0 } });
+export const benchSignature = (s: BenchState): string => JSON.stringify([s.type, s.picks[s.type], s.extras[s.type], s.slot, s.process, s.from, s.times, s.mod]);
 
 export interface BenchActions {
   repaint(): void;
   assemble(type: CraftedType, mats: ItemId[], lvs: number[], name: string, extra?: Lot): void;
   process(id: string, from: ItemId, lv: number, times: number): void;
   repair(slot: number): void;
+  modify(slot: number, mod: string, lv: number): void;
   cancel(orderId: string): void;
 }
 
 const KIND_NAMES: readonly (readonly [CraftedKind, string])[] = [['weapon', '무기'], ['arrow', '화살'], ['tool', '도구'], ['wear', '옷·배낭'], ['food', '요리']];
 const STATIONS = { workshop: '제작소', advanced: '고급 제작대', elite: '첨단 제작대' } as const;
 
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
+export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text) node.textContent = text;
   return node;
 };
-const icon = (id: ItemId): HTMLImageElement => {
+export const icon = (id: ItemId): HTMLImageElement => {
   const img = el('img');
   img.src = getItemIconUrl(id); img.alt = ''; img.draggable = false;
   return img;
 };
-const button = (className: string, text: string, run: () => void): HTMLButtonElement => {
+export const button = (className: string, text: string, run: () => void): HTMLButtonElement => {
   const node = el('button', className, text);
   node.type = 'button';
   node.onclick = run;
   return node;
 };
-const itemName = (id: ItemId): string => getItemDefinition(id).displayName;
+export const itemName = (id: ItemId): string => getItemDefinition(id).displayName;
 export const levelTag = (lv: number): HTMLElement => el('u', `lv lv${lv}`, `Lv${lv}`);
 
 /** 그 칸에 넣으면 무엇이 달라지는지 짧게. */
@@ -70,7 +71,7 @@ function partHint(kind: CraftedKind, prop: Prop, id: ItemId, coat = false): stri
 }
 
 /** 그 재료를 레벨마다. 가진 것이 없으면 레벨 1 하나만 흐리게 보인다. */
-function lotsOf(sim: GameSimulation, id: ItemId): (Lot & { have: number })[] {
+export function lotsOf(sim: GameSimulation, id: ItemId): (Lot & { have: number })[] {
   const lots: (Lot & { have: number })[] = [];
   for (let lv = 1; lv <= TOP_LEVEL; lv++) { const have = sim.teamCount(id, undefined, lv); if (have) lots.push({ id, lv, have }); }
   return lots.length ? lots : [{ id, lv: 1, have: 0 }];
@@ -179,7 +180,7 @@ function lotRow(lot: Lot & { have: number }, need: number, hint: string, on: boo
 }
 
 /** 그 재료로 만들면 어떤 물건이 되는지. */
-function results(spec: CraftedSpec, forge: Forge): string[] {
+export function results(spec: CraftedSpec, forge: Forge): string[] {
   const stack = { id: craftedItem(spec, forge.mats), count: 1, forge }, round = (n: number): number => Math.round(n * 10) / 10;
   const lasting = forge.part ? [`내구 ${forge.part.max}`] : [];
   if (spec.kind === 'weapon') {
@@ -283,14 +284,14 @@ function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], ro
   return box;
 }
 
-const head = (picture: HTMLElement, name: HTMLElement, facts: readonly string[]): HTMLElement => {
+export const head = (picture: HTMLElement, name: HTMLElement, facts: readonly string[]): HTMLElement => {
   const row = el('div', 'bench-head'), text = el('div'), list = el('div', 'bench-facts');
   list.append(...facts.map((f) => el('span', '', f)));
   text.append(name, list);
   row.append(picture, text);
   return row;
 };
-const stand = (item: ItemId, order: string | null): HTMLElement => {
+export const stand = (item: ItemId, order: string | null): HTMLElement => {
   const box = el('div', 'craft-stand');
   if (order) { box.dataset.order = order; box.append(growingItem(item)); } else { const img = icon(item); img.className = 'craft-item'; box.append(img); }
   return box;
@@ -301,7 +302,7 @@ const steps = (): DocumentFragment => {
   all.append(list, el('div', 'craft-wait'));
   return all;
 };
-function mastery(sim: GameSimulation, cook: boolean): HTMLElement {
+export function mastery(sim: GameSimulation, cook: boolean): HTMLElement {
   if (!cook) {
     const level = sim.statLevel('craft'), left = Math.ceil(statXpFor(level + 1) - sim.statXp('craft'));
     return el('div', 'craft-mastery', `${STATS.craft.name} ${level}${level < STAT_TOP ? ` · 다음까지 ${left}` : ''}`);

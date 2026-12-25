@@ -73,7 +73,7 @@ export const TRAITS: Partial<Record<ItemId, string>> = {
   [ItemId.Twig]: '가벼움', [ItemId.Pebble]: '묵직함', [ItemId.Wood]: '가벼움', [ItemId.GlowWood]: '회복', [ItemId.CrystalWood]: '전기', [ItemId.Stone]: '묵직함', [ItemId.CopperOre]: '뜨거움', [ItemId.IronOre]: '단단함',
   [ItemId.RareOre]: '예리함', [ItemId.Crystal]: '전기', [ItemId.NestCrystal]: '흡혈',
   [ItemId.Carapace]: '방어', [ItemId.VenomSac]: '독',
-  [ItemId.Hide]: '질김', [ItemId.Meat]: '회복', [ItemId.BlackIron]: '아주 예리함', [ItemId.DarkHide]: '흡혈', [ItemId.BlackPlate]: '아주 예리함', [ItemId.HeartStone]: '전설의 단단함', [ItemId.MagmaHide]: '아주 질김', [ItemId.FrostIron]: '아주 날카로움', [ItemId.FrostHide]: '방어', [ItemId.Claw]: '날카로움', [ItemId.Fang]: '날카로움',
+  [ItemId.Hide]: '질김', [ItemId.Meat]: '회복', [ItemId.BlackIron]: '아주 예리함', [ItemId.DarkHide]: '흡혈', [ItemId.BlackPlate]: '아주 예리함', [ItemId.HeartStone]: '전설의 단단함', [ItemId.MagmaHide]: '아주 질김', [ItemId.FrostIron]: '아주 날카로움', [ItemId.FrostHide]: '방어', [ItemId.Tusk]: '날카로움', [ItemId.Claw]: '날카로움', [ItemId.Fang]: '날카로움',
   [ItemId.ChargeHorn]: '밀치기',
   [ItemId.QueenSac]: '아주 독', [ItemId.StormFeather]: '아주 가벼움', [ItemId.ColossusPlate]: '아주 방어', [ItemId.MotherCore]: '아주 흡혈', [ItemId.BigBone]: '묵직함',
   [ItemId.FineWood]: '아주 가벼움', [ItemId.FineStone]: '아주 묵직함', [ItemId.FineCrystal]: '아주 뜨거움',
@@ -194,7 +194,7 @@ function baseYields(kind: EnemyKind, leader: boolean, boss?: BossKind): Yield[] 
   if (kind === 'spitter') return [{ id: ItemId.VenomSac, count: 1 }, { id: ItemId.Hide, count: 1 }];
   if (kind === 'firemane') return [{ id: ItemId.FireHide, count: 2 }, { id: ItemId.Fang, count: 1, chance: 0.3 }];
   if (kind === 'cavebear') return [{ id: ItemId.DarkHide, count: 2 }, { id: ItemId.BigBone, count: 1 }, { id: ItemId.Meat, count: 3 }];
-  if (kind === 'frosthorn') return [{ id: ItemId.FrostHide, count: 2 }, { id: ItemId.BigBone, count: 2 }, { id: ItemId.Meat, count: 2 }];
+  if (kind === 'frosthorn') return [{ id: ItemId.FrostHide, count: 2 }, { id: ItemId.Tusk, count: 1 }, { id: ItemId.BigBone, count: 2 }, { id: ItemId.Meat, count: 2 }];
   if (kind === 'magmaw') return [{ id: ItemId.MagmaHide, count: 2 }, { id: ItemId.Fang, count: 2 }, { id: ItemId.BigBone, count: 1 }];
   if (kind === 'tank') return [{ id: ItemId.Carapace, count: 2 }, { id: ItemId.BigBone, count: 1 }, { id: ItemId.NestCrystal, count: 1, chance: 0.1 }];
   if (kind === 'spore') return [{ id: ItemId.Carapace, count: 1 }, { id: ItemId.VenomSac, count: 1 }];

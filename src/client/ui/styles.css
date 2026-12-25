@@ -2024,6 +2024,12 @@ button.dawn-card:active { transform:translateY(-4px); }
 .bench .craft-buttons { position:sticky; bottom:-9px; z-index:1; padding-bottom:9px; margin-bottom:-9px; }
 .bench .craft-mastery { text-align:center; margin-top:12px; }
 .bench .craft-wait { text-align:center; }
+.bench-facts .better { color:#b9f08a; }
+.mod-hint { margin-top:9px; font-size:10px; line-height:1.45; color:#e6cfa6; word-break:keep-all; }
+.mod-lots { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+.mod-lots button { display:flex; align-items:center; gap:5px; padding:5px 7px; font-size:11px; border:0; background:#1d120c80; }
+.mod-lots button.on { box-shadow:inset 0 0 0 2px #ffdb75; }
+.mod-empty { margin:0; font-size:12px; line-height:1.7; color:#f3ddb4; word-break:keep-all; }
 .bench .process-from { flex:1 1 90px; min-height:90px; overflow-y:auto; scrollbar-width:thin; }
 .bench .process-count { justify-content:center; }
 .storage-bag .bag-sort { flex:none; margin-left:auto; padding:4px 9px 5px; border:0; background:#1d120ca0; color:#fff0cf; font:inherit; font-size:11px; cursor:pointer; touch-action:manipulation; }

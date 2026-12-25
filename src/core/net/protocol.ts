@@ -78,6 +78,7 @@ export type PlayerAction =
   | { type: 'assemble'; weapon: string; mats: readonly ItemId[]; lvs: readonly number[]; name?: string; extra?: Forge['extra'] }
   | { type: 'process'; process: string; from: ItemId; lv: number; times: number }
   | { type: 'repair_weapon'; slot: number }
+  | { type: 'modify'; slot: number; mod: string; lv: number }
   | { type: 'choose_job'; job: string }
   | { type: 'tree'; act: string; node?: number }
   | { type: 'skip_lesson' }

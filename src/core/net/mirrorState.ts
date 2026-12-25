@@ -531,6 +531,9 @@ export function applyClientAction(
     case 'choose_job':
       sim.tryChooseJob(action.job, playerId);
       break;
+    case 'modify':
+      sim.tryModify(action.slot, action.mod, action.lv, playerId);
+      break;
     case 'repair_weapon':
       sim.tryRepairWeapon(action.slot, playerId);
       break;

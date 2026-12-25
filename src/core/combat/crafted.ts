@@ -90,7 +90,7 @@ const meal = (heal: number, keep = 1): Meal => ({ heal, keep, cost: 1 });
 export const BLADES: Partial<Record<ItemId, Blade>> = {
   [ItemId.Pebble]: blade(0.9, 2), [ItemId.Wood]: blade(0.85, 4), [ItemId.Stone]: blade(1, 4), [ItemId.SharpStone]: blade(1.15, 2), [ItemId.CopperOre]: blade(1.05, 8), [ItemId.IronOre]: blade(1.2, 8),
   [ItemId.Bronze]: blade(1.28, 3), [ItemId.SteelPlate]: blade(1.42, 3), [ItemId.IronIngot]: blade(1.3, 4), [ItemId.RareOre]: blade(1.35, 8), [ItemId.RareIngot]: blade(1.45, 4), [ItemId.AlloyPlate]: blade(1.5, 3), [ItemId.BlackIron]: blade(1.6, 3), [ItemId.BlackPlate]: blade(1.72, 2), [ItemId.FrostIron]: blade(1.8, 3), [ItemId.HeartStone]: blade(2, 3),
-  [ItemId.Claw]: blade(1.2), [ItemId.Fang]: blade(1.2), [ItemId.BigBone]: blade(1.15),
+  [ItemId.Claw]: blade(1.2), [ItemId.Fang]: blade(1.2), [ItemId.Tusk]: blade(1.4), [ItemId.BigBone]: blade(1.15),
   [ItemId.Carapace]: blade(1.1), [ItemId.Crystal]: blade(1.15), [ItemId.NestCrystal]: blade(1.35),
   [ItemId.FineStone]: blade(1.15), [ItemId.FineCrystal]: blade(1.2), [ItemId.FineIron]: blade(1.4), [ItemId.FineTitanium]: blade(1.55),
   [ItemId.ChargeHorn]: blade(1.6), [ItemId.QueenSac]: blade(1.4), [ItemId.ColossusPlate]: blade(1.5), [ItemId.MotherCore]: blade(1.6),

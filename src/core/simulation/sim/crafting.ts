@@ -16,9 +16,10 @@ import {
   repairCost,
   wearsOut,
 } from '../../combat/crafted';
+import { canMod, findMod, fitsMod, modText } from '../../combat/mods';
 import { type WeaponDefinition } from '../../combat/weaponCatalog';
 import { type CraftingRecipe, CraftResult } from '../../items/craftingSystem';
-import { ItemCategory, ItemId, getItemDefinition, type ItemStack, type Forge } from '../../items/itemTypes';
+import { ItemCategory, ItemId, ToolKind, getItemDefinition, type ItemStack, type Forge } from '../../items/itemTypes';
 import { getTechDefinition } from '../../items/researchCatalog';
 import { CRAFT_FX, STAT_XP, processNeed, unlockName } from '../skills';
 import { PlayerState } from '../playerState';
@@ -134,6 +135,35 @@ export abstract class SimCrafting extends SimBuilding {
     p.inventory.setSlot(slot, { ...stack, forge: { ...stack.forge!, part: { ...part, dur: part.max } } });
     this.emitToast(`${spec.name}을(를) 고쳤어요.`, p.id);
     return true;
+  }
+
+  /** 다 만든 물건을 개조한다. 물건마다 하나이고, 다시 하면 앞의 것이 사라진다. */
+  public tryModify(slot: number, type: unknown, level: unknown, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId), mod = findMod(type);
+    if (!p?.isAlive || !mod || !Number.isInteger(slot) || slot < 0) return false;
+    const stack = p.inventory.getSlot(slot), spec = craftedByItem(stack.id), lv = clampLevel(level);
+    if (!stack.forge || !canMod(stack) || !fitsMod(spec, mod)) return false;
+    const fail = (text: string): false => { this.emitToast(text, p.id); return false; };
+    if (!this.hasUnlock('craft', mod.level, p.id)) return fail(`‘${mod.name}’는 스탯에서 제작 ${mod.level}의 칸을 열어야 할 수 있어요.`);
+    if (!this.nearStations(p.id).has('workshop')) return fail('제작소 곁에서 개조할 수 있어요.');
+    if (stack.forge.mod?.id === mod.id && stack.forge.mod.lv === lv) return fail('이미 그렇게 개조했어요.');
+    const tool = this.modTool(p);
+    if (tool < 0) return fail('개조하려면 칼이나 벌목 도끼가 가방에 있어야 해요.');
+    const cost = mod.cost.map((c, i) => (i ? c : { ...c, lv })), short = this.shortOf(cost, p.id);
+    if (short) return fail(`재료 부족: ${getItemDefinition(short.id).displayName}${short.lv && short.lv > 1 ? ` Lv${short.lv}` : ''} ${short.count}개 필요`);
+    this.spend(p, cost);
+    p.inventory.setSlot(slot, { ...stack, forge: { ...stack.forge, mod: { id: mod.id, lv } } });
+    this.wearDown(p, tool, p.inventory.getSlot(tool), '개조하던 도구가 다 닳았어요. C의 ‘골라 만들기’에서 고치세요.');
+    this.train(p, 'craft', STAT_XP.SMALL);
+    this.emitToast(`🔧 ${mod.name} 완성! ${modText(mod, lv)}`, p.id);
+    this.threat.addActivity(0.2);
+    return true;
+  }
+
+  /** 개조에 쓸 칼이나 벌목 도끼의 칸. 없으면 -1. */
+  public modTool(p: PlayerState): number {
+    const knife = this.toolSlotFor(p, { tool: ToolKind.Knife });
+    return knife >= 0 ? knife : this.toolSlotFor(p, { tool: ToolKind.Axe });
   }
 
   /** 손에 든 부품 무기가 한 번 닳는다. */

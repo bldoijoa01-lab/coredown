@@ -10,6 +10,7 @@ import { ARMOR } from '../simulation/build';
 import { TOOL_GEAR_FX } from '../simulation/tools';
 import { CRAFT_FX, SKILL_FX } from '../simulation/skills';
 import { BINDINGS, BLADES, BOSS_EDGES, MASTERWORK, HAFTS, MASTERY, MEALS, PLATES, PREP, QUALITY, SHEETS, craftedByItem, forgeLevel, wearsOut, type CraftedKind, type CraftedSpec } from './crafted';
+import { findMod, modBonus, modOf, modShelter } from './mods';
 import { getWeaponByItemId, type OnHit, type WeaponDefinition } from './weaponCatalog';
 
 export type Trait = 'damage' | 'pierce' | 'speed' | 'knock' | 'fire' | 'shock' | 'leech' | 'guard' | 'tough' | 'mend' | 'crit' | 'poison';
@@ -37,7 +38,7 @@ export const MATERIALS: Partial<Record<ItemId, { trait: Trait; points: number }>
   [ItemId.FineIron]: m('damage', 1.5), [ItemId.FineTitanium]: m('pierce', 1.5),
   [ItemId.Crystal]: m('shock'), [ItemId.NestCrystal]: m('leech'),
   [ItemId.Carapace]: m('guard'), [ItemId.VenomSac]: m('poison'), [ItemId.BigBone]: m('knock'),
-  [ItemId.Hide]: m('tough'), [ItemId.FireHide]: m('fire', 1.2), [ItemId.DarkHide]: m('leech', 1.3), [ItemId.FrostHide]: m('guard', 1.8), [ItemId.MagmaHide]: m('tough', 2.4), [ItemId.Meat]: m('mend'), [ItemId.Claw]: m('crit'), [ItemId.Fang]: m('crit'),
+  [ItemId.Hide]: m('tough'), [ItemId.FireHide]: m('fire', 1.2), [ItemId.DarkHide]: m('leech', 1.3), [ItemId.FrostHide]: m('guard', 1.8), [ItemId.MagmaHide]: m('tough', 2.4), [ItemId.Meat]: m('mend'), [ItemId.Claw]: m('crit'), [ItemId.Fang]: m('crit'), [ItemId.Tusk]: m('crit', 1.3),
   [ItemId.ChargeHorn]: m('knock', 3), [ItemId.QueenSac]: m('poison', 2),
   [ItemId.StormFeather]: m('speed', 3), [ItemId.ColossusPlate]: m('guard', 3), [ItemId.MotherCore]: m('leech', 3),
 };
@@ -75,7 +76,7 @@ export const combosOf = (forge: Forge | undefined): typeof COMBOS => {
 export const forgeText = (forge: Forge | undefined): string =>
   [...(Object.entries(traitPoints(forge)) as [Trait, number][])
     .map(([trait, p]) => `${TRAIT_NAMES[trait]}${p >= 1.5 ? ` ${['II', 'III', 'IV', 'V'][Math.min(3, Math.round(p) - 2)] ?? 'II'}` : ''}`),
-  ...combosOf(forge).map((c) => `✦${c.name}`)].join(' · ');
+  ...combosOf(forge).map((c) => `✦${c.name}`), ...(forge?.mod && findMod(forge.mod.id) ? [`🔧${findMod(forge.mod.id)!.name}`] : [])].join(' · ');
 
 /** 이름표: 걸작이면 별을 붙인다. */
 export const forgeName = (stack: Pick<ItemStack, 'id' | 'forge'>): string => `${stack.forge?.master ? '★ ' : ''}${stack.forge?.name ?? getItemDefinition(stack.id).displayName}`;
@@ -84,7 +85,7 @@ export const forgeName = (stack: Pick<ItemStack, 'id' | 'forge'>): string => `${
 export function guardMultiplier(held: ItemStack, lowHp: boolean): number {
   const t = traitPoints(held.forge);
   const wall = combosOf(held.forge).some((c) => c.name === '철벽') ? 0.1 : 0;
-  return Math.max(0.4, 1 - 0.07 * (t.guard ?? 0) - (lowHp ? 0.15 * (t.tough ?? 0) : 0) - wall);
+  return (1 - modBonus(held.forge, 'guard')) * Math.max(0.4, 1 - 0.07 * (t.guard ?? 0) - (lowHp ? 0.15 * (t.tough ?? 0) : 0) - wall);
 }
 
 /** 부품이 정하는 기본 성능. 옛 특성 무기(part 없음)는 그대로다. */
@@ -111,7 +112,8 @@ export function weaponFor(stack: ItemStack): WeaponDefinition | undefined {
   if (stack.forge.part && stack.forge.part.dur <= 0) return { ...base, damage: Math.round(base.damage * 0.5), onHit: undefined, chain: undefined };
   const t = traitPoints(stack.forge);
   const has = new Set(combosOf(stack.forge).map((c) => c.name));
-  const damage = Math.round(base.damage * (1 + 0.12 * (t.damage ?? 0) + 0.05 * (t.pierce ?? 0) + (has.has('강타') ? 0.15 : 0)));
+  const damage = Math.round(base.damage * (1 + 0.12 * (t.damage ?? 0) + 0.05 * (t.pierce ?? 0) + (has.has('강타') ? 0.15 : 0)) * (1 + modBonus(stack.forge, 'damage')));
+  const crit = Math.min(0.6, 0.15 * (t.crit ?? 0) + modBonus(stack.forge, 'crit'));
   const boost = has.has('역병불') ? 1.5 : 1, life = has.has('생명') ? 1.75 : 1, edge = stack.id === ItemId.BeastBlade ? BOSS_EDGES[stack.forge.mats[0]!] : undefined;
   const poison = 3 * (t.poison ?? 0) * boost + (edge?.poison ?? 0), leech = 2 * (t.leech ?? 0) * life + (edge?.leech ?? 0);
   const onHit: OnHit = {
@@ -119,14 +121,14 @@ export function weaponFor(stack: ItemStack): WeaponDefinition | undefined {
     ...(poison ? { poison } : {}),
     ...(leech ? { leech } : {}),
     ...(t.mend ? { mend: 6 * t.mend * life } : {}),
-    ...(t.crit ? { crit: Math.min(0.6, 0.15 * t.crit) } : {}),
+    ...(crit ? { crit } : {}),
   };
   return {
     ...base,
     damage,
-    cooldown: base.cooldown * Math.max(0.6, 1 - 0.08 * (t.speed ?? 0) - (has.has('날랜 쇠') ? 0.08 : 0)),
+    cooldown: base.cooldown * (1 - modBonus(stack.forge, 'pace')) * Math.max(0.6, 1 - 0.08 * (t.speed ?? 0) - (has.has('날랜 쇠') ? 0.08 : 0)),
     knockback: base.knockback * (1 + 0.6 * (t.knock ?? 0)),
-    armorPierce: base.armorPierce || !!t.pierce,
+    armorPierce: base.armorPierce || !!t.pierce || !!modOf(stack.forge)?.pierce,
     ...(t.shock ? { chain: { targets: 1 + Math.floor(t.shock), radius: 3.5, damage: Math.max(1, Math.round(damage * 0.25 * t.shock)), ...(has.has('번개불') ? { burn: 2 } : {}) } } : {}),
     ...(Object.keys(onHit).length ? { onHit } : {}),
   };
@@ -245,14 +247,14 @@ export const PLAIN_WEAR: Partial<Record<ItemId, readonly [ItemId, ItemId]>> = {
 export function wearShelter(stack: ItemStack, climate: Climate): number {
   const plain = PLAIN_WEAR[stack.id], forge = stack.forge;
   if (!plain && !TRIMS[stack.id]) return 0;
-  const guard = shelterOf(forge?.part ? [...forge.mats, ...(forge.extra ? [forge.extra.id] : [])] : plain ?? [], climate, stack.id === ItemId.Coat ? 2 : 1);
-  return forge?.part && forge.part.dur <= 0 ? guard / 2 : guard;
+  const guard = shelterOf(forge?.part ? [...forge.mats, ...(forge.extra ? [forge.extra.id] : [])] : plain ?? [], climate, stack.id === ItemId.Coat ? 2 : 1) + modShelter(forge, climate);
+  return Math.min(1, forge?.part && forge.part.dur <= 0 ? guard / 2 : guard);
 }
 
 /** 배낭이 늘려 주는 배율. */
 export function packFor(forge: Forge | undefined): number {
   if (!forge) return TOOL_GEAR_FX.BACKPACK;
-  return TOOL_GEAR_FX.BACKPACK + 0.4 * ((SHEETS[forge.mats[0]!]?.guard ?? 1) - 1) + 0.08 * (forgeLevel(forge) - 1) + ((BINDINGS[forge.mats[1]!]?.dur ?? 100) - 100) / 1000;
+  return TOOL_GEAR_FX.BACKPACK + 0.4 * ((SHEETS[forge.mats[0]!]?.guard ?? 1) - 1) + 0.08 * (forgeLevel(forge) - 1) + ((BINDINGS[forge.mats[1]!]?.dur ?? 100) - 100) / 1000 + modBonus(forge, 'carry');
 }
 
 /** 먹으면 얻는 것. 재료와 레벨을 따른다. */

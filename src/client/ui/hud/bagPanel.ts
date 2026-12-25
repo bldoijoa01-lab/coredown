@@ -1,5 +1,6 @@
 import { trimSlots, wornSlot } from '../../../core/combat/forge';
 import { characterSignature, renderCharacterPanel } from '../characterPanel';
+import { renderModBench } from '../modBench';
 import { benchSignature, renderAssembleBench, renderProcessBench } from '../assembleBench';
 import { packStock } from '../../../core/items/materialLevel';
 import { renderCraftPanel, updateCraftProgress } from '../craftPanel';
@@ -128,10 +129,11 @@ export abstract class HudBagPanel extends HudDock {
       assemble: (type: string, mats: ItemId[], lvs: number[], name: string, extra?: { id: ItemId; lv: number }) => { this.transport.requestAssemble(type, mats, lvs, name, extra); repaint(); },
       process: (id: string, from: ItemId, lv: number, times: number) => { this.transport.requestProcess(id, from, lv, times); repaint(); },
       repair: (slot: number) => { this.transport.requestRepairWeapon(slot); repaint(); },
+      modify: (slot: number, mod: string, lv: number) => { this.transport.requestModify(slot, mod, lv); repaint(); },
       cancel: (id: string) => { this.transport.requestCancelOrder(id); repaint(); },
     };
     const bench = sim.nights ? {
-      forge: () => renderAssembleBench(sim, this.bench, benchActions), prep: () => renderProcessBench(sim, this.bench, benchActions), me: () => renderCharacterPanel(sim, () => this.jobPanel.open(sim), () => this.treePanel.open(sim)),
+      forge: () => renderAssembleBench(sim, this.bench, benchActions), mod: () => renderModBench(sim, this.bench, benchActions), prep: () => renderProcessBench(sim, this.bench, benchActions), me: () => renderCharacterPanel(sim, () => this.jobPanel.open(sim), () => this.treePanel.open(sim)),
     } : null;
     const craftPanel = renderCraftPanel(sim, { tab: this.craftTab ?? (sim.coreCoord && hasStarterGear((id) => sim.player.inventory.countOf(id)) ? 'all' : 'forge'), selected: this.craftPick, showAll: this.showAllRecipes }, bench, {
       craft: (entry, count, from) => {

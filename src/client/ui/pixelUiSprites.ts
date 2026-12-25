@@ -1409,6 +1409,7 @@ const ITEM_VARIANTS: Partial<Record<ItemId, readonly [ItemId, string]>> = {
   [ItemId.DarkHide]: [ItemId.Leather, '#3b3550'],
   [ItemId.BlackPlate]: [ItemId.SteelPlate, '#465a94'],
   [ItemId.FrostIron]: [ItemId.IronOre, '#6fd6f7'],
+  [ItemId.Tusk]: [ItemId.Wood, '#f4ead2'],
   [ItemId.FrostHide]: [ItemId.Leather, '#cfe6f2'],
   [ItemId.MagmaHide]: [ItemId.Leather, '#c4452a'],
   [ItemId.SteamTurretItem]: [ItemId.TurretItem, '#d79a58'],
