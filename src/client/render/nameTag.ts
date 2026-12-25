@@ -1,3 +1,4 @@
+import { UPRIGHT } from './scene/shared';
 import { Container, Graphics, Text } from 'pixi.js';
 
 /** 캐릭터 머리 위 이름표. 화면 픽셀 크기로 그려(카메라 확대를 되돌려) 글자가 뭉개지지 않는다. */
@@ -18,7 +19,7 @@ export class NameTag extends Container {
 
   /** 기준점은 이름표의 아래 가운데다. */
   public set(name: string, color: string, downed: boolean, zoom: number): void {
-    this.scale.set(1 / zoom);
+    this.scale.set(1 / zoom, UPRIGHT / zoom);
     const sig = `${name}|${color}|${downed}`;
     if (sig === this.sig) return;
     this.sig = sig;

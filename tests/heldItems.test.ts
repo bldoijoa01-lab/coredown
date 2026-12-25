@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { facingOf, ROCK_LINK, simplifyRockLinks } from '../src/client/render/pixelSprites';
+import { ROCK_LINK, simplifyRockLinks } from '../src/client/render/pixelSprites';
 import { applyStatePacket, buildStatePacket } from '../src/core/net/mirrorState';
 import { GameSimulation, ItemId, PlayerState } from '../src/core';
 
@@ -30,13 +30,7 @@ describe('held items in co-op', () => {
   });
 });
 
-describe('character and rock shapes', () => {
-  it('turns the body toward the aim', () => {
-    expect(facingOf(0)).toBe('side');
-    expect(facingOf(Math.PI)).toBe('side');
-    expect(facingOf(Math.PI / 2)).toBe('down');
-    expect(facingOf(-Math.PI / 2)).toBe('up');
-  });
+describe('rock shapes', () => {
   it('ignores diagonal rocks unless both sides are rock', () => {
     const { N, E, NE, SW } = ROCK_LINK;
     expect(simplifyRockLinks(NE | SW)).toBe(0);

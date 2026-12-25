@@ -1,9 +1,5 @@
 import { Texture } from 'pixi.js';
 import { TileObjectType } from '../../core';
-import { NO_OUTFIT, type Outfit } from '../../core/combat/outfit';
-import { lookOf } from './outfitLook';
-import type { WildKind } from '../../core';
-import { fineAttracted, fineBeast, fineBurrower, fineCavebear, fineFrosthorn, fineMagmaw, fineFiremane, fineRockback, fineSpitter, fineGrazer, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
 import { fineBerryBush, fineCrystalTree, fineRock } from './fineNature';
 import { WAVE_FRAMES, birch, crag, fir, frond, glowCap, glowOak, glowWillow, oak, spruce, type Colour, type Glow } from './forest';
 import { landscape, type Grove } from './landscape';
@@ -375,72 +371,6 @@ function buildTorchCanvas(frame: number): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#24150e'), 8, 17, 4.0, 1.6, 0.28);
 }
 
-export type PlayerFacing = 'down' | 'side' | 'up';
-
-/** 조준 각도로 몸의 방향을 정한다. 왼쪽은 옆모습을 뒤집는다. */
-export function facingOf(aim: number): PlayerFacing {
-  const dy = Math.sin(aim);
-  return Math.abs(dy) < 0.72 ? 'side' : dy < 0 ? 'up' : 'down';
-}
-
-/** 카드에 그리는 거친 캐릭터. 게임 화면의 캐릭터는 fineCreatures가 그린다. */
-export function buildPlayerCanvas(suit?: string, visor?: string, facing: PlayerFacing = 'down', step = 0): HTMLCanvasElement {
-  const [c, ctx] = makeCanvas(16, 20);
-  const shell = suit ?? '#f0f4f8';
-  const vest = suit ?? '#ffab47';
-  const glass = visor ?? '#24c4f0';
-  const boot = (x: number, lifted: boolean) => {
-    px(ctx, x, 15, 2, lifted ? 2 : 3, '#2c3648');
-    px(ctx, x, lifted ? 16 : 17, 2, 1, '#465672');
-  };
-  if (facing === 'side') {
-    // 오른쪽을 보는 옆모습: 배낭은 등 뒤, 바이저는 앞.
-    px(ctx, 2, 8, 3, 6, '#b85c24');
-    px(ctx, 2, 8, 3, 1, '#d97a3a');
-    px(ctx, 3, 14, 1, 1, '#7a3c17');
-    if (step === 0) { boot(6, false); boot(8, false); }
-    else { boot(step === 1 ? 4 : 5, step === 2); boot(step === 1 ? 9 : 8, step === 1); }
-    px(ctx, 5, 9, 6, 6, '#e37024');
-    px(ctx, 6, 10, 5, 3, vest);
-    px(ctx, 5, 13, 6, 2, '#c95c1a');
-    px(ctx, 7, 10, 2, 3, '#c95c1a');
-    px(ctx, 4, 2, 8, 7, shell);
-    px(ctx, 5, 1, 6, 2, '#ffffff');
-    px(ctx, 4, 7, 4, 2, '#00000022');
-    px(ctx, 8, 4, 4, 4, glass);
-    px(ctx, 9, 4, 2, 2, '#b8f7ff');
-    px(ctx, 5, 0, 1, 2, '#ffd859');
-  } else if (facing === 'up') {
-    boot(5, step === 1);
-    boot(9, step === 2);
-    px(ctx, 4, 9, 8, 6, '#e37024');
-    px(ctx, 6, 13, 4, 2, '#c95c1a');
-    px(ctx, 4, 2, 8, 7, shell);
-    px(ctx, 5, 1, 6, 2, '#ffffff');
-    px(ctx, 4, 7, 8, 2, '#00000022');
-    // 등에 멘 산소통
-    px(ctx, 5, 8, 6, 6, '#b85c24');
-    px(ctx, 5, 8, 6, 1, '#d97a3a');
-    px(ctx, 6, 10, 1, 3, '#ffd859');
-    px(ctx, 9, 10, 1, 3, glass);
-    px(ctx, 4, 1, 1, 2, '#ffd859');
-  } else {
-    px(ctx, 3, 9, 2, 5, '#b85c24');
-    px(ctx, 11, 9, 2, 5, '#b85c24');
-    boot(5, step === 1);
-    boot(9, step === 2);
-    px(ctx, 4, 9, 8, 6, '#e37024');
-    px(ctx, 5, 10, 6, 3, vest);
-    px(ctx, 6, 13, 4, 2, '#c95c1a');
-    px(ctx, 4, 2, 8, 7, shell);
-    px(ctx, 5, 1, 6, 2, '#ffffff');
-    px(ctx, 5, 4, 6, 4, glass);
-    px(ctx, 6, 4, 2, 2, '#b8f7ff');
-    px(ctx, 11, 1, 1, 2, '#ffd859');
-  }
-  return addGroundShadow(addOutline(c, '#171d29'), 8, 18, 4.8, 1.9, 0.34);
-}
-
 function buildCrashedShip(type: TileObjectType): Texture {
   const [c, ctx] = makeCanvas(112, 64);
   const restored = type === TileObjectType.RestoredWreck;
@@ -644,15 +574,6 @@ export function buildChargerCanvas(frame: number): HTMLCanvasElement {
   px(ctx, 6, 8, 1, 1, '#fff0b3');
   px(ctx, 10, 8, 1, 1, '#fff0b3');
   return addGroundShadow(addOutline(c, '#1f0d16'), 8, 15, 5.2, 1.9, 0.34);
-}
-
-function buildDeathDropBagCanvas(): HTMLCanvasElement {
-  const [c, ctx] = makeCanvas(14, 14);
-  px(ctx, 3, 4, 8, 7, '#a86b32');
-  px(ctx, 4, 3, 6, 3, '#cf8a42');
-  px(ctx, 6, 5, 2, 4, '#ffe066');
-  px(ctx, 3, 8, 8, 1, '#5c3718');
-  return addGroundShadow(addOutline(c, '#21140b'), 7, 11, 4.5, 1.6, 0.32);
 }
 
 function buildSolarPanelCanvas(daylit: boolean): HTMLCanvasElement {
@@ -975,33 +896,7 @@ export class PixelSpriteAtlas {
   public readonly vibrationSensorTextures: readonly Texture[];
   public readonly decoyBeaconTextures: readonly Texture[];
   public readonly turretBarrelTexture: Texture;
-  public readonly chargerTextures: readonly Texture[];
-  public readonly animalTextures: Record<WildKind, readonly Texture[]>;
-  public readonly burrowerTextures: readonly Texture[];
-  public readonly burrowerMoundTextures: readonly Texture[];
-  public readonly attractedTextures: readonly Texture[];
-  public readonly flyerTextures: readonly Texture[];
-  public readonly tankTextures: readonly Texture[];
-  public readonly sporeTextures: readonly Texture[];
-  public readonly nestTextures: Record<'small' | 'medium' | 'large', readonly Texture[]>;
-  public readonly repairDroneTexture: Texture;
-  public readonly dropBagTexture: Texture;
-  public readonly playerTexture: Texture;
   private readonly surveyTextures = new Map<string, Texture>();
-  private readonly playerPalettes = new Map<string, Texture>();
-
-  /** 색을 고르지 않은 사람은 기본 색으로 그린다. 방향과 걸음마다 한 장씩 만들어 둔다. */
-  public getPlayerTexture(suit: string, visor?: string, facing: PlayerFacing = 'down', step = 0, outfit: Outfit = NO_OUTFIT): Texture {
-    const key = `${visor ? `${suit}/${visor}` : 'base'}/${facing}/${step}/${outfit.join('.')}`;
-    const old = this.playerPalettes.get(key);
-    if (old) return old;
-    // 옷까지 섞이면 가짓수가 많다. 오래된 것부터 잊는다(그리는 중일 수 있어 지우지는 않는다).
-    if (this.playerPalettes.size >= 720) this.playerPalettes.delete(this.playerPalettes.keys().next().value!);
-    const look = lookOf(outfit);
-    const next = toNearestTexture(visor ? finePlayer(suit, visor, facing, step, look) : finePlayer(undefined, undefined, facing, step, look));
-    this.playerPalettes.set(key, next);
-    return next;
-  }
 
   constructor() {
     this.treeTextures = [
@@ -1075,44 +970,6 @@ export class PixelSpriteAtlas {
       toNearestTexture(buildDecoyBeaconCanvas(true)),
     ];
     this.turretBarrelTexture = toNearestTexture(buildTurretBarrelCanvas());
-    const pair = (draw: (frame: number) => HTMLCanvasElement): readonly Texture[] => [toNearestTexture(draw(0)), toNearestTexture(draw(1))];
-    this.animalTextures = { grazer: pair(fineGrazer), beast: pair(fineBeast), rockback: pair(fineRockback), spitter: pair(fineSpitter), firemane: pair(fineFiremane), cavebear: pair(fineCavebear), frosthorn: pair(fineFrosthorn), magmaw: pair(fineMagmaw) };
-    this.chargerTextures = [
-      toNearestTexture(fineCharger(0)),
-      toNearestTexture(fineCharger(1)),
-    ];
-    this.burrowerTextures = [
-      toNearestTexture(fineBurrower(0)),
-      toNearestTexture(fineBurrower(1)),
-    ];
-    this.burrowerMoundTextures = [
-      toNearestTexture(fineMound(0)),
-      toNearestTexture(fineMound(1)),
-    ];
-    this.flyerTextures = [0, 1].map((f) => toNearestTexture(fineFlyer(f)));
-    this.tankTextures = [0, 1].map((f) => toNearestTexture(fineTank(f)));
-    this.sporeTextures = [0, 1].map((f) => toNearestTexture(fineSpore(f)));
-    this.attractedTextures = [
-      toNearestTexture(fineAttracted(0)),
-      toNearestTexture(fineAttracted(1)),
-    ];
-    this.nestTextures = {
-      small: [
-        toNearestTexture(fineNest('small', 0)),
-        toNearestTexture(fineNest('small', 1)),
-      ],
-      medium: [
-        toNearestTexture(fineNest('medium', 0)),
-        toNearestTexture(fineNest('medium', 1)),
-      ],
-      large: [
-        toNearestTexture(fineNest('large', 0)),
-        toNearestTexture(fineNest('large', 1)),
-      ],
-    };
-    this.repairDroneTexture = toNearestTexture(buildRepairDroneCanvas());
-    this.dropBagTexture = toNearestTexture(buildDeathDropBagCanvas());
-    this.playerTexture = toNearestTexture(finePlayer());
   }
 
   /** 착륙지에 박힌 대형 함선(7×4타일). 해치 타일의 아래 가운데에 맞춰 놓는다. */
@@ -1304,7 +1161,6 @@ export class PixelSpriteAtlas {
   }
 
   public dispose(): void {
-    for (const t of this.playerPalettes.values()) t.destroy(true);
     for (const t of this.surveyTextures.values()) t.destroy(true);
     for (const t of [...this.treeTextures.flat(), ...this.glowTreeTextures, ...this.groveTextures.values()]) t.destroy(true);
     this.crystalTreeTexture.destroy(true);
@@ -1332,15 +1188,5 @@ export class PixelSpriteAtlas {
     for (const t of this.vibrationSensorTextures) t.destroy(true);
     for (const t of this.decoyBeaconTextures) t.destroy(true);
     this.turretBarrelTexture.destroy(true);
-    for (const t of [...this.chargerTextures, ...Object.values(this.animalTextures).flat()]) t.destroy(true);
-    for (const t of this.burrowerTextures) t.destroy(true);
-    for (const t of this.burrowerMoundTextures) t.destroy(true);
-    for (const t of [...this.attractedTextures, ...this.flyerTextures, ...this.tankTextures, ...this.sporeTextures]) t.destroy(true);
-    for (const arr of Object.values(this.nestTextures)) {
-      for (const t of arr) t.destroy(true);
-    }
-    this.repairDroneTexture.destroy(true);
-    this.dropBagTexture.destroy(true);
-    this.playerTexture.destroy(true);
   }
 }

@@ -1,4 +1,5 @@
-import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { Container, Graphics, Sprite } from 'pixi.js';
+import type { Stance } from '../three/cast';
 import { TILE_PX } from './pixelSprites';
 
 /** 화면에 내려앉기까지, 먼지가 가라앉기까지, 해치가 열리기까지, 조종사가 걸어 나오기까지(초). */
@@ -18,63 +19,61 @@ export interface LandingFrame {
   readonly shake: number;
 }
 
-/** 게임 화면 안에서 함선이 떨어져 원래 자리에 박히는 연출. 함선 그림은 실제 물체를 그대로 쓴다. */
+/** 3D 화면에 서 있는 추락한 함선. 연출이 잠깐 빌려 자리와 기울기를 옮긴다(타일, 라디안). */
+export interface Wreck { readonly x: number; readonly y: number; pose(dx: number, lift: number, roll: number): void }
+
+/** 게임 화면 안에서 함선이 떨어져 원래 자리에 박히는 연출. */
 export class CrashLanding {
   public readonly container = new Container();
   private readonly under = new Graphics();
   private readonly over = new Graphics();
-  private readonly ship: Sprite;
+  private readonly ship = { x: 0, y: 0 };
   private readonly hatch = new Graphics();
   private readonly walker = new Sprite();
+  private readonly stance: Stance;
   private time = 0;
   private touched = false;
 
-  constructor(private readonly source: Sprite, private readonly onTouchdown: () => void) {
-    this.ship = new Sprite(source.texture);
-    this.ship.anchor.copyFrom(source.anchor);
-    this.walker.anchor.set(0.5, 0.88);
+  constructor(private readonly source: Wreck, private readonly onTouchdown: () => void, actors: Container, dress: (walker: Sprite) => Stance) {
     this.walker.visible = false;
-    this.container.addChild(this.under, this.ship, this.hatch, this.over, this.walker);
-    source.visible = false;
+    this.container.addChild(this.under, this.hatch, this.over);
+    actors.addChild(this.walker);
+    this.stance = dress(this.walker);
   }
 
   public get done(): boolean { return this.time >= FALL + SETTLE + DOOR + WALK; }
   /** 함선 몸통의 중심(타일 좌표) */
-  public get center(): { x: number; y: number } {
-    return { x: this.source.x / TILE_PX, y: (this.source.y - this.source.height * (this.source.anchor.y - 0.5)) / TILE_PX };
-  }
+  public get center(): { x: number; y: number } { return { x: this.source.x, y: this.source.y }; }
 
   public destroy(): void {
-    this.source.visible = true;
+    this.source.pose(0, 0, 0);
+    this.walker.destroy();
     this.container.destroy({ children: true });
   }
 
-  /** `home`은 조종사가 걸어가 설 자리(px), `pilot`은 그 캐릭터 그림. */
-  public update(dt: number, home: { x: number; y: number }, pilot: Texture): LandingFrame {
+  /** `home`은 조종사가 걸어가 설 자리(px). */
+  public update(dt: number, home: { x: number; y: number }): LandingFrame {
     this.time += dt;
     const t = this.time;
     const p = clamp(t / FALL);
     const after = t - FALL;
-    const { x, y } = this.source;
+    const x = this.source.x * TILE_PX, y = this.source.y * TILE_PX;
     // 왼쪽 위에서 비스듬히 내려와 점점 가파르게 꽂힌다.
     const dx = -(1 - p) * TILE_PX * 15;
     const dy = -(1 - p * p) * TILE_PX * 11;
     const slide = after > 0 ? Math.sin(clamp(after / 0.35) * Math.PI) * 6 : 0;
     this.ship.x = x + dx + slide;
     this.ship.y = y + dy - Math.abs(slide) * 0.4;
-    this.ship.rotation = (1 - p) * 0.4;
+    this.source.pose((dx + slide) / TILE_PX, -dy / TILE_PX * 1.5, (1 - p) * -0.4);
     this.under.clear();
     this.over.clear();
-    const ground = this.center.y * TILE_PX + 20;
-    this.under.ellipse(x + dx, ground, 22 + p * 36, 6 + p * 12).fill({ color: '#04100d', alpha: (0.15 + p * 0.4) * clamp(1 - after / SETTLE) });
-
     if (after < 0) {
       for (let i = 0; i < 46; i++) {
         const age = (t * 2.2 + rand(i)) % 1;
         const color = age < 0.15 ? '#fff6c8' : age < 0.35 ? '#ffb347' : age < 0.6 ? '#d95a2c' : '#3a3038';
         this.under.circle(
           this.ship.x - 40 - age * 130 + (rand(i + 9) - 0.5) * 18 * age,
-          this.ship.y - 30 - age * 90 + (rand(i + 5) - 0.5) * 18 * age,
+          this.ship.y - 14 - age * 90 + (rand(i + 5) - 0.5) * 18 * age,
           10 * (1 - age * 0.6),
         ).fill({ color, alpha: 0.95 - age * 0.4 });
       }
@@ -104,12 +103,9 @@ export class CrashLanding {
     const open = smooth(clamp((t - FALL - SETTLE) / DOOR));
     const walk = clamp((t - FALL - SETTLE - DOOR) / WALK);
     // 해치: 선체 아래 가운데 문이 위로 열리며 안쪽 불빛이 새어 나온다.
-    const door = { x, y: y + 10 };
+    const door = { x, y: y + 22 };
     this.hatch.clear();
     if (open > 0) {
-      this.hatch.rect(door.x - 9, door.y - 24, 18, 24).fill({ color: '#06121a' });
-      this.hatch.rect(door.x - 7, door.y - 22, 14, 22).fill({ color: '#ffc271', alpha: 0.85 * open });
-      this.hatch.rect(door.x - 7, door.y - 22, 14, 22 * (1 - open)).fill({ color: '#3c5560' });
       this.hatch.ellipse(door.x, door.y + 6, 10 + open * 16, 4 + open * 6).fill({ color: '#ffd9a0', alpha: 0.3 * open });
       for (let i = 0; i < 12; i++) {
         const age = clamp((t - FALL - SETTLE) * 0.9 - rand(i + 60) * 0.5);
@@ -121,9 +117,10 @@ export class CrashLanding {
     this.walker.visible = walk > 0;
     if (walk > 0) {
       const step = smooth(walk);
-      this.walker.texture = pilot;
       this.walker.x = door.x + (home.x - door.x) * step;
-      this.walker.y = door.y + (home.y - door.y) * step - (walk < 1 ? Math.abs(Math.sin(walk * 18)) * 3 : 0);
+      this.walker.y = door.y + (home.y - door.y) * step;
+      this.walker.zIndex = this.walker.y / TILE_PX * 100;
+      Object.assign(this.stance, { time: t, walk: t * 10, moving: walk < 1 ? 1 : 0, heading: Math.atan2(home.y - door.y, home.x - door.x) });
       this.walker.alpha = clamp(walk * 5);
     }
 

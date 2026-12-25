@@ -3,11 +3,12 @@ import { Sprite } from 'pixi.js';
 import { type GameSimulation } from '../../../core';
 import { PlayerMotion } from '../motion';
 import { HeldEquipment } from '../heldEquipment';
-import { type VisibleLight } from '../objectLayer';
 import type { PlayerState } from '../../../core/simulation/playerState';
-import { TILE_PX, facingOf } from '../pixelSprites';
+import { TILE_PX } from '../pixelSprites';
+import { cast, castOf } from '../../three/cast';
+import { personOf, standPerson } from './bodies';
 import { ArrivalShip } from '../arrivalShip';
-import { RIDE_LIFT, airOf } from './shared';
+import { RIDE_LIFT, UPRIGHT, airOf, type VisibleLight } from './shared';
 import { SceneAim } from './aim';
 
 /** 사람과 일하는 모습, 합류 연출. */
@@ -42,8 +43,8 @@ export abstract class ScenePeople extends SceneAim {
       // 훈련장에 있는 사람은 직업을 고르고 내려올 때 수송선을 보여 준다.
       if (this.holdArrivals || p.layer > 0 || sim.needsTraining(p.id) || !this.arrivalQueue.delete(p.id) || p.layer !== sim.player.layer) continue;
       this.arrivals.get(p.id)?.destroy();
-      this.arrivals.set(p.id, new ArrivalShip(this.objectLayer.container,
-        { x: p.x * TILE_PX, y: (p.y + 0.15) * TILE_PX }, this.atlas.getPlayerTexture(p.color, p.visorColor)));
+      this.arrivals.set(p.id, new ArrivalShip(this.actors, this.stage.shuttle(),
+        { x: p.x * TILE_PX, y: (p.y + 0.15) * TILE_PX }, (walker) => personOf(walker, p)));
     }
     for (const [id, ship] of this.arrivals) {
       ship.update(dt);
@@ -68,13 +69,12 @@ export abstract class ScenePeople extends SceneAim {
       this.footstepTimer = 0.05;
     }
 
-    const bob = sim.player.isMoving ? -Math.abs(Math.sin(this.walkAnimTime)) * 1.1 : 0;
     this.playerSprite.visible = sim.player.lifeState !== 'respawning' && !this.hiddenBeforeLanding && !this.landingRequest && !this.isArriving(sim.localPlayerId);
-    this.dressPlayer(this.playerSprite, sim.player, this.walkAnimTime);
+    this.playerMotion.update(sim.player, dt);
+    standPerson(this.playerSprite, sim.player, this.heldEquipment, this.playerMotion, this.animTime, this.walkAnimTime, sim.player.x - this.playerSprite.x / TILE_PX, sim.player.y + 0.15 - this.playerSprite.zIndex / 100, dt, this.workers.get(sim.player.id)?.angle);
     this.playerSprite.x = sim.player.x * TILE_PX;
-    this.playerSprite.y = (sim.player.y + 0.15) * TILE_PX + bob;
+    this.playerSprite.y = (sim.player.y + 0.15) * TILE_PX;
     this.playerSprite.zIndex = (sim.player.y + 0.15) * 100;
-    this.playerMotion.apply(this.playerSprite, sim.player, this.animTime, this.walkAnimTime, dt);
     this.playerSprite.y -= airOf(sim.player);
     if (sim.player.isDashing || sim.player.rushTimer > 0) this.spawnAfterimage(this.playerSprite, dt);
 
@@ -87,16 +87,6 @@ export abstract class ScenePeople extends SceneAim {
     } else {
       this.playerSprite.tint = 0xffffff;
     }
-    this.playerSprite.alpha = sim.player.isDashing ? 0.8 : 1.0;
-  }
-
-  /** 조준하는 쪽을 보고, 걸을 때는 발을 번갈아 내딛는다. */
-  protected dressPlayer(sprite: Sprite, p: PlayerState, walk: number): void {
-    const aim = this.workers.get(p.id)?.angle ?? p.aimAngleRad;
-    const facing = p.lifeState === 'downed' ? 'down' : facingOf(aim);
-    const step = p.isMoving ? 1 + (Math.floor(walk / Math.PI) & 1) : 0;
-    sprite.texture = this.atlas.getPlayerTexture(p.color, p.visorColor, facing, step, p.outfit);
-    sprite.scale.x = facing === 'side' && Math.cos(aim) < 0 ? -1 : 1;
   }
 
   protected findWorkers(sim: GameSimulation): void {
@@ -111,9 +101,9 @@ export abstract class ScenePeople extends SceneAim {
     }
   }
 
-  protected work(p: PlayerState, held: HeldEquipment, body: Sprite, dt: number): void {
+  protected work(p: PlayerState, held: HeldEquipment, dt: number): void {
     const job = this.workers.get(p.id);
-    if (!held.update(p.heldItemId, p, body, dt, job?.angle) || !job) return;
+    if (!held.update(p.heldItemId, p, dt, !!job) || !job) return;
     // 튀는 불꽃은 망치 끝이 닿은 자리에서.
     if (this.atmosphere.effectsEnabled) this.miningFx.burst((p.x + (job.x - p.x) * 0.55) * TILE_PX, (p.y + (job.y - p.y) * 0.55 - 0.3) * TILE_PX, p.x * TILE_PX, p.y * TILE_PX, 0xffc65c, 5, 0.7);
     this.onHammer?.(p.id === this.sim?.localPlayerId, { x: job.x, y: job.y });
@@ -122,15 +112,15 @@ export abstract class ScenePeople extends SceneAim {
   protected spawnAfterimage(body: Sprite, dt: number): void {
     this.ghostTimer -= dt;
     if (this.ghostTimer > 0 || !body.visible || !this.atmosphere.effectsEnabled) return;
-    this.ghostTimer = 0.035;
-    const ghost = new Sprite(body.texture);
-    ghost.anchor.copyFrom(body.anchor);
+    this.ghostTimer = 0.05;
+    const from = castOf(body);
+    if (!from) return;
+    const ghost = new Sprite();
+    cast(ghost, { ...from, stance: { ...from.stance }, ghost: true });
     ghost.position.copyFrom(body.position);
-    ghost.scale.copyFrom(body.scale);
-    ghost.rotation = body.rotation;
-    ghost.tint = 0x6fe9ff;
+    ghost.tint = 0x3f7f90;
     ghost.zIndex = body.zIndex - 0.5;
-    this.objectLayer.container.addChild(ghost);
+    this.actors.addChild(ghost);
     this.clips.play(ghost, 0.24, (t) => { ghost.alpha = 0.42 * (1 - t); });
   }
 
@@ -143,13 +133,12 @@ export abstract class ScenePeople extends SceneAim {
       seen.add(p.id);
       let vis = this.remotePlayerVisuals.get(p.id);
       if (!vis) {
-        const sp = new Sprite(this.atlas.playerTexture);
+        const sp = new Sprite();
         sp.anchor.set(0.5, 0.88);
         const label = new NameTag();
-        this.objectLayer.container.addChild(sp);
-        this.objectLayer.container.addChild(label);
+        this.actors.addChild(sp);
+        this.crispWorld.addChild(label);
         const held = new HeldEquipment();
-        this.objectLayer.container.addChild(held.sprite);
         vis = { sprite: sp, label, held, motion: new PlayerMotion(), walk: 0, x: p.x, y: p.y };
         this.remotePlayerVisuals.set(p.id, vis);
       }
@@ -165,36 +154,30 @@ export abstract class ScenePeople extends SceneAim {
       const visible = p.lifeState !== 'respawning' && !this.isArriving(p.id);
       vis.sprite.visible = visible;
       vis.walk = p.isMoving ? vis.walk + dt * (p.isDashing ? 22 : 12) : 0;
-      this.dressPlayer(vis.sprite, p, vis.walk);
+      vis.motion.update(p, dt);
+      standPerson(vis.sprite, p, vis.held, vis.motion, this.animTime, vis.walk, vis.x - vis.sprite.x / TILE_PX, vis.y + 0.15 - vis.sprite.zIndex / 100, dt, this.workers.get(p.id)?.angle);
       vis.label.visible = visible;
       vis.sprite.x = vis.x * TILE_PX;
-      vis.sprite.y = (vis.y + 0.15) * TILE_PX - (p.isMoving ? Math.abs(Math.sin(vis.walk)) * 1.1 : 0);
+      vis.sprite.y = (vis.y + 0.15) * TILE_PX;
       vis.sprite.zIndex = (vis.y + 0.15) * 100;
-      vis.motion.apply(vis.sprite, p, this.animTime, vis.walk, dt);
       vis.sprite.y -= airOf(p);
       vis.sprite.tint =
         p.hurtFlashTimer > 0
           ? 0xff7070
           : p.lifeState === 'downed'
             ? 0x999999
-            : p.visorColor ? 0xffffff : parseInt(p.color.slice(1), 16);
-      vis.sprite.alpha = p.isDashing || p.rushTimer > 0 ? 0.78 : 1.0;
-      this.work(p, vis.held, vis.sprite, dt);
-      vis.held.sprite.y -= airOf(p);
-      if (vis.motion.rolling) vis.held.sprite.visible = false;
+            : 0xffffff;
+      this.work(p, vis.held, dt);
 
       vis.label.set(sim.nights ? `Lv.${sim.playerLevel(p.id)} ${p.name}` : p.name, p.visorColor ?? p.color, p.lifeState === 'downed', this.worldContainer.scale.x);
       vis.label.x = vis.x * TILE_PX;
-      vis.label.y = vis.y * TILE_PX - 21 - (p.riding ? RIDE_LIFT : 0);
-      vis.label.zIndex = (vis.y + 0.5) * 100 + 20;
+      vis.label.y = vis.y * TILE_PX - this.rise(vis.x, vis.y) - (21 + (p.riding ? RIDE_LIFT : 0)) * UPRIGHT;
     }
 
     for (const [id, vis] of this.remotePlayerVisuals) {
       if (!seen.has(id)) {
-        this.objectLayer.container.removeChild(vis.sprite);
-        this.objectLayer.container.removeChild(vis.label);
+        this.actors.removeChild(vis.sprite);
         vis.sprite.destroy();
-        vis.held.dispose();
         vis.label.destroy({ children: true });
         this.remotePlayerVisuals.delete(id);
       }

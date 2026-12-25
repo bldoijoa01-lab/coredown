@@ -87,9 +87,9 @@ export abstract class SceneFightEvents extends SceneEffects {
     const puffs = this.atmosphere.effectsEnabled ? Array.from({ length: 14 }, (_, i) => ({ a: (i / 14) * Math.PI * 2 + (i % 3) * 0.12, far: 0.72 + (i % 4) * 0.09, size: 1.6 + (i % 3) * 0.7 })) : [];
     this.clips.play(g, 0.42, (t) => {
       const r = reach * easeOutCubic(t), fade = 1 - t;
-      g.clear().ellipse(x, y, r, r * 0.82).fill({ color: 0xffe2a0, alpha: 0.2 * fade * fade })
-        .ellipse(x, y, r, r * 0.82).stroke({ width: 1 + 4 * fade, color, alpha: 0.85 * fade })
-        .ellipse(x, y, r * 0.8, r * 0.65).stroke({ width: 1 + fade, color: 0xffffff, alpha: 0.7 * fade });
+      g.clear().ellipse(x, y, r, r).fill({ color: 0xffe2a0, alpha: 0.2 * fade * fade })
+        .ellipse(x, y, r, r).stroke({ width: 1 + 4 * fade, color, alpha: 0.85 * fade })
+        .ellipse(x, y, r * 0.8, r * 0.8).stroke({ width: 1 + fade, color: 0xffffff, alpha: 0.7 * fade });
       for (const p of puffs) {
         const px = Math.round(x + Math.cos(p.a) * r * p.far), py = Math.round(y + Math.sin(p.a) * r * p.far * 0.82 - Math.sin(t * Math.PI) * 5);
         g.rect(px - p.size, py - p.size, p.size * 2, p.size * 2).fill({ color: 0xcdb48c, alpha: 0.8 * fade });

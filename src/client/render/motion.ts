@@ -1,4 +1,4 @@
-import type { Container, Sprite } from 'pixi.js';
+import type { Container } from 'pixi.js';
 import type { EnemyKind } from '../../core/simulation/entities';
 import type { PlayerState } from '../../core/simulation/playerState';
 
@@ -24,8 +24,6 @@ export function popScale(age: number): { x: number; y: number } {
   return { x: 0.75 + 0.25 * grow + (1 - t) * 0.2 * Math.sin(t * Math.PI), y: 0.25 + 0.75 * grow };
 }
 
-export interface Pose { x: number; y: number; sx: number; sy: number; rot: number }
-
 export const LUNGE_SEC = 0.24;
 export const HIT_SEC = 0.16;
 
@@ -39,99 +37,29 @@ export interface EnemyMotion {
   lastAttack: number;
 }
 
-const GAIT: Record<EnemyKind, { step: number; hop: number; sway: number; squash: number }> = {
-  charger: { step: 11, hop: 2.2, sway: 0.05, squash: 0.09 },
-  attracted: { step: 9, hop: 1.6, sway: 0.08, squash: 0.07 },
-  burrower: { step: 9, hop: 1, sway: 0.06, squash: 0.08 },
-  flyer: { step: 0, hop: 0, sway: 0, squash: 0 },
-  tank: { step: 5, hop: 0.8, sway: 0.055, squash: 0.03 },
-  spore: { step: 5, hop: 0.8, sway: 0.07, squash: 0.07 },
-  grazer: { step: 7, hop: 1.2, sway: 0.04, squash: 0.05 },
-  beast: { step: 11, hop: 2, sway: 0.05, squash: 0.08 },
-  rockback: { step: 5, hop: 0.8, sway: 0.05, squash: 0.03 },
-  spitter: { step: 10, hop: 1.4, sway: 0.07, squash: 0.06 },
-  cavebear: { step: 5.5, hop: 1, sway: 0.06, squash: 0.05 },
-  frosthorn: { step: 6.5, hop: 1.4, sway: 0.05, squash: 0.05 },
-  magmaw: { step: 5, hop: 1.6, sway: 0.05, squash: 0.08 },
-  firemane: { step: 13, hop: 2.2, sway: 0.05, squash: 0.09 },
-};
+/** 종류마다의 걸음 박자. */
+export const GAIT: Record<EnemyKind, number> = { charger: 13, attracted: 9, burrower: 11, flyer: 0, tank: 6, spore: 8, grazer: 9, beast: 12, rockback: 7, spitter: 12, cavebear: 7, frosthorn: 8, magmaw: 7, firemane: 13 };
 
-/** 걷기·달려들기·맞기를 합친 자세. 가만히 있으면 숨만 쉰다. */
-export function enemyPose(kind: EnemyKind, id: number, time: number, facing: number, m: EnemyMotion): Pose {
-  const gait = GAIT[kind];
-  const moving = clamp01(m.speed / 0.8);
-  const phase = time * gait.step + id * 1.7;
-  const hop = Math.abs(Math.sin(phase)) * moving;
-  const breath = Math.sin(time * 2.8 + id) * 0.025 * (1 - moving);
-  const pose: Pose = {
-    x: 0, y: -hop * gait.hop,
-    sx: 1 - (hop - 0.5 * moving) * gait.squash - breath,
-    sy: 1 + (hop - 0.5 * moving) * gait.squash + breath,
-    rot: Math.sin(phase) * gait.sway * moving,
-  };
-  if (kind === 'flyer') pose.rot = Math.max(-0.3, Math.min(0.3, m.velX * 0.09));
-  if (m.lunge > 0) {
-    // 앞으로 튀어나갔다가 돌아온다.
-    const reach = Math.sin(Math.PI * clamp01(m.lunge / LUNGE_SEC));
-    pose.x += facing * reach * 5;
-    pose.rot += facing * reach * 0.22;
-    pose.sx += reach * 0.14;
-    pose.sy -= reach * 0.1;
-  }
-  if (m.hit > 0) {
-    const k = clamp01(m.hit / HIT_SEC);
-    pose.x -= facing * k * 2.6;
-    pose.sx += k * 0.2;
-    pose.sy -= k * 0.2;
-  }
-  if (m.age < POP_SEC) {
-    const pop = popScale(m.age);
-    pose.sx *= pop.x;
-    pose.sy *= pop.y;
-  }
-  return pose;
-}
+const ROLL_SEC = 0.32;
 
-const ROLL_SEC = 0.26;
-const ROLL_HEIGHT = 7;
-
-/** 구르기·쓰러짐·숨쉬기. 캐릭터마다 하나씩 둔다. */
+/** 구르기와 쓰러짐의 진행. 캐릭터마다 하나씩 둔다. */
 export class PlayerMotion {
-  private roll = 1;
-  private spin = 1;
   private wasDashing = false;
   private fall = 0;
-  private lastX = 0;
+  /** 구르기가 얼마나 나아갔는지(1이면 끝). */
+  public rollAt = 1;
 
-  public get rolling(): boolean { return this.roll < 1; }
+  public get rolling(): boolean { return this.rollAt < 1; }
+  /** 쓰러진 정도(0~1). */
+  public get fallen(): number { return this.fall > 0 ? easeOutBack(this.fall) : 0; }
 
-  /** 자리와 좌우 방향을 정한 다음에 부른다. */
-  public apply(sprite: Sprite, p: PlayerState, time: number, walk: number, dt: number): void {
-    if (p.isDashing && !this.wasDashing) {
-      this.roll = 0;
-      const moved = sprite.x - this.lastX;
-      this.spin = (Math.abs(moved) > 0.05 ? moved : Math.cos(p.aimAngleRad)) < 0 ? -1 : 1;
-    }
+  public update(p: PlayerState, dt: number): void {
+    if (p.isDashing && !this.wasDashing) this.rollAt = 0;
     this.wasDashing = p.isDashing;
-    this.lastX = sprite.x;
-    this.roll = Math.min(1, this.roll + dt / ROLL_SEC);
+    this.rollAt = Math.min(1, this.rollAt + dt / ROLL_SEC);
     const down = p.lifeState === 'downed';
     this.fall = clamp01(this.fall + (down ? dt / 0.28 : -dt / 0.18));
-    if (down) this.roll = 1;
-
-    let sx = 1, sy = 1;
-    if (p.isMoving) sy = 0.97 + 0.06 * Math.abs(Math.sin(walk));
-    else if (!down) sy = 1 + Math.sin(time * 2.6) * 0.022;
-    if (p.hurtFlashTimer > 0) { sx = 1.1; sy = 0.9; }
-    sprite.rotation = Math.PI * 0.45 * easeOutBack(this.fall) * (this.fall > 0 ? 1 : 0);
-    if (this.rolling) {
-      const angle = this.spin * Math.PI * 2 * easeOutCubic(this.roll);
-      sprite.rotation = angle;
-      sprite.x -= Math.sin(angle) * ROLL_HEIGHT;
-      sprite.y += Math.cos(angle) * ROLL_HEIGHT - ROLL_HEIGHT + 1.5;
-      sx = 1.04; sy = 0.86;
-    }
-    sprite.scale.set(Math.sign(sprite.scale.x) * sx, sy);
+    if (down) this.rollAt = 1;
   }
 }
 

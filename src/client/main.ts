@@ -1100,7 +1100,7 @@ async function bootstrap(): Promise<void> {
     hud.update(dt, false, inSession && !blocked && renderer.showSignalOverlay
       ? sim.getAimedTile(frameInput.aimWorldX, frameInput.aimWorldY) : undefined,
       inSession ? promptTile(sim, frameInput.aimWorldX, frameInput.aimWorldY) : undefined);
-    hud.placePrompt(inSession && !blocked ? (x, y) => renderer.screenOf(x, y) : null);
+    hud.placePrompt(inSession && !blocked ? (x, y) => renderer.screenAbove(x, y) : null);
 
     requestAnimationFrame(loop);
   };

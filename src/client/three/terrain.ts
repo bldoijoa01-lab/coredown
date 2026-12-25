@@ -3,33 +3,43 @@ import { GroundType, TileObjectType, type WorldMap } from '../../core';
 import { drawGround } from '../render/fineNature';
 import type { Landscape } from '../render/landscape';
 import { clamp, hash, smoothNoise } from '../render/pixelRefine';
-import { pixelMap, shared } from './shade';
+import { lamplit, pixelMap, shared } from './shade';
 
 /** 땅을 나눠 만드는 크기(타일)와 타일 한 칸의 세로 조각 수. */
 export const CHUNK = 16;
 const CUT = 4, SIDE = CHUNK * CUT, DOTS = 16;
 /** 언덕의 높이, 강바닥의 깊이, 땅에서 물까지(타일). */
-const RISE = 0.75, DEPTH = 0.85, WATER = 0.24;
+const RISE = 0.42, DEPTH = 0.85, WATER = 0.24;
 
 export const ease = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-/** 2D 화면과 같은 강·언덕을 높낮이로 읽는다. 규칙은 평평한 그대로다. */
+/** 땅의 꾸밈 가운데 여기서 읽는 것. */
+export type Scenery = Pick<Landscape, 'rises' | 'burnt' | 'flow' | 'rock' | 'grove' | 'gold' | 'drift'>;
+/** 강과 언덕이 없던 예전 배치의 월드. */
+const PLAIN: Scenery = { rises: () => [-9, -9], burnt: () => false, flow: () => -9, rock: () => 'stone', grove: () => 'green', gold: () => 0, drift: () => [0, 0] };
+
+/** 시드로 정한 강·언덕을 높낮이로 읽는다. 규칙은 평평한 그대로다. */
 export class Ground {
-  constructor(private readonly world: WorldMap, public readonly land: Landscape) {}
+  /** 지하와 훈련장은 평평하고 강이 없다. */
+  public readonly land: Scenery;
+  constructor(private readonly world: WorldMap, land: Landscape | null, public readonly layer: number) { this.land = land ?? PLAIN; }
+  public get level(): boolean { return this.layer !== 0; }
 
   public step(x: number, y: number): number {
+    if (this.level) return 0;
     const [up, down] = this.land.rises(x, y);
     return (ease(-0.14, 0.14, up) - ease(-0.14, 0.14, down)) * RISE;
   }
 
   /** 강 안쪽이면 양수. 화산에서는 물 대신 굳은 용암이라 마른 땅으로 본다. */
-  public flow(x: number, y: number): number { return this.land.burnt(x, y) ? -9 : this.land.flow(x, y); }
+  public flow(x: number, y: number): number { return this.level || this.land.burnt(x, y) ? -9 : this.land.flow(x, y); }
 
   /** 나무나 건물이 물에 서면 그 둘레만 솟는다(0~1). */
   private island(x: number, y: number): number {
     let most = 0;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-      const tx = Math.floor(x) + i, ty = Math.floor(y) + j, object = this.world.getTile({ x: tx, y: ty, layer: 0 }).object;
+      const tx = Math.floor(x) + i, ty = Math.floor(y) + j; if (!this.world.isInBounds({ x: tx, y: ty, layer: 0 })) continue;
+      const object = this.world.getTile({ x: tx, y: ty, layer: 0 }).object;
       if (object === TileObjectType.None || object === TileObjectType.AlienGrass) continue;
       most = Math.max(most, 1 - ease(0.45, 1, Math.max(Math.abs(x - tx - 0.5), Math.abs(y - ty - 0.5)) + (hash(tx, ty, 7) - 0.5) * 0.2));
     }
@@ -37,9 +47,13 @@ export class Ground {
   }
 
   public height(x: number, y: number): number {
+    if (this.level) return 0;
     const flow = this.flow(x, y), step = this.step(x, y);
     return flow < -0.5 ? step : step - ease(-0.5, 0.9, flow) * DEPTH * (1 - this.island(x, y));
   }
+
+  /** 사람과 적이 서는 높이. 물에서는 무릎까지 잠긴다. */
+  public stand(x: number, y: number): number { return this.level ? 0 : Math.max(this.height(x, y), this.flow(x, y) > -0.5 ? this.surface(x, y) - 0.34 : -99); }
 
   public surface(x: number, y: number): number { return this.step(x, y) - WATER; }
 }
@@ -79,10 +93,11 @@ const GROUND_EDGE = 0.9;
 function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Generator<void, THREE.CanvasTexture> {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = CHUNK * DOTS;
-  const ctx = canvas.getContext('2d')!, at = (x: number, y: number): GroundType => world.getTile({ x: Math.floor(x), y: Math.floor(y), layer: 0 }).ground;
+  const ctx = canvas.getContext('2d')!, layer = ground.layer, at = (x: number, y: number): GroundType => { const to = { x: Math.floor(x), y: Math.floor(y), layer }; return world.isInBounds(to) ? world.getTile(to).ground : GroundType.RockFloor; };
   ctx.imageSmoothingEnabled = false;
   for (let ty = 0; ty < CHUNK; ty++, yield) for (let tx = 0; tx < CHUNK; tx++) {
     const wx = cx * CHUNK + tx, wy = cy * CHUNK + ty, own = at(wx, wy);
+    if (!world.isInBounds({ x: wx, y: wy, layer })) { ctx.fillStyle = '#0a0f16'; ctx.fillRect(tx * DOTS, ty * DOTS, DOTS, DOTS); continue; }
     const lawn: number[] = own === GroundType.Grass ? [-1] : [];
     ctx.save(); ctx.scale(DOTS / 32, DOTS / 32);
     drawGround(ctx, own, wx, wy, 0, 0, 32, 32, tx * 32, ty * 32);
@@ -100,7 +115,7 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
     ctx.globalCompositeOperation = 'lighten'; ctx.fillStyle = '#6a8438';
     for (const k of lawn) if (k < 0) ctx.fillRect(tx * DOTS, ty * DOTS, DOTS, DOTS); else ctx.fillRect(tx * DOTS + (k % 8) * 2, ty * DOTS + (k >> 3) * 2, 2, 2);
     ctx.globalCompositeOperation = 'source-over';
-    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+    if (!layer) for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
       const x = wx + (i + 0.5) / 8, y = wy + (j + 0.5) / 8, rough = hash(x * 8, y * 8, 33), flow = ground.flow(x, y), [up, down] = ground.land.rises(x, y);
       const wet = flow > -0.42 + smoothNoise(x * 2, y * 2, 34) * 0.3, face = Math.min(Math.abs(up), Math.abs(down)) < 0.17;
       if (!wet && !face) continue;
@@ -143,6 +158,7 @@ export function* buildGround(world: WorldMap, ground: Ground, cx: number, cy: nu
   shape.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   shape.setIndex(index);
   const map = yield* paint(world, ground, cx, cy), material = new THREE.MeshLambertMaterial({ map }), land = new THREE.Mesh(shape, material);
+  material.onBeforeCompile = lamplit; material.customProgramCacheKey = () => 'ground';
   land.position.set(ox, 0, oy); land.receiveShadow = true;
   let stream: THREE.Mesh | null = null;
   if (wet.length) {
