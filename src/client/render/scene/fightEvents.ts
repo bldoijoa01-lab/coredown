@@ -79,6 +79,7 @@ export abstract class SceneFightEvents extends SceneEffects {
   }
 
   protected slamWave(ev: MeleeSwingEvent): void {
+    this.stage.flash(ev.x, ev.y, ev.color, ev.range + 3, ev.skill === 'star' ? 1 : 0.6, 0.4);
     const x = ev.x * TILE_PX, y = (ev.y + 0.2) * TILE_PX, reach = ev.range * TILE_PX, color = parseInt(ev.color.slice(1), 16);
     const player = this.sim?.player;
     if (player && Math.hypot(ev.x - player.x, ev.y - player.y) < 8) this.shakeIntensity = Math.max(this.shakeIntensity, ev.skill === 'star' ? 8 : 4);
@@ -112,6 +113,7 @@ export abstract class SceneFightEvents extends SceneEffects {
       this.shakeIntensity,
       ev.source === 'turret' ? 0.5 : 0.9,
     );
+    this.stage.flash(ev.x + Math.cos(ev.angleRad) * 0.9, ev.y + Math.sin(ev.angleRad) * 0.9, ev.source === 'turret' ? '#ffc060' : '#8fe3ff', 3.4, 0.8, 0.13);
     const mx = (ev.x + Math.cos(ev.angleRad) * 0.45) * TILE_PX;
     const my = (ev.y + Math.sin(ev.angleRad) * 0.45) * TILE_PX;
     const flash = new Graphics();
@@ -239,6 +241,7 @@ export abstract class SceneFightEvents extends SceneEffects {
 
   protected handleExplosion(ev: ExplosionEvent): void {
     this.shakeIntensity = Math.max(this.shakeIntensity, 6.2);
+    this.stage.flash(ev.x, ev.y, '#ffa656', ev.radius * 2 + 4.5, 1, 0.6);
     const g = new Graphics();
     this.fxContainer.addChild(g);
     this.ringWaves.push({

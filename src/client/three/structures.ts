@@ -3,11 +3,12 @@ import type { Spot } from './contact';
 import { TileObjectType as O, footprintCenter, tileKey, type GameSimulation, type TileCoord, type TileSize } from '../../core';
 import type { Lamp } from './lamps';
 import { markModel, modelOf, type Model } from './models';
+import type { Fire, Halo } from './fires';
 import { isPlanted } from './scatter';
 import { solid } from './shade';
 import type { Ground } from './terrain';
 
-const PLAIN = solid({ flat: true, skin: 'building' }), DIM = solid({ flat: true, dim: true, skin: 'building' }), LIT = solid({ flat: true, glow: 1.5, see: false }), OFF = solid({ flat: true, dim: true, see: false });
+const PLAIN = solid({ flat: true, skin: 'building' }), DIM = solid({ flat: true, dim: true, skin: 'building' }), LIT = solid({ flat: true, glow: 1.25, see: false }), OFF = solid({ flat: true, dim: true, see: false });
 const GHOST = { yes: new THREE.MeshBasicMaterial({ color: '#7dff9a', transparent: true, opacity: 0.5, depthWrite: false }), no: new THREE.MeshBasicMaterial({ color: '#ff6a5c', transparent: true, opacity: 0.5, depthWrite: false }) };
 
 /** 땅 조각에 심지 않고 하나씩 세우는 것: 사람이 지은 것, 상자와 잔해. */
@@ -22,6 +23,17 @@ export interface Workings {
 }
 
 interface Built { readonly set: THREE.Group; readonly model: Model; readonly frame: number; readonly coord: TileCoord; readonly mid: { x: number; y: number }; readonly plain: THREE.Mesh[]; readonly bright: THREE.Mesh[]; readonly turn?: THREE.Group; age: number; jolt: number; lit: boolean; dim: boolean; lamp?: Lamp }
+/** 빛나는 부분의 한가운데와 크기. 모양마다 한 번만 잰다. */
+const cores = new WeakMap<Model, { readonly x: number; readonly y: number; readonly z: number; readonly wide: number }>();
+function coreOf(model: Model): { readonly x: number; readonly y: number; readonly z: number; readonly wide: number } {
+  let core = cores.get(model);
+  if (!core) {
+    const shape = model.lit ?? model.headLit ?? model.body; shape.computeBoundingBox();
+    const mid = shape.boundingBox!.getCenter(new THREE.Vector3()), size = shape.boundingBox!.getSize(new THREE.Vector3());
+    cores.set(model, core = { x: mid.x, y: mid.y + (model.lit ? 0 : model.headAt ?? 0), z: mid.z, wide: Math.min(2, Math.max(size.x, size.y)) });
+  }
+  return core;
+}
 interface Falling { readonly node: THREE.Object3D; age: number; readonly life: number; readonly fell?: number; readonly folds?: boolean; readonly base: number }
 
 const parts = (model: Model, plain: THREE.Material, bright: THREE.Material): { set: THREE.Group; plain: THREE.Mesh[]; bright: THREE.Mesh[]; turn?: THREE.Group } => {
@@ -38,7 +50,7 @@ export class Structures {
   public readonly chimneys: THREE.Vector3[] = [];
   private readonly built = new Map<string, Built>();
   private readonly falling: Falling[] = [];
-  private readonly marks = new Map<string, { readonly node: THREE.Group; readonly lamp?: Lamp }>();
+  private readonly marks = new Map<string, { readonly node: THREE.Group; readonly model: Model; readonly lamp?: Lamp }>();
   private ghost: { readonly key: string; readonly set: THREE.Group; readonly parts: THREE.Mesh[] } | null = null;
   private check = 0;
   constructor(private readonly sim: GameSimulation, private readonly ground: Ground, private readonly workings: Workings) {}
@@ -62,7 +74,7 @@ export class Structures {
     if (!isStructure(tile.object) || (tile.object === O.WreckHull && this.covered(coord))) return;
     const { kind, frame } = this.look(coord, tile.object), w = tile.size?.w ?? 1, d = tile.size?.h ?? 1, model = modelOf(tile.object, kind, w, d, frame), mid = this.sim.buildingCenter(coord), made = parts(model, PLAIN, LIT), y = this.ground.height(mid.x, mid.y);
     made.set.position.set(mid.x, y, mid.y);
-    const lamp: Lamp | undefined = model.lamp && { x: mid.x, z: mid.y + (d > 1 ? d / 2 : 0.1), ...model.lamp, seed: coord.x * 31 + coord.y * 19 + 1 };
+    const lamp: Lamp | undefined = model.lamp && { x: mid.x, z: mid.y + (d > 1 ? d / 2 : 0.1), ...model.lamp, seed: coord.x * 31 + coord.y * 19 + 1, fire: !!model.fires?.some((f) => f.kind !== 'mote') };
     this.group.add(made.set);
     this.built.set(key, { ...made, model, frame, coord, mid, age: fresh ? -wait : 9, jolt: 0, lit: true, dim: false, lamp });
   }
@@ -106,7 +118,7 @@ export class Structures {
       let mark = this.marks.get(key);
       if (!mark) {
         const model = markModel(m.kind), node = parts(model, PLAIN, LIT).set;
-        this.marks.set(key, mark = { node, ...(model.lamp ? { lamp: { x: m.x, z: m.y, ...model.lamp, seed: this.marks.size * 7 + 1 } } : {}) }); this.group.add(node);
+        this.marks.set(key, mark = { node, model, ...(model.lamp ? { lamp: { x: m.x, z: m.y, ...model.lamp, seed: this.marks.size * 7 + 1 } } : {}) }); this.group.add(node);
       }
       mark.node.position.set(m.x, this.ground.height(m.x, m.y), m.y);
     }
@@ -132,7 +144,11 @@ export class Structures {
     for (const { node } of this.marks.values()) yield { x: node.position.x, z: node.position.z, w: 1.2, d: 1, dark: 0.8, tall: 0 };
   }
 
-  public update(dt: number, lamps: Lamp[]): void {
+  public update(dt: number, lamps: Lamp[], fires: Fire[], halos: Halo[]): void {
+    const burn = (model: Model, lamp: Lamp | undefined, x: number, y: number, z: number): void => {
+      if (lamp) { const core = coreOf(model); lamps.push(lamp); halos.push({ x: x + core.x, y: y + core.y, z: z + core.z, size: core.wide + 0.9 + lamp.radius * 0.28, lamp }); }
+      for (const f of model.fires ?? []) fires.push({ x: x + f.at[0], y: y + f.at[1], z: z + f.at[2], size: f.size, kind: f.kind ?? 'fire', color: f.color ?? '#ff8a2c' });
+    };
     this.check -= dt;
     const look = this.check < 0; if (look) this.check = 0.25;
     this.chimneys.length = 0;
@@ -158,10 +174,10 @@ export class Structures {
         }
       }
       if (!b.lit) continue;
-      if (b.lamp) lamps.push(b.lamp);
+      burn(model, b.lamp, b.mid.x, set.position.y, b.mid.y);
       if (model.smoke) this.chimneys.push(new THREE.Vector3(b.mid.x + model.smoke[0], set.position.y + model.smoke[1], b.mid.y + model.smoke[2]));
     }
-    for (const mark of this.marks.values()) if (mark.lamp) lamps.push(mark.lamp);
+    for (const mark of this.marks.values()) burn(mark.model, mark.lamp, mark.node.position.x, mark.node.position.y, mark.node.position.z);
     for (let k = this.falling.length - 1; k >= 0; k--) {
       const f = this.falling[k]!, t = (f.age += dt) / f.life;
       if (t >= 1) { this.group.remove(f.node); this.falling.splice(k, 1); continue; }

@@ -15,6 +15,8 @@ export interface Model {
   readonly headAt?: number;
   readonly lamp?: { readonly color: string; readonly radius: number; readonly power: number };
   readonly smoke?: readonly [number, number, number];
+  /** 불꽃이나 불티가 이는 자리(가운데에서의 칸). */
+  readonly fires?: readonly { readonly at: readonly [number, number, number]; readonly size: number; readonly kind?: 'fire' | 'ember' | 'mote'; readonly color?: string }[];
   /** 체력바를 띄울 높이. */
   readonly high: number;
 }
@@ -122,7 +124,7 @@ function design(object: O, kind: string | undefined, w: number, d: number, frame
   switch (object) {
     case O.Core: return {
       body: s().tube(0, 0, 0, 0.72, 0.62, 0.3, '#b9c4d0', 8).tube(0, 0.3, 0, 0.5, 0.46, 0.35, '#e8eef4', 8).box(0.55, 0, 0.4, 0.3, 0.5, 0.3, '#e07028', 0.03).box(-0.55, 0, 0.4, 0.3, 0.4, 0.3, '#5c6b80', 0.03).done(),
-      lit: s().tube(0, 0.62, 0, 0.36, 0.3, 0.5, '#4fe6ff', 8).tube(0, 1.12, 0, 0.3, 0.05, 0.24, '#c8fbff', 8).done(), lamp: { color: '#4be8ff', radius: 7.4, power: 0.9 },
+      lit: s().tube(0, 0.62, 0, 0.36, 0.3, 0.5, '#4fe6ff', 8).tube(0, 1.12, 0, 0.3, 0.05, 0.24, '#c8fbff', 8).done(), lamp: { color: '#4bd0ff', radius: 7.4, power: 0.8 }, fires: [{ at: [0, 0.7, 0], size: 1, kind: 'mote', color: '#7fe8ff' }],
     };
     case O.Workbench: {
       if (w === 4) return {
@@ -131,7 +133,7 @@ function design(object: O, kind: string | undefined, w: number, d: number, frame
       };
       if (d === 3) return {
         body: bricks(s().box(0, 0, 0, 2.9, 0.12, 2.8, '#7a6a5e'), 1.1, ['#a08c80', '#90786c', '#b09a8c'], 3, 1.5).box(0, 0.1, 1.0, 2.4, 0.5, 0.6, PLANK, 0.03).box(-0.8, 0.6, 1.0, 0.5, 0.2, 0.3, STEEL, 0.05).box(0.6, 0.6, 1.0, 0.7, 0.1, 0.4, IRON).tube(1, 1.4, -0.5, 0.22, 0.18, 1.1, '#6b4c42', 6).box(0, 1.08, 0, 3, 0.1, 1.7, DARK).done(),
-        lit: s().box(-0.8, 0.4, 0.78, 0.5, 0.4, 0.06, '#ffd27a').box(0, 0.4, 0.78, 0.5, 0.4, 0.06, '#ff9a3c').box(0.8, 0.4, 0.78, 0.5, 0.4, 0.06, '#ffd27a').done(), lamp: { color: '#ffb35c', radius: 4.6, power: 0.7 }, smoke: [1, 2.5, -0.5],
+        lit: s().box(-0.8, 0.4, 0.78, 0.5, 0.4, 0.06, '#ffd27a').box(0, 0.4, 0.78, 0.5, 0.4, 0.06, '#ff9a3c').box(0.8, 0.4, 0.78, 0.5, 0.4, 0.06, '#ffd27a').done(), lamp: { color: '#ffb35c', radius: 4.6, power: 0.7 }, fires: [{ at: [0, 0.4, 0.86], size: 0.6 }], smoke: [1, 2.5, -0.5],
       };
       return {
         body: roof(legs(s().box(0, 0, 0, w * 0.94, 0.12, d * 0.9, PLANK).box(0, 0.12, -d * 0.36, w * 0.86, 1.05, 0.16, '#a87048').box(-w * 0.2, 0.12, 0.25, w * 0.42, 0.5, 0.5, '#b98050', 0.03).box(w * 0.28, 0.12, 0.3, 0.42, 0.42, 0.34, '#6d7a8a', 0.06), w * 0.86, d * 0.8, 1.25, DARK), 1.2, w * 1.02, d * 1.04, 0.72, '#d8683c', '#8a3f2c').done(),
@@ -140,7 +142,7 @@ function design(object: O, kind: string | undefined, w: number, d: number, frame
     }
     case O.Furnace: case O.AlloyFurnace: return {
       body: bricks(s(), 1.1, ['#9b7460', '#8a6454', '#ab8268'], Math.max(1, w), d * 0.85).box(0, 1.05, 0, w * 0.8, 0.25, d * 0.65, '#7a584a', 0.16).tube(w * 0.22, 1.2, -d * 0.15, 0.26, 0.2, 0.95, '#6b4c42', 6).box(0, 0.02, d * 0.41, w * 0.42, 0.62, 0.1, '#3a2a28').done(),
-      lit: s().box(0, 0.12, d * 0.43, w * 0.32, 0.46, 0.1, '#ff8a2c', 0.02).box(0, 0.16, d * 0.45, w * 0.18, 0.24, 0.1, '#ffe08a').done(), lamp: { color: '#ff8a38', radius: 4.6, power: 0.85 }, smoke: [w * 0.22, 2.2, -d * 0.15],
+      lit: s().box(0, 0.12, d * 0.43, w * 0.32, 0.46, 0.1, '#ff8a2c', 0.02).box(0, 0.16, d * 0.45, w * 0.18, 0.24, 0.1, '#ffe08a').done(), lamp: { color: '#ff8a38', radius: 4.6, power: 0.85 }, fires: [{ at: [0, 0.1, d * 0.5], size: 0.8 }, { at: [w * 0.22, 2.1, -d * 0.15], size: 0.7, kind: 'ember' }], smoke: [w * 0.22, 2.2, -d * 0.15],
     };
     case O.ResearchStation: return {
       body: s().box(0, 0, 0, 1.8, 0.95, 1.6, PALE, 0.06).box(0, 0.95, 0, 1.5, 0.14, 1.3, '#7e8fa4', 0.04).tube(-0.4, 1.05, -0.1, 0.42, 0.36, 0.3, '#b7c6d6', 8).box(0.55, 1.05, -0.3, 0.08, 0.9, 0.08, '#5c6b80').done(),
@@ -156,7 +158,7 @@ function design(object: O, kind: string | undefined, w: number, d: number, frame
     case O.GlassWall: case O.GreenhouseWall: return { body: legs(s().box(0, 1, 0, 1, 0.1, 0.4, PALE), 0.9, 0.3, 1, PALE, 0.08).done(), lit: s().box(0, 0.1, 0, 0.84, 0.88, 0.08, '#8fd8d0').done() };
     case O.CargoBulkhead: return { body: s().box(0, 0, 0, 1, 1.7, 1, '#6f8290', 0.02).box(0, 0.5, 0, 1.02, 0.16, 1.02, '#e08347').box(0, 1.66, 0, 1.02, 0.1, 1.02, '#4f606c').done() };
     case O.Gate: return { body: s().box(-0.42, 0, 0, 0.18, 1.5, 0.6, DARK, 0.02).box(0.42, 0, 0, 0.18, 1.5, 0.6, DARK, 0.02).box(0, 1.35, 0, 1.1, 0.18, 0.66, PLANK).box(-0.17, 0, 0, 0.3, 1.1, 0.14, '#b98050').box(0.17, 0, 0, 0.3, 1.1, 0.14, '#a87048').box(0, 0.5, 0.09, 0.62, 0.1, 0.06, GOLD).done() };
-    case O.Torch: return { body: s().tube(0, 0, 0, 0.09, 0.06, 0.8, '#7a4a30', 5).tube(0, 0.74, 0, 0.09, 0.15, 0.14, '#4a3a38', 6).done(), lit: s().tube(0, 0.86, 0, 0.12, 0.02, 0.36, '#ffb648', 5).done(), lamp: { color: '#ffaa44', radius: 5, power: 0.95 } };
+    case O.Torch: return { body: s().tube(0, 0, 0, 0.09, 0.06, 0.8, '#7a4a30', 5).tube(0, 0.74, 0, 0.09, 0.15, 0.14, '#4a3a38', 6).done(), lit: s().tube(0, 0.86, 0, 0.08, 0.02, 0.2, '#ffb648', 5).done(), lamp: { color: '#ff9a3c', radius: 5.4, power: 0.95 }, fires: [{ at: [0, 0.88, 0], size: 1 }] };
     case O.ElectricLamp: return { body: s().tube(0, 0, 0, 0.16, 0.06, 1.3, IRON, 6).box(0, 1.5, 0, 0.4, 0.08, 0.4, STEEL).done(), lit: s().box(0, 1.28, 0, 0.26, 0.24, 0.26, '#f4fbff').done(), lamp: { color: '#eef8ff', radius: 10, power: 1 } };
     case O.Chest: return { body: s().box(0, 0, 0, 0.8, 0.42, 0.58, '#b0703c', 0.02).box(0, 0.42, 0, 0.84, 0.2, 0.62, '#c88848', 0.09).box(0, 0.3, 0.3, 0.14, 0.2, 0.06, GOLD).box(-0.3, 0, 0, 0.08, 0.6, 0.64, DARK, 0.02).box(0.3, 0, 0, 0.08, 0.6, 0.64, DARK, 0.02).done() };
     case O.CargoCrate: return { body: s().box(0, 0, 0, 0.82, 0.62, 0.66, '#5f7f94', 0.02).box(0, 0.58, 0, 0.86, 0.1, 0.7, '#7fa3b8', 0.03).box(0, 0.24, 0.34, 0.5, 0.18, 0.04, '#e08347').box(-0.36, 0, 0, 0.1, 0.64, 0.7, '#3f5a6c').box(0.36, 0, 0, 0.1, 0.64, 0.7, '#3f5a6c').done() };
@@ -188,9 +190,9 @@ function design(object: O, kind: string | undefined, w: number, d: number, frame
     case O.AncientTerminal: case O.SurveyedTerminal: return { body: s().box(0, 0, 0, 0.8, 0.2, 0.7, '#5a5470', 0.04).box(0, 0.2, -0.1, 0.5, 0.9, 0.24, '#6f6890', 0.05).done(), lit: s().box(0, 0.5, 0.03, 0.34, 0.4, 0.04, object === O.AncientTerminal ? '#b48cff' : '#7fe8d8').done(), lamp: { color: '#a98cff', radius: 3.4, power: 0.6 } };
     case O.Elevator: case O.ElevatorBroken: case O.DeepShaft: { const m = legs(s().box(0, 0, 0, 0.98, 0.1, 0.98, IRON).box(0, 1.4, 0, 1, 0.12, 0.9, '#c8553a').box(0, 0.1, 0, 0.62, 0.03, 0.62, '#0a0f16'), 0.84, 0.74, 1.45, STEEL, 0.1).tube(0, 1.5, 0, 0.16, 0.16, 0.14, COAL, 7).box(0, 0.5, 0, 0.03, 0.9, 0.03, '#c9a45c'); return { body: m.done(), ...(object === O.ElevatorBroken ? {} : { lit: s().box(0, 1.22, 0.4, 0.3, 0.12, 0.06, '#8ff0e0').done(), lamp: { color: '#8ff0e0', radius: 5, power: 0.7 } }) }; }
     case O.CookTable: return { body: legs(s().box(0, 0.42, 0, 0.94, 0.12, 0.7, '#b98050'), 0.7, 0.5, 0.45, DARK, 0.1).tube(0, 0.54, 0, 0.2, 0.24, 0.2, COAL, 8).done(), lit: s().tube(0, 0.72, 0, 0.18, 0.18, 0.03, '#ff9a4a', 8).done() };
-    case O.HeartyPot: return { body: s().tube(0, 0.14, 0, 0.26, 0.34, 0.34, COAL, 8).box(0, 0, 0, 0.6, 0.12, 0.12, DARK).box(0, 0, 0, 0.12, 0.12, 0.6, DARK).done(), lit: s().tube(0, 0.44, 0, 0.29, 0.29, 0.04, '#ffb04a', 8).done(), lamp: { color: '#ff9a4a', radius: 2.4, power: 0.5 } };
-    case O.GeothermalVent: return { body: s().tube(0, 0, 0, 0.5, 0.26, 0.3, '#5a4442', 7).done(), lit: s().tube(0, 0.24, 0, 0.22, 0.16, 0.07, '#ff8a2b', 7).done(), lamp: { color: '#ff8a2b', radius: 3.4, power: 0.7 }, smoke: [0, 0.4, 0] };
-    case O.Generator: case O.GeothermalGenerator: return { body: s().box(0, 0, 0, 0.88, 0.56, 0.7, '#a05a3c', 0.05).tube(0.2, 0.54, -0.1, 0.13, 0.1, 0.5, COAL, 6).box(-0.2, 0.54, 0, 0.3, 0.14, 0.4, IRON).done(), lit: s().box(0, 0.16, 0.36, 0.4, 0.2, 0.05, '#ff9a3c').done(), lamp: { color: '#ff9038', radius: 3.6, power: 0.6 } };
+    case O.HeartyPot: return { body: s().tube(0, 0.14, 0, 0.26, 0.34, 0.34, COAL, 8).box(0, 0, 0, 0.6, 0.12, 0.12, DARK).box(0, 0, 0, 0.12, 0.12, 0.6, DARK).done(), lit: s().tube(0, 0.44, 0, 0.29, 0.29, 0.04, '#ffb04a', 8).done(), lamp: { color: '#ff9a4a', radius: 2.8, power: 0.6 }, fires: [{ at: [0, 0.02, 0.26], size: 0.6 }] };
+    case O.GeothermalVent: return { body: s().tube(0, 0, 0, 0.5, 0.26, 0.3, '#5a4442', 7).done(), lit: s().tube(0, 0.24, 0, 0.22, 0.16, 0.07, '#ff8a2b', 7).done(), lamp: { color: '#ff8a2b', radius: 3.4, power: 0.7 }, fires: [{ at: [0, 0.3, 0], size: 1, kind: 'ember' }], smoke: [0, 0.4, 0] };
+    case O.Generator: case O.GeothermalGenerator: return { body: s().box(0, 0, 0, 0.88, 0.56, 0.7, '#a05a3c', 0.05).tube(0.2, 0.54, -0.1, 0.13, 0.1, 0.5, COAL, 6).box(-0.2, 0.54, 0, 0.3, 0.14, 0.4, IRON).done(), lit: s().box(0, 0.16, 0.36, 0.4, 0.2, 0.05, '#ff9a3c').done(), lamp: { color: '#ff9038', radius: 3.6, power: 0.6 }, fires: [{ at: [0, 0.16, 0.42], size: 0.45 }] };
     case O.SolarPanel: return { body: s().tube(0, 0, 0, 0.12, 0.08, 0.5, IRON, 6).box(0, 0.5, 0, 0.9, 0.08, 0.7, '#2f5a9a', 0.02).box(0, 0.56, 0, 0.04, 0.05, 0.7, PALE).box(0, 0.56, 0, 0.9, 0.05, 0.04, PALE).done() };
     case O.Pipe: return { body: s().box(0, 0.06, 0, 1, 0.18, 0.2, STEEL).box(0, 0.06, 0, 0.2, 0.18, 1, STEEL).done() };
     default: return { body: s().box(0, 0, 0, w * 0.86, 0.62, d * 0.8, '#7e8fa4', 0.05).box(0, 0.62, 0, w * 0.6, 0.16, d * 0.56, IRON, 0.04).box(0, 0.2, d * 0.4, w * 0.44, 0.24, 0.06, COAL).done(), lit: s().box(0, 0.26, d * 0.42, w * 0.3, 0.1, 0.05, '#7fe8ff').done() };

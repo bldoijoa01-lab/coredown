@@ -4,6 +4,7 @@ import { TileObjectType as O, isCrashLayout, type GameSimulation, type TileCoord
 import { landscape, useLandscape } from '../render/landscape';
 import { ContactMap, type Spot } from './contact';
 import { Figures } from './figures';
+import { Fires, type Fire, type Halo } from './fires';
 import { Finish } from './finish';
 import { LampMap, type Lamp } from './lamps';
 import { shuttleModel } from './models';
@@ -57,7 +58,12 @@ export class Stage {
   private readonly pieces = new Map<string, Piece>();
   /** 다시 만들 조각. 참이면 땅까지, 거짓이면 심은 것만. */
   private readonly stale = new Map<string, boolean>();
+  private readonly fires = new Fires();
   private readonly glow: Lamp[] = [];
+  private readonly flames: Fire[] = [];
+  private readonly halos: Halo[] = [];
+  /** 터지거나 번쩍인 빛. 잠깐 둘레를 밝히고 사그라든다. */
+  private readonly flashes: { readonly lamp: Lamp; readonly life: number; age: number }[] = [];
   private readonly puffs: { readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; readonly drift: number; age: number }[] = [];
   private readonly box = new THREE.BoxGeometry(1, 1, 1);
   private sim!: GameSimulation;
@@ -83,7 +89,7 @@ export class Stage {
     this.sun.castShadow = true; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05;
     Object.assign(this.sun.shadow.camera, { near: 1, far: FAR });
     this.scene.background = new THREE.Color();
-    this.scene.add(this.sun, this.sun.target, this.sky, this.scatter.group, this.figures.group);
+    this.scene.add(this.sun, this.sun.target, this.sky, this.scatter.group, this.figures.group, this.fires.group);
   }
 
   /** 다른 월드나 다른 층으로 바꾼다. */
@@ -195,7 +201,7 @@ export class Stage {
     shared.uLampPower.value = sky.dark ? 2.3 : 0.25 + night * 1.9;
     water.uniforms.uSun!.value.setRGB(1.05 - night * 0.8, 1.05 - night * 0.7, 1.02 - night * 0.42).multiplyScalar(dim);
     shared.uCloud.value = sky.dark ? 0 : 0.45 * (1 - night) * (1 - sky.gray);
-    shared.uShade.value = sun.castShadow && !sky.dark ? 0.5 : 0.8;
+    shared.uShade.value = sun.castShadow && !sky.dark ? 0.5 + night * 0.32 : 0.8;
     return Math.atan2(from.x, from.z);
   }
 
@@ -225,14 +231,28 @@ export class Stage {
     this.eyeHeight += (this.ground.step(view.x, view.y) - this.eyeHeight) * (1 - Math.exp(-7 * dt));
     this.tend(4);
     const shift = this.aim(view), turn = this.light(sky, view);
-    this.glow.length = 0;
-    this.structures.update(dt, this.glow);
-    for (const p of this.pieces.values()) this.glow.push(...p.planted.lamps);
-    this.glow.push(...extra);
+    const { glow, flames, halos } = this, near = (o: { x: number; z: number }, room: number): boolean => Math.abs(o.x - view.x) < room && Math.abs(o.z - view.y) < room;
+    glow.length = flames.length = halos.length = 0;
+    this.structures.update(dt, glow, flames, halos);
+    for (const p of this.pieces.values()) for (const lamp of p.planted.lamps) {
+      glow.push(lamp);
+      if (!near(lamp, this.radius)) continue;
+      // 용암과 분화구에서는 불티가, 빛나는 나무와 광맥에서는 빛 알갱이가 떠오른다.
+      const y = this.ground.stand(lamp.x, lamp.z);
+      flames.push({ x: lamp.x, y: y + (lamp.fire ? 0.05 : 0.5), z: lamp.z, size: 0.9, kind: lamp.fire ? 'ember' : 'mote', color: lamp.color });
+      if (!lamp.fire) halos.push({ x: lamp.x, y: y + 0.9, z: lamp.z, size: lamp.radius * 0.8, lamp: { ...lamp, power: lamp.power * 0.6 } });
+    }
+    const fixed = glow.slice();
+    glow.push(...extra);
+    for (let k = this.flashes.length - 1; k >= 0; k--) {
+      const f = this.flashes[k]!, left = 1 - (f.age += dt) / f.life;
+      if (left <= 0) this.flashes.splice(k, 1); else glow.push({ ...f.lamp, power: f.lamp.power * left });
+    }
+    this.fires.draw(flames.filter((f) => near(f, this.radius + 2)), halos.filter((h) => near(h, this.radius + 4)), sky.dark ? 0.8 : 0.12 + sky.night * 0.6, detail === 'low');
     this.lamps.draw(view.x, view.y, shared.uTime.value, this.lampScale === 1 ? this.glow : this.glow.map((l) => ({ ...l, radius: l.radius * this.lampScale })));
     this.figures.update(actors, this.ground, turn, this.sun.castShadow && !sky.dark, FAR - 1);
     const { pieces, structures } = this;
-    this.contact.draw(view.x, view.y, turn, sky.dark || this.sun.castShadow ? 0 : 0.9 * (1 - sky.gray * 0.6), `${this.layer}:${this.grown}:${structures.version}`, function* (): Generator<Spot> { for (const p of pieces.values()) yield* shades(p.planted.props); yield* structures.spots(); }, this.figures.spots);
+    this.contact.draw(view.x, view.y, turn, sky.dark || this.sun.castShadow ? 0 : 0.9 * (1 - sky.gray * 0.6), `${this.layer}:${this.grown}:${structures.version}`, function* (): Generator<Spot> { for (const p of pieces.values()) yield* shades(p.planted.props); yield* structures.spots(); }, this.figures.spots, glow, fixed, sky.dark ? 1 : Math.max(0, sky.night * 1.4 - 0.4));
     this.rise(dt, detail !== 'low');
     const spot = (to: THREE.Vector3, x: number, y: number): void => { to.set(x, this.ground.stand(x, y) + 0.7, y).project(this.camera); to.set((to.x * 0.5 + 0.5) * this.finish.width, (to.y * 0.5 + 0.5) * this.finish.height, to.z * 0.5 + 0.5); };
     spot(shared.uHero.value, player.x, player.y); if (!player.isAlive) shared.uHero.value.z = -9;
@@ -274,6 +294,8 @@ export class Stage {
     return null;
   }
 
+  /** 이 자리에서 빛이 번쩍인다. */
+  public flash(x: number, y: number, color: string, radius: number, power: number, life: number): void { if (this.flashes.length < 40) this.flashes.push({ lamp: { x, z: y, radius, color, power, seed: 0 }, life, age: 0 }); }
   public jolt(x: number, y: number): void { this.structures.jolt(x, y); shared.uJolt.value.set(x + 0.5, y + 0.5, 1); }
   /** 부서진 물건이 쓰러지거나 주저앉는다. */
   public broken(x: number, y: number, object: O, away: number): void {
