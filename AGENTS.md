@@ -227,6 +227,13 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 - 걸작(`forge.master`)은 장비 예약이 끝날 때 `masterwork`가 정한다. 무기·도구·옷의 효과는 전처럼 `weaponFor`·`wearFor` 등이 읽고, 내구는 만들 때 한 번만 늘린다.
 - 포탑 특화는 `nights.mods`의 `special`(`trySpecialize`, `TURRET_SPECIALS`)이고, 값을 다시 내면 다른 것으로 바꾼다. 거대 방벽(`great_wall`)은 2×2 건물이다.
 
+규칙 파일 나누기(2026-12-25 사용자 요청). 1만 줄이던 `gameSimulation.ts`를 주제별 파일로 나눴다. 동작은 바꾸지 않았다.
+
+- `gameSimulation.ts`에는 한 틱의 순서(`stepWorld`)와 우클릭 나누기(`handleInteractFor`)만 있다. 나머지는 `src/core/simulation/sim/`의 묶음이 앞에서부터 차례로 물려받는다: `state`(월드의 상태와 알림) → `storage`(팀 창고와 가방·상자·용광로 창에서 물건 옮기기) → `power`(연결기 그물과 전력, 코어 모듈) → `spawning`(적을 내보내기: 습격이 걸어올 길과 자리) → `growth`(스탯·트리·플레이어 레벨·직업과 훈련장) → `research`(연구와 시대, 연결기가 닿는 범위, 제작대) → `wildlife`(야생 동물의 움직임과 공격) → `outposts`(전초기지와 순간이동) → `underground`(지하의 층과 갱도, 주인, 길들인 동물) → `nights`(밤마다 오는 습격과 새벽 보상 카드) → `nests`(둥지와 활동 신호) → `turrets`(포탑·함정·보호막 같은 방어 설비) → `industry`(채굴기·채집기·텃밭·용광로·조립기·탄약 공장) → `placing`(물건 놓기와 기지 세우기) → `building`(건물 주문·제작·업그레이드와 고치기) → `crafting`(캐릭터 물건 만들기·손질·수리와 닳기) → `oldSaves`(예전 저장을 지금 규칙으로 옮기기) → `rocket`(탈출 로켓) → `expeditions`(원정지와 낮 사건) → `combat`(사람의 공격과 날아가는 것, 적이 받는 피해) → `bosses`(보스의 패턴) → `movement`(이동·구르기와 전투 기술) → `players`(사람의 접속·쓰러짐·받는 피해) → `core`(코어와 대습격, 코어를 잃었을 때) → `gathering`(채집과 철거, 재료 레벨) → `climate`(지역의 날씨) → `enemies`(적의 움직임과 건물 공격).
+- 새 규칙은 알맞은 묶음에 넣는다. 필드는 모두 `state.ts`에 두고(초기화 순서가 바뀌지 않게), 묶음끼리 쓰는 상수는 `shared.ts`에 둔다. 묶음 안에서만 쓰는 메서드도 `private` 대신 `protected`다.
+- 앞 묶음에서 뒤 묶음의 메서드를 부를 때만 그 앞 묶음에 `abstract`로 적는다. 묶음에서 바깥 함수에 시뮬레이션을 통째로 넘길 때는 `this.whole`이다.
+- 사용자는 나중에 3D로 바꿀 생각이 있다(정해진 것은 아니다). `src/core`에는 화면 코드(PixiJS·DOM)를 넣지 않는다. 그래야 화면만 바꿀 수 있다.
+
 함선 모듈 제거(2026-12-23 사용자 결정). **아래 설명의 드론 격납고·통신 안테나·온실·안테나 원정지·폐광은 지금 게임에 없다.**
 
 - 옛 저장에 넣은 모듈 재료와 드론이 모은 것은 창고로 돌려주고 자리를 비운다(`adoptRemovedModules`). `TileObjectType`의 번호는 남겨 둔다.
