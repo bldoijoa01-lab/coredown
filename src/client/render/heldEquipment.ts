@@ -312,7 +312,7 @@ export class HeldEquipment {
     const hand = dy < -0.72 ? 6 : dy > 0.72 ? 3 : 0;
     sprite.visible = true;
     // 제작소 옆에서 두드리는 망치는 건물에 가리지 않게 앞에 그린다. 건물 뒤에 있으면 그대로 가린다.
-    sprite.zIndex = body.zIndex + (work !== undefined && dy < 0.6 ? 120 : dy < -0.5 ? -0.15 : 0.15);
+    sprite.zIndex = body.zIndex + (work !== undefined && dy < 0.6 ? 6 : dy < -0.5 ? -0.15 : 0.15);
     sprite.alpha = body.alpha;
     sprite.tint = body.tint;
 

@@ -1,35 +1,64 @@
 import * as THREE from 'three';
 
+/** 고정된 카메라가 내려다보는 각. 땅의 세로는 `TILT`배, 높이는 `RISEN`배로 보인다. */
+export const PITCH = 0.82, TILT = Math.sin(PITCH), RISEN = Math.cos(PITCH);
+/** 불빛 그림이 덮는 넓이(타일)와 한 변의 도트 수. */
+export const LAMP_SPAN = 96, LAMP_DOTS = 192;
+
 /** 모든 재질이 함께 읽는 값. 해마다 하나씩 두지 않고 한 번만 바꾼다. */
 export const shared = {
   uTime: { value: 0 },
   /** 내 캐릭터의 화면 자리(도트)와 깊이. 앞을 가리는 나무와 바위를 체처럼 비워 보여 준다. */
   uHero: { value: new THREE.Vector3(-999, -999, 0) },
+  /** 가까운 적과 동료도 앞이 가리면 성기게 비친다. 뒤쪽 빈 자리는 쓰지 않는다. */
+  uOthers: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
+  uMany: { value: 0 },
+  /** 위에서 내려다본 불빛 그림. 불이 몇 개든 값이 같다. */
+  uLamps: { value: null as THREE.Texture | null },
+  uLampAt: { value: new THREE.Vector2() },
+  uLampPower: { value: 1 },
+  /** 방금 맞아 흔들리는 칸(x, z)과 세기. */
+  uJolt: { value: new THREE.Vector3(-999, -999, 0) },
 };
 
-interface Options { readonly map?: THREE.Texture; readonly sway?: boolean; readonly see?: boolean; readonly glow?: number; readonly flat?: boolean }
+interface Options { readonly map?: THREE.Texture; readonly sway?: boolean; readonly see?: boolean; readonly glow?: number; readonly flat?: boolean; readonly dim?: boolean }
+type Program = Parameters<THREE.Material['onBeforeCompile']>[0];
 
-/** 해와 그림자를 받는 기본 재질에 바람과 비침을 더한다. */
-export function solid({ map, sway, see = true, glow = 0, flat }: Options = {}): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...(map ? { map, alphaTest: 0.5, side: THREE.DoubleSide } : {}), ...(flat ? { flatShading: true } : {}) });
+/** 횃불·코어·용암의 빛을 자리로 읽어 더한다. */
+export function lamplit(shader: Program): void {
+  Object.assign(shader.uniforms, shared);
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLampAt;').replace('#include <project_vertex>', `#include <project_vertex>
+    #ifdef USE_INSTANCING
+      vLampAt = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xz;
+    #else
+      vLampAt = (modelMatrix * vec4(transformed, 1.)).xz;
+    #endif`);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLampAt; uniform sampler2D uLamps; uniform vec2 uLampAt; uniform float uLampPower;')
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += diffuseColor.rgb * texture2D(uLamps, (vLampAt - uLampAt) / ${LAMP_SPAN.toFixed(1)} + .5).rgb * uLampPower;`);
+}
+
+/** 해와 그림자를 받는 기본 재질에 불빛·바람·비침을 더한다. */
+export function solid({ map, sway, see = true, glow = 0, flat, dim }: Options = {}): THREE.MeshLambertMaterial {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...(map ? { map, alphaTest: 0.5, side: THREE.DoubleSide } : {}), ...(flat ? { flatShading: true } : {}), ...(dim ? { color: '#7d828d' } : {}) });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shared);
-    if (sway) {
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
-        #ifdef USE_INSTANCING
-          vec2 root = instanceMatrix[3].xz;
-          float gust = sin(uTime * 1.3 - root.x * .35 + root.y * .2) * .5 + sin(uTime * 2.7 + root.x + position.y * 2.) * .25;
-          transformed.xz += vec2(gust, gust * .4) * .055 * position.y;
-        #endif`);
-    }
+    lamplit(shader);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec3 uJolt;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vec2 root = instanceMatrix[3].xz;
+        if (uJolt.z > 0. && all(lessThan(abs(root - uJolt.xy), vec2(.52)))) transformed.x += sin(uTime * 90.) * uJolt.z * (.04 + max(position.y, 0.) * .05);
+        ${sway ? `float gust = sin(uTime * 1.3 - root.x * .35 + root.y * .2) * .5 + sin(uTime * 2.7 + root.x + position.y * 2.) * .25;
+        transformed.xz += vec2(gust, gust * .4) * .055 * position.y;` : ''}
+      #endif`);
     let fragment = shader.fragmentShader;
     // 잎과 풀은 앞뒤 어느 쪽에서 봐도 같은 볕을 받는다.
     if (map) fragment = fragment.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
-    if (glow) fragment = fragment.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * ${glow.toFixed(2)};`);
+    if (glow) fragment = fragment.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ${glow.toFixed(2)};`);
     if (see) {
-      fragment = fragment.replace('#include <common>', '#include <common>\nuniform vec3 uHero;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      fragment = fragment.replace('#include <common>', '#include <common>\nuniform vec3 uHero, uOthers[8]; uniform int uMany;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         float peek = length((gl_FragCoord.xy - uHero.xy) * vec2(1., .8));
-        if (gl_FragCoord.z < uHero.z - .004 && peek < 34. && (peek < 24. || mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.)) discard;`);
+        if (gl_FragCoord.z < uHero.z - .004 && peek < 34. && (peek < 24. || mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.)) discard;
+        if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.) for (int i = 0; i < 8; i++) { if (i >= uMany) break; if (gl_FragCoord.z < uOthers[i].z - .004 && length((gl_FragCoord.xy - uOthers[i].xy) * vec2(1., .8)) < 22.) discard; }`);
     }
     shader.fragmentShader = fragment;
   };

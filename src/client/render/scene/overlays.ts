@@ -18,9 +18,10 @@ import {
   TURRET_STATS,
   VEIN_ORES,
 } from '../../../core';
+import { SLOPE } from '../../three/stage';
 import { TILE_PX } from '../pixelSprites';
 import { SIGNAL_CHANNELS } from '../../ui/signalPresentation';
-import { EVENT_COLORS } from './shared';
+import { EVENT_COLORS, UPRIGHT } from './shared';
 import { SceneThings } from './things';
 
 /** 맵 위에 겹쳐 그리는 표시: 건설 영역·연결선·체력바·화면 가장자리 화살표. */
@@ -264,21 +265,18 @@ export abstract class SceneOverlays extends SceneThings {
   protected drawBarsAndReviveArcs(sim: GameSimulation, dt: number): void {
     this.hpBarGraphics.clear();
 
-    this.objectLayer.updateJolts(dt);
     this.lootStepTimer -= dt;
     if (this.lootStepTimer <= 0) this.lootStep = 0;
     if (this.miningFx.update(dt, sim.player.x * TILE_PX, (sim.player.y - 0.35) * TILE_PX) > 0) {
       this.onLootArrived?.(this.lootStep++);
       this.lootStepTimer = 0.5;
     }
-    if (this.damagedTimer <= 0) this.miningFx.clearCracks();
     if (this.damagedTimer > 0 && this.damagedTile && this.damagedMaxHp > 0) {
       const box = this.boxOf(sim, this.damagedTile);
-      this.miningFx.drawCracks(box.x + (box.w - TILE_PX) / 2, box.y + (box.h - TILE_PX) / 2, this.damagedHp / this.damagedMaxHp);
       this.damagedTimer -= dt;
       const ratio = Math.max(0, Math.min(1, this.damagedHp / this.damagedMaxHp));
       const bx = box.x + 1;
-      const by = box.y - 7;
+      const by = box.y - 4 - this.headroom(this.damagedTile);
       this.hpBarGraphics.rect(bx, by, box.w - 2, 3).fill({ color: 0x000000, alpha: 0.8 });
       this.hpBarGraphics.rect(bx + 1, by + 1, (box.w - 4) * ratio, 1.4).fill({ color: 0xf7c948, alpha: 1 });
     }
@@ -287,7 +285,7 @@ export abstract class SceneOverlays extends SceneThings {
       if (e.layer === sim.player.layer && e.hp < e.maxHp) {
         const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp));
         const bx = e.x * TILE_PX - 7;
-        const by = e.y * TILE_PX - 14;
+        const by = e.y * TILE_PX - this.rise(e.x, e.y) - 14 * UPRIGHT * (e.boss || e.den || e.hive ? 2 : e.leader || e.warden ? 1.6 : 1);
         this.hpBarGraphics.rect(bx, by, 14, 2.5).fill({ color: 0x000000, alpha: 0.78 });
         this.hpBarGraphics.rect(bx + 0.5, by + 0.5, 13 * ratio, 1.5).fill({ color: 0xff5252, alpha: 1 });
       }
@@ -295,7 +293,7 @@ export abstract class SceneOverlays extends SceneThings {
 
     for (const n of sim.nests) {
       if (n.layer !== sim.player.layer) continue;
-      const topY = n.y * TILE_PX - (n.sizeTier === 'large' ? 20 : n.sizeTier === 'medium' ? 16 : 13);
+      const topY = n.y * TILE_PX - this.rise(n.x, n.y) - (n.sizeTier === 'large' ? 26 : n.sizeTier === 'medium' ? 20 : 16) * UPRIGHT;
       if (n.hp < n.maxHp) {
         const w = n.sizeTier === 'large' ? 26 : 20;
         const ratio = Math.max(0, Math.min(1, n.hp / Math.max(1, n.maxHp)));
@@ -321,7 +319,7 @@ export abstract class SceneOverlays extends SceneThings {
       const r = sim.rocketState;
       const w = 28;
       const bx = (r.coord.x + 0.5) * TILE_PX - w * 0.5;
-      const by = (r.coord.y - (sim.world.getTile(r.coord).size ? 4.6 : 1.35)) * TILE_PX;
+      const by = this.boxOf(sim, r.coord).y - this.headroom(r.coord);
       const hpRatio = Math.max(0, Math.min(1, r.hp / Math.max(1, r.maxHp)));
       this.hpBarGraphics.rect(bx, by, w, 3.2).fill({ color: 0x000000, alpha: 0.82 });
       this.hpBarGraphics.rect(bx + 0.5, by + 0.5, (w - 1) * hpRatio, 2.2).fill({ color: 0xffd447, alpha: 0.96 });
@@ -341,7 +339,7 @@ export abstract class SceneOverlays extends SceneThings {
       const color = ok ? 0x7dff9a : 0xff5a4d;
       const size = findBuilding(buildingId)?.size;
       const mid = footprintCenter(size), w = size?.w ?? 1, h = size?.h ?? 1;
-      this.hpBarGraphics.rect((x + mid.x - w / 2) * TILE_PX, (y + mid.y - h / 2) * TILE_PX, w * TILE_PX, h * TILE_PX).fill({ color, alpha: 0.25 }).stroke({ width: 1.5, color, alpha: 0.95 });
+      this.hpBarGraphics.rect((x + mid.x - w / 2) * TILE_PX, (y + mid.y - h / 2) * TILE_PX - this.rise(x + mid.x, y + mid.y), w * TILE_PX, h * TILE_PX).fill({ color, alpha: 0.25 }).stroke({ width: 1.5, color, alpha: 0.95 });
       if (buildingId === 'connector') this.hpBarGraphics.circle((x + .5) * TILE_PX, (y + .5) * TILE_PX, sim.connectRadius * TILE_PX).stroke({ width: 1.2, color, alpha: 0.6 });
     }
     {
@@ -354,8 +352,7 @@ export abstract class SceneOverlays extends SceneThings {
         const cut = !sim.isLinked(coord, hubs);
         if (!cut && !full.has(tileKey(coord))) continue;
         const box = this.boxOf(sim, coord);
-        this.hpBarGraphics.rect(box.x, box.y, box.w, box.h).fill({ color: 0x05080c, alpha: 0.5 });
-        if (blink) this.hpBarGraphics.circle(box.x + box.w / 2, box.y - 3, 4).fill({ color: cut ? 0xff4d42 : 0xffa53a }).stroke({ width: 1, color: 0x2a0a08 });
+        if (blink) this.hpBarGraphics.ellipse(box.x + box.w / 2, box.y - 3 - this.headroom(coord), 4, 4 * UPRIGHT).fill({ color: cut ? 0xff4d42 : 0xffa53a }).stroke({ width: 1, color: 0x2a0a08 });
       }
       // 창고가 가득 차 멈춘 채굴기·채집기 위에 가끔 글자를 띄운다.
       if (this.animTime - this.fullNoticeAt > 1.6) {
@@ -364,44 +361,11 @@ export abstract class SceneOverlays extends SceneThings {
           if (m.coord.layer === sim.player.layer && sim.isLinked(m.coord, hubs) && sim.minerFull(m)) this.spawnFloatingText((m.coord.x + .5) * TILE_PX, m.coord.y * TILE_PX - 4, '창고 가득', '#ffd25a', 1.5);
         }
       }
-      for (const [key, mod] of Object.entries(sim.nights?.mods ?? {})) {
-        const [x, y, layer] = key.split(',').map(Number) as [number, number, number];
-        if (mod.kind === 'armored' && layer === sim.player.layer) this.hpBarGraphics.rect(x * TILE_PX + 1, y * TILE_PX + 1, TILE_PX - 2, TILE_PX - 2).stroke({ width: 2.5, color: 0xb8b8c8, alpha: 0.9 });
-      }
-      // 추락선의 격벽과 상자(파수꾼이 있으면 흐리다), 동굴의 광맥.
-      for (const m of sim.player.layer === 0 ? sim.siteMarks : []) {
-        const x = m.x * TILE_PX, y = m.y * TILE_PX, g = this.hpBarGraphics;
-        const alpha = m.locked ? 0.45 : 1;
-        if (m.kind === 'trap') {
-          // 바닥의 가시. 눈여겨보면 피할 수 있다.
-          for (const [ox, oy] of [[-5, 2], [0, -3], [5, 3]] as const) g.poly([x + ox - 2.5, y + oy + 3, x + ox, y + oy - 3, x + ox + 2.5, y + oy + 3]).fill({ color: 0x9a8f86, alpha: 0.75 }).stroke({ width: 1, color: 0x3a2420, alpha: 0.7 });
-        } else if (m.kind === 'stash') {
-          g.circle(x, y, TILE_PX * 0.75).stroke({ width: 1.5, color: 0xffd76a, alpha: alpha * 0.6 });
-          g.roundRect(x - 7, y - 6, 14, 13, 4).fill({ color: 0xb98a4a, alpha }).stroke({ width: 2, color: 0x3a2a12 });
-          g.rect(x - 7, y - 1, 14, 2).fill({ color: 0x3a2a12, alpha });
-        } else if (m.kind === 'vein') {
-          g.poly([x - 9, y + 6, x - 5, y - 5, x - 1, y + 2, x + 2, y - 10, x + 6, y, x + 9, y + 6]).fill(0xd8ccff).stroke({ width: 1.5, color: 0x5a4a9a });
-          g.circle(x, y - 2, TILE_PX * 0.8).stroke({ width: 1.5, color: 0xf4f0ff, alpha: 0.45 });
-        } else if (m.kind === 'hatch') {
-          g.rect(x - 7, y - 7, 14, 14).fill({ color: 0xffa23a, alpha }).stroke({ width: 2, color: 0x3a2a12 });
-          g.rect(x - 1, y - 5, 2, 10).fill({ color: 0x3a2a12, alpha });
-        } else {
-          g.circle(x, y, TILE_PX * 0.7).stroke({ width: 1.5, color: 0x6fd6ff, alpha: alpha * 0.6 });
-          g.rect(x - 8, y - 6, 16, 12).fill({ color: 0x6fd6ff, alpha }).stroke({ width: 2, color: 0x12303a });
-          g.rect(x - 8, y - 1, 16, 2).fill({ color: 0x12303a, alpha });
-        }
-      }
-      // 낮 사건은 색이 다른 표식으로 그린다.
-      for (const e of sim.player.layer === 0 ? sim.dayEvents : []) {
-        const x = e.x * TILE_PX, y = e.y * TILE_PX, g = this.hpBarGraphics;
-        const color = EVENT_COLORS[e.kind];
-        g.circle(x, y, TILE_PX * 0.75).stroke({ width: 1.5, color, alpha: 0.5 });
-        if (e.kind === 'cargo') g.rect(x - 8, y - 6, 16, 12).fill(color).stroke({ width: 2, color: 0x3a2a12 });
-        else if (e.kind === 'seed') g.circle(x, y, 7).fill(color).circle(x, y, 3).fill(0x2a0a2a);
-        else if (e.kind === 'robot') g.rect(x - 6, y - 7, 12, 13).fill(color).rect(x - 4, y - 4, 3, 3).rect(x + 1, y - 4, 3, 3).fill(0x10202a);
-        else if (e.kind === 'meteor') g.poly([x - 8, y + 4, x - 4, y - 6, x + 5, y - 7, x + 9, y + 3, x + 1, y + 8]).fill(0x5a4a55).circle(x, y, 3).fill(color);
-        else if (e.kind === 'bug') g.ellipse(x, y, 7, 5).fill(color).circle(x + 7, y, 2.5).fill(color);
-        else g.circle(x, y - 6, 4).fill(0xf0c9a0).rect(x - 6, y - 2, 12, 12).fill(color);
+      // 원정지의 짐과 낮 사건은 3D로 서 있고, 여기서는 눈에 띄게 둥근 띠만 두른다.
+      if (sim.player.layer === 0) {
+        const ring = (x: number, y: number, color: number, alpha: number): void => { this.hpBarGraphics.circle(x * TILE_PX, y * TILE_PX - this.rise(x, y), TILE_PX * 0.8).stroke({ width: 1.5, color, alpha }); };
+        for (const m of sim.siteMarks) if (m.kind !== 'trap') ring(m.x, m.y, m.kind === 'stash' ? 0xffd76a : m.kind === 'vein' ? 0xf4f0ff : m.kind === 'hatch' ? 0xffa23a : 0x6fd6ff, m.locked ? 0.25 : 0.6);
+        for (const e of sim.dayEvents) ring(e.x, e.y, EVENT_COLORS[e.kind], 0.6);
       }
       // 연결기를 가리키면, 끊길 때 멈추는 건물을 미리 보여 준다.
       if (this.hoveredRelay && sim.world.getTile(this.hoveredRelay).object === TileObjectType.Relay) {
@@ -450,7 +414,7 @@ export abstract class SceneOverlays extends SceneThings {
     for (const p of sim.getConnectedPlayers()) {
       if (p.id !== sim.localPlayerId && p.layer === sim.player.layer && p.lifeState !== 'respawning') {
         const bx = p.x * TILE_PX - 7;
-        const by = p.y * TILE_PX - 19;
+        const by = p.y * TILE_PX - this.rise(p.x, p.y) - 19 * UPRIGHT;
         const ratio = Math.max(0, Math.min(1, p.hp / Math.max(1, p.maxHp)));
         this.hpBarGraphics.rect(bx, by, 14, 2.6).fill({ color: 0x000000, alpha: 0.75 });
         this.hpBarGraphics
@@ -477,11 +441,14 @@ export abstract class SceneOverlays extends SceneThings {
     if (sim.coreState && (sim.coreState.hp < sim.coreState.maxHp || sim.coreState.lastDamagedTimer > 0)) {
       const ratio = Math.max(0, Math.min(1, sim.coreState.hp / sim.coreState.maxHp));
       const bx = sim.coreState.coord.x * TILE_PX - 2;
-      const by = sim.coreState.coord.y * TILE_PX - 10;
+      const by = this.boxOf(sim, sim.coreState.coord).y - 4 - this.headroom(sim.coreState.coord);
       this.hpBarGraphics.rect(bx, by, 20, 3.5).fill({ color: 0x000000, alpha: 0.82 });
       this.hpBarGraphics.rect(bx + 1, by + 1, 18 * ratio, 1.6).fill({ color: 0x45dcff, alpha: 1 });
     }
   }
+
+  /** 건물 꼭대기까지의 픽셀. */
+  protected headroom(coord: TileCoord): number { return this.stage.structures.top(coord) * SLOPE * TILE_PX; }
 
   protected drawEdgeArrow(
     viewW: number,

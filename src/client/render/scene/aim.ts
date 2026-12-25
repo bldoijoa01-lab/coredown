@@ -17,15 +17,22 @@ export abstract class SceneAim extends SceneCreatures {
         if (d < GATHER_GLOW && standsOut(sim, x, y, p.layer)) marks.set(`${x},${y}`, { x, y, alpha: glow * Math.min(1, (GATHER_GLOW - d) / 1.5) });
       }
       const aimed = { x: Math.floor(aimX), y: Math.floor(aimY), layer: p.layer };
-      const pointed = sim.world.isInBounds(aimed) && isGatherable(sim.world.getTile(aimed).object) ? aimed : this.objectLayer.gatherableAt(aimX, aimY);
+      const pointed = sim.world.isInBounds(aimed) && isGatherable(sim.world.getTile(aimed).object) ? aimed : this.gatherableAt(aimX, aimY);
       for (const at of [pointed, this.gatherGoal]) if (at) marks.set(`${at.x},${at.y}`, { x: at.x, y: at.y, alpha: 0.95 });
     }
-    this.objectLayer.drawHalos([...marks.values()]);
+    // 밑동 앞쪽에만 둥근 띠를 둘러 줄기를 가리지 않는다.
+    const g = this.gatherGraphics;
+    g.clear();
+    for (const { x, y, alpha } of marks.values()) {
+      const cx = (x + 0.5) * TILE_PX, cy = (y + 0.55) * TILE_PX - this.rise(x + 0.5, y + 0.5), bright = alpha > 0.9;
+      for (const [width, color, fade] of [[bright ? 3.4 : 2.6, 0x1a140a, 0.35], [bright ? 1.8 : 1.2, 0xfff3b8, 1]] as const) g.moveTo(cx + Math.cos(0.25) * 8.6, cy + Math.sin(0.25) * 8.6).arc(cx, cy, 8.6, 0.25, Math.PI - 0.25).stroke({ width, color, alpha: alpha * fade });
+      if (bright) g.circle(cx, cy, 8.6).stroke({ width: 1, color: 0xfff3b8, alpha: 0.35 });
+    }
   }
 
   /** 화면의 그 자리에 보이는 채집물의 칸. */
   public gatherableAt(x: number, y: number): { x: number; y: number } | null {
-    return this.objectLayer.gatherableAt(x, y);
+    return this.stage.plantAt(x, y, isGatherable);
   }
 
   protected drawAimAndPreviews(

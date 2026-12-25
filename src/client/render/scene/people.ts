@@ -3,11 +3,10 @@ import { Sprite } from 'pixi.js';
 import { type GameSimulation } from '../../../core';
 import { PlayerMotion } from '../motion';
 import { HeldEquipment } from '../heldEquipment';
-import { type VisibleLight } from '../objectLayer';
 import type { PlayerState } from '../../../core/simulation/playerState';
 import { TILE_PX, facingOf } from '../pixelSprites';
 import { ArrivalShip } from '../arrivalShip';
-import { RIDE_LIFT, airOf } from './shared';
+import { RIDE_LIFT, UPRIGHT, airOf, type VisibleLight } from './shared';
 import { SceneAim } from './aim';
 
 /** 사람과 일하는 모습, 합류 연출. */
@@ -42,7 +41,7 @@ export abstract class ScenePeople extends SceneAim {
       // 훈련장에 있는 사람은 직업을 고르고 내려올 때 수송선을 보여 준다.
       if (this.holdArrivals || p.layer > 0 || sim.needsTraining(p.id) || !this.arrivalQueue.delete(p.id) || p.layer !== sim.player.layer) continue;
       this.arrivals.get(p.id)?.destroy();
-      this.arrivals.set(p.id, new ArrivalShip(this.objectLayer.container,
+      this.arrivals.set(p.id, new ArrivalShip(this.actors, this.stage.shuttle(),
         { x: p.x * TILE_PX, y: (p.y + 0.15) * TILE_PX }, this.atlas.getPlayerTexture(p.color, p.visorColor)));
     }
     for (const [id, ship] of this.arrivals) {
@@ -130,7 +129,7 @@ export abstract class ScenePeople extends SceneAim {
     ghost.rotation = body.rotation;
     ghost.tint = 0x6fe9ff;
     ghost.zIndex = body.zIndex - 0.5;
-    this.objectLayer.container.addChild(ghost);
+    this.actors.addChild(ghost);
     this.clips.play(ghost, 0.24, (t) => { ghost.alpha = 0.42 * (1 - t); });
   }
 
@@ -146,10 +145,10 @@ export abstract class ScenePeople extends SceneAim {
         const sp = new Sprite(this.atlas.playerTexture);
         sp.anchor.set(0.5, 0.88);
         const label = new NameTag();
-        this.objectLayer.container.addChild(sp);
-        this.objectLayer.container.addChild(label);
+        this.actors.addChild(sp);
+        this.crispWorld.addChild(label);
         const held = new HeldEquipment();
-        this.objectLayer.container.addChild(held.sprite);
+        this.actors.addChild(held.sprite);
         vis = { sprite: sp, label, held, motion: new PlayerMotion(), walk: 0, x: p.x, y: p.y };
         this.remotePlayerVisuals.set(p.id, vis);
       }
@@ -185,14 +184,12 @@ export abstract class ScenePeople extends SceneAim {
 
       vis.label.set(sim.nights ? `Lv.${sim.playerLevel(p.id)} ${p.name}` : p.name, p.visorColor ?? p.color, p.lifeState === 'downed', this.worldContainer.scale.x);
       vis.label.x = vis.x * TILE_PX;
-      vis.label.y = vis.y * TILE_PX - 21 - (p.riding ? RIDE_LIFT : 0);
-      vis.label.zIndex = (vis.y + 0.5) * 100 + 20;
+      vis.label.y = vis.y * TILE_PX - this.rise(vis.x, vis.y) - (21 + (p.riding ? RIDE_LIFT : 0)) * UPRIGHT;
     }
 
     for (const [id, vis] of this.remotePlayerVisuals) {
       if (!seen.has(id)) {
-        this.objectLayer.container.removeChild(vis.sprite);
-        this.objectLayer.container.removeChild(vis.label);
+        this.actors.removeChild(vis.sprite);
         vis.sprite.destroy();
         vis.held.dispose();
         vis.label.destroy({ children: true });

@@ -1,7 +1,6 @@
 import { Graphics, Sprite, Text } from 'pixi.js';
 import {
   ItemId,
-  TileObjectType,
   getItemDefinition,
   getObjectDefinition,
   type GameSimulation,
@@ -12,6 +11,8 @@ import {
 } from '../../../core';
 import { easeOutBack, easeOutCubic } from '../motion';
 import { TILE_PX } from '../pixelSprites';
+import { TileObjectType } from '../../../core/world/types';
+import { UPRIGHT } from './shared';
 import { SceneState } from './state';
 
 /** 잠깐 나왔다 사라지는 것: 파편·글자·먼지. */
@@ -72,22 +73,6 @@ export abstract class SceneEffects extends SceneState {
     });
   }
 
-  /** 캐던 사람 반대쪽으로 나무가 쓰러진다. */
-  protected topple(sp: Sprite, away: number): void {
-    const lean = sp.skew.x;
-    let landed = false;
-    this.clips.play(sp, 0.95, (t) => {
-      const fall = Math.min(1, t / 0.6);
-      sp.skew.x = lean * (1 - fall);
-      sp.rotation = away * 1.48 * (fall ** 2.6 - (fall >= 1 ? Math.sin((t - 0.6) * 16) * 0.05 * (1 - t) : 0));
-      sp.alpha = t < 0.72 ? 1 : (1 - t) / 0.28;
-      if (fall >= 1 && !landed) {
-        landed = true;
-        if (this.atmosphere.effectsEnabled) this.puffs(sp.x + away * 14, sp.y, 7, 13, 0xcfd8bb, 0.45);
-      }
-    });
-  }
-
   /** 로켓 부품 하나가 끝나면 불꽃이 연달아 터진다. */
   protected fireworks(at: TileCoord): void {
     const colors = [0xffd76a, 0xff6ad5, 0x6fd6ff, 0x62f58a, 0xff8a5a];
@@ -131,9 +116,9 @@ export abstract class SceneEffects extends SceneState {
     });
     t.anchor.set(0.5);
     t.x = x;
-    t.y = y;
+    t.y = y - this.rise(x / TILE_PX, y / TILE_PX) - 5;
     this.crispWorld.addChild(t);
-    t.scale.set(0.4);
+    t.scale.set(0.4, 0.4 * UPRIGHT);
     this.popups.push({ text: t, life: duration, maxLife: duration });
   }
 
@@ -169,7 +154,7 @@ export abstract class SceneEffects extends SceneState {
     const sim = this.sim;
     if (!sim || ev.coord.layer !== sim.player.layer) return;
     const def = getObjectDefinition(sim.world.getTile(ev.coord).object);
-    this.objectLayer.jolt(ev.coord.x, ev.coord.y);
+    this.stage.jolt(ev.coord.x, ev.coord.y);
     this.miningFx.burst((ev.coord.x + 0.5) * TILE_PX, (ev.coord.y + 0.45) * TILE_PX,
       sim.player.x * TILE_PX, sim.player.y * TILE_PX, this.dropColor(def.primaryDrop), 5, 1.2);
     if (this.isNearPlayer(ev.coord)) this.shakeIntensity = Math.max(this.shakeIntensity, 0.9);
@@ -183,12 +168,7 @@ export abstract class SceneEffects extends SceneState {
     const def = getObjectDefinition(ev.objectType);
     this.miningFx.burst(cx, cy, sim.player.x * TILE_PX, sim.player.y * TILE_PX, this.dropColor(def.primaryDrop), 18, 2.2);
     if (this.damagedTile && this.damagedTile.x === ev.coord.x && this.damagedTile.y === ev.coord.y) this.damagedTimer = 0;
-    const fallen = ev.partial ? null : this.objectLayer.takeSprite(ev.coord.x, ev.coord.y, ev.objectType);
-    if (fallen) {
-      const tree = ev.objectType === TileObjectType.AlienTree || ev.objectType === TileObjectType.GlowTree || ev.objectType === TileObjectType.CrystalTree;
-      if (tree) this.topple(fallen, cx < sim.player.x * TILE_PX ? -1 : 1);
-      else this.crumble(fallen, 0.24);
-    }
+    if (!ev.partial) this.stage.broken(ev.coord.x, ev.coord.y, ev.objectType, cx < sim.player.x * TILE_PX ? -1 : 1);
     const mine = this.isNearPlayer(ev.coord);
     const jackpot = ev.objectType === TileObjectType.GlitterRock;
     if (jackpot) for (const color of [0xffd23f, 0xfffbe0, 0xff4d72]) this.miningFx.burst(cx, cy, cx, cy + 1, color, 24, 3.4);
@@ -263,7 +243,8 @@ export abstract class SceneEffects extends SceneState {
         // 톡 커졌다가 제자리를 찾고, 갈수록 느리게 떠오른다.
         const age = pop.maxLife - pop.life;
         pop.text.y -= (8 + 34 * Math.exp(-age * 7)) * dt;
-        pop.text.scale.set(age < 0.16 ? 0.4 + 0.6 * easeOutBack(age / 0.16) : 1);
+        const size = age < 0.16 ? 0.4 + 0.6 * easeOutBack(age / 0.16) : 1;
+        pop.text.scale.set(size, size * UPRIGHT);
         pop.text.alpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
       }
     }

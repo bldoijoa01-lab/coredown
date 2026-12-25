@@ -1,8 +1,7 @@
 import { isAnimal } from '../../../core/simulation/wildlife';
 import { SKILLS } from '../../../core/simulation/skills';
 import { Sprite } from 'pixi.js';
-import { BALANCE, TileObjectType, type GameSimulation, type TileCoord, buildingFor } from '../../../core';
-import { turnToward } from '../motion';
+import { BALANCE, type GameSimulation, type TileCoord } from '../../../core';
 import { TILE_PX } from '../pixelSprites';
 import { ScenePeople } from './people';
 
@@ -15,12 +14,12 @@ export abstract class SceneThings extends ScenePeople {
     while (this.repairDroneSprites.length < drones.length) {
       const sp = new Sprite(this.atlas.repairDroneTexture);
       sp.anchor.set(0.5, 0.5);
-      this.objectLayer.container.addChild(sp);
+      this.actors.addChild(sp);
       this.repairDroneSprites.push(sp);
     }
     while (this.repairDroneSprites.length > drones.length) {
       const sp = this.repairDroneSprites.pop()!;
-      this.objectLayer.container.removeChild(sp);
+      this.actors.removeChild(sp);
       sp.destroy();
     }
 
@@ -49,8 +48,8 @@ export abstract class SceneThings extends ScenePeople {
       const sp = this.repairDroneSprites[i];
       const bob = Math.sin(this.animTime * 5 + i * 2) * 1.6;
       sp.x = d.x * TILE_PX;
-      sp.y = d.y * TILE_PX - 6 + bob;
-      sp.zIndex = (d.y + 1.2) * 100;
+      sp.y = d.y * TILE_PX - 14 + bob;
+      sp.zIndex = d.y * 100;
       if (d.targetCoord) {
         this.entityFxGraphics
           .moveTo(sp.x, sp.y)
@@ -91,50 +90,11 @@ export abstract class SceneThings extends ScenePeople {
   protected boxOf(sim: GameSimulation, coord: TileCoord): { x: number; y: number; w: number; h: number } {
     const size = sim.world.getTile(coord).size;
     const w = size?.w ?? 1, h = size?.h ?? 1, mid = sim.buildingCenter(coord);
-    return { x: (mid.x - w / 2) * TILE_PX, y: (mid.y - h / 2) * TILE_PX, w: w * TILE_PX, h: h * TILE_PX };
+    return { x: (mid.x - w / 2) * TILE_PX, y: (mid.y - h / 2) * TILE_PX - this.rise(mid.x, mid.y), w: w * TILE_PX, h: h * TILE_PX };
   }
 
-  protected syncTurretBarrels(sim: GameSimulation, dt: number): void {
-    const seen = new Set<string>();
-    for (const [key, t] of sim.turrets) {
-      seen.add(key);
-      let sp = this.turretBarrelSprites.get(key);
-      if (!sp) {
-        sp = new Sprite(this.atlas.turretBarrelTexture);
-        sp.anchor.set(0.32, 0.5);
-        this.objectLayer.container.addChild(sp);
-        this.turretBarrelSprites.set(key, sp);
-      }
-      const recoil = Math.max(0, (this.turretRecoilTimers.get(key) ?? 0) - dt);
-      if (recoil > 0) this.turretRecoilTimers.set(key, recoil);
-      else this.turretRecoilTimers.delete(key);
-
-      // 포신은 부드럽게 돌고, 쏘는 순간에는 쏜 쪽을 정확히 본다.
-      const angle = recoil > 0 ? t.aimAngleRad : turnToward(this.turretAngles.get(key) ?? t.aimAngleRad, t.aimAngleRad, 1 - Math.exp(-16 * dt));
-      this.turretAngles.set(key, angle);
-      const kickPx = (recoil / 0.12) * 2.5;
-      // 큰 포탑은 포신도 크고, 저격 탑은 꼭대기에 단다.
-      const size = sim.world.getTile(t.coord).size;
-      const mid = sim.buildingCenter(t.coord), lift = size ? (size.w > 1 ? (size.h > size.w ? 1.4 : 0.2) : 1.8) : 0.08;
-      sp.x = mid.x * TILE_PX - Math.cos(angle) * kickPx;
-      sp.y = (mid.y - lift) * TILE_PX - Math.sin(angle) * kickPx;
-      sp.rotation = angle;
-      const mod = sim.buildingMod(t.coord);
-      sp.tint = (mod?.kind && buildingFor(TileObjectType.Turret, mod.kind)?.tint) || 0xffffff;
-      const grow = this.objectLayer.popScaleAt(t.coord.x, t.coord.y) * (1 + .08 * ((mod?.level ?? 1) - 1));
-      if (size && size.w === 1) sp.scale.set(grow * 1.6, grow); else sp.scale.set(grow * (size ? 1.7 : 1));
-      sp.zIndex = (t.coord.y + 0.96) * 100;
-    }
-
-    for (const [key, sp] of this.turretBarrelSprites) {
-      if (!seen.has(key)) {
-        this.objectLayer.container.removeChild(sp);
-        sp.destroy();
-        this.turretBarrelSprites.delete(key);
-        this.turretRecoilTimers.delete(key);
-        this.turretAngles.delete(key);
-      }
-    }
+  protected coolTurrets(dt: number): void {
+    for (const [key, left] of this.turretRecoilTimers) if (left > dt) this.turretRecoilTimers.set(key, left - dt); else this.turretRecoilTimers.delete(key);
   }
 
   /** 사체: 적의 그림을 눕혀 어둡게 그린다. */
@@ -153,17 +113,17 @@ export abstract class SceneThings extends ScenePeople {
         sp.rotation = Math.PI / 2;
         sp.tint = 0x8a8a9a;
         if (c.leader) sp.scale.set(1.6);
-        this.objectLayer.container.addChild(sp);
+        this.actors.addChild(sp);
         this.carcassSprites.set(c.id, sp);
       }
       sp.x = c.x * TILE_PX;
-      sp.y = c.y * TILE_PX;
-      sp.zIndex = c.y * 100 - 40;
+      sp.y = c.y * TILE_PX - 4;
+      sp.zIndex = (c.y + 0.1) * 100;
       sp.alpha = Math.min(1, c.left / 15);
     }
     for (const [id, sp] of this.carcassSprites) {
       if (!seen.has(id)) {
-        this.objectLayer.container.removeChild(sp);
+        this.actors.removeChild(sp);
         sp.destroy();
         this.carcassSprites.delete(id);
       }
@@ -180,16 +140,16 @@ export abstract class SceneThings extends ScenePeople {
       if (!sp) {
         sp = new Sprite(this.atlas.dropBagTexture);
         sp.anchor.set(0.5, 0.78);
-        this.objectLayer.container.addChild(sp);
+        this.actors.addChild(sp);
         this.dropBagSprites.set(bag.id, sp);
       }
       sp.x = bag.x * TILE_PX;
-      sp.y = bag.y * TILE_PX + bob;
+      sp.y = bag.y * TILE_PX - 2 + bob;
       sp.zIndex = bag.y * 100;
     }
     for (const [id, sp] of this.dropBagSprites) {
       if (!seen.has(id)) {
-        this.objectLayer.container.removeChild(sp);
+        this.actors.removeChild(sp);
         sp.destroy();
         this.dropBagSprites.delete(id);
       }
@@ -243,16 +203,15 @@ export abstract class SceneThings extends ScenePeople {
       if (e.layer !== sim.player.layer) continue;
       const vis = this.enemyVisuals.get(e.id);
       const ex = (vis?.x ?? e.x) * TILE_PX;
-      const ey = (vis?.y ?? e.y) * TILE_PX;
+      const ey = (vis?.y ?? e.y) * TILE_PX - this.rise(vis?.x ?? e.x, vis?.y ?? e.y);
       if (e.burnSeconds && !e.burrowed) {
         for (let k = 0; k < 3; k++) {
           const t = (this.animTime * 1.8 + k / 3 + e.id * 0.17) % 1;
-          this.entityFxGraphics.rect(ex - 5 + k * 4, ey - 11 - t * 9, 2, 3).fill({ color: k % 2 ? 0xffe066 : 0xff7a3c, alpha: 1 - t });
+          this.entityFxGraphics.rect(ex - 5 + k * 4, ey - 13 - t * 12, 2, 3).fill({ color: k % 2 ? 0xffe066 : 0xff7a3c, alpha: 1 - t });
         }
       }
-      if (e.markSeconds) this.entityFxGraphics.poly([ex - 4, ey - 22, ex + 4, ey - 22, ex, ey - 16]).fill({ color: 0xffd659, alpha: 0.95 });
-      if (e.kind === 'flyer') this.entityFxGraphics.ellipse(ex, ey + 3, 5.5, 2).fill({ color: 0x000000, alpha: 0.3 });
-      // 앞판이 막는 쪽을 보여 준다.
+      if (e.markSeconds) this.entityFxGraphics.poly([ex - 4, ey - 31, ex + 4, ey - 31, ex, ey - 22]).fill({ color: 0xffd659, alpha: 0.95 });
+            // 앞판이 막는 쪽을 보여 준다.
       if ((e.kind === 'tank' || (e.kind === 'rockback' && e.angrySeconds)) && e.heading !== undefined) {
         const r = 15;
         this.entityFxGraphics.moveTo(ex + Math.cos(e.heading - 0.95) * r, ey - 4 + Math.sin(e.heading - 0.95) * r)
@@ -264,8 +223,8 @@ export abstract class SceneThings extends ScenePeople {
     for (const p of sim.getConnectedPlayers()) {
       if (p.starTimer <= 0 || p.layer !== sim.player.layer) continue;
       const px = p.x * TILE_PX, py = (p.y + 0.2) * TILE_PX, full = 1 - p.starTimer / SKILLS.star.seconds, r = SKILLS.star.radius * TILE_PX;
-      this.entityFxGraphics.ellipse(px, py, r, r * 0.82).fill({ color: 0xffd06a, alpha: 0.1 }).stroke({ width: 1.5, color: 0xfff2c2, alpha: 0.8 });
-      this.entityFxGraphics.ellipse(px, py, r * full, r * 0.82 * full).fill({ color: 0xffb03c, alpha: 0.2 });
+      this.entityFxGraphics.ellipse(px, py, r, r).fill({ color: 0xffd06a, alpha: 0.1 }).stroke({ width: 1.5, color: 0xfff2c2, alpha: 0.8 });
+      this.entityFxGraphics.ellipse(px, py, r * full, r * full).fill({ color: 0xffb03c, alpha: 0.2 });
     }
 
     // 막아내는 동안 둘레에 둥근 막이 선다.

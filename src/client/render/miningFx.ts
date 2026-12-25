@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { ItemId } from '../../core/items/itemTypes';
+import { UPRIGHT } from './scene/shared';
 import { getItemIconUrl } from '../ui/pixelUiSprites';
 
 /** 캐는 손맛: 파편, 금, 흔들림, 튀어나와 몸으로 빨려 오는 자원. 화면 연출만 하고 규칙은 건드리지 않는다. */
@@ -7,18 +8,11 @@ import { getItemIconUrl } from '../ui/pixelUiSprites';
 interface Chip { g: Graphics; vx: number; vy: number; life: number; max: number; floor: number }
 interface Loot { sprite: Sprite; x: number; y: number; vx: number; vy: number; age: number; wait: number }
 
-const CRACKS = [[[8, 8, 5, 4], [8, 8, 12, 11]], [[5, 4, 2, 5], [12, 11, 14, 8], [8, 8, 6, 13]], [[6, 13, 3, 14], [8, 8, 13, 3], [5, 4, 6, 1], [12, 11, 13, 15]]] as const;
-
 export class MiningFx {
   public readonly container = new Container();
-  private readonly cracks = new Graphics();
   private readonly chips: Chip[] = [];
   private readonly loot: Loot[] = [];
   private readonly icons = new Map<ItemId, Texture>();
-
-  public constructor() {
-    this.container.addChild(this.cracks);
-  }
 
   /** 때린 자리에서 캐는 사람 쪽으로 파편이 튄다. */
   public burst(x: number, y: number, towardX: number, towardY: number, color: number, count: number, force: number): void {
@@ -45,19 +39,6 @@ export class MiningFx {
       this.container.addChild(sprite);
       this.loot.push({ sprite, x, y, vx: (Math.random() - 0.5) * 70, vy: -55 - Math.random() * 35, age: 0, wait: 0.34 + i * 0.07 });
     }
-  }
-
-  public drawCracks(tileX: number, tileY: number, ratio: number): void {
-    const stage = ratio > 0.66 ? 0 : ratio > 0.33 ? 1 : 2;
-    this.cracks.clear();
-    for (let s = 0; s <= stage; s++) {
-      for (const [ax, ay, bx, by] of CRACKS[s]!) this.cracks.moveTo(tileX + ax, tileY + ay).lineTo(tileX + bx, tileY + by);
-    }
-    this.cracks.stroke({ width: 1, color: 0x10131b, alpha: 0.75 });
-  }
-
-  public clearCracks(): void {
-    this.cracks.clear();
   }
 
   /** 도착한 자원의 수를 돌려준다(줍는 소리용). */
@@ -88,7 +69,7 @@ export class MiningFx {
         l.y += (dy / dist) * step;
       }
       l.sprite.position.set(l.x, l.y);
-      l.sprite.width = l.sprite.height = 9;
+      l.sprite.width = 9; l.sprite.height = 9 * UPRIGHT;
     }
     return arrived;
   }
@@ -97,7 +78,6 @@ export class MiningFx {
     for (const c of this.chips) c.g.destroy();
     for (const l of this.loot) l.sprite.destroy();
     this.chips.length = this.loot.length = 0;
-    this.cracks.clear();
   }
 
   private icon(id: ItemId): Texture {

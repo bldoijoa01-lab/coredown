@@ -5,7 +5,7 @@ import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import { NEST_ARCHETYPES, type GameSimulation, type EnemyEntity } from '../../../core';
 import { HIT_SEC, LUNGE_SEC, easeOutCubic, enemyPose } from '../motion';
 import { TILE_PX } from '../pixelSprites';
-import { type EnemyVisual, HITSTOP_SEC, LEVEL_TAG_RANGE, LEVEL_COLORS, type PetVisual } from './shared';
+import { type EnemyVisual, HITSTOP_SEC, LEVEL_TAG_RANGE, LEVEL_COLORS, UPRIGHT, type PetVisual } from './shared';
 import { SceneFightEvents } from './fightEvents';
 
 /** 적과 야생 동물, 길들인 동물, 둥지. */
@@ -40,7 +40,7 @@ export abstract class SceneCreatures extends SceneFightEvents {
             g.circle(x, y, r * full).fill({ color: 0xff7a2a, alpha: 0.4 });
           } else {
             g.circle(x, y, r).fill({ color: 0xff5a1e, alpha: 0.4 * fade });
-            for (const [dx, w, h] of [[-9, 6, 18], [6, 7, 24], [-3, 9, 34]] as const) {
+            for (const [dx, w, h] of [[-9, 6, 25], [6, 7, 33], [-3, 9, 47]] as const) {
               const top = Math.round(h * Math.min(1, fade * 1.6));
               g.rect(Math.round(x + dx), Math.round(y - top), w, top + 4).fill({ color: 0xff7a2a, alpha: 0.9 }).rect(Math.round(x + dx + 2), Math.round(y - top * 0.8), w - 4, top * 0.8 + 3).fill({ color: 0xffe08a, alpha: 0.95 });
             }
@@ -55,7 +55,7 @@ export abstract class SceneCreatures extends SceneFightEvents {
             g.moveTo(x, y).lineTo(x + ux * far, y + uy * far).stroke({ width: WILD.CRACK_WIDTH * 2 * TILE_PX, color: 0xff3b30, alpha: pulse * 0.45 });
             g.moveTo(x, y).lineTo(x + ux * far * full, y + uy * far * full).stroke({ width: WILD.CRACK_WIDTH * 1.2 * TILE_PX, color: 0xff3b30, alpha: 0.32 });
           } else for (let d = 10; d < far; d += 9) {
-            const side = ((d / 9) & 1 ? 1 : -1) * 3, px = Math.round(x + ux * d - uy * side), py = Math.round(y + uy * d + ux * side), h = (7 + (d % 5)) * Math.min(1, burst * 2.2);
+            const side = ((d / 9) & 1 ? 1 : -1) * 3, px = Math.round(x + ux * d - uy * side), py = Math.round(y + uy * d + ux * side), h = (10 + (d % 5)) * Math.min(1, burst * 2.2);
             g.poly([px - 3.5, py + 2, px, py - h, px + 3.5, py + 2]).fill({ color: 0x8fe4ff, alpha: 0.9 }).poly([px - 3.5, py + 2, px, py - h, px, py + 2]).fill({ color: 0xf0fdff, alpha: 0.95 });
           }
         }
@@ -85,18 +85,18 @@ export abstract class SceneCreatures extends SceneFightEvents {
   protected drawEnemyMark(g: Graphics, e: EnemyEntity): void {
     if (e.rare) {
       // 빛나는 개체는 머리 위에서 별이 깜빡인다.
-      const x = e.x * TILE_PX, y = e.y * TILE_PX - 20, r = 3 + Math.sin(this.animTime * 6 + e.id) * 1.5;
+      const x = e.x * TILE_PX, y = e.y * TILE_PX - this.rise(e.x, e.y) - 20 * UPRIGHT, r = 3 + Math.sin(this.animTime * 6 + e.id) * 1.5;
       g.poly([x, y - r * 1.6, x + r * 0.45, y - r * 0.45, x + r * 1.6, y, x + r * 0.45, y + r * 0.45, x, y + r * 1.6, x - r * 0.45, y + r * 0.45, x - r * 1.6, y, x - r * 0.45, y - r * 0.45]).fill({ color: 0xfff3a0 }).stroke({ width: 1, color: 0x6a4a00, alpha: 0.8 });
       return;
     }
     if (e.lesson && e.lesson === this.sim?.player.id) {
       // 배우기의 연습 상대: 노란 화살표가 까딱인다.
-      const x = e.x * TILE_PX, y = e.y * TILE_PX - 19 + Math.sin(this.animTime * 5) * 1.5;
+      const x = e.x * TILE_PX, y = e.y * TILE_PX - this.rise(e.x, e.y) - 19 * UPRIGHT + Math.sin(this.animTime * 5) * 1.5;
       g.poly([x - 5, y - 6, x + 5, y - 6, x, y + 1]).fill({ color: 0xffd76a }).stroke({ width: 1.2, color: 0x10131a, alpha: 0.95 });
       return;
     }
     if (e.boss || e.wild) return;
-    const x = e.x * TILE_PX, y = e.y * TILE_PX - 17 * (e.leader || e.den ? 1.6 : 1);
+    const x = e.x * TILE_PX, y = e.y * TILE_PX - this.rise(e.x, e.y) - 17 * UPRIGHT * (e.leader || e.den ? 1.6 : 1);
     const outline = { width: 1.2, color: 0x10131a, alpha: 0.95 };
     if (e.kind === 'burrower') g.poly([x - 3.5, y - 3, x + 3.5, y - 3, x, y + 3.5]).fill({ color: 0xd9984a }).stroke(outline);
     else if (e.kind === 'attracted') g.poly([x, y - 4.5, x + 3.5, y, x, y + 4.5, x - 3.5, y]).fill({ color: 0xffe14d }).stroke(outline);
@@ -133,7 +133,7 @@ export abstract class SceneCreatures extends SceneFightEvents {
       if (!vis) {
         const sp = new Sprite(tex);
         sp.anchor.set(0.5, 0.82);
-        this.objectLayer.container.addChild(sp);
+        this.actors.addChild(sp);
         vis = { sprite: sp, x: e.x, y: e.y, wasBurrowed: Boolean(e.burrowed), motion: { speed: 0, velX: 0, lunge: 0, hit: 0, age: 0, lastAttack: e.attackTimer } };
         this.enemyVisuals.set(e.id, vis);
       }
@@ -179,9 +179,9 @@ export abstract class SceneCreatures extends SceneFightEvents {
       if (e.lv && isAnimal(e.kind) && !vis.tag) { vis.tag = this.animalTag(e.warden ? wardenName(e.kind) : `${e.rare ? '빛나는 ' : ''}${ANIMALS[e.kind].name}`, e.lv); this.crispWorld.addChild(vis.tag); }
       if (vis.tag) {
         vis.tag.visible = Math.hypot(e.x - sim.player.x, e.y - sim.player.y) <= LEVEL_TAG_RANGE;
-        vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX + (e.kind === 'rockback' ? 11 : 5) + (e.rare ? 2 : 0));
+        vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX - this.rise(vis.x, vis.y) + (e.kind === 'rockback' ? 11 : 6) + (e.rare ? 2 : 0));
       }
-      vis.sprite.zIndex = e.burrowed ? (vis.y - 0.2) * 100 : (vis.y + (lift ? 1.2 : 0.18)) * 100;
+      vis.sprite.zIndex = e.burrowed ? (vis.y + 0.1) * 100 : (vis.y + 0.18) * 100;
       vis.sprite.tint = frozen ? 0xff6a6a : e.hurtFlashTimer > 0 ? 0xffb3b3 : e.burnSeconds ? 0xffb070 : e.chillSeconds ? 0x9fd8ff : e.bossPhase === 'stun' || e.bossPhase === 'land' ? 0xfff08a : e.boss === 'queen' ? 0xc99bff : e.boss === 'storm' ? 0x8fd8ff : e.boss === 'colossus' ? 0xb8c4d0 : e.boss === 'mother' ? 0xff6ad5 : e.boss ? 0xff7a5c : e.leader ? 0xff9d7a : e.rare ? 0xffe27a : 0xffffff;
     }
 
@@ -205,7 +205,7 @@ export abstract class SceneCreatures extends SceneFightEvents {
       if (!vis) {
         const sprite = new Sprite(this.atlas.animalTextures[pet.kind][0]);
         sprite.anchor.set(0.5, 0.82);
-        this.objectLayer.container.addChild(sprite);
+        this.actors.addChild(sprite);
         const tag = this.animalTag(`♥ ${ANIMALS[pet.kind].name}`, pet.lv);
         this.crispWorld.addChild(tag);
         vis = { sprite, tag, x: pet.x, y: pet.y, motion: { speed: 0, velX: 0, lunge: 0, hit: 0, age: 1, lastAttack: 0 } };
@@ -228,7 +228,7 @@ export abstract class SceneCreatures extends SceneFightEvents {
       vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
       vis.sprite.zIndex = (vis.y + (ridden ? 0.14 : 0.18)) * 100;
       vis.tag.visible = !ridden;
-      vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX + 5);
+      vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX - this.rise(vis.x, vis.y) + 6);
     }
     for (const [id, vis] of this.petVisuals) if (!sim.pets.some((o) => o.id === id && o.layer === sim.player.layer)) this.dropPet(id, vis);
   }
@@ -253,6 +253,7 @@ export abstract class SceneCreatures extends SceneFightEvents {
     label.position.x = left;
     level.position.x = left + label.width + gap;
     tag.addChild(label, level);
+    tag.scale.y = UPRIGHT;
     return tag;
   }
 
@@ -264,7 +265,7 @@ export abstract class SceneCreatures extends SceneFightEvents {
     const x = sp.x, y = sp.y;
     const ground = (vis.y + 0.18) * TILE_PX;
     const startRot = sp.rotation;
-    sp.zIndex = (vis.y - 0.1) * 100;
+    sp.zIndex = (vis.y + 0.18) * 100;
     let landed = false;
     this.clips.play(sp, size > 1.4 ? 0.85 : 0.6, (t) => {
       const fly = Math.min(1, t / 0.45);
@@ -293,13 +294,13 @@ export abstract class SceneCreatures extends SceneFightEvents {
       if (!sp) {
         sp = new Sprite(tex);
         sp.anchor.set(0.5, 0.72);
-        this.objectLayer.container.addChild(sp);
+        this.actors.addChild(sp);
         this.nestSprites.set(n.id, sp);
       }
       sp.texture = tex;
       sp.x = n.x * TILE_PX;
       sp.y = (n.y + 0.2) * TILE_PX;
-      sp.zIndex = (n.y + 0.1) * 100;
+      sp.zIndex = (n.y + 0.2) * 100;
       const archTint = parseInt(NEST_ARCHETYPES[n.archetypeId].accentColor.slice(1), 16);
       sp.tint = n.hurtFlashTimer > 0 ? 0xffb3b3 : n.archetypeId === 'plains_nest' ? 0xffffff : archTint;
       sp.alpha = n.modifiers.includes('cloaked') ? 0.5 : 1.0;

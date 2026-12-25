@@ -1,4 +1,3 @@
-import { Container, Graphics } from 'pixi.js';
 import { BiomeType, TileObjectType, isCrashLayout, getObjectDefinition, type WorldMap } from '../../core';
 import { DOT } from './easel';
 import { ART, TILE_PX, clamp, hash, mix, rgb, smoothNoise, type Rgb } from './pixelRefine';
@@ -460,76 +459,4 @@ export function useLandscape(world: WorldMap): void {
   if (made === world) return;
   made = world;
   current = isCrashLayout(world.generator.layout) ? new Landscape(world) : null;
-}
-
-/** 물살은 1초에 이만큼만 새로 그린다. 도트가 또박또박 움직이고 폰도 가볍다. */
-const BEAT = 1 / 14;
-/** 물 한 칸에 떠 있는 것의 수. */
-const DRIFTERS = 2;
-
-/** 강물의 물살·반짝임·떠가는 잎과 폭포. 자리는 시간만으로 정해진다. */
-export class RiverLayer {
-  public readonly container = new Container();
-  private readonly g = new Graphics();
-  private time = 0;
-  private since = 1;
-  /** 물이 닿는 칸의 흐르는 쪽과 폭포. 물이 없는 칸은 null. */
-  private readonly cells = new Map<number, { readonly dir: readonly [number, number]; readonly falls: ReturnType<Landscape['fallsAt']>; readonly steps: boolean; readonly burnt: boolean } | null>();
-  private cellsOf: Landscape | null = null;
-
-  constructor() { this.container.addChild(this.g); }
-
-  /** 화면 범위는 타일이다. `lively`가 거짓이면(낮은 품질) 그려 둔 강만 남긴다. */
-  public update(dt: number, left: number, top: number, right: number, bottom: number, layer: number, lively: boolean, walkers: ReadonlyArray<{ readonly x: number; readonly y: number }>): void {
-    const land = landscape();
-    this.container.visible = layer === 0 && lively && land !== null;
-    if (!this.container.visible || !land) return;
-    this.time += dt; this.since += dt;
-    if (this.since < BEAT) return;
-    this.since = 0;
-    const g = this.g.clear(), t = this.time, snap = (v: number) => Math.round(v * TILE_PX), seen = (x: number, y: number) => x > left - 1 && x < right + 1 && y > top - 1 && y < bottom + 1;
-    if (this.cellsOf !== land || this.cells.size > 12000) { this.cells.clear(); this.cellsOf = land; }
-    for (let ty = Math.floor(top) - 1; ty <= bottom; ty++) for (let tx = Math.floor(left) - 1; tx <= right; tx++) {
-      const key = (ty + 512) * 1024 + tx + 512;
-      let cell = this.cells.get(key);
-      if (cell === undefined) this.cells.set(key, cell = land.flow(tx + 0.5, ty + 0.5) > -0.6 ? { dir: land.drift(tx + 0.5, ty + 0.5), falls: land.fallsAt(tx, ty), steps: land.nearStep(tx + 0.5, ty + 0.5), burnt: land.burnt(tx + 0.5, ty + 0.5) } : null);
-      if (!cell) continue;
-      for (let i = 0; i < DRIFTERS; i++) {
-        // 하나가 짧게 떠내려가며 나타났다 사라지고, 다음 번에는 다른 자리에서 다시 나타난다.
-        const id = key * DRIFTERS + i, turn = hash(id, 1, 2150) + t * (0.28 + hash(id, 2, 2150) * 0.16), round = Math.floor(turn), run = turn - round, fade = Math.sin(run * Math.PI);
-        const go = (run - 0.5) * 2.4, x = tx + hash(id, round, 2153) + cell.dir[0] * go, y = ty + hash(id, round, 2154) + cell.dir[1] * go;
-        if (!seen(x, y) || land.flow(x, y - BANK / D) <= 0 || land.flow(x, y + 0.35) <= 0 || !land.isWater(x, y) || (cell.steps && land.isFace(x, y))) continue;
-        const kind = Math.floor(hash(id, round, 2155) * 23), long = kind % 5;
-        if (cell.burnt) {
-          // 껍질 틈에서 불씨가 떠오르고, 붉은 속이 천천히 밝아졌다 어두워진다.
-          if (kind < 9) g.rect(snap(tx + hash(id, round, 2153)), snap(ty + hash(id, round, 2154) - run * 1.6), 1, 1).fill({ color: kind < 4 ? 0xffd27a : 0xff7a2a, alpha: fade });
-          else g.rect(snap(x), snap(y), 2 + long, 1).fill({ color: 0xff6a22, alpha: fade * 0.5 });
-          continue;
-        }
-        if (kind === 0) g.rect(snap(x), snap(y), 2, 1).fill({ color: [0xf2c94c, 0xe08a3c, 0xc98ad0][id % 3]!, alpha: Math.min(1, fade * 3) });
-        else if (kind < 7) {
-          // 십자로 반짝이는 볕
-          if (fade > 0.75) g.rect(snap(x) - 1, snap(y), 3, 1).fill({ color: 0xffffff, alpha: 0.9 }).rect(snap(x), snap(y) - 1, 1, 3).fill({ color: 0xffffff, alpha: 0.9 });
-        } else if (kind < 14 && Math.abs(cell.dir[1]) > 0.6) g.rect(snap(x), snap(y), 1, 3 + long).fill({ color: 0xd9eef0, alpha: fade * 0.5 });
-        else g.rect(snap(x), snap(y), 3 + long, 1).fill({ color: 0x9cc8d6, alpha: fade * 0.6 });
-      }
-      cell.falls.forEach(({ x, y, drop }, i) => {
-        if (!land.isWater(x, y - 0.3)) return;
-        const id = key * 16 + i;
-        for (let k = 0; k < 2; k++) {
-          const run = (hash(id, k, 2151) + t * 1.5) % 1;
-          g.rect(snap(x), snap(y + run * (drop - 0.2)), hash(id, k, 2152) > 0.5 ? 2 : 1, 4).fill({ color: cell.burnt ? 0xffd27a : 0xffffff, alpha: 0.75 });
-        }
-        const puff = (hash(id, 5, 2151) + t * 0.8) % 1;
-        g.rect(snap(x + (hash(id, 6, 2151) - 0.5) * 0.5), snap(y + drop + puff * 0.7), 3, 2).fill({ color: cell.burnt ? 0xff8a30 : 0xf2fbf8, alpha: (1 - puff) * 0.8 });
-      });
-    }
-    for (const w of walkers) {
-      if (!seen(w.x, w.y) || !land.isWater(w.x, w.y + 0.35) || land.burnt(w.x, w.y)) continue;
-      const turn = (t * 0.9) % 1;
-      g.ellipse(w.x * TILE_PX, (w.y + 0.4) * TILE_PX, 4 + turn * 8, 1.8 + turn * 3.6).stroke({ width: 1, color: 0xe6f6f2, alpha: (1 - turn) * 0.7 });
-    }
-  }
-
-  public dispose(): void { this.container.destroy({ children: true }); }
 }

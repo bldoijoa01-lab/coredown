@@ -8,6 +8,8 @@ const quad = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>):
 export class Finish {
   public blur = true;
   public texel = 2;
+  /** 한 장에 쓰는 도트의 수. */
+  public dots = 5e5;
   public width = 1;
   public height = 1;
   private readonly scene = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
@@ -15,7 +17,7 @@ export class Finish {
   private readonly eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
   private readonly stage = new THREE.Scene().add(this.sheet);
-  private readonly common = { uScene: { value: this.scene.texture }, uSoft: { value: this.soft.texture }, uDepth: { value: this.scene.depthTexture }, uSize: { value: new THREE.Vector2() }, uRange: { value: 1 }, uShift: { value: new THREE.Vector2() }, uBlur: { value: 1 }, uNight: { value: 0 } };
+  private readonly common = { uScene: { value: this.scene.texture }, uSoft: { value: this.soft.texture }, uDepth: { value: this.scene.depthTexture }, uSize: { value: new THREE.Vector2() }, uRange: { value: 1 }, uShift: { value: new THREE.Vector2() }, uPane: { value: new THREE.Vector2() }, uTexel: { value: 1 }, uBlur: { value: 1 }, uNight: { value: 0 } };
   private readonly spread = quad(`
     uniform sampler2D uScene; uniform vec2 uSize; uniform float uBlur; varying vec2 vUv;
     void main() {
@@ -29,10 +31,10 @@ export class Finish {
       gl_FragColor = vec4(sum / all, 1.);
     }`, this.common);
   private readonly last = quad(`
-    uniform sampler2D uScene, uSoft, uDepth; uniform vec2 uSize, uShift; uniform float uRange, uBlur, uNight; varying vec2 vUv;
+    uniform sampler2D uScene, uSoft, uDepth; uniform vec2 uSize, uShift, uPane; uniform float uTexel; uniform float uRange, uBlur, uNight; varying vec2 vUv;
     float deep(vec2 at) { return texture2D(uDepth, at).r * uRange; }
     void main() {
-      vec2 uv = vUv + uShift / uSize, at = (floor(uv * uSize) + .5) / uSize, px = 1. / uSize;
+      vec2 uv = (gl_FragCoord.xy - uPane * .5) / uTexel / uSize + .5 + uShift / uSize, at = (floor(uv * uSize) + .5) / uSize, px = 1. / uSize;
       vec3 color = texture2D(uScene, at).rgb;
       // 튀어나온 모서리는 볕을 머금고, 뒤와 떨어진 가장자리는 살짝 어둡다.
       float d = deep(at), l = deep(at - vec2(px.x, 0.)), r = deep(at + vec2(px.x, 0.)), u = deep(at + vec2(0., px.y)), b = deep(at - vec2(0., px.y));
@@ -54,10 +56,11 @@ export class Finish {
   public resize(w: number, h: number): void {
     const real = Math.max(1, this.renderer.getPixelRatio());
     // 어느 화면에서나 도트가 50만 개쯤이라 폰도 PC와 비슷하게 그린다.
-    this.texel = Math.max(1, Math.round(Math.sqrt(w * h * real * real / 5e5)));
-    this.width = Math.ceil(w * real / this.texel); this.height = Math.ceil(h * real / this.texel);
+    this.texel = Math.max(1, Math.round(Math.sqrt(w * h * real * real / this.dots)));
+    // 흔들림과 도트 맞춤에 밀려도 가장자리가 비지 않게 두 줄 더 그린다.
+    this.width = Math.ceil(w * real / this.texel) + 2; this.height = Math.ceil(h * real / this.texel) + 2;
     this.scene.setSize(this.width, this.height); this.soft.setSize(this.width, this.height);
-    this.common.uSize.value.set(this.width, this.height);
+    this.common.uSize.value.set(this.width, this.height); this.common.uTexel.value = this.texel; this.renderer.getDrawingBufferSize(this.common.uPane.value);
   }
 
   public render(scene: THREE.Scene, camera: THREE.OrthographicCamera, shift: THREE.Vector2, night: number): void {

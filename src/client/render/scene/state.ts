@@ -1,17 +1,11 @@
 import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
-import { type GameSimulation, type TileCoord } from '../../../core';
+import { ItemCategory, getItemDefinition, type GameSimulation, type TileCoord } from '../../../core';
 import { AtmosphereLayer } from '../atmosphereLayer';
-import { ChunkLayer } from '../chunkLayer';
-import { GroundTone } from '../groundTone';
 import { Clips, PlayerMotion } from '../motion';
 import { HeldEquipment } from '../heldEquipment';
-import { ObjectLayer } from '../objectLayer';
-import { DioramaFilter, HearthLayer } from '../diorama';
-import { PondLayer } from '../ponds';
-import { RiverLayer } from '../landscape';
-import { CastShadows } from '../castShadows';
 import { PixelSpriteAtlas, TILE_PX } from '../pixelSprites';
 import { ArrivalShip } from '../arrivalShip';
+import { SLOPE, type Stage } from '../../three/stage';
 import { MiningFx } from '../miningFx';
 import { CrashLanding } from '../crashLanding';
 import {
@@ -36,10 +30,15 @@ export abstract class SceneState {
   public buildPreview: { buildingId: string; x: number; y: number } | null = null;
   public showOxygenOverlay = false;
 
+  /** 땅·건물·불빛을 그리는 3D 화면. 그 위에 표시와 글자만 2D로 겹친다. */
+  protected stage!: Stage;
+  /** 움직이는 그림들. 화면에 바로 그리지 않고 `stage`가 3D 땅에 세운다. */
+  protected readonly actors = new Container();
   protected readonly worldContainer = new Container();
   protected readonly buildAreaGraphics = new Graphics();
   protected readonly radarGraphics = new Graphics();
   protected readonly hoverGraphics = new Graphics();
+  protected readonly gatherGraphics = new Graphics();
   protected readonly bossGraphics = new Graphics();
   protected readonly signalGraphics = new Graphics();
   protected readonly powerGraphics = new Graphics();
@@ -51,17 +50,13 @@ export abstract class SceneState {
   protected readonly overlayLabelContainer = new Container();
 
   protected atlas!: PixelSpriteAtlas;
-  protected chunkLayer!: ChunkLayer;
-  protected objectLayer!: ObjectLayer;
   protected playerSprite!: Sprite;
   protected heldEquipment!: HeldEquipment;
-  protected placementGhostSprite!: Sprite;
   protected proposalBannerText!: Text;
 
   protected readonly remotePlayerVisuals = new Map<string, RemotePlayerVisual>();
   protected readonly enemyVisuals = new Map<number, EnemyVisual>();
   protected readonly petVisuals = new Map<number, PetVisual>();
-  protected readonly turretBarrelSprites = new Map<string, Sprite>();
   protected readonly turretRecoilTimers = new Map<string, number>();
   protected readonly dropBagSprites = new Map<number, Sprite>();
   protected readonly carcassSprites = new Map<number, Sprite>();
@@ -71,18 +66,11 @@ export abstract class SceneState {
   protected sim: GameSimulation | null = null;
   protected unsubscribers: Array<() => void> = [];
 
-  protected zoom = 3.0;
-  protected targetZoom = 3.0;
-  protected readonly castShadows = new CastShadows();
-  protected readonly ponds = new PondLayer();
-  protected readonly river = new RiverLayer();
-  /** 색감과 깊이 효과를 함께 받는 화면. 글자와 체력바는 또렷해야 해서 `crispWorld`에 따로 둔다. */
-  protected readonly view = new Container();
+  protected zoom = 3.6;
+  protected targetZoom = 3.6;
   protected readonly crispWorld = new Container();
-  protected hearths!: HearthLayer;
-  protected diorama: DioramaFilter | null = null;
-  protected dioramaOn = false;
-  /** 깊이 효과를 켠 채 느렸던 시간(초). 오래 느리면 이번 접속 동안 그 효과만 끈다. */
+  /** 느렸던 시간(초)과, 그래서 이번 접속 동안 낮춘 그림의 단계. */
+  protected lean = 0;
   protected slowSec = 0;
   protected lastDrawMs = performance.now();
   protected camX = 0.5;
@@ -112,7 +100,6 @@ export abstract class SceneState {
   protected damagedMaxHp = 0;
   protected damagedTimer = 0;
   protected readonly miningFx = new MiningFx();
-  protected readonly groundTone = new GroundTone();
   /** 빨려 온 자원이 몸에 닿을 때 (연달아 주우면 step이 올라간다). */
   public onLootArrived?: (step: number) => void;
   protected lootStep = 0;
@@ -127,7 +114,6 @@ export abstract class SceneState {
   protected ghostTimer = 0;
   /** 방금 쓰러진 적. 그림이 목록에서 빠질 때 쓰러지는 모습을 보여 준다. */
   protected readonly dying = new Set<number>();
-  protected readonly turretAngles = new Map<string, number>();
   protected hoveredRelay: { x: number; y: number; layer: number } | null = null;
 
   /** 걸어가는 중인 채집물. */
@@ -145,24 +131,38 @@ export abstract class SceneState {
 
 
   public adjustZoom(delta: number): void {
-    this.targetZoom = Math.max(1.5, Math.min(5.0, this.targetZoom + delta));
+    this.targetZoom = Math.max(this.app.screen.width / 1100, 2.4, Math.min(5.0, this.targetZoom + delta));
   }
 
+  /** 화면에서 누른 자리의 땅(타일). 앞을 막아선 바위나 건물을 누르면 그것을 고른다. */
   public screenToWorld(clientX: number, clientY: number): { x: number; y: number } {
-    const rect = this.canvas.getBoundingClientRect();
-    const sx = clientX - rect.left;
-    const sy = clientY - rect.top;
-    return {
-      x: (sx - this.worldContainer.x) / (TILE_PX * this.zoom),
-      y: (sy - this.worldContainer.y) / (TILE_PX * this.zoom),
-    };
+    const rect = this.canvas.getBoundingClientRect(), { position, scale } = this.worldContainer;
+    const at = this.stage.settle((clientX - rect.left - position.x) / (TILE_PX * scale.x), (clientY - rect.top - position.y) / (TILE_PX * scale.y));
+    const sim = this.sim, p = sim?.player;
+    if (!sim || !p) return at;
+    // 싸우는 동안에는 겨눈 방향이 건물에 끌려가지 않게 땅을 그대로 읽는다.
+    const armed = getItemDefinition(p.inventory.getSlot(p.selectedHotbarSlot).id).category === ItemCategory.Weapon;
+    if (armed && sim.enemies.some((e) => e.layer === p.layer && Math.hypot(e.x - p.x, e.y - p.y) < 9)) return at;
+    const solid = this.stage.solidAt(at.x, at.y);
+    if (!solid) return at;
+    const size = sim.world.getTile(solid).size, mid = sim.buildingCenter(solid), top = mid.y - (size?.h ?? 1) / 2 + 0.05, bottom = mid.y + (size?.h ?? 1) / 2 - 0.05;
+    return { x: Math.max(mid.x - (size?.w ?? 1) / 2 + 0.02, Math.min(mid.x + (size?.w ?? 1) / 2 - 0.02, at.x)), y: Math.max(top, Math.min(bottom, at.y)) };
   }
 
-  /** 타일 좌표가 화면에서 어디인지(CSS px). HUD 말풍선이 쓴다. */
-  public screenOf(x: number, y: number): { x: number; y: number } {
-    const scale = this.worldContainer.scale.x;
-    return { x: this.worldContainer.x + x * TILE_PX * scale, y: this.worldContainer.y + y * TILE_PX * scale };
+  /** 타일 좌표가 화면에서 어디인지(CSS px). `high`는 땅에서 뜬 높이(타일). HUD 말풍선이 쓴다. */
+  public screenOf(x: number, y: number, high = 0): { x: number; y: number } {
+    const { position, scale } = this.worldContainer;
+    return { x: position.x + x * TILE_PX * scale.x, y: position.y + (y - this.stage.lift(x, y) - high * SLOPE) * TILE_PX * scale.y };
   }
+  /** 그 자리에 선 건물의 꼭대기를 가리키는 화면 자리. */
+  public screenAbove(x: number, y: number): { x: number; y: number } {
+    const sim = this.sim, at = { x: Math.floor(x), y: Math.floor(y), layer: sim?.player.layer ?? 0 };
+    const high = sim?.world.isInBounds(at) ? this.stage.structures.top(sim.world.anchorOf(at) ?? at) : 0;
+    return this.screenOf(x, y, high);
+  }
+
+  /** 땅의 높낮이만큼 표시를 올려 그릴 픽셀. */
+  protected rise(x: number, y: number): number { return this.stage.lift(x, y) * TILE_PX; }
 
   protected isNearPlayer(coord: TileCoord): boolean {
     const p = this.sim!.player;

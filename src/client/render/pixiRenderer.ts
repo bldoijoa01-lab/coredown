@@ -1,59 +1,60 @@
-import { CROPS } from '../../core/simulation/farming';
-import { Application, RendererType, Sprite, Text } from 'pixi.js';
+import { Application, Sprite, Text } from 'pixi.js';
 import {
-  BALANCE,
+  CARD_FX,
+  CROPS,
   ItemCategory,
   ItemId,
+  SMELTING,
   TileObjectType,
+  findBuilding,
   getItemDefinition,
   getObjectDefinition,
   isStackEmpty,
   tileKey,
   type GameSimulation,
-  CARD_FX,
-  SMELTING,
 } from '../../core';
-import { ChunkLayer } from './chunkLayer';
+import type { Lamp } from '../three/lamps';
+import { TILT } from '../three/shade';
+import { Stage, type Detail } from '../three/stage';
+import type { Workings } from '../three/structures';
 import { HeldEquipment } from './heldEquipment';
-import { ObjectLayer } from './objectLayer';
-import { DioramaFilter, HearthLayer } from './diorama';
-import { landscape } from './landscape';
 import { PixelSpriteAtlas, TILE_PX } from './pixelSprites';
 import { CrashLanding } from './crashLanding';
 import { SLOW_LIMIT_SEC, airOf } from './scene/shared';
 import { SceneOverlays } from './scene/overlays';
 
 /**
- * 게임 화면. 준비와 한 장면의 순서(`render`)만 여기에 두고, 그리는 일은 `scene/`의 묶음이 차례로 물려받는다.
+ * 게임 화면. 준비와 한 장면의 순서(`render`)만 여기에 둔다. 땅·건물·불빛은 3D 화면(`../three/stage`)이 그리고,
+ * 사람과 적의 자세, 그 위에 겹치는 표시와 글자는 `scene/`의 묶음이 차례로 물려받는다.
  */
 export class PixiRenderer extends SceneOverlays {
+  /** 함선이 접히기 시작한 지 지난 시간(초)과 마지막으로 알린 단계. */
+  private folding = -1;
+  private foldStage = -1;
+
   public async init(container: HTMLElement, sim: GameSimulation): Promise<void> {
+    this.stage = new Stage(container);
     this.app = new Application();
     await this.app.init({
       resizeTo: container,
-      backgroundColor: 0x0d1520,
+      backgroundAlpha: 0,
       antialias: false,
       // 폰은 화면을 축소해 보여 주므로 실제로 보이는 만큼만 그린다.
       resolution: Math.min((window.devicePixelRatio || 1) * Math.min(1, window.visualViewport?.scale ?? 1), 2),
       autoDensity: true,
       roundPixels: true,
+      // 3D 화면과 같은 순간에 그리려고 `render`가 직접 부른다.
+      autoStart: false,
     });
     this.canvas = this.app.canvas;
-    this.canvas.style.display = 'block';
-    this.canvas.style.width = '100%';
-    this.canvas.style.height = '100%';
-    this.canvas.style.imageRendering = 'pixelated';
+    Object.assign(this.canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', imageRendering: 'pixelated' });
     container.appendChild(this.canvas);
 
     this.atlas = new PixelSpriteAtlas();
-    this.chunkLayer = new ChunkLayer(sim.world);
-    this.objectLayer = new ObjectLayer(this.atlas);
-    this.objectLayer.onShipTransform = (stage) => this.onShipTransform?.(stage);
-
     this.playerSprite = new Sprite(this.atlas.playerTexture);
     this.playerSprite.anchor.set(0.5, 0.88);
     this.heldEquipment = new HeldEquipment();
-    this.objectLayer.container.addChild(this.playerSprite, this.heldEquipment.sprite);
+    this.actors.addChild(this.playerSprite, this.heldEquipment.sprite);
 
     this.proposalBannerText = new Text({
       text: '',
@@ -69,35 +70,14 @@ export class PixiRenderer extends SceneOverlays {
     this.proposalBannerText.visible = false;
     this.overlayLabelContainer.addChild(this.proposalBannerText);
 
-    this.worldContainer.addChild(this.chunkLayer.container, this.groundTone.container);
-    this.worldContainer.addChildAt(this.ponds.container, 1);
-    this.worldContainer.addChildAt(this.river.container, 2);
-    this.objectLayer.isWater = (x, y) => this.ponds.covers(x, y) || (landscape()?.isWater(x, y) ?? false);
-    this.worldContainer.addChild(this.castShadows.container);
-    this.worldContainer.addChild(this.buildAreaGraphics);
-    this.worldContainer.addChild(this.radarGraphics);
-    this.worldContainer.addChild(this.hoverGraphics);
-    this.worldContainer.addChild(this.bossGraphics);
-    this.worldContainer.addChild(this.powerGraphics);
-    this.worldContainer.addChild(this.objectLayer.container);
-    this.hearths = new HearthLayer(this.atmosphere.bloomTexture);
-    this.worldContainer.addChild(this.hearths.smoke);
-    this.worldContainer.addChild(this.signalGraphics);
-    this.placementGhostSprite = new Sprite();
-    this.placementGhostSprite.visible = false;
-    this.worldContainer.addChild(this.placementGhostSprite);
-    this.worldContainer.addChild(this.atmosphere.worldFxContainer);
-    this.worldContainer.addChild(this.entityFxGraphics);
-    this.worldContainer.addChild(this.fxContainer);
-    this.worldContainer.addChild(this.miningFx.container);
-
-    this.view.addChild(this.worldContainer, this.atmosphere.screenFxContainer, this.hearths.windows);
+    this.worldContainer.addChild(this.buildAreaGraphics, this.radarGraphics, this.gatherGraphics, this.hoverGraphics, this.bossGraphics, this.powerGraphics,
+      this.signalGraphics, this.atmosphere.worldFxContainer, this.entityFxGraphics, this.fxContainer, this.miningFx.container);
     this.crispWorld.addChild(this.aimGraphics, this.hpBarGraphics);
-    this.app.stage.addChild(this.view, this.crispWorld);
-    if (this.app.renderer.type === RendererType.WEBGL) this.diorama = new DioramaFilter(this.app.renderer.resolution);
-    this.view.filterArea = this.app.screen;
-    this.app.stage.addChild(this.screenOverlayGraphics);
-    this.app.stage.addChild(this.overlayLabelContainer);
+    this.app.stage.addChild(this.worldContainer, this.atmosphere.screenFxContainer, this.crispWorld, this.screenOverlayGraphics, this.overlayLabelContainer);
+    this.stage.onFold = () => { this.folding = 0; this.foldStage = -1; };
+    this.stage.onRaise = (x, y, object) => {
+      if (object !== TileObjectType.BuildingPart && getObjectDefinition(object).isPlayerBuilt && this.atmosphere.effectsEnabled) this.puffs((x + 0.5) * TILE_PX, (y + 0.95) * TILE_PX, 6, 7, 0xd8d2bd, 0.4);
+    };
     this.bindSimulation(sim);
   }
 
@@ -114,15 +94,12 @@ export class PixiRenderer extends SceneOverlays {
 
   public bindSimulation(sim: GameSimulation): void {
     this.stopCrashLanding();
-    this.objectLayer.bigShip = null;
+    this.folding = -1;
     for (const unsub of this.unsubscribers) {
       unsub();
     }
     this.unsubscribers = [];
     this.clearDynamicSprites();
-    if (this.placementGhostSprite) {
-      this.placementGhostSprite.visible = false;
-    }
 
     this.sim = sim;
     this.camX = sim.player.x;
@@ -132,25 +109,10 @@ export class PixiRenderer extends SceneOverlays {
     this.miningFx.clear();
     this.shakeIntensity = 0;
 
-    this.chunkLayer.setWorld(sim.world);
-    this.ponds.setWorld(sim.world);
-    this.objectLayer.clear();
+    this.stage.bind(sim, this.workings(sim));
     this.clearArrivals();
     this.heldEquipment.reset();
-    if (this.playerSprite.parent !== this.objectLayer.container) {
-      this.objectLayer.container.addChild(this.playerSprite);
-    }
-    this.chunkLayer.updateAround(sim.player.currentTileCoord);
-
     this.unsubscribers.push(
-      sim.world.onTileChanged((delta) => {
-        const { x, y, layer } = delta.coord;
-        if (layer !== sim.player.layer) return;
-        this.objectLayer.refreshRocks(x, y);
-        const object = delta.newTile.object;
-        if (object === TileObjectType.None || object === TileObjectType.BuildingPart || !this.objectLayer.popIn(x, y)) return;
-        if (getObjectDefinition(object).isPlayerBuilt && this.atmosphere.effectsEnabled) this.puffs((x + 0.5) * TILE_PX, (y + 0.95) * TILE_PX, 6, 7, 0xd8d2bd, 0.4);
-      }),
       sim.onTileDamaged((ev) => this.handleTileDamaged(ev)),
       sim.onTileBroken((ev) => this.handleTileBroken(ev)),
       sim.onMeleeSwing((ev) => this.handleMeleeSwing(ev)),
@@ -164,6 +126,31 @@ export class PixiRenderer extends SceneOverlays {
       sim.onPing((ev) => this.handlePing(ev)),
       sim.onRocketEvent((ev) => { if (ev.kind === 'stage_complete' && sim.rocketState) this.fireworks(sim.rocketState.coord); }),
     );
+  }
+
+  /** 건물이 지금 어떻게 돌아가는지. 3D 화면이 불빛과 모양을 고를 때 묻는다. */
+  private workings(sim: GameSimulation): Workings {
+    return {
+      lit: ({ x, y, layer }, object) => {
+        const key = tileKey({ x, y, layer });
+        if (object === TileObjectType.Generator) return (sim.generators.get(key)?.fuelSeconds ?? 0) > 0;
+        return !sim.furnaces.has(key) || SMELTING.RECIPES.some(([ore]) => (sim.stock.get(ore) ?? 0) > 0);
+      },
+      frame: (coord) => {
+        const crop = sim.planters.get(tileKey(coord));
+        if (crop) return CROPS[crop.crop] ? (crop.crop === ItemId.Spore ? 3 : 0) + (crop.progress >= 1 ? 3 : crop.progress >= 0.4 ? 2 : 1) : 0;
+        const r = sim.rocketState;
+        if (!r || r.coord.x !== coord.x || r.coord.y !== coord.y || r.coord.layer !== coord.layer) return 0;
+        if (r.status === 'launching' || r.status === 'launched') return 7;
+        if (r.status === 'charging') return r.powerPaused ? Math.min(5, r.stage) : 6;
+        return Math.max(0, Math.min(5, r.stage));
+      },
+      cut: (key) => {
+        const at = (sim.turrets.get(key) ?? sim.miners.get(key) ?? sim.furnaces.get(key) ?? sim.assemblers.get(key))?.coord;
+        return at !== undefined && !sim.isLinked(at);
+      },
+      recoil: (key) => (this.turretRecoilTimers.get(key) ?? 0) / 0.12,
+    };
   }
 
   public render(dt: number, aimWorldX: number, aimWorldY: number): void {
@@ -192,8 +179,9 @@ export class PixiRenderer extends SceneOverlays {
 
     const viewW = this.app.screen.width;
     const viewH = this.app.screen.height;
-    if (this.landingRequest && this.objectLayer.bigShip) {
-      this.landing = new CrashLanding(this.objectLayer.bigShip, this.landingRequest);
+    const wreck = this.landingRequest && this.stage.wreck();
+    if (this.landingRequest && wreck) {
+      this.landing = new CrashLanding(wreck, this.landingRequest);
       this.landingRequest = null;
       this.worldContainer.addChild(this.landing.container);
     }
@@ -213,76 +201,26 @@ export class PixiRenderer extends SceneOverlays {
       }
       if (this.landing.done) this.stopCrashLanding();
     }
-    this.worldContainer.scale.set(zoom);
-    this.worldContainer.x = Math.round(viewW * 0.5 - viewX * TILE_PX * zoom + shakeX);
-    this.worldContainer.y = Math.round(viewH * 0.5 - viewY * TILE_PX * zoom + shakeY);
-    for (const layer of [this.crispWorld, this.hearths.windows]) { layer.scale.set(zoom); layer.position.copyFrom(this.worldContainer.position); }
+    this.worldContainer.scale.set(zoom, zoom * TILT);
+    this.worldContainer.x = viewW * 0.5 - viewX * TILE_PX * zoom + shakeX;
+    this.worldContainer.y = viewH * 0.5 - viewY * TILE_PX * zoom * TILT + shakeY;
+    this.crispWorld.scale.copyFrom(this.worldContainer.scale); this.crispWorld.position.copyFrom(this.worldContainer.position);
     // 착륙 연출 중에는 해치에서 걸어 나오는 그림이 캐릭터를 대신한다.
     this.hiddenBeforeLanding = !!this.landing;
 
-    this.chunkLayer.updateAround(sim.player.currentTileCoord);
-
-    this.groundTone.update(dt, this.camX * TILE_PX, this.camY * TILE_PX, viewW / this.zoom, viewH / this.zoom,
-      this.atmosphere.effectsEnabled && sim.player.layer >= 0 && !sim.isNight());
-
     const halfTilesX = viewW / (2 * TILE_PX * this.zoom);
-    const halfTilesY = viewH / (2 * TILE_PX * this.zoom);
+    const halfTilesY = viewH / (2 * TILE_PX * this.zoom * TILT);
     const hovered = sim.getAimedTile(aimWorldX, aimWorldY);
     const inReach = sim.isWithinReach(hovered);
     const held = sim.player.inventory.getSlot(sim.player.selectedHotbarSlot);
     const heldDef = getItemDefinition(held.id);
 
-    this.objectLayer.walkers = [...sim.getConnectedPlayers(), ...sim.enemies].filter((w) => w.layer === sim.player.layer);
-    this.objectLayer.gust = (x, y) => this.groundTone.gust(x, y);
-    this.objectLayer.peek = hovered;
-    this.ponds.setWorld(sim.world);
-    {
-      const halfW = viewW / this.zoom / TILE_PX / 2, halfH = viewH / this.zoom / TILE_PX / 2;
-      this.ponds.update(dt, this.camX - halfW, this.camY - halfH, this.camX + halfW, this.camY + halfH, sim.player.layer, this.objectLayer.walkers);
-      this.river.update(dt, this.camX - halfW, this.camY - halfH, this.camX + halfW, this.camY + halfH, sim.player.layer, this.atmosphere.effectsEnabled, this.objectLayer.walkers);
+    if (this.folding >= 0) {
+      this.folding += dt;
+      const stage = Math.min(3, Math.floor(this.folding / 0.55));
+      if (stage !== this.foldStage) { this.foldStage = stage; this.onShipTransform?.(stage); }
+      if (stage >= 3) this.folding = -1;
     }
-    this.objectLayer.planterFrame = (wx, wy) => {
-      const c = sim.planters.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
-      if (!c || !CROPS[c.crop]) return 0;
-      return (c.crop === ItemId.Spore ? 3 : 0) + (c.progress >= 1 ? 3 : c.progress >= 0.4 ? 2 : 1);
-    };
-    // 이어진 용광로·공장은 불이 켜진다.
-    const hubs = sim.connectorHubs();
-    const hasOre = SMELTING.RECIPES.some(([ore]) => (sim.stock.get(ore) ?? 0) > 0);
-    this.objectLayer.update(
-      dt,
-      sim.world,
-      this.camX,
-      this.camY,
-      sim.player.layer,
-      halfTilesX,
-      halfTilesY,
-      this.atmosphere.effectsEnabled,
-      (wx, wy) => {
-        const f = sim.furnaces.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
-        return Boolean(f && hasOre && sim.isLinked(f.coord, hubs));
-      },
-      (wx, wy) => {
-        const g = sim.generators.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
-        return Boolean(g && g.fuelSeconds > 0);
-      },
-      () => !sim.isNight(),
-      (wx, wy) => {
-        const k = tileKey({ x: wx, y: wy, layer: sim.player.layer });
-        return sim.power.satisfactionOf(k) >= BALANCE.POWER_MIN_OPERATING_SATISFACTION;
-      },
-      (wx, wy) => {
-        const r = sim.rocketState;
-        if (!r || r.coord.x !== wx || r.coord.y !== wy || r.coord.layer !== sim.player.layer) return 0;
-        if (r.status === 'launching' || r.status === 'launched') return 7;
-        if (r.status === 'charging') return r.powerPaused ? Math.min(5, r.stage) : 6;
-        return Math.max(0, Math.min(5, r.stage));
-      },
-      (wx, wy) => {
-        const a = sim.assemblers.get(tileKey({ x: wx, y: wy, layer: sim.player.layer }));
-        return Boolean(a && sim.isLinked(a.coord, hubs));
-      },
-    );
 
     if (this.atmosphere.effectsEnabled) {
       this.spawnFurnaceParticles(sim, dt);
@@ -299,11 +237,19 @@ export class PixiRenderer extends SceneOverlays {
     this.syncPets(sim, dt);
     this.drawBossWarnings(sim);
     this.syncNests(sim);
-    this.syncTurretBarrels(sim, dt);
+    this.coolTurrets(dt);
     this.syncDropBags(sim);
     this.syncCarcasses(sim);
     this.drawProjectilesAndGrenades(sim);
     this.syncCoreModulesAndShieldVfx(sim);
+
+    // 훈련장은 늘 맑은 낮이다.
+    const indoors = sim.player.layer > 0, time = indoors ? 0.4 : sim.timeOfDay;
+    this.atmosphere.timeOfDay = time;
+    this.atmosphere.weather = indoors ? 'clear' : sim.weather;
+    this.atmosphere.underground = sim.player.layer < 0 || sim.inDarkCave();
+    this.atmosphere.update(dt, viewW, viewH, viewX, viewY, zoom, sim.player.x, sim.player.y);
+    this.drawStage(sim, dt, { x: viewX, y: viewY, unit: TILE_PX * zoom, width: viewW, height: viewH, shakeX, shakeY }, time);
 
     this.markGatherables(sim, aimWorldX, aimWorldY);
     this.drawAimAndPreviews(sim, hovered, inReach, heldDef);
@@ -311,9 +257,8 @@ export class PixiRenderer extends SceneOverlays {
     this.drawSignalSources(sim, hovered, halfTilesX, halfTilesY);
     this.drawRadarAndEdgeIndicators(sim, viewW, viewH);
 
-    // Hover tile highlight & translucent placement ghost sprite
+    // 가리킨 칸의 네 귀퉁이
     this.hoverGraphics.clear();
-    this.placementGhostSprite.visible = false;
     if (sim.player.isAlive && (isStackEmpty(held) || heldDef.category !== ItemCategory.Weapon)) {
       let boxColor = inReach ? 0xffeb57 : 0x8b95a6;
       let boxAlpha = inReach ? 0.85 : 0.36;
@@ -322,28 +267,6 @@ export class PixiRenderer extends SceneOverlays {
         if (inReach) {
           boxColor = valid ? 0x52f273 : 0xf24d47;
           boxAlpha = 0.92;
-        }
-        if (heldDef.placesObject !== TileObjectType.None) {
-          const ghostTex = this.atlas.getObjectTexture(heldDef.placesObject, hovered.x, hovered.y, 0);
-          if (ghostTex) {
-            this.placementGhostSprite.texture = ghostTex;
-            this.placementGhostSprite.visible = true;
-            if (heldDef.placesObject === TileObjectType.Torch || heldDef.placesObject === TileObjectType.ElectricLamp) {
-              this.placementGhostSprite.anchor.set(0.5, 0.9);
-              this.placementGhostSprite.x = (hovered.x + 0.5) * TILE_PX;
-              this.placementGhostSprite.y = (hovered.y + 0.9) * TILE_PX;
-            } else if (heldDef.placesObject === TileObjectType.RocketPad) {
-              this.placementGhostSprite.anchor.set(0.5, 0.92);
-              this.placementGhostSprite.x = (hovered.x + 0.5) * TILE_PX;
-              this.placementGhostSprite.y = (hovered.y + 0.98) * TILE_PX;
-            } else {
-              this.placementGhostSprite.anchor.set(0.5, 0.82);
-              this.placementGhostSprite.x = (hovered.x + 0.5) * TILE_PX;
-              this.placementGhostSprite.y = (hovered.y + 1.0) * TILE_PX;
-            }
-            this.placementGhostSprite.alpha = inReach ? 0.62 : 0.26;
-            this.placementGhostSprite.tint = inReach ? (valid ? 0x8dffaa : 0xff6e66) : 0xa0b4cc;
-          }
         }
       }
       // 네 귀퉁이만 그려 가리킨 물건을 덜 가린다. 어두운 밑줄로 밝은 땅에서도 보인다.
@@ -359,49 +282,39 @@ export class PixiRenderer extends SceneOverlays {
 
     this.drawBarsAndReviveArcs(sim, dt);
 
-    // 훈련장은 늘 맑은 낮이다.
-    const indoors = sim.player.layer > 0, time = indoors ? 0.4 : sim.timeOfDay;
-    this.atmosphere.timeOfDay = time;
-    this.objectLayer.lightScale = sim.hasCard('dim') ? CARD_FX.DIM_LIGHT : 1;
-    this.atmosphere.weather = indoors ? 'clear' : sim.weather;
-    this.atmosphere.underground = sim.player.layer < 0 || sim.inDarkCave();
-    this.atmosphere.update(
-      dt,
-      viewW,
-      viewH,
-      this.camX,
-      this.camY,
-      this.zoom,
-      sim.player.x,
-      sim.player.y,
-      // 버섯 스튜의 밤눈과 광부 헬멧의 머리등: 내 캐릭터 둘레가 밝아진다.
-      [...this.objectLayer.visibleLights, ...this.emberLights(sim), ...(sim.player.foodBuff === 'stew' || sim.player.inventory.countOf(ItemId.MinerHelmet) > 0
-        ? [{ worldX: sim.player.x, worldY: sim.player.y, radiusTiles: 8, colorHex: '#9ff5df', bloomHex: 0x6fe8cc, intensity: 0.75, flickerSeed: 1 }] : [])],
-    );
-    if (this.atmosphere.effectsEnabled) {
-      this.castShadows.update(this.objectLayer.container, this.objectLayer.visibleLights, time, this.atmosphere.darkness,
-        this.atmosphere.overcast, sim.player.layer < 0, this.objectLayer.flat);
-    } else this.castShadows.hide();
-    const night = this.atmosphere.darkness;
-    this.hearths.update(dt, this.objectLayer.hearths, Math.max(night, this.atmosphere.golden * 0.45), this.atmosphere.effectsEnabled);
-    const deep = this.diorama !== null && this.atmosphere.quality === 'high' && this.slowSec < SLOW_LIMIT_SEC;
-    // `dt`는 느린 화면에서 잘려 들어오므로 실제 시간을 잰다. 다른 창에 다녀온 긴 공백은 0.5초로 친다.
-    const now = performance.now(), took = Math.min(0.5, (now - this.lastDrawMs) / 1000);
-    this.lastDrawMs = now;
-    if (deep) this.slowSec = Math.max(0, this.slowSec + (took > 1 / 32 ? took : -took));
-    if (deep !== this.dioramaOn) { this.dioramaOn = deep; this.view.filters = deep ? [this.diorama!] : []; }
-    this.diorama?.tune(this.atmosphere.golden, night, sim.player.layer < 0 ? 0 : 1, this.zoom);
-
     this.updateFx(dt);
+    this.app.render();
+  }
+
+  private drawStage(sim: GameSimulation, dt: number, view: Parameters<Stage['render']>[1], time: number): void {
+    const { structures } = this.stage, plan = this.buildPreview, spec = plan && findBuilding(plan.buildingId), { player } = sim;
+    structures.preview(plan && spec ? { object: spec.object, ...(spec.kind ? { kind: spec.kind } : {}), ...(spec.size ? { size: spec.size } : {}), x: plan.x, y: plan.y, ok: !sim.buildProblem(plan.buildingId, { x: plan.x, y: plan.y, layer: player.layer }) } : null);
+    structures.place(player.layer !== 0 ? [] : [
+      ...sim.siteMarks.filter((m) => Math.hypot(m.x - view.x, m.y - view.y) < 40).map((m) => ({ id: `s${m.index}:${m.x}:${m.y}`, kind: m.kind, x: m.x, y: m.y })),
+      ...sim.dayEvents.map((e) => ({ id: `e${e.id}`, kind: e.kind, x: e.x, y: e.y })),
+    ]);
+    this.stage.lampScale = sim.hasCard('dim') ? CARD_FX.DIM_LIGHT : 1;
+    const lamps: Lamp[] = this.emberLights(sim).map((l) => ({ x: l.worldX, z: l.worldY, radius: l.radiusTiles, color: l.colorHex, power: l.intensity, seed: l.flickerSeed }));
+    // 버섯 스튜의 밤눈과 광부 헬멧의 머리등: 내 캐릭터 둘레가 밝아진다.
+    if (player.foodBuff === 'stew' || player.inventory.countOf(ItemId.MinerHelmet) > 0) lamps.push({ x: player.x, z: player.y, radius: 8, color: '#9ff5df', power: 0.75, seed: 1 });
+
+    // 어두운 지하에서도 발밑은 어렴풋이 보인다.
+    if (this.atmosphere.underground) lamps.push({ x: player.x, z: player.y, radius: 4, color: '#c8d4e8', power: 0.3, seed: 2 });
+
+    // 느린 기기에서는 이번 접속 동안 그림의 단계를 하나씩 낮춘다. `dt`는 잘려 들어오므로 실제 시간을 재고, 다른 창에 다녀온 긴 공백은 0.5초로 친다.
+    const now = performance.now(), took = Math.min(0.5, (now - this.lastDrawMs) / 1000), wanted = { low: 0, medium: 1, high: 2 }[this.atmosphere.quality];
+    this.lastDrawMs = now;
+    this.slowSec = Math.max(0, this.slowSec + (took > 1 / 32 ? took : -took));
+    if (this.slowSec > SLOW_LIMIT_SEC && this.lean < 2) { this.lean++; this.slowSec = 0; }
+    const detail = (['low', 'medium', 'high'] as const)[Math.max(0, wanted - this.lean)] as Detail;
+    this.stage.render(dt, view, { time, night: this.atmosphere.darkness, golden: this.atmosphere.golden, gray: this.atmosphere.overcast, dark: this.atmosphere.underground }, this.actors, lamps, detail);
   }
 
   protected clearDynamicSprites(): void {
     this.clips.clear();
     this.dying.clear();
-    this.turretAngles.clear();
     for (const vis of this.remotePlayerVisuals.values()) {
-      this.objectLayer.container.removeChild(vis.sprite);
-      this.objectLayer.container.removeChild(vis.label);
+      this.actors.removeChild(vis.sprite);
       vis.sprite.destroy();
       vis.held.dispose();
       vis.label.destroy({ children: true });
@@ -410,28 +323,23 @@ export class PixiRenderer extends SceneOverlays {
     for (const [id, vis] of this.petVisuals) this.dropPet(id, vis);
     for (const vis of this.enemyVisuals.values()) {
       vis.tag?.destroy({ children: true });
-      this.objectLayer.container.removeChild(vis.sprite);
+      this.actors.removeChild(vis.sprite);
       vis.sprite.destroy();
     }
     this.enemyVisuals.clear();
-    for (const sp of this.turretBarrelSprites.values()) {
-      this.objectLayer.container.removeChild(sp);
-      sp.destroy();
-    }
-    this.turretBarrelSprites.clear();
     this.turretRecoilTimers.clear();
     for (const sp of this.dropBagSprites.values()) {
-      this.objectLayer.container.removeChild(sp);
+      this.actors.removeChild(sp);
       sp.destroy();
     }
     this.dropBagSprites.clear();
     for (const sp of this.nestSprites.values()) {
-      this.objectLayer.container.removeChild(sp);
+      this.actors.removeChild(sp);
       sp.destroy();
     }
     this.nestSprites.clear();
     for (const sp of this.repairDroneSprites) {
-      this.objectLayer.container.removeChild(sp);
+      this.actors.removeChild(sp);
       sp.destroy();
     }
     this.repairDroneSprites.length = 0;
@@ -443,15 +351,8 @@ export class PixiRenderer extends SceneOverlays {
     }
     this.unsubscribers = [];
     this.clearDynamicSprites();
-    this.chunkLayer.dispose();
     this.heldEquipment.dispose();
-    this.groundTone.dispose();
-    this.objectLayer.dispose();
-    this.castShadows.dispose();
-    this.ponds.dispose();
-    this.river.dispose();
-    this.hearths.dispose();
-    this.diorama?.destroy();
+    this.stage.dispose();
     this.atmosphere.dispose();
     this.atlas.dispose();
     this.app.destroy(true, { children: true });

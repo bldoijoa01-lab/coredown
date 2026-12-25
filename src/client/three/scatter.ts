@@ -1,48 +1,69 @@
 import * as THREE from 'three';
 import { GroundType, TileObjectType as O, type WorldMap } from '../../core';
 import { hash, smoothNoise } from '../render/pixelRefine';
+import type { Lamp } from './lamps';
 import { solid } from './shade';
-import { crag, crown, crystals, firCrown, leafSheet, rock, trunk, tuft } from './shapes';
+import { Sculpt, crag, crown, crystals, firCrown, leafSheet, rock, trunk, tuft } from './shapes';
 import { CHUNK, type Ground } from './terrain';
 
 /** 심을 수 있는 것과 한 번에 그릴 수 있는 수. */
-const LIMITS = { trunk: 1400, oakA: 900, oakB: 900, fir: 700, glowTree: 700, bush: 1800, grass: 14000, fern: 2600, reed: 1600, red: 1600, yellow: 1600, violet: 1600, cap: 900, grain: 300, rockA: 5000, rockB: 5000, cragA: 5200, cragB: 5200, crystal: 900 } as const;
+const LIMITS = { trunk: 1400, oakA: 900, oakB: 900, fir: 700, glowTree: 700, bush: 1800, grass: 14000, fern: 2600, reed: 1600, red: 1600, yellow: 1600, violet: 1600, cap: 900, grain: 300, rockA: 5000, rockB: 5000, cragA: 5200, cragB: 5200, mass: 7000, crystal: 900 } as const;
 type Kind = keyof typeof LIMITS;
 interface Batch { readonly matrix: number[]; readonly color: number[] }
 export type Props = Partial<Record<Kind, Batch>>;
+export interface Planted { readonly props: Props; readonly lamps: Lamp[] }
+/** 땅 조각에 심어 한꺼번에 그리는 것. 나머지 물건은 `Structures`가 하나씩 세운다. */
+export const isPlanted = (o: O): boolean => (o >= O.AlienGrass && o <= O.CrystalTree) || isCrag(o) || (o >= O.WildBerry && o <= O.WildMushroom);
+export const isTree = (o: O): boolean => o === O.AlienTree || o === O.GlowTree || o === O.CrystalTree;
 
 const LEAVES = { green: ['#7da53a', '#5f9440', '#93b23c'], lemon: ['#e6bd32', '#d3a42a', '#f0cf55'], amber: ['#e08a2c', '#cf6a26', '#eba544'], plum: ['#a85aa8', '#8b469c', '#c474b4'], teal: ['#3c9a82', '#2f8478', '#56ab86'] } as const;
 const GLOWS = ['#35d8b8', '#8f7bff', '#3fa8ff'], STONES = { stone: ['#c08a62', '#ad7755', '#cf9d72'], deep: ['#8d84a0', '#786f8c', '#a097b0'], basalt: ['#6a5250', '#584442', '#7d625c'] } as const;
-const ORES: Partial<Record<O, string>> = { [O.CopperOreWall]: '#ff4a5e', [O.IronOreWall]: '#ffb27a', [O.RareOreWall]: '#9fd8ff', [O.CoalWall]: '#3a3440', [O.TinWall]: '#dfe9f0', [O.QuartzWall]: '#ffe9ff', [O.CrystalLump]: '#ff4a5e', [O.IronLump]: '#ffb27a', [O.TitaniumLump]: '#9fd8ff', [O.GlitterRock]: '#ffe36a' };
+const ORES: Partial<Record<O, string>> = { [O.CopperOreWall]: '#ff4a5e', [O.IronOreWall]: '#ffb27a', [O.RareOreWall]: '#9fd8ff', [O.CoalWall]: '#3a3440', [O.TinWall]: '#dfe9f0', [O.QuartzWall]: '#ffe9ff', [O.CrystalLump]: '#ff4a5e', [O.IronLump]: '#ffb27a', [O.TitaniumLump]: '#9fd8ff', [O.GlitterRock]: '#ffe36a', [O.BlackIronWall]: '#6f8cff', [O.FrostIronWall]: '#b8f2ff', [O.HeartStoneWall]: '#ff7a3a' };
+/** 스스로 빛나는 광맥. */
+const GLOWING: Partial<Record<O, readonly [string, number, number]>> = { [O.GlitterRock]: ['#ffd76a', 3.4, 0.7], [O.BlackIronWall]: ['#7fa2ff', 2.6, 0.55], [O.FrostIronWall]: ['#b8f2ff', 3, 0.6], [O.HeartStoneWall]: ['#ff8a4a', 3.4, 0.7], [O.RareOreWall]: ['#9fb8ff', 2.6, 0.4] };
 /** 바위산으로 이어 그리는 칸. */
 export const isCrag = (object: O): boolean => object === O.StoneWall || object in ORES || object === O.Bedrock;
 
+const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const;
 const spot = new THREE.Matrix4(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), at = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color();
 
+/** 바위의 높이. 안쪽으로 들어갈수록 높고, 길이 좁은 지하에서는 낮게 둔다. */
+export function cragHeight(world: WorldMap, ground: Ground, x: number, y: number): number {
+  let deep = 0;
+  const rock = (i: number, j: number): boolean => { const to = { x: x + i, y: y + j, layer: ground.layer }; return !world.isInBounds(to) || isCrag(world.getTile(to).object); };
+  for (const [i, j] of AROUND.slice(0, 4)) if (rock(i, j)) deep += rock(i * 2, j * 2) ? 1 : 0.5;
+  return ground.level ? 0.7 + smoothNoise(x / 2.3, y / 2.3, 72) * 0.35 : 0.62 + deep * 0.17 + smoothNoise(x / 2.3, y / 2.3, 72) * 0.6;
+}
+
 /** 땅 한 조각에 나무·바위·풀을 심는다. 자리는 시드로만 정해져 다시 만들어도 같다. */
-export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number): Generator<void, Props> {
-  const props: Props = {}, land = ground.land, object = (x: number, y: number): O => world.getTile({ x, y, layer: 0 }).object;
+export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number): Generator<void, Planted> {
+  const props: Props = {}, lamps: Lamp[] = [], land = ground.land, layer = ground.layer, object = (x: number, y: number): O => { const to = { x, y, layer }; return world.isInBounds(to) ? world.getTile(to).object : O.Bedrock; };
   const put = (kind: Kind, x: number, z: number, wide: number, tall: number, spin: number, color: string, light = 1, lift = 0): void => {
     const batch = props[kind] ??= { matrix: [], color: [] };
     spot.compose(at.set(x, ground.height(x, z) + lift, z), turn.setFromAxisAngle(up, spin), size.set(wide, tall, wide)).toArray(batch.matrix, batch.matrix.length);
     tint.set(color).multiplyScalar(light).toArray(batch.color, batch.color.length);
   };
   for (let ty = 0; ty < CHUNK; ty++, yield) for (let tx = 0; tx < CHUNK; tx++) {
-    const x = cx * CHUNK + tx, y = cy * CHUNK + ty, tile = world.getTile({ x, y, layer: 0 }), what = tile.object, r = (n: number): number => hash(x, y, n), mx = x + 0.5, my = y + 0.5;
-    const stone = STONES[land.rock(x, y)], stoneOf = (n: number): string => stone[Math.floor(r(n) * 3)]!;
+    const x = cx * CHUNK + tx, y = cy * CHUNK + ty, here = { x, y, layer };
+    if (!world.isInBounds(here)) continue;
+    const tile = world.getTile(here), what = tile.object, r = (n: number): number => hash(x, y, n), mx = x + 0.5, my = y + 0.5;
+    const stone = STONES[layer < -2 && layer > -4 ? 'deep' : layer < -3 ? 'basalt' : layer < 0 ? 'deep' : land.rock(x, y)], stoneOf = (n: number): string => stone[Math.floor(r(n) * 3)]!;
+    const lamp = (color: string, radius: number, power: number): void => { lamps.push({ x: mx, z: my, radius, color, power, seed: x * 13 + y * 7 + 1 }); };
+    if (tile.ground === GroundType.Lava) { if ((x + y) % 2 === 0) lamp('#ff5e1f', 3, 0.7); } else if (tile.ground === GroundType.GeothermalVent) lamp('#ff8a2b', 3.6, 0.8);
     if (what === O.AlienTree || what === O.GlowTree || what === O.CrystalTree) {
       const jx = mx + (r(1) - 0.5) * 0.3, jy = my + (r(2) - 0.5) * 0.3, big = 0.86 + r(3) * 0.34, spin = r(4) * 6.28, leaf = LEAVES[land.grove(x, y)], color = leaf[Math.floor(r(5) * 3)]!;
       put('trunk', jx, jy, big, big, spin, '#ffffff', 0.85 + r(6) * 0.3);
+      if (what !== O.AlienTree) lamp(what === O.CrystalTree ? '#6fa8ff' : '#40e8d4', 3.8, 0.45);
       if (what !== O.AlienTree) put('glowTree', jx, jy, big, big, spin, GLOWS[what === O.CrystalTree ? 2 : Math.floor(smoothNoise(x / 6, y / 6, 71) * 2.99)]!);
       else if (land.grove(x, y) === 'teal' || r(7) < 0.14) put('fir', jx, jy, big, big * (0.95 + r(8) * 0.3), spin, LEAVES[r(7) < 0.5 ? 'teal' : 'green'][Math.floor(r(5) * 3)]!, 0.95);
       else put(r(9) < 0.5 ? 'oakA' : 'oakB', jx, jy, big, big, spin, color, 0.92 + r(10) * 0.18);
-    } else if (isCrag(what)) {
-      // 안쪽으로 들어갈수록 높다.
-      let deep = 0;
-      for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (isCrag(object(x + i, y + j))) deep += isCrag(object(x + i * 2, y + j * 2)) ? 1 : 0.5;
-      const high = 0.62 + deep * 0.17 + smoothNoise(x / 2.3, y / 2.3, 72) * 0.7;
+    } else if (isCrag(what) && layer < 0 && !ORES[what] && AROUND.every(([i, j]) => isCrag(object(x + i, y + j)))) put('mass', mx, my, 1, 0.95, 0, stoneOf(13), 0.55);
+    else if (isCrag(what)) {
+      const high = cragHeight(world, ground, x, y);
       put(r(11) < 0.5 ? 'cragA' : 'cragB', mx, my, 1, high, Math.floor(r(12) * 4) * Math.PI / 2, stoneOf(13), 0.92 + r(14) * 0.16);
       const ore = ORES[what];
+      const shine = GLOWING[what];
+      if (shine) lamp(...shine);
       if (ore) for (const [i, j, k] of [[0, 0.36, 1], [-0.42, 0.1, 0.8], [0.4, 0.05, 0.75]] as const) put('crystal', mx + i, my + j, 0.8 * k, 0.8 * k, r(15) * 6 + i * 9, ore, 1, high * 0.72);
       for (let k = 0; k < 2; k++) {
         const [i, j] = [[0, 1], [1, 0], [-1, 0], [0, -1]][Math.floor(r(16 + k) * 4)]!;
@@ -52,10 +73,11 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
       put('bush', mx, my, 1.05, 1, r(1) * 6, '#5f9a3a');
       put('red', mx, my + 0.08, 1.3, 1.1, r(2) * 6, '#ffffff', 1.1, 0.18);
     } else if (what === O.WildGrain) { for (let k = 0; k < 3; k++) put('grain', x + 0.2 + r(k + 1) * 0.6, y + 0.2 + r(k + 5) * 0.6, 1, 1, r(k + 9) * 6, '#ffffff'); }
-    else if (what === O.WildMushroom) { for (let k = 0; k < 3; k++) put('cap', x + 0.2 + r(k + 1) * 0.6, y + 0.2 + r(k + 5) * 0.6, 1, 1, r(k + 9) * 6, '#7ff0d8'); }
+    else if (what === O.WildMushroom) { for (let k = 0; k < 3; k++) put('cap', x + 0.2 + r(k + 1) * 0.6, y + 0.2 + r(k + 5) * 0.6, 1, 1, r(k + 9) * 6, '#7ff0d8'); if (layer < 0) lamp('#8ff0e0', 3.2, 0.6); }
     else if (what === O.AlienGrass) { for (let k = 0; k < 7; k++) put('grass', x + r(k + 1), y + r(k + 11), 0.95, 1 + r(k + 21) * 0.7, r(k + 31) * 6, land.gold(mx, my) > 0.5 ? '#d8bf4a' : '#86b24a', 0.85 + r(k + 41) * 0.3); }
 
-    if (what !== O.None && what !== O.AlienGrass && what !== O.AlienTree) continue;
+    if (layer !== 0 && what === O.None && r(300) < 0.12 && tile.ground === GroundType.RockFloor) put('rockB', mx + r(301) - 0.5, my + r(302) - 0.5, 0.2 + r(303) * 0.25, 0.25, r(304) * 6, stoneOf(305));
+    if (layer !== 0 || (what !== O.None && what !== O.AlienGrass && what !== O.AlienTree) || tile.ground === GroundType.Lava) continue;
     // 꾸밈: 강기슭의 돌과 풀, 턱을 두른 돌, 들판의 풀과 꽃.
     const lawn = tile.ground === GroundType.Grass, gold = land.gold(mx, my) > 0.5, green = gold ? ['#cdb543', '#dcc65a', '#b9a83c'] : ['#6f9f3e', '#87b047', '#4f8a48'];
     for (let k = 0; k < 9; k++) {
@@ -81,8 +103,11 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
       }
     }
   }
-  return props;
+  return { props, lamps };
 }
+
+/** 꾸밈이 아니라 칸을 차지하는 것. */
+const STOUT = new Set<Kind>(['trunk', 'oakA', 'oakB', 'fir', 'glowTree', 'cragA', 'cragB', 'mass', 'crystal', 'bush', 'red', 'cap', 'grain']);
 
 /** 화면에 있는 땅의 물건을 종류마다 한 번에 그린다. */
 export class Scatter {
@@ -95,7 +120,7 @@ export class Scatter {
       trunk: [trunk(2.1, 0.15), wood, true], oakA: [crown(3, oakA, 17, 0.42), leaves, true], oakB: [crown(8, oakB, 18, 0.42), leaves, true], fir: [firCrown(4), leaves, true],
       glowTree: [crown(5, [[0, 2.5, 0, 1.05], [0.5, 1.95, 0.4, 0.5], [-0.5, 1.9, -0.2, 0.55]], 18, 0.4), lit, true], bush: [crown(6, [[0, 0.32, 0, 0.42], [0.3, 0.22, 0.12, 0.3], [-0.28, 0.24, -0.06, 0.32]], 12, 0.27), leaves, true],
       grass: [tuft('grass', 0.55, 0.5), grass, false], fern: [tuft('fern', 0.75, 0.6), grass, false], reed: [tuft('reed', 0.5, 0.95, 2), grass, true], red: [tuft('red', 0.55, 0.58), grass, false], yellow: [tuft('yellow', 0.55, 0.55), grass, false], violet: [tuft('violet', 0.55, 0.62), grass, false],
-      cap: [tuft('cap', 0.5, 0.5, 2), lit, false], grain: [tuft('grain', 0.6, 0.95), grass, true], rockA: [rock(1, 3, 0.5), stone, true], rockB: [rock(2, 2, 0.62), stone, true], cragA: [crag(1), stone, true], cragB: [crag(2), stone, true], crystal: [crystals(), gem, false],
+      cap: [tuft('cap', 0.5, 0.5, 2), lit, false], grain: [tuft('grain', 0.6, 0.95), grass, true], rockA: [rock(1, 3, 0.5), stone, true], rockB: [rock(2, 2, 0.62), stone, true], cragA: [crag(1), stone, true], cragB: [crag(2), stone, true], mass: [new Sculpt().box(0, -0.2, 0, 1.02, 1.2, 1.02, '#ffffff').done(), stone, false], crystal: [crystals(), gem, false],
     };
     for (const kind of Object.keys(LIMITS) as Kind[]) {
       const [shape, material, casts] = make[kind], mesh = new THREE.InstancedMesh(shape, material, LIMITS[kind]);
@@ -104,6 +129,24 @@ export class Scatter {
       this.meshes.set(kind, mesh); this.group.add(mesh);
     }
   }
+  /** 한 칸에 심은 것을 바로 감춘다. 쓰러지는 나무는 넘겨받아 따로 움직인다. */
+  public pull(props: Props, x: number, y: number, keep: boolean): THREE.Group | null {
+    const group = keep ? new THREE.Group() : null;
+    for (const [kind, batch] of Object.entries(props) as [Kind, Batch][]) {
+      if (!STOUT.has(kind)) continue;
+      for (let k = 0; k < batch.matrix.length; k += 16) {
+        if (Math.floor(batch.matrix[k + 12]!) !== x || Math.floor(batch.matrix[k + 14]!) !== y || batch.matrix[k + 5] === 0) continue;
+        if (group) {
+          const from = this.meshes.get(kind)!, one = new THREE.InstancedMesh(from.geometry, from.material, 1);
+          spot.fromArray(batch.matrix, k); spot.elements[12] = spot.elements[13] = spot.elements[14] = 0;
+          one.setMatrixAt(0, spot); one.setColorAt(0, tint.fromArray(batch.color, k / 16 * 3)); one.castShadow = true; one.frustumCulled = false; group.add(one);
+        }
+        for (const n of [0, 1, 2, 4, 5, 6, 8, 9, 10]) batch.matrix[k + n] = 0;
+      }
+    }
+    return group;
+  }
+  public set shadows(on: boolean) { for (const mesh of this.meshes.values()) mesh.receiveShadow = on; }
   public fill(all: readonly Props[]): void {
     for (const [kind, mesh] of this.meshes) {
       let n = 0;
