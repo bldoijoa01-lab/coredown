@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { clamp, hash } from '../render/pixelRefine';
-import { pixelMap } from './shade';
 import { SKIN, type Skin } from './skins';
 
 export type V3 = readonly [number, number, number];
@@ -110,114 +109,9 @@ export class Sculpt {
     return this;
   }
 
-  /** 잎 그림 한 장. 볕은 넘겨받은 방향으로 받는다. */
-  public card(mid: THREE.Vector3, right: THREE.Vector3, up: THREE.Vector3, cell: number, facing: THREE.Vector3, light: number): void {
-    const u = (cell % 4) / 4, v = 1 - (Math.floor(cell / 4) + 1) / 4, corners = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, -1, 0, 0], [1, 1, 1, 1], [-1, 1, 0, 1]] as const;
-    for (const [a, b, s, t] of corners) {
-      this.at.push(mid.x + right.x * a + up.x * b, mid.y + right.y * a + up.y * b, mid.z + right.z * a + up.z * b);
-      this.normals.push(facing.x, facing.y, facing.z); this.tints.push(light, light, light); this.uvs.push(u + s / 4, v + t / 4);
-      this.faces.push(9, 9, 18, 18); this.skins.push(0); this.limbs.push(0);
-    }
-  }
-
   public done(): THREE.BufferGeometry {
     const shape = new THREE.BufferGeometry(), set = (name: string, data: number[], size: number) => shape.setAttribute(name, new THREE.BufferAttribute(new Float32Array(data), size));
     set('position', this.at, 3); set('normal', this.normals, 3); set('color', this.tints, 3); set('uv', this.uvs, 2); set('aFace', this.faces, 4); set('aSkin', this.skins, 1);
     return shape;
   }
 }
-
-/** 잎 그림판의 칸. */
-const CELL = { leaf: 0, needle: 1, grass: 2, fern: 3, reed: 4, red: 5, yellow: 6, violet: 7, cap: 8, grain: 9 } as const;
-
-/** 16도트 칸 16개짜리 그림판. 색은 거의 희게 두고 심는 자리에서 물들인다. */
-export function leafSheet(): THREE.Texture {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 64;
-  const ctx = canvas.getContext('2d')!;
-  const dot = (cell: number, x: number, y: number, tone: string): void => { if (x >= 0 && x < 16 && y >= 0 && y < 16) { ctx.fillStyle = tone; ctx.fillRect((cell % 4) * 16 + x, Math.floor(cell / 4) * 16 + y, 1, 1); } };
-  const grey = (v: number): string => { const k = Math.round(clamp(v, 0, 1) * 255); return `rgb(${k},${k},${k})`; };
-  // 잎 뭉치: 둘레가 뾰족하게 갈라진다.
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-    const dx = x - 7.5, dy = y - 7.5, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx), spike = 5.2 + Math.abs(Math.sin(a * 4.5 + 0.6)) * 2.8;
-    if (r < spike && hash(x, y, 11) > (r > 4 ? 0.12 : 0.02)) dot(CELL.leaf, x, y, grey(0.74 + (hash(x >> 1, y >> 1, 12) - 0.5) * 0.34 - dy * 0.018));
-    const wide = (y + 1) * 0.5;
-    if (Math.abs(dx) < wide - (y % 4) * 0.9 && y > 1) dot(CELL.needle, x, y, grey(0.92 - (y % 4) * 0.12 + (hash(x, y, 13) - 0.5) * 0.2));
-  }
-  const blades = (cell: number, count: number, tall: number, tone: (t: number, k: number) => string, wide = 1): void => {
-    for (let k = 0; k < count; k++) {
-      const x0 = 2 + (k + 0.5) / count * 12, h = tall * (0.55 + hash(k, cell, 14) * 0.45), lean = (x0 - 8) * 0.3 + (hash(k, cell, 15) - 0.5) * 3;
-      for (let t = 0; t < h; t++) for (let w = 0; w < (t < h * 0.6 ? wide : 1); w++) dot(cell, Math.round(x0 + lean * (t / h) ** 2) + w, 15 - t, tone(t / h, k));
-    }
-  };
-  blades(CELL.grass, 7, 13, (t) => grey(0.5 + t * 0.5), 2);
-  blades(CELL.reed, 5, 16, (t) => (t > 0.7 ? '#fff2c0' : grey(0.5 + t * 0.4)));
-  blades(CELL.grain, 5, 14, (t) => (t > 0.55 ? '#ffd45a' : '#a8a040'), 2);
-  // 고사리: 줄기 셋에 어긋난 잎.
-  for (const [lean, high] of [[-5, 10], [0, 14], [5, 11]] as const) for (let t = 0; t < high; t++) {
-    const x = Math.round(8 + lean * (t / high)), w = Math.round((1 - t / high) * 3 * (t % 2 ? 1 : 0.4)) + (t > 2 ? 1 : 0);
-    for (let k = -w; k <= w; k++) dot(CELL.fern, x + k, 15 - t + (Math.abs(k) >> 1), grey(0.55 + t / high * 0.4 - Math.abs(k) * 0.05));
-  }
-  for (const [cell, petal, light] of [[CELL.red, '#e2386e', '#ff9fbe'], [CELL.yellow, '#f2b829', '#fff0a0'], [CELL.violet, '#9b55e0', '#dcb4ff']] as const) {
-    blades(cell, 5, 9, (t) => (t < 0.5 ? '#3f7a34' : '#6da63e'));
-    for (let k = 0; k < 6; k++) {
-      const x = 2 + Math.floor(hash(k, cell, 16) * 11), y = 3 + Math.floor(hash(k, cell, 17) * 7);
-      for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 1], [2, 0], [0, -1], [1, 2]] as const) dot(cell, x + i, y + j, petal);
-      dot(cell, x, y, light); dot(cell, x + 1, y, light);
-    }
-  }
-  for (const [x, y, w] of [[5, 7, 4], [11, 10, 3], [2, 12, 2]] as const) {
-    for (let j = y; j < 16; j++) { dot(CELL.cap, x, j, '#fff4e0'); dot(CELL.cap, x + 1, j, '#d8c8b8'); }
-    for (let j = 0; j < 3; j++) for (let k = -w + (2 - j); k <= w + 1 - (2 - j); k++) dot(CELL.cap, x + k, y - 2 + j, j === 0 ? '#ffffff' : grey(0.8));
-  }
-  return pixelMap(canvas);
-}
-
-/** 잎 뭉치를 공 모양으로 둘러 붙인 나무갓. 색은 심을 때 입힌다. */
-export function crown(salt: number, lobes: ReadonlyArray<readonly [x: number, y: number, z: number, r: number]>, count: number, size: number): THREE.BufferGeometry {
-  const s = new Sculpt(), mid = new THREE.Vector3(), out = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), soft = new THREE.Vector3();
-  const low = Math.min(...lobes.map((l) => l[1] - l[3])), high = Math.max(...lobes.map((l) => l[1] + l[3]));
-  lobes.forEach(([x, y, z, r], n) => {
-    for (let k = 0; k < count; k++) {
-      const v = 1 - (k + 0.5) / count * 1.75, a = k * 2.39996 + salt + n, w = Math.sqrt(Math.max(0, 1 - v * v));
-      out.set(Math.cos(a) * w, v, Math.sin(a) * w);
-      mid.set(x, y, z).addScaledVector(out, r * (0.72 + hash(k, n, salt) * 0.3));
-      right.set(-out.z, 0, out.x).normalize(); if (!right.lengthSq()) right.set(1, 0, 0);
-      up.crossVectors(out, right).normalize();
-      const spin = hash(k, n, salt + 1) * 6.28, rr = right.clone().multiplyScalar(Math.cos(spin)).addScaledVector(up, Math.sin(spin)), uu = right.clone().multiplyScalar(-Math.sin(spin)).addScaledVector(up, Math.cos(spin));
-      soft.copy(out).setY(out.y + 0.45).normalize();
-      s.card(mid, rr.multiplyScalar(size), uu.multiplyScalar(size), CELL.leaf, soft, 0.55 + clamp((mid.y - low) / (high - low), 0, 1) * 0.6 + (hash(k, n, salt + 2) - 0.5) * 0.22);
-    }
-  });
-  return s.done();
-}
-
-/** 층층이 처진 침엽수. */
-export function firCrown(salt: number): THREE.BufferGeometry {
-  const s = new Sculpt(), mid = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), soft = new THREE.Vector3();
-  for (let layer = 0; layer < 7; layer++) {
-    const y = 0.75 + layer * 0.56, r = 1.05 * (1 - layer / 7.6), arms = Math.max(4, 9 - layer);
-    for (let k = 0; k < arms; k++) {
-      const a = (k + layer * 0.5 + hash(k, layer, salt) * 0.4) / arms * Math.PI * 2, c = Math.cos(a), z = Math.sin(a);
-      mid.set(c * r * 0.52, y, z * r * 0.52);
-      up.set(-c * r * 0.62, 0.42, -z * r * 0.62); right.set(-z, 0, c).multiplyScalar(r * 0.62);
-      soft.set(c, 0.9, z).normalize();
-      s.card(mid, right, up, CELL.needle, soft, 0.6 + layer * 0.075 + (hash(k, layer, salt + 1) - 0.5) * 0.2);
-    }
-  }
-  return s.done();
-}
-
-/** 엇갈려 세운 풀 그림. */
-export function tuft(kind: keyof typeof CELL, w: number, h: number, sheets = 3): THREE.BufferGeometry {
-  const s = new Sculpt(), up = new THREE.Vector3(0, h / 2, 0), mid = new THREE.Vector3(0, h / 2 - 0.03, 0), soft = new THREE.Vector3(0, 1, 0.15).normalize();
-  for (let k = 0; k < sheets; k++) { const a = (k / sheets) * Math.PI + 0.3; s.card(mid, new THREE.Vector3(Math.cos(a) * w / 2, 0, Math.sin(a) * w / 2), up, CELL[kind], soft, 1); }
-  return s.done();
-}
-
-export function trunk(h: number, r: number): THREE.BufferGeometry {
-  const s = new Sculpt().tube(0, -0.2, 0, r * 1.7, r, 0.5, '#5a3527').tube(0, 0.28, 0, r, r * 0.72, h - 0.28, '#7a4a30', 7, [0.05, 0]);
-  for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.5; s.box(Math.cos(a) * r * 1.6, -0.12, Math.sin(a) * r * 1.6, r * 1.5, 0.24, r * 0.7, '#5a3527', 0.03, a); }
-  return s.done();
-}
-

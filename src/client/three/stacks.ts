@@ -1,24 +1,25 @@
 import * as THREE from 'three';
 import { hash, smoothNoise } from '../render/pixelRefine';
-import { lamplit, peek, pixelMap } from './shade';
+import { PLANTS, PLANT_MODELS, shine } from './foliage';
+import { lamplit, peek, pixelMap, shaded } from './shade';
 
 /**
  * 도트 그림을 층층이 쌓아 만든 입체(스프라이트 스태킹). 물건을 가로로 저민 그림을 아래부터 한 장씩 겹치므로,
  * 옆면도 층마다의 도트가 보인다. 그림마다 도트가 향한 쪽을 함께 적어 두어 해와 불빛을 제대로 받는다.
  */
-export const STACKS = ['cragA', 'cragB', 'cragC', 'slabA', 'slabB', 'slabC', 'mass', 'rockA', 'rockB', 'rockC', 'crystal'] as const;
+export const STACKS = ['cragA', 'cragB', 'cragC', 'slabA', 'slabB', 'slabC', 'mass', 'rockA', 'rockB', 'rockC', 'crystal', ...PLANTS] as const;
 export type StackKind = typeof STACKS[number];
 
-/** 타일 한 칸의 도트 수와 그림 한 장의 한 변. */
+/** 타일 한 칸의 도트 수와 그림 한 장의 한 변(따로 적지 않은 종류). */
 export const DOT = 16, CELL = 20;
-const WIDE = 512, ROW = Math.floor(WIDE / CELL);
+const WIDE = 1024;
 
 type V3 = readonly [number, number, number];
 interface Face { readonly n: V3; readonly o: number }
 interface Block { readonly mid: V3; readonly faces: readonly Face[]; readonly tone: number }
-/** 도트 하나: 밝기와 향한 쪽. 비었으면 null. */
-export type Dot = { readonly tone: number; readonly n: V3 } | null;
-interface Model { readonly low: number; readonly high: number; readonly layers: number; dot(x: number, y: number, z: number): Dot }
+/** 도트 하나: 밝기와 향한 쪽, 정해진 색. 비었으면 null. */
+export type Dot = { readonly tone: number; readonly n: V3; readonly hue?: V3 } | null;
+export interface Model { /** 그림 한 장의 한 변(짝수). */ readonly cell?: number; /** 가늘어서 그림자도 모든 층을 그린다. */ readonly thin?: boolean; readonly low: number; readonly high: number; readonly layers: number; dot(x: number, y: number, z: number): Dot }
 
 const unit = (x: number, y: number, z: number): V3 => { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
 
@@ -84,52 +85,77 @@ export const MODELS: Readonly<Record<StackKind, Model>> = {
   rockA: boulders([chunk(171, at(-0.06, 0, -0.03), 0.31, 0.5, 6), chunk(172, at(0.27, 0, 0.14), 0.18, 0.26, 5, 0.94), chunk(173, at(-0.2, 0, 0.28), 0.14, 0.18, 5, 1.04)], -0.08, 0.56, 10, 17),
   rockB: boulders([chunk(191, at(0, 0, 0), 0.36, 0.42, 7), chunk(192, at(-0.3, 0, 0.16), 0.16, 0.24, 5, 1.05)], -0.08, 0.5, 9, 19),
   rockC: boulders([chunk(211, at(0.08, 0, -0.06), 0.25, 0.66, 5), chunk(212, at(-0.17, 0, 0.08), 0.22, 0.36, 6, 0.95)], -0.08, 0.72, 12, 21),
-  crystal,
+  crystal, ...PLANT_MODELS,
 };
 
-const cells = (): Map<StackKind, number> => { const first = new Map<StackKind, number>(); let n = 0; for (const kind of STACKS) { first.set(kind, n); n += MODELS[kind].layers; } return first; };
 /** 층의 높이. 칸 수가 정해져 있어 늘여 심으면 층 사이가 벌어진다. */
 const rise = (m: Model, k: number): number => m.low + (m.high - m.low) * k / (m.layers - 1);
+
+/** 한 종류의 층을 도트로 푼 것과, 층마다 도트가 있는 네모와 그림판에서의 자리. */
+interface Baked { readonly cell: number; readonly layers: readonly (readonly Dot[])[]; readonly box: readonly (readonly [number, number, number, number] | null)[]; readonly spot: (readonly [number, number])[] }
+let baked: Map<StackKind, Baked> | null = null;
+/** 모든 종류를 한 번만 풀어, 칠한 도트만큼의 네모를 큰 것부터 그림판에 줄지어 놓는다. */
+export function bake(): Map<StackKind, Baked> {
+  if (baked) return baked;
+  baked = new Map();
+  const jobs: { readonly to: Baked; readonly k: number; readonly w: number; readonly h: number }[] = [];
+  for (const kind of STACKS) {
+    const m = MODELS[kind], cell = m.cell ?? CELL, layers: Dot[][] = [], box: (readonly [number, number, number, number] | null)[] = [], one: Baked = { cell, layers, box, spot: [] };
+    for (let k = 0; k < m.layers; k++) {
+      const dots: Dot[] = [], y = rise(m, k); let x0 = cell, z0 = cell, x1 = 0, z1 = 0;
+      for (let j = 0; j < cell; j++) for (let i = 0; i < cell; i++) { const dot = m.dot((i + 0.5 - cell / 2) / DOT, y, (j + 0.5 - cell / 2) / DOT); dots.push(dot); if (dot) { x0 = Math.min(x0, i); x1 = Math.max(x1, i + 1); z0 = Math.min(z0, j); z1 = Math.max(z1, j + 1); } }
+      layers.push(dots); box.push(x1 ? [x0, z0, x1, z1] : null); one.spot.push([0, 0]);
+      if (x1) jobs.push({ to: one, k, w: x1 - x0 + 1, h: z1 - z0 + 1 });
+    }
+    baked.set(kind, one);
+  }
+  let x = 0, y = 0, row = 0;
+  for (const { to, k, w, h } of jobs.sort((a, b) => b.h - a.h)) { if (x + w > WIDE) { x = 0; y += row; row = 0; } to.spot[k] = [x, y]; x += w; row = Math.max(row, h); }
+  if (y + row > WIDE) throw new Error('쌓은 그림이 그림판을 넘었다');
+  return baked;
+}
 
 let sheets: { readonly paint: THREE.Texture; readonly facing: THREE.Texture } | null = null;
 /** 모든 층의 그림과, 도트마다 향한 쪽을 적은 그림. */
 function stackSheets(): NonNullable<typeof sheets> {
   if (sheets) return sheets;
   const draw = (): { ctx: CanvasRenderingContext2D; image: ImageData } => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = WIDE; const ctx = canvas.getContext('2d')!; return { ctx, image: ctx.createImageData(WIDE, WIDE) }; };
-  const paint = draw(), facing = draw(), first = cells();
-  for (const kind of STACKS) for (let k = 0, m = MODELS[kind]; k < m.layers; k++) for (let j = 0; j < CELL; j++) for (let i = 0; i < CELL; i++) {
-    const dot = m.dot((i + 0.5 - CELL / 2) / DOT, rise(m, k), (j + 0.5 - CELL / 2) / DOT), cell = first.get(kind)! + k, to = ((Math.floor(cell / ROW) * CELL + j) * WIDE + (cell % ROW) * CELL + i) * 4;
-    if (!dot) continue;
-    const v = Math.min(255, dot.tone * 200);
-    paint.image.data.set([v, v, v, 255], to); facing.image.data.set([...dot.n.map((c) => c * 127 + 128), 255], to);
-  }
+  const paint = draw(), facing = draw();
+  for (const { cell, layers, box, spot } of bake().values()) layers.forEach((dots, k) => {
+    const b = box[k]; if (!b) return;
+    for (let j = b[1]; j < b[3]; j++) for (let i = b[0]; i < b[2]; i++) {
+      const dot = dots[j * cell + i], to = ((spot[k]![1] + j - b[1]) * WIDE + spot[k]![0] + i - b[0]) * 4;
+      if (!dot) continue;
+      const v = shine(dot.tone) * 200, [r, g, l] = dot.hue ?? [1, 1, 1];
+      paint.image.data.set([v * r, v * g, v * l, 255], to); facing.image.data.set([...dot.n.map((c) => c * 127 + 128), 255], to);
+    }
+  });
   for (const s of [paint, facing]) s.ctx.putImageData(s.image, 0, 0);
   const make = (canvas: HTMLCanvasElement): THREE.Texture => { const t = pixelMap(canvas); t.flipY = false; t.colorSpace = THREE.NoColorSpace; return t; };
   return sheets = { paint: make(paint.ctx.canvas), facing: make(facing.ctx.canvas) };
 }
 
-/** 위의 두 층에 덮여 어느 쪽에서도 보이지 않는 속의 네모(0~1). 둘레 네 도트는 비스듬히 보이므로 남긴다. */
-function covered(m: Model, k: number): readonly [number, number, number, number] | null {
-  if (k > m.layers - 3) return null;
-  const full = (x0: number, z0: number, x1: number, z1: number): boolean => {
-    for (const up of [k + 1, k + 2]) for (let j = z0; j < z1; j++) for (let i = x0; i < x1; i++) if (!m.dot((i + 0.5 - CELL / 2) / DOT, rise(m, up), (j + 0.5 - CELL / 2) / DOT)) return false;
-    return true;
-  };
-  for (let r = CELL / 2; r > 5; r--) { const a = CELL / 2 - r, b = CELL / 2 + r; if (full(a, a, b, b)) { const s = (a + 4) / CELL, e = (b - 4) / CELL; return [s, s, e, e]; } }
+/** 위의 두 층에 덮여 어느 쪽에서도 보이지 않는 속의 네모(도트). 둘레 네 도트는 비스듬히 보이므로 남긴다. */
+function covered({ cell, layers }: Baked, k: number): readonly [number, number, number, number] | null {
+  if (k > layers.length - 3) return null;
+  const full = (a: number, b: number): boolean => { for (const up of [layers[k + 1]!, layers[k + 2]!]) for (let j = a; j < b; j++) for (let i = a; i < b; i++) if (!up[j * cell + i]) return false; return true; };
+  for (let r = cell / 2; r > 5; r--) if (full(cell / 2 - r, cell / 2 + r)) return [cell / 2 - r + 4, cell / 2 - r + 4, cell / 2 + r - 4, cell / 2 + r - 4];
   return null;
 }
 
 /** 한 종류의 층을 위에서부터 늘어놓은 판. 위층이 먼저 그려져 가려진 도트는 칠하지 않는다. */
 export function stackShape(kind: StackKind): THREE.BufferGeometry {
-  const m = MODELS[kind], first = cells().get(kind)!, half = CELL / DOT / 2, spots: number[] = [], uvs: number[] = [], normals: number[] = [], tints: number[] = [], index: number[] = [], layer: number[] = [];
+  const m = MODELS[kind], one = bake().get(kind)!, half = one.cell / 2, plain = kind === 'crystal' || kind in PLANT_MODELS, spots: number[] = [], uvs: number[] = [], normals: number[] = [], tints: number[] = [], index: number[] = [], layer: number[] = [];
   for (let k = m.layers - 1; k >= 0; k--) {
-    const y = rise(m, k), cell = first + k, u = (cell % ROW) * CELL / WIDE, v = Math.floor(cell / ROW) * CELL / WIDE, s = CELL / WIDE;
-    // 밑동은 그늘져 어둡다.
-    const deep = kind === 'crystal' ? 1 : 0.62 + 0.38 * Math.min(1, Math.max(0, y / 0.4));
-    const core = covered(m, k), strips = core ? [[0, 0, 1, core[1]], [0, core[3], 1, 1], [0, core[1], core[0], core[3]], [core[2], core[1], 1, core[3]]] : [[0, 0, 1, 1]];
-    for (const [x0, z0, x1, z1] of strips as number[][]) {
+    const y = rise(m, k), b = one.box[k], [u, v] = one.spot[k]!;
+    if (!b) continue;
+    // 바위의 밑동은 그늘져 어둡다. 나무와 풀은 그림에 이미 그늘이 있다.
+    const deep = plain ? 1 : 0.62 + 0.38 * Math.min(1, Math.max(0, y / 0.4)), [x0, z0, x1, z1] = b, within = covered(one, k), core = within && [Math.max(x0, within[0]), Math.max(z0, within[1]), Math.min(x1, within[2]), Math.min(z1, within[3])] as const;
+    const strips = core && core[2] > core[0] && core[3] > core[1] ? [[x0, z0, x1, core[1]], [x0, core[3], x1, z1], [x0, core[1], core[0], core[3]], [core[2], core[1], x1, core[3]]] : [[x0, z0, x1, z1]];
+    for (const [a, c, e, f] of strips as number[][]) {
+      if (e! <= a! || f! <= c!) continue;
       const n = spots.length / 3;
-      for (const [i, j] of [[x0, z0], [x0, z1], [x1, z1], [x1, z0]] as [number, number][]) { spots.push((i * 2 - 1) * half, y, (j * 2 - 1) * half); uvs.push(u + i * s, v + j * s); normals.push(0, 1, 0); tints.push(deep, deep, deep); layer.push(k); }
+      for (const [i, j] of [[a, c], [a, f], [e, f], [e, c]] as [number, number][]) { spots.push((i - half) / DOT, y, (j - half) / DOT); uvs.push((u + i - x0) / WIDE, (v + j - z0) / WIDE); normals.push(0, 1, 0); tints.push(deep, deep, deep); layer.push(m.thin ? 0 : k); }
       index.push(n, n + 1, n + 2, n, n + 2, n + 3);
     }
   }
@@ -138,14 +164,20 @@ export function stackShape(kind: StackKind): THREE.BufferGeometry {
   return shape;
 }
 
-/** 쌓은 그림의 재질. `rocky`면 옆면에 지층이 이어지고, 볕을 받는 윗면에 이끼가 낀다. `glow`는 스스로 내는 빛이다. */
-export function stacked({ rocky = false, glow = 0 }: { readonly rocky?: boolean; readonly glow?: number }): THREE.MeshLambertMaterial {
+/** 바람: 위층일수록 많이 밀린다. */
+const GUST = `float gust = sin(uTime * 1.3 - root.x * .35 + root.y * .2) * .5 + sin(uTime * 2.7 + root.x + position.y * 2.) * .25;
+      transformed.xz += vec2(gust, gust * .4) * .055 * max(position.y, 0.);`;
+
+/** 쌓은 그림의 재질. `rocky`면 옆면에 지층이 이어지고, 볕을 받는 윗면에 이끼가 낀다. `glow`는 스스로 내는 빛, `sway`는 바람에 층이 밀리는 것, `low`는 땅처럼 그늘만 받고 앞을 가려도 비우지 않는 풀이다. */
+export function stacked({ rocky = false, glow = 0, sway = false, low = false }: { readonly rocky?: boolean; readonly glow?: number; readonly sway?: boolean; readonly low?: boolean }): THREE.MeshLambertMaterial {
   const { paint, facing } = stackSheets(), material = new THREE.MeshLambertMaterial({ map: paint, alphaTest: 0.5, vertexColors: true, color: new THREE.Color().setScalar(255 / 200) });
   material.onBeforeCompile = (shader) => {
     lamplit(shader); shader.uniforms.uFacing = { value: facing };
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec3 uJolt; varying vec4 vTurn; varying float vTall;').replace('#include <begin_vertex>', `#include <begin_vertex>
       vec2 root = instanceMatrix[3].xz; vTurn = vec4(normalize(instanceMatrix[0].xyz).xz, normalize(instanceMatrix[2].xyz).xz); vTall = (instanceMatrix * vec4(transformed, 1.)).y;
-      if (uJolt.z > 0. && all(lessThan(abs(root - uJolt.xy), vec2(.52)))) transformed.x += sin(uTime * 90.) * uJolt.z * (.04 + max(position.y, 0.) * .05);`);
+      if (uJolt.z > 0. && all(lessThan(abs(root - uJolt.xy), vec2(.52)))) transformed.x += sin(uTime * 90.) * uJolt.z * (.04 + max(position.y, 0.) * .05);
+      ${sway ? GUST : ''}`);
+    if (low) shaded(shader, '#include <color_fragment>');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uFacing; varying vec4 vTurn; varying float vTall;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 lean = texture2D(uFacing, vMapUv).xyz * 2. - 1.; vec3 facing = normalize(vec3(vTurn.xy * lean.x + vTurn.zw * lean.z, lean.y).xzy);
@@ -162,10 +194,10 @@ export function stacked({ rocky = false, glow = 0 }: { readonly rocky?: boolean;
         float damp = sin(spot.x * 1.1 + sin(spot.y * .7) * 1.6) + sin(spot.y * 1.7 - spot.x * .6) + (fract(sin(dot(floor(spot * ${DOT}.), vec2(12.9898, 78.233))) * 43758.5453) - .5) * 1.3;
         if (vColor.r > vColor.b * 2. && facing.y > .55 && damp > .75) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .27, .06) * (.7 + dot(diffuseColor.rgb, vec3(.8))), damp > 1.15 ? .85 : .45);` : ''}`)
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize((viewMatrix * vec4(facing, 0.)).xyz); vec3 nonPerturbedNormal = normal;');
-    if (glow) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ${glow.toFixed(2)};`);
-    else peek(shader);
+    if (glow) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ${sway ? `(smoothstep(.3, .95, texture2D(map, vMapUv).g) * ${(glow * 1.5).toFixed(2)} + .03)` : glow.toFixed(2)};`);
+    if (!low && (sway || !glow)) peek(shader);
   };
-  material.customProgramCacheKey = () => `stack${rocky}${glow}`;
+  material.customProgramCacheKey = () => `stack${rocky}${glow}${sway}${low}`;
   return material;
 }
 
