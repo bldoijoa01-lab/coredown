@@ -191,6 +191,15 @@ const rocket: Art = { up: 40, outline: '#0b0e14', draw: (r, frame) => {
   if (frame === 7) { r(14, 28, 20, 8, '#ff7d26'); r(17, 31, 14, 10, '#ffd447'); r(20, 33, 8, 11, '#fff6bd'); r(9, 34, 6, 8, '#ff591f'); r(33, 34, 6, 8, '#ff591f'); }
 } };
 
+// 거대 방벽: 강철 띠를 두른 큰 돌덩이. 2×2.
+const greatWall: Art = { up: 12, outline: '#141a26', draw: (r) => {
+  r(0, 2, 32, 30, '#55637d'); r(0, -8, 32, 12, '#8494b2'); r(0, -8, 32, 2, '#c3d0e6');
+  for (const x of [0, 12, 24]) { r(x, -12, 8, 6, '#8494b2'); r(x, -12, 8, 2, '#c3d0e6'); r(x + 7, -10, 1, 4, '#55637d'); }
+  for (const [x, y, w] of [[1, 5, 9], [12, 5, 11], [25, 5, 6], [1, 14, 5], [8, 14, 12], [22, 14, 9], [1, 23, 10], [13, 23, 9], [24, 23, 7]] as const) { r(x, y, w, 7, '#66758f'); r(x, y, w, 1, '#93a4c2'); r(x, y + 6, w, 1, '#404c63'); }
+  for (const x of [4, 25]) { r(x, -7, 3, 38, '#2f3a4e'); r(x, -7, 1, 38, '#6f86a8'); for (const y of [0, 10, 20, 28]) r(x + 1, y, 1, 1, '#ffd98a'); }
+  r(12, 9, 8, 9, '#2f3a4e'); r(13, 10, 6, 7, '#a9bad6'); r(15, 11, 2, 5, '#ffd06a'); r(14, 13, 4, 1, '#ffd06a');
+} };
+
 function artOf(object: TileObjectType, size: TileSize): Art | undefined {
   switch (object) {
     case TileObjectType.Turret: return size.w === 3 ? mortar : size.h === 3 ? laser : size.w === 1 && size.h === 2 ? steamTurret : size.w === 2 ? cannon : sniper;
@@ -202,6 +211,7 @@ function artOf(object: TileObjectType, size: TileSize): Art | undefined {
     case TileObjectType.WatchTower: return watchTower;
     case TileObjectType.ResearchStation: return lab;
     case TileObjectType.OutpostCore: return outpost;
+    case TileObjectType.GreatWall: return greatWall;
     case TileObjectType.RocketPad: return rocket;
     default: return undefined;
   }

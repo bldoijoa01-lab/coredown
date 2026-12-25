@@ -3,7 +3,7 @@ import { ANIMALS } from '../../core/simulation/wildlife';
 import { PET_HELP, petFood } from '../../core/simulation/pets';
 import { COOK, COOK_TOP, ItemId, PLAYER_LEVEL, levelXpFor, STATS, STAT_IDS, STAT_TOP, getItemDefinition, statXpFor, type GameSimulation } from '../../core';
 import { CLIMATES, shelterText, type Climate } from '../../core/simulation/climate';
-import { packFor, trimSlots, wearFor, wearShelter, wornSlot } from '../../core/combat/forge';
+import { packFor, trimSlots, wearFor, forgeName, wearShelter, wornSlot } from '../../core/combat/forge';
 import type { Outfit } from '../../core/combat/outfit';
 import { BAG } from '../../core/items/bag';
 import { finePlayer } from '../render/fineCreatures';
@@ -43,11 +43,11 @@ export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void,
     me.append(line);
   };
   const shelter = worn ? (Object.keys(CLIMATES) as Climate[]).map((c) => [c, wearShelter(worn, c)] as const).filter(([, g]) => g > 0).map(([c, g]) => ` · ${shelterText(g, c)}`).join('') : '';
-  if (worn) row(worn.id, worn.forge?.name ?? getItemDefinition(worn.id).displayName, `받는 피해 −${Math.round(wearFor(worn)!.cut * 100)}%${shelter}${worn.forge?.part ? ` · 내구 ${worn.forge.part.dur}/${worn.forge.part.max}` : ''}`);
+  if (worn) row(worn.id, forgeName(worn), `받는 피해 −${Math.round(wearFor(worn)!.cut * 100)}%${shelter}${worn.forge?.part ? ` · 내구 ${worn.forge.part.dur}/${worn.forge.part.max}` : ''}`);
   else row(null, '옷 없음', '가죽옷을 만들어 가방에 두면 입어요');
   for (const i of trimSlots(slots)) {
     const it = slots[i]!, w = wearFor(it)!, bits = [w.cut > 0.004 ? `받는 피해 −${Math.round(w.cut * 100)}%` : '', w.gather ? `캐는 시간 −${Math.round(w.gather * 100)}%` : '', w.move > 1 ? `이동 +${Math.round((w.move - 1) * 100)}%` : ''].filter(Boolean);
-    row(it.id, it.forge?.name ?? getItemDefinition(it.id).displayName, `${bits.join(' · ')}${it.forge?.part ? ` · 내구 ${it.forge.part.dur}/${it.forge.part.max}` : ''}`);
+    row(it.id, forgeName(it), `${bits.join(' · ')}${it.forge?.part ? ` · 내구 ${it.forge.part.dur}/${it.forge.part.max}` : ''}`);
   }
   const pet = sim.petOf();
   if (pet) row(petFood(pet.kind)[0]!, `♥ ${ANIMALS[pet.kind].name} Lv${pet.lv}`, `따라다니며 도와요 · ${PET_HELP[pet.kind] ?? ''}`);

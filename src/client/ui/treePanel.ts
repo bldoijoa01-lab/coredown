@@ -15,15 +15,15 @@ export function spanText(ms: number): string {
   return h ? `${h}시간${m ? ` ${m}분` : ''}` : m ? `${m}분${m < 10 && s % 60 ? ` ${s % 60}초` : ''}` : `${s}초`;
 }
 
-/** 칸의 그림: 작은 칸 세 갈래, 그다음 큰 칸 여덟. */
+/** 칸의 그림: 작은 칸 세 갈래, 그다음 큰 칸 열둘. */
 const ART: Record<StatId, readonly (ItemId | HudIconKind)[]> = {
-  combat: [ItemId.Club, 'hp', 'dash', ItemId.BattleAxe, ItemId.RocketBoots, ItemId.IronSword, 'slam', ItemId.GreatSword, 'rush', ItemId.TwinBlades, 'parry', ItemId.Halberd, 'whirl'],
-  craft: [ItemId.SharpStone, ItemId.SteelPlate, ItemId.SwiftGloves, ItemId.Plank, ItemId.Backpack, ItemId.IronArmor, ItemId.VenomSac, ItemId.CoreArmor, ItemId.GuardianHeart, ItemId.Hat, ItemId.Shoes, ItemId.BlackPlate, ItemId.Coat],
-  build: [ItemId.StoneWrench, ItemId.Stone, ItemId.WorkbenchItem, ItemId.IronWrench, ItemId.SpikeTrapItem, ItemId.StoneWallItem, ItemId.Wood, ItemId.CannonItem, ItemId.CoreKit, ItemId.StoneThrowerItem, ItemId.SteelWallItem, ItemId.SteamTurretItem, ItemId.OutpostItem],
-  gather: [ItemId.StonePickaxe, ItemId.Berry, ItemId.CopperOre, ItemId.Hide, ItemId.IronOre, ItemId.Claw, ItemId.NestCrystal, ItemId.BossHeart, ItemId.ChestItem, ItemId.DarkHide, ItemId.BlackIron, ItemId.Meat, ItemId.FrostIron],
+  combat: [ItemId.Club, 'hp', 'dash', ItemId.BattleAxe, ItemId.RocketBoots, ItemId.IronSword, 'slam', ItemId.GreatSword, 'rush', ItemId.TwinBlades, 'parry', ItemId.Halberd, 'whirl', ItemId.Crossbow, 'star'],
+  craft: [ItemId.SharpStone, ItemId.SteelPlate, ItemId.SwiftGloves, ItemId.Plank, ItemId.Backpack, ItemId.IronArmor, ItemId.VenomSac, ItemId.CoreArmor, ItemId.GuardianHeart, ItemId.Hat, ItemId.Shoes, ItemId.BlackPlate, ItemId.Coat, ItemId.BeastBlade, 'master'],
+  build: [ItemId.StoneWrench, ItemId.Stone, ItemId.WorkbenchItem, ItemId.IronWrench, ItemId.SpikeTrapItem, ItemId.StoneWallItem, ItemId.Wood, ItemId.CannonItem, ItemId.CoreKit, ItemId.StoneThrowerItem, ItemId.SteelWallItem, ItemId.SteamTurretItem, ItemId.OutpostItem, ItemId.TurretItem, ItemId.GreatWallItem],
+  gather: [ItemId.StonePickaxe, ItemId.Berry, ItemId.CopperOre, ItemId.Hide, ItemId.IronOre, ItemId.Claw, ItemId.NestCrystal, ItemId.BossHeart, ItemId.ChestItem, ItemId.DarkHide, ItemId.BlackIron, ItemId.Meat, ItemId.FrostIron, 'ride', ItemId.HeartStone],
 };
 /** 트리 그림판의 크기와 칸의 한가운데 자리. 줄기는 물결치며 오른쪽으로 자란다. */
-const BOARD = { W: 1144, H: 236 } as const;
+const BOARD = { W: 1358, H: 236 } as const;
 const trunk = (band: number): number => 106 + (band < 0 ? 0 : band % 2 ? 24 : -24);
 export function nodeSpot(band: number, slot: number): readonly [number, number] {
   const x = 78 + band * 107;

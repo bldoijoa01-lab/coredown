@@ -55,7 +55,7 @@ export function touchWording(text: string): string {
     .replaceAll('우클릭', '상호작용 버튼')
     .replaceAll('클릭', '터치')
     .replaceAll('C를 눌러', '가방을 열어')
-    .replace(/(^|\s)[XZTY] 키\. /g, '$1').replaceAll('(X 키)', '').replaceAll('(Z 키)', '')
+    .replace(/(^|\s)[XZTYU] 키\. /g, '$1').replaceAll('(X 키)', '').replaceAll('(Z 키)', '')
     .replaceAll('X 키', '화면 버튼').replaceAll('Z 키', '화면 버튼');
 }
 
@@ -86,6 +86,7 @@ export class TouchControls {
   private readonly root = document.createElement('div');
   private readonly knob = document.createElement('span');
   private stickPointer: number | null = null;
+  private ride!: HTMLButtonElement;
   private readonly skills = new Map<SkillId, HTMLButtonElement>();
 
   constructor(parent: HTMLElement, private readonly input: BrowserInput) {
@@ -133,11 +134,14 @@ export class TouchControls {
       skill.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchSkill(id); });
       this.skills.set(id, skill);
     }
+    this.ride = this.button('타기', 'touch-ride');
+    this.ride.hidden = true;
+    this.ride.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchRide(); });
     const here = this.button('여기', 'touch-ping');
     here.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchPing(false); });
     const help = this.button('도와줘', 'touch-help');
     help.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchPing(true); });
-    this.root.append(stick, interact, dash, ...this.skills.values(), here, help);
+    this.root.append(stick, interact, dash, ...this.skills.values(), this.ride, here, help);
     this.root.addEventListener('contextmenu', (event) => event.preventDefault());
     parent.append(this.root);
   }
@@ -150,7 +154,9 @@ export class TouchControls {
 
   /** 열린 기술만 보이고 남은 시간만큼 어둡다. */
   public updateSkills(sim: GameSimulation): void {
-    const open = skillWaits(sim);
+    const open = skillWaits(sim), riding = sim.player.riding, ride = riding ? '내리기' : '타기';
+    this.ride.hidden = !riding && !sim.canRide();
+    if (this.ride.textContent !== ride) this.ride.textContent = ride;
     for (const [id, button] of this.skills) {
       const now = open.find((s) => s.id === id);
       button.hidden = !now;

@@ -55,6 +55,9 @@ export function buildStatePacket(
       parryCooldown: p.parryCooldown,
       whirlTimer: p.whirlTimer,
       whirlCooldown: p.whirlCooldown,
+      starTimer: p.starTimer,
+      starCooldown: p.starCooldown,
+      riding: p.riding,
       aimAngleRad: p.aimAngleRad,
       activeHotbarSet: p.activeHotbarSet,
       selectedHotbarIndex: p.selectedHotbarIndex,
@@ -300,6 +303,9 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.parryCooldown = sp.parryCooldown ?? 0;
     p.whirlTimer = sp.whirlTimer ?? 0;
     p.whirlCooldown = sp.whirlCooldown ?? 0;
+    p.starTimer = sp.starTimer ?? 0;
+    p.starCooldown = sp.starCooldown ?? 0;
+    p.riding = sp.riding ?? false;
     p.aimAngleRad = sp.aimAngleRad;
     p.activeHotbarSet = sp.activeHotbarSet;
     p.selectedHotbarIndex = sp.selectedHotbarIndex;
@@ -619,6 +625,12 @@ export function applyClientAction(
       break;
     case 'tune_building':
       sim.tryTune(action.x, action.y, playerId);
+      break;
+    case 'specialize_turret':
+      sim.trySpecialize(action.x, action.y, action.special, playerId);
+      break;
+    case 'ride':
+      sim.tryRide(playerId);
       break;
     case 'fortify_core':
       sim.tryFortifyCore(playerId);

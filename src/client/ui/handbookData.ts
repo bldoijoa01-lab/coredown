@@ -1,7 +1,7 @@
 import { tileTools, toolLabel } from '../../core/simulation/gathering';
 import { BAG } from '../../core/items/bag';
 import {
-  ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, DEEP, LAKE, LORD_LOOT, PET, PET_HELP, petFoodName, ANIMALS, type WildKind, SKILLS, WARDEN_LOOT, BALANCE, CraftingSystem, 
+  ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, DEEP, LAKE, LORD_LOOT, HEART, KEEPER_LOOT, GATHER_FX, CRAFT_FX, PET, PET_HELP, petFoodName, ANIMALS, type WildKind, SKILLS, WARDEN_LOOT, BALANCE, CraftingSystem, 
   ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition,
 } from '../../core';
@@ -9,7 +9,7 @@ import { FARM } from '../../core/simulation/farming';
 import { MATERIALS, TRAIT_NAMES } from '../../core/combat/forge';
 import { SMALLS, TREE, TREE_COST, pointsFor } from '../../core/simulation/statTree';
 import { PLAYER_LEVEL, COOK, COOK_TOP, JOB_LEVEL, STATS, STAT_IDS, STAT_TOP, processNeed, unlockName } from '../../core/simulation/skills';
-import { CRAFTED, PROCESSES, PROPS, PROP_NAMES, craftedByItem, type Prop } from '../../core/combat/crafted';
+import { CRAFTED, MASTERWORK, PROCESSES, PROPS, PROP_NAMES, craftedByItem, type Prop } from '../../core/combat/crafted';
 import { LEVEL_RINGS, SURFACE_TOP, TOP_LEVEL } from '../../core/items/materialLevel';
 import { REGIONS } from '../../core/simulation/outposts';
 import { TOOL_GEAR } from '../../core/simulation/tools';
@@ -125,6 +125,8 @@ const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.FireHide]: [['화산의 불갈기 사체를 칼로 채집']],
   [ItemId.BlackIron]: [[goto('site-deep', '지하 2층 검은 굴'), '의 푸른 줄이 비치는 광맥. 채집 스탯에서 ‘흑철 캐기’ 칸을 열고 쇠날 곡괭이로 캐요']],
   [ItemId.FrostIron]: [[goto('site-lake', '지하 3층 얼음 호수'), '의 하늘빛 광맥. 채집 스탯에서 ‘심층 광맥’ 칸을 열고 쇠날 곡괭이로 캐요']],
+  [ItemId.HeartStone]: [[goto('site-heart', '지하 4층 행성의 심장'), '의 붉게 달아오른 광맥. 채집 스탯에서 ‘전설 재료’ 칸을 열고 쇠날 곡괭이로 캐요. 심장지기를 잡아도 나와요']],
+  [ItemId.MagmaHide]: [[goto('site-heart', '지하 4층 행성의 심장'), '의 용암아귀 사체를 칼로 채집, 심장지기 잡기']],
   [ItemId.FrostHide]: [[goto('site-lake', '지하 3층 얼음 호수'), '의 서리뿔 사체를 칼로 채집, 호수 주인 잡기']],
   [ItemId.DarkHide]: [[goto('site-deep', '지하 2층 검은 굴'), '의 굴곰 사체를 칼로 채집, 굴 주인 잡기']],
   [ItemId.Meat]: [['들의 풀뜯이 사체를 채집']],
@@ -237,8 +239,13 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.BlackIron]: '가장 깊은 곳의 쇠예요. 날과 판에서 어떤 쇠보다 강하고, 무기에는 ‘예리함’ 특성을 줘요.',
   [ItemId.DarkHide]: '굴곰의 두꺼운 가죽이에요. 쌍검·모자·장갑·신발에 꼭 들어가고, 옷에 넣으면 추위를 막고 무기에는 ‘흡혈’ 특성을 줘요.',
   [ItemId.BlackPlate]: '흑철을 석탄과 벼린 판이에요. 날과 판에 쓰면 흑철보다 강하고 덜 들어요. 전초기지를 강화할 때도 들어가요.',
-  [ItemId.FrostIron]: '얼음 호수의 쇠예요. 지금 가장 좋은 날과 판이고, 무기에는 급소를 노리는 ‘날카로움’ 특성을 줘요.',
+  [ItemId.FrostIron]: '얼음 호수의 쇠예요. 심장석 다음으로 좋은 날과 판이고, 무기에는 급소를 노리는 ‘날카로움’ 특성을 줘요.',
   [ItemId.FrostHide]: '서리뿔의 희고 두꺼운 가죽이에요. 추위를 다 막아요. 탐험복에 꼭 들어가요.',
+  [ItemId.HeartStone]: '행성의 심장에서 자란 전설의 돌이에요. 가장 좋은 날과 판이고, 무기에는 센 ‘예리함’ 특성을 줘요.',
+  [ItemId.MagmaHide]: '용암아귀의 식지 않는 가죽이에요. 가장 질기고 더위를 다 막아요.',
+  [ItemId.Crossbow]: '느리지만 아주 센 활이에요. 화살 하나가 줄지은 적을 꿰뚫고 중장갑도 뚫어요. 전투 스탯에서 ‘석궁’을 열어야 써요.',
+  [ItemId.BeastBlade]: '보스의 부위를 날로 쓴 검이에요. 어느 보스의 것인지에 따라 다른 힘이 깃들어요. 만드는 데만 제작 스탯이 필요하고 누구나 써요.',
+  [ItemId.GreatWallItem]: `체력 ${BALANCE.GREAT_WALL_MAX_HP}의 2×2 방벽이에요. 네 칸이 한 덩어리라 한꺼번에 무너지거나 한꺼번에 버텨요.`,
   [ItemId.Halberd]: '긴 자루에 도끼날을 단 무기예요. 가장 멀리, 가장 넓게 휩쓸어요. 전투 스탯에서 ‘미늘창’을 열어야 써요.',
   [ItemId.Coat]: '안감도 겉감처럼 날씨를 온전히 막아요. 불가죽과 서리 가죽을 함께 쓰면 더위와 추위를 모두 막아요.',
   [ItemId.SteamTurretItem]: '가까운 앞쪽에 뜨거운 김을 뿜어 한꺼번에 밀쳐요. 중장갑도 뚫고 총알을 안 먹어요.',
@@ -361,7 +368,7 @@ const ITEM_LEGEND: Partial<Record<ItemId, readonly [string, string]>> = {
 const FARM_ITEMS = new Set<ItemId>([ItemId.PlanterItem, ItemId.GrainSeed, ItemId.Spore, ItemId.Grain, ItemId.Mushroom,
   ItemId.GrowTrayItem, ItemId.CookTableItem, ItemId.PotItem]);
 const RESOURCE_ITEMS = new Set<ItemId>([ItemId.Bronze, ItemId.SteelPlate, ItemId.AlloyPlate, ItemId.Glass, ItemId.CopperIngot, ItemId.IronIngot, ItemId.RareIngot, ItemId.NestCrystal, ItemId.MechanicalPart,
-  ItemId.Carapace, ItemId.VenomSac, ItemId.BigBone, ItemId.FineWood, ItemId.FineStone, ItemId.FineCrystal, ItemId.FineIron, ItemId.FineTitanium, ItemId.ChargeHorn, ItemId.QueenSac, ItemId.StormFeather, ItemId.ColossusPlate, ItemId.MotherCore, ItemId.Hide, ItemId.FireHide, ItemId.BlackIron, ItemId.BlackPlate, ItemId.FrostIron, ItemId.FrostHide, ItemId.DarkHide, ItemId.Meat, ItemId.Claw, ItemId.Fang]);
+  ItemId.Carapace, ItemId.VenomSac, ItemId.BigBone, ItemId.FineWood, ItemId.FineStone, ItemId.FineCrystal, ItemId.FineIron, ItemId.FineTitanium, ItemId.ChargeHorn, ItemId.QueenSac, ItemId.StormFeather, ItemId.ColossusPlate, ItemId.MotherCore, ItemId.Hide, ItemId.FireHide, ItemId.BlackIron, ItemId.BlackPlate, ItemId.FrostIron, ItemId.FrostHide, ItemId.HeartStone, ItemId.MagmaHide, ItemId.DarkHide, ItemId.Meat, ItemId.Claw, ItemId.Fang]);
 
 function chapterOf(id: ItemId): Chapter {
   const { category } = ITEM_REGISTRY[id];
@@ -536,10 +543,12 @@ const topics: Entry[] = [
       ...STAT_IDS.map((id): Line => [`${STATS[id].name}: ${STATS[id].how}. 큰 칸은 ${STATS[id].unlocks.map((x) => `${x.level} ${x.name}${x.desc ? `(${x.desc})` : ''}`).join(', ')}. 작은 칸은 ${SMALLS[id].map(([name, desc]) => `${name}(${desc(1)})`).join(', ')}.`]),
       [`막아내기(${SKILLS.parry.key})는 잠깐 동안 맞는 것을 막고 둘레를 크게 되받아쳐요. 막아 내면 더 빨리 다시 써요. 떨어지는 독과 날씨는 못 막아요.`],
       [`회오리(${SKILLS.whirl.key})는 걸으면서 도는 동안 둘레를 계속 베요. 무기를 바꾸면 멈춰요.`],
+      [`별 떨구기(${SKILLS.star.key})는 뛰어올랐다가 떨어지며 넓은 곳을 내리쳐요. 떠 있는 동안 다치지 않고 걸어서 떨어질 곳을 고를 수 있어요. ${SKILLS.star.cooldown}초마다 한 번이에요.`],
+      [`★가 붙은 것은 걸작이에요. 제작 ${CRAFT_FX.MASTER_AT}의 칸을 열면 ${Math.round(MASTERWORK.CHANCE * 100)}% 확률로 나오고 더 세고 오래가요.`],
       ['모자·장갑·신발은 옷과 따로 하나씩 걸쳐요. 가방에 두면 가장 좋은 것을 알아서 써요.'],
       ['내려찍기와 돌진 베기는 창·도끼·둔기·검·쌍검·대검을 들고 써요. 벽이 뚫리면 내려찍기로 잠깐 막고, 뒤에서 쏘는 적에게는 돌진 베기로 붙어요.'],
       ['재료를 덜 들여 만든 건물을 철거하면 실제로 든 만큼만 돌아와요.'],
-      ['도끼·검·대검·쌍검은 만들 때도 쓸 때도 전투 스탯에서 그 칸을 열어야 해요. 아니면 들고 있어도 주먹으로 싸워요. 스탯 트리가 생기기 전에 갖고 있던 무기는 누구나 써요.'],
+      ['도끼·검·대검·쌍검·미늘창·석궁은 만들 때도 쓸 때도 전투 스탯에서 그 칸을 열어야 해요. 아니면 들고 있어도 주먹으로 싸워요. 스탯 트리가 생기기 전에 갖고 있던 무기는 누구나 써요.'],
       [`요리는 스탯이 아니라 ${COOK_TOP}단계 숙련이에요. ${COOK.how}. ${COOK_TOP}단계가 되면 ${COOK.gains(COOK_TOP - 1)}.`],
       ['가방에 둔 옷 가운데 가장 잘 막아 주는 것을 입어요. ', link(ItemId.HideArmor), '과 갑옷은 넣은 재료의 색으로 캐릭터에 보이고, 멘 배낭도 보여요.']],
     tips: [['옷을 만들기 전에 재료를 바꿔 보면 입은 모습이 미리 보여요.']],
@@ -724,11 +733,18 @@ const topics: Entry[] = [
       ['북쪽의 언 호수 한가운데에 호수 주인이 있어요. 잡으면 ', ...cost(LORD_LOOT), `. ${LAKE.RESPAWN_DAYS}일 뒤 다시 나타나요.`]],
     tips: [['서리뿔이 노리면 빨간 줄이 차올라요. 옆으로 비키거나 바위 뒤에 서면 안 맞아요. 호수 주인은 세 줄을 보내니 줄 사이로 피해요.'], ['검은 가죽이나 서리 가죽 옷을 입고, 횃불을 넉넉히 챙겨요.']],
   }),
+  topic('원정지', 'site-heart', '지하 4층 행성의 심장', {
+    what: [['얼음 호수의 남서쪽에 심장 갱도가 있어요. 그 아래예요. 가장 깊은 곳이에요.'], [`재료와 동물이 모두 Lv${TOP_LEVEL}이에요. 갱도 곁만 빼고 늘 뜨거워요. 용암 웅덩이는 건널 수 없어요.`]],
+    from: [[`호수 주인을 한 번 쓰러뜨린 뒤, 채집이나 전투 스탯이 ${HEART.OPEN_AT}인 사람이 길을 열면 팀이 모두 내려가요.`]],
+    uses: [[link(ItemId.HeartStone), ' 광맥, 용암아귀의 ', link(ItemId.MagmaHide), ', 서리철, 흑철, 옛 상자'],
+      ['남쪽의 빈 터에 마지막 주인 심장지기가 있어요. 잡으면 ', ...cost(KEEPER_LOOT), `. ${HEART.RESPAWN_DAYS}일 뒤 다시 나타나요.`]],
+    tips: [['용암아귀가 노리면 발밑에 빨간 원이 여럿 생겨요. 원 밖으로 나가요. 심장지기는 불기둥, 세 갈래 갈라짐, 내려찍기를 돌려 쓰고 체력이 절반 아래면 덜 쉬어요.'], ['불가죽이나 용암 가죽 옷을 입고 내려가요.']],
+  }),
   topic('살아남기', 'pets', '동물 길들이기', {
     what: [['채집 스탯에서 ‘동물 길들이기’를 열면 야생 동물 한 마리를 데리고 다녀요. 다치거나 사라지지 않고, 새로 길들이면 전의 동물은 자연으로 돌아가요.']],
     from: [[`체력을 ${Math.round(PET.WEAK * 100)}% 아래로 줄인 뒤 가까이에서 우클릭하면 가방의 먹이 ${PET.FOOD}개를 줘요. 풀뜯이는 ${petFoodName('grazer')}, 나머지는 ${petFoodName('beast')}예요.`]],
     uses: Object.entries(PET_HELP).map(([kind, help]): Line => [`${ANIMALS[kind as WildKind].name}: ${help}`]),
-    tips: [['레벨이 높은 동물일수록 세게 물어요. 굴곰과 서리뿔은 길들지 않아요.']],
+    tips: [['레벨이 높은 동물일수록 세게 물어요. 굴곰·서리뿔·용암아귀는 길들지 않아요.'], [`채집 ${GATHER_FX.RIDE_AT}의 칸을 열면 J 키(터치는 ‘타기’ 버튼)로 올라타 ${Math.round((PET.RIDE_SPEED - 1) * 100)}% 빨리 다녀요. 맞거나 공격하거나 구르면 내려요.`]],
   }),
   topic('함선과 귀환', 'rocket', '탈출 로켓', {
     icon: ItemId.RocketPadItem,

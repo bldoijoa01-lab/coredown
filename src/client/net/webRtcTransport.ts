@@ -538,6 +538,14 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.tryTune(x, y);
   }
 
+  public requestSpecialize(x: number, y: number, special: string): void {
+    this.sim.trySpecialize(x, y, special);
+  }
+
+  public requestRide(): void {
+    this.sim.tryRide();
+  }
+
   public requestFortifyCore(): void {
     this.sim.tryFortifyCore();
   }
@@ -1009,6 +1017,14 @@ export class WebRtcClientTransport implements IGameTransport {
 
   public requestTuneBuilding(x: number, y: number): void {
     this.sendAction({ type: 'tune_building', x, y });
+  }
+
+  public requestSpecialize(x: number, y: number, special: string): void {
+    this.sendAction({ type: 'specialize_turret', x, y, special });
+  }
+
+  public requestRide(): void {
+    this.sendAction({ type: 'ride' });
   }
 
   public requestFortifyCore(): void {

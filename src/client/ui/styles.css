@@ -1489,6 +1489,9 @@ body {
 .touch-slam { bottom:152px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 112px) !important; }
 .touch-parry { bottom:152px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 192px) !important; }
 .touch-whirl { bottom:232px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 152px) !important; }
+.touch-star { bottom:232px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 72px) !important; }
+.touch-ride { bottom:152px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 272px) !important; }
+.touch-ride[hidden] { display:none; }
 .touch-rush { bottom:72px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 192px) !important; }
 /* 폰은 index.html에서 화면을 넓게 잡아 PC 배치를 그대로 축소한다. 여기서는 손가락으로 누를 것만 키우고 비켜 놓는다. */
 @media (pointer: coarse) {
@@ -1527,7 +1530,7 @@ body {
 }
 /* 낮은 터치 화면의 오른쪽 위: 상호작용 버튼까지 내려오지 않게 일지와 보드를 나란히 둔다. */
 @media (pointer: coarse) and (max-height: 560px) {
-  .top-right-stack { display:grid; grid-template-columns:1fr 1fr; width:136px; }
+  .top-right-stack { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); width:136px; }
   .top-right-stack > * { grid-column:1 / -1; box-sizing:border-box; }
   .top-right-stack .minimap-wrap { --map-size:112px; justify-self:end; }
   .top-right-stack .journal-button { grid-column:auto; width:auto; min-width:0; min-height:36px; padding:2px; }
@@ -1678,8 +1681,8 @@ body {
 #hud-root.focus-play .tip-card { display:none; }
 .held-item-pill button, .recipe-help { pointer-events:auto; background:none; border:1px solid #bacfd348; border-radius:4px; color:#8fd8ff; font:inherit; font-size:11px; cursor:pointer; padding:0 6px; }
 /* 낮은 화면은 단축칸을 가리지 않게 안내서 버튼만 지도 옆에 둔다. */
-@media (max-height:520px) { .dock-actions .handbook-button { position:fixed; right:126px; top:10px; } }
-@media (pointer:coarse) and (max-height:560px) { .dock-actions .handbook-button { position:fixed; right:156px; top:10px; } }
+@media (max-height:520px) { .dock-actions .handbook-button { position:fixed; right:206px; top:10px; } }
+@media (pointer:coarse) and (max-height:560px) { .dock-actions .handbook-button { position:fixed; right:208px; top:10px; } }
 
 .crew-dialog { width: min(470px, calc(100vw - 36px)); }
 .crew-card { border: 1px solid #477471; padding: 10px 12px; margin: 10px 0; }
@@ -1978,7 +1981,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 
 /* 골라 만들기·손질: 재료 줄과 넣는 칸. 제작 창과 같은 나무 바탕을 쓴다. */
 .lv { display:inline-block; margin-left:5px; padding:0 4px; font:400 10px/14px inherit; font-size:10px; line-height:14px; text-decoration:none; text-shadow:none; color:#1d120c; background:#b9ad95; }
-.lv2 { background:#a5cf62; } .lv3 { background:#7ec8e8; } .lv4 { background:#c9a2ef; } .lv5 { background:#ffdb75; } .lv6 { background:#ff9d6b; } .lv7 { background:#ff8fa9; } .lv8 { background:#6ff0e0; } .lv9 { background:#f3f7ff; }
+.lv2 { background:#a5cf62; } .lv3 { background:#7ec8e8; } .lv4 { background:#c9a2ef; } .lv5 { background:#ffdb75; } .lv6 { background:#ff9d6b; } .lv7 { background:#ff8fa9; } .lv8 { background:#6ff0e0; } .lv9 { background:#f3f7ff; } .lv10 { background:#ff7355; }
 .slot-btn .lv { position:absolute; z-index:1; top:4px; right:4px; margin:0; font-size:9px; line-height:12px; padding:0 3px; pointer-events:none; }
 .lot-row { position:relative; isolation:isolate; display:flex; align-items:center; gap:8px; width:189px; min-height:45px; margin-bottom:3px; padding:5px 8px; border:0; background:none; text-align:left; }
 .lot-row::before, .part-slot::before { content:''; position:absolute; inset:0; z-index:-1; border:6px solid transparent; border-image:var(--hole) 6 fill / 6px stretch; }
@@ -2104,7 +2107,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 .tree-xp i { display:block; height:100%; background:#8fbe5c; }
 /* 트리 뒤는 밤하늘 아래 숲 흙: 옅은 점이 박힌 어두운 판. */
 .tree-view { flex:1; min-width:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; background:radial-gradient(circle at 12% 45%, #4d6a3440, transparent 46%), radial-gradient(#ffffff0a 1px, transparent 1.5px) 0 0/14px 14px, #1a110bd0; box-shadow:inset 0 0 0 2px #0c070480; }
-.tree-board { position:relative; width:1144px; height:236px; }
+.tree-board { position:relative; width:1358px; height:236px; }
 .tree-board svg { position:absolute; inset:0; shape-rendering:crispEdges; }
 .tree-board path { fill:none; stroke-width:4; }
 .tree-board .under { stroke:#0b0603; stroke-width:8; }
@@ -2156,6 +2159,13 @@ button.dawn-card:active { transform:translateY(-4px); }
 @media (pointer: coarse) { .job-box footer button, .me-job.pick { min-height:44px; } }
 @media (max-width: 760px) { .job-list { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 
+/* 포탑 특화 고르기와 걸작 표시 */
+.special-row { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
+.special-row .btn { display:block; padding:8px 4px; line-height:1.3; white-space:nowrap; }
+.special-row small { display:block; margin-top:2px; font-size:10px; opacity:.85; }
+.slot-btn.master { box-shadow:inset 0 0 0 2px #ffdb75; }
+.craft-luck { align-self:stretch; font-size:10px; color:#ffdb75; }
+
 /* 시계: 미니맵 왼쪽의 둥근 게이지. 그 아래에 오늘 밤 예고를 작게 둔다. */
 .sky-row { display:flex; align-items:flex-start; gap:8px; }
 .sky-row > .minimap-wrap { pointer-events:auto; }
@@ -2175,6 +2185,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 .minimap-wrap .sky-caption:empty { display:none; }
 @media (pointer: coarse) and (max-height: 560px) {
   .sky-row { justify-self:end; width:max-content; }
+  .top-right-stack > .panel.sky-note { justify-self:end; width:max-content; }
   .sky-row > .minimap-wrap { --map-size:112px; }
   .sky-dial { width:52px; height:52px; }
   .sky-dial img { width:12px; height:12px; }

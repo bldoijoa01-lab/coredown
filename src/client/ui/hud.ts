@@ -1,7 +1,7 @@
 import { SkyClock } from './skyClock';
 import type { Inventory } from '../../core/items/inventory';
 import { CLIMATE, CLIMATES } from '../../core/simulation/climate';
-import { trimSlots, wornSlot, forgeText } from '../../core/combat/forge';
+import { trimSlots, wornSlot, forgeText, weaponFor } from '../../core/combat/forge';
 import { characterSignature, renderCharacterPanel } from './characterPanel';
 import { benchSignature, levelTag, newBenchState, renderAssembleBench, renderProcessBench } from './assembleBench';
 import { forgeLevel } from '../../core/combat/crafted';
@@ -41,7 +41,7 @@ import type { SlotRef } from '../../core/simulation/playerState';
 import {
   BALANCE,
   BIOME_NAMES,
-  DEEP, LAKE,
+  floorName, wardenName,
   openedByCore,
   openedByEra,
   CORE_LEVELS,
@@ -677,7 +677,7 @@ export class Stage1Hud {
     const e = big.find((x) => x.boss) ?? big[0];
     this.bossBar.hidden = !e || this.showFullMap;
     if (!e) { this.bossShown = -1; return; }
-    const name = e.hive ? '둥지 여왕' : e.boss ? BOSS_NAMES[e.boss] : e.den ? '괴수 굴 주인' : e.warden ? (e.kind === 'frosthorn' ? '호수 주인' : '굴 주인') : '공성 대장';
+    const name = e.hive ? '둥지 여왕' : e.boss ? BOSS_NAMES[e.boss] : e.den ? '괴수 굴 주인' : e.warden ? wardenName(e.kind) : '공성 대장';
     if (this.bossShown !== e.id) {
       this.bossShown = e.id;
       const title = document.createElement('b'); title.textContent = `⚠ ${name}`;
@@ -855,6 +855,7 @@ export class Stage1Hud {
       placeable: held.placesObject !== TileObjectType.None,
       shipIdle: sim.hasShipBase && !sim.coreCoord,
       skills: sim.skillsOf(),
+      ride: sim.player.riding ? '내리기' : sim.canRide() ? '타기' : undefined,
     });
     // 마우스를 쓰는 중에는 키보드로도 된다는 것을 알려 준다.
     const shown = isKeyboardMode()
@@ -1061,7 +1062,7 @@ export class Stage1Hud {
     const known = this.lastWeather?.sim === sim ? this.lastWeather.weather : 'clear';
     if (known !== sim.weather) this.showToast(`함선 AI · ${WEATHER_NOTICES[sim.weather]}`, 4);
     this.lastWeather = { sim, weather: sim.weather };
-    const caption = keyLabel(`${sim.player.layer <= LAKE.LAYER ? '얼음 호수' : sim.player.layer <= DEEP.LAYER ? '검은 굴' : BIOME_NAMES[tile.biome]} · M`);
+    const caption = keyLabel(`${floorName(sim.player.layer) ?? BIOME_NAMES[tile.biome]} · M`);
     if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
     this.renderSettings(sim, visualSig);
     this.buildingPanel.update(sim);
@@ -1528,23 +1529,23 @@ export class Stage1Hud {
     }
   }
 
-  private describeItemShort(id: number, sim?: GameSimulation): string {
+  private describeItemShort(id: number, sim?: GameSimulation, stack?: ItemStack): string {
     if (id === 0) return '';
     const itemId = id as ItemId;
     const def = getItemDefinition(itemId);
-    const weapon = getWeaponByItemId(itemId);
+    const weapon = stack ? weaponFor(stack) : getWeaponByItemId(itemId);
     if (weapon) {
       if (weapon.kind === 'ranged') {
         const ammoCount =
           weapon.ammoId !== ItemId.None && sim ? sim.player.inventory.countOf(weapon.ammoId) : 0;
         const dmgTxt =
           (weapon.pelletCount ?? 1) > 1
-            ? `피해 ${weapon.damage}×${weapon.pelletCount}`
-            : `피해 ${weapon.damage}`;
+            ? `피해 ${Math.round(weapon.damage)}×${weapon.pelletCount}`
+            : `피해 ${Math.round(weapon.damage)}`;
         return weapon.ammoId !== ItemId.None ? `${dmgTxt} · 탄약 ${ammoCount}` : dmgTxt;
       }
       if (weapon.kind === 'melee_arc' || weapon.kind === 'melee_thrust') {
-        return `근접 피해 ${weapon.damage} · 사거리 ${weapon.range}`;
+        return `근접 피해 ${Math.round(weapon.damage)} · 사거리 ${Math.round(weapon.range * 10) / 10}`;
       }
       if (weapon.kind === 'thrown_explosive') {
         return `폭발 ${weapon.damage} · 반경 ${weapon.blastRadius}`;
@@ -1592,6 +1593,8 @@ export class Stage1Hud {
         return `전기 ${BALANCE.POWER_VIBRATION_SENSOR_WATTS}W 사용 · 감지 ${BALANCE.VIBRATION_SENSOR_RADIUS}/노출 ${BALANCE.VIBRATION_SENSOR_FORCE_SURFACE_RADIUS}`;
       case ItemId.DecoyBeaconItem:
         return `전기 ${BALANCE.POWER_DECOY_BEACON_WATTS}W 사용 · 유인 ${BALANCE.DECOY_BEACON_LURE_RADIUS}타일`;
+      case ItemId.GreatWallItem:
+        return `방벽 HP ${BALANCE.GREAT_WALL_MAX_HP}`;
       case ItemId.SteelWallItem:
         return `방벽 HP ${BALANCE.STEEL_WALL_MAX_HP}`;
       case ItemId.ReinforcedWallItem:
@@ -1677,7 +1680,7 @@ export class Stage1Hud {
 
     if (heldSlot.id !== 0 && heldSlot.count > 0) {
       const heldDef = getItemDefinition(heldSlot.id);
-      const detail = this.describeItemShort(heldSlot.id, sim) || `보유 ${heldSlot.count}개`;
+      const detail = this.describeItemShort(heldSlot.id, sim, heldSlot) || `보유 ${heldSlot.count}개`;
       const itemPill = document.createElement('div');
       itemPill.className = 'held-item-pill';
       itemPill.title = `${heldDef.displayName} — ${detail}`;
@@ -2469,13 +2472,14 @@ return;
       btn.innerHTML = `<span class="slot-key">${keyLabel}</span>`;
     }
     if (id !== 0 && count > 0) {
-      const shortDesc = this.describeItemShort(id, sim);
+      const shortDesc = this.describeItemShort(id, sim, stack);
       btn.title = shortDesc
         ? `${def.displayName} ×${count} — ${shortDesc}`
         : `${def.displayName} ×${count}`;
       if (forge) {
-        btn.title = `${forge.name ? `‘${forge.name}’ ` : ''}${def.displayName} — ${forgeText(forge)} (만든 사람 ${forge.by})`;
+        btn.title = `${forge.master ? '★ 걸작 ' : ''}${forge.name ? `‘${forge.name}’ ` : ''}${def.displayName} — ${forgeText(forge)} (만든 사람 ${forge.by})`;
         btn.classList.add('forged');
+        btn.classList.toggle('master', !!forge.master);
       }
       const icon = document.createElement('img');
       icon.className = 'slot-icon';

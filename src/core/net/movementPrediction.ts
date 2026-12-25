@@ -5,7 +5,7 @@ import type { PlayerInputState } from '../simulation/playerState';
  * 참가자가 옮겨 갈 수 있는 거리. 1초에 SPEED칸씩 쌓이고 움직인 만큼 줄어든다.
  * 회선이 밀렸다가 위치가 여러 번에 나뉘어 도착해도 그동안 걸은 만큼은 모두 받아들인다.
  */
-export const CLAIM_BUDGET = { START: 30, MAX: 75, SPEED: 9 } as const;
+export const CLAIM_BUDGET = { START: 30, MAX: 75, SPEED: 13 } as const;
 export const CLAIM_BLOCKED_SECONDS = 0.5;
 
 /**

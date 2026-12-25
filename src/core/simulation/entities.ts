@@ -8,7 +8,7 @@ import type { NestArchetypeId, NestModifierId, NestSizeTier } from './nestCatalo
 
 export type EnemyKind = 'charger' | 'burrower' | 'attracted' | 'flyer' | 'tank' | 'spore' | WildKind;
 /** 야생 동물(`wildlife.ts`). */
-export type WildKind = 'grazer' | 'beast' | 'rockback' | 'spitter' | 'firemane' | 'cavebear' | 'frosthorn';
+export type WildKind = 'grazer' | 'beast' | 'rockback' | 'spitter' | 'firemane' | 'cavebear' | 'frosthorn' | 'magmaw';
 
 export type CoreModuleId = 'scanner' | 'barrier' | 'repair_drone';
 
@@ -91,13 +91,16 @@ export interface EnemyEntity {
   rare?: boolean;
   /** 야생 동물. 습격 수에 들지 않도록 `isNestGuard`도 함께 켠다. */
   wild?: boolean;
-  /** 지하 2층의 굴 주인이나 지하 3층의 호수 주인(종류로 가른다). */
+  /** 지하 2~4층의 주인(굴 주인·호수 주인·심장지기, 종류로 가른다). */
   warden?: boolean;
   /** 야생 동물의 레벨. 기지에서 먼 곳일수록 높다. */
   lv?: number;
   /** 불갈기가 지금 하는 일과 남은 초. 방향은 `heading`이다. */
   prowl?: 'aim' | 'dash' | 'rest';
   prowlLeft?: number;
+  /** 심장지기가 지금 쓰는 공격과, 불기둥이 솟을 자리. */
+  act?: 'burst' | 'crack' | 'pound';
+  spots?: { readonly x: number; readonly y: number }[];
   /** 배우기의 연습 상대: 이 사람만 쫓는다. `wild`도 함께 켠다. */
   lesson?: string;
   /** 맞아서 달아나거나(초식) 화난(맹수) 남은 초. */

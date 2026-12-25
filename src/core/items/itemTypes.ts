@@ -212,6 +212,13 @@ export enum ItemId {
   Halberd = 172,
   Coat = 173,
   SteamTurretItem = 174,
+  /** 행성의 심장에서 나는 전설 재료. */
+  HeartStone = 175,
+  MagmaHide = 176,
+  Crossbow = 177,
+  /** 보스의 부위로 만드는 무기. */
+  BeastBlade = 178,
+  GreatWallItem = 179,
 }
 
 export interface ItemDefinition {
@@ -243,6 +250,8 @@ export interface Forge {
   readonly keen?: true;
   /** 특성만 얹는 덤 재료(제작 30). */
   readonly extra?: { readonly id: ItemId; readonly lv: number };
+  /** 걸작(제작 60). 더 세고 오래가고 특성도 세다. */
+  readonly master?: true;
   /** 요리: 만든 사람의 요리 숙련 단계. 1이면 적지 않는다. */
   readonly cook?: number;
 }
@@ -250,7 +259,7 @@ export interface Forge {
 export interface ItemStack {
   id: ItemId;
   count: number;
-  /** 재료 레벨(1~5). 1이면 적지 않는다. */
+  /** 재료 레벨(1~10). 1이면 적지 않는다. */
   lv?: number;
   forge?: Forge;
 }
@@ -816,6 +825,11 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.Halberd]: { id: ItemId.Halberd, displayName: '미늘창', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ffd9a0' },
   [ItemId.Coat]: { id: ItemId.Coat, displayName: '탐험복', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d8b48a' },
   [ItemId.SteamTurretItem]: { id: ItemId.SteamTurretItem, displayName: '증기 포탑', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Turret, color: '#cfd9de' },
+  [ItemId.HeartStone]: { id: ItemId.HeartStone, displayName: '심장석', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ff6a3d' },
+  [ItemId.MagmaHide]: { id: ItemId.MagmaHide, displayName: '용암 가죽', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#8a2f1f' },
+  [ItemId.Crossbow]: { id: ItemId.Crossbow, displayName: '석궁', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#c9a878' },
+  [ItemId.BeastBlade]: { id: ItemId.BeastBlade, displayName: '괴수검', category: ItemCategory.Weapon, maxStack: 1, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#ff8f6a' },
+  [ItemId.GreatWallItem]: { id: ItemId.GreatWallItem, displayName: '거대 방벽', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.GreatWall, color: '#7f93b5' },
   [ItemId.FireHide]: { id: ItemId.FireHide, displayName: '불가죽', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d9532c' },
   [ItemId.Meat]: { id: ItemId.Meat, displayName: '고기', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d8656a' },
   [ItemId.Claw]: { id: ItemId.Claw, displayName: '발톱', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#dcd6c4' },

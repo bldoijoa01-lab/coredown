@@ -26,9 +26,9 @@ export const WILD = {
   ANGRY_SECONDS: 6,
   /** 그 지역의 동물이 갈퀴늑대 대신 나올 확률. */
   LOCAL_CHANCE: 0.65,
-  /** 레벨 1~9의 체력과 공격 배수. */
-  HP: [1, 1.25, 2, 2.8, 4, 5.2, 6.6, 8.2, 10],
-  DAMAGE: [1, 1.2, 1.67, 2.1, 2.67, 3.1, 3.5, 3.95, 4.4],
+  /** 레벨 1~10의 체력과 공격 배수. */
+  HP: [1, 1.25, 2, 2.8, 4, 5.2, 6.6, 8.2, 10, 12.5],
+  DAMAGE: [1, 1.2, 1.67, 2.1, 2.67, 3.1, 3.5, 3.95, 4.4, 4.9],
   /** 독꼬리가 독을 뱉는 거리와 구름이 남는 초. */
   SPIT_RANGE: 6.5,
   SPIT_SECONDS: 2.5,
@@ -48,6 +48,15 @@ export const WILD = {
   CRACK_WIDTH: 0.7,
   CRACK_REST: 1.2,
   CRACK_FAN: 0.5,
+  /** 용암아귀가 발밑에서 터뜨리는 불기둥: 노리는 초, 반지름, 수, 덤비는 거리, 쉬는 초. */
+  BURST_AIM: 1,
+  BURST_RADIUS: 1.35,
+  BURSTS: 3,
+  BURST_RANGE: 8,
+  BURST_REST: 1.3,
+  /** 심장지기는 더 많이 터뜨리고, 체력이 절반 아래면 쉬는 시간이 준다. */
+  KEEPER_BURSTS: 7,
+  KEEPER_HURRY: 0.55,
   HEAT_RANGE: 1.5,
   HEAT_DAMAGE: 2,
 } as const;
@@ -66,6 +75,8 @@ export const ANIMALS: Record<WildKind, AnimalSpec> = {
   cavebear: { name: '굴곰', hp: 210, damage: 15, speed: 2.7, radius: 0.65, cooldown: 1.4, sight: 6 },
   /** 지하 3층에만 산다. 땅을 찍어 얼음을 한 줄로 갈라 보낸다. */
   frosthorn: { name: '서리뿔', hp: 190, damage: 16, speed: 3.1, radius: 0.6, cooldown: 1.6, sight: 7.5 },
+  /** 행성의 심장에만 산다. 발밑의 땅을 달궈 불기둥을 터뜨린다. */
+  magmaw: { name: '용암아귀', hp: 220, damage: 17, speed: 2.9, radius: 0.62, cooldown: 1.6, sight: 8 },
 };
 export const isAnimal = (kind: string): kind is WildKind => kind in ANIMALS;
 /** 지역마다 사는 사나운 동물. 없는 지역에는 갈퀴늑대만 있다. */
@@ -73,6 +84,10 @@ export const LOCAL_BEAST: Partial<Record<BiomeType, WildKind>> = {
   [BiomeType.ShallowRocks]: 'rockback', [BiomeType.DeepRocks]: 'rockback', [BiomeType.GlowingForest]: 'spitter', [BiomeType.VolcanicZone]: 'firemane',
 };
 /** 큰 짐승. 채집 '큰 짐승 손질'이면 재료가 하나씩 더 나온다. */
-export const BIG_BEASTS: ReadonlySet<string> = new Set<WildKind>(['rockback', 'firemane', 'cavebear', 'frosthorn']);
+export const BIG_BEASTS: ReadonlySet<string> = new Set<WildKind>(['rockback', 'firemane', 'cavebear', 'frosthorn', 'magmaw']);
+/** 지금 쓰는 공격. 심장지기는 셋을 돌려 쓰고, 나머지는 종류마다 하나다. 화면의 예고와 판정이 같이 쓴다. */
+export type WildAct = 'burst' | 'crack' | 'pound';
+export const KEEPER_ACTS: readonly WildAct[] = ['burst', 'crack', 'pound'];
+export const wildAct = (e: { readonly kind: string; readonly act?: WildAct }): WildAct | null => e.act ?? (e.kind === 'frosthorn' ? 'crack' : e.kind === 'cavebear' ? 'pound' : e.kind === 'magmaw' ? 'burst' : null);
 /** 서리뿔이 보내는 얼음 줄기의 방향들. 화면의 예고와 판정이 같이 쓴다. */
 export const crackAngles = (heading: number, warden: boolean): number[] => (warden ? [heading - WILD.CRACK_FAN, heading, heading + WILD.CRACK_FAN] : [heading]);

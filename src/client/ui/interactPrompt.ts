@@ -2,7 +2,8 @@ import { carcassName, isGatherable, sureOf } from '../../core/simulation/gatheri
 import { DAY_EVENTS } from '../../core';
 import { ANIMALS, isAnimal } from '../../core/simulation/wildlife';
 import { PET, petFood, petFoodName } from '../../core/simulation/pets';
-import { DEEP, ELEVATOR_COST, LAKE } from '../../core/simulation/underground';
+import { ELEVATOR_COST, FLOORS } from '../../core/simulation/underground';
+import { withParticle } from '../../core/simulation/bosses';
 import { tileKey } from '../../core/world/coords';
 import { CROPS, FARM, HARVEST_YIELD, POT_SERVINGS } from '../../core/simulation/farming';
 import {
@@ -82,9 +83,8 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
   if (object === TileObjectType.DeepShaft) {
-    const ice = sim.iceShaftAt(), lake = coord.layer === DEEP.LAYER && coord.x === ice?.x && coord.y === ice.y;
-    const open = lake ? sim.elevator?.lake : sim.elevator?.deep, stats = Math.max(sim.statLevel('gather'), sim.statLevel('combat')), need = lake ? LAKE.OPEN_AT : DEEP.OPEN_AT;
-    const status = coord.layer <= DEEP.LAYER && !lake ? '올라가기' : open ? `${lake ? '얼음 호수' : '검은 굴'}로 내려가기` : lake && sim.elevator?.warden === undefined ? '굴 주인을 먼저 쓰러뜨리기' : stats >= need ? '길 열기' : `채집이나 전투 ${need} 필요`;
+    const way = sim.shaftFloor(coord), floor = way?.floor, above = floor && FLOORS[FLOORS.indexOf(floor) - 1];
+    const status = !way || !floor || way.up ? '올라가기' : sim.elevator?.[floor.open] ? `‘${floor.name}’ 내려가기` : above && sim.elevator?.[above.slain] === undefined ? `${withParticle(above.boss, '을', '를')} 먼저 쓰러뜨리기` : sim.canOpenFloor(floor) ? '길 열기' : `채집이나 전투 ${floor.at.OPEN_AT} 필요`;
     if (!inReach) return hovered ? { ...at, items: [], key: '', action: status } : null;
     return { ...at, items: [], key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }

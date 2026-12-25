@@ -18,13 +18,13 @@ export const CLIMATE_OF: Partial<Record<BiomeType, Climate>> = {
   [BiomeType.VolcanicZone]: 'heat', [BiomeType.DeepRocks]: 'cold', [BiomeType.GlowingForest]: 'toxin',
 };
 export const CLIMATES: Record<Climate, { readonly name: string; readonly icon: string; readonly place: string; readonly wear: string }> = {
-  heat: { name: '더위', icon: '🔥', place: '화산', wear: '불가죽' },
+  heat: { name: '더위', icon: '🔥', place: '뜨거운 땅', wear: '불가죽이나 용암 가죽' },
   cold: { name: '추위', icon: '❄', place: '차가운 땅', wear: '무두질 가죽이나 가죽' },
   toxin: { name: '독기', icon: '☣', place: '발광 숲', wear: '껍질이나 독샘' },
 };
 /** 옷에 넣었을 때 막아 주는 날씨와 그 힘(1이면 겉감 하나로 다 막는다). */
 export const SHELTER: Partial<Record<ItemId, readonly [Climate, number]>> = {
-  [ItemId.FireHide]: ['heat', 1],
+  [ItemId.FireHide]: ['heat', 1], [ItemId.MagmaHide]: ['heat', 1],
   [ItemId.Leather]: ['cold', 1], [ItemId.DarkHide]: ['cold', 1], [ItemId.FrostHide]: ['cold', 1], [ItemId.Hide]: ['cold', 0.7], [ItemId.StormFeather]: ['cold', 1],
   [ItemId.Carapace]: ['toxin', 1], [ItemId.VenomSac]: ['toxin', 1], [ItemId.QueenSac]: ['toxin', 1],
 };

@@ -1,4 +1,6 @@
-import { ANIMALS, crackAngles, WILD, isAnimal } from '../../core/simulation/wildlife';
+import { ANIMALS, crackAngles, WILD, isAnimal, wildAct } from '../../core/simulation/wildlife';
+import { SKILLS } from '../../core/simulation/skills';
+import { wardenName } from '../../core/simulation/underground';
 import { isGatherable } from '../../core/simulation/gathering';
 import { standsOut } from '../input/gatherWalk';
 import { BOSS } from '../../core/simulation/bosses';
@@ -41,7 +43,7 @@ import { ChunkLayer } from './chunkLayer';
 import { GroundTone } from './groundTone';
 import { Clips, HIT_SEC, LUNGE_SEC, PlayerMotion, easeOutBack, easeOutCubic, enemyPose, turnToward, type EnemyMotion } from './motion';
 import { HeldEquipment } from './heldEquipment';
-import { ObjectLayer } from './objectLayer';
+import { ObjectLayer, type VisibleLight } from './objectLayer';
 import type { PlayerState } from '../../core/simulation/playerState';
 import { DioramaFilter, HearthLayer } from './diorama';
 import { PondLayer } from './ponds';
@@ -115,7 +117,11 @@ const GATHER_GLOW = 5;
 const HITSTOP_SEC = 0.07;
 /** 동물의 이름표가 보이는 거리(칸)와 레벨마다의 색(`styles.css`의 .lv와 같다). */
 const LEVEL_TAG_RANGE = 12;
-const LEVEL_COLORS = ['#dfe6e2', '#a5cf62', '#7ec8e8', '#c9a2ef', '#ffdb75', '#ff9d6b', '#ff6f91', '#6ff0e0', '#f3f7ff'] as const;
+const LEVEL_COLORS = ['#dfe6e2', '#a5cf62', '#7ec8e8', '#c9a2ef', '#ffdb75', '#ff9d6b', '#ff6f91', '#6ff0e0', '#f3f7ff', '#ff7355'] as const;
+
+/** 타고 있을 때 앉은 높이와, 별 떨구기로 뛰어오른 높이. */
+const RIDE_LIFT = 9;
+const airOf = (p: PlayerState): number => (p.riding ? RIDE_LIFT : 0) + (p.starTimer > 0 ? Math.sin(Math.min(1, p.starTimer / SKILLS.star.seconds) * Math.PI) * 46 : 0);
 
 type PetVisual = Pick<EnemyVisual, 'sprite' | 'x' | 'y' | 'motion'> & { tag: Container };
 
@@ -550,6 +556,7 @@ export class PixiRenderer {
     this.findWorkers(sim);
     this.syncPlayerVisual(sim, dt);
     this.work(sim.player, this.heldEquipment, this.playerSprite, dt);
+    this.heldEquipment.sprite.y -= airOf(sim.player);
     if (this.playerMotion.rolling) this.heldEquipment.sprite.visible = false;
     this.syncRemotePlayers(sim, dt);
     this.syncEnemies(sim, dt);
@@ -632,9 +639,8 @@ export class PixiRenderer {
       sim.player.x,
       sim.player.y,
       // 버섯 스튜의 밤눈과 광부 헬멧의 머리등: 내 캐릭터 둘레가 밝아진다.
-      sim.player.foodBuff === 'stew' || sim.player.inventory.countOf(ItemId.MinerHelmet) > 0
-        ? [...this.objectLayer.visibleLights, { worldX: sim.player.x, worldY: sim.player.y, radiusTiles: 8, colorHex: '#9ff5df', bloomHex: 0x6fe8cc, intensity: 0.75, flickerSeed: 1 }]
-        : this.objectLayer.visibleLights,
+      [...this.objectLayer.visibleLights, ...this.emberLights(sim), ...(sim.player.foodBuff === 'stew' || sim.player.inventory.countOf(ItemId.MinerHelmet) > 0
+        ? [{ worldX: sim.player.x, worldY: sim.player.y, radiusTiles: 8, colorHex: '#9ff5df', bloomHex: 0x6fe8cc, intensity: 0.75, flickerSeed: 1 }] : [])],
     );
     if (this.atmosphere.effectsEnabled) {
       this.castShadows.update(this.objectLayer.container, this.objectLayer.visibleLights, time, this.atmosphere.darkness,
@@ -1240,6 +1246,7 @@ export class PixiRenderer {
     this.playerSprite.y = (sim.player.y + 0.15) * TILE_PX + bob;
     this.playerSprite.zIndex = (sim.player.y + 0.15) * 100;
     this.playerMotion.apply(this.playerSprite, sim.player, this.animTime, this.walkAnimTime, dt);
+    this.playerSprite.y -= airOf(sim.player);
     if (sim.player.isDashing || sim.player.rushTimer > 0) this.spawnAfterimage(this.playerSprite, dt);
 
     if (sim.player.hurtFlashTimer > 0) {
@@ -1340,6 +1347,7 @@ export class PixiRenderer {
       vis.sprite.y = (vis.y + 0.15) * TILE_PX - (p.isMoving ? Math.abs(Math.sin(vis.walk)) * 1.1 : 0);
       vis.sprite.zIndex = (vis.y + 0.15) * 100;
       vis.motion.apply(vis.sprite, p, this.animTime, vis.walk, dt);
+      vis.sprite.y -= airOf(p);
       vis.sprite.tint =
         p.hurtFlashTimer > 0
           ? 0xff7070
@@ -1348,11 +1356,12 @@ export class PixiRenderer {
             : p.visorColor ? 0xffffff : parseInt(p.color.slice(1), 16);
       vis.sprite.alpha = p.isDashing || p.rushTimer > 0 ? 0.78 : 1.0;
       this.work(p, vis.held, vis.sprite, dt);
+      vis.held.sprite.y -= airOf(p);
       if (vis.motion.rolling) vis.held.sprite.visible = false;
 
       vis.label.set(sim.nights ? `Lv.${sim.playerLevel(p.id)} ${p.name}` : p.name, p.visorColor ?? p.color, p.lifeState === 'downed', this.worldContainer.scale.x);
       vis.label.x = vis.x * TILE_PX;
-      vis.label.y = vis.y * TILE_PX - 21;
+      vis.label.y = vis.y * TILE_PX - 21 - (p.riding ? RIDE_LIFT : 0);
       vis.label.zIndex = (vis.y + 0.5) * 100 + 20;
     }
 
@@ -1369,6 +1378,13 @@ export class PixiRenderer {
   }
 
 
+  /** 용암아귀와 달아오른 자리는 스스로 빛나, 어두운 지하에서도 예고가 보인다. */
+  private emberLights(sim: GameSimulation): VisibleLight[] {
+    const glow = (x: number, y: number, radiusTiles: number, seed: number): VisibleLight => ({ worldX: x, worldY: y, radiusTiles, colorHex: '#ff9a5a', bloomHex: 0xff5a2c, intensity: 0.8, flickerSeed: seed });
+    return sim.enemies.flatMap((e) => e.kind !== 'magmaw' || e.layer !== sim.player.layer || Math.hypot(e.x - sim.player.x, e.y - sim.player.y) > 24 ? []
+      : [glow(e.x, e.y - 0.3, e.warden ? 7 : 3.6, e.id), ...(e.prowl === 'aim' ? e.spots ?? [] : []).map((s, i) => glow(s.x, s.y, 2.4, e.id + i))]);
+  }
+
   /** 보스의 큰 공격이 닿을 곳을 바닥에 빨갛게 미리 보여 준다. */
   private drawBossWarnings(sim: GameSimulation): void {
     const g = this.bossGraphics;
@@ -1383,12 +1399,29 @@ export class PixiRenderer {
         g.circle(e.x * TILE_PX, e.y * TILE_PX, r).fill({ color: 0xff3b30, alpha: pulse * 0.7 }).stroke({ width: 2, color: 0xfff2c2, alpha: 0.95 });
         g.circle(e.x * TILE_PX, e.y * TILE_PX, r * (e.attackTimer / 0.45)).stroke({ width: 1.5, color: 0xff3b30, alpha: 1 });
       }
-      if (e.kind === 'cavebear' && e.prowl === 'aim') {
+      const act = wildAct(e);
+      if (act === 'pound' && e.prowl === 'aim') {
         // 굴곰이 내려찍을 자리. 원이 다 차면 찍는다.
         const r = WILD.POUND_RANGE * (e.warden ? 1.35 : 1) * TILE_PX, full = 1 - Math.max(0, Math.min(1, (e.prowlLeft ?? 0) / WILD.REAR_SECONDS));
         g.circle(e.x * TILE_PX, e.y * TILE_PX, r).fill({ color: 0xff3b30, alpha: pulse * 0.45 }).stroke({ width: 2, color: 0xfff2c2, alpha: 0.9 });
         g.circle(e.x * TILE_PX, e.y * TILE_PX, r * full).fill({ color: 0xff3b30, alpha: 0.28 });
-      } else if (e.kind === 'frosthorn' && e.heading !== undefined && (e.prowl === 'aim' || e.prowl === 'rest')) {
+      } else if (act === 'burst') {
+        // 불기둥이 솟을 자리. 원이 다 차면 터진다.
+        const aim = e.prowl === 'aim', left = Math.max(0, e.prowlLeft ?? 0), full = 1 - Math.min(1, left / WILD.BURST_AIM), fade = aim ? 0 : Math.max(0, 1 - (WILD.BURST_REST * (e.warden && e.hp < e.maxHp / 2 ? WILD.KEEPER_HURRY : 1) - left) / 0.45), r = WILD.BURST_RADIUS * TILE_PX;
+        if (e.prowl === 'aim' || (e.prowl === 'rest' && fade > 0)) for (const s of e.spots ?? []) {
+          const x = s.x * TILE_PX, y = s.y * TILE_PX;
+          if (aim) {
+            g.circle(x, y, r).fill({ color: 0xff3b30, alpha: pulse * 0.5 }).stroke({ width: 1.5, color: 0xfff2c2, alpha: 0.9 });
+            g.circle(x, y, r * full).fill({ color: 0xff7a2a, alpha: 0.4 });
+          } else {
+            g.circle(x, y, r).fill({ color: 0xff5a1e, alpha: 0.4 * fade });
+            for (const [dx, w, h] of [[-9, 6, 18], [6, 7, 24], [-3, 9, 34]] as const) {
+              const top = Math.round(h * Math.min(1, fade * 1.6));
+              g.rect(Math.round(x + dx), Math.round(y - top), w, top + 4).fill({ color: 0xff7a2a, alpha: 0.9 }).rect(Math.round(x + dx + 2), Math.round(y - top * 0.8), w - 4, top * 0.8 + 3).fill({ color: 0xffe08a, alpha: 0.95 });
+            }
+          }
+        }
+      } else if (act === 'crack' && e.heading !== undefined && (e.prowl === 'aim' || e.prowl === 'rest')) {
         // 얼음이 갈라질 줄. 노리는 동안 차오르고, 터지면 얼음 가시가 솟았다 스러진다.
         const aim = e.prowl === 'aim', left = Math.max(0, e.prowlLeft ?? 0), full = aim ? 1 - Math.min(1, left / WILD.CRACK_AIM) : 1, burst = aim ? 0 : Math.max(0, 1 - (WILD.CRACK_REST - left) / 0.55);
         if (aim || burst > 0) for (const angle of crackAngles(e.heading, !!e.warden)) {
@@ -1518,7 +1551,7 @@ export class PixiRenderer {
       // 공성 대장은 크고 붉게 보인다.
       const size = e.hive ? 3.6 : e.den ? 2.2 : e.warden ? 1.7 : e.boss === 'mother' ? 3.2 : e.boss ? 2.4 : e.leader ? 1.7 : e.rare ? 1.35 : 1;
       vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
-      if (e.lv && isAnimal(e.kind) && !vis.tag) { vis.tag = this.animalTag(e.warden ? (e.kind === 'frosthorn' ? '호수 주인' : '굴 주인') : `${e.rare ? '빛나는 ' : ''}${ANIMALS[e.kind].name}`, e.lv); this.crispWorld.addChild(vis.tag); }
+      if (e.lv && isAnimal(e.kind) && !vis.tag) { vis.tag = this.animalTag(e.warden ? wardenName(e.kind) : `${e.rare ? '빛나는 ' : ''}${ANIMALS[e.kind].name}`, e.lv); this.crispWorld.addChild(vis.tag); }
       if (vis.tag) {
         vis.tag.visible = Math.hypot(e.x - sim.player.x, e.y - sim.player.y) <= LEVEL_TAG_RANGE;
         vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX + (e.kind === 'rockback' ? 11 : 5) + (e.rare ? 2 : 0));
@@ -1555,17 +1588,21 @@ export class PixiRenderer {
       }
       const m = vis.motion, fromX = vis.x, fromY = vis.y;
       if (Math.hypot(pet.x - vis.x, pet.y - vis.y) > 4) { vis.x = pet.x; vis.y = pet.y; } else { vis.x += (pet.x - vis.x) * lerp; vis.y += (pet.y - vis.y) * lerp; }
+      // 타고 있으면 주인의 그림과 꼭 붙어 움직인다.
+      const rider = sim.getPlayer(pet.owner), ridden = !!rider?.riding, seat = !ridden ? undefined : pet.owner === sim.localPlayerId ? rider : this.remotePlayerVisuals.get(pet.owner);
+      if (seat) { vis.x = seat.x; vis.y = seat.y; }
       if (dt > 0) { m.speed += (Math.min(8, Math.hypot(vis.x - fromX, vis.y - fromY) / dt) - m.speed) * (1 - Math.exp(-10 * dt)); m.velX = 0; }
       if (pet.attackTimer > m.lastAttack + 0.05) m.lunge = LUNGE_SEC;
       m.lastAttack = pet.attackTimer;
       m.lunge = Math.max(0, m.lunge - dt);
       m.age += dt;
-      const facing = pet.facingX >= 0 ? 1 : -1, pose = enemyPose(pet.kind, pet.id, this.animTime, facing, m), size = 0.8;
+      const facing = pet.facingX >= 0 ? 1 : -1, pose = enemyPose(pet.kind, pet.id, this.animTime, facing, m), size = ridden ? 1 : 0.8;
       vis.sprite.texture = this.atlas.animalTextures[pet.kind][m.speed > 0.4 ? frame : 0]!;
       vis.sprite.position.set(vis.x * TILE_PX + pose.x, (vis.y + 0.18) * TILE_PX + pose.y);
       vis.sprite.rotation = pose.rot;
       vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
-      vis.sprite.zIndex = (vis.y + 0.18) * 100;
+      vis.sprite.zIndex = (vis.y + (ridden ? 0.14 : 0.18)) * 100;
+      vis.tag.visible = !ridden;
       vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX + 5);
     }
     for (const [id, vis] of this.petVisuals) if (!sim.pets.some((o) => o.id === id && o.layer === sim.player.layer)) this.dropPet(id, vis);
@@ -1949,6 +1986,14 @@ export class PixiRenderer {
       }
     }
 
+    // 별 떨구기가 떨어질 자리.
+    for (const p of sim.getConnectedPlayers()) {
+      if (p.starTimer <= 0 || p.layer !== sim.player.layer) continue;
+      const px = p.x * TILE_PX, py = (p.y + 0.2) * TILE_PX, full = 1 - p.starTimer / SKILLS.star.seconds, r = SKILLS.star.radius * TILE_PX;
+      this.entityFxGraphics.ellipse(px, py, r, r * 0.82).fill({ color: 0xffd06a, alpha: 0.1 }).stroke({ width: 1.5, color: 0xfff2c2, alpha: 0.8 });
+      this.entityFxGraphics.ellipse(px, py, r * full, r * 0.82 * full).fill({ color: 0xffb03c, alpha: 0.2 });
+    }
+
     // 막아내는 동안 둘레에 둥근 막이 선다.
     for (const p of sim.getConnectedPlayers()) {
       if (p.parryTimer <= 0 || p.layer !== sim.player.layer) continue;
@@ -2111,7 +2156,7 @@ export class PixiRenderer {
   }
 
   private handleMeleeSwing(ev: MeleeSwingEvent): void {
-    if (ev.skill === 'slam' || ev.skill === 'parry') { this.slamWave(ev); return; }
+    if (ev.skill === 'slam' || ev.skill === 'parry' || ev.skill === 'star') { this.slamWave(ev); return; }
     if (ev.skill === 'steam') { this.steamCone(ev); return; }
     const g = new Graphics();
     const col = parseInt(ev.color.slice(1), 16);
@@ -2175,7 +2220,7 @@ export class PixiRenderer {
   private slamWave(ev: MeleeSwingEvent): void {
     const x = ev.x * TILE_PX, y = (ev.y + 0.2) * TILE_PX, reach = ev.range * TILE_PX, color = parseInt(ev.color.slice(1), 16);
     const player = this.sim?.player;
-    if (player && Math.hypot(ev.x - player.x, ev.y - player.y) < 8) this.shakeIntensity = Math.max(this.shakeIntensity, 4);
+    if (player && Math.hypot(ev.x - player.x, ev.y - player.y) < 8) this.shakeIntensity = Math.max(this.shakeIntensity, ev.skill === 'star' ? 8 : 4);
     const g = new Graphics();
     this.fxContainer.addChild(g);
     const puffs = this.atmosphere.effectsEnabled ? Array.from({ length: 14 }, (_, i) => ({ a: (i / 14) * Math.PI * 2 + (i % 3) * 0.12, far: 0.72 + (i % 4) * 0.09, size: 1.6 + (i % 3) * 0.7 })) : [];
@@ -2201,7 +2246,7 @@ export class PixiRenderer {
       this.turretRecoilTimers.set(tileKey(ev.turretCoord), 0.12);
     }
     // 활은 섬광 없이 손만 움직인다.
-    if (ev.weaponId === 'bow' || ev.weaponId === 'burst_rifle') return;
+    if (ev.weaponId === 'bow' || ev.weaponId === 'crossbow' || ev.weaponId === 'burst_rifle') return;
     this.shakeIntensity = Math.max(
       this.shakeIntensity,
       ev.source === 'turret' ? 0.5 : 0.9,

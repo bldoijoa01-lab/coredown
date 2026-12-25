@@ -3,10 +3,10 @@ import { ItemId, getItemDefinition, type GameSimulation, COOK, CRAFT_FX, STATS, 
 import type { Outfit } from '../../core/combat/outfit';
 import { portrait } from './characterPanel';
 import {
-  BINDINGS, BLADES, CRAFTED, HAFTS, MEALS, PLATES, PROCESSES, PROCESS_MAX, PROPS, PROP_NAMES, SHEETS, assembleCost, craftedByItem, craftedItem, durabilityOf,
+  BINDINGS, BLADES, BOSS_EDGES, CRAFTED, MASTERWORK, HAFTS, MEALS, PLATES, PROCESSES, PROCESS_MAX, PROPS, PROP_NAMES, SHEETS, assembleCost, craftedByItem, craftedItem, durabilityOf,
   forgeLevel, partCost, repairCost, stationOf, wearsOut, type CraftedKind, type CraftedSpec, type CraftedType, type Prop,
 } from '../../core/combat/crafted';
-import { MATERIALS, TRAIT_NAMES, TRIMS, combosOf, extraCost, fitsExtra, foodFor, packFor, toolFor, toolLevel, traitEffect, traitPoints, weaponFor, wearFor, wearShelter, withArrow, type WearStats, type Trait } from '../../core/combat/forge';
+import { MATERIALS, TRAIT_NAMES, TRIMS, bossEdge, combosOf, extraCost, fitsExtra, foodFor, packFor, toolFor, toolLevel, traitEffect, traitPoints, weaponFor, wearFor, wearShelter, withArrow, type WearStats, type Trait } from '../../core/combat/forge';
 import type { Forge } from '../../core/items/itemTypes';
 import { CLIMATES, SHELTER, shelterText, type Climate } from '../../core/simulation/climate';
 import { TOP_LEVEL } from '../../core/items/materialLevel';
@@ -55,6 +55,7 @@ export const levelTag = (lv: number): HTMLElement => el('u', `lv lv${lv}`, `Lv${
 function partHint(kind: CraftedKind, prop: Prop, id: ItemId, coat = false): string {
   const bits: string[] = [];
   const power = kind === 'tool' ? '캐는 힘' : '피해';
+  if (prop === 'boss') return `${BOSS_EDGES[id]!.name} — ${BOSS_EDGES[id]!.effect}`;
   if (prop === 'hard') bits.push(`${power} ×${BLADES[id]!.damage}`);
   if (prop === 'long') { const h = HAFTS[id]!; if (h.speed !== 1) bits.push(h.speed < 1 ? '빠름' : '느림'); if (h.reach && kind !== 'tool') bits.push('긺'); }
   if (prop === 'string' && kind !== 'arrow') bits.push(`내구 ${BINDINGS[id]!.dur}`);
@@ -79,7 +80,7 @@ const fitting = (prop: Prop): ItemId[] => Object.keys(PROPS[prop]).map(Number) a
 /** 가진 것이 모자랄 때 보여 줄, 맨손으로 줍는 재료. */
 const FIRST: Partial<Record<Prop, ItemId>> = { hard: ItemId.Pebble, long: ItemId.Twig };
 /** 처음 채워 둘 흔한 재료. */
-const USUAL: Record<Prop, ItemId> = { hard: ItemId.Stone, long: ItemId.Wood, string: ItemId.Fiber, plate: ItemId.IronIngot, sheet: ItemId.Hide, food: ItemId.Mushroom };
+const USUAL: Record<Prop, ItemId> = { boss: ItemId.ChargeHorn, hard: ItemId.Stone, long: ItemId.Wood, string: ItemId.Fiber, plate: ItemId.IronIngot, sheet: ItemId.Hide, food: ItemId.Mushroom };
 /** 고른 재료. 처음에는 가진 것 가운데 넉넉한 것을 채워 둔다. */
 function picksOf(sim: GameSimulation, state: BenchState, spec: CraftedSpec): Lot[] {
   const kept = state.picks[spec.id];
@@ -183,7 +184,7 @@ function results(spec: CraftedSpec, forge: Forge): string[] {
   const lasting = forge.part ? [`내구 ${forge.part.max}`] : [];
   if (spec.kind === 'weapon') {
     const made = weaponFor(stack)!;
-    return [`피해 ${made.damage}`, `초당 ${round(1 / made.cooldown)}번`, made.kind === 'ranged' ? `사거리 ${Math.round(made.range)}` : `길이 ${round(made.range)}`, ...lasting];
+    return [`피해 ${made.damage}`, `초당 ${round(1 / made.cooldown)}번`, ...(made.through ? [`${made.through + 1}마리 꿰뚫음`] : []), made.kind === 'ranged' ? `사거리 ${Math.round(made.range)}` : `길이 ${round(made.range)}`, ...lasting];
   }
   if (spec.kind === 'tool') {
     const t = toolFor(stack);
@@ -242,7 +243,8 @@ function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], ro
   box.append(slots);
 
   if (spec.kind !== 'food') {
-    const traits = el('ul', 'part-traits');
+    const traits = el('ul', 'part-traits'), edge = bossEdge({ id: spec.item, forge });
+    if (edge) traits.append(el('li', 'combo', `✦${edge.name} — ${edge.effect}`));
     for (const [trait, points] of Object.entries(traitPoints(forge)) as [Trait, number][]) {
       const effect = traitEffect(spec.kind, trait);
       if (effect && !(spec.kind === 'arrow' && MATERIALS[mats[0]!]?.trait !== trait)) traits.append(el('li', '', `${TRAIT_NAMES[trait]}${points >= 1.5 ? ' ▲' : ''} — ${effect}`));
@@ -269,6 +271,7 @@ function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], ro
     name.onkeydown = (event) => event.stopPropagation();
     foot.append(name);
   }
+  if (wearsOut(spec) && sim.hasUnlock('craft', CRAFT_FX.MASTER_AT)) foot.append(el('small', 'craft-luck', `★ 다 만들면 ${Math.round(MASTERWORK.CHANCE * 100)}% 확률로 걸작`));
   const station = stationOf(spec, mats), away = station && !sim.nearStations().has(station) ? STATIONS[station] : null;
   const short = !!sim.shortOf(cost) || sim.chips < (spec.chips ?? 0);
   const buttons = el('div', 'craft-buttons');

@@ -21,7 +21,7 @@ const atShaft = () => {
   const w = world(), { sim, p } = w, c = sim.coreCoord!;
   sim.elevator = { x: c.x + 30, y: c.y, open: true };
   const shaft = sim.shaftAt()!;
-  sim['ensureShaft']();
+  sim['ensureShafts']();
   Object.assign(p, { layer: -1, x: shaft.x + 0.5, y: shaft.y + 1.5 });
   const use = () => sim['rideShaft'](p, { ...shaft, layer: p.layer });
   return { ...w, shaft, use };
@@ -57,10 +57,10 @@ describe('지하 2층 검은 굴', () => {
     sim.elevator = { x: c.x + 30, y: c.y, open: true };
     const at = { ...sim.shaftAt()!, layer: -1 }, was = sim.world.getTile(at);
     sim.world.setTile(at, createTileWithObject(was.ground, was.biome, TileObjectType.Torch));
-    sim['ensureShaft']();
+    sim['ensureShafts']();
     expect(sim.world.getTile(at).object).toBe(TileObjectType.Torch);
     sim.world.setTile(at, createTileWithObject(was.ground, was.biome, TileObjectType.None));
-    sim['ensureShaft']();
+    sim['ensureShafts']();
     expect(sim.world.getTile(at).object).toBe(TileObjectType.DeepShaft);
   });
 

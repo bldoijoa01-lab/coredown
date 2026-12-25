@@ -1,4 +1,4 @@
-import { AMMO_COST, BUILD_FX, AMMO_NAMES, ERA_CHIPS, ERA_NAMES, OUTPOST, RESEARCH, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
+import { AMMO_COST, BUILD_FX, SPECIAL_COST, TURRET_SPECIALS, type TurretSpecial, AMMO_NAMES, ERA_CHIPS, ERA_NAMES, OUTPOST, RESEARCH, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
   type AmmoKind, type GameSimulation, type IGameTransport } from '../../core';
 
 /** 곁의 건물을 우클릭하면 뜨는 업그레이드 창. */
@@ -134,7 +134,7 @@ export class BuildingPanel {
     const ammo = sim.nights?.ammo;
     const lab = object === TileObjectType.ResearchStation;
     const tuned = !!sim.world.getTile(coord).tuned, canTune = sim.canTune(coord);
-    const sig = JSON.stringify([coord, tuned, canTune, object, level, max, cost?.map((c) => sim.teamCount(c.id)), mod?.kind === 'ammo' && [ammo, sim.researched('ammo'), sim.stock.get(AMMO_COST[ammo?.type ?? 'pierce'])], lab && [sim.nights?.tech, sim.era]]);
+    const sig = JSON.stringify([coord, mod?.special, sim.hasUnlock('build', BUILD_FX.SPECIAL), SPECIAL_COST.map((c) => sim.teamCount(c.id)), tuned, canTune, object, level, max, cost?.map((c) => sim.teamCount(c.id)), mod?.kind === 'ammo' && [ammo, sim.researched('ammo'), sim.stock.get(AMMO_COST[ammo?.type ?? 'pierce'])], lab && [sim.nights?.tech, sim.era]]);
     if (sig === this.sig) return;
     this.sig = sig;
     this.element.hidden = false;
@@ -186,6 +186,18 @@ export class BuildingPanel {
       const more = `피해 +${Math.round((BUILD_FX.TURRET - 1) * 100)}%`;
       if (tuned) this.element.append(Object.assign(document.createElement('p'), { textContent: `손본 포탑 · ${more}` }));
       else this.element.append(Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: `손보기 (${more})`, onclick: () => { this.transport().requestTuneBuilding(coord.x, coord.y); this.sig = ''; } }));
+    }
+    if (object === TileObjectType.Turret && (mod?.special || sim.hasUnlock('build', BUILD_FX.SPECIAL))) {
+      const now = mod?.special, title = document.createElement('p'), row = document.createElement('div');
+      title.textContent = now ? `특화: ${TURRET_SPECIALS[now].name} (${TURRET_SPECIALS[now].desc})` : `특화 고르기 · ${SPECIAL_COST.map((c) => `${getItemDefinition(c.id).displayName} ${sim.teamCount(c.id)}/${c.count}`).join(' · ')}`;
+      row.className = 'special-row';
+      if (sim.hasUnlock('build', BUILD_FX.SPECIAL)) for (const id of Object.keys(TURRET_SPECIALS) as TurretSpecial[]) {
+        const { name, desc } = TURRET_SPECIALS[id], ready = SPECIAL_COST.every((c) => sim.teamCount(c.id) >= c.count);
+        const pick = Object.assign(document.createElement('button'), { type: 'button', className: `btn${id === now ? ' btn-active' : ready ? '' : ' btn-disabled'}`, title: desc, onclick: () => { this.transport().requestSpecialize(coord.x, coord.y, id); this.sig = ''; } });
+        pick.append(name, Object.assign(document.createElement('small'), { textContent: desc }));
+        row.append(pick);
+      }
+      this.element.append(title, row);
     }
     const close = document.createElement('button');
     close.type = 'button';

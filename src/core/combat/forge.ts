@@ -9,7 +9,7 @@ import { FOODS, SATIETY, type FoodBuff } from '../simulation/farming';
 import { ARMOR } from '../simulation/build';
 import { TOOL_GEAR_FX } from '../simulation/tools';
 import { CRAFT_FX, SKILL_FX } from '../simulation/skills';
-import { BINDINGS, BLADES, HAFTS, MASTERY, MEALS, PLATES, PREP, QUALITY, SHEETS, craftedByItem, forgeLevel, wearsOut, type CraftedKind, type CraftedSpec } from './crafted';
+import { BINDINGS, BLADES, BOSS_EDGES, MASTERWORK, HAFTS, MASTERY, MEALS, PLATES, PREP, QUALITY, SHEETS, craftedByItem, forgeLevel, wearsOut, type CraftedKind, type CraftedSpec } from './crafted';
 import { getWeaponByItemId, type OnHit, type WeaponDefinition } from './weaponCatalog';
 
 export type Trait = 'damage' | 'pierce' | 'speed' | 'knock' | 'fire' | 'shock' | 'leech' | 'guard' | 'tough' | 'mend' | 'crit' | 'poison';
@@ -31,19 +31,19 @@ export const MATERIALS: Partial<Record<ItemId, { trait: Trait; points: number }>
   [ItemId.Twig]: m('speed', 0.6), [ItemId.Pebble]: m('knock', 0.6), [ItemId.Wood]: m('speed'), [ItemId.Stone]: m('knock'), [ItemId.CopperOre]: m('fire'),
   [ItemId.IronOre]: m('damage'), [ItemId.RareOre]: m('pierce'),
   [ItemId.GlowWood]: m('mend'), [ItemId.CrystalWood]: m('shock'),
-  [ItemId.IronIngot]: m('damage', 1.2), [ItemId.Bronze]: m('fire', 1.4), [ItemId.SteelPlate]: m('damage', 1.4), [ItemId.RareIngot]: m('pierce', 1.2), [ItemId.AlloyPlate]: m('damage', 1.6), [ItemId.BlackIron]: m('pierce', 1.8), [ItemId.BlackPlate]: m('pierce', 2.1), [ItemId.FrostIron]: m('crit', 2.2),
+  [ItemId.IronIngot]: m('damage', 1.2), [ItemId.Bronze]: m('fire', 1.4), [ItemId.SteelPlate]: m('damage', 1.4), [ItemId.RareIngot]: m('pierce', 1.2), [ItemId.AlloyPlate]: m('damage', 1.6), [ItemId.BlackIron]: m('pierce', 1.8), [ItemId.BlackPlate]: m('pierce', 2.1), [ItemId.FrostIron]: m('crit', 2.2), [ItemId.HeartStone]: m('damage', 2.6),
   [ItemId.Plank]: m('speed', 1.3), [ItemId.SharpStone]: m('crit', 0.8), [ItemId.Rope]: m('tough', 0.8), [ItemId.Leather]: m('tough', 1.6),
   [ItemId.FineWood]: m('speed', 1.5), [ItemId.FineStone]: m('knock', 1.5), [ItemId.FineCrystal]: m('fire', 1.5),
   [ItemId.FineIron]: m('damage', 1.5), [ItemId.FineTitanium]: m('pierce', 1.5),
   [ItemId.Crystal]: m('shock'), [ItemId.NestCrystal]: m('leech'),
   [ItemId.Carapace]: m('guard'), [ItemId.VenomSac]: m('poison'), [ItemId.BigBone]: m('knock'),
-  [ItemId.Hide]: m('tough'), [ItemId.FireHide]: m('fire', 1.2), [ItemId.DarkHide]: m('leech', 1.3), [ItemId.FrostHide]: m('guard', 1.8), [ItemId.Meat]: m('mend'), [ItemId.Claw]: m('crit'), [ItemId.Fang]: m('crit'),
+  [ItemId.Hide]: m('tough'), [ItemId.FireHide]: m('fire', 1.2), [ItemId.DarkHide]: m('leech', 1.3), [ItemId.FrostHide]: m('guard', 1.8), [ItemId.MagmaHide]: m('tough', 2.4), [ItemId.Meat]: m('mend'), [ItemId.Claw]: m('crit'), [ItemId.Fang]: m('crit'),
   [ItemId.ChargeHorn]: m('knock', 3), [ItemId.QueenSac]: m('poison', 2),
   [ItemId.StormFeather]: m('speed', 3), [ItemId.ColossusPlate]: m('guard', 3), [ItemId.MotherCore]: m('leech', 3),
 };
 
 export function traitPoints(forge: Forge | undefined): Partial<Record<Trait, number>> {
-  const total: Partial<Record<Trait, number>> = {}, keen = forge?.keen ? CRAFT_FX.KEEN : 1;
+  const total: Partial<Record<Trait, number>> = {}, keen = (forge?.keen ? CRAFT_FX.KEEN : 1) * (forge?.master ? MASTERWORK.TRAIT : 1);
   const add = (id: ItemId, lv: number, scale: number): void => {
     const mat = MATERIALS[id];
     if (mat) total[mat.trait] = (total[mat.trait] ?? 0) + mat.points * scale * keen * (1 + QUALITY.TRAIT * (lv - 1));
@@ -63,6 +63,9 @@ export const COMBOS: readonly { readonly traits: readonly [Trait, Trait]; readon
   { traits: ['guard', 'tough'], name: '철벽', effect: '들고 있으면 훨씬 덜 다쳐요' },
 ];
 
+/** 괴수검에 깃든 보스의 힘. */
+export const bossEdge = (stack: Pick<ItemStack, 'id' | 'forge'>) => (stack.id === ItemId.BeastBlade ? BOSS_EDGES[stack.forge?.mats[0] ?? ItemId.None] : undefined);
+
 export const combosOf = (forge: Forge | undefined): typeof COMBOS => {
   const t = traitPoints(forge);
   return COMBOS.filter((c) => c.traits.every((trait) => t[trait]));
@@ -73,6 +76,9 @@ export const forgeText = (forge: Forge | undefined): string =>
   [...(Object.entries(traitPoints(forge)) as [Trait, number][])
     .map(([trait, p]) => `${TRAIT_NAMES[trait]}${p >= 1.5 ? ` ${['II', 'III', 'IV', 'V'][Math.min(3, Math.round(p) - 2)] ?? 'II'}` : ''}`),
   ...combosOf(forge).map((c) => `✦${c.name}`)].join(' · ');
+
+/** 이름표: 걸작이면 별을 붙인다. */
+export const forgeName = (stack: Pick<ItemStack, 'id' | 'forge'>): string => `${stack.forge?.master ? '★ ' : ''}${stack.forge?.name ?? getItemDefinition(stack.id).displayName}`;
 
 /** 들고 있을 때 받는 피해 배율(방어·질김). */
 export function guardMultiplier(held: ItemStack, lowHp: boolean): number {
@@ -85,12 +91,14 @@ export function guardMultiplier(held: ItemStack, lowHp: boolean): number {
 function withParts(base: WeaponDefinition, forge: Forge): WeaponDefinition {
   const part = forge.part;
   if (!part) return base;
-  const head = BLADES[forge.mats[0]!], shaft = HAFTS[forge.mats[1]!];
+  const edge = base.itemId === ItemId.BeastBlade ? BOSS_EDGES[forge.mats[0]!] : undefined;
+  const head = edge ?? BLADES[forge.mats[0]!], shaft = HAFTS[forge.mats[1]!];
   return {
     ...base,
-    damage: Math.round(base.damage * (head?.damage ?? 1) * (part.prep & 1 ? PREP.DAMAGE : 1) * (1 + MASTERY.DAMAGE * (part.level - 1)) * (1 + QUALITY.POWER * (forgeLevel(forge) - 1))),
-    cooldown: base.cooldown * (shaft?.speed ?? 1) * (part.prep & 2 ? PREP.SPEED : 1),
-    range: base.range + (shaft?.reach ?? 0) * (base.kind === 'ranged' ? 6 : 1),
+    ...(edge ? { knockback: base.knockback * (edge.push ?? 1), armorPierce: !!edge.pierce, ...(edge.slow ? { slowSeconds: edge.slow } : {}) } : {}),
+    damage: Math.round(base.damage * (forge.master ? MASTERWORK.POWER : 1) * (head?.damage ?? 1) * (part.prep & 1 ? PREP.DAMAGE : 1) * (1 + MASTERY.DAMAGE * (part.level - 1)) * (1 + QUALITY.POWER * (forgeLevel(forge) - 1))),
+    cooldown: base.cooldown * (edge?.pace ?? 1) * (shaft?.speed ?? 1) * (part.prep & 2 ? PREP.SPEED : 1),
+    range: base.range + (edge?.reach ?? 0) + (shaft?.reach ?? 0) * (base.kind === 'ranged' ? 6 : 1),
   };
 }
 
@@ -104,11 +112,12 @@ export function weaponFor(stack: ItemStack): WeaponDefinition | undefined {
   const t = traitPoints(stack.forge);
   const has = new Set(combosOf(stack.forge).map((c) => c.name));
   const damage = Math.round(base.damage * (1 + 0.12 * (t.damage ?? 0) + 0.05 * (t.pierce ?? 0) + (has.has('강타') ? 0.15 : 0)));
-  const boost = has.has('역병불') ? 1.5 : 1, life = has.has('생명') ? 1.75 : 1;
+  const boost = has.has('역병불') ? 1.5 : 1, life = has.has('생명') ? 1.75 : 1, edge = stack.id === ItemId.BeastBlade ? BOSS_EDGES[stack.forge.mats[0]!] : undefined;
+  const poison = 3 * (t.poison ?? 0) * boost + (edge?.poison ?? 0), leech = 2 * (t.leech ?? 0) * life + (edge?.leech ?? 0);
   const onHit: OnHit = {
     ...(t.fire ? { burn: 1.5 * t.fire * boost } : {}),
-    ...(t.poison ? { poison: 3 * t.poison * boost } : {}),
-    ...(t.leech ? { leech: 2 * t.leech * life } : {}),
+    ...(poison ? { poison } : {}),
+    ...(leech ? { leech } : {}),
     ...(t.mend ? { mend: 6 * t.mend * life } : {}),
     ...(t.crit ? { crit: Math.min(0.6, 0.15 * t.crit) } : {}),
   };
@@ -155,7 +164,7 @@ export function toolFor(stack: ItemStack): ToolStats {
   if (!forge?.part || !craftedByItem(stack.id)) return base;
   if (forge.part.dur <= 0) return { ...base, power: Math.max(10, Math.round(base.power / 2)), repair: Math.round(base.repair / 2) };
   const t = traitPoints(forge), usual = def.toolTier >= ToolTier.Iron ? 1.2 : 1;
-  const scale = ((BLADES[forge.mats[0]!]?.damage ?? 1) / usual) * (1 + QUALITY.POWER * (forgeLevel(forge) - 1)) * (1 + MASTERY.DAMAGE * (forge.part.level - 1))
+  const scale = ((BLADES[forge.mats[0]!]?.damage ?? 1) / usual) * (forge.master ? MASTERWORK.POWER : 1) * (1 + QUALITY.POWER * (forgeLevel(forge) - 1)) * (1 + MASTERY.DAMAGE * (forge.part.level - 1))
     * (1 + 0.05 * ((t.damage ?? 0) + (t.pierce ?? 0) + (t.knock ?? 0)));
   return {
     ...base, power: Math.round(base.power * scale), repair: Math.round(base.repair * scale),
@@ -187,7 +196,7 @@ export function wearFor(stack: ItemStack): WearStats | null {
   const quality = parts.map((p, i) => p.prop === 'plate' ? PLATES[forge.mats[i]!]?.guard : p.prop === 'sheet' ? SHEETS[forge.mats[i]!]?.guard : undefined).filter((q) => q !== undefined);
   // 판을 안감보다 두 배로 친다.
   const guard = quality.length > 1 ? (quality[0]! * 2 + quality[1]!) / 3 : quality[0] ?? 1;
-  const scale = guard * (1 + QUALITY.POWER * (forgeLevel(forge) - 1)) * (1 + 0.03 * (forge.part.level - 1));
+  const scale = guard * (forge.master ? MASTERWORK.WEAR : 1) * (1 + QUALITY.POWER * (forgeLevel(forge) - 1)) * (1 + 0.03 * (forge.part.level - 1));
   if (trim) {
     // 걸치는 것은 옷보다 재료 특성이 조금만 듣는다.
     const half = forge.part.dur <= 0 ? 0.5 : 1, tough = (t.guard ?? 0) + (t.tough ?? 0) + (t.damage ?? 0) + (t.pierce ?? 0);
