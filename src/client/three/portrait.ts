@@ -12,8 +12,8 @@ let studio: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.O
 function open(): NonNullable<typeof studio> | null {
   if (studio !== undefined) return studio;
   try {
-    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, preserveDrawingBuffer: true }), scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-0.52, 0.52, 1.24, -0.06, 0.1, 20), sun = new THREE.DirectionalLight('#ffe0b0', 3.2);
-    camera.position.set(0, 2.2, 8); camera.lookAt(0, 0, 0); sun.position.set(-3, 5, 6);
+    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, preserveDrawingBuffer: true }), scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-0.52, 0.52, 1.12, -0.18, 0.1, 20), sun = new THREE.DirectionalLight('#ffe0b0', 3.2);
+    camera.position.set(0, 4.4, 7); camera.lookAt(0, 0, 0); sun.position.set(-3, 5, 6);
     scene.add(new THREE.HemisphereLight('#cfe4f0', '#8d7a68', 2.3), sun);
     studio = { renderer, scene, camera };
   } catch { studio = null; }

@@ -168,7 +168,7 @@ export class TitleScreen {
     pin.input.addEventListener('keydown', (event) => { if (event.key === 'Enter') submit(login, (n, p) => account.login(n, p)); });
     this.panel.append(info, name.label, pin.label, login, register, status);
   }
-  private shot(): HTMLCanvasElement { return personShot(this.profile.suit, this.profile.visor, {}, 0.35, 64, 80); }
+  private shot(): HTMLCanvasElement { return personShot(this.profile.suit, this.profile.visor, {}, 0.35, 96, 120); }
   private sync(): void {
     this.accountButton.textContent = this.callbacks.account.name ? '계정 · 로그인됨' : '로그인 · 회원가입';
     this.pilot.textContent = this.callbacks.name();

@@ -121,9 +121,9 @@ export class Figures {
     const gap = Math.atan2(Math.sin(s.heading - body.heading), Math.cos(s.heading - body.heading)); body.heading += gap * 0.3;
     puppet.rest(); cast.pose(puppet.bones, s);
     const foot = ground.stand(wx, wz), lying = cast.lying === true, turn = new THREE.Matrix4().makeRotationY(Math.PI / 2 - body.heading);
-    // 그림이 기운 만큼 몸도 화면 쪽으로 기운다. 누운 사체는 옆구리를 땅에 댄다.
-    mesh.matrix.makeRotationZ(lying ? -Math.PI / 2 : -sprite.rotation).multiply(turn).scale(new THREE.Vector3(w, h, w));
-    mesh.matrix.setPosition(wx - (lying ? rig.tall * h * 0.5 : 0), foot + (lying ? rig.girth * w * 0.8 : Math.max(0, lift)), wz);
+    // 그림이 기운 만큼 몸도 화면 쪽으로 기운다. 사체는 다리를 위로 하고 뒤집혀 눕는다.
+    (lying ? mesh.matrix.makeRotationX(2.05) : mesh.matrix.makeRotationZ(-sprite.rotation)).multiply(turn).scale(new THREE.Vector3(w, h, w));
+    mesh.matrix.setPosition(wx, foot + (lying ? rig.tall * h * 0.36 + rig.girth * w * 0.45 : Math.max(0, lift)), wz - (lying ? rig.tall * h * 0.45 : 0));
     mesh.matrixWorldNeedsUpdate = true; mesh.castShadow = shadows && sprite.alpha > 0.5; if (body.held) body.held.castShadow = mesh.castShadow;
     material.color.set(sprite.tint); material.opacity = sprite.alpha; material.emissive.set(cast.ghost ? '#2f9fc0' : '#000000');
   }

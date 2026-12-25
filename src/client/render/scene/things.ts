@@ -107,8 +107,8 @@ export abstract class SceneThings extends ScenePeople {
       let sp = this.carcassSprites.get(c.id);
       if (!sp) {
         sp = new Sprite();
-        beastOf(sp, c.kind, c.id, false, true).heading = Math.PI / 2 + (c.id % 5 - 2) * 0.3;
-        sp.tint = 0x8a8a9a;
+        beastOf(sp, c.kind, c.id, false, true).heading = (c.id & 1 ? Math.PI : 0) + (c.id % 5 - 2) * 0.16;
+        sp.tint = 0xb4aeb0;
         if (c.leader) sp.scale.set(1.6);
         this.actors.addChild(sp);
         this.carcassSprites.set(c.id, sp);
