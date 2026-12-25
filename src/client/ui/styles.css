@@ -1487,6 +1487,7 @@ body {
 .touch-controls .touch-skill:not([data-left="0"]) { color:transparent; text-shadow:none; }
 .touch-controls .touch-skill::after { font-size:20px !important; }
 .touch-slam { bottom:152px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 112px) !important; }
+.touch-parry { bottom:152px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 192px) !important; }
 .touch-rush { bottom:72px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 192px) !important; }
 /* 폰은 index.html에서 화면을 넓게 잡아 PC 배치를 그대로 축소한다. 여기서는 손가락으로 누를 것만 키우고 비켜 놓는다. */
 @media (pointer: coarse) {
@@ -1976,7 +1977,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 
 /* 골라 만들기·손질: 재료 줄과 넣는 칸. 제작 창과 같은 나무 바탕을 쓴다. */
 .lv { display:inline-block; margin-left:5px; padding:0 4px; font:400 10px/14px inherit; font-size:10px; line-height:14px; text-decoration:none; text-shadow:none; color:#1d120c; background:#b9ad95; }
-.lv2 { background:#a5cf62; } .lv3 { background:#7ec8e8; } .lv4 { background:#c9a2ef; } .lv5 { background:#ffdb75; }
+.lv2 { background:#a5cf62; } .lv3 { background:#7ec8e8; } .lv4 { background:#c9a2ef; } .lv5 { background:#ffdb75; } .lv6 { background:#ff9d6b; } .lv7 { background:#ff8fa9; }
 .slot-btn .lv { position:absolute; z-index:1; top:4px; right:4px; margin:0; font-size:9px; line-height:12px; padding:0 3px; pointer-events:none; }
 .lot-row { position:relative; isolation:isolate; display:flex; align-items:center; gap:8px; width:189px; min-height:45px; margin-bottom:3px; padding:5px 8px; border:0; background:none; text-align:left; }
 .lot-row::before, .part-slot::before { content:''; position:absolute; inset:0; z-index:-1; border:6px solid transparent; border-image:var(--hole) 6 fill / 6px stretch; }
@@ -2102,7 +2103,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 .tree-xp i { display:block; height:100%; background:#8fbe5c; }
 /* 트리 뒤는 밤하늘 아래 숲 흙: 옅은 점이 박힌 어두운 판. */
 .tree-view { flex:1; min-width:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; background:radial-gradient(circle at 12% 45%, #4d6a3440, transparent 46%), radial-gradient(#ffffff0a 1px, transparent 1.5px) 0 0/14px 14px, #1a110bd0; box-shadow:inset 0 0 0 2px #0c070480; }
-.tree-board { position:relative; width:716px; height:236px; }
+.tree-board { position:relative; width:930px; height:236px; }
 .tree-board svg { position:absolute; inset:0; shape-rendering:crispEdges; }
 .tree-board path { fill:none; stroke-width:4; }
 .tree-board .under { stroke:#0b0603; stroke-width:8; }
@@ -2113,7 +2114,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 .tree-root { position:absolute; display:grid; place-items:center; width:36px; height:36px; margin:-18px; font-size:17px; background:#4f7a33; box-shadow:0 0 0 2px #9bc96a, 0 0 0 4px #0b0603; }
 /* 누르는 자리는 넓게(44), 보이는 판은 작은 칸 28·큰 칸 46. */
 .tree-node { --edge:#6d5236; --fill:#2b1c12; position:absolute; width:44px; height:44px; margin:-22px; padding:0; display:grid; place-items:center; font:inherit; color:#d9c096; border:0; background:none; cursor:pointer; touch-action:manipulation; }
-.tree-node.big { width:52px; height:52px; margin:-26px; }
+.tree-node.big { z-index:1; width:52px; height:52px; margin:-26px; }
 .tree-node .plate { position:relative; display:grid; place-items:center; width:28px; height:28px; background:var(--edge); clip-path:polygon(25% 0, 75% 0, 100% 25%, 100% 75%, 75% 100%, 25% 100%, 0 75%, 0 25%); }
 .tree-node.big .plate { width:46px; height:46px; }
 .tree-node .plate::before { content:''; position:absolute; inset:2px; background:var(--fill); clip-path:inherit; }
@@ -2121,6 +2122,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 .tree-node img { position:relative; width:16px; height:16px; object-fit:contain; image-rendering:pixelated; filter:grayscale(.55) brightness(.85); }
 .tree-node.big img { width:28px; height:28px; }
 .tree-node > span, .tree-node > em { position:absolute; left:50%; top:calc(100% - 1px); transform:translateX(-50%); font-style:normal; font-size:11px; line-height:14px; white-space:nowrap; text-shadow:0 1px #0b0603, 0 0 3px #0b0603, 0 0 3px #0b0603; pointer-events:none; }
+.tree-node.up > span { top:auto; bottom:calc(100% - 1px); }
 .tree-node.dot > em { top:calc(100% - 8px); }
 .tree-node > em { color:#b8e2ff; }
 .tree-node > b { position:absolute; right:0; top:0; padding:0 3px; font-weight:400; font-size:9px; line-height:13px; color:#e6cfa6; background:#0b0603; }

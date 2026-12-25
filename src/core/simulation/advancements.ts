@@ -59,7 +59,7 @@ export const ADVANCEMENTS: readonly Advancement[] = [
       ['parts', ItemId.MechanicalPart, '자동화', '기계 부품 만들기', holds(ItemId.MechanicalPart)]],
   ),
   ...tab('방어',
-    [['wall', ItemId.WoodWallItem, '울타리', '벽 놓기', placed(TileObjectType.WoodWall, TileObjectType.StoneWallBuilt, TileObjectType.ReinforcedWall)],
+    [['wall', ItemId.WoodWallItem, '울타리', '벽 놓기', placed(TileObjectType.WoodWall, TileObjectType.StoneWallBuilt, TileObjectType.ReinforcedWall, TileObjectType.SteelWall)],
       ['gate', ItemId.GateItem, '우리 집 대문', '문 놓기', placed(TileObjectType.Gate)],
       ['trap', ItemId.SpikeTrapItem, '따끔', '가시 함정이나 끈끈이 늪 놓기', placed(TileObjectType.SpikeTrap, TileObjectType.StickyBog)]],
     count('turrets', ItemId.TurretItem, (s) => s.turrets.size, [[1, '첫 방어선'], [6, '요새'], [12, '화망']], (n) => `포탑 ${n}개 세우기`),

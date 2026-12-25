@@ -188,6 +188,8 @@ export interface SerializedPlayerLiveState {
   readonly rushTimer?: number;
   readonly slamCooldown?: number;
   readonly rushCooldown?: number;
+  readonly parryTimer?: number;
+  readonly parryCooldown?: number;
   readonly aimAngleRad: number;
   readonly activeHotbarSet: 0 | 1;
   readonly selectedHotbarIndex: number;

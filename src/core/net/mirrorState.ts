@@ -51,6 +51,8 @@ export function buildStatePacket(
       rushTimer: p.rushTimer,
       slamCooldown: p.slamCooldown,
       rushCooldown: p.rushCooldown,
+      parryTimer: p.parryTimer,
+      parryCooldown: p.parryCooldown,
       aimAngleRad: p.aimAngleRad,
       activeHotbarSet: p.activeHotbarSet,
       selectedHotbarIndex: p.selectedHotbarIndex,
@@ -291,6 +293,8 @@ export function applyStatePacket(mirrorSim: GameSimulation, packet: StatePacket)
     p.rushTimer = sp.rushTimer ?? 0;
     p.slamCooldown = sp.slamCooldown ?? 0;
     p.rushCooldown = sp.rushCooldown ?? 0;
+    p.parryTimer = sp.parryTimer ?? 0;
+    p.parryCooldown = sp.parryCooldown ?? 0;
     p.aimAngleRad = sp.aimAngleRad;
     p.activeHotbarSet = sp.activeHotbarSet;
     p.selectedHotbarIndex = sp.selectedHotbarIndex;

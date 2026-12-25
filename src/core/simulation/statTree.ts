@@ -2,9 +2,10 @@
  * 스탯 트리(docs/GAME_DESIGN.md '스탯 트리와 연구'). 레벨이 오르면 포인트를 받고, 포인트로 칸을 찍고,
  * 연구 시간이 실제 시각으로 지나면 열린다. 사람 이름마다 `nights.trees`에 저장한다. 값은 초안이다.
  *
- * 칸 번호는 스탯 × 24 + 구간 × 4 + 자리(0~2 작은 칸, 3 큰 칸)이고, 큰 칸은 STATS의 해금이다.
+ * 칸 번호는 스탯 × 48 + 구간 × 4 + 자리(0~2 작은 칸, 3 큰 칸)이다. 60레벨(열두 구간)까지 자리를 비워 두어
+ * 구간이 늘어도 저장된 번호가 밀리지 않는다. 큰 칸은 STATS의 해금이다.
  */
-import { JOB_LEVEL, SKILL_FX, STATS, STAT_IDS, STAT_TOP, carcassCut, gatherCut, statBoost, type StatId } from './skills';
+import { JOB_LEVEL, SKILL_FX, STATS, STAT_IDS, carcassCut, gatherCut, statBoost, type StatId } from './skills';
 import { MASTERY } from '../combat/crafted';
 
 export interface TreeBand { readonly level: number; readonly small: number; readonly big: number; /** 연구 시간(분). */ readonly smallTime: number; readonly bigTime: number }
@@ -15,15 +16,20 @@ export const TREE_BANDS: readonly TreeBand[] = [
   { level: 20, small: 4, big: 10, smallTime: 15, bigTime: 120 },
   { level: 25, small: 5, big: 14, smallTime: 30, bigTime: 360 },
   { level: 30, small: 6, big: 19, smallTime: 60, bigTime: 720 },
+  { level: 35, small: 6, big: 16, smallTime: 90, bigTime: 960 },
+  { level: 40, small: 6, big: 20, smallTime: 120, bigTime: 1200 },
 ];
-const SMALL = 3, SLOTS = SMALL + 1, PER_STAT = TREE_BANDS.length * SLOTS;
-export const TREE_NODES = PER_STAT * STAT_IDS.length;
+const SMALL = 3, SLOTS = SMALL + 1, PER_STAT = 12 * SLOTS;
+/** 40레벨 전의 저장이 쓰던 스탯마다의 칸 수. */
+const OLD_PER_STAT = 24;
 /** 큰 칸을 찍는 데 드는 같은 구간의 작은 칸 수, 줄 세울 수 있는 연구 수, 다시 찍기 간격. */
 export const TREE = { NEED_SMALL: 2, QUEUE: 5, RESET_MS: 24 * 3600_000, LEVEL_POINTS: 2, FIVE_POINTS: 5 } as const;
 /** 전에 없던 덤. 작은 칸 하나마다. */
 export const TREE_FX = { HP: 5, WAIT: 0.03, CRAFT_TIME: 0.04, REPAIR: 0.05, STURDY: 0.03, BUILD_TIME: 0.04 } as const;
 
 export interface TreeState {
+  /** 2면 새 칸 번호를 쓴다. 없으면 40레벨 전의 저장이다. */
+  v?: 2;
   /** 스탯마다 열린 칸의 비트. */
   open: number[];
   /** 연구 줄: [칸 번호, 끝나는 실제 시각(ms)]. */
@@ -35,14 +41,20 @@ export interface TreeState {
   /** 마지막으로 다시 찍은 시각. */
   reset?: number;
 }
-export const newTree = (): TreeState => ({ open: STAT_IDS.map(() => 0), queue: [] });
+export const newTree = (): TreeState => ({ v: 2, open: STAT_IDS.map(() => 0), queue: [] });
+/** 40레벨 전의 저장이면 연구 줄의 칸 번호를 새 번호로 바꾼다. */
+export function renumberTree(t: TreeState): TreeState {
+  if (t.v === 2) return t;
+  return { ...t, v: 2, queue: t.queue.map(([n, end]) => [Math.floor(n / OLD_PER_STAT) * PER_STAT + (n % OLD_PER_STAT), end]) };
+}
 /** 아직 아무것도 찍지 않은 트리. 고치지 않는다. */
 export const NO_TREE: TreeState = newTree();
 export const cloneTree = (t: TreeState): TreeState => ({ ...t, open: [...t.open], queue: t.queue.map(([n, end]) => [n, end]), ...(t.keep ? { keep: [...t.keep] } : {}) });
 
 export interface TreeNode { readonly n: number; readonly stat: StatId; readonly band: number; readonly slot: number; readonly big: boolean; readonly cost: number; readonly minutes: number; readonly level: number; readonly name: string; readonly desc: string }
 const pct = (n: number): string => `${Math.round(n * 1000) / 10}%`;
-const STEP = statBoost(STAT_TOP) / TREE_BANDS.length;
+/** 작은 칸 하나의 덤. 여섯 칸이 예전 30레벨과 같다. */
+const STEP = statBoost(30) / 6;
 /** 스탯마다 세 갈래의 작은 칸. */
 export const SMALLS: Record<StatId, readonly (readonly [string, (n: number) => string])[]> = {
   combat: [['피해', (n) => `피해 +${pct(SKILL_FX.HUNT_DAMAGE * STEP * n)}`], ['체력', (n) => `최대 체력 +${TREE_FX.HP * n}`], ['몸놀림', (n) => `구르기와 기술 대기 −${pct(TREE_FX.WAIT * n)}`]],
@@ -57,11 +69,18 @@ export const TREE_TABLE: readonly TreeNode[] = STAT_IDS.flatMap((stat, s) => TRE
     name: big ? unlock.name : SMALLS[stat][slot]![0], desc: big ? unlock.desc ?? '새로 만들고 쓸 수 있어요' : SMALLS[stat][slot]![1](1) };
 })));
 
-const bitOf = (n: number): number => 1 << (n % PER_STAT);
+/** 칸 번호로 찾는다. 번호는 띄엄띄엄 있다. */
+const BY_ID = new Map(TREE_TABLE.map((x) => [x.n, x]));
+export const treeNode = (n: number): TreeNode | undefined => BY_ID.get(n);
+export const TREE_NODES = TREE_TABLE.length;
+
+// 48칸이라 32비트 연산을 쓰지 않는다.
+const bitOf = (n: number): number => 2 ** (n % PER_STAT);
+const hasBit = (bits: number, n: number): boolean => Math.floor(bits / bitOf(n)) % 2 === 1;
 const statOf = (n: number): number => Math.floor(n / PER_STAT);
-export const isOpen = (t: TreeState, n: number): boolean => ((t.open[statOf(n)] ?? 0) & bitOf(n)) !== 0;
+export const isOpen = (t: TreeState, n: number): boolean => hasBit(t.open[statOf(n)] ?? 0, n);
 export const isQueued = (t: TreeState, n: number): boolean => t.queue.some(([q]) => q === n);
-const put = (t: TreeState, n: number): void => { t.open[statOf(n)] = (t.open[statOf(n)] ?? 0) | bitOf(n); };
+const put = (t: TreeState, n: number): void => { if (!isOpen(t, n)) t.open[statOf(n)] = (t.open[statOf(n)] ?? 0) + bitOf(n); };
 
 /** 그 레벨까지 받는 포인트. */
 export function pointsFor(level: number): number {
@@ -74,14 +93,14 @@ export const TREE_COST = costOf(TREE_TABLE);
 export const spentOf = (t: TreeState): number => costOf(TREE_TABLE.filter((x) => isOpen(t, x.n) || isQueued(t, x.n)));
 export const pointsLeft = (t: TreeState, levels: readonly number[]): number => Math.max(0, levels.reduce((sum, l) => sum + pointsFor(l), 0) - spentOf(t));
 
-/** 그 스탯의 해금(1, 5, …, 30)이 열렸는지. */
+/** 그 스탯의 해금(1, 5, …)이 열렸는지. */
 export function unlocked(t: TreeState, stat: StatId, level: number): boolean {
   if (level <= 1) return true;
   const s = STAT_IDS.indexOf(stat);
   if (t.keep) return (t.keep[s] ?? 1) >= level;
   return isOpen(t, s * PER_STAT + (level / 5 - 1) * SLOTS + SMALL);
 }
-/** 작은 칸 한 갈래를 몇 개 열었는지(0~6). */
+/** 작은 칸 한 갈래를 몇 개 열었는지. */
 export function stepsOf(t: TreeState, stat: StatId, slot: number): number {
   const s = STAT_IDS.indexOf(stat);
   return TREE_BANDS.filter((_, band) => isOpen(t, s * PER_STAT + band * SLOTS + slot)).length;
@@ -110,7 +129,7 @@ const atOnce = (t: TreeState, x: TreeNode): boolean => (!x.minutes || (t.gift ??
 
 /** 그 칸을 못 찍는 까닭. 찍을 수 있으면 null. */
 export function pickBlock(t: TreeState, levels: readonly number[], n: number): PickBlock | null {
-  const x = TREE_TABLE[n];
+  const x = treeNode(n);
   if (!x || isOpen(t, n) || isQueued(t, n)) return 'done';
   const order = orderBlock(x, (m) => isOpen(t, m) || isQueued(t, m));
   if (order === 'order') return order;
@@ -123,7 +142,7 @@ export function pickBlock(t: TreeState, levels: readonly number[], n: number): P
 /** 칸을 찍는다. 바로 열렸으면 'open', 연구에 들어갔으면 'queue'. */
 export function pick(t: TreeState, levels: readonly number[], n: number, now: number): 'open' | 'queue' | null {
   if (pickBlock(t, levels, n)) return null;
-  const x = TREE_TABLE[n]!;
+  const x = treeNode(n)!;
   delete t.keep;
   if (atOnce(t, x)) {
     if (t.gift) t.gift = Math.max(0, t.gift - x.cost);
@@ -135,7 +154,7 @@ export function pick(t: TreeState, levels: readonly number[], n: number, now: nu
   return 'queue';
 }
 
-const span = (n: number): number => TREE_TABLE[n]!.minutes * 60_000;
+const span = (n: number): number => treeNode(n)!.minutes * 60_000;
 /** from번째부터 끝나는 시각을 다시 잇는다. */
 function retime(t: TreeState, now: number, from: number): void {
   for (let i = from; i < t.queue.length; i++) t.queue[i]![1] = (i ? t.queue[i - 1]![1] : now) + span(t.queue[i]![0]);
@@ -146,7 +165,7 @@ export function cancelPick(t: TreeState, n: number, now: number): boolean {
   const at = t.queue.findIndex(([q]) => q === n);
   if (at < 0) return false;
   const kept = t.queue.slice(0, at);
-  for (const q of t.queue.slice(at + 1)) if (!orderBlock(TREE_TABLE[q[0]]!, (m) => isOpen(t, m) || kept.some(([k]) => k === m))) kept.push(q);
+  for (const q of t.queue.slice(at + 1)) if (!orderBlock(treeNode(q[0])!, (m) => isOpen(t, m) || kept.some(([k]) => k === m))) kept.push(q);
   t.queue = kept;
   retime(t, now, at);
   return true;
@@ -191,5 +210,9 @@ export function fillTree(t: TreeState, levels: readonly number[], now: number): 
   delete t.keep;
   return true;
 }
+
+/** 직업이 열어 준 칸 말고 스스로 연 칸이 있는지. */
+export const ownPicks = (t: TreeState, job: StatId | null): boolean =>
+  TREE_TABLE.some((x) => isOpen(t, x.n) && !(x.stat === job && x.level <= JOB_LEVEL));
 
 export const treeKey = (name: string): string => `tree:${name}`;

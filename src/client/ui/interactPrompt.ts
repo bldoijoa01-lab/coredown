@@ -1,6 +1,6 @@
 import { carcassName, isGatherable, sureOf } from '../../core/simulation/gathering';
 import { DAY_EVENTS } from '../../core';
-import { ELEVATOR_COST } from '../../core/simulation/underground';
+import { DEEP, ELEVATOR_COST } from '../../core/simulation/underground';
 import { tileKey } from '../../core/world/coords';
 import { CROPS, FARM, HARVEST_YIELD, POT_SERVINGS } from '../../core/simulation/farming';
 import {
@@ -78,6 +78,11 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     const status = broken ? '재료 넣어 고치기' : coord.layer < 0 ? '올라가기' : '내려가기';
     if (!inReach) return hovered ? { ...at, items, key: '', action: status } : null;
     return { ...at, items, key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
+  }
+  if (object === TileObjectType.DeepShaft) {
+    const status = coord.layer <= DEEP.LAYER ? '올라가기' : sim.elevator?.deep ? '검은 굴로 내려가기' : sim.canOpenShaft() ? '길 열기' : `채집이나 전투 ${DEEP.OPEN_AT} 필요`;
+    if (!inReach) return hovered ? { ...at, items: [], key: '', action: status } : null;
+    return { ...at, items: [], key: '우클릭', action: hovered ? status : `가리키고 ${status}` };
   }
   if (object === TileObjectType.AutoMiner || object === TileObjectType.Gatherer) {
     const items: Prompt['items'] = [];

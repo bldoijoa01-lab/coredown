@@ -127,6 +127,17 @@ const art: ReadonlyMap<ItemId, Art> = new Map<ItemId, Art>([
   [ItemId.IronWrench, { rows: WRENCH, tint: IRON, motion: 'tool' }],
   [ItemId.CopperSword, { rows: SWORD, tint: COPPER, motion: 'slash' }],
   [ItemId.IronSword, { rows: SWORD, tint: IRON, motion: 'slash' }],
+  [ItemId.TwinBlades, { rows: [
+    '....oo..........',
+    '.ooooboooooooo..',
+    'owwgGbhhhhhhhho.',
+    '.ooooboaaaaaao..',
+    '....ooooooooo...',
+    '.ooooboooooooo..',
+    'owwgGbhhhhhhhho.',
+    '.ooooboaaaaaao..',
+    '....oo.ooooooo..',
+  ], tint: { w: '#3a3550', a: '#7f8fd6', h: '#eef1ff' }, motion: 'slash' }],
   [ItemId.GreatSword, { rows: SWORD, tint: { w: '#4a2a33', a: '#e0465c', h: '#ffc4cc' }, motion: 'slash' }],
   [ItemId.ResonantPickaxe, { rows: PICKAXE, tint: { w: '#4a3a63', a: '#b06cff', h: '#f3e2ff' }, motion: 'tool' }],
   [ItemId.FrostBlade, { rows: [

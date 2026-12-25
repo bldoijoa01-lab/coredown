@@ -19,6 +19,8 @@ export interface BuildingSpec {
   readonly size?: TileSize;
   /** 만드는 데 필요한 제작대 단계. 없으면 1(제작소). */
   readonly bench?: 2 | 3;
+  /** 만드는 사람에게 필요한 건설 스탯 칸. 만든 것은 누구나 놓는다. */
+  readonly need?: number;
   /** 만드는 데 드는 고대 칩. */
   readonly chips?: number;
   /** 목록 아이콘과 포신의 색. */
@@ -50,6 +52,7 @@ export const openedByEra = (era: number): string[] =>
 
 /** 방어 건물 값(초안). */
 export const DEFENSE = {
+  THROW_RANGE: 5, THROW_SECONDS: 2.8, THROW_DAMAGE: 26, THROW_SPLASH: 1.5,
   SPIKE_DAMAGE: 6, SPIKE_SECONDS: 0.6, BOG_SPEED: 0.5,
   REPAIR_RADIUS: 5, REPAIR_HP: 4, REPAIR_SECONDS: 2,
   WATCH_RADIUS: 6, WATCH_RANGE: 2, WATCH_WARN: 30,
@@ -86,7 +89,7 @@ export const ASSEMBLY = { SECONDS: 10, PARTS: [{ id: ItemId.IronIngot, count: 2 
 export const PLATE_ASSEMBLY = { ERA: 4, PARTS: [{ id: ItemId.IronIngot, count: 2 }, { id: ItemId.RareIngot, count: 1 }] } as const;
 
 /** 끌어서 지을 수 있는 것. */
-export const DRAG_BUILDINGS: ReadonlySet<string> = new Set(['connector', 'armored_connector', 'wood_wall', 'stone_wall', 'reinforced_wall', 'torch', 'spikes', 'bog', 'electric_fence']);
+export const DRAG_BUILDINGS: ReadonlySet<string> = new Set(['connector', 'armored_connector', 'wood_wall', 'stone_wall', 'reinforced_wall', 'steel_wall', 'torch', 'spikes', 'bog', 'electric_fence']);
 
 /** from 다음 칸부터 to까지, 대각선 틈 없이 상하좌우로 잇는 칸들. */
 export function tileLine(from: { x: number; y: number }, to: { x: number; y: number }): { x: number; y: number }[] {
@@ -118,10 +121,12 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'sniper', bench: 3, item: ItemId.SniperTurretItem, size: size(1, 1), kind: 'sniper', object: TileObjectType.Turret, name: '저격 포탑', icon: ItemId.SniperTurretItem, cost: [c(ItemId.Stone, 40), c(ItemId.MechanicalPart, 5), c(ItemId.AlloyPlate, 5)], desc: '멀리서 대장과 중장갑을 뚫어요' },
   { id: 'wood_wall', item: ItemId.WoodWallItem, object: TileObjectType.WoodWall, name: '나무 벽', icon: ItemId.WoodWallItem, cost: [c(ItemId.Wood, 5)], desc: '적을 막아요' },
   { id: 'stone_wall', item: ItemId.StoneWallItem, object: TileObjectType.StoneWallBuilt, name: '돌 벽', icon: ItemId.StoneWallItem, cost: [c(ItemId.Stone, 5)], desc: '더 튼튼한 벽' },
-  { id: 'reinforced_wall', bench: 2, item: ItemId.ReinforcedWallItem, object: TileObjectType.ReinforcedWall, name: '강화 벽', icon: ItemId.ReinforcedWallItem, cost: [c(ItemId.Stone, 10), c(ItemId.IronIngot, 1)], desc: '가장 튼튼한 벽' },
+  { id: 'reinforced_wall', bench: 2, item: ItemId.ReinforcedWallItem, object: TileObjectType.ReinforcedWall, name: '강화 벽', icon: ItemId.ReinforcedWallItem, cost: [c(ItemId.Stone, 10), c(ItemId.IronIngot, 1)], desc: '아주 튼튼한 벽' },
+  { id: 'steel_wall', bench: 2, need: 40, item: ItemId.SteelWallItem, object: TileObjectType.SteelWall, name: '강철 벽', icon: ItemId.SteelWallItem, cost: [c(ItemId.Stone, 10), c(ItemId.SteelPlate, 2)], desc: '강화 벽보다 훨씬 튼튼해요' },
   { id: 'gate', item: ItemId.GateItem, object: TileObjectType.Gate, name: '문', icon: ItemId.GateItem, cost: [c(ItemId.Wood, 15), c(ItemId.Stone, 5)], desc: '우리는 지나가고 적은 부수기 전엔 못 지나가요' },
   { id: 'spikes', item: ItemId.SpikeTrapItem, object: TileObjectType.SpikeTrap, name: '가시 함정', icon: ItemId.SpikeTrapItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 5)], desc: '밟은 적이 다쳐요. 비행형은 안 밟아요' },
   { id: 'bog', item: ItemId.StickyBogItem, object: TileObjectType.StickyBog, name: '끈끈이 늪', icon: ItemId.StickyBogItem, cost: [c(ItemId.Wood, 15), c(ItemId.CopperOre, 3)], desc: '밟은 적이 느려져요' },
+  { id: 'stone_thrower', need: 35, item: ItemId.StoneThrowerItem, object: TileObjectType.StoneThrower, name: '투석 함정', icon: ItemId.StoneThrowerItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 40), c(ItemId.IronIngot, 5)], desc: `연결기 없이 ${DEFENSE.THROW_RANGE}칸 안의 떼에 돌을 던져요. 비행형에는 약해요` },
   { id: 'repair_tower', item: ItemId.RepairTowerItem, size: size(2, 2), object: TileObjectType.RepairTower, name: '수리 탑', icon: ItemId.RepairTowerItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 40), c(ItemId.CopperOre, 10)], desc: `이어 두면 ${DEFENSE.REPAIR_RADIUS}칸 안의 건물을 아주 천천히 고쳐요` },
   { id: 'watchtower', bench: 2, item: ItemId.WatchTowerItem, size: size(2, 2), object: TileObjectType.WatchTower, name: '감시탑', icon: ItemId.WatchTowerItem, cost: [c(ItemId.Wood, 40), c(ItemId.Stone, 40), c(ItemId.IronIngot, 5)], desc: `이어 두면 습격을 일찍 알리고 ${DEFENSE.WATCH_RADIUS}칸 안 포탑이 더 멀리 쏴요` },
   { id: 'electric_fence', bench: 2, item: ItemId.ElectricFenceItem, object: TileObjectType.ElectricFence, name: '전기 울타리', icon: ItemId.ElectricFenceItem, cost: [c(ItemId.Stone, 10), c(ItemId.IronIngot, 2)], desc: '이어 두면 닿은 적을 감전시키고 늦춰요' },
@@ -178,6 +183,7 @@ export const levelScale = (level = 1): number => 1 + LEVEL_BONUS * (level - 1);
 export const WALL_UPGRADES: Partial<Record<TileObjectType, TileObjectType>> = {
   [TileObjectType.WoodWall]: TileObjectType.StoneWallBuilt,
   [TileObjectType.StoneWallBuilt]: TileObjectType.ReinforcedWall,
+  [TileObjectType.ReinforcedWall]: TileObjectType.SteelWall,
 };
 const LEVELED: ReadonlySet<TileObjectType> = new Set([TileObjectType.Turret, TileObjectType.AutoMiner, TileObjectType.Gatherer, TileObjectType.Furnace, TileObjectType.Assembler]);
 /** 다음 단계의 값. 올릴 수 없으면 null. */

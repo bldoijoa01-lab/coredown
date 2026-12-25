@@ -3,7 +3,7 @@ import { TileObjectType } from '../../core';
 import { NO_OUTFIT, type Outfit } from '../../core/combat/outfit';
 import { lookOf } from './outfitLook';
 import type { WildKind } from '../../core';
-import { fineAttracted, fineBeast, fineBurrower, fineFiremane, fineRockback, fineSpitter, fineGrazer, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
+import { fineAttracted, fineBeast, fineBurrower, fineCavebear, fineFiremane, fineRockback, fineSpitter, fineGrazer, fineCharger, fineFlyer, fineMound, fineNest, finePlayer, fineSpore, fineTank } from './fineCreatures';
 import { fineBerryBush, fineCrystalTree, fineRock } from './fineNature';
 import { WAVE_FRAMES, birch, crag, fir, frond, glowCap, glowOak, glowWillow, oak, spruce, type Colour, type Glow } from './forest';
 import { landscape, type Grove } from './landscape';
@@ -125,7 +125,7 @@ const ROCK_LUMPS: Partial<Record<TileObjectType, readonly [string, string, strin
 
 export function isRockWall(obj: TileObjectType): boolean {
   return obj === TileObjectType.StoneWall || obj === TileObjectType.CopperOreWall || obj === TileObjectType.IronOreWall ||
-    obj === TileObjectType.RareOreWall || obj === TileObjectType.CoalWall || obj === TileObjectType.TinWall ||
+    obj === TileObjectType.RareOreWall || obj === TileObjectType.BlackIronWall || obj === TileObjectType.CoalWall || obj === TileObjectType.TinWall ||
     obj === TileObjectType.QuartzWall || obj === TileObjectType.Bedrock || ROCK_LUMPS[obj] !== undefined;
 }
 
@@ -144,6 +144,7 @@ const ROCK_ORES: Partial<Record<TileObjectType, readonly [string, string]>> = {
   [TileObjectType.CopperOreWall]: ['#ff3d63', '#ffb3c2'],
   [TileObjectType.IronOreWall]: ['#b8cde8', '#ffffff'],
   [TileObjectType.RareOreWall]: ['#b06cff', '#f0c4ff'],
+  [TileObjectType.BlackIronWall]: ['#26335f', '#8fb4ff'],
   [TileObjectType.CoalWall]: ['#14161c', '#6b7482'],
   [TileObjectType.TinWall]: ['#8fd0ab', '#e6fff0'],
   [TileObjectType.QuartzWall]: ['#dcc8ff', '#ffffff'],
@@ -277,11 +278,19 @@ function buildIndustryProp(kind: 'alloy' | 'miner' | 'gather' | 'pipe' | 'glass'
 }
 
 /** 승강기(고장/작동)와 암반. */
-function buildCaveProp(kind: 'broken' | 'lift' | 'bedrock'): Texture {
+function buildCaveProp(kind: 'broken' | 'lift' | 'bedrock' | 'shaft'): Texture {
   const [c, ctx] = makeCanvas(16, kind === 'bedrock' ? 24 : 32);
   if (kind === 'bedrock') {
     px(ctx, 0, 0, 16, 24, '#14161d'); px(ctx, 0, 0, 16, 6, '#262a36'); px(ctx, 3, 10, 5, 3, '#1f2330'); px(ctx, 9, 17, 4, 3, '#1f2330');
     return toNearestTexture(c);
+  }
+  if (kind === 'shaft') {
+    // 나무 버팀대 사이로 뚫린 검은 구멍과 사다리
+    px(ctx, 1, 18, 14, 12, '#3a3f4e'); px(ctx, 2, 19, 12, 10, '#0a0b12'); px(ctx, 3, 27, 10, 1, '#1b2030');
+    px(ctx, 1, 6, 2, 22, '#7a5230'); px(ctx, 13, 6, 2, 22, '#7a5230'); px(ctx, 0, 5, 16, 3, '#a9743f'); px(ctx, 0, 5, 16, 1, '#d39a5c');
+    px(ctx, 5, 9, 1, 18, '#c9a063'); px(ctx, 10, 9, 1, 18, '#c9a063'); for (let y = 11; y < 27; y += 3) px(ctx, 6, y, 4, 1, y > 20 ? '#7a5e3a' : '#e3bf7c');
+    px(ctx, 13, 9, 2, 3, '#7cf2ff');
+    return toNearestTexture(addOutline(c, '#171d29'));
   }
   px(ctx, 1, 4, 3, 26, '#56747a'); px(ctx, 12, 4, 3, 26, '#56747a'); px(ctx, 1, 3, 14, 3, '#a9bcae');
   px(ctx, 4, 27, 8, 3, '#6c7784'); px(ctx, 7, 6, 2, kind === 'lift' ? 8 : 3, '#cbd8de');
@@ -516,6 +525,12 @@ function buildSurveyObject(type: TileObjectType, active: boolean): Texture {
   } else if (type === TileObjectType.Gate) {
     px(ctx, 1, 4, 3, 15, '#5f6977'); px(ctx, 12, 4, 3, 15, '#5f6977'); px(ctx, 1, 3, 14, 3, '#8f99a8');
     px(ctx, 4, 7, 4, 12, '#a66a3c'); px(ctx, 9, 7, 3, 12, '#a66a3c'); px(ctx, 4, 7, 8, 2, '#d29a5c'); px(ctx, 4, 14, 8, 2, '#6e4429'); px(ctx, 8, 7, 1, 12, '#3a2414');
+  } else if (type === TileObjectType.StoneThrower) {
+    // 나무 틀 위의 던지개와 쌓아 둔 돌
+    px(ctx, 2, 12, 12, 2, '#8a5a30'); px(ctx, 2, 12, 12, 1, '#c48d4f'); px(ctx, 3, 7, 2, 6, '#7a4d26'); px(ctx, 11, 7, 2, 6, '#7a4d26'); px(ctx, 3, 8, 10, 1, '#573619');
+    for (let i = 0; i < 6; i++) px(ctx, 7 - i * (active ? 0 : 1), 9 - i, 2, 2, '#d39a5c');
+    px(ctx, active ? 6 : 1, 2, 4, 3, '#9ea8b8'); px(ctx, active ? 6 : 1, 2, 4, 1, '#d1dae6');
+    px(ctx, 9, 10, 3, 2, '#8b96a2'); px(ctx, 12, 11, 2, 2, '#b4bec8');
   } else if (type === TileObjectType.SpikeTrap) {
     px(ctx, 1, 16, 14, 3, '#4a525f');
     for (const x of [2, 6, 10]) { px(ctx, x, 13, 3, 3, '#8f99a8'); px(ctx, x + 1, 10, 1, 3, '#dbe4ed'); }
@@ -838,6 +853,15 @@ function buildResearchStationCanvas(powered: boolean): HTMLCanvasElement {
   return addGroundShadow(addOutline(c, '#0b0e14'), 10, 22, 8, 2.5, 0.35);
 }
 
+/** 강철 벽: 강화 벽에 푸른 강판을 덧대고 못을 박았다. */
+function buildSteelWallCanvas(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(16, 20);
+  px(ctx, 1, 2, 14, 11, '#8fa6c4'); px(ctx, 1, 2, 14, 2, '#dbe8f8'); px(ctx, 1, 13, 14, 6, '#48586f'); px(ctx, 1, 12, 14, 1, '#b9cbe2');
+  px(ctx, 7, 3, 2, 16, '#5d7190'); px(ctx, 7, 3, 1, 9, '#c6d6ea'); px(ctx, 3, 6, 3, 1, '#a9bdd6'); px(ctx, 10, 9, 3, 1, '#a9bdd6');
+  for (const x of [2, 5, 10, 13]) for (const y of [4, 10, 15]) px(ctx, x, y, 1, 1, y > 12 ? '#8fa6c4' : '#f4faff');
+  return addOutline(c, '#141b28');
+}
+
 function buildReinforcedWallCanvas(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(16, 22);
   // Top face (beveled steel slab)
@@ -944,6 +968,7 @@ export class PixelSpriteAtlas {
   public readonly assemblerTextures: readonly Texture[];
   public readonly researchStationTextures: readonly Texture[];
   public readonly reinforcedWallTexture: Texture;
+  public readonly steelWallTexture: Texture;
   public readonly electricLampTextures: readonly Texture[];
   public readonly vibrationSensorTextures: readonly Texture[];
   public readonly decoyBeaconTextures: readonly Texture[];
@@ -1033,6 +1058,7 @@ export class PixelSpriteAtlas {
       toNearestTexture(buildResearchStationCanvas(false)),
       toNearestTexture(buildResearchStationCanvas(true)),
     ];
+    this.steelWallTexture = toNearestTexture(buildSteelWallCanvas());
     this.reinforcedWallTexture = toNearestTexture(buildReinforcedWallCanvas());
     this.electricLampTextures = [
       toNearestTexture(buildElectricLampCanvas(false)),
@@ -1048,7 +1074,7 @@ export class PixelSpriteAtlas {
     ];
     this.turretBarrelTexture = toNearestTexture(buildTurretBarrelCanvas());
     const pair = (draw: (frame: number) => HTMLCanvasElement): readonly Texture[] => [toNearestTexture(draw(0)), toNearestTexture(draw(1))];
-    this.animalTextures = { grazer: pair(fineGrazer), beast: pair(fineBeast), rockback: pair(fineRockback), spitter: pair(fineSpitter), firemane: pair(fineFiremane) };
+    this.animalTextures = { grazer: pair(fineGrazer), beast: pair(fineBeast), rockback: pair(fineRockback), spitter: pair(fineSpitter), firemane: pair(fineFiremane), cavebear: pair(fineCavebear) };
     this.chargerTextures = [
       toNearestTexture(fineCharger(0)),
       toNearestTexture(fineCharger(1)),
@@ -1147,12 +1173,12 @@ export class PixelSpriteAtlas {
         return this.glowTreeTextures[animFrame % WAVE_FRAMES]!;
       case TileObjectType.CrystalTree:
         return this.crystalTreeTexture;
-      case TileObjectType.StoneWall: case TileObjectType.CopperOreWall: case TileObjectType.IronOreWall: case TileObjectType.RareOreWall:
+      case TileObjectType.StoneWall: case TileObjectType.CopperOreWall: case TileObjectType.IronOreWall: case TileObjectType.RareOreWall: case TileObjectType.BlackIronWall:
       case TileObjectType.CoalWall: case TileObjectType.TinWall: case TileObjectType.QuartzWall:
       case TileObjectType.CrystalLump: case TileObjectType.IronLump: case TileObjectType.TitaniumLump: case TileObjectType.GlitterRock:
         return this.getRockTexture(obj, wx, wy, 0);
-      case TileObjectType.ElevatorBroken: case TileObjectType.Elevator: case TileObjectType.Bedrock: {
-        const kind = obj === TileObjectType.ElevatorBroken ? 'broken' : obj === TileObjectType.Elevator ? 'lift' : 'bedrock';
+      case TileObjectType.ElevatorBroken: case TileObjectType.Elevator: case TileObjectType.Bedrock: case TileObjectType.DeepShaft: {
+        const kind = obj === TileObjectType.ElevatorBroken ? 'broken' : obj === TileObjectType.Elevator ? 'lift' : obj === TileObjectType.DeepShaft ? 'shaft' : 'bedrock';
         let texture = this.surveyTextures.get(`cave/${kind}`);
         if (!texture) { texture = buildCaveProp(kind); this.surveyTextures.set(`cave/${kind}`, texture); }
         return texture;
@@ -1251,6 +1277,8 @@ export class PixelSpriteAtlas {
         return this.assemblerTextures[animFrame & 1];
       case TileObjectType.ResearchStation:
         return this.researchStationTextures[animFrame & 1];
+      case TileObjectType.SteelWall:
+        return this.steelWallTexture;
       case TileObjectType.ReinforcedWall:
         return this.reinforcedWallTexture;
       case TileObjectType.ElectricLamp:
@@ -1260,7 +1288,7 @@ export class PixelSpriteAtlas {
       case TileObjectType.DecoyBeacon:
         return this.decoyBeaconTextures[animFrame & 1];
       case TileObjectType.PowerSwitch: case TileObjectType.ElectricFence: case TileObjectType.DischargeCoil:
-      case TileObjectType.Gate: case TileObjectType.SpikeTrap: case TileObjectType.StickyBog:
+      case TileObjectType.Gate: case TileObjectType.SpikeTrap: case TileObjectType.StickyBog: case TileObjectType.StoneThrower:
       case TileObjectType.ShipWreck: case TileObjectType.SurveyedWreck: case TileObjectType.RestoredWreck:
       case TileObjectType.AncientTerminal: case TileObjectType.SurveyedTerminal: case TileObjectType.GeothermalVent: {
         const key = `${obj}/${animFrame & 1}`;
@@ -1297,6 +1325,7 @@ export class PixelSpriteAtlas {
     for (const t of this.assemblerTextures) t.destroy(true);
     for (const t of this.researchStationTextures) t.destroy(true);
     this.reinforcedWallTexture.destroy(true);
+    this.steelWallTexture.destroy(true);
     for (const t of this.electricLampTextures) t.destroy(true);
     for (const t of this.vibrationSensorTextures) t.destroy(true);
     for (const t of this.decoyBeaconTextures) t.destroy(true);

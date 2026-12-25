@@ -115,7 +115,7 @@ const GATHER_GLOW = 5;
 const HITSTOP_SEC = 0.07;
 /** 동물의 이름표가 보이는 거리(칸)와 레벨마다의 색(`styles.css`의 .lv와 같다). */
 const LEVEL_TAG_RANGE = 12;
-const LEVEL_COLORS = ['#dfe6e2', '#a5cf62', '#7ec8e8', '#c9a2ef', '#ffdb75'] as const;
+const LEVEL_COLORS = ['#dfe6e2', '#a5cf62', '#7ec8e8', '#c9a2ef', '#ffdb75', '#ff9d6b', '#ff6f91'] as const;
 
 export class PixiRenderer {
   public app!: Application;
@@ -1379,7 +1379,12 @@ export class PixiRenderer {
         g.circle(e.x * TILE_PX, e.y * TILE_PX, r).fill({ color: 0xff3b30, alpha: pulse * 0.7 }).stroke({ width: 2, color: 0xfff2c2, alpha: 0.95 });
         g.circle(e.x * TILE_PX, e.y * TILE_PX, r * (e.attackTimer / 0.45)).stroke({ width: 1.5, color: 0xff3b30, alpha: 1 });
       }
-      if (e.prowl === 'aim' && e.heading !== undefined) {
+      if (e.kind === 'cavebear' && e.prowl === 'aim') {
+        // 굴곰이 내려찍을 자리. 원이 다 차면 찍는다.
+        const r = WILD.POUND_RANGE * (e.warden ? 1.35 : 1) * TILE_PX, full = 1 - Math.max(0, Math.min(1, (e.prowlLeft ?? 0) / WILD.REAR_SECONDS));
+        g.circle(e.x * TILE_PX, e.y * TILE_PX, r).fill({ color: 0xff3b30, alpha: pulse * 0.45 }).stroke({ width: 2, color: 0xfff2c2, alpha: 0.9 });
+        g.circle(e.x * TILE_PX, e.y * TILE_PX, r * full).fill({ color: 0xff3b30, alpha: 0.28 });
+      } else if (e.prowl === 'aim' && e.heading !== undefined) {
         // 불갈기가 달려갈 길.
         const x = e.x * TILE_PX, y = e.y * TILE_PX, length = WILD.DASH_SPEED * WILD.DASH_SECONDS * TILE_PX;
         g.moveTo(x, y).lineTo(x + Math.cos(e.heading) * length, y + Math.sin(e.heading) * length).stroke({ width: 1.1 * TILE_PX, color: 0xff3b30, alpha: pulse * 0.8 });
@@ -1494,9 +1499,9 @@ export class PixiRenderer {
       const lift = e.kind === 'flyer' ? 11 + Math.sin(this.animTime * 4 + e.id) * 2 - Math.max(0, e.attackTimer - e.attackCooldown + 0.3) * 30 : 0;
       vis.sprite.y = (vis.y + 0.18) * TILE_PX - lift + pose.y;
       // 공성 대장은 크고 붉게 보인다.
-      const size = e.hive ? 3.6 : e.den ? 2.2 : e.boss === 'mother' ? 3.2 : e.boss ? 2.4 : e.leader ? 1.7 : e.rare ? 1.35 : 1;
+      const size = e.hive ? 3.6 : e.den ? 2.2 : e.warden ? 1.7 : e.boss === 'mother' ? 3.2 : e.boss ? 2.4 : e.leader ? 1.7 : e.rare ? 1.35 : 1;
       vis.sprite.scale.set(facing * size * pose.sx, size * pose.sy);
-      if (e.lv && isAnimal(e.kind) && !vis.tag) { vis.tag = this.animalTag(`${e.rare ? '빛나는 ' : ''}${ANIMALS[e.kind].name}`, e.lv); this.crispWorld.addChild(vis.tag); }
+      if (e.lv && isAnimal(e.kind) && !vis.tag) { vis.tag = this.animalTag(e.warden ? '굴 주인' : `${e.rare ? '빛나는 ' : ''}${ANIMALS[e.kind].name}`, e.lv); this.crispWorld.addChild(vis.tag); }
       if (vis.tag) {
         vis.tag.visible = Math.hypot(e.x - sim.player.x, e.y - sim.player.y) <= LEVEL_TAG_RANGE;
         vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX + (e.kind === 'rockback' ? 11 : 5) + (e.rare ? 2 : 0));
@@ -1888,6 +1893,14 @@ export class PixiRenderer {
       }
     }
 
+    // 막아내는 동안 둘레에 둥근 막이 선다.
+    for (const p of sim.getConnectedPlayers()) {
+      if (p.parryTimer <= 0 || p.layer !== sim.player.layer) continue;
+      const px = p.x * TILE_PX, py = p.y * TILE_PX - 6, turn = this.animTime * 9;
+      this.entityFxGraphics.circle(px, py, 15).fill({ color: 0xffd06a, alpha: 0.16 }).stroke({ width: 1.2, color: 0xfff2c2, alpha: 0.75 });
+      for (const a of [0, Math.PI]) this.entityFxGraphics.moveTo(px + Math.cos(turn + a) * 15, py + Math.sin(turn + a) * 15).arc(px, py, 15, turn + a, turn + a + 1.1).stroke({ width: 2.4, color: 0xffffff, alpha: 0.95 });
+    }
+
     for (const c of sim.sporeClouds) {
       if (c.layer !== sim.player.layer) continue;
       const cx = c.x * TILE_PX;
@@ -2042,7 +2055,7 @@ export class PixiRenderer {
   }
 
   private handleMeleeSwing(ev: MeleeSwingEvent): void {
-    if (ev.skill === 'slam') { this.slamWave(ev); return; }
+    if (ev.skill === 'slam' || ev.skill === 'parry') { this.slamWave(ev); return; }
     const g = new Graphics();
     const col = parseInt(ev.color.slice(1), 16);
     const cx = ev.x * TILE_PX;

@@ -613,14 +613,18 @@ export class ObjectLayer {
             intensity: 0.94,
             flickerSeed: wx * 37 + wy * 11,
           });
-        } else if (layer < 0 && (tile.object === TileObjectType.WildMushroom || tile.object === TileObjectType.Elevator)) {
+        } else if (layer < 0 && (tile.object === TileObjectType.WildMushroom || tile.object === TileObjectType.Elevator || tile.object === TileObjectType.DeepShaft)) {
           this.lights.push({
-            worldX: wx + 0.5, worldY: wy + 0.4, radiusTiles: tile.object === TileObjectType.Elevator ? 5 : 2.8,
+            worldX: wx + 0.5, worldY: wy + 0.4, radiusTiles: tile.object === TileObjectType.WildMushroom ? 2.8 : 5,
             colorHex: '#8ff0e0', bloomHex: 0x5fe0d0, intensity: 0.7, flickerSeed: wx * 7 + wy * 17,
           });
         } else if (tile.object === TileObjectType.GlitterRock) {
           this.lights.push({
             worldX: wx + 0.5, worldY: wy + 0.4, radiusTiles: 3, colorHex: '#ffd76a', bloomHex: 0xffd23f, intensity: 0.85, flickerSeed: wx * 19 + wy * 5,
+          });
+        } else if (tile.object === TileObjectType.BlackIronWall) {
+          this.lights.push({
+            worldX: wx + 0.5, worldY: wy + 0.45, radiusTiles: 2.2, colorHex: '#7fa2ff', bloomHex: 0x5d86ff, intensity: 0.6, flickerSeed: wx * 23 + wy * 11,
           });
         } else if (tile.object === TileObjectType.RareOreWall) {
           this.lights.push({

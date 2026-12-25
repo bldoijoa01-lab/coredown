@@ -26,9 +26,9 @@ export const WILD = {
   ANGRY_SECONDS: 6,
   /** 그 지역의 동물이 갈퀴늑대 대신 나올 확률. */
   LOCAL_CHANCE: 0.65,
-  /** 레벨 1~5의 체력과 공격 배수. */
-  HP: [1, 1.25, 2, 2.8, 4],
-  DAMAGE: [1, 1.2, 1.67, 2.1, 2.67],
+  /** 레벨 1~7의 체력과 공격 배수. */
+  HP: [1, 1.25, 2, 2.8, 4, 5.2, 6.6],
+  DAMAGE: [1, 1.2, 1.67, 2.1, 2.67, 3.1, 3.5],
   /** 독꼬리가 독을 뱉는 거리와 구름이 남는 초. */
   SPIT_RANGE: 6.5,
   SPIT_SECONDS: 2.5,
@@ -38,6 +38,10 @@ export const WILD = {
   DASH_SPEED: 11,
   REST_SECONDS: 1.4,
   DASH_RANGE: 5,
+  /** 굴곰의 내려찍기: 몸을 일으키는 초, 닿는 거리, 쉬는 초. */
+  REAR_SECONDS: 0.9,
+  POUND_RANGE: 2.4,
+  POUND_REST: 1.1,
   HEAT_RANGE: 1.5,
   HEAT_DAMAGE: 2,
 } as const;
@@ -52,9 +56,13 @@ export const ANIMALS: Record<WildKind, AnimalSpec> = {
   spitter: { name: '독꼬리', hp: 55, damage: 3, speed: 2.6, radius: 0.4, cooldown: 3.4, sight: 7 },
   /** 잠깐 노린 뒤 돌진한다. 곁에 있기만 해도 덴다. */
   firemane: { name: '불갈기', hp: 65, damage: 10, speed: 3, radius: 0.45, cooldown: 1.2, sight: 6.5 },
+  /** 지하 2층에만 산다. 몸을 일으켰다가 둘레를 크게 내려찍는다. */
+  cavebear: { name: '굴곰', hp: 210, damage: 15, speed: 2.7, radius: 0.65, cooldown: 1.4, sight: 6 },
 };
 export const isAnimal = (kind: string): kind is WildKind => kind in ANIMALS;
 /** 지역마다 사는 사나운 동물. 없는 지역에는 갈퀴늑대만 있다. */
 export const LOCAL_BEAST: Partial<Record<BiomeType, WildKind>> = {
   [BiomeType.ShallowRocks]: 'rockback', [BiomeType.DeepRocks]: 'rockback', [BiomeType.GlowingForest]: 'spitter', [BiomeType.VolcanicZone]: 'firemane',
 };
+/** 큰 짐승. 채집 '큰 짐승 손질'이면 재료가 하나씩 더 나온다. */
+export const BIG_BEASTS: ReadonlySet<string> = new Set<WildKind>(['rockback', 'firemane', 'cavebear']);

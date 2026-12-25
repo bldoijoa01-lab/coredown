@@ -31,13 +31,13 @@ export const MATERIALS: Partial<Record<ItemId, { trait: Trait; points: number }>
   [ItemId.Twig]: m('speed', 0.6), [ItemId.Pebble]: m('knock', 0.6), [ItemId.Wood]: m('speed'), [ItemId.Stone]: m('knock'), [ItemId.CopperOre]: m('fire'),
   [ItemId.IronOre]: m('damage'), [ItemId.RareOre]: m('pierce'),
   [ItemId.GlowWood]: m('mend'), [ItemId.CrystalWood]: m('shock'),
-  [ItemId.IronIngot]: m('damage', 1.2), [ItemId.Bronze]: m('fire', 1.4), [ItemId.SteelPlate]: m('damage', 1.4), [ItemId.RareIngot]: m('pierce', 1.2), [ItemId.AlloyPlate]: m('damage', 1.6),
+  [ItemId.IronIngot]: m('damage', 1.2), [ItemId.Bronze]: m('fire', 1.4), [ItemId.SteelPlate]: m('damage', 1.4), [ItemId.RareIngot]: m('pierce', 1.2), [ItemId.AlloyPlate]: m('damage', 1.6), [ItemId.BlackIron]: m('pierce', 1.8),
   [ItemId.Plank]: m('speed', 1.3), [ItemId.SharpStone]: m('crit', 0.8), [ItemId.Rope]: m('tough', 0.8), [ItemId.Leather]: m('tough', 1.6),
   [ItemId.FineWood]: m('speed', 1.5), [ItemId.FineStone]: m('knock', 1.5), [ItemId.FineCrystal]: m('fire', 1.5),
   [ItemId.FineIron]: m('damage', 1.5), [ItemId.FineTitanium]: m('pierce', 1.5),
   [ItemId.Crystal]: m('shock'), [ItemId.NestCrystal]: m('leech'),
   [ItemId.Carapace]: m('guard'), [ItemId.VenomSac]: m('poison'), [ItemId.BigBone]: m('knock'),
-  [ItemId.Hide]: m('tough'), [ItemId.FireHide]: m('fire', 1.2), [ItemId.Meat]: m('mend'), [ItemId.Claw]: m('crit'), [ItemId.Fang]: m('crit'),
+  [ItemId.Hide]: m('tough'), [ItemId.FireHide]: m('fire', 1.2), [ItemId.DarkHide]: m('leech', 1.3), [ItemId.Meat]: m('mend'), [ItemId.Claw]: m('crit'), [ItemId.Fang]: m('crit'),
   [ItemId.ChargeHorn]: m('knock', 3), [ItemId.QueenSac]: m('poison', 2),
   [ItemId.StormFeather]: m('speed', 3), [ItemId.ColossusPlate]: m('guard', 3), [ItemId.MotherCore]: m('leech', 3),
 };
@@ -171,18 +171,29 @@ export function toolLevel(stack: ItemStack): number {
   return getItemDefinition(stack.id).toolTier >= ToolTier.Iron ? 3 : 1;
 }
 
-export interface WearStats { /** 줄여 주는 피해의 비율. */ readonly cut: number; readonly move: number; readonly rest: number }
+export interface WearStats { /** 줄여 주는 피해의 비율. */ readonly cut: number; readonly move: number; readonly rest: number; /** 캐는 시간이 줄어드는 비율. */ readonly gather?: number }
 const PLAIN_CUT: Partial<Record<ItemId, number>> = { [ItemId.HideArmor]: 1 - ARMOR.HIDE, [ItemId.IronArmor]: 1 - ARMOR.IRON, [ItemId.CoreArmor]: 1 - ARMOR.CORE };
+/** 옷과 따로 하나씩 걸치는 것(초안): 기본으로 주는 것과, 날씨를 막는 몫. */
+export const TRIMS: Partial<Record<ItemId, { readonly cut?: number; readonly move?: number; readonly gather?: number }>> = {
+  [ItemId.Hat]: { cut: 0.05 }, [ItemId.Gloves]: { gather: 0.1 }, [ItemId.Shoes]: { move: 0.07 },
+};
+export const TRIM_SHELTER = 0.25;
 /** 옷이 막아 주는 것. 옷이 아니면 null. */
 export function wearFor(stack: ItemStack): WearStats | null {
-  const base = PLAIN_CUT[stack.id], forge = stack.forge;
+  const trim = TRIMS[stack.id], base = PLAIN_CUT[stack.id] ?? (trim ? trim.cut ?? 0 : undefined), forge = stack.forge;
   if (base === undefined) return null;
-  if (!forge?.part) return { cut: base, move: 1, rest: 0 };
+  if (!forge?.part) return { cut: base, move: 1 + (trim?.move ?? 0), rest: 0, gather: trim?.gather ?? 0 };
   const parts = craftedByItem(stack.id)!.parts, t = traitPoints(forge);
   const quality = parts.map((p, i) => p.prop === 'plate' ? PLATES[forge.mats[i]!]?.guard : p.prop === 'sheet' ? SHEETS[forge.mats[i]!]?.guard : undefined).filter((q) => q !== undefined);
   // 판을 안감보다 두 배로 친다.
   const guard = quality.length > 1 ? (quality[0]! * 2 + quality[1]!) / 3 : quality[0] ?? 1;
-  const cut = base * guard * (1 + QUALITY.POWER * (forgeLevel(forge) - 1)) * (1 + 0.03 * (forge.part.level - 1)) + 0.015 * ((t.guard ?? 0) + (t.tough ?? 0) + (t.damage ?? 0) + (t.pierce ?? 0));
+  const scale = guard * (1 + QUALITY.POWER * (forgeLevel(forge) - 1)) * (1 + 0.03 * (forge.part.level - 1));
+  if (trim) {
+    // 걸치는 것은 옷보다 재료 특성이 조금만 듣는다.
+    const half = forge.part.dur <= 0 ? 0.5 : 1, tough = (t.guard ?? 0) + (t.tough ?? 0) + (t.damage ?? 0) + (t.pierce ?? 0);
+    return { cut: Math.min(0.15, (base * scale + 0.004 * tough) * half), move: 1 + Math.min(0.18, ((trim.move ?? 0) * scale + 0.01 * (t.speed ?? 0)) * half), rest: 0.15 * ((t.mend ?? 0) + (t.leech ?? 0)) * half, gather: Math.min(0.25, (trim.gather ?? 0) * scale * half) };
+  }
+  const cut = base * scale + 0.015 * ((t.guard ?? 0) + (t.tough ?? 0) + (t.damage ?? 0) + (t.pierce ?? 0));
   const spent = forge.part.dur <= 0;
   return { cut: Math.min(0.6, spent ? cut / 2 : cut), move: spent ? 1 : 1 + Math.min(0.12, 0.03 * (t.speed ?? 0)), rest: spent ? 0 : 0.5 * ((t.mend ?? 0) + (t.leech ?? 0)) };
 }
@@ -197,6 +208,26 @@ export function wornSlot(slots: readonly ItemStack[], climate: Climate | null = 
   });
   return best;
 }
+/** 걸친 것(모자·장갑·신발마다 가장 좋은 것 하나)의 칸. */
+export function trimSlots(slots: readonly ItemStack[]): number[] {
+  const best = new Map<ItemId, [number, number]>();
+  slots.forEach((s, i) => {
+    if (!TRIMS[s.id]) return;
+    const w = wearFor(s)!, score = w.cut + w.move + (w.gather ?? 0) + w.rest * 0.1;
+    if (score > (best.get(s.id)?.[1] ?? 0)) best.set(s.id, [i, score]);
+  });
+  return [...best.values()].map(([i]) => i);
+}
+/** 입은 것과 걸친 것을 모두 더한 효과. */
+export function wornTotal(slots: readonly ItemStack[], climate: Climate | null = null): Required<WearStats> {
+  const all = [wornSlot(slots, climate), ...trimSlots(slots)].flatMap((i) => (i < 0 ? [] : [wearFor(slots[i]!)!]));
+  return { cut: Math.min(0.68, 1 - all.reduce((left, w) => left * (1 - w.cut), 1)), move: all.reduce((m2, w) => m2 * w.move, 1), rest: all.reduce((sum, w) => sum + w.rest, 0), gather: all.reduce((sum, w) => sum + (w.gather ?? 0), 0) };
+}
+/** 입은 것과 걸친 것이 날씨를 막는 비율. 걸친 것은 조금씩만 보탠다. */
+export function shelterTotal(slots: readonly ItemStack[], climate: Climate): number {
+  const main = slots[wornSlot(slots, climate)];
+  return Math.min(1, (main ? wearShelter(main, climate) : 0) + trimSlots(slots).reduce((sum, i) => sum + TRIM_SHELTER * wearShelter(slots[i]!, climate), 0));
+}
 /** 재료를 고르지 않고 만든 옛 옷은 정해진 재료로 본다. */
 export const PLAIN_WEAR: Partial<Record<ItemId, readonly [ItemId, ItemId]>> = {
   [ItemId.HideArmor]: [ItemId.Hide, ItemId.Fiber], [ItemId.IronArmor]: [ItemId.IronIngot, ItemId.Hide], [ItemId.CoreArmor]: [ItemId.AlloyPlate, ItemId.Leather],
@@ -204,8 +235,8 @@ export const PLAIN_WEAR: Partial<Record<ItemId, readonly [ItemId, ItemId]>> = {
 /** 그 옷이 날씨를 막는 비율(0~1). 다 해지면 절반이다. */
 export function wearShelter(stack: ItemStack, climate: Climate): number {
   const plain = PLAIN_WEAR[stack.id], forge = stack.forge;
-  if (!plain) return 0;
-  const guard = shelterOf(forge?.part ? [...forge.mats, ...(forge.extra ? [forge.extra.id] : [])] : plain, climate);
+  if (!plain && !TRIMS[stack.id]) return 0;
+  const guard = shelterOf(forge?.part ? [...forge.mats, ...(forge.extra ? [forge.extra.id] : [])] : plain ?? [], climate);
   return forge?.part && forge.part.dur <= 0 ? guard / 2 : guard;
 }
 

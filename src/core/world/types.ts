@@ -109,6 +109,12 @@ export enum TileObjectType {
   TitaniumLump = 92,
   /** 캐면 광석이 한꺼번에 쏟아지는 반짝이는 바위. */
   GlitterRock = 93,
+  /** 지하 1층의 깊은 갱도. 지하 2층에서는 같은 자리의 올라가는 갱도다. */
+  DeepShaft = 94,
+  BlackIronWall = 95,
+  /** 연결 없이 가까운 떼에 돌을 던지는 함정. 밟고 지나갈 수 있다. */
+  StoneThrower = 96,
+  SteelWall = 97,
   /** 큰 건물이 차지하는 나머지 칸. 진짜 건물은 `part`가 가리키는 기준 칸에 있다. */
   BuildingPart = 70,
   /** 방어 건물. 문은 우리만 지나가고, 가시·늪은 밟고 지나갈 수 있다. */
@@ -182,6 +188,7 @@ export function isObjectSolid(obj: TileObjectType): boolean {
     obj !== TileObjectType.ElectricFence &&
     obj !== TileObjectType.SpikeTrap &&
     obj !== TileObjectType.StickyBog &&
+    obj !== TileObjectType.StoneThrower &&
     obj !== TileObjectType.GeothermalVent &&
     obj !== TileObjectType.Planter &&
     obj !== TileObjectType.GrowTray &&

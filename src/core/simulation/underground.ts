@@ -19,7 +19,7 @@ export const OLD_CHEST_LOOT: readonly { id: ItemId; count: number }[] = [
 ];
 
 /** 기지 근처의 승강기. 고치면 open이 된다. 지상과 지하의 좌표는 같다. */
-export interface ElevatorState { readonly x: number; readonly y: number; open: boolean }
+export interface ElevatorState { readonly x: number; readonly y: number; open: boolean; /** 깊은 갱도가 열렸는지. */ deep?: boolean; /** 굴 주인을 마지막으로 잡은 날. */ warden?: number }
 
 const noise = (x: number, y: number, seed: number): number => {
   const h = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453;
@@ -64,6 +64,56 @@ export function caveRoomTiles(center: { x: number; y: number }, room: { x: numbe
     const object = dx === 0 && dy === 0 ? TileObjectType.CargoCrate : wall ? TileObjectType.StoneWall
       : Math.abs(dx) === 2 && Math.abs(dy) === 2 ? TileObjectType.WildMushroom : TileObjectType.None;
     tiles.push({ x: center.x + room.x + dx, y: center.y + room.y + dy, object });
+  }
+  return tiles;
+}
+
+/** 지하 2층 '검은 굴'(docs/GAME_DESIGN.md '60레벨까지'). 값은 초안이다. */
+export const DEEP = {
+  LAYER: -2,
+  /** 지하 1층에서 승강기로부터 갱도의 자리. 지하 2층의 좌표도 같다. */
+  SHAFT: { x: 14, y: 9 },
+  /** 누군가의 채집이나 전투가 이만큼이면 갱도를 연다. */
+  OPEN_AT: 30,
+  RADIUS: 24,
+  /** 갱도에서 이보다 멀면 재료 레벨이 하나 더 높다. */
+  FAR: 12,
+  CHEST: { x: 14, y: -8 },
+  /** 굴 주인의 자리, 깨어나는 거리, 다시 오는 날수, 체력과 공격 배수, 잡으면 얻는 것. */
+  LAIR: { x: -14, y: -9 },
+  WAKE: 9,
+  RESPAWN_DAYS: 3,
+  WARDEN_HP: 2.8,
+  WARDEN_DAMAGE: 1.25,
+  /** 사람 둘레에 두는 짐승의 수와, 갱도에서 비워 두는 거리. */
+  BEASTS: 3,
+  CLEAR: 7,
+} as const;
+export const DEEP_CHEST_LOOT: readonly { id: ItemId; count: number }[] = [
+  { id: ItemId.RareIngot, count: 10 }, { id: ItemId.MechanicalPart, count: 6 }, { id: ItemId.NestCrystal, count: 2 },
+];
+export const WARDEN_LOOT: readonly { id: ItemId; count: number }[] = [
+  { id: ItemId.DarkHide, count: 4 }, { id: ItemId.NestCrystal, count: 2 }, { id: ItemId.BossHeart, count: 1 },
+];
+
+/** 갱도 아래의 검은 굴. 지하 1층보다 넓게 트였고 흑철이 박혀 있다. */
+export function deepTiles(shaft: { x: number; y: number }, seed: number): ReturnType<typeof caveTiles> {
+  const tiles: ReturnType<typeof caveTiles> = [], edge = DEEP.RADIUS + 3;
+  const near = (dx: number, dy: number, at: { x: number; y: number }, r: number): boolean => Math.hypot(dx - at.x, dy - at.y) <= r;
+  for (let dy = -edge; dy <= edge; dy++) for (let dx = -edge; dx <= edge; dx++) {
+    const x = shaft.x + dx, y = shaft.y + dy, d = Math.hypot(dx, dy);
+    if (d > edge) continue;
+    let object = TileObjectType.None;
+    const h = noise(x, y, seed + 7);
+    if (dx === 0 && dy === 0) object = TileObjectType.DeepShaft;
+    else if (dx === DEEP.CHEST.x && dy === DEEP.CHEST.y) object = TileObjectType.CargoCrate;
+    else if (d > DEEP.RADIUS) object = TileObjectType.Bedrock;
+    else if (d > 4 && !near(dx, dy, DEEP.LAIR, 5) && !near(dx, dy, DEEP.CHEST, 2)) {
+      if (noise(Math.floor(x / 3), Math.floor(y / 3), seed + 8) < 0.36) {
+        object = h < 0.11 ? TileObjectType.BlackIronWall : h < 0.22 ? TileObjectType.RareOreWall : h < 0.33 ? TileObjectType.IronOreWall : h < 0.4 ? TileObjectType.CoalWall : TileObjectType.StoneWall;
+      } else if (h < 0.06) object = TileObjectType.WildMushroom;
+    }
+    tiles.push({ x, y, ground: GroundType.RockFloor, biome: BiomeType.DeepRocks, object });
   }
   return tiles;
 }

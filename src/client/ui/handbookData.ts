@@ -1,7 +1,7 @@
 import { tileTools, toolLabel } from '../../core/simulation/gathering';
 import { BAG } from '../../core/items/bag';
 import {
-  ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, BALANCE, CraftingSystem, 
+  ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, DEEP, SKILLS, WARDEN_LOOT, BALANCE, CraftingSystem, 
   ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition,
 } from '../../core';
@@ -10,7 +10,7 @@ import { MATERIALS, TRAIT_NAMES } from '../../core/combat/forge';
 import { SMALLS, TREE, TREE_COST, pointsFor } from '../../core/simulation/statTree';
 import { PLAYER_LEVEL, COOK, COOK_TOP, JOB_LEVEL, STATS, STAT_IDS, STAT_TOP, processNeed, unlockName } from '../../core/simulation/skills';
 import { CRAFTED, PROCESSES, PROPS, PROP_NAMES, craftedByItem, type Prop } from '../../core/combat/crafted';
-import { LEVEL_RINGS, TOP_LEVEL } from '../../core/items/materialLevel';
+import { LEVEL_RINGS, SURFACE_TOP, TOP_LEVEL } from '../../core/items/materialLevel';
 import { REGIONS } from '../../core/simulation/outposts';
 import { TOOL_GEAR } from '../../core/simulation/tools';
 import { POWER_USE, currentUses } from './materialHints';
@@ -60,7 +60,7 @@ function sourcesOf(id: ItemId): Line[] {
   }
   const spec = BUILDINGS.find((b) => b.item === id);
   if (spec) {
-    const need = [CORE_LEVEL_LOCKS[spec.id] ? `코어 Lv.${CORE_LEVEL_LOCKS[spec.id]}` : '', ERA_LOCKS[spec.id] ? `${ERA_LOCKS[spec.id]}시대` : '',
+    const need = [spec.need ? `건설 스탯 ‘${unlockName('build', spec.need)}’ 칸` : '', CORE_LEVEL_LOCKS[spec.id] ? `코어 Lv.${CORE_LEVEL_LOCKS[spec.id]}` : '', ERA_LOCKS[spec.id] ? `${ERA_LOCKS[spec.id]}시대` : '',
       spec.id === 'rocket' ? '5시대' : '', researchFor(spec.id) ? `${researchFor(spec.id)!.name} 연구` : ''].filter(Boolean).join('·');
     lines.push([`${DIRECT_BUILDINGS.has(spec.id) ? '가방 화면(C)' : BENCH_NAMES[spec.bench ?? 1]}에서 만들기${need ? ` (${need} 필요)` : ''}: `,
       ...cost(spec.cost), ...(spec.chips ? [` · 고대 칩 ${spec.chips}`] : [])]);
@@ -123,6 +123,8 @@ const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.BossHeart]: [['대습격을 이기면 창고에 1개 들어와요'], [goto('hive', '거대 둥지'), '의 여왕 잡기 (3시대부터)']],
   [ItemId.Hide]: [['풀뜯이·갈퀴늑대·독꼬리 사체를 칼로 채집']],
   [ItemId.FireHide]: [['화산의 불갈기 사체를 칼로 채집']],
+  [ItemId.BlackIron]: [[goto('site-deep', '지하 2층 검은 굴'), '의 푸른 줄이 비치는 광맥. 채집 스탯에서 ‘흑철 캐기’ 칸을 열고 쇠날 곡괭이로 캐요']],
+  [ItemId.DarkHide]: [[goto('site-deep', '지하 2층 검은 굴'), '의 굴곰 사체를 칼로 채집, 굴 주인 잡기']],
   [ItemId.Meat]: [['들의 풀뜯이 사체를 채집']],
   [ItemId.Claw]: [['들의 갈퀴늑대 사체를 채집']],
   [ItemId.Fang]: [['갈퀴늑대·불갈기 사체에서 가끔']],
@@ -228,6 +230,14 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.GateItem]: '우리만 지나가는 문이에요. 벽 사이에 놓아요.',
   [ItemId.SpikeTrapItem]: '밟은 적이 다치는 함정이에요. 비행형은 안 밟아요.',
   [ItemId.StickyBogItem]: '밟은 적이 느려지는 늪이에요.',
+  [ItemId.StoneThrowerItem]: '가까운 떼에 돌을 던지는 함정이에요. 연결기가 없어도 되고, 적은 밟고 지나가요.',
+  [ItemId.SteelWallItem]: `체력 ${BALANCE.STEEL_WALL_MAX_HP}의 벽이에요. 강화 벽을 우클릭해 바꿀 수도 있어요.`,
+  [ItemId.BlackIron]: '가장 깊은 곳의 쇠예요. 날과 판에서 어떤 쇠보다 강하고, 무기에는 ‘예리함’ 특성을 줘요.',
+  [ItemId.DarkHide]: '굴곰의 두꺼운 가죽이에요. 쌍검·모자·장갑·신발에 꼭 들어가고, 옷에 넣으면 추위를 막고 무기에는 ‘흡혈’ 특성을 줘요.',
+  [ItemId.TwinBlades]: '양손의 짧은 검이에요. 가장 빠르지만 가까이 붙어야 해요. 전투 스탯에서 ‘쌍검’을 열어야 써요.',
+  [ItemId.Hat]: '옷 위에 쓰는 모자예요. 가방에 있으면 덜 다치고 날씨도 조금 막아요.',
+  [ItemId.Gloves]: '가방에 있으면 더 빨리 캐요. 옷과 함께 껴요.',
+  [ItemId.Shoes]: '가방에 있으면 더 빨리 걸어요. 옷과 함께 신어요.',
   [ItemId.RepairTowerItem]: '둘레의 다친 건물을 아주 천천히 고쳐요. 연결기가 닿아야 해요.',
   [ItemId.WatchTowerItem]: '습격을 일찍 알리고 둘레 포탑의 사거리를 늘려요. 연결기가 닿아야 해요.',
   [ItemId.OutpostItem]: '먼 지역에 놓으면 새 기지가 돼요. 코어에서 40칸 넘게 떨어져야 해요.',
@@ -343,7 +353,7 @@ const ITEM_LEGEND: Partial<Record<ItemId, readonly [string, string]>> = {
 const FARM_ITEMS = new Set<ItemId>([ItemId.PlanterItem, ItemId.GrainSeed, ItemId.Spore, ItemId.Grain, ItemId.Mushroom,
   ItemId.GrowTrayItem, ItemId.CookTableItem, ItemId.PotItem]);
 const RESOURCE_ITEMS = new Set<ItemId>([ItemId.Bronze, ItemId.SteelPlate, ItemId.AlloyPlate, ItemId.Glass, ItemId.CopperIngot, ItemId.IronIngot, ItemId.RareIngot, ItemId.NestCrystal, ItemId.MechanicalPart,
-  ItemId.Carapace, ItemId.VenomSac, ItemId.BigBone, ItemId.FineWood, ItemId.FineStone, ItemId.FineCrystal, ItemId.FineIron, ItemId.FineTitanium, ItemId.ChargeHorn, ItemId.QueenSac, ItemId.StormFeather, ItemId.ColossusPlate, ItemId.MotherCore, ItemId.Hide, ItemId.FireHide, ItemId.Meat, ItemId.Claw, ItemId.Fang]);
+  ItemId.Carapace, ItemId.VenomSac, ItemId.BigBone, ItemId.FineWood, ItemId.FineStone, ItemId.FineCrystal, ItemId.FineIron, ItemId.FineTitanium, ItemId.ChargeHorn, ItemId.QueenSac, ItemId.StormFeather, ItemId.ColossusPlate, ItemId.MotherCore, ItemId.Hide, ItemId.FireHide, ItemId.BlackIron, ItemId.DarkHide, ItemId.Meat, ItemId.Claw, ItemId.Fang]);
 
 function chapterOf(id: ItemId): Chapter {
   const { category } = ITEM_REGISTRY[id];
@@ -516,9 +526,11 @@ const topics: Entry[] = [
       ['처음 들어오면 도담이 채집, 창과 벌목 도끼 만들기, 작은 적 잡기를 차례로 알려 주고 직업을 고르게 해요. 건너뛰어도 되고, 직업은 가방의 ‘스탯’에서 나중에 골라도 돼요.'],
       [`직업은 하나만 고르고 바꿀 수 없어요. 고른 스탯이 ${JOB_LEVEL}에서 시작하고 그때까지의 칸이 모두 열려요.`],
       ...STAT_IDS.map((id): Line => [`${STATS[id].name}: ${STATS[id].how}. 큰 칸은 ${STATS[id].unlocks.map((x) => `${x.level} ${x.name}${x.desc ? `(${x.desc})` : ''}`).join(', ')}. 작은 칸은 ${SMALLS[id].map(([name, desc]) => `${name}(${desc(1)})`).join(', ')}.`]),
-      ['내려찍기와 돌진 베기는 창·도끼·둔기·검·대검을 들고 써요. 벽이 뚫리면 내려찍기로 잠깐 막고, 뒤에서 쏘는 적에게는 돌진 베기로 붙어요.'],
+      [`막아내기(${SKILLS.parry.key})는 잠깐 동안 맞는 것을 막고 둘레를 크게 되받아쳐요. 막아 내면 더 빨리 다시 써요. 떨어지는 독과 날씨는 못 막아요.`],
+      ['모자·장갑·신발은 옷과 따로 하나씩 걸쳐요. 가방에 두면 가장 좋은 것을 알아서 써요.'],
+      ['내려찍기와 돌진 베기는 창·도끼·둔기·검·쌍검·대검을 들고 써요. 벽이 뚫리면 내려찍기로 잠깐 막고, 뒤에서 쏘는 적에게는 돌진 베기로 붙어요.'],
       ['재료를 덜 들여 만든 건물을 철거하면 실제로 든 만큼만 돌아와요.'],
-      ['도끼·검·대검은 만들 때도 쓸 때도 전투 스탯에서 그 칸을 열어야 해요. 아니면 들고 있어도 주먹으로 싸워요. 스탯 트리가 생기기 전에 갖고 있던 무기는 누구나 써요.'],
+      ['도끼·검·대검·쌍검은 만들 때도 쓸 때도 전투 스탯에서 그 칸을 열어야 해요. 아니면 들고 있어도 주먹으로 싸워요. 스탯 트리가 생기기 전에 갖고 있던 무기는 누구나 써요.'],
       [`요리는 스탯이 아니라 ${COOK_TOP}단계 숙련이에요. ${COOK.how}. ${COOK_TOP}단계가 되면 ${COOK.gains(COOK_TOP - 1)}.`],
       ['가방에 둔 옷 가운데 가장 잘 막아 주는 것을 입어요. ', link(ItemId.HideArmor), '과 갑옷은 넣은 재료의 색으로 캐릭터에 보이고, 멘 배낭도 보여요.']],
     tips: [['옷을 만들기 전에 재료를 바꿔 보면 입은 모습이 미리 보여요.']],
@@ -531,7 +543,7 @@ const topics: Entry[] = [
   }),
   topic('살아남기', 'levels', '재료 레벨', {
     what: [[`모든 재료에는 Lv1부터 Lv${TOP_LEVEL}까지 있어요. 레벨이 높은 재료로 만들면 더 세고 오래가요.`],
-      [`기지에서 멀수록 높아요. ${LEVEL_RINGS.map((far, i) => `${far}칸 밖은 Lv${i + 2}`).join(', ')}예요. 지하는 하나 더 높아요.`],
+      [`기지에서 멀수록 높아요. ${LEVEL_RINGS.map((far, i) => `${far}칸 밖은 Lv${i + 2}`).join(', ')}예요. 지하 1층은 하나 더 높고, 여기까지는 Lv${SURFACE_TOP}가 끝이에요. 그 위는 `, goto('site-deep', '지하 2층'), '부터 나와요.'],
       ['도구의 레벨보다 한 단계 높은 재료까지만 제 레벨로 나와요. Lv1 도구로는 Lv2까지예요. 캔 재료로 더 높은 레벨의 도구를 만들어 가요. 맨손이나 다 닳은 도구로는 레벨이 낮게 나와요.'],
       ['밤이 갈수록 적에게서 나오는 재료의 레벨도 올라요.'],
       ['채굴기·채집기가 모은 것은 전초기지에서도 늘 Lv1이에요. 자동은 양, 손은 질이에요. Lv2부터는 직접 캐고 사냥해야 나와요.'],
@@ -595,13 +607,14 @@ const topics: Entry[] = [
     icon: ItemId.ResearchStationItem,
     what: [['만들기 화면에는 지금 만들 수 있는 것만 보여요. 나머지는 아래 순서로 열려요.']],
     uses: [
-      ['처음: ', unlockList((b) => !CORE_LEVEL_LOCKS[b.id] && !ERA_LOCKS[b.id] && !researchFor(b.id) && b.id !== 'rocket'), ', 창'],
+      ['처음: ', unlockList((b) => !b.need && !CORE_LEVEL_LOCKS[b.id] && !ERA_LOCKS[b.id] && !researchFor(b.id) && b.id !== 'rocket'), ', 창'],
       ['코어 Lv.2: ', unlockList((b) => CORE_LEVEL_LOCKS[b.id] === 2)],
       ['코어 Lv.3: ', unlockList((b) => CORE_LEVEL_LOCKS[b.id] === 3)],
       ...RESEARCH.filter((r) => r.unlocks.length).map((r) => [`${r.era}시대 연구 ‘${r.name}’: `, unlockList((b) => r.unlocks.includes(b.id))]),
       ['2시대: ', unlockList((b) => ERA_LOCKS[b.id] === 2), ', 검, 갑옷, 원정 배낭, 탐지기'],
       ['4시대: ', unlockList((b) => ERA_LOCKS[b.id] === 4), ', 대검, 핵 갑옷, 합금판, 귀환 신호기, 제트 부츠'],
       ['5시대: 탈출 로켓'],
+      ['건설 스탯 35·40: ', unlockList((b) => !!b.need)],
       ['고급 제작대에서 만드는 건물: ', unlockList((b) => b.bench === 2)],
       ['첨단 제작대에서 만드는 건물: ', unlockList((b) => b.bench === 3)],
       ['위 단계 제작대는 아래 단계 것도 만들어요. 첨단 제작대에는 고대 칩 1개가 들어요.'],
@@ -687,6 +700,13 @@ const topics: Entry[] = [
     uses: [['티타늄 광맥, 발광 버섯, 옛 광부의 상자']],
     tips: [...([[link(ItemId.TorchItem), '을 챙겨요.']]),
       ['채굴기 소음이 쌓이면 ', goto('burrower', '굴착형'), '이 나오고, 지하를 비워 두면 지상으로 올라와요.']],
+  }),
+  topic('원정지', 'site-deep', '지하 2층 검은 굴', {
+    what: [['지하 1층 승강기의 남동쪽에 깊은 갱도가 있어요. 그 아래예요.'], ['넓고 캄캄하고, 재료와 동물이 모두 Lv6부터예요. 갱도에서 멀면 Lv7이에요. 짓는 것은 횃불만 돼요.']],
+    from: [[`채집이나 전투 스탯이 ${DEEP.OPEN_AT}인 사람이 한 번 길을 열면 팀이 모두 내려가요. 재료는 들지 않아요.`]],
+    uses: [[link(ItemId.BlackIron), ' 광맥, 굴곰의 ', link(ItemId.DarkHide), ', 티타늄, 광부의 상자'],
+      [`북서쪽 깊은 곳에 굴 주인이 있어요. 잡으면 `, ...cost(WARDEN_LOOT), `. ${DEEP.RESPAWN_DAYS}일 뒤 다시 나타나요.`]],
+    tips: [['굴곰이 몸을 일으키면 빨간 원이 차요. 다 차기 전에 물러나거나 막아내기로 받아쳐요.'], ['흑철은 한 시간쯤 뒤 같은 자리에 다시 생겨요.']],
   }),
   topic('함선과 귀환', 'rocket', '탈출 로켓', {
     icon: ItemId.RocketPadItem,

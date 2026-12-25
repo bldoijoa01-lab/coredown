@@ -50,6 +50,7 @@ const GAIT: Record<EnemyKind, { step: number; hop: number; sway: number; squash:
   beast: { step: 11, hop: 2, sway: 0.05, squash: 0.08 },
   rockback: { step: 5, hop: 0.8, sway: 0.05, squash: 0.03 },
   spitter: { step: 10, hop: 1.4, sway: 0.07, squash: 0.06 },
+  cavebear: { step: 5.5, hop: 1, sway: 0.06, squash: 0.05 },
   firemane: { step: 13, hop: 2.2, sway: 0.05, squash: 0.09 },
 };
 

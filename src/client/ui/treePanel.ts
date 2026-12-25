@@ -1,7 +1,7 @@
 /** 스탯 트리 창: 왼쪽에서 스탯을 고르면 뿌리에서 가지가 뻗은 트리가 보인다. 칸을 골라 찍고 남은 연구 시간을 본다. */
 import { isTouchDevice, touchWording } from '../input/touchControls';
 import {
-  COOK, ItemId, SMALLS, STATS, STAT_IDS, STAT_TOP, TREE, TREE_TABLE, isOpen, resetWait, statXpFor, stepsOf, unlocked, type GameSimulation, type PickBlock, type StatId, type TreeNode,
+  COOK, ItemId, SMALLS, STATS, STAT_IDS, STAT_TOP, TREE, TREE_TABLE, isOpen, ownPicks, treeNode, resetWait, statXpFor, stepsOf, unlocked, type GameSimulation, type PickBlock, type StatId, type TreeNode,
 } from '../../core';
 import { getHudIconUrl, getItemIconUrl, type HudIconKind } from './pixelUiSprites';
 
@@ -15,15 +15,15 @@ export function spanText(ms: number): string {
   return h ? `${h}시간${m ? ` ${m}분` : ''}` : m ? `${m}분${m < 10 && s % 60 ? ` ${s % 60}초` : ''}` : `${s}초`;
 }
 
-/** 칸의 그림: 작은 칸 세 갈래, 그다음 큰 칸 여섯. */
+/** 칸의 그림: 작은 칸 세 갈래, 그다음 큰 칸 여덟. */
 const ART: Record<StatId, readonly (ItemId | HudIconKind)[]> = {
-  combat: [ItemId.Club, 'hp', 'dash', ItemId.BattleAxe, ItemId.RocketBoots, ItemId.IronSword, 'slam', ItemId.GreatSword, 'rush'],
-  craft: [ItemId.SharpStone, ItemId.SteelPlate, ItemId.SwiftGloves, ItemId.Plank, ItemId.Backpack, ItemId.IronArmor, ItemId.VenomSac, ItemId.CoreArmor, ItemId.GuardianHeart],
-  build: [ItemId.StoneWrench, ItemId.Stone, ItemId.WorkbenchItem, ItemId.IronWrench, ItemId.SpikeTrapItem, ItemId.StoneWallItem, ItemId.Wood, ItemId.CannonItem, ItemId.CoreKit],
-  gather: [ItemId.StonePickaxe, ItemId.Berry, ItemId.CopperOre, ItemId.Hide, ItemId.IronOre, ItemId.Claw, ItemId.NestCrystal, ItemId.BossHeart, ItemId.ChestItem],
+  combat: [ItemId.Club, 'hp', 'dash', ItemId.BattleAxe, ItemId.RocketBoots, ItemId.IronSword, 'slam', ItemId.GreatSword, 'rush', ItemId.TwinBlades, 'parry'],
+  craft: [ItemId.SharpStone, ItemId.SteelPlate, ItemId.SwiftGloves, ItemId.Plank, ItemId.Backpack, ItemId.IronArmor, ItemId.VenomSac, ItemId.CoreArmor, ItemId.GuardianHeart, ItemId.Hat, ItemId.Shoes],
+  build: [ItemId.StoneWrench, ItemId.Stone, ItemId.WorkbenchItem, ItemId.IronWrench, ItemId.SpikeTrapItem, ItemId.StoneWallItem, ItemId.Wood, ItemId.CannonItem, ItemId.CoreKit, ItemId.StoneThrowerItem, ItemId.SteelWallItem],
+  gather: [ItemId.StonePickaxe, ItemId.Berry, ItemId.CopperOre, ItemId.Hide, ItemId.IronOre, ItemId.Claw, ItemId.NestCrystal, ItemId.BossHeart, ItemId.ChestItem, ItemId.DarkHide, ItemId.BlackIron],
 };
 /** 트리 그림판의 크기와 칸의 한가운데 자리. 줄기는 물결치며 오른쪽으로 자란다. */
-const BOARD = { W: 716, H: 236 } as const;
+const BOARD = { W: 930, H: 236 } as const;
 const trunk = (band: number): number => 106 + (band < 0 ? 0 : band % 2 ? 24 : -24);
 export function nodeSpot(band: number, slot: number): readonly [number, number] {
   const x = 78 + band * 107;
@@ -71,7 +71,7 @@ export class TreePanel {
       const text = spanText(Number(t.dataset.end) - now);
       if (t.textContent !== text) t.textContent = text;
     }
-    const first = tree.queue[0], full = first ? TREE_TABLE[first[0]]!.minutes * 60_000 : 1;
+    const first = tree.queue[0], full = first ? treeNode(first[0])!.minutes * 60_000 : 1;
     this.root.querySelector<HTMLElement>('.tree-node.now')?.style.setProperty('--done', `${first ? Math.round(Math.max(0, 1 - (first[1] - now) / full) * 100) : 0}%`);
   }
 
@@ -94,7 +94,7 @@ export class TreePanel {
       fill.style.width = `${level >= STAT_TOP ? 100 : Math.floor(((sim.statXp(id) - from) / (next - from)) * 100)}%`;
       bar.append(fill);
       tab.append(el('span', '', `${STATS[id].icon} ${STATS[id].name}`), el('b', '', String(level)), bar);
-      tab.classList.toggle('busy', tree.queue.some(([n]) => TREE_TABLE[n]!.stat === id));
+      tab.classList.toggle('busy', tree.queue.some(([n]) => treeNode(n)!.stat === id));
       tab.title = STATS[id].how;
       tab.dataset.key = id;
       tab.setAttribute('aria-pressed', String(id === stat));
@@ -132,7 +132,7 @@ export class TreePanel {
     const tree = sim.treeOf(), open = isOpen(tree, x.n), queued = tree.queue.findIndex(([n]) => n === x.n);
     const was = !open && x.big && !!tree.keep && unlocked(tree, x.stat, x.level);
     const state = open ? 'open' : was ? 'was' : queued === 0 ? 'now' : queued > 0 ? 'wait' : sim.treeBlock(x.n) ? '' : 'can';
-    const cell = button(`tree-node ${x.big ? 'big' : 'dot'} ${state}${this.at === x.n ? ' on' : ''}`, '', () => { this.at = x.n; this.asking = false; this.update(sim); });
+    const cell = button(`tree-node ${x.big ? `big${x.band % 2 ? '' : ' up'}` : 'dot'} ${state}${this.at === x.n ? ' on' : ''}`, '', () => { this.at = x.n; this.asking = false; this.update(sim); });
     const plate = el('i', 'plate'), img = el('img'), art = ART[x.stat][x.big ? 3 + x.band : x.slot]!, [left, top] = nodeSpot(x.band, x.slot);
     img.src = typeof art === 'number' ? getItemIconUrl(art) : getHudIconUrl(art);
     img.alt = '';
@@ -153,7 +153,7 @@ export class TreePanel {
 
   /** 아래 한 줄: 고른 칸의 설명과 '찍기', 그 밑에 연구 줄과 '다시 찍기'. */
   private foot(sim: GameSimulation, now: number): HTMLElement {
-    const foot = el('footer'), line = el('div', 'tree-line'), text = el('div'), tree = sim.treeOf(), x = this.at === null ? undefined : TREE_TABLE[this.at];
+    const foot = el('footer'), line = el('div', 'tree-line'), text = el('div'), tree = sim.treeOf(), x = this.at === null ? undefined : treeNode(this.at);
     const word = (t: string): string => (isTouchDevice() ? touchWording(t) : t);
     if (!x) {
       const id = this.stat ?? 'combat', level = sim.statLevel(id), title = el('b', '', `${STATS[id].name} ${level}`);
@@ -186,13 +186,13 @@ export class TreePanel {
     if (!line.childElementCount) line.append(text);
     const under = el('div', 'tree-under'), first = tree.queue[0];
     if (first) {
-      const left = el('i'), now1 = el('span', '', `연구 중 · ${TREE_TABLE[first[0]]!.name} `);
+      const left = el('i'), now1 = el('span', '', `연구 중 · ${treeNode(first[0])!.name} `);
       left.dataset.end = String(first[1]);
-      now1.append(left, ...(tree.queue.length > 1 ? [` · 다음 ${tree.queue.slice(1).map(([n]) => TREE_TABLE[n]!.name).join(', ')}`] : []));
+      now1.append(left, ...(tree.queue.length > 1 ? [` · 다음 ${tree.queue.slice(1).map(([n]) => treeNode(n)!.name).join(', ')}`] : []));
       under.append(now1);
     } else under.append(el('span', '', '연구는 게임을 꺼 둬도 흘러요.'));
     if (!sim.jobOf()) under.append(button('', '직업 고르기', () => { this.close(); this.on.chooseJob(); }));
-    const wait = resetWait(tree, now), used = tree.queue.length > 0 || tree.open.some((bits, i) => (STAT_IDS[i] === sim.jobOf() ? bits >>> 12 : bits) !== 0);
+    const wait = resetWait(tree, now), used = tree.queue.length > 0 || ownPicks(tree, sim.jobOf());
     if (wait) { const later = el('small', '', '다시 찍기까지 '), left = el('i'); left.dataset.end = String(now + wait); later.append(left); under.append(later); }
     else if (used && !tree.keep) under.append(button(this.asking ? 'sure' : '', this.asking ? '정말 모두 돌려받기 (하루 한 번)' : '다시 찍기', () => {
       if (this.asking) this.on.act('reset');
