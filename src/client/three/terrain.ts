@@ -1,0 +1,156 @@
+import * as THREE from 'three';
+import { GroundType, TileObjectType, type WorldMap } from '../../core';
+import { drawGround } from '../render/fineNature';
+import type { Landscape } from '../render/landscape';
+import { clamp, hash, smoothNoise } from '../render/pixelRefine';
+import { pixelMap, shared } from './shade';
+
+/** 땅을 나눠 만드는 크기(타일)와 타일 한 칸의 세로 조각 수. */
+export const CHUNK = 16;
+const CUT = 4, SIDE = CHUNK * CUT, DOTS = 16;
+/** 언덕의 높이, 강바닥의 깊이, 땅에서 물까지(타일). */
+const RISE = 0.75, DEPTH = 0.85, WATER = 0.24;
+
+export const ease = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+/** 2D 화면과 같은 강·언덕을 높낮이로 읽는다. 규칙은 평평한 그대로다. */
+export class Ground {
+  constructor(private readonly world: WorldMap, public readonly land: Landscape) {}
+
+  public step(x: number, y: number): number {
+    const [up, down] = this.land.rises(x, y);
+    return (ease(-0.14, 0.14, up) - ease(-0.14, 0.14, down)) * RISE;
+  }
+
+  /** 강 안쪽이면 양수. 화산에서는 물 대신 굳은 용암이라 마른 땅으로 본다. */
+  public flow(x: number, y: number): number { return this.land.burnt(x, y) ? -9 : this.land.flow(x, y); }
+
+  /** 나무나 건물이 물에 서면 그 둘레만 솟는다(0~1). */
+  private island(x: number, y: number): number {
+    let most = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const tx = Math.floor(x) + i, ty = Math.floor(y) + j, object = this.world.getTile({ x: tx, y: ty, layer: 0 }).object;
+      if (object === TileObjectType.None || object === TileObjectType.AlienGrass) continue;
+      most = Math.max(most, 1 - ease(0.45, 1, Math.max(Math.abs(x - tx - 0.5), Math.abs(y - ty - 0.5)) + (hash(tx, ty, 7) - 0.5) * 0.2));
+    }
+    return most;
+  }
+
+  public height(x: number, y: number): number {
+    const flow = this.flow(x, y), step = this.step(x, y);
+    return flow < -0.5 ? step : step - ease(-0.5, 0.9, flow) * DEPTH * (1 - this.island(x, y));
+  }
+
+  public surface(x: number, y: number): number { return this.step(x, y) - WATER; }
+}
+
+/** 물: 흐름을 따라 늘어진 물결, 기슭과 돌 둘레의 거품, 볕에 튀는 반짝임. */
+export const water = new THREE.ShaderMaterial({
+  transparent: true,
+  uniforms: { ...shared, uSun: { value: new THREE.Color(1, 1, 1) } },
+  vertexShader: `
+    attribute vec4 aFlow; varying vec4 vFlow; varying vec3 vAt;
+    void main() { vFlow = aFlow; vec4 at = modelMatrix * vec4(position, 1.); vAt = at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }`,
+  fragmentShader: `
+    uniform float uTime; uniform vec3 uSun; varying vec4 vFlow; varying vec3 vAt;
+    float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+    void main() {
+      vec2 at = floor(vAt.xz * 24.) / 24., dir = normalize(vFlow.yz + vec2(1e-4));
+      vec2 run = vec2(dot(at, vec2(-dir.y, dir.x)), dot(at, dir));
+      float bank = vFlow.x, fall = vFlow.w;
+      float ripple = noise(vec2(run.x * 5. + noise(at * 2.) * 2., run.y * 1.7 - uTime * 1.5)), fine = noise(vec2(run.x * 11., run.y * 3.4 - uTime * 2.3));
+      vec3 color = mix(vec3(.10, .42, .36), vec3(.02, .20, .23), smoothstep(-.1, 1.5, bank));
+      color += vec3(.05, .17, .13) * step(.56, ripple) + vec3(.12, .26, .20) * step(.77, ripple * .6 + fine * .4);
+      float foam = step(bank + .30, noise(at * 5. + uTime * .35) * .42) + step(.66, fine) * smoothstep(.1, .5, fall) + step(.35, fall) * step(.4, ripple);
+      color = mix(color, vec3(.80, .95, .86), clamp(foam, 0., 1.) * .8);
+      float spark = hash(floor(vAt.xz * 16.)), blink = sin(uTime * (1.5 + spark * 3.) + spark * 90.);
+      color += vec3(1., .97, .8) * step(.982, spark) * step(.55, blink) * 1.1;
+      gl_FragColor = vec4(color * uSun, mix(.80, .95, clamp(foam, 0., 1.)));
+      #include <colorspace_fragment>
+    }`,
+});
+
+const SAND = [[222, 178, 92], [201, 152, 74], [168, 121, 63]] as const, FACE = [[150, 104, 66], [116, 78, 56], [88, 60, 50]] as const;
+const GROUND_EDGE = 0.9;
+
+/** 타일마다 2D와 같은 땅 그림을 옮기고, 기슭의 모래와 턱의 흙을 덧칠한다. */
+function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Generator<void, THREE.CanvasTexture> {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = CHUNK * DOTS;
+  const ctx = canvas.getContext('2d')!, at = (x: number, y: number): GroundType => world.getTile({ x: Math.floor(x), y: Math.floor(y), layer: 0 }).ground;
+  ctx.imageSmoothingEnabled = false;
+  for (let ty = 0; ty < CHUNK; ty++, yield) for (let tx = 0; tx < CHUNK; tx++) {
+    const wx = cx * CHUNK + tx, wy = cy * CHUNK + ty, own = at(wx, wy);
+    const lawn: number[] = own === GroundType.Grass ? [-1] : [];
+    ctx.save(); ctx.scale(DOTS / 32, DOTS / 32);
+    drawGround(ctx, own, wx, wy, 0, 0, 32, 32, tx * 32, ty * 32);
+    if ([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([i, j]) => at(wx + i!, wy + j!) !== own)) {
+      for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+        const x = wx + (i + 0.5) / 8, y = wy + (j + 0.5) / 8;
+        const other = at(x + (smoothNoise(x * 1.6, y * 1.6, 31) - 0.5) * GROUND_EDGE * 2, y + (smoothNoise(x * 1.6, y * 1.6, 32) - 0.5) * GROUND_EDGE * 2);
+        if (other === own || other === GroundType.Lava) continue;
+        drawGround(ctx, other, wx, wy, i * 4, j * 4, 4, 4, tx * 32 + i * 4, ty * 32 + j * 4);
+        if (other === GroundType.Grass) lawn.push(j * 8 + i);
+      }
+    }
+    ctx.restore();
+    // 그늘은 3D가 만들므로 풀밭 그림에 이미 칠해 둔 어두운 자락은 밝혀 둔다.
+    ctx.globalCompositeOperation = 'lighten'; ctx.fillStyle = '#6a8438';
+    for (const k of lawn) if (k < 0) ctx.fillRect(tx * DOTS, ty * DOTS, DOTS, DOTS); else ctx.fillRect(tx * DOTS + (k % 8) * 2, ty * DOTS + (k >> 3) * 2, 2, 2);
+    ctx.globalCompositeOperation = 'source-over';
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+      const x = wx + (i + 0.5) / 8, y = wy + (j + 0.5) / 8, rough = hash(x * 8, y * 8, 33), flow = ground.flow(x, y), [up, down] = ground.land.rises(x, y);
+      const wet = flow > -0.42 + smoothNoise(x * 2, y * 2, 34) * 0.3, face = Math.min(Math.abs(up), Math.abs(down)) < 0.17;
+      if (!wet && !face) continue;
+      const [r, g, b] = (wet ? SAND : FACE)[wet && flow > 0.3 ? 2 : rough < 0.25 ? 1 : 0]!;
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(tx * DOTS + i * 2, ty * DOTS + j * 2, 2, 2);
+    }
+  }
+  return pixelMap(canvas);
+}
+
+export interface GroundPiece { readonly land: THREE.Mesh; readonly river: THREE.Mesh | null; dispose(): void }
+
+/** 오래 걸리므로 줄마다 쉬어 간다. 부르는 쪽이 프레임마다 조금씩 이어 간다. */
+export function* buildGround(world: WorldMap, ground: Ground, cx: number, cy: number): Generator<void, GroundPiece> {
+  const W = SIDE + 3, high = new Float32Array(W * W), ox = cx * CHUNK, oy = cy * CHUNK;
+  for (let j = 0; j < W; j++, yield) for (let i = 0; i < W; i++) high[j * W + i] = ground.height(ox + (i - 1) / CUT, oy + (j - 1) / CUT);
+  const N = SIDE + 1, position = new Float32Array(N * N * 3), normal = new Float32Array(N * N * 3), uv = new Float32Array(N * N * 2), flow = new Float32Array(N * N * 4), top = new Float32Array(N * N * 3), index: number[] = [], wet: number[] = [];
+  const n = new THREE.Vector3();
+  let river = false;
+  for (let j = 0; j < N; j++, yield) for (let i = 0; i < N; i++) {
+    const k = j * N + i, h = (j + 1) * W + i + 1, x = i / CUT, y = j / CUT, bank = ground.flow(ox + x, oy + y);
+    position.set([x, high[h]!, y], k * 3);
+    n.set((high[h - 1]! - high[h + 1]!) * CUT / 2, 1, (high[h - W]! - high[h + W]!) * CUT / 2).normalize().toArray(normal, k * 3);
+    uv.set([i / SIDE, 1 - j / SIDE], k * 2);
+    if (bank > -1.2) {
+      const [dx, dy] = ground.land.drift(ox + x, oy + y), here = ground.surface(ox + x, oy + y);
+      flow.set([bank, dx, dy, Math.min(1, Math.abs(ground.step(ox + x + dx * 0.2, oy + y + dy * 0.2) - ground.step(ox + x - dx * 0.2, oy + y - dy * 0.2)) * 2.5)], k * 4);
+      top.set([x, here, y], k * 3); river = true;
+    } else { flow[k * 4] = -9; top.set([x, high[h]! - 1, y], k * 3); }
+  }
+  for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) {
+    const a = j * N + i, b = a + 1, c = a + N, d = c + 1;
+    index.push(a, c, b, b, c, d);
+    if (river && [a, b, c, d].every((k) => flow[k * 4]! > -1.2) && [a, b, c, d].some((k) => top[k * 3 + 1]! > position[k * 3 + 1]!)) wet.push(a, c, b, b, c, d);
+  }
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  shape.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  shape.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  shape.setIndex(index);
+  const map = yield* paint(world, ground, cx, cy), material = new THREE.MeshLambertMaterial({ map }), land = new THREE.Mesh(shape, material);
+  land.position.set(ox, 0, oy); land.receiveShadow = true;
+  let stream: THREE.Mesh | null = null;
+  if (wet.length) {
+    const sheet = new THREE.BufferGeometry();
+    sheet.setAttribute('position', new THREE.BufferAttribute(top, 3));
+    sheet.setAttribute('aFlow', new THREE.BufferAttribute(flow, 4));
+    sheet.setIndex(wet);
+    stream = new THREE.Mesh(sheet, water); stream.position.copy(land.position);
+  }
+  return { land, river: stream, dispose: () => { shape.dispose(); map.dispose(); material.dispose(); stream?.geometry.dispose(); } };
+}
