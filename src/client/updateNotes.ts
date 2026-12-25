@@ -7,6 +7,7 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 149, date: '2026-12-25', title: '동물 이름표', items: ['야생 동물 발아래에 이름과 레벨이 함께 보여요.'] },
   { id: 148, date: '2026-12-24', title: '청동과 강철', items: [
     '석탄과 주석을 쓸 곳이 생겼어요. 암석 지대에서 곡괭이로 캐 오세요.',
     '제작소 ‘손질’에서 크리스탈·주석·석탄으로 청동을, 철 주괴·석탄으로 강철판을 만들어요. 제작 스탯의 큰 칸을 열어야 해요.',
