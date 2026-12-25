@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { TileObjectType as O, isCrashLayout, type GameSimulation, type TileCoord } from '../../core';
 import { landscape, useLandscape } from '../render/landscape';
 import { ContactMap, type Spot } from './contact';
+import { warmBeasts } from './beasts';
 import { Figures } from './figures';
 import { Fires, type Fire, type Halo } from './fires';
 import { Finish } from './finish';
@@ -86,6 +87,7 @@ export class Stage {
     Object.assign(this.canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block' });
     container.appendChild(this.canvas);
     this.finish = new Finish(this.renderer);
+    warmBeasts();
     this.sun.castShadow = true; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05;
     Object.assign(this.sun.shadow.camera, { near: 1, far: FAR });
     this.scene.background = new THREE.Color();

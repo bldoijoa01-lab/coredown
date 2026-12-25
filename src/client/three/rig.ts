@@ -13,6 +13,8 @@ export class Rig extends Sculpt {
   public tall = 0.9;
   /** 도트 한 변의 길이(칸). 0이 아니면 도트를 층층이 쌓은 몸으로 만든다. */
   public dot = 0;
+  /** 막대와 뿔의 가장 가는 반지름. 도트보다 가늘면 쌓을 때 끊긴다. */
+  public slim = 0;
   private shape: THREE.BufferGeometry | null = null;
 
   /** `parent`가 비었으면 뿌리. 자리는 부모 마디에서 잰다. */
@@ -23,6 +25,7 @@ export class Rig extends Sculpt {
     this.joints.push({ name, parent: above, at: [x, y, z], abs: this.origin });
     return this;
   }
+  public override limbTo(from: V3, to: V3, r0: number, r1: number, tint: string, sides = 6): this { return super.limbTo(from, to, Math.max(r0, this.slim), Math.max(r1, this.slim), tint, sides); }
   /** 이미 만든 마디로 돌아간다. */
   public on(name: string): this { this.limb = this.joints.findIndex((j) => j.name === name); this.origin = this.joints[this.limb]!.abs; return this; }
 
