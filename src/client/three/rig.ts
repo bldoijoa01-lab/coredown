@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pile } from './dots';
 import { Sculpt } from './shapes';
 
 type V3 = readonly [number, number, number];
@@ -10,6 +11,8 @@ export class Rig extends Sculpt {
   /** 넘어졌을 때의 두께와 키. */
   public girth = 0.35;
   public tall = 0.9;
+  /** 도트 한 변의 길이(칸). 0이 아니면 도트를 층층이 쌓은 몸으로 만든다. */
+  public dot = 0;
   private shape: THREE.BufferGeometry | null = null;
 
   /** `parent`가 비었으면 뿌리. 자리는 부모 마디에서 잰다. */
@@ -24,6 +27,7 @@ export class Rig extends Sculpt {
   public on(name: string): this { this.limb = this.joints.findIndex((j) => j.name === name); this.origin = this.joints[this.limb]!.abs; return this; }
 
   public get geometry(): THREE.BufferGeometry {
+    if (!this.shape && this.dot) { const smooth = this.done(); this.shape = pile(smooth, this.limbs, this.joints.map((j) => j.abs), this.dot); smooth.dispose(); }
     if (!this.shape) {
       const count = this.limbs.length, index = new Uint16Array(count * 4), weight = new Float32Array(count * 4);
       this.limbs.forEach((limb, k) => { index[k * 4] = limb; weight[k * 4] = 1; });
