@@ -6,6 +6,7 @@ import { BALANCE, BiomeType, GroundType, ItemId, TileObjectType, getObjectDefini
 import { DAY_EVENTS } from '../../core/simulation/dayEvents';
 import { SITE_COLORS, SITE_NAMES } from '../../core/simulation/expeditions';
 import { landscape, type Landscape } from '../render/landscape';
+import { mapSign, signImage, type MapSign } from './mapArt';
 import type { MapPin } from './mapPins';
 
 const T = TileObjectType;
@@ -61,6 +62,19 @@ export function mapColor(tile: Pick<TileData, 'ground' | 'biome' | 'object'>, x:
   return shade(base, speck * 0.12 - 0.08 + (object === T.AlienGrass ? -0.06 : 0));
 }
 
+/** 큰 지도의 땅. 나무·광석 같은 것은 표식으로 따로 그리므로 땅·물·바위·벽만 칠한다. */
+function groundColor(tile: Pick<TileData, 'ground' | 'biome' | 'object'>, x: number, y: number, north: TileObjectType, land: Pick<Landscape, 'flow' | 'grove'> | null): number {
+  const { object } = tile;
+  if (isRock(object)) return isRock(north) ? 0x57524d : 0xaaa18e;
+  if (object === T.Core || object === T.WreckHull || object === T.ShipWreck) return OBJECT[object]!;
+  const flow = land?.flow(x + 0.5, y + 0.5) ?? 0;
+  if (flow > 0) return flow < 0.7 ? SHORE : WATER;
+  const [tint, much] = BIOME_TINT[tile.biome];
+  return tile.ground === GroundType.Lava || tile.ground === GroundType.GeothermalVent || tile.ground === GroundType.Ice ? GROUND[tile.ground] : mix(GROUND[tile.ground], tint, much);
+}
+
+/** 큰 지도는 타일 하나를 이만큼의 점으로 굽고 경계의 모서리를 둥글린다. */
+const FINE = 4;
 /** 구워 두는 조각의 한도. */
 const KEPT = 1500;
 interface Block { canvas: HTMLCanvasElement | null; at: number }
@@ -68,6 +82,8 @@ interface Block { canvas: HTMLCanvasElement | null; at: number }
 class Terrain {
   private readonly blocks = new Map<string, Block>();
   private world: unknown = null;
+
+  public constructor(private readonly fine = false) {}
 
   /** 보이는 땅을 붙인다. budget(ms) 안에서만 새로 굽고 나머지는 다음 차례로 미룬다. 못 구운 곳이 남으면 거짓. */
   public draw(ctx: CanvasRenderingContext2D, w: number, h: number, px: number, center: { x: number; y: number }, layer: number, sim: GameSimulation, budget: number): boolean {
@@ -87,8 +103,9 @@ class Terrain {
       this.blocks.set(`${it.bx},${it.by},${layer}`, it.block = this.bake(sim, it.bx, it.by, layer, it.block?.canvas ?? null));
     }
     // 멀리 다녀온 땅의 그림은 잊었다가 다시 볼 때 굽는다.
-    if (this.blocks.size > KEPT) { const now = new Set(seen.map((it) => it.block)); for (const [key, block] of this.blocks) if (!now.has(block)) { this.blocks.delete(key); if (this.blocks.size <= KEPT / 2) break; } }
-    ctx.imageSmoothingEnabled = false;
+    const kept = this.fine ? KEPT / 3 : KEPT;
+    if (this.blocks.size > kept) { const now = new Set(seen.map((it) => it.block)); for (const [key, block] of this.blocks) if (!now.has(block)) { this.blocks.delete(key); if (this.blocks.size <= kept / 2) break; } }
+    ctx.imageSmoothingEnabled = this.fine;
     const at = (v: number, from: number): number => Math.round((v * BLOCK - from) * px * 2) / 2;
     for (const { bx, by, block } of seen) {
       if (!block?.canvas) continue;
@@ -104,9 +121,26 @@ class Terrain {
     const block: Block = { canvas: null, at: performance.now() };
     if (!open.some(Boolean)) return block;
     const canvas = reuse ?? document.createElement('canvas');
-    canvas.width = canvas.height = BLOCK;
-    const ctx = canvas.getContext('2d')!, image = ctx.createImageData(BLOCK, BLOCK), dots = new Uint32Array(image.data.buffer);
+    const k = this.fine ? FINE : 1, wide = BLOCK * k;
+    canvas.width = canvas.height = wide;
+    const ctx = canvas.getContext('2d')!, image = ctx.createImageData(wide, wide), dots = new Uint32Array(image.data.buffer);
     const land = layer === 0 ? landscape() : null;
+    // 모서리를 깎으려면 옆 조각의 첫 줄까지 읽어야 한다.
+    const colors = new Map<number, number>();
+    const colorAt = (wx: number, wy: number): number => {
+      const key = (wy - by * BLOCK + 1) * (BLOCK + 2) + (wx - bx * BLOCK + 1);
+      let color = colors.get(key);
+      if (color === undefined) {
+        if (!sim.world.isInBounds({ x: wx, y: wy, layer })) color = -1;
+        else {
+          const north = sim.world.isInBounds({ x: wx, y: wy - 1, layer }) ? sim.world.getTile({ x: wx, y: wy - 1, layer }).object : T.None;
+          color = groundColor(sim.world.getTile({ x: wx, y: wy, layer }), wx, wy, north, land);
+        }
+        colors.set(key, color);
+      }
+      return color;
+    };
+    const put = (i: number, color: number, alpha: number): void => { dots[i] = ((alpha << 24) | ((color & 255) << 16) | (color & 0xff00) | (color >> 16)) >>> 0; };
     for (let x = 0; x < BLOCK; x++) {
       let north = T.None, before = NaN;
       for (let y = 0; y < BLOCK; y++) {
@@ -114,6 +148,19 @@ class Terrain {
         if (!open[cell]) continue;
         const wx = bx * BLOCK + x, wy = by * BLOCK + y;
         if (!sim.world.isInBounds({ x: wx, y: wy, layer })) continue;
+        if (this.fine) {
+          const own = colorAt(wx, wy);
+          for (let j = 0; j < FINE; j++) for (let i = 0; i < FINE; i++) {
+            let color = own;
+            const corner = (i === 0 || i === FINE - 1) && (j === 0 || j === FINE - 1);
+            if (corner) {
+              const a = colorAt(wx + (i ? 1 : -1), wy), b = colorAt(wx, wy + (j ? 1 : -1));
+              if (a === b && a >= 0) color = a;
+            }
+            put((y * FINE + j) * wide + x * FINE + i, color, 255);
+          }
+          continue;
+        }
         if (before !== y - 1) north = sim.world.isInBounds({ x: wx, y: wy - 1, layer }) ? sim.world.getTile({ x: wx, y: wy - 1, layer }).object : T.None;
         const tile = sim.world.getTile({ x: wx, y: wy, layer }), color = mapColor(tile, wx, wy, north, land);
         north = tile.object; before = y;
@@ -121,7 +168,7 @@ class Terrain {
         const fx = x % FOG, fy = y % FOG, last = FOG - 1;
         const edge = (fx === 0 && !open[cell - 1]) || (fx === last && !open[cell + 1]) || (fy === 0 && !open[cell - side]) || (fy === last && !open[cell + side]);
         const alpha = edge ? ((wx + wy) & 1 ? 90 : 200) : 255;
-        dots[y * BLOCK + x] = ((alpha << 24) | ((color & 255) << 16) | (color & 0xff00) | (color >> 16)) >>> 0;
+        put(y * BLOCK + x, color, alpha);
       }
     }
     ctx.putImageData(image, 0, 0);
@@ -180,6 +227,8 @@ export interface MapView {
 
 export class WorldMapView {
   private readonly terrain = new Terrain();
+  private readonly fineTerrain = new Terrain(true);
+  private signs: { key: string; at: number; list: { x: number; y: number; sign: MapSign }[] } | null = null;
 
   /** 캔버스를 화면 도트 수에 맞추고 그린다. 아직 못 그린 땅이 있으면 거짓. */
   public render(canvas: HTMLCanvasElement, view: MapView, sim: GameSimulation, budget: number): boolean {
@@ -188,9 +237,64 @@ export class WorldMapView {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     this.paintFog(ctx, view);
-    const done = this.terrain.draw(ctx, view.width, view.height, view.px, view.center, view.layer, sim, budget);
+    const done = (view.full ? this.fineTerrain : this.terrain).draw(ctx, view.width, view.height, view.px, view.center, view.layer, sim, budget);
+    if (view.full) this.paintSigns(ctx, view, sim);
     this.paintMarks(ctx, view, sim);
     return done;
+  }
+
+  /** 보이는 칸의 표식을 모은다. 화면을 옮기지 않으면 잠시 그대로 쓴다. */
+  private signsIn(view: MapView, sim: GameSimulation): { x: number; y: number; sign: MapSign }[] {
+    const { width, height, px, center, layer } = view, now = performance.now();
+    const left = Math.floor(center.x - width / 2 / px) - 1, top = Math.floor(center.y - height / 2 / px) - 1;
+    const right = Math.ceil(center.x + width / 2 / px) + 1, bottom = Math.ceil(center.y + height / 2 / px) + 1;
+    const key = `${left},${top},${right},${bottom},${layer},${sim.world.seed}`;
+    if (this.signs?.key === key && now - this.signs.at < STALE) return this.signs.list;
+    const list: { x: number; y: number; sign: MapSign }[] = [], land = layer === 0 ? landscape() : null;
+    // 위에서 아래로 모아야 아래 것이 위를 덮는다.
+    for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
+      if (!sim.isWorldExplored(x, y, layer) || !sim.world.isInBounds({ x, y, layer })) continue;
+      const { object } = sim.world.getTile({ x, y, layer });
+      const sign = mapSign(object, object === T.AlienTree ? land?.grove(x, y) : undefined);
+      if (sign) list.push({ x, y, sign });
+    }
+    this.signs = { key, at: now, list };
+    return list;
+  }
+
+  private paintSigns(ctx: CanvasRenderingContext2D, view: MapView, sim: GameSimulation): void {
+    const { width, height, px, center } = view, cx = width / 2, cy = height / 2;
+    // 멀리서 보면 나무처럼 흔한 것은 빼고 챙길 것만 남긴다.
+    const near = px >= 5;
+    ctx.imageSmoothingEnabled = true;
+    const named: { label: string; color: string; x: number; y: number }[] = [];
+    for (const { x, y, sign } of this.signsIn(view, sim)) {
+      if (!near && !sign.keep) continue;
+      const size = sign.shape === 'wall' ? Math.max(3, px * sign.size) : Math.max(sign.keep ? 13 : 7, px * sign.size);
+      const sx = cx + (x + 0.5 - center.x) * px, sy = cy + (y + 0.5 - center.y) * px;
+      ctx.drawImage(signImage(sign.shape, sign.color), sx - size / 2, sy - size / 2, size, size);
+      // 같은 이름은 뭉친 곳마다 한 번만 적는다.
+      if (sign.label && !named.some((n) => n.label === sign.label && Math.hypot(n.x - sx, n.y - sy) < 150)) named.push({ label: sign.label, color: sign.color, x: sx, y: sy + size / 2 });
+    }
+    ctx.font = '600 12px Pretendard, "Malgun Gothic", system-ui, sans-serif';
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = INK; ctx.fillStyle = '#fff6dc';
+    const taken: { x: number; y: number; w: number }[] = [];
+    for (const n of named) {
+      const w = ctx.measureText(n.label).width, x = n.x - w / 2, y = n.y + 12;
+      if (taken.some((t) => x < t.x + t.w + 4 && x + w + 4 > t.x && Math.abs(y - t.y) < 14)) continue;
+      taken.push({ x, y, w });
+      ctx.strokeText(n.label, x, y); ctx.fillText(n.label, x, y);
+    }
+  }
+
+  /** 큰 지도에서 가리킨 칸이 무엇인지. 가 보지 않았으면 빈 글. */
+  public nameAt(sim: GameSimulation, x: number, y: number, layer: number): string {
+    if (!sim.isWorldExplored(x, y, layer) || !sim.world.isInBounds({ x, y, layer })) return '';
+    const tile = sim.world.getTile(sim.world.anchorOf({ x, y, layer }) ?? { x, y, layer });
+    if (!tile) return '';
+    if (tile.object !== T.None) return getObjectDefinition(tile.object).displayName;
+    if (layer === 0 && (landscape()?.flow(x + 0.5, y + 0.5) ?? 0) > 0) return '강';
+    return tile.ground === GroundType.Lava ? '용암' : tile.ground === GroundType.Ice ? '얼음' : '';
   }
 
   /** 가 보지 않은 땅: 검은 구멍이 아니라 옅은 점무늬 종이. */
@@ -259,7 +363,6 @@ export class WorldMapView {
     for (const c of sim.threat.signalCircles) if (c.layer === layer) ring(c.x, c.y, c.radius, '#ffcd8199');
     if (sim.coreProposal && sim.coreProposal.coord.layer === layer) ring(sim.coreProposal.coord.x, sim.coreProposal.coord.y, sim.coreProposal.okRadius, '#ffe066');
 
-    if (full && layer === 0) for (const t of sim.turrets.values()) if (t.coord.layer === layer) block(t.coord.x + 0.5, t.coord.y + 0.5, 4, '#62f58a');
     for (const bag of sim.dropBags) if (bag.layer === layer && inside(sx(bag.x), sy(bag.y))) stamp('bag', '#ffe066', sx(bag.x), sy(bag.y));
     for (const e of sim.enemies) {
       if (e.wild || e.layer !== layer || !sim.isWorldExplored(Math.floor(e.x), Math.floor(e.y), e.layer)) continue;
