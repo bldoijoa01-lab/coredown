@@ -14,6 +14,7 @@ import { JobPanel } from '../jobPanel';
 import { TreePanel } from '../treePanel';
 import { type Prompt } from '../interactPrompt';
 import { type MapPin } from '../mapPins';
+import { signImage } from '../mapArt';
 import { WorldMapView } from '../worldMapView';
 import { HOTBAR_SLOT_COUNT, type GameSimulation, type IGameTransport, type TileCoord, type Weather } from '../../../core';
 import { SIGNAL_CHANNELS } from '../signalPresentation';
@@ -45,6 +46,7 @@ export abstract class HudState {
   protected readonly fullMapModalEl: HTMLElement;
   protected readonly fullMapCanvas: HTMLCanvasElement;
   protected readonly mapFocusLabel = document.createElement('span');
+  protected readonly mapHover = document.createElement('div');
   protected readonly mapReset = document.createElement('button');
   protected mapFocus: { coord: TileCoord; label: string } | null = null;
   protected readonly reportButton = document.createElement('button');
@@ -115,7 +117,7 @@ export abstract class HudState {
   public showMenu = false; // Integrated inventory + crafting (v0.5 §7-1)
   public showFullMap = false; // Full Fog of War map (M key)
   /** 전체 지도 확대 단계: 표본 하나가 차지하는 타일 수. */
-  protected mapZoom = .5;
+  protected mapZoom = .35;
   /** 큰 지도를 끌어 옮긴 자리. null이면 나를 따라간다. */
   protected mapPan: { x: number; y: number; layer: number } | null = null;
   protected pins: MapPin[] = [];
@@ -262,7 +264,7 @@ export abstract class HudState {
     this.mapReset.hidden = true;
     this.mapReset.onclick = () => { this.mapFocus = null; this.mapPan = null; this.renderFullMap(this.transport.getSimulation()); fmClose.focus(); };
     const zoomBy = (factor: number): void => {
-      this.mapZoom = Math.min(4, Math.max(.5, this.mapZoom * factor));
+      this.mapZoom = Math.min(4, Math.max(.2, this.mapZoom * factor));
       this.renderFullMap(this.transport.getSimulation(), 40);
     };
     const mapTools = document.createElement('div');
@@ -273,11 +275,15 @@ export abstract class HudState {
     mapTools.append(mapButton('＋', '지도 확대', () => zoomBy(.5)), mapButton('－', '지도 축소', () => zoomBy(2)), this.mapReset, this.mapFocusLabel, hint);
     const fmLegend = document.createElement('div');
     fmLegend.className = 'fullmap-legend';
-    fmLegend.innerHTML = [['#ffffff', '나'], ['#62f58a', '포탑'], ['#ffd78c', '건물'], ['#ff5252', '적'], ['#e04a64', '크리스탈'], ['#d8a27a', '철'], ['#a9c8ff', '티타늄'], ['#ff9c54', '습격 방향']]
-      .map(([color, name]) => `<span><i style="background:${color}"></i>${name}</span>`).join('');
+    // 범례는 지도에 찍는 것과 같은 그림이다.
+    const dots = [['#ffffff', '나'], ['#ff5252', '적'], ['#ff9c54', '습격 방향']].map(([color, name]) => `<span><i style="background:${color}"></i>${name}</span>`);
+    const signs = ([['tree', '#e08a30', '나무'], ['ore', '#ff4f6d', '크리스탈'], ['ore', '#f0b084', '철'], ['bush', '#e0567f', '열매'], ['chest', '#f08a3c', '상자'], ['house', '#ffd78c', '건물']] as const)
+      .map(([shape, color, name]) => `<span><img alt="" src="${signImage(shape, color).toDataURL()}" />${name}</span>`);
+    fmLegend.innerHTML = [...dots, ...signs, '<span><i style="background:#aaa18e"></i>바위</span>', '<span><i style="background:#2c6d92"></i>물</span>'].join('');
     this.fullMapCanvas.addEventListener('wheel', (event) => { event.preventDefault(); zoomBy(event.deltaY < 0 ? .5 : 2); }, { passive: false });
     this.wireMapDrag();
-    this.fullMapModalEl.append(this.fullMapCanvas, fmClose, mapTools, fmLegend);
+    this.mapHover.className = 'fullmap-hover';
+    this.fullMapModalEl.append(this.fullMapCanvas, fmClose, mapTools, fmLegend, this.mapHover);
 
     this.integratedModalEl = this.createEl('div', 'integrated-modal');
     this.integratedModalEl.style.display = 'none';

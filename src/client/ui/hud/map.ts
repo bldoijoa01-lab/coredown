@@ -37,7 +37,8 @@ export abstract class HudMap extends HudPrompts {
       canvas.setPointerCapture(event.pointerId);
     });
     canvas.addEventListener('pointermove', (event) => {
-      if (!from || event.pointerId !== from.id) return;
+      if (!from) { this.nameUnder(event); return; }
+      if (event.pointerId !== from.id) return;
       const dx = event.clientX - from.x, dy = event.clientY - from.y;
       if (!from.moved && Math.hypot(dx, dy) < 6) return;
       const sim = this.transport.getSimulation(), px = this.mapScale(), center = this.mapCenter(sim);
@@ -51,6 +52,15 @@ export abstract class HudMap extends HudPrompts {
       from = null;
     });
     canvas.addEventListener('pointercancel', () => { from = null; });
+    canvas.addEventListener('pointerleave', () => { this.mapHover.textContent = ''; });
+  }
+
+  /** 마우스를 댄 것의 이름을 알려 준다. */
+  private nameUnder(event: PointerEvent): void {
+    const sim = this.transport.getSimulation(), box = this.fullMapCanvas.getBoundingClientRect(), px = this.mapScale(), center = this.mapCenter(sim);
+    const name = this.mapView.nameAt(sim, Math.floor(center.x + (event.clientX - box.left - box.width / 2) / px), Math.floor(center.y + (event.clientY - box.top - box.height / 2) / px), center.layer);
+    if (this.mapHover.textContent !== name) this.mapHover.textContent = name;
+    this.mapHover.style.transform = `translate(${event.clientX - box.left + 14}px, ${event.clientY - box.top + 14}px)`;
   }
 
   protected focusMap(coord: TileCoord, label: string): void {

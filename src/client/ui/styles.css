@@ -1312,7 +1312,11 @@ body {
 .fullmap-tools { position:absolute; left:max(14px, env(safe-area-inset-left)); bottom:14px; display:flex; align-items:center; gap:12px; }
 .fullmap-tools > span, .fullmap-legend { text-shadow:0 1px 2px #10181c, 0 0 3px #10181c; pointer-events:none; }
 .fullmap-focus { color:#ffcf7b; font-size:13px; }
-.fullmap-legend { position:absolute; right:max(14px, env(safe-area-inset-right)); bottom:14px; display:flex; gap:12px; padding:8px 12px; background:#14242ab8; }
+.fullmap-legend { position:absolute; right:max(14px, env(safe-area-inset-right)); bottom:14px; display:flex; flex-wrap:wrap; justify-content:flex-end; max-width:min(520px, 40vw); align-items:center; gap:6px 12px; padding:8px 12px; background:#14242ad8; }
+.fullmap-legend span { display:inline-flex; align-items:center; white-space:nowrap; }
+.fullmap-legend img { width:18px; height:18px; margin-right:4px; }
+.fullmap-hover { position:absolute; left:0; top:0; padding:4px 8px; background:#14242af0; border:1px solid #829a9d; font-size:13px; white-space:nowrap; pointer-events:none; }
+.fullmap-hover:empty { display:none; }
 .fullmap-legend i { display:inline-block; width:8px; height:8px; margin-right:5px; box-shadow:0 0 0 1px #10181c; }
 #hud-root.map-open :is(.status-panel, .threat-banner) { z-index:27; }
 @media (pointer: coarse) { .fullmap-modal button { min-width:44px; min-height:44px; } }
