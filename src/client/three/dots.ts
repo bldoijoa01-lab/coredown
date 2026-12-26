@@ -84,9 +84,9 @@ export function pile(shape: THREE.BufferGeometry, limbs: readonly number[], orig
     const tris: number[] = []; for (let t = 0; t < limbs.length; t += 3) if (limbs[t] === bone) tris.push(t);
     carve(shape, tris, origin, size, ({ cell, axis: a, side: s, seen, top }) => {
       const u = (a + 1) % 3, v = (a + 2) % 3, base = out.at.length / 3, face: V3 = [0, 0, 0], skin = skins.getX(seen.t); face[a] = s;
-      // 한 층 걸러 옆면을 조금 어둡게 해 쌓은 결이 보이고, 맨 위 모서리는 닳아 밝다.
-      const speck = hash(cell[0] + bone * 31, cell[2] * 7 + cell[1], 171) - 0.5, layer = a === 1 ? (s > 0 ? 1.06 : 0.8) : cell[1] % 2 ? 0.9 : 1, lit = skin === SKIN.lit, k = lit ? 1 : layer * (top && a !== 1 ? 1.08 : 1) * (1 + speck * (GRAIN[skin] ?? 0));
-      const n = face.map((f, i) => mixAt(nor, seen, i) * 0.55 + f * 0.45), long = Math.hypot(...n) || 1;
+      // 층마다 밝기를 가르지 않는다. 계단진 면도 본디 모양의 볕을 따라 둥글게 보이고, 맨 위 모서리만 조금 밝다.
+      const speck = hash(cell[0] + bone * 31, cell[2] * 7 + cell[1], 171) - 0.5, layer = a === 1 ? (s > 0 ? 1.02 : 0.86) : 1, lit = skin === SKIN.lit, k = lit ? 1 : layer * (top && a !== 1 ? 1.03 : 1) * (1 + speck * (GRAIN[skin] ?? 0));
+      const n = face.map((f, i) => mixAt(nor, seen, i) * 0.82 + f * 0.18), long = Math.hypot(...n) || 1;
       for (const [i, j] of (s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]]) as [number, number][]) {
         const p: V3 = [0, 0, 0]; p[a] = (cell[a]! + (s > 0 ? 1 : 0)) * size; p[u] = (cell[u]! + i) * size; p[v] = (cell[v]! + j) * size;
         out.at.push(p[0] + origin[0], p[1] + origin[1], p[2] + origin[2]); out.n.push(n[0]! / long, n[1]! / long, n[2]! / long);

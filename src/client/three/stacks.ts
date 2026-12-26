@@ -12,7 +12,7 @@ export type StackKind = typeof STACKS[number];
 
 /** 타일 한 칸의 도트 수와 그림 한 장의 한 변(따로 적지 않은 종류). */
 export const DOT = 16, CELL = 20;
-const WIDE = 1024;
+export const WIDE = 2048;
 
 type V3 = readonly [number, number, number];
 interface Face { readonly n: V3; readonly o: number }
@@ -54,13 +54,13 @@ function boulders(blocks: readonly Block[], low: number, high: number, layers: n
 
 const at = (x: number, y: number, z: number): V3 => [x, y, z];
 /** 바위산 한 칸의 몸통: 이웃 칸과 맞물리도록 밑은 칸을 넘친다. */
-const cliff = (salt: number, more: readonly Block[]): Model => { const m = boulders([chunk(salt, at(0, 0, 0), 0.6, 0.6, 9, 0.9, 0.1), ...more], -0.3, 1.24, 20, salt); return { ...m, dot: (x, y, z) => Math.max(Math.abs(x), Math.abs(z)) > 0.57 ? null : m.dot(x, y, z) }; };
+const cliff = (salt: number, more: readonly Block[]): Model => { const m = boulders([chunk(salt, at(0, 0, 0), 0.6, 0.6, 9, 0.9, 0.1), ...more], -0.3, 1.24, 38, salt); return { ...m, dot: (x, y, z) => Math.max(Math.abs(x), Math.abs(z)) > 0.57 ? null : m.dot(x, y, z) }; };
 /** 바위산 안쪽: 칸을 꽉 채운 너럭바위. */
-const slab = (salt: number, more: readonly Block[]): Model => boulders([{ mid: [0, 0, 0], tone: 0.92, faces: [{ n: [1, 0, 0], o: 0.61 }, { n: [-1, 0, 0], o: 0.61 }, { n: [0, 0, 1], o: 0.61 }, { n: [0, 0, -1], o: 0.61 }, { n: [0, 1, 0], o: 0.8 }] }, ...more], 0.12, 1.12, 13, salt);
+const slab = (salt: number, more: readonly Block[]): Model => boulders([{ mid: [0, 0, 0], tone: 0.92, faces: [{ n: [1, 0, 0], o: 0.61 }, { n: [-1, 0, 0], o: 0.61 }, { n: [0, 0, 1], o: 0.61 }, { n: [0, 0, -1], o: 0.61 }, { n: [0, 1, 0], o: 0.8 }] }, ...more], 0.12, 1.12, 28, salt);
 
 /** 비스듬히 뻗은 결정 기둥들. */
 const SPIKES = [[0, 0, 0.17, 0.98, 0.1, 0.03], [0.26, 0.12, 0.13, 0.62, 0.24, 0.1], [-0.24, 0.14, 0.14, 0.7, -0.24, 0.08], [0.05, 0.28, 0.1, 0.44, 0.05, 0.22]] as const;
-const crystal: Model = { low: 0, high: 1, layers: 16, dot(x, y, z) {
+const crystal: Model = { low: 0, high: 1, layers: 18, dot(x, y, z) {
   let found: Dot = null, near = 0;
   for (const [cx, cz, r, h, lx, lz] of SPIKES) {
     const t = y / h, wide = t > 0.62 ? r * (1 - (t - 0.62) / 0.38) : r * (0.8 + t * 0.3);
@@ -80,11 +80,11 @@ export const MODELS: Readonly<Record<StackKind, Model>> = {
   cragC: cliff(7, [chunk(71, at(0, 0, 0), 0.5, 0.88, 7, 1.02), chunk(72, at(0.2, 0, -0.24), 0.26, 1.2, 5, 0.96), chunk(73, at(-0.3, 0, 0.3), 0.22, 0.7, 5, 1.05)]),
   slabA: slab(11, [chunk(111, at(-0.16, 0, -0.1), 0.38, 0.98, 6), chunk(112, at(0.3, 0, 0.24), 0.24, 0.9, 5, 1.05)]),
   slabB: slab(13, [chunk(131, at(0.18, 0, -0.18), 0.32, 1.06, 6, 1.04), chunk(132, at(-0.26, 0, 0.22), 0.26, 0.88, 5)]),
-  slabC: { ...slab(23, []), high: 0.79, layers: 9 },
-  mass: boulders([{ mid: [0, 0, 0], tone: 1, faces: [{ n: [0, 1, 0], o: 1 }] }, chunk(151, at(0.1, 0, -0.1), 0.4, 1.1, 6, 1.1)], 0.94, 1.1, 3, 15),
-  rockA: boulders([chunk(171, at(-0.06, 0, -0.03), 0.31, 0.5, 6), chunk(172, at(0.27, 0, 0.14), 0.18, 0.26, 5, 0.94), chunk(173, at(-0.2, 0, 0.28), 0.14, 0.18, 5, 1.04)], -0.08, 0.56, 10, 17),
-  rockB: boulders([chunk(191, at(0, 0, 0), 0.36, 0.42, 7), chunk(192, at(-0.3, 0, 0.16), 0.16, 0.24, 5, 1.05)], -0.08, 0.5, 9, 19),
-  rockC: boulders([chunk(211, at(0.08, 0, -0.06), 0.25, 0.66, 5), chunk(212, at(-0.17, 0, 0.08), 0.22, 0.36, 6, 0.95)], -0.08, 0.72, 12, 21),
+  slabC: { ...slab(23, []), high: 0.79, layers: 20 },
+  mass: boulders([{ mid: [0, 0, 0], tone: 1, faces: [{ n: [0, 1, 0], o: 1 }] }, chunk(151, at(0.1, 0, -0.1), 0.4, 1.1, 6, 1.1)], 0.94, 1.1, 4, 15),
+  rockA: boulders([chunk(171, at(-0.06, 0, -0.03), 0.31, 0.5, 6), chunk(172, at(0.27, 0, 0.14), 0.18, 0.26, 5, 0.94), chunk(173, at(-0.2, 0, 0.28), 0.14, 0.18, 5, 1.04)], -0.08, 0.56, 13, 17),
+  rockB: boulders([chunk(191, at(0, 0, 0), 0.36, 0.42, 7), chunk(192, at(-0.3, 0, 0.16), 0.16, 0.24, 5, 1.05)], -0.08, 0.5, 12, 19),
+  rockC: boulders([chunk(211, at(0.08, 0, -0.06), 0.25, 0.66, 5), chunk(212, at(-0.17, 0, 0.08), 0.22, 0.36, 6, 0.95)], -0.08, 0.72, 15, 21),
   crystal, ...PLANT_MODELS,
 };
 
@@ -146,6 +146,8 @@ function covered({ cell, layers }: Baked, k: number): readonly [number, number, 
 /** 한 종류의 층을 위에서부터 늘어놓은 판. 위층이 먼저 그려져 가려진 도트는 칠하지 않는다. */
 export function stackShape(kind: StackKind): THREE.BufferGeometry {
   const m = MODELS[kind], one = bake().get(kind)!, half = one.cell / 2, plain = kind === 'crystal' || kind in PLANT_MODELS, spots: number[] = [], uvs: number[] = [], normals: number[] = [], tints: number[] = [], index: number[] = [], layer: number[] = [];
+  // 그림자에는 이만큼 띄워 한 층씩만 그려도 빈틈이 없다.
+  const every = m.thin ? 1 : Math.max(1, Math.floor((kind in PLANT_MODELS ? 0.4 : 0.25) / (rise(m, 1) - rise(m, 0)) + 0.01));
   for (let k = m.layers - 1; k >= 0; k--) {
     const y = rise(m, k), b = one.box[k], [u, v] = one.spot[k]!;
     if (!b) continue;
@@ -155,7 +157,7 @@ export function stackShape(kind: StackKind): THREE.BufferGeometry {
     for (const [a, c, e, f] of strips as number[][]) {
       if (e! <= a! || f! <= c!) continue;
       const n = spots.length / 3;
-      for (const [i, j] of [[a, c], [a, f], [e, f], [e, c]] as [number, number][]) { spots.push((i - half) / DOT, y, (j - half) / DOT); uvs.push((u + i - x0) / WIDE, (v + j - z0) / WIDE); normals.push(0, 1, 0); tints.push(deep, deep, deep); layer.push(m.thin ? 0 : k); }
+      for (const [i, j] of [[a, c], [a, f], [e, f], [e, c]] as [number, number][]) { spots.push((i - half) / DOT, y, (j - half) / DOT); uvs.push((u + i - x0) / WIDE, (v + j - z0) / WIDE); normals.push(0, 1, 0); tints.push(deep, deep, deep); layer.push(k % every); }
       index.push(n, n + 1, n + 2, n, n + 2, n + 3);
     }
   }
@@ -182,8 +184,8 @@ export function stacked({ rocky = false, glow = 0, sway = false, low = false }: 
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 lean = texture2D(uFacing, vMapUv).xyz * 2. - 1.; vec3 facing = normalize(vec3(vTurn.xy * lean.x + vTurn.zw * lean.z, lean.y).xzy);
         ${rocky ? `vec2 spot = (floor(vLampAt * ${DOT}.) + .5) / ${DOT}.;
-        float bed = vTall * 9. + sin(spot.x * .9) * .8 + sin(spot.y * 1.3 + spot.x * .4) * .6, band = fract(sin(floor(bed) * 12.99) * 43758.5);
-        diffuseColor.rgb *= mix(1., .8 + band * .34, (1. - smoothstep(.45, .8, facing.y)) * .8);
+        float bed = vTall * 3.2 + sin(spot.x * .9) * .8 + sin(spot.y * 1.3 + spot.x * .4) * .6, band = fract(sin(floor(bed) * 12.99) * 43758.5);
+        diffuseColor.rgb *= mix(1., .9 + band * .18, (1. - smoothstep(.45, .8, facing.y)) * .8);
         // 너럭바위의 윗면은 칸을 가로질러 얼룩지고 금이 간다.
         if (facing.y > .97) {
           vec2 wave = spot + vec2(sin(spot.y * 1.9), sin(spot.x * 1.7)) * .55 + vec2(sin(spot.y * 5.3), cos(spot.x * 4.7)) * .12;
@@ -202,9 +204,9 @@ export function stacked({ rocky = false, glow = 0, sway = false, low = false }: 
   return material;
 }
 
-/** 그림자를 드리울 때는 층을 조금 낮추고 좁혀, 제 층끼리 그늘져 줄무늬가 생기지 않게 한다. 세 층에 하나만 그려도 빈틈이 없다. */
+/** 그림자를 드리울 때는 층을 조금 낮추고 좁혀, 제 층끼리 그늘져 줄무늬가 생기지 않게 한다. 몇 층에 하나만 그린다(`aLayer`가 0인 층). */
 export function stackShadow(): THREE.MeshDepthMaterial {
   const material = new THREE.MeshDepthMaterial({ map: stackSheets().paint, alphaTest: 0.5, side: THREE.DoubleSide });
-  material.onBeforeCompile = (shader) => { shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLayer;').replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.xz *= .86; transformed.y -= .17;\n if (mod(aLayer, 3.) > .5) transformed = vec3(0., -9., 0.);'); };
+  material.onBeforeCompile = (shader) => { shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLayer;').replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.xz *= .86; transformed.y -= .17;\n if (aLayer > .5) transformed = vec3(0., -9., 0.);'); };
   return material;
 }

@@ -33,7 +33,7 @@ export function cragHeight(world: WorldMap, ground: Ground, x: number, y: number
   let deep = 0;
   const rock = (i: number, j: number): boolean => { const to = { x: x + i, y: y + j, layer: ground.layer }; return !world.isInBounds(to) || isCrag(world.getTile(to).object); };
   for (const [i, j] of AROUND.slice(0, 4)) if (rock(i, j)) deep += rock(i * 2, j * 2) ? 1 : 0.5;
-  return ground.level ? 0.7 + smoothNoise(x / 2.3, y / 2.3, 72) * 0.35 : 0.62 + deep * 0.17 + smoothNoise(x / 2.3, y / 2.3, 72) * 0.6;
+  return ground.level ? 0.7 + smoothNoise(x / 2.3, y / 2.3, 72) * 0.35 : 0.62 + deep * 0.17 + smoothNoise(x / 4.6, y / 4.6, 72) * 0.6;
 }
 
 const from = new THREE.Color(), to = new THREE.Color();

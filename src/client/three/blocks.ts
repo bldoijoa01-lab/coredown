@@ -101,7 +101,7 @@ export function stackBlocks(shape: THREE.BufferGeometry, bodyCount: number, foot
   carve(shape, tris, [0, 0, 0], BLOCK, ({ cell, axis: a, side: s, seen, top, nook }) => {
     const glow = seen.t >= bodyCount, skin = skins.getX(seen.t), lit = glow || skin === SKIN.lit, name = (((cell[a]! + 512) * 3 + a) * 2 + +(s > 0)) * 2 + +glow, high = clamp((cell[1] * BLOCK + 0.02) / 0.36, 0, 1);
     const [r, g, b] = lit ? grey(1) : grain(skin, Math.floor(mixAt(uv, seen, 0) / BLOCK), Math.floor(mixAt(uv, seen, 1) / BLOCK));
-    const k = lit ? (a === 1 ? 1 : mod(cell[1], 2) ? 0.62 : 0.82) * (top ? 1.12 : 1) * (1 - nook * 0.1) : (a === 1 ? (s > 0 ? 1.04 : 0.8) : mod(cell[1], 2) ? 0.94 : 1) * (top && a !== 1 ? 1.12 : 1) * (1 - nook * 0.11) * (footed ? 0.62 + 0.38 * high * high * (3 - 2 * high) : 1);
+    const k = lit ? (a === 1 ? 1 : 0.76) * (top ? 1.08 : 1) * (1 - nook * 0.1) : (a === 1 ? (s > 0 ? 1.04 : 0.8) : 0.98) * (top && a !== 1 ? 1.12 : 1) * (1 - nook * 0.11) * (footed ? 0.62 + 0.38 * high * high * (3 - 2 * high) : 1);
     // 밑면은 뼈대에 없어 옆면의 색을 빌린 것이므로 곧게 아래를 본다.
     const under = a === 1 && s < 0;
     let way = 0; for (let i = 0; i < 3; i++) way = way * 16 + 8 + Math.round(under ? (i === 1 ? -5 : 0) : (mixAt(nor, seen, i) * 0.5 + (i === a ? s * 0.5 : 0)) * 5);

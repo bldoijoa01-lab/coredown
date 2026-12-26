@@ -17,8 +17,10 @@ const step = (v: number): number => Math.floor(v * DOT);
 const hue = (hex: string): V3 => [1, 3, 5].map((k) => (parseInt(hex.slice(k, k + 2), 16) / 255) ** 2.2) as unknown as V3;
 const UP: V3 = unit(0, 1, 0.12);
 
+/** 층 사이. 도트 한 개보다 넓으면 틈으로 아래층이 비쳐 가로줄이 보인다. */
+const GAP = 0.068;
 /** 잎 뭉치: 큰 덩어리마다 작은 잎 덩이를 둘러 붙인다. 덩이 사이는 그늘지고, 둘레는 성기다. */
-function leafy(salt: number, lobes: readonly Ball[], tufts: number, size: number, layers: number): Model {
+function leafy(salt: number, lobes: readonly Ball[], tufts: number, size: number): Model {
   const balls: Ball[] = [];
   lobes.forEach(([x, y, z, r], n) => {
     for (let k = 0; k < tufts; k++) {
@@ -30,7 +32,7 @@ function leafy(salt: number, lobes: readonly Ball[], tufts: number, size: number
   const wide = Math.max(...balls.map((b) => Math.hypot(b[0], b[2]) + b[3])), cell = Math.ceil(wide * DOT) * 2 + 2;
   // 층마다 같은 높이를 묻으므로 그 높이에 걸치는 잎 덩이만 추려 둔다.
   let level = NaN, here: readonly Ball[] = [];
-  return { low: low + 0.05, high: high - 0.04, layers, cell, dot(x, y, z) {
+  return { low: low + 0.05, high: high - 0.04, layers: Math.ceil((high - low) / GAP), cell, dot(x, y, z) {
     const i = step(x), j = step(y), k = step(z), t = (y - low) / (high - low);
     let deep = -9; for (const [bx, by, bz, r] of lobes) deep = Math.max(deep, r * 0.72 - Math.sqrt((x - bx) ** 2 + (y - by) ** 2 + (z - bz) ** 2));
     if (deep > 0.16) return { tone: 0.5 + t * 0.4, n: UP };
@@ -51,7 +53,7 @@ function leafy(salt: number, lobes: readonly Ball[], tufts: number, size: number
 
 /** 층층이 처진 침엽수: 단마다 가지가 별처럼 뻗고, 단의 밑은 그늘지고 가지 끝은 밝다. */
 const TIERS = 7;
-const fir: Model = { low: 0.55, high: 4.45, layers: 36, cell: 38, dot(x, y, z) {
+const fir: Model = { low: 0.55, high: 4.45, layers: Math.ceil(3.9 / GAP), cell: 38, dot(x, y, z) {
   const r = Math.hypot(x, z), a = Math.atan2(z, x), i = step(x), j = step(y), k = step(z);
   let found: Dot = null, best = 0;
   for (let n = 0; n < TIERS; n++) {
@@ -69,7 +71,7 @@ const fir: Model = { low: 0.55, high: 4.45, layers: 36, cell: 38, dot(x, y, z) {
 } };
 
 /** 뿌리가 벌어지고 위에서 세 갈래로 갈라지는 줄기. */
-const trunk: Model = { low: -0.18, high: 2.12, layers: 28, cell: 24, thin: true, dot(x, y, z) {
+const trunk: Model = { low: -0.18, high: 2.12, layers: 35, cell: 24, thin: true, dot(x, y, z) {
   const at = (cx: number, cz: number, r: number): Dot => {
     const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz);
     if (d >= r) return null;
@@ -155,11 +157,11 @@ const cap: Model = { low: 0, high: 0.52, layers: 10, cell: 16, dot(x, y, z) {
 
 export const PLANT_MODELS: Readonly<Record<PlantKind, Model>> = {
   trunk,
-  oakA: leafy(17, [[0, 2.45, 0, 0.9], [0.6, 2.05, 0.2, 0.64], [-0.58, 2.1, -0.1, 0.66], [0.05, 1.98, 0.6, 0.6], [-0.05, 2.12, -0.58, 0.6]], 17, 0.31, 21),
-  oakB: leafy(29, [[0, 2.78, 0, 0.7], [0.35, 2.2, 0.3, 0.76], [-0.42, 2.25, 0.1, 0.72], [0.1, 1.95, -0.45, 0.66]], 18, 0.3, 22),
+  oakA: leafy(17, [[0, 2.45, 0, 0.9], [0.6, 2.05, 0.2, 0.64], [-0.58, 2.1, -0.1, 0.66], [0.05, 1.98, 0.6, 0.6], [-0.05, 2.12, -0.58, 0.6]], 17, 0.31),
+  oakB: leafy(29, [[0, 2.78, 0, 0.7], [0.35, 2.2, 0.3, 0.76], [-0.42, 2.25, 0.1, 0.72], [0.1, 1.95, -0.45, 0.66]], 18, 0.3),
   fir,
-  glowTree: leafy(41, [[0, 2.5, 0, 0.98], [0.62, 1.95, 0.42, 0.46], [-0.6, 1.9, -0.2, 0.5], [0.1, 1.85, -0.62, 0.44]], 18, 0.3, 21),
-  bush: leafy(53, BUSH, 11, 0.16, 10), berry, grass, fern, reed, grain, cap,
+  glowTree: leafy(41, [[0, 2.5, 0, 0.98], [0.62, 1.95, 0.42, 0.46], [-0.6, 1.9, -0.2, 0.5], [0.1, 1.85, -0.62, 0.44]], 18, 0.3),
+  bush: leafy(53, BUSH, 11, 0.16), berry, grass, fern, reed, grain, cap,
   red: flower('#ee3f74', '#ffe08a', 5), yellow: flower('#ffc62e', '#b8641c', 6), violet: flower('#a563ea', '#ffe9a8', 4),
 };
 /** 가장 밝은 도트도 그림판에 담긴다. */
