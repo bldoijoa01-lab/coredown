@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLANTS } from '../src/client/three/foliage';
-import { CELL, DOT, MODELS, STACKS, bake, stackShape } from '../src/client/three/stacks';
+import { CELL, DOT, MODELS, STACKS, WIDE, bake, stackShape } from '../src/client/three/stacks';
 
 describe('쌓은 도트 그림', () => {
   const place = (k: number, cell = CELL): number => (k + 0.5 - cell / 2) / DOT;
@@ -25,8 +25,8 @@ describe('쌓은 도트 그림', () => {
 
   it('나무와 풀은 그림 가장자리에서 잘리지 않고, 층의 네모가 그림판에서 겹치지 않는다', () => {
     for (const kind of PLANTS) { const { cell, box } = bake().get(kind)!; for (const b of box) if (b) { expect(Math.min(b[0], b[1]), kind).toBeGreaterThan(0); expect(Math.max(b[2], b[3]), kind).toBeLessThan(cell); } }
-    const taken = new Uint8Array(1024 * 1024);
-    for (const [kind, { box, spot }] of bake()) box.forEach((b, k) => { if (!b) return; for (let j = 0; j < b[3] - b[1]; j++) for (let i = 0; i < b[2] - b[0]; i++) { const at = (spot[k]![1] + j) * 1024 + spot[k]![0] + i; if (taken[at]) throw new Error(kind); taken[at] = 1; } });
+    const taken = new Uint8Array(WIDE * WIDE);
+    for (const [kind, { box, spot }] of bake()) box.forEach((b, k) => { if (!b) return; for (let j = 0; j < b[3] - b[1]; j++) for (let i = 0; i < b[2] - b[0]; i++) { const at = (spot[k]![1] + j) * WIDE + spot[k]![0] + i; if (taken[at]) throw new Error(kind); taken[at] = 1; } });
   });
 
   it('흔한 풀은 가볍고, 나무 한 그루도 삼각형 200개를 넘지 않는다', () => {

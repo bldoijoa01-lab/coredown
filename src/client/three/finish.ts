@@ -36,10 +36,10 @@ export class Finish {
     void main() {
       vec2 uv = (gl_FragCoord.xy - uPane * .5) / uTexel / uSize + .5 + uShift / uSize, at = (floor(uv * uSize) + .5) / uSize, px = 1. / uSize;
       vec3 color = texture2D(uScene, at).rgb;
-      // 튀어나온 모서리는 볕을 머금고, 뒤와 떨어진 가장자리는 살짝 어둡다.
+      // 튀어나온 모서리는 볕을 머금고, 뒤와 떨어진 가장자리는 살짝 어둡다. 도트 한 층의 턱(0.09쯤)에는 걸리지 않게 해 층마다 줄이 생기지 않는다.
       float d = deep(at), l = deep(at - vec2(px.x, 0.)), r = deep(at + vec2(px.x, 0.)), u = deep(at + vec2(0., px.y)), b = deep(at - vec2(0., px.y));
       float bend = max(l + r - 2. * d, u + b - 2. * d), gap = max(max(l, r), max(u, b)) - d, hide = d - min(min(l, r), min(u, b));
-      color *= 1. + .34 * smoothstep(.02, .07, bend) * (1. - smoothstep(.25, .6, gap));
+      color *= 1. + .34 * smoothstep(.11, .2, bend) * (1. - smoothstep(.25, .6, gap));
       color *= 1. - .28 * smoothstep(.45, 1.1, hide);
       vec3 soft = texture2D(uSoft, uv).rgb;
       color = mix(color, soft, smoothstep(.27, .38, abs(vUv.y - .48)) * uBlur);
