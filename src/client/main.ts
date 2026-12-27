@@ -83,6 +83,7 @@ async function bootstrap(): Promise<void> {
     if (kind === 'heart') sfx.playHeart(); else if (kind === 'rustle') sfx.playRustle(at); else if (kind === 'call') sfx.playCall(at);
     else { sfx.playCharge(at); renderer.jolt(5); }
   };
+  renderer.onDoor = (_x, open) => sfx.playCabin(open ? 'door' : 'shut');
   renderer.onShipTransform = (stage) => sfx.playShipTransform(stage);
   renderer.onLootArrived = (step) => sfx.playCollect(step);
   await renderer.init(gameRoot, transport.getSimulation());
@@ -586,6 +587,12 @@ async function bootstrap(): Promise<void> {
       onRadio: () => sfx.playRadio(),
       onBoss: () => sfx.playRoar(),
       onRadioChar: (char) => sfx.speak(char),
+      onCabin: (id) => {
+        if (id === 'helm') { renderer.flight.nudge(); sfx.playCabin('groan'); }
+        else if (id === 'kettle') sfx.playCabin('sip');
+        else if (id === 'radio') sfx.playRadio();
+        else if (id === 'supply') sfx.playCabin('rummage');
+      },
     },
     {
       getQualityLabel: () => QUALITY_LABELS[profile.graphics],
@@ -992,12 +999,12 @@ async function bootstrap(): Promise<void> {
     const autoAim = touchInteract && getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind !== ToolKind.Wrench
       ? nearestInteractable(sim) ?? nearestGatherable(sim, KEY_GATHER_RANGE) : null;
     let frameInput = autoAim ? { ...polled, aimWorldX: autoAim.x, aimWorldY: autoAim.y } : polled;
-    // 구조선의 장비함은 눌러서 연다. 직업을 고르는 창이라 규칙이 아니라 화면이 맡는다.
+    // 구조선에서 말을 걸고 살펴보고 장비함을 여는 것은 화면이 맡는다. 건네받는 물건만 규칙으로 보낸다.
     if (inSession && (frameInput.interactPressed || frameInput.primaryPressed) && sim.inCabin() && !cinematic) {
-      if (!hud.hasBlockingPanel()) hud.openLocker(sim, frameInput.aimWorldX, frameInput.aimWorldY);
-      frameInput = { ...frameInput, interactPressed: false, primaryPressed: false, primaryHeld: false };
+      const gift = hud.hasBlockingPanel() ? null : hud.pressCabin(sim, frameInput.aimWorldX, frameInput.aimWorldY);
+      frameInput = { ...frameInput, interactPressed: !!gift, primaryPressed: false, primaryHeld: false, ...(gift ? { aimWorldX: gift.x, aimWorldY: gift.y } : {}) };
     }
-    if (inSession) frameInput = clickToGather(sim, frameInput);
+    if (inSession && !sim.inCabin()) frameInput = clickToGather(sim, frameInput);
     // 건물을 들고 있으면 놓을 자리를 미리 보여 준다.
     const holding = inSession ? buildingForItem(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id) : undefined;
     if (inSession && frameInput.interactPressed) {

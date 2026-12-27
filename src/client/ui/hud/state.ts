@@ -10,6 +10,7 @@ import { Handbook } from '../handbook';
 import { TipCard } from '../tipCard';
 import { RelicCard } from '../relicCard';
 import { DawnPanel } from '../dawnPanel';
+import { CabinTalk } from '../cabinTalk';
 import { JobPanel } from '../jobPanel';
 import { TreePanel } from '../treePanel';
 import { type Prompt } from '../interactPrompt';
@@ -85,6 +86,7 @@ export abstract class HudState {
   protected readonly relicCard: RelicCard;
   protected readonly dawnPanel: DawnPanel;
   protected readonly jobPanel: JobPanel;
+  protected readonly cabinTalk: CabinTalk;
   protected readonly treePanel: TreePanel;
   /** 아직 안 열린 제작법까지 펼쳐 볼지. */
   protected showAllRecipes = false;
@@ -338,6 +340,7 @@ export abstract class HudState {
       choose: (job) => { this.transport.requestChooseJob(job); this.update(0, true); },
       beforeOpen: () => this.closePanels(),
     });
+    this.cabinTalk = new CabinTalk(this.root, { char: (char) => this.actions.onRadioChar?.(char), open: (id) => this.actions.onCabin?.(id) });
     topRight.append(this.dawnPanel.button);
     this.relicCard = new RelicCard(this.root, () => this.actions.onRelicFound?.());
     this.dockActions.append(handbookButton, advancementButton, this.bagButton, menuButton);

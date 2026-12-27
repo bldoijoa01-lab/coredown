@@ -4,7 +4,7 @@ import type { BrowserInput } from './browserInput';
 
 const LANDMARKS = new Set([TileObjectType.ShipWreck, TileObjectType.SurveyedWreck, TileObjectType.RestoredWreck,
   TileObjectType.AncientTerminal, TileObjectType.SurveyedTerminal, TileObjectType.CargoCrate, TileObjectType.WreckHull,
-  TileObjectType.GrowTray, TileObjectType.CookTable, TileObjectType.HeartyPot, TileObjectType.AutoMiner, TileObjectType.Gatherer, TileObjectType.ElevatorBroken, TileObjectType.DeepShaft, TileObjectType.Elevator, TileObjectType.CabinLocker]);
+  TileObjectType.GrowTray, TileObjectType.CookTable, TileObjectType.HeartyPot, TileObjectType.AutoMiner, TileObjectType.Gatherer, TileObjectType.ElevatorBroken, TileObjectType.DeepShaft, TileObjectType.Elevator, TileObjectType.CabinLocker, TileObjectType.CabinThing]);
 
 export const isInteractable = (object: TileObjectType): boolean =>
   object !== TileObjectType.None && (LANDMARKS.has(object) || getObjectDefinition(object).isPlayerBuilt);

@@ -50,6 +50,8 @@ export interface HudActions {
   onRadio?(): void;
   /** 교신 글자가 새로 찍힐 때(두 글자마다 한 번) */
   onRadioChar?(char: string): void;
+  /** 구조선에서 무엇을 살펴보거나 말을 걸었을 때. */
+  onCabin?(id: string): void;
 }
 
 

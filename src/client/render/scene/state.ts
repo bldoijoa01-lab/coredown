@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
-import { ItemCategory, getItemDefinition, type GameSimulation, type TileCoord } from '../../../core';
+import { cabinThingAt, ItemCategory, getItemDefinition, type GameSimulation, type TileCoord } from '../../../core';
 import { AtmosphereLayer } from '../atmosphereLayer';
 import { Clips, PlayerMotion } from '../motion';
 import { HeldEquipment } from '../heldEquipment';
@@ -159,7 +159,7 @@ export abstract class SceneState {
   /** 그 자리에 선 건물의 꼭대기를 가리키는 화면 자리. */
   public screenAbove(x: number, y: number): { x: number; y: number } {
     const sim = this.sim, at = { x: Math.floor(x), y: Math.floor(y), layer: sim?.player.layer ?? 0 };
-    const high = sim?.world.isInBounds(at) ? this.stage.structures.top(sim.world.anchorOf(at) ?? at) : 0;
+    const high = at.layer > 0 && cabinThingAt(at.x, at.y)?.person ? 1.6 : sim?.world.isInBounds(at) ? this.stage.structures.top(sim.world.anchorOf(at) ?? at) : 0;
     return this.screenOf(x, y, high);
   }
 

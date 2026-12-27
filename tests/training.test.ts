@@ -20,7 +20,7 @@ describe('시작 이야기의 땅', () => {
     const { CABIN } = TRAINING, inFront = CABIN.y + 1 - CABIN.HALF_H;
     expect(CABIN.LOCKERS.map((x) => sim.lockerAt(x + 0.5, inFront + 0.5, 1))).toEqual([...STAT_IDS]);
     // 객실 밖은 우주라 나갈 수 없다.
-    for (const way of [{ moveX: 1 }, { moveY: 1 }, { moveX: -1 }, { moveY: -1 }] as const) { run(sim, 4, way); expect(Math.abs(p.x) < CABIN.HALF_W + 1 && Math.abs(p.y - CABIN.y - 0.5) < CABIN.HALF_H).toBe(true); }
+    for (const way of [{ moveX: 1 }, { moveY: 1 }, { moveX: -1 }, { moveY: -1 }] as const) { run(sim, 4, way); expect(p.x > CABIN.LEFT && p.x < CABIN.RIGHT + 1 && Math.abs(p.y - CABIN.y - 0.5) < CABIN.HALF_H).toBe(true); }
     const epoch = p.moveEpoch;
     expect(sim.tryChooseJob('gather')).toBe(true);
     // 객실이 떨어지는 장면이 끝나면 화면이 다시 부른다.

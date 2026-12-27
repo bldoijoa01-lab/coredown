@@ -431,6 +431,16 @@ export class SoundFx {
     this.sound('rustle', at, 0.3, () => { for (let i = 0; i < 4; i++) this.noiseBurst(0.09 + Math.random() * 0.08, 2300 + Math.random() * 1800, 0.06, 'bandpass', i * 0.1 + Math.random() * 0.05, 3400, 0.02); });
   }
 
+  /** 구조선의 소리: 칸 문, 차 마시기, 휘청하는 선체, 짐 뒤지기. */
+  public playCabin(kind: 'door' | 'shut' | 'sip' | 'groan' | 'rummage'): void {
+    this.sound('cabin', null, 0.12, () => {
+      if (kind === 'door' || kind === 'shut') { const up = kind === 'door'; this.noiseBurst(0.28, up ? 900 : 2600, 0.05, 'bandpass', 0, up ? 3000 : 800, 0.03); this.tone(up ? 180 : 120, up ? 120 : 70, 0.09, 'triangle', 0.06, 0.24); }
+      else if (kind === 'sip') { this.noiseBurst(0.3, 2200, 0.03, 'bandpass', 0, 3600, 0.08); this.tone(420, 260, 0.1, 'sine', 0.05, 0.36); }
+      else if (kind === 'groan') { this.tone(74, 52, 0.9, 'sawtooth', 0.05, 0, 0.12); this.tone(111, 70, 0.7, 'triangle', 0.06, 0.1, 0.1); this.noiseBurst(0.5, 300, 0.07, 'lowpass', 0.05, 160, 0.06); }
+      else for (let i = 0; i < 3; i++) this.noiseBurst(0.1, 900 + i * 500, 0.05, 'bandpass', i * 0.13, 1500, 0.02);
+    });
+  }
+
   /** 숨죽일 때 귀에 들리는 내 심장. */
   public playHeart(): void {
     this.sound('heart', null, 0.2, () => { this.tone(66, 38, 0.17, 'sine', 0.15); this.tone(58, 35, 0.2, 'sine', 0.1, 0.2); });

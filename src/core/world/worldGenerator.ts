@@ -1,3 +1,4 @@
+import { CABIN, cabinPart } from './cabin';
 import { BALANCE } from '../config/balance';
 import { ItemId, ToolTier } from '../items/itemTypes';
 import { CHUNK_SIZE, type ChunkCoord } from './coords';
@@ -53,6 +54,9 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   [TileObjectType.CabinWall]: facility(TileObjectType.CabinWall, '객실 벽', 0),
   [TileObjectType.CabinLocker]: facility(TileObjectType.CabinLocker, '장비함', 0),
   [TileObjectType.CabinSeat]: facility(TileObjectType.CabinSeat, '객실 의자', 0),
+  [TileObjectType.CabinDoor]: facility(TileObjectType.CabinDoor, '객실 문', 0),
+  [TileObjectType.CabinThing]: facility(TileObjectType.CabinThing, '구조선', 0),
+  [TileObjectType.CabinProp]: facility(TileObjectType.CabinProp, '구조선 살림', 0),
   [TileObjectType.CabinWreck]: facility(TileObjectType.CabinWreck, '부서진 객실', 0),
   [TileObjectType.DeepShaft]: facility(TileObjectType.DeepShaft, '깊은 갱도', 1),
   [TileObjectType.BlackIronWall]: {
@@ -588,27 +592,25 @@ const CRASH_SITES = [[0, -3], [-3, -3], [1, -4], [-1, -4]] as const;
 
 /**
  * 처음 온 사람이 혼자 거치는 곳. 지상(0)·지하(-1)와 떨어진 층에 사람마다 하나씩 있고 늘 같은 모양이다.
- * 위쪽(`y < SPACE`)은 우주를 나는 구조선 객실이라 직업을 고르고, 아래쪽은 객실이 떨어진 자리라 채집과 싸움을 배운다.
+ * 위쪽(`y < SPACE`)은 우주를 나는 구조선(`cabin.ts`)이라 직업을 고르고, 아래쪽은 객실이 떨어진 자리라 채집과 싸움을 배운다.
  */
 export const TRAINING = {
   HALF_W: 11, HALF_H: 7, START: { x: 0, y: -1 },
   /** 배운 뒤 걸어 나가는 동쪽 길. 이 x를 넘으면 본대로 간다. */
   EXIT: 13, LANE: 6,
-  SPACE: -40, CABIN: { y: -80, HALF_W: 6, HALF_H: 3, START: { x: 0, y: -80 }, LOCKERS: [-3, -1, 1, 3] },
+  SPACE: -40, CABIN,
 } as const;
 const TRAINING_THINGS: ReadonlyMap<string, TileObjectType> = new Map([
   ...['-6,-3', '-4,-5', '-8,0', '-4,3', '-7,4', '5,-5', '3,5', '8,4'].map((k) => [k, TileObjectType.AlienTree] as const),
   ...['5,-2', '8,-3', '6,3', '-9,-4'].map((k) => [k, TileObjectType.StoneWall] as const),
   ...['-1,3', '2,2', '-3,0', '4,0', '-6,2', '0,5'].map((k) => [k, TileObjectType.AlienGrass] as const),
 ]);
+const CABIN_OBJECTS = { floor: TileObjectType.None, door: TileObjectType.CabinDoor, wall: TileObjectType.CabinWall, locker: TileObjectType.CabinLocker, thing: TileObjectType.CabinThing, prop: TileObjectType.CabinProp } as const;
 function cabinTile(x: number, dy: number): TileData {
-  const { HALF_W, HALF_H, LOCKERS } = TRAINING.CABIN, wide = Math.abs(x), deep = Math.abs(dy);
-  // 객실 밖은 우주다. 그리지는 않지만 나갈 수 없다.
-  if (wide > HALF_W || deep > HALF_H) return { ...createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, TileObjectType.BuildingPart), part: { dx: 0, dy: 0 } };
-  const object = wide === HALF_W || deep === HALF_H ? TileObjectType.CabinWall
-    : dy === 1 - HALF_H && (LOCKERS as readonly number[]).includes(x) ? TileObjectType.CabinLocker
-      : wide === HALF_W - 1 && (dy === 0 || dy === 1) ? TileObjectType.CabinSeat : TileObjectType.None;
-  return createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, object);
+  const part = cabinPart(x, dy);
+  // 배 밖은 우주다. 그리지는 않지만 나갈 수 없다.
+  if (!part) return { ...createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, TileObjectType.BuildingPart), part: { dx: 0, dy: 0 } };
+  return createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, CABIN_OBJECTS[part.what]);
 }
 export function trainingTile(x: number, y: number): TileData {
   const { HALF_W, HALF_H, LANE, SPACE, CABIN } = TRAINING;

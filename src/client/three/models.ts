@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { TileObjectType as O } from '../../core';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { cabinModel } from './cabinModels';
 import { Sculpt } from './shapes';
 import { BLOCK, stackBlocks } from './blocks';
 import { trims } from './trims';
@@ -162,11 +163,7 @@ function design(object: O, kind: string | undefined, w: number, d: number, frame
     case O.GreatWall: { const m = bricks(s().box(0, 0, 0, 1.98, 0.3, 1.98, '#4c5568', 0.04), 1.62, ['#7a8498', '#6c768a', '#8a94a8'], 2, 1.8).box(0, 0.7, 0, 2.02, 0.2, 1.94, '#2f3a50'); for (const i of [-0.75, 0, 0.75]) for (const j of [-0.72, 0.72]) m.box(i, 1.6, j, 0.42, 0.34, 0.4, '#8a94a8', 0.03); return { body: m.done(), lit: s().box(0, 0.76, 0.98, 0.5, 0.08, 0.06, '#8fb0ff').done(), lamp: { color: '#8fb0ff', radius: 2.2, power: 0.3 } }; }
     case O.GlassWall: case O.GreenhouseWall: return { body: legs(s().box(0, 1, 0, 1, 0.1, 0.4, PALE), 0.9, 0.3, 1, PALE, 0.08).done(), lit: s().box(0, 0.1, 0, 0.84, 0.88, 0.08, '#8fd8d0').done() };
     case O.CargoBulkhead: return { body: s().box(0, 0, 0, 1, 1.7, 1, '#6f8290', 0.02).box(0, 0.5, 0, 1.02, 0.16, 1.02, '#e08347').box(0, 1.66, 0, 1.02, 0.1, 1.02, '#4f606c').done() };
-    case O.CabinWall: {
-      if (kind === 'low') return { body: s().box(0, 0, 0, 1, 0.34, 0.5, '#6d818c', 0.03).box(0, 0.3, 0, 1.02, 0.08, 0.54, '#e08347').done() };
-      const m = s().box(0, 0, 0, 1, 1.75, kind === 'side' ? 1 : 0.7, '#8fa3ad', 0.03).box(0, 0.42, 0, 1.02, 0.12, kind === 'side' ? 1.02 : 0.74, '#e08347').box(0, 1.7, 0, 1.02, 0.12, kind === 'side' ? 1.02 : 0.74, '#5d707b');
-      return kind === 'window' ? { body: m.box(0, 0.72, 0.34, 0.74, 0.74, 0.08, '#4a5b66', 0.03).done(), lit: s().box(0, 0.8, 0.37, 0.58, 0.58, 0.06, '#12304a').box(-0.12, 1.14, 0.4, 0.06, 0.06, 0.03, '#ffffff').box(0.14, 0.94, 0.4, 0.05, 0.05, 0.03, '#a8e8ff').done() } : { body: m.done() };
-    }
+    case O.CabinWall: case O.CabinDoor: case O.CabinThing: case O.CabinProp: return cabinModel(object, kind);
     case O.CabinLocker: {
       const tone = kind === 'combat' ? '#c8452e' : kind === 'craft' ? '#e0a030' : kind === 'build' ? '#4f7fc8' : '#4f9a4c', m = s().box(0, 0, -0.1, 0.86, 1.42, 0.5, '#55666f', 0.03).box(0, 0.06, 0.02, 0.66, 1.28, 0.36, '#2b363d').box(0, 1.4, -0.1, 0.9, 0.1, 0.56, tone, 0.02).box(-0.42, 0.04, 0.3, 0.06, 1.3, 0.34, tone, 0.02).box(0, 0.06, 0.24, 0.62, 0.08, 0.1, tone);
       if (kind === 'combat') m.box(-0.12, 0.14, 0.24, 0.06, 1.12, 0.06, '#8a5a34').tube(-0.12, 1.14, 0.24, 0.08, 0.01, 0.2, '#dfe9f0', 5).box(0.14, 0.5, 0.24, 0.3, 0.42, 0.08, '#aebcc6', 0.06);
@@ -175,7 +172,7 @@ function design(object: O, kind: string | undefined, w: number, d: number, frame
       else m.box(0, 0.14, 0.24, 0.44, 0.34, 0.2, '#b98a50', 0.04).tube(-0.1, 0.48, 0.24, 0.05, 0.13, 0.26, '#6fc04a', 6).tube(0.12, 0.46, 0.24, 0.04, 0.1, 0.36, '#9ad65a', 6);
       return { body: m.done(), lit: s().box(0, 1.24, 0.16, 0.6, 0.07, 0.05, '#ffe2a8').done(), lamp: { color: '#ffd9a0', radius: 2.4, power: 0.5 } };
     }
-    case O.CabinSeat: return { body: s().box(0, 0, 0, 0.3, 0.26, 0.3, IRON).box(0, 0.24, 0.04, 0.68, 0.18, 0.62, '#3f5a6c', 0.05).box(0, 0.36, -0.26, 0.66, 0.74, 0.18, '#4d6d82', 0.05).box(0, 1.02, -0.26, 0.4, 0.18, 0.16, '#5f8298', 0.04).box(-0.16, 0.42, -0.15, 0.07, 0.58, 0.04, '#e08347').box(0.16, 0.42, -0.15, 0.07, 0.58, 0.04, '#e08347').done() };
+    case O.CabinSeat: return cabinModel(object, 'seat');
     case O.CabinWreck: {
       const hull = '#8d9aa0', dark = '#4c5a62', trim = '#c9713a', m = s();
       // 옆으로 누운 동체 조각. 왼쪽은 찢겨 갈빗대가 드러나고, 조각들이 둘레에 흩어졌다.

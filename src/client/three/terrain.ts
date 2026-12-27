@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GroundType, TRAINING, TileObjectType, type WorldMap } from '../../core';
+import { GroundType, TRAINING, TileObjectType, cabinPart, carAt, type CarId, type WorldMap } from '../../core';
 import { drawGround } from '../render/fineNature';
 import type { Landscape } from '../render/landscape';
 import { clamp, hash, smoothNoise } from '../render/pixelRefine';
@@ -143,15 +143,8 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
     const wx = cx * CHUNK + tx, wy = cy * CHUNK + ty, own = at(wx, wy);
     if (!world.isInBounds({ x: wx, y: wy, layer })) { ctx.fillStyle = '#0a0f16'; ctx.fillRect(tx * DOTS, ty * DOTS, DOTS, DOTS); continue; }
     if (layer > 0 && wy < TRAINING.SPACE) {
-      const { CABIN } = TRAINING, inside = Math.abs(wx) <= CABIN.HALF_W && Math.abs(wy - CABIN.y) <= CABIN.HALF_H;
-      // 객실 바닥은 이음매가 있는 철판이고, 가운데에 통로가 지난다.
-      if (inside) {
-        const aisle = wy === CABIN.START.y, px = tx * DOTS, py = ty * DOTS;
-        ctx.fillStyle = aisle ? '#6d5a4a' : (wx + wy) % 2 ? '#5b6b75' : '#54636d'; ctx.fillRect(px, py, DOTS, DOTS);
-        ctx.fillStyle = aisle ? '#5c4a3d' : '#414e57'; ctx.fillRect(px, py, DOTS, 1); ctx.fillRect(px, py, 1, DOTS);
-        ctx.fillStyle = aisle ? '#8a705a' : '#71838e'; for (const [i, j] of [[2, 2], [13, 2], [2, 13], [13, 13]] as const) ctx.fillRect(px + i, py + j, 1, 1);
-        continue;
-      }
+      const dy = wy - TRAINING.CABIN.y;
+      if (cabinPart(wx, dy)) { cabinFloor(ctx, wx, dy, tx * DOTS, ty * DOTS); continue; }
       // 창밖은 우주이고, 아래로 가야 할 행성이 보인다.
       ctx.fillStyle = '#03060d'; ctx.fillRect(tx * DOTS, ty * DOTS, DOTS, DOTS);
       for (let k = 0; k < 2; k++) if (hash(wx, wy, 41 + k) < 0.4) { ctx.fillStyle = k ? '#ffffff' : '#5f7f9a'; ctx.fillRect(tx * DOTS + Math.floor(hash(wx, wy, 43 + k) * 15), ty * DOTS + Math.floor(hash(wx, wy, 45 + k) * 15), 1, 1); }
@@ -204,6 +197,20 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
 }
 
 /** 객실이 미끄러져 파인 자리(0~1). 서쪽에서 들어와 멈춘 곳까지 이어진다. */
+/** 칸마다의 바닥: 바탕 둘, 이음매, 점. 통로는 따로 칠한다. */
+const DECKS: Record<CarId | 'aisle', readonly [string, string, string, string]> = {
+  cargo: ['#5d5a4e', '#56534a', '#3f3d36', '#8a7f5a'], seats: ['#4d6470', '#475c68', '#35464f', '#6d8894'], galley: ['#8b7a66', '#6f6254', '#54493f', '#a8947c'],
+  gear: ['#56636b', '#4e5a62', '#3a444b', '#75858f'], bridge: ['#3f4b5e', '#394457', '#293243', '#5d7192'], aisle: ['#6d5a4a', '#675546', '#53443a', '#8a705a'],
+};
+function cabinFloor(ctx: CanvasRenderingContext2D, x: number, dy: number, px: number, py: number): void {
+  const aisle = dy === 0 || dy === 1, [a, b, seam, dot] = DECKS[aisle ? 'aisle' : carAt(x)?.id ?? 'gear'];
+  ctx.fillStyle = (x + dy) & 1 ? a : b; ctx.fillRect(px, py, DOTS, DOTS);
+  ctx.fillStyle = seam; ctx.fillRect(px, py, DOTS, 1); if (!aisle || !(x & 1)) ctx.fillRect(px, py, 1, DOTS);
+  ctx.fillStyle = dot; for (const [i, j] of [[2, 2], [13, 2], [2, 13], [13, 13]] as const) ctx.fillRect(px + i, py + j, 1, 1);
+  // 통로 가장자리의 안내선.
+  if (aisle) { ctx.fillStyle = '#c98a4a'; ctx.fillRect(px, py + (dy ? DOTS - 2 : 1), DOTS, 1); }
+}
+
 export function scar(x: number, y: number): number {
   const along = clamp((x + 9) / 9.5, 0, 1), mid = -5.2 + along * 2.2, half = 0.55 + along * 1.15, end = x > 0.5 ? (x - 0.5) / 1.8 : x < -9 ? (-9 - x) / 0.6 : 0;
   return clamp(1.25 - Math.hypot((y - mid) / half, end), 0, 1);
