@@ -95,6 +95,7 @@ export abstract class SimState {
   protected deepTimer = 0;
   protected throwers: TileCoord[] = [];
   protected lessonTimer = 0;
+  protected partyRegrow = 0;
   protected treeTimer = 0;
   protected readonly treeTold = new Set<string>();
   /** 연구 시간은 월드 시간이 아니라 이 시계로 잰다. */

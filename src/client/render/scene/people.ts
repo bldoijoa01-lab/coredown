@@ -59,7 +59,7 @@ export abstract class ScenePeople extends SceneAim {
   /** 구조선에 함께 탄 사람들. 가까이 가면 이쪽을 보고, 배가 떨어지면 웅크린다. */
   protected syncCrew(inside: boolean, sim: GameSimulation, dt: number): void {
     if (!inside) { for (const sprite of this.crew.values()) sprite.destroy(); this.crew.clear(); return; }
-    const { player } = sim, afraid = !!sim.jobOf();
+    const { player } = sim, afraid = sim.cabinFalling();
     for (const { id, x, dy, person } of CABIN_THINGS) {
       if (!person) continue;
       let sprite = this.crew.get(id);
@@ -178,9 +178,12 @@ export abstract class ScenePeople extends SceneAim {
       vis.motion.update(p, dt);
       standPerson(vis.sprite, p, vis.held, vis.motion, this.animTime, vis.walk, vis.x - vis.sprite.x / TILE_PX, vis.y + 0.15 - vis.sprite.zIndex / 100, dt, this.workers.get(p.id)?.angle);
       vis.label.visible = visible;
-      vis.sprite.x = vis.x * TILE_PX;
-      vis.sprite.y = (vis.y + 0.15) * TILE_PX;
-      vis.sprite.zIndex = (vis.y + 0.15) * 100;
+      // 함께 탄 일행도 떨어질 때 납작 엎드리고, 뜯겨 나가는 객실을 따라 흔들린다.
+      if (sim.inCabin(p.id) && (this.flight.phase === 'fall' || this.flight.phase === 'break')) personOf(vis.sprite, p).down = 0.5;
+      const off = this.flight.tear !== undefined && sim.inCabin(p.id) ? this.stage.swept(vis.x, vis.y) : null, at = { x: vis.x + (off?.x ?? 0), y: vis.y + (off?.y ?? 0) };
+      vis.sprite.x = at.x * TILE_PX;
+      vis.sprite.y = (at.y + 0.15) * TILE_PX;
+      vis.sprite.zIndex = (at.y + 0.15) * 100;
       vis.sprite.y -= airOf(p);
       vis.sprite.tint =
         p.hurtFlashTimer > 0
@@ -191,8 +194,8 @@ export abstract class ScenePeople extends SceneAim {
       this.work(p, vis.held, dt);
 
       vis.label.set(sim.nights ? `Lv.${sim.playerLevel(p.id)} ${p.name}` : p.name, p.visorColor ?? p.color, p.lifeState === 'downed', this.worldContainer.scale.x);
-      vis.label.x = vis.x * TILE_PX;
-      vis.label.y = vis.y * TILE_PX - this.rise(vis.x, vis.y) - (21 + (p.riding ? RIDE_LIFT : 0)) * UPRIGHT;
+      vis.label.x = at.x * TILE_PX;
+      vis.label.y = at.y * TILE_PX - this.rise(vis.x, vis.y) - (21 + (p.riding ? RIDE_LIFT : 0)) * UPRIGHT;
     }
 
     for (const [id, vis] of this.remotePlayerVisuals) {

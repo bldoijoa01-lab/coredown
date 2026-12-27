@@ -109,12 +109,21 @@ interface GameRoom {
   storageUpgraded?: boolean;
   boardChanged?: boolean;
   crew?: Crew;
+  /** 방 코드로 만든 새 방의 대기실. 시작하면 사라지고, 서버가 바뀌어도 남기지 않는다. */
+  lobby?: { owner: string; readonly guests: Map<string, Guest> };
   /** 시작 전 대기실에 있는 사람. 이름별로 하나. */
   readonly waiting?: Map<string, HubClient>;
   readonly avatars?: Map<string, CrewAvatar>;
 }
 
 const isPlayerKey = (key?: string): key is string => typeof key === 'string' && /^[0-9a-f]{64}$/.test(key);
+
+/** 계정 없이 대기실에 온 사람. 대기실에서는 겹치지 않는 이름으로 구별한다. */
+interface Guest {
+  readonly playerId: string;
+  readonly playerName: string;
+  readonly playerKey?: string;
+}
 
 interface ClientBinding {
   kind: 'ws_room' | 'crew_wait' | 'rtc_host' | 'rtc_peer';
@@ -383,7 +392,11 @@ export class RoomHub {
 
     const room = this.openRoom(roomCode, worldName, sim);
     this.reservePlayerKey(room, msg.playerId, msg.playerKey);
-    this.attachMemberToRoom(room, client, msg.playerId, msg.playerName);
+    if (msg.lobby && !msg.initialSnapshot) {
+      sim.players.get(msg.playerId)!.connected = false;
+      room.lobby = { owner: '', guests: new Map() };
+      this.enterLobby(room, client, msg);
+    } else this.attachMemberToRoom(room, client, msg.playerId, msg.playerName);
     await this.persistRoom(room, 'manual', false);
   }
 
@@ -436,7 +449,11 @@ export class RoomHub {
     return room;
   }
 
-  private crewView(room: GameRoom & { crew: Crew }): CrewRoomView {
+  private crewView(room: GameRoom): CrewRoomView {
+    if (!room.crew) {
+      const present = [...room.waiting!.keys()];
+      return { code: room.roomCode, name: room.worldName, owner: room.lobby?.owner ?? '', members: present, present, started: !room.lobby };
+    }
     const { owner, members, started } = room.crew;
     const present = members.filter((m) => room.waiting?.has(m) || room.members.has(crewPlayerId(m)));
     return { code: room.roomCode, name: room.worldName, owner, members, present, started };
@@ -576,6 +593,26 @@ export class RoomHub {
       await this.enterRoom(room, client, crewPlayerId(name), name, undefined, { landing: false });
       return;
     }
+    this.waitIn(room, client, name);
+  }
+
+  /** 방 코드로 온 사람을 대기실에 들인다. 맨 먼저 온 사람이 시작을 맡는다. */
+  private enterLobby(room: GameRoom, client: HubClient, who: Guest): void {
+    const { guests } = room.lobby!;
+    const again = [...guests].find(([, g]) => g.playerId === who.playerId);
+    if (again?.[1].playerKey && again[1].playerKey !== who.playerKey) {
+      this.sendJson(client, { type: 'error', message: '이미 대기실에 있는 캐릭터예요.' });
+      return;
+    }
+    const base = String(who.playerName ?? '').trim().slice(0, 20) || '개척자';
+    let name = again?.[0] ?? base;
+    for (let n = 2; !again && guests.has(name); n++) name = `${base} ${n}`;
+    guests.set(name, { playerId: who.playerId, playerName: base, playerKey: who.playerKey });
+    room.lobby!.owner ||= name;
+    this.waitIn(room, client, name);
+  }
+
+  private waitIn(room: GameRoom, client: HubClient, name: string): void {
     const before = room.waiting!.get(name);
     if (before) {
       this.bindings.delete(before.id);
@@ -592,23 +629,27 @@ export class RoomHub {
   private async handleCrewStart(client: HubClient): Promise<void> {
     const bind = this.bindings.get(client.id);
     const room = bind?.kind === 'crew_wait' ? this.rooms.get(bind.roomCode) : undefined;
-    if (!room?.crew || room.crew.started || bind!.playerId !== room.crew.owner) return;
-    room.crew.started = true;
-    const crowd = [...room.waiting!];
+    if (!room || bind!.playerId !== (room.crew ?? room.lobby)?.owner || room.crew?.started) return;
+    const { crew, lobby } = room;
+    if (crew) crew.started = true;
+    room.lobby = undefined;
+    const riders = [...room.waiting!].map(([name, socket]) => ({ socket, ...(lobby?.guests.get(name) ?? { playerId: crewPlayerId(name), playerName: name }) }));
     room.waiting!.clear();
     room.avatars!.clear();
-    await Promise.all(crowd.map(([name, socket]) => {
+    // 함께 출발한 사람은 같은 구조선에 탄다.
+    room.sim.boardTogether(riders.map((r) => r.playerId));
+    await Promise.all(riders.map(({ socket, playerId, playerName, playerKey }) => {
       this.bindings.delete(socket.id);
-      return this.enterRoom(room, socket, crewPlayerId(name), name, undefined, { landing: true });
+      return this.enterRoom(room, socket, playerId, playerName, playerKey, crew && { landing: true });
     }));
     await this.persistRoom(room, 'manual', false);
     await this.listRoom(room);
   }
 
   private broadcastWaiting(room: GameRoom): void {
-    if (!room.crew || !room.waiting?.size) return;
-    const view = this.crewView(room as GameRoom & { crew: Crew });
-    for (const socket of room.waiting.values()) this.sendJson(socket, { type: 'crew_room', room: view });
+    if (!room.waiting?.size) return;
+    const view = this.crewView(room);
+    for (const [me, socket] of room.waiting) this.sendJson(socket, { type: 'crew_room', room: { ...view, me } });
   }
 
   private async handleWsJoin(
@@ -640,6 +681,7 @@ export class RoomHub {
       this.sendJson(client, { type: 'error', message: '이 원정대의 저장 기록은 처음 입장한 브라우저에서 이어갈 수 있어요.' });
       return;
     }
+    if (room.lobby) { this.enterLobby(room, client, { playerId, playerName, playerKey }); return; }
     await this.enterRoom(room, client, playerId, playerName, playerKey);
   }
 
@@ -876,6 +918,10 @@ export class RoomHub {
       if (room?.waiting?.get(bind.playerId) === client) {
         room.waiting.delete(bind.playerId);
         room.avatars!.delete(bind.playerId);
+        if (room.lobby) {
+          room.lobby.guests.delete(bind.playerId);
+          if (room.lobby.owner === bind.playerId) room.lobby.owner = [...room.lobby.guests.keys()][0] ?? '';
+        }
         this.broadcastWaiting(room);
       }
       return;

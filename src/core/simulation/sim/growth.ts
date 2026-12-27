@@ -14,13 +14,14 @@ import {
 import { MASTERY } from '../../combat/crafted';
 import { ABILITY, ABILITY_FX, abilityAt, abilityKey, abilityLeft, abilityWait, isAbilityId, type AbilityId, type AbilityState } from '../abilities';
 import { CATS, CAT_TOP, CAT_XP, catLevelOf, catXpFor, isCatId, type CatId } from '../skillCats';
-import { LESSON, LESSON_FOE, lessonKey, lessonStep, type LessonStep } from '../lessons';
+import { LESSON, LESSON_FOE, START_PARTY, lessonKey, lessonStep, type LessonStep } from '../lessons';
 import { JOB_LEVEL, STAT_XP, PLAYER_LEVEL, levelKey, levelXpFor, playerLevelOf, statXpFor } from '../skills';
 import { type Yield } from '../gathering';
 import { TRAINING, trainingTile } from '../../world/worldGenerator';
 import type { EnemyEntity } from '../entities';
 import { PlayerState } from '../playerState';
 import { razeKey } from './shared';
+import type { StartParty } from '../nightRaids';
 import { SimSpawning } from './spawning';
 
 const PASSIVE: ReadonlySet<CatId> = new Set(['defense', 'survival', 'farm', 'cook']);
@@ -264,19 +265,80 @@ export abstract class SimGrowth extends SimSpawning {
     return i < 0 ? null : i;
   }
 
-  /** 처음 온 사람을 혼자만의 구조선 객실에 태운다. 직업을 고른 뒤 객실이 떨어지는 장면이 끝나면 화면이 다시 불러 떨어진 숲으로 옮긴다. */
+  /** 대기실에서 함께 출발한 사람들을 한 구조선에 태운다. 나중에 온 사람은 저마다 따로 탄다. */
+  public boardTogether(ids: readonly string[]): void {
+    if (this.nights && ids.length > 1) this.nights.party = { ids: [...ids], layer: 0, waited: 0 };
+  }
+
+  /** 함께 탄 일행 가운데 아직 구조선에 있거나 이제 탈 사람. */
+  private aboard(party: StartParty): PlayerState[] {
+    return this.getConnectedPlayers().filter((p) => party.ids.includes(p.id) && (this.needsTraining(p.id) || (p.layer === party.layer && this.inCabin(p.id))));
+  }
+
+  /** 직업을 고르고 일행을 기다리는 중이면 고른 사람과 모두의 수. */
+  public waitingForParty(playerId = this.localPlayerId): { readonly ready: number; readonly total: number } | null {
+    const party = this.nights?.party;
+    if (!party || party.fell || !this.jobOf(playerId) || !this.inCabin(playerId) || this.players.get(playerId)!.layer !== party.layer) return null;
+    const all = this.aboard(party);
+    return { ready: all.filter((p) => this.jobOf(p.id)).length, total: all.length };
+  }
+
+  /** 직업을 골랐고(함께 탔으면 일행도) 이제 객실이 떨어진다. */
+  public cabinFalling(playerId = this.localPlayerId): boolean {
+    return this.inCabin(playerId) && !!this.jobOf(playerId) && !this.waitingForParty(playerId);
+  }
+
+  /** 처음 온 사람을 구조선 객실에 태운다. 혼자 온 사람은 혼자만의 배에, 함께 시작한 사람은 같은 배에 탄다. 객실이 떨어지는 장면이 끝나면 화면이 다시 불러 떨어진 숲으로 옮긴다. */
   public enterTraining(playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
-    if (p?.isAlive && this.inCabin(playerId) && this.jobOf(playerId)) { this.movePlayer(p, TRAINING.START.x + 0.5, TRAINING.START.y + 0.5, p.layer); return true; }
+    if (p?.isAlive && this.cabinFalling(playerId)) {
+      const party = this.nights?.party, seat = party && party.layer === p.layer ? Math.max(0, party.ids.indexOf(p.id)) : 0, [x, y] = TRAINING.SPOTS[seat % TRAINING.SPOTS.length]!;
+      this.movePlayer(p, x + 0.5, y + 0.5, p.layer);
+      return true;
+    }
     if (!p?.connected || !p.isAlive || !this.needsTraining(playerId)) return false;
-    let layer = 1;
-    while ([...this.players.values()].some((o) => o.layer === layer)) layer++;
-    // 앞사람이 캔 것을 되돌려 놓는다.
-    for (const { coord } of this.world.getModifiedTiles()) if (coord.layer === layer) this.world.setTile(coord, trainingTile(coord.x, coord.y));
-    for (const key of this.gatherGot.keys()) if (key.endsWith(`,${layer}`)) this.gatherGot.delete(key);
-    const start = this.jobOf(playerId) ? TRAINING.START : TRAINING.CABIN.START;
-    this.movePlayer(p, start.x + 0.5, start.y + 0.5, layer);
+    const party = this.nights?.party, together = party && !party.fell && party.ids.includes(p.id) ? party : undefined;
+    let layer = together?.layer || 1;
+    if (!together?.layer) {
+      while (party?.layer === layer || [...this.players.values()].some((o) => o.layer === layer)) layer++;
+      // 앞사람이 캔 것을 되돌려 놓는다.
+      this.regrowTraining(layer);
+      if (together) together.layer = layer;
+    }
+    const [x, dy] = TRAINING.CABIN.SEATS[together ? together.ids.indexOf(p.id) % TRAINING.CABIN.SEATS.length : 0]!;
+    if (this.jobOf(playerId)) this.movePlayer(p, TRAINING.START.x + 0.5, TRAINING.START.y + 0.5, layer);
+    else this.movePlayer(p, x + 0.5, TRAINING.CABIN.y + dy + 0.5, layer);
     return true;
+  }
+
+  /** 시작 이야기의 땅을 처음처럼 되돌린다. 사람이 서 있거나 캐고 있는 자리는 그대로 둔다. */
+  private regrowTraining(layer: number): void {
+    const here = [...this.players.values()].filter((p) => p.connected && p.layer === layer), using = new Set(here.flatMap((p) => p.gather?.tile ? [tileKey(p.gather.tile)] : []));
+    for (const { coord } of this.world.getModifiedTiles()) {
+      if (coord.layer !== layer || using.has(tileKey(coord)) || here.some((p) => Math.hypot(coord.x + 0.5 - p.x, coord.y + 0.5 - p.y) < 1.3)) continue;
+      const tile = trainingTile(coord.x, coord.y);
+      if (this.world.getTile(coord).object !== tile.object) this.world.setTile(coord, tile);
+    }
+    for (const key of this.gatherGot.keys()) if (key.endsWith(`,${layer}`) && !using.has(key)) this.gatherGot.delete(key);
+  }
+
+  /** 함께 시작한 일행: 모두 고르면 같이 떨어지고, 떨어진 숲의 재료는 여럿이 써도 모자라지 않게 다시 찬다. */
+  private tickParty(dt: number): void {
+    const party = this.nights?.party;
+    if (!party?.layer) return;
+    const here = [...this.players.values()].filter((p) => p.layer === party.layer);
+    if (!here.length) { delete this.nights!.party; return; }
+    if (!party.fell) {
+      const all = this.aboard(party), ready = all.filter((p) => this.jobOf(p.id)).length;
+      if (!ready) return;
+      if (ready * 2 >= all.length) party.waited += dt;
+      if (ready === all.length || party.waited >= START_PARTY.WAIT_SECONDS) party.fell = true;
+      return;
+    }
+    this.partyRegrow -= dt;
+    if (this.partyRegrow > 0) return;
+    this.partyRegrow = START_PARTY.REGROW_SECONDS;
+    if (here.some((p) => p.connected && !this.inCabin(p.id) && (this.lessonOf(p.id) === 'gather' || this.lessonOf(p.id) === 'spear'))) this.regrowTraining(party.layer);
   }
 
   /** 다 배우고 걸어 나가면 팀이 있는 곳에 닿는다. */
@@ -333,6 +395,7 @@ export abstract class SimGrowth extends SimSpawning {
       const e = this.enemies[i]!, p = e.lesson ? this.players.get(e.lesson) : undefined;
       if (e.lesson && (!learning(p) || p.layer !== e.layer || Math.hypot(p.x - e.x, p.y - e.y) > LESSON_FOE.GONE)) this.enemies.splice(i, 1);
     }
+    this.tickParty(LESSON_FOE.RETRY_SECONDS);
     // 밤이나 싸움 중에는 몰려온 적 하나를 잡으면 된다.
     const busy = this.isNight() || this.enemies.some((e) => !e.isNestGuard && !e.nightRoamer);
     for (const p of this.getConnectedPlayers()) {
@@ -370,6 +433,8 @@ export abstract class SimGrowth extends SimSpawning {
     (this.nights.jobs ??= {})[`job:${p.name}`] = job;
     (this.nights.disciplines ??= {})[`${job}:${p.name}`] = Math.max(this.catXp(job, playerId), catXpFor(JOB_LEVEL));
     this.emitToast(`${CATS[job].icon} 직업: ${CATS[job].name}! ${CATS[job].name} 레벨 ${this.catLevel(job, playerId)}에서 시작해요. 가방의 ‘스킬’에서 배우세요.`, playerId);
+    const party = this.nights.party;
+    if (party && party.layer === p.layer && !party.fell) for (const o of this.aboard(party)) if (o.id !== p.id) this.emitToast(`${p.name}님이 ${CATS[job].icon} ${CATS[job].name} 장비를 챙겼어요.`, o.id);
     // 처음 온 사람은 여기서부터 배운다. 예전 순서로 이미 다 배운 사람은 바로 본대로 간다.
     if (this.nights.lessons && learned === undefined) this.setLesson(p, 0);
     if (p.layer > 0 && (learned ?? 0) >= LESSON.DONE) this.leaveTraining(p);

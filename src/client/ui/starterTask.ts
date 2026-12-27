@@ -175,6 +175,10 @@ export function lessonTask(s: { readonly step: LessonStep; readonly progress: nu
   return say(5, '동쪽 길로 나가기', s.base ? '해냈어! 먼저 온 동료들 기지가 멀지 않아. 동쪽 길로 쭉 걸어가.' : '해냈어! 그사이에 구조선 본체가 떨어진 곳을 찾았어. 동쪽 길로 쭉 걸어가. 연기가 보일 거야.');
 }
 
+/** 함께 탄 사람들이 직업을 다 고르기를 기다리는 동안. */
+export const partyTask = (ready: number, total: number): StarterTask => ({ step: 1, total: 5, title: `일행 기다리기 ${ready}/${total}`, materials: [], craft: false,
+  how: '좋아, 잘 어울려. 이제 일행이 고를 차례야. 다 고르면 곧 도착이니까, 그동안 배 안을 더 둘러보고 있어.' });
+
 const taskOf = (s: Pick<StarterState, 'count'>, step: number, total: number, title: string, how: string, needs: readonly { id: ItemId; count: number }[] = [], craft = false): StarterTask => {
   const materials = needs.map(({ id, count }) => ({ name: getItemDefinition(id).displayName, have: Math.min(count, s.count(id)), need: count }));
   return { step, total, title, how, materials, craft: craft && materials.every((m) => m.have >= m.need) };

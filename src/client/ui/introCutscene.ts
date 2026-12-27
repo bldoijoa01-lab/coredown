@@ -1,6 +1,7 @@
 import { keyLabel } from '../input/touchControls';
 import { BREAK_SEC } from '../three/cabinTear';
-import { Cinema, type Shot } from '../three/cinema';
+import { CABIN_THINGS } from '../../core/world/cabin';
+import { Cinema, isOld, type Shot } from '../three/cinema';
 import { personShot } from '../three/portrait';
 import { createPlanet, drawIntroScene, SCENE_WIDTH } from './introScene';
 
@@ -17,8 +18,8 @@ export interface IntroBeat {
   who?: string;
   /** 앞 장면이 이어지는 동안 대사만 바뀐다. */
   more?: boolean;
-  /** 이 대사부터 화면을 채우는 장면. `static`은 지직거리는 잡음이고, 없으면 게임 화면(또는 어둠)이다. */
-  shot?: Shot | 'static';
+  /** 이 대사부터 화면을 채우는 장면. 없으면 게임 화면(또는 어둠)이다. */
+  shot?: Shot;
   /** TV 뉴스의 자막. 있으면 뉴스 화면으로 보인다. */
   news?: string;
 }
@@ -38,16 +39,21 @@ export function buildIntroTimeline(): IntroBeat[] {
   ];
 }
 
-/** 구조선에서 눈을 뜨기까지(약 31초). 첫 개척단이 떠나고 사라지던 날의 뉴스를 떠올리고, 마지막에 객실이 보인다. */
+/**
+ * 구조선에서 눈을 뜨기까지(약 45초). 첫 개척단이 떠나고 사라지던 날의 흑백 뉴스와 마지막으로 잡힌 영상을 떠올리고,
+ * 컬러로 바뀐 오늘의 뉴스가 그들을 찾으러 떠나는 배를 비춘다. 그 배 안에서 눈을 뜬다.
+ */
 export function buildBoarding(): IntroBeat[] {
   return [
     { id: 'cruise', start: 600, end: 4000, line: '그날의 뉴스를, 아직도 기억한다.', who: '' },
     { id: 'cruise', start: 4000, end: 10000, line: '속보입니다. 첫 개척단 다섯 명이, 방금 새로운 별로 떠났습니다.', who: ANCHOR, shot: 'pad', news: '첫 개척단 다섯 명, 새로운 별로 출발' },
     { id: 'cruise', more: true, start: 10000, end: 13800, line: '모두가 손을 흔들었다. 나도 그랬다.', who: '', shot: 'climb', news: '발사 성공 · 모든 장치 정상' },
     { id: 'alarm', start: 13800, end: 20000, line: '개척단과의 교신이 끊겼습니다. 마지막으로 잡힌, 목소리입니다.', who: ANCHOR, shot: 'space', news: '첫 개척단 다섯 명 전원 교신 두절' },
-    { id: 'alarm', more: true, start: 20000, end: 24600, line: '치직…… 밤마다…… 온다……', who: LAST_RADIO, shot: 'static' },
-    { id: 'goal', start: 24600, end: 29000, line: '그래도 우리는, 그들을 찾으러 갔다.', who: '', shot: 'rescue' },
-    { id: 'wake', start: 29000, end: 31600, line: '' },
+    { id: 'alarm', more: true, start: 20000, end: 26000, line: '치직…… 밤마다…… 온다……', who: LAST_RADIO, shot: 'tape' },
+    { id: 'goal', start: 26000, end: 33000, line: '실종 백 일째인 오늘. 첫 개척단을 찾아 나설 구조선이, 같은 별로 떠납니다.', who: ANCHOR, shot: 'depart', news: '구조선 출발 · 첫 개척단을 찾으러 간다' },
+    { id: 'goal', more: true, start: 33000, end: 39200, line: '구조대는, 다섯 명을 모두 데리고 돌아오겠다고 말했습니다.', who: ANCHOR, shot: 'crew', news: '구조대 “다섯 명 모두, 함께 돌아오겠다”' },
+    { id: 'goal', more: true, start: 39200, end: 43200, line: '그 배에, 나도 타고 있었다.', who: '', shot: 'rescue' },
+    { id: 'wake', start: 43200, end: 45800, line: '' },
   ];
 }
 
@@ -68,7 +74,7 @@ export function buildCabinFall(): IntroBeat[] {
 
 /** 회상 뉴스에 나올 모양을 하나 미리 만든다. 다 만들었으면 false. 로딩 화면이 떠 있을 때 부른다. */
 export function warmBoarding(): boolean {
-  return Cinema.warm(buildBoarding().flatMap((beat) => beat.shot && beat.shot !== 'static' ? [beat.shot] : []));
+  return Cinema.warm(buildBoarding().flatMap((beat) => beat.shot ? [beat.shot] : []));
 }
 
 /** 다 배운 뒤 밤새 걸어 본대에 닿는다(약 15초). 캄캄한 채 걷고, 아침에 눈앞이 열린다. `base`면 동료의 기지가 이미 켜져 있다. */
@@ -98,17 +104,31 @@ export interface IntroHooks {
 /** 컷신 그림은 이 비트에서 걷히고, 이후는 게임 화면이 이어받는다. */
 const HANDOFF: IntroBeatId = 'impact';
 
-/** 뉴스 화면의 틀: 속보 표시, 큰 자막, 흐르는 줄, 교신이 끊긴 다섯 사람. */
+const el = (tag: string, className: string, text = ''): HTMLElement => { const one = document.createElement(tag); one.className = className; one.textContent = text; return one; };
+const faces = (className: string, people: readonly (readonly [shirt: string, hair: string, label: string])[]): HTMLElement => {
+  const row = el('div', className);
+  for (const [k, [shirt, hair, label]] of people.entries()) { const one = el('figure', ''); one.style.setProperty('--k', String(k)); one.append(personShot(shirt, hair, {}, 0.2, 80, 100), el('figcaption', '', label)); row.append(one); }
+  return row;
+};
+const run = (text: string, className: string): HTMLElement => el('span', className, text.repeat(3));
+/** 뉴스 화면의 틀: 속보 표시, 큰 자막, 흐르는 줄, 교신이 끊긴 다섯 사람과 그들을 찾으러 가는 구조대. */
 function newsFrame(headline: HTMLElement): HTMLElement {
-  const el = (tag: string, className: string, text = ''): HTMLElement => { const one = document.createElement(tag); one.className = className; one.textContent = text; return one; };
-  const frame = el('div', 'news'), bar = el('div', 'news-bar'), crew = el('div', 'news-crew'), ticker = el('div', 'news-ticker');
-  for (const [k, [shirt, hair]] of ([['#c25b4a', '#3a2a26'], ['#4a7f9c', '#e2b04e'], ['#c9a24a', '#2c2b38'], ['#5c8a5a', '#b9bfc9'], ['#8a6aa8', '#c4492f']] as const).entries()) {
-    const one = el('figure', '', ''); one.style.setProperty('--k', String(k)); one.append(personShot(shirt, hair, {}, 0.2, 80, 100), el('figcaption', '', '연락 두절')); crew.append(one);
-  }
-  ticker.append(el('span', '', '첫 개척단 다섯 명, 인류가 가 보지 않은 별로 · 도착 신호를 기다리는 관제소 · 가족들 “무사히 돌아오길” · 다음 소식이 들어오는 대로 전해 드립니다 · '.repeat(2)));
-  bar.append(el('i', '', '속보'), headline); frame.append(el('span', 'news-live', '● 생방송'), el('span', 'news-name', '우주 뉴스'), crew, bar, ticker);
+  const frame = el('div', 'news'), bar = el('div', 'news-bar'), ticker = el('div', 'news-ticker');
+  ticker.append(run('첫 개척단 다섯 명, 인류가 가 보지 않은 별로 · 도착 신호를 기다리는 관제소 · 가족들 “무사히 돌아오길” · ', 'then'), run('첫 개척단 실종 100일 · 구조선, 같은 별로 출발 · 관제소 “마지막 교신이 올라온 곳부터 찾는다” · 가족들 “꼭 데려와 주세요” · ', 'now'));
+  bar.append(el('i', '', '속보'), headline);
+  frame.append(el('span', 'news-live', '● 생방송'), el('span', 'news-name', '우주 뉴스'), el('span', 'news-day', '실종 100일째'),
+    faces('news-crew', [['#c25b4a', '#3a2a26'], ['#4a7f9c', '#e2b04e'], ['#c9a24a', '#2c2b38'], ['#5c8a5a', '#b9bfc9'], ['#8a6aa8', '#c4492f']].map(([shirt, hair]) => [shirt!, hair!, '연락 두절'] as const)),
+    faces('news-crew team', CABIN_THINGS.flatMap((one) => one.person ? [[one.person.shirt, one.person.hair, one.name.split(' ').at(-1)!] as const] : [])), bar, ticker);
   return frame;
 }
+/** 첫 개척단의 카메라에 찍히던 정보. */
+function tapeFrame(clock: HTMLElement): HTMLElement {
+  const frame = el('div', 'film-tape'), rec = el('span', 'rec', 'REC');
+  frame.append(rec, el('span', 'cam', '첫 개척단 · 5번 카메라'), clock, el('span', 'end', '신호 없음'));
+  return frame;
+}
+/** 영상이 끊기는 때(초). */
+const TAPE_CUT = 4.85;
 /** 지직거리는 화면. 가끔 굵은 줄이 훑고 지나간다. */
 function drawSnow(canvas: HTMLCanvasElement): void {
   const g = canvas.getContext('2d')!, image = g.createImageData(canvas.width, canvas.height), band = (performance.now() / 9) % (canvas.height * 1.6);
@@ -148,13 +168,13 @@ export function playIntroCutscene(
   const skip = document.createElement('button');
   skip.className = 'btn intro-skip';
   skip.textContent = keyLabel('건너뛰기 (Space)');
-  const shots = beats.flatMap((beat) => beat.shot && beat.shot !== 'static' ? [beat.shot] : []), film = shots.length ? Cinema.open() : null;
+  const shots = beats.flatMap((beat) => beat.shot ? [beat.shot] : []), film = shots.length ? Cinema.open() : null;
   let shot: IntroBeat['shot'], shotAt = 0;
-  const screen = document.createElement('div'), headline = document.createElement('b'), snow = document.createElement('canvas');
+  const screen = document.createElement('div'), headline = document.createElement('b'), snow = document.createElement('canvas'), clock = el('span', 'clock');
   if (film) {
     screen.className = 'intro-film'; screen.setAttribute('aria-hidden', 'true');
     snow.className = 'film-snow'; snow.width = 160; snow.height = 90;
-    screen.append(film.canvas, ...(kind === 'board' ? [newsFrame(headline), snow] : []));
+    screen.append(film.canvas, ...(kind === 'board' ? [snow, newsFrame(headline), tapeFrame(clock)] : []));
   }
   card.append(...(drawn ? [space] : []), fx, ...(film ? [screen] : []), caption, skip);
   root.append(card);
@@ -185,7 +205,15 @@ export function playIntroCutscene(
     frame = requestAnimationFrame(roll);
     // 모양은 장면이 나오기 전에 하나씩 만들어 두어 화면이 멈칫하지 않는다.
     if (!shot) { Cinema.warm(shots); return; }
-    if (shot === 'static') drawSnow(snow); else film!.draw(shot, (performance.now() - shotAt) / 1000, window.innerWidth, window.innerHeight, steady);
+    const t = (performance.now() - shotAt) / 1000, tape = shot === 'tape', cut = tape && t > TAPE_CUT;
+    if (!cut) film!.draw(shot, t, screen.clientWidth || window.innerWidth, screen.clientHeight || window.innerHeight, steady);
+    screen.classList.toggle('cut', cut);
+    if (tape) clock.textContent = `03:13:${String(26 + Math.floor(Math.min(t, TAPE_CUT))).padStart(2, '0')}`;
+    // 낡은 화면에는 늘 잡음이 끼고, 영상이 잡히거나 끊기는 순간에는 화면을 덮는다.
+    const burst = steady ? 0 : tape ? Math.max(1 - t / 0.5, t > TAPE_CUT - 0.35 ? 1 - Math.max(0, t - TAPE_CUT) / 0.45 : 0) : shot === 'depart' || shot === 'pad' ? 1 - t / 0.45 : 0;
+    const noise = Math.max(burst, isOld(shot) ? 0.2 : tape ? 0.14 : 0);
+    snow.style.opacity = noise.toFixed(2);
+    if (noise > 0) drawSnow(snow);
   };
   if (film) frame = requestAnimationFrame(roll);
 
@@ -221,9 +249,9 @@ export function playIntroCutscene(
         caption.classList.toggle('tale', beat.who === '');
         caption.classList.toggle('lost', beat.who === LAST_RADIO);
         if (beat.line) hooks.onLine?.(beat.line, beat.who ?? '함선 AI');
-        caption.textContent = beat.line ? `${beat.who === '' ? '' : `${beat.who ?? '함선 AI'} · `}${beat.line}` : '';
+        caption.textContent = beat.line ? `${!beat.who && beat.who !== undefined || beat.who === LAST_RADIO ? '' : `${beat.who ?? '함선 AI'} · `}${beat.line}` : '';
         caption.classList.toggle('on', Boolean(beat.line));
-        if (film) { shotAt = beat.shot === shot ? shotAt : performance.now(); shot = beat.shot; card.dataset.shot = shot ?? ''; }
+        if (film) { shotAt = beat.shot === shot ? shotAt : performance.now(); shot = beat.shot; card.dataset.shot = shot ?? ''; card.classList.toggle('old', isOld(shot)); }
         if (beat.news) { headline.textContent = beat.news; }
         card.classList.toggle('on-air', !!film && !!beat.news);
         hooks.onBeat?.(beat.id, !!beat.more, beat.shot);

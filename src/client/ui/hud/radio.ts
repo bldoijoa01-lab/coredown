@@ -1,7 +1,7 @@
 import { isTouchDevice } from '../../input/touchControls';
 import { isKeyboardMode } from '../../input/keyboardAim';
 import { TIP_MATERIALS } from '../materialHints';
-import { RADIO_CALLER, hasStarterGear, growthTask, starterTask, lessonTask, NIGHT_WORDS, type StarterTask } from '../starterTask';
+import { RADIO_CALLER, hasStarterGear, growthTask, starterTask, partyTask, lessonTask, NIGHT_WORDS, type StarterTask } from '../starterTask';
 import { firstNightAct, openedByCore, openedByEra, ItemId, type GameSimulation, ADVANCEMENTS, advancementFlag } from '../../../core';
 import { deviceWording, RADIO_INCOMING_SEC, RADIO_TUCK_SEC, RADIO_CHARS_PER_SEC } from './shared';
 import { HudState } from './state';
@@ -62,7 +62,8 @@ export abstract class HudRadio extends HudState {
       era: sim.era, rocketBuilt: !!sim.rocketState,
     });
     const step = sim.inCabin() && sim.jobOf() ? null : sim.lessonOf(), night = sim.isNight() && sim.player.layer <= 0;
-    const lesson = step && !(step === 'job' && !sim.inCabin() && (night || this.jobPanel.wasAsked)) ? lessonTask({ step, night, training: sim.player.layer > 0, base: !!sim.coreCoord, progress: sim.lessonProgress(), moved: this.walked, crates: sim.player.layer > 0 ? 0 : sim.cargoCratesLeft, count: (id) => sim.teamCount(id) }) : null;
+    const mates = sim.waitingForParty();
+    const lesson = mates ? partyTask(mates.ready, mates.total) : step && !(step === 'job' && !sim.inCabin() && (night || this.jobPanel.wasAsked)) ? lessonTask({ step, night, training: sim.player.layer > 0, base: !!sim.coreCoord, progress: sim.lessonProgress(), moved: this.walked, crates: sim.player.layer > 0 ? 0 : sim.cargoCratesLeft, count: (id) => sim.teamCount(id) }) : null;
     const act = firstNightAct(sim), hush = act && NIGHT_WORDS[act];
     const task = lesson ?? alarm ?? (hush ? word(...hush) : null) ?? early ?? handover;
     this.radioLater = !early && !lesson;

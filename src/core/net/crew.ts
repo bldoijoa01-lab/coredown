@@ -12,6 +12,8 @@ export interface CrewRoomView {
   /** 지금 대기실이나 게임 안에 있는 사람. */
   readonly present: readonly string[];
   readonly started: boolean;
+  /** 대기실에서 나를 부르는 이름. 방 코드로 모인 방에서는 겹치면 번호가 붙는다. */
+  readonly me?: string;
 }
 
 /** 아직 들어가 보지 않은 방. 들어가기 전에는 방장과 인원만 보여 준다. */

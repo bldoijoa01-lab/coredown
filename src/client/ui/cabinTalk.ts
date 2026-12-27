@@ -70,13 +70,14 @@ export class CabinTalk {
     this.thing = thing; this.at = 0; this.shown = 0;
     this.lines = first ? words.lines : [lack && words.take ? words.take : words.again];
     this.bubble.dataset.gift = lack ? String(thing.gift!.id) : '';
+    this.bubble.classList.toggle('lost', thing.id === 'radio');
     this.on.open(thing.id);
     this.speak();
     this.draw();
   }
 
   public update(dt: number, sim: GameSimulation, quiet: boolean): void {
-    const inside = sim.inCabin() && !sim.jobOf();
+    const inside = sim.inCabin() && !sim.cabinFalling();
     if (!inside) { this.close(); this.plate.hidden = true; this.car = ''; this.heard.clear(); return; }
     const car = carAt(sim.player.x);
     if (car && car.id !== this.car) {

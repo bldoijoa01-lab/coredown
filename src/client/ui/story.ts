@@ -18,7 +18,7 @@ export function storyCue(sim: GameSimulation): string | null {
   const { player } = sim;
   if (!player.isAlive) return null;
   if (sim.inCabin()) {
-    if (sim.jobOf()) return null;
+    if (sim.cabinFalling()) return null;
     const car = carAt(player.x)?.id;
     return car && car !== 'seats' && Math.abs(player.y - CABIN.y) < CABIN.HALF_H ? car : null;
   }
