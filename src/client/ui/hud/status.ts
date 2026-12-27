@@ -78,7 +78,7 @@ export abstract class HudStatus extends HudSettings {
       .join(',');
     const vc = this.visualControls;
     const visualSig = vc
-      ? `${vc.getQualityLabel()}|${vc.isPowerOverlayEnabled() ? 1 : 0}${vc.isBuildOverlayEnabled() ? 1 : 0}${vc.isOxygenOverlayEnabled() ? 1 : 0}|${vc.isSfxEnabled ? (vc.isSfxEnabled() ? 1 : 0) : '-'}${vc.isBgmEnabled ? (vc.isBgmEnabled() ? 1 : 0) : '-'}`
+      ? `${vc.getQualityLabel()}|${vc.isPowerOverlayEnabled() ? 1 : 0}${vc.isBuildOverlayEnabled() ? 1 : 0}${vc.isOxygenOverlayEnabled() ? 1 : 0}|${vc.isSfxEnabled ? (vc.isSfxEnabled() ? 1 : 0) : '-'}${vc.isBgmEnabled ? (vc.isBgmEnabled() ? 1 : 0) : '-'}${vc.isVoiceEnabled?.() ? 1 : 0}`
       : '';
 
     const pw = sim.getCorePowerStats();

@@ -33,20 +33,21 @@ export class CabinTalk {
   private car = '';
   private carLeft = 0;
 
-  constructor(parent: HTMLElement, private readonly on: { char(char: string): void; open(id: string): void }) {
+  constructor(parent: HTMLElement, private readonly on: { char(char: string): void; open(id: string): void; line(text: string, person: string | null): void }) {
     this.bubble.className = 'cabin-talk'; this.bubble.hidden = true; this.bubble.setAttribute('role', 'status');
     this.plate.className = 'cabin-car'; this.plate.hidden = true;
     parent.append(this.bubble, this.plate);
   }
 
   public get isOpen(): boolean { return !!this.thing; }
-  public close(): void { this.thing = null; this.bubble.hidden = true; }
+  public close(): void { if (this.thing) this.on.line('', null); this.thing = null; this.bubble.hidden = true; }
+  private speak(): void { const line = this.lines[this.at]; if (line && this.thing) this.on.line(line, this.thing.person ? this.thing.id : null); }
 
   /** 누를 때마다: 글자가 찍히는 중이면 다 보이고, 아니면 다음 말로 넘어간다. */
   public next(): void {
     const line = this.lines[this.at] ?? '';
     if (this.shown < line.length) this.shown = line.length;
-    else if (++this.at >= this.lines.length) { this.close(); return; } else this.shown = 0;
+    else if (++this.at >= this.lines.length) { this.close(); return; } else { this.shown = 0; this.speak(); }
     this.draw();
   }
 
@@ -60,6 +61,7 @@ export class CabinTalk {
     this.lines = first ? words.lines : [lack && words.take ? words.take : words.again];
     this.bubble.dataset.gift = lack ? String(thing.gift!.id) : '';
     this.on.open(thing.id);
+    this.speak();
     this.draw();
   }
 

@@ -3,6 +3,7 @@ import { BULKHEADS, CABIN, TileObjectType as O } from '../../core';
 import { blockSheet } from './blocks';
 import { WALL } from './cabinModels';
 import { modelOf } from './models';
+import { cabinShapes } from './structures';
 import { shared, solid } from './shade';
 
 const PLAIN = solid({ blocks: blockSheet }), LIT = solid({ blocks: blockSheet, glow: 0.7, see: false });
@@ -14,6 +15,8 @@ export class CabinView {
   public readonly group = new THREE.Group();
   /** 문이 열리거나 닫히기 시작할 때. */
   public onDoor: ((x: number, open: boolean) => void) | null = null;
+  /** 아직 쌓지 않은 모양. 눈을 뜨기 전에 조금씩 쌓아 두면 걸어갈 때 벽이 뒤늦게 나타나지 않는다. */
+  private readonly ahead = cabinShapes();
   private readonly doors: { readonly x: number; readonly panels: readonly THREE.Group[]; open: number; wanted: boolean }[] = [];
   private readonly view = { uEye: { value: 0 }, uRun: { value: 0 }, uFall: { value: 0 }, uTime: shared.uTime };
 
@@ -58,6 +61,7 @@ export class CabinView {
     }));
     mesh.frustumCulled = false;
     this.group.add(mesh);
+    this.group.add(this.beams());
     const { body, lit } = modelOf(O.CabinDoor, 'panel', 1, 1, 0);
     for (const x of BULKHEADS) {
       const panels = [0, 1].map((k) => { const g = new THREE.Group(); g.add(new THREE.Mesh(body, PLAIN), new THREE.Mesh(lit!, LIT)); g.position.set(x + 0.5, 0, CABIN.y + k + 0.5); this.group.add(g); return g; });
@@ -65,11 +69,48 @@ export class CabinView {
     }
   }
 
+  /** 창으로 비스듬히 드는 빛: 바닥에 떨어진 창 모양과, 먼지가 떠다니는 빛줄기. */
+  private beams(): THREE.Mesh {
+    const z = CABIN.y - CABIN.HALF_H + 1, at: number[] = [], uv: number[] = [], kind: number[] = [], lean = 1.5, long = 4.6;
+    const quad = (x: number, y0: number, z0: number, y1: number, z1: number, k: number): void => {
+      const a = [x, y0, z0], b = [x + 1, y0, z0], c = [x + 1 + lean, y1, z1], d = [x + lean, y1, z1];
+      at.push(...a, ...b, ...c, ...a, ...c, ...d); uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1); for (let n = 0; n < 6; n++) kind.push(k);
+    };
+    for (const x of CABIN.WINDOWS) { quad(x, 0.03, z + 0.1, 0.03, z + long, 0); quad(x, WALL.HEAD, z - 0.1, 0.05, z + long, 1); }
+    const shape = new THREE.BufferGeometry();
+    shape.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); shape.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); shape.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 1));
+    const mesh = new THREE.Mesh(shape, new THREE.ShaderMaterial({
+      uniforms: this.view, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: 'attribute float aKind; varying vec3 vAt; varying vec2 vUv; varying float vKind; void main() { vAt = position; vUv = uv; vKind = aKind; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.); }',
+      fragmentShader: `
+        varying vec3 vAt; varying vec2 vUv; varying float vKind; uniform float uFall, uTime;
+        float rnd(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+        void main() {
+          float side = smoothstep(0., .1, vUv.x) * smoothstep(1., .9, vUv.x), k;
+          if (vKind < .5) {
+            // 도트 단위로 성기게 풀리는 가장자리.
+            vec2 dot = floor(vAt.xz * 16.);
+            k = side * smoothstep(0., .16, vUv.y) * smoothstep(1., .45, vUv.y);
+            k = floor(k * 4. + rnd(dot) * .8) / 4. * .16;
+          } else {
+            float haze = .75 + .25 * sin(vAt.x * 1.7 + uTime * .22) * sin(vAt.z * 1.3 - uTime * .16);
+            k = side * smoothstep(1., .1, vUv.y) * .055 * haze;
+          }
+          float flick = 1. + uFall * .5 * sin(uTime * 23. + vAt.x);
+          vec3 tone = mix(vec3(.62, .82, 1.), vec3(1.5, .55, .16), smoothstep(.25, .8, uFall));
+          gl_FragColor = vec4(tone * k * flick, 1.);
+        }`,
+    }));
+    mesh.frustumCulled = false; mesh.renderOrder = 3;
+    return mesh;
+  }
+
   /** `fall`은 떨어지는 정도(0~1), `speed`는 창밖이 흐르는 빠르기(칸/초). */
   public update(dt: number, player: { readonly x: number; readonly y: number }, eye: number, speed: number, fall: number, height: number): void {
     const { uEye, uRun, uFall } = this.view;
     uEye.value = eye; uRun.value = (uRun.value + dt * speed) % 5000; uFall.value += (fall - uFall.value) * (1 - Math.exp(-1.6 * dt));
     this.group.position.y = height;
+    for (const from = performance.now(); this.ahead.length && performance.now() - from < 7;) { const { object, kind } = this.ahead.pop()!; modelOf(object, kind, 1, 1, 0); }
     for (const door of this.doors) {
       const wanted = Math.abs(player.x - door.x - 0.5) < NEAR && Math.abs(player.y - CABIN.y - 1) < 2.2;
       if (wanted !== door.wanted) { door.wanted = wanted; this.onDoor?.(door.x, wanted); }

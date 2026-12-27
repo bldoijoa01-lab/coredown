@@ -12,6 +12,8 @@ export interface IntroBeat {
   line: string;
   /** 말하는 이. 없으면 함선 AI, 빈 문자열이면 지문이다. */
   who?: string;
+  /** 앞 장면이 이어지는 동안 대사만 바뀐다. */
+  more?: boolean;
 }
 
 /** 밖에서 본 불시착 6비트 타임라인(약 14초). 구조선 객실을 거치지 않고 함선에서 시작하는 사람이 본다. 순수 데이터라 테스트할 수 있다. */
@@ -26,33 +28,50 @@ export function buildIntroTimeline(): IntroBeat[] {
   ];
 }
 
-/** 직업을 고른 뒤 객실 안에서 겪는 추락(약 17초). 그림 없이 게임 화면이 그대로 흔들리고 꺼진다. */
-export function buildCabinFall(): IntroBeat[] {
+/** 구조선에서 눈을 뜨기까지(약 18초). 캄캄한 채 지난 일을 듣고, 마지막에 객실이 보인다. */
+export function buildBoarding(): IntroBeat[] {
   return [
-    { id: 'cruise', start: 0, end: 3200, line: '좋아, 그게 네 일이야. 이제 내려간다. 꽉 잡아.', who: '관제사 도담' },
-    { id: 'alarm', start: 3200, end: 6200, line: '……잠깐, 지상에서 신호가 올라와. 전원이 왜 꺼져?!', who: '관제사 도담' },
-    { id: 'fall', start: 6200, end: 9800, line: '첫 개척단도 이렇게……! 객실이 떨어져 나간다, 엎드려!', who: '관제사 도담' },
-    { id: 'impact', start: 9800, end: 12000, line: '' },
-    { id: 'wake', start: 12000, end: 15200, line: '치직…… 들려? 제발, 대답해.', who: '관제사 도담' },
-    { id: 'goal', start: 15200, end: 17000, line: '' },
+    { id: 'cruise', start: 800, end: 6400, line: '첫 개척단 다섯이 그 별에 내렸다. 그리고 모두 사라졌다.', who: '' },
+    { id: 'alarm', start: 6400, end: 11400, line: '마지막 교신은 한마디였다. “밤마다 온다.”', who: '' },
+    { id: 'wake', start: 11400, end: 15600, line: '그래도 우리는, 그들을 찾으러 갔다.', who: '' },
+    { id: 'goal', start: 15600, end: 17600, line: '' },
   ];
 }
 
-/** 다 배운 뒤 밤새 걸어 본대에 닿는다(약 9초). 캄캄한 채 걷고, 아침에 눈앞이 열린다. `base`면 동료의 기지가 이미 켜져 있다. */
+/** 직업을 고른 뒤 구조선 안에서 겪는 추락(약 26초). 그림 없이 게임 화면이 그대로 흔들리고 꺼진다. */
+export function buildCabinFall(): IntroBeat[] {
+  return [
+    { id: 'cruise', start: 0, end: 4400, line: '좋아, 그게 네 일이야. 이제 내려간다. 꽉 잡아.', who: '관제사 도담' },
+    { id: 'alarm', start: 4400, end: 8400, line: '……잠깐, 지상에서 신호가 올라와. 전원이 왜 꺼져?!', who: '관제사 도담' },
+    { id: 'alarm', more: true, start: 8400, end: 11000, line: '조종간이 안 들어! 다들 벽 잡아!', who: '조종사 나래' },
+    { id: 'fall', start: 11000, end: 14400, line: '첫 개척단도 이렇게……! 배가 쪼개진다, 엎드려!', who: '관제사 도담' },
+    { id: 'fall', more: true, start: 14400, end: 16800, line: '내 손 잡아! 놓지 마!', who: '옆자리 하린' },
+    { id: 'impact', start: 16800, end: 19200, line: '' },
+    { id: 'impact', more: true, start: 19200, end: 22400, line: '그리고, 아무 소리도 들리지 않았다.', who: '' },
+    { id: 'wake', start: 22400, end: 25600, line: '치직…… 들려? 제발, 대답해.', who: '관제사 도담' },
+    { id: 'goal', start: 25600, end: 27000, line: '' },
+  ];
+}
+
+/** 다 배운 뒤 밤새 걸어 본대에 닿는다(약 14초). 캄캄한 채 걷고, 아침에 눈앞이 열린다. `base`면 동료의 기지가 이미 켜져 있다. */
 export function buildHike(base: boolean): IntroBeat[] {
   return [
-    { id: 'cruise', start: 0, end: 3600, line: '연기가 오르는 쪽으로, 밤새 걸었다.', who: '' },
-    { id: 'wake', start: 3600, end: 8200, line: base ? '저 불빛 보여? 먼저 온 동료들 기지야. 이제 혼자가 아니야.' : '아침이야. 저기 보여? 네 구조선 본체야!', who: '관제사 도담' },
+    { id: 'cruise', start: 0, end: 4400, line: '연기가 오르는 쪽으로, 밤새 걸었다.', who: '' },
+    { id: 'cruise', more: true, start: 4400, end: 8800, line: '몇 번이나 뒤를 돌아봤다. 발소리는, 내 것만이 아니었다.', who: '' },
+    { id: 'wake', start: 8800, end: 13800, line: base ? '저 불빛 보여? 먼저 온 동료들 기지야. 이제 혼자가 아니야.' : '아침이야. 저기 보여? 네 구조선 본체야!', who: '관제사 도담' },
   ];
 }
 
 /** 밖에서 본 불시착, 객실 안에서 겪는 추락, 본대까지 걷기. */
-export type IntroKind = 'crash' | 'cabin' | 'walk' | 'walk-base';
+export type IntroKind = 'board' | 'crash' | 'cabin' | 'walk' | 'walk-base';
 
 export const INTRO_TOTAL_MS = 14000;
 
 export interface IntroHooks {
-  onBeat?: (id: IntroBeatId) => void;
+  /** `more`면 앞 장면이 이어지는 중이다. */
+  onBeat?: (id: IntroBeatId, more: boolean) => void;
+  /** 대사를 소리 내어 읽는다. `who`가 비면 나레이션이다. */
+  onLine?: (text: string, who: string) => void;
   onFinish: () => void;
 }
 
@@ -69,15 +88,15 @@ export function playIntroCutscene(
   hooks: IntroHooks,
   kind: IntroKind = 'crash',
 ): void {
-  const beats = kind === 'crash' ? buildIntroTimeline() : kind === 'cabin' ? buildCabinFall() : buildHike(kind === 'walk-base'), total = beats[beats.length - 1]!.end;
+  const beats = kind === 'crash' ? buildIntroTimeline() : kind === 'cabin' ? buildCabinFall() : kind === 'board' ? buildBoarding() : buildHike(kind === 'walk-base'), total = beats[beats.length - 1]!.end;
   const drawn = kind === 'crash', handoff = drawn ? beats.find((beat) => beat.id === HANDOFF)!.start : 0;
   const card = document.createElement('section');
   card.className = 'intro-cut';
   if (steady) card.classList.add('steady');
   // 게임 화면 위에서 눈을 감았다 뜬다.
-  if (!drawn) card.classList.add('inside', ...(kind === 'cabin' ? [] : ['dark']));
+  if (!drawn) card.classList.add('inside', ...(kind === 'cabin' ? [] : ['dark']), ...(kind === 'board' ? ['board'] : []));
   card.setAttribute('role', 'dialog');
-  card.setAttribute('aria-label', kind === 'crash' ? '불시착 컷신' : kind === 'cabin' ? '객실이 떨어지는 장면' : '본대를 찾아가는 장면');
+  card.setAttribute('aria-label', kind === 'crash' ? '불시착 컷신' : kind === 'cabin' ? '객실이 떨어지는 장면' : kind === 'board' ? '구조선에서 눈을 뜨는 장면' : '본대를 찾아가는 장면');
   const space = document.createElement('canvas');
   space.className = 'intro-space';
   space.setAttribute('aria-hidden', 'true');
@@ -145,9 +164,11 @@ export function playIntroCutscene(
       window.setTimeout(() => {
         if (done) return;
         card.dataset.beat = beat.id;
+        caption.classList.toggle('tale', beat.who === '');
+        if (beat.line) hooks.onLine?.(beat.line, beat.who ?? '함선 AI');
         caption.textContent = beat.line ? `${beat.who === '' ? '' : `${beat.who ?? '함선 AI'} · `}${beat.line}` : '';
         caption.classList.toggle('on', Boolean(beat.line));
-        hooks.onBeat?.(beat.id);
+        hooks.onBeat?.(beat.id, !!beat.more);
       }, beat.start),
     );
   }

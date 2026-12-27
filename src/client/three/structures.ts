@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { blockSheet } from './blocks';
 import type { Spot } from './contact';
-import { TRAINING, cabinPart, cabinThingAt, TileObjectType as O, footprintCenter, tileKey, type GameSimulation, type TileCoord, type TileSize } from '../../core';
+import { TRAINING, cabinPart, carAt, cabinThingAt, TileObjectType as O, footprintCenter, tileKey, type GameSimulation, type TileCoord, type TileSize } from '../../core';
 import type { Lamp } from './lamps';
 import { isStacked, markModel, modelOf, type Model } from './models';
 import type { Fire, Halo } from './fires';
@@ -16,7 +16,19 @@ const GHOST = { yes: new THREE.MeshBasicMaterial({ color: '#7dff9a', transparent
 function cabinLook(x: number, dy: number): string | undefined {
   const part = cabinPart(x, dy), who = part?.what === 'thing' ? cabinThingAt(x, dy + TRAINING.CABIN.y)?.person : undefined;
   if (who) return who.sits ? 'seat' : 'mat';
-  return part?.kind === 'roof' || part?.kind === 'keel' ? `${part.kind}${(((x * 7 + dy * 13) % 5) + 5) % 5}` : part?.kind;
+  const kind = part?.kind, vary = ['plain', 'crates', 'roof', 'keel'].includes(kind ?? '') ? (((x * 7 + dy * 13) % 6) + 6) % 6 : 0;
+  // 벽은 칸마다 색이 다르고, 맨벽과 짐은 자리마다 모양이 다르다.
+  return part?.what === 'wall' || kind === 'view' ? `${kind}:${(carAt(x + 0.5) ?? carAt(x + 1.5) ?? carAt(x - 0.5))?.id ?? 'seats'}:${vary}` : kind === 'crates' ? `crates::${vary}` : kind;
+}
+
+/** 구조선에 쓰이는 모양들. 한 번씩만 담는다. */
+export function cabinShapes(): { readonly object: O; readonly kind: string | undefined }[] {
+  const all = new Map<string, { object: O; kind: string | undefined }>(), { LEFT, RIGHT, HALF_H, ROOF, KEEL } = TRAINING.CABIN;
+  for (let x = LEFT; x <= RIGHT; x++) for (let dy = -HALF_H - ROOF; dy <= HALF_H + KEEL; dy++) {
+    const what = cabinPart(x, dy)?.what, object = what === 'wall' ? O.CabinWall : what === 'door' ? O.CabinDoor : what === 'thing' ? O.CabinThing : what === 'prop' ? O.CabinProp : null;
+    if (object !== null) { const kind = cabinLook(x, dy); all.set(`${object}:${kind}`, { object, kind }); }
+  }
+  return [...all.values()];
 }
 
 /** 땅 조각에 심지 않고 하나씩 세우는 것: 사람이 지은 것, 상자와 잔해. */

@@ -7,10 +7,10 @@ import { personShot } from '../three/portrait';
 import type { GraphicsQuality } from '../render/atmosphereLayer';
 
 export const SUITS = ['#e8eef6', '#e39965', '#e96f79', '#dfc66e', '#77bb94', '#78bcd7', '#a797d8', '#9ba6ba'];
-export interface FlightProfile { suit: string; visor: string; master: number; sfx: number; ambient: number; mute: boolean; graphics: GraphicsQuality; shake: boolean }
+export interface FlightProfile { suit: string; visor: string; master: number; sfx: number; ambient: number; mute: boolean; graphics: GraphicsQuality; shake: boolean; /** 나레이션과 교신을 소리 내어 읽을지. */ voice: boolean }
 export const QUALITY_LABELS: Record<GraphicsQuality, string> = { low: '낮음', medium: '보통', high: '높음' };
 export function readFlightProfile(): FlightProfile {
-  const defaults = { suit: SUITS[0]!, visor: HAIRS[0].color, master: 1, sfx: 1, ambient: 1, mute: false, graphics: 'high' as GraphicsQuality, shake: true };
+  const defaults = { suit: SUITS[0]!, visor: HAIRS[0].color, master: 1, sfx: 1, ambient: 1, mute: false, graphics: 'high' as GraphicsQuality, shake: true, voice: true };
   try {
     const saved = JSON.parse(localStorage.getItem('coredown-flight') ?? '{}');
     // 예전 설정에서 동적 조명을 끈 사람은 낮음으로 옮긴다.
@@ -227,7 +227,7 @@ export class TitleScreen {
       const control = document.createElement('input'); control.type = 'range'; control.min = '0'; control.max = '1'; control.step = '.05'; control.value = String(this.profile[key]);
       control.addEventListener('input', () => { this.profile[key] = Number(control.value); this.save(); }); label.append(control); this.panel.append(label);
     }
-    for (const [key, name] of [['mute', '음소거'], ['shake', '화면 흔들림']] as const) {
+    for (const [key, name] of [['mute', '음소거'], ['voice', '나레이션 음성'], ['shake', '화면 흔들림']] as const) {
       const label = document.createElement('label'); const control = document.createElement('input'); control.type = 'checkbox'; control.checked = this.profile[key];
       control.addEventListener('change', () => { this.profile[key] = control.checked; this.save(); }); label.append(control, name); this.panel.append(label);
     }

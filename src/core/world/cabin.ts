@@ -50,7 +50,7 @@ export const CABIN_THINGS: readonly CabinThing[] = [
 ];
 /** 눈으로만 보는 살림. */
 const PROPS: ReadonlyMap<string, string> = new Map([
-  ...[[-15, -3], [-14, -3], [-13, -3], [-15, 2], [-15, 3], [-14, 3], [-7, -3], [-8, -3], [-12, 3], [-7, 3]].map(([x, dy]) => [`${x},${dy}`, 'crates'] as const),
+  ...[[-15, -3], [-14, -3], [-13, -3], [-15, 2], [-15, 3], [-14, 3], [-7, -3], [-8, -3], [-12, 3], [-7, 3], [-10, 3]].map(([x, dy]) => [`${x},${dy}`, 'crates'] as const),
   ...[[-4, -2], [3, -2], [4, -2], [-4, 2], [-3, 2], [3, 2]].map(([x, dy]) => [`${x},${dy}`, 'seat'] as const),
   ...[[10, -2], [11, -2], [12, -2]].map(([x, dy]) => [`${x},${dy}`, 'counter'] as const),
   ...[[9, -3], [13, -3]].map(([x, dy]) => [`${x},${dy}`, 'stove'] as const),
@@ -58,7 +58,10 @@ const PROPS: ReadonlyMap<string, string> = new Map([
   ...[[8, 2], [10, 2], [12, 2], [14, 2]].map(([x, dy]) => [`${x},${dy}`, 'stool'] as const),
   ...[[17, 3], [25, 3]].map(([x, dy]) => [`${x},${dy}`, 'crates'] as const),
   ...[[29, -2], [30, -2], [32, -2]].map(([x, dy]) => [`${x},${dy}`, 'console'] as const),
-  ['28,3', 'crates'], ['32,3', 'console'],
+  ['28,3', 'crates'], ['32,3', 'console'], ['27,3', 'shelf'], ['33,3', 'crates'],
+  ['-2,-3', 'bag'], ['5,-3', 'bag'], ['-5,3', 'bag'], ['2,3', 'bag'],
+  ['7,-3', 'fridge'], ['8,-3', 'shelf'], ['15,-3', 'shelf'], ['7,3', 'crates'], ['15,3', 'crates'],
+  ['17,-3', 'shelf'], ['25,-3', 'bench'], ['18,3', 'bench'], ['24,3', 'shelf'],
 ]);
 
 /** 그 자리가 어느 부분인지. `dy`는 통로에서의 칸 수이고, 배 밖이면 null이다. */
