@@ -23,19 +23,27 @@ const run = (sim: core.GameSimulation, seconds: number) => { for (let i = 0; i <
 const stock = (sim: core.GameSimulation, id: core.ItemId) => sim.stock.get(id) ?? 0;
 
 describe('three kinds of resources', () => {
-  it('does not allow the retired gatherer or collect resources automatically', () => {
+  it('collects Lv1 wood and stone without depleting nearby sources', () => {
     const { sim, at } = world();
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) put(sim, at.x + dx, at.y + dy, core.TileObjectType.None);
     sim.player.x = at.x - 3;
     expect(sim.tryBuild('gatherer', at.x, at.y)).toBe(false);
     put(sim, at.x + 1, at.y, core.TileObjectType.AlienTree);
     put(sim, at.x, at.y + 2, core.TileObjectType.StoneWall);
-    expect(sim.tryBuild('gatherer', at.x, at.y)).toBe(false);
+    expect(sim.tryBuild('gatherer', at.x, at.y)).toBe(true);
     const before = [stock(sim, core.ItemId.Wood), stock(sim, core.ItemId.Stone)];
     run(sim, 11);
-    expect([stock(sim, core.ItemId.Wood), stock(sim, core.ItemId.Stone)]).toEqual(before);
+    expect([stock(sim, core.ItemId.Wood), stock(sim, core.ItemId.Stone)]).toEqual(before.map((n) => n + 2));
     expect(sim.world.getTile({ x: at.x + 1, y: at.y, layer: 0 }).object).toBe(core.TileObjectType.AlienTree);
     expect(sim.minerLinked).toBe(false);
+  });
+
+  it('does not let a miner use a titanium vein', () => {
+    const { sim, at } = world();
+    for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) put(sim, at.x + dx!, at.y + dy!, core.TileObjectType.None);
+    put(sim, at.x + 1, at.y, core.TileObjectType.RareOreWall);
+    expect(sim.tryBuild('miner', at.x, at.y)).toBe(false);
+    expect(sim.miners.size).toBe(0);
   });
 
   it('eras need ancient chips found on expeditions', () => {

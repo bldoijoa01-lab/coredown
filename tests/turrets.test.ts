@@ -52,6 +52,90 @@ describe('overhaul stage 4: turrets', () => {
     expect(back.buildingMod(at)?.rounds).toEqual({ frost: 20 });
   });
 
+  it('slowly fills only the connected depot of its own base, without overwriting special ammo', () => {
+    const { sim, at } = world();
+    const factory = { ...at, y: at.y - 1 };
+    sim['setCoreLevel'](2);
+    sim.player.x = at.x - 1.5;
+    expect(sim.tryBuild('ammo_factory', factory.x, factory.y)).toBe(true);
+    const distant = { ...at, x: at.x + 60 };
+    sim.nights!.outposts = [{ ...distant, born: 1, store: {} }];
+    const remoteFactory = { ...distant, x: distant.x + 13 };
+    for (const anchor of [distant, remoteFactory, { ...distant, x: distant.x + 6 }]) for (let dx = 0; dx <= 1; dx++) {
+      const c = { ...anchor, x: anchor.x + dx };
+      sim.world.setTile(c, core.createTileWithObject(core.GroundType.Grass, sim.world.getTile(c).biome, core.TileObjectType.None));
+    }
+    sim.player.x = distant.x - 1; sim.player.y = distant.y + .5;
+    expect(sim.tryBuild('ammo', distant.x, distant.y)).toBe(true);
+    sim.buildingMod(distant)!.rounds = { basic: 10 };
+    sim.player.x = at.x - 1.5; sim.player.y = at.y - 2.5;
+    const stock = () => sim.stock.get(core.ItemId.CopperOre) ?? 0;
+    const wait = core.AMMO_FACTORY.SECONDS;
+    sim.stock.set(core.ItemId.CopperOre, 5);
+    sim['tickAutoAssemblers'](wait);
+    expect([stock(), sim.ammoRemaining]).toEqual([5, 10]);
+
+    expect(sim.tryBuild('ammo', at.x, at.y)).toBe(true);
+    sim.player.inventory.addItem(core.ItemId.FrostRounds, 2);
+    expect(sim.depositAmmo(at.x, at.y)).toBe(true);
+    const magazine = sim.buildingMod(at)!;
+    sim['tickAutoAssemblers'](wait - 1);
+    expect(magazine.rounds).toEqual({ frost: 2 });
+    sim['tickAutoAssemblers'](1);
+    expect(magazine.rounds).toEqual({ frost: 2, basic: core.AMMO_FACTORY.SHOTS });
+    expect(stock()).toBe(4);
+
+    const turret = { ...at, x: at.x - 1 };
+    sim.turrets.set(core.tileKey(turret), { coord: turret, ammo: 0, maxAmmo: 0, fireTimer: 0, aimAngleRad: 0, targetEnemyId: null });
+    sim.power.satisfactionOf = () => 1;
+    magazine.rounds!.frost = 0;
+    sim.spawnEnemy('charger', at.x + .5, at.y + 1.5, 0, {});
+    sim['tickTurrets'](.1);
+    expect(sim.projectiles).toHaveLength(1);
+    expect(magazine.rounds!.basic).toBe(core.AMMO_FACTORY.SHOTS - 1);
+
+    magazine.rounds = { basic: core.AMMO.CAP - 1 };
+    sim['tickAutoAssemblers'](wait);
+    expect(magazine.rounds.basic).toBe(core.AMMO.CAP);
+    sim['tickAutoAssemblers'](wait);
+    expect([stock(), sim.buildingMod(distant)?.rounds?.basic]).toEqual([3, 10]);
+
+    const relay = { ...distant, x: distant.x + 6 };
+    sim.player.x = distant.x + 5; sim.player.y = distant.y + .5;
+    expect(sim.tryBuild('connector', relay.x, relay.y)).toBe(true);
+    sim.player.x = remoteFactory.x - 1;
+    expect(sim.tryBuild('ammo_factory', remoteFactory.x, remoteFactory.y)).toBe(true);
+    sim['tickAutoAssemblers'](wait);
+    expect([stock(), sim.buildingMod(distant)?.rounds?.basic]).toEqual([2, 10 + core.AMMO_FACTORY.SHOTS]);
+    expect(magazine.rounds.basic).toBe(core.AMMO.CAP);
+    sim.power.removeNode(core.tileKey(relay));
+    sim['tickAutoAssemblers'](wait);
+    expect([stock(), sim.buildingMod(distant)?.rounds?.basic]).toEqual([2, 10 + core.AMMO_FACTORY.SHOTS]);
+  });
+
+  it('keeps a #261 world’s paid progress, depot kit and rounds on repeated loads', () => {
+    const { sim, at } = world();
+    expect(sim.tryBuild('ammo', at.x, at.y)).toBe(true);
+    sim.nights!.ammoReserve = 37;
+    sim.nights!.orders = [{ id: 'ammo', owner: sim.localPlayerId, left: 3 }];
+    sim.nights!.tier = 1;
+    sim.nights!.tech = { done: ['repair_tower', 'furnace', 'planter'], current: 'ammo', paid: { ammo: { [core.ItemId.CopperOre]: 10 } } };
+    sim.buildingMod(at)!.rounds = { basic: 21, pierce: 9 };
+    sim.rocketState = { coord: { ...at, x: at.x - 2 }, hp: 100, maxHp: 100, stage: 2, paid: { [core.ItemId.IronIngot]: 12 }, filling: true, status: 'assembling', chargeSeconds: 0, chargeTargetSeconds: 300, chargeWaveTimer: 0, launchCountdown: 15, boardedPlayerIds: [], powerPaused: false };
+    const save = (world: core.GameSimulation) => core.serializeSimulation(world, { worldId: 'w', worldName: 'n', reason: 'manual' });
+    const after = core.deserializeSimulation(save(core.deserializeSimulation(save(sim))));
+    expect(after.era).toBe(2);
+    expect(after.nights!.tech).toMatchObject({ current: 'ammo', paid: { ammo: { [core.ItemId.CopperOre]: 10 } } });
+    expect(after.rocketState).toMatchObject({ stage: 2, filling: true, paid: { [core.ItemId.IronIngot]: 12 } });
+    expect(after.nights!.orders?.[0]).toMatchObject({ id: 'ammo', left: 3 });
+    expect(after.buildingMod(at)?.rounds).toEqual({ basic: 21, pierce: 9 });
+    expect(after.nights!.ammoReserve).toBe(37);
+    expect(after.stock.get(core.ItemId.Wood)).toBe(sim.stock.get(core.ItemId.Wood));
+    expect(core.findResearch('ammo')?.cost[0]?.count).toBe(100);
+    expect(core.findBuilding('rocket')?.cost[0]?.count).toBe(100);
+    expect(core.ROCKET_STAGE_SPECS[0]?.ingredients[0]?.count).toBe(600);
+  });
+
   it('shares rounds between two turrets, then keeps shooting for 40% damage', () => {
     const { sim, at } = world();
     expect(sim.tryBuild('ammo', at.x, at.y)).toBe(true);

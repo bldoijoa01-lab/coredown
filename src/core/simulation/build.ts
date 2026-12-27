@@ -42,7 +42,7 @@ export const BUILD_SECONDS: Record<string, number> = { mortar: 60, discharge_coi
 export const ORDER_CAP = 100;
 
 /** 코어 등급이 올라야 열리는 것(기획서 전체 구조도). */
-export const CORE_LEVEL_LOCKS: Record<string, number> = { cannon: 2, stone_wall: 2, ammo: 2, lab: 2, turret: 3, bog: 3 };
+export const CORE_LEVEL_LOCKS: Record<string, number> = { cannon: 2, stone_wall: 2, ammo: 2, ammo_factory: 2, lab: 2, turret: 3, bog: 3 };
 /** 연구 없이 시대만 되면 열리는 건물. */
 export const ERA_LOCKS: Record<string, number> = { reinforced_wall: 2, watchtower: 2, electric_fence: 2, mortar: 3, discharge_coil: 3, laser: 4, shield: 4, workshop_adv: 2, workshop_elite: 4 };
 
@@ -116,6 +116,8 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'workshop_elite', item: ItemId.EliteBenchItem, size: size(4, 3), kind: 'elite', bench: 2, chips: 1, object: TileObjectType.Workbench, name: '첨단 제작대', icon: ItemId.EliteBenchItem, cost: [c(ItemId.MechanicalPart, 20)], desc: '합금판으로 마지막 단계를 만들어요. 아래 제작대 일도 해요' },
   { id: 'connector', item: ItemId.RelayItem, object: TileObjectType.Relay, name: '연결기', icon: ItemId.RelayItem, cost: [c(ItemId.Wood, 5)], desc: `${CONNECT_RADIUS}칸 안의 설비를 코어와 이어요` },
   { id: 'armored_connector', item: ItemId.ArmoredConnectorItem, kind: 'armored', object: TileObjectType.Relay, name: '벽 속 연결기', icon: ItemId.ArmoredConnectorItem, tint: 0xb8b8c8, cost: [c(ItemId.Stone, 20), c(ItemId.IronIngot, 2)], desc: '벽 속에 숨겨 잘 부서지지 않는 연결기' },
+  { id: 'miner', item: ItemId.MinerItem, object: TileObjectType.AutoMiner, name: '채굴기', icon: ItemId.MinerItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 20)], desc: '이어진 일반 광맥 옆에서 Lv1 광석을 천천히 캐요' },
+  { id: 'gatherer', item: ItemId.GathererItem, object: TileObjectType.Gatherer, name: '채집기', icon: ItemId.GathererItem, cost: [c(ItemId.Wood, 20)], desc: '연결기가 닿으면 2칸 안의 나무·바위에서 Lv1 목재·돌을 모아요' },
   { id: 'turret', item: ItemId.TurretItem, object: TileObjectType.Turret, name: '화살 포탑', icon: ItemId.TurretItem, cost: [c(ItemId.Wood, 20), c(ItemId.Stone, 10)], desc: '연결되면 알아서 쏴요. 비행형에 강해요' },
   { id: 'cannon', item: ItemId.CannonItem, size: size(2, 2), kind: 'cannon', object: TileObjectType.Turret, name: '대포', icon: ItemId.CannonItem, cost: [c(ItemId.Stone, 40), c(ItemId.CopperOre, 5)], desc: '범위 공격. 돌진 떼에 강하고 비행형엔 약해요' },
   { id: 'frost', bench: 2, item: ItemId.FrostTurretItem, kind: 'frost', object: TileObjectType.Turret, name: '냉각 포탑', icon: ItemId.FrostTurretItem, cost: [c(ItemId.Stone, 30), c(ItemId.Glass, 5)], desc: '적을 느리게 해요. 땅굴을 붙잡기 좋아요' },
@@ -143,9 +145,10 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'furnace', item: ItemId.FurnaceItem, size: size(2, 2), object: TileObjectType.Furnace, name: '용광로', icon: ItemId.FurnaceItem, cost: [c(ItemId.Stone, 30)], desc: '이어 두면 창고의 광석을 알아서 구워요' },
   { id: 'assembler', bench: 2, item: ItemId.AssemblerItem, size: size(3, 2), object: TileObjectType.Assembler, name: '조립기', icon: ItemId.AssemblerItem, cost: [c(ItemId.Stone, 30), c(ItemId.IronIngot, 10)], desc: `이어 두면 ${ASSEMBLY.PARTS.map((p) => `${getItemDefinition(p.id).displayName} ${p.count}`).join('·')}로 기계 부품을 만들어요. 첨단 시대부터는 합금판도 만들어요` },
   { id: 'ammo', item: ItemId.AmmoDepot, size: size(2, 1), kind: 'magazine', object: TileObjectType.Assembler, name: '탄약고', icon: ItemId.AmmoDepot, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 20)], desc: '가방의 포탑 탄약을 넣어요. 연결된 포탑이 함께 써요' },
+  { id: 'ammo_factory', item: ItemId.AmmoFactoryItem, size: size(2, 1), kind: 'ammo', object: TileObjectType.Assembler, name: '탄약 공장', icon: ItemId.AmmoFactoryItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 20)], desc: '팀 창고의 크리스탈로 같은 기지의 연결된 탄약고에 기본탄을 천천히 채워요' },
   { id: 'lab', item: ItemId.ResearchStationItem, size: size(2, 2), object: TileObjectType.ResearchStation, name: '연구소', icon: ItemId.ResearchStationItem, cost: [c(ItemId.Wood, 30), c(ItemId.Stone, 30)], desc: '이어 두면 자원을 넣어 새 건물을 연구해요' },
   { id: 'outpost', bench: 2, item: ItemId.OutpostItem, size: size(3, 3), object: TileObjectType.OutpostCore, name: '전초기지', icon: ItemId.OutpostItem, cost: [c(ItemId.Wood, 60), c(ItemId.Stone, 60), c(ItemId.IronIngot, 5)], desc: '먼 지역에 세우면 그곳의 광맥이 드러나고, 코어와 순간이동해요' },
-  { id: 'rocket', bench: 3, item: ItemId.RocketPadItem, size: size(3, 3), object: TileObjectType.RocketPad, name: '탈출 로켓', icon: ItemId.RocketPadItem, cost: [c(ItemId.Stone, 20), c(ItemId.IronIngot, 8)], desc: '우주 시대에 지어요. 부품 다섯을 조립해 행성을 떠나요' },
+  { id: 'rocket', bench: 3, item: ItemId.RocketPadItem, size: size(3, 3), object: TileObjectType.RocketPad, name: '탈출 로켓', icon: ItemId.RocketPadItem, cost: [c(ItemId.Stone, 100), c(ItemId.IronIngot, 40)], desc: '우주 시대에 지어요. 부품 다섯을 조립해 행성을 떠나요' },
   { id: 'planter', item: ItemId.PlanterItem, object: TileObjectType.Planter, name: '텃밭', icon: ItemId.PlanterItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 5)], desc: '이어 두면 작물이 저절로 창고에 쌓여요. 해가 지면 팀이 밤참을 먹어요' },
   { id: 'mushroom_bed', farm: 10, item: ItemId.MushroomBedItem, object: TileObjectType.MushroomBed, name: '버섯밭', icon: ItemId.MushroomBedItem, cost: [c(ItemId.Wood, 25), c(ItemId.Stone, 10)], desc: '버섯만 키워요. 텃밭보다 빨리, 두 배로 거둬요. 연결기가 닿아야 해요' },
   { id: 'big_garden', farm: 45, item: ItemId.BigGardenItem, size: size(2, 2), object: TileObjectType.BigGarden, name: '큰 텃밭', icon: ItemId.BigGardenItem, cost: [c(ItemId.Wood, 60), c(ItemId.Stone, 40), c(ItemId.IronIngot, 5)], desc: '한 번에 텃밭 네 칸만큼 거둬요. 연결기가 닿아야 해요' },
@@ -212,6 +215,7 @@ export function upgradeCost(object: TileObjectType, mod: BuildingMod = {}): Buil
 }
 
 export const AMMO = { SHOTS: 20, CAP: 500, DRY_DAMAGE: .4, PIERCE_DAMAGE: 1.25, BURN: 2, CHILL: 1.5 } as const;
+export const AMMO_FACTORY = { SECONDS: 20, SHOTS: 5, MATERIAL: ItemId.CopperOre } as const;
 export const ROUND_ITEMS = { pierce: ItemId.PierceRounds, flame: ItemId.FlameRounds, frost: ItemId.FrostRounds, basic: ItemId.TurretRounds } as const;
 export type RoundKind = keyof typeof ROUND_ITEMS;
 export const ROUND_KINDS = Object.keys(ROUND_ITEMS) as RoundKind[];

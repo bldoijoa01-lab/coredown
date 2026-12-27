@@ -3,7 +3,6 @@ import { ItemId } from './itemTypes';
 
 /** 끈 규칙에만 쓰이는 물건. 제작 목록과 안내서에서 뺀다. */
 export function isParkedItem(id: ItemId): boolean {
-  if ([ItemId.MinerItem, ItemId.GathererItem, ItemId.AmmoFactoryItem].includes(id)) return true;
   if ([ItemId.GeneratorItem, ItemId.BatteryItem, ItemId.SolarPanelItem, ItemId.GeothermalGeneratorItem, ItemId.PowerSwitchItem, ItemId.FuseItem].includes(id)) return true;
   if ((id === ItemId.OxygenTank || id === ItemId.OxygenGeneratorItem)) return true;
   // 건물 목록으로 짓는 규칙에서는 설치 아이템 제작과 안 쓰는 설비가 없다.
