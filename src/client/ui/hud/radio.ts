@@ -27,7 +27,9 @@ export abstract class HudRadio extends HudState {
       this.geared = true;
       try { localStorage.setItem(key, '1'); } catch { /* 저장 공간이 없으면 이번 접속에만 기억한다. */ }
     }
-    this.walkStart ??= { x: sim.player.x, y: sim.player.y };
+    // 다른 층으로 옮겨진 것은 걸은 것이 아니다.
+    if (this.walkStart?.layer !== sim.player.layer) this.walkStart = null;
+    this.walkStart ??= { layer: sim.player.layer, x: sim.player.x, y: sim.player.y };
     this.walked ||= Math.hypot(sim.player.x - this.walkStart.x, sim.player.y - this.walkStart.y) > 1.5 || sim.lessonProgress() > 0;
     const early = starterTask({
       shared: this.transport.mode !== 'local', geared: this.geared,
@@ -58,8 +60,8 @@ export abstract class HudRadio extends HudState {
       minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked, count: (id) => sim.teamCount(id),
       era: sim.era, rocketBuilt: !!sim.rocketState,
     });
-    const step = sim.lessonOf(), night = sim.isNight() && sim.player.layer <= 0;
-    const lesson = step && !(step === 'job' && sim.player.layer <= 0 && (night || this.jobPanel.wasAsked)) ? lessonTask({ step, night, training: sim.player.layer > 0, progress: sim.lessonProgress(), moved: this.walked, crates: sim.player.layer > 0 ? 0 : sim.cargoCratesLeft, count: (id) => sim.teamCount(id) }) : null;
+    const step = sim.inCabin() && sim.jobOf() ? null : sim.lessonOf(), night = sim.isNight() && sim.player.layer <= 0;
+    const lesson = step && !(step === 'job' && !sim.inCabin() && (night || this.jobPanel.wasAsked)) ? lessonTask({ step, night, training: sim.player.layer > 0, base: !!sim.coreCoord, progress: sim.lessonProgress(), moved: this.walked, crates: sim.player.layer > 0 ? 0 : sim.cargoCratesLeft, count: (id) => sim.teamCount(id) }) : null;
     const task = lesson ?? alarm ?? early ?? handover;
     this.radioLater = !early && !lesson;
     this.starterCard.hidden = !task || this.jobPanel.isOpen || this.treePanel.isOpen || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();

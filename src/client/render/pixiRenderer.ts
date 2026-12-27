@@ -1,3 +1,4 @@
+import { CabinFlight } from './cabinFlight';
 import { Application, Sprite, Text } from 'pixi.js';
 import {
   CARD_FX,
@@ -28,11 +29,18 @@ import { SceneOverlays } from './scene/overlays';
 /** 빛나지 않는 탄: 화살, 박격포탄, 던지는 돌. */
 const DULL = new Set<string>([TURRET_STATS.arrow.color, TURRET_STATS.mortar.color, '#c9b99a']);
 
+const STORY_TIME = { job: 0.4, gather: 0.62, spear: 0.68, foe: 0.78, leave: 0.8 } as const;
+
 /**
  * 게임 화면. 준비와 한 장면의 순서(`render`)만 여기에 둔다. 땅·건물·불빛은 3D 화면(`../three/stage`)이 그리고,
  * 사람과 적의 자세, 그 위에 겹치는 표시와 글자는 `scene/`의 묶음이 차례로 물려받는다.
  */
 export class PixiRenderer extends SceneOverlays {
+  /** 구조선 객실의 불빛과 창밖. */
+  public readonly flight = new CabinFlight();
+  private storyTime = 1;
+  private closeUp = 1;
+
   /** 함선이 접히기 시작한 지 지난 시간(초)과 마지막으로 알린 단계. */
   private folding = -1;
   private foldStage = -1;
@@ -75,6 +83,7 @@ export class PixiRenderer extends SceneOverlays {
     this.proposalBannerText.visible = false;
     this.overlayLabelContainer.addChild(this.proposalBannerText);
 
+    this.worldContainer.addChild(this.flight.view);
     this.worldContainer.addChild(this.buildAreaGraphics, this.radarGraphics, this.gatherGraphics, this.hoverGraphics, this.bossGraphics, this.powerGraphics,
       this.signalGraphics, this.atmosphere.worldFxContainer, this.entityFxGraphics, this.fxContainer, this.miningFx.container);
     this.crispWorld.addChild(this.aimGraphics, this.hpBarGraphics);
@@ -192,9 +201,15 @@ export class PixiRenderer extends SceneOverlays {
       this.landingRequest = null;
       this.worldContainer.addChild(this.landing.container);
     }
+    const cabin = sim.inCabin();
+    if (cabin && this.shakeEnabled) { shakeX += (Math.random() - 0.5) * this.flight.shake * 2; shakeY += (Math.random() - 0.5) * this.flight.shake * 2; }
+    this.flight.view.visible = cabin;
+    if (cabin) this.flight.update(dt);
     let viewX = this.camX;
     let viewY = this.camY;
-    let zoom = this.zoom;
+    // 시작 이야기에서는 바짝 당겨 보이다가, 눈을 뜬 뒤 천천히 물러난다.
+    this.closeUp += ((cabin ? 1.42 : 1) - this.closeUp) * Math.min(1, dt * (cabin ? 6 : 0.7));
+    let zoom = this.zoom * this.closeUp;
     if (this.landing) {
       const frame = this.landing.update(dt,
         { x: sim.player.x * TILE_PX, y: (sim.player.y + 0.15) * TILE_PX });
@@ -247,8 +262,10 @@ export class PixiRenderer extends SceneOverlays {
     this.drawProjectilesAndGrenades(sim);
     this.syncCoreModulesAndShieldVfx(sim);
 
-    // 훈련장은 늘 맑은 낮이다.
-    const indoors = sim.player.layer > 0, time = indoors ? 0.4 : sim.timeOfDay;
+    // 시작 이야기의 땅은 늘 맑고, 배워 갈수록 해가 기울어 작은 적이 올 때는 어스름이 깔린다.
+    const indoors = sim.player.layer > 0;
+    if (indoors) { const goal = STORY_TIME[sim.lessonOf() ?? 'leave']; this.storyTime = this.storyTime > goal ? goal : Math.min(goal, this.storyTime + dt * 0.008); } else this.storyTime = 1;
+    const time = indoors ? this.storyTime : sim.timeOfDay;
     this.atmosphere.timeOfDay = time;
     this.atmosphere.weather = indoors ? 'clear' : sim.weather;
     this.atmosphere.underground = sim.player.layer < 0 || sim.inDarkCave();
@@ -263,7 +280,7 @@ export class PixiRenderer extends SceneOverlays {
 
     // 가리킨 칸의 네 귀퉁이
     this.hoverGraphics.clear();
-    if (sim.player.isAlive && (isStackEmpty(held) || heldDef.category !== ItemCategory.Weapon)) {
+    if (sim.player.isAlive && !cabin && (isStackEmpty(held) || heldDef.category !== ItemCategory.Weapon)) {
       let boxColor = inReach ? 0xffeb57 : 0x8b95a6;
       let boxAlpha = inReach ? 0.85 : 0.36;
       if (!isStackEmpty(held) && heldDef.category === ItemCategory.Placeable) {
@@ -307,13 +324,15 @@ export class PixiRenderer extends SceneOverlays {
     // 어두운 지하에서도 발밑은 어렴풋이 보인다.
     if (this.atmosphere.underground) lamps.push({ x: player.x, z: player.y, radius: 4, color: '#c8d4e8', power: 0.3, seed: 2 });
 
+    if (sim.inCabin()) lamps.push(...this.flight.lamps());
+
     // 느린 기기에서는 이번 접속 동안 그림의 단계를 하나씩 낮춘다. `dt`는 잘려 들어오므로 실제 시간을 재고, 다른 창에 다녀온 긴 공백은 0.5초로 친다.
     const now = performance.now(), took = Math.min(0.5, (now - this.lastDrawMs) / 1000), wanted = { low: 0, medium: 1, high: 2 }[this.atmosphere.quality];
     this.lastDrawMs = now;
     this.slowSec = Math.max(0, this.slowSec + (took > 1 / 32 ? took : -took));
     if (this.slowSec > SLOW_LIMIT_SEC && this.lean < 2) { this.lean++; this.slowSec = 0; }
     const detail = (['low', 'medium', 'high'] as const)[Math.max(0, wanted - this.lean)] as Detail;
-    this.stage.render(dt, view, { time, night: this.atmosphere.darkness, golden: this.atmosphere.golden, gray: this.atmosphere.overcast, dark: this.atmosphere.underground }, this.actors, lamps, detail);
+    this.stage.render(dt, view, { time, night: this.atmosphere.darkness, golden: this.atmosphere.golden, gray: this.atmosphere.overcast, dark: this.atmosphere.underground, ...(sim.inCabin() ? { cabin: this.flight.power } : {}) }, this.actors, lamps, detail);
   }
 
   protected clearDynamicSprites(): void {

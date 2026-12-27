@@ -4,7 +4,7 @@ import { weaponFor } from '../../combat/forge';
 import { type WeaponDefinition } from '../../combat/weaponCatalog';
 import { BALANCE } from '../../config/balance';
 import { ItemId, isStackEmpty } from '../../items/itemTypes';
-import { TileObjectType } from '../../world/types';
+import { TileObjectType, TRUNK, isTrunk } from '../../world/types';
 import { PET } from '../pets';
 import { withParticle } from '../bosses';
 import { COMBAT_FX, SKILLS, SKILL_IDS, type SkillId } from '../skills';
@@ -271,6 +271,7 @@ export abstract class SimMovement extends SimBosses {
   }
 
   protected movePlayerWithCollision(p: PlayerState, dx: number, dy: number): void {
+    const fromX = p.x, fromY = p.y;
     if (dx !== 0) {
       const nextX = p.x + dx;
       if (!this.overlapsSolid(nextX, p.y, p.radius, p.layer, this.hasCard('door'), true)) {
@@ -282,6 +283,20 @@ export abstract class SimMovement extends SimBosses {
       if (!this.overlapsSolid(p.x, nextY, p.radius, p.layer, this.hasCard('door'), true)) {
         p.y = nextY;
       }
+    }
+    if (p.x === fromX && p.y === fromY && (dx !== 0 || dy !== 0)) this.slipAround(p, dx, dy);
+  }
+
+  /** 밑동이나 모서리에 걸려 멈추면 가까운 빈 쪽으로 비켜 돌아간다. */
+  private slipAround(p: PlayerState, dx: number, dy: number): void {
+    const ahead = Math.abs(dx) >= Math.abs(dy), step = ahead ? dx : dy, way = Math.sign(step);
+    const at = { x: Math.floor(p.x + (ahead ? way * 0.5 : 0)), y: Math.floor(p.y + (ahead ? 0 : way * 0.5)), layer: p.layer };
+    const far = this.world.isInBounds(at) && isTrunk(this.world.getTile(at).object) ? 0.5 : 0.3;
+    const clear = (x: number, y: number): boolean => !this.overlapsSolid(x, y, p.radius, p.layer, this.hasCard('door'), true);
+    for (let off = 0.05; off <= far + 0.001; off += 0.05) for (const side of [off, -off]) {
+      if (!clear(ahead ? p.x + step : p.x + side, ahead ? p.y + side : p.y + step)) continue;
+      const slide = Math.sign(side) * Math.min(Math.abs(step), off), x = p.x + (ahead ? 0 : slide), y = p.y + (ahead ? slide : 0);
+      if (clear(x, y)) { p.x = x; p.y = y; return; }
     }
   }
 
@@ -297,6 +312,11 @@ export abstract class SimMovement extends SimBosses {
       for (let tx = minX; tx <= maxX; tx++) {
         const at = { x: tx, y: ty, layer };
         if (friendly && this.world.getTile(at).object === TileObjectType.Gate) continue;
+        // 나무는 밑동만 막는다. 나란히 선 나무 사이로도 지나갈 수 있다.
+        if (this.world.isInBounds(at) && isTrunk(this.world.getTile(at).object)) {
+          if (Math.hypot(centerX - tx - 0.5, centerY - ty - 0.5) < TRUNK.RADIUS + Math.min(radius, TRUNK.BODY)) return true;
+          continue;
+        }
         if (this.world.isSolid(at) && !(throughWalls && WALLS.has(this.world.getTile(at).object))) {
           return true;
         }

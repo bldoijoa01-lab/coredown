@@ -91,8 +91,8 @@ export abstract class HudStatus extends HudSettings {
       this.treeCheckAt = performance.now() + 1000;
       this.bagButton.classList.toggle('has-points', sim.treeReady());
     }
-    // 시각과 날씨는 옆의 시계가 보여 준다. 미니맵 글자는 훈련장에서만 쓴다.
-    const sky = sim.player.layer > 0 ? '훈련장' : '';
+    // 시각과 날씨는 옆의 시계가 보여 준다. 미니맵 글자는 시작 이야기에서만 쓴다.
+    const sky = sim.player.layer > 0 ? (sim.inCabin() ? '구조선' : '추락') : '';
     this.skyClock.el.hidden = sim.player.layer > 0;
     this.skyClock.update(sim.timeOfDay, sim.day, timeLabelFor(sim.timeOfDay), WEATHER_LABELS[sim.weather]);
     if (this.skyCaption.textContent !== sky) this.skyCaption.textContent = sky;
@@ -100,7 +100,7 @@ export abstract class HudStatus extends HudSettings {
     const known = this.lastWeather?.sim === sim ? this.lastWeather.weather : 'clear';
     if (known !== sim.weather) this.showToast(`함선 AI · ${WEATHER_NOTICES[sim.weather]}`, 4);
     this.lastWeather = { sim, weather: sim.weather };
-    const caption = keyLabel(`${floorName(sim.player.layer) ?? (sim.player.layer > 0 ? '궤도 정거장' : BIOME_NAMES[tile.biome])} · M`);
+    const caption = keyLabel(`${floorName(sim.player.layer) ?? (sim.player.layer > 0 ? sim.inCabin() ? '대기권 위' : '객실이 떨어진 숲' : BIOME_NAMES[tile.biome])} · M`);
     if (this.mapCaption.textContent !== caption) this.mapCaption.textContent = caption;
     this.renderSettings(sim, visualSig);
     this.buildingPanel.update(sim);

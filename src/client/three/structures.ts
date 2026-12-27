@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { blockSheet } from './blocks';
 import type { Spot } from './contact';
-import { TileObjectType as O, footprintCenter, tileKey, type GameSimulation, type TileCoord, type TileSize } from '../../core';
+import { TRAINING, TileObjectType as O, footprintCenter, tileKey, type GameSimulation, type TileCoord, type TileSize } from '../../core';
 import type { Lamp } from './lamps';
 import { isStacked, markModel, modelOf, type Model } from './models';
 import type { Fire, Halo } from './fires';
@@ -62,6 +62,8 @@ export class Structures {
   private look(coord: TileCoord, object: O): { kind: string | undefined; frame: number } {
     // 추락한 함선은 일곱 칸 가운데 하나가 전체를 그린다.
     if (object === O.ShipWreck || object === O.SurveyedWreck || object === O.RestoredWreck) return { kind: undefined, frame: this.object(coord.x - 1, coord.y) === O.WreckHull ? 1 : 0 };
+    if (object === O.CabinWall) return { kind: coord.y > TRAINING.CABIN.y + TRAINING.CABIN.HALF_H - 1 ? 'low' : coord.y > TRAINING.CABIN.y - TRAINING.CABIN.HALF_H ? 'side' : coord.x % 2 ? 'plain' : 'window', frame: 0 };
+    if (object === O.CabinLocker) return { kind: this.sim.lockerAt(coord.x, coord.y, coord.layer) ?? undefined, frame: 0 };
     return { kind: this.sim.buildingMod(coord)?.kind, frame: this.workings.frame(coord, object) };
   }
   private object(x: number, y: number): O { const at = { x, y, layer: this.ground.layer }; return this.sim.world.isInBounds(at) ? this.sim.world.getTile(at).object : O.None; }

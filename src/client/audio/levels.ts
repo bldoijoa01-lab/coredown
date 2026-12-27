@@ -27,6 +27,7 @@ export const MIX = {
   'roar': 0.22,
   'sky': 0.17,
   'wake': 1,
+  'walk': 1,
   'click': 7.3,
   'hover': 20,
   'pickup': 2.1,

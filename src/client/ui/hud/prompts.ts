@@ -67,6 +67,17 @@ export abstract class HudPrompts extends HudFacilities {
     setGatherProgress(this.gatherEl, gather.pick === null ? null : (1 - gather.left / gather.total) * 100);
   }
 
+  /** 구조선에서 누른 장비함을 연다. 조금 떨어져 있거나 앞을 눌러도 가까운 것을 고른다. */
+  public openLocker(sim: GameSimulation, x: number, y: number): void {
+    const { player: p } = sim;
+    for (const dy of [0, -1]) {
+      const job = sim.lockerAt(x, y + dy, p.layer);
+      if (!job) continue;
+      if (Math.hypot(Math.floor(x) + 0.5 - p.x, Math.floor(y + dy) + 0.5 - p.y) <= 4) this.jobPanel.open(sim, job);
+      return;
+    }
+  }
+
   protected renderPrompt(sim: GameSimulation): void {
     this.prompt = this.hasBlockingPanel() || !this.buildingPanel.element.hidden || sim.player.gather ? null : interactPrompt(sim, this.lastAim);
     // 만드는 중인 제작소에는 과정 말풍선이 대신 뜬다.

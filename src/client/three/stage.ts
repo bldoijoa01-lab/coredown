@@ -23,7 +23,7 @@ export interface View {
   readonly width: number; readonly height: number;
   readonly shakeX: number; readonly shakeY: number;
 }
-export interface Sky { readonly time: number; readonly night: number; readonly golden: number; readonly gray: number; readonly dark: boolean }
+export interface Sky { readonly time: number; readonly night: number; readonly golden: number; readonly gray: number; readonly dark: boolean; /** 구조선 객실 안의 밝기. 해와 구름이 없다. */ readonly cabin?: number }
 export type Detail = 'low' | 'medium' | 'high';
 
 interface Piece { readonly x: number; readonly y: number; ground: GroundPiece; planted: Planted; /** 칸마다 마지막으로 본 물건과 땅. */ readonly was: Uint8Array }
@@ -202,6 +202,7 @@ export class Stage {
     sun.intensity = sky.dark ? 0 : (4.7 - night * 3.3) * dim * dim; this.sky.intensity = sky.dark ? 0.5 : (1.5 - night * 0.4) * (1 - sky.gray * 0.2);
     if (sky.dark) (scene.background as THREE.Color).set('#04060b');
     shared.uLampPower.value = sky.dark ? 2.3 : 0.25 + night * 1.9;
+    if (sky.cabin !== undefined) { sun.intensity = 0; this.sky.intensity = 0.5 + sky.cabin * 0.75; shared.uLampPower.value = 1.5; shared.uCloud.value = 0; }
     water.uniforms.uSun!.value.setRGB(1.05 - night * 0.8, 1.05 - night * 0.7, 1.02 - night * 0.42).multiplyScalar(dim);
     shared.uCloud.value = sky.dark ? 0 : 0.45 * (1 - night) * (1 - sky.gray);
     shared.uShade.value = sun.castShadow && !sky.dark ? 0.5 + night * 0.32 : 0.8;
@@ -261,6 +262,7 @@ export class Stage {
     this.rise(dt, detail !== 'low');
     const spot = (to: THREE.Vector3, x: number, y: number): void => { to.set(x, this.ground.stand(x, y) + 0.7, y).project(this.camera); to.set((to.x * 0.5 + 0.5) * this.finish.width, (to.y * 0.5 + 0.5) * this.finish.height, to.z * 0.5 + 0.5); };
     spot(shared.uHero.value, player.x, player.y); if (!player.isAlive) shared.uHero.value.z = -9;
+    const side = new THREE.Vector3(); spot(side, player.x + 1, player.y); shared.uStand.value.set(player.x, player.y, Math.abs(side.x - shared.uHero.value.x));
     const far = (o: { x: number; y: number }): number => Math.hypot(o.x - view.x, o.y - view.y);
     const others = [...this.sim.getConnectedPlayers().filter((o) => o.id !== player.id), ...this.sim.enemies].filter((o) => o.layer === this.layer && far(o) < 16).sort((a, b) => far(a) - far(b)).slice(0, 8);
     others.forEach((o, k) => spot(shared.uOthers.value[k]!, o.x, o.y)); shared.uMany.value = others.length;

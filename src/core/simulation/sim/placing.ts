@@ -19,7 +19,7 @@ export abstract class SimPlacing extends SimIndustry {
 
   protected tryPlaceItemFor(p: PlayerState, target: TileCoord, objType: TileObjectType,
     pay: () => void = () => { p.inventory.removeAt(p.selectedHotbarSlot, 1); }, size?: TileSize): boolean {
-    if (target.layer > 0) { this.emitToast('훈련장에서는 설치할 수 없어요.', p.id); return false; }
+    if (target.layer > 0) { this.emitToast('아직은 놓을 수 없어요. 본대에 닿은 뒤에 놓아요.', p.id); return false; }
     const existing = this.world.getTile(target);
     if (existing.ground === GroundType.Lava) {
       this.emitToast('용암 위에는 설치할 수 없습니다.', p.id);

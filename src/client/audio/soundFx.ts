@@ -520,6 +520,11 @@ export class SoundFx {
     this.sound('revive', at, 0.1, () => [293.7, 440, 587.3, 880].forEach((f, i) => this.note(f, 0.4 + i * 0.08, 0.06, i * 0.09)), true);
   }
 
+  /** 풀숲을 헤치며 걷는 발소리. 점점 멀어진다. */
+  public playWalk(): void {
+    this.sound('walk', null, 1, () => { for (let k = 0; k < 7; k++) { this.noiseBurst(0.09, 520 + (k % 2) * 160, 0.05 * (1 - k * 0.09), 'lowpass', 0.2 + k * 0.48); this.noiseBurst(0.16, 2600, 0.008, 'highpass', 0.24 + k * 0.48); } });
+  }
+
   /** 무전이 열리는 '치직' 소리와 호출음. */
   public playRadio(): void {
     this.sound('radio', null, 0.1, () => {

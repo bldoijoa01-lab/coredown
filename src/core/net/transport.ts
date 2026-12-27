@@ -24,7 +24,7 @@ export interface IGameTransport {
   requestChooseJob(job: string): void;
   requestTree(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void;
   requestSkipLesson(): void;
-  /** 처음 온 사람이 훈련장으로 들어간다. */
+  /** 처음 온 사람이 구조선에 탄다. */
   requestTraining(): void;
   requestProcess(process: string, from: ItemId, lv: number, times: number): void;
   requestRepairWeapon(slot: number): void;

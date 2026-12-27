@@ -251,7 +251,7 @@ export abstract class SimBuilding extends SimPlacing {
     const spec = findBuilding(buildingId);
     if (!spec) return '지을 수 없어요.';
     if (!this.coreCoord) return '먼저 함선 기지를 켜 주세요.';
-    if (target.layer > 0) return '훈련장에서는 지을 수 없어요.';
+    if (target.layer > 0) return '아직은 지을 수 없어요. 본대에 닿은 뒤에 지어요.';
     // 만든 것을 가방에서 꺼내 놓는다(nights가 없는 시험 월드는 재료로 바로).
     const made = !!this.nights;
     const short = made ? undefined : spec.cost.find((cost) => this.teamCount(cost.id, playerId) < cost.count);

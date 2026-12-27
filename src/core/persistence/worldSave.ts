@@ -582,7 +582,7 @@ export function deserializeSimulation(
   }
 
   // 배우기가 생기기 전부터 하던 사람은 직업만 고른다.
-  if (!snapshot.nights?.lessons) sim.nights!.lessons = Object.fromEntries(snapshot.players.map((p) => [lessonKey(p.name), LESSON.JOB]));
+  if (!snapshot.nights?.lessons) sim.nights!.lessons = Object.fromEntries(snapshot.players.map((p) => [lessonKey(p.name), LESSON.DONE]));
   if (!sim.players.has(targetLocalId)) {
     sim.addOrReconnectPlayer(targetLocalId, localPlayerName);
   }
