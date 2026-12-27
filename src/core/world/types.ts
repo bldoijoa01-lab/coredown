@@ -128,6 +128,10 @@ export enum TileObjectType {
   CabinLocker = 102,
   CabinSeat = 103,
   CabinWreck = 104,
+  /** 구조선의 칸 사이 문(지나갈 수 있다), 말을 걸거나 살펴보는 것, 눈으로만 보는 살림. 무엇인지는 `cabinPart`가 자리로 정한다. */
+  CabinDoor = 105,
+  CabinThing = 106,
+  CabinProp = 107,
   /** 큰 건물이 차지하는 나머지 칸. 진짜 건물은 `part`가 가리키는 기준 칸에 있다. */
   BuildingPart = 70,
   /** 방어 건물. 문은 우리만 지나가고, 가시·늪은 밟고 지나갈 수 있다. */
@@ -199,6 +203,7 @@ export function isObjectSolid(obj: TileObjectType): boolean {
     obj !== TileObjectType.Torch &&
     obj !== TileObjectType.ElectricLamp &&
     obj !== TileObjectType.ElectricFence &&
+    obj !== TileObjectType.CabinDoor &&
     obj !== TileObjectType.SpikeTrap &&
     obj !== TileObjectType.StickyBog &&
     obj !== TileObjectType.StoneThrower &&

@@ -1417,6 +1417,22 @@ body {
 @keyframes eye-open { 0% { height: 54%; } 28% { height: 40%; } 42% { height: 54%; } 100% { height: 0; opacity: 0; } }
 /* 구조선 객실에서는 아직 쓸 일이 없는 것을 감춰 장면만 보이게 한다. */
 .in-cabin > :is(.status-panel, .top-right-stack, .bottom-dock, .dock-actions, .key-guide, .threat-banner, .toast-bar, .center-banner, .tip-card) { opacity: 0 !important; pointer-events: none; }
+/* 구조선: 말한 사람 머리 위의 말풍선과, 칸에 들어설 때 스치는 이름표. */
+.cabin-talk { position: absolute; z-index: 5; transform: translate(-50%, -100%); width: max-content; max-width: min(320px, 78vw); padding: 12px 34px 13px 16px; color: #2c2620; background: #f4ecdc; border: 2px solid #3a322b; border-radius: 4px; box-shadow: 0 3px 0 #3a322b, inset 0 0 0 2px #fffaf0, inset 0 -4px 0 2px #dfd2ba; font-size: 14px; line-height: 1.55; text-shadow: none; pointer-events: none; }
+@media (pointer: coarse) { .cabin-talk { max-width: 270px; padding: 8px 28px 9px 12px; font-size: 12.5px; line-height: 1.45; } }
+.cabin-talk[hidden], .cabin-car[hidden] { display: none; }
+.cabin-talk::after { content: ''; position: absolute; left: 50%; bottom: -10px; width: 10px; height: 10px; transform: translateX(-50%) rotate(45deg); background: #dfd2ba; border: solid #3a322b; border-width: 0 2px 2px 0; }
+.cabin-talk.beside::after { display: none; }
+.cabin-talk b { display: block; margin-bottom: 3px; color: #a8501f; font-size: 12px; }
+.cabin-talk p { margin: 0; word-break: keep-all; }
+.cabin-talk .rest { opacity: 0; }
+.cabin-talk .got { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 3px 10px 3px 6px; background: #e4d6ba; border-radius: 3px; font-size: 12px; font-weight: 700; }
+.cabin-talk .got img { width: 20px; height: 20px; image-rendering: pixelated; }
+.cabin-talk .more { position: absolute; right: 12px; bottom: 11px; color: #a8501f; font-style: normal; font-size: 13px; opacity: 0; }
+.cabin-talk .more.on { opacity: 1; }
+.cabin-car { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); display: flex; align-items: baseline; gap: 10px; padding: 8px 20px; color: #f4ecdc; background: #1a2229d9; border-bottom: 2px solid #e08347; font-size: 17px; letter-spacing: .08em; pointer-events: none; animation: car-in 2.4s ease-out both; }
+.cabin-car small { color: #e6a872; font-size: 12px; }
+@keyframes car-in { 0% { opacity: 0; } 12%, 78% { opacity: 1; } 100% { opacity: 0; } }
 /* 첫 밤: 화면 가장자리부터 어둠이 조여 오고, 숨죽이는 동안에는 꼭 필요한 것만 남는다. */
 #hud-root::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: var(--gloom, 0); background: radial-gradient(ellipse 62% 66% at 50% 50%, #02040a00 30%, #02040a50 74%, #02040a99 100%); }
 .hushed > :is(.key-guide, .tip-card, .adv-popup, .dock-actions, .sky-note) { opacity: 0 !important; pointer-events: none; }

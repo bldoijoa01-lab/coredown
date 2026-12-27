@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { blockSheet } from './blocks';
 import type { Spot } from './contact';
-import { TRAINING, TileObjectType as O, footprintCenter, tileKey, type GameSimulation, type TileCoord, type TileSize } from '../../core';
+import { TRAINING, cabinPart, cabinThingAt, TileObjectType as O, footprintCenter, tileKey, type GameSimulation, type TileCoord, type TileSize } from '../../core';
 import type { Lamp } from './lamps';
 import { isStacked, markModel, modelOf, type Model } from './models';
 import type { Fire, Halo } from './fires';
@@ -11,6 +11,13 @@ import type { Ground } from './terrain';
 
 const PLAIN = solid({ blocks: blockSheet }), DIM = solid({ blocks: blockSheet, dim: true }), LIT = solid({ blocks: blockSheet, glow: 0.7, see: false }), OFF = solid({ blocks: blockSheet, dim: true, see: false });
 const GHOST = { yes: new THREE.MeshBasicMaterial({ color: '#7dff9a', transparent: true, opacity: 0.5, depthWrite: false }), no: new THREE.MeshBasicMaterial({ color: '#ff6a5c', transparent: true, opacity: 0.5, depthWrite: false }) };
+
+/** 구조선의 한 칸이 어떤 모양인지. 지붕은 판마다 조금씩 다르다. */
+function cabinLook(x: number, dy: number): string | undefined {
+  const part = cabinPart(x, dy), who = part?.what === 'thing' ? cabinThingAt(x, dy + TRAINING.CABIN.y)?.person : undefined;
+  if (who) return who.sits ? 'seat' : 'mat';
+  return part?.kind === 'roof' || part?.kind === 'keel' ? `${part.kind}${(((x * 7 + dy * 13) % 5) + 5) % 5}` : part?.kind;
+}
 
 /** 땅 조각에 심지 않고 하나씩 세우는 것: 사람이 지은 것, 상자와 잔해. */
 export const isStructure = (object: O): boolean => object !== O.None && object !== O.BuildingPart && !isPlanted(object);
@@ -62,7 +69,7 @@ export class Structures {
   private look(coord: TileCoord, object: O): { kind: string | undefined; frame: number } {
     // 추락한 함선은 일곱 칸 가운데 하나가 전체를 그린다.
     if (object === O.ShipWreck || object === O.SurveyedWreck || object === O.RestoredWreck) return { kind: undefined, frame: this.object(coord.x - 1, coord.y) === O.WreckHull ? 1 : 0 };
-    if (object === O.CabinWall) return { kind: coord.y > TRAINING.CABIN.y + TRAINING.CABIN.HALF_H - 1 ? 'low' : coord.y > TRAINING.CABIN.y - TRAINING.CABIN.HALF_H ? 'side' : coord.x % 2 ? 'plain' : 'window', frame: 0 };
+    if (object === O.CabinWall || object === O.CabinDoor || object === O.CabinThing || object === O.CabinProp) return { kind: cabinLook(coord.x, coord.y - TRAINING.CABIN.y), frame: 0 };
     if (object === O.CabinLocker) return { kind: this.sim.lockerAt(coord.x, coord.y, coord.layer) ?? undefined, frame: 0 };
     return { kind: this.sim.buildingMod(coord)?.kind, frame: this.workings.frame(coord, object) };
   }

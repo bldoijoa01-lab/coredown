@@ -6,6 +6,7 @@ import { ContactMap, type Spot } from './contact';
 import { blockSheet } from './blocks';
 import { warmBeasts } from './beasts';
 import { Figures } from './figures';
+import { CabinView } from './cabinView';
 import { Fires, type Fire, type Halo } from './fires';
 import { Finish } from './finish';
 import { LampMap, type Lamp } from './lamps';
@@ -23,7 +24,7 @@ export interface View {
   readonly width: number; readonly height: number;
   readonly shakeX: number; readonly shakeY: number;
 }
-export interface Sky { readonly time: number; readonly night: number; readonly golden: number; readonly gray: number; readonly dark: boolean; /** 0~1. 불빛 밖을 얼마나 더 어둡게 할지. */ readonly gloom?: number; /** 구조선 객실 안의 밝기. 해와 구름이 없다. */ readonly cabin?: number }
+export interface Sky { readonly time: number; readonly night: number; readonly golden: number; readonly gray: number; readonly dark: boolean; /** 0~1. 불빛 밖을 얼마나 더 어둡게 할지. */ readonly gloom?: number; /** 구조선 객실 안의 밝기. 해와 구름이 없다. */ readonly cabin?: number; /** 창밖이 흐르는 빠르기와 떨어지는 정도(0~1). */ readonly speed?: number; readonly fall?: number }
 export type Detail = 'low' | 'medium' | 'high';
 
 interface Piece { readonly x: number; readonly y: number; ground: GroundPiece; planted: Planted; /** 칸마다 마지막으로 본 물건과 땅. */ readonly was: Uint8Array }
@@ -61,6 +62,9 @@ export class Stage {
   /** 다시 만들 조각. 참이면 땅까지, 거짓이면 심은 것만. */
   private readonly stale = new Map<string, boolean>();
   private readonly fires = new Fires();
+  /** 구조선에서만 있는 창밖과 문. */
+  private cabin: CabinView | null = null;
+  public onDoor: ((x: number, open: boolean) => void) | null = null;
   private readonly glow: Lamp[] = [];
   private readonly flames: Fire[] = [];
   private readonly halos: Halo[] = [];
@@ -124,6 +128,8 @@ export class Stage {
     this.pieces.clear(); this.stale.clear(); this.job = null; this.refill = true; this.layer = layer;
     if (this.structures) this.scene.remove(this.structures.group);
     this.ground = new Ground(this.sim.world, landscape(), layer);
+    if (this.cabin) this.scene.remove(this.cabin.group);
+    this.cabin = null;
     this.structures = new Structures(this.sim, this.ground, this.workings);
     this.scene.add(this.structures.group);
     this.focus = { x: this.sim.player.x, y: this.sim.player.y };
@@ -240,6 +246,10 @@ export class Stage {
     const shift = this.aim(view), turn = this.light(sky, view);
     const { glow, flames, halos } = this, near = (o: { x: number; z: number }, room: number): boolean => Math.abs(o.x - view.x) < room && Math.abs(o.z - view.y) < room;
     glow.length = flames.length = halos.length = 0;
+    if (sky.cabin !== undefined) {
+      if (!this.cabin) { this.cabin = new CabinView(); this.cabin.onDoor = (x, open) => this.onDoor?.(x, open); this.scene.add(this.cabin.group); }
+      this.cabin.update(dt, player, view.x, sky.speed ?? 0, sky.fall ?? 0, this.ground.height(view.x, view.y));
+    }
     this.structures.update(dt, glow, flames, halos);
     for (const p of this.pieces.values()) for (const lamp of p.planted.lamps) {
       glow.push(lamp);

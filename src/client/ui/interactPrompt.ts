@@ -1,5 +1,5 @@
 import { carcassName, isGatherable, sureOf } from '../../core/simulation/gathering';
-import { DAY_EVENTS } from '../../core';
+import { DAY_EVENTS, cabinThingAt } from '../../core';
 import { ANIMALS, isAnimal } from '../../core/simulation/wildlife';
 import { PET, petFood, petFoodName } from '../../core/simulation/pets';
 import { ELEVATOR_COST, FLOORS } from '../../core/simulation/underground';
@@ -59,6 +59,8 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   const object = sim.world.getTile(coord).object;
   if (object === TileObjectType.None) return null;
   const def = getObjectDefinition(object);
+  const thing = object === TileObjectType.CabinThing ? cabinThingAt(coord.x, coord.y) : null;
+  if (thing) return sim.isWithinReach(coord) ? { x: coord.x + 0.5, y: coord.y, title: thing.name, key: '우클릭', action: thing.act, items: [] } : hovered ? { x: coord.x + 0.5, y: coord.y, title: thing.name, key: '', action: '가까이 가 주세요', items: [] } : null;
   const inReach = sim.isWithinReach(coord), locker = sim.lockerAt(coord.x, coord.y, coord.layer);
   const at = { x: coord.x + 0.5, y: coord.y, title: locker ? `${STATS[locker].icon} ${STATS[locker].name} 장비함` : buildingFor(object, sim.buildingMod(coord)?.kind)?.name ?? def.displayName, items: [] as Prompt['items'] };
   const shipIdle = sim.hasShipBase && !sim.coreCoord;

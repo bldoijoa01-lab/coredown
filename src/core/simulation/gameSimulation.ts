@@ -2,6 +2,7 @@ import { NAMED_RAIDS } from './namedRaids';
 import { BALANCE } from '../config/balance';
 import { ItemCategory, ItemId, ToolKind, getItemDefinition } from '../items/itemTypes';
 import { offsetTile, tileKey, type TileCoord } from '../world/coords';
+import { cabinThingAt } from '../world/cabin';
 import { TileObjectType } from '../world/types';
 import { isFirstDay } from './firstDay';
 import { nextPrologueWave } from './prologue';
@@ -300,6 +301,13 @@ export class GameSimulation extends SimEnemies {
     const held = p.inventory.getSlot(p.selectedHotbarSlot);
     const heldDef = getItemDefinition(held.id);
     const aimed = this.getAimedTile(aimWorldX, aimWorldY, p.id);
+
+    // 구조선에서는 보고 듣는 것을 화면이 맡고, 건네받는 물건만 여기서 준다. 모자란 만큼만 채운다.
+    if (this.inCabin(p.id)) {
+      const gift = aimed && this.isWithinReach(aimed, p.id) ? cabinThingAt(aimed.x, aimed.y)?.gift : undefined, lack = gift ? gift.count - p.inventory.countOf(gift.id) : 0;
+      if (gift && lack > 0) p.inventory.addItem(gift.id, lack);
+      return;
+    }
 
     const mark = p.layer === 0 ? this.siteMarks.find((m) => m.kind !== 'trap' && Math.hypot(m.x - aimWorldX, m.y - aimWorldY) < 0.9 && Math.hypot(m.x - p.x, m.y - p.y) <= 2.5) : undefined;
     if (mark) {

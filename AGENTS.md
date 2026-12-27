@@ -270,6 +270,12 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 - 나무는 밑동(`TRUNK`)만 막는다. 붙어 있는 나무 사이로 늘 지나갈 수 있어야 한다(`tests/trunks.test.ts`). 밑동과 모서리에 걸리면 `slipAround`가 비켜 준다. 내 둘레의 잎은 성기게 비운다(`uStand`).
 - 큰 바위는 모두 막는 바위다. 꾸밈 돌은 납작한 자갈(`pebble`)로만 그린다.
 
+구조선 다섯 칸(2026-12-27 사용자 요청 — '대부분이 우주선이되 밖이 약간 보이게', '다른 기차 칸 들어가서 여러 가지 하는 느낌').
+
+- 배의 모양은 `src/core/world/cabin.ts` 하나에 있다: 칸(`CARS`), 말을 걸거나 살펴볼 것(`CABIN_THINGS`), 살림(`PROPS`), 자리마다의 부분(`cabinPart`). 타일은 `CabinDoor`(지나갈 수 있음)·`CabinThing`·`CabinProp`뿐이고 무엇인지는 자리로 정한다. 새 물건은 `CABIN_THINGS`와 `cabinModels.ts`의 `THINGS`, 말은 `cabinTalk.ts`의 `WORDS`에 넣는다.
+- 말과 소리는 화면만의 일이다. 건네받는 물건(`gift`)만 `handleInteractFor`가 가방에 모자란 만큼 채워 준다(기록하지 않는다).
+- 창밖(셰이더)과 여닫는 문은 `three/cabinView.ts`, 불빛은 `render/cabinFlight.ts`, 함께 탄 사람은 `scene/people.ts`의 `syncCrew`다.
+
 첫 밤 연출(2026-12-27 사용자 요청). 값은 초안이다.
 
 - 장면은 `firstNight.ts`의 `firstNightAct`가 정한다: hush(해 지기 32초 전, 정적) → eyes(어둠 속의 눈) → still(적이 나타났지만 아직 멂) → fight(9칸 안) → lull → calm. 규칙은 첫 밤의 습격 시각(`WAVES_FIRST`)만 다르고, 1번째 밤에 한 번뿐이다(코어를 잃고 다시 맞는 밤에는 없다).

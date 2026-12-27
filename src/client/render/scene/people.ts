@@ -1,6 +1,6 @@
 import { NameTag } from '../nameTag';
 import { Sprite } from 'pixi.js';
-import { type GameSimulation } from '../../../core';
+import { CABIN, CABIN_THINGS, type GameSimulation } from '../../../core';
 import { PlayerMotion } from '../motion';
 import { HeldEquipment } from '../heldEquipment';
 import type { PlayerState } from '../../../core/simulation/playerState';
@@ -52,6 +52,23 @@ export abstract class ScenePeople extends SceneAim {
       if (!ship.done && this.knownPlayers.has(id)) continue;
       ship.destroy();
       this.arrivals.delete(id);
+    }
+  }
+
+  private readonly crew = new Map<string, Sprite>();
+  /** 구조선에 함께 탄 사람들. 가까이 가면 이쪽을 보고, 배가 떨어지면 웅크린다. */
+  protected syncCrew(inside: boolean, sim: GameSimulation, dt: number): void {
+    if (!inside) { for (const sprite of this.crew.values()) sprite.destroy(); this.crew.clear(); return; }
+    const { player } = sim, afraid = !!sim.jobOf();
+    for (const { id, x, dy, person } of CABIN_THINGS) {
+      if (!person) continue;
+      let sprite = this.crew.get(id);
+      if (!sprite) { sprite = new Sprite(); this.actors.addChild(sprite); this.crew.set(id, sprite); }
+      const at = { x: x + 0.5, y: CABIN.y + dy + 0.5 }, s = personOf(sprite, { id, color: person.shirt, visorColor: person.hair, outfit: [0, 0, 0, 0, 0] });
+      const near = Math.hypot(player.x - at.x, player.y - at.y) < 3.4, want = near && !person.sits ? Math.atan2(player.y - at.y, player.x - at.x) : person.faces ?? 1.57;
+      s.heading += Math.atan2(Math.sin(want - s.heading), Math.cos(want - s.heading)) * (1 - Math.exp(-6 * dt));
+      s.time = this.animTime; s.ride = !!person.sits; s.down += ((afraid && !person.sits ? 0.4 : 0) - s.down) * (1 - Math.exp(-3 * dt));
+      sprite.position.set(at.x * TILE_PX, (at.y + 0.12) * TILE_PX); sprite.zIndex = (at.y + 0.12) * 100;
     }
   }
 

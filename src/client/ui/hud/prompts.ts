@@ -5,6 +5,7 @@ import { interactPrompt } from '../interactPrompt';
 import { keyGuide } from '../keyGuide';
 import {
   GamePhase,
+  cabinThingAt,
   ItemId,
   getItemDefinition,
   getObjectDefinition,
@@ -67,19 +68,22 @@ export abstract class HudPrompts extends HudFacilities {
     setGatherProgress(this.gatherEl, gather.pick === null ? null : (1 - gather.left / gather.total) * 100);
   }
 
-  /** 구조선에서 누른 장비함을 연다. 조금 떨어져 있거나 앞을 눌러도 가까운 것을 고른다. */
-  public openLocker(sim: GameSimulation, x: number, y: number): void {
-    const { player: p } = sim;
-    for (const dy of [0, -1]) {
-      const job = sim.lockerAt(x, y + dy, p.layer);
-      if (!job) continue;
-      if (Math.hypot(Math.floor(x) + 0.5 - p.x, Math.floor(y + dy) + 0.5 - p.y) <= 4) this.jobPanel.open(sim, job);
-      return;
+  /** 구조선에서 누른 것을 연다: 장비함이면 직업 창, 사람이나 물건이면 말풍선. 머리나 바로 앞을 눌러도 그것을 고른다. 건네받을 것이 있으면 그 자리를 돌려준다. */
+  public pressCabin(sim: GameSimulation, x: number, y: number): { x: number; y: number } | null {
+    const { layer } = sim.player;
+    for (const dy of [0, 1, -1]) {
+      const at = { x: Math.floor(x), y: Math.floor(y) + dy, layer }, job = sim.lockerAt(at.x, at.y, layer), thing = cabinThingAt(at.x, at.y);
+      if ((!job && !thing) || !sim.isWithinReach(at)) continue;
+      if (job) { this.cabinTalk.close(); this.jobPanel.open(sim, job); return null; }
+      this.cabinTalk.open(sim, thing!);
+      return thing!.gift ? { x: at.x + 0.5, y: at.y + 0.5 } : null;
     }
+    if (this.cabinTalk.isOpen) this.cabinTalk.next();
+    return null;
   }
 
   protected renderPrompt(sim: GameSimulation): void {
-    this.prompt = this.hasBlockingPanel() || !this.buildingPanel.element.hidden || sim.player.gather ? null : interactPrompt(sim, this.lastAim);
+    this.prompt = this.hasBlockingPanel() || this.cabinTalk.isOpen || !this.buildingPanel.element.hidden || sim.player.gather ? null : interactPrompt(sim, this.lastAim);
     // 만드는 중인 제작소에는 과정 말풍선이 대신 뜬다.
     const under = this.prompt && sim.world.anchorOf({ x: Math.floor(this.prompt.x), y: Math.floor(this.prompt.y), layer: sim.player.layer });
     if (under && sim.workJobs().some((job) => tileEquals(job.at, under))) this.prompt = null;
@@ -111,6 +115,7 @@ export abstract class HudPrompts extends HudFacilities {
       const at = project(this.gatherAt.x, this.gatherAt.y);
       this.gatherEl.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
     }
+    this.cabinTalk.place(this.hasBlockingPanel() ? null : project);
     const show = !!project && !!this.prompt && !this.hasBlockingPanel();
     this.promptEl.hidden = !show;
     if (!show) return;

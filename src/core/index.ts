@@ -1,4 +1,5 @@
 export * from './config/balance';
+export * from './world/cabin';
 export * from './world/coords';
 export * from './world/types';
 export * from './world/worldChunk';

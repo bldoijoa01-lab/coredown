@@ -140,6 +140,7 @@ export class Stage1Hud extends HudRaidReport {
     this.advancements.tick(dt);
     this.updateBossBar(this.transport.getSimulation());
     const live = this.transport.getSimulation();
+    this.cabinTalk.update(dt, live, this.hasBlockingPanel() || !!document.querySelector('.intro-cut:not(.out)'));
     this.relicCard.update(dt, live.world, live.guideFlags, this.hasBlockingPanel());
     if (this.toastTimer > 0) {
       this.toastTimer = Math.max(0, this.toastTimer - dt);

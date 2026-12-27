@@ -27,6 +27,7 @@ export const MIX = {
   'roar': 0.22,
   'call': 5,
   'rustle': 2.2,
+  'cabin': 2.4,
   'charge': 0.8,
   'sky': 0.17,
   'wake': 1,
