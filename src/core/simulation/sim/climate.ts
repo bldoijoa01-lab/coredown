@@ -1,3 +1,4 @@
+import { CAT_XP } from '../skillCats';
 import { ABILITY_FX } from '../abilities';
 import { FLOORS, HEART, LAKE } from '../underground';
 import { shelterTotal } from '../../combat/forge';
@@ -65,9 +66,16 @@ export abstract class SimClimate extends SimGathering {
     return shelterTotal(p.inventory.getSlotsSnapshot(), p.climate);
   }
 
+  /** 지하, 날씨 속, 원정지 곁에 있는지. 훈련장은 아니다. */
+  protected isAfield(p: PlayerState): boolean {
+    if (p.layer > 0) return false;
+    return p.layer < 0 || !!p.climate || (this.nights?.sites ?? []).some((s) => Math.hypot(p.x - s.x - 0.5, p.y - s.y - 0.5) <= CAT_XP.SITE_RADIUS);
+  }
+
   protected tickClimate(p: PlayerState, dt: number): void {
     const before = p.climate;
     p.climate = this.climateAt(p.x, p.y, p.layer);
+    if (this.isAfield(p)) this.trainCat(p, 'survival', CAT_XP.SURVIVE * dt);
     const bare = 1 - this.shelterFor(p), hold = CLIMATE.HOLD_SECONDS;
     if (!p.climate || bare <= 0) { p.exposure = Math.max(0, p.exposure - CLIMATE.RECOVER * dt); return; }
     const c = CLIMATES[p.climate], was = p.exposure;

@@ -31,6 +31,7 @@ import {
   type TreeState,
 } from '../statTree';
 import { ABILITY, ABILITY_FX, abilityAt, abilityKey, abilityLeft, abilityWait, isAbilityId, type AbilityId, type AbilityState } from '../abilities';
+import { CAT_TOP, CAT_XP, catLevelOf, catXpFor, type CatId } from '../skillCats';
 import { LESSON, LESSON_FOE, lessonKey, lessonStep, type LessonStep } from '../lessons';
 import {
   COOK,
@@ -201,8 +202,22 @@ export abstract class SimGrowth extends SimSpawning {
     this.keepOldArms();
   }
 
-  protected train(p: PlayerState, id: StatId, amount: number): void {
+  /** 분류에 쌓은 경험과 레벨(1~60). */
+  public catXp(id: CatId, playerId = this.localPlayerId): number {
+    const name = this.players.get(playerId)?.name;
+    return name === undefined ? 0 : this.nights?.disciplines?.[`${id}:${name}`] ?? 0;
+  }
+  public catLevel(id: CatId, playerId = this.localPlayerId): number { return catLevelOf(this.catXp(id, playerId)); }
+
+  protected trainCat(p: PlayerState, id: CatId, amount: number): void {
     if (!this.nights || amount <= 0) return;
+    (this.nights.disciplines ??= {})[`${id}:${p.name}`] = Math.min(catXpFor(CAT_TOP), Math.round((this.catXp(id, p.id) + amount) * 100) / 100);
+  }
+
+  /** 분류와 옛 스탯에 함께 쌓는다. */
+  protected train(p: PlayerState, id: StatId, amount: number, cat: CatId): void {
+    if (!this.nights || amount <= 0) return;
+    this.trainCat(p, cat, amount);
     this.gainLevelXp(p, amount);
     const before = this.statLevel(id, p.id), xp = Math.min(STAT_XP_TOP, Math.round((this.statXp(id, p.id) + amount) * 100) / 100);
     (this.nights.stats ??= {})[`${id}:${p.name}`] = xp;
@@ -243,14 +258,14 @@ export abstract class SimGrowth extends SimSpawning {
     const key = razeKey(spec), razed = this.nights?.razed;
     // 철거한 것을 다시 짓는 동안에는 오르지 않는다.
     if (razed?.[key]) { razed[key]! -= 1; return; }
-    this.train(p, 'build', Math.min(STAT_XP.BUILD_MAX, Math.max(STAT_XP.BUILD_MIN, spec.cost.reduce((sum, c) => sum + c.count, 0) * STAT_XP.BUILD_PER)));
+    this.train(p, 'build', Math.min(STAT_XP.BUILD_MAX, Math.max(STAT_XP.BUILD_MIN, spec.cost.reduce((sum, c) => sum + c.count, 0) * STAT_XP.BUILD_PER)), 'build');
   }
 
   protected trainRepair(target: TileCoord, gained: number, playerId: string): void {
     const key = tileKey(target), own = Math.min(gained, this.selfHurt.get(key) ?? 0);
     if (own) this.selfHurt.set(key, this.selfHurt.get(key)! - own);
     const p = this.players.get(playerId);
-    if (p) this.train(p, 'build', (gained - own) * STAT_XP.REPAIR);
+    if (p) this.train(p, 'build', (gained - own) * STAT_XP.REPAIR, 'build');
   }
 
   /** 지금 배우는 것. 직업을 고르고 다 배워 본대에 있으면 null. */
@@ -430,6 +445,7 @@ export abstract class SimGrowth extends SimSpawning {
     if (!this.nights) return;
     const before = this.cookLevel(p.id), xp = this.cookXp(p.id) + 1, now = cookLevelOf(xp);
     (this.nights.skills ??= {})[`cook:${p.name}`] = xp;
+    this.trainCat(p, 'cook', CAT_XP.COOK);
     if (now > before) this.emitToast(`${COOK.icon} ${COOK.name} 숙련 ${now}단계! ${COOK.gains(now - 1)}`, p.id);
   }
 

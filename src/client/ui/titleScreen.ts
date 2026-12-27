@@ -62,7 +62,7 @@ export class TitleScreen {
       control.setAttribute('aria-label', label);
       nav.append(control);
     });
-    this.root.querySelector('footer')!.append(button('업데이트 내역', () => this.updates(UPDATE_NOTES), 'flight-footlink'), Object.assign(document.createElement('small'), { textContent: '음성 elevenlabs.io' }));
+    this.root.querySelector('footer')!.append(button('업데이트 내역', () => this.updates(UPDATE_NOTES), 'flight-footlink'), Object.assign(document.createElement('small'), { textContent: '음성·효과음 elevenlabs.io' }));
     const profileCard = document.createElement('section'); profileCard.className = 'flight-card flight-pilot';
     this.avatar.className = 'flight-avatar'; this.avatar.setAttribute('aria-hidden', 'true');
     const detail = document.createElement('div'); detail.append(this.pilot, button('외형 변경', () => this.appearance()), this.accountButton);

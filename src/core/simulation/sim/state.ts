@@ -99,6 +99,8 @@ export abstract class SimState {
   public clock: () => number = Date.now;
   public clockSkew = 0;
   protected wildRolls = 0;
+  /** 지금 처리하는 타격이 사람이 쏜 화살인지(스킬 경험을 원거리에 쌓는다). */
+  protected shooting = false;
   public readonly crafting: CraftingSystem;
   public readonly chests = new Map<string, Inventory>();
   /** 함선 복원 1단계에 넣은 재료(아이템 id → 수량). 팀 공용이며 저장된다. */

@@ -6,6 +6,10 @@ compatibility_flags = ["nodejs_compat"]
 [build]
 command = "npm run build && node scripts/embed-assets.mjs"
 
+# 소리 파일은 Worker 안에 담지 않고 따로 올린다(Worker는 압축해서 3MB까지). 나머지 주소는 모두 Worker가 받는다.
+[assets]
+directory = "./dist-worker/files"
+
 [[durable_objects.bindings]]
 name = "HUB"
 class_name = "CoredownHub"

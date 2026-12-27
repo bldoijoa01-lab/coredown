@@ -1,3 +1,4 @@
+import { ANIMALS, isAnimal } from '../core/simulation/wildlife';
 import { CABIN } from '../core';
 import { castOf, Narrator } from './audio/narrator';
 import { StoryLine } from './ui/story';
@@ -311,7 +312,7 @@ async function bootstrap(): Promise<void> {
   };
 
   // 처음 온 사람은 구조선에서 직업을 고르고, 떨어진 숲에서 배운 뒤 걸어서 본대로 온다.
-  let training = false, humAt = -Infinity, trainingAskedAt = -Infinity;
+  let training = false, humAt = -Infinity, snarlAt = 0, trainingAskedAt = -Infinity;
   const land = (kind: 'crash' | 'ship'): void => { if (kind === 'crash') playLanding(); else renderer.playArrival(transport.getSimulation().localPlayerId); };
   const welcome = (kind: 'crash' | 'ship'): void => {
     const sim = transport.getSimulation();
@@ -1200,6 +1201,13 @@ async function bootstrap(): Promise<void> {
     // 멀리서 혼자 떠도는 놈이나 둥지 지킴이는 곁에 왔을 때만 싸움으로 친다.
     const near = (e: (typeof sim.enemies)[number]) => e.layer === sim.player.layer && Math.hypot(e.x - sim.player.x, e.y - sim.player.y) < 11;
     const foes = inSession ? sim.enemies.filter((e) => !e.wild && (!training || near(e)) && ((!e.isNestGuard && !e.nightRoamer) || near(e))) : [];
+    // 곁에 온 놈은 이따금 쉭쉭거리거나 으르렁댄다. 순한 동물은 조용하다.
+    if (inSession && !blocked && now > snarlAt) {
+      const close = sim.enemies.filter((e) => near(e) && (!isAnimal(e.kind) || (ANIMALS[e.kind].sight > 0 && Math.hypot(e.x - sim.player.x, e.y - sim.player.y) < 6)));
+      const one = close[Math.floor(Math.random() * close.length)];
+      if (one && renderer.nightWatch.act !== 'still') sfx.playSnarl(isAnimal(one.kind), one);
+      snarlAt = now + (one ? 1200 + Math.random() * 3400 : 600);
+    }
     // 첫 밤에는 놈들이 코앞에 올 때까지 음악이 없다.
     const act = inSession ? renderer.nightWatch.act : null, hush = act !== null && act !== 'fight' && act !== 'calm';
     hudRoot.classList.toggle('hushed', hush);

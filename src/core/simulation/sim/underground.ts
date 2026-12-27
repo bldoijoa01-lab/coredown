@@ -262,7 +262,7 @@ export abstract class SimUnderground extends SimOutposts {
     (this.nights.pets ??= {})[petKey(p.name)] = { kind, lv: e.lv ?? 1 };
     this.dropPet(p.id);
     this.pets.push(this.petBody(p, { kind, lv: e.lv ?? 1 }, e.x, e.y));
-    this.train(p, 'gather', STAT_XP.KILL_BIG);
+    this.train(p, 'gather', STAT_XP.KILL_BIG, 'survival');
     this.emitToast(`${withParticle(name, '을', '를')} 길들였어요! 이제 따라다니며 도와요.${old ? ` ${withParticle(ANIMALS[old.kind].name, '은', '는')} 자연으로 돌아갔어요.` : ''}`, p.id);
     return true;
   }
