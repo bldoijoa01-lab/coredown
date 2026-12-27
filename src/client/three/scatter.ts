@@ -29,6 +29,9 @@ const PEBBLES = ['rockA', 'rockB', 'rockC'] as const;
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const;
 const spot = new THREE.Matrix4(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), at = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color();
 
+/** 비어 있지도, 나무·풀·바위산도 아닌 것: 야생 작물과 상자·건물처럼 눈에 띄어야 하는 것. */
+const stands = (o: O): boolean => o !== O.None && o !== O.AlienGrass && !isTree(o) && o !== O.StoneWall && o !== O.Bedrock;
+
 /** 바위의 높이. 안쪽으로 들어갈수록 높고, 길이 좁은 지하에서는 낮게 둔다. */
 export function cragHeight(world: WorldMap, ground: Ground, x: number, y: number): number {
   let deep = 0;
@@ -86,21 +89,22 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
       put('berry', mx, my, 1.05, 1, r(1) * 6, '#ffffff');
     } else if (what === O.WildGrain) { for (let k = 0; k < 3; k++) put('grain', x + 0.2 + r(k + 1) * 0.6, y + 0.2 + r(k + 5) * 0.6, 1, 1, r(k + 9) * 6, '#ffffff'); }
     else if (what === O.WildMushroom) { for (let k = 0; k < 3; k++) put('cap', x + 0.2 + r(k + 1) * 0.6, y + 0.2 + r(k + 5) * 0.6, 1, 1, r(k + 9) * 6, '#7ff0d8'); if (layer < 0) lamp('#8ff0e0', 3.2, 0.6); }
-    else if (what === O.AlienGrass) { for (let k = 0; k < 6; k++) put('grass', x + r(k + 1), y + r(k + 11), 0.95, 1 + r(k + 21) * 0.7, r(k + 31) * 6, land.gold(mx, my) > 0.5 ? '#d8bf4a' : '#86b24a', 0.85 + r(k + 41) * 0.3); }
+    else if (what === O.AlienGrass) { for (let k = 0; k < 4; k++) put('grass', x + r(k + 1), y + r(k + 11), 0.9, 0.85 + r(k + 21) * 0.55, r(k + 31) * 6, land.gold(mx, my) > 0.5 ? '#d8bf4a' : '#86b24a', 0.85 + r(k + 41) * 0.3); }
 
     if (layer < 0 && what === O.None && r(300) < 0.12 && tile.ground === GroundType.RockFloor) pebble(mx + r(301) - 0.5, my + r(302) - 0.5, 303);
     if (layer < 0 || (layer > 0 && y < TRAINING.SPACE) || (what !== O.None && what !== O.AlienGrass && what !== O.AlienTree) || tile.ground === GroundType.Lava) continue;
     // 꾸밈: 강기슭의 돌과 풀, 턱을 두른 돌, 들판의 풀과 꽃.
     const lawn = tile.ground === GroundType.Grass, gold = land.gold(mx, my) > 0.5, green = gold ? ['#cdb543', '#dcc65a', '#b9a83c'] : ['#6f9f3e', '#87b047', '#4f8a48'];
+    // 챙기거나 쓰는 것이 곁에 있으면 자갈 말고는 두지 않아 묻히지 않게 한다.
+    if (stands(object(x, y)) || AROUND.some(([i, j]) => stands(object(x + i, y + j)))) continue;
     for (let k = 0; k < 9; k++) {
       const px = x + r(100 + k), py = y + r(120 + k), flow = ground.flow(px, py), spin = r(140 + k) * 6.28, pick = r(160 + k), color = green[Math.floor(r(180 + k) * 3)]!;
       if (layer > 0 && scar(px, py) > 0.25) { if (pick < 0.12) pebble(px, py, 200 + k * 4); continue; }
       if (flow > -0.42 && flow < 0.12) { if (pick < 0.4) pebble(px, py, 200 + k * 4); else if (pick < 0.52) put('reed', px, py, 0.9, 0.8, spin, '#a8b04e'); else if (pick < 0.68) put('grass', px, py, 0.9, 0.8, spin, color); }
       else if (flow >= 0.12) { if (pick < 0.03) pebble(px, py, 200 + k * 4, 0.02); }
       else if (flow > -1.15 && !land.burnt(px, py)) {
-        if (pick < 0.5) put('grass', px, py, 1, 1 + r(200 + k) * 0.6, spin, color); else if (pick < 0.66) put('fern', px, py, 1, 1, spin, '#5c9c46');
-        else if (pick < 0.76) put('reed', px, py, 1, 1, spin, '#a8b04e'); else if (pick < 0.86) put(k % 3 ? 'red' : 'violet', px, py, 1, 1, spin, '#ffffff');
-        else if (pick < 0.92) put('bush', px, py, 0.55, 0.5, spin, color);
+        if (pick < 0.3) put('grass', px, py, 0.9, 0.8 + r(200 + k) * 0.5, spin, color); else if (pick < 0.38) put('fern', px, py, 0.9, 0.85, spin, '#5c9c46');
+        else if (pick < 0.44) put('reed', px, py, 0.9, 0.85, spin, '#a8b04e'); else if (pick < 0.47) put(k % 3 ? 'red' : 'violet', px, py, 0.85, 0.8, spin, '#ffffff');
       } else {
         const [rise, sink] = land.rises(px, py), edge = Math.min(Math.abs(rise), Math.abs(sink));
         // 턱은 걸어 넘는 곳이라 돌담 대신 풀로 두른다.
@@ -108,9 +112,9 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
         else if (lawn) {
           // 풀은 무리 지어 자라고 사이는 비워 둔다.
           const patch = smoothNoise(px / 2.6, py / 2.6, 73), bloom = smoothNoise(px / 3.4, py / 3.4, 74);
-          if (patch > 0.52 && pick < 0.48) put('grass', px, py, 0.85, 0.65 + r(200 + k) * 0.55, spin, color, 0.92 + r(260 + k) * 0.2);
-          else if (patch > 0.62 && pick > 0.62 && pick < 0.7) put('fern', px, py, 0.9, 0.85, spin, gold ? '#b0a03c' : '#4f9048');
-          else if (bloom > 0.68 && pick > 0.74) put(bloom > 0.8 ? 'violet' : smoothNoise(px / 9, py / 9, 75) > 0.5 ? 'red' : 'yellow', px, py, 0.85, 0.8, spin, '#ffffff');
+          if (patch > 0.6 && pick < 0.34) put('grass', px, py, 0.8, 0.55 + r(200 + k) * 0.4, spin, color, 0.92 + r(260 + k) * 0.2);
+          else if (patch > 0.66 && pick > 0.62 && pick < 0.66) put('fern', px, py, 0.9, 0.85, spin, gold ? '#b0a03c' : '#4f9048');
+          else if (bloom > 0.72 && pick > 0.9) put(bloom > 0.8 ? 'violet' : smoothNoise(px / 9, py / 9, 75) > 0.5 ? 'red' : 'yellow', px, py, 0.85, 0.8, spin, '#ffffff');
           else if (pick > 0.985) pebble(px, py, 200 + k * 4);
         } else if (pick < 0.05) pebble(px, py, 200 + k * 4);
         else if (pick > 0.97) put('grass', px, py, 0.7, 0.6, spin, '#a89a52');

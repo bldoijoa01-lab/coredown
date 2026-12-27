@@ -337,6 +337,7 @@ export abstract class HudState {
     });
     this.treePanel = new TreePanel(this.root, {
       act: (act, node) => { this.transport.requestTree(act, node); this.update(0, true); },
+      ability: (act, id) => { this.transport.requestAbility(act, id); this.update(0, true); },
       chooseJob: () => this.jobPanel.open(this.transport.getSimulation()),
       beforeOpen: () => { this.showMenu = false; this.integratedModalEl.style.display = 'none'; },
     });

@@ -1,3 +1,4 @@
+import { ABILITY_FX } from '../abilities';
 import { buildingFor, isStockItem, DRAG_BUILDINGS, buildingForItem } from '../build';
 import { HEART, LAKE, DEEP } from '../underground';
 import { VEIN_ORES } from '../industry';
@@ -378,7 +379,8 @@ export abstract class SimGathering extends SimCore {
     const all = unitCount(items);
     for (const y of findsOf(items)) {
       if (p.layer > 0 || got[y.id] || this.gatherLock(y, p.id)) continue;
-      if (this.nestRand(++this.gatherRolls + 977, this.day) >= 1 - (1 - unitChance(y.chance!, all)) ** units) continue;
+      const lucky = Math.min(1, y.chance! * (1 + ABILITY_FX.LUCK_FIND * this.ability('luck', p.id)));
+      if (this.nestRand(++this.gatherRolls + 977, this.day) >= 1 - (1 - unitChance(lucky, all)) ** units) continue;
       got[y.id] = y.count;
       this.addStock(y.id, y.count, this.gatheredLevel(p, y, lv));
       this.emitToast(`✨ ${getItemDefinition(y.id).displayName}을(를) 찾았어요! 팀 창고에 넣었어요.`, p.id);
@@ -399,8 +401,8 @@ export abstract class SimGathering extends SimCore {
     }
     this.learnGather(p, id);
     if (primary && to >= total) {
-      const up = this.boostOf('gather', 1, p.id);
-      if (up > 0 && this.nestRand(++this.gatherRolls + 2203, this.day) < SKILL_FX.GATHER_BONUS * up) amount += 1;
+      const more = SKILL_FX.GATHER_BONUS * this.boostOf('gather', 1, p.id) + ABILITY_FX.LUCK_BONUS * this.ability('luck', p.id);
+      if (more > 0 && this.nestRand(++this.gatherRolls + 2203, this.day) < more) amount += 1;
       const held = slot < 0 ? null : p.inventory.getSlot(slot);
       if (held?.forge?.part) {
         if (this.nestRand(++this.gatherRolls + 1511, this.day) < toolFor(held).bonus) amount += 1;

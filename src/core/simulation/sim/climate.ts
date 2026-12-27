@@ -1,3 +1,4 @@
+import { ABILITY_FX } from '../abilities';
 import { FLOORS, HEART, LAKE } from '../underground';
 import { shelterTotal } from '../../combat/forge';
 import { BALANCE } from '../../config/balance';
@@ -74,7 +75,7 @@ export abstract class SimClimate extends SimGathering {
       p.warned.add(p.climate);
       this.emitToast(`${c.icon} ${c.place}의 ${c.name} — 오래 있으면 체력이 줄어요. ${c.wear}으로 만든 옷이 막아 줘요.`, p.id);
     }
-    p.exposure = Math.min(hold, was + bare * dt);
+    p.exposure = Math.min(hold, was + bare * (1 - ABILITY_FX.STA_CLIMATE * this.ability('sta', p.id)) * dt);
     if (p.exposure < hold) return;
     if (was < hold) this.emitToast(`${c.icon} ${withParticle(c.name, '을', '를')} 더 버티기 힘들어요! 이곳을 벗어나세요.`, p.id);
     // 쉬어도 낫지 않지만 이것만으로 쓰러지지는 않는다. 채집은 끊지 않는다.

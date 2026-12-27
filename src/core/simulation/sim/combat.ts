@@ -1,3 +1,4 @@
+import { ABILITY_FX } from '../abilities';
 import { SIEGE_LEADER } from '../namedRaids';
 import { withArrow } from '../../combat/forge';
 import { FIST, type OnHit, type WeaponDefinition } from '../../combat/weaponCatalog';
@@ -54,6 +55,8 @@ export abstract class SimCombat extends SimExpeditions {
   protected sharpened(p: PlayerState, weapon: WeaponDefinition): WeaponDefinition {
     const hunt = this.boostOf('combat', 0, p.id);
     if (hunt > 0) weapon = { ...weapon, damage: Math.round(weapon.damage * (1 + SKILL_FX.HUNT_DAMAGE * hunt)) };
+    const str = this.ability('str', p.id);
+    if (str > 0) weapon = { ...weapon, damage: Math.round(weapon.damage * (1 + ABILITY_FX.STR_DAMAGE * str)) };
     if (p.perfectSeconds > 0) {
       weapon = { ...weapon, damage: Math.round(weapon.damage * DODGE.DAMAGE) };
       p.perfectSeconds = 0;

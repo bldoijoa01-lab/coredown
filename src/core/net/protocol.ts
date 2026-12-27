@@ -81,6 +81,7 @@ export type PlayerAction =
   | { type: 'modify'; slot: number; mod: string; lv: number }
   | { type: 'choose_job'; job: string }
   | { type: 'tree'; act: string; node?: number }
+  | { type: 'ability'; act: string; id?: string }
   | { type: 'skip_lesson' }
   | { type: 'enter_training' }
   | { type: 'transfer_to_chest'; playerSlotIndex: number }

@@ -2184,6 +2184,15 @@ button.dawn-card:active { transform:translateY(-4px); }
 .tree-xp i { display:block; height:100%; background:#8fbe5c; }
 /* 트리 뒤는 밤하늘 아래 숲 흙: 옅은 점이 박힌 어두운 판. */
 .tree-view { flex:1; min-width:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; background:radial-gradient(circle at 12% 45%, #4d6a3440, transparent 46%), radial-gradient(#ffffff0a 1px, transparent 1.5px) 0 0/14px 14px, #1a110bd0; box-shadow:inset 0 0 0 2px #0c070480; }
+/* 능력치: 여섯 줄. */
+.able-list { display:flex; flex-direction:column; gap:6px; padding:8px; }
+.able-row { display:flex; align-items:center; gap:12px; padding:6px 10px; background:#1d120c8c; }
+.able-name { flex:none; width:128px; display:flex; flex-wrap:wrap; justify-content:space-between; font-size:13px; color:#fff0cf; }
+.able-name b { font-weight:400; color:#ffdb75; }
+.able-name .tree-xp { margin-top:4px; }
+.able-gain { flex:1; min-width:0; font-size:12px; color:#e6cfa6; word-break:keep-all; }
+.able-add { flex:none; width:40px; height:40px; font:inherit; font-size:18px; color:#1d120c; background:#ffdb75; border:0; cursor:pointer; touch-action:manipulation; }
+.able-add:disabled { background:#4b3826; color:#8d7a60; cursor:default; }
 .tree-board { position:relative; width:1358px; height:236px; }
 .tree-board svg { position:absolute; inset:0; shape-rendering:crispEdges; }
 .tree-board path { fill:none; stroke-width:4; }

@@ -1,3 +1,4 @@
+import type { AbilityId } from '../../core';
 import type { ResearchId } from '../../core';
 import type { Forge } from '../../core';
 import { MovementPredictor } from '../../core/net/movementPrediction';
@@ -445,6 +446,10 @@ export class WebRtcHostTransport implements IGameTransport {
   public requestSkipLesson(): void {
     this.sim.skipLesson();
   }
+  public requestAbility(act: 'add' | 'reset', id?: AbilityId): void {
+    this.sim.tryAbility(act, id);
+  }
+
   public requestTree(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void {
     this.sim.tryTree(act, node);
   }
@@ -916,6 +921,10 @@ export class WebRtcClientTransport implements IGameTransport {
   public requestSkipLesson(): void {
     this.sendAction({ type: 'skip_lesson' });
   }
+  public requestAbility(act: 'add' | 'reset', id?: AbilityId): void {
+    this.sendAction({ type: 'ability', act, ...(id === undefined ? {} : { id }) });
+  }
+
   public requestTree(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void {
     this.sendAction({ type: 'tree', act, ...(node === undefined ? {} : { node }) });
   }

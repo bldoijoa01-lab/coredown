@@ -1,3 +1,4 @@
+import type { AbilityId } from '../simulation/abilities';
 import type { ResearchId } from '../simulation/research';
 import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from '../simulation/playerState';
@@ -23,6 +24,7 @@ export interface IGameTransport {
   requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string, extra?: Forge['extra']): void;
   requestChooseJob(job: string): void;
   requestTree(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void;
+  requestAbility(act: 'add' | 'reset', id?: AbilityId): void;
   requestSkipLesson(): void;
   /** 처음 온 사람이 구조선에 탄다. */
   requestTraining(): void;
@@ -124,6 +126,10 @@ export class LocalTransport implements IGameTransport {
   public requestSkipLesson(): void {
     this.sim.skipLesson();
   }
+  public requestAbility(act: 'add' | 'reset', id?: AbilityId): void {
+    this.sim.tryAbility(act, id);
+  }
+
   public requestTree(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void {
     this.sim.tryTree(act, node);
   }

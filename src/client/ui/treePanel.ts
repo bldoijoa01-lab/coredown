@@ -1,7 +1,7 @@
 /** 스탯 트리 창: 왼쪽에서 스탯을 고르면 뿌리에서 가지가 뻗은 트리가 보인다. 칸을 골라 찍고 남은 연구 시간을 본다. */
 import { isTouchDevice, touchWording } from '../input/touchControls';
 import {
-  COOK, ItemId, SMALLS, STATS, STAT_IDS, STAT_TOP, TREE, TREE_TABLE, isOpen, ownPicks, treeNode, resetWait, statXpFor, stepsOf, unlocked, type GameSimulation, type PickBlock, type StatId, type TreeNode,
+  ABILITIES, ABILITY, ABILITY_IDS, abilityWait, COOK, ItemId, SMALLS, STATS, STAT_IDS, STAT_TOP, TREE, TREE_TABLE, isOpen, ownPicks, treeNode, resetWait, statXpFor, stepsOf, unlocked, type AbilityId, type GameSimulation, type PickBlock, type StatId, type TreeNode,
 } from '../../core';
 import { getHudIconUrl, getItemIconUrl, type HudIconKind } from './pixelUiSprites';
 
@@ -32,14 +32,14 @@ export function nodeSpot(band: number, slot: number): readonly [number, number] 
 }
 const ROOT = [22, trunk(-1)] as const;
 
-export interface TreeActions { act(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void; chooseJob(): void; beforeOpen(): void }
+export interface TreeActions { act(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void; ability(act: 'add' | 'reset', id?: AbilityId): void; chooseJob(): void; beforeOpen(): void }
 
 export class TreePanel {
   private readonly root = document.createElement('section');
   private world: unknown = null;
   private sig = '';
   private at: number | null = null;
-  private stat: StatId | null = null;
+  private stat: StatId | 'able' | null = null;
   private asking = false;
 
   constructor(parent: HTMLElement, private readonly on: TreeActions) {
@@ -65,7 +65,7 @@ export class TreePanel {
     if (!this.isOpen) return;
     if (!sim.nights) { this.close(); return; }
     const tree = sim.treeOf(), now = sim.wallNow();
-    const sig = JSON.stringify([tree, STAT_IDS.map((id) => Math.floor(sim.statXp(id))), sim.jobOf(), sim.cookLevel(), this.at, this.stat, this.asking, resetWait(tree, now) > 0]);
+    const sig = JSON.stringify([tree, STAT_IDS.map((id) => Math.floor(sim.statXp(id))), sim.jobOf(), sim.cookLevel(), this.at, this.stat, this.asking, resetWait(tree, now) > 0, sim.abilitiesOf(), sim.abilityPoints(), abilityWait(sim.abilitiesOf(), now) > 0]);
     if (sig !== this.sig) { this.sig = sig; this.draw(sim, now); }
     for (const t of this.root.querySelectorAll<HTMLElement>('[data-end]')) {
       const text = spanText(Number(t.dataset.end) - now);
@@ -100,12 +100,51 @@ export class TreePanel {
       tab.setAttribute('aria-pressed', String(id === stat));
       tabs.append(tab);
     }
-    view.append(this.board(sim, stat));
+    const free = sim.abilityPoints(), able = button(stat === 'able' ? 'on' : '', '', () => { this.stat = 'able'; this.at = null; this.asking = false; this.update(sim); });
+    able.append(el('span', '', '💪 능력치'), el('b', '', free ? `+${free}` : ''));
+    able.title = '플레이어 레벨이 오를 때 받는 점수를 나눠 찍어요';
+    able.dataset.key = 'able';
+    able.setAttribute('aria-pressed', String(stat === 'able'));
+    tabs.append(able);
+    view.append(stat === 'able' ? this.abilities(sim) : this.board(sim, stat));
     list.append(tabs, view);
-    box.append(list, this.foot(sim, now));
+    box.append(list, stat === 'able' ? this.abilityFoot(sim, now) : this.foot(sim, now));
     this.root.replaceChildren(box);
     view.scrollLeft = scroll;
     if (focus) this.root.querySelector<HTMLElement>(`[data-key="${focus}"]`)?.focus({ preventScroll: true });
+  }
+
+  /** 여섯 능력치: 이름, 지금 덤, 찍은 칸, 하나 넣기. */
+  private abilities(sim: GameSimulation): HTMLElement {
+    const list = el('div', 'able-list'), free = sim.abilityPoints();
+    for (const id of ABILITY_IDS) {
+      const spec = ABILITIES[id], n = sim.ability(id), row = el('div', 'able-row'), name = el('div', 'able-name'), bar = el('div', 'tree-xp'), fill = el('i');
+      fill.style.width = `${(n / ABILITY.TOP) * 100}%`;
+      bar.append(fill);
+      name.append(el('span', '', `${spec.icon} ${spec.name}`), el('b', '', `${n}/${ABILITY.TOP}`), bar);
+      const add = button('able-add', '+', () => this.on.ability('add', id));
+      add.disabled = !free || n >= ABILITY.TOP;
+      add.dataset.key = `able-${id}`;
+      add.setAttribute('aria-label', `${spec.name} 올리기`);
+      row.append(name, el('span', 'able-gain', n ? spec.gains(n) : `1점마다 ${spec.gains(1)}`), add);
+      list.append(row);
+    }
+    return list;
+  }
+
+  private abilityFoot(sim: GameSimulation, now: number): HTMLElement {
+    const foot = el('footer'), line = el('div', 'tree-line'), text = el('div'), under = el('div', 'tree-under');
+    const mine = sim.abilitiesOf(), free = sim.abilityPoints(), wait = abilityWait(mine, now);
+    text.append(el('b', '', `남은 점수 ${free}`), el('span', '', `플레이어 레벨 ${sim.playerLevel()}. 레벨이 오를 때마다 ${ABILITY.PER_LEVEL}점을 받아요. 바로 적용돼요.`));
+    line.append(text);
+    if (wait) { const later = el('small', '', '다시 찍기까지 '), left = el('i'); left.dataset.end = String(now + wait); later.append(left); under.append(later); }
+    else if (Object.values(mine?.points ?? {}).some(Boolean)) under.append(button(this.asking ? 'sure' : '', this.asking ? '정말 모두 돌려받기 (하루 한 번)' : '다시 찍기', () => {
+      if (this.asking) this.on.ability('reset');
+      this.asking = !this.asking;
+      this.update(sim);
+    }));
+    foot.append(line, under);
+    return foot;
   }
 
   /** 뿌리에서 가지가 갈라졌다가 큰 칸에서 다시 모이는 트리. */
@@ -156,7 +195,7 @@ export class TreePanel {
     const foot = el('footer'), line = el('div', 'tree-line'), text = el('div'), tree = sim.treeOf(), x = this.at === null ? undefined : treeNode(this.at);
     const word = (t: string): string => (isTouchDevice() ? touchWording(t) : t);
     if (!x) {
-      const id = this.stat ?? 'combat', level = sim.statLevel(id), title = el('b', '', `${STATS[id].name} ${level}`);
+      const id = this.stat && this.stat !== 'able' ? this.stat : 'combat', level = sim.statLevel(id), title = el('b', '', `${STATS[id].name} ${level}`);
       if (level < STAT_TOP) title.append(el('small', '', `다음 레벨까지 ${Math.ceil(statXpFor(level + 1) - sim.statXp(id))}`));
       text.append(title, el('span', '', `${STATS[id].how}. ${sim.treeReady() ? '빛나는 칸을 눌러 찍어요.' : '레벨이 오르면 포인트를 받아요.'}`));
     }
