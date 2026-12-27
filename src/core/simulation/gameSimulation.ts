@@ -192,7 +192,7 @@ export class GameSimulation extends SimEnemies {
     this.tickAssemblers(safeDt);
     this.tickFirstDay();
     this.tickLessons(safeDt);
-    this.tickTrees(safeDt);
+    this.tickBooks(safeDt);
     this.tickResearch(safeDt);
     this.tickOutposts(safeDt);
     this.tickDayEvents(safeDt);

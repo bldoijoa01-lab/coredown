@@ -22,7 +22,7 @@ export class Stage1Hud extends HudRaidReport {
   public toggleMenu(): void {
     this.hideRaidReport();
     this.jobPanel.close();
-    this.treePanel.close();
+    this.skillPanel.close();
     this.dawnPanel.close();
     if (this.showFullMap) this.toggleFullMap();
     this.showMenu = !this.showMenu;
@@ -36,7 +36,7 @@ export class Stage1Hud extends HudRaidReport {
     this.showFullMap = !this.showFullMap;
     this.hideRaidReport();
     this.jobPanel.close();
-    this.treePanel.close();
+    this.skillPanel.close();
     this.dawnPanel.close();
     this.mapFocus = null;
     this.mapPan = null;
@@ -75,7 +75,7 @@ export class Stage1Hud extends HudRaidReport {
   public dismissOverlay(): boolean {
     if (this.handbook.isOpen) this.handbook.close();
     else if (this.buildingPanel.close()) return true;
-    else if (this.treePanel.isOpen) this.treePanel.close();
+    else if (this.skillPanel.isOpen) this.skillPanel.close();
     else if (this.jobPanel.isOpen) this.jobPanel.close();
     else if (this.dawnPanel.isOpen) this.dawnPanel.close();
     else if (this.advancements.isOpen) this.advancements.close();
@@ -88,7 +88,7 @@ export class Stage1Hud extends HudRaidReport {
 
   /** 가방·설비·지도 창이 열려 있으면 터치 조작을 감춘다. */
   public hasBlockingPanel(): boolean {
-    return this.dawnPanel.isOpen || this.jobPanel.isOpen || this.treePanel.isOpen || this.showMenu || this.showFullMap || this.advancements.isOpen || this.handbook.isOpen || this.hasOpenFacility();
+    return this.dawnPanel.isOpen || this.jobPanel.isOpen || this.skillPanel.isOpen || this.showMenu || this.showFullMap || this.advancements.isOpen || this.handbook.isOpen || this.hasOpenFacility();
   }
 
   public toggleAdvancements(): void {
@@ -120,7 +120,7 @@ export class Stage1Hud extends HudRaidReport {
   public closePanels(): void {
     this.handbook.close();
     this.jobPanel.close();
-    this.treePanel.close();
+    this.skillPanel.close();
     this.dawnPanel.close();
     this.advancements.close();
     this.hideRaidReport();
@@ -171,7 +171,7 @@ export class Stage1Hud extends HudRaidReport {
     this.renderRaidReport(sim);
     this.dawnPanel.update(sim, sim.phase !== GamePhase.ActiveDefense || sim.player.layer > 0 || !this.reportPanel.hidden || (this.hasBlockingPanel() && !this.dawnPanel.isOpen) ||
       sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer));
-    this.treePanel.update(sim);
+    this.skillPanel.update(sim);
     this.jobPanel.update(sim, sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory || !!document.querySelector('.intro-cut:not(.out)') || !this.reportPanel.hidden || this.hasBlockingPanel() || (sim.player.layer <= 0 && (!!sim.nights?.dawn || sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer))));
     this.advancements.update(sim.world, sim.guideFlags);
     this.root.classList.toggle('show-dock', this.showMenu || sim.player.hp < sim.player.maxHp || !!(sim.coreState && sim.coreState.hp < sim.coreState.maxHp));

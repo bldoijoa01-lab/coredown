@@ -8,7 +8,7 @@ import { type TileCoord } from '../../world/coords';
 import { TileObjectType } from '../../world/types';
 import { WILD } from '../wildlife';
 import { BOSS, BOSS_NAMES, withParticle } from '../bosses';
-import { SKILL_FX, STAT_XP } from '../skills';
+import { STAT_XP } from '../skills';
 import type { EnemyDamagedEvent, EnemyEntity, ProjectileEntity } from '../entities';
 import { PlayerState } from '../playerState';
 import { CARD_FX } from '../dawnCards';
@@ -44,6 +44,12 @@ export abstract class SimCombat extends SimExpeditions {
     if (heal) p.hp = Math.min(p.maxHp, p.hp + Math.round(heal));
   }
 
+  /** 원거리 ‘화살 아낌’: 그 확률로 화살을 쓰지 않는다. */
+  protected sparesArrow(p: PlayerState): boolean {
+    const chance = this.perk('ranged', 1, p.id);
+    return chance > 0 && this.nestRand(++this.gatherRolls + 4057, this.day) < chance;
+  }
+
   protected fistReaches(p: PlayerState): boolean {
     const touches = (o: { x: number; y: number; layer: number; radius: number }): boolean =>
       o.layer === p.layer && Math.hypot(o.x - p.x, o.y - p.y) <= FIST.range + o.radius
@@ -51,10 +57,10 @@ export abstract class SimCombat extends SimExpeditions {
     return this.enemies.some((e) => !e.burrowed && touches(e)) || this.nests.some(touches);
   }
 
-  /** 전투 스탯의 덤과, 아슬아슬하게 피한 뒤 첫 공격의 덤을 얹는다. */
+  /** 근접·원거리의 피해 강화와, 아슬아슬하게 피한 뒤 첫 공격의 덤을 얹는다. */
   protected sharpened(p: PlayerState, weapon: WeaponDefinition): WeaponDefinition {
-    const hunt = this.boostOf('combat', 0, p.id);
-    if (hunt > 0) weapon = { ...weapon, damage: Math.round(weapon.damage * (1 + SKILL_FX.HUNT_DAMAGE * hunt)) };
+    const trained = this.perk(weapon.kind === 'ranged' ? 'ranged' : 'melee', 0, p.id);
+    if (trained > 0) weapon = { ...weapon, damage: Math.round(weapon.damage * (1 + trained)) };
     const str = this.ability('str', p.id);
     if (str > 0) weapon = { ...weapon, damage: Math.round(weapon.damage * (1 + ABILITY_FX.STR_DAMAGE * str)) };
     if (p.perfectSeconds > 0) {
@@ -107,7 +113,7 @@ export abstract class SimCombat extends SimExpeditions {
       // 가방에서 가장 앞에 있는 화살을 쏜다.
       const ammoSlot = weapon.ammoId === ItemId.None ? -1 : p.inventory.getSlotsSnapshot().findIndex((s) => s.id === weapon.ammoId);
       const arrow = ammoSlot < 0 ? null : p.inventory.getSlot(ammoSlot);
-      if (weapon.ammoId !== ItemId.None && !(arrow && (this.savesAmmo() || p.inventory.removeAt(ammoSlot, 1)))) {
+      if (weapon.ammoId !== ItemId.None && !(arrow && (this.savesAmmo() || this.sparesArrow(p) || p.inventory.removeAt(ammoSlot, 1)))) {
         this.emitToast(`${getItemDefinition(weapon.ammoId).displayName}이 부족합니다!`, p.id);
         p.attackCooldownTimer = 0.35;
         return;
@@ -449,7 +455,7 @@ export abstract class SimCombat extends SimExpeditions {
       ? Math.max(1, Math.round(rawDamage * (blocked ? (stone ? BOSS.COLOSSUS_FRONT : BALANCE.TANK_FRONT_DAMAGE_MULT) : 1) * (enemy.modifiers?.includes('armored') ? BALANCE.NEST_MOD_ARMORED_DAMAGE_MULT : 1)))
       : rawDamage;
     const fighter = hunter && enemy.lastBy ? this.players.get(enemy.lastBy) : undefined;
-    if (fighter) this.train(fighter, 'combat', Math.min(damage, Math.max(0, enemy.hp)) * STAT_XP.DAMAGE, this.shooting ? 'ranged' : 'melee');
+    if (fighter) this.train(fighter, this.shooting ? 'ranged' : 'melee', Math.min(damage, Math.max(0, enemy.hp)) * STAT_XP.DAMAGE);
     enemy.hp -= damage;
     if (!enemy.leader && !enemy.den && !enemy.hive && !enemy.warden && enemy.hp > 0 && enemy.hp < enemy.maxHp * CARD_FX.EXECUTE_BELOW && this.hasCard('execute')) enemy.hp = 0;
     enemy.hurtFlashTimer = 0.16;
@@ -465,7 +471,7 @@ export abstract class SimCombat extends SimExpeditions {
         const killer = !enemy.wild && enemy.hunted && enemy.lastBy ? this.players.get(enemy.lastBy)?.name : undefined;
         if (killer && this.nights) (this.nights.tally ??= {})[killer] = (this.nights.tally[killer] ?? 0) + 1;
         this.learnFight(enemy, fighter);
-        if (fighter) this.train(fighter, 'combat', enemy.boss || enemy.den || enemy.hive || enemy.warden || enemy.leader ? STAT_XP.KILL_BIG : enemy.wild ? STAT_XP.KILL_WILD : STAT_XP.KILL, this.shooting ? 'ranged' : 'melee');
+        if (fighter) this.train(fighter, this.shooting ? 'ranged' : 'melee', enemy.boss || enemy.den || enemy.hive || enemy.warden || enemy.leader ? STAT_XP.KILL_BIG : enemy.wild ? STAT_XP.KILL_WILD : STAT_XP.KILL);
         killed = true;
         // 둥지 여왕은 심장이 바로 창고로 간다. 모체의 전용 재료는 나오지 않는다.
         if (!enemy.hive && (enemy.hunted || enemy.boss || enemy.den)) this.leaveCarcass(enemy);

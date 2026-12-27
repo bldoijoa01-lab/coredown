@@ -21,7 +21,8 @@ import { type WeaponDefinition } from '../../combat/weaponCatalog';
 import { type CraftingRecipe, CraftResult } from '../../items/craftingSystem';
 import { ItemCategory, ItemId, ToolKind, getItemDefinition, type ItemStack, type Forge } from '../../items/itemTypes';
 import { getTechDefinition } from '../../items/researchCatalog';
-import { CRAFT_FX, STAT_XP, processNeed, unlockName } from '../skills';
+import { CRAFT_FX, STAT_XP } from '../skills';
+import { processNeed, unlockText } from '../skillBook';
 import { PlayerState } from '../playerState';
 import { SimBuilding } from './building';
 
@@ -40,12 +41,12 @@ export abstract class SimCrafting extends SimBuilding {
     this.spendChips(recipe.chips ?? 0);
     if (seconds) {
       const at = this.nearestBench(p, recipe.station!);
-      (this.nights!.orders ??= []).push({ id: recipe.id, owner: p.id, ...this.timed(seconds, 'craft', p.id), used, ...(at ? { at } : {}) });
+      (this.nights!.orders ??= []).push({ id: recipe.id, owner: p.id, ...this.timed(seconds, 'smith', p.id), used, ...(at ? { at } : {}) });
       this.noteNearWorkshops(p.id);
     } else {
       p.inventory.addItem(recipe.outputId, recipe.outputCount);
       if (getItemDefinition(recipe.outputId).category === ItemCategory.Food) this.learnCook(p);
-      else this.train(p, 'craft', getItemDefinition(recipe.outputId).maxStack > 1 ? STAT_XP.SMALL : STAT_XP.BASIC, 'smith');
+      else this.train(p, 'smith', getItemDefinition(recipe.outputId).maxStack > 1 ? STAT_XP.SMALL : STAT_XP.BASIC);
     }
     return CraftResult.Success;
   }
@@ -60,17 +61,17 @@ export abstract class SimCrafting extends SimBuilding {
     const station = stationOf(spec, mats);
     if (station && !this.nearStations(p.id).has(station)) return fail(`${BENCH_NAMES[station === 'elite' ? 3 : station === 'advanced' ? 2 : 1]} 곁에서만 만들 수 있어요.`);
     const need = this.craftNeed(spec, p.id);
-    if (need) return fail(`${spec.name}은(는) 스탯에서 ‘${unlockName(...need)}’ 칸을 열어야 만들 수 있어요.`);
+    if (need) return fail(`${spec.name}은(는) 스킬 창에서 ${unlockText(...need)}을(를) 배워야 만들 수 있어요.`);
     if ((spec.chips ?? 0) > this.chips) return fail(`고대 칩 ${spec.chips}개가 필요해요. 원정 상자나 추락 화물에서 찾아요.`);
     const extra = rawExtra && typeof rawExtra === 'object' ? { id: rawExtra.id, lv: clampLevel(rawExtra.lv) } : null;
-    if (extra && (!this.hasUnlock('craft', CRAFT_FX.SLOT_AT, p.id) || !fitsExtra(spec, extra.id))) return false;
+    if (extra && (!this.hasUnlock('smith', CRAFT_FX.SLOT_AT, p.id) || !fitsExtra(spec, extra.id))) return false;
     const cost = assembleCost(spec, mats, lvs, extra && { ...extra, count: extraCost(extra.id) });
     const short = this.shortOf(cost, p.id);
     if (short) return fail(`재료 부족: ${getItemDefinition(short.id).displayName}${short.lv && short.lv > 1 ? ` Lv${short.lv}` : ''} ${short.count}개 필요`);
-    const seconds = this.gearSeconds({ station, seconds: spec.seconds }), level = this.craftQuality(p.id);
-    const lasting = wearsOut(spec), max = lasting ? durabilityOf(spec, { mats, lvs }, this.craftLasting(p.id)) : 0;
+    const seconds = this.gearSeconds({ station, seconds: spec.seconds }), craft = spec.kind === 'wear' ? 'tailor' : 'smith', level = this.craftQuality(craft, p.id);
+    const lasting = wearsOut(spec), max = lasting ? durabilityOf(spec, { mats, lvs }, this.craftLasting(craft, p.id)) : 0;
     const name = lasting && typeof rawName === 'string' ? Array.from(rawName.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()).slice(0, 12).join('') : '';
-    const forge: Forge = { mats: [...mats], ...(lvs.some((lv) => lv > 1) ? { lvs } : {}), by: p.name, ...(name ? { name } : {}), ...(this.hasUnlock('craft', CRAFT_FX.KEEN_AT, p.id) && (lasting || spec.kind === 'arrow') ? { keen: true as const } : {}), ...(extra ? { extra } : {}), ...(lasting ? { part: { prep: 0, level, dur: max, max } } : {}), ...(spec.kind === 'food' && this.cookLevel(p.id) > 1 ? { cook: this.cookLevel(p.id) } : {}) };
+    const forge: Forge = { mats: [...mats], ...(lvs.some((lv) => lv > 1) ? { lvs } : {}), by: p.name, ...(name ? { name } : {}), ...(this.hasUnlock('smith', CRAFT_FX.KEEN_AT, p.id) && (lasting || spec.kind === 'arrow') ? { keen: true as const } : {}), ...(extra ? { extra } : {}), ...(lasting ? { part: { prep: 0, level, dur: max, max } } : {}), ...(spec.kind === 'food' ? this.chefOf(p.id) : {}) };
     const made: ItemStack = { id: craftedItem(spec, mats), count: spec.count ?? 1, forge };
     if (seconds && (this.nights!.orders?.length ?? 0) >= ORDER_CAP) return fail(`예약은 ${ORDER_CAP}개까지예요.`);
     if (!seconds && !p.inventory.canFitStack(made)) return fail('가방에 빈칸이 필요해요.');
@@ -78,12 +79,12 @@ export abstract class SimCrafting extends SimBuilding {
     this.spendChips(spec.chips ?? 0);
     if (seconds) {
       const at = this.nearestBench(p, station!);
-      (this.nights!.orders ??= []).push({ id: `arm:${spec.id}`, owner: p.id, ...this.timed(seconds, 'craft', p.id), used, ...(at ? { at } : {}), forge });
+      (this.nights!.orders ??= []).push({ id: `arm:${spec.id}`, owner: p.id, ...this.timed(seconds, craft, p.id), used, ...(at ? { at } : {}), forge });
       this.noteNearWorkshops(p.id);
     } else {
       p.inventory.addStack({ ...made, forge: this.masterwork(p, forge) });
       if (spec.kind === 'food') this.learnCook(p);
-      else this.train(p, 'craft', spec.kind === 'arrow' ? STAT_XP.SMALL : STAT_XP.BASIC, spec.kind === 'wear' ? 'tailor' : 'smith');
+      else this.train(p, spec.kind === 'wear' ? 'tailor' : 'smith', spec.kind === 'arrow' ? STAT_XP.SMALL : STAT_XP.BASIC);
     }
     if (spec.id === 'spear' && p.layer <= 0) this.guideFlags.add('craft:wood_spear');
     if (spec.id === 'pickaxe') this.guideFlags.add('craft:stone_pickaxe');
@@ -92,10 +93,16 @@ export abstract class SimCrafting extends SimBuilding {
     return true;
   }
 
+  /** 요리의 강화가 음식에 남기는 덤: [효과 시간, 회복]. */
+  protected chefOf(playerId: string): { chef?: readonly [number, number] } {
+    const chef = [this.perk('cook', 0, playerId), this.perk('cook', 1, playerId)] as const;
+    return chef[0] || chef[1] ? { chef } : {};
+  }
+
   /** 다 만든 순간에 걸작인지 정한다(제작 60). 예약을 취소하며 다시 굴릴 수 없게 미리 정하지 않는다. */
   protected masterwork(p: PlayerState, forge: Forge): Forge {
     const part = forge.part;
-    if (!part || !this.hasUnlock('craft', CRAFT_FX.MASTER_AT, p.id) || this.nestRand(++this.wildRolls + 8821, this.day) >= MASTERWORK.CHANCE) return forge;
+    if (!part || !this.hasUnlock('smith', CRAFT_FX.MASTER_AT, p.id) || this.nestRand(++this.wildRolls + 8821, this.day) >= MASTERWORK.CHANCE) return forge;
     const max = Math.round(part.max * MASTERWORK.DUR);
     this.emitToast('★ 걸작이 나왔어요! 훨씬 세고 오래가요.', p.id);
     return { ...forge, master: true, part: { ...part, dur: max, max } };
@@ -110,12 +117,13 @@ export abstract class SimCrafting extends SimBuilding {
     if (!this.nearStations(p.id).has('workshop')) return fail('제작소 곁에서 손질할 수 있어요.');
     if (!this.canProcess(spec, p.id)) return fail(`‘${spec.name}’는 ${processNeed(spec)} 할 수 있어요.`);
     if ((this.nights.orders?.length ?? 0) >= ORDER_CAP) return fail(`예약은 ${ORDER_CAP}개까지예요.`);
-    if (this.teamCount(from, p.id, lv) < spec.cost * n) return fail(`재료 부족: ${getItemDefinition(from).displayName} ${spec.cost * n}개 필요`);
+    const main = this.processCost(spec, n, p.id);
+    if (this.teamCount(from, p.id, lv) < main) return fail(`재료 부족: ${getItemDefinition(from).displayName} ${main}개 필요`);
     const more = (spec.also ?? []).map((a) => ({ id: a.id, count: a.count * n })), short = this.shortOf(more, p.id);
     if (short) return fail(`재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`);
-    const used = this.spend(p, [{ id: from, count: spec.cost * n, lv }, ...more]);
+    const used = this.spend(p, [{ id: from, count: main, lv }, ...more]);
     const at = this.nearestBench(p, 'workshop');
-    (this.nights.orders ??= []).push({ id: `prep:${spec.id}`, owner: p.id, ...this.timed(spec.seconds * n, 'craft', p.id), n, lv, used, ...(at ? { at } : {}) });
+    (this.nights.orders ??= []).push({ id: `prep:${spec.id}`, owner: p.id, ...this.timed(spec.seconds * n, 'process', p.id), n, lv, used, ...(at ? { at } : {}) });
     this.noteNearWorkshops(p.id);
     this.threat.addActivity(0.2);
     return true;
@@ -144,7 +152,7 @@ export abstract class SimCrafting extends SimBuilding {
     const stack = p.inventory.getSlot(slot), spec = craftedByItem(stack.id), lv = clampLevel(level);
     if (!stack.forge || !canMod(stack) || !fitsMod(spec, mod)) return false;
     const fail = (text: string): false => { this.emitToast(text, p.id); return false; };
-    if (!this.hasUnlock('craft', mod.level, p.id)) return fail(`‘${mod.name}’는 스탯에서 제작 ${mod.level}의 칸을 열어야 할 수 있어요.`);
+    if (!this.hasUnlock(mod.need[0], mod.need[1], p.id)) return fail(`‘${mod.name}’는 스킬 창에서 ${unlockText(...mod.need)}을(를) 배워야 할 수 있어요.`);
     if (!this.nearStations(p.id).has('workshop')) return fail('제작소 곁에서 개조할 수 있어요.');
     if (stack.forge.mod?.id === mod.id && stack.forge.mod.lv === lv) return fail('이미 그렇게 개조했어요.');
     const tool = this.modTool(p);
@@ -154,7 +162,7 @@ export abstract class SimCrafting extends SimBuilding {
     this.spend(p, cost);
     p.inventory.setSlot(slot, { ...stack, forge: { ...stack.forge, mod: { id: mod.id, lv } } });
     this.wearDown(p, tool, p.inventory.getSlot(tool), '개조하던 도구가 다 닳았어요. C의 ‘골라 만들기’에서 고치세요.');
-    this.train(p, 'craft', STAT_XP.SMALL, mod.on === 'weapon' ? 'smith' : 'tailor');
+    this.train(p, mod.on === 'weapon' ? 'smith' : 'tailor', STAT_XP.SMALL);
     this.emitToast(`🔧 ${mod.name} 완성! ${modText(mod, lv)}`, p.id);
     this.threat.addActivity(0.2);
     return true;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GameSimulation, ItemId, MODS, NEW_WORLD_LAYOUT, STATS, deserializeSimulation, guardMultiplier, packFor, serializeSimulation, weaponFor, wearShelter, type Forge } from '../src/core';
+import { GameSimulation, ItemId, MODS, NEW_WORLD_LAYOUT, nodesOf, deserializeSimulation, guardMultiplier, packFor, serializeSimulation, weaponFor, wearShelter, type Forge } from '../src/core';
 import { applyClientAction } from '../src/core/net/mirrorState';
 import { TileObjectType } from '../src/core/world/types';
 import { setLevel } from './statHelper';
@@ -79,7 +79,7 @@ describe('개조', () => {
     expect(loaded.player.inventory.getSlot(0).forge!.mod).toEqual({ id: 'ivory', lv: 1 });
   });
 
-  it('여는 칸마다 스탯 설명에 보인다', () => {
-    for (const m of MODS) expect(STATS.craft.unlocks.find((u) => u.level === m.level)?.desc).toContain(m.name);
+  it('딸려 여는 해금의 설명에 보인다', () => {
+    for (const m of MODS) expect(nodesOf(m.need[0]).find((x) => x.kind === 'unlock' && x.level === m.need[1])?.desc).toContain(m.name);
   });
 });

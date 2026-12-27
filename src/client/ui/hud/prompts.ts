@@ -76,8 +76,8 @@ export abstract class HudPrompts extends HudFacilities {
     const { layer } = sim.player;
     for (const dy of [0, 1, -1]) {
       const at = { x: Math.floor(x), y: Math.floor(y) + dy, layer }, job = sim.lockerAt(at.x, at.y, layer), thing = cabinThingAt(at.x, at.y);
-      if ((!job && !thing) || !sim.isWithinReach(at)) continue;
-      if (job) { this.cabinTalk.close(); this.jobPanel.open(sim, job); return null; }
+      if ((job === null && !thing) || !sim.isWithinReach(at)) continue;
+      if (job !== null) { this.cabinTalk.close(); this.jobPanel.open(sim, job); return null; }
       this.cabinTalk.open(sim, thing!);
       return thing!.gift ? { x: at.x + 0.5, y: at.y + 0.5 } : null;
     }

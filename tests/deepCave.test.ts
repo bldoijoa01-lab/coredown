@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEEP, GameSimulation, ItemId, NEW_WORLD_LAYOUT, SKILLS, TREE_TABLE, TileObjectType, WARDEN_LOOT, createTileWithObject, deserializeSimulation, serializeSimulation,
-  type ItemStack, type StatId,
+  DEEP, GameSimulation, ItemId, NEW_WORLD_LAYOUT, SKILLS, TileObjectType, WARDEN_LOOT, createTileWithObject, deserializeSimulation, serializeSimulation,
+  type ItemStack, type CatId,
 } from '../src/core';
 import { trimSlots, wearFor, wornTotal } from '../src/core/combat/forge';
 import { findCrafted, type CraftedType } from '../src/core/combat/crafted';
 import { applyStatePacket, buildStatePacket } from '../src/core/net/mirrorState';
 import { DEFENSE } from '../src/core/simulation/build';
-import { cloneNights, resumeNights } from '../src/core/simulation/nightRaids';
 import { setLevel } from './statHelper';
 
 const world = () => {
@@ -45,7 +44,7 @@ describe('지하 2층 검은 굴', () => {
 
     const loaded = deserializeSimulation(save(sim));
     expect([loaded.player.layer, loaded.elevator!.deep, loaded.world.getTile({ ...shaft, layer: DEEP.LAYER }).object]).toEqual([DEEP.LAYER, true, TileObjectType.DeepShaft]);
-    (sim.nights!.stats as Record<string, number>) = {};
+    sim.nights!.disciplines = {};
     use();
     expect(p.layer).toBe(-1);
     use();
@@ -124,17 +123,8 @@ describe('지하 2층 검은 굴', () => {
 });
 
 describe('40레벨 해금', () => {
-  it('옛 번호로 줄 세운 연구를 새 번호로 옮기고 찍은 칸은 그대로 둔다', () => {
-    const { sim } = world(), n = cloneNights(sim.nights!);
-    n.trees = { 'tree:a': { open: [15, 0, 3, 0], queue: [[24 + 4, 100], [72 + 23, 200]], gift: 0 } as never };
-    const tree = resumeNights(n).trees!['tree:a']!;
-    expect([tree.v, tree.open]).toEqual([2, [15, 0, 3, 0]]);
-    expect(tree.queue.map(([id]) => { const x = TREE_TABLE.find((c) => c.n === id)!; return [x.stat, x.level, x.slot]; })).toEqual([['craft', 10, 0], ['gather', 30, 3]]);
-    expect(resumeNights({ ...n, trees: { 'tree:a': tree } }).trees!['tree:a']!.queue).toEqual(tree.queue);
-  });
-
-  const need: [CraftedType, StatId, number][] = [['twin_blades', 'combat', 35], ['hat', 'craft', 35], ['gloves', 'craft', 35], ['shoes', 'craft', 40]];
-  it.each(need)('%s는 스탯 칸을 열어야 만든다', (id, stat, level) => {
+  const need: [CraftedType, CatId, number][] = [['twin_blades', 'melee', 35], ['hat', 'tailor', 35], ['gloves', 'tailor', 35], ['shoes', 'tailor', 40]];
+  it.each(need)('%s는 배워야 만든다', (id, stat, level) => {
     const { sim } = world();
     setLevel(sim, stat, level - 5);
     expect(sim.craftNeed(findCrafted(id)!)).toEqual([stat, level]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GameSimulation, ItemId, LESSON, lessonKey, NEW_WORLD_LAYOUT, PLAYER_LEVEL, STAT_IDS, TRAINING, TileObjectType, createEmptyInput, createTileWithObject, deserializeSimulation, levelKey, levelXpFor, playerLevelOf, serializeSimulation, type PlayerInputState,
+  GameSimulation, ItemId, LESSON, lessonKey, NEW_WORLD_LAYOUT, PLAYER_LEVEL, TRAINING, TileObjectType, createEmptyInput, createTileWithObject, deserializeSimulation, levelKey, levelXpFor, statXpFor, playerLevelOf, serializeSimulation, type PlayerInputState,
 } from '../src/core';
 import { applyClientAction } from '../src/core/net/mirrorState';
 import { findsOf, sureOf } from '../src/core/simulation/gathering';
@@ -18,7 +18,7 @@ describe('시작 이야기의 땅', () => {
     expect(sim.enterTraining()).toBe(true);
     expect([p.layer, sim.inCabin(), sim.lessonOf()]).toEqual([1, true, 'job']);
     const { CABIN } = TRAINING, inFront = CABIN.y + 1 - CABIN.HALF_H;
-    expect(CABIN.LOCKERS.map((x) => sim.lockerAt(x + 0.5, inFront + 0.5, 1))).toEqual([...STAT_IDS]);
+    expect(CABIN.LOCKERS.map((x) => sim.lockerAt(x + 0.5, inFront + 0.5, 1))).toEqual([0, 1, 2, 3]);
     // 객실 밖은 우주라 나갈 수 없다.
     for (const way of [{ moveX: 1 }, { moveY: 1 }, { moveX: -1 }, { moveY: -1 }] as const) { run(sim, 4, way); expect(p.x > CABIN.LEFT && p.x < CABIN.RIGHT + 1 && Math.abs(p.y - CABIN.y - 0.5) < CABIN.HALF_H).toBe(true); }
     const epoch = p.moveEpoch;
@@ -65,7 +65,7 @@ describe('시작 이야기의 땅', () => {
   it('사람마다 따로 쓰고, 훈련 중인 사람은 습격 규모와 투표에서 뺀다', () => {
     const sim = fresh();
     sim['activateShipBase'](sim.player);
-    sim.tryChooseJob('combat');
+    sim.tryChooseJob('melee');
     sim.skipLesson();
     for (const id of ['b', 'c']) { sim.addOrReconnectPlayer(id, id); applyClientAction(sim, id, { type: 'enter_training' }); }
     const [b, c] = ['b', 'c'].map((id) => sim.getPlayer(id)!);
@@ -90,7 +90,7 @@ describe('시작 이야기의 땅', () => {
     const sim = fresh();
     sim.enterTraining();
     expect(deserializeSimulation(save(sim)).inCabin()).toBe(true);
-    sim.tryChooseJob('craft');
+    sim.tryChooseJob('smith');
     sim.enterTraining();
     sim['learnGather'](sim.player, ItemId.Wood);
     const back = deserializeSimulation(save(sim));
@@ -102,7 +102,7 @@ describe('시작 이야기의 땅', () => {
     old.enterTraining();
     old.nights!.lessons![lessonKey(old.player.name)] = LESSON.DONE;
     Object.assign(old.player, { x: 0.5, y: 1.5 });
-    old.tryChooseJob('craft');
+    old.tryChooseJob('smith');
     expect([old.player.layer, old.lessonOf()]).toEqual([0, null]);
   });
 });
@@ -171,8 +171,8 @@ describe('플레이어 레벨', () => {
   it('무엇을 해도 오르고, 레벨마다 체력이 늘며 이름을 바꿔도 따라온다', () => {
     const sim = fresh(), p = sim.player, before = p.maxHp;
     expect([levelXpFor(1), playerLevelOf(levelXpFor(7)), playerLevelOf(levelXpFor(7) - 1), playerLevelOf(1e9)]).toEqual([0, 7, 6, PLAYER_LEVEL.TOP]);
-    sim['train'](p, 'gather', levelXpFor(3) / 2, 'gather');
-    sim['train'](p, 'combat', levelXpFor(3) / 2, 'melee');
+    sim['train'](p, 'gather', levelXpFor(3) / 2);
+    sim['train'](p, 'melee', levelXpFor(3) / 2);
     expect([sim.playerLevel(), p.maxHp, p.hp]).toEqual([3, before + 2 * PLAYER_LEVEL.HP, p.maxHp]);
     sim.renamePlayer(p, '새 이름');
     expect(sim.playerLevel()).toBe(3);
@@ -181,10 +181,10 @@ describe('플레이어 레벨', () => {
 
   it('레벨이 없던 저장은 쌓은 스탯 경험으로 시작하고, 직업이 준 몫은 뺀다', () => {
     const sim = fresh();
-    sim.tryChooseJob('build');
-    sim['train'](sim.player, 'gather', levelXpFor(4), 'gather');
-    const old = save(sim);
-    delete old.nights.levels;
+    const old = save(sim), n = old.nights as unknown as Record<string, unknown>, name = sim.player.name;
+    n.jobs = { [`job:${name}`]: 'build' };
+    n.stats = { [`build:${name}`]: statXpFor(15), [`gather:${name}`]: levelXpFor(4) };
+    delete n.levels; delete n.books;
     const back = deserializeSimulation(old);
     expect(back.playerLevel()).toBe(4);
     expect(back.nights!.levels![levelKey(back.player.name)]).toBe(levelXpFor(4));

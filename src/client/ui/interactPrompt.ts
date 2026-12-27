@@ -6,8 +6,9 @@ import { ELEVATOR_COST, FLOORS } from '../../core/simulation/underground';
 import { withParticle } from '../../core/simulation/bosses';
 import { tileKey } from '../../core/world/coords';
 import { CROPS, FARM, HARVEST_YIELD, POT_SERVINGS } from '../../core/simulation/farming';
+import { LOCKERS } from './jobPanel';
 import {
-  BALANCE, CARGO_LOOT, STATS, ItemId, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
+  BALANCE, CARGO_LOOT, ItemId, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
   ToolKind, isStorageObject, type GameSimulation, type TileCoord,
   buildingFor } from '../../core';
 
@@ -62,7 +63,7 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   const thing = object === TileObjectType.CabinThing ? cabinThingAt(coord.x, coord.y) : null;
   if (thing) return sim.isWithinReach(coord) ? { x: coord.x + 0.5, y: coord.y, title: thing.name, key: '우클릭', action: thing.act, items: [] } : hovered ? { x: coord.x + 0.5, y: coord.y, title: thing.name, key: '', action: '가까이 가 주세요', items: [] } : null;
   const inReach = sim.isWithinReach(coord), locker = sim.lockerAt(coord.x, coord.y, coord.layer);
-  const at = { x: coord.x + 0.5, y: coord.y, title: locker ? `${STATS[locker].icon} ${STATS[locker].name} 장비함` : buildingFor(object, sim.buildingMod(coord)?.kind)?.name ?? def.displayName, items: [] as Prompt['items'] };
+  const at = { x: coord.x + 0.5, y: coord.y, title: locker !== null ? `🧰 ${LOCKERS[locker]!.name}` : buildingFor(object, sim.buildingMod(coord)?.kind)?.name ?? def.displayName, items: [] as Prompt['items'] };
   const shipIdle = sim.hasShipBase && !sim.coreCoord;
   const isShip = object === TileObjectType.ShipWreck || object === TileObjectType.WreckHull || object === TileObjectType.SurveyedWreck;
   let action = shipIdle && isShip ? '비상 기지 가동' : ACTIONS[object];

@@ -58,12 +58,12 @@ describe('배우기', () => {
   it('늦게 온 사람도 혼자 배우고, 연습 상대는 그 사람만 쫓으며 나가면 사라진다', () => {
     const sim = fresh();
     sim['activateShipBase'](sim.player);
-    sim.tryChooseJob('combat');
+    sim.tryChooseJob('melee');
     sim.skipLesson();
     sim.timeOfDay = 0.3;
     const mate = sim.addOrReconnectPlayer('b', '친구');
     expect([sim.lessonOf(), sim.lessonOf('b')]).toEqual([null, 'job']);
-    sim.tryChooseJob('craft', 'b');
+    sim.tryChooseJob('smith', 'b');
     toFoe(sim, mate);
     run(sim, 2.5);
     expect([foes(sim).length, foes(sim, 'b').length]).toEqual([0, 1]);
@@ -115,7 +115,7 @@ describe('배우기', () => {
     delete old.nights.lessons;
     const back = deserializeSimulation(old);
     expect([back.lessonOf(), back.needsTraining()]).toEqual(['job', false]);
-    back.tryChooseJob('craft');
+    back.tryChooseJob('smith');
     expect(back.lessonOf()).toBeNull();
     back.addOrReconnectPlayer('b', '새 친구');
     expect(back.needsTraining('b')).toBe(true);
