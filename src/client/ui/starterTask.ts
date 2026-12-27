@@ -1,4 +1,4 @@
-import { CORE_UPGRADE_COSTS, ItemId, LESSON, type LessonStep, findBuilding, getItemDefinition, nextPrologueWave, PROLOGUE_START, prologueWaveFlag } from '../../core';
+import { CORE_UPGRADE_COSTS, ItemId, LESSON, type LessonStep, findBuilding, getItemDefinition, nextPrologueWave, PROLOGUE_START, prologueWaveFlag, type FirstNightAct } from '../../core';
 
 /** 불시착한 개척자에게 관제사가 무전으로 지금 할 일 하나만 알려 준다. */
 export const RADIO_CALLER = '관제사 도담';
@@ -176,6 +176,15 @@ const taskOf = (s: Pick<StarterState, 'count'>, step: number, total: number, tit
 };
 const costs = (id: string): readonly { id: ItemId; count: number }[] => findBuilding(id)?.cost ?? [];
 
+/** 첫 밤의 장면마다 도담이 속삭이는 말. 싸우는 동안에는 '첫 밤은 창으로!'가 대신한다. */
+export const NIGHT_WORDS: Partial<Record<FirstNightAct, readonly [title: string, how: string]>> = {
+  hush: ['불빛 곁으로 돌아오기', '잠깐, 들려? …아무 소리도 안 나. 벌레가 전부 그쳤어. 기지 불빛 곁으로 와. 창은 손에 쥐고.'],
+  eyes: ['불빛 밖으로 나가지 않기', '저기, 어둠 속에… 눈이야. 하나가 아니야. 우릴 보고 있어. 다가가지 말고 등을 기지에 붙여.'],
+  still: ['숨죽이기', '…눈이 다 꺼졌어. 온다.'],
+  lull: ['다친 몸 추스르기', '물러간 게 아니야. 다시 모이고 있어. 숨 돌리고 창 고쳐 쥐어.'],
+  calm: ['아침까지 버티기', '…벌레가 다시 울어. 갔나 봐. 첫 개척단의 교신은 이런 밤에 끊겼어. 넌 아직 내 말 듣고 있지? 그럼 됐어.'],
+};
+
 /** 첫날에는 짓는 것을 시키지 않는다: 창을 만들고 기지를 켠 뒤, 재료를 모으다가 첫 밤을 창으로 직접 막는다. */
 function teamTask(s: StarterState): StarterTask | null {
   const total = 6;
@@ -183,7 +192,7 @@ function teamTask(s: StarterState): StarterTask | null {
   const landing = s.hasCore ? null : landingTask(s, total);
   if (landing && landing.step < 3) return landing;
   if (!SPEARS.some((id) => s.count(id) > 0)) {
-    return taskOf(s, 3, total, '몸을 지킬 창 만들기', '서두를 것 없어. 창을 만들 때까지 해는 안 져. C를 눌러 ‘골라 만들기’에서 ‘창’부터 만들어. 재료는 화물 상자에 있던 걸로 충분해.',
+    return taskOf(s, 3, total, '몸을 지킬 창 만들기', s.night ? '창이 없잖아! C를 눌러 ‘골라 만들기’에서 ‘창’부터 만들어. 그동안 기지 곁을 떠나지 마.' : '서두를 것 없어. 창을 만들 때까지 해는 안 져. C를 눌러 ‘골라 만들기’에서 ‘창’부터 만들어. 재료는 화물 상자에 있던 걸로 충분해.',
       [{ id: ItemId.Twig, count: 2 }, { id: ItemId.Pebble, count: 2 }, { id: ItemId.Fiber, count: 2 }], true);
   }
   if (landing) return { ...landing, step: 4 };

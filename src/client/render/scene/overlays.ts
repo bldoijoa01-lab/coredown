@@ -512,7 +512,7 @@ export abstract class SceneOverlays extends SceneThings {
     const showWarning = sim.threat.isWarningActive || foes.length > 0;
     if (!showWarning) return;
 
-    if (sim.threat.isWarningActive) {
+    if (sim.threat.isWarningActive && !this.quiet) {
       const phase = (this.animTime * 1.1) % 1;
       const r = (1.5 + phase * 6.5) * TILE_PX;
       this.radarGraphics

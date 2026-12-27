@@ -80,6 +80,8 @@ export abstract class SceneState {
   protected footstepTimer = 0;
   protected furnaceParticleTimer = 0;
   protected shakeIntensity = 0;
+  /** 첫 밤의 숨죽이는 때에는 경고 물결을 그리지 않는다. */
+  protected quiet = false;
   public shakeEnabled = true;
   public onShipTransform?: (stage: number) => void;
   protected landing: CrashLanding | null = null;

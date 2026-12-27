@@ -162,7 +162,7 @@ export abstract class SimNights extends SimUnderground {
       this.emitToast(`${gone.map((a) => a.directionLabel).join('·')} 둥지가 사라져 그쪽 습격이 없어졌어요.${rest}`);
     }
 
-    const times = waveTimes(n.waves);
+    const times = waveTimes(n.waves, n.night);
     if (n.started) {
       n.hold = Math.max(0, n.hold - dt);
       if (!n.attacks.length) n.sent = n.waves;
@@ -202,7 +202,8 @@ export abstract class SimNights extends SimUnderground {
     t.upcomingNestModifiers = n.night > 5
       ? [...new Set(n.attacks.flatMap((a) => this.nests.find((nest) => nest.id === a.nestId)?.modifiers ?? []))] : [];
     if (!t.isWarningActive || wasWarning || n.started) return;
-    this.emitToast(`⚠ 곧 밤이에요! ${this.describeAttacks(n)}. ${this.turrets.size ? '포탑과 벽을 확인하세요.' : '창을 들고 기지 곁을 지키세요.'}`);
+    if (n.night === 1 && !n.great) this.emitToast(`해가 기울어요. ${t.upcomingDirectionLabel}이 이상하게 조용해요. 창을 들고 불빛 곁에 있으세요.`);
+    else this.emitToast(`⚠ 곧 밤이에요! ${this.describeAttacks(n)}. ${this.turrets.size ? '포탑과 벽을 확인하세요.' : '창을 들고 기지 곁을 지키세요.'}`);
     const ev: WaveWarningEvent = {
       waveNumber: t.waveNumber, directionRad: main.directionRad, directionLabel: t.upcomingDirectionLabel, enemyCount: t.upcomingEnemyCount,
     };
@@ -306,7 +307,9 @@ export abstract class SimNights extends SimUnderground {
     }
     n.sent += 1;
     n.hold = NIGHT.WAVE_GAP_SECONDS;
-    this.emitToast(`${n.great ? '대습격' : `${n.night}번째 밤`} · ${n.sent}/${n.waves}차 습격! ${this.describeAttacks(n)} ×${counts.reduce((a, b) => a + b, 0)}`);
+    // 첫 밤은 숫자 대신 소리와 화살표로 알린다.
+    if (n.night === 1 && !n.great) this.emitToast(n.sent === 1 ? `${n.attacks[0]?.directionLabel ?? ''}에서 무언가 달려와요!` : `아직 끝나지 않았어요. ${n.attacks[0]?.directionLabel ?? ''}에서 또 와요!`);
+    else this.emitToast(`${n.great ? '대습격' : `${n.night}번째 밤`} · ${n.sent}/${n.waves}차 습격! ${this.describeAttacks(n)} ×${counts.reduce((a, b) => a + b, 0)}`);
   }
 
   /** 카드를 드물게 주는 만큼 높은 등급이 더 잘 나온다. */

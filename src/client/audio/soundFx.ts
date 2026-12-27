@@ -9,7 +9,8 @@ import { SoundGate, placeSound, type Spot } from './space';
 import type { Footing, Material } from './material';
 import type { TurretKind } from '../../core/simulation/build';
 
-export type BgmMode = 'silent' | Mood;
+/** hush는 음악만 멎고 둘레의 소리는 남는다. */
+export type BgmMode = 'silent' | 'hush' | Mood;
 
 /** 잔향은 효과음의 증폭을 거치지 않으므로 여기서 맞춘다. */
 const REVERB_TRIM = 2.2;
@@ -79,7 +80,7 @@ export class SoundFx {
     this.mixer.music.gain.setTargetAtTime(volume, now, 0.2);
     this.mixer.ambient.gain.setTargetAtTime(volume, now, 0.2);
     this.music!.intensity = intensity;
-    this.music!.play(mode === 'silent' || volume <= 0 ? null : mode);
+    this.music!.play(mode === 'silent' || mode === 'hush' || volume <= 0 ? null : mode);
     // 브라우저가 화면을 늦게 그려도 끊기지 않을 만큼 앞서 예약한다.
     this.music!.schedule(now + 0.4);
     this.ambience!.update(volume > 0 && mode !== 'silent' && mode !== 'title' ? around : null, now + 0.4);
@@ -412,6 +413,37 @@ export class SoundFx {
       for (const [ratio, level] of [[1, 1], [1.03, 0.8], [1.48, 0.5], [2.09, 0.3]] as const) this.tone(118 * ratio, 38 * ratio, 1.7, 'sawtooth', 0.15 * level, 0, 0.16);
       this.noiseBurst(1.5, 900, 0.14, 'bandpass', 0, 190, 0.2);
       this.tone(70, 26, 1.9, 'sine', 0.24, 0.05, 0.1);
+    });
+    this.wet = 0.16;
+  }
+
+  /** 어둠 속에서 부르고 답하는 목 긁는 소리. 끝이 말려 올라간다. */
+  public playCall(at: Spot | null = null): void {
+    this.sound('call', at, 0.4, () => {
+      for (const [ratio, level] of [[1, 1], [1.035, 0.7], [1.52, 0.35]] as const) { this.tone(96 * ratio, 150 * ratio, 0.5, 'sawtooth', 0.05 * level, 0, 0.14); this.tone(150 * ratio, 330 * ratio, 0.32, 'sawtooth', 0.045 * level, 0.42, 0.05); }
+      for (let i = 0; i < 6; i++) this.noiseBurst(0.03, 1100 + i * 90, 0.05, 'bandpass', 0.06 + i * 0.075);
+      this.noiseBurst(0.35, 1500, 0.03, 'bandpass', 0.42, 2600, 0.08);
+    });
+  }
+
+  /** 곁의 풀숲이 바스락 갈라진다. */
+  public playRustle(at: Spot | null = null): void {
+    this.sound('rustle', at, 0.3, () => { for (let i = 0; i < 4; i++) this.noiseBurst(0.09 + Math.random() * 0.08, 2300 + Math.random() * 1800, 0.06, 'bandpass', i * 0.1 + Math.random() * 0.05, 3400, 0.02); });
+  }
+
+  /** 숨죽일 때 귀에 들리는 내 심장. */
+  public playHeart(): void {
+    this.sound('heart', null, 0.2, () => { this.tone(66, 38, 0.17, 'sine', 0.15); this.tone(58, 35, 0.2, 'sine', 0.1, 0.2); });
+  }
+
+  /** 정적을 깨고 달려드는 외마디. */
+  public playCharge(at: Spot | null = null): void {
+    this.wet = 0.4;
+    this.sound('charge', at, 1, () => {
+      this.mixer!.duck(0.4, 0.8);
+      for (const [ratio, level] of [[1, 1], [1.04, 0.8], [1.5, 0.45], [2.12, 0.3]] as const) this.tone(420 * ratio, 130 * ratio, 0.75, 'sawtooth', 0.09 * level, 0, 0.03);
+      this.noiseBurst(0.6, 2400, 0.12, 'bandpass', 0, 700, 0.02);
+      this.tone(84, 30, 0.7, 'sine', 0.22);
     });
     this.wet = 0.16;
   }

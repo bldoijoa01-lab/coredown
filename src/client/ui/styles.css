@@ -1417,6 +1417,9 @@ body {
 @keyframes eye-open { 0% { height: 54%; } 28% { height: 40%; } 42% { height: 54%; } 100% { height: 0; opacity: 0; } }
 /* 구조선 객실에서는 아직 쓸 일이 없는 것을 감춰 장면만 보이게 한다. */
 .in-cabin > :is(.status-panel, .top-right-stack, .bottom-dock, .dock-actions, .key-guide, .threat-banner, .toast-bar, .center-banner, .tip-card) { opacity: 0 !important; pointer-events: none; }
+/* 첫 밤: 화면 가장자리부터 어둠이 조여 오고, 숨죽이는 동안에는 꼭 필요한 것만 남는다. */
+#hud-root::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: var(--gloom, 0); background: radial-gradient(ellipse 62% 66% at 50% 50%, #02040a00 30%, #02040a50 74%, #02040a99 100%); }
+.hushed > :is(.key-guide, .tip-card, .adv-popup, .dock-actions, .sky-note) { opacity: 0 !important; pointer-events: none; }
 .in-cabin > .starter-card { top: auto; bottom: 28px; left: 28px; }
 @media (pointer: coarse) { .in-cabin > .starter-card { left: 50%; bottom: 16px; transform: translateX(-50%); } }
 /* 충돌 뒤에는 컷신 배경을 걷고 실제 게임 화면에서 눈을 뜬다. */

@@ -42,6 +42,7 @@ export * from './net/crew';
 export * from './simulation/prologue';
 export * from './simulation/firstDay';
 export * from './simulation/nightRaids';
+export * from './simulation/firstNight';
 export * from './simulation/dawnCards';
 export * from './simulation/relics';
 export * from './items/recipeReveal';

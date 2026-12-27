@@ -10,6 +10,8 @@ export interface Scene {
   readonly foes: number;
   readonly boss: boolean;
   readonly night: boolean;
+  /** 첫 밤의 숨죽이는 때. 음악 없이 둘레의 소리만 남긴다. */
+  readonly hush?: boolean;
   /** 0~1. 0.8에 해가 진다. */
   readonly timeOfDay: number;
 }
@@ -31,6 +33,7 @@ export class MoodPicker {
       this.tail = COMBAT_TAIL;
     } else this.tail = Math.max(0, this.tail - dt);
     if (this.tail > 0) return this.fight;
+    if (scene.hush) return 'hush';
     if (scene.warning) return 'dread';
     if (scene.night) return 'night';
     return scene.timeOfDay >= DUSK_FROM ? 'dusk' : 'day';

@@ -21,6 +21,7 @@ import { Stage, type Detail } from '../three/stage';
 import type { Workings } from '../three/structures';
 import { HeldEquipment } from './heldEquipment';
 import { PixelSpriteAtlas, TILE_PX } from './pixelSprites';
+import { NightWatch } from './nightWatch';
 import { CrashLanding } from './crashLanding';
 import { SLOW_LIMIT_SEC } from './scene/shared';
 import { personOf } from './scene/bodies';
@@ -38,6 +39,9 @@ const STORY_TIME = { job: 0.4, gather: 0.62, spear: 0.68, foe: 0.78, leave: 0.8 
 export class PixiRenderer extends SceneOverlays {
   /** 구조선 객실의 불빛과 창밖. */
   public readonly flight = new CabinFlight();
+  private tension = 1;
+  /** 첫 밤의 어둠과 눈. */
+  public readonly nightWatch = new NightWatch();
   private storyTime = 1;
   private closeUp = 1;
 
@@ -83,7 +87,7 @@ export class PixiRenderer extends SceneOverlays {
     this.proposalBannerText.visible = false;
     this.overlayLabelContainer.addChild(this.proposalBannerText);
 
-    this.worldContainer.addChild(this.flight.view);
+    this.worldContainer.addChild(this.flight.view, this.nightWatch.view);
     this.worldContainer.addChild(this.buildAreaGraphics, this.radarGraphics, this.gatherGraphics, this.hoverGraphics, this.bossGraphics, this.powerGraphics,
       this.signalGraphics, this.atmosphere.worldFxContainer, this.entityFxGraphics, this.fxContainer, this.miningFx.container);
     this.crispWorld.addChild(this.aimGraphics, this.hpBarGraphics);
@@ -123,6 +127,7 @@ export class PixiRenderer extends SceneOverlays {
     this.miningFx.clear();
     this.shakeIntensity = 0;
 
+    this.nightWatch.reset();
     this.stage.bind(sim, this.workings(sim));
     this.clearArrivals();
     this.heldEquipment.reset();
@@ -167,6 +172,8 @@ export class PixiRenderer extends SceneOverlays {
     };
   }
 
+  public jolt(power: number): void { this.shakeIntensity = Math.max(this.shakeIntensity, power); }
+
   public render(dt: number, aimWorldX: number, aimWorldY: number): void {
     const sim = this.sim;
     if (!sim) return;
@@ -205,11 +212,14 @@ export class PixiRenderer extends SceneOverlays {
     if (cabin && this.shakeEnabled) { shakeX += (Math.random() - 0.5) * this.flight.shake * 2; shakeY += (Math.random() - 0.5) * this.flight.shake * 2; }
     this.flight.view.visible = cabin;
     if (cabin) this.flight.update(dt);
+    this.nightWatch.update(sim, dt, (x, y) => this.rise(x, y));
+    this.quiet = this.nightWatch.act !== null;
     let viewX = this.camX;
     let viewY = this.camY;
     // 시작 이야기에서는 바짝 당겨 보이다가, 눈을 뜬 뒤 천천히 물러난다.
     this.closeUp += ((cabin ? 1.42 : 1) - this.closeUp) * Math.min(1, dt * (cabin ? 6 : 0.7));
-    let zoom = this.zoom * this.closeUp;
+    this.tension += (this.nightWatch.closeUp - this.tension) * Math.min(1, dt * 0.9);
+    let zoom = this.zoom * this.closeUp * this.tension;
     if (this.landing) {
       const frame = this.landing.update(dt,
         { x: sim.player.x * TILE_PX, y: (sim.player.y + 0.15) * TILE_PX });
@@ -269,6 +279,8 @@ export class PixiRenderer extends SceneOverlays {
     this.atmosphere.timeOfDay = time;
     this.atmosphere.weather = indoors ? 'clear' : sim.weather;
     this.atmosphere.underground = sim.player.layer < 0 || sim.inDarkCave();
+    // 숨죽이는 밤에는 반딧불도 꺼진다.
+    this.atmosphere.worldFxContainer.alpha = 1 - this.nightWatch.gloom;
     this.atmosphere.update(dt, viewW, viewH, viewX, viewY, zoom, sim.player.x, sim.player.y);
     this.drawStage(sim, dt, { x: viewX, y: viewY, unit: TILE_PX * zoom, width: viewW, height: viewH, shakeX, shakeY }, time);
 
@@ -314,7 +326,7 @@ export class PixiRenderer extends SceneOverlays {
       ...sim.siteMarks.filter((m) => Math.hypot(m.x - view.x, m.y - view.y) < 40).map((m) => ({ id: `s${m.index}:${m.x}:${m.y}`, kind: m.kind, x: m.x, y: m.y })),
       ...sim.dayEvents.map((e) => ({ id: `e${e.id}`, kind: e.kind, x: e.x, y: e.y })),
     ]);
-    this.stage.lampScale = sim.hasCard('dim') ? CARD_FX.DIM_LIGHT : 1;
+    this.stage.lampScale = (sim.hasCard('dim') ? CARD_FX.DIM_LIGHT : 1) * (this.atmosphere.effectsEnabled ? this.nightWatch.lamp : 1);
     const lamps: Lamp[] = this.emberLights(sim).map((l) => ({ x: l.worldX, z: l.worldY, radius: l.radiusTiles, color: l.colorHex, power: l.intensity, seed: l.flickerSeed, fire: true }));
     // 날아가는 포탄과 광선은 지나는 땅을 밝힌다. 화살과 돌은 빛나지 않는다.
     for (const p of sim.projectiles) if (p.source === 'turret' && p.layer === player.layer && !DULL.has(p.color)) lamps.push({ x: p.x, z: p.y, radius: 2.4, color: p.color, power: 0.6, seed: p.id, fire: true });
@@ -332,7 +344,7 @@ export class PixiRenderer extends SceneOverlays {
     this.slowSec = Math.max(0, this.slowSec + (took > 1 / 32 ? took : -took));
     if (this.slowSec > SLOW_LIMIT_SEC && this.lean < 2) { this.lean++; this.slowSec = 0; }
     const detail = (['low', 'medium', 'high'] as const)[Math.max(0, wanted - this.lean)] as Detail;
-    this.stage.render(dt, view, { time, night: this.atmosphere.darkness, golden: this.atmosphere.golden, gray: this.atmosphere.overcast, dark: this.atmosphere.underground, ...(sim.inCabin() ? { cabin: this.flight.power } : {}) }, this.actors, lamps, detail);
+    this.stage.render(dt, view, { time, night: this.atmosphere.darkness, golden: this.atmosphere.golden, gray: this.atmosphere.overcast, dark: this.atmosphere.underground, gloom: this.nightWatch.gloom, ...(sim.inCabin() ? { cabin: this.flight.power } : {}) }, this.actors, lamps, detail);
   }
 
   protected clearDynamicSprites(): void {
