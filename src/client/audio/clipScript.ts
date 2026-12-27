@@ -52,7 +52,6 @@ export const CLIP_ORDERS = {
   'shut': { say: 'Wooden crate lid closing with a soft thunk, short, close up, no music', sec: 0.6, keep: 0.45 },
   'hammer': { say: `Blacksmith hammer striking hot iron on an anvil, ${DRY}`, sec: 0.6, n: 3, keep: 0.5 },
   'place': { say: `Heavy wooden building part set down firmly on dirt ground, ${DRY}`, sec: 0.6, n: 2, keep: 0.45 },
-  'walk': { say: 'One person walking away through forest undergrowth, footsteps gradually fading, no voice, no music', sec: 4, keep: 3.9 },
   // 구조선
   'door': { say: 'Spaceship automatic door sliding open, pneumatic hiss and soft clunk, no music', sec: 0.9, keep: 0.8 },
   'groan': { say: 'Spaceship metal hull creaking and groaning under stress, short, no music', sec: 1.6, keep: 1.5 },

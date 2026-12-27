@@ -20,7 +20,7 @@ export abstract class HudBanner extends HudMap {
 
   /** 기지 선정·발사처럼 눌러야 하거나 급한 것은 위 가운데에, 낮밤과 오늘 밤 예고는 시계 아래에 둔다. */
   protected renderBanner(sim: GameSimulation): void {
-    this.bannerEl.hidden = sim.phase === GamePhase.Victory || sim.player.layer > 0;
+    this.bannerEl.hidden = sim.phase === GamePhase.Victory || sim.player.layer > 0 || (!sim.coreCoord && !!sim.lessonOf());
     if (this.bannerEl.hidden) {
       this.lastBannerSig = '';
       return;

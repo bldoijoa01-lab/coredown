@@ -1,5 +1,5 @@
 import { ANIMALS, isAnimal } from '../core/simulation/wildlife';
-import { CABIN } from '../core';
+import { CABIN, cabinThingAt } from '../core';
 import { castOf, Narrator } from './audio/narrator';
 import { StoryLine } from './ui/story';
 import { DayBanner } from './ui/dayBanner';
@@ -311,7 +311,7 @@ async function bootstrap(): Promise<void> {
     gameRoot.classList.toggle('arriving', profile.shake);
   };
 
-  // 처음 온 사람은 구조선에서 직업을 고르고, 떨어진 숲에서 배운 뒤 걸어서 본대로 온다.
+  // 처음 온 사람은 구조선에서 채집을 익히고 직업을 고른 뒤, 본체 곁(먼저 온 팀이 있으면 그 기지 곁)에 떨어진다.
   let training = false, humAt = -Infinity, snarlAt = 0, trainingAskedAt = -Infinity;
   const land = (kind: 'crash' | 'ship'): void => { if (kind === 'crash') playLanding(); else renderer.playArrival(transport.getSimulation().localPlayerId); };
   const welcome = (kind: 'crash' | 'ship'): void => {
@@ -334,7 +334,7 @@ async function bootstrap(): Promise<void> {
       if (performance.now() - humAt > 2300) { humAt = performance.now(); sfx.playIntroBeat('cruise'); }
       return;
     }
-    if (training) { training = false; hudRoot.classList.remove('in-cabin'); playHike(); return; }
+    if (training) { training = false; hudRoot.classList.remove('in-cabin'); return; }
     if (sim.needsTraining() && sim.player.isAlive && performance.now() - trainingAskedAt > 2000) askTraining();
   };
   /** 들어간 월드의 땅과 건물이 다 만들어질 때까지. 그동안 로딩 화면이 덮고, 솔로는 멈춰 있다. */
@@ -673,6 +673,8 @@ async function bootstrap(): Promise<void> {
       // 막 배에 옮겨 탄 순간에는 눈뜨는 장면이 먼저다.
       onRadioCut: () => { narrator.stop(0.4); story.hush(); },
       voiceOf: () => narrator.voice,
+      onRadioLost: () => sfx.playRadioLost(),
+      onStory: (cue) => story.tell(cue),
       isStoryTelling: () => story.telling || (!training && transport.getSimulation().player.layer > 0),
       onCabinLine: (text, who) => { if (text) narrator.say(text, who, true); else narrator.stop(); },
       onCabin: (id) => {
@@ -846,18 +848,7 @@ async function bootstrap(): Promise<void> {
       onFinish: () => { cinematic = false; narrator.stop(); sfx.stopIntro(); hud.replayRadio(); },
     }, 'board');
   };
-  /** 배우기를 마친 사람이 밤새 걸어 본대에 닿는다. */
-  const playHike = () => {
-    cinematic = true;
-    sfx.unlock();
-    playIntroCutscene(hudRoot, !profile.shake, {
-      onLine: tellLine,
-      onScript: (beats) => narrator.prepare(beats.map((b) => ({ text: b.line, who: castOf(b.who ?? '함선 AI') }))),
-      onBeat: (id) => { if (id === 'cruise') sfx.playWalk(); else { sfx.playIntroBeat(id); arrive(); } },
-      onFinish: () => { cinematic = false; narrator.stop(); sfx.stopIntro(); dayBanner.show(transport.getSimulation()); },
-    }, transport.getSimulation().coreCoord ? 'walk-base' : 'walk');
-  };
-  /** 직업을 고르면 객실 안에 있는 채로 떨어진다. 눈앞이 캄캄한 동안 떨어진 숲으로 옮긴다. */
+  /** 직업을 고르면 객실 안에 있는 채로 떨어진다. 온 화면이 하얀 동안 본체 곁으로 옮긴다. */
   const playCabinFall = () => {
     cinematic = true;
     let moved = false;
@@ -871,10 +862,10 @@ async function bootstrap(): Promise<void> {
         if (id === 'break') { sfx.stopIntro(); sfx.playIntroBeat('break'); renderer.flight.set('break'); return; }
         sfx.playIntroBeat(id);
         if (id === 'cruise' || id === 'alarm' || id === 'fall') renderer.flight.set(id);
-        // 온 화면이 하얀 동안 숲으로 옮기고, 그대로 눈앞이 열린다.
+        // 온 화면이 하얀 동안 땅으로 옮기고, 그대로 눈앞이 열린다.
         else if (id === 'impact') { window.setTimeout(move, 90); arrive(); }
       },
-      onFinish: () => { move(); cinematic = false; narrator.stop(); renderer.flight.set('over'); sfx.stopIntro(); },
+      onFinish: () => { move(); cinematic = false; narrator.stop(); renderer.flight.set('over'); sfx.stopIntro(); dayBanner.show(transport.getSimulation()); },
     }, 'cabin');
   };
   const playLanding = () => {
@@ -1124,7 +1115,10 @@ async function bootstrap(): Promise<void> {
     let frameInput = autoAim ? { ...polled, aimWorldX: autoAim.x, aimWorldY: autoAim.y } : polled;
     // 구조선에서 말을 걸고 살펴보고 장비함을 여는 것은 화면이 맡는다. 건네받는 물건만 규칙으로 보낸다.
     if (inSession && (frameInput.interactPressed || frameInput.primaryPressed) && sim.inCabin() && !cinematic) {
-      const gift = hud.hasBlockingPanel() ? null : hud.pressCabin(sim, frameInput.aimWorldX, frameInput.aimWorldY);
+      // 실습대의 나무·풀·바위는 땅에서와 똑같이 캔다.
+      const plant = hud.hasBlockingPanel() || cabinThingAt(frameInput.aimWorldX, frameInput.aimWorldY) || sim.lockerAt(Math.floor(frameInput.aimWorldX), Math.floor(frameInput.aimWorldY), sim.player.layer) !== null ? null : pointedGatherable(sim, frameInput.aimWorldX, frameInput.aimWorldY);
+      if (plant) hud.closeCabinTalk();
+      const gift = plant ? { x: frameInput.aimWorldX, y: frameInput.aimWorldY } : hud.hasBlockingPanel() ? null : hud.pressCabin(sim, frameInput.aimWorldX, frameInput.aimWorldY);
       frameInput = { ...frameInput, interactPressed: !!gift, primaryPressed: false, primaryHeld: false, ...(gift ? { aimWorldX: gift.x, aimWorldY: gift.y } : {}) };
     }
     if (inSession && !sim.inCabin()) frameInput = clickToGather(sim, frameInput);

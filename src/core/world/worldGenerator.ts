@@ -592,45 +592,15 @@ export const NEW_WORLD_LAYOUT: WorldLayout = 'crash_groves';
 /** 새 월드의 추락 지점: 착륙하자마자 화면에 보이는 거리. [x, y]는 선체 해치 타일이다. */
 const CRASH_SITES = [[0, -3], [-3, -3], [1, -4], [-1, -4]] as const;
 
-/**
- * 처음 온 사람이 혼자 거치는 곳. 지상(0)·지하(-1)와 떨어진 층에 사람마다 하나씩 있고 늘 같은 모양이다.
- * 위쪽(`y < SPACE`)은 우주를 나는 구조선(`cabin.ts`)이라 직업을 고르고, 아래쪽은 객실이 떨어진 자리라 채집과 싸움을 배운다.
- */
-export const TRAINING = {
-  HALF_W: 11, HALF_H: 7, START: { x: 0, y: -1 },
-  /** 배운 뒤 걸어 나가는 동쪽 길. 이 x를 넘으면 본대로 간다. */
-  EXIT: 13, LANE: 6,
-  SPACE: -40, CABIN,
-  /** 함께 떨어진 사람이 눈뜨는 자리. */
-  SPOTS: [[0, -1], [-1, 0], [1, 0], [-2, -1], [2, -1], [0, 1], [-2, 1], [2, 1]],
-} as const;
-const TRAINING_THINGS: ReadonlyMap<string, TileObjectType> = new Map([
-  ...['-6,-3', '-4,-5', '-8,0', '-4,3', '-7,4', '5,-5', '3,5', '8,4'].map((k) => [k, TileObjectType.AlienTree] as const),
-  ...['5,-2', '8,-3', '6,3', '-9,-4'].map((k) => [k, TileObjectType.StoneWall] as const),
-  ...['-1,3', '2,2', '-3,0', '4,0', '-6,2', '0,5'].map((k) => [k, TileObjectType.AlienGrass] as const),
-]);
+/** 시작 이야기의 땅: 우주를 나는 구조선(`cabin.ts`). 채집을 익히고 직업을 고른 뒤 본체 곁에 떨어진다. */
+export const TRAINING = { SPACE: -40, CABIN } as const;
 const CABIN_OBJECTS = { floor: TileObjectType.None, door: TileObjectType.CabinDoor, wall: TileObjectType.CabinWall, locker: TileObjectType.CabinLocker, thing: TileObjectType.CabinThing, prop: TileObjectType.CabinProp } as const;
-function cabinTile(x: number, dy: number): TileData {
-  const part = cabinPart(x, dy);
+const SAMPLES: Readonly<Record<string, TileObjectType>> = { 'sample-tree': TileObjectType.AlienTree, 'sample-grass': TileObjectType.AlienGrass, 'sample-rock': TileObjectType.StoneWall };
+export function trainingTile(x: number, y: number): TileData {
+  const part = y < TRAINING.SPACE ? cabinPart(x, y - CABIN.y) : null;
   // 배 밖은 우주다. 그리지는 않지만 나갈 수 없다.
   if (!part) return { ...createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, TileObjectType.BuildingPart), part: { dx: 0, dy: 0 } };
-  return createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, CABIN_OBJECTS[part.what]);
-}
-export function trainingTile(x: number, y: number): TileData {
-  const { HALF_W, HALF_H, LANE, SPACE, CABIN } = TRAINING;
-  if (y < SPACE) return cabinTile(x, y - CABIN.y);
-  const make = (object: TileObjectType): TileData => createTileWithObject(GroundType.Grass, BiomeType.LandingPlains, object);
-  const open = (i: number, j: number): boolean => (Math.abs(i) < HALF_W && Math.abs(j) < HALF_H) || (i >= HALF_W && i < HALF_W + LANE && Math.abs(j) <= 1);
-  if (open(x, y)) {
-    if (x === 0 && y === -4) return { ...make(TileObjectType.CabinWreck), size: { w: 3, h: 2 } };
-    if (Math.abs(x) <= 1 && (y === -4 || y === -5)) return { ...make(TileObjectType.BuildingPart), part: { dx: -x, dy: -4 - y } };
-    return make(TRAINING_THINGS.get(`${x},${y}`) ?? TileObjectType.None);
-  }
-  // 바위가 빙 둘러 막고, 그 너머로 숲이 이어져 보인다.
-  const near = (r: number): boolean => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (open(x + i, y + j)) return true; return false; };
-  const roll = hash01(x, y, 0, 90210);
-  if (near(1) || (roll < 0.55 && near(2)) || (roll < 0.3 && near(3))) return make(TileObjectType.Bedrock);
-  return make(roll < 0.24 ? TileObjectType.AlienTree : roll < 0.3 ? TileObjectType.StoneWall : roll < 0.38 ? TileObjectType.AlienGrass : TileObjectType.None);
+  return createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, part.what === 'plant' ? SAMPLES[part.kind!]! : CABIN_OBJECTS[part.what]);
 }
 
 /** 화물 상자를 여는 순서대로 나오는 재료. 창과 첫 도구 셋을 만들 만큼이다. */

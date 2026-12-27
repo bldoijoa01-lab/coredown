@@ -308,6 +308,7 @@ export class GameSimulation extends SimEnemies {
     if (this.inCabin(p.id)) {
       const gift = aimed && this.isWithinReach(aimed, p.id) ? cabinThingAt(aimed.x, aimed.y)?.gift : undefined, lack = gift ? gift.count - p.inventory.countOf(gift.id) : 0;
       if (gift && lack > 0) p.inventory.addItem(gift.id, lack);
+      else if (aimed) this.startTileGather(p, aimed);
       return;
     }
 

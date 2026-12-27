@@ -89,6 +89,9 @@ export abstract class HudState {
   protected radioIdle = 0;
   /** 이야기에 드는 교신인지. */
   protected radioStory = false;
+  /** 도담과 교신한 때(배우는 동안이나 첫 밤). 없으면 끊기는 장면도 없다. */
+  protected dodamHeard: 'lesson' | 'night' | null = null;
+  protected dodamLost: { at: number; rest: number; cut: number; over: boolean } | null = null;
   protected radioLater = false;
   protected readonly advancements: AdvancementTree;
   protected readonly handbook: Handbook;

@@ -8,7 +8,7 @@ for (const [path, url] of Object.entries(FILES)) {
   URLS.set(name, [...(URLS.get(name) ?? []), url]);
 }
 /** 시작 장면의 것부터 받는다. */
-const FIRST: readonly ClipName[] = ['rocket', 'cheer', 'walk', 'door', 'alarm', 'fall', 'tear', 'crash', 'step-stone', 'step-grass', 'mine-wood', 'mine-stone', 'mine-leaf', 'swing', 'hit'];
+const FIRST: readonly ClipName[] = ['rocket', 'cheer', 'door', 'alarm', 'fall', 'tear', 'crash', 'step-stone', 'step-grass', 'mine-wood', 'mine-stone', 'mine-leaf', 'swing', 'hit'];
 const AT_ONCE = 4;
 
 /** 녹음한 효과음. 아직 받지 못했거나 받을 수 없으면 `pick`이 null이고, 부른 쪽이 코드로 만든 소리를 낸다. */

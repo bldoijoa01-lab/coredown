@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BULKHEADS, CABIN, TileObjectType as O } from '../../core';
+import { BULKHEADS, CABIN, cabinPart, TileObjectType as O } from '../../core';
 import { blockSheet } from './blocks';
 import { WALL } from './cabinModels';
 import { modelOf } from './models';
@@ -17,10 +17,12 @@ export class CabinView {
   public onDoor: ((x: number, open: boolean) => void) | null = null;
   /** 아직 쌓지 않은 모양. 눈을 뜨기 전에 조금씩 쌓아 두면 걸어갈 때 벽이 뒤늦게 나타나지 않는다. */
   private readonly ahead = cabinShapes();
+  private readonly pots: THREE.Group[] = [];
   private readonly doors: { readonly x: number; readonly panels: readonly THREE.Group[]; open: number; wanted: boolean }[] = [];
   /** 뜯겨 나가면 유리와 창빛은 사라지고 문은 벽과 함께 날아간다. */
   public tear(pose: (x: number, z: number, out: THREE.Matrix4) => THREE.Matrix4): void {
     for (const mesh of this.panes) mesh.visible = false;
+    for (const pot of this.pots) { pot.updateMatrix(); pot.matrixAutoUpdate = false; pot.matrix.premultiply(pose(pot.position.x, pot.position.z, new THREE.Matrix4())); pot.matrixWorldNeedsUpdate = true; }
     for (const door of this.doors) for (const panel of door.panels) { panel.updateMatrix(); panel.matrixAutoUpdate = false; panel.matrix.premultiply(pose(door.x + 0.5, panel.position.z, new THREE.Matrix4())); panel.matrixWorldNeedsUpdate = true; }
   }
   private readonly panes: THREE.Mesh[] = [];
@@ -72,6 +74,12 @@ export class CabinView {
     for (const x of BULKHEADS) {
       const panels = [0, 1].map((k) => { const g = new THREE.Group(); g.add(new THREE.Mesh(body, PLAIN), new THREE.Mesh(lit!, LIT)); g.position.set(x + 0.5, 0, CABIN.y + k + 0.5); this.group.add(g); return g; });
       this.doors.push({ x, panels, open: 0, wanted: false });
+    }
+    // 저 별의 흙을 담은 화단. 위에 자란 것은 `scatter.ts`가 심는다.
+    const pot = modelOf(O.CabinProp, 'planter', 1, 1, 0);
+    for (let x = CABIN.LEFT; x <= CABIN.RIGHT; x++) for (let dy = -CABIN.HALF_H; dy <= CABIN.HALF_H; dy++) if (cabinPart(x, dy)?.what === 'plant') {
+      const set = new THREE.Group(); set.add(new THREE.Mesh(pot.body, PLAIN), new THREE.Mesh(pot.lit!, LIT)); set.position.set(x + 0.5, 0, CABIN.y + dy + 0.5);
+      this.group.add(set); this.pots.push(set);
     }
   }
 

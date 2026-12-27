@@ -55,6 +55,9 @@ export interface HudActions {
   onRadioChar?(char: string): void;
   /** 나레이션이 흐르는 중이면 교신은 기다린다. */
   isStoryTelling?(): boolean;
+  /** 도담의 교신이 끊긴다. */
+  onRadioLost?(): void;
+  onStory?(cue: string): void;
   /** 교신이 막 시작됐다. `story`면 이야기에 드는 말이라 소리 내어 읽는다. */
   /** 배 안의 사람이 말하거나(`person`은 그 이름) 물건을 살펴본다. 빈 글이면 말이 끊겼다. */
   onCabinLine?(text: string, who: Cast): void;

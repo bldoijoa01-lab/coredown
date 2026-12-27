@@ -151,33 +151,43 @@ function landingTask(s: StarterState, total: number): StarterTask {
 /** 도담이 말하는 사이에 다 주웠을 때 먼저 하는 말. */
 const QUICK = '어, 벌써 다 주웠어? 손 빠르네!';
 
-/** 처음 온 사람의 배우기: 구조선에서 직업을 고르고, 떨어진 숲에서 익힌 뒤 본대로 걸어간다. */
-export function lessonTask(s: { readonly step: LessonStep; readonly progress: number; readonly moved: boolean; readonly crates: number; readonly night: boolean; readonly training?: boolean; readonly base?: boolean; count(id: ItemId): number }): StarterTask {
+/** 처음 온 사람의 배우기: 구조선 실습대에서 맨손 채집을 익히고 직업을 고른 뒤, 떨어진 본체 곁에서 창과 도끼를 만들어 작은 적을 잡는다. */
+export function lessonTask(s: { readonly step: LessonStep; readonly progress: number; readonly moved: boolean; readonly crates: number; readonly night: boolean; /** 구조선 안. */ readonly training?: boolean; readonly base?: boolean; count(id: ItemId): number }): StarterTask {
   const total = 5, say = (step: number, title: string, how: string, materials: StarterTask['materials'] = []): StarterTask => ({ step, total, title, how, materials, craft: false });
-  if (s.step === 'job') {
-    if (!s.training) return say(1, '직업 고르기', '네가 맡을 일을 하나 골라. 그다음엔 가방의 ‘스킬’에서 하나씩 배우면 돼.');
-    if (!s.moved) return say(1, '자리에서 일어나기', '일어났어? 난 관제사 도담이야. 꼬박 하루를 잤어. 조금 있으면 저 별에 내려. WASD로 움직여서 몸부터 풀어.');
-    return say(1, '장비칸에서 맡을 일 고르기', '사라진 다섯 사람, 우리가 꼭 찾자. 오른쪽 문 둘을 지나면 장비칸이니까 거기서 네가 맡을 일을 골라. 급할 건 없어. 식당칸이랑 조종실도 둘러보고, 사람들한테 말도 걸어 봐.');
-  }
   if (s.step === 'gather') {
-    return say(2, '맨손으로 주워 보기', s.progress ? '좋아, 그렇게. 남은 하나도 주워 봐. 자물쇠가 걸린 칸은 도구가 있어야 캘 수 있어.' : s.training ? '살아 있구나, 다행이다! 배가 칸칸이 쪼개져서 네가 있던 데만 여기 떨어졌어. 다른 사람들은 내가 찾아볼게. 나무랑 바위를 하나씩 눌러 봐. 나뭇가지랑 잔돌은 맨손으로도 주울 수 있어.' : '나무랑 바위를 하나씩 눌러 봐. 나뭇가지랑 잔돌은 맨손으로도 주울 수 있어.', [
+    if (s.training && !s.moved && !s.progress) return say(1, '자리에서 일어나기', '일어났어? 난 관제사 도담이야. 꼬박 하루를 잤어. 조금 있으면 저 별에 내려. WASD로 움직여서 몸부터 풀어.');
+    return say(2, s.training ? '장비칸에서 맨손 채집 익히기' : '맨손으로 주워 보기', s.progress ? '좋아, 그렇게. 남은 하나도 주워 봐. 자물쇠가 걸린 칸은 도구가 있어야 캘 수 있어.' : s.training ? '사라진 다섯 사람, 우리가 꼭 찾자. 오른쪽 문 둘을 지나면 장비칸이야. 저 별에서 가져온 나무랑 바위가 심겨 있으니까, 내려가기 전에 맨손으로 캐는 법부터 익혀 둬. 나무를 눌러 ‘나뭇가지’를, 바위를 눌러 ‘잔돌’을 골라.' : '나무랑 바위를 하나씩 눌러 봐. 나뭇가지랑 잔돌은 맨손으로도 주울 수 있어.', [
       { name: '나뭇가지 줍기', have: s.progress & LESSON.WOOD ? 1 : 0, need: 1 }, { name: '잔돌 줍기', have: s.progress & LESSON.STONE ? 1 : 0, need: 1 }]);
+  }
+  if (s.step === 'job') {
+    if (!s.training) return say(3, '직업 고르기', '네가 맡을 일을 하나 골라. 그다음엔 가방의 ‘스킬’에서 하나씩 배우면 돼.');
+    return { ...say(3, '장비함에서 맡을 일 고르기', '저 아래서도 똑같이 하면 돼. 이제 장비함에서 네가 맡을 일을 골라. 급할 건 없어. 식당칸이랑 조종실도 둘러보고, 사람들한테 말도 걸어 봐.'), quick: QUICK };
   }
   if (s.step === 'spear') {
     const needs = [{ id: ItemId.Twig, count: 2 }, { id: ItemId.Pebble, count: 2 }, { id: ItemId.Fiber, count: 2 }];
     const ready = needs.every((n) => s.count(n.id) >= n.count);
     if (SPEARS.some((id) => s.count(id) > 0)) {
-      return taskOf(s, 3, total, '벌목 도끼 만들기', ready ? '창 좋네! 이번엔 도끼야. C를 눌러 ‘골라 만들기’의 도구에서 ‘벌목 도끼’를 만들어. 그러면 나무에서 목재가 나와.' : '창 좋네! 이번엔 도끼를 만들자. 도끼는 나무, 곡괭이는 바위, 칼은 사체를 캐. 가지랑 잔돌이랑 섬유를 더 주워 와.', needs, true);
+      return taskOf(s, 4, total, '벌목 도끼 만들기', ready ? '창 좋네! 이번엔 도끼야. C를 눌러 ‘골라 만들기’의 도구에서 ‘벌목 도끼’를 만들어. 그러면 나무에서 목재가 나와.' : '창 좋네! 이번엔 도끼를 만들자. 도끼는 나무, 곡괭이는 바위, 칼은 사체를 캐. 가지랑 잔돌이랑 섬유를 더 주워 와.', needs, true);
     }
-    return { ...taskOf(s, 3, total, '창 만들기', ready ? '재료는 다 모였네. C를 눌러 ‘골라 만들기’에서 ‘창’을 골라. 날엔 잔돌, 자루엔 나뭇가지, 끈엔 섬유를 넣고 ‘만들기’를 누르면 돼.' : s.crates ? '이제 창을 만들자. 모자란 건 함선 옆 화물 상자에 있어. 상자를 우클릭해 열고 Shift+클릭으로 가방에 담아.' : '“밤마다 온다”던 교신, 기억하지? 그래서 창부터 만들 거야. 가지는 나무에서, 잔돌은 바위에서, 섬유는 풀에서 나와.', needs, true), quick: QUICK };
+    // 막 떨어졌을 때는 일을 시키기 전에 살아 있는지부터 묻는다.
+    const how = !s.moved ? `살아 있구나, 다행이다! ${s.base ? '저 불빛 보여? 먼저 온 동료들 기지야. 이제 혼자가 아니야.' : '배가 칸칸이 쪼개져서 네가 있던 데만 여기 떨어졌어. 다른 사람들은 내가 찾아볼게.'} WASD로 천천히 움직여 봐.`
+      : ready ? '재료는 다 모였네. C를 눌러 ‘골라 만들기’에서 ‘창’을 골라. 날엔 잔돌, 자루엔 나뭇가지, 끈엔 섬유를 넣고 ‘만들기’를 누르면 돼.' : s.crates ? '이제 창을 만들자. 모자란 건 함선 옆 화물 상자에 있어. 상자를 우클릭해 열고 Shift+클릭으로 가방에 담아.' : '“밤마다 온다”던 교신, 기억하지? 그래서 창부터 만들 거야. 가지는 나무에서, 잔돌은 바위에서, 섬유는 풀에서 나와.';
+    return taskOf(s, 4, total, '창 만들기', how, needs, true);
   }
-  if (s.step === 'foe') return say(4, '작은 적 하나 잡기', s.night && !s.training ? '놈들이 와 있어! 창을 들고 하나만 향해 클릭해서 찔러.' : s.training ? '쉿, 뭔가 와! 밤마다 온다던 게 바로 이런 놈인가 봐. 무리에서 떨어진 작은 놈이야. 창을 고르고 놈을 향해 클릭해서 찔러. 겁먹지 마.' : '저기 작은 놈 하나가 너한테 와. 창을 고르고 놈을 향해 클릭해서 찔러. 약하니까 겁먹지 마.');
-  return say(5, '동쪽 길로 나가기', s.base ? '해냈어! 먼저 온 동료들 기지가 멀지 않아. 동쪽 길로 쭉 걸어가.' : '해냈어! 그사이에 구조선 본체가 떨어진 곳을 찾았어. 동쪽 길로 쭉 걸어가. 연기가 보일 거야.');
+  return say(5, '작은 적 하나 잡기', s.night ? '놈들이 와 있어! 창을 들고 하나만 향해 클릭해서 찔러.' : '쉿, 뭔가 와! 밤마다 온다던 게 바로 이런 놈인가 봐. 무리에서 떨어진 작은 놈이야. 창을 고르고 놈을 향해 클릭해서 찔러. 겁먹지 마.');
 }
 
 /** 함께 탄 사람들이 직업을 다 고르기를 기다리는 동안. */
-export const partyTask = (ready: number, total: number): StarterTask => ({ step: 1, total: 5, title: `일행 기다리기 ${ready}/${total}`, materials: [], craft: false,
+export const partyTask = (ready: number, total: number): StarterTask => ({ step: 3, total: 5, title: `일행 기다리기 ${ready}/${total}`, materials: [], craft: false,
   how: '좋아, 잘 어울려. 이제 일행이 고를 차례야. 다 고르면 곧 도착이니까, 그동안 배 안을 더 둘러보고 있어.' });
+
+/** 첫 밤을 넘긴 아침, 도담의 교신이 끊긴다. 첫 줄은 그 밤을 함께 넘긴 사람만 듣는다. */
+export const LOST_WORDS: readonly string[] = [
+  '아침이야……! 네가 버텨 냈어. 나 밤새 한숨도 못 잤다니까.',
+  '어? 잠깐만. 관제실 불이 전부 꺼졌어. ……문 밖에 누가 있나 봐.',
+  '……여긴, 나 혼자인데.',
+  '두드리고 있어. 셋. 하나. 셋.',
+];
 
 const taskOf = (s: Pick<StarterState, 'count'>, step: number, total: number, title: string, how: string, needs: readonly { id: ItemId; count: number }[] = [], craft = false): StarterTask => {
   const materials = needs.map(({ id, count }) => ({ name: getItemDefinition(id).displayName, have: Math.min(count, s.count(id)), need: count }));
@@ -227,19 +237,19 @@ export interface GrowthState {
   count(id: ItemId): number;
 }
 
-/** 첫 밤 뒤: 기지를 올려 하나가 열릴 때마다 그것을 짓게 하고, 연구소까지 지으면 맡긴다. */
+/** 첫 밤 뒤로는 도담이 없다. 교신기에 미리 남겨 둔 메모로 읽힌다: 기지를 올려 하나가 열릴 때마다 그것을 짓게 하고, 연구소까지 지으면 맡긴다. */
 /** 연구소 뒤로는 시키지 않고, 시대가 바뀔 때 새로 열린 것과 다음 시대 조건만 알려 준다. */
 const ERA_WORDS: readonly (readonly [string, string])[] = [
   ['이제부턴 네 마음대로', `급할 것 없이 키워 봐. 제작소 곁에서 C의 ‘골라 만들기’를 열면 네가 고른 재료로 무기·도구·옷을 만들 수 있어. 연구소의 연구를 다 마치고, 낮에 코어에서 대습격을 불러 이기면 2시대가 열려. 막히면 안내서(B)의 ‘열리는 순서’를 봐.`],
   ['2시대가 열렸어', '이제 ‘고급 제작대’를 만들 수 있어. 강화 벽이랑 감시탑이 거기서 나와. ‘전초기지’를 연구하면 먼 곳에 두 번째 기지도 세울 수 있어. 다음 시대 조건은 연구소에 적혀 있어.'],
   ['3시대가 열렸어', '박격포와 방전 코일이 열렸어. 이제 먼 곳에 거대 둥지도 생겨. 여왕이 품은 보스의 심장은 3단계 장비와 로켓에 들어가. 다음 시대로 가려면 고대 칩도 모아 둬.'],
   ['4시대가 열렸어', '고대 칩 하나로 ‘첨단 제작대’를 만들어. 레이저 포탑과 보호막이 거기서 나와. 이제 조립기가 합금판도 만들어.'],
-  ['로켓을 만들 때야', '드디어 우주 시대야! 첫 개척단이 끝내 타지 못한 배, 이번엔 네가 띄우자. 첨단 제작대 곁에서 C를 눌러 ‘탈출 로켓’을 만들고, 연결기가 닿는 곳에 놓아. 부품 다섯을 조립하면 집에 갈 수 있어.'],
+  ['로켓을 만들 때야', '여기까지 올 줄 알고 적어 둬. 첫 개척단이 끝내 타지 못한 배, 이번엔 네가 띄우자. 첨단 제작대 곁에서 C를 눌러 ‘탈출 로켓’을 만들고, 연결기가 닿는 곳에 놓아. 부품 다섯을 조립하면 집에 갈 수 있어.'],
 ];
 export function growthTask(s: GrowthState): StarterTask {
   const say = (title: string, how: string, needs?: readonly { id: ItemId; count: number }[]): StarterTask => taskOf(s, 0, 0, title, how, needs);
   const built = (...ids: string[]): boolean => ids.some((id) => s.flags.has(`build:${id}`));
-  if (s.coreLevel <= 1) return say('기지 올리기', '첫 밤을 넘겼어! 첫 개척단의 교신은 첫 밤에 끊겼는데, 수첩은 그 뒤로도 이어져 있어. 안내서(B)에서 읽어 봐. 그리고 이제 창만으론 벅차. 재료를 모아 코어를 우클릭하고 ‘올리기’를 눌러. 그러면 대포가 열려.', CORE_UPGRADE_COSTS[2]);
+  if (s.coreLevel <= 1) return say('기지 올리기', '이 메모를 읽고 있다면 첫 밤은 넘긴 거네. 역시! 다음 밤부턴 창만으론 벅차. 재료를 모아 코어를 우클릭하고 ‘올리기’를 눌러. 그러면 대포가 열려.', CORE_UPGRADE_COSTS[2]);
   if (s.turrets === 0) {
     if (!built('workshop')) return say('제작소 짓기', '대포가 열렸어! 만들려면 제작소가 있어야 해. C를 눌러 ‘제작소’를 만들고, 손에 들고 기지 곁 땅을 눌러 놓아.', costs('workshop'));
     return say('첫 대포 세우기', '제작소 곁에서 C를 눌러 ‘대포’를 만들어. 기지 가까이에 놓으면 알아서 쏴.', costs('cannon'));
@@ -253,7 +263,7 @@ export function growthTask(s: GrowthState): StarterTask {
   }
   if (!built('turret') && s.turrets < 2) return say('화살 포탑 세우기', '화살 포탑이 열렸어! 날아오는 놈은 이게 잡아. 제작소에서 만들어 기지 곁에 세워.', costs('turret'));
   if (!s.labs) return say('연구소 짓기', '더 센 건 연구해야 열려. 제작소에서 ‘연구소’를 만들어 기지 곁에 놓고, 우클릭해서 연구를 골라.', costs('lab'));
-  if (s.rocketBuilt) return say('탈출 로켓 완성하기', '로켓 자리를 잡았어! 우클릭해서 부품 조립을 시작해. 부품마다 정해진 지역의 전초기지가 있어야 해.');
+  if (s.rocketBuilt) return say('탈출 로켓 완성하기', '로켓은 우클릭해서 부품 조립을 시작해. 부품마다 정해진 지역의 전초기지가 있어야 해.');
   return say(...ERA_WORDS[Math.min(ERA_WORDS.length, Math.max(1, s.era)) - 1]!);
 }
 

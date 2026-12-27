@@ -345,7 +345,7 @@ export abstract class SimExpeditions extends SimRocket {
     if (site.kind === 'cave') delete site.mined;
     Object.assign(site, { stash: false, roadQuiet: false, sprung: 0, cache: false });
     this.shapeSite(site);
-    this.emitToast(`도담 · ${this.sideOf({ ...site, layer: 0 })}에 ${what}어. 지도(M)를 봐.`);
+    this.emitToast(`함선 AI · ${this.sideOf({ ...site, layer: 0 })}에 ${what}습니다. 지도(M)를 보세요.`);
     this.news(`${what}어`);
   }
 
@@ -375,10 +375,10 @@ export abstract class SimExpeditions extends SimRocket {
       this.shapeSite(site);
       const where = this.sideOf({ x, y, layer: 0 });
       this.emitToast({
-        den: `도담 · ${where}에 괴수 굴이 보여. 주인을 잡으면 괴수 핵이 나와. 지도(M)를 봐.`,
-        wreck: `도담 · ${where}에 추락선이 있어. 방마다 상자가 있고 고대 칩이 나와. 파수꾼 조심해.`,
-        cave: `도담 · ${where}에 결정 동굴을 찾았어. 캐면 시끄러워서 뭔가 몰려올 거야.`,
-        hive: `도담 · ${where}에 거대 둥지가 있어. 여왕이 보스의 심장을 품고 있어. 혼자 가지 마.`,
+        den: `함선 AI · ${where}에서 괴수 굴을 찾았습니다. 주인을 잡으면 괴수 핵이 나옵니다. 지도(M)를 보세요.`,
+        wreck: `함선 AI · ${where}에 추락선이 있습니다. 방마다 고대 칩이 든 상자와 파수꾼이 있습니다.`,
+        cave: `함선 AI · ${where}에서 결정 동굴을 찾았습니다. 캐는 소리에 무언가 몰려올 수 있습니다.`,
+        hive: `함선 AI · ${where}에 거대 둥지가 있습니다. 여왕이 보스의 심장을 품고 있습니다. 혼자 가지 마세요.`,
       }[kind]);
       this.news(`${SITE_NAMES[kind]}을 찾았어`);
       return;

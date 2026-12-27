@@ -130,7 +130,7 @@ describe('배우기', () => {
   it('안내는 상자가 남았는지, 재료가 모였는지에 맞춰 말한다', () => {
     const say = (step: 'job' | 'gather' | 'spear' | 'foe', more: object = {}) => lessonTask({ step, progress: 1, moved: true, crates: 0, night: false, count: () => 0, ...more });
     expect(say('gather').materials.map((m) => m.have)).toEqual([1, 0]);
-    expect(say('job', { moved: false, training: true }).how).toContain('WASD');
+    expect(say('gather', { progress: 0, moved: false, training: true }).how).toContain('WASD');
     expect(say('spear', { crates: 3 }).how).toContain('화물 상자');
     expect(say('spear').how).not.toContain('화물 상자');
     expect([say('spear').craft, say('spear', { count: () => 9 }).craft]).toEqual([false, true]);

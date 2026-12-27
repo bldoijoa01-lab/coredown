@@ -615,9 +615,15 @@ export class SoundFx {
     this.sound('revive', at, 0.1, () => [293.7, 440, 587.3, 880].forEach((f, i) => this.note(f, 0.4 + i * 0.08, 0.06, i * 0.09)), true);
   }
 
-  /** 풀숲을 헤치며 걷는 발소리. 점점 멀어진다. */
-  public playWalk(): void {
-    this.sound('walk', null, 1, () => { if (this.clip('walk')) return; for (let k = 0; k < 7; k++) { this.noiseBurst(0.09, 520 + (k % 2) * 160, 0.05 * (1 - k * 0.09), 'lowpass', 0.2 + k * 0.48); this.noiseBurst(0.16, 2600, 0.008, 'highpass', 0.24 + k * 0.48); } });
+  /** 교신이 끊긴다: 잡음이 확 일었다가 사그라들고, 빈 주파수의 낮은 울림만 남는다. */
+  public playRadioLost(): void {
+    this.sound('radio-lost', null, 1, () => {
+      this.noiseBurst(0.5, 2100, 0.075, 'bandpass');
+      for (const [at, long] of [[0.55, 0.12], [0.78, 0.3], [1.3, 0.08], [1.5, 0.9]] as const) this.noiseBurst(long, 3000, 0.035, 'highpass', at);
+      this.noiseBurst(2.4, 1500, 0.02, 'bandpass', 1.6);
+      this.tone(410, 96, 1.1, 'sine', 0.04, 0.1);
+      this.tone(62, 60, 3, 'sine', 0.09, 0.9, 0.5);
+    }, true);
   }
 
   /** 무전이 열리는 '치직' 소리와 호출음. */
