@@ -32,7 +32,7 @@ export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void,
   looks.append(portrait(sim, sim.player.outfit), portrait(sim, sim.player.outfit, 'up'));
   me.append(looks);
   const job = sim.jobOf();
-  if (job) me.append(el('div', 'me-job', `직업 ${CATS[job].icon} ${CATS[job].name}`));
+  if (job) me.append(el('div', 'me-job', `직업 ${CATS[job].icon} ${CATS[job].job}`));
   else { const pick = el('button', 'me-job pick', '직업 고르기'); pick.type = 'button'; pick.onclick = chooseJob; me.append(pick); }
   const slots = sim.player.inventory.getSlotsSnapshot(), worn = slots[wornSlot(slots, sim.player.climate)];
   const row = (id: ItemId | null, name: string, note: string): void => {

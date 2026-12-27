@@ -592,15 +592,14 @@ export const NEW_WORLD_LAYOUT: WorldLayout = 'crash_groves';
 /** 새 월드의 추락 지점: 착륙하자마자 화면에 보이는 거리. [x, y]는 선체 해치 타일이다. */
 const CRASH_SITES = [[0, -3], [-3, -3], [1, -4], [-1, -4]] as const;
 
-/** 시작 이야기의 땅: 우주를 나는 구조선(`cabin.ts`). 채집을 익히고 직업을 고른 뒤 본체 곁에 떨어진다. */
+/** 시작 이야기의 땅: 우주를 나는 구조선(`cabin.ts`). 함께 탄 사람들과 인사하고 직업을 고른 뒤 본체 곁에 떨어진다. */
 export const TRAINING = { SPACE: -40, CABIN } as const;
 const CABIN_OBJECTS = { floor: TileObjectType.None, door: TileObjectType.CabinDoor, wall: TileObjectType.CabinWall, locker: TileObjectType.CabinLocker, thing: TileObjectType.CabinThing, prop: TileObjectType.CabinProp } as const;
-const SAMPLES: Readonly<Record<string, TileObjectType>> = { 'sample-tree': TileObjectType.AlienTree, 'sample-grass': TileObjectType.AlienGrass, 'sample-rock': TileObjectType.StoneWall };
 export function trainingTile(x: number, y: number): TileData {
   const part = y < TRAINING.SPACE ? cabinPart(x, y - CABIN.y) : null;
   // 배 밖은 우주다. 그리지는 않지만 나갈 수 없다.
   if (!part) return { ...createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, TileObjectType.BuildingPart), part: { dx: 0, dy: 0 } };
-  return createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, part.what === 'plant' ? SAMPLES[part.kind!]! : CABIN_OBJECTS[part.what]);
+  return createTileWithObject(GroundType.RockFloor, BiomeType.LandingPlains, CABIN_OBJECTS[part.what]);
 }
 
 /** 화물 상자를 여는 순서대로 나오는 재료. 창과 첫 도구 셋을 만들 만큼이다. */

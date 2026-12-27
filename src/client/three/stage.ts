@@ -1,6 +1,6 @@
 import type { Container } from 'pixi.js';
 import * as THREE from 'three';
-import { TileObjectType as O, isCrashLayout, type GameSimulation, type TileCoord } from '../../core';
+import { DODAM, TileObjectType as O, dodamRoom, isCrashLayout, type GameSimulation, type TileCoord } from '../../core';
 import { landscape, useLandscape } from '../render/landscape';
 import { ContactMap, type Spot } from './contact';
 import { blockSheet } from './blocks';
@@ -111,6 +111,7 @@ export class Stage {
     useLandscape(sim.world);
     this.enter(sim.player.layer);
     this.stopWatching = sim.world.onTileChanged(({ coord: at, newTile }) => {
+      this.layPad();
       const piece = at.layer === this.layer && this.pieces.get(this.keyOf(at.x, at.y));
       if (!piece) return;
       const slot = ((at.y - piece.y * CHUNK) * CHUNK + at.x - piece.x * CHUNK) * 2, old = piece.was[slot] as O, soil = piece.was[slot + 1], now = newTile.object;
@@ -126,6 +127,18 @@ export class Stage {
       for (const j of [-near, near]) for (const i of [-near, near]) { const key = this.keyOf(at.x + i, at.y + j); if (this.pieces.has(key)) this.stale.set(key, land || (this.stale.get(key) ?? false)); }
     });
   }
+  /** 관제실이 나타나면 그 둘레의 땅을 평평하게 다시 만든다. */
+  private layPad(): void {
+    const d = this.layer === 0 ? this.sim.nights?.dodam : undefined, was = this.ground.pad, now = d && d.step >= DODAM.TRACES ? d : null;
+    if (now?.x === was?.x && now?.y === was?.y) return;
+    this.ground.pad = now && { x: now.x, y: now.y };
+    // 만들던 조각은 절반이 옛 땅이므로 처음부터 다시 만든다.
+    this.quit();
+    for (const at of [was, now]) if (at) {
+      for (const j of [-9, 0, 9]) for (const i of [-9, 0, 9]) { const key = this.keyOf(at.x + i, at.y + j); if (this.pieces.has(key)) this.stale.set(key, true); }
+      for (const { dx, dy, wall } of dodamRoom()) if (wall) this.structures.sync({ x: at.x + dx, y: at.y + dy, layer: 0 }, false, 0);
+    }
+  }
   private keyOf(x: number, y: number): string { return `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`; }
 
   private enter(layer: number): void {
@@ -133,6 +146,8 @@ export class Stage {
     this.pieces.clear(); this.stale.clear(); this.job = null; this.refill = true; this.layer = layer;
     if (this.structures) this.scene.remove(this.structures.group);
     this.ground = new Ground(this.sim.world, landscape(), layer);
+    const d = layer === 0 ? this.sim.nights?.dodam : undefined;
+    if (d && d.step >= DODAM.TRACES) this.ground.pad = { x: d.x, y: d.y };
     if (this.cabin) this.scene.remove(this.cabin.group);
     this.cabin = null;
     if (this.torn) { this.scene.remove(this.torn.group); this.torn.dispose(); this.torn = null; }
@@ -146,6 +161,12 @@ export class Stage {
     this.tend(this.hurry ? 40 : 900);
   }
   private drop(p: Piece): void { this.scene.remove(p.ground.land); if (p.ground.river) this.scene.remove(p.ground.river); p.ground.dispose(); }
+
+  /** 만들던 조각을 그만둔다. 바뀐 땅을 다시 만들던 것이면 잊지 않고 나중에 다시 만든다. */
+  private quit(): void {
+    if (this.job && this.pieces.has(this.job.key)) this.stale.set(this.job.key, true);
+    this.job = null;
+  }
 
   private *make(x: number, y: number): Generator<void, void> {
     const key = `${x},${y}`, old = this.pieces.get(key), land = this.stale.get(key) ?? true, { world } = this.sim, { ground } = this;
@@ -276,6 +297,7 @@ export class Stage {
 
   /** 한 장을 그린다. `actors`는 화면 코드가 자세를 정해 둔 그림들이다. */
   public render(dt: number, view: View, sky: Sky, actors: Container, extra: readonly Lamp[], detail: Detail): void {
+    this.layPad();
     const { player } = this.sim;
     if (player.layer !== this.layer) this.enter(player.layer);
     this.focus = { x: view.x, y: view.y };
@@ -286,7 +308,7 @@ export class Stage {
     // 순간이동처럼 땅이 없는 곳에 갑자기 닿으면 그 자리를 먼저 만들어 빈 화면을 보이지 않는다.
     if (this.pieces.has(this.keyOf(view.x, view.y))) this.tend(this.hurry ? 40 : 4);
     else if (this.hurry) { this.eyeHeight = this.ground.step(view.x, view.y); this.tend(40); }
-    else { this.job = null; this.eyeHeight = this.ground.step(view.x, view.y); this.tend(700); }
+    else { this.quit(); this.eyeHeight = this.ground.step(view.x, view.y); this.tend(700); }
     const shift = this.aim(view), turn = this.light(sky, view);
     const { glow, flames, halos } = this, near = (o: { x: number; z: number }, room: number): boolean => Math.abs(o.x - view.x) < room && Math.abs(o.z - view.y) < room;
     glow.length = flames.length = halos.length = 0;

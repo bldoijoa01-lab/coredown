@@ -67,11 +67,8 @@ const PROPS: ReadonlyMap<string, string> = new Map([
   ['17,-3', 'shelf'], ['25,-3', 'bench'], ['18,3', 'bench'], ['24,3', 'shelf'],
 ]);
 
-/** 장비칸의 실습대: 저 별의 나무·풀·바위를 옮겨 심어 두어, 떨어지기 전에 맨손 채집을 익힌다. 진짜 나무·풀·바위 타일이라 캐는 규칙이 같다. */
-const PLANTS: ReadonlyMap<string, string> = new Map([['19,-3', 'sample-tree'], ['21,-3', 'sample-grass'], ['23,-3', 'sample-rock']]);
-
 /** 그 자리가 어느 부분인지. `dy`는 통로에서의 칸 수이고, 배 밖이면 null이다. */
-export function cabinPart(x: number, dy: number): { readonly what: 'floor' | 'door' | 'wall' | 'locker' | 'thing' | 'prop' | 'plant'; readonly kind?: string } | null {
+export function cabinPart(x: number, dy: number): { readonly what: 'floor' | 'door' | 'wall' | 'locker' | 'thing' | 'prop'; readonly kind?: string } | null {
   const { HALF_H, LEFT, RIGHT, ROOF, KEEL, LOCKERS, WINDOWS } = CABIN;
   // 머리는 뾰족하고 꼬리에는 엔진이 달린 선체.
   const over = Math.max(LEFT - x, x - RIGHT);
@@ -86,8 +83,6 @@ export function cabinPart(x: number, dy: number): { readonly what: 'floor' | 'do
   if (over === 0) return { what: 'wall', kind: dy > 1 ? 'low' : 'side' };
   if (BULKHEADS.includes(x)) return dy === 0 || dy === 1 ? { what: 'door' } : { what: 'wall', kind: dy > 1 ? 'low' : 'side' };
   if (dy === 1 - HALF_H && (LOCKERS as readonly number[]).includes(x)) return { what: 'locker' };
-  const plant = PLANTS.get(`${x},${dy}`);
-  if (plant) return { what: 'plant', kind: plant };
   const prop = PROPS.get(`${x},${dy}`);
   return prop ? { what: 'prop', kind: prop } : { what: 'floor' };
 }

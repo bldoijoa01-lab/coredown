@@ -4,6 +4,7 @@
  */
 import { BALANCE, BiomeType, GroundType, ItemId, TileObjectType, getObjectDefinition, type GameSimulation, type TileCoord, type TileData } from '../../core';
 import { DAY_EVENTS } from '../../core/simulation/dayEvents';
+import { dodamPhase } from '../../core/simulation/dodam';
 import { SITE_COLORS, SITE_NAMES } from '../../core/simulation/expeditions';
 import { landscape, type Landscape } from '../render/landscape';
 import { mapSign, signImage, type MapSign } from './mapArt';
@@ -387,6 +388,9 @@ export class WorldMapView {
       }
       for (const e of sim.dayEvents) place('event', DAY_EVENTS[e.kind].name, e.kind === 'merchant' ? '#6fe08f' : '#ffe14a', e.x, e.y);
       for (const site of sim.expeditions) if (site.cleared === undefined) place('site', SITE_NAMES[site.kind], SITE_COLORS[site.kind], site.x + 0.5, site.y + 0.5);
+      const dodam = sim.nights?.dodam, signal = dodam && dodamPhase(dodam);
+      if (dodam?.body) place('site', '도담', '#ffb27a', dodam.body.x, dodam.body.y);
+      else if (dodam) place('site', signal === 'trace' ? '약한 신호' : '관제실', '#7fe8ff', dodam.x + 0.5, dodam.y + 0.5);
       for (const o of sim.outposts) place('outpost', '전초기지', sim.nights?.raidOn?.includes(`${o.x},${o.y},0`) ? '#ff5a5a' : '#ffc46b', o.x + 0.5, o.y + 0.5);
     }
     if (sim.rocketState && sim.rocketState.coord.layer === layer) place('ship', '로켓', '#ffd84d', sim.rocketState.coord.x + 0.5, sim.rocketState.coord.y + 0.5, false);

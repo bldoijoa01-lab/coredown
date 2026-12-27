@@ -56,3 +56,4 @@ export * from './simulation/research';
 export * from './simulation/outposts';
 export * from './simulation/dayEvents';
 export * from './simulation/expeditions';
+export * from './simulation/dodam';

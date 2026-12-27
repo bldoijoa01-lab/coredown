@@ -7,6 +7,7 @@ import {
   GamePhase,
   CABIN,
   cabinThingAt,
+  dodamPhase,
   ItemId,
   getItemDefinition,
   getObjectDefinition,
@@ -71,22 +72,32 @@ export abstract class HudPrompts extends HudFacilities {
 
   /** 구조선에서 말풍선이 떠 있는지. */
   public get isCabinTalking(): boolean { return this.cabinTalk.isOpen; }
-  public closeCabinTalk(): void { this.cabinTalk.close(); }
+  /** 직업을 고르는 동안 화면이 다가가 비출 곳. */
+  public jobView(sim: GameSimulation): { x: number; y: number } | null { return this.jobPanel.view(sim); }
 
-  /** 구조선에서 누른 것을 연다: 장비함이면 직업 창, 사람이나 물건이면 말풍선. 머리나 바로 앞을 눌러도 그것을 고른다. 건네받을 것이 있으면 그 자리를 돌려준다. */
+  /** 구조선에서 누른 것을 연다: 장비함이면 직업 창, 사람이나 물건이면 말풍선. 머리나 바로 앞을 눌러도 그것을 고른다. 사람이거나 건네받을 것이 있으면 그 자리를 돌려준다. */
   public pressCabin(sim: GameSimulation, x: number, y: number): { x: number; y: number } | null {
     const { layer } = sim.player;
     for (const dy of [0, 1, -1]) {
       const at = { x: Math.floor(x), y: Math.floor(y) + dy, layer }, job = sim.lockerAt(at.x, at.y, layer), thing = cabinThingAt(at.x, at.y);
       if ((job === null && !thing) || !sim.isWithinReach(at)) continue;
-      if (job !== null && sim.lessonOf() === 'gather') { this.cabinTalk.open(sim, { id: `locker${job}`, name: '잠긴 장비함', act: '', x: at.x, dy: at.y - CABIN.y }); return null; }
+      if (job !== null && sim.lessonOf() === 'talk') { this.cabinTalk.open(sim, { id: `locker${job}`, name: '잠긴 장비함', act: '', x: at.x, dy: at.y - CABIN.y }); return null; }
       if (job !== null) { this.cabinTalk.close(); if (!sim.jobOf()) this.jobPanel.open(sim, job); return null; }
       this.cabinTalk.open(sim, thing!);
-      return thing!.gift ? { x: at.x + 0.5, y: at.y + 0.5 } : null;
+      return thing!.gift || thing!.person ? { x: at.x + 0.5, y: at.y + 0.5 } : null;
     }
     if (this.cabinTalk.isOpen) this.cabinTalk.next();
     return null;
   }
+
+  /** 도담을 눌렀으면 말을 건다. 규칙(따라오기)은 그대로 이어진다. */
+  public pressDodam(sim: GameSimulation, x: number, y: number): void {
+    const d = sim.nights?.dodam, body = d?.body;
+    if (!d || !body || sim.player.layer !== 0 || this.hasBlockingPanel()) return;
+    if (Math.hypot(body.x - x, body.y - y) >= 0.9 || Math.hypot(body.x - sim.player.x, body.y - sim.player.y) > 2.5) return;
+    this.cabinTalk.open(sim, { id: this.cabinTalk.isOpen ? this.dodamTalk : (this.dodamTalk = `dodam-${dodamPhase(d)}`), name: '도담', act: '말 걸기', x: body.x - 0.5, dy: body.y - 0.5 - CABIN.y });
+  }
+  private dodamTalk = '';
 
   protected renderPrompt(sim: GameSimulation): void {
     this.prompt = this.hasBlockingPanel() || this.cabinTalk.isOpen || !this.buildingPanel.element.hidden || sim.player.gather ? null : interactPrompt(sim, this.lastAim);

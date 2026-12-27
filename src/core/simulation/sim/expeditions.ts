@@ -9,7 +9,7 @@ import { BALANCE } from '../../config/balance';
 import { Inventory } from '../../items/inventory';
 import { ItemId, getItemDefinition, type ItemStack } from '../../items/itemTypes';
 import { tileKey, type TileCoord } from '../../world/coords';
-import { BiomeType, TileObjectType } from '../../world/types';
+import { BiomeType, GroundType, TileObjectType } from '../../world/types';
 import {
   CAVE,
   DEN,
@@ -38,6 +38,7 @@ import { PlayerState } from '../playerState';
 import { directionLabel } from '../threatSystem';
 import { type NightState } from '../nightRaids';
 import { evaluateAdvancements } from '../advancements';
+import { DODAM, dodamPhase, dodamRoom, type DodamState } from '../dodam';
 import { evaluateLore } from '../lore';
 import { RELICS, RELIC_FALLBACK, pickRelic, relicFlag, relicFoundFlag, type RelicSource } from '../relics';
 import { SEEN_ALL, seenFlag } from '../../items/recipeReveal';
@@ -120,6 +121,7 @@ export abstract class SimExpeditions extends SimRocket {
     this.tickHive(n);
     this.tickSiteExtras(n);
     this.tickCaveRooms();
+    this.tickDodam(n);
   }
 
   /** 가는 길의 짐과 그것을 지키는 놈들, 다시 생긴 원정지의 함정. */
@@ -350,18 +352,37 @@ export abstract class SimExpeditions extends SimRocket {
   }
 
   protected foundSite(kind: SiteKind): void {
-    const n = this.nights!, core = this.coreCoord!;
+    const n = this.nights!;
     const cfg = { den: DEN, wreck: WRECK, cave: CAVE, hive: HIVE }[kind];
     const halfW = { den: DEN.RADIUS, wreck: WRECK.HALF_W, cave: CAVE.RADIUS, hive: HIVE.RADIUS }[kind];
     const halfH = { den: DEN.RADIUS, wreck: WRECK.HALF_H, cave: CAVE.RADIUS, hive: HIVE.RADIUS }[kind];
     const roll = (i: number): number => this.nestRand(i + { den: 4211, wreck: 5323, cave: 6421, hive: 7529 }[kind], 7);
+    const spot = this.openSpot(cfg.NEAR, cfg.FAR, halfW, halfH, roll);
+    if (!spot) return;
+    const { x, y } = spot;
+    const site: ExpeditionSite = { kind, x, y, born: this.day, visit: 0 };
+    (n.sites ??= []).push(site);
+    this.shapeSite(site);
+    const where = this.sideOf({ x, y, layer: 0 });
+    this.emitToast({
+      den: `함선 AI · ${where}에서 괴수 굴을 찾았습니다. 주인을 잡으면 괴수 핵이 나옵니다. 지도(M)를 보세요.`,
+      wreck: `함선 AI · ${where}에 추락선이 있습니다. 방마다 고대 칩이 든 상자와 파수꾼이 있습니다.`,
+      cave: `함선 AI · ${where}에서 결정 동굴을 찾았습니다. 캐는 소리에 무언가 몰려올 수 있습니다.`,
+      hive: `함선 AI · ${where}에 거대 둥지가 있습니다. 여왕이 보스의 심장을 품고 있습니다. 혼자 가지 마세요.`,
+    }[kind]);
+    this.news(`${SITE_NAMES[kind]}을 찾았어`);
+  }
+
+  /** 코어에서 그만큼 떨어진, 원정지 하나가 앉을 빈 터. */
+  protected openSpot(near: number, reach: number, halfW: number, halfH: number, roll: (i: number) => number): { x: number; y: number } | null {
+    const core = this.coreCoord!;
     // 바위산 속이면 들어갈 길이 없으므로 탁 트인 곳을 먼저 찾고, 없으면 조건을 늦춘다.
     for (let i = 0; i < 800; i++) {
-      const angle = roll(i) * Math.PI * 2, far = cfg.NEAR + roll(i + 500) * (cfg.FAR - cfg.NEAR);
+      const angle = roll(i) * Math.PI * 2, far = near + roll(i + 500) * (reach - near);
       const x = Math.floor(core.x + Math.cos(angle) * far), y = Math.floor(core.y + Math.sin(angle) * far);
       if (!this.world.isInBounds({ x: x - halfW - 1, y: y - halfH - 1, layer: 0 }) || !this.world.isInBounds({ x: x + halfW + 1, y: y + halfH + 1, layer: 0 })) continue;
       if (this.nests.some((nest) => Math.hypot(nest.x - x, nest.y - y) < 14) || this.outposts.some((o) => Math.hypot(o.x - x, o.y - y) < 24)) continue;
-      if (this.landmarkSites.some((mark) => Math.hypot(mark.x - x, mark.y - y) < 16) || this.expeditions.some((o) => Math.hypot(o.x - x, o.y - y) < 24)) continue;
+      if (this.landmarkSites.some((mark) => Math.hypot(mark.x - x, mark.y - y) < 16) || [...this.expeditions, ...(this.nights?.dodam ? [this.nights.dodam] : [])].some((o) => Math.hypot(o.x - x, o.y - y) < 24)) continue;
       let open = true;
       for (let dy = -halfH; open && dy <= halfH; dy++) for (let dx = -halfW; open && dx <= halfW; dx++) {
         const at = { x: x + dx, y: y + dy, layer: 0 };
@@ -370,19 +391,9 @@ export abstract class SimExpeditions extends SimRocket {
         open = !isPlayerBuiltStructure(object) && (i >= 400 || !this.world.isSolid(at) || DEN_SOFT.has(object));
       }
       if (!open || this.solidShare(x, y, halfW + 3, halfH + 3) > (i < 250 ? 0.2 : i < 600 ? 0.45 : 0.65)) continue;
-      const site: ExpeditionSite = { kind, x, y, born: this.day, visit: 0 };
-      (n.sites ??= []).push(site);
-      this.shapeSite(site);
-      const where = this.sideOf({ x, y, layer: 0 });
-      this.emitToast({
-        den: `함선 AI · ${where}에서 괴수 굴을 찾았습니다. 주인을 잡으면 괴수 핵이 나옵니다. 지도(M)를 보세요.`,
-        wreck: `함선 AI · ${where}에 추락선이 있습니다. 방마다 고대 칩이 든 상자와 파수꾼이 있습니다.`,
-        cave: `함선 AI · ${where}에서 결정 동굴을 찾았습니다. 캐는 소리에 무언가 몰려올 수 있습니다.`,
-        hive: `함선 AI · ${where}에 거대 둥지가 있습니다. 여왕이 보스의 심장을 품고 있습니다. 혼자 가지 마세요.`,
-      }[kind]);
-      this.news(`${SITE_NAMES[kind]}을 찾았어`);
-      return;
+      return { x, y };
     }
+    return null;
   }
 
   /** 둘레에서 막힌 칸의 비율. */
@@ -419,11 +430,19 @@ export abstract class SimExpeditions extends SimRocket {
       if (site.visit > 0 && !site.cache) marks.push({ kind: 'stash', index: 1, ...at(site.kind === 'wreck' ? { dx: 0, dy: 0 } : { dx: 0, dy: -2 }), locked: false });
       trapSpots(site, this.siteRoll(site)).forEach((o, index) => { if (!((site.sprung ?? 0) & (1 << index))) marks.push({ kind: 'trap', index: index + { den: 0, wreck: 10, cave: 20, hive: 30 }[site.kind], ...at(o), locked: false }); });
     }
+    const d = this.nights?.dodam;
+    if (d) {
+      const phase = dodamPhase(d);
+      if (phase === 'trace') marks.push({ kind: 'trace', index: 40 + d.step, x: d.x + 0.5, y: d.y + 0.5, locked: !d.quiet });
+      else if (d.body) marks.push({ kind: 'dodam', index: 50, ...d.body, locked: false });
+      else marks.push({ kind: 'door', index: 51, x: d.x + 0.5, y: d.y + DODAM.HALF_H + 0.5, locked: phase === 'siege' });
+    }
     return marks;
   }
 
   protected useSiteMark(p: PlayerState, mark: SiteMark): void {
     if (mark.kind === 'stash') { this.takeStash(p, mark); return; }
+    if (mark.kind === 'trace' || mark.kind === 'door' || mark.kind === 'dodam') { this.useDodamMark(p, mark); return; }
     const site = this.nights?.sites?.find((s) => s.kind === (mark.kind === 'vein' ? 'cave' : 'wreck'));
     const core = this.coreCoord;
     if (!site || !core) return;
@@ -533,6 +552,144 @@ export abstract class SimExpeditions extends SimRocket {
     this.news('괴수 굴을 비웠어');
   }
 
+  /** 도담 찾기: 신호가 잡히고, 흔적을 지키는 놈들이 깨어나고, 문을 두드리면 셋·하나·셋이 온다. */
+  protected tickDodam(n: NightState): void {
+    const d = n.dodam;
+    if (!d) {
+      if (n.night >= DODAM.NIGHT && !this.isNight() && this.nextDodam(n, 0)) this.emitToast('함선 AI · 규칙적인 신호를 잡았습니다. 셋, 하나, 셋. 지도(M)에 표시합니다.');
+      return;
+    }
+    const phase = dodamPhase(d);
+    if (phase === 'home') { this.settleDodam(d); return; }
+    if (phase === 'meet' || phase === 'walk') return;
+    const near = (reach: number): boolean => this.getConnectedPlayers().some((p) => p.isAlive && p.layer === 0 && Math.hypot(p.x - d.x - 0.5, p.y - d.y - 0.5) <= reach);
+    const team = Math.max(0, this.surfaceCrew().length - 1);
+    if (phase === 'trace') {
+      const key = `dodam:${d.step}`;
+      if (d.quiet || this.enemies.some((e) => e.guardAt?.key === key)) return;
+      if (this.wokenSites.has(key)) { d.quiet = true; this.emitToast('조용해졌어요. 낡은 교신기를 우클릭해 들어 보세요.'); return; }
+      if (!near(DODAM.WAKE)) return;
+      this.wokenSites.add(key);
+      this.spawnGuards({ x: d.x + 0.5, y: d.y + 0.5, key }, DODAM.GUARDS + d.step + team, 2);
+      this.emitToast('⚠ 신호 둘레를 놈들이 맴돌고 있어요!');
+      return;
+    }
+    if (!d.seen && near(DODAM.WAKE)) d.seen = true;
+    if (phase !== 'siege') return;
+    const wave = d.knock!, key = `dodam:room:${wave}`;
+    if (this.enemies.some((e) => e.guardAt?.key === key)) return;
+    if (!this.wokenSites.has(key)) {
+      if (!near(DODAM.WAKE + 4)) return;
+      this.wokenSites.add(key);
+      const at = { x: d.x + 0.5, y: d.y + DODAM.HALF_H + 2.5, key }, count = DODAM.WAVES[wave]!;
+      if (count > 1) this.spawnGuards(at, count + team, 5);
+      else {
+        const lone = this.spawnEnemy('tank', at.x, at.y + (this.overlapsSolid(at.x, at.y + 4, 0.5, 0) ? 0 : 4), 0, { isNestGuard: true });
+        lone.guardAt = at;
+        lone.hp = lone.maxHp = Math.round(lone.maxHp * DODAM.LONE_HP * (1 + team * DEN.HP_PER_PLAYER));
+      }
+      this.emitToast(count > 1 ? '……셋.' : '……하나.');
+      return;
+    }
+    d.knock = wave + 1;
+    if (d.knock < DODAM.WAVES.length) return;
+    this.setSoft({ x: d.x, y: d.y + DODAM.HALF_H, layer: 0 }, TileObjectType.None);
+    d.body = { x: d.x + 0.5, y: d.y + 0.5 };
+    this.emitToast('관제실 문이 열렸어요.');
+  }
+
+  /** 다음 흔적이나 관제실의 자리를 정한다. 자리가 없으면 다음에 다시 찾는다. */
+  protected nextDodam(n: NightState, step: number): boolean {
+    const room = step >= DODAM.TRACES, [halfW, halfH] = room ? [DODAM.HALF_W, DODAM.HALF_H + 1] : [1, 1];
+    // 치울 수 없는 것(광맥·사람이 지은 것)이 끼면 방이나 문이 막히므로 다른 자리를 고른다.
+    const clear = (at: { x: number; y: number }): boolean => {
+      for (let dy = -halfH; dy <= halfH; dy++) for (let dx = -halfW; dx <= halfW; dx++) if (!this.isSoft({ x: at.x + dx, y: at.y + dy, layer: 0 })) return false;
+      return true;
+    };
+    let spot: { x: number; y: number } | null = null;
+    for (let go = 0; go < 30 && !spot; go++) {
+      const at = this.openSpot(DODAM.NEAR[step]!, DODAM.FAR[step]!, halfW, halfH, (i) => this.nestRand(i + 8123 + step * 1709 + go * 7919, 23));
+      if (at && clear(at)) spot = at;
+    }
+    if (!spot) return false;
+    n.dodam = { step, ...spot };
+    if (room) for (const { dx, dy, wall } of dodamRoom()) this.setSoft({ x: spot.x + dx, y: spot.y + dy, layer: 0 }, wall ? TileObjectType.CargoBulkhead : TileObjectType.None, GroundType.RockFloor);
+    else this.setSoft({ ...spot, layer: 0 }, TileObjectType.None);
+    // 문 앞은 늘 비워 둔다.
+    if (room) for (const dx of [-1, 0, 1]) this.setSoft({ x: spot.x + dx, y: spot.y + halfH, layer: 0 }, TileObjectType.None);
+    return true;
+  }
+
+  /** 치우고 다른 것을 놓아도 되는 칸(풀·나무·바위·선체). */
+  protected isSoft(at: TileCoord): boolean {
+    const { object } = this.world.getTile(at);
+    return !isPlayerBuiltStructure(object) && (!this.world.isSolid(at) || DEN_SOFT.has(object) || object === TileObjectType.CargoBulkhead);
+  }
+
+  /** 풀·나무·바위와 선체만 바꾼다. 광맥과 사람이 지은 것은 건드리지 않는다. */
+  protected setSoft(at: TileCoord, object: TileObjectType, ground = this.world.getTile(at).ground): void {
+    const tile = this.world.getTile(at);
+    if ((tile.object === object && tile.ground === ground) || !this.isSoft(at)) return;
+    this.world.setTile(at, createTileWithObject(ground, tile.biome, object));
+  }
+
+  protected useDodamMark(p: PlayerState, mark: SiteMark): void {
+    const n = this.nights, d = n?.dodam;
+    if (!n || !d) return;
+    if (mark.kind === 'dodam') {
+      if (d.home !== undefined || d.follow === p.id) return;
+      d.follow = p.id;
+      this.emitToast('도담이 따라와요. 기지까지 함께 가 주세요.', p.id);
+      return;
+    }
+    if (mark.locked) { this.emitToast('둘레의 놈들을 먼저 쓰러뜨려야 해요.', p.id); return; }
+    if (mark.kind === 'door') { d.knock = 0; return; }
+    if (!this.nextDodam(n, d.step + 1)) { this.emitToast('잡음이 심해요. 잠시 뒤 다시 들어 보세요.', p.id); return; }
+    this.emitToast(`함선 AI · 신호가 ${this.sideOf({ x: n.dodam!.x, y: n.dodam!.y, layer: 0 })}으로 이어집니다. 지도(M)를 보세요.`);
+  }
+
+  /** 따라오는 도담. 적은 도담을 건드리지 않는다. */
+  protected moveDodam(dt: number): void {
+    const d = this.nights?.dodam, core = this.coreCoord!, body = d?.body;
+    if (!d || !body || d.home !== undefined || !d.follow) return;
+    const crew = this.getConnectedPlayers().filter((p) => p.isAlive && p.layer === 0);
+    const lead = crew.find((p) => p.id === d.follow) ?? crew.find((p) => Math.hypot(p.x - body.x, p.y - body.y) < DODAM.LOST_AT);
+    if (!lead) return;
+    const gap = Math.hypot(lead.x - body.x, lead.y - body.y);
+    if (gap > 1.6) {
+      const was = { ...body };
+      this.moveEvent(body, (lead.x - body.x) / gap, (lead.y - body.y) / gap, Math.min(gap, DODAM.SPEED * dt));
+      this.dodamStuck = Math.hypot(body.x - was.x, body.y - was.y) < DODAM.SPEED * dt * 0.3 ? this.dodamStuck + dt : 0;
+      if (gap > DODAM.LOST_AT || this.dodamStuck > DODAM.STUCK_SEC) { this.dodamStuck = 0; body.x = lead.x; body.y = lead.y; }
+    }
+    if (Math.hypot(core.x + 0.5 - body.x, core.y + 0.5 - body.y) >= DODAM.HOME) return;
+    d.home = this.day;
+    delete d.follow;
+    this.addChips(DODAM.CHIPS);
+    this.emitToast('도담이 기지에 왔어요! 이제 낮마다 다친 건물을 조금씩 고쳐 줘요.');
+    this.news('사라졌던 도담을 데려왔어');
+  }
+
+  /** 기지에 온 도담: 코어 곁 빈자리에 서 있고, 낮에는 다친 건물을 고친다. */
+  protected settleDodam(d: DodamState): void {
+    const core = this.coreCoord!, body = d.body ??= { x: core.x + 0.5, y: core.y + 0.5 };
+    const free = (x: number, y: number): boolean => this.world.getTile({ x, y, layer: 0 }).object === TileObjectType.None;
+    const far = Math.hypot(body.x - core.x - 0.5, body.y - core.y - 0.5);
+    if (far < 1.9 || far > DODAM.HOME || !free(Math.floor(body.x), Math.floor(body.y))) {
+      let best = Infinity;
+      const from = { ...body };
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        const r = Math.hypot(dx, dy), x = core.x + dx, y = core.y + dy, d2 = Math.hypot(x + 0.5 - from.x, y + 0.5 - from.y);
+        if (r >= 2 && r <= 4.3 && d2 < best && free(x, y)) { best = d2; body.x = x + 0.5; body.y = y + 0.5; }
+      }
+    }
+    if (this.isNight() || (this.dodamRepair -= 1) > 0) return;
+    this.dodamRepair = DODAM.REPAIR_SEC;
+    const hurt = this.world.getModifiedTiles().filter(({ coord, newTile }) => coord.layer === 0 && newTile.objectHp < newTile.objectMaxHp && Math.hypot(coord.x - core.x, coord.y - core.y) <= DODAM.REPAIR_REACH && !!buildingFor(newTile.object, this.buildingMod(coord)?.kind))
+      .sort((a, b) => a.newTile.objectHp / a.newTile.objectMaxHp - b.newTile.objectHp / b.newTile.objectMaxHp)[0];
+    if (hurt) this.world.setTile(hurt.coord, { ...hurt.newTile, objectHp: Math.min(hurt.newTile.objectMaxHp, hurt.newTile.objectHp + DODAM.REPAIR) });
+  }
+
   /** 아직 다 비우지 않은 화물칸 원정지에 다가가면 파수꾼이 깨어난다. */
   protected tickSiteGuards(): void {
     if (!this.coreCoord) return;
@@ -624,6 +781,7 @@ export abstract class SimExpeditions extends SimRocket {
   protected tickDayEvents(dt: number): void {
     const n = this.nights;
     if (!n || !this.coreCoord) return;
+    this.moveDodam(dt);
     if (this.isNight()) {
       if (n.events?.length) n.events = [];
       return;
@@ -662,7 +820,7 @@ export abstract class SimExpeditions extends SimRocket {
     }
   }
 
-  protected moveEvent(e: DayEvent, dx: number, dy: number, step: number): void {
+  protected moveEvent(e: { x: number; y: number }, dx: number, dy: number, step: number): void {
     const free = (x: number, y: number): boolean => !this.world.isSolid({ x: Math.floor(x), y: Math.floor(y), layer: 0 });
     if (free(e.x + dx * step, e.y)) e.x += dx * step;
     if (free(e.x, e.y + dy * step)) e.y += dy * step;

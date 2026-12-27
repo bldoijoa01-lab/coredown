@@ -304,11 +304,11 @@ export class GameSimulation extends SimEnemies {
     const heldDef = getItemDefinition(held.id);
     const aimed = this.getAimedTile(aimWorldX, aimWorldY, p.id);
 
-    // 구조선에서는 보고 듣는 것을 화면이 맡고, 건네받는 물건만 여기서 준다. 모자란 만큼만 채운다.
+    // 구조선에서는 보고 듣는 것을 화면이 맡고, 건네받는 물건과 배우기의 인사만 여기서 다룬다. 물건은 모자란 만큼만 채운다.
     if (this.inCabin(p.id)) {
-      const gift = aimed && this.isWithinReach(aimed, p.id) ? cabinThingAt(aimed.x, aimed.y)?.gift : undefined, lack = gift ? gift.count - p.inventory.countOf(gift.id) : 0;
+      const thing = aimed && this.isWithinReach(aimed, p.id) ? cabinThingAt(aimed.x, aimed.y) : null, gift = thing?.gift, lack = gift ? gift.count - p.inventory.countOf(gift.id) : 0;
       if (gift && lack > 0) p.inventory.addItem(gift.id, lack);
-      else if (aimed) this.startTileGather(p, aimed);
+      if (thing?.person) this.learnTalk(p, thing.id);
       return;
     }
 

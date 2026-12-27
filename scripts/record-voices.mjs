@@ -10,7 +10,10 @@ import { createServer } from 'vite';
 const root = new URL('..', import.meta.url).pathname, out = join(root, 'src/client/audio/voices'), API = 'https://api.elevenlabs.io';
 const vite = await createServer({ root, configFile: false, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error' });
 const { voiceLines, ACTORS } = await vite.ssrLoadModule('/src/client/audio/voiceScript.ts');
-const todo = voiceLines().filter((line) => !existsSync(join(out, `${line.id}.mp3`)));
+// --only=이름,이름 이면 그것만, 적은 순서대로 녹음한다(이용량이 모자랄 때).
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
+const missing = voiceLines().filter((line) => !existsSync(join(out, `${line.id}.mp3`)));
+const todo = only ? only.flatMap((id) => missing.filter((line) => line.id === id)) : missing;
 await vite.close();
 console.log(`녹음할 대사 ${todo.length}개, ${todo.reduce((n, l) => n + l.text.length + l.direction.length, 0)}자`);
 if (process.argv.includes('--list')) { for (const l of todo) console.log(l.id, l.direction, l.text); process.exit(0); }

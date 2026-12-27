@@ -95,7 +95,8 @@ export abstract class SimState {
   protected deepTimer = 0;
   protected throwers: TileCoord[] = [];
   protected lessonTimer = 0;
-  protected partyRegrow = 0;
+  /** 배우는 사람이 구조선에서 마지막으로 인사한 사람. */
+  protected readonly greeted = new Map<string, string>();
   protected treeTimer = 0;
   protected readonly treeTold = new Set<string>();
   /** 연구 시간은 월드 시간이 아니라 이 시계로 잰다. */
@@ -138,6 +139,9 @@ export abstract class SimState {
   protected sporeDamageTimer = 0;
   /** 파수꾼이 이미 깨어난 원정지. 모두 쓰러지면 guideFlags에 남는다. */
   protected readonly wokenSites = new Set<string>();
+  /** 도담이 길이 막힌 초와 다음에 고칠 때까지의 초. */
+  protected dodamStuck = 0;
+  protected dodamRepair = 0;
   public readonly mines: MineEntity[] = [];
   public readonly dropBags: DeathDropBag[] = [];
   /** 사람이 잡은 적의 사체. 저장하지 않는다. */

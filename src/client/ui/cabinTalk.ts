@@ -12,15 +12,19 @@ const WORDS: Record<string, { readonly lines: readonly string[]; readonly again:
   maru: { lines: ['너도 들었어? 그 마지막 교신. “밤마다 온다.”', '뭐가 온다는 건지 아무도 말을 안 해 줘.'], again: '……아니야. 괜찮아. 그냥 좀 추워서 그래.' },
   bori: { lines: ['내려가면 한동안 따뜻한 밥은 없어. 이거 가져가.', '먹으면 다친 데가 나아. 아끼다 썩히지 말고.'], again: '빵은 챙겼지? 밥을 먹어야 일도 하는 거야.', take: '또 왔어? 자, 이거 가져가.' },
   kettle: { lines: [], again: '따뜻한 차를 마셨다. 손끝이 조금 풀린다.' },
-  kang: { lines: ['저 화단, 저 별에서 떠 온 흙이야. 나무랑 바위부터 맨손으로 캐 봐.', '그다음엔 위쪽 장비함 넷을 하나씩 열어 봐. 챙길 건 하나야.', '앞에서 싸울 사람, 만들 사람, 지을 사람, 캐 올 사람. 넷 다 있어야 버텨.', '맡은 일은 못 바꿔. 그래도 다른 일은 나중에 배우면 돼.'], again: '고르면 곧 내려간다. 더 둘러볼 거면 지금 둘러봐.' },
+  kang: { lines: ['얼굴부터 익혀 둬. 내려가면 서로밖에 없어.', '그다음엔 위쪽 장비함 넷을 하나씩 열어 봐. 챙길 건 하나야.', '앞에서 싸울 사람, 만들 사람, 지을 사람, 캐 올 사람. 넷 다 있어야 버텨.', '맡은 일은 못 바꿔. 그래도 다른 일은 나중에 배우면 돼.'], again: '고르면 곧 내려간다. 더 둘러볼 거면 지금 둘러봐.' },
   radio: { lines: ['“……치직…… 여기는 첫 개척단……”', '“밤마다 온다. 세고 있다. 셋, 하나, 셋—”', '교신은 거기서 끊겼다.'], again: '“밤마다 온다. 세고 있다. 셋, 하나, 셋—”' },
   helm: { lines: ['살짝 당겼더니 배가 휘청했다!', '나래: “야! 그거 건드리지 마!”'], again: '배가 또 휘청했다. 나래가 째려본다.' },
+  'dodam-meet': { lines: ['진짜 왔네. ……나, 관제실 문을 열었을 뿐이야. 그런데 여기였어.', '하룻밤인 줄 알았는데, 달력이 다 넘어가 있더라.', '나가자. 더 있으면 나도 세게 될 것 같아.'], again: '……뒤는 안 볼래. 네 등만 보고 갈게.' },
+  'dodam-walk': { lines: [], again: '바로 뒤에 있어. 너무 빨리 가지만 마.' },
+  'dodam-home': { lines: ['여기가 네가 지은 기지구나. 무전으로 듣던 것보다 훨씬 좋다.', '낮에는 내가 다친 벽을 손볼게. 가만히 있으면 자꾸 세게 되거든.'], again: '밤에 누가 문을 두드리면, 열지 말고 먼저 세어 봐.' },
   narae: { lines: ['조종실은 처음이지? 저 아래가 우리가 갈 곳이야.', '한 바퀴만 더 돌면 내려간다. 맡을 일은 정했어?'], again: '장비칸은 바로 왼쪽 칸이야. 맡을 일부터 정하고 와.' },
 };
-/** 채집을 익히기 전의 장비함. */
-const LOCKED = { lines: [], again: '곁의 나무와 바위를 눌러 맨손으로 하나씩 캐 보면 열린다.' };
+/** 인사를 마치기 전의 장비함. */
+const LOCKED = { lines: [], again: '아직 잠겨 있다. 함께 탄 사람 두 명과 먼저 인사를 나누자.' };
 /** 그 말을 누가 하는지와 읽을 글. 물건 앞에서는 나레이션이 읽고, 따온 말은 그 사람의 목소리로 들린다. */
 function castLine(id: string, line: string): { readonly who: Cast; readonly text: string } {
+  if (id.startsWith('dodam')) return { who: 'dodam', text: line };
   if (CABIN_THINGS.find((thing) => thing.id === id)?.person) return { who: id as Cast, text: line };
   if (line.startsWith('나래:')) return { who: 'narae', text: line.slice(3) };
   return { who: id === 'radio' && line.startsWith('“') ? 'lost' : 'story', text: line };
@@ -80,7 +84,16 @@ export class CabinTalk {
 
   public update(dt: number, sim: GameSimulation, quiet: boolean): void {
     const inside = sim.inCabin() && !sim.cabinFalling();
-    if (!inside) { this.close(); this.plate.hidden = true; this.car = ''; this.heard.clear(); return; }
+    if (!inside) {
+      this.plate.hidden = true; this.car = '';
+      for (const id of this.heard) if (!id.startsWith('dodam')) this.heard.delete(id);
+      // 기지 밖에서 말을 거는 사람은 도담뿐이고, 걸어 다닌다.
+      const body = sim.nights?.dodam?.body;
+      if (!this.thing?.id.startsWith('dodam') || !body || sim.player.layer !== 0) { this.close(); return; }
+      this.thing = { ...this.thing, x: body.x - 0.5, dy: body.y - 0.5 - CABIN.y };
+      this.type(dt, sim, quiet);
+      return;
+    }
     const car = carAt(sim.player.x);
     if (car && car.id !== this.car) {
       const first = !this.car;
@@ -90,13 +103,17 @@ export class CabinTalk {
     }
     this.carLeft -= dt;
     this.plate.hidden = quiet || this.carLeft <= 0;
+    this.type(dt, sim, quiet);
+  }
+
+  private type(dt: number, sim: GameSimulation, quiet: boolean): void {
     const { thing } = this;
     if (!thing) return;
     if (quiet || Math.hypot(thing.x + 0.5 - sim.player.x, CABIN.y + thing.dy + 0.5 - sim.player.y) > FAR) { this.close(); return; }
     const line = this.lines[this.at] ?? '', before = Math.floor(this.shown);
     if (before >= line.length) return;
     this.shown = Math.min(line.length, this.shown + dt * CHARS_PER_SEC);
-    if (Math.floor(this.shown) > before) { if (thing.person && Math.floor(this.shown) % 2) this.on.char(line[before] ?? ''); this.draw(); }
+    if (Math.floor(this.shown) > before) { if ((thing.person || thing.id.startsWith('dodam')) && Math.floor(this.shown) % 2) this.on.char(line[before] ?? ''); this.draw(); }
   }
 
   /** `project`는 땅의 자리를 화면의 자리로 바꾼다. */

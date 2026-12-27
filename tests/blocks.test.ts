@@ -24,7 +24,7 @@ describe('도트로 쌓은 건물', () => {
     for (const { object, kind } of cabinShapes()) made.push([`cabin ${kind}`, modelOf(object, kind, 1, 1, 0)]);
     made.push(['ship', modelOf(O.ShipWreck, undefined, 1, 1, 1)], ['shuttle', shuttleModel()]);
     for (let k = 1; k < 8; k++) made.push([`rocket${k}`, modelOf(O.RocketPad, undefined, 3, 3, k)], [`crop${k}`, modelOf(O.Planter, undefined, 1, 1, k)]);
-    for (const k of ['trap', 'stash', 'vein', 'hatch', 'crate', 'cargo', 'seed', 'robot', 'meteor', 'bug', 'trader']) made.push([k, markModel(k)]);
+    for (const k of ['trace', 'door', 'office', 'trap', 'stash', 'vein', 'hatch', 'crate', 'cargo', 'seed', 'robot', 'meteor', 'bug', 'trader']) made.push([k, markModel(k)]);
     for (const [name, m] of made) { expect(m.body, name).toBeDefined(); expect(faces(m), name).toBeLessThan(9000); }
     for (const id of ['furnace', 'lab', 'connector', 'torch', 'shield']) { const b = BUILDINGS.find((one) => one.id === id)!; expect(modelOf(b.object, b.kind, b.size?.w ?? 1, b.size?.h ?? 1, 0).lit, id).toBeDefined(); }
     for (const b of BUILDINGS.filter((one) => one.object === O.Turret)) expect(modelOf(b.object, b.kind, b.size?.w ?? 1, b.size?.h ?? 1, 0).head, b.id).toBeDefined();

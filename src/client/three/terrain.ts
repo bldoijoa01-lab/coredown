@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GroundType, TRAINING, TileObjectType, cabinPart, carAt, type CarId, type WorldMap } from '../../core';
+import { DODAM, GroundType, TRAINING, TileObjectType, cabinPart, carAt, type CarId, type WorldMap } from '../../core';
 import { drawGround } from '../render/fineNature';
 import type { Landscape } from '../render/landscape';
 import { clamp, hash, smoothNoise } from '../render/pixelRefine';
@@ -25,14 +25,28 @@ export class Ground {
   constructor(private readonly world: WorldMap, land: Landscape | null, public readonly layer: number) { this.land = land ?? PLAIN; }
   public get level(): boolean { return this.layer !== 0; }
 
-  public step(x: number, y: number): number {
-    if (this.level) return 0;
+  /** 도담의 관제실이 앉은 자리. 강이나 언덕 위에 놓여도 이 둘레만 물이 비켜 가고 평평하다. */
+  public pad: { readonly x: number; readonly y: number } | null = null;
+  private onPad(x: number, y: number): number {
+    if (!this.pad || Math.abs(x - this.pad.x) > 9 || Math.abs(y - this.pad.y) > 9) return 0;
+    return 1 - ease(0.3, 2, Math.max(Math.abs(x - this.pad.x - 0.5) - DODAM.HALF_W - 0.5, Math.abs(y - this.pad.y - 1) - DODAM.HALF_H - 1, 0));
+  }
+
+  /** 관제실 안. 꾸밈 풀과 꽃을 두지 않는다. */
+  public indoors(x: number, y: number): boolean { return !!this.pad && Math.abs(x - this.pad.x) <= DODAM.HALF_W && Math.abs(y - this.pad.y) <= DODAM.HALF_H; }
+
+  private slope(x: number, y: number): number {
     const [up, down] = this.land.rises(x, y);
     return (ease(-0.14, 0.14, up) - ease(-0.14, 0.14, down)) * RISE;
   }
+  public step(x: number, y: number): number {
+    if (this.level) return 0;
+    const flat = this.onPad(x, y);
+    return flat ? this.slope(x, y) * (1 - flat) + this.slope(this.pad!.x + 0.5, this.pad!.y + 0.5) * flat : this.slope(x, y);
+  }
 
   /** 강 안쪽이면 양수. 화산에서는 물 대신 굳은 용암이라 마른 땅으로 본다. */
-  public flow(x: number, y: number): number { return this.level || this.land.burnt(x, y) ? -9 : this.land.flow(x, y); }
+  public flow(x: number, y: number): number { return this.level || this.land.burnt(x, y) ? -9 : this.land.flow(x, y) - this.onPad(x, y) * 9; }
 
   /** 나무나 건물이 물에 서면 그 둘레만 솟는다(0~1). */
   private island(x: number, y: number): number {

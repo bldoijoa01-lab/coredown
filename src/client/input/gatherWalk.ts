@@ -117,8 +117,6 @@ export function nearestGatherable(sim: GameSimulation, range: number): Step | nu
 export function standsOut(sim: GameSimulation, x: number, y: number, layer: number): boolean {
   const at = { x, y, layer };
   if (!sim.world.isInBounds(at) || !isGatherable(sim.world.getTile(at).object)) return false;
-  // 구조선의 화단은 장비함 사이에 끼어 있다.
-  if (layer > 0) return true;
   let walls = 0;
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
     const next = { x: x + dx, y: y + dy, layer };
