@@ -40,7 +40,8 @@ export abstract class ScenePeople extends SceneAim {
     }
     this.knownPlayers = new Set(online.map((p) => p.id));
     for (const p of online) {
-      // 훈련장에 있는 사람은 직업을 고르고 내려올 때 수송선을 보여 준다.
+      // 처음 온 사람은 떨어진 숲에서 걸어 나와 합류하므로 수송선이 오지 않는다.
+      if (p.layer > 0) this.arrivalQueue.delete(p.id);
       if (this.holdArrivals || p.layer > 0 || sim.needsTraining(p.id) || !this.arrivalQueue.delete(p.id) || p.layer !== sim.player.layer) continue;
       this.arrivals.get(p.id)?.destroy();
       this.arrivals.set(p.id, new ArrivalShip(this.actors, this.stage.shuttle(),

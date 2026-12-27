@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { Spot } from './contact';
-import { GroundType, TileObjectType as O, type WorldMap } from '../../core';
+import { GroundType, TRAINING, TileObjectType as O, type WorldMap } from '../../core';
 import { hash, smoothNoise } from '../render/pixelRefine';
 import type { Lamp } from './lamps';
 import type { PlantKind } from './foliage';
 import { stackShadow, stackShape, stacked, type StackKind } from './stacks';
-import { CHUNK, type Ground } from './terrain';
+import { CHUNK, scar, type Ground } from './terrain';
 
 /** 심을 수 있는 것과 한 번에 그릴 수 있는 수. */
 const LIMITS = { trunk: 1400, oakA: 900, oakB: 900, fir: 700, glowTree: 700, bush: 1800, grass: 14000, fern: 2600, reed: 1600, red: 1600, yellow: 1600, violet: 1600, berry: 300, cap: 900, grain: 300, rockA: 4000, rockB: 4000, rockC: 3000, cragA: 3000, cragB: 3000, cragC: 3000, slabA: 4000, slabB: 4000, slabC: 5000, mass: 7000, crystal: 900 } as const satisfies Record<StackKind, number>;
@@ -25,6 +25,7 @@ const GLOWING: Partial<Record<O, readonly [string, number, number]>> = { [O.Glit
 /** 바위산으로 이어 그리는 칸. */
 export const isCrag = (object: O): boolean => object === O.StoneWall || object in ORES || object === O.Bedrock;
 
+const PEBBLES = ['rockA', 'rockB', 'rockC'] as const;
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const;
 const spot = new THREE.Matrix4(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), at = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color();
 
@@ -56,10 +57,12 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
     if (!world.isInBounds(here)) continue;
     const tile = world.getTile(here), what = tile.object, r = (n: number): number => hash(x, y, n), mx = x + 0.5, my = y + 0.5;
     const stone = STONES[layer < -2 && layer > -4 ? 'deep' : layer < -3 ? 'basalt' : layer < 0 ? 'deep' : land.rock(x, y)], stoneOf = (n: number): string => stone[Math.floor(r(n) * 3)]!, bed = blend(stone, x, y);
+    // 막지 않는 돌은 발목 아래의 납작한 자갈뿐이다. 색도 땅에 묻히게 해서 막는 바위와 헷갈리지 않게 한다.
+    const pebble = (px: number, py: number, k: number, lift = 0): void => put(PEBBLES[Math.floor(r(k) * 3)]!, px, py, 0.13 + r(k + 1) * 0.13, 0.1 + r(k + 2) * 0.08, r(k + 3) * 6.28, blend(['#8d8874', '#7b7a68'], x * 3, y * 3), 0.9, lift);
     const lamp = (color: string, radius: number, power: number, fire = false): void => { lamps.push({ x: mx, z: my, radius, color, power, seed: x * 13 + y * 7 + 1, fire }); };
     if (tile.ground === GroundType.Lava) { if ((x + y) % 2 === 0) lamp('#ff5e1f', 3, 0.7, true); } else if (tile.ground === GroundType.GeothermalVent) lamp('#ff8a2b', 3.6, 0.8, true);
     if (what === O.AlienTree || what === O.GlowTree || what === O.CrystalTree) {
-      const jx = mx + (r(1) - 0.5) * 0.3, jy = my + (r(2) - 0.5) * 0.3, big = 0.86 + r(3) * 0.34, spin = r(4) * 6.28, leaf = LEAVES[land.grove(x, y)], color = leaf[Math.floor(r(5) * 3)]!;
+      const jx = mx + (r(1) - 0.5) * 0.16, jy = my + (r(2) - 0.5) * 0.16, big = 0.86 + r(3) * 0.34, spin = r(4) * 6.28, leaf = LEAVES[land.grove(x, y)], color = leaf[Math.floor(r(5) * 3)]!;
       put('trunk', jx, jy, big, big, spin, '#8a5838', 0.85 + r(6) * 0.3);
       if (what !== O.AlienTree) lamp(what === O.CrystalTree ? '#6fa8ff' : '#40e8d4', 3.8, 0.45);
       if (what !== O.AlienTree) put('glowTree', jx, jy, big, big, spin, GLOWS[what === O.CrystalTree ? 2 : Math.floor(smoothNoise(x / 6, y / 6, 71) * 2.99)]!);
@@ -76,7 +79,7 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
       if (ore) for (const [i, j, k] of [[0, 0.36, 1], [-0.42, 0.1, 0.8], [0.4, 0.05, 0.75]] as const) put('crystal', mx + i, my + j, 0.62 * k, 0.66 * k, r(15) * 6 + i * 9, ore, 0.9, high * 0.74);
       for (let k = 0; k < 2; k++) {
         const [i, j] = [[0, 1], [1, 0], [-1, 0], [0, -1]][Math.floor(r(16 + k) * 4)]!;
-        if (object(x + i!, y + j!) === O.None && r(18 + k) < 0.7) put(k ? 'rockA' : 'rockB', mx + i! * 0.72 + (r(20 + k) - 0.5) * 0.5, my + j! * 0.72 + (r(22 + k) - 0.5) * 0.5, 0.35 + r(24 + k) * 0.4, 0.35 + r(26 + k) * 0.4, r(28 + k) * 6, stoneOf(30 + k));
+        if (object(x + i!, y + j!) === O.None && r(18 + k) < 0.7) pebble(mx + i! * 0.68 + (r(20 + k) - 0.5) * 0.5, my + j! * 0.68 + (r(22 + k) - 0.5) * 0.5, 24 + k * 4);
       }
     } else if (what === O.WildBerry) {
       put('bush', mx, my, 1.05, 1, r(1) * 6, '#5f9a3a');
@@ -85,29 +88,31 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
     else if (what === O.WildMushroom) { for (let k = 0; k < 3; k++) put('cap', x + 0.2 + r(k + 1) * 0.6, y + 0.2 + r(k + 5) * 0.6, 1, 1, r(k + 9) * 6, '#7ff0d8'); if (layer < 0) lamp('#8ff0e0', 3.2, 0.6); }
     else if (what === O.AlienGrass) { for (let k = 0; k < 6; k++) put('grass', x + r(k + 1), y + r(k + 11), 0.95, 1 + r(k + 21) * 0.7, r(k + 31) * 6, land.gold(mx, my) > 0.5 ? '#d8bf4a' : '#86b24a', 0.85 + r(k + 41) * 0.3); }
 
-    if (layer < 0 && what === O.None && r(300) < 0.12 && tile.ground === GroundType.RockFloor) put('rockB', mx + r(301) - 0.5, my + r(302) - 0.5, 0.2 + r(303) * 0.25, 0.25, r(304) * 6, stoneOf(305));
-    if (layer !== 0 || (what !== O.None && what !== O.AlienGrass && what !== O.AlienTree) || tile.ground === GroundType.Lava) continue;
+    if (layer < 0 && what === O.None && r(300) < 0.12 && tile.ground === GroundType.RockFloor) pebble(mx + r(301) - 0.5, my + r(302) - 0.5, 303);
+    if (layer < 0 || (layer > 0 && y < TRAINING.SPACE) || (what !== O.None && what !== O.AlienGrass && what !== O.AlienTree) || tile.ground === GroundType.Lava) continue;
     // 꾸밈: 강기슭의 돌과 풀, 턱을 두른 돌, 들판의 풀과 꽃.
     const lawn = tile.ground === GroundType.Grass, gold = land.gold(mx, my) > 0.5, green = gold ? ['#cdb543', '#dcc65a', '#b9a83c'] : ['#6f9f3e', '#87b047', '#4f8a48'];
     for (let k = 0; k < 9; k++) {
       const px = x + r(100 + k), py = y + r(120 + k), flow = ground.flow(px, py), spin = r(140 + k) * 6.28, pick = r(160 + k), color = green[Math.floor(r(180 + k) * 3)]!;
-      if (flow > -0.42 && flow < 0.12) { if (pick < 0.62) put(pick < 0.24 ? 'rockA' : pick < 0.44 ? 'rockB' : 'rockC', px, py, 0.42 + r(200 + k) * 0.55, 0.42 + r(220 + k) * 0.5, spin, stoneOf(240 + k)); }
-      else if (flow >= 0.12) { if (pick < 0.045) put('rockA', px, py, 0.4 + r(200 + k) * 0.4, 0.9, spin, stoneOf(240 + k), 0.9, 0.3); }
+      if (layer > 0 && scar(px, py) > 0.25) { if (pick < 0.12) pebble(px, py, 200 + k * 4); continue; }
+      if (flow > -0.42 && flow < 0.12) { if (pick < 0.4) pebble(px, py, 200 + k * 4); else if (pick < 0.52) put('reed', px, py, 0.9, 0.8, spin, '#a8b04e'); else if (pick < 0.68) put('grass', px, py, 0.9, 0.8, spin, color); }
+      else if (flow >= 0.12) { if (pick < 0.03) pebble(px, py, 200 + k * 4, 0.02); }
       else if (flow > -1.15 && !land.burnt(px, py)) {
         if (pick < 0.5) put('grass', px, py, 1, 1 + r(200 + k) * 0.6, spin, color); else if (pick < 0.66) put('fern', px, py, 1, 1, spin, '#5c9c46');
         else if (pick < 0.76) put('reed', px, py, 1, 1, spin, '#a8b04e'); else if (pick < 0.86) put(k % 3 ? 'red' : 'violet', px, py, 1, 1, spin, '#ffffff');
         else if (pick < 0.92) put('bush', px, py, 0.55, 0.5, spin, color);
       } else {
         const [rise, sink] = land.rises(px, py), edge = Math.min(Math.abs(rise), Math.abs(sink));
-        if (edge < 0.24) { if (pick < 0.75) put(pick < 0.3 ? 'rockA' : pick < 0.55 ? 'rockB' : 'rockC', px, py, 0.55 + r(200 + k) * 0.5, 0.6 + r(220 + k) * 0.5, spin, stoneOf(240 + k)); }
+        // 턱은 걸어 넘는 곳이라 돌담 대신 풀로 두른다.
+        if (edge < 0.24 && !ground.level) { if (pick < 0.16) pebble(px, py, 200 + k * 4); else if (pick < 0.62) put('grass', px, py, 0.95, 0.8 + r(220 + k) * 0.5, spin, lawn ? color : '#a89a52', 0.9); else if (pick < 0.7) put('fern', px, py, 0.85, 0.8, spin, lawn ? '#4f9048' : '#9a8f4a'); }
         else if (lawn) {
           // 풀은 무리 지어 자라고 사이는 비워 둔다.
           const patch = smoothNoise(px / 2.6, py / 2.6, 73), bloom = smoothNoise(px / 3.4, py / 3.4, 74);
           if (patch > 0.52 && pick < 0.48) put('grass', px, py, 0.85, 0.65 + r(200 + k) * 0.55, spin, color, 0.92 + r(260 + k) * 0.2);
           else if (patch > 0.62 && pick > 0.62 && pick < 0.7) put('fern', px, py, 0.9, 0.85, spin, gold ? '#b0a03c' : '#4f9048');
           else if (bloom > 0.68 && pick > 0.74) put(bloom > 0.8 ? 'violet' : smoothNoise(px / 9, py / 9, 75) > 0.5 ? 'red' : 'yellow', px, py, 0.85, 0.8, spin, '#ffffff');
-          else if (pick > 0.985) put('rockA', px, py, 0.4 + r(200 + k) * 0.5, 0.45, spin, stoneOf(240 + k));
-        } else if (pick < 0.05) put('rockB', px, py, 0.3 + r(200 + k) * 0.5, 0.4, spin, stoneOf(240 + k));
+          else if (pick > 0.985) pebble(px, py, 200 + k * 4);
+        } else if (pick < 0.05) pebble(px, py, 200 + k * 4);
         else if (pick > 0.97) put('grass', px, py, 0.7, 0.6, spin, '#a89a52');
       }
     }
@@ -132,8 +137,8 @@ export class Scatter {
   public readonly group = new THREE.Group();
   private readonly meshes = new Map<Kind, THREE.InstancedMesh>();
   constructor() {
-    const stone = stacked({ rocky: true }), gem = stacked({ glow: 0.28 }), wood = stacked({}), leaves = stacked({ sway: true }), lit = stacked({ sway: true, glow: 0.34 }), herb = stacked({ sway: true, low: true }), under = stackShadow();
-    const looks: Record<PlantKind, readonly [THREE.Material, casts: boolean]> = { trunk: [wood, true], oakA: [leaves, true], oakB: [leaves, true], fir: [leaves, true], glowTree: [lit, true], bush: [leaves, true], berry: [leaves, false], grass: [herb, false], fern: [herb, false], reed: [herb, true], red: [herb, false], yellow: [herb, false], violet: [herb, false], cap: [lit, false], grain: [herb, true] };
+    const stone = stacked({ rocky: true }), gem = stacked({ glow: 0.28 }), wood = stacked({}), leaves = stacked({ sway: true }), crown = stacked({ sway: true, crown: true }), lit = stacked({ sway: true, glow: 0.34, crown: true }), herb = stacked({ sway: true, low: true }), under = stackShadow();
+    const looks: Record<PlantKind, readonly [THREE.Material, casts: boolean]> = { trunk: [wood, true], oakA: [crown, true], oakB: [crown, true], fir: [crown, true], glowTree: [lit, true], bush: [leaves, true], berry: [leaves, false], grass: [herb, false], fern: [herb, false], reed: [herb, true], red: [herb, false], yellow: [herb, false], violet: [herb, false], cap: [lit, false], grain: [herb, true] };
     const look = (kind: StackKind): readonly [THREE.Material, boolean] => kind in looks ? looks[kind as PlantKind] : kind === 'crystal' ? [gem, false] : [stone, kind !== 'mass'];
     for (const kind of Object.keys(LIMITS) as Kind[]) {
       const [material, casts] = look(kind), mesh = new THREE.InstancedMesh(stackShape(kind), material, LIMITS[kind]);

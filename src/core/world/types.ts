@@ -123,6 +123,11 @@ export enum TileObjectType {
   HeartStoneWall = 99,
   /** 2×2 크기의 거대 방벽. */
   GreatWall = 100,
+  /** 시작 이야기의 구조선 객실: 벽, 직업을 고르는 장비함, 의자. 추락한 뒤에는 객실의 잔해가 된다. */
+  CabinWall = 101,
+  CabinLocker = 102,
+  CabinSeat = 103,
+  CabinWreck = 104,
   /** 큰 건물이 차지하는 나머지 칸. 진짜 건물은 `part`가 가리키는 기준 칸에 있다. */
   BuildingPart = 70,
   /** 방어 건물. 문은 우리만 지나가고, 가시·늪은 밟고 지나갈 수 있다. */
@@ -204,6 +209,11 @@ export function isObjectSolid(obj: TileObjectType): boolean {
     !isWildPlant(obj)
   );
 }
+
+/** 나무의 밑동 반지름과, 나무 곁에서 몸을 치는 너비. 둘을 더해 0.5보다 작아야 나란한 나무 사이로 늘 지나간다. */
+export const TRUNK = { RADIUS: 0.17, BODY: 0.32 } as const;
+/** 칸 전체가 아니라 밑동만 막는 물건. 짓기와 길 찾기에서는 여전히 막힌 칸이다. */
+export const isTrunk = (obj: TileObjectType): boolean => obj === TileObjectType.AlienTree || obj === TileObjectType.GlowTree || obj === TileObjectType.CrystalTree;
 
 export function isTileSolid(tile: TileData): boolean {
   return tile.ground === GroundType.Lava || isObjectSolid(tile.object);

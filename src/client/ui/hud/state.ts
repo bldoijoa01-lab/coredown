@@ -101,7 +101,7 @@ export abstract class HudState {
   protected prompt: Prompt | null = null;
   protected lastAim: TileCoord | null = null;
   /** 조작 안내용: 이 월드에서 처음 선 자리와, 거기서 걸어 나가 봤는지. */
-  protected walkStart: { x: number; y: number } | null = null;
+  protected walkStart: { layer: number; x: number; y: number } | null = null;
   protected walked = false;
   /** Esc 세션 메뉴에 붙는 화면·소리 설정. */
   public readonly settingsElement = document.createElement('div');

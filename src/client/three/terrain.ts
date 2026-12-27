@@ -20,7 +20,7 @@ const PLAIN: Scenery = { rises: () => [-9, -9], burnt: () => false, flow: () => 
 
 /** 시드로 정한 강·언덕을 높낮이로 읽는다. 규칙은 평평한 그대로다. */
 export class Ground {
-  /** 지하와 훈련장은 평평하고 강이 없다. */
+  /** 지하와 시작 이야기의 땅은 평평하고 강이 없다. */
   public readonly land: Scenery;
   constructor(private readonly world: WorldMap, land: Landscape | null, public readonly layer: number) { this.land = land ?? PLAIN; }
   public get level(): boolean { return this.layer !== 0; }
@@ -107,6 +107,22 @@ export const water = new THREE.ShaderMaterial({
 const SAND = [[222, 178, 92], [201, 152, 74], [168, 121, 63]] as const, FACE = { stone: [[150, 104, 66], [116, 78, 56]], deep: [[112, 102, 128], [88, 80, 104]], basalt: [[84, 62, 56], [62, 46, 44]] } as const;
 const GROUND_EDGE = 0.9;
 
+/** 객실 아래로 내려다보이는 행성. */
+const PLANET = { x: 9, y: -69, r: 9.5 };
+function planetDots(ctx: CanvasRenderingContext2D, wx: number, wy: number, px: number, py: number): void {
+  if (Math.hypot(wx + 0.5 - PLANET.x, wy + 0.5 - PLANET.y) > PLANET.r + 2) return;
+  for (let j = 0; j < DOTS; j++) for (let i = 0; i < DOTS; i++) {
+    const x = (wx + (i + 0.5) / DOTS - PLANET.x) / PLANET.r, y = (wy + (j + 0.5) / DOTS - PLANET.y) / PLANET.r, d = Math.hypot(x, y);
+    if (d > 1.05) continue;
+    if (d > 1) { ctx.fillStyle = 'rgba(110,220,200,.28)'; ctx.fillRect(px + i, py + j, 1, 1); continue; }
+    const bend = 1 / Math.sqrt(Math.max(0.12, 1.1 - d * d)), u = x * bend * 3 + 40, v = y * bend * 3 + 40;
+    const soil = smoothNoise(u, v, 81) * 0.62 + smoothNoise(u * 3, v * 3, 82) * 0.38, cloud = smoothNoise(u * 1.4, v * 4, 83) * 0.7 + smoothNoise(u * 4, v * 9, 84) * 0.3;
+    const base = cloud > 0.68 ? [196, 228, 214] : soil > 0.62 ? [150, 128, 76] : soil > 0.5 ? [70, 138, 92] : soil > 0.46 ? [72, 156, 140] : [25, 78, 98];
+    const light = 0.2 + Math.round(clamp(0.62 - x * 0.55 - y * 0.5, 0, 1) * 6) / 6 * 0.9;
+    ctx.fillStyle = `rgb(${base.map((c) => Math.min(255, Math.round(c * light))).join(',')})`; ctx.fillRect(px + i, py + j, 1, 1);
+  }
+}
+
 /** 타일마다 2D와 같은 땅 그림을 옮기고, 기슭의 모래와 턱의 흙을 덧칠한다. */
 function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Generator<void, THREE.CanvasTexture> {
   const canvas = document.createElement('canvas');
@@ -126,10 +142,20 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
   for (let ty = 0; ty < CHUNK; ty++, yield) for (let tx = 0; tx < CHUNK; tx++) {
     const wx = cx * CHUNK + tx, wy = cy * CHUNK + ty, own = at(wx, wy);
     if (!world.isInBounds({ x: wx, y: wy, layer })) { ctx.fillStyle = '#0a0f16'; ctx.fillRect(tx * DOTS, ty * DOTS, DOTS, DOTS); continue; }
-    if (layer > 0 && (Math.abs(wx) > TRAINING.HALF_W || Math.abs(wy) > TRAINING.HALF_H)) {
-      // 훈련장은 궤도 정거장 안이라 벽 밖은 우주다.
+    if (layer > 0 && wy < TRAINING.SPACE) {
+      const { CABIN } = TRAINING, inside = Math.abs(wx) <= CABIN.HALF_W && Math.abs(wy - CABIN.y) <= CABIN.HALF_H;
+      // 객실 바닥은 이음매가 있는 철판이고, 가운데에 통로가 지난다.
+      if (inside) {
+        const aisle = wy === CABIN.START.y, px = tx * DOTS, py = ty * DOTS;
+        ctx.fillStyle = aisle ? '#6d5a4a' : (wx + wy) % 2 ? '#5b6b75' : '#54636d'; ctx.fillRect(px, py, DOTS, DOTS);
+        ctx.fillStyle = aisle ? '#5c4a3d' : '#414e57'; ctx.fillRect(px, py, DOTS, 1); ctx.fillRect(px, py, 1, DOTS);
+        ctx.fillStyle = aisle ? '#8a705a' : '#71838e'; for (const [i, j] of [[2, 2], [13, 2], [2, 13], [13, 13]] as const) ctx.fillRect(px + i, py + j, 1, 1);
+        continue;
+      }
+      // 창밖은 우주이고, 아래로 가야 할 행성이 보인다.
       ctx.fillStyle = '#03060d'; ctx.fillRect(tx * DOTS, ty * DOTS, DOTS, DOTS);
       for (let k = 0; k < 2; k++) if (hash(wx, wy, 41 + k) < 0.4) { ctx.fillStyle = k ? '#ffffff' : '#5f7f9a'; ctx.fillRect(tx * DOTS + Math.floor(hash(wx, wy, 43 + k) * 15), ty * DOTS + Math.floor(hash(wx, wy, 45 + k) * 15), 1, 1); }
+      planetDots(ctx, wx, wy, tx * DOTS, ty * DOTS);
       continue;
     }
     const lawn = new Set<number>(own === GroundType.Grass ? Array.from({ length: 64 }, (_, k) => k) : []);
@@ -160,6 +186,11 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
     if (lawn.size === 64) ctx.fillRect(tx * DOTS, ty * DOTS, DOTS, DOTS);
     else for (const k of lawn) ctx.fillRect(tx * DOTS + (k % 8) * 2, ty * DOTS + (k >> 3) * 2, 2, 2);
     ctx.globalCompositeOperation = 'source-over';
+    if (layer > 0) for (let j = 0; j < DOTS; j++) for (let i = 0; i < DOTS; i++) {
+      const x = wx + (i + 0.5) / DOTS, y = wy + (j + 0.5) / DOTS, deep = scar(x, y) + (hash(x * 16, y * 16, 37) - 0.5) * 0.35;
+      if (deep < 0.3) continue;
+      ctx.fillStyle = deep > 0.85 ? '#2c211c' : deep > 0.55 ? '#46352a' : '#67503a'; ctx.fillRect(tx * DOTS + i, ty * DOTS + j, 1, 1);
+    }
     if (!layer) for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
       const x = wx + (i + 0.5) / 8, y = wy + (j + 0.5) / 8, rough = hash(x * 8, y * 8, 33), flow = ground.flow(x, y), [up, down] = ground.land.rises(x, y);
       const wet = flow > -0.42 + smoothNoise(x * 2, y * 2, 34) * 0.3, face = Math.min(Math.abs(up), Math.abs(down)) < 0.17;
@@ -170,6 +201,12 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
     }
   }
   return pixelMap(canvas);
+}
+
+/** 객실이 미끄러져 파인 자리(0~1). 서쪽에서 들어와 멈춘 곳까지 이어진다. */
+export function scar(x: number, y: number): number {
+  const along = clamp((x + 9) / 9.5, 0, 1), mid = -5.2 + along * 2.2, half = 0.55 + along * 1.15, end = x > 0.5 ? (x - 0.5) / 1.8 : x < -9 ? (-9 - x) / 0.6 : 0;
+  return clamp(1.25 - Math.hypot((y - mid) / half, end), 0, 1);
 }
 
 export interface GroundPiece { readonly land: THREE.Mesh; readonly river: THREE.Mesh | null; dispose(): void }

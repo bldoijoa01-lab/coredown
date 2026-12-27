@@ -19,6 +19,8 @@ export const shared = {
   /** 가까운 적과 동료도 앞이 가리면 성기게 비친다. 뒤쪽 빈 자리는 쓰지 않는다. */
   uOthers: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
   uMany: { value: 0 },
+  /** 내 캐릭터가 선 땅의 자리와, 땅 한 칸이 화면에서 몇 도트인지. 곁의 나무는 잎을 걷어 밑동을 보여 준다. */
+  uStand: { value: new THREE.Vector3(-999, -999, 30) },
   /** 위에서 내려다본 불빛 그림. 불이 몇 개든 값이 같다. */
   uLamps: { value: null as THREE.Texture | null },
   uLampAt: { value: new THREE.Vector2() },
@@ -67,9 +69,13 @@ export function shaded(shader: Program, at: '#include <map_fragment>' | '#includ
 }
 export function earthy(shader: Program): void { lamplit(shader, false); shaded(shader, '#include <map_fragment>'); }
 
-/** 나와 가까운 사람·적을 가리면 도트를 성기게 비운다. */
-export function peek(shader: Program): void {
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHero, uOthers[8]; uniform int uMany;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+/** 나와 가까운 사람·적을 가리면 도트를 성기게 비운다. 나무의 잎(`crown`)은 더 넓게 걷는다. */
+export function peek(shader: Program, crown = false): void {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHero, uOthers[8], uStand; uniform int uMany;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+${crown ? `if (uHero.z > 0. && vLampAt.y > uStand.y - .9) {
+          float bare = length((gl_FragCoord.xy - uHero.xy - vec2(0., uStand.z * .2)) * vec2(1., 1.2)) / uStand.z; vec2 cell = mod(floor(gl_FragCoord.xy), 2.);
+          if (bare < 2.4 ? cell.x + cell.y > .5 : bare < 3.1 && mod(cell.x + cell.y, 2.) < .5) discard;
+        }` : ''}
         float peek = length((gl_FragCoord.xy - uHero.xy) * vec2(1., .8));
         if (gl_FragCoord.z < uHero.z - .004 && peek < 34. && (peek < 24. || mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.)) discard;
         if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.) for (int i = 0; i < 8; i++) { if (i >= uMany) break; if (gl_FragCoord.z < uOthers[i].z - .004 && length((gl_FragCoord.xy - uOthers[i].xy) * vec2(1., .8)) < 22.) discard; }`);

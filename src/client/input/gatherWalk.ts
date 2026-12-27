@@ -1,5 +1,5 @@
 /** 멀리 있는 채집물을 우클릭하면 걸어가서 채집 창을 연다. 규칙은 그대로이고 이동 입력만 대신 넣는다. */
-import { TileObjectType, isObjectSolid, type GameSimulation, type PlayerInputState, type TileCoord } from '../../core';
+import { TileObjectType, isObjectSolid, isTrunk, type GameSimulation, type PlayerInputState, type TileCoord } from '../../core';
 import { isGatherable } from '../../core/simulation/gathering';
 
 /** 이보다 먼 것은 걸어가지 않는다(칸). */
@@ -17,6 +17,8 @@ export function pathToReach(sim: GameSimulation, target: TileCoord): Step[] | nu
     const at = { x, y, layer };
     return sim.world.isInBounds(at) && (!sim.world.isSolid(at) || sim.world.getTile(at).object === TileObjectType.Gate);
   };
+  // 나무는 밑동만 막으므로 모서리로 스쳐 지나갈 수 있다.
+  const slim = (x: number, y: number): boolean => open(x, y) || isTrunk(sim.world.getTile({ x, y, layer }).object);
   const near = (x: number, y: number): boolean => Math.hypot(x - target.x, y - target.y) <= p.reach - STOP_SHORT;
   const size = WALK_RANGE * 2 + 9, half = size >> 1;
   const from = new Int32Array(size * size).fill(-1);
@@ -34,7 +36,7 @@ export function pathToReach(sim: GameSimulation, target: TileCoord): Step[] | nu
       const nx = x + dx, ny = y + dy;
       if (Math.abs(nx - sx) > half || Math.abs(ny - sy) > half || from[index(nx, ny)] !== -1 || !open(nx, ny)) continue;
       // 모서리에 걸리지 않게 대각선은 양옆이 트였을 때만 간다.
-      if (dx && dy && !(open(nx, y) && open(x, ny))) continue;
+      if (dx && dy && !(slim(nx, y) && slim(x, ny))) continue;
       from[index(nx, ny)] = at;
       queue.push(index(nx, ny));
     }

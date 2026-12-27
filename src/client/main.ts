@@ -291,20 +291,27 @@ async function bootstrap(): Promise<void> {
     gameRoot.classList.toggle('arriving', profile.shake);
   };
 
-  // 처음 온 사람은 훈련장에서 배우고 직업을 고른 뒤에 착륙한다.
-  let training = false, trainingAskedAt = -Infinity, landingNext: 'crash' | 'ship' | null = null;
+  // 처음 온 사람은 구조선에서 직업을 고르고, 떨어진 숲에서 배운 뒤 걸어서 본대로 온다.
+  let training = false, humAt = -Infinity, trainingAskedAt = -Infinity;
   const land = (kind: 'crash' | 'ship'): void => { if (kind === 'crash') playLanding(); else renderer.playArrival(transport.getSimulation().localPlayerId); };
   const welcome = (kind: 'crash' | 'ship'): void => {
     const sim = transport.getSimulation();
-    if (sim.player.layer > 0) { landingNext = kind; return; }
+    if (sim.player.layer > 0) return;
     if (!sim.needsTraining()) { land(kind); return; }
-    landingNext = kind;
     askTraining();
   };
   const askTraining = (): void => { trainingAskedAt = performance.now(); transport.requestTraining(); };
   const followTraining = (sim: GameSimulation): void => {
-    if (sim.player.layer > 0) { if (!training) { training = true; if (sim.needsBriefing()) playBriefing(); else arrive(); } return; }
-    if (training) { training = false; land(landingNext ?? 'ship'); landingNext = null; return; }
+    if (sim.player.layer > 0) {
+      const cabin = sim.inCabin();
+      hudRoot.classList.toggle('in-cabin', cabin);
+      if (!training) { training = true; renderer.flight.set(cabin ? 'cruise' : 'over'); arrive(); }
+      if (!cabin) return;
+      if (sim.jobOf()) { if (performance.now() - trainingAskedAt > 2000) playCabinFall(); return; }
+      if (performance.now() - humAt > 2300) { humAt = performance.now(); sfx.playIntroBeat('cruise'); }
+      return;
+    }
+    if (training) { training = false; hudRoot.classList.remove('in-cabin'); playHike(); return; }
     if (sim.needsTraining() && sim.player.isAlive && performance.now() - trainingAskedAt > 2000) askTraining();
   };
   const switchTransport = (
@@ -325,7 +332,7 @@ async function bootstrap(): Promise<void> {
     currentWorldId = worldId;
     currentWorldName = worldName;
     training = false;
-    landingNext = null;
+    hudRoot.classList.remove('in-cabin');
     autosaveTimer = 0;
 
     const sim = transport.getSimulation();
@@ -718,15 +725,30 @@ async function bootstrap(): Promise<void> {
   wireSimEvents(transport.getSimulation());
 
   const dayBanner = new DayBanner(hudRoot);
-  /** 훈련장에 처음 들어온 사람에게 왜 이 행성에 가는지 들려준다. */
-  const playBriefing = () => {
+  /** 배우기를 마친 사람이 밤새 걸어 본대에 닿는다. */
+  const playHike = () => {
     cinematic = true;
     sfx.unlock();
-    let heard = false;
     playIntroCutscene(hudRoot, !profile.shake, {
-      onBeat: () => { if (heard) sfx.playIntroBeat('goal'); else sfx.playIntroBeat('cruise'); heard = true; },
-      onFinish: () => { cinematic = false; sfx.stopIntro(); arrive(); },
-    }, true);
+      onBeat: (id) => { if (id === 'cruise') sfx.playWalk(); else { sfx.playIntroBeat(id); arrive(); } },
+      onFinish: () => { cinematic = false; sfx.stopIntro(); dayBanner.show(transport.getSimulation()); },
+    }, transport.getSimulation().coreCoord ? 'walk-base' : 'walk');
+  };
+  /** 직업을 고르면 객실 안에 있는 채로 떨어진다. 눈앞이 캄캄한 동안 떨어진 숲으로 옮긴다. */
+  const playCabinFall = () => {
+    cinematic = true;
+    let moved = false;
+    const move = () => { if (moved) return; moved = true; askTraining(); };
+    sfx.unlock();
+    playIntroCutscene(hudRoot, !profile.shake, {
+      onBeat: (id) => {
+        sfx.playIntroBeat(id);
+        if (id === 'cruise' || id === 'alarm' || id === 'fall') renderer.flight.set(id);
+        else if (id === 'impact') { window.setTimeout(move, 700); }
+        else if (id === 'wake') { renderer.flight.set('over'); arrive(); }
+      },
+      onFinish: () => { move(); cinematic = false; renderer.flight.set('over'); sfx.stopIntro(); },
+    }, 'cabin');
   };
   const playLanding = () => {
     cinematic = true;
@@ -966,6 +988,11 @@ async function bootstrap(): Promise<void> {
     const autoAim = touchInteract && getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind !== ToolKind.Wrench
       ? nearestInteractable(sim) ?? nearestGatherable(sim, KEY_GATHER_RANGE) : null;
     let frameInput = autoAim ? { ...polled, aimWorldX: autoAim.x, aimWorldY: autoAim.y } : polled;
+    // 구조선의 장비함은 눌러서 연다. 직업을 고르는 창이라 규칙이 아니라 화면이 맡는다.
+    if (inSession && (frameInput.interactPressed || frameInput.primaryPressed) && sim.inCabin() && !cinematic) {
+      if (!hud.hasBlockingPanel()) hud.openLocker(sim, frameInput.aimWorldX, frameInput.aimWorldY);
+      frameInput = { ...frameInput, interactPressed: false, primaryPressed: false, primaryHeld: false };
+    }
     if (inSession) frameInput = clickToGather(sim, frameInput);
     // 건물을 들고 있으면 놓을 자리를 미리 보여 준다.
     const holding = inSession ? buildingForItem(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id) : undefined;

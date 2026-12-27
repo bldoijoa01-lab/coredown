@@ -7,7 +7,7 @@ import { withParticle } from '../../core/simulation/bosses';
 import { tileKey } from '../../core/world/coords';
 import { CROPS, FARM, HARVEST_YIELD, POT_SERVINGS } from '../../core/simulation/farming';
 import {
-  BALANCE, CARGO_LOOT, ItemId, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
+  BALANCE, CARGO_LOOT, STATS, ItemId, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
   ToolKind, isStorageObject, type GameSimulation, type TileCoord,
   buildingFor } from '../../core';
 
@@ -31,7 +31,7 @@ const ACTIONS: Partial<Record<TileObjectType, string>> = {
   [TileObjectType.Core]: '코어 열기', [TileObjectType.RocketPad]: '로켓 콘솔', [TileObjectType.Turret]: '업그레이드',
   [TileObjectType.Generator]: '연료 넣기', [TileObjectType.PowerSwitch]: '켜기·끄기', [TileObjectType.Relay]: undefined,
   [TileObjectType.ShipWreck]: '조사', [TileObjectType.SurveyedWreck]: '복원 재료 넣기', [TileObjectType.AncientTerminal]: '조사',
-  [TileObjectType.SurveyedTerminal]: '조사',
+  [TileObjectType.SurveyedTerminal]: '조사', [TileObjectType.CabinLocker]: '장비함 열기',
 };
 
 function contents(sim: GameSimulation, coord: TileCoord, object: TileObjectType): Prompt['items'] {
@@ -59,8 +59,8 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   const object = sim.world.getTile(coord).object;
   if (object === TileObjectType.None) return null;
   const def = getObjectDefinition(object);
-  const inReach = sim.isWithinReach(coord);
-  const at = { x: coord.x + 0.5, y: coord.y, title: buildingFor(object, sim.buildingMod(coord)?.kind)?.name ?? def.displayName, items: [] as Prompt['items'] };
+  const inReach = sim.isWithinReach(coord), locker = sim.lockerAt(coord.x, coord.y, coord.layer);
+  const at = { x: coord.x + 0.5, y: coord.y, title: locker ? `${STATS[locker].icon} ${STATS[locker].name} 장비함` : buildingFor(object, sim.buildingMod(coord)?.kind)?.name ?? def.displayName, items: [] as Prompt['items'] };
   const shipIdle = sim.hasShipBase && !sim.coreCoord;
   const isShip = object === TileObjectType.ShipWreck || object === TileObjectType.WreckHull || object === TileObjectType.SurveyedWreck;
   let action = shipIdle && isShip ? '비상 기지 가동' : ACTIONS[object];

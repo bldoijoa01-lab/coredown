@@ -171,7 +171,7 @@ const GUST = `float gust = sin(uTime * 1.3 - root.x * .35 + root.y * .2) * .5 + 
       transformed.xz += vec2(gust, gust * .4) * .055 * max(position.y, 0.);`;
 
 /** 쌓은 그림의 재질. `rocky`면 옆면에 지층이 이어지고, 볕을 받는 윗면에 이끼가 낀다. `glow`는 스스로 내는 빛, `sway`는 바람에 층이 밀리는 것, `low`는 땅처럼 그늘만 받고 앞을 가려도 비우지 않는 풀이다. */
-export function stacked({ rocky = false, glow = 0, sway = false, low = false }: { readonly rocky?: boolean; readonly glow?: number; readonly sway?: boolean; readonly low?: boolean }): THREE.MeshLambertMaterial {
+export function stacked({ rocky = false, glow = 0, sway = false, low = false, crown = false }: { readonly rocky?: boolean; readonly glow?: number; readonly sway?: boolean; readonly low?: boolean; readonly crown?: boolean }): THREE.MeshLambertMaterial {
   const { paint, facing } = stackSheets(), material = new THREE.MeshLambertMaterial({ map: paint, alphaTest: 0.5, vertexColors: true, color: new THREE.Color().setScalar(255 / 200) });
   material.onBeforeCompile = (shader) => {
     lamplit(shader); shader.uniforms.uFacing = { value: facing };
@@ -198,9 +198,9 @@ export function stacked({ rocky = false, glow = 0, sway = false, low = false }: 
         if (facing.y > .55 && damp > .75) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .27, .06) * (.7 + dot(diffuseColor.rgb, vec3(.8))), damp > 1.15 ? .85 : .45);` : ''}`)
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize((viewMatrix * vec4(facing, 0.)).xyz); vec3 nonPerturbedNormal = normal;');
     if (glow) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ${sway ? `(smoothstep(.3, .95, texture2D(map, vMapUv).g) * ${(glow * 1.5).toFixed(2)} + .03)` : glow.toFixed(2)};`).replace('.rgb * uLampPower;', '.rgb * uLampPower * .35;');
-    if (!low && (sway || !glow)) peek(shader);
+    if (!low && (sway || !glow)) peek(shader, crown);
   };
-  material.customProgramCacheKey = () => `stack${rocky}${glow}${sway}${low}`;
+  material.customProgramCacheKey = () => `stack${rocky}${glow}${sway}${low}${crown}`;
   return material;
 }
 

@@ -15,8 +15,10 @@ const kill = (sim: GameSimulation, by: PlayerState, e = foes(sim)[0]!) => sim['s
 const save = (sim: GameSimulation) => JSON.parse(JSON.stringify(serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' })));
 
 describe('배우기', () => {
-  it('기지를 켜기 전에 채집, 창, 작은 적, 직업 순서로 간다', () => {
+  it('기지를 켜기 전에 직업, 채집, 창, 작은 적 순서로 간다', () => {
     const sim = fresh();
+    expect([sim.lessonOf(), sim.needsTraining()]).toEqual(['job', true]);
+    expect(sim.tryChooseJob('build')).toBe(true);
     expect(sim.lessonOf()).toBe('gather');
     dig(sim, ItemId.Wood); dig(sim, ItemId.Wood); dig(sim, ItemId.Fiber);
     expect([sim.lessonOf(), sim.lessonProgress()]).toEqual(['gather', 1]);
@@ -30,8 +32,6 @@ describe('배우기', () => {
     run(sim, 2.5);
     expect([sim.lessonOf(), foes(sim).length, sim.coreCoord]).toEqual(['foe', 1, null]);
     kill(sim, sim.player);
-    expect(sim.lessonOf()).toBe('job');
-    expect(sim.tryChooseJob('build')).toBe(true);
     run(sim, 2);
     expect([sim.lessonOf(), foes(sim).length]).toEqual([null, 0]);
   });
@@ -39,6 +39,7 @@ describe('배우기', () => {
   it('연습 상대는 다가와 때리지만 쓰러뜨리지 않고, 습격으로 세지 않는다', () => {
     for (const seed of [1, 7, 97, 194]) {
       const sim = new GameSimulation(seed, 256, { worldLayout: NEW_WORLD_LAYOUT }), p = sim.player;
+      sim.tryChooseJob('build');
       toFoe(sim);
       run(sim, 2.5);
       const e = foes(sim)[0]!;
@@ -58,9 +59,11 @@ describe('배우기', () => {
     const sim = fresh();
     sim['activateShipBase'](sim.player);
     sim.tryChooseJob('combat');
+    sim.skipLesson();
     sim.timeOfDay = 0.3;
     const mate = sim.addOrReconnectPlayer('b', '친구');
-    expect([sim.lessonOf(), sim.lessonOf('b')]).toEqual([null, 'gather']);
+    expect([sim.lessonOf(), sim.lessonOf('b')]).toEqual([null, 'job']);
+    sim.tryChooseJob('craft', 'b');
     toFoe(sim, mate);
     run(sim, 2.5);
     expect([foes(sim).length, foes(sim, 'b').length]).toEqual([0, 1]);
@@ -74,11 +77,12 @@ describe('배우기', () => {
     run(sim, 1.5);
     // 다른 사람이 잡아 줘도 막히지 않는다.
     kill(sim, sim.player, foes(sim, 'b')[0]);
-    expect(sim.lessonOf('b')).toBe('job');
+    expect(sim.lessonOf('b')).toBeNull();
   });
 
   it('밤에는 연습 상대를 보내지 않고, 몰려온 적을 잡으면 된다', () => {
     const sim = fresh();
+    sim.tryChooseJob('build');
     toFoe(sim);
     sim.timeOfDay = 0.9;
     run(sim, 3);
@@ -86,37 +90,47 @@ describe('배우기', () => {
     kill(sim, sim.player, sim.spawnEnemy('grazer', sim.player.x + 1, sim.player.y, 0, { isNestGuard: true }));
     expect(sim.lessonOf()).toBe('foe');
     kill(sim, sim.player, sim.spawnEnemy('charger', sim.player.x + 1, sim.player.y, 0, {}));
-    expect(sim.lessonOf()).toBe('job');
+    expect(sim.lessonOf()).toBeNull();
   });
 
-  it('건너뛰면 직업만 남고, 협동 참가자의 화면과 서버가 같다', () => {
+  it('건너뛰려면 직업부터 골라야 하고, 협동 참가자의 화면과 서버가 같다', () => {
     const host = fresh();
     host.addOrReconnectPlayer('b', '친구');
     applyClientAction(host, 'b', { type: 'skip_lesson' });
+    expect(host.lessonOf('b')).toBe('job');
+    host.tryChooseJob('gather', 'b');
+    applyClientAction(host, 'b', { type: 'skip_lesson' });
     const guest = new GameSimulation(7, 256, { worldLayout: NEW_WORLD_LAYOUT, localPlayerId: 'b' });
     applyStatePacket(guest, JSON.parse(JSON.stringify(buildStatePacket(host, 1, 'b'))));
-    expect([host.lessonOf(), host.lessonOf('b'), guest.lessonOf()]).toEqual(['gather', 'job', 'job']);
-    expect([host.skipLesson('b'), host.jobOf('b')]).toEqual([false, null]);
+    expect([host.lessonOf(), host.lessonOf('b'), guest.lessonOf()]).toEqual(['job', null, null]);
+    expect([host.skipLesson('b'), host.jobOf('b')]).toEqual([false, 'gather']);
   });
 
   it('진도는 저장되고, 배우기 전의 저장에 있던 사람은 직업만 고른다', () => {
     const sim = fresh();
+    const old = save(sim);
+    sim.tryChooseJob('build');
     dig(sim, ItemId.Wood);
     expect(deserializeSimulation(save(sim)).lessonProgress()).toBe(1);
-    const old = save(sim);
     delete old.nights.lessons;
     const back = deserializeSimulation(old);
-    expect(back.lessonOf()).toBe('job');
+    expect([back.lessonOf(), back.needsTraining()]).toEqual(['job', false]);
+    back.tryChooseJob('craft');
+    expect(back.lessonOf()).toBeNull();
     back.addOrReconnectPlayer('b', '새 친구');
-    expect(back.lessonOf('b')).toBe('gather');
+    expect(back.needsTraining('b')).toBe(true);
+    // 배운 기록이 남지 않은 채 직업이 있는 사람은 처음부터 다시 시키지 않는다.
+    const named = save(sim);
+    named.nights.lessons = {};
+    expect(deserializeSimulation(named).lessonOf()).toBeNull();
     delete old.nights;
     expect(deserializeSimulation(old).lessonOf()).toBe('job');
   });
 
   it('안내는 상자가 남았는지, 재료가 모였는지에 맞춰 말한다', () => {
-    const say = (step: 'gather' | 'spear' | 'foe', more: object = {}) => lessonTask({ step, progress: 1, moved: true, crates: 0, night: false, count: () => 0, ...more });
+    const say = (step: 'job' | 'gather' | 'spear' | 'foe', more: object = {}) => lessonTask({ step, progress: 1, moved: true, crates: 0, night: false, count: () => 0, ...more });
     expect(say('gather').materials.map((m) => m.have)).toEqual([1, 0]);
-    expect(say('gather', { moved: false }).how).toContain('WASD');
+    expect(say('job', { moved: false, training: true }).how).toContain('WASD');
     expect(say('spear', { crates: 3 }).how).toContain('화물 상자');
     expect(say('spear').how).not.toContain('화물 상자');
     expect([say('spear').craft, say('spear', { count: () => 9 }).craft]).toEqual([false, true]);

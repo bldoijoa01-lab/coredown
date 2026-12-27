@@ -1401,6 +1401,24 @@ body {
 .intro-cut:is([data-beat=impact], [data-beat=wake], [data-beat=goal]) .intro-space { opacity: 0; transition: opacity .7s .45s; }
 .intro-playing > :not(.intro-cut) { opacity: 0 !important; }
 .intro-done > :not(.intro-cut) { animation: intro-in .8s; }
+/* 게임 화면 그대로 겪는 장면: 부딪히는 순간 하얗게 번쩍인 뒤 캄캄해지고, 눈꺼풀이 천천히 열린다. */
+.intro-cut.inside .intro-fx { opacity: 1; }
+.intro-cut.inside .intro-fx::before, .intro-cut.inside .intro-fx::after { content: ''; position: absolute; left: -20%; right: -20%; height: 0; background: #020305; box-shadow: 0 0 60px 40px #020305; opacity: 0; }
+.intro-cut.inside .intro-fx::before { top: 0; border-radius: 0 0 50% 50%; }
+.intro-cut.inside .intro-fx::after { bottom: 0; border-radius: 50% 50% 0 0; }
+.intro-cut.inside[data-beat=fall] .intro-fx { box-shadow: inset 0 0 160px #ff5a1c88; transition: box-shadow 2.5s; }
+.intro-cut.inside:is([data-beat=impact], .dark:not([data-beat=wake])) .intro-fx { background: #020305; }
+.intro-cut.inside[data-beat=impact]:not(.steady) .intro-fx { animation: hit-flash .5s ease-out; }
+.intro-cut.inside[data-beat=wake] .intro-fx { animation: eye-focus 3s ease-out both; }
+.intro-cut.inside[data-beat=wake] .intro-fx::before, .intro-cut.inside[data-beat=wake] .intro-fx::after { opacity: 1; animation: eye-open 3s ease-in-out both; }
+.intro-cut.inside .intro-line { bottom: 11%; border-color: #ffffff30; background: #05090de0; }
+@keyframes hit-flash { 0%, 25% { background: #fff6e0; } 100% { background: #020305; } }
+@keyframes eye-focus { 0% { backdrop-filter: blur(9px) brightness(.6); } 45% { backdrop-filter: blur(6px) brightness(.8); } 100% { backdrop-filter: none; } }
+@keyframes eye-open { 0% { height: 54%; } 28% { height: 40%; } 42% { height: 54%; } 100% { height: 0; opacity: 0; } }
+/* 구조선 객실에서는 아직 쓸 일이 없는 것을 감춰 장면만 보이게 한다. */
+.in-cabin > :is(.status-panel, .top-right-stack, .bottom-dock, .dock-actions, .key-guide, .threat-banner, .toast-bar, .center-banner, .tip-card) { opacity: 0 !important; pointer-events: none; }
+.in-cabin > .starter-card { top: auto; bottom: 28px; left: 28px; }
+@media (pointer: coarse) { .in-cabin > .starter-card { left: 50%; bottom: 16px; transform: translateX(-50%); } }
 /* 충돌 뒤에는 컷신 배경을 걷고 실제 게임 화면에서 눈을 뜬다. */
 @media (prefers-reduced-motion: no-preference) {
   .intro-cut:not(.steady) .intro-space { animation: intro-in .6s backwards; }
@@ -2085,6 +2103,9 @@ button.dawn-card:active { transform:translateY(-4px); }
 .job-box h2 { margin:0; font-size:17px; font-weight:400; }
 .job-box p { margin:6px 0 14px; font-size:12px; line-height:1.6; color:#e6cfa6; word-break:keep-all; }
 .job-list { display:grid; grid-template-columns:repeat(4, 172px); gap:8px; }
+.job-list.one { grid-template-columns:minmax(0, 340px); }
+.job-list.one .unlocks { columns:2; }
+.job-list.one ~ footer, .job-box:has(.job-list.one) { max-width:380px; }
 .job-card { display:flex; flex-direction:column; align-items:stretch; padding:12px 12px 11px; font:inherit; color:inherit; text-align:left; border:0; background:#1d120c8c; cursor:pointer; touch-action:manipulation; }
 .job-card:hover { background:#1d120cc0; }
 .job-card.on { box-shadow:0 0 0 3px #ffdb75; }

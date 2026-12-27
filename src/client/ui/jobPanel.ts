@@ -13,12 +13,22 @@ function unlockLine(unlock: Unlock, level: number): HTMLElement {
   return line;
 }
 
+/** 구조선 장비함에 적힌 말. 첫 개척단의 자리를 잇는다. */
+const LOCKERS: Record<StatId, string> = {
+  combat: '긁힌 갑옷과 훈련용 창이 들어 있어요. 첫 개척단에서는 대장 한서가 늘 앞에 섰어요.',
+  craft: '손때 묻은 망치와 공구 가방이 들어 있어요. 첫 개척단에서는 정비공 미르가 뭐든 고쳤어요.',
+  build: '안전모와 벽돌 견본이 들어 있어요. 첫 개척단에서는 통신사 윤이 송신탑을 세웠어요.',
+  gather: '채집 가방과 말린 풀이 들어 있어요. 첫 개척단에서는 지질학자 타오가 길을 찾았어요.',
+};
+
 export class JobPanel {
   private readonly root = document.createElement('section');
   private world: unknown = null;
   private asked = false;
   private readyAt = 0;
   private picked: StatId | null = null;
+  /** 구조선에서 연 장비함. 그때는 그 직업 하나만 보여 준다. */
+  private locker: StatId | null = null;
 
   constructor(parent: HTMLElement, private readonly on: { choose(job: StatId): void; beforeOpen(): void }) {
     this.root.className = 'job-panel';
@@ -32,12 +42,12 @@ export class JobPanel {
   public get wasAsked(): boolean { return this.asked; }
   public get isOpen(): boolean { return !this.root.hidden; }
   public close(): void { this.root.hidden = true; }
-  public open(sim: GameSimulation): void {
+  public open(sim: GameSimulation, locker: StatId | null = null): void {
     // beforeOpen이 화면을 다시 그리므로 먼저 적어 둬야 되풀이해 열지 않는다.
     this.asked = true;
     this.readyAt = 0;
     this.on.beforeOpen();
-    this.picked = null;
+    this.picked = this.locker = locker;
     this.root.hidden = false;
     this.draw(sim);
   }
@@ -45,9 +55,8 @@ export class JobPanel {
   public update(sim: GameSimulation, busy: boolean): void {
     if (this.world !== sim.world) { this.world = sim.world; this.asked = false; this.readyAt = 0; this.close(); }
     if (!sim.player.isAlive || !sim.nights || sim.jobOf()) { this.close(); return; }
-    // 배우기를 마치거나 건너뛰면 저절로 뜬다. 캐릭터 탭에서는 언제든 연다.
-    if (sim.lessonOf() !== 'job') return;
-    // 훈련장에서는 직업을 골라야 내려가므로 닫아도 다시 띄운다.
+    // 처음 온 사람은 구조선의 장비함을 열어 고른다. 저절로 뜨는 것은 직업이 생기기 전부터 있던 사람뿐이다.
+    if (sim.inCabin()) return;
     if ((this.asked && sim.player.layer <= 0) || this.isOpen) return;
     if (busy) { this.readyAt = 0; return; }
     this.readyAt ||= performance.now() + (sim.player.layer > 0 ? WAIT_MS / 3 : WAIT_MS);
@@ -56,9 +65,11 @@ export class JobPanel {
 
   private draw(sim: GameSimulation): void {
     const box = el('div', 'job-box'), top = el('header');
-    top.append(el('h2', '', '직업을 골라요'), el('p', '', `고른 스탯이 ${JOB_LEVEL}에서 시작하고 그때까지의 칸이 열려요. 나머지는 포인트로 누구나 열 수 있어요. 직업은 바꿀 수 없어요.`));
-    const list = el('div', 'job-list');
-    for (const id of STAT_IDS) {
+    const { locker } = this;
+    if (locker) top.append(el('h2', '', `${STATS[locker].icon} ${STATS[locker].name} 장비함`), el('p', '', `${LOCKERS[locker]} 이걸 챙기면 ${STATS[locker].name}이 내 일이 돼요. 직업은 바꿀 수 없지만, 다른 일도 나중에 포인트로 배울 수 있어요.`));
+    else top.append(el('h2', '', '직업을 골라요'), el('p', '', `고른 스탯이 ${JOB_LEVEL}에서 시작하고 그때까지의 칸이 열려요. 나머지는 포인트로 누구나 열 수 있어요. 직업은 바꿀 수 없어요.`));
+    const list = el('div', `job-list${locker ? ' one' : ''}`);
+    for (const id of locker ? [locker] : STAT_IDS) {
       const spec = STATS[id], level = sim.statLevel(id), card = el('button', `job-card${this.picked === id ? ' on' : ''}`);
       card.type = 'button';
       card.setAttribute('aria-pressed', String(this.picked === id));
@@ -68,12 +79,12 @@ export class JobPanel {
       card.onclick = () => { this.picked = id; this.draw(sim); this.root.querySelector<HTMLElement>('.job-card.on')?.focus(); };
       list.append(card);
     }
-    const foot = el('footer'), later = el('button', '', '나중에'), go = el('button', 'go', this.picked ? `${STATS[this.picked].name} 직업 고르기` : '하나를 골라요');
+    const foot = el('footer'), later = el('button', '', locker ? '다른 장비함 보기' : '나중에'), go = el('button', 'go', locker ? '이 장비를 챙길래요' : this.picked ? `${STATS[this.picked].name} 직업 고르기` : '하나를 골라요');
     later.type = go.type = 'button';
     later.onclick = () => this.close();
     go.disabled = !this.picked;
     go.onclick = () => { if (!this.picked) return; this.on.choose(this.picked); this.close(); };
-    foot.append(...(sim.player.layer > 0 ? [] : [later]), go);
+    foot.append(...(sim.player.layer > 0 && !locker ? [] : [later]), go);
     box.append(top, list, foot);
     this.root.replaceChildren(box);
   }
