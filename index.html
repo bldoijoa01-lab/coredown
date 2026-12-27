@@ -34,6 +34,17 @@
           background: radial-gradient(#0000 0 1px, #10182066 1px) 0 0 / 4px 4px, radial-gradient(ellipse 62% 58% at 50% 42%, #3f5a58, #24373d 52%, #101820); }
         #loading-screen[hidden] { display: none; }
         #loading-screen.done { opacity: 0; pointer-events: none; }
+        #loading-screen.enter { animation: load-in .4s ease-out both; }
+        #loading-screen.enter canvas { animation: load-rise .7s cubic-bezier(.2,.8,.3,1) both; }
+        #loading-screen::after { content: ''; position: absolute; inset: 0; background: #020305; opacity: 0; pointer-events: none; }
+        #loading-screen:is(.dive, .dark, .soft) { pointer-events: none; }
+        #loading-screen:is(.dive, .dark, .soft) > :not(.load-art, style) { opacity: 0; transform: translateY(10px); transition: opacity .3s, transform .4s ease-in; }
+        #loading-screen.dive { animation: load-clear 1.5s linear both; }
+        #loading-screen.dive .load-art { animation: load-dive 1.5s cubic-bezier(.55,0,.75,.35) both; }
+        #loading-screen.dark { animation: load-lift 2.1s linear both; }
+        #loading-screen.dark::after { opacity: 1; transition: opacity .8s ease-in; }
+        #loading-screen.dark .load-art { transform: scale(.9); transition: transform .9s ease-in; }
+        #loading-screen.soft { animation: load-out .8s ease-in-out both; }
         #loading-screen .load-art { height: 344px; animation: load-float 2.6s ease-in-out infinite alternate; }
         #loading-screen canvas { height: 100%; image-rendering: pixelated; filter: drop-shadow(0 14px 0 #0a101640); }
         #loading-screen .load-name { margin-top: 6px; font: 900 30px/1 system-ui, sans-serif; letter-spacing: -.03em; color: #fff; }
@@ -46,10 +57,16 @@
         #loading-screen .load-tip { height: 20px; margin: 22px 0 0; font-size: 14px; color: #a9bdb4; }
         #loading-screen .load-cancel { position: absolute; right: 28px; bottom: 24px; padding: 10px 20px; border: 0; background: #0b1218b0; color: #ece6d6; font: inherit; font-size: 14px; cursor: pointer; pointer-events: auto; }
         #loading-screen .load-cancel:is(:hover, :focus-visible) { outline: 2px solid #a1fbce; }
+        @keyframes load-in { from { opacity: 0; } }
+        @keyframes load-rise { from { transform: translateY(26px) scale(.94); } }
+        @keyframes load-out { to { opacity: 0; } }
+        @keyframes load-clear { 0%, 30% { opacity: 1; } 92%, 100% { opacity: 0; } }
+        @keyframes load-lift { 0%, 72% { opacity: 1; } 100% { opacity: 0; } }
+        @keyframes load-dive { from { transform: none; } to { transform: translateY(12vh) scale(6); } }
         @keyframes load-float { from { transform: translateY(-4px); } to { transform: translateY(5px); } }
         @media (min-height: 900px) { #loading-screen .load-art { height: 516px; } }
         @media (max-height: 640px) { #loading-screen .load-art { height: 258px; } #loading-screen .load-row { margin-top: 12px; } #loading-screen .load-tip { margin-top: 12px; } }
-        @media (prefers-reduced-motion: reduce) { #loading-screen * { animation: none !important; } }
+        @media (prefers-reduced-motion: reduce) { #loading-screen * { animation: none !important; transform: none !important; } }
       </style>
       <div class="load-art" aria-hidden="true"></div>
       <div class="load-name">CORE<span>DOWN</span></div>
