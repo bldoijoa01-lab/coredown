@@ -37,7 +37,8 @@ import { listenAround, type Nearby } from './audio/nearby';
 import { landscape } from './render/landscape';
 import { isToolGear } from '../core/simulation/tools';
 import type { TurretKind } from '../core/simulation/build';
-import { playIntroCutscene } from './ui/introCutscene';
+import { playIntroCutscene, warmBoarding } from './ui/introCutscene';
+import { loading, type LoadingCard } from './loading/loadingScreen';
 import { BrowserInput } from './input/browserInput';
 import { SystemNotice, findNewerBuild, reloadInto, retryBoot, takeResumePoint, type ResumePoint } from './appUpdate';
 import { WebRtcClientTransport, WebRtcHostTransport } from './net/webRtcTransport';
@@ -59,6 +60,8 @@ import { defaultWsUrl } from './net/webSocketTransport';
 import { installPixelUiTheme } from './ui/pixelUiSprites';
 
 async function bootstrap(): Promise<void> {
+  loading.reach(0.6, '화면을 준비하는 중');
+  await loading.painted();
   installPixelUiTheme();
   const gameRoot = document.getElementById('game-root');
   const hudRoot = document.getElementById('hud-root');
@@ -90,6 +93,8 @@ async function bootstrap(): Promise<void> {
   renderer.onShipTransform = (stage) => sfx.playShipTransform(stage);
   renderer.onLootArrived = (step) => sfx.playCollect(step);
   await renderer.init(gameRoot, transport.getSimulation());
+
+  loading.reach(0.85);
 
   let simUnsubs: Array<() => void> = [];
   let hud!: Stage1Hud;
@@ -311,7 +316,7 @@ async function bootstrap(): Promise<void> {
   const welcome = (kind: 'crash' | 'ship'): void => {
     const sim = transport.getSimulation();
     if (sim.player.layer > 0) return;
-    if (!sim.needsTraining()) { land(kind); return; }
+    if (!sim.needsTraining()) { whenSettled(() => land(kind)); return; }
     askTraining();
   };
   const askTraining = (): void => { trainingAskedAt = performance.now(); transport.requestTraining(); };
@@ -330,6 +335,44 @@ async function bootstrap(): Promise<void> {
     }
     if (training) { training = false; hudRoot.classList.remove('in-cabin'); playHike(); return; }
     if (sim.needsTraining() && sim.player.isAlive && performance.now() - trainingAskedAt > 2000) askTraining();
+  };
+  /** 들어간 월드의 땅과 건물이 다 만들어질 때까지. 그동안 로딩 화면이 덮고, 솔로는 멈춰 있다. */
+  let settling: { readonly at: number; frames: number; readonly after: (() => void)[] } | null = null;
+  /** 로딩 화면이 걷힌 뒤에 한다. 이미 걷혔으면 바로 한다. */
+  const whenSettled = (act: () => void): void => { if (settling) settling.after.push(act); else act(); };
+  const settle = (sim: GameSimulation): void => {
+    if (!settling || settling.frames < 0) return;
+    const now = performance.now(), waited = (now - settling.at) / 1000, boarding = sim.needsTraining() && sim.player.isAlive && sim.player.layer === 0;
+    settling.frames++;
+    if (boarding && now - trainingAskedAt > 2000) askTraining();
+    // 뉴스 장면에 나올 모양도 이때 만들어, 이야기가 검은 화면에서 멈칫하지 않는다.
+    const filming = (boarding || sim.inCabin()) && !sim.jobOf() && warmBoarding(), made = renderer.readiness;
+    loading.reach(0.4 + made * 0.45, made < 0.8 ? '땅을 펼치는 중' : made < 1 ? '건물을 세우는 중' : filming || boarding ? '구조선에 오르는 중' : '거의 다 됐어요');
+    if (waited < 15 && (made < 1 || filming || boarding && waited < 8 || settling.frames < 4 || waited < 0.8)) return;
+    settling.frames = -1;
+    const mine = settling;
+    void loading.finish().then(() => {
+      if (settling !== mine) return;
+      settling = null; renderer.loading = false;
+      if (sim.player.layer === 0) arrive();
+      for (const act of mine.after) act();
+    });
+  };
+  /** 로딩 화면을 먼저 띄우고 일을 시작한다. 실패하면 걷고 원래 화면으로 돌아간다. */
+  const enter = async <T>(card: LoadingCard, work: () => Promise<T>): Promise<T> => {
+    loading.show(card); loading.reach(0.3);
+    await loading.painted();
+    try { return await work(); } catch (error) { if (!settling) loading.hide(); throw error; }
+  };
+  /** 방에 붙는 동안에는 그만둘 수 있다. 그만둔 뒤 늦게 붙으면 바로 나온다. */
+  const enterRoom = <T extends IGameTransport>(roomCode: string, join: () => Promise<T>): Promise<T> => {
+    let giveUp = (): void => {};
+    const stopped = new Promise<never>((_, reject) => { giveUp = () => reject(new Error('참가를 취소했어요.')); });
+    stopped.catch(() => {});
+    return enter({ scene: 'camp', title: `방 ${roomCode}`, step: '방에 연결하는 중', onCancel: () => giveUp() }, () => {
+      const joined = join();
+      return Promise.race([joined, stopped]).catch((error: unknown) => { void joined.then((late) => late.dispose(), () => {}); throw error; });
+    });
   };
   const switchTransport = (
     nextTransport: IGameTransport,
@@ -354,9 +397,12 @@ async function bootstrap(): Promise<void> {
     autosaveTimer = 0;
 
     const sim = transport.getSimulation();
+    // 끊겼다가 다시 이어질 때는 싸우는 중일 수 있어 화면을 덮지 않는다.
+    if (loading.visible) { loading.commit(); loading.reach(0.4, '땅을 펼치는 중'); settling = { at: performance.now(), frames: 0, after: [] }; }
+    renderer.loading = !!settling;
     renderer.bindSimulation(sim);
     inSession = true;
-    if (title.isOpen) arrive();
+    if (title.isOpen && !settling) arrive();
     title.show(false);
     hud.setTransport(transport);
     if (nextTransport instanceof WebSocketTransport) {
@@ -406,6 +452,7 @@ async function bootstrap(): Promise<void> {
   });
 
   const askReconnect = (message: string, label: string, again: () => void): void => {
+    if (!settling) loading.hide();
     notice.show('connection', message, [[label, again], ['메인 화면으로', () => void leaveToTitle()]]);
   };
 
@@ -414,6 +461,7 @@ async function bootstrap(): Promise<void> {
     const ticket = reconnecting = Date.now() + Math.random();
     const live = () => ticket === reconnecting && transport === lost;
     const again = () => void reconnect(lost, join);
+    if (!inSession) loading.show({ scene: 'camp', step: '하던 방으로 돌아가는 중', onCancel: () => void leaveToTitle() });
     notice.show('connection', '연결이 끊겼어요. 다시 연결하는 중이에요…', [['메인 화면으로', () => void leaveToTitle()]]);
     for (let attempt = 0; attempt < 20; attempt++) {
       await whenVisible();
@@ -428,7 +476,7 @@ async function bootstrap(): Promise<void> {
         if (late && reloadInto(late, resumePoint(), true)) { next.dispose(); return; }
         const { roomCode } = next;
         switchTransport(next, `room-${roomCode}`, inSession ? currentWorldName : `방 ${roomCode}`);
-        hud.showToast('다시 연결됐어요.', 2.4);
+        whenSettled(() => hud.showToast('다시 연결됐어요.', 2.4));
         // 배포 직후에는 서버가 먼저 바뀌고 화면 파일이 조금 늦게 바뀔 수 있다.
         setTimeout(() => void checkForUpdate(), 15_000);
         return;
@@ -457,7 +505,7 @@ async function bootstrap(): Promise<void> {
   let updateDismissed = false;
   /** 메인 화면에서는 바로, 게임 중에는 물어보고 새 버전을 적용한다. 습격 중에는 방해하지 않는다. */
   const offerUpdate = (): void => {
-    if (!newBuild || reconnecting || cinematic) return;
+    if (!newBuild || reconnecting || cinematic || loading.visible) return;
     const build = newBuild;
     if (!inSession) {
       notice.hide('update');
@@ -507,7 +555,7 @@ async function bootstrap(): Promise<void> {
         initialSnapshot: opts.initialSnapshot,
       });
       switchTransport(wsTransport, `room-${wsTransport.roomCode}`, opts.worldName);
-      hud.showToast(`WebSocket 방 개설 완료! 코드: ${wsTransport.roomCode}`, 3.5);
+      whenSettled(() => hud.showToast(`방을 만들었어요. 코드: ${wsTransport.roomCode}`, 3.5));
       return;
     }
 
@@ -527,7 +575,7 @@ async function bootstrap(): Promise<void> {
       });
       switchTransport(rtcHost, opts.worldId, opts.worldName);
       await saveCurrentWorld('manual', true);
-      hud.showToast(`WebRTC P2P 방장 모드 시작! 코드: ${rtcHost.roomCode}`, 3.5);
+      whenSettled(() => hud.showToast(`방을 만들었어요. 코드: ${rtcHost.roomCode}`, 3.5));
       return;
     }
 
@@ -545,7 +593,7 @@ async function bootstrap(): Promise<void> {
     }
     switchTransport(local, opts.worldId, opts.worldName);
     await saveCurrentWorld('manual', true);
-    hud.showToast(opts.initialSnapshot ? `${opts.worldName} · 이어서 탐사해요.` : `${opts.worldName} · 착륙 준비`, 2.4);
+    whenSettled(() => hud.showToast(opts.initialSnapshot ? `${opts.worldName} · 이어서 탐사해요.` : `${opts.worldName} · 착륙 준비`, 2.4));
   };
 
   renderer.onHammer = (mine, at) => sfx.playHammer(mine, at);
@@ -586,10 +634,10 @@ async function bootstrap(): Promise<void> {
         try {
           await saveCurrentWorld('manual', false);
           if (transport !== completedTransport) return;
-          await launchFromSnapshotOrOptions({
+          await enter({ scene: 'ship', title: `행성 ${seed}`, step: '새 행성을 찾는 중' }, () => launchFromSnapshotOrOptions({
             mode: 'local', wsUrl: '', worldId: `w-${Date.now().toString(36)}-${seed}`,
             worldName: `행성 ${seed}`, seed, difficulty: sim.difficulty, hardcore: sim.hardcore,
-          });
+          }));
         } catch {
           hud.showToast('월드를 저장하지 못했어요. 로비에서 저장 목록을 확인해 주세요.');
         }
@@ -673,16 +721,13 @@ async function bootstrap(): Promise<void> {
     },
     onCreateWorld: async (opts) => {
       const worldId = `w-${Date.now().toString(36)}-${opts.seed}`;
-      await launchFromSnapshotOrOptions({
-        ...opts,
-        worldId,
-      });
+      await enter({ scene: 'ship', title: opts.worldName, step: opts.mode === 'local' ? '새 행성을 찾는 중' : '방을 만드는 중' }, () => launchFromSnapshotOrOptions({ ...opts, worldId }));
       welcome('crash');
     },
     onLoadWorld: async (worldId, mode, wsUrl) => {
       const snap = await store.loadWorld(worldId);
       if (!snap) throw new Error('저장된 월드를 찾을 수 없습니다.');
-      await launchFromSnapshotOrOptions({
+      await enter({ scene: 'base', title: snap.worldName, step: '저장한 월드를 여는 중' }, () => launchFromSnapshotOrOptions({
         mode,
         wsUrl,
         worldId: snap.worldId,
@@ -691,34 +736,33 @@ async function bootstrap(): Promise<void> {
         difficulty: snap.difficulty,
         hardcore: snap.hardcore,
         initialSnapshot: snap,
-      });
+      }));
     },
     onJoinRoom: async ({ roomCode, mode, wsUrl }) => {
       if (mode === 'websocket') {
-        const ws = await WebSocketTransport.joinRoom({
+        const ws = await enterRoom(roomCode, () => WebSocketTransport.joinRoom({
           wsUrl,
           roomCode,
           playerId: identity.playerId,
           playerName: identity.playerName,
-        });
+        }));
         switchTransport(ws, `room-${ws.roomCode}`, `방 ${ws.roomCode}`);
         welcome('ship');
-        if (ws.journal) hud.journal.open();
-        hud.showToast(`WebSocket 방 '${ws.roomCode}' 합류 완료!`, 3.2);
+        whenSettled(() => { if (ws.journal) hud.journal.open(); hud.showToast(`방 ${ws.roomCode}에 들어왔어요.`, 3.2); });
       } else {
-        const rtc = await WebRtcClientTransport.joinRoom({
+        const rtc = await enterRoom(roomCode, () => WebRtcClientTransport.joinRoom({
           wsUrl,
           roomCode,
           playerId: identity.playerId,
           playerName: identity.playerName,
-        });
+        }));
         switchTransport(rtc, `room-${rtc.roomCode}`, `방 ${rtc.roomCode}`);
         welcome('ship');
-        hud.showToast(`WebRTC P2P 방 '${rtc.roomCode}' 합류 완료!`, 3.2);
+        whenSettled(() => hud.showToast(`방 ${rtc.roomCode}에 들어왔어요.`, 3.2));
       }
     },
     onImportSnapshot: async (snap, mode, wsUrl) => {
-      await launchFromSnapshotOrOptions({
+      await enter({ scene: 'base', title: snap.worldName, step: '저장한 월드를 여는 중' }, () => launchFromSnapshotOrOptions({
         mode,
         wsUrl,
         worldId: snap.worldId,
@@ -727,7 +771,7 @@ async function bootstrap(): Promise<void> {
         difficulty: snap.difficulty,
         hardcore: snap.hardcore,
         initialSnapshot: snap,
-      });
+      }));
     },
     onSaveNow: async () => {
       await saveCurrentWorld('manual', true);
@@ -750,7 +794,7 @@ async function bootstrap(): Promise<void> {
     (delta) => renderer.adjustZoom(delta),
     (slot) => transport.requestSelectHotbar(slot),
     () => sfx.unlock(),
-    () => inSession && !lobby.isOpen && !session.open && !title?.dialogOpen && !cinematic && !hud.isRoomDialogOpen,
+    () => inSession && !loading.visible && !lobby.isOpen && !session.open && !title?.dialogOpen && !cinematic && !hud.isRoomDialogOpen,
   );
 
   const touchControls = isTouchDevice() ? new TouchControls(hudRoot, input) : null;
@@ -868,7 +912,7 @@ async function bootstrap(): Promise<void> {
     load: async (meta) => {
       const snap = await store.loadWorld(meta.worldId);
       if (!snap) throw new Error('저장 월드를 찾지 못했어요.');
-      await launchFromSnapshotOrOptions({ ...snap, mode: 'local', wsUrl: defaultWsUrl(), initialSnapshot: snap });
+      await enter({ scene: 'base', title: snap.worldName, step: '저장한 월드를 여는 중' }, () => launchFromSnapshotOrOptions({ ...snap, mode: 'local', wsUrl: defaultWsUrl(), initialSnapshot: snap }));
     },
   });
   const crewPanel: CrewPanel = new CrewPanel(hudRoot, {
@@ -877,13 +921,15 @@ async function bootstrap(): Promise<void> {
     colors: () => ({ suit: profile.suit, visor: profile.visor }),
     seen: (rooms) => inviteWatch.markSeen(rooms),
     entered: (ws, roomName) => {
-      switchTransport(ws, `room-${ws.roomCode}`, roomName);
-      // 대기실에서 함께 출발하면 착륙 장면을, 나중에 들어오면 합류 수송선을 보여 준다.
-      welcome(ws.crew?.landing ? 'crash' : 'ship');
-      if (!ws.crew?.landing) {
-        if (ws.journal) hud.journal.open();
-      }
-      hud.showToast(`'${roomName}'에 들어왔어요.`, 3.2);
+      void enter({ scene: ws.crew?.landing ? 'ship' : 'camp', title: roomName, step: '팀원에게 가는 중' }, async () => {
+        switchTransport(ws, `room-${ws.roomCode}`, roomName);
+        // 대기실에서 함께 출발하면 착륙 장면을, 나중에 들어오면 합류 수송선을 보여 준다.
+        welcome(ws.crew?.landing ? 'crash' : 'ship');
+        whenSettled(() => {
+          if (!ws.crew?.landing && ws.journal) hud.journal.open();
+          hud.showToast(`'${roomName}'에 들어왔어요.`, 3.2);
+        });
+      });
     },
   });
   let openRooms: CrewRooms['open'] = [];
@@ -949,6 +995,7 @@ async function bootstrap(): Promise<void> {
   async function leaveToTitle(): Promise<void> {
     if (inSession && shouldPersistLocally()) await saveCurrentWorld('manual', true);
     reconnecting = 0;
+    settling = null; loading.hide();
     updateDismissed = false;
     notice.hide('connection');
     inSession = false; transport.dispose(); hud.closePanels(); session.close(); title.show(true);
@@ -970,8 +1017,9 @@ async function bootstrap(): Promise<void> {
     try {
       const snap = await store.loadWorld(resume.worldId);
       if (!snap) throw new Error('저장 월드를 찾지 못했어요.');
+      loading.show({ scene: 'base', title: snap.worldName, step: '하던 월드로 돌아가는 중' });
       await launchFromSnapshotOrOptions({ ...snap, mode: 'local', wsUrl: '', initialSnapshot: snap });
-      hud.showToast('새 버전으로 업데이트했어요. 이어서 플레이해요.', 3);
+      whenSettled(() => hud.showToast('새 버전으로 업데이트했어요. 이어서 플레이해요.', 3));
     } catch {
       title.showNewUpdates(returning);
     }
@@ -1075,7 +1123,8 @@ async function bootstrap(): Promise<void> {
     renderer.showGatherables = !holding && !sim.enemies.some((e) => !e.wild && e.layer === sim.player.layer && Math.hypot(e.x - sim.player.x, e.y - sim.player.y) < 8);
     renderer.buildPreview = holding ? { buildingId: holding.id, x: Math.floor(frameInput.aimWorldX), y: Math.floor(frameInput.aimWorldY) } : null;
 
-    if (hotkeys.escape && !title.dialogOpen && !session.open && !cinematic && !hud.isRoomDialogOpen) {
+    if (loading.visible) { /* 로딩 화면 뒤에서는 단축키를 받지 않는다. */ }
+    else if (hotkeys.escape && !title.dialogOpen && !session.open && !cinematic && !hud.isRoomDialogOpen) {
       if (lobby.isOpen) lobby.close();
       else if (inSession && !hud.dismissOverlay()) openSession();
     } else if (inSession && !lobby.isOpen && !session.open && !title.dialogOpen && !cinematic && !hud.isRoomDialogOpen) {
@@ -1110,9 +1159,9 @@ async function bootstrap(): Promise<void> {
       if (hotkeys.helpPressed) transport.requestPing(sim.player.x, sim.player.y, 'help');
     }
 
-    const blocked = portraitTouch.matches || lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen || hud.isHandbookOpen;
+    const blocked = loading.visible || portraitTouch.matches || lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen || hud.isHandbookOpen;
     chat.setEnabled(inSession && !blocked && transport.mode !== 'local');
-    if (inSession && !cinematic) followTraining(transport.getSimulation());
+    if (inSession && !cinematic && !settling) followTraining(transport.getSimulation());
     story.update(inSession ? transport.getSimulation() : null, blocked || hud.hasBlockingPanel() || hud.isCabinTalking, narrator.speaking);
     sfx.duck = narrator.speaking ? 0.45 : 1;
     dayBanner.update(inSession && !training ? transport.getSimulation() : null, blocked || hud.hasBlockingPanel());
@@ -1198,8 +1247,9 @@ async function bootstrap(): Promise<void> {
     const wading = shore > 0 && !!landscape()?.isWater(player.x, player.y);
     sfx.updateSteps(dt, inSession && !blocked && sim.player.isMoving && !sim.player.isDashing && up, footingOf(under.ground, wading));
 
-    if (inSession) renderer.render(dt, frameInput.aimWorldX, frameInput.aimWorldY);
-    hud.update(dt, false, inSession && !blocked && renderer.showSignalOverlay
+    if (inSession) { renderer.render(dt, frameInput.aimWorldX, frameInput.aimWorldY); settle(sim); }
+    // 로딩 화면 뒤에서 도담이 먼저 말하거나 알림이 지나가지 않게 한다.
+    if (!loading.visible) hud.update(dt, false, inSession && !blocked && renderer.showSignalOverlay
       ? sim.getAimedTile(frameInput.aimWorldX, frameInput.aimWorldY) : undefined,
       inSession ? promptTile(sim, frameInput.aimWorldX, frameInput.aimWorldY) : undefined);
     hud.placePrompt(inSession && !blocked ? (x, y) => renderer.screenAbove(x, y) : null);
@@ -1208,13 +1258,14 @@ async function bootstrap(): Promise<void> {
   };
 
   requestAnimationFrame(loop);
-  await hideBootScreen();
+  loading.reach(0.95, '메인 화면을 여는 중');
+  await titleArt();
+  // 새 버전으로 바꾼 뒤 하던 곳으로 돌아가는 중이면 그쪽에서 걷는다.
+  if (!settling && (inSession || !reconnecting)) await loading.finish();
 }
 
-/** 메인 화면 그림이 다 그려진 뒤에 첫 로딩 화면을 걷는다. 그림이 늦어도 오래 붙잡지 않는다. */
-async function hideBootScreen(): Promise<void> {
-  const screen = document.getElementById('boot-screen');
-  if (!screen) return;
+/** 메인 화면 그림이 다 그려질 때까지 기다린다. 그림이 늦어도 오래 붙잡지 않는다. */
+async function titleArt(): Promise<void> {
   const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
   const art = [...document.querySelectorAll('.flight-land i')].map((layer) => {
     const image = new Image();
@@ -1223,14 +1274,12 @@ async function hideBootScreen(): Promise<void> {
   });
   // 빠른 기기에서도 번쩍이고 사라지지 않게 잠깐은 보여 준다.
   await Promise.all([Promise.race([Promise.all(art), wait(4000)]), wait(900 - performance.now())]);
-  screen.classList.add('done');
-  setTimeout(() => screen.remove(), 400);
 }
 
 bootstrap().catch((err) => {
   console.error('Coredown bootstrap failed:', err);
   if (retryBoot()) return;
-  document.getElementById('boot-screen')?.remove();
+  loading.hide();
   const message = document.createElement('div');
   message.className = 'boot-error';
   message.setAttribute('role', 'alert');
