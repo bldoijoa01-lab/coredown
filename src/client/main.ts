@@ -410,7 +410,7 @@ async function bootstrap(): Promise<void> {
     currentWorldId = worldId;
     currentWorldName = worldName;
     training = false;
-    story.reset(); narrator.stop();
+    story.reset(); narrator.stop(); renderer.aftermath.reset();
     hudRoot.classList.remove('in-cabin');
     autosaveTimer = 0;
 
@@ -852,7 +852,7 @@ async function bootstrap(): Promise<void> {
   const playCabinFall = () => {
     cinematic = true;
     let moved = false;
-    const move = () => { if (moved) return; moved = true; askTraining(); };
+    const move = () => { if (moved) return; moved = true; renderer.aftermath.begin(); askTraining(); };
     sfx.unlock();
     playIntroCutscene(hudRoot, !profile.shake, {
       onLine: tellLine,
@@ -862,10 +862,11 @@ async function bootstrap(): Promise<void> {
         if (id === 'break') { sfx.stopIntro(); sfx.playIntroBeat('break'); renderer.flight.set('break'); return; }
         sfx.playIntroBeat(id);
         if (id === 'cruise' || id === 'alarm' || id === 'fall') renderer.flight.set(id);
-        // 온 화면이 하얀 동안 땅으로 옮기고, 그대로 눈앞이 열린다.
-        else if (id === 'impact') { window.setTimeout(move, 90); arrive(); }
+        // 정신을 잃은 어둠 속에서 땅으로 옮기고, 쓰러진 자리에서 눈을 뜬다.
+        else if (id === 'impact') { window.setTimeout(move, 90); sfx.playIntroBeat('daze'); }
+        else if (id === 'rise') { story.skip('fell'); renderer.aftermath.rise(); }
       },
-      onFinish: () => { move(); cinematic = false; narrator.stop(); renderer.flight.set('over'); sfx.stopIntro(); dayBanner.show(transport.getSimulation()); },
+      onFinish: () => { move(); renderer.aftermath.rise(true); cinematic = false; narrator.stop(); renderer.flight.set('over'); sfx.stopIntro(); dayBanner.show(transport.getSimulation()); },
     }, 'cabin');
   };
   const playLanding = () => {

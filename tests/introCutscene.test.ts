@@ -39,7 +39,7 @@ describe('시작 컷신 타임라인', () => {
   it('눈뜨기와 추락 장면은 끊기지 않고, 읽을 틈이 있다', () => {
     const fall = buildCabinFall();
     fall.slice(1).forEach((b, i) => expect(b.start).toBe(fall[i]!.end));
-    expect(fall.filter((b) => !b.more).map((b) => b.id)).toEqual(['cruise', 'alarm', 'fall', 'break', 'impact', 'wake']);
+    expect(fall.filter((b) => !b.more).map((b) => b.id)).toEqual(['cruise', 'alarm', 'fall', 'break', 'impact', 'wake', 'rise']);
     const board = buildBoarding();
     board.slice(1).forEach((b, i) => expect(b.start).toBe(board[i]!.end));
     // 부서지는 장면은 땅에 닿는 순간 끝난다.

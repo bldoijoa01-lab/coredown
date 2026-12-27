@@ -128,4 +128,18 @@ export class CrashSounds {
     }
     this.noise(at + 0.6, 'highpass', 2600, 3400, 2.2, 0.05, 0.3, 0.3);
   }
+
+  /** 정신을 잃은 어둠. 귀가 울리고, 제 심장 소리가 가라앉다가 멀리서 불타는 소리가 돌아온다. */
+  public daze(at: number): void {
+    for (const [freq, peak] of [[3150, 0.035], [3162, 0.03], [6300, 0.008]] as const) this.tone(at, 'sine', freq, freq * 0.985, 6.5, peak, 0.12, 0, 9000);
+    this.noise(at, 'lowpass', 180, 90, 5, 0.2, 0.3, 0);
+    for (const beat of [0.7, 1.75, 2.9, 4.2, 5.6]) { this.tone(at + beat, 'sine', 64, 36, 0.2, 0.42, 0.01, 0); this.tone(at + beat + 0.24, 'sine', 56, 34, 0.24, 0.28, 0.01, 0); }
+    this.clip('fire-loop', 0.8, 4.4); this.clip('fire-loop', 2.2, 8.6); this.clip('groan', 0.5, 6.4); this.clip('drip', 0.7, 3.4); this.clip('bird', 0.5, 12.5);
+  }
+
+  /** 바닥을 짚고 일어난다. */
+  public rise(at: number): void {
+    if (!this.clip('rustle', 1.2, 3.2)) this.noise(at + 3.2, 'bandpass', 900, 1600, 0.3, 0.1);
+    this.clip('step-dirt', 1, 4.5); this.clip('step-dirt', 1.1, 5.4);
+  }
 }

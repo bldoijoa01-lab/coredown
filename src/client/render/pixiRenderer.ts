@@ -234,6 +234,7 @@ export class PixiRenderer extends SceneOverlays {
     if (cabin) this.flight.update(dt, sim.player.x);
     this.syncCrew(cabin, sim, dt);
     this.syncDodam(sim, dt);
+    this.aftermath.update(sim);
     this.nightWatch.update(sim, dt, (x, y) => this.rise(x, y));
     this.quiet = this.nightWatch.act !== null;
     let viewX = this.camX;
@@ -248,7 +249,7 @@ export class PixiRenderer extends SceneOverlays {
     if (this.lookAt) this.lookedAt = this.lookAt;
     this.leanIn += ((this.lookAt ? 1 : 0) - this.leanIn) * Math.min(1, dt * 3.2);
     viewX += (this.lookedAt.x - viewX) * this.leanIn; viewY += (this.lookedAt.y - viewY) * this.leanIn;
-    let zoom = this.zoom * (1 + 0.4 * this.leanIn) * this.closeUp * this.tension * (1 - 0.34 * (1 - this.descent) ** 3);
+    let zoom = this.zoom * (1 + 0.4 * this.leanIn) * this.closeUp * this.aftermath.closeUp * this.tension * (1 - 0.34 * (1 - this.descent) ** 3);
     if (this.landing) {
       const frame = this.landing.update(dt,
         { x: sim.player.x * TILE_PX, y: (sim.player.y + 0.15) * TILE_PX });
@@ -312,7 +313,7 @@ export class PixiRenderer extends SceneOverlays {
     this.atmosphere.update(dt, viewW, viewH, viewX, viewY, zoom, sim.player.x, sim.player.y);
     this.drawStage(sim, dt, { x: viewX, y: viewY, unit: TILE_PX * zoom, width: viewW, height: viewH, shakeX, shakeY }, time);
 
-    this.markGatherables(sim, aimWorldX, aimWorldY);
+    if (!this.aftermath.dazed) this.markGatherables(sim, aimWorldX, aimWorldY);
     this.drawAimAndPreviews(sim, hovered, inReach, heldDef);
     this.drawBuildAreaAndLinks(sim, hovered, inReach, heldDef);
     this.drawSignalSources(sim, hovered, halfTilesX, halfTilesY);
@@ -320,7 +321,7 @@ export class PixiRenderer extends SceneOverlays {
 
     // 가리킨 칸의 네 귀퉁이
     this.hoverGraphics.clear();
-    if (sim.player.isAlive && !cabin && (isStackEmpty(held) || heldDef.category !== ItemCategory.Weapon)) {
+    if (sim.player.isAlive && !cabin && !this.aftermath.dazed && (isStackEmpty(held) || heldDef.category !== ItemCategory.Weapon)) {
       let boxColor = inReach ? 0xffeb57 : 0x8b95a6;
       let boxAlpha = inReach ? 0.85 : 0.36;
       if (!isStackEmpty(held) && heldDef.category === ItemCategory.Placeable) {
@@ -353,6 +354,7 @@ export class PixiRenderer extends SceneOverlays {
     structures.place(player.layer !== 0 ? [] : [
       ...sim.siteMarks.filter((m) => m.kind !== 'dodam' && Math.hypot(m.x - view.x, m.y - view.y) < 40).map((m) => ({ id: `s${m.index}:${m.x}:${m.y}`, kind: m.kind, x: m.x, y: m.y })),
       ...this.dodamRoom(sim),
+      ...this.aftermath.debris(sim),
       ...sim.dayEvents.map((e) => ({ id: `e${e.id}`, kind: e.kind, x: e.x, y: e.y })),
     ]);
     this.stage.lampScale = (sim.hasCard('dim') ? CARD_FX.DIM_LIGHT : 1) * (this.atmosphere.effectsEnabled ? this.nightWatch.lamp : 1);

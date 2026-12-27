@@ -525,7 +525,7 @@ export class SoundFx {
     this.wet = 0.16;
   }
 
-  public playIntroBeat(beat: 'cruise' | 'alarm' | 'fall' | 'launch' | 'break' | 'impact' | 'wake' | 'goal'): void {
+  public playIntroBeat(beat: 'cruise' | 'alarm' | 'fall' | 'launch' | 'break' | 'impact' | 'daze' | 'rise' | 'wake' | 'goal'): void {
     if (!this.ctx || !this.mixer || this.effectLevel <= 0) return;
     if (beat === 'goal') {
       this.playRadio();
