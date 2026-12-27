@@ -1384,6 +1384,10 @@ body {
 /* 메인 화면 → 게임 화면 전환 */
 .flight-title.leaving { pointer-events: none; animation: screen-out .9s ease-in both; }
 .flight-title.leaving :is(.flight-shell, footer) { transition: opacity .3s; opacity: 0; }
+/* 로딩 화면에서 땅으로 내려앉은 뒤 상태창이 천천히 떠오른다. */
+#hud-root.hovering > * { opacity: 0 !important; }
+#hud-root.landing-in > * { animation: hud-in .8s ease-out backwards; }
+@keyframes hud-in { from { opacity: 0; } }
 .intro-cut.out { pointer-events: none; animation: screen-out .9s ease-in-out both; }
 @keyframes screen-out { 40% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
