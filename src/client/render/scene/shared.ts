@@ -73,8 +73,6 @@ export const HITSTOP_SEC = 0.07;
 export interface VisibleLight { readonly worldX: number; readonly worldY: number; readonly radiusTiles: number; readonly colorHex: string; readonly bloomHex: number; readonly intensity: number; readonly flickerSeed: number }
 
 /** 동물의 이름표가 보이는 거리(칸)와 레벨마다의 색(`styles.css`의 .lv와 같다). */
-export const LEVEL_TAG_RANGE = 12;
-export const LEVEL_COLORS = ['#dfe6e2', '#a5cf62', '#7ec8e8', '#c9a2ef', '#ffdb75', '#ff9d6b', '#ff6f91', '#6ff0e0', '#f3f7ff', '#ff7355'] as const;
 
 /** 타고 있을 때 앉은 높이와, 별 떨구기로 뛰어오른 높이. */
 export const RIDE_LIFT = 9;
