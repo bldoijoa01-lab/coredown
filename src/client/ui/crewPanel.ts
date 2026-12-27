@@ -1,7 +1,7 @@
 import { DIFFICULTY_MODIFIERS, type Difficulty } from '../../core';
-import type { CrewAuth, CrewRoomView, OpenRoomView } from '../../core/net/crew';
+import type { CrewAuth, CrewAvatar, CrewRoomView, OpenRoomView } from '../../core/net/crew';
 import { crewRequest, type CrewRooms } from '../net/crewRequest';
-import { WebSocketTransport } from '../net/webSocketTransport';
+import { WebSocketTransport, type WaitingEntry } from '../net/webSocketTransport';
 import { WaitingDeck } from './waitingDeck';
 
 export interface CrewPanelHooks {
@@ -24,7 +24,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', css = ''):
 export class CrewPanel {
   private readonly dialog = el('dialog', '', 'flight-dialog crew-dialog');
   private readonly status = el('p');
-  private waiting: ReturnType<typeof WebSocketTransport.enterCrew> | null = null;
+  private waiting: WaitingEntry | null = null;
   private rooms: readonly CrewRoomView[] = [];
   private others: readonly OpenRoomView[] = [];
   private busy = false;
@@ -184,7 +184,7 @@ export class CrewPanel {
     if (this.waiting) return;
     this.status.textContent = '연결 중…';
     const waiting = WebSocketTransport.enterCrew(auth, room.code, (view) => {
-      if (this.waiting === waiting) this.renderLobby(auth, view);
+      if (this.waiting === waiting) this.renderLobby(auth.name, view);
     }, (name, avatar) => {
       if (this.waiting === waiting) this.deck.set(name, avatar);
     });
@@ -204,19 +204,45 @@ export class CrewPanel {
     });
   }
 
-  private renderLobby(auth: CrewAuth, room: CrewRoomView): void {
-    this.hooks.seen([room]);
-    if (!this.deck.running) this.deck.start(auth.name, this.hooks.colors(), (avatar) => this.waiting?.move(avatar));
+  /** 방 코드로 모이는 방의 대기실. 이미 시작한 방이면 대기실 없이 바로 이어진다. `invite`는 초대 링크를 복사하고 됐는지 알려 준다. */
+  gather(open: (onRoom: (room: CrewRoomView) => void, onMove: (name: string, avatar: CrewAvatar) => void) => WaitingEntry, on: { shown(): void; invite(code: string): Promise<boolean> }): { ready: Promise<{ ws: WebSocketTransport; waited: boolean }>; cancel(): void } {
+    let waited = false;
+    const entry = open((room) => {
+      if (this.waiting !== entry) return;
+      if (!waited) { waited = true; on.shown(); }
+      this.renderLobby(room.me ?? room.owner, room, on.invite);
+    }, (name, avatar) => { if (this.waiting === entry) this.deck.set(name, avatar); });
+    this.waiting = entry;
+    const ready = entry.ready.then((ws) => {
+      if (this.waiting !== entry) { ws.dispose(); throw new Error('대기실에서 나왔어요.'); }
+      this.waiting = null;
+      this.dialog.close();
+      return { ws, waited };
+    }, (error: Error) => {
+      const left = this.waiting !== entry;
+      if (!left) { this.waiting = null; this.dialog.close(); }
+      throw left ? new Error('대기실에서 나왔어요.') : error;
+    });
+    return { ready, cancel: () => { if (this.waiting === entry) this.waiting = null; entry.cancel(); } };
+  }
+
+  private renderLobby(me: string, room: CrewRoomView, invite?: (code: string) => Promise<boolean>): void {
+    if (!invite) this.hooks.seen([room]);
+    if (!this.deck.running) this.deck.start(me, this.hooks.colors(), (avatar) => this.waiting?.move(avatar));
     this.deck.keep(room.present);
-    const members = this.members(auth, room);
-    // 대기실에서는 내보내기 대신 모인 사람만 보여 준다.
-    members.querySelectorAll('button').forEach((node) => node.remove());
+    const members = el('ul', '', 'crew-members');
+    for (const name of room.members) members.append(el('li', `${room.present.includes(name) ? '●' : '○'} ${name}${name === room.owner ? ' (방장)' : ''}`, room.present.includes(name) ? 'here' : ''));
     const body: HTMLElement[] = [this.deck.canvas, el('p', `지금 ${room.present.length}명이 기다리고 있어요. WASD·방향키나 바닥을 눌러 돌아다녀요.`), members];
-    if (room.owner === auth.name) {
-      const start = this.button('다 같이 시작', () => { start.disabled = true; this.waiting?.start(); });
+    if (invite) {
+      const line = el('div', '', 'crew-code'), copy = this.button('초대 링크 복사', () => { void invite(room.code).then((ok) => { copy.textContent = ok ? '복사했어요' : '코드를 알려 주세요'; }); });
+      line.append(el('span', '방 코드'), el('b', room.code), copy);
+      body.push(line);
+    }
+    if (room.owner === me) {
+      const start = this.button(room.present.length > 1 ? `${room.present.length}명이 함께 출발` : '혼자 출발', () => { start.disabled = true; this.waiting?.start(); });
       start.classList.add('crew-start');
-      body.push(start, el('p', '아직 안 온 친구는 나중에 들어와도 함께할 수 있어요.'));
-    } else body.push(el('p', `${room.owner}님이 시작하면 함께 착륙해요.`));
+      body.push(start, el('p', '지금 모인 사람은 한 구조선을 타고 처음부터 함께해요. 나중에 온 친구는 혼자 배운 뒤 합류해요.'));
+    } else body.push(el('p', `${room.owner}님이 출발하면 한 구조선을 타고 함께 시작해요.`));
     this.status.textContent = '';
     this.dialog.classList.add('in-lobby');
     this.frame(`대기실 · ${room.name}`, ...body);

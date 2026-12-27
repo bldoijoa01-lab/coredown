@@ -14,14 +14,15 @@ describe('첫 밤의 장면', () => {
   it('goes quiet, watches, holds its breath, then fights, in that order', () => {
     for (const seed of [42, 7919, 7919 * 4]) {
       const sim = world(seed), seen: string[] = [], at: Record<string, number> = {};
-      let t = 0;
+      let t = 0, dice = seed;
+      const roll = () => (dice = (dice * 48271) % 2147483647) / 2147483647;
       for (; t < 700 && sim.day < 2 || sim.isNight() && t < 700; t += 0.1) {
         sim.tick(0.1, core.createEmptyInput());
         sim.player.hp = sim.player.maxHp; sim.coreState!.hp = sim.coreState!.maxHp;
         const act = core.firstNightAct(sim);
         if (act && act !== seen.at(-1)) { seen.push(act); at[act] ??= t; }
         // 닿은 적은 곧 잡힌다고 친다.
-        if (act === 'fight') for (const e of [...sim.enemies]) if (!e.isNestGuard && !e.nightRoamer && Math.random() < 0.02) sim.enemies.splice(sim.enemies.indexOf(e), 1);
+        if (act === 'fight') for (const e of [...sim.enemies]) if (!e.isNestGuard && !e.nightRoamer && roll() < 0.02) sim.enemies.splice(sim.enemies.indexOf(e), 1);
       }
       expect(seen.slice(0, 4), String(seed)).toEqual(['hush', 'eyes', 'still', 'fight']);
       expect(seen).toContain('lull');

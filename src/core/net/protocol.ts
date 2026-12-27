@@ -324,6 +324,8 @@ export type SignalMessage =
       difficulty?: Difficulty;
       hardcore?: boolean;
       initialSnapshot?: WorldSaveSnapshot;
+      /** 바로 시작하지 않고, 방 코드로 모일 대기실을 연다. */
+      lobby?: boolean;
     }
   | { type: 'crew_list'; auth: CrewAuth }
   | { type: 'crew_create'; auth: CrewAuth; worldName?: string; difficulty?: Difficulty; hardcore?: boolean }

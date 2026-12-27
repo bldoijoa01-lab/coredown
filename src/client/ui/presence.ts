@@ -50,7 +50,7 @@ export class Presence {
 
   private render(sim: GameSimulation): void {
     const players = sim.getConnectedPlayers();
-    const sig = players.map((p) => `${p.id}|${p.name}|${p.lifeState}|${sim.playerLevel(p.id)}|${p.layer > 0}`).join();
+    const sig = players.map((p) => `${p.id}|${p.name}|${p.lifeState}|${sim.playerLevel(p.id)}|${p.layer > 0 && p.layer !== sim.player.layer}`).join();
     if (sig === this.sig) return;
     this.sig = sig;
     const title = document.createElement('b');
@@ -59,7 +59,7 @@ export class Presence {
     for (const p of players.slice(0, SHOWN)) {
       const item = document.createElement('li');
       const dot = document.createElement('i'); dot.style.background = p.color;
-      const note = `${p.id === sim.localPlayerId ? ' (나)' : ''}${p.layer > 0 ? ' · 오는 중' : p.lifeState === 'alive' ? '' : ' · 쓰러짐'}`;
+      const note = `${p.id === sim.localPlayerId ? ' (나)' : ''}${p.layer > 0 && p.layer !== sim.player.layer ? ' · 오는 중' : p.lifeState === 'alive' ? '' : ' · 쓰러짐'}`;
       const level = document.createElement('small'); level.textContent = `Lv.${sim.playerLevel(p.id)}`;
       item.append(dot, level, `${p.name}${note}`);
       list.append(item);

@@ -601,6 +601,8 @@ export const TRAINING = {
   /** 배운 뒤 걸어 나가는 동쪽 길. 이 x를 넘으면 본대로 간다. */
   EXIT: 13, LANE: 6,
   SPACE: -40, CABIN,
+  /** 함께 떨어진 사람이 눈뜨는 자리. */
+  SPOTS: [[0, -1], [-1, 0], [1, 0], [-2, -1], [2, -1], [0, 1], [-2, 1], [2, 1]],
 } as const;
 const TRAINING_THINGS: ReadonlyMap<string, TileObjectType> = new Map([
   ...['-6,-3', '-4,-5', '-8,0', '-4,3', '-7,4', '5,-5', '3,5', '8,4'].map((k) => [k, TileObjectType.AlienTree] as const),

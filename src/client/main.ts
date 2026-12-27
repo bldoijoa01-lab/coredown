@@ -176,11 +176,11 @@ async function bootstrap(): Promise<void> {
     return snap;
   };
 
-  const buildInviteLink = (): string => {
+  const buildInviteLink = (code = transport.roomCode, mode: string = transport.mode): string => {
     const url = new URL(window.location.href);
-    if (transport.roomCode) {
-      url.searchParams.set('room', transport.roomCode);
-      url.searchParams.set('mode', transport.mode);
+    if (code) {
+      url.searchParams.set('room', code);
+      url.searchParams.set('mode', mode);
     }
     return url.toString();
   };
@@ -327,10 +327,10 @@ async function bootstrap(): Promise<void> {
       hudRoot.classList.toggle('in-cabin', cabin);
       if (!training) { training = true; renderer.flight.set(cabin ? 'cruise' : 'over'); arrive();
         // 자리에서 막 깨어난 사람에게만 지난 이야기를 들려준다.
-        if (cabin && !sim.jobOf() && Math.hypot(sim.player.x - CABIN.START.x - 0.5, sim.player.y - CABIN.START.y - 0.5) < 1) { playBoarding(); return; }
+        if (cabin && !sim.jobOf() && CABIN.SEATS.some(([x, dy]) => Math.hypot(sim.player.x - x - 0.5, sim.player.y - CABIN.y - dy - 0.5) < 0.6)) { playBoarding(); return; }
       }
       if (!cabin) return;
-      if (sim.jobOf()) { if (performance.now() - trainingAskedAt > 2000) playCabinFall(); return; }
+      if (sim.cabinFalling()) { if (performance.now() - trainingAskedAt > 2000) playCabinFall(); return; }
       if (performance.now() - humAt > 2300) { humAt = performance.now(); sfx.playIntroBeat('cruise'); }
       return;
     }
@@ -377,6 +377,20 @@ async function bootstrap(): Promise<void> {
       const joined = join();
       return Promise.race([joined, stopped]).catch((error: unknown) => { void joined.then((late) => late.dispose(), () => {}); throw error; });
     });
+  };
+  /** 방 코드로 모이는 방. 아직 시작 전이면 로딩 화면을 걷고 대기실을 보여 주다가, 출발하면 다시 덮는다. 대기실을 거쳤으면 true. */
+  const gather = async (card: LoadingCard, open: Parameters<CrewPanel['gather']>[0], use: (ws: WebSocketTransport) => void): Promise<boolean> => {
+    let entry: ReturnType<CrewPanel['gather']> | undefined;
+    const { ws, waited } = await enter({ ...card, onCancel: () => entry?.cancel() }, () => {
+      entry = crewPanel.gather(open, {
+        shown: () => loading.hide(),
+        invite: (code) => navigator.clipboard.writeText(buildInviteLink(code, 'websocket')).then(() => true, () => false),
+      });
+      return entry.ready;
+    });
+    if (waited) await enter({ scene: 'ship', title: card.title, step: '구조선에 오르는 중' }, async () => use(ws));
+    else use(ws);
+    return waited;
   };
   const switchTransport = (
     nextTransport: IGameTransport,
@@ -727,6 +741,14 @@ async function bootstrap(): Promise<void> {
     },
     onCreateWorld: async (opts) => {
       const worldId = `w-${Date.now().toString(36)}-${opts.seed}`;
+      if (opts.mode === 'websocket') {
+        const { wsUrl, worldName, seed, difficulty, hardcore } = opts;
+        await gather({ scene: 'camp', title: worldName, step: '방을 만드는 중' },
+          (onRoom, onMove) => WebSocketTransport.gatherRoom({ wsUrl, ...identity, worldName, seed, difficulty, hardcore }, onRoom, onMove),
+          (ws) => switchTransport(ws, `room-${ws.roomCode}`, worldName));
+        welcome('crash');
+        return;
+      }
       await enter({ scene: 'ship', title: opts.worldName, step: opts.mode === 'local' ? '새 행성을 찾는 중' : '방을 만드는 중' }, () => launchFromSnapshotOrOptions({ ...opts, worldId }));
       welcome('crash');
     },
@@ -746,15 +768,14 @@ async function bootstrap(): Promise<void> {
     },
     onJoinRoom: async ({ roomCode, mode, wsUrl }) => {
       if (mode === 'websocket') {
-        const ws = await enterRoom(roomCode, () => WebSocketTransport.joinRoom({
-          wsUrl,
-          roomCode,
-          playerId: identity.playerId,
-          playerName: identity.playerName,
-        }));
-        switchTransport(ws, `room-${ws.roomCode}`, `방 ${ws.roomCode}`);
-        welcome('ship');
-        whenSettled(() => { if (ws.journal) hud.journal.open(); hud.showToast(`방 ${ws.roomCode}에 들어왔어요.`, 3.2); });
+        const waited = await gather({ scene: 'camp', title: `방 ${roomCode}`, step: '방에 연결하는 중' },
+          (onRoom, onMove) => WebSocketTransport.joinGathering({ wsUrl, roomCode, ...identity }, onRoom, onMove),
+          (ws) => switchTransport(ws, `room-${ws.roomCode}`, `방 ${ws.roomCode}`));
+        welcome(waited ? 'crash' : 'ship');
+        whenSettled(() => {
+          if (!waited && transport instanceof WebSocketTransport && transport.journal) hud.journal.open();
+          hud.showToast(`방 ${transport.roomCode}에 들어왔어요.`, 3.2);
+        });
       } else {
         const rtc = await enterRoom(roomCode, () => WebRtcClientTransport.joinRoom({
           wsUrl,
@@ -816,9 +837,10 @@ async function bootstrap(): Promise<void> {
       onLine: tellLine,
       onScript: (beats) => narrator.prepare(beats.map((b) => ({ text: b.line, who: castOf(b.who ?? '함선 AI') }))),
       onBeat: (id, more, shot) => {
-        if (shot === 'pad') sfx.playIntroBeat('launch');
-        else if (shot === 'space') { sfx.stopIntro(); sfx.playIntroBeat('cruise'); }
-        else if (shot === 'rescue' || (!shot && !more)) sfx.playIntroBeat('cruise');
+        if (shot === 'pad' || shot === 'depart') { sfx.stopIntro(); sfx.playIntroBeat('launch'); }
+        else if (shot === 'space' || shot === 'crew') { sfx.stopIntro(); sfx.playIntroBeat('cruise'); }
+        else if (shot === 'tape') sfx.stopIntro();
+        else if (!shot && !more) sfx.playIntroBeat('cruise');
         if (id === 'wake') arrive();
       },
       onFinish: () => { cinematic = false; narrator.stop(); sfx.stopIntro(); hud.replayRadio(); },

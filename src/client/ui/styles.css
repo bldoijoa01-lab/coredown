@@ -1421,16 +1421,35 @@ body {
 @keyframes cut-in { 0%, 38% { background: #fff6e0; backdrop-filter: blur(10px); } 75% { background: #fff6e000; backdrop-filter: blur(5px) brightness(.8); } 100% { background: #fff6e000; backdrop-filter: none; } }
 /* 쌓는 도트로 찍은 장면. 회상은 빛이 바래고 가장자리가 흐릿하다. */
 .intro-film { position: absolute; inset: 0; overflow: hidden; background: #04060a; opacity: 0; pointer-events: none; }
-.intro-cut:is([data-shot=pad], [data-shot=climb], [data-shot=space], [data-shot=static], [data-shot=rescue]) .intro-film { opacity: 1; }
+.intro-cut[data-shot]:not([data-shot='']) .intro-film { opacity: 1; }
 .intro-cut.board .intro-film { transition: opacity .9s; }
 .intro-film > canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .film-snow { opacity: 0; }
-[data-shot=static] .film-snow { opacity: 1; }
-.intro-cut.board .intro-film > canvas:first-child { filter: sepia(.42) saturate(.78) contrast(.94) brightness(1.04); }
-.intro-cut.board[data-shot=rescue] .intro-film > canvas:first-child { filter: none; }
+/* 옛 뉴스는 가운데만 켜진 흑백 텔레비전, 오늘의 뉴스는 화면을 가득 채운 컬러다. */
+.intro-cut.board .intro-film { left: 50%; right: auto; width: 100%; translate: -50% 0; }
+.intro-cut.old .intro-film { width: min(100%, 133.4vh); filter: grayscale(1) contrast(1.22) brightness(1.18); border-radius: 5vh; }
+.intro-cut.old .intro-film > canvas:first-child { filter: blur(.7px); }
+.intro-cut.old:not(.steady) .news { animation: tv-ghost 3.7s steps(1) infinite; }
+.intro-cut.old .news { text-shadow: 3px 0 #ffffff40; }
+@keyframes tv-ghost { 0%, 41%, 46%, 78%, 81%, 100% { transform: none; } 42% { transform: translateX(-6px) skewX(-1.4deg); } 44% { transform: translateX(4px); } 79% { transform: translateY(3px); } }
 .intro-cut.board .intro-film::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, #0000 0 2px, #0000001f 2px 4px); box-shadow: inset 0 0 22vh 9vh #04060a; }
-.intro-cut.board:not(.steady).on-air .intro-film { animation: film-breathe 5s ease-in-out infinite; }
-@keyframes film-breathe { 0%, 100% { filter: brightness(1); } 47% { filter: brightness(1.05); } 50% { filter: brightness(.93); } 53% { filter: brightness(1.04); } }
+.intro-cut.board:is([data-shot=depart], [data-shot=crew], [data-shot=rescue]) .intro-film::after { background: none; box-shadow: inset 0 0 16vh 2vh #04060a88; }
+.intro-cut.old .intro-film::after { background: repeating-linear-gradient(0deg, #0000 0 2px, #0006 2px 4px); box-shadow: inset 0 0 16vh 5vh #000; }
+/* 첫 개척단의 마지막 영상: 초록빛 어둠과 손전등의 둥근 빛, 끊긴 뒤의 '신호 없음'. */
+.intro-cut[data-shot=tape] .intro-film { transition: none; }
+.intro-cut[data-shot=tape] .intro-film > canvas:first-child { filter: grayscale(.75) sepia(.5) hue-rotate(62deg) saturate(1.5) contrast(1.25) brightness(1.1); }
+.intro-cut.board[data-shot=tape] .intro-film::after { background: repeating-linear-gradient(0deg, #0000 0 2px, #0000004d 2px 4px), radial-gradient(circle at 50% 46%, #0000 16%, #010302b0 44%, #010302 74%); box-shadow: none; }
+.film-tape { position: absolute; inset: 0; z-index: 1; opacity: 0; color: #dfeee4; font: 700 clamp(11px, 1.5vw, 19px)/1 ui-monospace, monospace; letter-spacing: .06em; text-shadow: 1px 0 #ff5a4a80, -1px 0 #4ad0ff80; }
+[data-shot=tape] .film-tape { opacity: .9; }
+.film-tape > span { position: absolute; }
+.film-tape .rec { left: 6%; top: 8%; } .film-tape .rec::before { content: ''; display: inline-block; width: .7em; height: .7em; margin-right: .5em; border-radius: 50%; background: #ff3b30; animation: rec-blink 1s steps(1) infinite; }
+.film-tape .cam { right: 6%; top: 8%; } .film-tape .clock { left: 6%; bottom: 8%; }
+.film-tape .end { left: 50%; top: 50%; translate: -50% -50%; opacity: 0; font-size: clamp(14px, 1.9vw, 24px); letter-spacing: .3em; }
+@keyframes rec-blink { 50% { opacity: 0; } }
+.intro-film.cut > canvas:first-child, .intro-film.cut .film-tape > :not(.end) { visibility: hidden; }
+.intro-film.cut { background: #000; } .intro-film.cut .film-tape .end { opacity: .75; }
+.intro-cut.board.old:not(.steady) .intro-film { animation: film-breathe 5s ease-in-out infinite; }
+@keyframes film-breathe { 0%, 100% { filter: grayscale(1) contrast(1.22) brightness(1.18); } 47% { filter: grayscale(1) contrast(1.22) brightness(1.26); } 50% { filter: grayscale(1) contrast(1.3) brightness(1); } 53% { filter: grayscale(1) contrast(1.2) brightness(1.3); } }
 .intro-cut.cut[data-beat=break] .intro-fx::before, .intro-cut.cut[data-beat=break] .intro-fx::after { left: 0; right: 0; height: 9%; border-radius: 0; box-shadow: none; opacity: 1; animation: film-bars .7s ease-out both; }
 .intro-cut.cut[data-beat=break] .intro-fx { animation: tear-flash .5s ease-out; }
 @keyframes tear-flash { from { background: #fff3d6; } to { background: #fff3d600; } }
@@ -1448,7 +1467,15 @@ body {
 .news-ticker span { display: inline-block; animation: news-run 46s linear infinite; }
 @keyframes news-run { to { transform: translateX(-50%); } }
 .news-crew { left: 0; right: 0; top: 21%; display: flex; justify-content: center; gap: clamp(8px, 1.6vw, 24px); opacity: 0; }
-[data-shot=space] .news-crew { opacity: 1; }
+[data-shot=space] .news-crew:not(.team), [data-shot=crew] .news-crew.team { opacity: 1; }
+.news-crew.team { top: 24%; gap: clamp(6px, 1.1vw, 16px); }
+.news-crew.team figure { width: clamp(60px, 9.4vw, 122px); }
+.news-crew.team figcaption { background: #1f6f8c; }
+[data-shot=crew] .news-crew.team figure { animation: crew-join .45s ease-out calc(.3s + var(--k) * .28s) both; }
+@keyframes crew-join { from { opacity: 0; transform: translateY(16px); } }
+.news-day { left: 7%; top: calc(9% + 2.6em); padding: 3px 10px; color: #1c2430; background: #ffd35c; font-size: clamp(11px, 1.3vw, 16px); font-weight: 800; opacity: 0; }
+:is([data-shot=depart], [data-shot=crew]) .news-day { opacity: 1; }
+.old .news-ticker .now, .intro-cut:not(.old) .news-ticker .then { display: none; }
 .news-crew figure { margin: 0; width: clamp(74px, 12vw, 150px); background: #26364a; border: 3px solid #f1eadc; box-shadow: 0 5px 0 #0006; }
 [data-shot=space] .news-crew figure { animation: crew-lost .5s steps(4) calc(1.2s + var(--k) * .42s) both; }
 .news-crew canvas { display: block; width: 100%; image-rendering: pixelated; background: linear-gradient(#5f7f98, #2f4358); }
@@ -1457,15 +1484,12 @@ body {
 .intro-cut.intro-cut.on-air .intro-line { bottom: 27%; padding: 6px 16px; background: #05090dc0; border-color: transparent; font-size: clamp(13px, 1.5vw, 20px); letter-spacing: 0; }
 .intro-cut.intro-cut[data-shot=space] .intro-line { bottom: 25%; }
 .intro-cut.intro-cut:is([data-shot=rescue], .cut[data-beat=break]) .intro-line.tale { bottom: 14%; }
-@media (prefers-reduced-motion: reduce) { .news-ticker span, .intro-cut.board.on-air .intro-film { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .news-ticker span, .intro-cut.board.old .intro-film { animation: none; } }
 .intro-cut.inside[data-beat=wake] .intro-fx::before, .intro-cut.inside[data-beat=wake] .intro-fx::after { opacity: 1; animation: eye-open 3s ease-in-out both; }
 .intro-cut.intro-cut .intro-line.tale { background: none; border-color: transparent; font-size: clamp(17px, 2vw, 24px); letter-spacing: .06em; line-height: 1.7; text-shadow: 0 2px 10px #000; }
 .intro-cut.dark:not([data-beat=wake], [data-beat=goal]) .intro-line.tale, .intro-cut.inside[data-beat=impact] .intro-line.tale { bottom: 46%; }
 /* 실종된 대원의 교신: 지직거리는 무전기 글자. */
-.intro-cut.intro-cut .intro-line.lost { bottom: 46%; background: none; border-color: transparent; color: #a9e8cf; font-size: clamp(19px, 2.4vw, 30px); letter-spacing: .14em; text-shadow: 2px 0 #ff5a4a66, -2px 0 #4ad0ff66, 0 0 18px #5fe0b088; }
-.intro-line.lost.on { animation: lost-signal .9s steps(5) infinite; }
-.intro-cut.inside.dark.board:has(.lost.on) .intro-fx { background: repeating-linear-gradient(0deg, #9fe0c81c 0 1px, transparent 1px 4px), #020305; }
-@keyframes lost-signal { 0%, 100% { opacity: 1; } 20% { opacity: .55; margin-left: 3px; } 40% { opacity: .95; margin-left: -2px; } 60% { opacity: .35; } 80% { opacity: .9; margin-left: 1px; } }
+.intro-cut.intro-cut .intro-line.lost { bottom: 17%; background: none; border-color: transparent; color: #cfe6d8; font-size: clamp(14px, 1.7vw, 21px); letter-spacing: .3em; opacity: .85; text-shadow: 1px 0 #ff5a4a66, -1px 0 #4ad0ff66, 0 0 8px #000; }
 .intro-line.tale.on { animation: tale-in 1.4s ease-out both; }
 /* 플레이하는 동안 떠오르는 나레이션. 뒤를 가리지 않고 글자만 띄운다. */
 .story-line { position: absolute; z-index: 20; left: 50%; top: 13%; width: min(86%, 760px); margin: 0; transform: translateX(-50%); color: #f4ead2; font-size: clamp(15px, 1.5vw, 20px); letter-spacing: .05em; line-height: 1.7; padding: 14px 60px; box-sizing: border-box; text-align: center; text-wrap: balance; background: radial-gradient(closest-side, #04080cd0, #04080ca0 60%, transparent); text-shadow: 0 1px 2px #000, 0 2px 12px #000; opacity: 0; transition: opacity .8s; pointer-events: none; word-break: keep-all; }
@@ -1475,8 +1499,7 @@ body {
 .starter-card.starter-card.waiting .radio-now { opacity: 1; visibility: visible; }
 .story-line.on { opacity: 1; animation: tale-in 1.4s ease-out; }
 @keyframes tale-in { from { opacity: 0; letter-spacing: .16em; filter: blur(5px); } }
-@media (prefers-reduced-motion: reduce) { .story-line.on, .intro-line.tale.on, .intro-line.lost.on { animation: none; } }
-/* 배 안에서는 어두운 지붕 위에 뜬다. */
+@media (prefers-reduced-motion: reduce) { .story-line.on { animation: none; } .intro-cut.old .news { animation: none; } }
 .in-cabin > .story-line { top: 3%; }
 /* 배 안에서는 화면 가장자리가 어둑하다. */
 .in-cabin::before { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 170px #000b; pointer-events: none; }
@@ -1492,6 +1515,9 @@ body {
 .cabin-talk[hidden], .cabin-car[hidden] { display: none; }
 .cabin-talk::after { content: ''; position: absolute; left: 50%; bottom: -10px; width: 10px; height: 10px; transform: translateX(-50%) rotate(45deg); background: #dfd2ba; border: solid #3a322b; border-width: 0 2px 2px 0; }
 .cabin-talk.beside::after { display: none; }
+/* 무전기에서 들리는 첫 개척단의 목소리. */
+.cabin-talk.lost { color: #cfe6d8; background: repeating-linear-gradient(0deg, #0000 0 2px, #00000059 2px 4px), #07100c; border-color: #22362c; box-shadow: 0 3px 0 #000, inset 0 0 18px #000; letter-spacing: .08em; text-shadow: 1px 0 #ff5a4a66, -1px 0 #4ad0ff66; }
+.cabin-talk.lost::after { background: #07100c; border-color: #22362c; } .cabin-talk.lost b, .cabin-talk.lost .more { color: #7fae93; }
 .cabin-talk b { display: block; margin-bottom: 3px; color: #a8501f; font-size: 12px; }
 .cabin-talk p { margin: 0; word-break: keep-all; }
 .cabin-talk .rest { opacity: 0; }
@@ -1814,6 +1840,9 @@ body {
 
 .flight-dialog.crew-dialog.in-lobby { width: min(640px, calc(100vw - 36px)); }
 .crew-deck { display: block; width: auto; max-width: 100%; max-height: 46dvh; aspect-ratio: 2 / 1; margin: 0 auto; image-rendering: pixelated; touch-action: none; cursor: pointer; }
+.crew-code { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+.crew-code b { font: 750 1.3em/1 monospace; letter-spacing: .14em; color: #f8dd82; user-select: all; }
+.crew-code .btn { margin-left: auto; }
 .in-lobby ul.crew-members { display: flex; flex-wrap: wrap; column-gap: 14px; }
 .flight-footlink { float:right; margin-right:14px; padding:0; border:0; background:none; color:#b3d7cd; font:inherit; text-decoration:underline; cursor:pointer; }
 .flight-dialog .flight-choice { display:block; width:100%; margin-top:8px; text-align:left; }

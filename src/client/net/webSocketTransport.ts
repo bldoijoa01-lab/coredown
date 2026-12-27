@@ -65,6 +65,14 @@ export interface WsJoinOptions {
   playerName: string;
 }
 
+/** 대기실을 거치는 입장. `ready`는 시작했을 때 이뤄진다. */
+export interface WaitingEntry {
+  readonly ready: Promise<WebSocketTransport>;
+  start(): void;
+  move(avatar: CrewAvatar): void;
+  cancel(): void;
+}
+
 /** 서버가 입장을 거절했다. 같은 요청을 되풀이해도 소용없다. */
 export class RoomRefusedError extends Error {}
 
@@ -174,16 +182,27 @@ export class WebSocketTransport implements IGameTransport {
   }
 
   /** '열린 방' 입장. 아직 시작 전이면 welcome이 올 때까지 대기실에 머문다. */
-  public static enterCrew(
-    auth: CrewAuth,
-    roomCode: string,
-    onRoom: (room: CrewRoomView) => void,
-    onMove: (name: string, avatar: CrewAvatar) => void = () => {},
-  ): { ready: Promise<WebSocketTransport>; start(): void; move(avatar: CrewAvatar): void; cancel(): void } {
+  public static enterCrew(auth: CrewAuth, roomCode: string, onRoom: (room: CrewRoomView) => void, onMove: (name: string, avatar: CrewAvatar) => void = () => {}): WaitingEntry {
+    return WebSocketTransport.wait(defaultWsUrl(), { type: 'crew_enter', auth, roomCode }, auth.name, onRoom, onMove);
+  }
+
+  /** 새 방을 만들고 대기실에서 친구를 기다린다. */
+  public static gatherRoom(opts: WsCreateOptions, onRoom: (room: CrewRoomView) => void, onMove: (name: string, avatar: CrewAvatar) => void): WaitingEntry {
+    const { wsUrl, ...room } = opts, url = wsUrl?.trim() || defaultWsUrl();
+    return WebSocketTransport.wait(url, { type: 'ws_create', playerKey: getPlayerKey(url, opts.playerId), ...room, lobby: true }, opts.playerName, onRoom, onMove);
+  }
+
+  /** 방 코드로 들어간다. 아직 시작 전이면 대기실에 머문다. */
+  public static joinGathering(opts: WsJoinOptions, onRoom: (room: CrewRoomView) => void, onMove: (name: string, avatar: CrewAvatar) => void): WaitingEntry {
+    const url = opts.wsUrl?.trim() || defaultWsUrl();
+    return WebSocketTransport.wait(url, { type: 'ws_join', playerKey: getPlayerKey(url, opts.playerId), roomCode: opts.roomCode.trim().toUpperCase(), playerId: opts.playerId, playerName: opts.playerName }, opts.playerName, onRoom, onMove);
+  }
+
+  private static wait(url: string, handshake: SignalMessage, playerName: string, onRoom: (room: CrewRoomView) => void, onMove: (name: string, avatar: CrewAvatar) => void): WaitingEntry {
     let socket: WebSocket | undefined;
     let ping: ReturnType<typeof setInterval> | undefined;
     const send = (msg: SignalMessage) => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg)); };
-    const ready = WebSocketTransport.connectAndAwaitWelcome(defaultWsUrl(), { type: 'crew_enter', auth, roomCode }, auth.name, {
+    const ready = WebSocketTransport.connectAndAwaitWelcome(url, handshake, playerName, {
       open: (opened) => { socket = opened; },
       room: (room) => {
         // 조용한 연결은 중간에서 끊길 수 있어 주기적으로 신호를 보낸다.

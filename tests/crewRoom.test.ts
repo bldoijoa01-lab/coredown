@@ -155,4 +155,34 @@ describe('열린 방', () => {
     expect(guest.last('crew_rooms')!.rooms).toEqual([]);
     await hub.shutdown();
   });
+
+  it('방 코드로 만든 방도 대기실에서 모여 함께 출발하고, 늦게 온 사람은 따로 배운다', async () => {
+    const { hub: makeHub, client } = await setup();
+    const hub = makeHub(), [a, b, c, late] = [client(hub), client(hub), client(hub), client(hub)] as const;
+    await a.send({ type: 'ws_create', playerId: 'a', playerName: '민수', lobby: true });
+    const { code, me, started } = a.last('crew_room')!.room;
+    expect([me, started]).toEqual(['민수', false]);
+    expect(a.last('welcome')).toBeUndefined();
+    await b.send({ type: 'ws_join', roomCode: code, playerId: 'b', playerName: '민수' });
+    await c.send({ type: 'ws_join', roomCode: code, playerId: 'c', playerName: '지우' });
+    expect(b.last('crew_room')!.room).toMatchObject({ me: '민수 2', owner: '민수', present: ['민수', '민수 2', '지우'] });
+    await b.send({ type: 'crew_start' });
+    expect(b.last('welcome')).toBeUndefined();
+    // 만든 사람이 나가면 다음 사람이 이어받는다.
+    hub.handleClose(a.socket);
+    expect(c.last('crew_room')!.room).toMatchObject({ owner: '민수 2', present: ['민수 2', '지우'] });
+    await b.send({ type: 'crew_start' });
+    expect(c.last('welcome')).toMatchObject({ playerId: 'c' });
+    expect(b.last('welcome')!.crew).toBeUndefined();
+    await late.send({ type: 'ws_join', roomCode: code, playerId: 'd', playerName: '하나' });
+    expect(late.last('welcome')).toMatchObject({ playerId: 'd' });
+    for (const who of [b, c, late]) await who.send({ type: 'action', action: { type: 'enter_training' } });
+    hub['tickRooms']();
+    const layer = (id: string) => b.last('state')!.packet.players.find((p) => p.id === id)!.layer;
+    expect(layer('b')).toBe(layer('c'));
+    expect(layer('b')).toBeGreaterThan(0);
+    expect(layer('d')).toBeGreaterThan(0);
+    expect(layer('d')).not.toBe(layer('b'));
+    await hub.shutdown();
+  });
 });

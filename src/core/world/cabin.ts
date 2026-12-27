@@ -12,7 +12,10 @@ export type CarId = (typeof CARS)[number]['id'];
 
 /** 구조선의 자리. `y`는 통로이고, 안쪽은 위아래로 `HALF_H`칸 앞까지다. 그 바깥은 두꺼운 선체라 창으로만 밖이 보인다. */
 export const CABIN = {
-  y: -80, HALF_H: 4, LEFT: CARS[0].from - 1, RIGHT: CARS[CARS.length - 1]!.to + 1, START: { x: 0, y: -80 }, LOCKERS: [18, 20, 22, 24],
+  y: -80, HALF_H: 4, LEFT: CARS[0].from - 1, RIGHT: CARS[CARS.length - 1]!.to + 1, START: { x: 0, y: -80 },
+  /** 함께 탄 사람이 깨어나는 자리. 첫 자리가 `START`다. */
+  SEATS: [[0, 0], [-2, 0], [2, 0], [-1, 1], [1, 1], [-3, 1], [3, 1], [-4, 0], [4, 0], [0, 2], [-2, -2], [2, -2]],
+  LOCKERS: [18, 20, 22, 24],
   /** 선체의 두께(칸). 위는 지붕, 아래는 뱃바닥이다. */
   ROOF: 3, KEEL: 2,
   /** 밖이 보이는 벽 칸. */

@@ -171,6 +171,8 @@ export interface NightState {
   pets?: Record<string, PetRecord>;
   /** 배우기 진도(LESSON). 키는 `lesson:이름`이다. */
   lessons?: Record<string, number>;
+  /** 대기실에서 함께 출발해 같은 구조선에 탄 사람들. 모두 본대에 닿으면 사라진다. */
+  party?: StartParty;
   /** 철거해서 다시 지어도 건설 경험을 주지 않을 건물 수. */
   razed?: Record<string, number>;
   /** 재료를 덜 들여 만든 건물의 수(건물별). 철거할 때 그만큼은 덜 돌려준다. */
@@ -181,6 +183,16 @@ export interface NightState {
   wiped?: boolean;
   /** 외다리 방어가 키우는 쪽(라디안). */
   stance?: number | null;
+}
+
+/** 함께 시작한 사람들. `layer`는 함께 쓰는 시작 이야기의 층(아직 아무도 타지 않았으면 0)이다. */
+export interface StartParty {
+  ids: string[];
+  layer: number;
+  /** 반 넘게 골랐을 때부터 남은 사람을 기다린 시간(초). */
+  waited: number;
+  /** 떨어지기 시작했다. 늦게 고른 사람은 고르는 대로 뒤따라 떨어진다. */
+  fell?: true;
 }
 
 /** 제작소 예약 하나. id는 건물이거나 장비 제작법이다. */
@@ -209,7 +221,7 @@ export const createNights = (): NightState => ({
 });
 
 export const cloneNights = (n: NightState): NightState => ({
-  ...n, mastery: n.mastery && { ...n.mastery }, skills: n.skills && { ...n.skills }, stats: n.stats && { ...n.stats }, levels: n.levels && { ...n.levels }, disciplines: n.disciplines && { ...n.disciplines }, pets: n.pets && { ...n.pets }, jobs: n.jobs && { ...n.jobs }, lessons: n.lessons && { ...n.lessons }, books: n.books && Object.fromEntries(Object.entries(n.books).map(([k, b]) => [k, cloneBook(b)])), abilities: n.abilities && Object.fromEntries(Object.entries(n.abilities).map(([k, a]) => [k, cloneAbility(a)])), razed: n.razed && { ...n.razed }, cheap: n.cheap && { ...n.cheap }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
+  ...n, mastery: n.mastery && { ...n.mastery }, skills: n.skills && { ...n.skills }, stats: n.stats && { ...n.stats }, levels: n.levels && { ...n.levels }, disciplines: n.disciplines && { ...n.disciplines }, pets: n.pets && { ...n.pets }, jobs: n.jobs && { ...n.jobs }, lessons: n.lessons && { ...n.lessons }, party: n.party && { ...n.party, ids: [...n.party.ids] }, books: n.books && Object.fromEntries(Object.entries(n.books).map(([k, b]) => [k, cloneBook(b)])), abilities: n.abilities && Object.fromEntries(Object.entries(n.abilities).map(([k, a]) => [k, cloneAbility(a)])), razed: n.razed && { ...n.razed }, cheap: n.cheap && { ...n.cheap }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
     kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o, ...(o.forge ? { forge: { ...o.forge, mats: [...o.forge.mats], ...(o.forge.part ? { part: { ...o.forge.part } } : {}) } } : {}) })), workshops: n.workshops && [...n.workshops],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
     outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events), sites: n.sites?.map((s) => ({ ...s })),

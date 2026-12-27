@@ -86,6 +86,70 @@ describe('시작 이야기의 땅', () => {
     expect(sim.surfaceCrew()).toHaveLength(2);
   });
 
+  it('함께 출발한 사람은 한 배에 타고, 모두 직업을 골라야 같이 떨어진다', () => {
+    const sim = fresh(), a = sim.player.id, ids = [a, 'b', 'c'];
+    for (const id of ['b', 'c', 'late']) sim.addOrReconnectPlayer(id, id);
+    sim.boardTogether(ids);
+    for (const id of [...ids, 'late']) applyClientAction(sim, id, { type: 'enter_training' });
+    const at = (id: string) => sim.getPlayer(id)!;
+    expect(new Set(ids.map((id) => at(id).layer)).size).toBe(1);
+    expect(at('late').layer).not.toBe(at(a).layer);
+    expect(new Set(ids.map((id) => `${at(id).x},${at(id).y}`)).size).toBe(3);
+    sim.tryChooseJob('melee', a); sim.tryChooseJob('build', 'b');
+    run(sim, 2);
+    expect([sim.cabinFalling(a), sim.waitingForParty(a)]).toEqual([false, { ready: 2, total: 3 }]);
+    expect(sim.enterTraining(a)).toBe(false);
+    // 혼자 온 사람은 고르면 바로 떨어진다.
+    sim.tryChooseJob('smith', 'late');
+    expect(sim.cabinFalling('late')).toBe(true);
+    sim.tryChooseJob('gather', 'c');
+    run(sim, 1.5);
+    for (const id of ids) { expect(sim.cabinFalling(id)).toBe(true); expect(sim.enterTraining(id)).toBe(true); expect(sim.inCabin(id)).toBe(false); }
+    expect(new Set(ids.map((id) => `${at(id).layer}`)).size).toBe(1);
+    // 여럿이 캐도 숲이 다시 찬다.
+    const tree = { x: -8, y: 0, layer: at(a).layer }, tile = sim.world.getTile(tree);
+    sim.world.setTile(tree, createTileWithObject(tile.ground, tile.biome, TileObjectType.None));
+    run(sim, 21);
+    expect(sim.world.getTile(tree).object).toBe(TileObjectType.AlienTree);
+    // 모두 본대에 닿으면 일행은 끝난다.
+    for (const id of ids) sim.skipLesson(id);
+    run(sim, 1.5);
+    expect(sim.nights!.party).toBeUndefined();
+  });
+
+  it('반 넘게 골랐는데 멈춰 있는 사람은 1분만 기다리고, 나간 사람은 기다리지 않는다', () => {
+    const start = (n: number) => {
+      const sim = fresh(), ids = [sim.player.id, 'b', 'c'].slice(0, n);
+      for (const id of ids.slice(1)) sim.addOrReconnectPlayer(id, id);
+      sim.boardTogether(ids);
+      for (const id of ids) sim.enterTraining(id);
+      sim.tryChooseJob('melee');
+      return sim;
+    };
+    const slow = start(2);
+    run(slow, 50);
+    expect(slow.cabinFalling()).toBe(false);
+    const back = deserializeSimulation(save(slow));
+    expect(back.waitingForParty()).toMatchObject({ ready: 1 });
+    run(slow, 12);
+    expect(slow.cabinFalling()).toBe(true);
+    // 늦게 고른 사람은 고르는 대로 같은 숲으로 뒤따른다.
+    slow.enterTraining();
+    slow.tryChooseJob('build', 'b');
+    expect(slow.enterTraining('b')).toBe(true);
+    expect(slow.getPlayer('b')!.layer).toBe(slow.player.layer);
+    const gone = start(3);
+    gone.disconnectPlayer('b'); gone.disconnectPlayer('c');
+    run(gone, 1.5);
+    expect(gone.cabinFalling()).toBe(true);
+  });
+
+  it('함께 탄 사람이 깨어나고 떨어지는 자리는 모두 비어 있다', () => {
+    const sim = fresh();
+    for (const [x, dy] of TRAINING.CABIN.SEATS) expect(sim['overlapsSolid'](x + 0.5, TRAINING.CABIN.y + dy + 0.5, 0.3, 1), `${x},${dy}`).toBe(false);
+    for (const [x, y] of TRAINING.SPOTS) expect(sim['overlapsSolid'](x + 0.5, y + 0.5, 0.3, 1), `${x},${y}`).toBe(false);
+  });
+
   it('저장했다가 열어도 그 자리에서 이어 간다', () => {
     const sim = fresh();
     sim.enterTraining();

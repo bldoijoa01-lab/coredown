@@ -4,10 +4,12 @@ import { hash } from '../render/pixelRefine';
 import { BLOCK, blockSheet, stackBlocks } from './blocks';
 import { Sculpt } from './shapes';
 
-/** 발사대 → 하늘로 → 교신 두절 → 구조선 출발. */
-export type Shot = 'pad' | 'climb' | 'space' | 'rescue';
+/** 옛 뉴스(발사대 → 하늘로 → 교신 두절) → 마지막 교신의 영상 → 오늘의 뉴스(구조선 출발 → 구조대) → 그 배. */
+export type Shot = 'pad' | 'climb' | 'space' | 'tape' | 'depart' | 'crew' | 'rescue';
+/** 흑백 텔레비전으로 보던 옛 뉴스. */
+export const isOld = (shot: Shot | undefined): boolean => shot === 'pad' || shot === 'climb' || shot === 'space';
 
-const ROWS = 270, UP = new THREE.Vector3(0, 1, 0);
+const ROWS = 270, OLD_ROWS = 132, UP = new THREE.Vector3(0, 1, 0);
 const s = (): Sculpt => { const m = new Sculpt(); m.fine = BLOCK; return m; };
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v)), ease = (v: number): number => { const k = clamp01(v); return k * k * (3 - 2 * k); };
 const HULL = '#a9b6c0', SIDE = '#7d8c99', TRIM = '#e08347', DARK = '#39414e', GLASS = '#ffd79a';
@@ -61,7 +63,7 @@ const MODELS: Readonly<Record<string, () => [Sculpt, Sculpt | null]>> = {
   ...Object.fromEntries(FANS.flatMap(([shirt, hair], k) => [[`fan${k}`, () => fan(shirt, hair, false)], [`wave${k}`, () => fan(shirt, hair, true)]])),
 };
 const NEEDS: Readonly<Record<Shot, readonly string[]>> = {
-  pad: ['rocket', 'tower', 'puff', ...FANS.flatMap((_, k) => [`fan${k}`, `wave${k}`])], climb: ['rocket', 'puff', 'cloud'], space: [], rescue: ['car0', 'car1', 'car2', 'car3', 'car4'],
+  pad: ['rocket', 'tower', 'puff', ...FANS.flatMap((_, k) => [`fan${k}`, `wave${k}`])], climb: ['rocket', 'puff', 'cloud'], space: [], tape: ['firA', 'firB'], depart: ['tower', 'puff', 'cloud', 'car0', 'car1', 'car2', 'car3', 'car4', ...FANS.flatMap((_, k) => [`fan${k}`, `wave${k}`])], crew: ['car0', 'car1', 'car2', 'car3', 'car4'], rescue: ['car0', 'car1', 'car2', 'car3', 'car4'],
 };
 const shapes = new Map<string, THREE.BufferGeometry[]>();
 function shapeOf(name: string): THREE.BufferGeometry[] {
@@ -86,10 +88,12 @@ export class Cinema {
   private readonly paint: THREE.MeshLambertMaterial;
   private readonly things = new Map<string, THREE.Group>();
   private readonly dull = this.cubes(420, new THREE.MeshLambertMaterial());
-  private readonly glow = this.cubes(260, new THREE.MeshBasicMaterial());
+  private readonly glow = this.cubes(260, new THREE.MeshBasicMaterial({ fog: false }));
   private readonly land = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshLambertMaterial());
   /** 연기와 구름. 처음 쓸 때 만든다. */
   private readonly mists = new Map<string, THREE.InstancedMesh>();
+  /** 손전등이 닿지 않는 어둠. */
+  private readonly dark = new THREE.Fog('#020504', 2.5, 13);
   private used = { dull: 0, glow: 0 };
 
   /** 3D를 쓸 수 없으면 null. 그때는 자막만 나온다. */
@@ -170,10 +174,10 @@ export class Cinema {
 
   /** `t`는 장면이 시작된 뒤의 초. `steady`면 화면을 흔들지 않는다. */
   public draw(shot: Shot, t: number, wide: number, high: number, steady: boolean): void {
-    const w = Math.max(2, Math.round(ROWS * (wide / Math.max(1, high))));
-    if (this.canvas.width !== w || this.canvas.height !== ROWS) { this.renderer.setSize(w, ROWS, false); this.camera.aspect = w / ROWS; this.camera.updateProjectionMatrix(); }
+    const rows = isOld(shot) ? OLD_ROWS : ROWS, w = Math.max(2, Math.round(rows * (wide / Math.max(1, high))));
+    if (this.canvas.width !== w || this.canvas.height !== rows) { this.renderer.setSize(w, rows, false); this.camera.aspect = w / rows; this.camera.updateProjectionMatrix(); }
     for (const group of this.things.values()) group.visible = false;
-    this.land.visible = false; this.used.dull = this.used.glow = 0; for (const mesh of this.mists.values()) mesh.count = 0; this.camera.up.copy(UP);
+    this.land.visible = false; this.used.dull = this.used.glow = 0; for (const mesh of this.mists.values()) mesh.count = 0; this.camera.up.copy(UP); this.scene.fog = shot === 'tape' ? this.dark : null;
     this[shot](t, steady);
     for (const kind of ['dull', 'glow'] as const) { const mesh = this[kind]; mesh.count = this.used[kind]; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor!.needsUpdate = true; }
     for (const mesh of this.mists.values()) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor!.needsUpdate = true; }
@@ -229,6 +233,50 @@ export class Cinema {
   }
 
   private space(t: number): void { this.planet(this.heavens(['#04070f', '#070d1a', '#0a1322'], 110, t * 0.004), 96, 62, 34); this.look(0, 0, 10, 0, 0, 0); }
+
+  /** 첫 개척단이 마지막으로 찍은 영상: 손전등 하나로 밤 숲을 비추며 뒷걸음친다. 어둠 속의 눈이 셋, 하나, 셋 켜지고 갑자기 다가온다. */
+  private tape(t: number, steady: boolean): void {
+    this.heavens(['#010302', '#030806', '#050c09'], 0);
+    this.land.visible = true; this.land.position.set(0, 0, 0); (this.land.material as THREE.MeshLambertMaterial).color.set('#5c6a58');
+    for (let k = 0; k < 34; k++) { const side = k % 2 ? 1 : -1, fir = this.thing(k % 3 ? 'firA' : 'firB', k), z = -2 - (k >> 1) * 0.95; fir.position.set(side * (2.7 + hash(k, 1, 321) * 4.8), 0, z); fir.rotation.y = k; fir.scale.setScalar(1.1 + hash(k, 2, 321) * 0.7); }
+    const rush = ease((t - 3.9) / 0.9), jar = steady ? 0 : 0.03 + rush * 0.12, pan = Math.sin(t * 0.9 - 0.4) * 1.5 * (1 - rush), x = Math.sin(t * 5.2) * jar, y = 1.25 + Math.abs(Math.sin(t * 4.4)) * jar * 1.6;
+    // 눈 한 쌍씩. 뒤쪽부터 셋, 하나, 셋.
+    for (const [k, [ex, ey, ez, at]] of ([[-1.5, 0.7, -5.4, 1.1], [-0.95, 1.35, -7, 1.25], [-2, 1.5, -6.4, 1.4], [0.1, 1.1, -8, 2.1], [1.5, 0.75, -5.6, 2.9], [2.1, 1.45, -6.6, 3.02], [1, 1.6, -7.4, 3.14]] as const).entries()) {
+      if (t < at || (!steady && (t * 1.3 + k * 0.37) % 2.1 < 0.09)) continue;
+      const near = k === 3 ? rush : rush * 0.62, px = ex * (1 - near * 0.8), py = ey + (1.2 - ey) * near, pz = ez + (-1.1 - ez) * near, wide = 0.13 + (k === 3 ? rush * 0.08 : 0);
+      for (const side of [-1, 1]) this.cube('glow', px + side * wide, py, pz, 0.1 + (k === 3 ? rush * 0.03 : 0), '#f4fff0');
+    }
+    this.light('#ffffff', 3.4, [x * 4, y + 1.4, 5], 0.05);
+    this.look(x, y, 3 + t * 0.12, pan, 1.1, -6, 46);
+  }
+
+  /** 오늘의 뉴스: 사람들이 손을 흔드는 가운데 구조선이 떠오른다. */
+  private depart(t: number, steady: boolean): void {
+    this.heavens(['#3f86b8', '#6fb0cf', '#a9d4dc', '#f2dfb4', '#f8cf94'], 0);
+    this.light('#fff0cf', 3.1, [6, 7, 8], 1.7);
+    this.land.visible = true; this.land.position.set(0, 0, 0); (this.land.material as THREE.MeshLambertMaterial).color.set('#7fa267');
+    const up = Math.max(0, t - 1.9), on = clamp01((t - 0.9) / 0.6), pitch = Math.min(0.3, up * 0.075), cx = up * up * 0.34, cy = 1.35 + up * up * 0.2;
+    this.thing('tower').position.set(-7.6, 0, -3.4);
+    for (let k = 0; k < 5; k++) { const one = this.thing(`car${k}`), off = (k - 2) * 2.32; one.position.set(cx + off * Math.cos(pitch), cy + off * Math.sin(pitch), 0); one.rotation.set(0, 0, pitch); }
+    // 배를 받치던 받침대.
+    for (let k = 0; k < 6; k++) this.cube('dull', -5.8 + k * 2.32, 0.3, 0, 0.6, k % 2 ? '#8b7a66' : '#a08a70', 0, 0.6);
+    const tail = { x: cx - 6.3 * Math.cos(pitch), y: cy - 6.3 * Math.sin(pitch) - 0.1 };
+    for (let k = 0; k < 46 && on > 0; k++) { const f = (hash(k, 1, 322) + t * 2.6) % 1, r = f * 2.8 * on; this.cube('glow', tail.x - r * Math.cos(pitch), tail.y - r * Math.sin(pitch) + (hash(k, 2, 322) - 0.5) * 0.4, (hash(k, 3, 322) - 0.5) * 0.8, (0.32 - f * 0.24) * on, f < 0.25 ? '#fff6d0' : f < 0.6 ? '#ffc04a' : '#ff7a2c', k); }
+    for (let k = 0; k < 150; k++) {
+      const age = t - 1 - k * 0.026; if (age < 0) break;
+      this.mist('puff', -6 + (hash(k, 4, 322) - 0.72) * (2.4 + age * 2.6), 0.2 + hash(k, 5, 322) * (0.4 + age * 0.45), (hash(k, 6, 322) - 0.6) * (1.6 + age), Math.min(1.3, 0.35 + age * 0.42), k % 3 ? '#fffaf2' : '#e2dcd6', k);
+    }
+    for (let k = 0; k < 7; k++) this.mist('cloud', -11 + k * 3.8 + t * 0.1, 6.4 + hash(k, 7, 322) * 2.6, -9, 1.2 + hash(k, 8, 322), '#ffffff', 0);
+    for (let k = 0; k < 17; k++) {
+      const wave = t > 0.5 + hash(k, 1, 323) * 1.6, one = this.thing(`${wave ? 'wave' : 'fan'}${k % 5}`, k);
+      one.position.set(-7 + k * 0.88 + (hash(k, 2, 323) - 0.5) * 0.3, wave ? Math.abs(Math.sin(t * 7 + k * 1.7)) * 0.1 : 0, 8.4 + (k % 3) * 0.45); one.rotation.y = Math.sin(t * 5 + k) * (wave ? 0.12 : 0.03);
+    }
+    const jar = steady ? 0 : on * 0.02;
+    this.look(-0.6 + Math.sin(t * 41) * jar, 1.7 + Math.sin(t * 53) * jar, 17.6, cx * 0.35, 2.5 + Math.min(1.8, up * up * 0.1), 0, 34);
+  }
+
+  /** 별로 향하는 구조선. 앞에는 구조대의 얼굴이 뜬다. */
+  private crew(t: number): void { this.rescue(t); this.look(-1.6, -0.6, 13.5, -0.4, -0.1, 0, 36); }
 
   private rescue(t: number): void {
     this.planet(this.heavens(['#04070f', '#060c18', '#0c1a2c'], 130, -t * 0.012), 140, 46, 27 + t * 1.1);
