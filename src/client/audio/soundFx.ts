@@ -4,7 +4,9 @@ import { MusicPlayer } from './music';
 import type { Mood } from './songs';
 import { CrashSounds } from './crashSounds';
 import { syllable, vowelOf } from './voice';
-import { MIX } from './levels';
+import { Clips } from './clips';
+import type { ClipName } from './clipScript';
+import { CLIP, MIX } from './levels';
 import { SoundGate, placeSound, type Spot } from './space';
 import type { Footing, Material } from './material';
 import type { TurretKind } from '../../core/simulation/build';
@@ -15,7 +17,7 @@ export type BgmMode = 'silent' | 'hush' | Mood;
 /** 잔향은 효과음의 증폭을 거치지 않으므로 여기서 맞춘다. */
 const REVERB_TRIM = 2.2;
 
-/** 효과음·음악·환경음을 코드로 합성한다(외부 파일 없음). 첫 입력 때 오디오를 연다. */
+/** 음악은 코드로 합성하고, 효과음과 환경음은 녹음한 것(`clips.ts`)을 튼다. 녹음이 없으면 코드로 만든 소리가 대신한다. 첫 입력 때 오디오를 연다. */
 export class SoundFx {
   public masterVolume = 1;
   public effectVolume = 1;
@@ -28,6 +30,7 @@ export class SoundFx {
   private mixer: Mixer | null = null;
   private music: MusicPlayer | null = null;
   private ambience: Ambience | null = null;
+  private clips: Clips | null = null;
   private stepTimer = 0;
   private leftFoot = false;
   private heartTimer = 0;
@@ -65,7 +68,9 @@ export class SoundFx {
       this.ctx = new AudioCtor();
       this.mixer = createMixer(this.ctx);
       this.music = new MusicPlayer(this.mixer);
-      this.ambience = new Ambience(this.mixer);
+      this.clips = new Clips(this.ctx);
+      void this.clips.warm();
+      this.ambience = new Ambience(this.mixer, this.clips);
     } catch {
       this.ctx = null;
       this.mixer = null;
@@ -113,6 +118,7 @@ export class SoundFx {
     this.leftFoot = !this.leftFoot;
     const foot = this.leftFoot ? 1 : 0.9, soft = 0.8 + Math.random() * 0.35;
     this.sound('step', null, 0, () => {
+      if (this.clip(`step-${footing}`, soft, this.leftFoot ? 1.03 : 0.96)) return;
       if (footing === 'water') {
         this.noiseBurst(0.13, 700 * foot, 0.009 * soft, 'bandpass', 0, 1500);
         this.tone(420 * foot, 780, 0.07, 'sine', 0.002 * soft, 0.03);
@@ -172,6 +178,22 @@ export class SoundFx {
       this.out = null;
       this.vary = 1;
     }
+  }
+
+  /** 녹음한 소리를 튼다. 아직 없으면 false이고, 부른 쪽이 코드로 만든 소리를 낸다. `sound` 안에서만 부른다. */
+  private clip(name: ClipName, level = 1, rate = 1, delay = 0): boolean {
+    const buffer = this.clips?.pick(name);
+    return !!buffer && this.playBuffer(buffer, this.out!, CLIP[name] * level * this.effectLevel, rate * this.vary, delay);
+  }
+
+  private playBuffer(buffer: AudioBuffer, out: AudioNode, level: number, rate = 1, delay = 0): true {
+    const ctx = this.ctx!, source = ctx.createBufferSource(), gain = ctx.createGain();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    gain.gain.value = level;
+    source.connect(gain).connect(out);
+    source.start(ctx.currentTime + delay);
+    return true;
   }
 
   /** 짧은 시작 경사로 '딱' 소리를 없앤다. `attack`을 늘리면 서서히 커진다. */
@@ -237,6 +259,7 @@ export class SoundFx {
 
   public playMelee(heavy = false, at: Spot | null = null): void {
     this.sound('melee', at, 0.04, () => {
+      if (this.clip(heavy ? 'swing-heavy' : 'swing')) return;
       // 바람을 가르는 소리. 크게 휘두르면 낮고 길다.
       this.noiseBurst(heavy ? 0.19 : 0.12, heavy ? 500 : 900, 0.1, 'bandpass', 0, heavy ? 1900 : 3200, heavy ? 0.07 : 0.035);
       this.tone(heavy ? 210 : 320, heavy ? 90 : 150, 0.09, 'triangle', 0.035);
@@ -246,6 +269,7 @@ export class SoundFx {
   /** 활시위가 튕기고 화살이 바람을 가른다. */
   public playBow(at: Spot | null = null): void {
     this.sound('bow', at, 0.04, () => {
+      if (this.clip('bow')) return;
       this.tone(300, 135, 0.13, 'triangle', 0.1);
       this.tone(610, 420, 0.06, 'sine', 0.03);
       this.noiseBurst(0.17, 2600, 0.06, 'bandpass', 0.02, 1100, 0.03);
@@ -255,6 +279,7 @@ export class SoundFx {
   /** 포탑마다 다른 소리. 눈을 떼고 있어도 무엇이 쏘는지 안다. */
   public playTurret(kind: 'arrow' | TurretKind, at: Spot | null = null): void {
     this.sound(`turret-${kind}`, at, kind === 'laser' || kind === 'flame' ? 0.09 : 0.045, () => {
+      if (kind !== 'laser' && kind !== 'frost' && this.clip(`turret-${kind}`)) return;
       switch (kind) {
         case 'arrow':
           this.tone(330, 140, 0.09, 'triangle', 0.09);
@@ -298,6 +323,7 @@ export class SoundFx {
     const big = Math.max(0.45, Math.min(1.5, size / 2));
     this.sound('explosion', at, 0.06, () => {
       if (!at || !this.ear || Math.hypot(at.x - this.ear.x, at.y - this.ear.y) < 12) this.mixer!.duck(0.55, 0.12 + big * 0.12);
+      if (this.clip('explosion', big, 1 / big ** 0.4)) { this.tone(110 / big ** 0.4, 28, 0.3 + big * 0.2, 'sine', 0.14 * big); return; }
       this.noiseBurst(0.05, 2400, 0.13 * big, 'highpass');
       this.noiseBurst(0.38 + big * 0.35, 2200, 0.26 * big, 'lowpass', 0, 110);
       this.tone(150 / big ** 0.4, 28, 0.32 + big * 0.2, 'sine', 0.3 * big);
@@ -308,6 +334,7 @@ export class SoundFx {
 
   public playHit(at: Spot | null = null): void {
     this.sound('hit', at, 0.035, () => {
+      if (this.clip('hit')) return;
       this.noiseBurst(0.055, 900, 0.1, 'bandpass', 0, 380);
       this.tone(210, 85, 0.06, 'triangle', 0.08);
     });
@@ -316,6 +343,7 @@ export class SoundFx {
   /** 센 타격의 묵직한 소리. */
   public playThud(at: Spot | null = null): void {
     this.sound('thud', at, 0.05, () => {
+      if (this.clip('thud')) return;
       this.tone(125, 40, 0.16, 'sine', 0.19);
       this.noiseBurst(0.07, 420, 0.1, 'lowpass');
     });
@@ -324,6 +352,7 @@ export class SoundFx {
   /** 중장갑의 앞판에 튕기는 소리. 뒤를 노리라는 신호다. */
   public playClang(at: Spot | null = null): void {
     this.sound('clang', at, 0.05, () => {
+      if (this.clip('clang')) return;
       this.ring(520, 0.3, 0.06);
       this.noiseBurst(0.03, 3600, 0.05, 'highpass');
     });
@@ -331,6 +360,7 @@ export class SoundFx {
 
   public playKill(at: Spot | null = null): void {
     this.sound('kill', at, 0.05, () => {
+      if (this.clip('kill')) return;
       // 껍질이 으스러지고 숨이 빠진다.
       this.noiseBurst(0.09, 1500, 0.1, 'bandpass', 0, 500);
       this.noiseBurst(0.2, 700, 0.08, 'lowpass', 0.03, 180);
@@ -344,6 +374,7 @@ export class SoundFx {
     const hard = Math.max(0.6, Math.min(1.3, 0.5 + damage / 30));
     this.sound('hurt', null, 0.12, () => {
       this.mixer!.duck(0.6, 0.12);
+      if (this.clip('hurt', hard, 1.1 - hard * 0.1)) return;
       this.tone(170, 58, 0.17, 'triangle', 0.2 * hard);
       this.noiseBurst(0.09, 700, 0.13 * hard, 'lowpass');
       this.tone(330, 210, 0.13, 'sawtooth', 0.035 * hard, 0.01);
@@ -361,6 +392,7 @@ export class SoundFx {
 
   public playDash(): void {
     this.sound('dash', null, 0.1, () => {
+      if (this.clip('dash')) return;
       this.noiseBurst(0.2, 500, 0.09, 'bandpass', 0, 2100, 0.06);
       this.noiseBurst(0.06, 380, 0.06, 'lowpass', 0.17);
     });
@@ -402,7 +434,8 @@ export class SoundFx {
   public playWarningSiren(): void {
     this.wet = 0.6;
     this.sound('siren', null, 1, () => {
-      this.mixer!.duck(0.45, 1.5);
+      this.mixer!.duck(0.45, 2.2);
+      if (this.clip('siren')) return;
       for (const [frequency, delay, length] of [[146.8, 0, 0.75], [138.6, 0.7, 1.25]] as const) for (const [ratio, level] of [[1, 1], [1.006, 0.8], [1.5, 0.45], [2, 0.35]] as const) {
         this.tone(frequency * ratio * 0.97, frequency * ratio, length, 'sawtooth', 0.1 * level, delay, 0.11);
       }
@@ -414,7 +447,8 @@ export class SoundFx {
   public playRoar(): void {
     this.wet = 0.5;
     this.sound('roar', null, 1, () => {
-      this.mixer!.duck(0.3, 1.8);
+      this.mixer!.duck(0.3, 2.4);
+      if (this.clip('roar')) return;
       for (const [ratio, level] of [[1, 1], [1.03, 0.8], [1.48, 0.5], [2.09, 0.3]] as const) this.tone(118 * ratio, 38 * ratio, 1.7, 'sawtooth', 0.15 * level, 0, 0.16);
       this.noiseBurst(1.5, 900, 0.14, 'bandpass', 0, 190, 0.2);
       this.tone(70, 26, 1.9, 'sine', 0.24, 0.05, 0.1);
@@ -425,20 +459,27 @@ export class SoundFx {
   /** 어둠 속에서 부르고 답하는 목 긁는 소리. 끝이 말려 올라간다. */
   public playCall(at: Spot | null = null): void {
     this.sound('call', at, 0.4, () => {
+      if (this.clip('call')) return;
       for (const [ratio, level] of [[1, 1], [1.035, 0.7], [1.52, 0.35]] as const) { this.tone(96 * ratio, 150 * ratio, 0.5, 'sawtooth', 0.05 * level, 0, 0.14); this.tone(150 * ratio, 330 * ratio, 0.32, 'sawtooth', 0.045 * level, 0.42, 0.05); }
       for (let i = 0; i < 6; i++) this.noiseBurst(0.03, 1100 + i * 90, 0.05, 'bandpass', 0.06 + i * 0.075);
       this.noiseBurst(0.35, 1500, 0.03, 'bandpass', 0.42, 2600, 0.08);
     });
   }
 
+  /** 곁에 온 놈의 목소리. 벌레 같은 괴물은 쉭쉭거리고 짐승은 으르렁댄다. */
+  public playSnarl(beast: boolean, at: Spot | null = null): void {
+    this.sound('snarl', at, 0.5, () => { this.clip(beast ? 'growl' : 'snarl'); });
+  }
+
   /** 곁의 풀숲이 바스락 갈라진다. */
   public playRustle(at: Spot | null = null): void {
-    this.sound('rustle', at, 0.3, () => { for (let i = 0; i < 4; i++) this.noiseBurst(0.09 + Math.random() * 0.08, 2300 + Math.random() * 1800, 0.06, 'bandpass', i * 0.1 + Math.random() * 0.05, 3400, 0.02); });
+    this.sound('rustle', at, 0.3, () => { if (this.clip('rustle')) return; for (let i = 0; i < 4; i++) this.noiseBurst(0.09 + Math.random() * 0.08, 2300 + Math.random() * 1800, 0.06, 'bandpass', i * 0.1 + Math.random() * 0.05, 3400, 0.02); });
   }
 
   /** 구조선의 소리: 칸 문, 차 마시기, 휘청하는 선체, 짐 뒤지기. */
   public playCabin(kind: 'door' | 'shut' | 'sip' | 'groan' | 'rummage'): void {
     this.sound('cabin', null, 0.12, () => {
+      if (this.clip(kind === 'shut' ? 'door' : kind, 1, kind === 'shut' ? 0.86 : 1)) return;
       if (kind === 'door' || kind === 'shut') { const up = kind === 'door'; this.noiseBurst(0.28, up ? 900 : 2600, 0.05, 'bandpass', 0, up ? 3000 : 800, 0.03); this.tone(up ? 180 : 120, up ? 120 : 70, 0.09, 'triangle', 0.06, 0.24); }
       else if (kind === 'sip') { this.noiseBurst(0.3, 2200, 0.03, 'bandpass', 0, 3600, 0.08); this.tone(420, 260, 0.1, 'sine', 0.05, 0.36); }
       else if (kind === 'groan') { this.tone(74, 52, 0.9, 'sawtooth', 0.05, 0, 0.12); this.tone(111, 70, 0.7, 'triangle', 0.06, 0.1, 0.1); this.noiseBurst(0.5, 300, 0.07, 'lowpass', 0.05, 160, 0.06); }
@@ -456,6 +497,7 @@ export class SoundFx {
     this.wet = 0.4;
     this.sound('charge', at, 1, () => {
       this.mixer!.duck(0.4, 0.8);
+      if (this.clip('charge')) return;
       for (const [ratio, level] of [[1, 1], [1.04, 0.8], [1.5, 0.45], [2.12, 0.3]] as const) this.tone(420 * ratio, 130 * ratio, 0.75, 'sawtooth', 0.09 * level, 0, 0.03);
       this.noiseBurst(0.6, 2400, 0.12, 'bandpass', 0, 700, 0.02);
       this.tone(84, 30, 0.7, 'sine', 0.22);
@@ -498,7 +540,11 @@ export class SoundFx {
       this.intro.connect(this.mixer.story);
     }
     this.intro.gain.value = this.effectLevel;
-    new CrashSounds(this.mixer, this.intro)[beat](this.ctx.currentTime + 0.02);
+    const bus = this.intro;
+    new CrashSounds(this.mixer, bus, (name, level = 1, delay = 0) => {
+      const buffer = this.clips?.pick(name);
+      return !!buffer && this.playBuffer(buffer, bus, CLIP[name] * level, 1, delay);
+    })[beat](this.ctx.currentTime + 0.02);
   }
 
   /** 컷신을 건너뛰면 남은 경보와 바람 소리를 바로 줄인다. */
@@ -541,6 +587,7 @@ export class SoundFx {
   /** 뚜껑이 삐걱 열리고, 닫힐 때는 툭 떨어진다. */
   public playContainer(open: boolean): void {
     this.sound('container', null, 0, () => {
+      if (this.clip(open ? 'open' : 'shut')) return;
       if (open) {
         this.noiseBurst(0.05, 1300, 0.05, 'bandpass');
         this.tone(170, 290, 0.17, 'sawtooth', 0.026, 0.03, 0.05);
@@ -556,6 +603,7 @@ export class SoundFx {
   /** 망치질 두 번. */
   public playRepair(at: Spot | null = null): void {
     this.sound('repair', at, 0.12, () => {
+      if (this.clip('hammer', 1, 1.18)) return;
       for (const delay of [0, 0.11]) {
         this.ring(delay ? 940 : 830, 0.1, 0.03, delay);
         this.noiseBurst(0.03, 1500, 0.05, 'bandpass', delay);
@@ -569,7 +617,7 @@ export class SoundFx {
 
   /** 풀숲을 헤치며 걷는 발소리. 점점 멀어진다. */
   public playWalk(): void {
-    this.sound('walk', null, 1, () => { for (let k = 0; k < 7; k++) { this.noiseBurst(0.09, 520 + (k % 2) * 160, 0.05 * (1 - k * 0.09), 'lowpass', 0.2 + k * 0.48); this.noiseBurst(0.16, 2600, 0.008, 'highpass', 0.24 + k * 0.48); } });
+    this.sound('walk', null, 1, () => { if (this.clip('walk')) return; for (let k = 0; k < 7; k++) { this.noiseBurst(0.09, 520 + (k % 2) * 160, 0.05 * (1 - k * 0.09), 'lowpass', 0.2 + k * 0.48); this.noiseBurst(0.16, 2600, 0.008, 'highpass', 0.24 + k * 0.48); } });
   }
 
   /** 무전이 열리는 '치직' 소리와 호출음. */
@@ -599,6 +647,7 @@ export class SoundFx {
   public playMineHit(material: Material, progress = 0, at: Spot | null = null): void {
     const pitch = 1 + progress * 0.5;
     this.sound(`mine-${material}`, at, 0.04, () => {
+      if (this.clip(`mine-${material}`, 1, 0.94 + progress * 0.22)) return;
       switch (material) {
         case 'wood':
           this.tone(210 * pitch, 105 * pitch, 0.09, 'triangle', 0.12);
@@ -633,6 +682,10 @@ export class SoundFx {
 
   public playTileBreak(material: Material, at: Spot | null = null): void {
     this.sound(`break-${material}`, at, 0.05, () => {
+      if (this.clip(material === 'leaf' ? 'mine-leaf' : material === 'ore' ? 'break-stone' : `break-${material}`, 1, material === 'leaf' ? 0.8 : 1)) {
+        if (material === 'ore') this.ring(620, 0.3, 0.04);
+        return;
+      }
       if (material === 'leaf') {
         this.noiseBurst(0.2, 1800, 0.08, 'bandpass', 0, 4200);
         this.tone(300, 150, 0.07, 'triangle', 0.05);
@@ -671,6 +724,7 @@ export class SoundFx {
 
   public playPlace(): void {
     this.sound('place', null, 0.05, () => {
+      if (this.clip('place')) return;
       this.tone(165, 70, 0.11, 'sine', 0.16);
       this.noiseBurst(0.06, 800, 0.09, 'lowpass');
       this.noiseBurst(0.025, 2300, 0.035, 'bandpass', 0.07);
@@ -687,8 +741,10 @@ export class SoundFx {
 
   public playCraft(): void {
     this.sound('craft', null, 0.05, () => {
-      this.ring(780, 0.13, 0.028);
-      this.noiseBurst(0.035, 1700, 0.06, 'bandpass');
+      if (!this.clip('hammer', 0.8, 1.1)) {
+        this.ring(780, 0.13, 0.028);
+        this.noiseBurst(0.035, 1700, 0.06, 'bandpass');
+      }
       this.note(587.3, 0.14, 0.035, 0.1);
       this.note(880, 0.2, 0.035, 0.17);
     }, true);
@@ -723,6 +779,7 @@ export class SoundFx {
   public playHammer(mine: boolean, at: Spot | null = null): void {
     const loud = mine ? 1 : 0.45;
     this.sound('hammer', at, 0.05, () => {
+      if (this.clip('hammer', loud)) return;
       this.ring(1050, 0.16, 0.03 * loud);
       this.tone(190, 85, 0.07, 'sine', 0.09 * loud);
       this.noiseBurst(0.035, 2600, 0.05 * loud, 'bandpass');
@@ -751,7 +808,8 @@ export class SoundFx {
   /** 점화한 뒤 하늘로 멀어질 때까지. */
   public playRocketLaunch(): void {
     this.sound('launch', null, 0.5, () => {
-      this.mixer!.duck(0.35, 3);
+      this.mixer!.duck(0.35, 5);
+      if (this.clip('rocket')) return;
       this.noiseBurst(0.7, 2400, 0.2, 'lowpass', 0, 300);
       this.noiseBurst(4.2, 260, 0.34, 'lowpass', 0.05, 900, 0.7);
       this.noiseBurst(3.6, 700, 0.12, 'bandpass', 0.5, 2300, 1.1);

@@ -79,6 +79,9 @@ export class Structures {
   /** 모양을 아직 쌓지 못해 기다리는 건물. 한 장면에 하나씩만 쌓는다. */
   private readonly waiting = new Map<string, { readonly coord: TileCoord; readonly fresh: boolean }>();
   private room = 1;
+  /** 로딩 중에는 한 장면에 여러 개를 쌓는다. */
+  public hurry = false;
+  public get left(): number { return this.waiting.size; }
   /** 객실이 뜯겨 나갈 때, 그 자리의 물건이 어디로 가는지. */
   public tear: ((x: number, z: number, out: THREE.Matrix4) => THREE.Matrix4) | null = null;
   constructor(private readonly sim: GameSimulation, private readonly ground: Ground, private readonly workings: Workings) {}
@@ -185,7 +188,7 @@ export class Structures {
       if (lamp) { const core = coreOf(model); lamps.push(lamp); halos.push({ x: x + core.x, y: y + core.y, z: z + core.z, size: core.wide + 0.9 + lamp.radius * 0.28, lamp }); }
       for (const f of model.fires ?? []) fires.push({ x: x + f.at[0], y: y + f.at[1], z: z + f.at[2], size: f.size, kind: f.kind ?? 'fire', color: f.color ?? '#ff8a2c' });
     };
-    this.room = 1;
+    this.room = this.hurry ? 3 : 1;
     for (const { coord, fresh } of [...this.waiting.values()]) { if (this.room < 1) break; this.sync(coord, fresh); }
     this.check -= dt;
     const look = this.check < 0; if (look) this.check = 0.25;
