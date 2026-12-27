@@ -603,6 +603,8 @@ async function bootstrap(): Promise<void> {
       onRadioChar: (char) => { if (!narrator.speaking) sfx.speak(char); },
       onRadioLine: (text, tale) => { if (tale && !transport.getSimulation().needsTraining()) narrator.say(text, 'dodam'); },
       // 막 배에 옮겨 탄 순간에는 눈뜨는 장면이 먼저다.
+      onRadioCut: () => { narrator.stop(0.4); story.hush(); },
+      voiceOf: () => narrator.voice,
       isStoryTelling: () => story.telling || (!training && transport.getSimulation().player.layer > 0),
       onCabinLine: (text, who) => { if (text) narrator.say(text, who, true); else narrator.stop(); },
       onCabin: (id) => {
@@ -763,7 +765,12 @@ async function bootstrap(): Promise<void> {
     playIntroCutscene(hudRoot, !profile.shake, {
       onLine: tellLine,
       onScript: (beats) => narrator.prepare(beats.map((b) => ({ text: b.line, who: castOf(b.who ?? '함선 AI') }))),
-      onBeat: (id, more) => { if (id !== 'goal' && !more) sfx.playIntroBeat('cruise'); },
+      onBeat: (id, more, shot) => {
+        if (shot === 'pad') sfx.playIntroBeat('launch');
+        else if (shot === 'space') { sfx.stopIntro(); sfx.playIntroBeat('cruise'); }
+        else if (shot === 'rescue' || (!shot && !more)) sfx.playIntroBeat('cruise');
+        if (id === 'wake') arrive();
+      },
       onFinish: () => { cinematic = false; narrator.stop(); sfx.stopIntro(); hud.replayRadio(); },
     }, 'board');
   };
@@ -789,10 +796,11 @@ async function bootstrap(): Promise<void> {
       onScript: (beats) => narrator.prepare(beats.map((b) => ({ text: b.line, who: castOf(b.who ?? '함선 AI') }))),
       onBeat: (id, more) => {
         if (more && id !== 'alarm' && id !== 'fall') return;
+        if (id === 'break') { sfx.stopIntro(); sfx.playIntroBeat('break'); renderer.flight.set('break'); return; }
         sfx.playIntroBeat(id);
         if (id === 'cruise' || id === 'alarm' || id === 'fall') renderer.flight.set(id);
-        else if (id === 'impact') { window.setTimeout(move, 700); }
-        else if (id === 'wake') { renderer.flight.set('over'); arrive(); }
+        // 온 화면이 하얀 동안 숲으로 옮기고, 그대로 눈앞이 열린다.
+        else if (id === 'impact') { window.setTimeout(move, 90); arrive(); }
       },
       onFinish: () => { move(); cinematic = false; narrator.stop(); renderer.flight.set('over'); sfx.stopIntro(); },
     }, 'cabin');
@@ -1105,7 +1113,7 @@ async function bootstrap(): Promise<void> {
     const blocked = portraitTouch.matches || lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen || hud.isHandbookOpen;
     chat.setEnabled(inSession && !blocked && transport.mode !== 'local');
     if (inSession && !cinematic) followTraining(transport.getSimulation());
-    story.update(inSession ? transport.getSimulation() : null, blocked || hud.hasBlockingPanel() || hud.isCabinTalking);
+    story.update(inSession ? transport.getSimulation() : null, blocked || hud.hasBlockingPanel() || hud.isCabinTalking, narrator.speaking);
     sfx.duck = narrator.speaking ? 0.45 : 1;
     dayBanner.update(inSession && !training ? transport.getSimulation() : null, blocked || hud.hasBlockingPanel());
     presence.update(transport.getSimulation(), inSession && transport.mode !== 'local', !blocked);

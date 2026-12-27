@@ -18,6 +18,12 @@ export class CabinView {
   /** 아직 쌓지 않은 모양. 눈을 뜨기 전에 조금씩 쌓아 두면 걸어갈 때 벽이 뒤늦게 나타나지 않는다. */
   private readonly ahead = cabinShapes();
   private readonly doors: { readonly x: number; readonly panels: readonly THREE.Group[]; open: number; wanted: boolean }[] = [];
+  /** 뜯겨 나가면 유리와 창빛은 사라지고 문은 벽과 함께 날아간다. */
+  public tear(pose: (x: number, z: number, out: THREE.Matrix4) => THREE.Matrix4): void {
+    for (const mesh of this.panes) mesh.visible = false;
+    for (const door of this.doors) for (const panel of door.panels) { panel.updateMatrix(); panel.matrixAutoUpdate = false; panel.matrix.premultiply(pose(door.x + 0.5, panel.position.z, new THREE.Matrix4())); panel.matrixWorldNeedsUpdate = true; }
+  }
+  private readonly panes: THREE.Mesh[] = [];
   private readonly view = { uEye: { value: 0 }, uRun: { value: 0 }, uFall: { value: 0 }, uTime: shared.uTime };
 
   constructor() {
@@ -60,8 +66,8 @@ export class CabinView {
         }`,
     }));
     mesh.frustumCulled = false;
-    this.group.add(mesh);
-    this.group.add(this.beams());
+    const beams = this.beams(); this.panes.push(mesh, beams);
+    this.group.add(mesh, beams);
     const { body, lit } = modelOf(O.CabinDoor, 'panel', 1, 1, 0);
     for (const x of BULKHEADS) {
       const panels = [0, 1].map((k) => { const g = new THREE.Group(); g.add(new THREE.Mesh(body, PLAIN), new THREE.Mesh(lit!, LIT)); g.position.set(x + 0.5, 0, CABIN.y + k + 0.5); this.group.add(g); return g; });

@@ -48,14 +48,21 @@ export class StoryLine {
   /** 할 말이 남았거나 하는 중이다. 도담은 그동안 기다린다. */
   public get telling(): boolean { return performance.now() < this.until || (this.cue !== null && !this.told.has(this.cue)); }
 
-  /** `quiet`이면 기다린다(장면이 나오거나 창이 열렸을 때). */
-  public update(sim: GameSimulation | null, quiet: boolean): void {
+  /** 하던 말을 접는다. */
+  public hush(): void { this.until = 0; if (this.cue) this.told.add(this.cue); }
+
+  /** `quiet`이면 기다린다(장면이 나오거나 창이 열렸을 때). `talking`은 누군가 말하는 중인지다. */
+  public update(sim: GameSimulation | null, quiet: boolean, talking = false): void {
     if (!sim) { if (!this.first) this.reset(); return; }
     const now = performance.now(), showing = now < this.until && !quiet;
     this.el.classList.toggle('on', showing);
     const cue = storyCue(sim);
     if (this.first) { this.first = false; if (cue === 'base') this.told.add('base'); }
-    if (cue !== this.cue) { this.cue = cue; this.from = now + (sim.inCabin() ? 2700 : 700); }
+    if (cue !== this.cue) {
+      // 말이 끝나기 전에 다음으로 넘어간 사람에게는 지난 일을 늘어놓지 않는다. 바로 도담이 받는다.
+      if (cue && !sim.inCabin() && (showing || talking)) { this.told.add(cue); this.until = 0; }
+      this.cue = cue; this.from = now + (sim.inCabin() ? 2700 : 700);
+    }
     if (!cue || this.told.has(cue) || quiet || showing || now < this.from) return;
     this.told.add(cue);
     const text = STORY[cue]!;

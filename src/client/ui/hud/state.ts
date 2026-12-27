@@ -77,6 +77,12 @@ export abstract class HudState {
   protected radioText = '';
   /** 조작 이름을 기기에 맞게 바꾸기 전의 말. 녹음은 이 글로 찾는다. */
   protected radioHow = '';
+  /** 앞 할 일을 끝낸 사람에게 이어서 건네는 짧은 말. */
+  protected radioQuick = '';
+  protected radioTask: { readonly kind: string; readonly title: string; readonly step: number } | null = null;
+  /** 읽을 틈을 주는 때와, 끝낸 일의 체크 표시를 보여 주는 때(ms). */
+  protected radioUntil = 0;
+  protected radioDoneUntil = 0;
   /** 이번 월드에서 이미 들려준 교신. 상황이 오가도 처음부터 다시 말하지 않는다. */
   protected readonly radioHeard = new Set<string>();
   protected radioElapsed = 0;

@@ -68,6 +68,7 @@ export abstract class ScenePeople extends SceneAim {
       const near = Math.hypot(player.x - at.x, player.y - at.y) < 3.4, want = near && !person.sits ? Math.atan2(player.y - at.y, player.x - at.x) : person.faces ?? 1.57;
       s.heading += Math.atan2(Math.sin(want - s.heading), Math.cos(want - s.heading)) * (1 - Math.exp(-6 * dt));
       s.time = this.animTime; s.ride = !!person.sits; s.down += ((afraid && !person.sits ? 0.4 : 0) - s.down) * (1 - Math.exp(-3 * dt));
+      const off = this.flight.tear === undefined ? null : this.stage.swept(at.x, at.y); if (off) { at.x += off.x; at.y += off.y; }
       sprite.position.set(at.x * TILE_PX, (at.y + 0.12) * TILE_PX); sprite.zIndex = (at.y + 0.12) * 100;
     }
   }
@@ -90,6 +91,8 @@ export abstract class ScenePeople extends SceneAim {
     this.playerSprite.visible = sim.player.lifeState !== 'respawning' && !this.hiddenBeforeLanding && !this.landingRequest && !this.isArriving(sim.localPlayerId);
     this.playerMotion.update(sim.player, dt);
     standPerson(this.playerSprite, sim.player, this.heldEquipment, this.playerMotion, this.animTime, this.walkAnimTime, sim.player.x - this.playerSprite.x / TILE_PX, sim.player.y + 0.15 - this.playerSprite.zIndex / 100, dt, this.workers.get(sim.player.id)?.angle);
+    // 떨어지는 객실에서는 바닥에 납작 엎드려 버틴다.
+    if (sim.inCabin() && (this.flight.phase === 'fall' || this.flight.phase === 'break')) personOf(this.playerSprite, sim.player).down = 0.5;
     this.playerSprite.x = sim.player.x * TILE_PX;
     this.playerSprite.y = (sim.player.y + 0.15) * TILE_PX;
     this.playerSprite.zIndex = (sim.player.y + 0.15) * 100;

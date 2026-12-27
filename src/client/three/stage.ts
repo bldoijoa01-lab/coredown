@@ -7,6 +7,7 @@ import { blockSheet } from './blocks';
 import { warmBeasts } from './beasts';
 import { Figures } from './figures';
 import { CabinView } from './cabinView';
+import { CabinTear } from './cabinTear';
 import { Fires, type Fire, type Halo } from './fires';
 import { Finish } from './finish';
 import { LampMap, type Lamp } from './lamps';
@@ -24,7 +25,7 @@ export interface View {
   readonly width: number; readonly height: number;
   readonly shakeX: number; readonly shakeY: number;
 }
-export interface Sky { readonly time: number; readonly night: number; readonly golden: number; readonly gray: number; readonly dark: boolean; /** 0~1. 불빛 밖을 얼마나 더 어둡게 할지. */ readonly gloom?: number; /** 구조선 객실 안의 밝기. 해와 구름이 없다. */ readonly cabin?: number; /** 창밖이 흐르는 빠르기와 떨어지는 정도(0~1). */ readonly speed?: number; readonly fall?: number }
+export interface Sky { readonly time: number; readonly night: number; readonly golden: number; readonly gray: number; readonly dark: boolean; /** 0~1. 불빛 밖을 얼마나 더 어둡게 할지. */ readonly gloom?: number; /** 구조선 객실 안의 밝기. 해와 구름이 없다. */ readonly cabin?: number; /** 창밖이 흐르는 빠르기와 떨어지는 정도(0~1). */ readonly speed?: number; readonly fall?: number; /** 객실이 뜯겨 나가기 시작한 뒤 흐른 시간(초)과 화면이 기운 정도. */ readonly tear?: number; readonly roll?: number }
 export type Detail = 'low' | 'medium' | 'high';
 
 interface Piece { readonly x: number; readonly y: number; ground: GroundPiece; planted: Planted; /** 칸마다 마지막으로 본 물건과 땅. */ readonly was: Uint8Array }
@@ -64,6 +65,8 @@ export class Stage {
   private readonly fires = new Fires();
   /** 구조선에서만 있는 창밖과 문. */
   private cabin: CabinView | null = null;
+  /** 뜯겨 나가는 객실. */
+  private torn: CabinTear | null = null;
   public onDoor: ((x: number, open: boolean) => void) | null = null;
   private readonly glow: Lamp[] = [];
   private readonly flames: Fire[] = [];
@@ -130,6 +133,7 @@ export class Stage {
     this.ground = new Ground(this.sim.world, landscape(), layer);
     if (this.cabin) this.scene.remove(this.cabin.group);
     this.cabin = null;
+    if (this.torn) { this.scene.remove(this.torn.group); this.torn.dispose(); this.torn = null; }
     this.structures = new Structures(this.sim, this.ground, this.workings);
     this.scene.add(this.structures.group);
     this.focus = { x: this.sim.player.x, y: this.sim.player.y };
@@ -210,10 +214,31 @@ export class Stage {
     if (sky.dark) (scene.background as THREE.Color).set('#04060b');
     shared.uLampPower.value = sky.dark ? 2.3 : 0.25 + night * 1.9;
     if (sky.cabin !== undefined) { sun.intensity = 0; this.sky.color.set('#c8d4e4'); this.sky.groundColor.set('#6a5a4c'); this.sky.intensity = 0.42 + sky.cabin * 0.62; shared.uLampPower.value = 1.75; shared.uCloud.value = 0; }
+    // 벽이 뜯기면 노을이 쏟아져 들어온다.
+    if (sky.tear !== undefined) { const open = Math.min(1, sky.tear / 0.5); this.sky.color.lerp(DUSK, open * 0.5); this.sky.intensity += open * 0.75; sun.color.set('#ffa860'); sun.intensity = open * 3; }
     water.uniforms.uSun!.value.setRGB(1.05 - night * 0.8, 1.05 - night * 0.7, 1.02 - night * 0.42).multiplyScalar(dim);
     shared.uCloud.value = sky.dark ? 0 : 0.45 * (1 - night) * (1 - sky.gray);
     shared.uShade.value = sun.castShadow && !sky.dark ? 0.5 + night * 0.32 : 0.8;
     return Math.atan2(from.x, from.z);
+  }
+
+  /** 객실의 바닥과 벽이 뜯겨 나간다. */
+  private rip(t: number, view: View, roll: number): void {
+    if (!this.torn) {
+      this.torn = new CabinTear({ x: this.sim.player.x, y: this.sim.player.y }, this.ground, this.pieces.values()); this.scene.add(this.torn.group);
+      this.structures.tear = (x, z, out) => this.torn!.pose(x, z, out);
+      this.flash(this.sim.player.x + 4, view.y, '#fff0c8', 16, 3.4, 0.9);
+    }
+    this.torn.update(t, view.width / view.height, roll, this.flames);
+    this.cabin?.tear(this.structures.tear!);
+    for (const p of this.pieces.values()) p.ground.land.visible = false;
+    if (roll) { this.camera.rotateZ(roll); this.camera.updateMatrixWorld(); }
+  }
+  /** 뜯겨 나간 자리에 있던 사람이 화면에서 밀린 만큼(칸). */
+  public swept(x: number, z: number): { x: number; y: number } | null {
+    if (!this.torn) return null;
+    const at = new THREE.Vector3(x, 0, z).applyMatrix4(this.torn.pose(x, z, new THREE.Matrix4()));
+    return { x: at.x - x, y: at.z - z - at.y * SLOPE };
   }
 
   private rise(dt: number, more: boolean): void {
@@ -250,6 +275,7 @@ export class Stage {
       if (!this.cabin) { this.cabin = new CabinView(); this.cabin.onDoor = (x, open) => this.onDoor?.(x, open); this.scene.add(this.cabin.group); }
       this.cabin.update(dt, player, view.x, sky.speed ?? 0, sky.fall ?? 0, this.ground.height(view.x, view.y));
     }
+    if (sky.tear !== undefined) this.rip(sky.tear, view, sky.roll ?? 0);
     this.structures.update(dt, glow, flames, halos);
     for (const p of this.pieces.values()) for (const lamp of p.planted.lamps) {
       glow.push(lamp);
