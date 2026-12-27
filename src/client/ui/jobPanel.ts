@@ -1,6 +1,8 @@
-/** 직업 고르기: 12분류 가운데 하나. 고르면 바꿀 수 없어 한 번 더 확인한다. */
-import { CATS, CAT_IDS, JOB_LEVEL, LOCKER_CATS, nodesOf, type CatId, type GameSimulation } from '../../core';
+/** 직업 고르기: 스킬 12분류마다 직업이 하나씩 있다. 고르면 바꿀 수 없어 한 번 더 확인한다. */
+import { CATS, CAT_IDS, JOB_LEVEL, LOCKER_CATS, TRAINING, nodesOf, type CatId, type GameSimulation } from '../../core';
 
+/** 받침 없이 끝나는 말인지(‘으로’와 ‘로’를 가른다). */
+const endsOpen = (word: string): boolean => [0, 8].includes((word.charCodeAt(word.length - 1) - 0xac00) % 28);
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] =>
   Object.assign(document.createElement(tag), { className, textContent: text });
 /** 할 일이 없는 채로 이만큼 지나면 창을 띄운다. 착륙 연출이나 싸움과 겹치지 않게 한다. */
@@ -57,34 +59,37 @@ export class JobPanel {
     if (performance.now() >= this.readyAt) this.open(sim);
   }
 
+  /** 창이 떠 있는 동안 화면이 다가가 비출 곳: 연 장비함, 배 밖에서는 나. */
+  public view(sim: GameSimulation): { x: number; y: number } | null {
+    if (!this.isOpen) return null;
+    const { CABIN } = TRAINING;
+    return this.locker === null ? { x: sim.player.x, y: sim.player.y + 1.2 } : { x: CABIN.LOCKERS[this.locker]! + 0.5, y: CABIN.y - CABIN.HALF_H + 3.6 };
+  }
+
   private draw(sim: GameSimulation): void {
-    const box = el('div', 'job-box'), top = el('header');
-    const { locker } = this;
-    if (locker !== null) top.append(el('h2', '', `🧰 ${LOCKERS[locker]!.name}`), el('p', '', `${LOCKERS[locker]!.words} 하나를 챙기면 그게 내 일이 돼요. 직업은 바꿀 수 없지만, 다른 일도 누구나 배울 수 있어요.`));
-    else top.append(el('h2', '', '직업을 골라요'), el('p', '', `고른 분류가 레벨 ${JOB_LEVEL}에서 시작해요. 값이나 속도의 혜택은 없고, 다른 일도 누구나 배울 수 있어요. 직업은 바꿀 수 없어요.`));
-    const ids = locker === null ? CAT_IDS : LOCKER_CATS[locker]!;
+    const { locker, picked } = this, box = el('div', 'job-pick'), top = el('header');
+    if (locker !== null) top.append(el('h2', '', LOCKERS[locker]!.name), el('p', '', LOCKERS[locker]!.words));
+    else top.append(el('h2', '', '무슨 일을 맡을까요?'), el('p', '', '다른 일도 누구나 배울 수 있어요.'));
     const list = el('div', `job-list ${locker === null ? 'all' : 'three'}`);
-    for (const id of ids) {
-      const spec = CATS[id], level = sim.catLevel(id), card = el('button', `job-card${this.picked === id ? ' on' : ''}`);
+    for (const id of locker === null ? CAT_IDS : LOCKER_CATS[locker]!) {
+      const spec = CATS[id], card = el('button', `job-card${picked === id ? ' on' : ''}`);
       card.type = 'button';
-      card.setAttribute('aria-pressed', String(this.picked === id));
-      const unlocks = el('ul', 'unlocks');
-      unlocks.append(...nodesOf(id).filter((x) => x.kind === 'unlock').slice(0, 5).map((x) => {
-        const line = el('li');
-        line.append(el('b', '', String(x.level)), el('span', '', x.name));
-        return line;
-      }));
-      card.append(el('strong', '', `${spec.icon} ${spec.name}`), el('small', '', spec.how), unlocks, el('em', '', level >= JOB_LEVEL ? `지금 ${level} · 그대로` : `지금 ${level} → ${JOB_LEVEL}`));
+      card.setAttribute('aria-pressed', String(picked === id));
+      card.append(el('i', '', spec.icon), el('strong', '', spec.job), el('small', '', spec.does));
       card.onclick = () => { this.picked = id; this.draw(sim); this.root.querySelector<HTMLElement>('.job-card.on')?.focus(); };
       list.append(card);
     }
-    const foot = el('footer'), later = el('button', '', locker !== null ? '다른 장비함 보기' : '나중에'), go = el('button', 'go', this.picked ? `${CATS[this.picked].name} 직업 고르기` : '하나를 골라요');
+    const level = picked ? sim.catLevel(picked) : 0;
+    const note = el('p', 'job-note', picked
+      ? `${CATS[picked].name} 레벨 ${Math.max(level, JOB_LEVEL)}에서 시작 · 배울 수 있는 것: ${nodesOf(picked).filter((x) => x.kind === 'unlock').slice(0, 3).map((x) => x.name).join(', ')}`
+      : '한 번 고르면 바꿀 수 없어요.');
+    const foot = el('footer'), later = el('button', '', locker !== null ? '다른 장비함 보기' : '나중에'), go = el('button', 'go', picked ? `${CATS[picked].job}${endsOpen(CATS[picked].job) ? '로' : '으로'} 정하기` : '하나를 골라요');
     later.type = go.type = 'button';
     later.onclick = () => this.close();
-    go.disabled = !this.picked;
+    go.disabled = !picked;
     go.onclick = () => { if (!this.picked) return; this.on.choose(this.picked); this.close(); };
     foot.append(...(sim.player.layer > 0 && locker === null ? [] : [later]), go);
-    box.append(top, list, foot);
+    box.append(top, list, note, foot);
     this.root.replaceChildren(box);
   }
 }

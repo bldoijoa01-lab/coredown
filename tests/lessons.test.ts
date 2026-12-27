@@ -6,23 +6,18 @@ import { applyClientAction, applyStatePacket, buildStatePacket } from '../src/co
 import { lessonTask } from '../src/client/ui/starterTask';
 
 const fresh = () => new GameSimulation(7, 256, { worldLayout: NEW_WORLD_LAYOUT });
-const dig = (sim: GameSimulation, id: ItemId, p = sim.player) => sim['giveDrop'](p, p.currentTileCoord, id, 0, 1, 1, true);
 const idle = (p: PlayerState): PlayerInputState => ({ ...createEmptyInput(p.selectedHotbarIndex), aimWorldX: p.x + 1, aimWorldY: p.y });
 const run = (sim: GameSimulation, seconds: number) => { for (let t = 0; t < seconds; t += 0.05) sim.tickMultiplayer(0.05, new Map(sim.getConnectedPlayers().map((p) => [p.id, idle(p)]))); };
 const foes = (sim: GameSimulation, id = sim.player.id) => sim.enemies.filter((e) => e.lesson === id);
-const toFoe = (sim: GameSimulation, p = sim.player) => { dig(sim, ItemId.Wood, p); dig(sim, ItemId.Stone, p); p.inventory.addItem(ItemId.WoodSpear, 1); p.inventory.addItem(ItemId.StoneAxe, 1); };
+const toFoe = (sim: GameSimulation, p = sim.player) => { p.inventory.addItem(ItemId.WoodSpear, 1); p.inventory.addItem(ItemId.StoneAxe, 1); };
 const kill = (sim: GameSimulation, by: PlayerState, e = foes(sim)[0]!) => sim['strikeByHand'](by, e, 999, 0, 0, false, undefined);
 const save = (sim: GameSimulation) => JSON.parse(JSON.stringify(serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' })));
 
 describe('배우기', () => {
-  it('기지를 켜기 전에 직업, 채집, 창, 작은 적 순서로 간다', () => {
+  it('배에 타지 않았으면 직업을 고르고 바로 창, 도끼, 작은 적으로 간다', () => {
     const sim = fresh();
     expect([sim.lessonOf(), sim.needsTraining()]).toEqual(['job', true]);
     expect(sim.tryChooseJob('build')).toBe(true);
-    expect(sim.lessonOf()).toBe('gather');
-    dig(sim, ItemId.Wood); dig(sim, ItemId.Wood); dig(sim, ItemId.Fiber);
-    expect([sim.lessonOf(), sim.lessonProgress()]).toEqual(['gather', 1]);
-    dig(sim, ItemId.Stone);
     run(sim, 1.5);
     expect([sim.lessonOf(), foes(sim).length]).toEqual(['spear', 0]);
     sim.player.inventory.addItem(ItemId.WoodSpear, 1);
@@ -110,7 +105,7 @@ describe('배우기', () => {
     const sim = fresh();
     const old = save(sim);
     sim.tryChooseJob('build');
-    dig(sim, ItemId.Wood);
+    sim['setLesson'](sim.player, 1);
     expect(deserializeSimulation(save(sim)).lessonProgress()).toBe(1);
     delete old.nights.lessons;
     const back = deserializeSimulation(old);
@@ -128,9 +123,9 @@ describe('배우기', () => {
   });
 
   it('안내는 상자가 남았는지, 재료가 모였는지에 맞춰 말한다', () => {
-    const say = (step: 'job' | 'gather' | 'spear' | 'foe', more: object = {}) => lessonTask({ step, progress: 1, moved: true, crates: 0, night: false, count: () => 0, ...more });
-    expect(say('gather').materials.map((m) => m.have)).toEqual([1, 0]);
-    expect(say('gather', { progress: 0, moved: false, training: true }).how).toContain('WASD');
+    const say = (step: 'job' | 'talk' | 'spear' | 'foe', more: object = {}) => lessonTask({ step, progress: 1, moved: true, crates: 0, night: false, count: () => 0, ...more });
+    expect(say('talk').materials.map((m) => [m.have, m.need])).toEqual([[1, 2]]);
+    expect(say('talk', { progress: 0, moved: false, training: true }).how).toContain('WASD');
     expect(say('spear', { crates: 3 }).how).toContain('화물 상자');
     expect(say('spear').how).not.toContain('화물 상자');
     expect([say('spear').craft, say('spear', { count: () => 9 }).craft]).toEqual([false, true]);

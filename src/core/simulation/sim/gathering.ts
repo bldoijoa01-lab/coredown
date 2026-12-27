@@ -407,7 +407,6 @@ export abstract class SimGathering extends SimCore {
       amount = grown(to) - grown(from);
       this.train(p, 'gather', (STAT_XP.GATHER * (to - from)) / total);
     }
-    this.learnGather(p, id);
     if (primary && to >= total) {
       const more = ABILITY_FX.LUCK_BONUS * this.ability('luck', p.id);
       if (more > 0 && this.nestRand(++this.gatherRolls + 2203, this.day) < more) amount += 1;

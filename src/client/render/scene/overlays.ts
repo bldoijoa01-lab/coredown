@@ -367,7 +367,7 @@ export abstract class SceneOverlays extends SceneThings {
         const ring = (x: number, y: number, color: number, alpha: number): void => { this.hpBarGraphics.circle(x * TILE_PX, y * TILE_PX - this.rise(x, y), TILE_PX * 0.8).stroke({ width: 1.5, color, alpha }); };
         // 함정 보기를 배운 사람에게는 함정 자리에 빨간 고리가 보인다.
         const spots = sim.hasUnlock('survival', SURVIVAL_FX.TRAP_AT);
-        for (const m of sim.siteMarks) if (m.kind === 'trap') { if (spots) ring(m.x, m.y, 0xff4d42, 0.85); } else ring(m.x, m.y, m.kind === 'stash' ? 0xffd76a : m.kind === 'vein' ? 0xf4f0ff : m.kind === 'hatch' ? 0xffa23a : 0x6fd6ff, m.locked ? 0.25 : 0.6);
+        for (const m of sim.siteMarks) if (m.kind === 'trap') { if (spots) ring(m.x, m.y, 0xff4d42, 0.85); } else if (m.kind !== 'dodam') ring(m.x, m.y, m.kind === 'stash' ? 0xffd76a : m.kind === 'vein' ? 0xf4f0ff : m.kind === 'hatch' ? 0xffa23a : 0x6fd6ff, m.locked ? 0.25 : 0.6);
         for (const e of sim.dayEvents) ring(e.x, e.y, EVENT_COLORS[e.kind], 0.6);
       }
       // 연결기를 가리키면, 끊길 때 멈추는 건물을 미리 보여 준다.

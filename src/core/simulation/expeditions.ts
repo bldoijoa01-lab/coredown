@@ -33,10 +33,10 @@ export interface ExpeditionSite {
 export const SITE_NAMES: Record<SiteKind, string> = { den: '괴수 굴', wreck: '추락선', cave: '결정 동굴', hive: '거대 둥지' };
 export const SITE_COLORS: Record<SiteKind, string> = { den: '#c58aff', wreck: '#6fd6ff', cave: '#f4f0ff', hive: '#ff6ad5' };
 
-/** 추락선의 문·상자와 동굴의 광맥. 타일이 아니라 우클릭하는 표식이다. */
+/** 추락선의 문·상자와 동굴의 광맥, 도담의 흔적(trace)·관제실 문(door)·도담. 타일이 아니라 우클릭하는 표식이다. */
 export interface SiteMark {
   /** stash: index 0은 길목의 짐, 1은 다시 생긴 곳의 숨긴 짐. trap은 밟으면 터지고 우클릭할 수 없다. */
-  readonly kind: 'hatch' | 'crate' | 'vein' | 'stash' | 'trap';
+  readonly kind: 'hatch' | 'crate' | 'vein' | 'stash' | 'trap' | 'trace' | 'door' | 'dodam';
   readonly index: number;
   readonly x: number;
   readonly y: number;

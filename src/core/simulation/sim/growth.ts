@@ -3,7 +3,7 @@ import { type WearStats } from '../../combat/forge';
 import { craftedByItem, type CraftedSpec, type ProcessSpec } from '../../combat/crafted';
 import { BALANCE } from '../../config/balance';
 import { TileObjectType } from '../../world/types';
-import { ItemId, ToolKind, type ItemStack } from '../../items/itemTypes';
+import { ToolKind, type ItemStack } from '../../items/itemTypes';
 import { offsetTile, tileKey, type TileCoord } from '../../world/coords';
 import { FIRST_DAY } from '../firstDay';
 import { PET, type PetRecord } from '../pets';
@@ -234,11 +234,11 @@ export abstract class SimGrowth extends SimSpawning {
     const p = this.players.get(playerId);
     if (!p || !this.nights) return null;
     const step = lessonStep(this.lessonProgress(playerId));
-    // 구조선에서는 채집을 익힌 뒤 직업을 고른다.
-    return this.inCabin(playerId) && step === 'gather' ? step : this.jobOf(playerId) ? step : 'job';
+    // 구조선에서는 함께 탄 사람들과 인사한 뒤 직업을 고른다. 배 밖에서는 바로 창부터 배운다.
+    return this.inCabin(playerId) && step === 'talk' ? step : !this.jobOf(playerId) ? 'job' : step === 'talk' ? 'spear' : step;
   }
 
-  /** 배운 만큼(나무 1, 돌 2 …). 이 칸이 없던 저장에 있던 사람과 이미 직업이 있던 사람은 다 배운 것으로 본다. */
+  /** 배운 만큼(`LESSON`). 이 칸이 없던 저장에 있던 사람과 이미 직업이 있던 사람은 다 배운 것으로 본다. */
   public lessonProgress(playerId = this.localPlayerId): number {
     const { lessons } = this.nights ?? {};
     return lessons ? lessons[lessonKey(this.players.get(playerId)?.name ?? '')] ?? (this.jobOf(playerId) ? LESSON.DONE : 0) : LESSON.DONE;
@@ -301,8 +301,7 @@ export abstract class SimGrowth extends SimSpawning {
     let layer = together?.layer || 1;
     if (!together?.layer) {
       while (party?.layer === layer || [...this.players.values()].some((o) => o.layer === layer)) layer++;
-      // 앞사람이 캔 것을 되돌려 놓는다.
-      this.regrowTraining(layer);
+      this.tidyTraining(layer);
       if (together) together.layer = layer;
     }
     const [x, dy] = TRAINING.CABIN.SEATS[together ? together.ids.indexOf(p.id) % TRAINING.CABIN.SEATS.length : 0]!;
@@ -310,29 +309,22 @@ export abstract class SimGrowth extends SimSpawning {
     return true;
   }
 
-  /** 실습대를 처음처럼 되돌린다. 캐고 있는 자리는 그대로 둔다. */
-  private regrowTraining(layer: number): void {
-    const here = [...this.players.values()].filter((p) => p.connected && p.layer === layer), using = new Set(here.flatMap((p) => p.gather?.tile ? [tileKey(p.gather.tile)] : []));
+  /** 배 안에 화단이 있던 때의 저장에서 남은 나무와 바위를 치운다. */
+  private tidyTraining(layer: number): void {
     for (const { coord } of this.world.getModifiedTiles()) {
-      if (coord.layer !== layer || using.has(tileKey(coord)) || here.some((p) => Math.hypot(coord.x + 0.5 - p.x, coord.y + 0.5 - p.y) < 1.3)) continue;
+      if (coord.layer !== layer) continue;
       const tile = trainingTile(coord.x, coord.y);
       if (this.world.getTile(coord).object !== tile.object) this.world.setTile(coord, tile);
     }
-    for (const key of this.gatherGot.keys()) if (key.endsWith(`,${layer}`) && !using.has(key)) this.gatherGot.delete(key);
   }
 
-  /** 함께 시작한 일행: 모두 고르면 같이 떨어지고, 실습대의 재료는 여럿이 써도 모자라지 않게 다시 찬다. */
+  /** 함께 시작한 일행: 모두 고르면 같이 떨어진다. */
   private tickParty(dt: number): void {
     const party = this.nights?.party;
     if (!party?.layer) return;
     const here = [...this.players.values()].filter((p) => p.layer === party.layer);
     if (!here.length) { delete this.nights!.party; return; }
     if (party.fell) return;
-    this.partyRegrow -= dt;
-    if (this.partyRegrow <= 0) {
-      this.partyRegrow = START_PARTY.REGROW_SECONDS;
-      if (here.some((p) => p.connected && this.lessonOf(p.id) === 'gather')) this.regrowTraining(party.layer);
-    }
     const all = this.aboard(party), ready = all.filter((p) => this.jobOf(p.id)).length;
     if (!ready) return;
     if (ready * 2 >= all.length) party.waited += dt;
@@ -371,9 +363,12 @@ export abstract class SimGrowth extends SimSpawning {
     return true;
   }
 
-  protected learnGather(p: PlayerState, id: ItemId): void {
-    const bit = id === ItemId.Wood || id === ItemId.Twig ? LESSON.WOOD : id === ItemId.Stone || id === ItemId.Pebble ? LESSON.STONE : 0;
-    if (bit && this.lessonOf(p.id) === 'gather') this.setLesson(p, this.lessonProgress(p.id) | bit);
+  /** 구조선에서 서로 다른 사람 `HELLO`명에게 말을 걸면 장비함이 열린다. */
+  protected learnTalk(p: PlayerState, who: string): void {
+    if (this.lessonOf(p.id) !== 'talk' || this.greeted.get(p.id) === who) return;
+    this.greeted.set(p.id, who);
+    const met = this.lessonProgress(p.id) + 1;
+    this.setLesson(p, met >= LESSON.HELLO ? LESSON.SPEAR : met);
   }
 
   /** 적을 하나 잡으면 다음으로 간다. 연습 상대는 다른 사람이 잡아 줘도 된다. */
@@ -426,13 +421,13 @@ export abstract class SimGrowth extends SimSpawning {
   /** 직업은 한 번만 고른다. 그 분류가 15보다 낮으면 15에서 시작한다. */
   public tryChooseJob(job: unknown, playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
-    if (!p || !this.nights || !isCatId(job) || this.jobOf(playerId) || this.lessonOf(playerId) === 'gather') return false;
+    if (!p || !this.nights || !isCatId(job) || this.jobOf(playerId) || this.lessonOf(playerId) === 'talk') return false;
     const learned = this.nights.lessons?.[lessonKey(p.name)];
     (this.nights.jobs ??= {})[`job:${p.name}`] = job;
     (this.nights.disciplines ??= {})[`${job}:${p.name}`] = Math.max(this.catXp(job, playerId), catXpFor(JOB_LEVEL));
-    this.emitToast(`${CATS[job].icon} 직업: ${CATS[job].name}! ${CATS[job].name} 레벨 ${this.catLevel(job, playerId)}에서 시작해요. 가방의 ‘스킬’에서 배우세요.`, playerId);
+    this.emitToast(`${CATS[job].icon} 직업: ${CATS[job].job}! ${CATS[job].name} 레벨 ${this.catLevel(job, playerId)}에서 시작해요. 가방의 ‘스킬’에서 배우세요.`, playerId);
     const party = this.nights.party;
-    if (party && party.layer === p.layer && !party.fell) for (const o of this.aboard(party)) if (o.id !== p.id) this.emitToast(`${p.name}님이 ${CATS[job].icon} ${CATS[job].name} 장비를 챙겼어요.`, o.id);
+    if (party && party.layer === p.layer && !party.fell) for (const o of this.aboard(party)) if (o.id !== p.id) this.emitToast(`${p.name}님이 ${CATS[job].icon} ${CATS[job].job}의 장비를 챙겼어요.`, o.id);
     // 처음 온 사람은 여기서부터 배운다.
     if (this.nights.lessons && learned === undefined) this.setLesson(p, 0);
     return true;

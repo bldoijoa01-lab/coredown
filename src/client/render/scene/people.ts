@@ -1,6 +1,6 @@
 import { NameTag } from '../nameTag';
 import { Sprite } from 'pixi.js';
-import { CABIN, CABIN_THINGS, type GameSimulation } from '../../../core';
+import { CABIN, CABIN_THINGS, DODAM, type GameSimulation } from '../../../core';
 import { PlayerMotion } from '../motion';
 import { HeldEquipment } from '../heldEquipment';
 import type { PlayerState } from '../../../core/simulation/playerState';
@@ -71,6 +71,26 @@ export abstract class ScenePeople extends SceneAim {
       const off = this.flight.tear === undefined ? null : this.stage.swept(at.x, at.y); if (off) { at.x += off.x; at.y += off.y; }
       sprite.position.set(at.x * TILE_PX, (at.y + 0.12) * TILE_PX); sprite.zIndex = (at.y + 0.12) * 100;
     }
+  }
+
+  private dodam: Sprite | null = null;
+  /** 관제실 안이나 기지에 있는 도담. 따라올 때는 걷고, 서 있을 때는 가까운 사람을 본다. */
+  protected syncDodam(sim: GameSimulation, dt: number): void {
+    const body = sim.player.layer === 0 ? sim.nights?.dodam?.body : undefined;
+    if (!body) { this.dodam?.destroy(); this.dodam = null; return; }
+    const fresh = !this.dodam, sprite = this.dodam ??= this.actors.addChild(new Sprite());
+    const was = { x: sprite.x / TILE_PX, y: sprite.y / TILE_PX - 0.12 }, jump = fresh || Math.hypot(body.x - was.x, body.y - was.y) > 6, k = jump ? 1 : 1 - Math.exp(-10 * dt);
+    const x = was.x + (body.x - was.x) * k, y = was.y + (body.y - was.y) * k, speed = jump ? 0 : Math.hypot(x - was.x, y - was.y) / Math.max(dt, 0.001);
+    const s = personOf(sprite, { id: 'dodam', color: '#e08347', visorColor: '#5a3324', outfit: [0, 0, 0, 0, 0] }), walking = speed > 0.4;
+    s.time = this.animTime; s.moving += ((walking ? 1 : 0) - s.moving) * (1 - Math.exp(-10 * dt)); if (walking) s.walk += dt * 12;
+    const near = Math.hypot(sim.player.x - x, sim.player.y - y) < 5, want = walking ? Math.atan2(y - was.y, x - was.x) : near ? Math.atan2(sim.player.y - y, sim.player.x - x) : 1.57;
+    s.heading += Math.atan2(Math.sin(want - s.heading), Math.cos(want - s.heading)) * (1 - Math.exp(-8 * dt));
+    sprite.position.set(x * TILE_PX, (y + 0.12) * TILE_PX); sprite.zIndex = (y + 0.12) * 100;
+  }
+  /** 관제실의 바닥과 살림. */
+  protected dodamRoom(sim: GameSimulation): { id: string; kind: string; x: number; y: number }[] {
+    const d = sim.nights?.dodam;
+    return d && d.step >= DODAM.TRACES ? [{ id: 'dodam-office', kind: 'office', x: d.x + 0.5, y: d.y + 0.5 }] : [];
   }
 
   protected syncPlayerVisual(sim: GameSimulation, dt: number): void {

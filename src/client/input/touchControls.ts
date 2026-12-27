@@ -26,8 +26,8 @@ export function nearestInteractable(sim: GameSimulation): { x: number; y: number
       if (!sim.world.isInBounds({ x, y, layer: p.layer })) continue;
       const object = sim.world.getTile({ x, y, layer: p.layer }).object;
       const tile = sim.world.getTile({ x, y, layer: p.layer });
-      // 채집을 익히기 전에는 잠긴 장비함보다 곁의 화단을 고른다.
-      if (object === TileObjectType.CabinLocker && sim.lessonOf() === 'gather') continue;
+      // 인사를 마치기 전에는 잠긴 장비함보다 곁의 사람을 고른다.
+      if (object === TileObjectType.CabinLocker && sim.lessonOf() === 'talk') continue;
       if (!isInteractable(object) && !(tile.objectHp < tile.objectMaxHp && getObjectDefinition(object).isPlayerBuilt)) continue;
       const distance = (x + .5 - p.x) ** 2 + (y + .5 - p.y) ** 2;
       if (distance <= bestDistance) { best = { x: x + .5, y: y + .5 }; bestDistance = distance; }

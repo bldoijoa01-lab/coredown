@@ -1,5 +1,5 @@
 import { ANIMALS, isAnimal } from '../core/simulation/wildlife';
-import { CABIN, cabinThingAt } from '../core';
+import { CABIN } from '../core';
 import { castOf, Narrator } from './audio/narrator';
 import { StoryLine } from './ui/story';
 import { DayBanner } from './ui/dayBanner';
@@ -1113,14 +1113,12 @@ async function bootstrap(): Promise<void> {
     const autoAim = touchInteract && getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind !== ToolKind.Wrench
       ? nearestInteractable(sim) ?? nearestGatherable(sim, KEY_GATHER_RANGE) : null;
     let frameInput = autoAim ? { ...polled, aimWorldX: autoAim.x, aimWorldY: autoAim.y } : polled;
-    // 구조선에서 말을 걸고 살펴보고 장비함을 여는 것은 화면이 맡는다. 건네받는 물건만 규칙으로 보낸다.
+    // 구조선에서 말을 걸고 살펴보고 장비함을 여는 것은 화면이 맡는다. 건네받는 물건과 인사만 규칙으로 보낸다.
     if (inSession && (frameInput.interactPressed || frameInput.primaryPressed) && sim.inCabin() && !cinematic) {
-      // 실습대의 나무·풀·바위는 땅에서와 똑같이 캔다.
-      const plant = hud.hasBlockingPanel() || cabinThingAt(frameInput.aimWorldX, frameInput.aimWorldY) || sim.lockerAt(Math.floor(frameInput.aimWorldX), Math.floor(frameInput.aimWorldY), sim.player.layer) !== null ? null : pointedGatherable(sim, frameInput.aimWorldX, frameInput.aimWorldY);
-      if (plant) hud.closeCabinTalk();
-      const gift = plant ? { x: frameInput.aimWorldX, y: frameInput.aimWorldY } : hud.hasBlockingPanel() ? null : hud.pressCabin(sim, frameInput.aimWorldX, frameInput.aimWorldY);
+      const gift = hud.hasBlockingPanel() ? null : hud.pressCabin(sim, frameInput.aimWorldX, frameInput.aimWorldY);
       frameInput = { ...frameInput, interactPressed: !!gift, primaryPressed: false, primaryHeld: false, ...(gift ? { aimWorldX: gift.x, aimWorldY: gift.y } : {}) };
     }
+    if (inSession && frameInput.interactPressed && !cinematic) hud.pressDodam(sim, frameInput.aimWorldX, frameInput.aimWorldY);
     if (inSession && !sim.inCabin()) frameInput = clickToGather(sim, frameInput);
     // 건물을 들고 있으면 놓을 자리를 미리 보여 준다.
     const holding = inSession ? buildingForItem(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id) : undefined;
@@ -1276,7 +1274,7 @@ async function bootstrap(): Promise<void> {
     const wading = shore > 0 && !!landscape()?.isWater(player.x, player.y);
     sfx.updateSteps(dt, inSession && !blocked && sim.player.isMoving && !sim.player.isDashing && up, footingOf(under.ground, wading));
 
-    if (inSession) { renderer.render(dt, frameInput.aimWorldX, frameInput.aimWorldY); settle(sim); }
+    if (inSession) { renderer.lookAt = hud.jobView(sim); renderer.render(dt, frameInput.aimWorldX, frameInput.aimWorldY); settle(sim); }
     // 로딩 화면 뒤에서 도담이 먼저 말하거나 알림이 지나가지 않게 한다.
     if (!loading.visible) hud.update(dt, false, inSession && !blocked && renderer.showSignalOverlay
       ? sim.getAimedTile(frameInput.aimWorldX, frameInput.aimWorldY) : undefined,

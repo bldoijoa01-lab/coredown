@@ -40,6 +40,11 @@ export class PixiRenderer extends SceneOverlays {
   /** 구조선 객실의 불빛과 창밖. */
   private lookUp = 0;
   /** 구조선의 칸 사이 문이 움직이기 시작할 때. */
+  /** 화면이 다가가 비출 곳(직업 고르기). 없으면 나를 따라간다. */
+  public lookAt: { x: number; y: number } | null = null;
+  private lookedAt = { x: 0, y: 0 };
+  private leanIn = 0;
+
   public onDoor: ((x: number, open: boolean) => void) | null = null;
   private tension = 1;
   /** 첫 밤의 어둠과 눈. */
@@ -228,6 +233,7 @@ export class PixiRenderer extends SceneOverlays {
     this.flight.view.visible = cabin;
     if (cabin) this.flight.update(dt, sim.player.x);
     this.syncCrew(cabin, sim, dt);
+    this.syncDodam(sim, dt);
     this.nightWatch.update(sim, dt, (x, y) => this.rise(x, y));
     this.quiet = this.nightWatch.act !== null;
     let viewX = this.camX;
@@ -238,7 +244,11 @@ export class PixiRenderer extends SceneOverlays {
     this.closeUp += ((cabin ? Math.min(1.3, viewH / (12.4 * TILE_PX * TILT * this.zoom)) * (this.flight.tear === undefined ? 1 : 0.84) : 1) - this.closeUp) * Math.min(1, dt * (this.flight.tear !== undefined ? 0.8 : cabin ? 6 : 0.7));
     this.tension += (this.nightWatch.closeUp - this.tension) * Math.min(1, dt * 0.9);
     if (this.descending) { this.descent = Math.min(1, this.descent + dt / 2.1); if (this.descent >= 1) this.descending = false; }
-    let zoom = this.zoom * this.closeUp * this.tension * (1 - 0.34 * (1 - this.descent) ** 3);
+    // 직업을 고르는 동안에는 연 장비함 쪽으로 다가간다.
+    if (this.lookAt) this.lookedAt = this.lookAt;
+    this.leanIn += ((this.lookAt ? 1 : 0) - this.leanIn) * Math.min(1, dt * 3.2);
+    viewX += (this.lookedAt.x - viewX) * this.leanIn; viewY += (this.lookedAt.y - viewY) * this.leanIn;
+    let zoom = this.zoom * (1 + 0.4 * this.leanIn) * this.closeUp * this.tension * (1 - 0.34 * (1 - this.descent) ** 3);
     if (this.landing) {
       const frame = this.landing.update(dt,
         { x: sim.player.x * TILE_PX, y: (sim.player.y + 0.15) * TILE_PX });
@@ -341,7 +351,8 @@ export class PixiRenderer extends SceneOverlays {
     const { structures } = this.stage, plan = this.buildPreview, spec = plan && findBuilding(plan.buildingId), { player } = sim;
     structures.preview(plan && spec ? { object: spec.object, ...(spec.kind ? { kind: spec.kind } : {}), ...(spec.size ? { size: spec.size } : {}), x: plan.x, y: plan.y, ok: !sim.buildProblem(plan.buildingId, { x: plan.x, y: plan.y, layer: player.layer }) } : null);
     structures.place(player.layer !== 0 ? [] : [
-      ...sim.siteMarks.filter((m) => Math.hypot(m.x - view.x, m.y - view.y) < 40).map((m) => ({ id: `s${m.index}:${m.x}:${m.y}`, kind: m.kind, x: m.x, y: m.y })),
+      ...sim.siteMarks.filter((m) => m.kind !== 'dodam' && Math.hypot(m.x - view.x, m.y - view.y) < 40).map((m) => ({ id: `s${m.index}:${m.x}:${m.y}`, kind: m.kind, x: m.x, y: m.y })),
+      ...this.dodamRoom(sim),
       ...sim.dayEvents.map((e) => ({ id: `e${e.id}`, kind: e.kind, x: e.x, y: e.y })),
     ]);
     this.stage.lampScale = (sim.hasCard('dim') ? CARD_FX.DIM_LIGHT : 1) * (this.atmosphere.effectsEnabled ? this.nightWatch.lamp : 1);

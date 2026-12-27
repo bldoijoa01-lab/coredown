@@ -91,7 +91,11 @@ export abstract class HudState {
   protected radioStory = false;
   /** 도담과 교신한 때(배우는 동안이나 첫 밤). 없으면 끊기는 장면도 없다. */
   protected dodamHeard: 'lesson' | 'night' | null = null;
+  /** 한 줄씩 넘기는 교신. `lost`는 마지막에 끊긴다. */
   protected dodamLost: { at: number; rest: number; cut: number; over: boolean } | null = null;
+  /** 도담 찾기에서 방금 이른 곳(처음 볼 때는 undefined)과, 지금 들리는 말. */
+  protected dodamAt: string | undefined;
+  protected dodamWord: { title: string; line: string; rest: number } | null = null;
   protected radioLater = false;
   protected readonly advancements: AdvancementTree;
   protected readonly handbook: Handbook;

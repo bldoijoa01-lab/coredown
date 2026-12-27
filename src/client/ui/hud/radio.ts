@@ -1,8 +1,8 @@
 import { isTouchDevice } from '../../input/touchControls';
 import { isKeyboardMode } from '../../input/keyboardAim';
 import { TIP_MATERIALS } from '../materialHints';
-import { RADIO_CALLER, hasStarterGear, growthTask, starterTask, partyTask, lessonTask, NIGHT_WORDS, LOST_WORDS, type StarterTask } from '../starterTask';
-import { firstNightAct, openedByCore, openedByEra, ItemId, type GameSimulation, ADVANCEMENTS, advancementFlag } from '../../../core';
+import { RADIO_CALLER, hasStarterGear, growthTask, starterTask, partyTask, lessonTask, NIGHT_WORDS, LOST_WORDS, DODAM_WORDS, type StarterTask } from '../starterTask';
+import { DODAM, dodamPhase, firstNightAct, openedByCore, openedByEra, ItemId, type GameSimulation, ADVANCEMENTS, advancementFlag } from '../../../core';
 import { deviceWording, RADIO_INCOMING_SEC, RADIO_TUCK_SEC, RADIO_CHARS_PER_SEC } from './shared';
 import { HudState } from './state';
 
@@ -21,7 +21,7 @@ export abstract class HudRadio extends HudState {
       this.radioHeard.clear();
       this.radioText = '';
       this.radioTask = null;
-      this.dodamLost = null; this.dodamHeard = null;
+      this.dodamLost = null; this.dodamHeard = null; this.dodamAt = undefined; this.dodamWord = null;
       this.starterSig = '';
       try { this.geared = localStorage.getItem(key) === '1'; } catch { this.geared = false; }
     }
@@ -60,29 +60,31 @@ export abstract class HudRadio extends HudState {
     const handover = !nights || !sim.coreCoord || (nights.night <= 1 && level <= 1) ? null : growthTask({
       coreLevel: level, turrets: sim.turrets.size, labs: sim.researchStations.size, flags: sim.guideFlags,
       minerBuilt: sim.miners.size > 0, minerLinked: sim.minerLinked, count: (id) => sim.teamCount(id),
-      era: sim.era, rocketBuilt: !!sim.rocketState,
+      era: sim.era, rocketBuilt: !!sim.rocketState, dodamHome: nights.dodam?.home !== undefined,
     });
     const step = sim.inCabin() && sim.jobOf() ? null : sim.lessonOf(), night = sim.isNight() && sim.player.layer <= 0;
     const mates = sim.waitingForParty();
     const lesson = mates ? partyTask(mates.ready, mates.total) : step && !(step === 'job' && !sim.inCabin() && (night || this.jobPanel.wasAsked)) ? lessonTask({ step, night, training: sim.player.layer > 0, base: !!sim.coreCoord, progress: sim.lessonProgress(), moved: this.walked, crates: sim.player.layer > 0 ? 0 : sim.cargoCratesLeft, count: (id) => sim.teamCount(id) }) : null;
     const act = firstNightAct(sim), hush = act && NIGHT_WORDS[act];
-    // 도담과 교신하며 지낸 사람만 끊기는 순간을 겪는다. 배우는 중이거나 습격 중에는 기다린다.
+    // 도담과 교신하며 지낸 사람만 끊기는 순간을 겪는다. 배우는 중이거나 습격 중에는 기다리고, 이미 찾으러 나선 팀에 온 사람에게는 건너뛴다.
     const gone = (nights?.night ?? 1) > 1;
     if (lesson && sim.player.layer <= 0) this.dodamHeard ??= 'lesson';
     if (act) this.dodamHeard = 'night';
-    if (gone && this.dodamHeard && !this.dodamLost && !lesson && !act && !night) this.dodamLost = { at: this.dodamHeard === 'night' ? 0 : 1, rest: 0, cut: 0, over: false };
+    if (gone && this.dodamHeard && !nights?.dodam && !this.dodamLost && !lesson && !act && !night) this.dodamLost = { at: this.dodamHeard === 'night' ? 0 : 1, rest: 0, cut: 0, over: false };
     const lost = this.dodamLost && !this.dodamLost.over && sim.player.isAlive ? this.dodamLost : null, cut = !!lost && lost.at >= LOST_WORDS.length;
     this.starterCard.classList.toggle('cut-off', cut);
-    const task = lesson ?? (sim.player.layer > 0 ? null : (lost ? word(cut ? '신호 없음' : '도담의 교신', cut ? '치직…… 치지직……' : LOST_WORDS[lost.at]!) : null) ?? alarm ?? (hush ? word(...hush) : null) ?? early ?? handover);
-    this.radioLater = !early && !lesson && !lost;
-    this.radioStory = !!lesson || !!hush || !!lost;
+    this.watchDodam(sim);
+    const heard = lost || lesson ? null : this.dodamWord, home = nights?.dodam?.home !== undefined;
+    const task = lesson ?? (sim.player.layer > 0 ? null : (lost ? word(cut ? '신호 없음' : '도담의 교신', cut ? '치직…… 치지직……' : LOST_WORDS[lost.at]!) : null) ?? (heard ? word(heard.title, heard.line) : null) ?? alarm ?? (hush ? word(...hush) : null) ?? early ?? handover);
+    this.radioLater = !early && !lesson && !lost && !heard;
+    this.radioStory = !!lesson || !!hush || !!lost || !!heard;
     this.starterCard.hidden = !task || this.jobPanel.isOpen || this.skillPanel.isOpen || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
-    const now = performance.now(), kind = !task ? '' : lesson ? 'lesson' : lost ? 'lost' : task === early ? 'early' : '', was = this.radioTask, cabin = sim.inCabin();
+    const now = performance.now(), kind = !task ? '' : lesson ? 'lesson' : lost ? 'lost' : heard ? 'heard' : task === early ? 'early' : '', was = this.radioTask, cabin = sim.inCabin();
     if (now < this.radioDoneUntil) return;
     // 도담이 아직 말하는 중인지. 소리를 끈 사람에게는 읽을 틈을 준다.
     const talking = this.radioElapsed > 0 && this.radioElapsed < Infinity && (now < this.radioUntil || this.actions.voiceOf?.() === 'dodam');
     // 할 일을 끝냈다: 하던 말을 부드럽게 접고 체크 표시를 잠깐 보인 뒤 다음 말로 잇는다.
-    if (task && was && kind && was.kind === kind && was.title !== task.title && task.step >= was.step && kind !== 'lost' && (!cabin || !!task.quick) && !(kind === 'early' && night) && !this.starterCard.hidden) {
+    if (task && was && kind && was.kind === kind && was.title !== task.title && task.step >= was.step && kind !== 'lost' && kind !== 'heard' && (!cabin || !!task.quick) && !(kind === 'early' && night) && !this.starterCard.hidden) {
       const cutting = talking || !!this.actions.voiceOf?.();
       this.radioQuick = cutting ? task.quick ?? '' : '';
       if (cutting) this.actions.onRadioCut?.();
@@ -95,7 +97,8 @@ export abstract class HudRadio extends HudState {
     }
     // 같은 할 일 안에서 말만 달라졌으면 하던 말을 마저 한다. 할 일의 이름과 재료는 바로 바뀐다.
     const hold = !!task && talking && kind === 'lesson' && was?.kind === kind && task.how !== this.radioHow && !!this.radioText && (cabin || was.title === task.title);
-    const sig = JSON.stringify([task, step, isKeyboardMode(), hold]);
+    const quest = heard || lost || lesson ? '' : dodamQuest(sim);
+    const sig = JSON.stringify([task, quest, home, step, isKeyboardMode(), hold]);
     if (sig === this.starterSig) return;
     this.starterSig = sig;
     if (!task) return;
@@ -120,7 +123,7 @@ export abstract class HudRadio extends HudState {
     const head = make('div', '', 'radio-head');
     const face = make('span', '', 'radio-face'); face.setAttribute('aria-hidden', 'true');
     const who = make('small', '', 'radio-caller');
-    const memo = !lesson && !lost && gone;
+    const memo = !lesson && !lost && !heard && gone && (!home || task === alarm);
     this.starterCard.classList.toggle('memo', memo);
     who.append(make('b', !memo ? RADIO_CALLER : task === alarm ? '함선 AI' : '도담이 남긴 메모'), make('span', memo ? '눌러서 접기·펴기' : lost ? (cut ? '연결 끊김' : '교신 중') : lesson ? (sim.player.layer > 0 ? '교신 중' : `배우기 ${task.step}/${task.total}`) : task.total ? `교신 ${task.step}/${task.total}` : '교신 · 눌러서 접기·펴기'));
     const signal = make('span', '', 'radio-signal'); signal.setAttribute('aria-hidden', 'true');
@@ -137,6 +140,7 @@ export abstract class HudRadio extends HudState {
     if (task === handover && (coreNext.length || eraNext.length)) {
       bubble.append(make('small', `다음에 열리는 것 · ${coreNext.length ? `코어 Lv.${level + 1}` : `${sim.era + 1}시대`}: ${(coreNext.length ? coreNext : eraNext).join(', ')}`, 'radio-next'));
     }
+    if (quest) bubble.append(make('small', quest, 'radio-next'));
     if (task.craft) {
       const open = make('button', isTouchDevice() ? '제작 창 열기' : '제작 창 열기 (C)', 'hud-control') as HTMLButtonElement;
       open.type = 'button';
@@ -157,7 +161,7 @@ export abstract class HudRadio extends HudState {
   /** 수신 표시가 잠깐 뜬 뒤 글자가 차례로 찍힌다. 카드가 가려졌거나 착륙 연출 중에는 기다린다. */
   /** 첫 만남 팁. 교신이 찍히는 중이거나 창이 열려 있으면 기다린다. */
   protected updateTips(sim: GameSimulation, dt: number): void {
-    const busy = this.hasBlockingPanel() || !!document.querySelector('.intro-cut:not(.out), .flight-title:not([hidden])') ||
+    const busy = this.hasBlockingPanel() || this.cabinTalk.isOpen || !!document.querySelector('.intro-cut:not(.out), .flight-title:not([hidden])') ||
       this.starterCard.classList.contains('talking') || this.starterCard.classList.contains('incoming');
     this.tips.update(Math.max(dt, 0.08), {
       hasCore: !!sim.coreCoord, shipBase: sim.hasShipBase, turrets: sim.turrets.size,
@@ -190,9 +194,30 @@ export abstract class HudRadio extends HudState {
     if ((lost.rest += dt) > (lost.at === LOST_WORDS.length - 1 ? 0.15 : 0.9)) { lost.at++; lost.rest = 0; }
   }
 
+  /** 도담 찾기가 한 걸음 나아갈 때마다 그 자리에서 들리는 말과 나레이션을 꺼낸다. 처음 본 상태에서는 말하지 않는다. */
+  private watchDodam(sim: GameSimulation): void {
+    if (!sim.nights) return;
+    const d = sim.nights.dodam, at = !d ? 'none' : d.home !== undefined ? 'home' : d.body ? 'open' : d.knock !== undefined ? 'knock' : d.seen ? 'room' : String(d.step), was = this.dodamAt;
+    if (at === was) return;
+    this.dodamAt = at;
+    if (was === undefined) return;
+    const words = DODAM_WORDS[at], cue = { 0: 'signal', room: 'room', home: 'home' }[at];
+    if (words) { this.dodamWord = { title: words[0], line: words[1], rest: 0 }; if (at !== 'open') this.actions.onRadioLost?.(); }
+    if (cue) this.actions.onStory?.(cue);
+  }
+
+  /** 들리는 말을 다 하면 잠깐 남겼다가 접는다. */
+  private tickHeard(dt: number): void {
+    const heard = this.dodamWord;
+    if (!heard || this.radioTask?.kind !== 'heard' || this.radioText !== heard.line) return;
+    if (this.radioElapsed < RADIO_INCOMING_SEC + this.radioText.length / RADIO_CHARS_PER_SEC || performance.now() < this.radioUntil || this.actions.voiceOf?.() === 'dodam') return;
+    if ((heard.rest += dt) > 2) this.dodamWord = null;
+  }
+
   protected tickRadio(dt: number): void {
     if (this.starterCard.hidden || !this.radioText || performance.now() < this.radioDoneUntil || document.querySelector('.intro-cut:not(.out)')) return;
     this.tickLost(dt);
+    this.tickHeard(dt);
     if (this.radioElapsed >= RADIO_INCOMING_SEC + this.radioText.length / RADIO_CHARS_PER_SEC) {
       // 긴 목표는 잠시 뒤 접어 화면을 비워 둔다.
       if (this.radioLater && this.radioIdle < RADIO_TUCK_SEC && (this.radioIdle += dt) >= RADIO_TUCK_SEC) this.starterCard.classList.add('tucked');
@@ -225,4 +250,14 @@ export abstract class HudRadio extends HudState {
     this.starterCard.classList.toggle('incoming', !still && this.radioElapsed < RADIO_INCOMING_SEC);
     this.starterCard.classList.toggle('talking', count < this.radioText.length);
   }
+}
+
+/** 할 일 밑에 붙는 도담 찾기의 다음 걸음. */
+function dodamQuest(sim: GameSimulation): string {
+  const d = sim.nights?.dodam;
+  if (!d) return '';
+  return {
+    trace: `도담 찾기 · 지도의 ‘약한 신호’로 가기 (${d.step + 1}/${DODAM.TRACES})`, room: '도담 찾기 · 지도의 ‘관제실’로 가서 문 두드리기', siege: '도담 찾기 · 문 앞에서 버티기',
+    meet: '도담 찾기 · 관제실 안의 도담에게 말 걸기', walk: '도담 찾기 · 도담을 기지까지 데려가기', home: '',
+  }[dodamPhase(d)];
 }
