@@ -317,7 +317,7 @@ async function bootstrap(): Promise<void> {
   const welcome = (kind: 'crash' | 'ship'): void => {
     const sim = transport.getSimulation();
     if (sim.player.layer > 0) return;
-    if (!sim.needsTraining()) { whenSettled(() => land(kind)); return; }
+    if (!sim.needsTraining()) { if (settling && kind === 'crash') settling.story = true; whenSettled(() => land(kind)); return; }
     askTraining();
   };
   const askTraining = (): void => { trainingAskedAt = performance.now(); transport.requestTraining(); };
@@ -338,7 +338,7 @@ async function bootstrap(): Promise<void> {
     if (sim.needsTraining() && sim.player.isAlive && performance.now() - trainingAskedAt > 2000) askTraining();
   };
   /** 들어간 월드의 땅과 건물이 다 만들어질 때까지. 그동안 로딩 화면이 덮고, 솔로는 멈춰 있다. */
-  let settling: { readonly at: number; frames: number; readonly after: (() => void)[] } | null = null;
+  let settling: { readonly at: number; frames: number; /** 컷신으로 이어진다. */ story?: boolean; readonly after: (() => void)[] } | null = null;
   /** 로딩 화면이 걷힌 뒤에 한다. 이미 걷혔으면 바로 한다. */
   const whenSettled = (act: () => void): void => { if (settling) settling.after.push(act); else act(); };
   const settle = (sim: GameSimulation): void => {
@@ -352,10 +352,13 @@ async function bootstrap(): Promise<void> {
     if (waited < 15 && (made < 1 || filming || boarding && waited < 8 || settling.frames < 4 || waited < 0.8)) return;
     settling.frames = -1;
     const mine = settling;
-    void loading.finish().then(() => {
+    // 이야기로 이어질 때는 어두워지고, 땅으로 이어질 때는 섬에 다가가듯 내려앉는다.
+    const dark = mine.story || sim.inCabin();
+    if (dark) renderer.descend(false);
+    void loading.finish(dark ? 'dark' : profile.shake ? 'dive' : 'soft', () => { if (!dark) renderer.descend(profile.shake); }).then(() => {
       if (settling !== mine) return;
-      settling = null; renderer.loading = false;
-      if (sim.player.layer === 0) arrive();
+      settling = null; renderer.loading = false; hudRoot.classList.remove('hovering');
+      if (!dark) { hudRoot.classList.add('landing-in'); setTimeout(() => hudRoot.classList.remove('landing-in'), 900); }
       for (const act of mine.after) act();
     });
   };
@@ -401,6 +404,8 @@ async function bootstrap(): Promise<void> {
     // 끊겼다가 다시 이어질 때는 싸우는 중일 수 있어 화면을 덮지 않는다.
     if (loading.visible) { loading.commit(); loading.reach(0.4, '땅을 펼치는 중'); settling = { at: performance.now(), frames: 0, after: [] }; }
     renderer.loading = !!settling;
+    hudRoot.classList.toggle('hovering', !!settling);
+    if (settling) renderer.hover(); else renderer.descend(false);
     renderer.bindSimulation(sim);
     inSession = true;
     if (title.isOpen && !settling) arrive();
@@ -996,7 +1001,7 @@ async function bootstrap(): Promise<void> {
   async function leaveToTitle(): Promise<void> {
     if (inSession && shouldPersistLocally()) await saveCurrentWorld('manual', true);
     reconnecting = 0;
-    settling = null; loading.hide();
+    settling = null; loading.hide(); hudRoot!.classList.remove('hovering');
     updateDismissed = false;
     notice.hide('connection');
     inSession = false; transport.dispose(); hud.closePanels(); session.close(); title.show(true);
@@ -1269,7 +1274,7 @@ async function bootstrap(): Promise<void> {
   loading.reach(0.95, '메인 화면을 여는 중');
   await titleArt();
   // 새 버전으로 바꾼 뒤 하던 곳으로 돌아가는 중이면 그쪽에서 걷는다.
-  if (!settling && (inSession || !reconnecting)) await loading.finish();
+  if (!settling && (inSession || !reconnecting)) await loading.finish('soft');
 }
 
 /** 메인 화면 그림이 다 그려질 때까지 기다린다. 그림이 늦어도 오래 붙잡지 않는다. */

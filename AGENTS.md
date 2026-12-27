@@ -435,6 +435,7 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 - 틀과 모양은 `index.html`의 `#loading-screen`에 있고, 작은 `boot.ts`가 먼저 섬(`pile.ts`, 층을 쌓은 도트)을 띄운 뒤 `main.ts`를 받는다. 그래서 `loading/`과 `boot.ts`에서는 게임 코드(`src/core`, 3D)를 불러오지 않는다.
 - 월드로 들어가는 길은 `main.ts`의 `enter`(방 참가는 취소할 수 있는 `enterRoom`)로 감싼다. `switchTransport` 뒤에는 `settle`이 땅과 건물(`renderer.readiness`)을 기다렸다 걷고, 그 뒤에 할 일(토스트·착륙 장면·창)은 `whenSettled`로 미룬다.
 - 덮고 있는 동안 `renderer.loading`이 땅과 건물을 서둘러 만든다. 솔로는 멈추고 협동은 흐른다. 15초가 지나면 덜 됐어도 연다. 플레이하다 끊겨 다시 이을 때는 덮지 않는다.
+- 걷히는 법(`Leave`, 같은 날 사용자 '뚝 끊기는 느낌')은 셋이다: 땅으로 내려앉는 `dive`(게임 쪽은 `renderer.hover`·`descend`가 멀리서 다가간다), 컷신 앞의 `dark`, 메인 화면과 '화면 흔들림'을 끈 사람의 `soft`. 시간은 `LEAVING`과 `index.html`의 움직임을 함께 맞춘다. 상태창은 그동안 `.hovering`으로 숨기고 내려앉은 뒤 띄운다.
 
 능력치(2026-12-27 사용자 요청 '더 많은 스탯', `abilities.ts`). 값은 초안이다.
 

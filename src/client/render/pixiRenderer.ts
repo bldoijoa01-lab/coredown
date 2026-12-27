@@ -45,6 +45,8 @@ export class PixiRenderer extends SceneOverlays {
   public readonly nightWatch = new NightWatch();
   private storyTime = 1;
   private closeUp = 1;
+  /** 로딩 화면에서 이어 내려앉는 중: 0은 멀리서 기다림, 1은 다 내려앉음. */
+  private descent = 1;
 
   /** 함선이 접히기 시작한 지 지난 시간(초)과 마지막으로 알린 단계. */
   private folding = -1;
@@ -179,6 +181,10 @@ export class PixiRenderer extends SceneOverlays {
   /** 로딩 화면이 덮고 있는 동안. 땅과 건물을 서둘러 만들고, 느려도 그림의 단계를 낮추지 않는다. */
   public get loading(): boolean { return this.stage.hurry; }
   public set loading(on: boolean) { this.stage.hurry = on; this.slowSec = 0; }
+  /** 로딩 화면 뒤에서 멀찍이 물러나 기다린다. 이어서 `descend`를 부르면 땅으로 내려앉는다. */
+  public hover(): void { this.descent = 0; this.descending = false; }
+  public descend(smooth: boolean): void { this.descending = smooth; if (!smooth) this.descent = 1; }
+  private descending = false;
   public get readiness(): number { return this.stage.readiness; }
 
   public jolt(power: number): void { this.shakeIntensity = Math.max(this.shakeIntensity, power); }
@@ -231,7 +237,8 @@ export class PixiRenderer extends SceneOverlays {
     // 시작 이야기에서는 바짝 당겨 보이다가(낮은 화면에서도 창은 다 보이게), 눈을 뜬 뒤 천천히 물러난다.
     this.closeUp += ((cabin ? Math.min(1.3, viewH / (12.4 * TILE_PX * TILT * this.zoom)) * (this.flight.tear === undefined ? 1 : 0.84) : 1) - this.closeUp) * Math.min(1, dt * (this.flight.tear !== undefined ? 0.8 : cabin ? 6 : 0.7));
     this.tension += (this.nightWatch.closeUp - this.tension) * Math.min(1, dt * 0.9);
-    let zoom = this.zoom * this.closeUp * this.tension;
+    if (this.descending) { this.descent = Math.min(1, this.descent + dt / 2.1); if (this.descent >= 1) this.descending = false; }
+    let zoom = this.zoom * this.closeUp * this.tension * (1 - 0.34 * (1 - this.descent) ** 3);
     if (this.landing) {
       const frame = this.landing.update(dt,
         { x: sim.player.x * TILE_PX, y: (sim.player.y + 0.15) * TILE_PX });
