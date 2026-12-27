@@ -49,7 +49,7 @@ const NAMES: Partial<Record<ItemId, string>> = {
   [ItemId.Twig]: '나뭇가지', [ItemId.Pebble]: '잔돌', [ItemId.Wood]: '목재', [ItemId.Stone]: '돌', [ItemId.Fiber]: '섬유', [ItemId.CopperOre]: '붉은 크리스탈',
 };
 
-const SPEARS = [ItemId.WoodSpear, ItemId.CopperSword, ItemId.IronSword, ItemId.BattleAxe, ItemId.Club, ItemId.Bow, ItemId.StormSpear, ItemId.FrostBlade, ItemId.BurstRifle, ItemId.GreatSword];
+export const SPEARS = [ItemId.WoodSpear, ItemId.CopperSword, ItemId.IronSword, ItemId.BattleAxe, ItemId.Club, ItemId.Bow, ItemId.StormSpear, ItemId.FrostBlade, ItemId.BurstRifle, ItemId.GreatSword];
 const PICKAXES = [ItemId.StonePickaxe, ItemId.CopperPickaxe, ItemId.IronPickaxe, ItemId.BronzePickaxe, ItemId.ResonantPickaxe];
 const HATCHETS = [ItemId.StoneAxe, ItemId.CopperAxe, ItemId.IronAxe];
 const KNIVES = [ItemId.StoneKnife, ItemId.IronKnife];

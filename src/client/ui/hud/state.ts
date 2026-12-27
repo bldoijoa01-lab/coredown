@@ -75,6 +75,8 @@ export abstract class HudState {
   protected starterSig = '';
   /** 지금 받는 무전. 같은 말이면 재료 숫자가 바뀌어도 다시 찍지 않는다. */
   protected radioText = '';
+  /** 조작 이름을 기기에 맞게 바꾸기 전의 말. 녹음은 이 글로 찾는다. */
+  protected radioHow = '';
   /** 이번 월드에서 이미 들려준 교신. 상황이 오가도 처음부터 다시 말하지 않는다. */
   protected readonly radioHeard = new Set<string>();
   protected radioElapsed = 0;
@@ -342,7 +344,7 @@ export abstract class HudState {
       choose: (job) => { this.transport.requestChooseJob(job); this.update(0, true); },
       beforeOpen: () => this.closePanels(),
     });
-    this.cabinTalk = new CabinTalk(this.root, { char: (char) => this.actions.onRadioChar?.(char), open: (id) => this.actions.onCabin?.(id), line: (text, person) => this.actions.onCabinLine?.(text, person) });
+    this.cabinTalk = new CabinTalk(this.root, { char: (char) => this.actions.onRadioChar?.(char), open: (id) => this.actions.onCabin?.(id), line: (text, who) => this.actions.onCabinLine?.(text, who) });
     topRight.append(this.dawnPanel.button);
     this.relicCard = new RelicCard(this.root, () => this.actions.onRelicFound?.());
     this.dockActions.append(handbookButton, advancementButton, this.bagButton, menuButton);

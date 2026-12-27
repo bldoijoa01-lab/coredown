@@ -1,64 +1,96 @@
-/** 말하는 이. 같은 음성이라도 높이와 빠르기를 달리해 구별한다. */
-export type Speaker = 'story' | 'dodam' | 'crew';
-const TONE: Record<Speaker, { readonly pitch: number; readonly rate: number }> = {
-  story: { pitch: 0.78, rate: 0.9 }, dodam: { pitch: 1.18, rate: 1.08 }, crew: { pitch: 0.95, rate: 1.15 },
-};
-/** 또렷한 음성일수록 앞에 오게 하는 낱말. */
-const BETTER = [/natural|neural|premium|enhanced|향상/i, /google|siri/i, /online/i];
+/// <reference types="vite/client" />
+/** 말하는 이. 사람마다 목소리가 다르다. `lost`는 실종된 첫 개척단의 교신이다. */
+export type Cast = 'story' | 'dodam' | 'lost' | 'ai' | 'narae' | 'harin' | 'maru' | 'bori' | 'kang' | 'duri';
 
-interface Voice { readonly name: string; readonly lang: string }
-/** 한국어 음성을 좋은 것부터 고른다. 없으면 빈 배열이고, 그때는 자막만 나온다. */
-export function koreanVoices<T extends Voice>(voices: readonly T[]): T[] {
-  const rank = (v: T): number => { const k = BETTER.findIndex((r) => r.test(v.name)); return k < 0 ? BETTER.length : k; };
-  return voices.filter((v) => /^ko\b/i.test(v.lang.replace('_', '-'))).sort((a, b) => rank(a) - rank(b));
+/** 장면의 대사에 적힌 이름으로 말하는 이를 찾는다. 이름이 없으면 나레이션이다. */
+export function castOf(who: string): Cast {
+  const names: readonly (readonly [string, Cast])[] = [['도담', 'dodam'], ['나래', 'narae'], ['하린', 'harin'], ['교신', 'lost'], ['AI', 'ai']];
+  return names.find(([name]) => who.includes(name))?.[1] ?? 'story';
 }
 
 /** 읽을 글: 기호와 화면 조작을 시키는 문장을 뺀다. 조작 안내까지 읽으면 이야기가 깨진다. */
 export function spoken(text: string): string {
   const parts = text.match(/[^.?!…]+[.?!…”]*|…+/g) ?? [], at = parts.findIndex((s) => /WASD|클릭|눌러|조이스틱|C를|누르면|가방의/.test(s));
-  return (at < 0 ? parts : parts.slice(0, at)).join('').replace(/치직/g, '').replace(/[“”‘’"'—]/g, ' ').replace(/…+/g, ', ').replace(/^[\s,.]+/, '').replace(/\s+/g, ' ').trim();
+  return (at < 0 ? parts : parts.slice(0, at)).join('').replace(/치직/g, '').replace(/[“”‘’"']/g, '').replace(/—/g, ' ').replace(/…+/g, ', ')
+    .replace(/,\s*(?=[,.?!])/g, '').replace(/([.?!])\s*,/g, '$1 ').replace(/^[\s,.]+|[\s,]+$/g, '').replace(/\s+/g, ' ').trim();
 }
 
-/** 이야기를 소리 내어 읽는다. 브라우저에 든 음성을 쓰므로 파일을 받지 않는다. */
+/** 녹음 파일의 이름. 말하는 이와 글로 정하므로, 글을 바꾸면 다시 녹음하기 전까지 자막만 나온다. */
+export function voiceId(who: Cast, text: string): string {
+  let hash = 0xcbf29ce484222325n;
+  for (const char of spoken(text)) hash = BigInt.asUintN(64, (hash ^ BigInt(char.codePointAt(0)!)) * 0x100000001b3n);
+  return `${who}-${hash.toString(36)}`;
+}
+
+const FILES = import.meta.glob<string>('./voices/*.mp3', { eager: true, query: '?url', import: 'default' });
+const CLIPS = new Map(Object.entries(FILES).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -4), url]));
+
+/** 녹음한 대사를 차례로 들려준다. 녹음이 없는 말은 자막만 나온다. */
 export class Narrator {
   public enabled = true;
-  public volume = 1;
-  private readonly synth: SpeechSynthesis | null = typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined' ? window.speechSynthesis : null;
-  private voices: SpeechSynthesisVoice[] = [];
-  /** 읽는 동안 붙들어 둔다. 놓치면 크롬이 끝났다고 알려 주지 않는다. */
-  private readonly queue = new Set<SpeechSynthesisUtterance>();
-  private woken = false;
+  private level = 1;
+  private readonly loaded = new Map<string, Promise<AudioBuffer | null>>();
+  private queue: Promise<void> = Promise.resolve();
+  /** 끊을 때마다 오른다. 앞서 줄 세운 말은 이 수가 다르면 버린다. */
+  private turn = 0;
+  private waiting = 0;
+  private playing: { readonly source: AudioBufferSourceNode; readonly gain: GainNode } | null = null;
 
-  constructor() {
-    const load = (): void => { this.voices = koreanVoices(this.synth?.getVoices() ?? []); };
-    load();
-    this.synth?.addEventListener?.('voiceschanged', load);
+  constructor(private readonly audio: () => AudioContext | null) {}
+
+  public get speaking(): boolean { return this.waiting > 0; }
+  public set volume(value: number) {
+    this.level = Math.min(1, Math.max(0, value));
+    if (this.playing) this.playing.gain.gain.value = this.level;
   }
 
-  public get speaking(): boolean { return this.queue.size > 0; }
-
-  /** 아이폰은 손을 댄 순간에 한 번 말해야 그 뒤로도 말할 수 있다. */
-  public unlock(): void {
-    if (this.woken || !this.synth) return;
-    this.woken = true;
-    const hush = new SpeechSynthesisUtterance(' '); hush.volume = 0;
-    try { this.synth.speak(hush); } catch { /* 음성이 없으면 자막만 보인다. */ }
+  /** 곧 할 말을 미리 받아 둔다. 장면의 말이 늦게 나오지 않는다. */
+  public prepare(lines: readonly { readonly text: string; readonly who: Cast }[]): void {
+    if (this.enabled) for (const { text, who } of lines) void this.load(voiceId(who, text));
   }
 
-  /** 앞말이 있으면 이어서 읽는다. `fresh`면 앞말을 끊는다. `lift`는 사람마다 다른 목소리 높이다. */
-  public say(text: string, who: Speaker = 'story', fresh = false, lift = 0): void {
+  /** 앞말이 있으면 이어서 말한다. `fresh`면 앞말을 끊는다. */
+  public say(text: string, who: Cast = 'story', fresh = false): void {
     if (fresh) this.stop();
-    const words = spoken(text);
-    if (!this.synth || !this.enabled || this.volume <= 0 || !words || !this.voices.length || document.hidden) return;
-    const line = new SpeechSynthesisUtterance(words), done = (): void => { this.queue.delete(line); clearTimeout(limit); };
-    // 음성이 여럿이면 도담과 나레이션을 다른 목소리로 읽는다.
-    line.voice = (who === 'story' ? this.voices[0] : this.voices[1] ?? this.voices[0])!;
-    line.lang = line.voice.lang; line.volume = Math.min(1, this.volume); line.rate = TONE[who].rate; line.pitch = TONE[who].pitch + lift;
-    line.onend = line.onerror = done;
-    const limit = window.setTimeout(done, 4000 + words.length * 400);
-    this.queue.add(line);
-    try { this.synth.speak(line); } catch { done(); }
+    const id = voiceId(who, text);
+    if (!this.enabled || this.level <= 0 || !CLIPS.has(id) || document.hidden) return;
+    const turn = this.turn;
+    this.waiting++;
+    this.queue = this.queue.then(async () => {
+      const clip = turn === this.turn ? await this.load(id) : null;
+      if (clip && turn === this.turn) await this.play(clip);
+    }).catch(() => {}).finally(() => { if (turn === this.turn) this.waiting--; });
   }
 
-  public stop(): void { this.queue.clear(); try { this.synth?.cancel(); } catch { /* 이미 멎었다. */ } }
+  public stop(): void {
+    this.turn++; this.waiting = 0; this.queue = Promise.resolve();
+    try { this.playing?.source.stop(); } catch { /* 이미 멎었다. */ }
+    this.playing = null;
+  }
+
+  private load(id: string): Promise<AudioBuffer | null> {
+    const url = CLIPS.get(id), ctx = this.audio();
+    if (!url || !ctx) return Promise.resolve(null);
+    let clip = this.loaded.get(id);
+    if (!clip) {
+      clip = fetch(url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then((data) => ctx.decodeAudioData(data))
+        .catch(() => { this.loaded.delete(id); return null; });
+      this.loaded.set(id, clip);
+    }
+    return clip;
+  }
+
+  private play(clip: AudioBuffer): Promise<void> {
+    const ctx = this.audio();
+    if (!ctx || ctx.state !== 'running') return Promise.resolve();
+    return new Promise((done) => {
+      const source = ctx.createBufferSource(), gain = ctx.createGain();
+      source.buffer = clip; gain.gain.value = this.level;
+      source.connect(gain).connect(ctx.destination);
+      const now = { source, gain };
+      this.playing = now;
+      source.onended = () => { gain.disconnect(); if (this.playing === now) this.playing = null; done(); };
+      source.start();
+    });
+  }
 }

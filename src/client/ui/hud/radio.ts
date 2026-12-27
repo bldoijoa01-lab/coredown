@@ -79,7 +79,7 @@ export abstract class HudRadio extends HudState {
     list.append(...materials);
     const how = deviceWording(task.how);
     if (how !== this.radioText) {
-      this.radioText = how;
+      this.radioText = how; this.radioHow = task.how;
       if (this.radioHeard.has(task.how)) this.radioElapsed = Infinity;
       else { this.radioHeard.add(task.how); this.radioElapsed = 0; this.radioIdle = 0; this.starterCard.classList.remove('tucked'); }
     }
@@ -146,7 +146,7 @@ export abstract class HudRadio extends HudState {
     const waiting = this.radioElapsed === 0 && !!this.actions.isStoryTelling?.();
     this.starterCard.classList.toggle('waiting', waiting);
     if (waiting) return;
-    if (this.radioElapsed === 0) { this.actions.onRadio?.(); this.actions.onRadioLine?.(this.radioText, this.radioStory); }
+    if (this.radioElapsed === 0) { this.actions.onRadio?.(); this.actions.onRadioLine?.(this.radioHow, this.radioStory); }
     const before = this.typedCount();
     this.radioElapsed += dt;
     const after = this.typedCount();

@@ -1,18 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { buildBoarding, buildCabinFall, buildHike, buildIntroTimeline, INTRO_TOTAL_MS } from '../src/client/ui/introCutscene';
-import { koreanVoices, spoken } from '../src/client/audio/narrator';
+import { readdirSync } from 'node:fs';
+import { castOf, spoken, voiceId } from '../src/client/audio/narrator';
+import { voiceLines } from '../src/client/audio/voiceScript';
 import { STORY } from '../src/client/ui/story';
 
 describe('나레이션', () => {
   it('조작을 시키는 문장과 기호는 읽지 않는다', () => {
-    expect(spoken('일어났어? 난 도담이야. “밤마다 온다”, 그 한마디였어. WASD로 움직여.')).toBe('일어났어? 난 도담이야. 밤마다 온다 , 그 한마디였어.');
+    expect(spoken('일어났어? 난 도담이야. “밤마다 온다”, 그 한마디였어. WASD로 움직여.')).toBe('일어났어? 난 도담이야. 밤마다 온다, 그 한마디였어.');
     expect(spoken('치직…… 들려? 제발, 대답해.')).toBe('들려? 제발, 대답해.');
     expect(spoken('C를 눌러 봐.')).toBe('');
     for (const text of Object.values(STORY)) expect(spoken(text)).toBe(text);
   });
-  it('한국어 음성만 좋은 것부터 고른다', () => {
-    const v = (name: string, lang: string) => ({ name, lang });
-    expect(koreanVoices([v('Heami', 'ko-KR'), v('Samantha', 'en-US'), v('Google 한국의', 'ko_KR'), v('SunHi Online (Natural)', 'ko-KR')]).map((x) => x.name)).toEqual(['SunHi Online (Natural)', 'Google 한국의', 'Heami']);
+  it('실종된 대원의 교신은 나레이션과 다른 목소리다', () => {
+    expect(buildBoarding().map((b) => castOf(b.who ?? '함선 AI'))).toContain('lost');
+    expect(castOf('조종사 나래')).toBe('narae');
+    expect(voiceId('lost', '밤마다 온다')).not.toBe(voiceId('story', '밤마다 온다'));
+  });
+  it('남은 녹음 파일은 모두 지금 쓰는 대사다(글을 바꿨으면 scripts/record-voices.mjs로 다시 녹음하고 옛 파일은 지운다)', () => {
+    const ids = new Set(voiceLines().map((line) => `${line.id}.mp3`));
+    expect(readdirSync('src/client/audio/voices').filter((file) => !ids.has(file))).toEqual([]);
   });
 });
 

@@ -17,6 +17,7 @@ const TYPES = {
   '.jpg': ['image/jpeg', 'base64'],
   '.webp': ['image/webp', 'base64'],
   '.woff2': ['font/woff2', 'base64'],
+  '.mp3': ['audio/mpeg', 'base64'],
   '.ico': ['image/x-icon', 'base64'],
 };
 

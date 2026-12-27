@@ -278,7 +278,9 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 
 나레이션(2026-12-27 사용자 요청).
 
-- 소리 내어 읽는 것은 `audio/narrator.ts`이고 브라우저의 한국어 음성을 쓴다(파일 없음, 음성이 없으면 자막만). 조작을 시키는 문장부터는 읽지 않는다(`spoken`). 나레이션·도담·승무원은 높이와 빠르기로 나눈다. 끄는 설정은 `profile.voice`다.
+- 목소리는 일레븐랩스로 미리 녹음한 파일(`audio/voices/`)이고 `audio/narrator.ts`가 튼다. 기기의 음성 합성은 기계 같아서 쓰지 않는다(같은 날 사용자 결정). 조작을 시키는 문장부터는 읽지 않는다(`spoken`). 끄는 설정은 `profile.voice`다.
+- 파일 이름은 말하는 이(`Cast`)와 글로 정해진다(`voiceId`). 읽는 글을 바꾸면 자막만 나오므로 옛 파일을 지우고 `node scripts/record-voices.mjs`로 빠진 것만 다시 녹음한다. 성우와 말투는 `audio/voiceScript.ts`의 `ACTORS`·`ACTING`에 있다. 첫 개척단의 교신(`lost`)은 녹음할 때 무전 잡음을 입힌다.
+- 파일은 Worker 안에 함께 담기므로 가볍게 둔다(32kbps). 무료 플랜으로 만든 음성이라 비상업용이고, 메인 화면의 'elevenlabs.io' 표기를 지우지 않는다.
 - 플레이하는 동안의 나레이션은 `ui/story.ts`의 `STORY`와 `storyCue`(한 번씩), 장면의 대사는 `introCutscene.ts`의 시간표에 있다. 나레이션이 흐르는 동안 도담의 교신은 기다린다. 처음 눈뜨는 장면은 `playBoarding`이다.
 - 배 안의 벽은 `cabinLook`이 `종류:칸:모양`으로 이름 짓고, 선체의 잘린 면은 어둡게 눌러 둔다. 창에서 드는 빛은 `cabinView.ts`의 `beams`다.
 

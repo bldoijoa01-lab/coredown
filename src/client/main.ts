@@ -1,5 +1,5 @@
 import { CABIN } from '../core';
-import { Narrator } from './audio/narrator';
+import { castOf, Narrator } from './audio/narrator';
 import { StoryLine } from './ui/story';
 import { DayBanner } from './ui/dayBanner';
 import { Presence } from './ui/presence';
@@ -108,7 +108,7 @@ async function bootstrap(): Promise<void> {
   let wasUp = true;
   // 브라우저는 첫 입력 전에는 소리를 막는다. 메인 화면에서도 어디를 누르든 바로 켠다.
   for (const type of ['pointerdown', 'keydown'] as const) {
-    document.addEventListener(type, () => { sfx.unlock(); narrator.unlock(); }, true);
+    document.addEventListener(type, () => { sfx.unlock(); }, true);
   }
   const control = (event: Event) => (event.target as HTMLElement | null)?.closest('button, select, summary, [role=button]') ?? null;
   document.addEventListener('click', (event) => { if (control(event)) sfx.playClick(); }, true);
@@ -130,7 +130,7 @@ async function bootstrap(): Promise<void> {
     lastTechCount = sim.unlockedTechs.size;
   };
   const profile = readFlightProfile();
-  const narrator = new Narrator();
+  const narrator = new Narrator(() => sfx.audio);
   const story = new StoryLine(hudRoot, (text) => narrator.say(text));
   const applySettings = () => {
     renderer.atmosphere.quality = profile.graphics;
@@ -142,7 +142,7 @@ async function bootstrap(): Promise<void> {
     if (!profile.voice) narrator.stop();
   };
   /** 컷신의 대사를 읽는다. 말하는 이가 없으면 나레이션이다. */
-  const tellLine = (text: string, who: string): void => narrator.say(text, who === '' ? 'story' : who.includes('도담') ? 'dodam' : 'crew', true, who.includes('하린') ? 0.35 : who.includes('나래') ? 0.2 : 0);
+  const tellLine = (text: string, who: string): void => narrator.say(text, castOf(who), true);
   applySettings();
   const session = document.createElement('dialog');
   session.className = 'flight-dialog';
@@ -602,8 +602,9 @@ async function bootstrap(): Promise<void> {
       // 소리 내어 읽는 동안에는 글자마다 나는 소리를 뺀다.
       onRadioChar: (char) => { if (!narrator.speaking) sfx.speak(char); },
       onRadioLine: (text, tale) => { if (tale && !transport.getSimulation().needsTraining()) narrator.say(text, 'dodam'); },
-      isStoryTelling: () => story.telling,
-      onCabinLine: (text, person) => { if (text) narrator.say(text, person ? 'crew' : 'story', true, person ? ((person.charCodeAt(0) * 7 + person.length * 3) % 9) / 10 - 0.35 : 0); else narrator.stop(); },
+      // 막 배에 옮겨 탄 순간에는 눈뜨는 장면이 먼저다.
+      isStoryTelling: () => story.telling || (!training && transport.getSimulation().player.layer > 0),
+      onCabinLine: (text, who) => { if (text) narrator.say(text, who, true); else narrator.stop(); },
       onCabin: (id) => {
         if (id === 'helm') { renderer.flight.nudge(); sfx.playCabin('groan'); }
         else if (id === 'kettle') sfx.playCabin('sip');
@@ -761,7 +762,8 @@ async function bootstrap(): Promise<void> {
     sfx.unlock();
     playIntroCutscene(hudRoot, !profile.shake, {
       onLine: tellLine,
-      onBeat: (id) => { if (id !== 'goal') sfx.playIntroBeat('cruise'); },
+      onScript: (beats) => narrator.prepare(beats.map((b) => ({ text: b.line, who: castOf(b.who ?? '함선 AI') }))),
+      onBeat: (id, more) => { if (id !== 'goal' && !more) sfx.playIntroBeat('cruise'); },
       onFinish: () => { cinematic = false; narrator.stop(); sfx.stopIntro(); hud.replayRadio(); },
     }, 'board');
   };
@@ -771,6 +773,7 @@ async function bootstrap(): Promise<void> {
     sfx.unlock();
     playIntroCutscene(hudRoot, !profile.shake, {
       onLine: tellLine,
+      onScript: (beats) => narrator.prepare(beats.map((b) => ({ text: b.line, who: castOf(b.who ?? '함선 AI') }))),
       onBeat: (id) => { if (id === 'cruise') sfx.playWalk(); else { sfx.playIntroBeat(id); arrive(); } },
       onFinish: () => { cinematic = false; narrator.stop(); sfx.stopIntro(); dayBanner.show(transport.getSimulation()); },
     }, transport.getSimulation().coreCoord ? 'walk-base' : 'walk');
@@ -783,6 +786,7 @@ async function bootstrap(): Promise<void> {
     sfx.unlock();
     playIntroCutscene(hudRoot, !profile.shake, {
       onLine: tellLine,
+      onScript: (beats) => narrator.prepare(beats.map((b) => ({ text: b.line, who: castOf(b.who ?? '함선 AI') }))),
       onBeat: (id, more) => {
         if (more && id !== 'alarm' && id !== 'fall') return;
         sfx.playIntroBeat(id);
@@ -799,6 +803,7 @@ async function bootstrap(): Promise<void> {
     sfx.unlock();
     playIntroCutscene(hudRoot, !profile.shake, {
       onLine: tellLine,
+      onScript: (beats) => narrator.prepare(beats.map((b) => ({ text: b.line, who: castOf(b.who ?? '함선 AI') }))),
       onBeat: (id) => {
         // 흔들림을 켠 사람은 게임 화면 안에서 함선이 떨어지고, 충돌음은 닿는 순간에 낸다.
         if (id === 'impact' && profile.shake) {
