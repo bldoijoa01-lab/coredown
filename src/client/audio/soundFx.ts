@@ -40,6 +40,9 @@ export class SoundFx {
   private vary = 1;
   private intro: GainNode | null = null;
 
+  /** 목소리도 같은 소리 장치로 낸다. 소리를 켜기 전에는 null이다. */
+  public get audio(): AudioContext | null { return this.ctx; }
+
   public get enabled(): boolean {
     return this.sfxEnabled;
   }

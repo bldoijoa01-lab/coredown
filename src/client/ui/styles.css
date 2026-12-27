@@ -1413,6 +1413,11 @@ body {
 .intro-cut.inside[data-beat=wake] .intro-fx::before, .intro-cut.inside[data-beat=wake] .intro-fx::after { opacity: 1; animation: eye-open 3s ease-in-out both; }
 .intro-cut.intro-cut .intro-line.tale { background: none; border-color: transparent; font-size: clamp(17px, 2vw, 24px); letter-spacing: .06em; line-height: 1.7; text-shadow: 0 2px 10px #000; }
 .intro-cut.dark:not([data-beat=wake], [data-beat=goal]) .intro-line.tale, .intro-cut.inside[data-beat=impact] .intro-line.tale { bottom: 46%; }
+/* 실종된 대원의 교신: 지직거리는 무전기 글자. */
+.intro-cut.intro-cut .intro-line.lost { bottom: 46%; background: none; border-color: transparent; color: #a9e8cf; font-size: clamp(19px, 2.4vw, 30px); letter-spacing: .14em; text-shadow: 2px 0 #ff5a4a66, -2px 0 #4ad0ff66, 0 0 18px #5fe0b088; }
+.intro-line.lost.on { animation: lost-signal .9s steps(5) infinite; }
+.intro-cut.inside.dark.board:has(.lost.on) .intro-fx { background: repeating-linear-gradient(0deg, #9fe0c81c 0 1px, transparent 1px 4px), #020305; }
+@keyframes lost-signal { 0%, 100% { opacity: 1; } 20% { opacity: .55; margin-left: 3px; } 40% { opacity: .95; margin-left: -2px; } 60% { opacity: .35; } 80% { opacity: .9; margin-left: 1px; } }
 .intro-line.tale.on { animation: tale-in 1.4s ease-out both; }
 /* 플레이하는 동안 떠오르는 나레이션. 뒤를 가리지 않고 글자만 띄운다. */
 .story-line { position: absolute; z-index: 20; left: 50%; top: 13%; width: min(86%, 760px); margin: 0; transform: translateX(-50%); color: #f4ead2; font-size: clamp(15px, 1.5vw, 20px); letter-spacing: .05em; line-height: 1.7; padding: 14px 60px; box-sizing: border-box; text-align: center; text-wrap: balance; background: radial-gradient(closest-side, #04080cd0, #04080ca0 60%, transparent); text-shadow: 0 1px 2px #000, 0 2px 12px #000; opacity: 0; transition: opacity .8s; pointer-events: none; word-break: keep-all; }
@@ -1422,7 +1427,7 @@ body {
 .starter-card.starter-card.waiting .radio-now { opacity: 1; visibility: visible; }
 .story-line.on { opacity: 1; animation: tale-in 1.4s ease-out; }
 @keyframes tale-in { from { opacity: 0; letter-spacing: .16em; filter: blur(5px); } }
-@media (prefers-reduced-motion: reduce) { .story-line.on, .intro-line.tale.on { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .story-line.on, .intro-line.tale.on, .intro-line.lost.on { animation: none; } }
 /* 배 안에서는 어두운 지붕 위에 뜬다. */
 .in-cabin > .story-line { top: 3%; }
 /* 배 안에서는 화면 가장자리가 어둑하다. */

@@ -62,7 +62,7 @@ export class TitleScreen {
       control.setAttribute('aria-label', label);
       nav.append(control);
     });
-    this.root.querySelector('footer')!.append(button('업데이트 내역', () => this.updates(UPDATE_NOTES), 'flight-footlink'));
+    this.root.querySelector('footer')!.append(button('업데이트 내역', () => this.updates(UPDATE_NOTES), 'flight-footlink'), Object.assign(document.createElement('small'), { textContent: '음성 elevenlabs.io' }));
     const profileCard = document.createElement('section'); profileCard.className = 'flight-card flight-pilot';
     this.avatar.className = 'flight-avatar'; this.avatar.setAttribute('aria-hidden', 'true');
     const detail = document.createElement('div'); detail.append(this.pilot, button('외형 변경', () => this.appearance()), this.accountButton);
@@ -227,7 +227,7 @@ export class TitleScreen {
       const control = document.createElement('input'); control.type = 'range'; control.min = '0'; control.max = '1'; control.step = '.05'; control.value = String(this.profile[key]);
       control.addEventListener('input', () => { this.profile[key] = Number(control.value); this.save(); }); label.append(control); this.panel.append(label);
     }
-    for (const [key, name] of [['mute', '음소거'], ['voice', '나레이션 음성'], ['shake', '화면 흔들림']] as const) {
+    for (const [key, name] of [['mute', '음소거'], ['voice', '나레이션 음성 (elevenlabs.io)'], ['shake', '화면 흔들림']] as const) {
       const label = document.createElement('label'); const control = document.createElement('input'); control.type = 'checkbox'; control.checked = this.profile[key];
       control.addEventListener('change', () => { this.profile[key] = control.checked; this.save(); }); label.append(control, name); this.panel.append(label);
     }

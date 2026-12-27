@@ -1,4 +1,5 @@
-import { CABIN, CARS, carAt, getItemDefinition, type CabinThing, type GameSimulation } from '../../core';
+import { CABIN, CABIN_THINGS, CARS, carAt, getItemDefinition, type CabinThing, type GameSimulation } from '../../core';
+import type { Cast } from '../audio/narrator';
 import { getItemIconUrl } from './pixelUiSprites';
 
 /** 구조선에서 듣고 보는 말. 처음에는 차례로, 다 들은 뒤에는 `again`만 보인다. `take`는 물건을 막 건네받았을 때다. */
@@ -16,6 +17,15 @@ const WORDS: Record<string, { readonly lines: readonly string[]; readonly again:
   helm: { lines: ['살짝 당겼더니 배가 휘청했다!', '나래: “야! 그거 건드리지 마!”'], again: '배가 또 휘청했다. 나래가 째려본다.' },
   narae: { lines: ['조종실은 처음이지? 저 아래가 우리가 갈 곳이야.', '한 바퀴만 더 돌면 내려간다. 맡을 일은 정했어?'], again: '장비칸은 바로 왼쪽 칸이야. 맡을 일부터 정하고 와.' },
 };
+/** 그 말을 누가 하는지와 읽을 글. 물건 앞에서는 나레이션이 읽고, 따온 말은 그 사람의 목소리로 들린다. */
+function castLine(id: string, line: string): { readonly who: Cast; readonly text: string } {
+  if (CABIN_THINGS.find((thing) => thing.id === id)?.person) return { who: id as Cast, text: line };
+  if (line.startsWith('나래:')) return { who: 'narae', text: line.slice(3) };
+  return { who: id === 'radio' && line.startsWith('“') ? 'lost' : 'story', text: line };
+}
+/** 구조선에서 들을 수 있는 모든 말. */
+export const cabinLines = (): { readonly who: Cast; readonly text: string }[] =>
+  Object.entries(WORDS).flatMap(([id, words]) => [...words.lines, words.again, ...(words.take ? [words.take] : [])].map((line) => castLine(id, line)));
 export const cabinWords = (id: string): (typeof WORDS)[string] | undefined => WORDS[id];
 
 /** 이만큼 멀어지면 말이 끊긴다(칸). */
@@ -33,15 +43,15 @@ export class CabinTalk {
   private car = '';
   private carLeft = 0;
 
-  constructor(parent: HTMLElement, private readonly on: { char(char: string): void; open(id: string): void; line(text: string, person: string | null): void }) {
+  constructor(parent: HTMLElement, private readonly on: { char(char: string): void; open(id: string): void; line(text: string, who: Cast): void }) {
     this.bubble.className = 'cabin-talk'; this.bubble.hidden = true; this.bubble.setAttribute('role', 'status');
     this.plate.className = 'cabin-car'; this.plate.hidden = true;
     parent.append(this.bubble, this.plate);
   }
 
   public get isOpen(): boolean { return !!this.thing; }
-  public close(): void { if (this.thing) this.on.line('', null); this.thing = null; this.bubble.hidden = true; }
-  private speak(): void { const line = this.lines[this.at]; if (line && this.thing) this.on.line(line, this.thing.person ? this.thing.id : null); }
+  public close(): void { if (this.thing) this.on.line('', 'story'); this.thing = null; this.bubble.hidden = true; }
+  private speak(): void { const line = this.lines[this.at]; if (line && this.thing) { const { who, text } = castLine(this.thing.id, line); this.on.line(text, who); } }
 
   /** 누를 때마다: 글자가 찍히는 중이면 다 보이고, 아니면 다음 말로 넘어간다. */
   public next(): void {

@@ -1,3 +1,4 @@
+import type { Cast } from '../../audio/narrator';
 import type { Inventory } from '../../../core/items/inventory';
 import { BOSS_NAMES, bossForNight } from '../../../core/simulation/bosses';
 import { NAMED_RAIDS } from '../../../core/simulation/namedRaids';
@@ -56,7 +57,7 @@ export interface HudActions {
   isStoryTelling?(): boolean;
   /** 교신이 막 시작됐다. `story`면 이야기에 드는 말이라 소리 내어 읽는다. */
   /** 배 안의 사람이 말하거나(`person`은 그 이름) 물건을 살펴본다. 빈 글이면 말이 끊겼다. */
-  onCabinLine?(text: string, person: string | null): void;
+  onCabinLine?(text: string, who: Cast): void;
   onRadioLine?(text: string, story: boolean): void;
   /** 구조선에서 무엇을 살펴보거나 말을 걸었을 때. */
   onCabin?(id: string): void;
