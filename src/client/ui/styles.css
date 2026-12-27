@@ -1453,7 +1453,7 @@ body {
 #hud-root::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: var(--gloom, 0); background: radial-gradient(ellipse 62% 66% at 50% 50%, #02040a00 30%, #02040a50 74%, #02040a99 100%); }
 .hushed > :is(.key-guide, .tip-card, .adv-popup, .dock-actions, .sky-note) { opacity: 0 !important; pointer-events: none; }
 .in-cabin > .starter-card { top: auto; bottom: 28px; left: 28px; }
-@media (pointer: coarse) { .in-cabin > .starter-card { left: 50%; bottom: 16px; transform: translateX(-50%); } }
+@media (pointer: coarse) { .in-cabin > .starter-card { top: 10px; bottom: auto; left: max(10px, env(safe-area-inset-left)); } }
 /* 충돌 뒤에는 컷신 배경을 걷고 실제 게임 화면에서 눈을 뜬다. */
 @media (prefers-reduced-motion: no-preference) {
   .intro-cut:not(.steady) .intro-space { animation: intro-in .6s backwards; }
@@ -1563,7 +1563,7 @@ body {
   #hud-root button { touch-action:manipulation; }
   .dock-actions .hud-control { min-height:44px; padding:6px 12px; font-size:13px; }
   .hotbar-panel .slot-key { display:none; }
-  .starter-card { top:clamp(96px, var(--status-bottom, 0px), 132px); width:270px; max-height:calc(100dvh - 174px - clamp(96px, var(--status-bottom, 0px), 132px)); padding:0; overflow:auto; }
+  .starter-card { top:clamp(96px, var(--status-bottom, 0px), 132px); width:270px; max-height:calc(100dvh - 166px - clamp(96px, var(--status-bottom, 0px), 132px)); padding:0; overflow:auto; }
   .starter-card p { font-size:12px; }
   .chat-box { left:178px; bottom:92px; }
 }
@@ -1642,6 +1642,11 @@ body {
 .adv-popup b { color:#ffe066; font-size:12px; }
 @keyframes adv-in { from { transform:translateX(120%); } to { transform:none; } }
 @media (prefers-reduced-motion: reduce) { .adv-popup { animation:none; } }
+/* 손가락 화면: 오른쪽 아래는 누르는 단추 자리라 도전과제 알림은 위에 띄운다. 객실에는 미니맵이 없어 오른쪽 위를 쓴다. */
+@media (pointer: coarse) {
+  .adv-popup { top:10px; left:0; right:0; width:max-content; margin:0 auto; }
+  .in-cabin > .adv-popup { left:auto; right:12px; margin:0; }
+}
 .adv-tabs { display:flex; flex-wrap:wrap; gap:4px; }
 .adv-tabs button { padding:4px 10px; font:inherit; font-size:12px; color:#b8d5d0; background:#19373b; border:1px solid #426360; border-radius:4px; cursor:pointer; }
 .adv-tabs button.active { color:#1d1605; background:#ffd96a; border-color:#ffd96a; }
