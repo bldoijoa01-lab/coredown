@@ -114,7 +114,7 @@ export class Cinema {
   }
 
   /** 앞으로 쓸 모양을 하나씩 미리 만든다. 다 만들었으면 false. */
-  public warm(shots: readonly Shot[]): boolean {
+  public static warm(shots: readonly Shot[]): boolean {
     const next = shots.flatMap((shot) => NEEDS[shot]).find((name) => !shapes.has(name));
     if (next) shapeOf(next);
     return !!next;

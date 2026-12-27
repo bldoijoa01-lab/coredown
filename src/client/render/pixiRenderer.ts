@@ -52,6 +52,8 @@ export class PixiRenderer extends SceneOverlays {
 
   public async init(container: HTMLElement, sim: GameSimulation): Promise<void> {
     this.stage = new Stage(container);
+    // 처음 켤 때의 월드는 메인 화면 뒤에 가려져 있다.
+    this.stage.hurry = true;
     this.app = new Application();
     await this.app.init({
       resizeTo: container,
@@ -173,6 +175,11 @@ export class PixiRenderer extends SceneOverlays {
       recoil: (key) => (this.turretRecoilTimers.get(key) ?? 0) / 0.12,
     };
   }
+
+  /** 로딩 화면이 덮고 있는 동안. 땅과 건물을 서둘러 만들고, 느려도 그림의 단계를 낮추지 않는다. */
+  public get loading(): boolean { return this.stage.hurry; }
+  public set loading(on: boolean) { this.stage.hurry = on; this.slowSec = 0; }
+  public get readiness(): number { return this.stage.readiness; }
 
   public jolt(power: number): void { this.shakeIntensity = Math.max(this.shakeIntensity, power); }
 
@@ -346,7 +353,7 @@ export class PixiRenderer extends SceneOverlays {
     // 느린 기기에서는 이번 접속 동안 그림의 단계를 하나씩 낮춘다. `dt`는 잘려 들어오므로 실제 시간을 재고, 다른 창에 다녀온 긴 공백은 0.5초로 친다.
     const now = performance.now(), took = Math.min(0.5, (now - this.lastDrawMs) / 1000), wanted = { low: 0, medium: 1, high: 2 }[this.atmosphere.quality];
     this.lastDrawMs = now;
-    this.slowSec = Math.max(0, this.slowSec + (took > 1 / 32 ? took : -took));
+    this.slowSec = this.loading ? 0 : Math.max(0, this.slowSec + (took > 1 / 32 ? took : -took));
     if (this.slowSec > SLOW_LIMIT_SEC && this.lean < 2) { this.lean++; this.slowSec = 0; }
     const detail = (['low', 'medium', 'high'] as const)[Math.max(0, wanted - this.lean)] as Detail;
     this.stage.render(dt, view, { time, night: this.atmosphere.darkness, golden: this.atmosphere.golden, gray: this.atmosphere.overcast, dark: this.atmosphere.underground, gloom: this.nightWatch.gloom, ...(sim.inCabin() ? { cabin: this.flight.power, speed: this.flight.speed, fall: this.flight.phase === 'fall' ? 1 : 0, tear: this.flight.tear, roll: this.shakeEnabled ? this.flight.roll : 0 } : {}) }, this.actors, lamps, detail);

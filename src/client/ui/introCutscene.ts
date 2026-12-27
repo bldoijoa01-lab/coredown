@@ -66,6 +66,11 @@ export function buildCabinFall(): IntroBeat[] {
   ];
 }
 
+/** 회상 뉴스에 나올 모양을 하나 미리 만든다. 다 만들었으면 false. 로딩 화면이 떠 있을 때 부른다. */
+export function warmBoarding(): boolean {
+  return Cinema.warm(buildBoarding().flatMap((beat) => beat.shot && beat.shot !== 'static' ? [beat.shot] : []));
+}
+
 /** 다 배운 뒤 밤새 걸어 본대에 닿는다(약 15초). 캄캄한 채 걷고, 아침에 눈앞이 열린다. `base`면 동료의 기지가 이미 켜져 있다. */
 export function buildHike(base: boolean): IntroBeat[] {
   return [
@@ -179,7 +184,7 @@ export function playIntroCutscene(
   const roll = () => {
     frame = requestAnimationFrame(roll);
     // 모양은 장면이 나오기 전에 하나씩 만들어 두어 화면이 멈칫하지 않는다.
-    if (!shot) { film!.warm(shots); return; }
+    if (!shot) { Cinema.warm(shots); return; }
     if (shot === 'static') drawSnow(snow); else film!.draw(shot, (performance.now() - shotAt) / 1000, window.innerWidth, window.innerHeight, steady);
   };
   if (film) frame = requestAnimationFrame(roll);

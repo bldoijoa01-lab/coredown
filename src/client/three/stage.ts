@@ -81,6 +81,8 @@ export class Stage {
   private stopWatching: (() => void) | null = null;
   private job: Job | null = null;
   private refill = false;
+  /** 로딩 화면이 덮고 있는 동안에는 한 장면에 더 많이 만든다. */
+  public hurry = false;
   private radius = 26;
   private eyeHeight = 0;
   private smoke = 0;
@@ -138,8 +140,9 @@ export class Stage {
     this.scene.add(this.structures.group);
     this.focus = { x: this.sim.player.x, y: this.sim.player.y };
     this.eyeHeight = this.ground.step(this.focus.x, this.focus.y);
-    // 처음 보이는 땅은 한 번에 만들어 빈 화면이 스치지 않게 한다.
-    this.tend(900);
+    // 처음 보이는 땅은 한 번에 만들어 빈 화면이 스치지 않게 한다. 로딩 화면이 가리고 있으면 나눠 만든다.
+    this.structures.hurry = this.hurry;
+    this.tend(this.hurry ? 40 : 900);
   }
   private drop(p: Piece): void { this.scene.remove(p.ground.land); if (p.ground.river) this.scene.remove(p.ground.river); p.ground.dispose(); }
 
@@ -174,6 +177,18 @@ export class Stage {
       if (this.job.work.next().done) this.job = null;
     }
     if (this.refill && (done || budget < 100 || !this.job)) { this.scatter.fill([...this.pieces.values()].map((p) => p.planted.props)); this.refill = false; this.grown++; }
+  }
+
+  /** 화면에 보일 땅과 건물이 얼마나 만들어졌는지(0~1). */
+  public get readiness(): number {
+    const { x: fx, y: fy } = this.focus, room = this.radius + 5, cx = Math.floor(fx / CHUNK), cy = Math.floor(fy / CHUNK), far = Math.ceil(room / CHUNK);
+    let all = 0, made = 0;
+    for (let y = cy - far; y <= cy + far; y++) for (let x = cx - far; x <= cx + far; x++) {
+      if (Math.hypot(Math.max(0, x * CHUNK - fx, fx - (x + 1) * CHUNK), Math.max(0, y * CHUNK - fy, fy - (y + 1) * CHUNK)) >= room) continue;
+      all++; if (this.pieces.has(`${x},${y}`)) made++;
+    }
+    const left = this.structures.left;
+    return made < all ? made / all * 0.8 : left ? 0.8 + 0.2 / (1 + left) : 1;
   }
 
   private setDetail(detail: Detail): void {
@@ -262,11 +277,13 @@ export class Stage {
     const { player } = this.sim;
     if (player.layer !== this.layer) this.enter(player.layer);
     this.focus = { x: view.x, y: view.y };
+    this.structures.hurry = this.hurry;
     this.setDetail(detail);
     shared.uTime.value += dt; shared.uJolt.value.z = Math.max(0, shared.uJolt.value.z - dt * 5.5);
     this.eyeHeight += (this.ground.step(view.x, view.y) - this.eyeHeight) * (1 - Math.exp(-7 * dt));
     // 순간이동처럼 땅이 없는 곳에 갑자기 닿으면 그 자리를 먼저 만들어 빈 화면을 보이지 않는다.
-    if (this.pieces.has(this.keyOf(view.x, view.y))) this.tend(4);
+    if (this.pieces.has(this.keyOf(view.x, view.y))) this.tend(this.hurry ? 40 : 4);
+    else if (this.hurry) { this.eyeHeight = this.ground.step(view.x, view.y); this.tend(40); }
     else { this.job = null; this.eyeHeight = this.ground.step(view.x, view.y); this.tend(700); }
     const shift = this.aim(view), turn = this.light(sky, view);
     const { glow, flames, halos } = this, near = (o: { x: number; z: number }, room: number): boolean => Math.abs(o.x - view.x) < room && Math.abs(o.z - view.y) < room;
