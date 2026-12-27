@@ -178,7 +178,7 @@ describe('골라 만든 도구·옷·화살·요리', () => {
     expect(foodFor(bagItem(sim, ItemId.Stew))!.seconds).toBeGreaterThan(foodFor({ id: ItemId.Stew, count: 1 })!.seconds);
   });
 
-  it('멀리서 캐도 광물은 자동으로 창고에 쌓이지 않는다', () => {
+  it('멀리서 채굴기로 캐도 광물은 Lv1으로만 창고에 쌓인다', () => {
     const sim = smithy(), c = sim.coreCoord!;
     sim['addStock'](ItemId.CopperOre, 5, 4);
     const had = sim.stock.countAt(ItemId.CopperOre, 1);
@@ -189,7 +189,7 @@ describe('골라 만든 도구·옷·화살·요리', () => {
     sim.power.satisfactionOf = () => 1;
     expect(sim.levelAt(at.x, at.y)).toBe(5);
     for (let i = 0; i < 50; i++) sim.tick(.1, createEmptyInput());
-    expect(sim.stock.countAt(ItemId.CopperOre, 1)).toBe(had);
+    expect(sim.stock.countAt(ItemId.CopperOre, 1)).toBe(had + 1);
     expect([sim.stock.countAt(ItemId.CopperOre, 4), sim.stock.countAt(ItemId.CopperOre, 5)]).toEqual([5, 0]);
   });
 });

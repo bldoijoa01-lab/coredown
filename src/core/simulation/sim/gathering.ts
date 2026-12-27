@@ -259,15 +259,14 @@ export abstract class SimGathering extends SimCore {
       const body = this.carcasses.find((c) => c.id === gather.carcass);
       return body ? { title: carcassName(body), items: bodyTools(perkYields(carcassYields(body.kind, body.leader, body.boss, body.how, body.rare), this.gatherPerk(playerId), body)) } : null;
     }
-    return { title: getObjectDefinition(gather.object).displayName, items: this.tileYields(gather.object, playerId, gather.tile ?? undefined) };
+    return { title: getObjectDefinition(gather.object).displayName, items: this.tileYields(gather.object, playerId) };
   }
 
   /** 땅의 것 하나에서 나오는 것. 때려서 캐도 같다. */
-  public tileYields(object: TileObjectType, playerId: string, at?: TileCoord): Yield[] {
+  public tileYields(object: TileObjectType, playerId: string): Yield[] {
     const def = getObjectDefinition(object), amount = this.world.generator.dropsOf(object);
     const items: Yield[] = [];
-    const bonus = at && VEIN_ORES[object] !== undefined ? this.outpostYield(at) : 1;
-    if (def.primaryDrop !== ItemId.None) items.push({ id: def.primaryDrop, count: Math.max(1, Math.round(amount.primary * bonus)) });
+    if (def.primaryDrop !== ItemId.None) items.push({ id: def.primaryDrop, count: amount.primary });
     if (def.secondaryDrop !== ItemId.None) items.push({ id: def.secondaryDrop, count: amount.secondary });
     const fine = FINE_OF[def.primaryDrop];
     if (fine !== undefined) items.push({ id: fine, count: 1, chance: GATHER.FINE_CHANCE + this.perk('gather', 1, playerId) });
@@ -571,6 +570,7 @@ export abstract class SimGathering extends SimCore {
       }
     } else if (broken === TileObjectType.Assembler) {
       const a = this.assemblers.get(key);
+      this.workSeconds.delete(key);
       const rounds = this.buildingMod(target)?.rounds;
       if (byPlayer && rounds) for (const kind of ROUND_KINDS) if (rounds[kind]) this.gift(byPlayer, ROUND_ITEMS[kind], rounds[kind]!);
       if (a && byPlayer && a.outputId !== ItemId.None && a.outputCount > 0) {

@@ -1,4 +1,5 @@
 import { STARTING_STOCK } from '../build';
+import { GATHER_REACH, MINER_WATTS } from '../industry';
 import { TRAY_WATTS } from '../farming';
 import { BALANCE, CORE_LEVELS } from '../../config/balance';
 import { Inventory } from '../../items/inventory';
@@ -32,7 +33,15 @@ export abstract class SimPlacing extends SimIndustry {
       this.emitToast('지하에는 설치할 수 없어요.', p.id);
       return false;
     }
-    if (objType === TileObjectType.AutoMiner || objType === TileObjectType.Gatherer) return false;
+    const vein = objType === TileObjectType.AutoMiner ? this.veinBeside(target) : undefined;
+    if (objType === TileObjectType.AutoMiner && vein === undefined) {
+      this.emitToast('채굴기는 일반 광맥 바로 옆에 지어요. 티타늄은 직접 캐야 해요.', p.id);
+      return false;
+    }
+    if (objType === TileObjectType.Gatherer && !this.gatherSources(target).length) {
+      this.emitToast(`채집기는 나무나 바위 ${GATHER_REACH}칸 안에 지어요.`, p.id);
+      return false;
+    }
     if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
         !(existing.object === TileObjectType.GeothermalVent && objType === TileObjectType.GeothermalGenerator)) {
       this.emitToast('빈 타일에만 설치할 수 있습니다.', p.id);
@@ -201,6 +210,12 @@ export abstract class SimPlacing extends SimIndustry {
       this.power.autoLink(tileKey(target));
       this.threat.addActivity(2.0);
       this.emitToast('연구소를 지었어요. 연결기로 잇고 우클릭해 연구를 골라 주세요.', p.id);
+    } else if (objType === TileObjectType.Gatherer || objType === TileObjectType.AutoMiner) {
+      this.miners.set(tileKey(target), { coord: { ...target }, vein: vein ?? TileObjectType.None, progress: 0, stored: 0, ...(vein === undefined ? {} : { face: true }) });
+      this.addPowerNodeFor(target, 'consumer', MINER_WATTS);
+      this.power.autoLink(tileKey(target));
+      if (vein !== undefined) this.threat.addActivity(2.0);
+      this.emitToast(this.isLinked(target) ? '설치했어요. 기본 자원을 모으기 시작해요.' : '설치했어요. 연결기로 기지까지 이어 주세요.', p.id);
     } else if (objType === TileObjectType.GrowTray) {
       this.addPowerNodeFor(target, 'consumer', TRAY_WATTS);
       const linked = this.power.autoLink(tileKey(target)) !== null;

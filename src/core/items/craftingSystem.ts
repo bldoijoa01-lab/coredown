@@ -517,7 +517,7 @@ export interface RocketStageSpec {
 }
 
 /** 개편 6단계: 탈출 로켓의 부품 다섯. 창고 자원이 천천히 흘러 들어간다. 값은 초안이다. */
-const ROCKET_STAGE_BASE: readonly RocketStageSpec[] = [
+export const ROCKET_STAGE_SPECS: readonly RocketStageSpec[] = [
   { stage: 1, displayName: '동체', regions: ['volcano'], ingredients: [
     { id: ItemId.IronIngot, count: 600 }, { id: ItemId.Stone, count: 800 }, { id: ItemId.MechanicalPart, count: 100 } ] },
   { stage: 2, displayName: '엔진', regions: ['swamp'], ingredients: [
@@ -529,10 +529,6 @@ const ROCKET_STAGE_BASE: readonly RocketStageSpec[] = [
   { stage: 5, displayName: '발사대', regions: ['volcano', 'canyon', 'swamp'], ingredients: [
     { id: ItemId.IronIngot, count: 800 }, { id: ItemId.RareIngot, count: 200 }, { id: ItemId.MechanicalPart, count: 250 } ] },
 ];
-
-export const ROCKET_STAGE_SPECS: readonly RocketStageSpec[] = ROCKET_STAGE_BASE.map((stage) => ({
-  ...stage, ingredients: stage.ingredients.map((item) => ({ ...item, count: Math.max(1, Math.ceil(item.count / 5)) })),
-}));
 
 /** 코어 등급은 자원으로 올린다(docs/GAME_DESIGN.md '처음 10분'). 수치는 초안. */
 export const CORE_UPGRADE_COSTS: Record<2 | 3, readonly RecipeIngredient[]> = {

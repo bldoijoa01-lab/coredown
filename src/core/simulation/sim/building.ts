@@ -19,6 +19,7 @@ import {
   ORDER_CAP,
 } from '../build';
 import { DEEP } from '../underground';
+import { GATHER_REACH } from '../industry';
 import type { CraftStation } from '../../items/craftingSystem';
 import { withLevel, type UsedLot } from '../../items/materialLevel';
 import { assembleCost, craftedItem, stationOf, findCrafted, findProcess } from '../../combat/crafted';
@@ -64,7 +65,8 @@ export abstract class SimBuilding extends SimPlacing {
     if (target.layer < 0 && (objType === TileObjectType.SolarPanel || objType === TileObjectType.Core || objType === TileObjectType.RocketPad)) return false;
     // 검은 굴에는 연결기 신호가 닿지 않아 횃불만 놓는다.
     if (target.layer <= DEEP.LAYER && objType !== TileObjectType.Torch) return false;
-    if (objType === TileObjectType.AutoMiner || objType === TileObjectType.Gatherer) return false;
+    if (objType === TileObjectType.AutoMiner && this.veinBeside(target) === undefined) return false;
+    if (objType === TileObjectType.Gatherer && !this.gatherSources(target).length) return false;
     if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
         !(existing.object === TileObjectType.GeothermalVent && objType === TileObjectType.GeothermalGenerator)) {
       return false;
@@ -262,6 +264,8 @@ export abstract class SimBuilding extends SimPlacing {
     if (spec.id === 'rocket' && this.rocketState) return '탈출 로켓은 하나만 지을 수 있어요.';
     if (spec.id === 'ammo' && (target.layer !== this.coreCoord.layer || this.ammoDepots().some((at) => this.ammoArea(at) === this.ammoArea(target)))) return '본진과 각 전초기지에 탄약고를 하나씩 둘 수 있어요.';
     if (short) return `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`;
+    if (spec.object === TileObjectType.AutoMiner && this.veinBeside(target) === undefined) return '채굴기는 일반 광맥 바로 옆에 지어요. 티타늄은 직접 캐야 해요.';
+    if (spec.object === TileObjectType.Gatherer && !this.gatherSources(target).length) return `채집기는 나무나 바위 ${GATHER_REACH}칸 안에 지어요.`;
     if (spec.id !== 'outpost' && !this.isInBuildArea(target)) return '건설 범위 밖이에요. 연결기로 넓혀 주세요.';
     if (!this.canPlaceObjectAt(target, spec.object, playerId, spec.size)) {
       return spec.size && spec.size.w * spec.size.h > 1 ? `가로 ${spec.size.w}칸·세로 ${spec.size.h}칸의 빈 땅이 필요해요.` : '여기에는 지을 수 없어요.';

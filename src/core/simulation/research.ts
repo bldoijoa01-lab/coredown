@@ -7,17 +7,19 @@ export interface ResearchSpec {
   readonly era: number;
   readonly name: string;
   readonly desc: string;
+  readonly optional?: boolean;
   readonly cost: readonly { readonly id: ItemId; readonly count: number }[];
   /** 이 연구로 열리는 건물. */
   readonly unlocks: readonly string[];
 }
 
-const c = (id: ItemId, count: number) => ({ id, count: Math.ceil(count / 5) });
+const c = (id: ItemId, count: number) => ({ id, count });
 
 export const RESEARCH: readonly ResearchSpec[] = [
   { id: 'repair_tower', era: 1, name: '수리 탑', desc: '주변 건물을 천천히 고치는 탑', cost: [c(ItemId.Wood, 150), c(ItemId.Stone, 150), c(ItemId.CopperOre, 40)], unlocks: ['repair_tower'] },
   { id: 'furnace', era: 1, name: '용광로', desc: '광석을 주괴로 구워요', cost: [c(ItemId.Wood, 100), c(ItemId.Stone, 100)], unlocks: ['furnace'] },
   { id: 'planter', era: 1, name: '텃밭', desc: '작물을 길러요', cost: [c(ItemId.Wood, 120), c(ItemId.Stone, 60)], unlocks: ['planter'] },
+  { id: 'better_miner', era: 1, name: '나은 채굴기', desc: '채굴기·채집기가 30% 빨라져요. 시대를 올리는 데는 필요 없어요.', cost: [c(ItemId.Wood, 250), c(ItemId.Stone, 200), c(ItemId.CopperOre, 80)], unlocks: [], optional: true },
   { id: 'assembler', era: 2, name: '조립기', desc: '주괴로 기계 부품을 만들어요', cost: [c(ItemId.Stone, 400), c(ItemId.IronIngot, 80)], unlocks: ['assembler'] },
   { id: 'cannon', era: 2, name: '강철 포탄', desc: '대포의 피해 +25%', cost: [c(ItemId.Stone, 400), c(ItemId.CopperOre, 120), c(ItemId.IronIngot, 60)], unlocks: [] },
   { id: 'ammo', era: 2, name: '특수탄', desc: '제작소에서 관통탄·화염탄·냉기탄을 만들어요', cost: [c(ItemId.CopperOre, 100), c(ItemId.IronIngot, 120)], unlocks: [] },
@@ -65,6 +67,6 @@ export const ERA_CHIPS = [0, 0, 1, 3, 5] as const;
 
 export function currentEra(done: readonly ResearchId[], tier: number, data = 0): number {
   let era = 1;
-  while (era < ERA_NAMES.length && tier >= era && data >= ERA_CHIPS[era]! && RESEARCH.filter((r) => r.era === era).every((r) => done.includes(r.id))) era += 1;
+  while (era < ERA_NAMES.length && tier >= era && data >= ERA_CHIPS[era]! && RESEARCH.every((r) => r.era !== era || r.optional || done.includes(r.id))) era += 1;
   return era;
 }

@@ -15,14 +15,15 @@ const world = (seed = 42) => {
   return sim;
 };
 describe('red crystal and legacy mining', () => {
-  it('puts a crystal vein next to the ship without allowing automated mining', () => {
+  it('puts a crystal vein next to the ship and permits a miner beside it, not on it', () => {
     for (const seed of [1, 7, 42, 99, 1234, 2026, 31337]) {
       const sim = world(seed);
       const at = getStarterCrystal(seed, 'crash_site')!;
       expect(sim.world.getTile({ ...at, layer: 0 }).object).toBe(core.TileObjectType.CopperOreWall);
       sim.player.x = at.x + .5; sim.player.y = at.y + 2.5;
       sim.stock.set(core.ItemId.Wood, 500); sim.stock.set(core.ItemId.Stone, 500);
-      expect(sim.tryBuild('miner', at.x, at.y + 1)).toBe(false);
+      expect(sim.tryBuild('miner', at.x, at.y)).toBe(false);
+      expect(sim.tryBuild('miner', at.x, at.y + 1)).toBe(true);
     }
   });
 
@@ -48,7 +49,7 @@ describe('red crystal and legacy mining', () => {
     expect(again.nights!.ammoReserve).toBe(200);
   });
 
-  it('removes the old factory and gatherer, refunds outpost freight, and loads the one-time reserve', () => {
+  it('keeps legacy automation and freight, migrates old factory orders and loads the reserve only once', () => {
     const sim = world(), base = sim.coreCoord!;
     const factory = { x: base.x + 3, y: base.y + 4, layer: 0 };
     const gatherer = { ...factory, x: factory.x - 1 };
@@ -57,21 +58,29 @@ describe('red crystal and legacy mining', () => {
     delete sim.nights!.handmadeAmmo;
     sim.nights!.mods = { [core.tileKey(factory)]: { kind: 'ammo', level: 2 } };
     sim.nights!.outposts = [{ x: 80, y: 80, born: 1, link: true, store: { [core.ItemId.Quartz]: 3 } }];
+    sim.nights!.orders = [{ id: 'ammo', owner: sim.localPlayerId, left: 6 }];
+    sim.nights!.ammo = { type: 'flame', charges: 9 };
     const wood = sim.stock.get(core.ItemId.Wood) ?? 0;
     const save = (w: core.GameSimulation) => core.serializeSimulation(w, { worldId: 'w', worldName: 'n', reason: 'manual' });
     const back = core.deserializeSimulation(save(sim));
-    expect(back.world.getTile(factory).object).toBe(core.TileObjectType.None);
-    expect(back.world.getTile({ ...factory, x: factory.x + 1 }).object).not.toBe(core.TileObjectType.BuildingPart);
-    expect(back.world.getTile(gatherer).object).toBe(core.TileObjectType.None);
-    expect(back.stock.get(core.ItemId.Wood)).toBe(wood + 40);
-    expect(back.stock.get(core.ItemId.Quartz)).toBe(3);
-    expect(back.stock.get(core.ItemId.IronIngot)).toBe(20);
-    expect(back.outposts[0]!.link).toBeUndefined();
-    back.player.x = factory.x + .5; back.player.y = factory.y - 1.5;
+    expect(back.world.getTile(factory).object).toBe(core.TileObjectType.Assembler);
+    expect(back.world.getTile({ ...factory, x: factory.x + 1 }).object).toBe(core.TileObjectType.BuildingPart);
+    expect(back.world.getTile(gatherer).object).toBe(core.TileObjectType.Gatherer);
+    expect(back.stock.get(core.ItemId.Wood)).toBe(wood);
+    expect(back.outposts[0]).toMatchObject({ link: true, store: { [core.ItemId.Quartz]: 3 } });
+    expect(back.nights!.orders?.[0]).toMatchObject({ id: 'ammo_factory', left: 6 });
+    expect(back.player.inventory.countOf(core.ItemId.FlameRounds)).toBe(9);
+    const depot = { ...factory, y: factory.y - 1 };
+    for (let dx = 0; dx <= 1; dx++) {
+      const at = { ...depot, x: depot.x + dx };
+      back.world.setTile(at, { ...back.world.getTile(at), ground: core.GroundType.Grass, object: core.TileObjectType.None });
+    }
+    back.player.x = depot.x + .5; back.player.y = depot.y - 1.5;
     back.player.inventory.addItem(core.ItemId.AmmoDepot, 1);
-    expect(back.tryBuild('ammo', factory.x, factory.y)).toBe(true);
+    expect(back.tryBuild('ammo', depot.x, depot.y)).toBe(true);
     expect(back.ammoRemaining).toBe(200);
     const again = core.deserializeSimulation(save(back));
     expect([again.nights!.ammoReserve, again.ammoRemaining]).toEqual([0, 200]);
+    expect(again.player.inventory.countOf(core.ItemId.FlameRounds)).toBe(9);
   });
 });
