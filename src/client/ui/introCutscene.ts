@@ -77,17 +77,8 @@ export function warmBoarding(): boolean {
   return Cinema.warm(buildBoarding().flatMap((beat) => beat.shot ? [beat.shot] : []));
 }
 
-/** 다 배운 뒤 밤새 걸어 본대에 닿는다(약 15초). 캄캄한 채 걷고, 아침에 눈앞이 열린다. `base`면 동료의 기지가 이미 켜져 있다. */
-export function buildHike(base: boolean): IntroBeat[] {
-  return [
-    { id: 'cruise', start: 0, end: 4400, line: '연기가 오르는 쪽으로, 밤새 걸었다.', who: '' },
-    { id: 'cruise', more: true, start: 4400, end: 9600, line: '몇 번이나 뒤를 돌아봤다. 발소리는, 내 것만이 아니었다.', who: '' },
-    { id: 'wake', start: 9600, end: 14800, line: base ? '저 불빛 보여? 먼저 온 동료들 기지야. 이제 혼자가 아니야.' : '아침이야. 저기 보여? 네 구조선 본체야!', who: '관제사 도담' },
-  ];
-}
-
-/** 밖에서 본 불시착, 객실 안에서 겪는 추락, 본대까지 걷기. */
-export type IntroKind = 'board' | 'crash' | 'cabin' | 'walk' | 'walk-base';
+/** 구조선에서 눈뜨기, 밖에서 본 불시착, 객실 안에서 겪는 추락. */
+export type IntroKind = 'board' | 'crash' | 'cabin';
 
 export const INTRO_TOTAL_MS = 14000;
 
@@ -146,7 +137,7 @@ export function playIntroCutscene(
   hooks: IntroHooks,
   kind: IntroKind = 'crash',
 ): void {
-  const beats = kind === 'crash' ? buildIntroTimeline() : kind === 'cabin' ? buildCabinFall() : kind === 'board' ? buildBoarding() : buildHike(kind === 'walk-base'), total = beats[beats.length - 1]!.end;
+  const beats = kind === 'crash' ? buildIntroTimeline() : kind === 'cabin' ? buildCabinFall() : buildBoarding(), total = beats[beats.length - 1]!.end;
   const drawn = kind === 'crash', handoff = drawn ? beats.find((beat) => beat.id === HANDOFF)!.start : 0;
   hooks.onScript?.(beats.filter((beat) => beat.line));
   const card = document.createElement('section');
@@ -155,7 +146,7 @@ export function playIntroCutscene(
   // 게임 화면 위에서 눈을 감았다 뜬다.
   if (!drawn) card.classList.add('inside', ...(kind === 'cabin' ? ['cut'] : ['dark']), ...(kind === 'board' ? ['board'] : []));
   card.setAttribute('role', 'dialog');
-  card.setAttribute('aria-label', kind === 'crash' ? '불시착 컷신' : kind === 'cabin' ? '객실이 떨어지는 장면' : kind === 'board' ? '구조선에서 눈을 뜨는 장면' : '본대를 찾아가는 장면');
+  card.setAttribute('aria-label', kind === 'crash' ? '불시착 컷신' : kind === 'cabin' ? '객실이 떨어지는 장면' : '구조선에서 눈을 뜨는 장면');
   const space = document.createElement('canvas');
   space.className = 'intro-space';
   space.setAttribute('aria-hidden', 'true');

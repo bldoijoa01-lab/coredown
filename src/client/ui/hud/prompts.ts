@@ -5,6 +5,7 @@ import { interactPrompt } from '../interactPrompt';
 import { keyGuide } from '../keyGuide';
 import {
   GamePhase,
+  CABIN,
   cabinThingAt,
   ItemId,
   getItemDefinition,
@@ -70,6 +71,7 @@ export abstract class HudPrompts extends HudFacilities {
 
   /** 구조선에서 말풍선이 떠 있는지. */
   public get isCabinTalking(): boolean { return this.cabinTalk.isOpen; }
+  public closeCabinTalk(): void { this.cabinTalk.close(); }
 
   /** 구조선에서 누른 것을 연다: 장비함이면 직업 창, 사람이나 물건이면 말풍선. 머리나 바로 앞을 눌러도 그것을 고른다. 건네받을 것이 있으면 그 자리를 돌려준다. */
   public pressCabin(sim: GameSimulation, x: number, y: number): { x: number; y: number } | null {
@@ -77,6 +79,7 @@ export abstract class HudPrompts extends HudFacilities {
     for (const dy of [0, 1, -1]) {
       const at = { x: Math.floor(x), y: Math.floor(y) + dy, layer }, job = sim.lockerAt(at.x, at.y, layer), thing = cabinThingAt(at.x, at.y);
       if ((job === null && !thing) || !sim.isWithinReach(at)) continue;
+      if (job !== null && sim.lessonOf() === 'gather') { this.cabinTalk.open(sim, { id: `locker${job}`, name: '잠긴 장비함', act: '', x: at.x, dy: at.y - CABIN.y }); return null; }
       if (job !== null) { this.cabinTalk.close(); if (!sim.jobOf()) this.jobPanel.open(sim, job); return null; }
       this.cabinTalk.open(sim, thing!);
       return thing!.gift ? { x: at.x + 0.5, y: at.y + 0.5 } : null;

@@ -10,56 +10,57 @@ const fresh = (seed = 7) => new GameSimulation(seed, 256, { worldLayout: NEW_WOR
 const run = (sim: GameSimulation, seconds: number, input: Partial<PlayerInputState> = {}) => {
   for (let t = 0; t < seconds; t += 0.05) sim.tickMultiplayer(0.05, new Map(sim.getConnectedPlayers().map((p) => [p.id, { ...createEmptyInput(p.selectedHotbarIndex), aimWorldX: p.x + 1, aimWorldY: p.y, ...input }])));
 };
+/** 실습대를 마친 것으로 한다. */
+const practise = (sim: GameSimulation, id = sim.player.id) => { for (const item of [ItemId.Twig, ItemId.Pebble]) sim['learnGather'](sim.getPlayer(id)!, item); };
 const save = (sim: GameSimulation) => JSON.parse(JSON.stringify(serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' })));
 
 describe('시작 이야기의 땅', () => {
-  it('구조선에서 직업을 고르면 숲에 떨어지고, 다 배워 동쪽 길로 나가면 본대에 닿는다', () => {
+  it('구조선에서 맨손 채집을 익히고 직업을 고르면 본체 곁에 떨어져 창과 도끼, 작은 적을 배운다', () => {
     const sim = fresh(), p = sim.player;
     expect(sim.enterTraining()).toBe(true);
-    expect([p.layer, sim.inCabin(), sim.lessonOf()]).toEqual([1, true, 'job']);
+    expect([p.layer, sim.inCabin(), sim.lessonOf()]).toEqual([1, true, 'gather']);
     const { CABIN } = TRAINING, inFront = CABIN.y + 1 - CABIN.HALF_H;
     expect(CABIN.LOCKERS.map((x) => sim.lockerAt(x + 0.5, inFront + 0.5, 1))).toEqual([0, 1, 2, 3]);
     // 객실 밖은 우주라 나갈 수 없다.
     for (const way of [{ moveX: 1 }, { moveY: 1 }, { moveX: -1 }, { moveY: -1 }] as const) { run(sim, 4, way); expect(p.x > CABIN.LEFT && p.x < CABIN.RIGHT + 1 && Math.abs(p.y - CABIN.y - 0.5) < CABIN.HALF_H).toBe(true); }
+    // 화단의 나무와 바위를 진짜 채집 창으로 하나씩 캔다. 그전에는 직업을 고르지 못한다.
+    expect(sim.tryChooseJob('gather')).toBe(false);
+    for (const [x, object, id] of [[19, TileObjectType.AlienTree, ItemId.Twig], [23, TileObjectType.StoneWall, ItemId.Pebble]] as const) {
+      expect(sim.world.getTile({ x, y: inFront, layer: 1 }).object).toBe(object);
+      Object.assign(p, { x: x + 0.5, y: inFront + 1.5 });
+      const aim = { aimWorldX: x + 0.5, aimWorldY: inFront + 0.5 };
+      sim.tick(0.05, { ...createEmptyInput(), ...aim, interactPressed: true });
+      sim.pickGather(id);
+      run(sim, 6, aim);
+      expect(p.inventory.countOf(id), String(id)).toBeGreaterThan(0);
+    }
+    expect(sim.lessonOf()).toBe('job');
     const epoch = p.moveEpoch;
     expect(sim.tryChooseJob('gather')).toBe(true);
     // 객실이 떨어지는 장면이 끝나면 화면이 다시 부른다.
     expect(sim.inCabin()).toBe(true);
     expect(sim.enterTraining()).toBe(true);
-    expect([p.layer, sim.inCabin(), sim.lessonOf(), p.moveEpoch > epoch]).toEqual([1, false, 'gather', true]);
-    const things = new Set<TileObjectType>();
-    for (let y = -6; y <= 6; y++) for (let x = -10; x <= 10; x++) things.add(sim.world.getTile({ x, y, layer: 1 }).object);
-    for (const id of [TileObjectType.AlienTree, TileObjectType.StoneWall, TileObjectType.AlienGrass, TileObjectType.CabinWreck]) expect(things).toContain(id);
-    p.inventory.addItem(ItemId.WorkbenchItem, 1);
-    expect(sim.canPlaceObjectAt({ x: 1, y: 1, layer: 1 }, TileObjectType.Workbench)).toBe(false);
-    for (const id of [ItemId.Wood, ItemId.Stone]) sim['learnGather'](p, id);
-    expect(sim.lessonOf()).toBe('spear');
+    expect([p.layer, sim.inCabin(), sim.lessonOf(), p.moveEpoch > epoch]).toEqual([0, false, 'spear', true]);
+    expect(sim['overlapsSolid'](p.x, p.y, p.radius, 0)).toBe(false);
+    expect(p.inventory.countOf(ItemId.Twig)).toBeGreaterThan(0);
     for (const [id, n] of [[ItemId.Twig, 4], [ItemId.Pebble, 4], [ItemId.Fiber, 4]] as const) p.inventory.addItem(id, n);
     for (const type of ['spear', 'hatchet'] as const) expect(sim.tryAssemble(type, [ItemId.Pebble, ItemId.Twig, ItemId.Fiber], [])).toBe(true);
-    // 밤이어도 작은 적이 온다.
-    sim.timeOfDay = 0.9;
     run(sim, 2.5);
     const foe = sim.enemies.find((e) => e.lesson === p.id)!;
-    expect(foe.layer).toBe(1);
+    expect(foe.layer).toBe(0);
     sim['strikeByHand'](p, foe, 999, 0, 0, false, undefined);
-    expect([sim.lessonOf(), p.layer]).toEqual(['leave', 1]);
-    Object.assign(p, { x: 9.5, y: 0.5 });
-    run(sim, 4, { moveX: 1 });
-    expect([p.layer, p.hp, sim.lessonOf()]).toEqual([0, p.maxHp, null]);
-    expect(p.inventory.countOf(ItemId.WoodSpear)).toBe(1);
-    expect(sim.enterTraining()).toBe(false);
+    expect([sim.lessonOf(), p.layer, sim.enterTraining()]).toEqual([null, 0, false]);
   });
 
-  it('떨어진 숲은 바위로 막혀 있어 동쪽 길로만 나간다', () => {
-    const sim = fresh(), seen = new Set<string>(), todo: number[][] = [[TRAINING.START.x, TRAINING.START.y]];
-    while (todo.length) {
-      const [x, y] = todo.pop()!, key = `${x},${y}`;
-      if (seen.has(key) || sim.world.getTile({ x: x!, y: y!, layer: 1 }).object === TileObjectType.Bedrock) continue;
-      seen.add(key);
-      expect(Math.abs(y!) < TRAINING.HALF_H && x! > -TRAINING.HALF_W && x! < TRAINING.HALF_W + TRAINING.LANE, key).toBe(true);
-      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) todo.push([x! + i, y! + j]);
-    }
-    expect(seen.has(`${TRAINING.EXIT},0`)).toBe(true);
+  it('떨어진 숲이 있던 때의 저장은 본체 곁에서 이어 간다', () => {
+    const sim = fresh(), p = sim.player;
+    sim.enterTraining();
+    sim['setLesson'](p, 3);
+    sim.tryChooseJob('build');
+    Object.assign(p, { x: 0.5, y: 1.5 });
+    const back = deserializeSimulation(save(sim));
+    run(back, 1.5);
+    expect([back.player.layer, back.lessonOf()]).toEqual([0, 'spear']);
   });
 
   it('사람마다 따로 쓰고, 훈련 중인 사람은 습격 규모와 투표에서 뺀다', () => {
@@ -77,12 +78,13 @@ describe('시작 이야기의 땅', () => {
     sim['addStock'](ItemId.Wood, 50); sim['addStock'](ItemId.Stone, 50); sim['addStock'](ItemId.Fiber, 50);
     expect(sim.tryAssemble('spear', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], [], 'b')).toBe(false);
     // 접속이 끊겨도 이어서 배운다.
+    practise(sim, 'b');
     sim.disconnectPlayer('b');
     sim.addOrReconnectPlayer('b', 'b');
     expect(sim.getPlayer('b')!.layer).toBeGreaterThan(0);
     expect(sim.tryChooseJob('build', 'b')).toBe(true);
     expect(sim.getPlayer('b')!.layer).toBeGreaterThan(0);
-    sim.skipLesson('b');
+    expect(sim.enterTraining('b')).toBe(true);
     expect(sim.surfaceCrew()).toHaveLength(2);
   });
 
@@ -95,6 +97,12 @@ describe('시작 이야기의 땅', () => {
     expect(new Set(ids.map((id) => at(id).layer)).size).toBe(1);
     expect(at('late').layer).not.toBe(at(a).layer);
     expect(new Set(ids.map((id) => `${at(id).x},${at(id).y}`)).size).toBe(3);
+    // 여럿이 캐도 실습대가 다시 찬다.
+    const tree = { x: 19, y: TRAINING.CABIN.y - 3, layer: at(a).layer }, tile = sim.world.getTile(tree);
+    sim.world.setTile(tree, createTileWithObject(tile.ground, tile.biome, TileObjectType.None));
+    run(sim, 11);
+    expect(sim.world.getTile(tree).object).toBe(TileObjectType.AlienTree);
+    for (const id of [...ids, 'late']) practise(sim, id);
     sim.tryChooseJob('melee', a); sim.tryChooseJob('build', 'b');
     run(sim, 2);
     expect([sim.cabinFalling(a), sim.waitingForParty(a)]).toEqual([false, { ready: 2, total: 3 }]);
@@ -105,14 +113,10 @@ describe('시작 이야기의 땅', () => {
     sim.tryChooseJob('gather', 'c');
     run(sim, 1.5);
     for (const id of ids) { expect(sim.cabinFalling(id)).toBe(true); expect(sim.enterTraining(id)).toBe(true); expect(sim.inCabin(id)).toBe(false); }
-    expect(new Set(ids.map((id) => `${at(id).layer}`)).size).toBe(1);
-    // 여럿이 캐도 숲이 다시 찬다.
-    const tree = { x: -8, y: 0, layer: at(a).layer }, tile = sim.world.getTile(tree);
-    sim.world.setTile(tree, createTileWithObject(tile.ground, tile.biome, TileObjectType.None));
-    run(sim, 21);
-    expect(sim.world.getTile(tree).object).toBe(TileObjectType.AlienTree);
-    // 모두 본대에 닿으면 일행은 끝난다.
-    for (const id of ids) sim.skipLesson(id);
+    // 같은 땅에, 서로 겹치지 않게 떨어진다.
+    for (const id of ids) for (const other of ids) if (id < other) expect(Math.hypot(at(id).x - at(other).x, at(id).y - at(other).y)).toBeGreaterThan(0.8);
+    expect(ids.map((id) => at(id).layer)).toEqual([0, 0, 0]);
+    // 모두 떨어지면 일행은 끝난다.
     run(sim, 1.5);
     expect(sim.nights!.party).toBeUndefined();
   });
@@ -122,7 +126,7 @@ describe('시작 이야기의 땅', () => {
       const sim = fresh(), ids = [sim.player.id, 'b', 'c'].slice(0, n);
       for (const id of ids.slice(1)) sim.addOrReconnectPlayer(id, id);
       sim.boardTogether(ids);
-      for (const id of ids) sim.enterTraining(id);
+      for (const id of ids) { sim.enterTraining(id); practise(sim, id); }
       sim.tryChooseJob('melee');
       return sim;
     };
@@ -133,40 +137,42 @@ describe('시작 이야기의 땅', () => {
     expect(back.waitingForParty()).toMatchObject({ ready: 1 });
     run(slow, 12);
     expect(slow.cabinFalling()).toBe(true);
-    // 늦게 고른 사람은 고르는 대로 같은 숲으로 뒤따른다.
+    // 늦게 고른 사람은 고르는 대로 같은 곳으로 뒤따른다.
     slow.enterTraining();
     slow.tryChooseJob('build', 'b');
     expect(slow.enterTraining('b')).toBe(true);
-    expect(slow.getPlayer('b')!.layer).toBe(slow.player.layer);
+    expect([slow.getPlayer('b')!.layer, slow.player.layer]).toEqual([0, 0]);
     const gone = start(3);
     gone.disconnectPlayer('b'); gone.disconnectPlayer('c');
     run(gone, 1.5);
     expect(gone.cabinFalling()).toBe(true);
   });
 
-  it('함께 탄 사람이 깨어나고 떨어지는 자리는 모두 비어 있다', () => {
+  it('함께 탄 사람이 깨어나는 자리는 모두 비어 있다', () => {
     const sim = fresh();
     for (const [x, dy] of TRAINING.CABIN.SEATS) expect(sim['overlapsSolid'](x + 0.5, TRAINING.CABIN.y + dy + 0.5, 0.3, 1), `${x},${dy}`).toBe(false);
-    for (const [x, y] of TRAINING.SPOTS) expect(sim['overlapsSolid'](x + 0.5, y + 0.5, 0.3, 1), `${x},${y}`).toBe(false);
   });
 
   it('저장했다가 열어도 그 자리에서 이어 간다', () => {
     const sim = fresh();
     sim.enterTraining();
     expect(deserializeSimulation(save(sim)).inCabin()).toBe(true);
-    sim.tryChooseJob('smith');
-    sim.enterTraining();
     sim['learnGather'](sim.player, ItemId.Wood);
     const back = deserializeSimulation(save(sim));
     expect([back.player.layer, back.lessonProgress()]).toEqual([1, 1]);
+    // 건너뛰어도 직업은 고르고 떨어진다.
     back.skipLesson();
-    expect(back.player.layer).toBe(0);
+    expect([back.inCabin(), back.lessonOf()]).toEqual([true, 'job']);
+    back.tryChooseJob('smith');
+    back.enterTraining();
+    expect([back.player.layer, back.lessonOf()]).toEqual([0, null]);
     // 예전 순서로 다 배우고 직업만 남았던 사람은 고르면 바로 본대로 간다.
     const old = fresh();
     old.enterTraining();
     old.nights!.lessons![lessonKey(old.player.name)] = LESSON.DONE;
     Object.assign(old.player, { x: 0.5, y: 1.5 });
     old.tryChooseJob('smith');
+    run(old, 1.5);
     expect([old.player.layer, old.lessonOf()]).toEqual([0, null]);
   });
 });

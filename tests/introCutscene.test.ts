@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildBoarding, buildCabinFall, buildHike, buildIntroTimeline, INTRO_TOTAL_MS } from '../src/client/ui/introCutscene';
+import { buildBoarding, buildCabinFall, buildIntroTimeline, INTRO_TOTAL_MS } from '../src/client/ui/introCutscene';
 import { readdirSync } from 'node:fs';
 import { castOf, spoken, voiceId } from '../src/client/audio/narrator';
 import { voiceLines } from '../src/client/audio/voiceScript';
@@ -36,27 +36,23 @@ describe('시작 컷신 타임라인', () => {
     expect(INTRO_TOTAL_MS).toBeLessThanOrEqual(14000);
   });
 
-  it('객실의 추락과 본대로 걸어가는 장면은 끊기지 않고, 동료의 기지가 있으면 다르게 말한다', () => {
+  it('눈뜨기와 추락 장면은 끊기지 않고, 읽을 틈이 있다', () => {
     const fall = buildCabinFall();
     fall.slice(1).forEach((b, i) => expect(b.start).toBe(fall[i]!.end));
     expect(fall.filter((b) => !b.more).map((b) => b.id)).toEqual(['cruise', 'alarm', 'fall', 'break', 'impact', 'wake']);
     const board = buildBoarding();
     board.slice(1).forEach((b, i) => expect(b.start).toBe(board[i]!.end));
-    // 부서지는 장면은 숲에 닿는 순간 끝난다.
+    // 부서지는 장면은 땅에 닿는 순간 끝난다.
     expect(fall.find((b) => b.id === 'impact')!.start - fall.find((b) => b.id === 'break')!.start).toBe(BREAK_SEC * 1000);
     // 읽을 틈이 넉넉하다(1초에 여섯 글자쯤).
-    for (const b of [...board, ...fall, ...buildHike(false), ...buildHike(true)]) expect(b.end - b.start, b.line).toBeGreaterThan(spoken(b.line).length * 120);
-    const [alone, crew] = [buildHike(false), buildHike(true)];
-    alone.slice(1).forEach((b, i) => expect(b.start).toBe(alone[i]!.end));
-    expect(alone.every((b) => b.line)).toBe(true);
-    expect(alone.at(-1)!.line).not.toBe(crew.at(-1)!.line);
+    for (const b of [...board, ...fall]) expect(b.end - b.start, b.line).toBeGreaterThan(spoken(b.line).length * 120);
   });
 
   it('마지막 대사에 시드별 실제 방향이 들어간다', () => {
     expect(beats[5].line).toBe('');
   });
 
-  it('부서지는 동안은 느리게, 숲에 닿기 직전에는 제 빠르기로 흐른다', () => {
+  it('부서지는 동안은 느리게, 땅에 닿기 직전에는 제 빠르기로 흐른다', () => {
     const pace = (t: number) => (slowed(t + 0.05) - slowed(t)) / 0.05;
     expect(pace(2.5)).toBeLessThan(0.3);
     expect(pace(0.1)).toBeGreaterThan(1);

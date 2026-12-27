@@ -229,13 +229,13 @@ export abstract class SimGrowth extends SimSpawning {
     if (p) this.train(p, 'build', (gained - own) * STAT_XP.REPAIR);
   }
 
-  /** 지금 배우는 것. 직업을 고르고 다 배워 본대에 있으면 null. */
+  /** 지금 배우는 것. 직업을 고르고 다 배웠으면 null. */
   public lessonOf(playerId = this.localPlayerId): LessonStep | null {
     const p = this.players.get(playerId);
     if (!p || !this.nights) return null;
-    if (!this.jobOf(playerId)) return 'job';
     const step = lessonStep(this.lessonProgress(playerId));
-    return step === 'leave' && p.layer <= 0 ? null : step;
+    // 구조선에서는 채집을 익힌 뒤 직업을 고른다.
+    return this.inCabin(playerId) && step === 'gather' ? step : this.jobOf(playerId) ? step : 'job';
   }
 
   /** 배운 만큼(나무 1, 돌 2 …). 이 칸이 없던 저장에 있던 사람과 이미 직업이 있던 사람은 다 배운 것으로 본다. */
@@ -251,7 +251,7 @@ export abstract class SimGrowth extends SimSpawning {
     return !!this.nights && this.players.get(playerId)?.layer === 0 && !this.lessonProgress(playerId);
   }
 
-  /** 직업을 고르는 구조선 객실 안인지. */
+  /** 떨어지기 전의 구조선 안인지. */
   public inCabin(playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
     return !!p && p.layer > 0 && p.y < TRAINING.SPACE;
@@ -288,12 +288,12 @@ export abstract class SimGrowth extends SimSpawning {
     return this.inCabin(playerId) && !!this.jobOf(playerId) && !this.waitingForParty(playerId);
   }
 
-  /** 처음 온 사람을 구조선 객실에 태운다. 혼자 온 사람은 혼자만의 배에, 함께 시작한 사람은 같은 배에 탄다. 객실이 떨어지는 장면이 끝나면 화면이 다시 불러 떨어진 숲으로 옮긴다. */
+  /** 처음 온 사람을 구조선 객실에 태운다. 혼자 온 사람은 혼자만의 배에, 함께 시작한 사람은 같은 배에 탄다. 객실이 떨어지는 장면이 끝나면 화면이 다시 불러 본체 곁으로 옮긴다. */
   public enterTraining(playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
     if (p?.isAlive && this.cabinFalling(playerId)) {
-      const party = this.nights?.party, seat = party && party.layer === p.layer ? Math.max(0, party.ids.indexOf(p.id)) : 0, [x, y] = TRAINING.SPOTS[seat % TRAINING.SPOTS.length]!;
-      this.movePlayer(p, x + 0.5, y + 0.5, p.layer);
+      if (this.lessonProgress(playerId) < LESSON.SPEAR) this.setLesson(p, LESSON.SPEAR);
+      this.leaveTraining(p);
       return true;
     }
     if (!p?.connected || !p.isAlive || !this.needsTraining(playerId)) return false;
@@ -306,12 +306,11 @@ export abstract class SimGrowth extends SimSpawning {
       if (together) together.layer = layer;
     }
     const [x, dy] = TRAINING.CABIN.SEATS[together ? together.ids.indexOf(p.id) % TRAINING.CABIN.SEATS.length : 0]!;
-    if (this.jobOf(playerId)) this.movePlayer(p, TRAINING.START.x + 0.5, TRAINING.START.y + 0.5, layer);
-    else this.movePlayer(p, x + 0.5, TRAINING.CABIN.y + dy + 0.5, layer);
+    this.movePlayer(p, x + 0.5, TRAINING.CABIN.y + dy + 0.5, layer);
     return true;
   }
 
-  /** 시작 이야기의 땅을 처음처럼 되돌린다. 사람이 서 있거나 캐고 있는 자리는 그대로 둔다. */
+  /** 실습대를 처음처럼 되돌린다. 캐고 있는 자리는 그대로 둔다. */
   private regrowTraining(layer: number): void {
     const here = [...this.players.values()].filter((p) => p.connected && p.layer === layer), using = new Set(here.flatMap((p) => p.gather?.tile ? [tileKey(p.gather.tile)] : []));
     for (const { coord } of this.world.getModifiedTiles()) {
@@ -322,31 +321,30 @@ export abstract class SimGrowth extends SimSpawning {
     for (const key of this.gatherGot.keys()) if (key.endsWith(`,${layer}`) && !using.has(key)) this.gatherGot.delete(key);
   }
 
-  /** 함께 시작한 일행: 모두 고르면 같이 떨어지고, 떨어진 숲의 재료는 여럿이 써도 모자라지 않게 다시 찬다. */
+  /** 함께 시작한 일행: 모두 고르면 같이 떨어지고, 실습대의 재료는 여럿이 써도 모자라지 않게 다시 찬다. */
   private tickParty(dt: number): void {
     const party = this.nights?.party;
     if (!party?.layer) return;
     const here = [...this.players.values()].filter((p) => p.layer === party.layer);
     if (!here.length) { delete this.nights!.party; return; }
-    if (!party.fell) {
-      const all = this.aboard(party), ready = all.filter((p) => this.jobOf(p.id)).length;
-      if (!ready) return;
-      if (ready * 2 >= all.length) party.waited += dt;
-      if (ready === all.length || party.waited >= START_PARTY.WAIT_SECONDS) party.fell = true;
-      return;
-    }
+    if (party.fell) return;
     this.partyRegrow -= dt;
-    if (this.partyRegrow > 0) return;
-    this.partyRegrow = START_PARTY.REGROW_SECONDS;
-    if (here.some((p) => p.connected && !this.inCabin(p.id) && (this.lessonOf(p.id) === 'gather' || this.lessonOf(p.id) === 'spear'))) this.regrowTraining(party.layer);
+    if (this.partyRegrow <= 0) {
+      this.partyRegrow = START_PARTY.REGROW_SECONDS;
+      if (here.some((p) => p.connected && this.lessonOf(p.id) === 'gather')) this.regrowTraining(party.layer);
+    }
+    const all = this.aboard(party), ready = all.filter((p) => this.jobOf(p.id)).length;
+    if (!ready) return;
+    if (ready * 2 >= all.length) party.waited += dt;
+    if (ready === all.length || party.waited >= START_PARTY.WAIT_SECONDS) party.fell = true;
   }
 
-  /** 다 배우고 걸어 나가면 팀이 있는 곳에 닿는다. */
+  /** 팀이 있는 곳(기지가 없으면 구조선 본체 곁)에 내려놓는다. 함께 떨어진 사람과 겹치지 않는다. */
   protected leaveTraining(p: PlayerState): void {
     const base = this.coreCoord ? offsetTile(this.coreCoord, 0, 1) : { x: 0, y: 0, layer: 0 };
     let at = base;
     search: for (let r = 0; r <= 4; r++) for (let dy = 0; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-      if (this.overlapsSolid(base.x + dx + 0.5, base.y + dy + 0.5, p.radius, 0)) continue;
+      if (this.overlapsSolid(base.x + dx + 0.5, base.y + dy + 0.5, p.radius, 0) || [...this.players.values()].some((o) => o !== p && o.connected && o.layer === 0 && Math.hypot(o.x - base.x - dx - 0.5, o.y - base.y - dy - 0.5) < 0.9)) continue;
       at = { x: base.x + dx, y: base.y + dy, layer: 0 };
       break search;
     }
@@ -365,12 +363,11 @@ export abstract class SimGrowth extends SimSpawning {
     this.threat.setScaling(Math.max(1, this.surfaceCrew().length), this.difficulty);
   }
 
-  /** 배우기를 건너뛰고 본대로 간다. 직업은 그래도 고른다. */
+  /** 배우기를 건너뛴다. 구조선에서라면 직업은 그래도 고르고 떨어진다. */
   public skipLesson(playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId), step = this.lessonOf(playerId);
     if (!p || !step || step === 'job') return false;
     this.setLesson(p, LESSON.DONE);
-    if (p.layer > 0) this.leaveTraining(p);
     return true;
   }
 
@@ -390,7 +387,7 @@ export abstract class SimGrowth extends SimSpawning {
     this.lessonTimer -= dt;
     if (this.lessonTimer > 0) return;
     this.lessonTimer = LESSON_FOE.RETRY_SECONDS;
-    const learning = (p?: PlayerState): p is PlayerState => !!p?.connected && p.isAlive && p.layer >= 0 && this.lessonOf(p.id) === 'foe';
+    const learning = (p?: PlayerState): p is PlayerState => !!p?.connected && p.isAlive && p.layer === 0 && this.lessonOf(p.id) === 'foe';
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i]!, p = e.lesson ? this.players.get(e.lesson) : undefined;
       if (e.lesson && (!learning(p) || p.layer !== e.layer || Math.hypot(p.x - e.x, p.y - e.y) > LESSON_FOE.GONE)) this.enemies.splice(i, 1);
@@ -400,8 +397,9 @@ export abstract class SimGrowth extends SimSpawning {
     const busy = this.isNight() || this.enemies.some((e) => !e.isNestGuard && !e.nightRoamer);
     for (const p of this.getConnectedPlayers()) {
       if (this.lessonOf(p.id) === 'spear' && FIRST_DAY.WEAPONS.some((id) => p.inventory.countOf(id) > 0) && this.toolSlotFor(p, { tool: ToolKind.Axe }) >= 0) this.setLesson(p, LESSON.FOE);
-      if (p.layer > 0 && p.x >= TRAINING.EXIT && this.lessonOf(p.id) === 'leave') this.leaveTraining(p);
-      if ((!busy || p.layer > 0) && learning(p) && !this.enemies.some((e) => e.lesson === p.id)) this.sendLessonFoe(p);
+      // 떨어진 숲이 있던 때의 저장은 바로 본체 곁으로 옮긴다.
+      if (p.layer > 0 && !this.inCabin(p.id)) { if (this.lessonProgress(p.id) < LESSON.SPEAR) this.setLesson(p, LESSON.SPEAR); this.leaveTraining(p); }
+      if (!busy && learning(p) && !this.enemies.some((e) => e.lesson === p.id)) this.sendLessonFoe(p);
     }
   }
 
@@ -428,16 +426,15 @@ export abstract class SimGrowth extends SimSpawning {
   /** 직업은 한 번만 고른다. 그 분류가 15보다 낮으면 15에서 시작한다. */
   public tryChooseJob(job: unknown, playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
-    if (!p || !this.nights || !isCatId(job) || this.jobOf(playerId)) return false;
+    if (!p || !this.nights || !isCatId(job) || this.jobOf(playerId) || this.lessonOf(playerId) === 'gather') return false;
     const learned = this.nights.lessons?.[lessonKey(p.name)];
     (this.nights.jobs ??= {})[`job:${p.name}`] = job;
     (this.nights.disciplines ??= {})[`${job}:${p.name}`] = Math.max(this.catXp(job, playerId), catXpFor(JOB_LEVEL));
     this.emitToast(`${CATS[job].icon} 직업: ${CATS[job].name}! ${CATS[job].name} 레벨 ${this.catLevel(job, playerId)}에서 시작해요. 가방의 ‘스킬’에서 배우세요.`, playerId);
     const party = this.nights.party;
     if (party && party.layer === p.layer && !party.fell) for (const o of this.aboard(party)) if (o.id !== p.id) this.emitToast(`${p.name}님이 ${CATS[job].icon} ${CATS[job].name} 장비를 챙겼어요.`, o.id);
-    // 처음 온 사람은 여기서부터 배운다. 예전 순서로 이미 다 배운 사람은 바로 본대로 간다.
+    // 처음 온 사람은 여기서부터 배운다.
     if (this.nights.lessons && learned === undefined) this.setLesson(p, 0);
-    if (p.layer > 0 && (learned ?? 0) >= LESSON.DONE) this.leaveTraining(p);
     return true;
   }
 

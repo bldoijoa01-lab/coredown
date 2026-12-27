@@ -136,6 +136,7 @@ export class Stage {
     if (this.cabin) this.scene.remove(this.cabin.group);
     this.cabin = null;
     if (this.torn) { this.scene.remove(this.torn.group); this.torn.dispose(); this.torn = null; }
+    this.scatter.group.visible = true;
     this.structures = new Structures(this.sim, this.ground, this.workings);
     this.scene.add(this.structures.group);
     this.focus = { x: this.sim.player.x, y: this.sim.player.y };
@@ -246,6 +247,7 @@ export class Stage {
     }
     this.torn.update(t, view.width / view.height, roll, this.flames);
     this.cabin?.tear(this.structures.tear!);
+    this.scatter.group.visible = false;
     for (const p of this.pieces.values()) p.ground.land.visible = false;
     if (roll) { this.camera.rotateZ(roll); this.camera.updateMatrixWorld(); }
   }

@@ -12,11 +12,13 @@ const WORDS: Record<string, { readonly lines: readonly string[]; readonly again:
   maru: { lines: ['너도 들었어? 그 마지막 교신. “밤마다 온다.”', '뭐가 온다는 건지 아무도 말을 안 해 줘.'], again: '……아니야. 괜찮아. 그냥 좀 추워서 그래.' },
   bori: { lines: ['내려가면 한동안 따뜻한 밥은 없어. 이거 가져가.', '먹으면 다친 데가 나아. 아끼다 썩히지 말고.'], again: '빵은 챙겼지? 밥을 먹어야 일도 하는 거야.', take: '또 왔어? 자, 이거 가져가.' },
   kettle: { lines: [], again: '따뜻한 차를 마셨다. 손끝이 조금 풀린다.' },
-  kang: { lines: ['위쪽 장비함 넷을 하나씩 열어 봐. 챙길 건 하나야.', '앞에서 싸울 사람, 만들 사람, 지을 사람, 캐 올 사람. 넷 다 있어야 버텨.', '맡은 일은 못 바꿔. 그래도 다른 일은 나중에 배우면 돼.'], again: '고르면 곧 내려간다. 더 둘러볼 거면 지금 둘러봐.' },
+  kang: { lines: ['저 화단, 저 별에서 떠 온 흙이야. 나무랑 바위부터 맨손으로 캐 봐.', '그다음엔 위쪽 장비함 넷을 하나씩 열어 봐. 챙길 건 하나야.', '앞에서 싸울 사람, 만들 사람, 지을 사람, 캐 올 사람. 넷 다 있어야 버텨.', '맡은 일은 못 바꿔. 그래도 다른 일은 나중에 배우면 돼.'], again: '고르면 곧 내려간다. 더 둘러볼 거면 지금 둘러봐.' },
   radio: { lines: ['“……치직…… 여기는 첫 개척단……”', '“밤마다 온다. 세고 있다. 셋, 하나, 셋—”', '교신은 거기서 끊겼다.'], again: '“밤마다 온다. 세고 있다. 셋, 하나, 셋—”' },
   helm: { lines: ['살짝 당겼더니 배가 휘청했다!', '나래: “야! 그거 건드리지 마!”'], again: '배가 또 휘청했다. 나래가 째려본다.' },
   narae: { lines: ['조종실은 처음이지? 저 아래가 우리가 갈 곳이야.', '한 바퀴만 더 돌면 내려간다. 맡을 일은 정했어?'], again: '장비칸은 바로 왼쪽 칸이야. 맡을 일부터 정하고 와.' },
 };
+/** 채집을 익히기 전의 장비함. */
+const LOCKED = { lines: [], again: '곁의 나무와 바위를 눌러 맨손으로 하나씩 캐 보면 열린다.' };
 /** 그 말을 누가 하는지와 읽을 글. 물건 앞에서는 나레이션이 읽고, 따온 말은 그 사람의 목소리로 들린다. */
 function castLine(id: string, line: string): { readonly who: Cast; readonly text: string } {
   if (CABIN_THINGS.find((thing) => thing.id === id)?.person) return { who: id as Cast, text: line };
@@ -26,7 +28,7 @@ function castLine(id: string, line: string): { readonly who: Cast; readonly text
 /** 구조선에서 들을 수 있는 모든 말. */
 export const cabinLines = (): { readonly who: Cast; readonly text: string }[] =>
   Object.entries(WORDS).flatMap(([id, words]) => [...words.lines, words.again, ...(words.take ? [words.take] : [])].map((line) => castLine(id, line)));
-export const cabinWords = (id: string): (typeof WORDS)[string] | undefined => WORDS[id];
+export const cabinWords = (id: string): (typeof WORDS)[string] | undefined => id.startsWith('locker') ? LOCKED : WORDS[id];
 
 /** 이만큼 멀어지면 말이 끊긴다(칸). */
 const CHARS_PER_SEC = 30, CAR_SEC = 2.4, FAR = 5;
@@ -63,7 +65,7 @@ export class CabinTalk {
 
   public open(sim: GameSimulation, thing: CabinThing): void {
     if (this.thing?.id === thing.id) { this.next(); return; }
-    const words = WORDS[thing.id];
+    const words = cabinWords(thing.id);
     if (!words) return;
     const lack = !!thing.gift && sim.player.inventory.countOf(thing.gift.id) < thing.gift.count, first = !this.heard.has(thing.id) && words.lines.length > 0;
     this.heard.add(thing.id);

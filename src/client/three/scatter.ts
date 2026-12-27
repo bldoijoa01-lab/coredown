@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { Spot } from './contact';
-import { GroundType, TRAINING, TileObjectType as O, type WorldMap } from '../../core';
+import { GroundType, TileObjectType as O, type WorldMap } from '../../core';
 import { hash, smoothNoise } from '../render/pixelRefine';
 import type { Lamp } from './lamps';
 import type { PlantKind } from './foliage';
 import { stackShadow, stackShape, stacked, type StackKind } from './stacks';
-import { CHUNK, scar, type Ground } from './terrain';
+import { CHUNK, type Ground } from './terrain';
 
 /** 심을 수 있는 것과 한 번에 그릴 수 있는 수. */
 const LIMITS = { trunk: 1400, oakA: 900, oakB: 900, fir: 700, glowTree: 700, bush: 1800, grass: 14000, fern: 2600, reed: 1600, red: 1600, yellow: 1600, violet: 1600, berry: 300, cap: 900, grain: 300, rockA: 4000, rockB: 4000, rockC: 3000, cragA: 3000, cragB: 3000, cragC: 3000, slabA: 4000, slabB: 4000, slabC: 5000, mass: 7000, crystal: 900 } as const satisfies Record<StackKind, number>;
@@ -18,6 +18,8 @@ export const isPlanted = (o: O): boolean => (o >= O.AlienGrass && o <= O.Crystal
 export const isTree = (o: O): boolean => o === O.AlienTree || o === O.GlowTree || o === O.CrystalTree;
 
 const LEAVES = { green: ['#7da53a', '#5f9440', '#93b23c'], lemon: ['#e6bd32', '#d3a42a', '#f0cf55'], amber: ['#e08a2c', '#cf6a26', '#eba544'], plum: ['#a85aa8', '#8b469c', '#c474b4'], teal: ['#3c9a82', '#2f8478', '#56ab86'] } as const;
+/** 구조선 화단의 흙 높이. */
+const BED = 0.28;
 const GLOWS = ['#35d8b8', '#8f7bff', '#3fa8ff'], STONES = { stone: ['#c08a62', '#ad7755', '#cf9d72'], deep: ['#8d84a0', '#786f8c', '#a097b0'], basalt: ['#6a5250', '#584442', '#7d625c'] } as const;
 const ORES: Partial<Record<O, string>> = { [O.CopperOreWall]: '#ff4a5e', [O.IronOreWall]: '#ffb27a', [O.RareOreWall]: '#9fd8ff', [O.CoalWall]: '#3a3440', [O.TinWall]: '#dfe9f0', [O.QuartzWall]: '#ffe9ff', [O.CrystalLump]: '#ff4a5e', [O.IronLump]: '#ffb27a', [O.TitaniumLump]: '#9fd8ff', [O.GlitterRock]: '#ffe36a', [O.BlackIronWall]: '#6f8cff', [O.FrostIronWall]: '#b8f2ff', [O.HeartStoneWall]: '#ff7a3a' };
 /** 스스로 빛나는 광맥. */
@@ -64,6 +66,13 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
     const pebble = (px: number, py: number, k: number, lift = 0): void => put(PEBBLES[Math.floor(r(k) * 3)]!, px, py, 0.13 + r(k + 1) * 0.13, 0.1 + r(k + 2) * 0.08, r(k + 3) * 6.28, blend(['#8d8874', '#7b7a68'], x * 3, y * 3), 0.9, lift);
     const lamp = (color: string, radius: number, power: number, fire = false): void => { lamps.push({ x: mx, z: my, radius, color, power, seed: x * 13 + y * 7 + 1, fire }); };
     if (tile.ground === GroundType.Lava) { if ((x + y) % 2 === 0) lamp('#ff5e1f', 3, 0.7, true); } else if (tile.ground === GroundType.GeothermalVent) lamp('#ff8a2b', 3.6, 0.8, true);
+    // 구조선 장비칸의 화단: 창을 가리지 않게 작게 심고 배의 바닥에는 아무것도 깔지 않는다.
+    if (layer > 0) {
+      if (what === O.AlienTree) { put('trunk', mx, my, 0.62, 0.5, 1.1, '#8a5838', 1, BED); put('oakA', mx, my, 0.62, 0.5, 1.1, LEAVES.green[1]!, 1.05, BED); }
+      else if (what === O.StoneWall) { put('cragB', mx, my, 0.78, 0.5, 0, '#8f9490', 1.05, BED); for (const [i, j, k] of [[-0.38, 0.4, 1], [0.36, 0.42, 2]] as const) put(PEBBLES[k]!, mx + i, my + j, 0.2, 0.16, k, '#8d8874', 1, BED); }
+      else if (what === O.AlienGrass) for (let k = 0; k < 6; k++) put('grass', x + 0.18 + r(k + 1) * 0.64, y + 0.2 + r(k + 11) * 0.6, 0.8, 0.8 + r(k + 21) * 0.4, r(k + 31) * 6, '#86b24a', 0.9 + r(k + 41) * 0.25, BED);
+      continue;
+    }
     if (what === O.AlienTree || what === O.GlowTree || what === O.CrystalTree) {
       const jx = mx + (r(1) - 0.5) * 0.16, jy = my + (r(2) - 0.5) * 0.16, big = 0.86 + r(3) * 0.34, spin = r(4) * 6.28, leaf = LEAVES[land.grove(x, y)], color = leaf[Math.floor(r(5) * 3)]!;
       put('trunk', jx, jy, big, big, spin, '#8a5838', 0.85 + r(6) * 0.3);
@@ -92,14 +101,13 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
     else if (what === O.AlienGrass) { for (let k = 0; k < 4; k++) put('grass', x + r(k + 1), y + r(k + 11), 0.9, 0.85 + r(k + 21) * 0.55, r(k + 31) * 6, land.gold(mx, my) > 0.5 ? '#d8bf4a' : '#86b24a', 0.85 + r(k + 41) * 0.3); }
 
     if (layer < 0 && what === O.None && r(300) < 0.12 && tile.ground === GroundType.RockFloor) pebble(mx + r(301) - 0.5, my + r(302) - 0.5, 303);
-    if (layer < 0 || (layer > 0 && y < TRAINING.SPACE) || (what !== O.None && what !== O.AlienGrass && what !== O.AlienTree) || tile.ground === GroundType.Lava) continue;
+    if (layer < 0 || (what !== O.None && what !== O.AlienGrass && what !== O.AlienTree) || tile.ground === GroundType.Lava) continue;
     // 꾸밈: 강기슭의 돌과 풀, 턱을 두른 돌, 들판의 풀과 꽃.
     const lawn = tile.ground === GroundType.Grass, gold = land.gold(mx, my) > 0.5, green = gold ? ['#cdb543', '#dcc65a', '#b9a83c'] : ['#6f9f3e', '#87b047', '#4f8a48'];
     // 챙기거나 쓰는 것이 곁에 있으면 자갈 말고는 두지 않아 묻히지 않게 한다.
     if (stands(object(x, y)) || AROUND.some(([i, j]) => stands(object(x + i, y + j)))) continue;
     for (let k = 0; k < 9; k++) {
       const px = x + r(100 + k), py = y + r(120 + k), flow = ground.flow(px, py), spin = r(140 + k) * 6.28, pick = r(160 + k), color = green[Math.floor(r(180 + k) * 3)]!;
-      if (layer > 0 && scar(px, py) > 0.25) { if (pick < 0.12) pebble(px, py, 200 + k * 4); continue; }
       if (flow > -0.42 && flow < 0.12) { if (pick < 0.4) pebble(px, py, 200 + k * 4); else if (pick < 0.52) put('reed', px, py, 0.9, 0.8, spin, '#a8b04e'); else if (pick < 0.68) put('grass', px, py, 0.9, 0.8, spin, color); }
       else if (flow >= 0.12) { if (pick < 0.03) pebble(px, py, 200 + k * 4, 0.02); }
       else if (flow > -1.15 && !land.burnt(px, py)) {

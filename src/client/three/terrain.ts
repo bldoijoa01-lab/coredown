@@ -179,11 +179,6 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
     if (lawn.size === 64) ctx.fillRect(tx * DOTS, ty * DOTS, DOTS, DOTS);
     else for (const k of lawn) ctx.fillRect(tx * DOTS + (k % 8) * 2, ty * DOTS + (k >> 3) * 2, 2, 2);
     ctx.globalCompositeOperation = 'source-over';
-    if (layer > 0) for (let j = 0; j < DOTS; j++) for (let i = 0; i < DOTS; i++) {
-      const x = wx + (i + 0.5) / DOTS, y = wy + (j + 0.5) / DOTS, deep = scar(x, y) + (hash(x * 16, y * 16, 37) - 0.5) * 0.35;
-      if (deep < 0.3) continue;
-      ctx.fillStyle = deep > 0.85 ? '#2c211c' : deep > 0.55 ? '#46352a' : '#67503a'; ctx.fillRect(tx * DOTS + i, ty * DOTS + j, 1, 1);
-    }
     if (!layer) for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
       const x = wx + (i + 0.5) / 8, y = wy + (j + 0.5) / 8, rough = hash(x * 8, y * 8, 33), flow = ground.flow(x, y), [up, down] = ground.land.rises(x, y);
       const wet = flow > -0.42 + smoothNoise(x * 2, y * 2, 34) * 0.3, face = Math.min(Math.abs(up), Math.abs(down)) < 0.17;
@@ -196,7 +191,6 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
   return pixelMap(canvas);
 }
 
-/** 객실이 미끄러져 파인 자리(0~1). 서쪽에서 들어와 멈춘 곳까지 이어진다. */
 /** 칸마다의 바닥: 바탕 둘, 이음매, 점. 통로는 따로 칠한다. */
 /** 칸마다의 바닥: 판 둘, 이음매, 밝은 자리. */
 const DECKS: Record<CarId | 'aisle', readonly [string, string, string, string]> = {
@@ -227,11 +221,6 @@ function cabinFloor(ctx: CanvasRenderingContext2D, x: number, dy: number, px: nu
   // 문 앞의 빗금.
   const door = [1, -1].find((k) => aisle && !carAt(x + k));
   if (door) for (let j = 0; j < DOTS; j++) for (let i = 0; i < 4; i++) { ctx.fillStyle = (i + j + dy * DOTS) % 8 < 4 ? '#b58a34' : '#26241f'; ctx.fillRect(px + (door > 0 ? DOTS - 4 + i : i), py + j, 1, 1); }
-}
-
-export function scar(x: number, y: number): number {
-  const along = clamp((x + 9) / 9.5, 0, 1), mid = -5.2 + along * 2.2, half = 0.55 + along * 1.15, end = x > 0.5 ? (x - 0.5) / 1.8 : x < -9 ? (-9 - x) / 0.6 : 0;
-  return clamp(1.25 - Math.hypot((y - mid) / half, end), 0, 1);
 }
 
 export interface GroundPiece { readonly land: THREE.Mesh; readonly river: THREE.Mesh | null; dispose(): void }

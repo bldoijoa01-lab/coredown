@@ -1985,6 +1985,24 @@ button.dawn-card:active { transform:translateY(-4px); }
 .starter-card.starter-card.cleared .radio-now { visibility:visible; color:#eafff2; background:#2f8f5c; animation:radio-cleared .45s cubic-bezier(.2,1.6,.4,1); }
 .starter-card.cleared .radio-bubble { opacity:0; transition:opacity .35s; }
 @keyframes radio-cleared { from { transform:scale(.9); } 50% { transform:scale(1.07); } }
+/* 도담이 떠난 뒤의 메모: 켜진 화면이 아니라 저장된 글이라 빛이 바랬다. */
+.starter-card.memo .radio-face { filter:grayscale(1) brightness(.75); border-color:#8a9a94; }
+.starter-card.memo .radio-caller b { color:#d9cfae; }
+.starter-card.memo .radio-signal { display:none; }
+.starter-card.memo .radio-bubble, .starter-card.memo .radio-bubble::before { border-color:#8f8768; }
+.starter-card.memo .radio-incoming { color:#d9cfae; }
+/* 교신이 끊긴다. */
+.starter-card.cut-off .radio-face { background:repeating-linear-gradient(0deg, #1a2426 0 2px, #8fa3a2 2px 3px, #0d1415 3px 5px); border-color:#7d8b89; }
+.starter-card.cut-off .radio-signal i { background:#5b6665; transform:scaleY(.15); animation:none !important; }
+.starter-card.cut-off :is(.radio-caller b, .radio-incoming) { color:#9aa8a6; }
+.starter-card.cut-off .radio-now { color:#e8efed; background:#3a4443; }
+.starter-card.cut-off .radio-bubble, .starter-card.cut-off .radio-bubble::before { border-color:#5b6665; }
+@media (prefers-reduced-motion: no-preference) {
+  .starter-card.cut-off .radio-face { animation:radio-static .16s steps(2) infinite; }
+  .starter-card.cut-off :is(.radio-now, .radio-bubble) { animation:radio-tear .5s steps(3) 2; }
+}
+@keyframes radio-static { to { background-position:0 7px; } }
+@keyframes radio-tear { 20% { transform:translateX(-5px) skewX(-6deg); } 50% { transform:translateX(4px); opacity:.45; } 75% { transform:translateX(-2px) skewX(3deg); } }
 .radio-next { display:block; margin-top:8px; }
 .threat-banner .threat-check { color:#ffd76a; }
 .touch-ping, .touch-help { position:absolute; right:12px; width:64px; height:40px; border-radius:10px; }

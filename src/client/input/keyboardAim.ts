@@ -51,7 +51,7 @@ export function keyboardAim(sim: GameSimulation, facing: Point, kind: KeyAimKind
     }
     return best;
   };
-  const usable = (): Point | null => nearestTile(isInteractable);
+  const usable = (): Point | null => nearestTile((object) => isInteractable(object) && !(object === TileObjectType.CabinLocker && sim.lessonOf() === 'gather'));
   const work = (): Point => {
     if (held.category === ItemCategory.Weapon) {
       let target: Point | null = null;

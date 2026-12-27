@@ -29,7 +29,8 @@ import { SceneOverlays } from './scene/overlays';
 /** 빛나지 않는 탄: 화살, 박격포탄, 던지는 돌. */
 const DULL = new Set<string>([TURRET_STATS.arrow.color, TURRET_STATS.mortar.color, '#c9b99a']);
 
-const STORY_TIME = { job: 0.4, gather: 0.62, spear: 0.68, foe: 0.78, leave: 0.8 } as const;
+/** 구조선 안의 시각. */
+const CABIN_TIME = 0.4;
 
 /**
  * 게임 화면. 준비와 한 장면의 순서(`render`)만 여기에 둔다. 땅·건물·불빛은 3D 화면(`../three/stage`)이 그리고,
@@ -43,7 +44,6 @@ export class PixiRenderer extends SceneOverlays {
   private tension = 1;
   /** 첫 밤의 어둠과 눈. */
   public readonly nightWatch = new NightWatch();
-  private storyTime = 1;
   private closeUp = 1;
   /** 로딩 화면에서 이어 내려앉는 중: 0은 멀리서 기다림, 1은 다 내려앉음. */
   private descent = 1;
@@ -291,10 +291,9 @@ export class PixiRenderer extends SceneOverlays {
     this.drawProjectilesAndGrenades(sim);
     this.syncCoreModulesAndShieldVfx(sim);
 
-    // 시작 이야기의 땅은 늘 맑고, 배워 갈수록 해가 기울어 작은 적이 올 때는 어스름이 깔린다.
+    // 구조선 안은 늘 같은 때다.
     const indoors = sim.player.layer > 0;
-    if (indoors) { const goal = STORY_TIME[sim.lessonOf() ?? 'leave']; this.storyTime = this.storyTime > goal ? goal : Math.min(goal, this.storyTime + dt * 0.008); } else this.storyTime = 1;
-    const time = indoors ? this.storyTime : sim.timeOfDay;
+    const time = indoors ? CABIN_TIME : sim.timeOfDay;
     this.atmosphere.timeOfDay = time;
     this.atmosphere.weather = indoors ? 'clear' : sim.weather;
     this.atmosphere.underground = sim.player.layer < 0 || sim.inDarkCave();

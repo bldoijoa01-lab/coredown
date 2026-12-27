@@ -1,4 +1,4 @@
-import { CABIN, carAt, type GameSimulation } from '../../core';
+import { CABIN, LESSON, carAt, type GameSimulation } from '../../core';
 
 /** 플레이하는 동안 한 번씩 흐르는 나레이션. 지난 일을 돌아보는 '나'의 목소리다. */
 export const STORY: Record<string, string> = {
@@ -6,11 +6,11 @@ export const STORY: Record<string, string> = {
   galley: '식당칸에서는 빵 냄새가 났다. 한동안 마지막이 될, 따뜻한 밥이었다.',
   gear: '장비함은 넷이었다. 하나를 고르면, 그게 저 땅에서 내가 할 일이 된다.',
   bridge: '창 가득 그 별이 있었다. 아름다워서, 더 무서웠다.',
-  gather: '눈을 떴을 때, 지붕 대신 나뭇잎이 보였다. 기계는 전부 죽었고, 남은 건 두 손뿐이었다.',
-  spear: '밤마다 온다. 그 말이 머릿속을 떠나지 않았다.',
+  fell: '눈을 떴을 때, 지붕 대신 나뭇잎이 보였다. 기계는 전부 죽었고, 남은 건 두 손뿐이었다.',
   foe: '풀숲이 조용해졌다. 무언가 이쪽을 보고 있었다.',
-  leave: '숨을 고르고서야 알았다. 이 땅에서는, 나도 사냥감이었다.',
+  hunted: '숨을 고르고서야 알았다. 이 땅에서는, 나도 사냥감이었다.',
   base: '빛이 켜졌다. 그날부터 이곳이 우리의 집이었다.',
+  lost: '그날부터 교신기에서는 잡음만 흘러나왔다. 남은 건, 도담이 미리 적어 둔 메모뿐이었다.',
 };
 
 /** 지금 어울리는 나레이션의 이름. 없으면 null. */
@@ -23,7 +23,9 @@ export function storyCue(sim: GameSimulation): string | null {
     return car && car !== 'seats' && Math.abs(player.y - CABIN.y) < CABIN.HALF_H ? car : null;
   }
   const step = sim.lessonOf();
-  if (player.layer > 0) return step && step !== 'job' ? step : null;
+  if (player.layer > 0) return null;
+  if (step) return step === 'spear' ? 'fell' : step === 'foe' ? 'foe' : null;
+  if (!sim.hasShipBase && sim.lessonProgress() >= LESSON.DONE) return 'hunted';
   return sim.hasShipBase && (sim.nights?.night ?? 1) <= 1 && !sim.isNight() ? 'base' : null;
 }
 
@@ -48,6 +50,9 @@ export class StoryLine {
   /** 할 말이 남았거나 하는 중이다. 도담은 그동안 기다린다. */
   public get telling(): boolean { return performance.now() < this.until || (this.cue !== null && !this.told.has(this.cue)); }
 
+  /** 장면이 시키는 말 하나. 때를 따지지 않고 바로 한다. */
+  public tell(cue: string): void { if (this.told.has(cue)) return; this.told.add(cue); this.speak(STORY[cue]!); }
+
   /** 하던 말을 접는다. */
   public hush(): void { this.until = 0; if (this.cue) this.told.add(this.cue); }
 
@@ -57,7 +62,9 @@ export class StoryLine {
     const now = performance.now(), showing = now < this.until && !quiet;
     this.el.classList.toggle('on', showing);
     const cue = storyCue(sim);
-    if (this.first) { this.first = false; if (cue === 'base') this.told.add('base'); }
+    // 앞 장면을 겪지 않고 바로 이 자리에 온 사람에게는 하지 않는다.
+    if (this.first) { this.first = false; if (cue && !sim.inCabin()) this.told.add(cue); }
+    if (cue === 'hunted' && this.cue !== cue && this.cue !== 'foe') this.told.add(cue);
     if (cue !== this.cue) {
       // 말이 끝나기 전에 다음으로 넘어간 사람에게는 지난 일을 늘어놓지 않는다. 바로 도담이 받는다.
       if (cue && !sim.inCabin() && (showing || talking)) { this.told.add(cue); this.until = 0; }
@@ -65,8 +72,11 @@ export class StoryLine {
     }
     if (!cue || this.told.has(cue) || quiet || showing || now < this.from) return;
     this.told.add(cue);
-    const text = STORY[cue]!;
-    this.el.textContent = text; this.until = now + 2400 + text.length * 130;
+    this.speak(STORY[cue]!);
+  }
+
+  private speak(text: string): void {
+    this.el.textContent = text; this.el.classList.add('on'); this.until = performance.now() + 2400 + text.length * 130;
     this.say(text);
   }
 }

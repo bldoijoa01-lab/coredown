@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GameSimulation, ItemId, NEW_WORLD_LAYOUT, TRAINING, TileObjectType, createEmptyInput, createTileWithObject, trainingTile, type Forge } from '../src/core';
+import { GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, createEmptyInput, createTileWithObject, type Forge } from '../src/core';
 import { sureOf } from '../src/core/simulation/gathering';
 import { toolLevel } from '../src/core/combat/forge';
 
@@ -99,12 +99,4 @@ describe('도구 레벨', () => {
     step(2);
     expect(p.inventory.getSlotsSnapshot().filter((s) => s.id === ItemId.Wood).map((s) => s.lv)).toEqual([2]);
   });
-});
-
-it('훈련장에서 맨손으로 창과 도끼 재료를 다 모을 수 있다', () => {
-  const count: Partial<Record<TileObjectType, number>> = {};
-  for (let y = -TRAINING.HALF_H; y <= TRAINING.HALF_H; y++) for (let x = -TRAINING.HALF_W; x <= TRAINING.HALF_W; x++) { const o = trainingTile(x, y).object; count[o] = (count[o] ?? 0) + 1; }
-  expect(count[TileObjectType.AlienTree]! * 3).toBeGreaterThanOrEqual(8);
-  expect(count[TileObjectType.StoneWall]! * 3).toBeGreaterThanOrEqual(8);
-  expect(count[TileObjectType.AlienGrass]! * 2).toBeGreaterThanOrEqual(8);
 });
