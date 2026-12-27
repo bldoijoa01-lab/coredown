@@ -22,6 +22,8 @@ function cabinLook(x: number, dy: number): string | undefined {
 }
 
 /** 구조선에 쓰이는 모양들. 한 번씩만 담는다. */
+/** 장비함의 모양(`models.ts`), 왼쪽부터. */
+const LOCKER_LOOKS = ['combat', 'craft', 'build', 'gather'];
 export function cabinShapes(): { readonly object: O; readonly kind: string | undefined }[] {
   const all = new Map<string, { object: O; kind: string | undefined }>(), { LEFT, RIGHT, HALF_H, ROOF, KEEL } = TRAINING.CABIN;
   for (let x = LEFT; x <= RIGHT; x++) for (let dy = -HALF_H - ROOF; dy <= HALF_H + KEEL; dy++) {
@@ -85,7 +87,7 @@ export class Structures {
     // 추락한 함선은 일곱 칸 가운데 하나가 전체를 그린다.
     if (object === O.ShipWreck || object === O.SurveyedWreck || object === O.RestoredWreck) return { kind: undefined, frame: this.object(coord.x - 1, coord.y) === O.WreckHull ? 1 : 0 };
     if (object === O.CabinWall || object === O.CabinDoor || object === O.CabinThing || object === O.CabinProp) return { kind: cabinLook(coord.x, coord.y - TRAINING.CABIN.y), frame: 0 };
-    if (object === O.CabinLocker) return { kind: this.sim.lockerAt(coord.x, coord.y, coord.layer) ?? undefined, frame: 0 };
+    if (object === O.CabinLocker) return { kind: LOCKER_LOOKS[this.sim.lockerAt(coord.x, coord.y, coord.layer) ?? -1], frame: 0 };
     return { kind: this.sim.buildingMod(coord)?.kind, frame: this.workings.frame(coord, object) };
   }
   private object(x: number, y: number): O { const at = { x, y, layer: this.ground.layer }; return this.sim.world.isInBounds(at) ? this.sim.world.getTile(at).object : O.None; }

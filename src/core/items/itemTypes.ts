@@ -258,6 +258,8 @@ export interface Forge {
   readonly master?: true;
   /** 요리: 만든 사람의 요리 숙련 단계. 1이면 적지 않는다. */
   readonly cook?: number;
+  /** 요리 강화의 덤: [효과 시간, 회복] 비율. */
+  readonly chef?: readonly [number, number];
 }
 
 export interface ItemStack {

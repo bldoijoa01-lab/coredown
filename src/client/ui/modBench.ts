@@ -1,3 +1,5 @@
+import { unlockText } from '../../core/simulation/skillBook';
+import type { ModSpec } from '../../core/combat/mods';
 /** 개조: 왼쪽에서 물건과 개조를 차례로 고르고, 오른쪽에서 달라지는 것을 보고 한다(듀랑고처럼). */
 import { ItemId, MODS, canMod, findMod, fitsMod, forgeName, modText, type GameSimulation } from '../../core';
 import { craftedByItem } from '../../core/combat/crafted';
@@ -26,17 +28,17 @@ export function renderModBench(sim: GameSimulation, state: BenchState, on: Bench
     return body;
   }
   const { stack, slot } = now, spec = craftedByItem(stack.id)!, forge = stack.forge!, had = findMod(forge.mod?.id);
-  const open = (level: number): boolean => sim.hasUnlock('craft', level);
+  const open = (need: ModSpec['need']): boolean => sim.hasUnlock(...need);
   const choices = MODS.filter((m) => fitsMod(spec, m)), pick = choices.find((m) => m.id === state.mod.id) ?? had ?? choices[0]!;
   const first = pick.cost[0]!, lots = lotsOf(sim, first.id).sort((a, b) => b.lv - a.lv);
   const lot = lots.find((l) => l.lv === state.mod.lv) ?? lots.find((l) => l.have >= first.count) ?? lots[0]!;
   const choose = (id: string, lv = 0): void => { state.mod = { slot, item: stack.id, id, lv }; on.repaint(); };
   left.append(button('craft-more', '← 다른 물건 고르기', () => { state.mod = { slot: -1, item: ItemId.None, id: null, lv: 0 }; on.repaint(); }), el('div', 'craft-group', `${forgeName(stack)} 개조`));
   for (const m of choices) {
-    const row = button(`lot-row${m === pick ? ' on' : ''}${open(m.level) ? '' : ' short'}`, '', () => choose(m.id));
+    const row = button(`lot-row${m === pick ? ' on' : ''}${open(m.need) ? '' : ' short'}`, '', () => choose(m.id));
     row.setAttribute('aria-pressed', String(m === pick));
     const text = el('span');
-    text.append(el('b', '', m.name), el('small', '', open(m.level) ? modText(m, m === had ? forge.mod!.lv : 1) : `스탯 제작 ${m.level}의 칸`));
+    text.append(el('b', '', m.name), el('small', '', open(m.need) ? modText(m, m === had ? forge.mod!.lv : 1) : unlockText(...m.need)));
     row.append(icon(m.cost[0]!.id), text, el('i', '', m === had ? '지금' : ''));
     left.append(row);
   }
@@ -71,12 +73,12 @@ export function renderModBench(sim: GameSimulation, state: BenchState, on: Bench
   box.append(mats);
   if (had && had !== pick) box.append(el('small', 'craft-luck', `지금의 ‘${had.name}’는 사라져요`));
 
-  const away = !sim.nearStations().has('workshop'), locked = !open(pick.level), done = had === pick && forge.mod!.lv === lot.lv;
+  const away = !sim.nearStations().has('workshop'), locked = !open(pick.need), done = had === pick && forge.mod!.lv === lot.lv;
   const short = !!sim.shortOf(pick.cost.map((c, i) => (i ? c : { ...c, lv: lot.lv })));
-  const go = button('go', away ? '제작소 곁에서' : locked ? '스탯에서 열기' : done ? '이미 했어요' : !tool ? '칼이 필요해요' : short ? '재료 부족' : '개조하기', () => on.modify(slot, pick.id, lot.lv));
+  const go = button('go', away ? '제작소 곁에서' : locked ? '스킬 창에서 배우기' : done ? '이미 했어요' : !tool ? '칼이 필요해요' : short ? '재료 부족' : '개조하기', () => on.modify(slot, pick.id, lot.lv));
   go.classList.toggle('off', away || locked || done || !tool || short);
   const buttons = el('div', 'craft-buttons');
   buttons.append(go);
-  box.append(buttons, mastery(sim, false));
+  box.append(buttons, mastery(sim, pick.on === 'weapon' ? 'smith' : 'tailor'));
   return body;
 }

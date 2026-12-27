@@ -4,7 +4,7 @@
  */
 import { ItemId, type Forge } from '../items/itemTypes';
 import type { LevelCost } from '../items/materialLevel';
-import type { StatId } from '../simulation/skills';
+import type { CatId } from '../simulation/skillCats';
 
 /** 칸이 바라는 성질. */
 export type Prop = 'boss' | 'hard' | 'long' | 'string' | 'plate' | 'sheet' | 'food';
@@ -29,7 +29,7 @@ export interface CraftedSpec {
   /** 없으면 어디서든 바로 만든다. 다만 쇠붙이 날은 제작소가 필요하다(`stationOf`). */
   readonly station?: 'workshop' | 'advanced' | 'elite';
   /** 만드는 데 필요한 스탯. 무기는 쓰는 데도 필요하다. */
-  readonly need?: readonly [StatId, number];
+  readonly need?: readonly [CatId, number];
   /** 만드는 데만 스탯이 필요하고 쓰는 것은 누구나 한다. */
   readonly anyone?: true;
   /** 만드는 시간(초). 없으면 제작대의 기본 시간. */
@@ -44,28 +44,28 @@ const part = (name: string, prop: Prop, size = 1): PartSpec => ({ name, prop, si
 const cord = part('끈', 'string');
 export const CRAFTED: readonly CraftedSpec[] = [
   { id: 'spear', kind: 'weapon', item: ItemId.WoodSpear, name: '창', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '길게 찔러요' },
-  { id: 'axe', kind: 'weapon', item: ItemId.BattleAxe, name: '전투 도끼', parts: [part('도끼날', 'hard', 2), part('자루', 'long'), cord], station: 'workshop', need: ['combat', 5], desc: '세게 내려찍어요' },
+  { id: 'axe', kind: 'weapon', item: ItemId.BattleAxe, name: '전투 도끼', parts: [part('도끼날', 'hard', 2), part('자루', 'long'), cord], station: 'workshop', need: ['melee', 5], desc: '세게 내려찍어요' },
   { id: 'club', kind: 'weapon', item: ItemId.Club, name: '둔기', parts: [part('머리', 'hard', 2), part('자루', 'long'), cord], station: 'workshop', desc: '적을 멀리 밀쳐요' },
   { id: 'bow', kind: 'weapon', item: ItemId.Bow, name: '활', parts: [part('장식', 'hard'), part('활대', 'long', 2), part('시위', 'string')], station: 'workshop', desc: '멀리서 화살을 쏴요' },
-  { id: 'sword', kind: 'weapon', item: ItemId.IronSword, name: '검', parts: [part('검날', 'hard', 2), part('손잡이', 'long'), cord], station: 'workshop', seconds: 8, need: ['combat', 15], extra: [{ id: ItemId.NestCrystal, count: 1 }], desc: '넓게 베어요' },
-  { id: 'greatsword', kind: 'weapon', item: ItemId.GreatSword, name: '대검', parts: [part('검날', 'hard', 3), part('손잡이', 'long', 2), cord], station: 'workshop', seconds: 10, need: ['combat', 25], extra: [{ id: ItemId.BossHeart, count: 1 }], desc: '가장 무겁고 세요' },
-  { id: 'twin_blades', kind: 'weapon', item: ItemId.TwinBlades, name: '쌍검', parts: [part('검날', 'hard', 2), part('손잡이', 'long'), cord], station: 'workshop', seconds: 10, need: ['combat', 35], extra: [{ id: ItemId.DarkHide, count: 2 }, { id: ItemId.NestCrystal, count: 1 }], desc: '짧지만 가장 빠르게 베어요' },
-  { id: 'halberd', kind: 'weapon', item: ItemId.Halberd, name: '미늘창', parts: [part('도끼날', 'hard', 3), part('자루', 'long', 3), cord], station: 'workshop', seconds: 10, need: ['combat', 45], extra: [{ id: ItemId.DarkHide, count: 2 }, { id: ItemId.NestCrystal, count: 2 }], desc: '가장 길고 넓게 휩쓸어요' },
-  { id: 'crossbow', kind: 'weapon', item: ItemId.Crossbow, name: '석궁', parts: [part('쇠뇌틀', 'hard', 2), part('활대', 'long', 2), part('시위', 'string', 2)], station: 'workshop', seconds: 10, need: ['combat', 55], extra: [{ id: ItemId.FrostIron, count: 2 }, { id: ItemId.MechanicalPart, count: 3 }], desc: '느리지만 화살 하나가 줄지은 적을 꿰뚫어요' },
-  { id: 'beast_blade', kind: 'weapon', item: ItemId.BeastBlade, name: '괴수검', parts: [part('날', 'boss'), part('손잡이', 'long', 2), cord], station: 'workshop', seconds: 10, need: ['craft', 55], anyone: true, extra: [{ id: ItemId.BossHeart, count: 1 }, { id: ItemId.NestCrystal, count: 2 }], desc: '넣은 보스의 힘이 깃들어요. 쓰는 것은 누구나 할 수 있어요' },
+  { id: 'sword', kind: 'weapon', item: ItemId.IronSword, name: '검', parts: [part('검날', 'hard', 2), part('손잡이', 'long'), cord], station: 'workshop', seconds: 8, need: ['melee', 15], extra: [{ id: ItemId.NestCrystal, count: 1 }], desc: '넓게 베어요' },
+  { id: 'greatsword', kind: 'weapon', item: ItemId.GreatSword, name: '대검', parts: [part('검날', 'hard', 3), part('손잡이', 'long', 2), cord], station: 'workshop', seconds: 10, need: ['melee', 25], extra: [{ id: ItemId.BossHeart, count: 1 }], desc: '가장 무겁고 세요' },
+  { id: 'twin_blades', kind: 'weapon', item: ItemId.TwinBlades, name: '쌍검', parts: [part('검날', 'hard', 2), part('손잡이', 'long'), cord], station: 'workshop', seconds: 10, need: ['melee', 35], extra: [{ id: ItemId.DarkHide, count: 2 }, { id: ItemId.NestCrystal, count: 1 }], desc: '짧지만 가장 빠르게 베어요' },
+  { id: 'halberd', kind: 'weapon', item: ItemId.Halberd, name: '미늘창', parts: [part('도끼날', 'hard', 3), part('자루', 'long', 3), cord], station: 'workshop', seconds: 10, need: ['melee', 45], extra: [{ id: ItemId.DarkHide, count: 2 }, { id: ItemId.NestCrystal, count: 2 }], desc: '가장 길고 넓게 휩쓸어요' },
+  { id: 'crossbow', kind: 'weapon', item: ItemId.Crossbow, name: '석궁', parts: [part('쇠뇌틀', 'hard', 2), part('활대', 'long', 2), part('시위', 'string', 2)], station: 'workshop', seconds: 10, need: ['ranged', 55], extra: [{ id: ItemId.FrostIron, count: 2 }, { id: ItemId.MechanicalPart, count: 3 }], desc: '느리지만 화살 하나가 줄지은 적을 꿰뚫어요' },
+  { id: 'beast_blade', kind: 'weapon', item: ItemId.BeastBlade, name: '괴수검', parts: [part('날', 'boss'), part('손잡이', 'long', 2), cord], station: 'workshop', seconds: 10, need: ['smith', 55], anyone: true, extra: [{ id: ItemId.BossHeart, count: 1 }, { id: ItemId.NestCrystal, count: 2 }], desc: '넣은 보스의 힘이 깃들어요. 쓰는 것은 누구나 할 수 있어요' },
   { id: 'pickaxe', kind: 'tool', item: ItemId.StonePickaxe, metal: ItemId.IronPickaxe, name: '곡괭이', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '바위와 광맥을 캐요' },
   { id: 'hatchet', kind: 'tool', item: ItemId.StoneAxe, metal: ItemId.IronAxe, name: '벌목 도끼', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '나무를 베어 목재를 얻어요' },
   { id: 'knife', kind: 'tool', item: ItemId.StoneKnife, metal: ItemId.IronKnife, name: '칼', parts: [part('날', 'hard'), part('손잡이', 'long'), cord], desc: '사체에서 가죽·발톱·껍질을 발라내요' },
   { id: 'shovel', kind: 'tool', item: ItemId.StoneShovel, metal: ItemId.IronShovel, name: '삽', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '높은 레벨의 섬유를 캐고 땅을 골라요' },
   { id: 'wrench', kind: 'tool', item: ItemId.StoneWrench, metal: ItemId.IronWrench, name: '렌치', parts: [part('머리', 'hard'), part('자루', 'long'), cord], desc: '다친 건물을 고쳐요' },
   { id: 'hide_armor', kind: 'wear', item: ItemId.HideArmor, name: '가죽옷', parts: [part('옷감', 'sheet', 2), cord], station: 'workshop', desc: '가방에 두면 덜 다쳐요' },
-  { id: 'armor', kind: 'wear', item: ItemId.IronArmor, name: '갑옷', parts: [part('판', 'plate', 2), part('안감', 'sheet'), cord], station: 'workshop', seconds: 8, need: ['craft', 15], extra: [{ id: ItemId.NestCrystal, count: 1 }], desc: '가방에 두면 훨씬 덜 다쳐요' },
-  { id: 'core_armor', kind: 'wear', item: ItemId.CoreArmor, name: '핵 갑옷', parts: [part('판', 'plate', 3), part('안감', 'sheet', 2), cord], station: 'workshop', seconds: 10, need: ['craft', 25], extra: [{ id: ItemId.BossHeart, count: 1 }], desc: '하루 한 번 쓰러지지 않게 버텨 줘요' },
-  { id: 'coat', kind: 'wear', item: ItemId.Coat, name: '탐험복', parts: [part('겉감', 'sheet', 2), part('안감', 'sheet', 2), cord], station: 'workshop', seconds: 10, need: ['craft', 50], extra: [{ id: ItemId.FrostHide, count: 2 }], desc: '안감도 겉감처럼 날씨를 막아요. 두 날씨를 함께 막을 수 있어요' },
-  { id: 'hat', kind: 'wear', item: ItemId.Hat, name: '모자', parts: [part('겉감', 'sheet'), part('테', 'plate', 0.5), cord], station: 'workshop', seconds: 8, need: ['craft', 35], extra: [{ id: ItemId.DarkHide, count: 1 }], desc: '옷 위에 써요. 덜 다치고 날씨도 조금 막아요' },
-  { id: 'gloves', kind: 'wear', item: ItemId.Gloves, name: '장갑', parts: [part('가죽', 'sheet'), cord], station: 'workshop', seconds: 8, need: ['craft', 35], extra: [{ id: ItemId.DarkHide, count: 1 }], desc: '옷과 함께 껴요. 더 빨리 캐요' },
-  { id: 'shoes', kind: 'wear', item: ItemId.Shoes, name: '신발', parts: [part('가죽', 'sheet'), part('밑창', 'plate', 0.5), cord], station: 'workshop', seconds: 8, need: ['craft', 40], extra: [{ id: ItemId.DarkHide, count: 2 }], desc: '옷과 함께 신어요. 더 빨리 걸어요' },
-  { id: 'backpack', kind: 'wear', item: ItemId.Backpack, name: '원정 배낭', parts: [part('몸통', 'sheet', 2), part('어깨끈', 'string', 2)], station: 'workshop', seconds: 8, need: ['craft', 10], chips: 1, extra: [{ id: ItemId.IronIngot, count: 4 }], desc: '멀리서 캔 것이 더 많아져요. 들고 좌클릭해 메요' },
+  { id: 'armor', kind: 'wear', item: ItemId.IronArmor, name: '갑옷', parts: [part('판', 'plate', 2), part('안감', 'sheet'), cord], station: 'workshop', seconds: 8, need: ['tailor', 15], extra: [{ id: ItemId.NestCrystal, count: 1 }], desc: '가방에 두면 훨씬 덜 다쳐요' },
+  { id: 'core_armor', kind: 'wear', item: ItemId.CoreArmor, name: '핵 갑옷', parts: [part('판', 'plate', 3), part('안감', 'sheet', 2), cord], station: 'workshop', seconds: 10, need: ['tailor', 25], extra: [{ id: ItemId.BossHeart, count: 1 }], desc: '하루 한 번 쓰러지지 않게 버텨 줘요' },
+  { id: 'coat', kind: 'wear', item: ItemId.Coat, name: '탐험복', parts: [part('겉감', 'sheet', 2), part('안감', 'sheet', 2), cord], station: 'workshop', seconds: 10, need: ['tailor', 50], extra: [{ id: ItemId.FrostHide, count: 2 }], desc: '안감도 겉감처럼 날씨를 막아요. 두 날씨를 함께 막을 수 있어요' },
+  { id: 'hat', kind: 'wear', item: ItemId.Hat, name: '모자', parts: [part('겉감', 'sheet'), part('테', 'plate', 0.5), cord], station: 'workshop', seconds: 8, need: ['tailor', 35], extra: [{ id: ItemId.DarkHide, count: 1 }], desc: '옷 위에 써요. 덜 다치고 날씨도 조금 막아요' },
+  { id: 'gloves', kind: 'wear', item: ItemId.Gloves, name: '장갑', parts: [part('가죽', 'sheet'), cord], station: 'workshop', seconds: 8, need: ['tailor', 35], extra: [{ id: ItemId.DarkHide, count: 1 }], desc: '옷과 함께 껴요. 더 빨리 캐요' },
+  { id: 'shoes', kind: 'wear', item: ItemId.Shoes, name: '신발', parts: [part('가죽', 'sheet'), part('밑창', 'plate', 0.5), cord], station: 'workshop', seconds: 8, need: ['tailor', 40], extra: [{ id: ItemId.DarkHide, count: 2 }], desc: '옷과 함께 신어요. 더 빨리 걸어요' },
+  { id: 'backpack', kind: 'wear', item: ItemId.Backpack, name: '원정 배낭', parts: [part('몸통', 'sheet', 2), part('어깨끈', 'string', 2)], station: 'workshop', seconds: 8, need: ['tailor', 10], chips: 1, extra: [{ id: ItemId.IronIngot, count: 4 }], desc: '멀리서 캔 것이 더 많아져요. 들고 좌클릭해 메요' },
   { id: 'arrow', kind: 'arrow', item: ItemId.Arrow, count: 10, name: '화살', parts: [part('촉', 'hard', 0.25), part('화살대', 'long', 0.25), part('깃', 'string', 0.25)], desc: '촉의 특성이 맞은 적에게 옮겨 가요' },
   { id: 'pie', kind: 'food', item: ItemId.MinerPie, name: '광부의 파이', parts: [part('반죽', 'food', 2), part('속', 'food')], desc: '한동안 빨리 캐요' },
   { id: 'lunchbox', kind: 'food', item: ItemId.Lunchbox, name: '개척자 도시락', parts: [part('밥', 'food', 2), part('반찬', 'food')], desc: '한동안 자주 구를 수 있어요' },
@@ -139,14 +139,14 @@ export const PREP = { DAMAGE: 1.12, SPEED: 0.93, DUR: 1.3, COST: 1.5, TRAIT: 1.5
 /** 손질: 재료를 미리 다듬어 더 좋은 재료로 바꾼다. 레벨은 넣은 재료를 그대로 따른다. */
 export interface ProcessSpec {
   readonly id: string; readonly name: string; readonly from: readonly ItemId[]; readonly cost: number; /** 함께 드는 재료. 아무 레벨이나 낮은 것부터 쓴다. */ readonly also?: readonly { readonly id: ItemId; readonly count: number }[]; readonly to: ItemId;
-  readonly seconds: number; /** 필요한 제작 스탯(요리는 요리 숙련 단계). */ readonly level: number; /** 요리 숙련으로 하는 손질. 없으면 제작 스탯. */ readonly skill?: 'cook'; readonly effect: string;
+  readonly seconds: number; /** 필요한 가공(요리 손질은 요리) 해금의 레벨. */ readonly level: number; /** 요리의 해금으로 하는 손질. 없으면 가공. */ readonly skill?: 'cook'; readonly effect: string;
 }
 export const PROCESSES: readonly ProcessSpec[] = [
   { id: 'trim', name: '나무 다듬기', from: [ItemId.Wood, ItemId.GlowWood, ItemId.CrystalWood], cost: 2, to: ItemId.Plank, seconds: 2, level: 5, effect: '자루에 쓰면 더 빠르고 길어요' },
   { id: 'twist', name: '끈 꼬기', from: [ItemId.Fiber], cost: 3, to: ItemId.Rope, seconds: 2, level: 5, effect: '끈에 쓰면 오래가요' },
   { id: 'roast', name: '고기 굽기', from: [ItemId.Meat], cost: 1, to: ItemId.RoastMeat, seconds: 3, level: 1, skill: 'cook', effect: '그냥 먹어도 되고, 요리하면 많이 회복해요' },
   { id: 'grind', name: '돌 갈기', from: [ItemId.Stone], cost: 2, to: ItemId.SharpStone, seconds: 2, level: 10, effect: '날에 쓰면 더 아프고 날카로워요' },
-  { id: 'dry', name: '고기 말리기', from: [ItemId.Meat], cost: 1, to: ItemId.DriedMeat, seconds: 5, level: 2, skill: 'cook', effect: '요리하면 효과가 오래가요' },
+  { id: 'dry', name: '고기 말리기', from: [ItemId.Meat], cost: 1, to: ItemId.DriedMeat, seconds: 5, level: 10, skill: 'cook', effect: '요리하면 효과가 오래가요' },
   { id: 'tan', name: '가죽 무두질', from: [ItemId.Hide], cost: 2, to: ItemId.Leather, seconds: 4, level: 15, effect: '끈·옷감에 쓰면 가장 질겨요' },
   { id: 'bronze', name: '청동 녹이기', from: [ItemId.CopperOre], cost: 3, also: [{ id: ItemId.TinOre, count: 1 }, { id: ItemId.Coal, count: 1 }], to: ItemId.Bronze, seconds: 5, level: 10, effect: '날에 쓰면 뜨겁고, 판에도 써요' },
   { id: 'steel', name: '강철 두드리기', from: [ItemId.IronIngot], cost: 2, also: [{ id: ItemId.Coal, count: 1 }], to: ItemId.SteelPlate, seconds: 6, level: 15, effect: '날과 판에 쓰면 철보다 강해요' },

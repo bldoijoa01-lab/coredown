@@ -1,3 +1,4 @@
+import { CLIMATE } from '../climate';
 import { ABILITY_FX } from '../abilities';
 import { LUNCH_DASH_MULT, SATIETY, satietyMultiplier } from '../farming';
 import { CLAIM_BLOCKED_SECONDS, CLAIM_BUDGET } from '../../net/movementPrediction';
@@ -80,7 +81,7 @@ export abstract class SimMovement extends SimBosses {
       p.dashTimer = Math.max(0, p.dashTimer - dt);
       p.isMoving = true;
     } else {
-      const speedMult = (p.oxygen <= 0 ? BALANCE.OXYGEN_ZERO_SPEED_MULT : 1) * satietyMultiplier(p.satiety, SATIETY.FULL_MOVE_MULT) * (p.tools.includes(ItemId.RocketBoots) ? TOOL_GEAR_FX.BOOTS_SPEED : 1) * this.wornStats(p).move * (p.riding ? PET.RIDE_SPEED : 1) * (1 + ABILITY_FX.AGI_SPEED * this.ability('agi', p.id));
+      const speedMult = (p.oxygen <= 0 ? BALANCE.OXYGEN_ZERO_SPEED_MULT : 1) * satietyMultiplier(p.satiety, SATIETY.FULL_MOVE_MULT) * (p.tools.includes(ItemId.RocketBoots) ? TOOL_GEAR_FX.BOOTS_SPEED : 1) * this.wornStats(p).move * (p.riding ? PET.RIDE_SPEED : 1) * (1 + ABILITY_FX.AGI_SPEED * this.ability('agi', p.id)) * (this.isAwayFromBase(p) ? 1 + this.perk('survival', 0, p.id) : 1);
       vx = mx * p.moveSpeed * speedMult;
       vy = my * p.moveSpeed * speedMult;
     }
@@ -93,14 +94,19 @@ export abstract class SimMovement extends SimBosses {
     this.movePlayerWithCollision(p, vx * dt, vy * dt);
   }
 
-  /** 한 번 구른 뒤 다시 구를 때까지의 시간. */
-  public dashWait(p = this.player): number {
-    return p.dashCooldown * (p.foodBuff === 'lunch' ? LUNCH_DASH_MULT : 1) * (this.hasUnlock('combat', COMBAT_FX.DASH_AT, p.id) ? COMBAT_FX.DASH : 1) * this.moveWait(p.id);
+  /** 코어에서 떨어져 있거나 지상이 아닌 곳. ‘기지 밖 이동’이 듣는다. */
+  protected isAwayFromBase(p: PlayerState): boolean {
+    return p.layer < 0 || (p.layer === 0 && (!this.coreCoord || Math.hypot(p.x - this.coreCoord.x, p.y - this.coreCoord.y) > CLIMATE.CORE_SAFE));
   }
 
-  /** 전투 스탯으로 열린 기술. */
+  /** 한 번 구른 뒤 다시 구를 때까지의 시간. */
+  public dashWait(p = this.player): number {
+    return p.dashCooldown * (p.foodBuff === 'lunch' ? LUNCH_DASH_MULT : 1) * (this.hasUnlock('defense', COMBAT_FX.DASH_AT, p.id) ? COMBAT_FX.DASH : 1);
+  }
+
+  /** 배운 전투 기술. */
   public skillsOf(playerId = this.localPlayerId): SkillId[] {
-    return this.nights ? SKILL_IDS.filter((id) => this.hasUnlock('combat', SKILLS[id].at, playerId)) : [];
+    return this.nights ? SKILL_IDS.filter((id) => this.hasUnlock(SKILLS[id].cat, SKILLS[id].at, playerId)) : [];
   }
 
   /** 기술을 못 쓰는 까닭. 쓸 수 있으면 null. */

@@ -4,6 +4,7 @@
  */
 import { ItemId, type Forge, type ItemStack } from '../items/itemTypes';
 import type { Climate } from '../simulation/climate';
+import type { CatId } from '../simulation/skillCats';
 import { QUALITY, craftedByItem, type CraftedSpec } from './crafted';
 
 export type ModType = 'nail' | 'light' | 'point' | 'stone' | 'thin' | 'pad' | 'pocket' | 'filter' | 'bone' | 'teeth' | 'ivory';
@@ -11,8 +12,8 @@ export interface ModSpec {
   readonly id: ModType;
   readonly name: string;
   readonly on: 'weapon' | 'wear' | 'pack';
-  /** 필요한 제작 스탯 칸. */
-  readonly level: number;
+  /** 딸려 열리는 해금. */
+  readonly need: readonly [CatId, number];
   /** 첫 재료의 레벨이 효과를 정한다. */
   readonly cost: readonly { readonly id: ItemId; readonly count: number }[];
   /** Lv1일 때의 효과. 비율이고, 재료 레벨을 따라 커진다. */
@@ -26,17 +27,17 @@ export interface ModSpec {
   readonly carry?: number;
 }
 export const MODS: readonly ModSpec[] = [
-  { id: 'nail', name: '못 박기', on: 'weapon', level: 5, cost: [{ id: ItemId.IronIngot, count: 2 }], damage: 0.08 },
-  { id: 'light', name: '가볍게 깎기', on: 'weapon', level: 10, cost: [{ id: ItemId.Plank, count: 2 }], pace: 0.07 },
-  { id: 'point', name: '뾰족하게 갈기', on: 'weapon', level: 15, cost: [{ id: ItemId.SharpStone, count: 3 }], damage: 0.04, pierce: true },
-  { id: 'stone', name: '돌 장식 달기', on: 'weapon', level: 20, cost: [{ id: ItemId.SharpStone, count: 3 }, { id: ItemId.Rope, count: 1 }], guard: 0.08 },
-  { id: 'bone', name: '뼈 장식 달기', on: 'weapon', level: 45, cost: [{ id: ItemId.BigBone, count: 3 }, { id: ItemId.Rope, count: 1 }], crit: 0.08, guard: 0.04 },
-  { id: 'teeth', name: '이빨 장식 달기', on: 'weapon', level: 50, cost: [{ id: ItemId.Fang, count: 3 }, { id: ItemId.Leather, count: 1 }], pace: 0.08, crit: 0.05 },
-  { id: 'ivory', name: '상아 장식 달기', on: 'weapon', level: 60, cost: [{ id: ItemId.Tusk, count: 2 }, { id: ItemId.Leather, count: 2 }], damage: 0.09, crit: 0.05, guard: 0.04 },
-  { id: 'thin', name: '옷감 덜기', on: 'wear', level: 25, cost: [{ id: ItemId.Rope, count: 2 }], shelter: ['heat', 0.35] },
-  { id: 'pad', name: '솜 덧대기', on: 'wear', level: 30, cost: [{ id: ItemId.Fiber, count: 12 }, { id: ItemId.Rope, count: 1 }], shelter: ['cold', 0.35] },
-  { id: 'filter', name: '거름천 덧대기', on: 'wear', level: 45, cost: [{ id: ItemId.GlowWood, count: 4 }, { id: ItemId.Leather, count: 1 }], shelter: ['toxin', 0.35] },
-  { id: 'pocket', name: '주머니 달기', on: 'pack', level: 35, cost: [{ id: ItemId.Leather, count: 2 }, { id: ItemId.Rope, count: 1 }], carry: 0.1 },
+  { id: 'nail', name: '못 박기', on: 'weapon', need: ['process', 5], cost: [{ id: ItemId.IronIngot, count: 2 }], damage: 0.08 },
+  { id: 'light', name: '가볍게 깎기', on: 'weapon', need: ['process', 10], cost: [{ id: ItemId.Plank, count: 2 }], pace: 0.07 },
+  { id: 'point', name: '뾰족하게 갈기', on: 'weapon', need: ['process', 15], cost: [{ id: ItemId.SharpStone, count: 3 }], damage: 0.04, pierce: true },
+  { id: 'stone', name: '돌 장식 달기', on: 'weapon', need: ['smith', 20], cost: [{ id: ItemId.SharpStone, count: 3 }, { id: ItemId.Rope, count: 1 }], guard: 0.08 },
+  { id: 'bone', name: '뼈 장식 달기', on: 'weapon', need: ['smith', 30], cost: [{ id: ItemId.BigBone, count: 3 }, { id: ItemId.Rope, count: 1 }], crit: 0.08, guard: 0.04 },
+  { id: 'teeth', name: '이빨 장식 달기', on: 'weapon', need: ['smith', 55], cost: [{ id: ItemId.Fang, count: 3 }, { id: ItemId.Leather, count: 1 }], pace: 0.08, crit: 0.05 },
+  { id: 'ivory', name: '상아 장식 달기', on: 'weapon', need: ['smith', 60], cost: [{ id: ItemId.Tusk, count: 2 }, { id: ItemId.Leather, count: 2 }], damage: 0.09, crit: 0.05, guard: 0.04 },
+  { id: 'thin', name: '옷감 덜기', on: 'wear', need: ['tailor', 25], cost: [{ id: ItemId.Rope, count: 2 }], shelter: ['heat', 0.35] },
+  { id: 'pad', name: '솜 덧대기', on: 'wear', need: ['tailor', 35], cost: [{ id: ItemId.Fiber, count: 12 }, { id: ItemId.Rope, count: 1 }], shelter: ['cold', 0.35] },
+  { id: 'filter', name: '거름천 덧대기', on: 'wear', need: ['tailor', 40], cost: [{ id: ItemId.GlowWood, count: 4 }, { id: ItemId.Leather, count: 1 }], shelter: ['toxin', 0.35] },
+  { id: 'pocket', name: '주머니 달기', on: 'pack', need: ['tailor', 35], cost: [{ id: ItemId.Leather, count: 2 }, { id: ItemId.Rope, count: 1 }], carry: 0.1 },
 ];
 export const findMod = (id: unknown): ModSpec | undefined => MODS.find((m) => m.id === id);
 /** 듀랑고처럼 활과 석궁은 개조하지 못한다. */
@@ -71,4 +72,4 @@ export function modText(mod: ModSpec, lv = 1): string {
   ].join(' · ');
 }
 /** 그 제작 칸이 여는 개조의 이름. */
-export const modsAt = (level: number): string => MODS.filter((m) => m.level === level).map((m) => m.name).join('·');
+export const modsFor = (cat: CatId, level: number): string => MODS.filter((m) => m.need[0] === cat && m.need[1] === level).map((m) => m.name).join('·');

@@ -155,7 +155,7 @@ const QUICK = '어, 벌써 다 주웠어? 손 빠르네!';
 export function lessonTask(s: { readonly step: LessonStep; readonly progress: number; readonly moved: boolean; readonly crates: number; readonly night: boolean; readonly training?: boolean; readonly base?: boolean; count(id: ItemId): number }): StarterTask {
   const total = 5, say = (step: number, title: string, how: string, materials: StarterTask['materials'] = []): StarterTask => ({ step, total, title, how, materials, craft: false });
   if (s.step === 'job') {
-    if (!s.training) return say(1, '직업 고르기', '네가 맡을 일을 하나 골라. 그다음엔 가방의 ‘스탯’에서 하나씩 열면 돼.');
+    if (!s.training) return say(1, '직업 고르기', '네가 맡을 일을 하나 골라. 그다음엔 가방의 ‘스킬’에서 하나씩 배우면 돼.');
     if (!s.moved) return say(1, '자리에서 일어나기', '일어났어? 난 관제사 도담이야. 꼬박 하루를 잤어. 조금 있으면 저 별에 내려. WASD로 움직여서 몸부터 풀어.');
     return say(1, '장비칸에서 맡을 일 고르기', '사라진 다섯 사람, 우리가 꼭 찾자. 오른쪽 문 둘을 지나면 장비칸이니까 거기서 네가 맡을 일을 골라. 급할 건 없어. 식당칸이랑 조종실도 둘러보고, 사람들한테 말도 걸어 봐.');
   }

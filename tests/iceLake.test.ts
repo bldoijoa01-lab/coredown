@@ -43,7 +43,7 @@ describe('지하 3층 얼음 호수', () => {
     use();
     expect([p.layer, toasts.at(-1)?.includes('굴 주인')]).toEqual([DEEP.LAYER, true]);
     sim.elevator!.warden = 1;
-    (sim.nights!.stats as Record<string, number>) = {};
+    sim.nights!.disciplines = {};
     use();
     expect([p.layer, toasts.at(-1)?.includes('40')]).toEqual([DEEP.LAYER, true]);
     setLevel(sim, 'gather', 40);
@@ -147,7 +147,7 @@ describe('41~50레벨', () => {
   });
 
   it('미늘창·탐험복·흑철판의 자리', () => {
-    for (const [id, stat, level] of [['halberd', 'combat', 45], ['coat', 'craft', 50]] as const) expect(findCrafted(id as CraftedType)!.need).toEqual([stat, level]);
+    for (const [id, stat, level] of [['halberd', 'melee', 45], ['coat', 'tailor', 50]] as const) expect(findCrafted(id as CraftedType)!.need).toEqual([stat, level]);
     const pole = weaponFor(made(ItemId.Halberd, ItemId.BlackPlate, ItemId.Wood, ItemId.Fiber))!;
     expect(pole.range).toBeGreaterThan(weaponFor(made(ItemId.GreatSword, ItemId.BlackPlate, ItemId.Wood, ItemId.Fiber))!.range);
     const coat = made(ItemId.Coat, ItemId.FireHide, ItemId.FrostHide, ItemId.Fiber), hide = made(ItemId.HideArmor, ItemId.FireHide, ItemId.FrostHide, ItemId.Fiber);

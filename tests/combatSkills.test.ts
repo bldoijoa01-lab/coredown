@@ -1,5 +1,4 @@
 import { setLevel } from './statHelper';
-import { TREE_FX } from '../src/core/simulation/statTree';
 import { describe, expect, it } from 'vitest';
 import {
   COMBAT_FX, CRAFT_FX, GameSimulation, ItemId, NEW_WORLD_LAYOUT, PlayerState, SKILLS, TileObjectType, createEmptyInput, createTileWithObject, deserializeSimulation, fitsExtra,
@@ -37,7 +36,7 @@ describe('전투 해금', () => {
   it('구르기 대기는 10부터 줄고 도시락과 곱해진다', () => {
     const wait = (level: number) => { const sim = world(level); sim.tick(0.01, press(sim, { dashPressed: true })); return sim.player.dashCooldownTimer; };
     // 작은 칸 '몸놀림'은 5에 하나, 10에 둘이 열려 있다.
-    expect(wait(10) / wait(9)).toBeCloseTo(COMBAT_FX.DASH * (1 - 2 * TREE_FX.WAIT) / (1 - TREE_FX.WAIT));
+    expect(wait(10) / wait(9)).toBeCloseTo(COMBAT_FX.DASH);
     const sim = world(10), plain = sim.dashWait();
     sim.player.foodBuff = 'lunch';
     expect(sim.dashWait() / plain).toBeCloseTo(0.75);

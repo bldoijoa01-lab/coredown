@@ -66,8 +66,8 @@ export abstract class SimOldSaves extends SimCrafting {
   public adoptCrystalRules(): void {
     this.adoptDurangoArms();
     this.adoptPersonalStats();
-    this.adoptTrees();
     this.adoptLevels();
+    this.adoptSkillBooks();
     const ingots = this.stock.get(ItemId.CopperIngot) ?? 0;
     if (ingots) {
       this.stock.delete(ItemId.CopperIngot);

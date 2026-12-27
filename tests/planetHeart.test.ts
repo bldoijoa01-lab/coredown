@@ -51,11 +51,11 @@ describe('지하 4층 행성의 심장', () => {
     use();
     expect([p.layer, toasts.at(-1)?.includes('호수 주인')]).toEqual([LAKE.LAYER, true]);
     sim.elevator!.lord = 1;
-    const stats = sim.nights!.stats;
-    sim.nights!.stats = {};
+    const stats = sim.nights!.disciplines;
+    sim.nights!.disciplines = {};
     use();
     expect([p.layer, toasts.at(-1)?.includes('50')]).toEqual([LAKE.LAYER, true]);
-    sim.nights!.stats = stats;
+    sim.nights!.disciplines = stats;
     use();
     expect([p.layer, sim.elevator!.heart, sim.levelAt(heart.x + 9, heart.y, HEART.LAYER)]).toEqual([HEART.LAYER, true, 10]);
     expect([sim.climateAt(heart.x + 0.5, heart.y + 1, HEART.LAYER), sim.climateAt(heart.x + 9, heart.y, HEART.LAYER)]).toEqual([null, 'heat']);

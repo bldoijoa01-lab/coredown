@@ -12,7 +12,7 @@ import { RelicCard } from '../relicCard';
 import { DawnPanel } from '../dawnPanel';
 import { CabinTalk } from '../cabinTalk';
 import { JobPanel } from '../jobPanel';
-import { TreePanel } from '../treePanel';
+import { SkillPanel } from '../skillPanel';
 import { type Prompt } from '../interactPrompt';
 import { type MapPin } from '../mapPins';
 import { signImage } from '../mapArt';
@@ -97,7 +97,7 @@ export abstract class HudState {
   protected readonly dawnPanel: DawnPanel;
   protected readonly jobPanel: JobPanel;
   protected readonly cabinTalk: CabinTalk;
-  protected readonly treePanel: TreePanel;
+  protected readonly skillPanel: SkillPanel;
   /** 아직 안 열린 제작법까지 펼쳐 볼지. */
   protected showAllRecipes = false;
   protected gearedSeed: number | null = null;
@@ -341,8 +341,8 @@ export abstract class HudState {
       reroll: () => { this.transport.requestRerollCards(); this.update(0, true); },
       beforeOpen: () => this.closePanels(),
     });
-    this.treePanel = new TreePanel(this.root, {
-      act: (act, node) => { this.transport.requestTree(act, node); this.update(0, true); },
+    this.skillPanel = new SkillPanel(this.root, {
+      act: (act, node) => { this.transport.requestBook(act, node); this.update(0, true); },
       ability: (act, id) => { this.transport.requestAbility(act, id); this.update(0, true); },
       chooseJob: () => this.jobPanel.open(this.transport.getSimulation()),
       beforeOpen: () => { this.showMenu = false; this.integratedModalEl.style.display = 'none'; },

@@ -20,7 +20,7 @@ export interface KeyGuideState {
   readonly placeable: boolean;
   /** 함선을 아직 기지로 바꾸지 않았는지. */
   readonly shipIdle: boolean;
-  /** 전투 스탯으로 열린 기술. */
+  /** 배운 전투 기술. */
   readonly skills?: readonly SkillId[];
   /** 길들인 동물에 타거나 내릴 수 있을 때. */
   readonly ride?: string;

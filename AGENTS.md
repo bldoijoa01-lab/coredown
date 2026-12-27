@@ -428,7 +428,16 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 - 힘·민첩·체력·지구력·손재주·행운, 칸마다 20까지. 플레이어 레벨이 오를 때 1점(60레벨에 59점). 스탯 트리와 따로이고 연구 시간 없이 바로 듣는다. 다시 찍기는 하루 한 번.
 - `nights.abilities`(키 `able:이름`)에 남고 `sim.ability(id)`로 읽는다. 창은 스탯 창의 '능력치' 갈래, 동작은 `tryAbility`다.
 
-스킬 12분류 1단계(2026-12-27, `skillCats.ts`, 기획서 '스킬 12분류와 듀랑고식 스킬 창'). 12분류의 경험이 `nights.disciplines`(키 `분류:이름`)에 쌓인다(`sim.catLevel`). `train`은 분류를 함께 받는다. 화면과 해금은 아직 네 스탯이다.
+스킬 12분류 1단계(2026-12-27, `skillCats.ts`, 기획서 '스킬 12분류와 듀랑고식 스킬 창'). 12분류의 경험이 `nights.disciplines`(키 `분류:이름`)에 쌓인다(`sim.catLevel`). `train`은 분류를 함께 받는다. (`train`의 둘째 인자가 분류다. 방어·생존·농사·요리는 플레이어 레벨을 올리지 않는다.)
+
+스킬 창 2단계(2026-12-27, `skillBook.ts`). 값은 초안이다. **위아래 설명의 네 스탯·스탯 트리·`statTree.ts`·`treePanel.ts`·숙련·요리 숙련·`nights.stats`/`trees`/`skills`는 지금 게임에 없다.** 위에 적힌 `boostOf`·`statLevel`·`tryTree`·`STATS`도 없다.
+
+- 해금표는 `skillBook.ts`의 `TABLE`, 강화는 `ENH`다. 칸의 이름은 `분류:레벨`과 `분류:a1~a5`·`b1~b5`다. 아직 안 만든 것은 `soon`(‘곧 열려요’, 사슬에서 건너뛴다).
+- 배운 것은 `nights.books`(키 `book:이름`). 해금은 `sim.hasUnlock(분류, 레벨, 사람)`, 강화는 `sim.perk(분류, 0|1, 사람)`, 화면 동작은 `sim.tryBook`(`learn`·`cancel`·`forget`)이다. 레벨 1의 해금은 누구나 한다.
+- 창은 `client/ui/skillPanel.ts`, 직업 창은 `jobPanel.ts`다. 구조선 장비함 넷에 직업이 셋씩 든다(`LOCKER_CATS`, `sim.lockerAt`은 장비함 번호).
+- 옛 저장(`books`가 없음)은 `adoptBooks`가 한 번 옮긴다: 레벨은 갈라진 분류마다 그대로, 찍은 것은 돌려주고 `gift` 포인트만큼은 연구 없이 배운다. 갖고 있던 무기는 `forge.old`다.
+- 테스트에서는 `tests/statHelper.ts`의 `setLevel`(레벨과 해금, 마지막 인자가 참이면 강화까지)을 쓴다.
+- 남은 것: ★ 새 해금 만들기(5단계).
 
 꾸밈 풀은 적게 둔다(2026-12-27). 작물·상자·건물·광맥 둘레(`scatter.ts`의 `stands`)에는 자갈만 깐다.
 

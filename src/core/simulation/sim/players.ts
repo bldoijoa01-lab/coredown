@@ -298,7 +298,7 @@ export abstract class SimPlayers extends SimMovement {
   public damagePlayer(amount: number, playerId = this.localPlayerId, bypassInvuln = false): void {
     const p = this.players.get(playerId);
     if (p && !bypassInvuln && p.invulnTimer > 0 && amount > 0) this.dodged(p);
-    else if (p?.isAlive && !bypassInvuln && p.parryTimer > 0 && amount > 0) { this.trainCat(p, 'defense', CAT_XP.PARRY); this.parried(p); return; }
+    else if (p?.isAlive && !bypassInvuln && p.parryTimer > 0 && amount > 0) { this.train(p, 'defense', CAT_XP.PARRY); this.parried(p); return; }
     if (!p || !p.isAlive || (!bypassInvuln && p.invulnTimer > 0) || amount <= 0) {
       return;
     }
@@ -310,6 +310,7 @@ export abstract class SimPlayers extends SimMovement {
         amount *= CARD_FX.COMRADE_DAMAGE;
       }
     }
+    if (!bypassInvuln) amount *= 1 - this.perk('defense', 1, p.id);
     if (!bypassInvuln) amount *= guardMultiplier(p.inventory.getSlot(p.selectedHotbarSlot), p.hp <= p.maxHp * 0.3);
     const coreArmor = p.inventory.countOf(ItemId.CoreArmor) > 0;
     if (!bypassInvuln) {
@@ -321,7 +322,7 @@ export abstract class SimPlayers extends SimMovement {
       }
     }
     // 독처럼 조금씩 다치는 것으로는 방어가 오르지 않는다.
-    if (!bypassInvuln) this.trainCat(p, 'defense', Math.min(amount, p.hp) * CAT_XP.HURT);
+    if (!bypassInvuln) this.train(p, 'defense', Math.min(amount, p.hp) * CAT_XP.HURT);
     p.calmSeconds = 0;
     if (p.riding && !bypassInvuln) { p.riding = false; this.emitToast('맞아서 내렸어요!', p.id); }
     // 핵 갑옷: 하룻밤(하루)에 한 번은 쓰러지지 않는다.

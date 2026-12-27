@@ -8,49 +8,14 @@ import { offsetTile, tileKey, type TileCoord } from '../../world/coords';
 import { FIRST_DAY } from '../firstDay';
 import { PET, type PetRecord } from '../pets';
 import {
-  NO_TREE,
-  TREE_FX,
-  TREE_TABLE,
-  treeNode,
-  adoptTree,
-  boostFor,
-  cancelPick,
-  fillTree,
-  newTree,
-  openJob,
-  pick,
-  pickBlock,
-  pointsFor,
-  pointsLeft,
-  resetTree,
-  settleTree,
-  stepsOf,
-  treeKey,
-  unlocked,
-  type PickBlock,
-  type TreeState,
-} from '../statTree';
+  NODES, NO_BOOK, adoptBooks, bookKey, cancelLearn, forget, knows, learn, learnBlock, newBook, nodesOf, perkOf, pointsLeft, settleBook, skillNode,
+  type BookState, type LearnBlock,
+} from '../skillBook';
+import { MASTERY } from '../../combat/crafted';
 import { ABILITY, ABILITY_FX, abilityAt, abilityKey, abilityLeft, abilityWait, isAbilityId, type AbilityId, type AbilityState } from '../abilities';
-import { CAT_TOP, CAT_XP, catLevelOf, catXpFor, type CatId } from '../skillCats';
+import { CATS, CAT_TOP, CAT_XP, catLevelOf, catXpFor, isCatId, type CatId } from '../skillCats';
 import { LESSON, LESSON_FOE, lessonKey, lessonStep, type LessonStep } from '../lessons';
-import {
-  COOK,
-  JOB_LEVEL,
-  STATS,
-  STAT_XP,
-  STAT_XP_TOP,
-  cookLevelOf,
-  gatherCut,
-  isStatId,
-  STAT_IDS,
-  statLevelOf,
-  statXpFor,
-  PLAYER_LEVEL,
-  levelKey,
-  levelXpFor,
-  playerLevelOf,
-  type StatId,
-} from '../skills';
+import { JOB_LEVEL, STAT_XP, PLAYER_LEVEL, levelKey, levelXpFor, playerLevelOf, statXpFor } from '../skills';
 import { type Yield } from '../gathering';
 import { TRAINING, trainingTile } from '../../world/worldGenerator';
 import type { EnemyEntity } from '../entities';
@@ -58,7 +23,8 @@ import { PlayerState } from '../playerState';
 import { razeKey } from './shared';
 import { SimSpawning } from './spawning';
 
-/** 스탯·트리·플레이어 레벨·직업과 훈련장. */
+const PASSIVE: ReadonlySet<CatId> = new Set(['defense', 'survival', 'farm', 'cook']);
+/** 스킬·플레이어 레벨·직업과 훈련장. */
 export abstract class SimGrowth extends SimSpawning {
   // 뒤 묶음이 채우는 것
   protected abstract keepOldArms(): void;
@@ -67,25 +33,21 @@ export abstract class SimGrowth extends SimSpawning {
   public abstract petOf(playerId?: string): PetRecord | null;
   protected abstract wornStats(p: PlayerState): Required<WearStats>;
 
-  /** 그 사람이 스탯에 쌓은 경험과 레벨(1~30). */
-  public statXp(id: StatId, playerId = this.localPlayerId): number {
+  /** 분류에 쌓은 경험과 레벨(1~60). */
+  public catXp(id: CatId, playerId = this.localPlayerId): number {
     const name = this.players.get(playerId)?.name;
-    return name === undefined ? 0 : this.nights?.stats?.[`${id}:${name}`] ?? 0;
+    return name === undefined ? 0 : this.nights?.disciplines?.[`${id}:${name}`] ?? 0;
   }
+  public catLevel(id: CatId, playerId = this.localPlayerId): number { return catLevelOf(this.catXp(id, playerId)); }
 
-  public statLevel(id: StatId, playerId = this.localPlayerId): number { return statLevelOf(this.statXp(id, playerId)); }
-
-  protected levelsOf(playerId: string): number[] { return STAT_IDS.map((id) => this.statLevel(id, playerId)); }
-
-  /** 그 사람의 스탯 트리. 읽기만 한다. */
-  public treeOf(playerId = this.localPlayerId): TreeState {
-    return this.nights?.trees?.[treeKey(this.players.get(playerId)?.name ?? '')] ?? NO_TREE;
+  /** 그 사람이 배운 것. 읽기만 한다. */
+  public bookOf(playerId = this.localPlayerId): BookState {
+    return this.nights?.books?.[bookKey(this.players.get(playerId)?.name ?? '')] ?? NO_BOOK;
   }
-
-  /** 스탯의 큰 칸이 열렸는지. level은 1·5·…·30. */
-  public hasUnlock(id: StatId, level: number, playerId = this.localPlayerId): boolean { return unlocked(this.treeOf(playerId), id, level); }
-
-  protected boostOf(id: StatId, slot: number, playerId: string): number { return boostFor(this.treeOf(playerId), id, slot); }
+  /** 분류의 해금을 배웠는지. level은 1·5·…·60이고 1은 누구나. */
+  public hasUnlock(cat: CatId, level: number, playerId = this.localPlayerId): boolean { return knows(this.bookOf(playerId), cat, level); }
+  /** 그 분류의 강화(0 첫째, 1 둘째)가 주는 크기. */
+  public perk(cat: CatId, side: 0 | 1, playerId = this.localPlayerId): number { return perkOf(this.bookOf(playerId), cat, side); }
 
   /** 그 사람의 능력치. 읽기만 한다. */
   public abilitiesOf(playerId = this.localPlayerId): AbilityState | undefined {
@@ -113,118 +75,116 @@ export abstract class SimGrowth extends SimSpawning {
     return true;
   }
 
-  /** 구르기와 기술의 대기가 줄어드는 비율. */
-  protected moveWait(playerId: string): number { return 1 - TREE_FX.WAIT * stepsOf(this.treeOf(playerId), 'combat', 2); }
+  /** 전투 기술의 대기 배율. */
+  protected moveWait(playerId: string): number { return 1 - this.perk('melee', 1, playerId); }
 
-  /** 장비·손질이나 건물을 만드는 시간의 비율. */
-  public workPace(kind: 'craft' | 'build', playerId = this.localPlayerId): number {
-    return (1 - (kind === 'craft' ? TREE_FX.CRAFT_TIME : TREE_FX.BUILD_TIME) * stepsOf(this.treeOf(playerId), kind, 2)) * (1 - ABILITY_FX.DEX_WORK * this.ability('dex', playerId));
+  /** 만드는 시간의 비율. 무기·도구, 손질, 건물마다 다른 강화가 줄인다. */
+  public workPace(kind: 'smith' | 'process' | 'tailor' | 'build', playerId = this.localPlayerId): number {
+    const cut = kind === 'smith' ? this.perk('smith', 1, playerId) : kind === 'process' ? this.perk('process', 0, playerId) : kind === 'build' ? this.perk('build', 1, playerId) : 0;
+    return (1 - cut) * (1 - ABILITY_FX.DEX_WORK * this.ability('dex', playerId));
   }
 
-  protected timed(seconds: number, kind: 'craft' | 'build', playerId: string): { left: number; pace?: number } {
+  protected timed(seconds: number, kind: 'smith' | 'process' | 'tailor' | 'build', playerId: string): { left: number; pace?: number } {
     const pace = this.workPace(kind, playerId);
     return pace < 1 ? { left: seconds * pace, pace } : { left: seconds };
   }
 
-  /** 만든 물건에 남는 품질(1 + 제작 덤)과, 내구를 정하는 품질. */
-  public craftQuality(playerId = this.localPlayerId): number { return Math.round((1 + this.boostOf('craft', 0, playerId)) * 100) / 100; }
-  public craftLasting(playerId = this.localPlayerId): number { return 1 + this.boostOf('craft', 1, playerId); }
+  /** 만든 물건에 남는 품질. 옷은 ‘옷 효과’만큼 오른다(forge.part.level 1마다 +3%). */
+  public craftQuality(kind: 'smith' | 'tailor', playerId = this.localPlayerId): number { return kind === 'tailor' ? 1 + Math.round(this.perk('tailor', 1, playerId) / 0.03) : 1; }
+  /** 내구를 정하는 품질(1마다 내구 +10%). */
+  public craftLasting(kind: 'smith' | 'tailor', playerId = this.localPlayerId): number { return 1 + this.perk(kind, 0, playerId) / MASTERY.DUR; }
+  /** 손질에 드는 주재료 수. */
+  public processCost(spec: ProcessSpec, times: number, playerId = this.localPlayerId): number {
+    return Math.max(1, Math.ceil(Math.round(spec.cost * times * (1 - this.perk('process', 1, playerId)) * 1000) / 1000));
+  }
 
   /** 실제 시각(ms). 참가자 화면은 방의 시계에 맞춘다. */
   public wallNow(): number { return this.clock() + this.clockSkew; }
 
-  public treePoints(playerId = this.localPlayerId): number { return pointsLeft(this.treeOf(playerId), this.levelsOf(playerId)); }
-  /** 지금 찍을 수 있는 칸이 있는지. */
-  public treeReady(playerId = this.localPlayerId): boolean {
-    const tree = this.treeOf(playerId), levels = this.levelsOf(playerId);
-    return !!this.nights && TREE_TABLE.some((x) => !pickBlock(tree, levels, x.n));
+  public skillPoints(playerId = this.localPlayerId): number { return this.nights ? pointsLeft(this.bookOf(playerId), this.playerLevel(playerId)) : 0; }
+  public bookBlock(id: string, playerId = this.localPlayerId): LearnBlock | null {
+    const x = skillNode(id);
+    return x ? learnBlock(this.bookOf(playerId), this.catLevel(x.cat, playerId), this.playerLevel(playerId), id) : 'done';
   }
-  public treeBlock(n: number, playerId = this.localPlayerId): PickBlock | null { return pickBlock(this.treeOf(playerId), this.levelsOf(playerId), n); }
+  /** 지금 배울 수 있는 칸이 있는지. */
+  public skillReady(playerId = this.localPlayerId): boolean {
+    if (!this.nights) return false;
+    const book = this.bookOf(playerId), player = this.playerLevel(playerId), levels = new Map<CatId, number>();
+    return NODES.some((x) => {
+      let level = levels.get(x.cat);
+      if (level === undefined) levels.set(x.cat, level = this.catLevel(x.cat, playerId));
+      return !learnBlock(book, level, player, x.id);
+    });
+  }
 
-  /** 스탯 트리에서 하는 일: 찍기, 연구 물리기, 다시 찍기, 예전처럼 채우기. */
-  public tryTree(act: unknown, node?: unknown, playerId = this.localPlayerId): boolean {
-    const p = this.players.get(playerId);
-    if (!p || !this.nights) return false;
-    const all = (this.nights.trees ??= {}), key = treeKey(p.name), tree = all[key] ?? newTree(), now = this.wallNow(), levels = this.levelsOf(playerId);
-    const n = typeof node === 'number' && Number.isInteger(node) ? node : -1;
+  /** 스킬 창에서 하는 일: 배우기, 연구 물리기, 지우기. */
+  public tryBook(act: unknown, id?: unknown, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId), x = skillNode(id);
+    if (!p || !this.nights || !x) return false;
+    const all = (this.nights.books ??= {}), key = bookKey(p.name), book = all[key] ?? newBook(), now = this.wallNow();
     let done = false;
-    if (act === 'pick') {
-      const how = pick(tree, levels, n, now);
+    if (act === 'learn') {
+      const how = learn(book, this.catLevel(x.cat, playerId), this.playerLevel(playerId), x.id, now);
       done = how !== null;
-      if (how === 'open') this.emitToast(`🔓 ${this.nodeText(n)}`, playerId);
-    } else if (act === 'cancel') done = cancelPick(tree, n, now);
-    else if (act === 'reset') done = resetTree(tree, this.jobOf(playerId), now);
-    else if (act === 'fill') done = fillTree(tree, levels, now);
+      if (how === 'open') this.emitToast(`🔓 ${this.nodeText(x.id)}`, playerId);
+    } else if (act === 'cancel') done = cancelLearn(book, x.id, now);
+    else if (act === 'forget') done = forget(book, x.id, now);
     if (!done) return false;
-    all[key] = tree;
+    all[key] = book;
     this.fitHealth(p);
     return true;
   }
 
-  protected nodeText(n: number): string {
-    const x = treeNode(n)!;
-    return `${STATS[x.stat].name} ‘${x.name}’ 열림! ${x.desc}`;
+  protected nodeText(id: string): string {
+    const x = skillNode(id)!;
+    return `${CATS[x.cat].name} ‘${x.name}’ 배움! ${x.desc}`;
   }
 
   /** 끝난 연구를 연다. 접속하지 않은 사람 것은 다시 들어왔을 때 열고 알린다. */
-  protected tickTrees(dt: number): void {
-    if (!this.nights?.trees) return;
+  protected tickBooks(dt: number): void {
+    if (!this.nights?.books) return;
     this.treeTimer -= dt;
     if (this.treeTimer > 0) return;
     this.treeTimer = 1;
     const now = this.wallNow();
     for (const p of this.getConnectedPlayers()) {
-      const tree = this.nights.trees[treeKey(p.name)];
-      if (tree?.keep && !this.treeTold.has(p.id)) {
+      const book = this.nights.books[bookKey(p.name)];
+      if (book?.gift && !book.learned.length && !book.queue.length && !this.treeTold.has(p.id)) {
         this.treeTold.add(p.id);
-        this.emitToast('스탯 트리가 생겼어요! 가방의 ‘스탯’에서 받은 포인트로 칸을 찍어요.', p.id);
+        this.emitToast('스킬이 12분류로 바뀌었어요! 가방의 ‘스킬’에서 배우면 돼요. 돌려받은 점수는 기다리지 않아요.', p.id);
       }
-      const done = tree ? settleTree(tree, now) : [];
-      if (done.length) this.emitToast(done.length > 1 ? `🔓 연구 ${done.length}개가 끝났어요: ${done.map((n) => treeNode(n)!.name).join(', ')}` : `🔓 연구 끝! ${this.nodeText(done[0]!)}`, p.id);
+      const done = book ? settleBook(book, now) : [];
+      if (done.length) this.emitToast(done.length > 1 ? `🔓 연구 ${done.length}개가 끝났어요: ${done.map((n) => skillNode(n)!.name).join(', ')}` : `🔓 연구 끝! ${this.nodeText(done[0]!)}`, p.id);
       this.fitHealth(p);
     }
   }
 
   /** 최대 체력을 트리와 레벨에 맞춘다. 늘어난 만큼은 채워 준다. */
   protected fitHealth(p: PlayerState): void {
-    const max = BALANCE.PLAYER_MAX_HP + TREE_FX.HP * stepsOf(this.treeOf(p.id), 'combat', 1) + PLAYER_LEVEL.HP * (this.playerLevel(p.id) - 1) + ABILITY_FX.VIT_HP * this.ability('vit', p.id);
+    const max = BALANCE.PLAYER_MAX_HP + this.perk('defense', 0, p.id) + PLAYER_LEVEL.HP * (this.playerLevel(p.id) - 1) + ABILITY_FX.VIT_HP * this.ability('vit', p.id);
     if (p.maxHp === max) return;
     if (p.isAlive) p.hp = Math.min(max, p.hp + Math.max(0, max - p.maxHp));
     p.maxHp = max;
   }
 
-  /** 트리 전의 저장: 그때 레벨만큼 포인트를 주고, 갖고 있던 무기는 칸이 없어도 쓰게 한다. */
-  protected adoptTrees(): void {
-    const n = this.nights;
-    if (!n || n.trees) return;
-    const names = new Set([...Object.keys(n.stats ?? {}), ...Object.keys(n.jobs ?? {})].map((key) => key.slice(key.indexOf(':') + 1)));
-    n.trees = Object.fromEntries([...names].map((name) => [treeKey(name), adoptTree(STAT_IDS.map((id) => statLevelOf(n.stats?.[`${id}:${name}`] ?? 0)), n.jobs?.[`job:${name}`] ?? null)]));
+  /** 네 스탯의 저장: 분류로 옮기고 점수를 돌려준다. 갖고 있던 무기는 배우지 않아도 쓴다. */
+  protected adoptSkillBooks(): void {
+    if (!this.nights || !adoptBooks(this.nights)) return;
     this.keepOldArms();
+    for (const p of this.players.values()) this.fitHealth(p);
   }
 
-  /** 분류에 쌓은 경험과 레벨(1~60). */
-  public catXp(id: CatId, playerId = this.localPlayerId): number {
-    const name = this.players.get(playerId)?.name;
-    return name === undefined ? 0 : this.nights?.disciplines?.[`${id}:${name}`] ?? 0;
-  }
-  public catLevel(id: CatId, playerId = this.localPlayerId): number { return catLevelOf(this.catXp(id, playerId)); }
-
-  protected trainCat(p: PlayerState, id: CatId, amount: number): void {
+  /** 분류와 플레이어 레벨에 경험을 쌓는다. */
+  protected train(p: PlayerState, id: CatId, amount: number): void {
     if (!this.nights || amount <= 0) return;
+    // 맞거나 밖을 걷거나 밭에서 저절로 쌓이는 것은 플레이어 레벨을 올리지 않는다(레벨이 오르면 체력이 차기 때문이다).
+    if (!PASSIVE.has(id)) this.gainLevelXp(p, amount);
+    const before = this.catLevel(id, p.id);
     (this.nights.disciplines ??= {})[`${id}:${p.name}`] = Math.min(catXpFor(CAT_TOP), Math.round((this.catXp(id, p.id) + amount) * 100) / 100);
-  }
-
-  /** 분류와 옛 스탯에 함께 쌓는다. */
-  protected train(p: PlayerState, id: StatId, amount: number, cat: CatId): void {
-    if (!this.nights || amount <= 0) return;
-    this.trainCat(p, cat, amount);
-    this.gainLevelXp(p, amount);
-    const before = this.statLevel(id, p.id), xp = Math.min(STAT_XP_TOP, Math.round((this.statXp(id, p.id) + amount) * 100) / 100);
-    (this.nights.stats ??= {})[`${id}:${p.name}`] = xp;
-    const now = statLevelOf(xp);
+    const now = this.catLevel(id, p.id);
     if (now <= before) return;
-    const near = STATS[id].unlocks.filter((o) => o.level > before && o.level <= now && !this.hasUnlock(id, o.level, p.id)).map((o) => `‘${o.name}’`);
-    this.emitToast(`${STATS[id].icon} ${STATS[id].name} ${now}! 스탯 포인트 +${pointsFor(now) - pointsFor(before)}${near.length ? ` · ${near.join(', ')} 칸의 레벨이 됐어요` : ''}`, p.id);
+    const near = nodesOf(id).filter((o) => o.kind === 'unlock' && !o.soon && o.level > before && o.level <= now && !this.hasUnlock(id, o.level, p.id)).map((o) => `‘${o.name}’`);
+    if (near.length || now % 5 === 0) this.emitToast(`${CATS[id].icon} ${CATS[id].name} ${now}!${near.length ? ` 스킬 창에서 ${near.join(', ')}을(를) 배울 수 있는 레벨이 됐어요` : ''}`, p.id);
   }
 
   /** 플레이어 레벨과 그 경험. */
@@ -258,14 +218,14 @@ export abstract class SimGrowth extends SimSpawning {
     const key = razeKey(spec), razed = this.nights?.razed;
     // 철거한 것을 다시 짓는 동안에는 오르지 않는다.
     if (razed?.[key]) { razed[key]! -= 1; return; }
-    this.train(p, 'build', Math.min(STAT_XP.BUILD_MAX, Math.max(STAT_XP.BUILD_MIN, spec.cost.reduce((sum, c) => sum + c.count, 0) * STAT_XP.BUILD_PER)), 'build');
+    this.train(p, 'build', Math.min(STAT_XP.BUILD_MAX, Math.max(STAT_XP.BUILD_MIN, spec.cost.reduce((sum, c) => sum + c.count, 0) * STAT_XP.BUILD_PER)));
   }
 
   protected trainRepair(target: TileCoord, gained: number, playerId: string): void {
     const key = tileKey(target), own = Math.min(gained, this.selfHurt.get(key) ?? 0);
     if (own) this.selfHurt.set(key, this.selfHurt.get(key)! - own);
     const p = this.players.get(playerId);
-    if (p) this.train(p, 'build', (gained - own) * STAT_XP.REPAIR, 'build');
+    if (p) this.train(p, 'build', (gained - own) * STAT_XP.REPAIR);
   }
 
   /** 지금 배우는 것. 직업을 고르고 다 배워 본대에 있으면 null. */
@@ -296,11 +256,12 @@ export abstract class SimGrowth extends SimSpawning {
     return !!p && p.layer > 0 && p.y < TRAINING.SPACE;
   }
 
-  /** 그 자리의 장비함이 어느 직업의 것인지. */
-  public lockerAt(x: number, y: number, layer: number): StatId | null {
+  /** 그 자리의 장비함이 몇 번째인지(`LOCKERS`). 장비함이 아니면 null. */
+  public lockerAt(x: number, y: number, layer: number): number | null {
     const at = { x: Math.floor(x), y: Math.floor(y), layer };
     if (layer <= 0 || this.world.getTile(at).object !== TileObjectType.CabinLocker) return null;
-    return STAT_IDS[(TRAINING.CABIN.LOCKERS as readonly number[]).indexOf(at.x)] ?? null;
+    const i = (TRAINING.CABIN.LOCKERS as readonly number[]).indexOf(at.x);
+    return i < 0 ? null : i;
   }
 
   /** 처음 온 사람을 혼자만의 구조선 객실에 태운다. 직업을 고른 뒤 객실이 떨어지는 장면이 끝나면 화면이 다시 불러 떨어진 숲으로 옮긴다. */
@@ -396,61 +357,44 @@ export abstract class SimGrowth extends SimSpawning {
   }
 
   /** 고른 직업. 아직이면 null. */
-  public jobOf(playerId = this.localPlayerId): StatId | null {
-    const name = this.players.get(playerId)?.name;
-    return name === undefined ? null : this.nights?.jobs?.[`job:${name}`] ?? null;
+  public jobOf(playerId = this.localPlayerId): CatId | null {
+    const name = this.players.get(playerId)?.name, job = name === undefined ? null : this.nights?.jobs?.[`job:${name}`];
+    return isCatId(job) ? job : null;
   }
 
-  /** 직업은 한 번만 고른다. 그 스탯이 15보다 낮으면 15에서 시작한다. */
+  /** 직업은 한 번만 고른다. 그 분류가 15보다 낮으면 15에서 시작한다. */
   public tryChooseJob(job: unknown, playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
-    if (!p || !this.nights || !isStatId(job) || this.jobOf(playerId)) return false;
+    if (!p || !this.nights || !isCatId(job) || this.jobOf(playerId)) return false;
     const learned = this.nights.lessons?.[lessonKey(p.name)];
     (this.nights.jobs ??= {})[`job:${p.name}`] = job;
-    (this.nights.stats ??= {})[`${job}:${p.name}`] = Math.max(this.statXp(job, playerId), statXpFor(JOB_LEVEL));
-    const tree = ((this.nights.trees ??= {})[treeKey(p.name)] ??= newTree());
-    openJob(tree, job);
-    this.fitHealth(p);
-    this.emitToast(`${STATS[job].icon} 직업: ${STATS[job].name}! ${STATS[job].name} 스탯이 ${this.statLevel(job, playerId)}이고 15까지의 칸이 열렸어요.`, playerId);
+    (this.nights.disciplines ??= {})[`${job}:${p.name}`] = Math.max(this.catXp(job, playerId), catXpFor(JOB_LEVEL));
+    this.emitToast(`${CATS[job].icon} 직업: ${CATS[job].name}! ${CATS[job].name} 레벨 ${this.catLevel(job, playerId)}에서 시작해요. 가방의 ‘스킬’에서 배우세요.`, playerId);
     // 처음 온 사람은 여기서부터 배운다. 예전 순서로 이미 다 배운 사람은 바로 본대로 간다.
     if (this.nights.lessons && learned === undefined) this.setLesson(p, 0);
     if (p.layer > 0 && (learned ?? 0) >= LESSON.DONE) this.leaveTraining(p);
     return true;
   }
 
-  /** 만드는 데 모자란 스탯. 없으면 null. */
-  public craftNeed(spec: CraftedSpec, playerId = this.localPlayerId): readonly [StatId, number] | null {
+  /** 만드는 데 모자란 해금. 없으면 null. */
+  public craftNeed(spec: CraftedSpec, playerId = this.localPlayerId): readonly [CatId, number] | null {
     return this.nights && spec.need && !this.hasUnlock(spec.need[0], spec.need[1], playerId) ? spec.need : null;
   }
 
-  /** 무기를 쓰는 데 모자란 스탯. 스탯 전에 만든 것과 전설 무기는 누구나 쓴다. */
-  public useNeed(stack: ItemStack, playerId = this.localPlayerId): readonly [StatId, number] | null {
+  /** 무기를 쓰는 데 모자란 해금. 스탯 전에 만든 것과 전설 무기는 누구나 쓴다. */
+  public useNeed(stack: ItemStack, playerId = this.localPlayerId): readonly [CatId, number] | null {
     const spec = stack.forge && !stack.forge.old ? craftedByItem(stack.id) : undefined;
     return spec?.kind === 'weapon' && !spec.anyone ? this.craftNeed(spec, playerId) : null;
   }
 
   public canProcess(spec: ProcessSpec, playerId = this.localPlayerId): boolean {
-    return spec.skill === 'cook' ? this.cookLevel(playerId) >= spec.level : this.hasUnlock('craft', spec.level, playerId);
+    return this.hasUnlock(spec.skill === 'cook' ? 'cook' : 'process', spec.level, playerId);
   }
 
-  /** 요리 숙련의 경험과 단계(1~5). */
-  public cookXp(playerId = this.localPlayerId): number {
-    const name = this.players.get(playerId)?.name;
-    return name === undefined ? 0 : this.nights?.skills?.[`cook:${name}`] ?? 0;
-  }
+  protected learnCook(p: PlayerState): void { this.train(p, 'cook', CAT_XP.COOK); }
 
-  public cookLevel(playerId = this.localPlayerId): number { return cookLevelOf(this.cookXp(playerId)); }
-
-  protected learnCook(p: PlayerState): void {
-    if (!this.nights) return;
-    const before = this.cookLevel(p.id), xp = this.cookXp(p.id) + 1, now = cookLevelOf(xp);
-    (this.nights.skills ??= {})[`cook:${p.name}`] = xp;
-    this.trainCat(p, 'cook', CAT_XP.COOK);
-    if (now > before) this.emitToast(`${COOK.icon} ${COOK.name} 숙련 ${now}단계! ${COOK.gains(now - 1)}`, p.id);
-  }
-
-  /** 채집 스탯만큼 캐는 간격이 줄어든다. */
+  /** 캐는 간격의 배율(강화를 뺀 것). 땅의 것에는 ‘캐는 속도’, 사체에는 ‘손질 속도’가 더 붙는다. */
   protected gatherPace(p: PlayerState): number {
-    return (this.petOf(p.id)?.kind === 'grazer' ? 1 - PET.GATHER : 1) * (1 - gatherCut(this.boostOf('gather', 0, p.id))) * (1 - this.wornStats(p).gather) * (1 - ABILITY_FX.DEX_GATHER * this.ability('dex', p.id));
+    return (this.petOf(p.id)?.kind === 'grazer' ? 1 - PET.GATHER : 1) * (1 - this.wornStats(p).gather) * (1 - ABILITY_FX.DEX_GATHER * this.ability('dex', p.id));
   }
 }

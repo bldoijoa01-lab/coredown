@@ -41,7 +41,7 @@ describe('부품 조합 무기', () => {
     expect(make(sim, 'spear', [ItemId.Fiber, ItemId.Wood, ItemId.Fiber])).toBe(false);
     expect(make(sim, 'spear', [ItemId.Stone, ItemId.Wood])).toBe(false);
     for (let i = 0; i < 3; i++) expect(make(sim, 'club', mats)).toBe(true);
-    expect([sim.statXp('craft'), sim.statLevel('craft')]).toEqual([3 * STAT_XP.GEAR, 4]);
+    expect([sim.catXp('smith'), sim.catLevel('smith')]).toEqual([3 * STAT_XP.GEAR, 4]);
     // 검은 전투 스탯이 있어야 한다.
     expect(make(sim, 'sword', mats)).toBe(false);
   });
@@ -73,7 +73,7 @@ describe('부품 조합 무기', () => {
     expect(bag.countOf(ItemId.Arrow)).toBe(12);
     expect(bag.countOf(ItemId.BoltRifle) + bag.countOf(ItemId.BasicAmmo)).toBe(0);
     expect(bag.getSlotsSnapshot().find((s) => s.forge?.name === '첫 활')?.forge?.part).toBeDefined();
-    expect(loaded.statXp('craft')).toBe(STAT_XP.GEAR);
+    expect(loaded.catXp('smith')).toBe(STAT_XP.GEAR);
   });
 
   it('제작소에서 시간이 걸리고, 취소하면 재료가 돌아오며 제작은 오르지 않는다', () => {
@@ -86,6 +86,6 @@ describe('부품 조합 무기', () => {
     expect(sim.stock.get(ItemId.Fiber)).toBe(200);
     sim['tickWorkshops'](20);
     expect(slot(sim, ItemId.Club)).toBe(-1);
-    expect(sim.statXp('craft')).toBe(0);
+    expect(sim.catXp('smith')).toBe(0);
   });
 });
