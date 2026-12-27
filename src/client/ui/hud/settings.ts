@@ -89,6 +89,12 @@ export abstract class HudSettings extends HudRadio {
         });
 
         audioRow.append(sfxBtn, bgmBtn);
+        if (vc.isVoiceEnabled && vc.toggleVoice) {
+          const on = vc.isVoiceEnabled(), voice = document.createElement('button');
+          voice.className = `btn ${on ? 'btn-active' : ''}`; voice.textContent = `나레이션 ${on ? 'ON' : 'OFF'}`; voice.setAttribute('aria-pressed', String(on));
+          voice.addEventListener('click', () => { vc.toggleVoice!(); this.forceRefresh(); });
+          audioRow.append(voice);
+        }
         box.appendChild(audioRow);
       }
     }

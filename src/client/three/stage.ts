@@ -209,7 +209,7 @@ export class Stage {
     if (sky.gloom && !sky.dark) { const deep = sky.gloom * (0.35 + night * 0.65); sun.intensity *= 1 - deep * 0.82; this.sky.intensity *= 1 - deep * 0.66; }
     if (sky.dark) (scene.background as THREE.Color).set('#04060b');
     shared.uLampPower.value = sky.dark ? 2.3 : 0.25 + night * 1.9;
-    if (sky.cabin !== undefined) { sun.intensity = 0; this.sky.intensity = 0.5 + sky.cabin * 0.75; shared.uLampPower.value = 1.5; shared.uCloud.value = 0; }
+    if (sky.cabin !== undefined) { sun.intensity = 0; this.sky.color.set('#c8d4e4'); this.sky.groundColor.set('#6a5a4c'); this.sky.intensity = 0.42 + sky.cabin * 0.62; shared.uLampPower.value = 1.75; shared.uCloud.value = 0; }
     water.uniforms.uSun!.value.setRGB(1.05 - night * 0.8, 1.05 - night * 0.7, 1.02 - night * 0.42).multiplyScalar(dim);
     shared.uCloud.value = sky.dark ? 0 : 0.45 * (1 - night) * (1 - sky.gray);
     shared.uShade.value = sun.castShadow && !sky.dark ? 0.5 + night * 0.32 : 0.8;

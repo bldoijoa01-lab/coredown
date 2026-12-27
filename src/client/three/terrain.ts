@@ -198,17 +198,35 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
 
 /** 객실이 미끄러져 파인 자리(0~1). 서쪽에서 들어와 멈춘 곳까지 이어진다. */
 /** 칸마다의 바닥: 바탕 둘, 이음매, 점. 통로는 따로 칠한다. */
+/** 칸마다의 바닥: 판 둘, 이음매, 밝은 자리. */
 const DECKS: Record<CarId | 'aisle', readonly [string, string, string, string]> = {
-  cargo: ['#5d5a4e', '#56534a', '#3f3d36', '#8a7f5a'], seats: ['#4d6470', '#475c68', '#35464f', '#6d8894'], galley: ['#8b7a66', '#6f6254', '#54493f', '#a8947c'],
-  gear: ['#56636b', '#4e5a62', '#3a444b', '#75858f'], bridge: ['#3f4b5e', '#394457', '#293243', '#5d7192'], aisle: ['#6d5a4a', '#675546', '#53443a', '#8a705a'],
+  cargo: ['#57544a', '#504d44', '#2c2a25', '#7d7866'], seats: ['#4a4038', '#463c35', '#372f2a', '#5b4f45'], galley: ['#a59a86', '#5d5a52', '#403c36', '#c4b9a2'],
+  gear: ['#515559', '#4a4e52', '#2b2e31', '#74797d'], bridge: ['#30353d', '#2b3037', '#1b1f25', '#4a525e'], aisle: ['#43464a', '#3d4044', '#1f2225', '#6b7075'],
 };
 function cabinFloor(ctx: CanvasRenderingContext2D, x: number, dy: number, px: number, py: number): void {
-  const aisle = dy === 0 || dy === 1, [a, b, seam, dot] = DECKS[aisle ? 'aisle' : carAt(x)?.id ?? 'gear'];
-  ctx.fillStyle = (x + dy) & 1 ? a : b; ctx.fillRect(px, py, DOTS, DOTS);
-  ctx.fillStyle = seam; ctx.fillRect(px, py, DOTS, 1); if (!aisle || !(x & 1)) ctx.fillRect(px, py, 1, DOTS);
-  ctx.fillStyle = dot; for (const [i, j] of [[2, 2], [13, 2], [2, 13], [13, 13]] as const) ctx.fillRect(px + i, py + j, 1, 1);
-  // 통로 가장자리의 안내선.
-  if (aisle) { ctx.fillStyle = '#c98a4a'; ctx.fillRect(px, py + (dy ? DOTS - 2 : 1), DOTS, 1); }
+  const aisle = dy === 0 || dy === 1, car = carAt(x)?.id, edge = !car, floor = aisle || edge ? 'aisle' : car, [a, b, seam, light] = DECKS[floor];
+  for (let j = 0; j < DOTS; j++) for (let i = 0; i < DOTS; i++) {
+    const gx = x * DOTS + i, gy = (dy + 8) * DOTS + j, worn = smoothNoise(gx / 26, gy / 15, 61), speck = hash(gx, gy, 62);
+    let tone = a;
+    if (floor === 'seats') tone = (gx + gy) % 2 ? a : speck > 0.86 ? light : b; // 카펫의 올
+    else if (floor === 'galley') tone = ((gx >> 3) + (gy >> 3)) & 1 ? a : b; // 두 색 타일
+    else if (floor === 'cargo') { const u = ((gx % 8) + 8) % 8, v = ((gy % 8) + 8) % 8; tone = (u + v === 4 && u > 0 && u < 4) || (u - v === 2 && u > 4) ? light : gx >> 5 & 1 ? a : b; } // 미끄럼막이 무늬
+    else if (floor === 'aisle') tone = gy % 4 === 0 || ((gx % 4) + 4) % 4 === 0 ? a : (gx >> 2) + (gy >> 2) & 1 ? '#2b2e32' : '#26292c'; // 아래가 비치는 발판
+    else tone = (Math.floor(gx / 32) + Math.floor(gy / 32)) & 1 ? a : b;
+    // 큰 판의 이음매와 나사.
+    const mx = ((gx % 32) + 32) % 32, my = gy % 32;
+    if (floor !== 'seats' && floor !== 'galley' && (mx === 0 || (my === 0 && !aisle))) tone = seam;
+    else if ((floor === 'gear' || floor === 'bridge' || floor === 'cargo') && (mx === 3 || mx === 29) && (my === 3 || my === 29)) tone = light;
+    if (floor === 'bridge' && (my === 16 || mx === 16) && speck > 0.12) tone = '#3f6f78'; // 바닥에 심은 길잡이 선
+    ctx.fillStyle = tone; ctx.fillRect(px + i, py + j, 1, 1);
+    // 밟혀서 닳은 자리와 기름때.
+    if (worn > 0.62 && speck > 0.55) { ctx.fillStyle = '#ffffff12'; ctx.fillRect(px + i, py + j, 1, 1); } else if (worn < 0.36 && speck > 0.25) { ctx.fillStyle = '#0000002e'; ctx.fillRect(px + i, py + j, 1, 1); }
+  }
+  // 통로 가장자리의 쇠띠와 띄엄띄엄 켜진 발밑 등.
+  if (aisle) { const y = py + (dy ? DOTS - 2 : 0); ctx.fillStyle = '#7d6a48'; ctx.fillRect(px, y, DOTS, 2); ctx.fillStyle = '#20150a'; ctx.fillRect(px, y + (dy ? 0 : 1), DOTS, 1); if (!(x & 1)) { ctx.fillStyle = '#ffe2a0'; ctx.fillRect(px + 7, y + (dy ? 1 : 0), 3, 1); } }
+  // 문 앞의 빗금.
+  const door = [1, -1].find((k) => aisle && !carAt(x + k));
+  if (door) for (let j = 0; j < DOTS; j++) for (let i = 0; i < 4; i++) { ctx.fillStyle = (i + j + dy * DOTS) % 8 < 4 ? '#b58a34' : '#26241f'; ctx.fillRect(px + (door > 0 ? DOTS - 4 + i : i), py + j, 1, 1); }
 }
 
 export function scar(x: number, y: number): number {

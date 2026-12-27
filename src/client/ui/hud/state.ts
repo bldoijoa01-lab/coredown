@@ -79,6 +79,8 @@ export abstract class HudState {
   protected readonly radioHeard = new Set<string>();
   protected radioElapsed = 0;
   protected radioIdle = 0;
+  /** 이야기에 드는 교신인지. */
+  protected radioStory = false;
   protected radioLater = false;
   protected readonly advancements: AdvancementTree;
   protected readonly handbook: Handbook;
@@ -340,7 +342,7 @@ export abstract class HudState {
       choose: (job) => { this.transport.requestChooseJob(job); this.update(0, true); },
       beforeOpen: () => this.closePanels(),
     });
-    this.cabinTalk = new CabinTalk(this.root, { char: (char) => this.actions.onRadioChar?.(char), open: (id) => this.actions.onCabin?.(id) });
+    this.cabinTalk = new CabinTalk(this.root, { char: (char) => this.actions.onRadioChar?.(char), open: (id) => this.actions.onCabin?.(id), line: (text, person) => this.actions.onCabinLine?.(text, person) });
     topRight.append(this.dawnPanel.button);
     this.relicCard = new RelicCard(this.root, () => this.actions.onRelicFound?.());
     this.dockActions.append(handbookButton, advancementButton, this.bagButton, menuButton);

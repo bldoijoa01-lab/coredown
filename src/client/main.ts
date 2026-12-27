@@ -1,3 +1,6 @@
+import { CABIN } from '../core';
+import { Narrator } from './audio/narrator';
+import { StoryLine } from './ui/story';
 import { DayBanner } from './ui/dayBanner';
 import { Presence } from './ui/presence';
 import { AccountSync } from './storage/accountSync';
@@ -105,7 +108,7 @@ async function bootstrap(): Promise<void> {
   let wasUp = true;
   // 브라우저는 첫 입력 전에는 소리를 막는다. 메인 화면에서도 어디를 누르든 바로 켠다.
   for (const type of ['pointerdown', 'keydown'] as const) {
-    document.addEventListener(type, () => sfx.unlock(), true);
+    document.addEventListener(type, () => { sfx.unlock(); narrator.unlock(); }, true);
   }
   const control = (event: Event) => (event.target as HTMLElement | null)?.closest('button, select, summary, [role=button]') ?? null;
   document.addEventListener('click', (event) => { if (control(event)) sfx.playClick(); }, true);
@@ -127,13 +130,19 @@ async function bootstrap(): Promise<void> {
     lastTechCount = sim.unlockedTechs.size;
   };
   const profile = readFlightProfile();
+  const narrator = new Narrator();
+  const story = new StoryLine(hudRoot, (text) => narrator.say(text));
   const applySettings = () => {
     renderer.atmosphere.quality = profile.graphics;
     renderer.shakeEnabled = profile.shake;
     sfx.masterVolume = profile.mute ? 0 : profile.master;
     sfx.effectVolume = profile.sfx;
     sfx.ambientVolume = profile.ambient;
+    narrator.enabled = profile.voice; narrator.volume = sfx.masterVolume;
+    if (!profile.voice) narrator.stop();
   };
+  /** 컷신의 대사를 읽는다. 말하는 이가 없으면 나레이션이다. */
+  const tellLine = (text: string, who: string): void => narrator.say(text, who === '' ? 'story' : who.includes('도담') ? 'dodam' : 'crew', true, who.includes('하린') ? 0.35 : who.includes('나래') ? 0.2 : 0);
   applySettings();
   const session = document.createElement('dialog');
   session.className = 'flight-dialog';
@@ -310,7 +319,10 @@ async function bootstrap(): Promise<void> {
     if (sim.player.layer > 0) {
       const cabin = sim.inCabin();
       hudRoot.classList.toggle('in-cabin', cabin);
-      if (!training) { training = true; renderer.flight.set(cabin ? 'cruise' : 'over'); arrive(); }
+      if (!training) { training = true; renderer.flight.set(cabin ? 'cruise' : 'over'); arrive();
+        // 자리에서 막 깨어난 사람에게만 지난 이야기를 들려준다.
+        if (cabin && !sim.jobOf() && Math.hypot(sim.player.x - CABIN.START.x - 0.5, sim.player.y - CABIN.START.y - 0.5) < 1) { playBoarding(); return; }
+      }
       if (!cabin) return;
       if (sim.jobOf()) { if (performance.now() - trainingAskedAt > 2000) playCabinFall(); return; }
       if (performance.now() - humAt > 2300) { humAt = performance.now(); sfx.playIntroBeat('cruise'); }
@@ -337,6 +349,7 @@ async function bootstrap(): Promise<void> {
     currentWorldId = worldId;
     currentWorldName = worldName;
     training = false;
+    story.reset(); narrator.stop();
     hudRoot.classList.remove('in-cabin');
     autosaveTimer = 0;
 
@@ -586,7 +599,11 @@ async function bootstrap(): Promise<void> {
       onRelicFound: () => sfx.playVictoryFanfare(),
       onRadio: () => sfx.playRadio(),
       onBoss: () => sfx.playRoar(),
-      onRadioChar: (char) => sfx.speak(char),
+      // 소리 내어 읽는 동안에는 글자마다 나는 소리를 뺀다.
+      onRadioChar: (char) => { if (!narrator.speaking) sfx.speak(char); },
+      onRadioLine: (text, tale) => { if (tale && !transport.getSimulation().needsTraining()) narrator.say(text, 'dodam'); },
+      isStoryTelling: () => story.telling,
+      onCabinLine: (text, person) => { if (text) narrator.say(text, person ? 'crew' : 'story', true, person ? ((person.charCodeAt(0) * 7 + person.length * 3) % 9) / 10 - 0.35 : 0); else narrator.stop(); },
       onCabin: (id) => {
         if (id === 'helm') { renderer.flight.nudge(); sfx.playCabin('groan'); }
         else if (id === 'kettle') sfx.playCabin('sip');
@@ -623,6 +640,8 @@ async function bootstrap(): Promise<void> {
         sfx.unlock();
         sfx.bgmEnabled = !sfx.bgmEnabled;
       },
+      isVoiceEnabled: () => profile.voice,
+      toggleVoice: () => { profile.voice = !profile.voice; title.save(); },
     },
   );
 
@@ -736,13 +755,24 @@ async function bootstrap(): Promise<void> {
   wireSimEvents(transport.getSimulation());
 
   const dayBanner = new DayBanner(hudRoot);
+  /** 구조선에서 처음 눈을 뜬다. */
+  const playBoarding = () => {
+    cinematic = true;
+    sfx.unlock();
+    playIntroCutscene(hudRoot, !profile.shake, {
+      onLine: tellLine,
+      onBeat: (id) => { if (id !== 'goal') sfx.playIntroBeat('cruise'); },
+      onFinish: () => { cinematic = false; narrator.stop(); sfx.stopIntro(); hud.replayRadio(); },
+    }, 'board');
+  };
   /** 배우기를 마친 사람이 밤새 걸어 본대에 닿는다. */
   const playHike = () => {
     cinematic = true;
     sfx.unlock();
     playIntroCutscene(hudRoot, !profile.shake, {
+      onLine: tellLine,
       onBeat: (id) => { if (id === 'cruise') sfx.playWalk(); else { sfx.playIntroBeat(id); arrive(); } },
-      onFinish: () => { cinematic = false; sfx.stopIntro(); dayBanner.show(transport.getSimulation()); },
+      onFinish: () => { cinematic = false; narrator.stop(); sfx.stopIntro(); dayBanner.show(transport.getSimulation()); },
     }, transport.getSimulation().coreCoord ? 'walk-base' : 'walk');
   };
   /** 직업을 고르면 객실 안에 있는 채로 떨어진다. 눈앞이 캄캄한 동안 떨어진 숲으로 옮긴다. */
@@ -752,13 +782,15 @@ async function bootstrap(): Promise<void> {
     const move = () => { if (moved) return; moved = true; askTraining(); };
     sfx.unlock();
     playIntroCutscene(hudRoot, !profile.shake, {
-      onBeat: (id) => {
+      onLine: tellLine,
+      onBeat: (id, more) => {
+        if (more && id !== 'alarm' && id !== 'fall') return;
         sfx.playIntroBeat(id);
         if (id === 'cruise' || id === 'alarm' || id === 'fall') renderer.flight.set(id);
         else if (id === 'impact') { window.setTimeout(move, 700); }
         else if (id === 'wake') { renderer.flight.set('over'); arrive(); }
       },
-      onFinish: () => { move(); cinematic = false; renderer.flight.set('over'); sfx.stopIntro(); },
+      onFinish: () => { move(); cinematic = false; narrator.stop(); renderer.flight.set('over'); sfx.stopIntro(); },
     }, 'cabin');
   };
   const playLanding = () => {
@@ -766,6 +798,7 @@ async function bootstrap(): Promise<void> {
     let woke = false;
     sfx.unlock();
     playIntroCutscene(hudRoot, !profile.shake, {
+      onLine: tellLine,
       onBeat: (id) => {
         // 흔들림을 켠 사람은 게임 화면 안에서 함선이 떨어지고, 충돌음은 닿는 순간에 낸다.
         if (id === 'impact' && profile.shake) {
@@ -778,6 +811,7 @@ async function bootstrap(): Promise<void> {
       },
       onFinish: () => {
         cinematic = false;
+        narrator.stop();
         renderer.stopCrashLanding();
         sfx.stopIntro();
         if (!woke) arrive();
@@ -1066,6 +1100,8 @@ async function bootstrap(): Promise<void> {
     const blocked = portraitTouch.matches || lobby.isOpen || session.open || title.dialogOpen || cinematic || hud.isRoomDialogOpen || hud.isHandbookOpen;
     chat.setEnabled(inSession && !blocked && transport.mode !== 'local');
     if (inSession && !cinematic) followTraining(transport.getSimulation());
+    story.update(inSession ? transport.getSimulation() : null, blocked || hud.hasBlockingPanel() || hud.isCabinTalking);
+    sfx.duck = narrator.speaking ? 0.45 : 1;
     dayBanner.update(inSession && !training ? transport.getSimulation() : null, blocked || hud.hasBlockingPanel());
     presence.update(transport.getSimulation(), inSession && transport.mode !== 'local', !blocked);
     touchControls?.setEnabled(inSession && !blocked && !hud.hasBlockingPanel());

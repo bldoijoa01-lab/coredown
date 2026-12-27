@@ -3,6 +3,7 @@ import { TileObjectType as O } from '../src/core';
 import { BUILDINGS } from '../src/core/simulation/build';
 import { BLOCK, sheetUsed, stackBlocks } from '../src/client/three/blocks';
 import { markModel, modelOf, shuttleModel, type Model } from '../src/client/three/models';
+import { cabinShapes } from '../src/client/three/structures';
 import { Sculpt } from '../src/client/three/shapes';
 
 const faces = (m: Model): number => [m.body, m.lit, m.head, m.headLit].reduce((n, g) => n + (g ? g.index!.count / 3 : 0), 0);
@@ -20,6 +21,7 @@ describe('도트로 쌓은 건물', () => {
   it('모든 건물을 한 번에 만들어도 빛과 머리가 남고, 가볍고, 그림판에 다 들어간다', () => {
     const made: [string, Model][] = Object.values(O).filter((v): v is O => typeof v === 'number').map((o) => [O[o]!, modelOf(o, undefined, 1, 1, 0)]);
     for (const b of BUILDINGS) made.push([b.id, modelOf(b.object, b.kind, b.size?.w ?? 1, b.size?.h ?? 1, 0)]);
+    for (const { object, kind } of cabinShapes()) made.push([`cabin ${kind}`, modelOf(object, kind, 1, 1, 0)]);
     made.push(['ship', modelOf(O.ShipWreck, undefined, 1, 1, 1)], ['shuttle', shuttleModel()]);
     for (let k = 1; k < 8; k++) made.push([`rocket${k}`, modelOf(O.RocketPad, undefined, 3, 3, k)], [`crop${k}`, modelOf(O.Planter, undefined, 1, 1, k)]);
     for (const k of ['trap', 'stash', 'vein', 'hatch', 'crate', 'cargo', 'seed', 'robot', 'meteor', 'bug', 'trader']) made.push([k, markModel(k)]);

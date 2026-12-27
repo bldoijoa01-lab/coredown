@@ -276,6 +276,12 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 - 말과 소리는 화면만의 일이다. 건네받는 물건(`gift`)만 `handleInteractFor`가 가방에 모자란 만큼 채워 준다(기록하지 않는다).
 - 창밖(셰이더)과 여닫는 문은 `three/cabinView.ts`, 불빛은 `render/cabinFlight.ts`, 함께 탄 사람은 `scene/people.ts`의 `syncCrew`다.
 
+나레이션(2026-12-27 사용자 요청).
+
+- 소리 내어 읽는 것은 `audio/narrator.ts`이고 브라우저의 한국어 음성을 쓴다(파일 없음, 음성이 없으면 자막만). 조작을 시키는 문장부터는 읽지 않는다(`spoken`). 나레이션·도담·승무원은 높이와 빠르기로 나눈다. 끄는 설정은 `profile.voice`다.
+- 플레이하는 동안의 나레이션은 `ui/story.ts`의 `STORY`와 `storyCue`(한 번씩), 장면의 대사는 `introCutscene.ts`의 시간표에 있다. 나레이션이 흐르는 동안 도담의 교신은 기다린다. 처음 눈뜨는 장면은 `playBoarding`이다.
+- 배 안의 벽은 `cabinLook`이 `종류:칸:모양`으로 이름 짓고, 선체의 잘린 면은 어둡게 눌러 둔다. 창에서 드는 빛은 `cabinView.ts`의 `beams`다.
+
 첫 밤 연출(2026-12-27 사용자 요청). 값은 초안이다.
 
 - 장면은 `firstNight.ts`의 `firstNightAct`가 정한다: hush(해 지기 32초 전, 정적) → eyes(어둠 속의 눈) → still(적이 나타났지만 아직 멂) → fight(9칸 안) → lull → calm. 규칙은 첫 밤의 습격 시각(`WAVES_FIRST`)만 다르고, 1번째 밤에 한 번뿐이다(코어를 잃고 다시 맞는 밤에는 없다).

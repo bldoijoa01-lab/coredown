@@ -43,7 +43,7 @@ export class CabinFlight {
     const power = this.power, y = CABIN.y + 0.5, out: Lamp[] = [], { x } = this;
     if (power > 0.5) CARS.forEach((car, k) => {
       const wide = (car.to - car.from + 1) / 2, mid = car.from + wide, on = this.lit[k]!, blink = on < 1 && on > 0.12 && Math.floor(on * 22) % 3 === 1 ? 0.25 : 1;
-      if (Math.abs(mid - x) < 22) for (const side of [-0.5, 0.5]) out.push({ x: mid + side * wide, z: y, radius: 5.4, color: TONES[car.id], power: (0.1 + 0.55 * on * blink) * power, seed: k + side });
+      if (Math.abs(mid - x) < 22) for (const side of [-0.5, 0.5]) out.push({ x: mid + side * wide, z: y, radius: 5.4, color: TONES[car.id], power: (0.12 + 0.68 * on * blink) * power, seed: k + side });
     });
     if (this.phase === 'cruise') return out;
     // 비상등이 돌며 둘레를 훑는다.

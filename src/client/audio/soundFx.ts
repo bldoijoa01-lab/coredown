@@ -20,6 +20,8 @@ export class SoundFx {
   public masterVolume = 1;
   public effectVolume = 1;
   public ambientVolume = 1;
+  /** 누가 말하는 동안 음악과 환경음을 줄이는 정도(1이면 그대로). */
+  public duck = 1;
   public sfxEnabled = true;
   public bgmEnabled = true;
   private ctx: AudioContext | null = null;
@@ -75,7 +77,7 @@ export class SoundFx {
   /** `intensity`는 싸움이 얼마나 거센지(0~1)다. */
   public updateBgm(mode: BgmMode, around: Surroundings | null = null, intensity = 0.5): void {
     if (!this.ctx || !this.mixer || this.ctx.state !== 'running') return;
-    const volume = this.masterVolume * this.ambientVolume * (this.bgmEnabled ? 1 : 0);
+    const volume = this.masterVolume * this.ambientVolume * this.duck * (this.bgmEnabled ? 1 : 0);
     const now = this.ctx.currentTime;
     this.mixer.music.gain.setTargetAtTime(volume, now, 0.2);
     this.mixer.ambient.gain.setTargetAtTime(volume, now, 0.2);

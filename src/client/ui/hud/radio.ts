@@ -65,6 +65,7 @@ export abstract class HudRadio extends HudState {
     const act = firstNightAct(sim), hush = act && NIGHT_WORDS[act];
     const task = lesson ?? alarm ?? (hush ? word(...hush) : null) ?? early ?? handover;
     this.radioLater = !early && !lesson;
+    this.radioStory = !!lesson || !!hush;
     this.starterCard.hidden = !task || this.jobPanel.isOpen || this.treePanel.isOpen || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
     const sig = JSON.stringify([task, step, isKeyboardMode()]);
     if (sig === this.starterSig) return;
@@ -85,7 +86,7 @@ export abstract class HudRadio extends HudState {
     const head = make('div', '', 'radio-head');
     const face = make('span', '', 'radio-face'); face.setAttribute('aria-hidden', 'true');
     const who = make('small', '', 'radio-caller');
-    who.append(make('b', RADIO_CALLER), make('span', lesson ? `배우기 ${task.step}/${task.total}` : task.total ? `교신 ${task.step}/${task.total}` : '교신 · 눌러서 접기·펴기'));
+    who.append(make('b', RADIO_CALLER), make('span', lesson ? (sim.player.layer > 0 ? '교신 중' : `배우기 ${task.step}/${task.total}`) : task.total ? `교신 ${task.step}/${task.total}` : '교신 · 눌러서 접기·펴기'));
     const signal = make('span', '', 'radio-signal'); signal.setAttribute('aria-hidden', 'true');
     signal.append(make('i', ''), make('i', ''), make('i', ''));
     head.append(face, who, signal);
@@ -132,6 +133,9 @@ export abstract class HudRadio extends HudState {
     }, busy);
   }
 
+  /** 장면이 끝난 뒤 지금 할 말을 처음부터 다시 한다. */
+  public replayRadio(): void { this.radioHeard.clear(); this.radioText = ''; this.starterSig = ''; }
+
   protected tickRadio(dt: number): void {
     if (this.starterCard.hidden || !this.radioText || document.querySelector('.intro-cut:not(.out)')) return;
     if (this.radioElapsed >= RADIO_INCOMING_SEC + this.radioText.length / RADIO_CHARS_PER_SEC) {
@@ -139,7 +143,10 @@ export abstract class HudRadio extends HudState {
       if (this.radioLater && this.radioIdle < RADIO_TUCK_SEC && (this.radioIdle += dt) >= RADIO_TUCK_SEC) this.starterCard.classList.add('tucked');
       return;
     }
-    if (this.radioElapsed === 0) this.actions.onRadio?.();
+    const waiting = this.radioElapsed === 0 && !!this.actions.isStoryTelling?.();
+    this.starterCard.classList.toggle('waiting', waiting);
+    if (waiting) return;
+    if (this.radioElapsed === 0) { this.actions.onRadio?.(); this.actions.onRadioLine?.(this.radioText, this.radioStory); }
     const before = this.typedCount();
     this.radioElapsed += dt;
     const after = this.typedCount();
