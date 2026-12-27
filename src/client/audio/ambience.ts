@@ -1,3 +1,6 @@
+import type { Clips } from './clips';
+import type { ClipName } from './clipScript';
+import { CLIP } from './levels';
 import type { Habitat } from './material';
 import type { Nearby } from './nearby';
 import { NOISE_SECONDS, type Mixer } from './mixer';
@@ -22,13 +25,15 @@ export class Ambience {
   private readonly rumble: GainNode;
   private readonly leaves: GainNode;
   private readonly hum: GainNode;
+  /** 녹음한 비·강물·모닥불·밤 숲. 받은 뒤에 켜진다. */
+  private readonly beds = new Map<ClipName, { readonly gain: GainNode; readonly place: StereoPannerNode }>();
   private next = 0;
   private nextCrackle = 0;
   private nextThunder = 0;
   private nextDrop = 0;
   private nextHowl = 0;
 
-  constructor(private readonly mixer: Mixer) {
+  constructor(private readonly mixer: Mixer, private readonly clips: Clips) {
     const { ctx, ambient } = mixer;
     // 바람이 일었다 잦아든다.
     const swell = ctx.createGain();
@@ -85,14 +90,53 @@ export class Ambience {
     return gain;
   }
 
+  /** 녹음한 소리를 `level`(0~1)로 깐다. 아직 받지 못했으면 false다. */
+  private bed(name: ClipName, level: number, speed: number, pan = 0): boolean {
+    const { ctx, ambient } = this.mixer;
+    let bed = this.beds.get(name);
+    if (!bed) {
+      const buffer = this.clips.pick(name);
+      if (!buffer) return false;
+      const source = ctx.createBufferSource(), gain = ctx.createGain(), place = ctx.createStereoPanner();
+      source.buffer = buffer;
+      source.loop = true;
+      gain.gain.value = 0;
+      source.connect(gain).connect(place).connect(ambient);
+      source.start(0, Math.random() * buffer.duration);
+      this.beds.set(name, bed = { gain, place });
+    }
+    bed.gain.gain.setTargetAtTime(level * CLIP[name], ctx.currentTime, speed);
+    bed.place.pan.setTargetAtTime(pan, ctx.currentTime, 0.3);
+    return true;
+  }
+
+  /** 둘레 어디선가 한 번 나는 소리. */
+  private once(name: ClipName, time: number, level = 1): boolean {
+    const buffer = this.clips.pick(name);
+    if (!buffer) return false;
+    const { ctx, ambient, reverb } = this.mixer, source = ctx.createBufferSource(), gain = ctx.createGain(), place = ctx.createStereoPanner(), send = ctx.createGain();
+    source.buffer = buffer;
+    source.playbackRate.value = 0.92 + Math.random() * 0.16;
+    gain.gain.value = CLIP[name] * level * (0.6 + Math.random() * 0.4);
+    place.pan.value = Math.random() * 1.6 - 0.8;
+    send.gain.value = ambient.gain.value;
+    source.connect(gain).connect(place).connect(ambient);
+    place.connect(send).connect(reverb);
+    source.start(time);
+    return true;
+  }
+
   public update(around: Surroundings | null, until: number): void {
     const now = this.mixer.ctx.currentTime;
     const cave = around?.habitat === 'cave', hot = around?.habitat === 'volcano';
     const raining = around?.weather === 'rain' && !cave;
     const set = (loop: GainNode, level: number, speed: number) => loop.gain.setTargetAtTime(level, now, speed);
     set(this.wind, !around || cave ? 0 : (around.night ? 0.05 : 0.035) * (around.weather === 'fog' ? 0.5 : around.habitat === 'rocks' ? 1.35 : 1) * (1 - (around.hush ?? 0) * 0.75), 1);
-    set(this.rain, raining ? 0.06 : 0, 1.5);
-    set(this.river, around && !cave ? 0.05 * around.water : 0, 0.4);
+    const hush = around?.hush ?? 0, water = around && !cave ? around.water : 0;
+    set(this.rain, !this.bed('rain-loop', raining ? 1 : 0, 1.5) && raining ? 0.06 : 0, 1.5);
+    set(this.river, this.bed('river-loop', water, 0.4) ? 0 : 0.05 * water, 0.4);
+    const woods = around?.night && !cave && !hot && !raining ? (around.habitat === 'rocks' ? 0.4 : 1) * (1 - Math.min(1, hush * 2)) : 0;
+    const nightly = this.bed('night-loop', woods, 1.2), burning = this.bed('fire-loop', around?.fire ?? 0, 0.3, around?.firePan ?? 0);
     set(this.rumble, hot ? 0.2 : cave ? 0.12 : 0, 1.5);
     set(this.leaves, around && !cave ? 0.022 * (around.trees ?? 0) * (around.weather === 'fog' ? 0.5 : 1) * (1 - (around.hush ?? 0) * 0.8) : 0, 0.8);
     set(this.hum, 0.008 * (around?.machines ?? 0), 0.6);
@@ -101,7 +145,7 @@ export class Ambience {
     const fire = around.fire ?? 0;
     if (this.nextCrackle < now) this.nextCrackle = now;
     while (this.nextCrackle < until) {
-      if (fire > 0.02) this.crackle(this.nextCrackle, fire, around.firePan ?? 0);
+      if (fire > 0.02 && !burning) this.crackle(this.nextCrackle, fire, around.firePan ?? 0);
       this.nextCrackle += 0.03 + Math.random() ** 2 * 0.45;
     }
     if (!raining) this.nextThunder = 0;
@@ -123,11 +167,12 @@ export class Ambience {
       this.nextDrop += raining ? 0.04 + Math.random() * 0.16 : cave ? 1.2 + Math.random() * 4.5 : 0.4 + Math.random() * 1.8;
     }
     // 벌레는 하나둘 그치다가 뚝 끊긴다.
-    if (raining || cave || hot || (around.hush ?? 0) > 0.5) return;
+    if (raining || cave || hot || hush > 0.5) return;
     if (this.next < now) this.next = now + 1 + Math.random() * 3;
     while (this.next < until) {
       const insects = around.night || (around.dusk && Math.random() < 0.6);
-      if (insects) this.crickets(this.next); else if (around.habitat === 'glow') this.glowbug(this.next); else this.bird(this.next);
+      if (insects && nightly && around.night) { if (Math.random() < 0.09) this.once('owl', this.next); }
+      else if (insects) this.crickets(this.next); else if (around.habitat === 'glow') this.glowbug(this.next); else this.bird(this.next);
       const quiet = around.weather === 'fog' || around.habitat === 'rocks' ? 2 : 1;
       this.next += (insects ? 1.2 + Math.random() * 2.5 : 3 + Math.random() * 7) * quiet;
     }
@@ -158,6 +203,7 @@ export class Ambience {
 
   /** 새마다 부르는 가락이 다르다. */
   private bird(time: number): void {
+    if (this.once('bird', time)) return;
     const base = 1600 + Math.random() * 1400;
     const pan = Math.random() * 1.6 - 0.8;
     const peak = 0.008 + Math.random() * 0.012;
@@ -209,11 +255,13 @@ export class Ambience {
 
   /** 먼 하늘에서 구르는 천둥. 두세 번 겹쳐 구른다. */
   private thunder(time: number): void {
+    if (this.once('thunder', time)) return;
     const pan = Math.random() * 1.2 - 0.6;
     for (let i = 0; i < 3; i++) this.burst(time + i * (0.5 + Math.random() * 0.5), 'lowpass', 320 - i * 60, 60, 0.12 + i * 0.1, 2.2 + Math.random() * 1.5, 0.34 - i * 0.07, pan + i * 0.15, 0.7);
   }
 
   private drip(time: number): void {
+    if (this.once('drip', time)) return;
     const base = 700 + Math.random() * 900;
     this.chirp(time, base, base * 1.7, 0.06, 0.035, Math.random() * 1.8 - 0.9);
   }
@@ -225,6 +273,7 @@ export class Ambience {
 
   /** 안개 너머 어딘가에서 길게 우는 소리. */
   private howl(time: number): void {
+    if (this.once('howl', time)) return;
     const { ctx, ambient, reverb } = this.mixer;
     const length = 2.2 + Math.random() * 1.6;
     const base = 150 + Math.random() * 110;

@@ -1,8 +1,10 @@
+import type { ClipName } from './clipScript';
 import type { Mixer } from './mixer';
 
 /** 불시착 장면의 소리. 모두 `out`으로 보내므로 건너뛰면 한 번에 끌 수 있다. */
 export class CrashSounds {
-  constructor(private readonly mixer: Mixer, private readonly out: AudioNode) {}
+  /** `clip`은 녹음한 소리를 틀고, 아직 받지 못했으면 false다. */
+  constructor(private readonly mixer: Mixer, private readonly out: AudioNode, private readonly clip: (name: ClipName, level?: number, delay?: number) => boolean) {}
 
   private envelope(time: number, attack: number, length: number, peak: number, wet = 0): GainNode {
     const { ctx, reverb } = this.mixer;
@@ -58,6 +60,7 @@ export class CrashSounds {
 
   /** 추진기 폭발 뒤 함내 경보. 낮게 울리는 두 음과 점점 빨라지는 경고 비프. */
   public alarm(at: number): void {
+    if (this.clip('alarm')) { this.tone(at, 'sine', 110, 30, 0.9, 0.45, 0.005); return; }
     this.noise(at, 'lowpass', 2400, 90, 1.1, 0.5, 0.004, 0.5);
     this.tone(at, 'sine', 110, 30, 0.9, 0.45, 0.005);
     for (let i = 0; i < 5; i++) {
@@ -76,6 +79,7 @@ export class CrashSounds {
 
   /** 대기권 돌입: 커지는 바람, 내려가는 휘파람, 삐걱이는 선체. */
   public fall(at: number): void {
+    if (this.clip('fall')) return;
     this.noise(at, 'bandpass', 300, 2600, 4.4, 0.55, 3.6);
     this.noise(at, 'lowpass', 90, 260, 4.4, 0.5, 2.5, 0);
     this.tone(at + 1.2, 'sine', 1500, 320, 3.2, 0.06, 2.4, 0.4);
@@ -89,6 +93,7 @@ export class CrashSounds {
   /** 뉴스의 짧은 시작 가락 뒤로, 로켓이 불을 뿜고 떠오르며 사람들이 환호한다. */
   public launch(at: number): void {
     for (const [k, f] of [392, 523.3, 659.3, 784].entries()) this.tone(at + k * 0.13, 'triangle', f, f, k === 3 ? 0.7 : 0.16, 0.12, 0.008, 0.3, 2600);
+    if (this.clip('rocket', 1, 0.9)) { this.clip('cheer', 1, 2.6); return; }
     this.noise(at + 1, 'lowpass', 160, 520, 8.6, 0.42, 1.8, 0.2);
     this.noise(at + 1.2, 'bandpass', 900, 380, 8, 0.12, 1.4, 0.2);
     this.tone(at + 1, 'sine', 42, 58, 8.6, 0.32, 1.6, 0);
@@ -100,8 +105,10 @@ export class CrashSounds {
     this.noise(at, 'lowpass', 5200, 70, 1.6, 0.85, 0.003, 0.7);
     this.tone(at, 'sine', 90, 22, 1.9, 0.8, 0.004, 0.3);
     this.tone(at + 0.35, 'sine', 3300, 3180, 3.4, 0.022, 0.2, 0.2);
-    for (const [delay, from, to] of [[0.7, 92, 48], [1.9, 74, 58], [3.1, 110, 41]] as const) { this.tone(at + delay, 'sawtooth', from, to, 1.8, 0.09, 0.5, 0.9, 340); this.noise(at + delay, 'bandpass', 420, 150, 1.6, 0.12, 0.4, 0.8); }
+    const torn = this.clip('tear');
+    if (!torn) for (const [delay, from, to] of [[0.7, 92, 48], [1.9, 74, 58], [3.1, 110, 41]] as const) { this.tone(at + delay, 'sawtooth', from, to, 1.8, 0.09, 0.5, 0.9, 340); this.noise(at + delay, 'bandpass', 420, 150, 1.6, 0.12, 0.4, 0.8); }
     for (let k = 0; k < 4; k++) for (const [d, p] of [[0, 0.5], [0.24, 0.3]] as const) this.tone(at + 1.1 + k * 0.95 + d, 'sine', 62, 38, 0.24, p, 0.01, 0);
+    if (torn) return;
     this.noise(at + 4.5, 'bandpass', 260, 3000, 2.1, 0.7, 1.9, 0.1);
     this.tone(at + 4.6, 'sine', 1300, 380, 2, 0.07, 1.5, 0.3);
   }
@@ -109,6 +116,7 @@ export class CrashSounds {
   /** 지면 충돌: 묵직한 울림, 찌그러지는 금속, 쏟아지는 흙. */
   public impact(at: number): void {
     this.tone(at, 'sine', 95, 24, 1.6, 0.8, 0.004, 0.25);
+    if (this.clip('crash')) return;
     this.tone(at, 'triangle', 190, 40, 0.5, 0.4, 0.003, 0.2);
     this.noise(at, 'lowpass', 5200, 120, 1.4, 0.75, 0.003, 0.5);
     for (const [delay, freq] of [[0.03, 310], [0.11, 223], [0.24, 167]] as const) {
