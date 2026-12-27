@@ -58,6 +58,10 @@ export interface HudActions {
   /** 교신이 막 시작됐다. `story`면 이야기에 드는 말이라 소리 내어 읽는다. */
   /** 배 안의 사람이 말하거나(`person`은 그 이름) 물건을 살펴본다. 빈 글이면 말이 끊겼다. */
   onCabinLine?(text: string, who: Cast): void;
+  /** 말하던 것을 부드럽게 접는다. */
+  onRadioCut?(): void;
+  /** 지금 소리 내어 말하는 이. */
+  voiceOf?(): Cast | null;
   onRadioLine?(text: string, story: boolean): void;
   /** 구조선에서 무엇을 살펴보거나 말을 걸었을 때. */
   onCabin?(id: string): void;

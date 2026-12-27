@@ -54,6 +54,7 @@ function coreOf(model: Model): { readonly x: number; readonly y: number; readonl
   }
   return core;
 }
+const torn = new THREE.Matrix4();
 interface Falling { readonly node: THREE.Object3D; age: number; readonly life: number; readonly fell?: number; readonly folds?: boolean; readonly base: number }
 
 const parts = (model: Model, plain: THREE.Material, bright: THREE.Material): { set: THREE.Group; plain: THREE.Mesh[]; bright: THREE.Mesh[]; turn?: THREE.Group } => {
@@ -76,6 +77,8 @@ export class Structures {
   /** 모양을 아직 쌓지 못해 기다리는 건물. 한 장면에 하나씩만 쌓는다. */
   private readonly waiting = new Map<string, { readonly coord: TileCoord; readonly fresh: boolean }>();
   private room = 1;
+  /** 객실이 뜯겨 나갈 때, 그 자리의 물건이 어디로 가는지. */
+  public tear: ((x: number, z: number, out: THREE.Matrix4) => THREE.Matrix4) | null = null;
   constructor(private readonly sim: GameSimulation, private readonly ground: Ground, private readonly workings: Workings) {}
 
   private look(coord: TileCoord, object: O): { kind: string | undefined; frame: number } {
@@ -197,6 +200,7 @@ export class Structures {
       const level = object === O.Turret ? 1 + 0.08 * ((this.sim.buildingMod(b.coord)?.level ?? 1) - 1) : 1;
       set.visible = b.age >= 0;
       if (b.age < 0.3) { b.age += dt; const t = Math.max(0, Math.min(1, b.age / 0.3)), pop = 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2; set.scale.set(1.15 - 0.15 * t, Math.max(0.05, pop), 1.15 - 0.15 * t); } else set.scale.setScalar(level);
+      if (this.tear) { set.updateMatrix(); set.matrixAutoUpdate = false; set.matrix.premultiply(this.tear(b.mid.x, b.mid.y, torn)); set.matrixWorldNeedsUpdate = true; continue; }
       if (b.jolt > 0) { b.jolt -= dt; set.position.x = b.mid.x + (b.jolt > 0 ? Math.sin(b.jolt * 90) * 0.12 * (b.jolt / 0.18) : 0); }
       if (b.turn) {
         const turret = this.sim.turrets.get(key);

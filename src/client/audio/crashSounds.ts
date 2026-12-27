@@ -86,6 +86,26 @@ export class CrashSounds {
     }
   }
 
+  /** 뉴스의 짧은 시작 가락 뒤로, 로켓이 불을 뿜고 떠오르며 사람들이 환호한다. */
+  public launch(at: number): void {
+    for (const [k, f] of [392, 523.3, 659.3, 784].entries()) this.tone(at + k * 0.13, 'triangle', f, f, k === 3 ? 0.7 : 0.16, 0.12, 0.008, 0.3, 2600);
+    this.noise(at + 1, 'lowpass', 160, 520, 8.6, 0.42, 1.8, 0.2);
+    this.noise(at + 1.2, 'bandpass', 900, 380, 8, 0.12, 1.4, 0.2);
+    this.tone(at + 1, 'sine', 42, 58, 8.6, 0.32, 1.6, 0);
+    for (let k = 0; k < 22; k++) this.tone(at + 2.6 + Math.random() * 4.4, 'triangle', 420 + Math.random() * 380, 520 + Math.random() * 420, 0.35 + Math.random() * 0.3, 0.012, 0.12, 0.7, 1800);
+  }
+
+  /** 배가 찢어진다: 큰 폭발 뒤 귀가 먹먹한 채, 늘어진 쇳소리와 심장 소리만 들리다가 바람이 덮친다. */
+  public break(at: number): void {
+    this.noise(at, 'lowpass', 5200, 70, 1.6, 0.85, 0.003, 0.7);
+    this.tone(at, 'sine', 90, 22, 1.9, 0.8, 0.004, 0.3);
+    this.tone(at + 0.35, 'sine', 3300, 3180, 3.4, 0.022, 0.2, 0.2);
+    for (const [delay, from, to] of [[0.7, 92, 48], [1.9, 74, 58], [3.1, 110, 41]] as const) { this.tone(at + delay, 'sawtooth', from, to, 1.8, 0.09, 0.5, 0.9, 340); this.noise(at + delay, 'bandpass', 420, 150, 1.6, 0.12, 0.4, 0.8); }
+    for (let k = 0; k < 4; k++) for (const [d, p] of [[0, 0.5], [0.24, 0.3]] as const) this.tone(at + 1.1 + k * 0.95 + d, 'sine', 62, 38, 0.24, p, 0.01, 0);
+    this.noise(at + 4.5, 'bandpass', 260, 3000, 2.1, 0.7, 1.9, 0.1);
+    this.tone(at + 4.6, 'sine', 1300, 380, 2, 0.07, 1.5, 0.3);
+  }
+
   /** 지면 충돌: 묵직한 울림, 찌그러지는 금속, 쏟아지는 흙. */
   public impact(at: number): void {
     this.tone(at, 'sine', 95, 24, 1.6, 0.8, 0.004, 0.25);

@@ -1,7 +1,7 @@
 import { isTouchDevice } from '../../input/touchControls';
 import { isKeyboardMode } from '../../input/keyboardAim';
 import { TIP_MATERIALS } from '../materialHints';
-import { RADIO_CALLER, hasStarterGear, growthTask, starterTask, lessonTask, NIGHT_WORDS } from '../starterTask';
+import { RADIO_CALLER, hasStarterGear, growthTask, starterTask, lessonTask, NIGHT_WORDS, type StarterTask } from '../starterTask';
 import { firstNightAct, openedByCore, openedByEra, ItemId, type GameSimulation, ADVANCEMENTS, advancementFlag } from '../../../core';
 import { deviceWording, RADIO_INCOMING_SEC, RADIO_TUCK_SEC, RADIO_CHARS_PER_SEC } from './shared';
 import { HudState } from './state';
@@ -20,6 +20,7 @@ export abstract class HudRadio extends HudState {
       this.walked = false;
       this.radioHeard.clear();
       this.radioText = '';
+      this.radioTask = null;
       this.starterSig = '';
       try { this.geared = localStorage.getItem(key) === '1'; } catch { this.geared = false; }
     }
@@ -48,7 +49,7 @@ export abstract class HudRadio extends HudState {
     });
     const level = sim.coreState?.level ?? 1;
     const nights = sim.nights;
-    const word = (title: string, how: string) => ({ step: 0, total: 0, title, how, materials: [], craft: false });
+    const word = (title: string, how: string): StarterTask => ({ step: 0, total: 0, title, how, materials: [], craft: false });
     const alarm = nights?.fell
       ? word('코어가 다시 켜졌어', (nights.losses ?? 0) <= 1
         ? '괜찮아, 이번엔 함선이 전부 되살렸어. 놈들이 온 쪽에 벽을 두르고 포탑을 늘려. 다친 건물은 우클릭을 꾹 눌러 고치면 돼. 다음부터는 창고랑 건물을 잃어.'
@@ -67,17 +68,41 @@ export abstract class HudRadio extends HudState {
     this.radioLater = !early && !lesson;
     this.radioStory = !!lesson || !!hush;
     this.starterCard.hidden = !task || this.jobPanel.isOpen || this.treePanel.isOpen || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
-    const sig = JSON.stringify([task, step, isKeyboardMode()]);
+    const now = performance.now(), kind = !task ? '' : lesson ? 'lesson' : task === early ? 'early' : '', was = this.radioTask, cabin = sim.inCabin();
+    if (now < this.radioDoneUntil) return;
+    // 도담이 아직 말하는 중인지. 소리를 끈 사람에게는 읽을 틈을 준다.
+    const talking = this.radioElapsed > 0 && this.radioElapsed < Infinity && (now < this.radioUntil || this.actions.voiceOf?.() === 'dodam');
+    // 할 일을 끝냈다: 하던 말을 부드럽게 접고 체크 표시를 잠깐 보인 뒤 다음 말로 잇는다.
+    if (task && was && kind && was.kind === kind && was.title !== task.title && task.step >= was.step && !cabin && !(kind === 'early' && night) && !this.starterCard.hidden) {
+      const cut = talking || !!this.actions.voiceOf?.();
+      this.radioQuick = cut ? task.quick ?? '' : '';
+      if (cut) this.actions.onRadioCut?.();
+      this.radioTask = { kind, title: task.title, step: task.step };
+      const title = this.starterCard.querySelector('.radio-now');
+      if (title) title.textContent = `✓ ${was.title}`;
+      this.starterCard.classList.add('cleared');
+      this.radioDoneUntil = now + 1100; this.radioText = ''; this.starterSig = '';
+      return;
+    }
+    // 같은 할 일 안에서 말만 달라졌으면 하던 말을 마저 한다. 할 일의 이름과 재료는 바로 바뀐다.
+    const hold = !!task && talking && kind === 'lesson' && was?.kind === kind && task.how !== this.radioHow && !!this.radioText && (cabin || was.title === task.title);
+    const sig = JSON.stringify([task, step, isKeyboardMode(), hold]);
     if (sig === this.starterSig) return;
     this.starterSig = sig;
     if (!task) return;
+    this.starterCard.classList.remove('cleared');
+    this.radioTask = { kind, title: task.title, step: task.step };
     const make = (tag: string, text: string, className = ''): HTMLElement => {
       const el = document.createElement(tag); el.textContent = text; el.className = className; return el;
     };
     const materials = task.materials.map((m) => make('li', `${m.have >= m.need ? '✓' : '·'} ${m.name} ${m.have}/${m.need}`, m.have >= m.need ? 'done' : ''));
     const list = make('ul', '');
     list.append(...materials);
-    const how = deviceWording(task.how);
+    if (!hold && task.how !== this.radioHow) {
+      if (talking) this.actions.onRadioCut?.();
+      if (this.radioQuick && this.radioQuick !== task.quick) this.radioQuick = '';
+    }
+    const how = hold ? this.radioText : `${this.radioQuick ? `${this.radioQuick} ` : ''}${deviceWording(task.how)}`;
     if (how !== this.radioText) {
       this.radioText = how; this.radioHow = task.how;
       if (this.radioHeard.has(task.how)) this.radioElapsed = Infinity;
@@ -134,10 +159,10 @@ export abstract class HudRadio extends HudState {
   }
 
   /** 장면이 끝난 뒤 지금 할 말을 처음부터 다시 한다. */
-  public replayRadio(): void { this.radioHeard.clear(); this.radioText = ''; this.starterSig = ''; }
+  public replayRadio(): void { this.radioHeard.clear(); this.radioText = ''; this.radioTask = null; this.radioDoneUntil = 0; this.starterSig = ''; }
 
   protected tickRadio(dt: number): void {
-    if (this.starterCard.hidden || !this.radioText || document.querySelector('.intro-cut:not(.out)')) return;
+    if (this.starterCard.hidden || !this.radioText || performance.now() < this.radioDoneUntil || document.querySelector('.intro-cut:not(.out)')) return;
     if (this.radioElapsed >= RADIO_INCOMING_SEC + this.radioText.length / RADIO_CHARS_PER_SEC) {
       // 긴 목표는 잠시 뒤 접어 화면을 비워 둔다.
       if (this.radioLater && this.radioIdle < RADIO_TUCK_SEC && (this.radioIdle += dt) >= RADIO_TUCK_SEC) this.starterCard.classList.add('tucked');
@@ -146,7 +171,7 @@ export abstract class HudRadio extends HudState {
     const waiting = this.radioElapsed === 0 && !!this.actions.isStoryTelling?.();
     this.starterCard.classList.toggle('waiting', waiting);
     if (waiting) return;
-    if (this.radioElapsed === 0) { this.actions.onRadio?.(); this.actions.onRadioLine?.(this.radioHow, this.radioStory); }
+    if (this.radioElapsed === 0) { this.actions.onRadio?.(); if (this.radioQuick) this.actions.onRadioLine?.(this.radioQuick, this.radioStory); this.actions.onRadioLine?.(this.radioHow, this.radioStory); this.radioUntil = performance.now() + Math.min(7000, this.radioText.length * 70); }
     const before = this.typedCount();
     this.radioElapsed += dt;
     const after = this.typedCount();

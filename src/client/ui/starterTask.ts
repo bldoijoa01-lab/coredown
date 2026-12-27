@@ -40,6 +40,8 @@ export interface StarterTask {
   readonly how: string;
   readonly materials: readonly { readonly name: string; readonly have: number; readonly need: number }[];
   readonly craft: boolean;
+  /** 앞 할 일을 말하는 도중에 끝냈을 때, 이 말로 받아 넘긴다. */
+  readonly quick?: string;
 }
 
 const GATHER = '나무·돌·풀을 눌러 채집해. 멀리 있어도 걸어가서 캐.';
@@ -146,6 +148,9 @@ function landingTask(s: StarterState, total: number): StarterTask {
   return radio(3, '함선을 기지로 바꾸기', `이 함선은 다시 못 날아. 그래도 코어를 켜면 그 둘레에선 신호가 막혀서 기계가 돌아가. 함선을 가리키고 우클릭을 눌러. 그대로 비상 기지로 접힐 거야.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
 }
 
+/** 도담이 말하는 사이에 다 주웠을 때 먼저 하는 말. */
+const QUICK = '어, 벌써 다 주웠어? 손 빠르네!';
+
 /** 처음 온 사람의 배우기: 구조선에서 직업을 고르고, 떨어진 숲에서 익힌 뒤 본대로 걸어간다. */
 export function lessonTask(s: { readonly step: LessonStep; readonly progress: number; readonly moved: boolean; readonly crates: number; readonly night: boolean; readonly training?: boolean; readonly base?: boolean; count(id: ItemId): number }): StarterTask {
   const total = 5, say = (step: number, title: string, how: string, materials: StarterTask['materials'] = []): StarterTask => ({ step, total, title, how, materials, craft: false });
@@ -164,7 +169,7 @@ export function lessonTask(s: { readonly step: LessonStep; readonly progress: nu
     if (SPEARS.some((id) => s.count(id) > 0)) {
       return taskOf(s, 3, total, '벌목 도끼 만들기', ready ? '창 좋네! 이번엔 도끼야. C를 눌러 ‘골라 만들기’의 도구에서 ‘벌목 도끼’를 만들어. 그러면 나무에서 목재가 나와.' : '창 좋네! 이번엔 도끼를 만들자. 도끼는 나무, 곡괭이는 바위, 칼은 사체를 캐. 가지랑 잔돌이랑 섬유를 더 주워 와.', needs, true);
     }
-    return taskOf(s, 3, total, '창 만들기', ready ? '재료는 다 모였네. C를 눌러 ‘골라 만들기’에서 ‘창’을 골라. 날엔 잔돌, 자루엔 나뭇가지, 끈엔 섬유를 넣고 ‘만들기’를 누르면 돼.' : s.crates ? '이제 창을 만들자. 모자란 건 함선 옆 화물 상자에 있어. 상자를 우클릭해 열고 Shift+클릭으로 가방에 담아.' : '“밤마다 온다”던 교신, 기억하지? 그래서 창부터 만들 거야. 가지는 나무에서, 잔돌은 바위에서, 섬유는 풀에서 나와.', needs, true);
+    return { ...taskOf(s, 3, total, '창 만들기', ready ? '재료는 다 모였네. C를 눌러 ‘골라 만들기’에서 ‘창’을 골라. 날엔 잔돌, 자루엔 나뭇가지, 끈엔 섬유를 넣고 ‘만들기’를 누르면 돼.' : s.crates ? '이제 창을 만들자. 모자란 건 함선 옆 화물 상자에 있어. 상자를 우클릭해 열고 Shift+클릭으로 가방에 담아.' : '“밤마다 온다”던 교신, 기억하지? 그래서 창부터 만들 거야. 가지는 나무에서, 잔돌은 바위에서, 섬유는 풀에서 나와.', needs, true), quick: QUICK };
   }
   if (s.step === 'foe') return say(4, '작은 적 하나 잡기', s.night && !s.training ? '놈들이 와 있어! 창을 들고 하나만 향해 클릭해서 찔러.' : s.training ? '쉿, 뭔가 와! 밤마다 온다던 게 바로 이런 놈인가 봐. 무리에서 떨어진 작은 놈이야. 창을 고르고 놈을 향해 클릭해서 찔러. 겁먹지 마.' : '저기 작은 놈 하나가 너한테 와. 창을 고르고 놈을 향해 클릭해서 찔러. 약하니까 겁먹지 마.');
   return say(5, '동쪽 길로 나가기', s.base ? '해냈어! 먼저 온 동료들 기지가 멀지 않아. 동쪽 길로 쭉 걸어가.' : '해냈어! 그사이에 구조선 본체가 떨어진 곳을 찾았어. 동쪽 길로 쭉 걸어가. 연기가 보일 거야.');

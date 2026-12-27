@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 /** 말하는 이. 사람마다 목소리가 다르다. `lost`는 실종된 첫 개척단의 교신이다. */
-export type Cast = 'story' | 'dodam' | 'lost' | 'ai' | 'narae' | 'harin' | 'maru' | 'bori' | 'kang' | 'duri';
+export type Cast = 'story' | 'dodam' | 'lost' | 'ai' | 'narae' | 'harin' | 'maru' | 'bori' | 'kang' | 'duri' | 'anchor';
 
 /** 장면의 대사에 적힌 이름으로 말하는 이를 찾는다. 이름이 없으면 나레이션이다. */
 export function castOf(who: string): Cast {
-  const names: readonly (readonly [string, Cast])[] = [['도담', 'dodam'], ['나래', 'narae'], ['하린', 'harin'], ['교신', 'lost'], ['AI', 'ai']];
+  const names: readonly (readonly [string, Cast])[] = [['도담', 'dodam'], ['나래', 'narae'], ['하린', 'harin'], ['교신', 'lost'], ['뉴스', 'anchor'], ['AI', 'ai']];
   return names.find(([name]) => who.includes(name))?.[1] ?? 'story';
 }
 
@@ -34,11 +34,14 @@ export class Narrator {
   /** 끊을 때마다 오른다. 앞서 줄 세운 말은 이 수가 다르면 버린다. */
   private turn = 0;
   private waiting = 0;
+  private last: Cast = 'story';
   private playing: { readonly source: AudioBufferSourceNode; readonly gain: GainNode } | null = null;
 
   constructor(private readonly audio: () => AudioContext | null) {}
 
   public get speaking(): boolean { return this.waiting > 0; }
+  /** 지금 말하는 이. 조용하면 null. */
+  public get voice(): Cast | null { return this.waiting > 0 ? this.last : null; }
   public set volume(value: number) {
     this.level = Math.min(1, Math.max(0, value));
     if (this.playing) this.playing.gain.gain.value = this.level;
@@ -55,17 +58,21 @@ export class Narrator {
     const id = voiceId(who, text);
     if (!this.enabled || this.level <= 0 || !CLIPS.has(id) || document.hidden) return;
     const turn = this.turn;
-    this.waiting++;
+    this.waiting++; this.last = who;
     this.queue = this.queue.then(async () => {
       const clip = turn === this.turn ? await this.load(id) : null;
       if (clip && turn === this.turn) await this.play(clip);
     }).catch(() => {}).finally(() => { if (turn === this.turn) this.waiting--; });
   }
 
-  public stop(): void {
+  /** 하던 말을 멈춘다. 뚝 끊기지 않게 `fade`초 동안 줄인다. */
+  public stop(fade = 0.15): void {
     this.turn++; this.waiting = 0; this.queue = Promise.resolve();
-    try { this.playing?.source.stop(); } catch { /* 이미 멎었다. */ }
+    const now = this.playing, at = this.audio()?.currentTime ?? 0;
     this.playing = null;
+    if (!now) return;
+    now.gain.gain.setTargetAtTime(0, at, fade / 3);
+    try { now.source.stop(at + fade); } catch { /* 이미 멎었다. */ }
   }
 
   private load(id: string): Promise<AudioBuffer | null> {

@@ -1410,6 +1410,50 @@ body {
 .intro-cut.inside:is([data-beat=impact], .dark:not([data-beat=wake], [data-beat=goal])) .intro-fx { background: #020305; }
 .intro-cut.inside[data-beat=impact]:not(.steady) .intro-fx { animation: hit-flash .5s ease-out; }
 .intro-cut.inside[data-beat=wake] .intro-fx { animation: eye-focus 3s ease-out both; }
+/* 배가 부서지는 장면에서는 부딪히는 순간 번쩍하고 바로 떨어진 자리가 보인다. */
+.intro-cut.inside.cut[data-beat=impact] .intro-fx { background: none; animation: cut-in 1.6s ease-out both; }
+.intro-cut.inside.cut[data-beat=wake] .intro-fx { animation: none; }
+.intro-cut.inside.cut[data-beat=wake] .intro-fx::before, .intro-cut.inside.cut[data-beat=wake] .intro-fx::after { opacity: 0; animation: none; }
+@keyframes cut-in { 0%, 38% { background: #fff6e0; backdrop-filter: blur(10px); } 75% { background: #fff6e000; backdrop-filter: blur(5px) brightness(.8); } 100% { background: #fff6e000; backdrop-filter: none; } }
+/* 쌓는 도트로 찍은 장면. 회상은 빛이 바래고 가장자리가 흐릿하다. */
+.intro-film { position: absolute; inset: 0; overflow: hidden; background: #04060a; opacity: 0; pointer-events: none; }
+.intro-cut:is([data-shot=pad], [data-shot=climb], [data-shot=space], [data-shot=static], [data-shot=rescue]) .intro-film { opacity: 1; }
+.intro-cut.board .intro-film { transition: opacity .9s; }
+.intro-film > canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.film-snow { opacity: 0; }
+[data-shot=static] .film-snow { opacity: 1; }
+.intro-cut.board .intro-film > canvas:first-child { filter: sepia(.42) saturate(.78) contrast(.94) brightness(1.04); }
+.intro-cut.board[data-shot=rescue] .intro-film > canvas:first-child { filter: none; }
+.intro-cut.board .intro-film::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, #0000 0 2px, #0000001f 2px 4px); box-shadow: inset 0 0 22vh 9vh #04060a; }
+.intro-cut.board:not(.steady).on-air .intro-film { animation: film-breathe 5s ease-in-out infinite; }
+@keyframes film-breathe { 0%, 100% { filter: brightness(1); } 47% { filter: brightness(1.05); } 50% { filter: brightness(.93); } 53% { filter: brightness(1.04); } }
+.intro-cut.cut[data-beat=break] .intro-fx::before, .intro-cut.cut[data-beat=break] .intro-fx::after { left: 0; right: 0; height: 9%; border-radius: 0; box-shadow: none; opacity: 1; animation: film-bars .7s ease-out both; }
+.intro-cut.cut[data-beat=break] .intro-fx { animation: tear-flash .5s ease-out; }
+@keyframes tear-flash { from { background: #fff3d6; } to { background: #fff3d600; } }
+@keyframes film-bars { from { height: 0; } }
+/* 뉴스 화면의 틀 */
+.news { position: absolute; inset: 0; opacity: 0; transition: opacity .5s; font-family: inherit; }
+.on-air .news { opacity: 1; }
+.news > * { position: absolute; z-index: 1; }
+.news-live { left: 7%; top: 9%; padding: 4px 10px; color: #fff; background: #b8322a; font-size: clamp(11px, 1.3vw, 16px); font-weight: 700; }
+.news-name { right: 7%; top: 9%; color: #fff; font-size: clamp(12px, 1.5vw, 19px); font-weight: 800; letter-spacing: .08em; text-shadow: 0 2px 0 #0008; }
+.news-bar { left: 7%; right: 7%; bottom: 13%; display: flex; align-items: stretch; background: #f1eadc; color: #1c2430; box-shadow: 0 4px 0 #b8322a; }
+.news-bar i { display: flex; align-items: center; padding: 0 1.1em; color: #fff; background: #b8322a; font-style: normal; font-weight: 800; font-size: clamp(14px, 1.8vw, 24px); }
+.news-bar b { padding: .5em .8em; font-size: clamp(15px, 2.2vw, 30px); letter-spacing: -.01em; word-break: keep-all; }
+.news-ticker { left: 7%; right: 7%; bottom: 7.5%; height: 1.9em; line-height: 1.9em; overflow: hidden; white-space: nowrap; color: #e8edf2; background: #1c2430; font-size: clamp(10px, 1.1vw, 14px); }
+.news-ticker span { display: inline-block; animation: news-run 46s linear infinite; }
+@keyframes news-run { to { transform: translateX(-50%); } }
+.news-crew { left: 0; right: 0; top: 21%; display: flex; justify-content: center; gap: clamp(8px, 1.6vw, 24px); opacity: 0; }
+[data-shot=space] .news-crew { opacity: 1; }
+.news-crew figure { margin: 0; width: clamp(74px, 12vw, 150px); background: #26364a; border: 3px solid #f1eadc; box-shadow: 0 5px 0 #0006; }
+[data-shot=space] .news-crew figure { animation: crew-lost .5s steps(4) calc(1.2s + var(--k) * .42s) both; }
+.news-crew canvas { display: block; width: 100%; image-rendering: pixelated; background: linear-gradient(#5f7f98, #2f4358); }
+.news-crew figcaption { padding: 3px 0; text-align: center; color: #fff; background: #b8322a; font-size: clamp(10px, 1.1vw, 14px); font-weight: 700; }
+@keyframes crew-lost { from { filter: none; } 40% { filter: brightness(2); } to { filter: grayscale(1) brightness(.6); } }
+.intro-cut.intro-cut.on-air .intro-line { bottom: 27%; padding: 6px 16px; background: #05090dc0; border-color: transparent; font-size: clamp(13px, 1.5vw, 20px); letter-spacing: 0; }
+.intro-cut.intro-cut[data-shot=space] .intro-line { bottom: 25%; }
+.intro-cut.intro-cut:is([data-shot=rescue], .cut[data-beat=break]) .intro-line.tale { bottom: 14%; }
+@media (prefers-reduced-motion: reduce) { .news-ticker span, .intro-cut.board.on-air .intro-film { animation: none; } }
 .intro-cut.inside[data-beat=wake] .intro-fx::before, .intro-cut.inside[data-beat=wake] .intro-fx::after { opacity: 1; animation: eye-open 3s ease-in-out both; }
 .intro-cut.intro-cut .intro-line.tale { background: none; border-color: transparent; font-size: clamp(17px, 2vw, 24px); letter-spacing: .06em; line-height: 1.7; text-shadow: 0 2px 10px #000; }
 .intro-cut.dark:not([data-beat=wake], [data-beat=goal]) .intro-line.tale, .intro-cut.inside[data-beat=impact] .intro-line.tale { bottom: 46%; }
@@ -1904,6 +1948,10 @@ button.dawn-card:active { transform:translateY(-4px); }
 /* 지금 할 일 하나 */
 .starter-card .radio-now { display:block; width:fit-content; max-width:100%; margin:6px 0 4px; padding:4px 10px; font-size:16px; color:#1b1204; background:#ffd76a; border-radius:8px; box-shadow:0 3px 0 #03101577; }
 .starter-card.incoming .radio-now { visibility:hidden; }
+/* 방금 끝낸 일: 초록 체크로 바뀌고 말풍선이 스르르 사라진 뒤 다음 할 일이 온다. */
+.starter-card.starter-card.cleared .radio-now { visibility:visible; color:#eafff2; background:#2f8f5c; animation:radio-cleared .45s cubic-bezier(.2,1.6,.4,1); }
+.starter-card.cleared .radio-bubble { opacity:0; transition:opacity .35s; }
+@keyframes radio-cleared { from { transform:scale(.9); } 50% { transform:scale(1.07); } }
 .radio-next { display:block; margin-top:8px; }
 .threat-banner .threat-check { color:#ffd76a; }
 .touch-ping, .touch-help { position:absolute; right:12px; width:64px; height:40px; border-radius:10px; }

@@ -1,4 +1,3 @@
-import { CabinFlight } from './cabinFlight';
 import { Application, Sprite, Text } from 'pixi.js';
 import { CABIN,
   CARD_FX,
@@ -39,7 +38,6 @@ const STORY_TIME = { job: 0.4, gather: 0.62, spear: 0.68, foe: 0.78, leave: 0.8 
 export class PixiRenderer extends SceneOverlays {
   /** 구조선 객실의 불빛과 창밖. */
   private lookUp = 0;
-  public readonly flight = new CabinFlight();
   /** 구조선의 칸 사이 문이 움직이기 시작할 때. */
   public onDoor: ((x: number, open: boolean) => void) | null = null;
   private tension = 1;
@@ -224,7 +222,7 @@ export class PixiRenderer extends SceneOverlays {
     this.lookUp += ((cabin ? (this.camY - CABIN.y + 0.4) * 0.65 : 0) - this.lookUp) * (cabin ? Math.min(1, dt * 6) : 1);
     let viewY = this.camY - this.lookUp;
     // 시작 이야기에서는 바짝 당겨 보이다가(낮은 화면에서도 창은 다 보이게), 눈을 뜬 뒤 천천히 물러난다.
-    this.closeUp += ((cabin ? Math.min(1.3, viewH / (12.4 * TILE_PX * TILT * this.zoom)) : 1) - this.closeUp) * Math.min(1, dt * (cabin ? 6 : 0.7));
+    this.closeUp += ((cabin ? Math.min(1.3, viewH / (12.4 * TILE_PX * TILT * this.zoom)) * (this.flight.tear === undefined ? 1 : 0.84) : 1) - this.closeUp) * Math.min(1, dt * (this.flight.tear !== undefined ? 0.8 : cabin ? 6 : 0.7));
     this.tension += (this.nightWatch.closeUp - this.tension) * Math.min(1, dt * 0.9);
     let zoom = this.zoom * this.closeUp * this.tension;
     if (this.landing) {
@@ -351,7 +349,7 @@ export class PixiRenderer extends SceneOverlays {
     this.slowSec = Math.max(0, this.slowSec + (took > 1 / 32 ? took : -took));
     if (this.slowSec > SLOW_LIMIT_SEC && this.lean < 2) { this.lean++; this.slowSec = 0; }
     const detail = (['low', 'medium', 'high'] as const)[Math.max(0, wanted - this.lean)] as Detail;
-    this.stage.render(dt, view, { time, night: this.atmosphere.darkness, golden: this.atmosphere.golden, gray: this.atmosphere.overcast, dark: this.atmosphere.underground, gloom: this.nightWatch.gloom, ...(sim.inCabin() ? { cabin: this.flight.power, speed: this.flight.speed, fall: this.flight.phase === 'fall' ? 1 : 0 } : {}) }, this.actors, lamps, detail);
+    this.stage.render(dt, view, { time, night: this.atmosphere.darkness, golden: this.atmosphere.golden, gray: this.atmosphere.overcast, dark: this.atmosphere.underground, gloom: this.nightWatch.gloom, ...(sim.inCabin() ? { cabin: this.flight.power, speed: this.flight.speed, fall: this.flight.phase === 'fall' ? 1 : 0, tear: this.flight.tear, roll: this.shakeEnabled ? this.flight.roll : 0 } : {}) }, this.actors, lamps, detail);
   }
 
   protected clearDynamicSprites(): void {

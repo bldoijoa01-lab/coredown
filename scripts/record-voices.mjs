@@ -19,10 +19,11 @@ const key = process.env.ELEVENLABS_API_KEY, headers = { 'Content-Type': 'applica
 const ask = async (path, init) => { const r = await fetch(API + path, { headers, ...init }); if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 300)}`); return r; };
 const voices = (await (await ask('/v2/voices?page_size=100')).json()).voices;
 const raw = mkdtempSync(join(tmpdir(), 'voices-')), kept = process.argv.find((a) => a.startsWith('--raw='))?.slice(6);
-/** 도담은 무전, 첫 개척단은 고장 난 무전, 함선은 스피커로 들린다. */
+/** 앵커는 TV, 도담은 무전, 첫 개척단은 고장 난 무전, 함선은 스피커로 들린다. */
 const TRIM = 'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse', LOUD = 'loudnorm=I=-18:TP=-2';
 const FILTER = {
   dodam: `${TRIM},highpass=f=230,lowpass=f=5200,acompressor=ratio=3,${LOUD}`,
+  anchor: `${TRIM},highpass=f=200,lowpass=f=6500,acompressor=ratio=3,${LOUD}`,
   ai: `${TRIM},highpass=f=300,lowpass=f=4200,aecho=0.8:0.6:18:0.35,${LOUD}`,
 };
 const LOST = `[0:a]${TRIM},atempo=0.9,highpass=f=480,lowpass=f=2500,acrusher=bits=7:mode=log:mix=0.45,acompressor=ratio=6,loudnorm=I=-17:TP=-2,aresample=24000,adelay=700,apad=pad_dur=0.7,volume='if(lt(mod(t*7.3+2*sin(t*5),5),0.45),0.12,0.75+0.25*sin(t*31))':eval=frame[v];`

@@ -7,6 +7,7 @@ import { PixelSpriteAtlas, TILE_PX } from '../pixelSprites';
 import { ArrivalShip } from '../arrivalShip';
 import { SLOPE, type Stage } from '../../three/stage';
 import { MiningFx } from '../miningFx';
+import { CabinFlight } from '../cabinFlight';
 import { CrashLanding } from '../crashLanding';
 import {
   type BurstParticle,
@@ -76,6 +77,7 @@ export abstract class SceneState {
   protected camX = 0.5;
   protected camY = 0.5;
   protected walkAnimTime = 0;
+  public readonly flight = new CabinFlight();
   protected animTime = 0;
   protected footstepTimer = 0;
   protected furnaceParticleTimer = 0;
