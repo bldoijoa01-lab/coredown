@@ -311,7 +311,7 @@ export abstract class SimGathering extends SimCore {
     this.addStock(picked.id, 1, lv);
     this.emitToast(`채집 · ${getItemDefinition(picked.id).displayName} ${got[picked.id]}/${picked.count} (팀 창고)`, p.id);
     this.rollFinds(p, items, got, 1, body.lv ?? 1);
-    this.train(p, 'gather', (STAT_XP.GATHER * items.length) / unitCount(items));
+    this.train(p, 'gather', (STAT_XP.GATHER * items.length) / unitCount(items), 'butcher');
     if (sureOf(items).some((y) => leftOf(y, got) > 0)) return;
     if (slot >= 0) this.wearDown(p, slot, p.inventory.getSlot(slot), TOOL_SPENT);
     this.carcasses.splice(this.carcasses.indexOf(body), 1);
@@ -324,7 +324,7 @@ export abstract class SimGathering extends SimCore {
     got[picked.id] = from + 1;
     this.gatherGot.set(tileKey(at), { object, got });
     const count = this.giveDrop(p, at, picked.id, from, from + 1, picked.count, picked.id === getObjectDefinition(object).primaryDrop, slot, false, this.gatheredLevel(p, picked, this.levelAt(at.x, at.y, at.layer)));
-    if (picked.scrap) this.train(p, 'gather', (STAT_XP.GATHER * GATHER.SCRAP_XP) / picked.count);
+    if (picked.scrap) this.train(p, 'gather', (STAT_XP.GATHER * GATHER.SCRAP_XP) / picked.count, 'gather');
     else this.rollFinds(p, items, got, 1, this.levelAt(at.x, at.y, at.layer));
     this.guideFlags.add('gather');
     const endless = this.isEndless(object);
@@ -397,7 +397,7 @@ export abstract class SimGathering extends SimCore {
         return far ? this.withBackpack(p, base) : base;
       };
       amount = grown(to) - grown(from);
-      this.train(p, 'gather', (STAT_XP.GATHER * (to - from)) / total);
+      this.train(p, 'gather', (STAT_XP.GATHER * (to - from)) / total, 'gather');
     }
     this.learnGather(p, id);
     if (primary && to >= total) {

@@ -141,7 +141,7 @@ export abstract class SimOutposts extends SimWildlife {
       this.spend(p, OUTPOST.STRONG_COST);
       if (post.kind === 'mine') this.fortifyPost(x, y);
       post.strong = true;
-      this.train(p, 'build', STAT_XP.KILL_BIG);
+      this.train(p, 'build', STAT_XP.KILL_BIG, 'build');
       this.emitToast('전초기지를 강화했어요! 채굴형과 요새형을 함께 갖췄어요.');
     } else {
       if (post.kind || (op !== 'mine' && op !== 'fort')) return false;

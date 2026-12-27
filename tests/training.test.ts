@@ -171,8 +171,8 @@ describe('플레이어 레벨', () => {
   it('무엇을 해도 오르고, 레벨마다 체력이 늘며 이름을 바꿔도 따라온다', () => {
     const sim = fresh(), p = sim.player, before = p.maxHp;
     expect([levelXpFor(1), playerLevelOf(levelXpFor(7)), playerLevelOf(levelXpFor(7) - 1), playerLevelOf(1e9)]).toEqual([0, 7, 6, PLAYER_LEVEL.TOP]);
-    sim['train'](p, 'gather', levelXpFor(3) / 2);
-    sim['train'](p, 'combat', levelXpFor(3) / 2);
+    sim['train'](p, 'gather', levelXpFor(3) / 2, 'gather');
+    sim['train'](p, 'combat', levelXpFor(3) / 2, 'melee');
     expect([sim.playerLevel(), p.maxHp, p.hp]).toEqual([3, before + 2 * PLAYER_LEVEL.HP, p.maxHp]);
     sim.renamePlayer(p, '새 이름');
     expect(sim.playerLevel()).toBe(3);
@@ -182,7 +182,7 @@ describe('플레이어 레벨', () => {
   it('레벨이 없던 저장은 쌓은 스탯 경험으로 시작하고, 직업이 준 몫은 뺀다', () => {
     const sim = fresh();
     sim.tryChooseJob('build');
-    sim['train'](sim.player, 'gather', levelXpFor(4));
+    sim['train'](sim.player, 'gather', levelXpFor(4), 'gather');
     const old = save(sim);
     delete old.nights.levels;
     const back = deserializeSimulation(old);

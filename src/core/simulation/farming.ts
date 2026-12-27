@@ -6,6 +6,8 @@ export interface PlanterState {
   readonly coord: TileCoord;
   crop: ItemId;
   progress: number;
+  /** 심은 사람. 거둘 때 농사가 오른다. */
+  by?: string;
 }
 
 export const CROPS: Partial<Record<ItemId, { name: string; yield: ItemId; seconds: number; dayOnly: boolean }>> = {
