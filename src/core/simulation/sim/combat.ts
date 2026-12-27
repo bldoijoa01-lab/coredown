@@ -8,7 +8,7 @@ import { type TileCoord } from '../../world/coords';
 import { TileObjectType } from '../../world/types';
 import { WILD } from '../wildlife';
 import { BOSS, BOSS_NAMES, withParticle } from '../bosses';
-import { STAT_XP } from '../skills';
+import { STAT_XP, ARROW_FX } from '../skills';
 import type { EnemyDamagedEvent, EnemyEntity, ProjectileEntity } from '../entities';
 import { PlayerState } from '../playerState';
 import { CARD_FX } from '../dawnCards';
@@ -123,8 +123,10 @@ export abstract class SimCombat extends SimExpeditions {
       if (arrow) weapon = withArrow(weapon, arrow);
       const pellets = Math.max(1, weapon.pelletCount ?? 1);
       const spread = weapon.spreadRad ?? 0;
-      for (let i = 0; i < pellets; i++) {
-        const offset = pellets === 1 ? 0 : (i / (pellets - 1) - 0.5) * spread;
+      // 연달아 쏘기: 곁으로 약한 화살 두 발이 더 나간다.
+      const volley = arrow && this.hasUnlock('ranged', ARROW_FX.VOLLEY_AT, p.id) ? [-ARROW_FX.SPREAD, ARROW_FX.SPREAD] : [];
+      for (let i = 0; i < pellets + volley.length; i++) {
+        const offset = i >= pellets ? volley[i - pellets]! : pellets === 1 ? 0 : (i / (pellets - 1) - 0.5) * spread;
         this.spawnProjectile(
           'player',
           p.x,
@@ -132,7 +134,7 @@ export abstract class SimCombat extends SimExpeditions {
           p.layer,
           angle + offset,
           weapon.projectileSpeed,
-          weapon.damage,
+          i >= pellets ? weapon.damage * ARROW_FX.VOLLEY : weapon.damage,
           weapon.knockback,
           weapon.range,
           weapon.color,
@@ -145,6 +147,8 @@ export abstract class SimCombat extends SimExpeditions {
         );
         const shot = this.projectiles[this.projectiles.length - 1]!;
         if (weapon.through) { shot.pierce = weapon.through; shot.hitIds = []; }
+        if (arrow && this.hasUnlock('ranged', ARROW_FX.PIERCE_AT, p.id)) { shot.pierce = (shot.pierce ?? 0) + 1; shot.hitIds ??= []; }
+        if (arrow && this.hasUnlock('ranged', ARROW_FX.SLOW_AT, p.id)) shot.chill = Math.max(shot.chill ?? 0, ARROW_FX.SLOW_SECONDS);
         if (weapon.onHit) shot.onHit = pellets === 1 ? weapon.onHit : { ...weapon.onHit, ...(weapon.onHit.leech ? { leech: weapon.onHit.leech / pellets } : {}) };
         if (weapon.chain && i === 0) shot.chain = weapon.chain;
       }

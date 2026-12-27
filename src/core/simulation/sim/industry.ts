@@ -19,6 +19,7 @@ import {
   SOUP_CALM_SECONDS,
   SOUP_REGEN_PER_SECOND,
   TRAY_SPEED,
+  PLOT, MEAL_FX, isPlot,
 } from '../farming';
 import { foodFor } from '../../combat/forge';
 import { BALANCE } from '../../config/balance';
@@ -40,10 +41,22 @@ export abstract class SimIndustry extends SimTurrets {
     const key = tileKey(coord);
     const planter = this.planters.get(key) ?? { coord: { ...coord }, crop: ItemId.None, progress: 0 };
     const growing = CROPS[planter.crop];
-    if (this.nights && this.world.getTile(coord).object === TileObjectType.Planter) {
-      // 우클릭하면 곡물과 버섯을 바꾼다.
-      const next = planter.crop === ItemId.GrainSeed ? ItemId.Spore : ItemId.GrainSeed;
-      this.planters.set(key, { coord: { ...coord }, crop: next, progress: 0, by: p.name });
+    const object = this.world.getTile(coord).object;
+    if (this.nights && isPlot(object)) {
+      const held = p.inventory.getSlot(p.selectedHotbarSlot);
+      if (held.id === ItemId.Fiber && this.hasUnlock('farm', PLOT.RICH_AT, p.id)) {
+        if (planter.rich) { this.emitToast(`거름이 아직 남았어요 (${planter.rich}번).`, p.id); return; }
+        if (held.count < PLOT.RICH_FIBER) { this.emitToast(`거름에는 풀 ${PLOT.RICH_FIBER}개가 필요해요.`, p.id); return; }
+        p.inventory.removeAt(p.selectedHotbarSlot, PLOT.RICH_FIBER);
+        this.planters.set(key, { ...planter, rich: PLOT.RICH_HARVESTS });
+        this.emitToast(`거름을 줬어요. ${PLOT.RICH_HARVESTS}번 더 많이 거둬요.`, p.id);
+        return;
+      }
+      if (object === TileObjectType.MushroomBed) { this.emitToast(`버섯 ${Math.floor(planter.progress * 100)}% 자랐어요.`, p.id); return; }
+      // 우클릭하면 곡물 → 버섯 → (약초를 배웠으면) 약초로 바꾼다.
+      const crops = [ItemId.GrainSeed, ItemId.Spore, ...(this.hasUnlock('farm', PLOT.HERB_AT, p.id) ? [ItemId.Herb] : [])];
+      const next = crops[(crops.indexOf(planter.crop) + 1) % crops.length]!;
+      this.planters.set(key, { coord: { ...coord }, crop: next, progress: 0, by: p.name, ...(planter.rich ? { rich: planter.rich } : {}) });
       // 처음 심을 때만 오른다. 거듭 바꿔서는 오르지 않는다.
       if (!planter.by) this.train(p, 'farm', CAT_XP.PLANT);
       this.emitToast(`이제 ${CROPS[next]!.name}을(를) 키워요.`, p.id);
@@ -183,11 +196,15 @@ return;
         if (this.power.satisfactionOf(key) <= 0 || (night && crop.dayOnly && !this.hasGrowLight(planter.coord))) continue;
       } else if ((night && crop.dayOnly) || (this.nights && !this.isLinked(planter.coord))) continue;
       const farming = planter.by ? this.nights?.books?.[bookKey(planter.by)] ?? NO_BOOK : NO_BOOK;
-      planter.progress = Math.min(1, planter.progress + (dt * (tray ? TRAY_SPEED : 1) * (1 + perkOf(farming, 'farm', 0))) / crop.seconds);
+      const object = this.world.getTile(planter.coord).object, bed = object === TileObjectType.MushroomBed;
+      planter.progress = Math.min(1, planter.progress + (dt * (tray ? TRAY_SPEED : bed ? PLOT.BED_SPEED : 1) * (1 + perkOf(farming, 'farm', 0))) / crop.seconds);
       // 다 자라면 창고에 넣고 다시 자란다. 창고가 가득하면 기다린다.
-      const most = FARM.YIELD * (1 + perkOf(farming, 'farm', 1));
+      // 약초는 귀해서 절반만 나온다.
+      const most = FARM.YIELD * (1 + perkOf(farming, 'farm', 1)) * (bed ? PLOT.BED_YIELD : object === TileObjectType.BigGarden ? PLOT.BIG_YIELD : 1)
+        * (planter.rich ? PLOT.RICH_YIELD : 1) * (planter.crop === ItemId.Herb ? PLOT.HERB_SHARE : 1);
       if (this.nights && !tray && planter.progress >= 1 && this.addStock(crop.yield, Math.floor(most) + (this.nestRand(++this.gatherRolls + 5179, this.day) < most % 1 ? 1 : 0)) > 0) {
         planter.progress = 0;
+        if (planter.rich) planter.rich--;
         const farmer = this.getConnectedPlayers().find((o) => o.name === planter.by);
         if (farmer) this.train(farmer, 'farm', CAT_XP.HARVEST);
       }
@@ -240,7 +257,7 @@ return;
     p.heartCooldown = Math.max(0, p.heartCooldown - dt);
     p.recallCooldown = Math.max(0, p.recallCooldown - dt);
     if (p.calmSeconds >= REST_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + (REST_REGEN_PER_SECOND + this.wornStats(p).rest) * (this.nightMeal('mushroom') ? FARM.REST : 1) * (1 + ABILITY_FX.STA_REST * this.ability('sta', p.id)) * dt);
-    if (p.foodBuff === 'soup' && p.calmSeconds >= SOUP_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + SOUP_REGEN_PER_SECOND * dt);
+    if ((p.foodBuff === 'soup' || p.foodBuff === 'feast') && p.calmSeconds >= SOUP_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + SOUP_REGEN_PER_SECOND * dt);
     if (p.foodBuffTimer > 0) {
       p.foodBuffTimer = Math.max(0, p.foodBuffTimer - dt);
       if (p.foodBuffTimer === 0) p.foodBuff = null;
@@ -251,8 +268,15 @@ return;
     p.eatTimer = Math.max(0, p.eatTimer - dt);
     const food = foodFor(p.inventory.getSlot(p.selectedHotbarSlot));
     if (p.eatTimer > 0 || !food) return;
+    const shared = p.eatItem === ItemId.TeamPot;
     p.inventory.removeAt(p.selectedHotbarSlot, 1);
     p.hp = Math.min(p.maxHp, p.hp + food.fullness);
+    if (shared) for (const o of this.getConnectedPlayers()) {
+      if (o.id === p.id || !o.isAlive || o.layer !== p.layer || Math.hypot(o.x - p.x, o.y - p.y) > MEAL_FX.SHARE_RADIUS) continue;
+      o.hp = Math.min(o.maxHp, o.hp + food.fullness);
+      if (food.buff) { o.foodBuff = food.buff; o.foodBuffTimer = food.seconds; }
+      this.emitToast(`${p.name}의 팀 냄비를 함께 먹었어요!`, o.id);
+    }
     if (food.buff) { p.foodBuff = food.buff; p.foodBuffTimer = food.seconds; }
     this.emitToast(food.buff ? `든든해요! ${BUFF_TOASTS[food.buff].replace('5분', `${Math.round(food.seconds / 60)}분`)}` : `냠! 체력이 ${food.fullness} 회복됐어요.`, p.id);
   }

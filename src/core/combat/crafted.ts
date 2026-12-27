@@ -15,7 +15,7 @@ export type CraftedKind = 'weapon' | 'tool' | 'wear' | 'arrow' | 'food';
 export type CraftedType = 'spear' | 'sword' | 'greatsword' | 'axe' | 'club' | 'bow' | 'pickaxe' | 'hatchet' | 'knife' | 'shovel' | 'wrench'
   | 'crossbow' | 'beast_blade'
   | 'twin_blades' | 'halberd' | 'coat' | 'hat' | 'gloves' | 'shoes'
-  | 'hide_armor' | 'armor' | 'core_armor' | 'backpack' | 'arrow' | 'pie' | 'lunchbox' | 'soup' | 'stew';
+  | 'hide_armor' | 'armor' | 'core_armor' | 'backpack' | 'arrow' | 'pie' | 'lunchbox' | 'soup' | 'stew' | 'field_meal' | 'team_pot' | 'feast';
 
 export interface PartSpec { readonly name: string; readonly prop: Prop; /** 재료를 몇 몫 쓰는지. */ readonly size: number }
 export interface CraftedSpec {
@@ -70,6 +70,9 @@ export const CRAFTED: readonly CraftedSpec[] = [
   { id: 'pie', kind: 'food', item: ItemId.MinerPie, name: '광부의 파이', parts: [part('반죽', 'food', 2), part('속', 'food')], desc: '한동안 빨리 캐요' },
   { id: 'lunchbox', kind: 'food', item: ItemId.Lunchbox, name: '개척자 도시락', parts: [part('밥', 'food', 2), part('반찬', 'food')], desc: '한동안 자주 구를 수 있어요' },
   { id: 'soup', kind: 'food', item: ItemId.HealSoup, name: '회복 수프', parts: [part('건더기', 'food', 2), part('국물', 'food')], desc: '안 맞는 동안 체력이 차올라요' },
+  { id: 'field_meal', kind: 'food', item: ItemId.FieldMeal, name: '원정 도시락', parts: [part('밥', 'food', 2), part('반찬', 'food', 2)], need: ['cook', 20], desc: '금방 먹고, 한동안 빨리 걸어요' },
+  { id: 'team_pot', kind: 'food', item: ItemId.TeamPot, name: '팀 냄비', parts: [part('건더기', 'food', 4), part('국물', 'food', 3)], need: ['cook', 35], desc: '내가 먹으면 4칸 안의 동료도 함께 먹어요' },
+  { id: 'feast', kind: 'food', item: ItemId.Feast, name: '특식', parts: [part('주재료', 'food', 3), part('곁들임', 'food', 3), part('양념', 'food', 2)], need: ['cook', 50], desc: '가장 든든해요. 덜 다치고, 자주 구르고, 쉬면 빨리 나아요' },
   { id: 'stew', kind: 'food', item: ItemId.Stew, name: '버섯 스튜', parts: [part('건더기', 'food'), part('국물', 'food')], desc: '한동안 밤눈이 밝아져요' },
 ];
 
@@ -116,7 +119,7 @@ export const SHEETS: Partial<Record<ItemId, Cover>> = {
 };
 export const MEALS: Partial<Record<ItemId, Meal>> = {
   [ItemId.Grain]: meal(6), [ItemId.Mushroom]: meal(6), [ItemId.Berry]: meal(8), [ItemId.Meat]: meal(8),
-  [ItemId.RoastMeat]: meal(20), [ItemId.DriedMeat]: meal(10, 1.5),
+  [ItemId.RoastMeat]: meal(20), [ItemId.DriedMeat]: meal(10, 1.5), [ItemId.Herb]: meal(16),
 };
 /** 괴수검의 날: 보스마다 깃드는 힘이 다르다. 값은 초안이다. */
 export interface BossEdge { readonly cost: number; readonly damage: number; readonly name: string; readonly effect: string; readonly pace?: number; readonly push?: number; readonly slow?: number; readonly pierce?: true; readonly poison?: number; readonly leech?: number; readonly reach?: number }

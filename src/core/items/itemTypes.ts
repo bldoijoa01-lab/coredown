@@ -221,6 +221,13 @@ export enum ItemId {
   GreatWallItem = 179,
   /** 서리뿔의 상아(개조 재료). */
   Tusk = 180,
+  /** 농사 30의 작물. 그냥 먹으면 상처가 낫고 요리에도 들어간다. */
+  Herb = 181,
+  FieldMeal = 182,
+  TeamPot = 183,
+  Feast = 184,
+  MushroomBedItem = 185,
+  BigGardenItem = 186,
 }
 
 export interface ItemDefinition {
@@ -661,6 +668,12 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
     placesObject: TileObjectType.None,
     color: '#c9914a',
   },
+  [ItemId.Herb]: { id: ItemId.Herb, displayName: '약초', category: ItemCategory.Food, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#5fc98a' },
+  [ItemId.FieldMeal]: { id: ItemId.FieldMeal, displayName: '원정 도시락', category: ItemCategory.Food, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d8a24a' },
+  [ItemId.TeamPot]: { id: ItemId.TeamPot, displayName: '팀 냄비', category: ItemCategory.Food, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#b0603a' },
+  [ItemId.Feast]: { id: ItemId.Feast, displayName: '특식', category: ItemCategory.Food, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#e8c050' },
+  [ItemId.MushroomBedItem]: { id: ItemId.MushroomBedItem, displayName: '버섯밭', category: ItemCategory.Placeable, maxStack: 10, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.MushroomBed, color: '#4a6a70' },
+  [ItemId.BigGardenItem]: { id: ItemId.BigGardenItem, displayName: '큰 텃밭', category: ItemCategory.Placeable, maxStack: 10, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.BigGarden, color: '#8a5a34' },
   [ItemId.Lunchbox]: {
     id: ItemId.Lunchbox,
     displayName: '개척자 도시락',

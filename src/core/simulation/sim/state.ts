@@ -79,6 +79,8 @@ export abstract class SimState {
   protected readonly recentResearch = new Map<string, number>();
   public readonly guideFlags = new Set<string>([SIZED_FLAG]);
   public readonly planters = new Map<string, PlanterState>();
+  /** 지금 동료 대신 맞는 중. */
+  protected covering = false;
   public readonly pots = new Map<string, PotState>();
   public readonly miners = new Map<string, MinerState>();
   /** 팀 공용 창고. 코어에서 가방의 재료를 넣고, 채굴기가 바로 채운다. */

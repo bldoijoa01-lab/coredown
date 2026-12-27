@@ -1,6 +1,7 @@
+import { GUARD_FX } from '../skills';
 import { CAT_XP } from '../skillCats';
 import { FAST_FORWARD_STEPS, ARMOR } from '../build';
-import { FARM, POT_DAMAGE_MULT } from '../farming';
+import { FARM, POT_DAMAGE_MULT, MEAL_FX } from '../farming';
 import { guardMultiplier, trimSlots, wornSlot, wornTotal } from '../../combat/forge';
 import { BALANCE } from '../../config/balance';
 import { ItemId, getItemDefinition, isPreservedOnDeath, isStackEmpty, type ItemStack } from '../../items/itemTypes';
@@ -302,7 +303,19 @@ export abstract class SimPlayers extends SimMovement {
     if (!p || !p.isAlive || (!bypassInvuln && p.invulnTimer > 0) || amount <= 0) {
       return;
     }
+    // 감싸기: 곁의 동료가 대신 맞는다. 감싼 사람의 피해는 다시 넘기지 않는다.
+    if (!bypassInvuln && !this.covering) {
+      const cover = this.getConnectedPlayers().find((o) => o.id !== p.id && o.isAlive && o.layer === p.layer && o.hp > o.maxHp * GUARD_FX.MIN_HP && o.invulnTimer <= 0
+        && Math.hypot(o.x - p.x, o.y - p.y) <= GUARD_FX.RADIUS && this.hasUnlock('defense', GUARD_FX.COVER_AT, o.id));
+      if (cover) {
+        this.covering = true;
+        this.damagePlayer(amount, cover.id);
+        this.covering = false;
+        return;
+      }
+    }
     if (p.foodBuff === 'pot' && !bypassInvuln) amount *= POT_DAMAGE_MULT;
+    if (p.foodBuff === 'feast' && !bypassInvuln) amount *= MEAL_FX.FEAST_GUARD;
     if (this.nightMeal('grain') && !bypassInvuln) amount *= FARM.GUARD;
     if (!bypassInvuln) {
       if (this.lastStand) amount *= CARD_FX.LAST_STAND_HURT;

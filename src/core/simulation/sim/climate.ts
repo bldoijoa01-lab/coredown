@@ -1,3 +1,4 @@
+import { SURVIVAL_FX } from '../skills';
 import { CAT_XP } from '../skillCats';
 import { ABILITY_FX } from '../abilities';
 import { FLOORS, HEART, LAKE } from '../underground';
@@ -83,7 +84,7 @@ export abstract class SimClimate extends SimGathering {
       p.warned.add(p.climate);
       this.emitToast(`${c.icon} ${c.place}의 ${c.name} — 오래 있으면 체력이 줄어요. ${c.wear}으로 만든 옷이 막아 줘요.`, p.id);
     }
-    p.exposure = Math.min(hold, was + bare * (1 - ABILITY_FX.STA_CLIMATE * this.ability('sta', p.id)) / (1 + this.perk('survival', 1, p.id)) * dt);
+    p.exposure = Math.min(hold, was + bare * (1 - ABILITY_FX.STA_CLIMATE * this.ability('sta', p.id)) / (1 + this.perk('survival', 1, p.id)) / (this.hasUnlock('survival', SURVIVAL_FX.WEATHER_AT, p.id) ? SURVIVAL_FX.WEATHER : 1) * dt);
     if (p.exposure < hold) return;
     if (was < hold) this.emitToast(`${c.icon} ${withParticle(c.name, '을', '를')} 더 버티기 힘들어요! 이곳을 벗어나세요.`, p.id);
     // 쉬어도 낫지 않지만 이것만으로 쓰러지지는 않는다. 채집은 끊지 않는다.

@@ -69,7 +69,7 @@ export class JobPanel {
       card.type = 'button';
       card.setAttribute('aria-pressed', String(this.picked === id));
       const unlocks = el('ul', 'unlocks');
-      unlocks.append(...nodesOf(id).filter((x) => x.kind === 'unlock' && !x.soon).slice(0, 5).map((x) => {
+      unlocks.append(...nodesOf(id).filter((x) => x.kind === 'unlock').slice(0, 5).map((x) => {
         const line = el('li');
         line.append(el('b', '', String(x.level)), el('span', '', x.name));
         return line;

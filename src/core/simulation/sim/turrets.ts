@@ -276,9 +276,9 @@ export abstract class SimTurrets extends SimNests {
     this.watching = linked(TileObjectType.WatchTower).length > 0;
     this.shielding = linked(TileObjectType.ShieldTower).length > 0;
     // 새로 놓은 텃밭은 곡물부터 키운다.
-    for (const t of linked(TileObjectType.Planter)) {
-      const key = tileKey(t.coord);
-      if (!CROPS[this.planters.get(key)?.crop ?? ItemId.None]) this.planters.set(key, { coord: { ...t.coord }, crop: ItemId.GrainSeed, progress: 0 });
+    for (const t of [...linked(TileObjectType.Planter), ...linked(TileObjectType.MushroomBed), ...linked(TileObjectType.BigGarden)]) {
+      const key = tileKey(t.coord), crop = t.newTile.object === TileObjectType.MushroomBed ? ItemId.Spore : ItemId.GrainSeed;
+      if (!CROPS[this.planters.get(key)?.crop ?? ItemId.None]) this.planters.set(key, { coord: { ...t.coord }, crop, progress: 0 });
     }
     const towers = linked(TileObjectType.RepairTower);
     if (!towers.length) return;

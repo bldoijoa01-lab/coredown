@@ -163,6 +163,12 @@ const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
 
 /** 아이템마다 "무엇인가". 새 아이템을 추가하면 여기도 채워야 타입 검사를 통과한다. */
 const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
+  [ItemId.Herb]: '먹으면 상처가 낫고, 요리에 넣으면 더 든든해요. 농사 30부터 밭에서 키워요.',
+  [ItemId.FieldMeal]: '금방 먹고, 5분 동안 빨리 걸어요.',
+  [ItemId.TeamPot]: '내가 먹으면 4칸 안의 동료도 함께 낫고 덜 다쳐요.',
+  [ItemId.Feast]: '가장 든든한 음식이에요. 덜 다치고, 자주 구르고, 쉬면 빨리 나아요.',
+  [ItemId.MushroomBedItem]: '버섯만 키우는 밭이에요. 텃밭보다 빠르고 두 배로 거둬요.',
+  [ItemId.BigGardenItem]: '텃밭 네 칸만큼 거두는 2×2 밭이에요.',
   [ItemId.Wood]: '가장 먼저 모으는 재료예요. 건축, 도구, 용광로와 발전기 연료로 써요.',
   [ItemId.GlowWood]: '스스로 빛나는 나무에서 얻는 목재예요.',
   [ItemId.CrystalWood]: '결정이 박힌 단단한 목재예요.',
@@ -550,7 +556,7 @@ const topics: Entry[] = [
       [`배운 것은 하루에 ${BOOK.FORGET}개까지 지우고 포인트를 돌려받아요. 뒤의 칸이 기대고 있으면 뒤부터 지워요.`],
       ['처음 들어오면 구조선 객실에서 장비함을 열어 직업을 골라요. 객실이 떨어진 숲에서는 도담이 채집, 창과 벌목 도끼 만들기, 작은 적 잡기를 차례로 알려 주고, 동쪽 길로 나가면 본대에 닿아요. 배우기는 건너뛸 수 있어요.'],
       [`직업은 ${CAT_IDS.length}분류 가운데 하나만 고르고 바꿀 수 없어요. 그 분류가 ${JOB_LEVEL}에서 시작해요. 값이나 속도의 혜택은 없어요.`],
-      ...CAT_IDS.map((id): Line => [`${CATS[id].name}: ${CATS[id].how}. 해금은 ${nodesOf(id).filter((x) => x.kind === 'unlock' && !x.soon).map((x) => `${x.level} ${x.name}(${x.desc})`).join(', ')}. 강화는 ${ENH[id].map((e) => `${e.name}(5단계: ${e.text(5)})`).join(', ')}.`]),
+      ...CAT_IDS.map((id): Line => [`${CATS[id].name}: ${CATS[id].how}. 해금은 ${nodesOf(id).filter((x) => x.kind === 'unlock').map((x) => `${x.level} ${x.name}(${x.desc})`).join(', ')}. 강화는 ${ENH[id].map((e) => `${e.name}(5단계: ${e.text(5)})`).join(', ')}.`]),
       [`막아내기(${SKILLS.parry.key})는 잠깐 동안 맞는 것을 막고 둘레를 크게 되받아쳐요. 막아 내면 더 빨리 다시 써요. 떨어지는 독과 날씨는 못 막아요.`],
       [`회오리(${SKILLS.whirl.key})는 걸으면서 도는 동안 둘레를 계속 베요. 무기를 바꾸면 멈춰요.`],
       [`별 떨구기(${SKILLS.star.key})는 뛰어올랐다가 떨어지며 넓은 곳을 내리쳐요. 떠 있는 동안 다치지 않고 걸어서 떨어질 곳을 고를 수 있어요. ${SKILLS.star.cooldown}초마다 한 번이에요.`],

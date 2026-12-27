@@ -64,6 +64,10 @@ export const SKILLS = {
   star: { name: '별 떨구기', key: 'U', cat: 'melee', at: COMBAT_FX.STAR_AT, cooldown: 60, damage: 6, radius: 5, seconds: 0.7, push: 24, slow: 3 },
 } as const;
 export const SKILL_IDS: readonly SkillId[] = ['slam', 'rush', 'parry', 'whirl', 'star'];
+/** 원거리·방어·생존의 새 해금. 값은 초안이다. */
+export const ARROW_FX = { SLOW_AT: 10, PIERCE_AT: 25, VOLLEY_AT: 40, SLOW_SECONDS: 2, VOLLEY: 0.4, SPREAD: 0.14 } as const;
+export const GUARD_FX = { BRACE_AT: 20, TAUNT_AT: 30, COVER_AT: 55, TAUNT_WEIGHT: 0.25, RADIUS: 3, MIN_HP: 0.3 } as const;
+export const SURVIVAL_FX = { WEATHER_AT: 5, TRAP_AT: 15, SIGHT_AT: 25, WEATHER: 1.5, SIGHT: 1.6 } as const;
 export const CRAFT_FX = { KEEN_AT: 20, SLOT_AT: 30, MASTER_AT: 60, KEEN: 1.25 } as const;
 /** 재료 덜 듦: 값을 줄인다. 적어도 1개는 든다. */
 export const thriftCost = <T extends { readonly count: number }>(cost: readonly T[]): T[] => cost.map((c) => ({ ...c, count: Math.max(1, Math.ceil(c.count * BUILD_FX.THRIFT)) }));

@@ -29,7 +29,7 @@ export interface KeyGuideState {
 const OPEN = [TileObjectType.Chest, TileObjectType.RestoredWreck, TileObjectType.CargoCrate];
 const USE = [TileObjectType.Workbench, TileObjectType.Furnace, TileObjectType.Core, TileObjectType.Assembler,
   TileObjectType.ResearchStation, TileObjectType.RocketPad, TileObjectType.Turret, TileObjectType.Generator,
-  TileObjectType.PowerSwitch, TileObjectType.Planter,
+  TileObjectType.PowerSwitch, TileObjectType.Planter, TileObjectType.MushroomBed, TileObjectType.BigGarden,
   TileObjectType.GrowTray, TileObjectType.CookTable, TileObjectType.HeartyPot, TileObjectType.AutoMiner, TileObjectType.Gatherer, TileObjectType.ElevatorBroken, TileObjectType.DeepShaft, TileObjectType.Elevator];
 const SURVEY = [TileObjectType.ShipWreck, TileObjectType.SurveyedWreck, TileObjectType.AncientTerminal, TileObjectType.SurveyedTerminal];
 

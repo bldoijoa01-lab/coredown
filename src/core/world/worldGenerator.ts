@@ -42,6 +42,8 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   [TileObjectType.CookTable]: facility(TileObjectType.CookTable, '조리대', 90, ItemId.CookTableItem),
   [TileObjectType.HeartyPot]: facility(TileObjectType.HeartyPot, '든든 냄비', 40, ItemId.PotItem),
   [TileObjectType.Planter]: facility(TileObjectType.Planter, '텃밭', 60, ItemId.PlanterItem),
+  [TileObjectType.MushroomBed]: facility(TileObjectType.MushroomBed, '버섯밭', 60, ItemId.MushroomBedItem),
+  [TileObjectType.BigGarden]: facility(TileObjectType.BigGarden, '큰 텃밭', 120, ItemId.BigGardenItem),
   [TileObjectType.WildBerry]: wildPlant(TileObjectType.WildBerry, '야생 열매 덤불', ItemId.Berry, 2),
   [TileObjectType.WildGrain]: wildPlant(TileObjectType.WildGrain, '야생 곡물', ItemId.Grain, 1, ItemId.GrainSeed),
   [TileObjectType.WildMushroom]: wildPlant(TileObjectType.WildMushroom, '야생 발광 버섯', ItemId.Mushroom, 1, ItemId.Spore),

@@ -5,7 +5,7 @@ import { PET, petFood, petFoodName } from '../../core/simulation/pets';
 import { ELEVATOR_COST, FLOORS } from '../../core/simulation/underground';
 import { withParticle } from '../../core/simulation/bosses';
 import { tileKey } from '../../core/world/coords';
-import { CROPS, FARM, HARVEST_YIELD, POT_SERVINGS } from '../../core/simulation/farming';
+import { CROPS, FARM, HARVEST_YIELD, POT_SERVINGS, isPlot, PLOT } from '../../core/simulation/farming';
 import { LOCKERS } from './jobPanel';
 import {
   BALANCE, CARGO_LOOT, ItemId, TileObjectType, getCargoCrates, getItemDefinition, getObjectDefinition,
@@ -103,14 +103,17 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     if (!inReach) return hovered ? { ...at, items: [], key: '', action: `${left}그릇 남음` } : null;
     return { ...at, items: [], key: '우클릭', action: `한 그릇 먹기 (${left}그릇)` };
   }
-  if (object === TileObjectType.Planter || object === TileObjectType.GrowTray) {
+  if (isPlot(object) || object === TileObjectType.GrowTray) {
     const planter = sim.planters.get(`${coord.x},${coord.y},${coord.layer}`);
     const crop = planter ? CROPS[planter.crop] : undefined;
-    if (sim.nights && object === TileObjectType.Planter) {
+    if (sim.nights && isPlot(object)) {
       const now = !sim.isLinked(coord) ? '연결기가 닿지 않아 멈췄어요' : `${crop?.name ?? '외계 곡물'} ${Math.floor((planter?.progress ?? 0) * 100)}%`;
-      const out = [{ id: crop?.yield ?? ItemId.Grain, count: FARM.YIELD }];
+      const bed = object === TileObjectType.MushroomBed, times = bed ? PLOT.BED_YIELD : object === TileObjectType.BigGarden ? PLOT.BIG_YIELD : 1;
+      const out = [{ id: crop?.yield ?? (bed ? ItemId.Mushroom : ItemId.Grain), count: Math.floor(FARM.YIELD * times * (planter?.rich ? PLOT.RICH_YIELD : 1) * (planter?.crop === ItemId.Herb ? PLOT.HERB_SHARE : 1)) }];
+      const rich = planter?.rich ? ` · 거름 ${planter.rich}번` : '';
+      const feed = sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id === ItemId.Fiber && sim.hasUnlock('farm', PLOT.RICH_AT) && !planter?.rich;
       if (!inReach) return hovered ? { ...at, items: out, key: '', action: now } : null;
-      return { ...at, items: out, key: '우클릭', action: `${now} · 작물 바꾸기` };
+      return { ...at, items: out, key: '우클릭', action: `${now}${rich}${feed ? ' · 거름 주기' : bed ? '' : ' · 작물 바꾸기'}` };
     }
     const items = crop ? [{ id: crop.yield, count: HARVEST_YIELD }] : [];
     const status = !crop ? '씨앗을 들고 심기' : planter!.progress >= 1 ? '수확' : `자라는 중 ${Math.floor(planter!.progress * 100)}%`;

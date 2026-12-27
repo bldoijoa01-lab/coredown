@@ -1114,6 +1114,7 @@ export class PixelSpriteAtlas {
         if (!texture) { texture = buildFarmProp(kind); this.surveyTextures.set(`farm/${kind}`, texture); }
         return texture;
       }
+      case TileObjectType.MushroomBed: case TileObjectType.BigGarden:
       case TileObjectType.Planter: {
         const key = `planter/${animFrame}`;
         let texture = this.surveyTextures.get(key);

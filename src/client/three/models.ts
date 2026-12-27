@@ -104,13 +104,19 @@ function rocket(stage: number, d: number): Omit<Model, 'high'> {
   return { body: m.done(), lit: lit.done(), lamp: { color: stage === 7 ? '#ffaa38' : stage === 6 ? '#4be8ff' : '#ff8a6a', radius: stage === 7 ? 9 : stage === 6 ? 6.4 : 3, power: stage >= 6 ? 1 : 0.4 } };
 }
 
-function crop(frame: number): Omit<Model, 'high'> {
-  const m = s().box(0, 0, 0, 0.98, 0.2, 0.94, PLANK, 0.02).box(0, 0.14, 0, 0.84, 0.09, 0.8, '#5a3a2c'), lit = s(), age = frame > 3 ? frame - 3 : frame;
-  if (frame) for (const i of [-0.28, 0, 0.28]) for (const j of [-0.24, 0.02, 0.28]) {
-    if (frame <= 3) { m.box(i, 0.2, j, 0.06, 0.14 + age * 0.14, 0.06, age === 3 ? '#c8a03a' : '#6da63e'); if (age === 3) m.box(i, 0.56, j, 0.12, 0.2, 0.12, '#ffd45a', 0.03); else m.box(i, 0.2 + age * 0.12, j, 0.16, 0.05, 0.05, '#8cc24a'); }
-    else { m.tube(i, 0.2, j, 0.05, 0.04, 0.08 + age * 0.06, '#fff4e0', 5); lit.tube(i, 0.26 + age * 0.06, j, 0.06 + age * 0.035, 0.02, 0.1, '#7ff0d8', 6); }
+/** 밭. frame 1~3은 곡물, 4~6은 버섯, 7~9는 약초다. 버섯밭은 양옆에 통나무를 두고, 큰 텃밭은 칸마다 심는다. */
+function crop(frame: number, w = 1, d = 1, bed = false): Omit<Model, 'high'> {
+  const wide = w - 1, deep = d - 1, lit = s();
+  const m = s().box(0, 0, 0, 0.98 + wide, 0.2, 0.94 + deep, PLANK, 0.02).box(0, 0.14, 0, 0.84 + wide, 0.09, 0.8 + deep, bed ? '#35443c' : '#5a3a2c');
+  if (bed) for (const x of [-0.44, 0.44]) m.box(x, 0.16, 0, 0.14, 0.2, 0.84, '#6a4a30', 0.05).box(x, 0.34, 0.1, 0.06, 0.05, 0.3, '#5f8a4a');
+  const herb = frame > 6, shroom = frame > 3 && !herb, age = herb ? frame - 6 : shroom ? frame - 3 : frame;
+  if (frame) for (let cx = 0; cx < w; cx++) for (let cz = 0; cz < d; cz++) for (const i of [-0.28, 0, 0.28]) for (const j of [-0.24, 0.02, 0.28]) {
+    const x = cx - wide / 2 + (bed ? i * 0.82 : i), z = cz - deep / 2 + j;
+    if (shroom) { m.tube(x, 0.2, z, 0.05, 0.04, 0.08 + age * 0.06, '#fff4e0', 5); lit.tube(x, 0.26 + age * 0.06, z, 0.06 + age * 0.035, 0.02, 0.1, '#7ff0d8', 6); }
+    else if (herb) { m.box(x, 0.2, z, 0.05, 0.08 + age * 0.06, 0.05, '#3f8a5a').box(x, 0.2 + age * 0.05, z, 0.18, 0.06, 0.1, '#5fc98a').box(x, 0.24 + age * 0.06, z, 0.1, 0.05, 0.16, '#7fe0a0'); if (age === 3) m.box(x, 0.46, z, 0.09, 0.09, 0.09, '#fff2b8', 0.03); }
+    else { m.box(x, 0.2, z, 0.06, 0.14 + age * 0.14, 0.06, age === 3 ? '#c8a03a' : '#6da63e'); if (age === 3) m.box(x, 0.56, z, 0.12, 0.2, 0.12, '#ffd45a', 0.03); else m.box(x, 0.2 + age * 0.12, z, 0.16, 0.05, 0.05, '#8cc24a'); }
   }
-  return { body: m.done(), ...(frame > 3 ? { lit: lit.done(), lamp: { color: '#7ff0d8', radius: 1.8, power: 0.35 } } : {}) };
+  return { body: m.done(), ...(shroom ? { lit: lit.done(), lamp: { color: '#7ff0d8', radius: 1.8 + wide, power: 0.35 } } : {}) };
 }
 
 /** 추락한 함선: 가로 일곱 칸, 세로 세 칸. 두 번 부러진 동체와 꺾인 날개. */
@@ -211,6 +217,8 @@ function design(object: O, kind: string | undefined, w: number, d: number, frame
     case O.OutpostCore: return { body: s().box(0, 0, 0, 2.8, 0.3, 2.8, '#7a6a5e', 0.08).tube(0, 0.3, 0, 1, 0.84, 0.9, '#c9a27c', 8).tube(0, 1.2, 0, 1.12, 0.1, 0.8, '#d8683c', 8).box(0, 1.8, 0, 0.08, 1, 0.08, PALE).box(0.3, 2.45, 0, 0.56, 0.3, 0.05, '#4fb8e8').box(-1.05, 0.3, 1.05, 0.5, 0.6, 0.5, STEEL, 0.05).box(1.05, 0.3, 1.05, 0.5, 0.6, 0.5, STEEL, 0.05).box(0, 0.3, 0.86, 0.5, 0.7, 0.2, DARK).done(), lit: s().box(-0.55, 0.62, 0.74, 0.24, 0.24, 0.08, '#ffd27a', 0, 0.5).box(0.55, 0.62, 0.74, 0.24, 0.24, 0.08, '#ffd27a', 0, -0.5).tube(-1.05, 0.9, 1.05, 0.12, 0.04, 0.2, '#7fe8ff', 6).tube(1.05, 0.9, 1.05, 0.12, 0.04, 0.2, '#7fe8ff', 6).done(), lamp: { color: '#ffd27a', radius: 6, power: 0.8 } };
     case O.RocketPad: return rocket(frame, d);
     case O.Planter: case O.GrowTray: return crop(frame);
+    case O.MushroomBed: return crop(frame, 1, 1, true);
+    case O.BigGarden: return crop(frame, w, d);
     case O.ShipWreck: case O.SurveyedWreck: case O.RestoredWreck: return frame ? ship() : { body: s().box(0, 0, 0, 0.98, 0.75, 0.8, '#7f939e', 0.14, 0.2).box(0.2, 0.7, 0, 0.4, 0.3, 0.1, '#e08347', 0.05, 0.4).box(-0.3, 0, 0.42, 0.3, 0.16, 0.24, IRON, 0.04, 0.7).done(), lit: s().box(-0.1, 0.32, 0.4, 0.3, 0.14, 0.06, '#ff9a52', 0, 0.2).done(), lamp: { color: '#ff9a52', radius: 4, power: 0.5 } };
     case O.WreckHull: return { body: s().box(0, 0, 0, 0.96, 0.6, 0.86, '#6d818c', 0.1, 0.1).box(0, 0.3, 0, 0.98, 0.1, 0.9, '#e08347', 0, 0.1).done() };
     case O.AncientTerminal: case O.SurveyedTerminal: return { body: s().box(0, 0, 0, 0.8, 0.2, 0.7, '#5a5470', 0.04).box(0, 0.2, -0.1, 0.5, 0.9, 0.24, '#6f6890', 0.05).done(), lit: s().box(0, 0.5, 0.03, 0.34, 0.4, 0.04, object === O.AncientTerminal ? '#b48cff' : '#7fe8d8').done(), lamp: { color: '#a98cff', radius: 3.4, power: 0.6 } };

@@ -141,6 +141,8 @@ export enum TileObjectType {
   RepairTower = 74,
   WatchTower = 75,
   ShieldTower = 76,
+  MushroomBed = 77,
+  BigGarden = 78,
 }
 
 export interface TileObjectDefinition {
@@ -210,6 +212,8 @@ export function isObjectSolid(obj: TileObjectType): boolean {
     obj !== TileObjectType.GeothermalVent &&
     obj !== TileObjectType.Planter &&
     obj !== TileObjectType.GrowTray &&
+    obj !== TileObjectType.MushroomBed &&
+    obj !== TileObjectType.BigGarden &&
     obj !== TileObjectType.Pipe &&
     !isWildPlant(obj)
   );

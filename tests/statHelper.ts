@@ -9,7 +9,7 @@ export const setLevel = (sim: GameSimulation, id: CatId | 'combat' | 'craft', le
     if (!CAT_IDS.includes(cat)) throw new Error(cat);
     (sim.nights!.disciplines ??= {})[`${cat}:${name}`] = catXpFor(level);
     const book = ((sim.nights!.books ??= {})[bookKey(name)] ??= newBook());
-    const open = nodesOf(cat).filter((x) => x.level <= level && x.cost > 0 && !x.soon && (enhanced || x.kind === 'unlock')).map((x) => x.id);
+    const open = nodesOf(cat).filter((x) => x.level <= level && x.cost > 0 && (enhanced || x.kind === 'unlock')).map((x) => x.id);
     book.learned = [...book.learned.filter((n) => !n.startsWith(`${cat}:`)), ...open];
   }
 };

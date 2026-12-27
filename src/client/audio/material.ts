@@ -7,7 +7,7 @@ export type Footing = 'grass' | 'dirt' | 'stone' | 'water';
 export function materialOf(object: TileObjectType): Material {
   switch (object) {
     case TileObjectType.AlienTree: case TileObjectType.GlowTree: case TileObjectType.WoodWall: case TileObjectType.Chest:
-    case TileObjectType.Workbench: case TileObjectType.Gate: case TileObjectType.Torch: case TileObjectType.Planter:
+    case TileObjectType.Workbench: case TileObjectType.Gate: case TileObjectType.Torch: case TileObjectType.Planter: case TileObjectType.MushroomBed: case TileObjectType.BigGarden:
       return 'wood';
     case TileObjectType.AlienGrass: case TileObjectType.WildBerry: case TileObjectType.WildGrain: case TileObjectType.WildMushroom:
     case TileObjectType.Vine: case TileObjectType.StickyBog:

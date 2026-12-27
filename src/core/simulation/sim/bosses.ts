@@ -1,3 +1,4 @@
+import { GUARD_FX } from '../skills';
 import { BALANCE } from '../../config/balance';
 import { tileKey, type TileCoord } from '../../world/coords';
 import { HIVE } from '../expeditions';
@@ -119,7 +120,7 @@ export abstract class SimBosses extends SimCombat {
       const d = Math.hypot(p.x - e.x, p.y - e.y);
       if (p.layer !== e.layer || p.invulnTimer > 0 || d > BOSS.GUST_RADIUS) continue;
       const dx = d > 0.01 ? (p.x - e.x) / d : 1, dy = d > 0.01 ? (p.y - e.y) / d : 0;
-      for (let left = BOSS.GUST_PUSH; left > 0; left -= 0.25) {
+      for (let left = this.hasUnlock('defense', GUARD_FX.BRACE_AT, p.id) ? 0 : BOSS.GUST_PUSH; left > 0; left -= 0.25) {
         const x = p.x + dx * 0.25, y = p.y + dy * 0.25;
         if (this.overlapsSolid(x, y, p.radius, p.layer, false, true)) break;
         p.x = x;
