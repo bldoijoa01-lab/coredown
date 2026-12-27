@@ -1,6 +1,6 @@
 import { CLIMATE } from '../climate';
 import { ABILITY_FX } from '../abilities';
-import { LUNCH_DASH_MULT, SATIETY, satietyMultiplier } from '../farming';
+import { LUNCH_DASH_MULT, SATIETY, satietyMultiplier, MEAL_FX } from '../farming';
 import { CLAIM_BLOCKED_SECONDS, CLAIM_BUDGET } from '../../net/movementPrediction';
 import { weaponFor } from '../../combat/forge';
 import { type WeaponDefinition } from '../../combat/weaponCatalog';
@@ -81,7 +81,7 @@ export abstract class SimMovement extends SimBosses {
       p.dashTimer = Math.max(0, p.dashTimer - dt);
       p.isMoving = true;
     } else {
-      const speedMult = (p.oxygen <= 0 ? BALANCE.OXYGEN_ZERO_SPEED_MULT : 1) * satietyMultiplier(p.satiety, SATIETY.FULL_MOVE_MULT) * (p.tools.includes(ItemId.RocketBoots) ? TOOL_GEAR_FX.BOOTS_SPEED : 1) * this.wornStats(p).move * (p.riding ? PET.RIDE_SPEED : 1) * (1 + ABILITY_FX.AGI_SPEED * this.ability('agi', p.id)) * (this.isAwayFromBase(p) ? 1 + this.perk('survival', 0, p.id) : 1);
+      const speedMult = (p.oxygen <= 0 ? BALANCE.OXYGEN_ZERO_SPEED_MULT : 1) * satietyMultiplier(p.satiety, SATIETY.FULL_MOVE_MULT) * (p.tools.includes(ItemId.RocketBoots) ? TOOL_GEAR_FX.BOOTS_SPEED : 1) * this.wornStats(p).move * (p.riding ? PET.RIDE_SPEED : 1) * (p.foodBuff === 'travel' ? MEAL_FX.TRAVEL_SPEED : 1) * (1 + ABILITY_FX.AGI_SPEED * this.ability('agi', p.id)) * (this.isAwayFromBase(p) ? 1 + this.perk('survival', 0, p.id) : 1);
       vx = mx * p.moveSpeed * speedMult;
       vy = my * p.moveSpeed * speedMult;
     }
@@ -101,7 +101,7 @@ export abstract class SimMovement extends SimBosses {
 
   /** 한 번 구른 뒤 다시 구를 때까지의 시간. */
   public dashWait(p = this.player): number {
-    return p.dashCooldown * (p.foodBuff === 'lunch' ? LUNCH_DASH_MULT : 1) * (this.hasUnlock('defense', COMBAT_FX.DASH_AT, p.id) ? COMBAT_FX.DASH : 1);
+    return p.dashCooldown * (p.foodBuff === 'lunch' || p.foodBuff === 'feast' ? LUNCH_DASH_MULT : 1) * (this.hasUnlock('defense', COMBAT_FX.DASH_AT, p.id) ? COMBAT_FX.DASH : 1);
   }
 
   /** 배운 전투 기술. */

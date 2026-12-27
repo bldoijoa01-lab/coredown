@@ -1,3 +1,4 @@
+import { SURVIVAL_FX } from '../skills';
 import { findResearch } from '../research';
 import { BUG_SPEED, DAY_EVENTS, EVENT_MAX, ROBOT_SPEED, merchantOffers, type DayEvent, type DayEventKind } from '../dayEvents';
 import { buildingFor, isStockItem } from '../build';
@@ -145,7 +146,7 @@ export abstract class SimExpeditions extends SimRocket {
       trapSpots(site, this.siteRoll(site)).forEach((spot, index) => {
         if ((site.sprung ?? 0) & (1 << index)) return;
         const x = site.x + spot.dx + 0.5, y = site.y + spot.dy + 0.5;
-        const victim = players.find((p) => Math.hypot(p.x - x, p.y - y) <= TRAP.REACH);
+        const victim = players.find((p) => Math.hypot(p.x - x, p.y - y) <= TRAP.REACH && !this.hasUnlock('survival', SURVIVAL_FX.TRAP_AT, p.id));
         if (!victim) return;
         site.sprung = (site.sprung ?? 0) | (1 << index);
         this.damagePlayer(TRAP.DAMAGE, victim.id);

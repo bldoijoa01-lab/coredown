@@ -450,7 +450,7 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 - 창은 `client/ui/skillPanel.ts`, 직업 창은 `jobPanel.ts`다. 구조선 장비함 넷에 직업이 셋씩 든다(`LOCKER_CATS`, `sim.lockerAt`은 장비함 번호).
 - 옛 저장(`books`가 없음)은 `adoptBooks`가 한 번 옮긴다: 레벨은 갈라진 분류마다 그대로, 찍은 것은 돌려주고 `gift` 포인트만큼은 연구 없이 배운다. 갖고 있던 무기는 `forge.old`다.
 - 테스트에서는 `tests/statHelper.ts`의 `setLevel`(레벨과 해금, 마지막 인자가 참이면 강화까지)을 쓴다.
-- 남은 것: ★ 새 해금 만들기(5단계).
+- ★ 새 해금(5단계)의 값은 `ARROW_FX`·`GUARD_FX`·`SURVIVAL_FX`(`skills.ts`), `PLOT`·`MEAL_FX`(`farming.ts`)에 있고 초안이다. 버섯밭·큰 텃밭은 `BuildingSpec.farm`으로 잠그고, 밭은 `isPlot`으로 묻는다. 감싸기는 `damagePlayer`가 곁의 동료에게 넘긴다. 약초는 작물이자 음식(`ItemId.Herb`)이고 원정 도시락·팀 냄비·특식은 골라 만드는 요리다(예전 개척자 도시락·든든 냄비는 누구나 그대로).
 
 꾸밈 풀은 적게 둔다(2026-12-27). 작물·상자·건물·광맥 둘레(`scatter.ts`의 `stands`)에는 자갈만 깐다.
 

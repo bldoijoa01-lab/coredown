@@ -161,7 +161,7 @@ export class PixiRenderer extends SceneOverlays {
       },
       frame: (coord) => {
         const crop = sim.planters.get(tileKey(coord));
-        if (crop) return CROPS[crop.crop] ? (crop.crop === ItemId.Spore ? 3 : 0) + (crop.progress >= 1 ? 3 : crop.progress >= 0.4 ? 2 : 1) : 0;
+        if (crop) return CROPS[crop.crop] ? (crop.crop === ItemId.Spore ? 3 : crop.crop === ItemId.Herb ? 6 : 0) + (crop.progress >= 1 ? 3 : crop.progress >= 0.4 ? 2 : 1) : 0;
         const r = sim.rocketState;
         if (!r || r.coord.x !== coord.x || r.coord.y !== coord.y || r.coord.layer !== coord.layer) return 0;
         if (r.status === 'launching' || r.status === 'launched') return 7;

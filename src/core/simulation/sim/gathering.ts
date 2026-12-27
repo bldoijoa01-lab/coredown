@@ -2,7 +2,7 @@ import { ABILITY_FX } from '../abilities';
 import { buildingFor, isStockItem, DRAG_BUILDINGS, buildingForItem } from '../build';
 import { HEART, LAKE, DEEP } from '../underground';
 import { VEIN_ORES } from '../industry';
-import { CROPS, PIE_MINING_MULT, SATIETY, satietyMultiplier } from '../farming';
+import { CROPS, PIE_MINING_MULT, SATIETY, satietyMultiplier, MEAL_FX, isPlot } from '../farming';
 import { foodFor, toolFor, toolLevel, weaponFor } from '../../combat/forge';
 import { sameKind, SURFACE_TOP, TOP_LEVEL, ringLevel, withLevel } from '../../items/materialLevel';
 import { craftedByItem } from '../../combat/crafted';
@@ -22,7 +22,7 @@ import {
 import { offsetTile, tileEquals, tileKey, type TileCoord } from '../../world/coords';
 import { GroundType, TileObjectType } from '../../world/types';
 import { BOSS } from '../bosses';
-import { GATHER_FX, thriftCost, STAT_XP } from '../skills';
+import { GATHER_FX, thriftCost, STAT_XP, GUARD_FX } from '../skills';
 import { unlockName, unlockText } from '../skillBook';
 import type { CatId } from '../skillCats';
 import {
@@ -87,7 +87,7 @@ export abstract class SimGathering extends SimCore {
     if (!isStackEmpty(held) && heldDef.category === ItemCategory.Food) {
       if (input.primaryPressed && p.eatTimer <= 0) {
         if (p.hp >= p.maxHp && !foodFor(held)?.buff) this.emitToast('체력이 가득해요. 다치면 먹어요.', p.id);
-        else { p.eatItem = held.id; p.eatTimer = SATIETY.EAT_SECONDS; }
+        else { p.eatItem = held.id; p.eatTimer = held.id === ItemId.FieldMeal ? MEAL_FX.FIELD_EAT : SATIETY.EAT_SECONDS; }
       }
       return;
     }
@@ -278,6 +278,7 @@ export abstract class SimGathering extends SimCore {
     if (!g) return;
     const body = g.carcass === null ? null : this.carcasses.find((c) => c.id === g.carcass);
     const gone = g.tile ? this.world.getTile(g.tile).object !== g.object : !body;
+    if (p.hp < g.hp && this.hasUnlock('defense', GUARD_FX.BRACE_AT, p.id)) g.hp = p.hp;
     if (gone || p.hp < g.hp || Math.hypot(p.x - g.x, p.y - g.y) > GATHER.MOVE_CANCEL) { p.gather = null; return; }
     g.got = this.gotOf(g.carcass, g.tile, g.object);
     const items = this.gatherInfo(g, p.id)!.items, picked = items.find((y) => y.id === g.pick);
@@ -592,7 +593,7 @@ export abstract class SimGathering extends SimCore {
       this.power.removeNode(key);
     } else if (broken === TileObjectType.HeartyPot) {
       this.pots.delete(key);
-    } else if (broken === TileObjectType.Planter || broken === TileObjectType.GrowTray) {
+    } else if (isPlot(broken) || broken === TileObjectType.GrowTray) {
       if (broken === TileObjectType.GrowTray) this.power.removeNode(key);
       const planter = this.planters.get(key);
       // 심어 둔 씨앗은 돌려준다.

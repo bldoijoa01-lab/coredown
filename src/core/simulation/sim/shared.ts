@@ -120,6 +120,8 @@ export function isPlayerBuiltStructure(obj: TileObjectType): boolean {
     case TileObjectType.StoneThrower:
     case TileObjectType.ElectricLamp:
     case TileObjectType.GrowTray:
+    case TileObjectType.MushroomBed:
+    case TileObjectType.BigGarden:
     case TileObjectType.CookTable:
     case TileObjectType.HeartyPot:
     case TileObjectType.AlloyFurnace:

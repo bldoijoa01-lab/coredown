@@ -128,7 +128,7 @@ describe('지하 4층 행성의 심장', () => {
 });
 
 describe('60레벨의 칸', () => {
-  it('석궁은 화살 하나로 줄지은 셋을 꿰뚫는다', () => {
+  it('석궁은 화살 하나로 줄지은 적을 꿰뚫고, 꿰뚫는 화살까지 배우면 하나 더 뚫는다', () => {
     const { sim, p } = world();
     setLevel(sim, 'combat', 55);
     hold(sim, ItemId.Crossbow, ItemId.HeartStone, ItemId.Wood, ItemId.Fiber);
@@ -138,7 +138,7 @@ describe('60레벨의 칸', () => {
     const foes = [2, 3.5, 5, 6.5].map((x) => { const e = sim['spawnEnemy']('charger', p.x + x, p.y, 0); e.hp = e.maxHp = 5000; return e; });
     sim['useWeaponFor'](p, weaponFor(p.inventory.getSlot(0))!);
     for (let t = 0; t < 0.6; t += 0.02) sim['tickProjectiles'](0.02);
-    expect(foes.map((e) => e.hp < 5000)).toEqual([true, true, true, false]);
+    expect(foes.map((e) => e.hp < 5000)).toEqual([true, true, true, true]);
     setLevel(sim, 'combat', 50);
     expect(sim.useNeed(p.inventory.getSlot(0))).not.toBeNull();
   });

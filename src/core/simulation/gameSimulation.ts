@@ -1,3 +1,5 @@
+import { isPlot } from './farming';
+import { SURVIVAL_FX } from './skills';
 import { NAMED_RAIDS } from './namedRaids';
 import { BALANCE } from '../config/balance';
 import { ItemCategory, ItemId, ToolKind, getItemDefinition } from '../items/itemTypes';
@@ -136,7 +138,7 @@ export class GameSimulation extends SimEnemies {
         const curKey = tileKey(p.currentTileCoord);
         if (curKey !== this.lastFogByPlayer.get(p.id)) {
           this.lastFogByPlayer.set(p.id, curKey);
-          this.revealFogAround(p.x, p.y, p.layer, BALANCE.FOG_REVEAL_RADIUS_TILES);
+          this.revealFogAround(p.x, p.y, p.layer, BALANCE.FOG_REVEAL_RADIUS_TILES * (this.hasUnlock('survival', SURVIVAL_FX.SIGHT_AT, p.id) ? SURVIVAL_FX.SIGHT : 1));
         }
 
         this.tryPickupDropBagsFor(p);
@@ -400,7 +402,7 @@ export class GameSimulation extends SimEnemies {
       if (aimedObj === TileObjectType.GrowTray) {
         this.tryRelinkPowerNode(aimed, p);
       }
-      if (aimedObj === TileObjectType.Planter || aimedObj === TileObjectType.GrowTray) {
+      if (isPlot(aimedObj) || aimedObj === TileObjectType.GrowTray) {
         this.closeModals(p.id);
         this.usePlanter(p, aimed); return;
       }

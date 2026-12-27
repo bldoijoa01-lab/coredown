@@ -5,7 +5,8 @@
 import { MASTERWORK, type ProcessSpec } from '../combat/crafted';
 import { modsFor } from '../combat/mods';
 import { CAT_IDS, CATS, catXpFor, type CatId } from './skillCats';
-import { BUILD_FX, CRAFT_FX, COMBAT_FX, SKILLS, cookLevelOf, playerLevelOf, type SkillId, type StatId } from './skills';
+import { PLOT } from './farming';
+import { ARROW_FX, GUARD_FX, SURVIVAL_FX, BUILD_FX, CRAFT_FX, COMBAT_FX, SKILLS, cookLevelOf, playerLevelOf, type SkillId, type StatId } from './skills';
 
 export const BOOK = { POINTS: 5, QUEUE: 5, FORGET: 5, DAY_MS: 24 * 3600_000 } as const;
 /** 강화를 한 단계씩 찍는 값. */
@@ -20,9 +21,8 @@ export const ROWS: readonly number[] = BIG_TIME.map((_, i) => (i + 1) * 5);
 
 const pct = (n: number): number => Math.round(n * 100);
 
-interface Plain { readonly level: number; readonly name: string; readonly desc: string; /** 아직 만드는 중이라 배울 수 없다. */ readonly soon?: true; readonly key?: string }
+interface Plain { readonly level: number; readonly name: string; readonly desc: string; readonly key?: string }
 const u = (level: number, name: string, desc: string): Plain => ({ level, name, desc });
-const soon = (level: number, name: string, desc: string): Plain => ({ level, name, desc, soon: true });
 const act = (id: SkillId, desc: string): Plain => ({ level: SKILLS[id].at, name: SKILLS[id].name, key: SKILLS[id].key, desc: `${SKILLS[id].key} 키. ${desc}. 근접 무기를 들고 ${SKILLS[id].cooldown}초마다` });
 /** 개조는 해금에 딸려 열린다. */
 const withMods = (cat: CatId, x: Plain): Plain => {
@@ -32,17 +32,17 @@ const withMods = (cat: CatId, x: Plain): Plain => {
 
 const TABLE: Record<CatId, readonly Plain[]> = {
   melee: [u(1, '창·둔기', '창과 둔기를 만들고 써요'), u(5, '전투 도끼', '전투 도끼를 만들고 써요'), u(15, '검', '검을 만들고 써요'), act('slam', '둘레의 적을 때려 멀리 밀쳐요'), u(25, '대검', '대검을 만들고 써요'), act('rush', '앞으로 뛰며 지나는 적을 세게 베요'), u(35, '쌍검', '짧고 가장 빠른 쌍검을 만들고 써요'), u(45, '미늘창', '가장 길고 넓게 휩쓰는 미늘창을 만들고 써요'), act('whirl', `걸으면서 ${SKILLS.whirl.seconds}초 동안 돌며 둘레를 계속 베요`), act('star', '뛰어올라 떨어지며 넓은 곳을 내리쳐요. 떠 있는 동안 안 다쳐요')],
-  ranged: [u(1, '활', '활과 화살을 만들고 써요'), soon(10, '가시 화살', '맞은 적을 느리게 하는 화살'), soon(25, '꿰뚫는 화살', '화살이 적 하나를 더 꿰뚫어요'), soon(40, '연달아 쏘기', '한 번에 여러 발을 쏴요'), u(55, '석궁', '화살 하나로 줄지은 적을 꿰뚫는 석궁을 만들고 써요')],
-  defense: [u(10, '구르기 자주', `구르기 대기 −${pct(1 - COMBAT_FX.DASH)}%`), soon(20, '버티기', '맞아도 밀려나지 않아요'), soon(30, '시선 끌기', '둘레의 적이 나를 노려요'), act('parry', `맞기 직전에 누르면 ${SKILLS.parry.seconds}초 동안 막고, 막으면 둘레의 적을 되받아쳐요`), soon(55, '감싸기', '곁의 동료가 받을 피해를 대신 받아요')],
-  survival: [soon(5, '날씨 견디기', '날씨에 더 오래 버텨요'), soon(15, '함정 보기', '숨은 함정이 보여요'), soon(25, '먼 지도', '지도가 더 멀리 밝혀져요'), u(45, '동물 길들이기', '힘 빠진 동물에게 먹이를 주면 한 마리가 따라다니며 도와요'), u(55, '타고 다니기', '길들인 동물을 타고 빨리 다녀요. J 키(터치는 버튼)')],
+  ranged: [u(1, '활', '활과 화살을 만들고 써요'), u(10, '가시 화살', `내 화살에 맞은 적이 ${ARROW_FX.SLOW_SECONDS}초 동안 느려져요`), u(25, '꿰뚫는 화살', '내 화살이 적 하나를 더 꿰뚫어요'), u(40, '연달아 쏘기', `화살 하나를 쏠 때 곁으로 두 발이 더 나가요 (힘 ${pct(ARROW_FX.VOLLEY)}%)`), u(55, '석궁', '화살 하나로 줄지은 적을 꿰뚫는 석궁을 만들고 써요')],
+  defense: [u(10, '구르기 자주', `구르기 대기 −${pct(1 - COMBAT_FX.DASH)}%`), u(20, '버티기', '맞아도 밀려나지 않고, 캐던 것이 끊기지 않아요'), u(30, '시선 끌기', '달려드는 적이 멀리서도 나부터 노려요'), act('parry', `맞기 직전에 누르면 ${SKILLS.parry.seconds}초 동안 막고, 막으면 둘레의 적을 되받아쳐요`), u(55, '감싸기', `${GUARD_FX.RADIUS}칸 안 동료가 받을 피해를 대신 받아요 (내 체력이 ${pct(GUARD_FX.MIN_HP)}% 넘을 때)`)],
+  survival: [u(5, '날씨 견디기', `날씨에 ${pct(SURVIVAL_FX.WEATHER - 1)}% 더 오래 버텨요`), u(15, '함정 보기', '함정 둘레에 빨간 고리가 보이고, 밟아도 피해 지나가요'), u(25, '먼 지도', `지도가 ${pct(SURVIVAL_FX.SIGHT - 1)}% 더 멀리 밝혀져요`), u(45, '동물 길들이기', '힘 빠진 동물에게 먹이를 주면 한 마리가 따라다니며 도와요'), u(55, '타고 다니기', '길들인 동물을 타고 빨리 다녀요. J 키(터치는 버튼)')],
   gather: [u(1, '나무·돌', '나무와 돌, 풀을 캐요'), u(10, '좋은 광석', '돌·광석에서 좋은 재료가 더 잘 나와요'), u(30, '한 번에 두 배', '직접 캔 것과 사체의 재료가 2배 (보스 부위·가끔 나오는 것 빼고)'), u(40, '흑철 캐기', '지하 2층 검은 굴의 흑철을 캐요'), u(50, '심층 광맥', '지하 3층 얼음 호수의 서리철을 캐요'), u(60, '전설 재료', '행성의 심장의 심장석을 캐요')],
   butcher: [u(1, '가죽', '사체에서 가죽을 발라내요'), u(5, '가죽 더 많이', '사체에서 가죽 +1'), u(15, '발톱·송곳니', '발톱 +1, 송곳니는 꼭 나옴'), u(20, '희귀 재료', '중장갑·공성 대장 사체에서 괴수 핵이 더 잘 나와요'), u(25, '보스 부위 더', '보스 전용 재료 +1'), u(35, '큰 짐승 손질', '바위등·불갈기·굴곰·서리뿔 사체의 재료가 하나씩 더 나와요')],
-  farm: [u(1, '텃밭', '텃밭에 곡물과 버섯을 키워요'), soon(10, '버섯밭', '버섯이 잘 자라는 밭'), soon(20, '거름', '밭에 거름을 줘요'), soon(30, '약초', '약초를 키워요'), soon(45, '큰 텃밭', '한 번에 많이 거두는 밭')],
+  farm: [u(1, '텃밭', '텃밭에 곡물과 버섯을 키워요'), u(10, '버섯밭', '버섯만 빨리, 두 배로 거두는 밭을 만들어요'), u(20, '거름', `풀 ${PLOT.RICH_FIBER}개를 들고 밭을 우클릭하면 ${PLOT.RICH_HARVESTS}번 더 많이 거둬요`), u(30, '약초', '밭을 우클릭해 약초를 골라 키워요. 먹으면 상처가 낫고 요리에도 들어가요'), u(45, '큰 텃밭', `텃밭 ${PLOT.BIG_YIELD}칸만큼 거두는 2×2 밭을 만들어요`)],
   smith: [u(1, '돌 도구', '곡괭이·벌목 도끼·칼·삽·렌치를 만들어요'), u(CRAFT_FX.KEEN_AT, '특성 살리기', `만든 무기·도구·옷·화살의 특성이 ${pct(CRAFT_FX.KEEN - 1)}% 더 세요`), u(CRAFT_FX.SLOT_AT, '특성 칸 추가', '골라 만들 때 특성만 얹는 재료를 하나 더 넣어요 (무기·도구·옷)'), u(55, '보스 무기', '보스의 부위로 괴수검을 만들어요. 부위마다 다른 힘이 깃들어요'), u(CRAFT_FX.MASTER_AT, '걸작', `무기·도구·옷을 다 만들면 ${pct(MASTERWORK.CHANCE)}% 확률로 더 세고 오래가는 걸작이 돼요`)],
   process: [u(5, '나무·끈 손질', '나무를 다듬고 끈을 꼬아요'), u(10, '돌 갈기·청동', '돌을 갈고 청동을 녹여요'), u(15, '무두질·강철', '가죽을 무두질하고 강철을 두드려요'), u(45, '흑철 벼리기', '흑철을 석탄과 벼려 더 강한 흑철판을 만들어요')],
   tailor: [u(1, '가죽옷', '가죽옷을 만들어요'), u(10, '배낭', '원정 배낭을 만들어요'), u(15, '갑옷', '갑옷을 만들어요'), u(25, '핵 갑옷', '핵 갑옷을 만들어요'), u(35, '모자·장갑', '모자는 덜 다치고, 장갑은 빨리 캐요'), u(40, '신발', '더 빨리 걸어요'), u(50, '탐험복', '두 날씨를 함께 막는 옷이에요')],
   build: [u(1, '수리', '다친 건물을 고쳐요'), u(BUILD_FX.QUICK, '빠른 수리', `고치는 양 +${pct(BUILD_FX.REPAIR - 1)}%`), u(BUILD_FX.TRAP, '함정 손보기', '가시 피해 2배, 늪은 더 느리게. 놓을 때 저절로, 있던 것은 우클릭'), u(BUILD_FX.STRONG, '튼튼한 건물', `내가 지은 건물 체력 +${pct(BUILD_FX.STURDY - 1)}%`), u(BUILD_FX.SAVE, '재료 덜 듦', `건물을 만들 때 재료 −${pct(1 - BUILD_FX.THRIFT)}%`), u(BUILD_FX.TUNE, '포탑 손보기', `포탑 피해 +${pct(BUILD_FX.TURRET - 1)}%. 놓을 때 저절로, 있던 것은 우클릭`), u(BUILD_FX.FORTIFY, '코어 강화', `코어 창에서 코어 체력 +${pct(BUILD_FX.CORE - 1)}% (한 번)`), u(BUILD_FX.THROWER, '투석 함정', '연결기 없이 가까운 떼에 돌을 던지는 함정을 만들어요'), u(BUILD_FX.STEEL, '강철 벽', '강화 벽보다 두 배 가까이 튼튼한 벽을 만들고, 있던 벽도 바꿔요'), u(BUILD_FX.STEAM, '증기 포탑', '가까운 적을 한꺼번에 밀쳐 내는 포탑을 만들어요'), u(BUILD_FX.OUTPOST, '전초기지 강화', '전초기지 창에서 채굴형과 요새형을 함께 갖춰요'), u(BUILD_FX.SPECIAL, '포탑 특화', '포탑마다 연사·강타·장거리 가운데 하나를 골라요. 포탑을 우클릭'), u(BUILD_FX.GREAT_WALL, '거대 방벽', '네 칸을 한 덩어리로 막는 가장 튼튼한 벽을 만들어요')],
-  cook: [u(1, '기본 요리', '빵·스튜를 만들고 고기를 구워요'), u(10, '말린 고기', '고기를 말려요. 요리에 넣으면 효과가 오래가요'), soon(20, '도시락', '들고 나가 먹는 든든한 도시락'), soon(35, '팀 냄비', '곁의 동료도 함께 먹는 냄비'), soon(50, '특식', '가장 좋은 효과의 음식')],
+  cook: [u(1, '기본 요리', '빵·스튜를 만들고 고기를 구워요'), u(10, '말린 고기', '고기를 말려요. 요리에 넣으면 효과가 오래가요'), u(20, '도시락', '원정 도시락을 만들어요. 금방 먹고 빨리 걸어요'), u(35, '팀 냄비', '곁의 동료도 함께 먹는 냄비 요리를 만들어요'), u(50, '특식', '여러 효과가 한꺼번에 듣는 가장 좋은 음식을 만들어요')],
 };
 
 /** 강화 두 갈래: 한 단계마다의 크기와 설명. 다섯 단계를 다 찍은 값이 기획서의 표다. */
@@ -69,7 +69,7 @@ export interface EnhSpec { readonly name: string; readonly each: number; readonl
 
 export interface SkillNode {
   readonly id: string; readonly cat: CatId; readonly kind: 'unlock' | 'a' | 'b'; /** 필요한 분류 레벨이자 창의 줄. */ readonly level: number;
-  readonly step: number; readonly cost: number; readonly minutes: number; readonly name: string; readonly desc: string; readonly soon?: true; readonly key?: string; /** 먼저 배워야 하는 칸. */ readonly prev?: string;
+  readonly step: number; readonly cost: number; readonly minutes: number; readonly name: string; readonly desc: string; readonly key?: string; /** 먼저 배워야 하는 칸. */ readonly prev?: string;
 }
 /** 강화가 놓이는 줄: 첫째는 5·15 …, 둘째는 10·20 …. */
 const ENH_ROWS = { a: [5, 15, 25, 35, 45], b: [10, 20, 30, 40, 50] } as const;
@@ -78,8 +78,8 @@ export const NODES: readonly SkillNode[] = CAT_IDS.flatMap((cat) => {
   let prev: string | undefined;
   const unlocks = TABLE[cat].map((plain): SkillNode => {
     const x = withMods(cat, plain), id = `${cat}:${x.level}`, row = x.level / 5 - 1;
-    const made: SkillNode = { id, cat, kind: 'unlock', level: x.level, step: 0, cost: unlockCost(x.level), minutes: x.level > 1 ? BIG_TIME[row]! : 0, name: x.name, desc: x.desc, ...(x.soon ? { soon: x.soon } : {}), ...(x.key ? { key: x.key } : {}), ...(prev && x.level > 1 ? { prev } : {}) };
-    if (x.level > 1 && !x.soon) prev = id;
+    const made: SkillNode = { id, cat, kind: 'unlock', level: x.level, step: 0, cost: unlockCost(x.level), minutes: x.level > 1 ? BIG_TIME[row]! : 0, name: x.name, desc: x.desc, ...(x.key ? { key: x.key } : {}), ...(prev && x.level > 1 ? { prev } : {}) };
+    if (x.level > 1) prev = id;
     return made;
   });
   const enh = (['a', 'b'] as const).flatMap((kind, side) => ENH_ROWS[kind].map((level, i): SkillNode => ({
@@ -126,12 +126,11 @@ export const perkOf = (b: BookState, cat: CatId, side: 0 | 1): number => Math.ro
 export const spentOf = (b: BookState): number => [...b.learned, ...b.queue.map(([n]) => n)].reduce((sum, id) => sum + (BY_ID.get(id)?.cost ?? 0), 0);
 export const pointsLeft = (b: BookState, playerLevel: number): number => Math.max(0, BOOK.POINTS * playerLevel - spentOf(b));
 
-export type LearnBlock = 'done' | 'soon' | 'level' | 'order' | 'points' | 'full';
+export type LearnBlock = 'done' | 'level' | 'order' | 'points' | 'full';
 const atOnce = (b: BookState, x: SkillNode): boolean => (!x.minutes || (b.gift ?? 0) >= x.cost) && (!x.prev || isLearned(b, x.prev));
 export function learnBlock(b: BookState, catLevel: number, playerLevel: number, id: string): LearnBlock | null {
   const x = skillNode(id);
   if (!x || !x.cost || isLearned(b, id) || isQueued(b, id)) return 'done';
-  if (x.soon) return 'soon';
   if (catLevel < x.level) return 'level';
   if (x.prev && !isLearned(b, x.prev) && !isQueued(b, x.prev)) return 'order';
   if (x.cost > pointsLeft(b, playerLevel)) return 'points';

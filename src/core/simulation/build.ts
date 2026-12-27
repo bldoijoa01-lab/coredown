@@ -21,6 +21,8 @@ export interface BuildingSpec {
   readonly bench?: 2 | 3;
   /** 만드는 사람에게 필요한 건설 스탯 칸. 만든 것은 누구나 놓는다. */
   readonly need?: number;
+  /** 만드는 사람에게 필요한 농사 해금. */
+  readonly farm?: number;
   /** 만드는 데 드는 고대 칩. */
   readonly chips?: number;
   /** 목록 아이콘과 포신의 색. */
@@ -32,7 +34,7 @@ export const DIRECT_BUILDINGS: ReadonlySet<string> = new Set(['workshop']);
 /** 제작소에서 하나를 만드는 데 걸리는 초. */
 export const BUILD_SECONDS: Record<string, number> = { mortar: 60, discharge_coil: 40, laser: 120, shield: 120, gate: 3, spikes: 5, bog: 5, repair_tower: 40, watchtower: 40, electric_fence: 10, workshop_adv: 40, workshop_elite: 120, rocket: 120,
   connector: 3, armored_connector: 3, wood_wall: 3, stone_wall: 3, reinforced_wall: 3, torch: 3,
-  chest: 10, miner: 15, gatherer: 15, turret: 15, planter: 15,
+  chest: 10, miner: 15, gatherer: 15, turret: 15, planter: 15, mushroom_bed: 20, big_garden: 40,
   furnace: 40, ammo: 40, cannon: 40, lab: 40, assembler: 40,
   great_wall: 120, steam_turret: 120, frost: 120, flame: 120, sniper: 120, outpost: 120,
 };
@@ -147,6 +149,8 @@ export const BUILDINGS: readonly BuildingSpec[] = [
   { id: 'outpost', bench: 2, item: ItemId.OutpostItem, size: size(3, 3), object: TileObjectType.OutpostCore, name: '전초기지', icon: ItemId.OutpostItem, cost: [c(ItemId.Wood, 60), c(ItemId.Stone, 60), c(ItemId.IronIngot, 5)], desc: '먼 지역에 세우면 그곳의 광맥이 드러나고, 코어와 순간이동해요' },
   { id: 'rocket', bench: 3, item: ItemId.RocketPadItem, size: size(3, 3), object: TileObjectType.RocketPad, name: '탈출 로켓', icon: ItemId.RocketPadItem, cost: [c(ItemId.Stone, 100), c(ItemId.IronIngot, 40)], desc: '우주 시대에 지어요. 부품 다섯을 조립해 행성을 떠나요' },
   { id: 'planter', item: ItemId.PlanterItem, object: TileObjectType.Planter, name: '텃밭', icon: ItemId.PlanterItem, cost: [c(ItemId.Wood, 10), c(ItemId.Stone, 5)], desc: '이어 두면 작물이 저절로 창고에 쌓여요. 해가 지면 팀이 밤참을 먹어요' },
+  { id: 'mushroom_bed', farm: 10, item: ItemId.MushroomBedItem, object: TileObjectType.MushroomBed, name: '버섯밭', icon: ItemId.MushroomBedItem, cost: [c(ItemId.Wood, 25), c(ItemId.Stone, 10)], desc: '버섯만 키워요. 텃밭보다 빨리, 두 배로 거둬요. 연결기가 닿아야 해요' },
+  { id: 'big_garden', farm: 45, item: ItemId.BigGardenItem, size: size(2, 2), object: TileObjectType.BigGarden, name: '큰 텃밭', icon: ItemId.BigGardenItem, cost: [c(ItemId.Wood, 60), c(ItemId.Stone, 40), c(ItemId.IronIngot, 5)], desc: '한 번에 텃밭 네 칸만큼 거둬요. 연결기가 닿아야 해요' },
 ];
 
 /** 손에 든 것이 건물이면 그 건물. */

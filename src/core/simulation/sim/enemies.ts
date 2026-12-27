@@ -1,3 +1,4 @@
+import { GUARD_FX } from '../skills';
 import { BALANCE } from '../../config/balance';
 import { ItemId } from '../../items/itemTypes';
 import { tileKey, type TileCoord } from '../../world/coords';
@@ -357,7 +358,8 @@ export abstract class SimEnemies extends SimClimate {
           if (pl.layer !== e.layer) continue;
           const pdx = pl.x - e.x;
           const pdy = pl.y - e.y;
-          const pDistSq = pdx * pdx + pdy * pdy;
+          // 시선 끌기를 배운 사람은 더 가까이 있는 것처럼 보인다.
+          const pDistSq = (pdx * pdx + pdy * pdy) * (this.hasUnlock('defense', GUARD_FX.TAUNT_AT, pl.id) ? GUARD_FX.TAUNT_WEIGHT : 1);
           if (pDistSq <= bestAggroSq) {
             bestAggroSq = pDistSq;
             targetPlayer = pl;

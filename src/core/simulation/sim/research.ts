@@ -37,6 +37,8 @@ export abstract class SimResearch extends SimGrowth {
   public lockedBy(buildingId: string, playerId = this.localPlayerId): string | null {
     const stat = this.nights ? findBuilding(buildingId)?.need : undefined;
     if (stat && !this.hasUnlock('build', stat, playerId)) return `건설 ‘${unlockName('build', stat)}’ 칸`;
+    const farm = this.nights ? findBuilding(buildingId)?.farm : undefined;
+    if (farm && !this.hasUnlock('farm', farm, playerId)) return `농사 ‘${unlockName('farm', farm)}’ 칸`;
     const need = this.nights ? researchFor(buildingId) : undefined;
     // 구조도: 대포·돌 벽·탄약 공장·연구소는 첫 업그레이드, 화살 포탑은 두 번째 업그레이드 뒤에 열린다.
     const core = this.nights ? CORE_LEVEL_LOCKS[buildingId] : undefined;

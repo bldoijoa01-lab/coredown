@@ -183,7 +183,7 @@ export abstract class SimGrowth extends SimSpawning {
     (this.nights.disciplines ??= {})[`${id}:${p.name}`] = Math.min(catXpFor(CAT_TOP), Math.round((this.catXp(id, p.id) + amount) * 100) / 100);
     const now = this.catLevel(id, p.id);
     if (now <= before) return;
-    const near = nodesOf(id).filter((o) => o.kind === 'unlock' && !o.soon && o.level > before && o.level <= now && !this.hasUnlock(id, o.level, p.id)).map((o) => `‘${o.name}’`);
+    const near = nodesOf(id).filter((o) => o.kind === 'unlock' && o.level > before && o.level <= now && !this.hasUnlock(id, o.level, p.id)).map((o) => `‘${o.name}’`);
     if (near.length || now % 5 === 0) this.emitToast(`${CATS[id].icon} ${CATS[id].name} ${now}!${near.length ? ` 스킬 창에서 ${near.join(', ')}을(를) 배울 수 있는 레벨이 됐어요` : ''}`, p.id);
   }
 

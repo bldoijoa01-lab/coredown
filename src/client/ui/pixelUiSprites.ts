@@ -632,6 +632,18 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
     case ItemId.MinerPie:
       p(ctx, 3, 8, 10, 5, '#c9914a'); p(ctx, 4, 6, 8, 3, '#e8b56a'); p(ctx, 6, 7, 1, 2, '#8a5a34'); p(ctx, 9, 7, 1, 2, '#8a5a34');
       break;
+    case ItemId.Herb:
+      p(ctx, 7, 7, 2, 7, '#3f8a5a'); p(ctx, 3, 6, 4, 3, '#5fc98a'); p(ctx, 9, 5, 4, 3, '#5fc98a'); p(ctx, 6, 2, 4, 3, '#fff2b8');
+      break;
+    case ItemId.FieldMeal:
+      p(ctx, 2, 7, 12, 7, '#d8a24a'); p(ctx, 2, 7, 12, 2, '#f0c878'); p(ctx, 7, 4, 2, 10, '#7a4a2a'); p(ctx, 4, 3, 8, 2, '#8a5a34');
+      break;
+    case ItemId.TeamPot:
+      p(ctx, 2, 7, 12, 7, '#8a4a34'); p(ctx, 1, 6, 14, 2, '#c07a50'); p(ctx, 3, 5, 10, 2, '#e8b05a'); p(ctx, 5, 1, 1, 3, '#cfd8d5'); p(ctx, 8, 0, 1, 4, '#cfd8d5'); p(ctx, 11, 1, 1, 3, '#cfd8d5');
+      break;
+    case ItemId.Feast:
+      p(ctx, 1, 11, 14, 3, '#d9e4ea'); p(ctx, 3, 7, 10, 4, '#b0603a'); p(ctx, 5, 5, 6, 2, '#e8c050'); p(ctx, 4, 9, 2, 2, '#6fbf73'); p(ctx, 10, 8, 2, 2, '#c65a5a'); p(ctx, 7, 2, 2, 3, '#ffe58a');
+      break;
     case ItemId.Lunchbox:
       p(ctx, 2, 6, 12, 8, '#c65a5a'); p(ctx, 2, 9, 12, 1, '#8a3a3a'); p(ctx, 6, 4, 4, 2, '#d9e4ea'); p(ctx, 7, 8, 2, 3, '#ffe58a');
       break;
@@ -1398,6 +1410,8 @@ const ITEM_VARIANTS: Partial<Record<ItemId, readonly [ItemId, string]>> = {
   [ItemId.MortarItem]: [ItemId.TurretItem, '#d8a35c'],
   [ItemId.LaserItem]: [ItemId.TurretItem, '#ff4ad0'],
   [ItemId.ShieldTowerItem]: [ItemId.RelayItem, '#58c8ff'],
+  [ItemId.MushroomBedItem]: [ItemId.PlanterItem, '#7ff0d8'],
+  [ItemId.BigGardenItem]: [ItemId.PlanterItem, '#e8c050'],
   [ItemId.Detector]: [ItemId.RelayItem, '#6fe0a0'],
   [ItemId.SignalBeacon]: [ItemId.RelayItem, '#ff6b6b'],
   [ItemId.RocketBoots]: [ItemId.JetBoots, '#ff8a4a'],

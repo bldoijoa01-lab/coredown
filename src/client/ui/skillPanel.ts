@@ -152,7 +152,7 @@ export class SkillPanel {
     }
     text.append(x.kind === 'unlock' ? x.name : x.name.replace(/ \d+$/, ''));
     if (queued === 0) { const left = el('i'); left.dataset.end = String(book.queue[0]![1]); under.append(left); }
-    else under.textContent = open ? (x.cost ? '배움' : '누구나') : queued > 0 ? `${queued + 1}번째` : x.soon ? '곧 열려요' : `${x.cost}점`;
+    else under.textContent = open ? (x.cost ? '배움' : '누구나') : queued > 0 ? `${queued + 1}번째` : `${x.cost}점`;
     text.append(under);
     cell.append(icon, text);
     cell.dataset.key = x.id;
@@ -174,7 +174,7 @@ export class SkillPanel {
     } else {
       const book = sim.bookOf(), queued = book.queue.find(([n]) => n === x.id), open = x.cost === 0 || isLearned(book, x.id), block = sim.bookBlock(x.id);
       const title = el('b', '', x.name);
-      if (!open && !queued && !x.soon) title.append(el('small', '', `${CATS[x.cat].name} ${x.level} · ${x.cost}점 · ${(book.gift ?? 0) >= x.cost || !x.minutes ? '바로 열려요' : `연구 ${spanText(x.minutes * 60_000)}`}`));
+      if (!open && !queued) title.append(el('small', '', `${CATS[x.cat].name} ${x.level} · ${x.cost}점 · ${(book.gift ?? 0) >= x.cost || !x.minutes ? '바로 열려요' : `연구 ${spanText(x.minutes * 60_000)}`}`));
       text.append(title, el('span', '', word(x.desc)));
       line.append(text);
       if (queued) line.append(button('', '연구 취소', () => this.on.act('cancel', x.id)));
@@ -193,7 +193,7 @@ export class SkillPanel {
       else {
         const prev = skillNode(x.prev);
         const why: Record<LearnBlock, string> = {
-          done: '', soon: '아직 만드는 중이에요', level: `${CATS[x.cat].name} 레벨 ${x.level}이 필요해요 (지금 ${sim.catLevel(x.cat)})`, order: `앞의 ‘${prev?.name ?? ''}’을(를) 먼저 배워요`,
+          done: '', level: `${CATS[x.cat].name} 레벨 ${x.level}이 필요해요 (지금 ${sim.catLevel(x.cat)})`, order: `앞의 ‘${prev?.name ?? ''}’을(를) 먼저 배워요`,
           points: `스킬 포인트 ${x.cost}점이 필요해요 (남은 ${sim.skillPoints()})`, full: `연구는 ${BOOK.QUEUE}개까지 줄 세워요`,
         };
         if (block) text.append(el('span', 'why', why[block]));
