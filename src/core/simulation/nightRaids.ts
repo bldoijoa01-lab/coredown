@@ -1,7 +1,8 @@
 import { cloneAbility, type AbilityState } from './abilities';
 import type { PetRecord } from './pets';
-import { cloneTree, renumberTree, type TreeState } from './statTree';
 import type { UsedLot } from '../items/materialLevel';
+import { cloneBook, type BookState } from './skillBook';
+import type { CatId } from './skillCats';
 import type { StatId } from './skills';
 import type { Forge } from '../items/itemTypes';
 import type { ExpeditionSite } from './expeditions';
@@ -159,9 +160,11 @@ export interface NightState {
   /** 스킬 12분류의 경험. 키는 `분류:이름`. */
   disciplines?: Record<string, number>;
   /** 고른 직업. 키는 `job:이름`이다. 이 칸이 없으면 스탯 전의 저장이다. */
-  jobs?: Record<string, StatId>;
+  jobs?: Record<string, CatId | StatId>;
   /** 스탯 트리. 키는 `tree:이름`이다. 이 칸이 없으면 트리 전의 저장이다. */
-  trees?: Record<string, TreeState>;
+  trees?: Record<string, unknown>;
+  /** 배운 것과 연구 줄. 키는 `book:이름`. 이 칸이 없으면 네 스탯의 저장이다. */
+  books?: Record<string, BookState>;
   /** 캐릭터 능력치(`able:이름`). */
   abilities?: Record<string, AbilityState>;
   /** 이름마다 길들인 동물. 키는 `pet:이름`. */
@@ -202,11 +205,11 @@ export interface WorkOrder {
 
 export const createNights = (): NightState => ({
   night: 1, planned: false, started: false, attacks: [], waves: 0, sent: 0, noise: 0, remaining: 0, hold: 0,
-  damaged: false, raided: false, lost: false, killsAt: 0, cards: [], dawn: null, jobs: {}, lessons: {}, trees: {}, levels: {},
+  damaged: false, raided: false, lost: false, killsAt: 0, cards: [], dawn: null, jobs: {}, lessons: {}, books: {}, levels: {},
 });
 
 export const cloneNights = (n: NightState): NightState => ({
-  ...n, mastery: n.mastery && { ...n.mastery }, skills: n.skills && { ...n.skills }, stats: n.stats && { ...n.stats }, levels: n.levels && { ...n.levels }, disciplines: n.disciplines && { ...n.disciplines }, pets: n.pets && { ...n.pets }, jobs: n.jobs && { ...n.jobs }, lessons: n.lessons && { ...n.lessons }, trees: n.trees && Object.fromEntries(Object.entries(n.trees).map(([k, t]) => [k, cloneTree(t)])), abilities: n.abilities && Object.fromEntries(Object.entries(n.abilities).map(([k, a]) => [k, cloneAbility(a)])), razed: n.razed && { ...n.razed }, cheap: n.cheap && { ...n.cheap }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
+  ...n, mastery: n.mastery && { ...n.mastery }, skills: n.skills && { ...n.skills }, stats: n.stats && { ...n.stats }, levels: n.levels && { ...n.levels }, disciplines: n.disciplines && { ...n.disciplines }, pets: n.pets && { ...n.pets }, jobs: n.jobs && { ...n.jobs }, lessons: n.lessons && { ...n.lessons }, books: n.books && Object.fromEntries(Object.entries(n.books).map(([k, b]) => [k, cloneBook(b)])), abilities: n.abilities && Object.fromEntries(Object.entries(n.abilities).map(([k, a]) => [k, cloneAbility(a)])), razed: n.razed && { ...n.razed }, cheap: n.cheap && { ...n.cheap }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
     kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o, ...(o.forge ? { forge: { ...o.forge, mats: [...o.forge.mats], ...(o.forge.part ? { part: { ...o.forge.part } } : {}) } } : {}) })), workshops: n.workshops && [...n.workshops],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
     outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events), sites: n.sites?.map((s) => ({ ...s })),
@@ -219,7 +222,6 @@ export function resumeNights(saved: NightState): NightState {
   const n = cloneNights(saved);
   if (n.started && n.remaining > 0 && n.sent > 0) { n.sent -= 1; n.hold = 10; }
   n.remaining = 0;
-  if (n.trees) for (const [key, tree] of Object.entries(n.trees)) n.trees[key] = renumberTree(tree);
   return n;
 }
 
@@ -346,7 +348,7 @@ export function attackCount(attack: NightAttack, scale: number, noise: number, a
 /** k번째 차수의 몫. 나머지는 뒤 차수로 몰려 마지막이 가장 크다. */
 export const waveShare = (total: number, waves: number, k: number): number => Math.floor(total / waves) + (k >= waves - (total % waves) ? 1 : 0);
 
-const GROWTH = ['stats', 'levels', 'disciplines', 'jobs', 'lessons', 'trees', 'abilities', 'skills', 'pets', 'mastery'] as const;
+const GROWTH = ['stats', 'levels', 'disciplines', 'jobs', 'lessons', 'trees', 'books', 'abilities', 'skills', 'pets', 'mastery'] as const;
 const ownerOf = (key: string): string => key.slice(key.indexOf(':') + 1);
 /** 그 이름으로 쌓은 스탯·레벨·직업·트리·배우기·숙련이 있는지. */
 export const hasGrowth = (n: NightState, name: string): boolean => GROWTH.some((k) => Object.keys(n[k] ?? {}).some((key) => (k === 'mastery' ? key : ownerOf(key)) === name));
@@ -359,7 +361,7 @@ export function carryGrowth(n: NightState, from: string, to: string, keep = fals
     out[k] = Object.fromEntries(Object.entries(all).flatMap(([key, value]) => {
       if ((k === 'mastery' ? key : ownerOf(key)) !== from) return [[key, value]];
       const moved = [key.slice(0, key.length - from.length) + to, value];
-      return keep ? [[key, value], k === 'trees' ? [moved[0], cloneTree(value as TreeState)] : k === 'abilities' ? [moved[0], cloneAbility(value as AbilityState)] : moved] : [moved];
+      return keep ? [[key, value], k === 'books' ? [moved[0], cloneBook(value as BookState)] : k === 'abilities' ? [moved[0], cloneAbility(value as AbilityState)] : moved] : [moved];
     }));
   }
   return out as unknown as NightState;

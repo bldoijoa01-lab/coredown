@@ -265,7 +265,7 @@ export function foodFor(stack: ItemStack): { fullness: number; buff?: FoodBuff; 
   const heal = forge ? base.fullness - 12 + forge.mats.reduce((sum, id) => sum + (MEALS[id]?.heal ?? 6), 0) : base.fullness;
   const keep = forge ? Math.max(...forge.mats.map((id) => MEALS[id]?.keep ?? 1)) : 1;
   const up = (forge?.cook ?? 1) - 1;
-  return { fullness: Math.round(heal * (1 + QUALITY.FOOD * (lv - 1)) * (1 + SKILL_FX.COOK_HEAL * up)), ...(base.buff ? { buff: base.buff } : {}), seconds: Math.round(SATIETY.BUFF_SECONDS * keep * (1 + QUALITY.BUFF * (lv - 1)) * (1 + SKILL_FX.COOK_KEEP * up)) };
+  return { fullness: Math.round(heal * (1 + QUALITY.FOOD * (lv - 1)) * (1 + SKILL_FX.COOK_HEAL * up + (forge?.chef?.[1] ?? 0))), ...(base.buff ? { buff: base.buff } : {}), seconds: Math.round(SATIETY.BUFF_SECONDS * keep * (1 + QUALITY.BUFF * (lv - 1)) * (1 + SKILL_FX.COOK_KEEP * up + (forge?.chef?.[0] ?? 0))) };
 }
 
 /** 그 물건에서 실제로 듣는 특성만 적은 설명. 무기는 TRAIT_EFFECTS를 그대로 쓴다. */

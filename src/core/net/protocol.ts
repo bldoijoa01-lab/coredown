@@ -80,7 +80,7 @@ export type PlayerAction =
   | { type: 'repair_weapon'; slot: number }
   | { type: 'modify'; slot: number; mod: string; lv: number }
   | { type: 'choose_job'; job: string }
-  | { type: 'tree'; act: string; node?: number }
+  | { type: 'book'; act: string; id: string }
   | { type: 'ability'; act: string; id?: string }
   | { type: 'skip_lesson' }
   | { type: 'enter_training' }

@@ -22,7 +22,9 @@ import {
 import { offsetTile, tileEquals, tileKey, type TileCoord } from '../../world/coords';
 import { GroundType, TileObjectType } from '../../world/types';
 import { BOSS } from '../bosses';
-import { GATHER_FX, thriftCost, SKILL_FX, STAT_XP, carcassCut, unlockName } from '../skills';
+import { GATHER_FX, thriftCost, STAT_XP } from '../skills';
+import { unlockName, unlockText } from '../skillBook';
+import type { CatId } from '../skillCats';
 import {
   bodyTools,
   emptied,
@@ -56,6 +58,9 @@ import { TOOL_GEAR_FX, isToolGear } from '../tools';
 import { CHEST_INVENTORY_SLOTS, isPlayerBuiltStructure, ORES, razeKey, layerTop, TOOL_SPENT, digPower } from './shared';
 import { SimCore } from './core';
 
+/** 채집 덤의 레벨이 어느 분류의 해금인지. */
+const PERK_CAT: Partial<Record<number, CatId>> = { [GATHER_FX.HIDE_AT]: 'butcher', [GATHER_FX.ORE_AT]: 'gather', [GATHER_FX.CLAW_AT]: 'butcher', [GATHER_FX.RARE_AT]: 'butcher', [GATHER_FX.BOSS_AT]: 'butcher', [GATHER_FX.DOUBLE_AT]: 'gather', [GATHER_FX.BIG_AT]: 'butcher' };
+
 /** 채집과 철거, 재료 레벨. */
 export abstract class SimGathering extends SimCore {
   protected handlePrimaryActionFor(p: PlayerState, input: PlayerInputState): void {
@@ -66,7 +71,7 @@ export abstract class SimGathering extends SimCore {
       const weapon = weaponFor(held), need = this.useNeed(held, p.id);
       if (need) {
         // 아직 못 쓰는 무기를 들면 주먹으로 싸운다.
-        if (input.primaryPressed) this.emitToast(`${craftedByItem(held.id)!.name}은(는) 스탯에서 ‘${unlockName(...need)}’ 칸을 열어야 쓸 수 있어요.`, p.id);
+        if (input.primaryPressed) this.emitToast(`${craftedByItem(held.id)!.name}은(는) 스킬 창에서 ${unlockText(...need)}을(를) 배워야 쓸 수 있어요.`, p.id);
         this.useWeaponFor(p, FIST);
       } else if (weapon) {
         this.useWeaponFor(p, weapon);
@@ -195,7 +200,7 @@ export abstract class SimGathering extends SimCore {
     const items = g && this.gatherInfo(g, playerId)?.items, y = items && sureOf(items).find((o) => o.id === id && leftOf(o, g.got) > 0);
     if (!g || !items || !y || g.pick === id) return false;
     const lock = this.gatherLock(y, playerId);
-    if (lock?.endsWith('칸')) { this.emitToast(`${getItemDefinition(id).displayName}: 스탯에서 ${lock}을 열어야 캘 수 있어요.`, playerId); return false; }
+    if (lock?.endsWith('칸')) { this.emitToast(`${getItemDefinition(id).displayName}: 스킬 창에서 ${lock.slice(0, -2)}을(를) 배워야 캘 수 있어요.`, playerId); return false; }
     if (lock) { this.emitToast(`${getItemDefinition(id).displayName}: ${lock}${/[삽칼]$/.test(lock) ? '이' : '가'} 있어야 캘 수 있어요. C의 ‘골라 만들기’에서 만들어요.`, playerId); return false; }
     g.pick = id;
     g.left = g.total = unitSeconds(items, g.base);
@@ -219,7 +224,7 @@ export abstract class SimGathering extends SimCore {
     else {
       const slot = this.toolSlotFor(p, { tool: ToolKind.Knife }), knife = slot < 0 ? null : toolFor(p.inventory.getSlot(slot));
       const cut = knife ? Math.max(0.5, Math.min(1.5, (getItemDefinition(ItemId.StoneKnife).miningPower / Math.max(1, knife.power)) * knife.pace)) : 1;
-      this.beginGather(p, body.id, null, TileObjectType.None, GATHER.CARCASS_SECONDS * cut * (1 - carcassCut(this.boostOf('gather', 0, p.id))));
+      this.beginGather(p, body.id, null, TileObjectType.None, GATHER.CARCASS_SECONDS * cut * this.gatherPace(p) * (1 - this.perk('butcher', 0, p.id)));
     }
     return true;
   }
@@ -233,7 +238,7 @@ export abstract class SimGathering extends SimCore {
     const slot = this.toolSlotFor(p, { tool: toolOf(object), tier: getObjectDefinition(object).requiredToolTier }), tool = slot < 0 ? null : toolFor(p.inventory.getSlot(slot));
     const hits = Math.ceil(tile.objectHp / Math.max(10, (tool ? digPower(object, tool.power, tool.kind) : 10) * (p.foodBuff === 'pie' ? PIE_MINING_MULT : 1)));
     const seconds = Math.min(GATHER.MAX_SECONDS, Math.max(GATHER.MIN_SECONDS, hits * p.swingInterval * (tool?.pace ?? 1)));
-    this.beginGather(p, null, { ...target }, object, seconds * this.gatherPace(p) * (p.inventory.countOf(ItemId.SwiftGloves) > 0 ? GLOVES_COOLDOWN_MULT : 1));
+    this.beginGather(p, null, { ...target }, object, seconds * this.gatherPace(p) * (1 - this.perk('gather', 0, p.id)) * (p.inventory.countOf(ItemId.SwiftGloves) > 0 ? GLOVES_COOLDOWN_MULT : 1));
     return true;
   }
 
@@ -247,13 +252,12 @@ export abstract class SimGathering extends SimCore {
   public get dangerLevel(): number { return Math.min(SURFACE_TOP, 1 + Math.floor(((this.nights?.night ?? 1) - 1) / 5)); }
 
   /** 채집 창에 보여 줄 이름과 얻는 것. */
-  protected gatherPerk(playerId: string): (at: number) => boolean { return (at) => !!this.nights && this.hasUnlock('gather', at, playerId); }
+  protected gatherPerk(playerId: string): (at: number) => boolean { return (at) => !!this.nights && this.hasUnlock(PERK_CAT[at] ?? 'gather', at, playerId); }
 
   public gatherInfo(gather: GatherState, playerId = this.localPlayerId): { title: string; items: Yield[] } | null {
     if (gather.carcass !== null) {
       const body = this.carcasses.find((c) => c.id === gather.carcass);
-      const more = SKILL_FX.HUNT_CHANCE * this.boostOf('gather', 2, playerId);
-      return body ? { title: carcassName(body), items: bodyTools(perkYields(carcassYields(body.kind, body.leader, body.boss, body.how, body.rare).map((y) => (y.chance === undefined ? y : { ...y, chance: Math.min(1, y.chance + more) })), this.gatherPerk(playerId), body)) } : null;
+      return body ? { title: carcassName(body), items: bodyTools(perkYields(carcassYields(body.kind, body.leader, body.boss, body.how, body.rare), this.gatherPerk(playerId), body)) } : null;
     }
     return { title: getObjectDefinition(gather.object).displayName, items: this.tileYields(gather.object, playerId) };
   }
@@ -265,7 +269,7 @@ export abstract class SimGathering extends SimCore {
     if (def.primaryDrop !== ItemId.None) items.push({ id: def.primaryDrop, count: amount.primary });
     if (def.secondaryDrop !== ItemId.None) items.push({ id: def.secondaryDrop, count: amount.secondary });
     const fine = FINE_OF[def.primaryDrop];
-    if (fine !== undefined) items.push({ id: fine, count: 1, chance: GATHER.FINE_CHANCE + SKILL_FX.GATHER_FINE * this.boostOf('gather', 2, playerId) });
+    if (fine !== undefined) items.push({ id: fine, count: 1, chance: GATHER.FINE_CHANCE + this.perk('gather', 1, playerId) });
     return perkYields(tileTools(object, def.requiredToolTier, items), this.gatherPerk(playerId));
   }
 
@@ -309,9 +313,12 @@ export abstract class SimGathering extends SimCore {
     const slot = this.toolSlotFor(p, picked), lv = this.gatheredLevel(p, picked, body.lv ?? 1), got = (body.got ??= {});
     got[picked.id] = (got[picked.id] ?? 0) + 1;
     this.addStock(picked.id, 1, lv);
+    // 도축 ‘하나 더’.
+    const extra = this.perk('butcher', 1, p.id);
+    if (extra > 0 && this.nestRand(++this.gatherRolls + 3331, this.day) < extra) this.addStock(picked.id, 1, lv);
     this.emitToast(`채집 · ${getItemDefinition(picked.id).displayName} ${got[picked.id]}/${picked.count} (팀 창고)`, p.id);
     this.rollFinds(p, items, got, 1, body.lv ?? 1);
-    this.train(p, 'gather', (STAT_XP.GATHER * items.length) / unitCount(items), 'butcher');
+    this.train(p, 'butcher', (STAT_XP.GATHER * items.length) / unitCount(items));
     if (sureOf(items).some((y) => leftOf(y, got) > 0)) return;
     if (slot >= 0) this.wearDown(p, slot, p.inventory.getSlot(slot), TOOL_SPENT);
     this.carcasses.splice(this.carcasses.indexOf(body), 1);
@@ -324,7 +331,7 @@ export abstract class SimGathering extends SimCore {
     got[picked.id] = from + 1;
     this.gatherGot.set(tileKey(at), { object, got });
     const count = this.giveDrop(p, at, picked.id, from, from + 1, picked.count, picked.id === getObjectDefinition(object).primaryDrop, slot, false, this.gatheredLevel(p, picked, this.levelAt(at.x, at.y, at.layer)));
-    if (picked.scrap) this.train(p, 'gather', (STAT_XP.GATHER * GATHER.SCRAP_XP) / picked.count, 'gather');
+    if (picked.scrap) this.train(p, 'gather', (STAT_XP.GATHER * GATHER.SCRAP_XP) / picked.count);
     else this.rollFinds(p, items, got, 1, this.levelAt(at.x, at.y, at.layer));
     this.guideFlags.add('gather');
     const endless = this.isEndless(object);
@@ -397,11 +404,11 @@ export abstract class SimGathering extends SimCore {
         return far ? this.withBackpack(p, base) : base;
       };
       amount = grown(to) - grown(from);
-      this.train(p, 'gather', (STAT_XP.GATHER * (to - from)) / total, 'gather');
+      this.train(p, 'gather', (STAT_XP.GATHER * (to - from)) / total);
     }
     this.learnGather(p, id);
     if (primary && to >= total) {
-      const more = SKILL_FX.GATHER_BONUS * this.boostOf('gather', 1, p.id) + ABILITY_FX.LUCK_BONUS * this.ability('luck', p.id);
+      const more = ABILITY_FX.LUCK_BONUS * this.ability('luck', p.id);
       if (more > 0 && this.nestRand(++this.gatherRolls + 2203, this.day) < more) amount += 1;
       const held = slot < 0 ? null : p.inventory.getSlot(slot);
       if (held?.forge?.part) {

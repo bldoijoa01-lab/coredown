@@ -1,7 +1,7 @@
-/** 캐릭터 탭: 왼쪽은 지금 모습과 입은 것, 오른쪽은 스탯 넷과 요리 숙련. */
+/** 캐릭터 탭: 왼쪽은 지금 모습과 입은 것, 오른쪽은 플레이어 레벨과 12분류. */
 import { ANIMALS } from '../../core/simulation/wildlife';
 import { PET_HELP, petFood } from '../../core/simulation/pets';
-import { COOK, COOK_TOP, ItemId, PLAYER_LEVEL, levelXpFor, STATS, STAT_IDS, STAT_TOP, getItemDefinition, statXpFor, type GameSimulation } from '../../core';
+import { CATS, CAT_IDS, ItemId, PLAYER_LEVEL, levelXpFor, getItemDefinition, type GameSimulation } from '../../core';
 import { CLIMATES, shelterText, type Climate } from '../../core/simulation/climate';
 import { packFor, trimSlots, wearFor, forgeName, wearShelter, wornSlot } from '../../core/combat/forge';
 import type { Outfit } from '../../core/combat/outfit';
@@ -25,14 +25,14 @@ export function portrait(sim: GameSimulation, outfit: Outfit, facing: 'down' | '
   return canvas;
 }
 
-export const characterSignature = (sim: GameSimulation): string => `${Math.floor(sim.levelXp())}|${STAT_IDS.map((id) => Math.floor(sim.statXp(id))).join()}|${sim.cookXp()}|${sim.jobOf() ?? ''}|${JSON.stringify(sim.petOf())}|${sim.player.color}${sim.player.visorColor ?? ''}|${JSON.stringify(sim.treeOf())}`;
+export const characterSignature = (sim: GameSimulation): string => `${Math.floor(sim.levelXp())}|${CAT_IDS.map((id) => sim.catLevel(id)).join()}|${sim.jobOf() ?? ''}|${JSON.stringify(sim.petOf())}|${sim.player.color}${sim.player.visorColor ?? ''}|${sim.skillPoints()}`;
 
-export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void, openTree: () => void): HTMLElement {
+export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void, openSkills: () => void): HTMLElement {
   const body = el('div', 'craft-body character'), me = el('div', 'me'), looks = el('div', 'me-looks');
   looks.append(portrait(sim, sim.player.outfit), portrait(sim, sim.player.outfit, 'up'));
   me.append(looks);
   const job = sim.jobOf();
-  if (job) me.append(el('div', 'me-job', `직업 ${STATS[job].icon} ${STATS[job].name}`));
+  if (job) me.append(el('div', 'me-job', `직업 ${CATS[job].icon} ${CATS[job].name}`));
   else { const pick = el('button', 'me-job pick', '직업 고르기'); pick.type = 'button'; pick.onclick = chooseJob; me.append(pick); }
   const slots = sim.player.inventory.getSlotsSnapshot(), worn = slots[wornSlot(slots, sim.player.climate)];
   const row = (id: ItemId | null, name: string, note: string): void => {
@@ -64,21 +64,17 @@ export function renderCharacterPanel(sim: GameSimulation, chooseJob: () => void,
   crown.append(el('b', '', '⭐ 레벨'), el('b', 'level', String(lv)));
   whole.append(crown, meter(levelXpFor(lv), sim.levelXp(), lv < PLAYER_LEVEL.TOP ? levelXpFor(lv + 1) : undefined), el('small', '', `무엇을 해도 올라요. 레벨마다 최대 체력 +${PLAYER_LEVEL.HP}, 오를 때 체력이 가득 차요`));
   list.append(whole);
-  const points = sim.treePoints(), tree = el('button', `me-job pick${points ? '' : ' calm'}`, points ? `스탯 트리 · 포인트 ${points}` : '스탯 트리');
-  tree.type = 'button';
-  tree.onclick = openTree;
-  list.append(tree);
-  for (const id of STAT_IDS) {
-    const spec = STATS[id], level = sim.statLevel(id), card = el('div', `skill${job === id ? ' mine' : ''}`), top = el('div', 'skill-head');
-    top.append(el('b', '', `${spec.icon} ${spec.name}`), el('b', 'level', String(level)));
-    card.append(top, meter(statXpFor(level), sim.statXp(id), level < STAT_TOP ? statXpFor(level + 1) : undefined), el('small', '', spec.how));
-    list.append(card);
+  const points = sim.skillPoints(), open = el('button', `me-job pick${points ? '' : ' calm'}`, points ? `스킬 · 포인트 ${points}` : '스킬');
+  open.type = 'button';
+  open.onclick = openSkills;
+  const cats = el('div', 'me-cats');
+  for (const id of CAT_IDS) {
+    const cat = el('div', `me-cat${job === id ? ' mine' : ''}`);
+    cat.title = CATS[id].how;
+    cat.append(el('span', '', `${CATS[id].icon} ${CATS[id].name}`), el('b', '', String(sim.catLevel(id))));
+    cats.append(cat);
   }
-  const level = sim.cookLevel(), xp = sim.cookXp(), card = el('div', 'skill'), head = el('div', 'skill-head'), pips = el('span', 'skill-pips');
-  for (let i = 1; i <= COOK_TOP; i++) pips.append(el('i', i <= level ? 'on' : ''));
-  head.append(el('b', '', `${COOK.icon} 요리 숙련 ${level}단계`), pips);
-  card.append(head, meter(COOK.xp[level - 1]!, xp, COOK.xp[level]), el('small', '', level > 1 ? COOK.gains(level - 1) : COOK.how));
-  list.append(card);
+  list.append(open, cats);
   body.append(me, list);
   return body;
 }

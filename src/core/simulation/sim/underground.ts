@@ -22,7 +22,8 @@ import { TileObjectType } from '../../world/types';
 import { ANIMALS, WILD } from '../wildlife';
 import { PET, TAMABLE, petFood, petFoodName, petKey, type PetEntity, type PetRecord } from '../pets';
 import { BOSS, withParticle } from '../bosses';
-import { GATHER_FX, STAT_XP, unlockName } from '../skills';
+import { GATHER_FX, STAT_XP } from '../skills';
+import { unlockName } from '../skillBook';
 import { createTileWithObject } from '../../world/worldGenerator';
 import type { EnemyEntity, WildKind } from '../entities';
 import { PlayerState } from '../playerState';
@@ -140,11 +141,11 @@ export abstract class SimUnderground extends SimOutposts {
     if (!e || !way || way.up || e[way.floor.open]) return null;
     const { floor } = way, above = FLOORS[FLOORS.indexOf(floor) - 1];
     if (above && e[above.slain] === undefined) return `${floor.sealed} ${withParticle(above.boss, '을', '를')} 한 번 쓰러뜨려야 열려요.`;
-    return this.canOpenFloor(floor, playerId) ? null : `${floor.weak} 채집이나 전투 스탯이 ${floor.at.OPEN_AT}인 사람이 길을 열 수 있어요.`;
+    return this.canOpenFloor(floor, playerId) ? null : `${floor.weak} 채집·근접전·원거리 가운데 하나가 ${floor.at.OPEN_AT}인 사람이 길을 열 수 있어요.`;
   }
   /** 갱도를 열 만큼 자란 사람인가. */
   public canOpenFloor(floor: Floor, playerId = this.localPlayerId): boolean {
-    return Math.max(this.statLevel('gather', playerId), this.statLevel('combat', playerId)) >= floor.at.OPEN_AT;
+    return Math.max(this.catLevel('gather', playerId), this.catLevel('melee', playerId), this.catLevel('ranged', playerId)) >= floor.at.OPEN_AT;
   }
 
   protected rideShaft(p: PlayerState, at: TileCoord): void {
@@ -238,7 +239,7 @@ export abstract class SimUnderground extends SimOutposts {
 
   /** 길들일 수 있는 동물을 겨눴는지. 안내와 규칙이 같이 쓴다. */
   public tameTarget(p: PlayerState, aimX: number, aimY: number): EnemyEntity | null {
-    if (!this.nights || !this.hasUnlock('gather', GATHER_FX.TAME_AT, p.id)) return null;
+    if (!this.nights || !this.hasUnlock('survival', GATHER_FX.TAME_AT, p.id)) return null;
     return this.enemies.find((e) => e.wild && !e.lesson && !e.warden && TAMABLE.has(e.kind) && e.layer === p.layer
       && Math.hypot(e.x - aimX, e.y - aimY) <= e.radius + 0.6 && Math.hypot(e.x - p.x, e.y - p.y) <= PET.REACH) ?? null;
   }
@@ -262,14 +263,14 @@ export abstract class SimUnderground extends SimOutposts {
     (this.nights.pets ??= {})[petKey(p.name)] = { kind, lv: e.lv ?? 1 };
     this.dropPet(p.id);
     this.pets.push(this.petBody(p, { kind, lv: e.lv ?? 1 }, e.x, e.y));
-    this.train(p, 'gather', STAT_XP.KILL_BIG, 'survival');
+    this.train(p, 'survival', STAT_XP.KILL_BIG);
     this.emitToast(`${withParticle(name, '을', '를')} 길들였어요! 이제 따라다니며 도와요.${old ? ` ${withParticle(ANIMALS[old.kind].name, '은', '는')} 자연으로 돌아갔어요.` : ''}`, p.id);
     return true;
   }
 
   /** 탈 수 있는 내 동물이 곁에 있는지. 버튼과 안내가 같이 쓴다. */
   public canRide(p = this.player): boolean {
-    return p.isAlive && !!this.nights && this.hasUnlock('gather', GATHER_FX.RIDE_AT, p.id)
+    return p.isAlive && !!this.nights && this.hasUnlock('survival', GATHER_FX.RIDE_AT, p.id)
       && this.pets.some((o) => o.owner === p.id && o.layer === p.layer && Math.hypot(o.x - p.x, o.y - p.y) <= PET.RIDE_REACH);
   }
 
@@ -280,7 +281,7 @@ export abstract class SimUnderground extends SimOutposts {
     if (p.riding) { p.riding = false; return true; }
     if (!this.canRide(p)) {
       if (!this.petOf(p.id)) this.emitToast('길들인 동물이 있어야 탈 수 있어요.', p.id);
-      else if (!this.hasUnlock('gather', GATHER_FX.RIDE_AT, p.id)) this.emitToast(`채집 스탯에서 ‘${unlockName('gather', GATHER_FX.RIDE_AT)}’ 칸을 열면 탈 수 있어요.`, p.id);
+      else if (!this.hasUnlock('survival', GATHER_FX.RIDE_AT, p.id)) this.emitToast(`스킬 창에서 생존 ‘${unlockName('survival', GATHER_FX.RIDE_AT)}’을(를) 배우면 탈 수 있어요.`, p.id);
       return false;
     }
     p.riding = true;

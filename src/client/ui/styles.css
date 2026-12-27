@@ -2200,9 +2200,11 @@ button.dawn-card:active { transform:translateY(-4px); }
 .job-box h2 { margin:0; font-size:17px; font-weight:400; }
 .job-box p { margin:6px 0 14px; font-size:12px; line-height:1.6; color:#e6cfa6; word-break:keep-all; }
 .job-list { display:grid; grid-template-columns:repeat(4, 172px); gap:8px; }
-.job-list.one { grid-template-columns:minmax(0, 340px); }
-.job-list.one .unlocks { columns:2; }
-.job-list.one ~ footer, .job-box:has(.job-list.one) { max-width:380px; }
+.job-list.three { grid-template-columns:repeat(3, 172px); }
+.job-list.all { grid-template-columns:repeat(4, 150px); }
+.job-list.all .unlocks { display:none; }
+.unlocks { margin:8px 0 0; padding:0; list-style:none; font-size:11px; line-height:1.6; color:#e6cfa6; }
+.unlocks b { display:inline-block; width:22px; font-weight:400; color:#ffdb75; }
 .job-card { display:flex; flex-direction:column; align-items:stretch; padding:12px 12px 11px; font:inherit; color:inherit; text-align:left; border:0; background:#1d120c8c; cursor:pointer; touch-action:manipulation; }
 .job-card:hover { background:#1d120cc0; }
 .job-card.on { box-shadow:0 0 0 3px #ffdb75; }
@@ -2217,85 +2219,70 @@ button.dawn-card:active { transform:translateY(-4px); }
 .bag-stat { align-self:flex-start; margin:0 0 8px; padding:6px 12px; font:inherit; font-size:12px; color:#fff0cf; text-shadow:0 1px #1d120c; border:0; background:#1d120ca0; cursor:pointer; touch-action:manipulation; }
 .bag-stat.some, .me-job.pick:not(.calm) { color:#1d120c; text-shadow:none; background:#ffdb75; }
 .me-job.calm { color:#fff0cf; background:#1d120ca0; }
-.tree-panel .job-box { display:flex; flex-direction:column; padding:12px 16px; }
-.tree-panel header { display:flex; align-items:baseline; gap:12px; margin-bottom:10px; }
-.tree-points { font-weight:400; font-size:13px; color:#ffdb75; }
-.tree-panel header small { margin-left:auto; font-size:11px; color:#e6cfa6; }
-.tree-close { align-self:center; width:28px; height:28px; padding:0; font:inherit; font-size:16px; color:#fff0cf; border:0; background:#1d120ca0; cursor:pointer; touch-action:manipulation; }
-.tree-note { display:flex; align-items:center; gap:12px; margin-bottom:10px; padding:8px 10px; font-size:11px; line-height:1.6; background:#1d120c8c; word-break:keep-all; }
-.tree-note span { flex:1; }
-.tree-main { flex:1; min-height:0; display:flex; gap:10px; }
-.tree-tabs { flex:none; display:flex; flex-direction:column; gap:6px; width:100px; }
-.tree-tabs button { position:relative; flex:1; display:flex; flex-wrap:wrap; align-content:center; justify-content:space-between; align-items:center; min-height:44px; padding:0 9px; font:inherit; font-size:12px; color:#e6cfa6; text-shadow:0 1px #1d120c; border:0; background:#1d120c8c; cursor:pointer; touch-action:manipulation; }
-.tree-tabs b { font-weight:400; font-size:15px; color:#ffdb75; }
-.tree-tabs .mine { box-shadow:inset 3px 0 #ffdb75; }
-.tree-tabs .on { color:#fff6dc; background:#1d120ce0; box-shadow:inset 0 0 0 2px #c98d52; }
-.tree-tabs .on.mine { box-shadow:inset 0 0 0 2px #ffdb75; }
-.tree-tabs .busy::after { content:''; position:absolute; right:5px; top:5px; width:6px; height:6px; background:#86bfe2; }
-.tree-xp { flex-basis:100%; height:4px; margin-top:6px; background:#0c0704b0; }
-.tree-xp i { display:block; height:100%; background:#8fbe5c; }
-/* 트리 뒤는 밤하늘 아래 숲 흙: 옅은 점이 박힌 어두운 판. */
-.tree-view { flex:1; min-width:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; background:radial-gradient(circle at 12% 45%, #4d6a3440, transparent 46%), radial-gradient(#ffffff0a 1px, transparent 1.5px) 0 0/14px 14px, #1a110bd0; box-shadow:inset 0 0 0 2px #0c070480; }
+/* 스킬 창: 왼쪽 분류 목록, 오른쪽 레벨별 칸, 아래 설명과 배우기. */
+.skill-panel .job-box { display:flex; flex-direction:column; width:660px; height:560px; padding:10px 14px; }
+.skill-panel header { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
+.skill-points { font-weight:400; font-size:13px; color:#ffdb75; }
+.skill-panel header small { flex:1; min-width:0; text-align:right; font-size:11px; color:#b8e2ff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.skill-panel i[data-end] { font-style:normal; }
+.skill-close { flex:none; width:44px; height:44px; margin:-6px -6px -6px 0; font:inherit; font-size:18px; color:#fff0cf; border:0; background:#1d120ca0; cursor:pointer; touch-action:manipulation; }
+.skill-main { flex:1; min-height:0; display:flex; gap:10px; }
+.skill-tabs, .skill-view { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.skill-tabs { flex:none; display:flex; flex-direction:column; gap:4px; width:132px; }
+.skill-tabs button { position:relative; flex:none; display:flex; flex-wrap:wrap; align-content:center; justify-content:space-between; align-items:center; min-height:44px; padding:2px 9px; font:inherit; font-size:12px; color:#e6cfa6; text-shadow:0 1px #1d120c; border:0; background:#1d120c8c; cursor:pointer; touch-action:manipulation; }
+.skill-tabs b { font-weight:400; font-size:15px; color:#ffdb75; }
+.skill-tabs .mine { box-shadow:inset 3px 0 #ffdb75; }
+.skill-tabs .on { color:#fff6dc; background:#1d120ce0; box-shadow:inset 0 0 0 2px #c98d52; }
+.skill-tabs .on.mine { box-shadow:inset 0 0 0 2px #ffdb75; }
+.skill-tabs .can::after { content:''; position:absolute; right:4px; top:4px; width:7px; height:7px; background:#ffdb75; box-shadow:0 0 5px #ffdb75; }
+.skill-xp { flex-basis:100%; height:4px; margin-top:4px; background:#0c0704b0; }
+.skill-xp i { display:block; height:100%; background:#8fbe5c; }
+/* 옅은 점이 박힌 어두운 판. */
+.skill-view { flex:1; min-width:0; background:radial-gradient(circle at 12% 45%, #4d6a3440, transparent 46%), radial-gradient(#ffffff0a 1px, transparent 1.5px) 0 0/14px 14px, #1a110bd0; box-shadow:inset 0 0 0 2px #0c070480; }
+.skill-how { margin:0; padding:8px 10px 4px; font-size:11px; color:#c7ad82; word-break:keep-all; }
+.skill-row { display:grid; grid-template-columns:28px minmax(0, 1fr) 18px minmax(0, 1fr); align-items:center; gap:0 4px; padding:3px 8px; }
+.skill-row > b { font-weight:400; font-size:12px; color:#8d7a60; text-align:right; }
+.skill-row.reach > b { color:#ffdb75; }
+.skill-link { height:2px; background:#4b3826; }
+.skill-cell { --edge:#4b3826; --fill:#2b1c12; display:flex; align-items:center; gap:8px; min-height:46px; min-width:0; padding:3px 8px 3px 4px; font:inherit; font-size:12px; text-align:left; color:#8d7a60; border:0; background:var(--fill); box-shadow:inset 0 0 0 2px var(--edge); cursor:pointer; touch-action:manipulation; }
+.skill-cell > i { flex:none; display:grid; place-items:center; width:36px; height:36px; background:#0c0704b0; }
+.skill-cell.step > i { border-radius:50%; font-style:normal; font-size:12px; }
+.skill-cell img { width:26px; height:26px; object-fit:contain; image-rendering:pixelated; filter:grayscale(.6) brightness(.75); }
+.skill-cell > span { min-width:0; line-height:1.35; word-break:keep-all; }
+.skill-cell small { display:block; font-size:10px; opacity:.9; }
+.skill-cell.open { --edge:#b9e08c; --fill:#3c5a28; color:#eefad8; }
+.skill-cell.can { --edge:#ffdb75; --fill:#4a381a; color:#fff3cf; }
+.skill-cell.can small { color:#ffdb75; }
+.skill-cell.now, .skill-cell.wait { --edge:#86bfe2; --fill:#243d4e; color:#e0f1ff; }
+.skill-cell.now { --fill:linear-gradient(to right, #386685 var(--done, 0%), #243d4e var(--done, 0%)); }
+.skill-cell:is(.open, .can, .now) img { filter:none; }
+.skill-cell.on { --edge:#fff; }
+.skill-panel .job-box footer { display:block; margin-top:8px; }
+.skill-line { display:flex; align-items:center; gap:10px; min-height:52px; }
+.skill-line > div { flex:1; min-width:0; max-height:66px; overflow:auto; font-size:11px; line-height:1.55; word-break:keep-all; }
+.skill-line b { display:block; font-weight:400; font-size:13px; }
+.skill-line b small { margin-left:10px; font-size:11px; color:#ffdb75; }
+.skill-line span { color:#e6cfa6; }
+.skill-line .why { display:block; color:#d9a18c; }
+.skill-line .done { font-style:normal; font-size:12px; color:#b9e08c; }
+.skill-panel .job-box .skill-line button, .skill-panel .job-box .able-under button { flex:none; min-height:44px; padding:0 16px; font:inherit; font-size:12px; color:#fff0cf; border:0; background:#1d120ca0; cursor:pointer; touch-action:manipulation; }
+.skill-panel .job-box .skill-line .go { min-width:96px; color:#1d120c; text-shadow:none; background:#ffdb75; }
+.skill-panel .job-box .skill-line button:disabled { opacity:.5; cursor:default; }
+.skill-panel .job-box .sure { background:#8f3b2a; }
+.able-under { display:flex; align-items:center; gap:10px; font-size:11px; color:#c7ad82; }
 /* 능력치: 여섯 줄. */
 .able-list { display:flex; flex-direction:column; gap:6px; padding:8px; }
 .able-row { display:flex; align-items:center; gap:12px; padding:6px 10px; background:#1d120c8c; }
 .able-name { flex:none; width:128px; display:flex; flex-wrap:wrap; justify-content:space-between; font-size:13px; color:#fff0cf; }
 .able-name b { font-weight:400; color:#ffdb75; }
-.able-name .tree-xp { margin-top:4px; }
 .able-gain { flex:1; min-width:0; font-size:12px; color:#e6cfa6; word-break:keep-all; }
-.able-add { flex:none; width:40px; height:40px; font:inherit; font-size:18px; color:#1d120c; background:#ffdb75; border:0; cursor:pointer; touch-action:manipulation; }
+.able-add { flex:none; width:44px; height:44px; font:inherit; font-size:18px; color:#1d120c; background:#ffdb75; border:0; cursor:pointer; touch-action:manipulation; }
 .able-add:disabled { background:#4b3826; color:#8d7a60; cursor:default; }
-.tree-board { position:relative; width:1358px; height:236px; }
-.tree-board svg { position:absolute; inset:0; shape-rendering:crispEdges; }
-.tree-board path { fill:none; stroke-width:4; }
-.tree-board .under { stroke:#0b0603; stroke-width:8; }
-.tree-board .far { stroke:#4b3826; }
-.tree-board .can { stroke:#c79a45; }
-.tree-board .busy { stroke:#6fa9cf; }
-.tree-board .lit { stroke:#8fbe5c; }
-.tree-root { position:absolute; display:grid; place-items:center; width:36px; height:36px; margin:-18px; font-size:17px; background:#4f7a33; box-shadow:0 0 0 2px #9bc96a, 0 0 0 4px #0b0603; }
-/* 누르는 자리는 넓게(44), 보이는 판은 작은 칸 28·큰 칸 46. */
-.tree-node { --edge:#6d5236; --fill:#2b1c12; position:absolute; width:44px; height:44px; margin:-22px; padding:0; display:grid; place-items:center; font:inherit; color:#d9c096; border:0; background:none; cursor:pointer; touch-action:manipulation; }
-.tree-node.big { z-index:1; width:52px; height:52px; margin:-26px; }
-.tree-node .plate { position:relative; display:grid; place-items:center; width:28px; height:28px; background:var(--edge); clip-path:polygon(25% 0, 75% 0, 100% 25%, 100% 75%, 75% 100%, 25% 100%, 0 75%, 0 25%); }
-.tree-node.big .plate { width:46px; height:46px; }
-.tree-node .plate::before { content:''; position:absolute; inset:2px; background:var(--fill); clip-path:inherit; }
-.tree-node.big .plate::before { inset:3px; }
-.tree-node img { position:relative; width:16px; height:16px; object-fit:contain; image-rendering:pixelated; filter:grayscale(.55) brightness(.85); }
-.tree-node.big img { width:28px; height:28px; }
-.tree-node > span, .tree-node > em { position:absolute; left:50%; top:calc(100% - 1px); transform:translateX(-50%); font-style:normal; font-size:11px; line-height:14px; white-space:nowrap; text-shadow:0 1px #0b0603, 0 0 3px #0b0603, 0 0 3px #0b0603; pointer-events:none; }
-.tree-node.up > span { top:auto; bottom:calc(100% - 1px); }
-.tree-node.dot > em { top:calc(100% - 8px); }
-.tree-node > em { color:#b8e2ff; }
-.tree-node > b { position:absolute; right:0; top:0; padding:0 3px; font-weight:400; font-size:9px; line-height:13px; color:#e6cfa6; background:#0b0603; }
-.tree-node.open { --edge:#b9e08c; --fill:#4f7a33; color:#e3f7c4; }
-.tree-node.was { --edge:#7fae55; --fill:#36502a; color:#d5f2a4; }
-.tree-node.can { --edge:#ffdb75; --fill:#6f5320; color:#fff3cf; filter:drop-shadow(0 0 5px #ffdb75aa); }
-.tree-node.now, .tree-node.wait { --edge:#86bfe2; --fill:#243d4e; }
-/* 연구가 지난 만큼 아래에서 차오른다. */
-.tree-node.now { --fill:linear-gradient(to top, #4d86ab var(--done, 0%), #243d4e var(--done, 0%)); }
-.tree-node:is(.open, .was, .can, .now) img { filter:none; }
-.tree-node.wait img { filter:brightness(.85); }
-.tree-node.on { --edge:#fff; z-index:1; color:#fff; }
-.tree-panel .job-box footer { display:block; margin-top:10px; }
-.tree-line { display:flex; align-items:center; gap:14px; min-height:44px; }
-.tree-line > div { flex:1; min-width:0; font-size:11px; line-height:1.6; word-break:keep-all; }
-.tree-line b { display:block; font-weight:400; font-size:13px; }
-.tree-line b small { margin-left:10px; font-size:11px; color:#ffdb75; }
-.tree-line span { color:#e6cfa6; }
-.tree-line .sum { margin-left:10px; color:#b9e08c; }
-.tree-line .left { margin-left:10px; color:#b8e2ff; }
-.tree-panel i[data-end] { font-style:normal; }
-.tree-line .done { font-style:normal; font-size:12px; color:#b9e08c; }
-.tree-under { display:flex; align-items:center; gap:10px; margin-top:6px; font-size:11px; color:#c7ad82; }
-.tree-under span { flex:1; min-width:0; }
-.tree-panel .job-box .tree-under button, .tree-note button, .tree-panel .job-box .tree-line button { flex:none; min-height:32px; padding:0 14px; font:inherit; font-size:12px; color:#fff0cf; border:0; background:#1d120ca0; cursor:pointer; touch-action:manipulation; }
-.tree-panel .job-box .tree-line .go, .tree-note button { color:#1d120c; text-shadow:none; background:#ffdb75; }
-.tree-panel .job-box .tree-under .sure { background:#8f3b2a; }
-@media (pointer: coarse) { .tree-close { width:40px; height:40px; } .tree-panel .job-box .tree-line button, .tree-panel .job-box .tree-under button, .tree-note button, .bag-stat { min-height:40px; } }
-@media (max-width: 860px) { .tree-panel { padding:4px; } .tree-panel .job-box { max-height:calc(100dvh - 8px); padding:4px 8px; } .tree-tabs { width:84px; } }
+@media (pointer: coarse) { .bag-stat { min-height:40px; } }
+@media (max-width: 860px), (max-height: 600px) { .skill-panel { padding:3px; } .skill-panel .job-box { height:calc(100dvh - 6px); max-height:calc(100dvh - 6px); padding:0 6px; border-width:8px; } .skill-panel header { margin-bottom:4px; } .skill-panel .job-box footer { margin-top:4px; } .able-row { padding:3px 8px; gap:8px; } }
 @media (pointer: coarse) { .job-box footer button, .me-job.pick { min-height:44px; } }
-@media (max-width: 760px) { .job-list { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .job-list, .job-list.three, .job-list.all { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-height: 520px) { .job-box .unlocks { display:none; } .job-box p { margin:4px 0 8px; } .job-box footer { margin-top:8px; } }
 
 /* 포탑 특화 고르기와 걸작 표시 */
 .special-row { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
@@ -2328,3 +2315,9 @@ button.dawn-card:active { transform:translateY(-4px); }
   .sky-dial { width:52px; height:52px; }
   .sky-dial img { width:12px; height:12px; }
 }
+
+/* 캐릭터 탭의 12분류 */
+.me-cats { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px; }
+.me-cat { display:flex; justify-content:space-between; gap:6px; padding:5px 8px; font-size:11px; color:#e6cfa6; background:#1d120c8c; }
+.me-cat b { font-weight:400; color:#ffdb75; }
+.me-cat.mine { box-shadow:inset 3px 0 #ffdb75; }

@@ -1,5 +1,5 @@
 import { setLevel } from './statHelper';
-import { TREE_FX } from '../src/core/simulation/statTree';
+import { ENH } from '../src/core/simulation/skillBook';
 import { describe, expect, it } from 'vitest';
 import {
   BUILD_FX, CORE_FORTIFY_COST, CORE_LEVELS, GATHER_FX, GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, createTileWithObject, deserializeSimulation,
@@ -53,6 +53,7 @@ describe('채집 해금', () => {
     const dig = (level: number) => {
       const sim = world(), at = spot(sim), p = sim.player, tile = sim.world.getTile(at);
       setLevel(sim, 'gather', level);
+      setLevel(sim, 'butcher', level);
       sim['gatherRolls'] = 0;
       sim.world.setTile(at, createTileWithObject(tile.ground, tile.biome, TileObjectType.IronOreWall));
       p.inventory.setSlot(p.selectedHotbarSlot, { id: ItemId.IronPickaxe, count: 1 });
@@ -66,7 +67,7 @@ describe('채집 해금', () => {
     expect(low.got).toBe(low.shown);
     expect(top.shown).toBe(low.shown * 2);
     expect(top.got).toBe(top.shown);
-    expect(ten.fine - nine.fine).toBeGreaterThan(GATHER_FX.ORE);
+    expect(ten.fine - nine.fine).toBeCloseTo(GATHER_FX.ORE);
   });
 });
 
@@ -76,7 +77,7 @@ describe('건설 해금', () => {
     setLevel(sim, 'build', 4);
     expect(sim['repairScale'](sim.player.id)).toBe(1);
     setLevel(sim, 'build', 5);
-    expect(sim['repairScale'](sim.player.id)).toBeCloseTo(BUILD_FX.REPAIR * (1 + TREE_FX.REPAIR));
+    expect(sim['repairScale'](sim.player.id)).toBeCloseTo(BUILD_FX.REPAIR);
   });
 
   it('함정은 10부터 놓으면 저절로, 있던 것은 우클릭으로 둘레까지 손본다', () => {
@@ -115,14 +116,14 @@ describe('건설 해금', () => {
     setLevel(sim, 'build', 15);
     place(sim, 'wood_wall', at);
     const hp = () => sim.world.getTile(at).objectMaxHp;
-    expect(hp()).toBe(Math.round(base * BUILD_FX.STURDY * (1 + 3 * TREE_FX.STURDY)));
+    expect(hp()).toBe(Math.round(base * BUILD_FX.STURDY * (1 + ENH.build[0].each * 0)));
     expect(sim.world.getTile(at).objectHp).toBe(hp());
     setLevel(sim, 'build', 1);
     sim['addStock'](ItemId.Stone, 200);
     sim['nightLosses'] = [];
     sim['destroyTileObject'](at, null);
     sim['restoreLosses']();
-    expect(hp()).toBe(Math.round(base * BUILD_FX.STURDY * (1 + 3 * TREE_FX.STURDY)));
+    expect(hp()).toBe(Math.round(base * BUILD_FX.STURDY * (1 + ENH.build[0].each * 0)));
     const before = hp(), stone = createTileWithObject(0, 0, TileObjectType.StoneWallBuilt).objectMaxHp;
     expect(sim.upgradeBuilding(at.x, at.y)).toBe(true);
     expect(hp()).toBe(Math.round(stone * before / base));

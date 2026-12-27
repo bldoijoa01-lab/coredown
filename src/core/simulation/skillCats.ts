@@ -7,6 +7,8 @@ import { statLevelOf, statXpFor } from './skills';
 export type CatId = 'melee' | 'ranged' | 'defense' | 'survival' | 'gather' | 'butcher' | 'farm' | 'smith' | 'process' | 'tailor' | 'build' | 'cook';
 export const CAT_IDS: readonly CatId[] = ['melee', 'ranged', 'defense', 'survival', 'gather', 'butcher', 'farm', 'smith', 'process', 'tailor', 'build', 'cook'];
 export const CAT_TOP = 60;
+/** 구조선 장비함 넷에 든 직업(왼쪽 장비함부터). */
+export const LOCKER_CATS: readonly (readonly CatId[])[] = [['melee', 'ranged', 'defense'], ['smith', 'process', 'tailor'], ['build', 'survival', 'cook'], ['gather', 'butcher', 'farm']];
 export const isCatId = (id: unknown): id is CatId => CAT_IDS.includes(id as CatId);
 export const catXpFor = statXpFor;
 export const catLevelOf = statLevelOf;

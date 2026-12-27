@@ -26,10 +26,10 @@ describe('능력치', () => {
   });
 
   it('체력은 최대 체력을, 손재주는 만드는 시간을 바꾸고 다시 찍으면 돌아온다', () => {
-    const s = sim(21), pace = s.workPace('craft');
+    const s = sim(21), pace = s.workPace('smith');
     for (let i = 0; i < 10; i++) { s.tryAbility('add', 'vit'); s.tryAbility('add', 'dex'); }
     expect(s.player.maxHp).toBe(100 + 20 + 30);
-    expect(s.workPace('craft')).toBeLessThan(pace);
+    expect(s.workPace('smith')).toBeLessThan(pace);
     expect(s.tryAbility('reset')).toBe(true);
     expect(s.abilityPoints()).toBe(20);
     s.tryAbility('add', 'str');

@@ -67,7 +67,7 @@ export abstract class HudRadio extends HudState {
     const task = lesson ?? alarm ?? (hush ? word(...hush) : null) ?? early ?? handover;
     this.radioLater = !early && !lesson;
     this.radioStory = !!lesson || !!hush;
-    this.starterCard.hidden = !task || this.jobPanel.isOpen || this.treePanel.isOpen || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
+    this.starterCard.hidden = !task || this.jobPanel.isOpen || this.skillPanel.isOpen || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
     const now = performance.now(), kind = !task ? '' : lesson ? 'lesson' : task === early ? 'early' : '', was = this.radioTask, cabin = sim.inCabin();
     if (now < this.radioDoneUntil) return;
     // 도담이 아직 말하는 중인지. 소리를 끈 사람에게는 읽을 틈을 준다.

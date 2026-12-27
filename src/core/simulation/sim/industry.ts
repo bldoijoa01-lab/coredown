@@ -1,3 +1,4 @@
+import { NO_BOOK, bookKey, perkOf } from '../skillBook';
 import { CAT_XP } from '../skillCats';
 import { ABILITY_FX } from '../abilities';
 import { RESEARCH_EFFECT } from '../research';
@@ -44,7 +45,7 @@ export abstract class SimIndustry extends SimTurrets {
       const next = planter.crop === ItemId.GrainSeed ? ItemId.Spore : ItemId.GrainSeed;
       this.planters.set(key, { coord: { ...coord }, crop: next, progress: 0, by: p.name });
       // 처음 심을 때만 오른다. 거듭 바꿔서는 오르지 않는다.
-      if (!planter.by) this.trainCat(p, 'farm', CAT_XP.PLANT);
+      if (!planter.by) this.train(p, 'farm', CAT_XP.PLANT);
       this.emitToast(`이제 ${CROPS[next]!.name}을(를) 키워요.`, p.id);
       return;
     }
@@ -61,7 +62,7 @@ export abstract class SimIndustry extends SimTurrets {
         this.emitToast('가방이 가득 차 거둘 수 없어요.', p.id);
         return;
       }
-      this.trainCat(p, 'farm', CAT_XP.HARVEST);
+      this.train(p, 'farm', CAT_XP.HARVEST);
       this.emitToast(`${growing.name} 수확! ${HARVEST_YIELD}개와 씨앗 1개`, p.id);
       planter.crop = ItemId.None; planter.progress = 0;
       return;
@@ -70,7 +71,7 @@ export abstract class SimIndustry extends SimTurrets {
     const crop = CROPS[held.id];
     if (!crop) { this.emitToast('곡물 씨앗이나 버섯 포자를 손에 들고 심으세요.', p.id); return; }
     planter.crop = held.id; planter.progress = 0; planter.by = p.name;
-    this.trainCat(p, 'farm', CAT_XP.PLANT);
+    this.train(p, 'farm', CAT_XP.PLANT);
     p.inventory.removeAt(p.selectedHotbarSlot, 1);
     this.planters.set(key, planter);
     this.emitToast(`${crop.name}을(를) 심었어요.`, p.id);
@@ -181,12 +182,14 @@ return;
       if (tray) {
         if (this.power.satisfactionOf(key) <= 0 || (night && crop.dayOnly && !this.hasGrowLight(planter.coord))) continue;
       } else if ((night && crop.dayOnly) || (this.nights && !this.isLinked(planter.coord))) continue;
-      planter.progress = Math.min(1, planter.progress + (dt * (tray ? TRAY_SPEED : 1)) / crop.seconds);
+      const farming = planter.by ? this.nights?.books?.[bookKey(planter.by)] ?? NO_BOOK : NO_BOOK;
+      planter.progress = Math.min(1, planter.progress + (dt * (tray ? TRAY_SPEED : 1) * (1 + perkOf(farming, 'farm', 0))) / crop.seconds);
       // 다 자라면 창고에 넣고 다시 자란다. 창고가 가득하면 기다린다.
-      if (this.nights && !tray && planter.progress >= 1 && this.addStock(crop.yield, FARM.YIELD) > 0) {
+      const most = FARM.YIELD * (1 + perkOf(farming, 'farm', 1));
+      if (this.nights && !tray && planter.progress >= 1 && this.addStock(crop.yield, Math.floor(most) + (this.nestRand(++this.gatherRolls + 5179, this.day) < most % 1 ? 1 : 0)) > 0) {
         planter.progress = 0;
         const farmer = this.getConnectedPlayers().find((o) => o.name === planter.by);
-        if (farmer) this.trainCat(farmer, 'farm', CAT_XP.HARVEST);
+        if (farmer) this.train(farmer, 'farm', CAT_XP.HARVEST);
       }
     }
   }

@@ -22,7 +22,7 @@ export * from './simulation/mountain';
 export * from './simulation/gathering';
 export * from './simulation/skills';
 export * from './simulation/lessons';
-export * from './simulation/statTree';
+export * from './simulation/skillBook';
 export * from './simulation/skillCats';
 export * from './simulation/abilities';
 export * from './simulation/bosses';

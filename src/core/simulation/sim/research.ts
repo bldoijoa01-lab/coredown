@@ -13,7 +13,7 @@ import { LINE_CAPACITY, type BuildingMod, findBuilding, CONNECT_RADIUS, CORE_LEV
 import type { CraftStation } from '../../items/craftingSystem';
 import { offsetTile, tileDistanceSq, tileKey, type TileCoord } from '../../world/coords';
 import { TileObjectType } from '../../world/types';
-import { unlockName } from '../skills';
+import { unlockName } from '../skillBook';
 import { SimGrowth } from './growth';
 
 /** 연구와 시대, 연결기가 닿는 범위, 제작대. */
@@ -49,7 +49,7 @@ export abstract class SimResearch extends SimGrowth {
 
   /** 잠긴 까닭을 할 일로 풀어 쓴다. */
   protected unlockHint(locked: string, verb: string): string {
-    if (locked.endsWith('칸')) return `스탯에서 ${locked}을 열면 ${verb} 수 있어요.`;
+    if (locked.endsWith('칸')) return `스킬 창에서 ${locked.slice(0, -2)}을(를) 배우면 ${verb} 수 있어요.`;
     if (locked.startsWith('코어')) return `코어를 우클릭해 ${locked.slice(3)}로 올리면 ${verb} 수 있어요.`;
     if (locked.endsWith(' 시대')) return `‘${locked}’가 되면 ${verb} 수 있어요. 다음 시대 조건은 연구소에서 볼 수 있어요.`;
     return `연구소에서 '${locked}'을(를) 먼저 연구해 주세요.`;

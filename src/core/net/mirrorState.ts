@@ -489,7 +489,7 @@ export function mergePlayerInput(previous: PlayerInputState, next: PlayerInputSt
   };
 }
 
-const NUMBERS = new Set(['node', 'slot', 'playerSlotIndex', 'chestSlotIndex', 'indexA', 'indexB', 'slotIndex', 'woodCount', 'count', 'x', 'y', 'index', 'event', 'itemId', 'oreId', 'lv', 'times']);
+const NUMBERS = new Set(['slot', 'playerSlotIndex', 'chestSlotIndex', 'indexA', 'indexB', 'slotIndex', 'woodCount', 'count', 'x', 'y', 'index', 'event', 'itemId', 'oreId', 'lv', 'times']);
 const fine = (v: unknown): boolean => typeof v === 'number' ? Number.isFinite(v) : typeof v !== 'string' || !(v in Object.prototype);
 /** 방으로 들어온 동작의 모양을 확인한다. 이상한 숫자나 이름 하나가 가방과 위치를 망가뜨리면 방 전체가 멈추기 때문이다. */
 function wellFormed(action: PlayerAction): boolean {
@@ -525,8 +525,8 @@ export function applyClientAction(
     case 'skip_lesson':
       sim.skipLesson(playerId);
       break;
-    case 'tree':
-      sim.tryTree(action.act, action.node, playerId);
+    case 'book':
+      sim.tryBook(action.act, action.id, playerId);
       break;
     case 'ability':
       sim.tryAbility(action.act, action.id, playerId);

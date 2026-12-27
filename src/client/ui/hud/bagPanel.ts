@@ -58,11 +58,11 @@ export abstract class HudBagPanel extends HudDock {
     invHeader.append(bagTitle, bagHint, sort);
     invPanel.appendChild(invHeader);
     if (sim.nights) {
-      const points = sim.treePoints(), stat = document.createElement('button');
+      const points = sim.skillPoints(), stat = document.createElement('button');
       stat.type = 'button';
       stat.className = `bag-stat${points ? ' some' : ''}`;
-      stat.textContent = points ? `스탯 · 포인트 ${points}` : '스탯';
-      stat.onclick = () => this.treePanel.open(sim);
+      stat.textContent = points ? `스킬 · 포인트 ${points}` : '스킬';
+      stat.onclick = () => this.skillPanel.open(sim);
       invPanel.append(stat);
     }
 
@@ -133,7 +133,7 @@ export abstract class HudBagPanel extends HudDock {
       cancel: (id: string) => { this.transport.requestCancelOrder(id); repaint(); },
     };
     const bench = sim.nights ? {
-      forge: () => renderAssembleBench(sim, this.bench, benchActions), mod: () => renderModBench(sim, this.bench, benchActions), prep: () => renderProcessBench(sim, this.bench, benchActions), me: () => renderCharacterPanel(sim, () => this.jobPanel.open(sim), () => this.treePanel.open(sim)),
+      forge: () => renderAssembleBench(sim, this.bench, benchActions), mod: () => renderModBench(sim, this.bench, benchActions), prep: () => renderProcessBench(sim, this.bench, benchActions), me: () => renderCharacterPanel(sim, () => this.jobPanel.open(sim), () => this.skillPanel.open(sim)),
     } : null;
     const craftPanel = renderCraftPanel(sim, { tab: this.craftTab ?? (sim.coreCoord && hasStarterGear((id) => sim.player.inventory.countOf(id)) ? 'all' : 'forge'), selected: this.craftPick, showAll: this.showAllRecipes }, bench, {
       craft: (entry, count, from) => {

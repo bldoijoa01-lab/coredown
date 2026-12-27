@@ -75,7 +75,7 @@ export abstract class SimClimate extends SimGathering {
   protected tickClimate(p: PlayerState, dt: number): void {
     const before = p.climate;
     p.climate = this.climateAt(p.x, p.y, p.layer);
-    if (this.isAfield(p)) this.trainCat(p, 'survival', CAT_XP.SURVIVE * dt);
+    if (this.isAfield(p)) this.train(p, 'survival', CAT_XP.SURVIVE * dt);
     const bare = 1 - this.shelterFor(p), hold = CLIMATE.HOLD_SECONDS;
     if (!p.climate || bare <= 0) { p.exposure = Math.max(0, p.exposure - CLIMATE.RECOVER * dt); return; }
     const c = CLIMATES[p.climate], was = p.exposure;
@@ -83,7 +83,7 @@ export abstract class SimClimate extends SimGathering {
       p.warned.add(p.climate);
       this.emitToast(`${c.icon} ${c.place}의 ${c.name} — 오래 있으면 체력이 줄어요. ${c.wear}으로 만든 옷이 막아 줘요.`, p.id);
     }
-    p.exposure = Math.min(hold, was + bare * (1 - ABILITY_FX.STA_CLIMATE * this.ability('sta', p.id)) * dt);
+    p.exposure = Math.min(hold, was + bare * (1 - ABILITY_FX.STA_CLIMATE * this.ability('sta', p.id)) / (1 + this.perk('survival', 1, p.id)) * dt);
     if (p.exposure < hold) return;
     if (was < hold) this.emitToast(`${c.icon} ${withParticle(c.name, '을', '를')} 더 버티기 힘들어요! 이곳을 벗어나세요.`, p.id);
     // 쉬어도 낫지 않지만 이것만으로 쓰러지지는 않는다. 채집은 끊지 않는다.

@@ -450,8 +450,8 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.tryAbility(act, id);
   }
 
-  public requestTree(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void {
-    this.sim.tryTree(act, node);
+  public requestBook(act: 'learn' | 'cancel' | 'forget', id: string): void {
+    this.sim.tryBook(act, id);
   }
   public requestChooseJob(job: string): void {
     this.sim.tryChooseJob(job);
@@ -925,8 +925,8 @@ export class WebRtcClientTransport implements IGameTransport {
     this.sendAction({ type: 'ability', act, ...(id === undefined ? {} : { id }) });
   }
 
-  public requestTree(act: 'pick' | 'cancel' | 'reset' | 'fill', node?: number): void {
-    this.sendAction({ type: 'tree', act, ...(node === undefined ? {} : { node }) });
+  public requestBook(act: 'learn' | 'cancel' | 'forget', id: string): void {
+    this.sendAction({ type: 'book', act, id });
   }
   public requestChooseJob(job: string): void {
     this.sendAction({ type: 'choose_job', job });
