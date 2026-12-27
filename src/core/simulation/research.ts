@@ -12,16 +12,15 @@ export interface ResearchSpec {
   readonly unlocks: readonly string[];
 }
 
-const c = (id: ItemId, count: number) => ({ id, count });
+const c = (id: ItemId, count: number) => ({ id, count: Math.ceil(count / 5) });
 
 export const RESEARCH: readonly ResearchSpec[] = [
   { id: 'repair_tower', era: 1, name: '수리 탑', desc: '주변 건물을 천천히 고치는 탑', cost: [c(ItemId.Wood, 150), c(ItemId.Stone, 150), c(ItemId.CopperOre, 40)], unlocks: ['repair_tower'] },
   { id: 'furnace', era: 1, name: '용광로', desc: '광석을 주괴로 구워요', cost: [c(ItemId.Wood, 100), c(ItemId.Stone, 100)], unlocks: ['furnace'] },
   { id: 'planter', era: 1, name: '텃밭', desc: '작물을 길러요', cost: [c(ItemId.Wood, 120), c(ItemId.Stone, 60)], unlocks: ['planter'] },
-  { id: 'better_miner', era: 1, name: '나은 채굴기', desc: '채굴기가 30% 빨라져요', cost: [c(ItemId.Wood, 250), c(ItemId.Stone, 200), c(ItemId.CopperOre, 80)], unlocks: [] },
   { id: 'assembler', era: 2, name: '조립기', desc: '주괴로 기계 부품을 만들어요', cost: [c(ItemId.Stone, 400), c(ItemId.IronIngot, 80)], unlocks: ['assembler'] },
   { id: 'cannon', era: 2, name: '강철 포탄', desc: '대포의 피해 +25%', cost: [c(ItemId.Stone, 400), c(ItemId.CopperOre, 120), c(ItemId.IronIngot, 60)], unlocks: [] },
-  { id: 'ammo', era: 2, name: '특수탄', desc: '탄약 공장에서 화염탄·냉기탄을 골라요', cost: [c(ItemId.CopperOre, 100), c(ItemId.IronIngot, 120)], unlocks: [] },
+  { id: 'ammo', era: 2, name: '특수탄', desc: '제작소에서 관통탄·화염탄·냉기탄을 만들어요', cost: [c(ItemId.CopperOre, 100), c(ItemId.IronIngot, 120)], unlocks: [] },
   { id: 'frost', era: 2, name: '냉각 포탑', desc: '적을 느리게 해요', cost: [c(ItemId.IronIngot, 100), c(ItemId.Glass, 50)], unlocks: ['frost'] },
   { id: 'outpost', era: 2, name: '전초기지', desc: '먼 곳에 기지를 세워 새 자원을 캐요', cost: [c(ItemId.Wood, 300), c(ItemId.Stone, 300), c(ItemId.IronIngot, 40)], unlocks: ['outpost'] },
   { id: 'flame', era: 3, name: '화염 포탑', desc: '짧은 거리에서 떼를 태워요', cost: [c(ItemId.IronIngot, 200), c(ItemId.Glass, 100)], unlocks: ['flame'] },

@@ -644,8 +644,8 @@ export function applyClientAction(
     case 'upgrade_building':
       sim.upgradeBuilding(action.x, action.y, playerId);
       break;
-    case 'set_ammo':
-      sim.setAmmo(action.ammo);
+    case 'deposit_ammo':
+      sim.depositAmmo(action.x, action.y, playerId);
       break;
     case 'pick_research':
       sim.pickResearch(action.id as Parameters<typeof sim.pickResearch>[0]);

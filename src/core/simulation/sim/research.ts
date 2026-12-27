@@ -9,17 +9,19 @@ import {
   type ResearchId,
 } from '../research';
 import { connectorNetwork, overloadedKeys, type Hub } from '../connectors';
-import { LINE_CAPACITY, type BuildingMod, findBuilding, CONNECT_RADIUS, CORE_LEVEL_LOCKS, ERA_LOCKS, openedByEra } from '../build';
+import { LINE_CAPACITY, type BuildingMod, findBuilding, CONNECT_RADIUS, CORE_LEVEL_LOCKS, ERA_LOCKS, openedByEra, roundCount } from '../build';
 import type { CraftStation } from '../../items/craftingSystem';
 import { offsetTile, tileDistanceSq, tileKey, type TileCoord } from '../../world/coords';
 import { TileObjectType } from '../../world/types';
 import { unlockName } from '../skillBook';
 import { SimGrowth } from './growth';
+import type { Outpost } from '../outposts';
 
 /** 연구와 시대, 연결기가 닿는 범위, 제작대. */
 export abstract class SimResearch extends SimGrowth {
   // 뒤 묶음이 채우는 것
   public abstract buildingMod(coord: TileCoord): BuildingMod | undefined;
+  public abstract outpostAt(coord: TileCoord): Outpost | undefined;
 
   public researched(id: ResearchId): boolean {
     return this.nights?.tech?.done.includes(id) ?? false;
@@ -115,6 +117,28 @@ export abstract class SimResearch extends SimGrowth {
       hubs.push({ ...own!, key: `outpost:${o.x},${o.y}` }, ...rest);
     }
     return hubs;
+  }
+
+  public ammoArea(at: TileCoord): string {
+    const post = this.outpostAt(at);
+    return post ? `${post.x},${post.y}` : 'core';
+  }
+
+  public ammoDepots(): TileCoord[] {
+    return [...this.assemblers.values()].map((a) => a.coord).filter((at) => this.buildingMod(at)?.kind === 'magazine');
+  }
+
+  public get ammoRemaining(): number {
+    return this.ammoDepots().reduce((sum, at) => sum + roundCount(this.buildingMod(at)), 0);
+  }
+
+  /** 탄약고와 포탑은 같은 기지의 연결기 그물에 닿아야 한다. */
+  protected ammoHubs(at: TileCoord): Hub[] {
+    const root = this.outpostAt(at) ?? this.coreCoord;
+    if (!root || at.layer !== this.coreCoord?.layer) return [];
+    const relays = [...this.power.nodes.values()].filter((n) => n.kind === 'relay' && Number(n.id.split(',')[2]) === at.layer)
+      .map((n) => ({ key: n.id, x: n.x, y: n.y }));
+    return connectorNetwork({ x: root.x + .5, y: root.y + .5 }, relays, this.connectRadius);
   }
 
   /** 줄이 꽉 차서 멈춘 포탑. */

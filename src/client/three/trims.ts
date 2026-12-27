@@ -89,7 +89,8 @@ export function trims(object: O, kind: string | undefined, w: number, d: number)
     case O.AutoMiner: pipe(m, [[0.38, 0.2, 0.2], [0.42, 0.5, 0], [0.24, 0.7, -0.05]], 0.04); m.as('stone').ball(-0.34, 0.06, 0.42, 0.1, 0.08, 0.09, '#d0504a', undefined, 6, 4).ball(0.36, 0.05, 0.44, 0.08, 0.07, 0.08, ROCKS[0], undefined, 6, 4).as('metal'); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; m.tube(Math.cos(a) * 0.12, 0.15 + Math.sin(a) * 0.12, 0.5, 0.035, 0, 0.09, PALE, 4); } m.as(); break;
     case O.Gatherer: logs(m, 0, 0.3, 0.6, 2); sack(m, -0.3, 0.02, 0.52, '#d8c29a', 0.7); break;
     case O.Assembler:
-      if (kind === 'ammo' || w === 2) { box(m, 0.72, 0.42, 0, 0.3, '#b98050', 0.2); pipe(m, [[-0.86, 0.2, 0.2], [-0.88, 0.9, 0.1], [-0.6, 1.02, 0]], 0.045); m.as('plain'); for (let k = 0; k < 4; k++) m.tube(0.2 + k * 0.09, 0.8, 0.28, 0.03, 0.012, 0.16, '#ffd76a', 5); m.as(); bolts(m, 0.2, 0.84, 6); }
+      if (kind === 'magazine') { m.as('plain'); for (const x of [-0.17, 0, 0.17]) m.tube(x, 0.3, 0.445, 0.035, 0.012, 0.16, '#ffd76a', 5); m.as(); }
+      else if (kind === 'ammo' || w === 2) { box(m, 0.72, 0.42, 0, 0.3, '#b98050', 0.2); pipe(m, [[-0.86, 0.2, 0.2], [-0.88, 0.9, 0.1], [-0.6, 1.02, 0]], 0.045); m.as('plain'); for (let k = 0; k < 4; k++) m.tube(0.2 + k * 0.09, 0.8, 0.28, 0.03, 0.012, 0.16, '#ffd76a', 5); m.as(); bolts(m, 0.2, 0.84, 6); }
       else { pane(m, -0.8, 0.82, 0.36, 0.5, 0.16); box(m, 1.1, 0.72, 0.12, 0.34, '#b98050', 0.3); box(m, 0.72, 0.78, 0.12, 0.24, '#7fa3b8'); pipe(m, [[-1.28, 0.3, 0.2], [-1.34, 0.9, 0], [-1, 1.2, -0.3]], 0.055); m.as('metal'); for (let k = 0; k < 7; k++) m.box(0.16 + k * 0.18, 0.6, -0.1, 0.05, 0.02, 0.5, STEEL); m.as(); }
       break;
     case O.OutpostCore: ring(m, 1.36, 16, 0.14, 'cloth', 0.4, Math.PI * 2 - 0.2); barrel(m, -0.4, 1.2, 0.3); logs(m, 0.62, 1.2, 0.6, 2, 0.3); lantern(m, 0.34, 0.72, 1); bolts(m, 1.02, 1.16, 12, '#a05a3c'); break;

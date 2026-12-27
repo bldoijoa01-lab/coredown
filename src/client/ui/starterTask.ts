@@ -238,8 +238,8 @@ export interface GrowthState {
   readonly turrets: number;
   readonly labs: number;
   readonly flags: ReadonlySet<string>;
-  readonly minerBuilt: boolean;
-  readonly minerLinked: boolean;
+  readonly ammoBuilt: boolean;
+  readonly ammoLoaded: boolean;
   /** 지금 시대(1~5)와 로켓을 놓았는지. */
   readonly era: number;
   readonly rocketBuilt: boolean;
@@ -266,10 +266,9 @@ export function growthTask(s: GrowthState): StarterTask {
     return say('첫 대포 세우기', '제작소 곁에서 C를 눌러 ‘대포’를 만들어. 기지 가까이에 놓으면 알아서 쏴.', costs('cannon'));
   }
   if (s.coreLevel === 2) {
+    if (!s.ammoBuilt) return say('탄약고 세우기', '제작소에서 탄약고를 만들어 대포와 같은 연결기 그물이 닿는 곳에 둬. 포탑마다 넣을 필요는 없어.', costs('ammo'));
+    if (!s.ammoLoaded) return say('포탑 탄약 넣기', '크리스탈 2개와 돌 1개로 제작소 곁에서 포탑 기본탄 20발을 만들어. 그다음 탄약고를 열고 가방에서 탄약을 넣어. 다 쓰면 포탑이 약하게 쏴.');
     if (!built('wood_wall', 'stone_wall', 'reinforced_wall')) return say('벽으로 막아 주기', '대포가 쏘는 동안 놈들을 붙잡아 둘 벽이 필요해. 제작소에서 ‘나무 벽’의 ‘×10’을 눌러 만들고, 손에 들고 대포 앞을 끌어서 둘러.', costs('wood_wall'));
-    if (!built('connector')) return say('연결기 놓기', '이제 캐는 건 기계한테 맡기자. 기계는 연결기로 코어에 이어야 그 신호에 안 꺼져. ‘연결기’를 만들어 함선 옆 붉은 광맥 가까이에 놓아. 기지에서 8칸까지 닿아.', costs('connector'));
-    if (!s.minerBuilt) return say('채굴기 놓기', '제작소에서 ‘채굴기’를 만들고, 손에 들고 붉은 광맥 바로 옆 칸을 눌러. 네 면에 다 붙일 수 있어.', costs('miner'));
-    if (!s.minerLinked) return say('연결기로 잇기', '채굴기가 아직 끊겨 있어. 기지에서부터 8칸 안에 하나, 거기서 또 8칸 안에 하나씩 채굴기까지 이어 놔.', costs('connector'));
     return say('기지 한 번 더 올리기', '이제부턴 날아오는 놈도 와. 대포는 그런 놈한테 약해. 코어를 한 번 더 올리면 화살 포탑이 열려. 철은 회색 암석 지대에 있어.', CORE_UPGRADE_COSTS[3]);
   }
   if (!built('turret') && s.turrets < 2) return say('화살 포탑 세우기', '화살 포탑이 열렸어! 날아오는 놈은 이게 잡아. 제작소에서 만들어 기지 곁에 세워.', costs('turret'));

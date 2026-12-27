@@ -24,6 +24,8 @@ export interface CraftingRecipe {
   readonly requiredCoreLevel?: number;
   /** 이 시대가 되어야 만들 수 있다. */
   readonly requiredEra?: number;
+  readonly specialRounds?: boolean;
+  readonly seconds?: number;
   /** 함께 드는 고대 칩 수. 팀이 찾은 것에서 쓴다. */
   readonly chips?: number;
   readonly ingredients: readonly RecipeIngredient[];
@@ -45,7 +47,15 @@ export enum CraftResult {
   QueueFull = 7,
 }
 
+const ROUND_RECIPES = [ItemId.TurretRounds, ItemId.PierceRounds, ItemId.FlameRounds, ItemId.FrostRounds].map((outputId, i): CraftingRecipe => ({
+  id: ['turret_rounds', 'pierce_rounds', 'flame_rounds', 'frost_rounds'][i]!,
+  displayName: getItemDefinition(outputId).displayName, outputId, outputCount: 20, requiresWorkbench: false,
+  station: 'workshop', requiredCoreLevel: 2, specialRounds: i > 0, seconds: 0,
+  ingredients: [{ id: ItemId.CopperOre, count: 2 }, { id: ItemId.Stone, count: 1 }, ...(!i ? [] : [{ id: i === 1 ? ItemId.IronOre : ItemId.IronIngot, count: 1 }])],
+}));
+
 const DEFAULT_RECIPES: readonly CraftingRecipe[] = [
+  ...ROUND_RECIPES,
   {
     id: 'planter',
     displayName: '텃밭',
@@ -507,7 +517,7 @@ export interface RocketStageSpec {
 }
 
 /** 개편 6단계: 탈출 로켓의 부품 다섯. 창고 자원이 천천히 흘러 들어간다. 값은 초안이다. */
-export const ROCKET_STAGE_SPECS: readonly RocketStageSpec[] = [
+const ROCKET_STAGE_BASE: readonly RocketStageSpec[] = [
   { stage: 1, displayName: '동체', regions: ['volcano'], ingredients: [
     { id: ItemId.IronIngot, count: 600 }, { id: ItemId.Stone, count: 800 }, { id: ItemId.MechanicalPart, count: 100 } ] },
   { stage: 2, displayName: '엔진', regions: ['swamp'], ingredients: [
@@ -519,6 +529,10 @@ export const ROCKET_STAGE_SPECS: readonly RocketStageSpec[] = [
   { stage: 5, displayName: '발사대', regions: ['volcano', 'canyon', 'swamp'], ingredients: [
     { id: ItemId.IronIngot, count: 800 }, { id: ItemId.RareIngot, count: 200 }, { id: ItemId.MechanicalPart, count: 250 } ] },
 ];
+
+export const ROCKET_STAGE_SPECS: readonly RocketStageSpec[] = ROCKET_STAGE_BASE.map((stage) => ({
+  ...stage, ingredients: stage.ingredients.map((item) => ({ ...item, count: Math.max(1, Math.ceil(item.count / 5)) })),
+}));
 
 /** 코어 등급은 자원으로 올린다(docs/GAME_DESIGN.md '처음 10분'). 수치는 초안. */
 export const CORE_UPGRADE_COSTS: Record<2 | 3, readonly RecipeIngredient[]> = {
@@ -595,7 +609,7 @@ export class CraftingSystem {
   constructor(recipes: readonly CraftingRecipe[] = DEFAULT_RECIPES) {
     const listed = recipes.filter((recipe) => !isParkedItem(recipe.outputId));
     // 2단계 규칙의 제작은 무기·도구·탄약뿐이고 작업대가 필요 없다. 설비는 건물 목록에서 짓는다.
-    this.recipes = listed.filter((recipe) => isGear(recipe.outputId)
+    this.recipes = listed.filter((recipe) => isGear(recipe.outputId) || ROUND_RECIPES.includes(recipe)
       || getItemDefinition(recipe.outputId).category === ItemCategory.Food)
       // 합금로가 없으니 청동·강철판이 드는 것은 숨긴다. 옛 연구대의 해금은 재료(철·기계 부품)가 대신한다.
       .filter((recipe) => !recipe.ingredients.some((i) => i.id === ItemId.Bronze || i.id === ItemId.SteelPlate))

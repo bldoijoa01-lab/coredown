@@ -1,5 +1,5 @@
 import { ABILITY_FX } from '../abilities';
-import { buildingFor, isStockItem, DRAG_BUILDINGS, buildingForItem } from '../build';
+import { buildingFor, isStockItem, DRAG_BUILDINGS, buildingForItem, ROUND_KINDS, ROUND_ITEMS } from '../build';
 import { HEART, LAKE, DEEP } from '../underground';
 import { VEIN_ORES } from '../industry';
 import { CROPS, PIE_MINING_MULT, SATIETY, satietyMultiplier, MEAL_FX, isPlot } from '../farming';
@@ -259,14 +259,15 @@ export abstract class SimGathering extends SimCore {
       const body = this.carcasses.find((c) => c.id === gather.carcass);
       return body ? { title: carcassName(body), items: bodyTools(perkYields(carcassYields(body.kind, body.leader, body.boss, body.how, body.rare), this.gatherPerk(playerId), body)) } : null;
     }
-    return { title: getObjectDefinition(gather.object).displayName, items: this.tileYields(gather.object, playerId) };
+    return { title: getObjectDefinition(gather.object).displayName, items: this.tileYields(gather.object, playerId, gather.tile ?? undefined) };
   }
 
   /** 땅의 것 하나에서 나오는 것. 때려서 캐도 같다. */
-  public tileYields(object: TileObjectType, playerId: string): Yield[] {
+  public tileYields(object: TileObjectType, playerId: string, at?: TileCoord): Yield[] {
     const def = getObjectDefinition(object), amount = this.world.generator.dropsOf(object);
     const items: Yield[] = [];
-    if (def.primaryDrop !== ItemId.None) items.push({ id: def.primaryDrop, count: amount.primary });
+    const bonus = at && VEIN_ORES[object] !== undefined ? this.outpostYield(at) : 1;
+    if (def.primaryDrop !== ItemId.None) items.push({ id: def.primaryDrop, count: Math.max(1, Math.round(amount.primary * bonus)) });
     if (def.secondaryDrop !== ItemId.None) items.push({ id: def.secondaryDrop, count: amount.secondary });
     const fine = FINE_OF[def.primaryDrop];
     if (fine !== undefined) items.push({ id: fine, count: 1, chance: GATHER.FINE_CHANCE + this.perk('gather', 1, playerId) });
@@ -451,7 +452,9 @@ export abstract class SimGathering extends SimCore {
       return SURFACE_TOP + (shaft && Math.hypot(x - shaft.x, y - shaft.y) >= DEEP.FAR ? 2 : 1);
     }
     const core = this.coreCoord;
-    return Math.min(SURFACE_TOP, ringLevel(Math.hypot(x - (core?.x ?? 0), y - (core?.y ?? 0))) + (layer === 0 ? 0 : 1));
+    const at = { x: Math.floor(x), y: Math.floor(y), layer };
+    const rich = !!this.outpostAt(at) && VEIN_ORES[this.world.getTile(at).object] !== undefined;
+    return Math.min(SURFACE_TOP, ringLevel(Math.hypot(x - (core?.x ?? 0), y - (core?.y ?? 0))) + (layer !== 0 || rich ? 1 : 0));
   }
 
   protected tryMineTileFor(
@@ -568,6 +571,8 @@ export abstract class SimGathering extends SimCore {
       }
     } else if (broken === TileObjectType.Assembler) {
       const a = this.assemblers.get(key);
+      const rounds = this.buildingMod(target)?.rounds;
+      if (byPlayer && rounds) for (const kind of ROUND_KINDS) if (rounds[kind]) this.gift(byPlayer, ROUND_ITEMS[kind], rounds[kind]!);
       if (a && byPlayer && a.outputId !== ItemId.None && a.outputCount > 0) {
         byPlayer.inventory.addItem(a.outputId, a.outputCount);
       }

@@ -562,8 +562,8 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.upgradeBuilding(x, y);
   }
 
-  public requestSetAmmo(ammo: 'pierce' | 'flame' | 'frost'): void {
-    this.sim.setAmmo(ammo);
+  public requestDepositAmmo(x: number, y: number): void {
+    this.sim.depositAmmo(x, y);
   }
 
   public requestPickResearch(id: ResearchId | null): void {
@@ -1050,8 +1050,8 @@ export class WebRtcClientTransport implements IGameTransport {
     this.sendAction({ type: 'upgrade_building', x, y });
   }
 
-  public requestSetAmmo(ammo: 'pierce' | 'flame' | 'frost'): void {
-    this.sendAction({ type: 'set_ammo', ammo });
+  public requestDepositAmmo(x: number, y: number): void {
+    this.sendAction({ type: 'deposit_ammo', x, y });
   }
 
   public requestPickResearch(id: ResearchId | null): void {

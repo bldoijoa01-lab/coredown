@@ -119,7 +119,6 @@ function usesOf(id: ItemId): Line[] {
 const RELIC_PLACES = { hold: '화물칸·낮 사건·전초기지', old_chest: '지하 1층의 옛 광부 상자', nest: '대형 둥지' } as const;
 
 const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
-  [ItemId.Coal]: [[goto(`item:${ItemId.MinerItem}`, '자동 채굴기'), '를 광맥 옆에 놓아도 캐요']],
   [ItemId.MechanicalPart]: [['함선 잔해를 처음 열 때, 화물칸과 ', goto('wreck', '추락선'), ' 상자, ', goto('raid-siege', '공성 행렬'), ' 대장 처치']],
   [ItemId.NestCrystal]: [[goto('nest', '외계 둥지'), ' 파괴 (클수록 많이 나와요), ', goto('den', '괴수 굴'), '의 주인, 대습격 승리, 공성 대장']],
   [ItemId.BossHeart]: [['대습격을 이기면 창고에 1개 들어와요'], [goto('hive', '거대 둥지'), '의 여왕 잡기 (3시대부터)']],
@@ -174,7 +173,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.CrystalWood]: '결정이 박힌 단단한 목재예요.',
   [ItemId.Fiber]: '풀과 덩굴에서 뽑는 섬유예요. 도구 자루를 묶어요.',
   [ItemId.Stone]: '암벽에서 캐는 기본 재료예요.',
-  [ItemId.CopperOre]: '기지에 쓰는 기본 자원이에요. 첫 광맥은 함선 바로 옆에 있고, 채굴기를 네 면에 붙일 수 있어요.',
+  [ItemId.CopperOre]: '기지와 포탑 탄약에 쓰는 기본 자원이에요. 함선 바로 옆 붉은 광맥을 곡괭이로 캐요.',
   [ItemId.IronOre]: '제련하면 철 주괴가 돼요. 암석 지대에 있어요.',
   [ItemId.Twig]: '나무에서 맨손으로 꺾는 가지예요. 첫 도구의 자루로 써요.',
   [ItemId.Pebble]: '바위에서 맨손으로 줍는 돌이에요. 첫 도구의 날로 써요.',
@@ -230,6 +229,11 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.FlameTurretItem]: '짧은 거리에서 떼를 태우는 포탑이에요. 들고 땅을 눌러 놓아요.',
   [ItemId.SniperTurretItem]: '멀리서 대장과 중장갑을 뚫는 포탑이에요. 들고 땅을 눌러 놓아요.',
   [ItemId.AmmoFactoryItem]: '총알과 특수탄을 만드는 공장이에요. 들고 땅을 눌러 놓아요.',
+  [ItemId.AmmoDepot]: '본진과 각 전초기지에 하나씩 세워요. 연결된 포탑이 탄약을 공유해요. 최대 500발, 탄약이 없으면 기본 피해의 40%로 쏴요.',
+  [ItemId.TurretRounds]: '제작소 곁에서 크리스탈 2개와 돌 1개로 20발을 만들어요. 탄약고를 열어 넣으세요.',
+  [ItemId.PierceRounds]: '특수탄 연구 뒤 제작소에서 만들어요. 탄약고에 넣으면 포탑의 피해를 높여요.',
+  [ItemId.FlameRounds]: '특수탄 연구 뒤 제작소에서 만들어요. 탄약고에 넣으면 적에게 불이 붙어요.',
+  [ItemId.FrostRounds]: '특수탄 연구 뒤 제작소에서 만들어요. 탄약고에 넣으면 적이 느려져요.',
   [ItemId.AdvancedBenchItem]: '2단계 제작대예요. 들고 땅을 눌러 놓아요.',
   [ItemId.EliteBenchItem]: '3단계 제작대예요. 들고 땅을 눌러 놓아요.',
   [ItemId.AlloyPlate]: '첨단 시대의 조립기가 만드는 판이에요. 마지막 단계 건물과 장비에 써요.',
@@ -479,7 +483,7 @@ const topics: Entry[] = [
       ['왼쪽에서 항목을 고르거나 위에서 검색해요. 밑줄 친 낱말을 누르면 그 항목으로 가요.']],
   }),
   topic('살아남기', 'first-day', '첫날', {
-    what: [['움직이기 → 화물 상자 → 창 → 함선 기지 가동 → 도구 셋 → 첫 밤 순서로 해요. 첫 밤은 창으로 직접 막아요. 그 뒤에 기지를 올리고 대포 → 벽·연결기·채굴기 → 화살 포탑 → 연구소로 키워요. 다친 건물은 우클릭을 꾹 눌러 고치고, 코어를 자원으로 올리면 대포(Lv2)와 화살 포탑(Lv3)이 열려요.']],
+    what: [['첫 밤은 창으로 막아요. 그 뒤에는 기지 Lv2 → 제작소 → 대포와 탄약고 → 벽 → 화살 포탑(Lv3) → 연구소 순서로 키워요. 낮에 캔 돌과 크리스탈로 탄약을 만들어 탄약고에 넣어요. 다친 건물은 우클릭을 꾹 눌러 고쳐요.']],
     tips: [['첫 붉은 크리스탈 광맥은 함선 바로 옆에 있어요.'], ['큰 바위산을 파면 숨은 광석 덩어리와 반짝이는 바위, 상자가 있는 방이 나와요.'], ['제작소에서 만들기: ', link(ItemId.CannonItem), ' → ', link(ItemId.WoodWallItem), ' → ', link(ItemId.RelayItem), ' → ', link(ItemId.MinerItem)]],
     legend: ['first-day', '첫 개척단은 첫날 밤 불을 끄지 않아 살았다고도, 그래서 들켰다고도 한다.'],
   }),
@@ -579,7 +583,7 @@ const topics: Entry[] = [
       [`기지에서 멀수록 높아요. ${LEVEL_RINGS.map((far, i) => `${far}칸 밖은 Lv${i + 2}`).join(', ')}예요. 지하 1층은 하나 더 높고, 여기까지는 Lv${SURFACE_TOP}가 끝이에요. 그 위는 `, goto('site-deep', '지하 2층'), '부터 나와요.'],
       ['도구의 레벨보다 한 단계 높은 재료까지만 제 레벨로 나와요. Lv1 도구로는 Lv2까지예요. 캔 재료로 더 높은 레벨의 도구를 만들어 가요. 맨손이나 다 닳은 도구로는 레벨이 낮게 나와요.'],
       ['밤이 갈수록 적에게서 나오는 재료의 레벨도 올라요.'],
-      ['채굴기·채집기가 모은 것은 전초기지에서도 늘 Lv1이에요. 자동은 양, 손은 질이에요. Lv2부터는 직접 캐고 사냥해야 나와요.'],
+      ['전초기지 둘레 광맥에서는 더 높은 레벨의 광물을 직접 캐요. 채굴형으로 바꾸면 수확량이 늘어요.'],
       ['창고에도 레벨마다 따로 쌓여요. 건물을 만들 때는 낮은 레벨부터 써요. 창고가 가득 차면 높은 레벨이 들어올 때 낮은 레벨을 밀어내요.']],
   }),
   topic('살아남기', 'day-night', '낮과 밤·날씨', {

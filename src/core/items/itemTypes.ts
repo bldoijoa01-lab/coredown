@@ -228,6 +228,11 @@ export enum ItemId {
   Feast = 184,
   MushroomBedItem = 185,
   BigGardenItem = 186,
+  AmmoDepot = 187,
+  TurretRounds = 188,
+  PierceRounds = 189,
+  FlameRounds = 190,
+  FrostRounds = 191,
 }
 
 export interface ItemDefinition {
@@ -801,6 +806,11 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.FlameTurretItem]: { id: ItemId.FlameTurretItem, displayName: '화염 포탑', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Turret, color: '#ff5f4a' },
   [ItemId.SniperTurretItem]: { id: ItemId.SniperTurretItem, displayName: '저격 포탑', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Turret, color: '#c9a2ff' },
   [ItemId.AmmoFactoryItem]: { id: ItemId.AmmoFactoryItem, displayName: '탄약 공장', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Assembler, color: '#ffe066' },
+  [ItemId.AmmoDepot]: { id: ItemId.AmmoDepot, displayName: '탄약고', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Assembler, color: '#ffe066' },
+  [ItemId.TurretRounds]: { id: ItemId.TurretRounds, displayName: '포탑 기본탄', category: ItemCategory.Ammo, maxStack: 100, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 0, placesObject: TileObjectType.None, color: '#ffe066' },
+  [ItemId.PierceRounds]: { id: ItemId.PierceRounds, displayName: '포탑 관통탄', category: ItemCategory.Ammo, maxStack: 100, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 0, placesObject: TileObjectType.None, color: '#ffcc81' },
+  [ItemId.FlameRounds]: { id: ItemId.FlameRounds, displayName: '포탑 화염탄', category: ItemCategory.Ammo, maxStack: 100, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 0, placesObject: TileObjectType.None, color: '#ff805a' },
+  [ItemId.FrostRounds]: { id: ItemId.FrostRounds, displayName: '포탑 냉기탄', category: ItemCategory.Ammo, maxStack: 100, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 0, placesObject: TileObjectType.None, color: '#8ee9ff' },
   [ItemId.OutpostItem]: { id: ItemId.OutpostItem, displayName: '전초기지', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.OutpostCore, color: '#ffc46b' },
   [ItemId.AdvancedBenchItem]: { id: ItemId.AdvancedBenchItem, displayName: '고급 제작대', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Workbench, color: '#7fd8ff' },
   [ItemId.EliteBenchItem]: { id: ItemId.EliteBenchItem, displayName: '첨단 제작대', category: ItemCategory.Placeable, maxStack: 20, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.Workbench, color: '#c9a2ff' },

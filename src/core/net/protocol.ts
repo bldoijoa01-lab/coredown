@@ -123,7 +123,7 @@ export type PlayerAction =
   | { type: 'specialize_turret'; x: number; y: number; special: string }
   | { type: 'ride' }
   | { type: 'fortify_core' }
-  | { type: 'set_ammo'; ammo: 'pierce' | 'flame' | 'frost' }
+  | { type: 'deposit_ammo'; x: number; y: number }
   | { type: 'vote_card'; index: number }
   | { type: 'reroll_cards' }
   | { type: 'install_core_module'; moduleId: CoreModuleId }

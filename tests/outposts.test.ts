@@ -25,23 +25,26 @@ const world = () => {
 const run = (sim: core.GameSimulation, seconds: number) => { for (let i = 0; i < seconds * 10; i++) sim.tick(.1, core.createEmptyInput()); };
 
 describe('overhaul stage 5: outposts', () => {
-  it('mines its own ore into the outpost, sends it home with the long link and teleports', () => {
+  it('exposes rich hand-mined veins, boosts mining yield, and keeps teleportation', () => {
     const { sim, at } = world();
     expect(sim.tryBuild('outpost', at.x, at.y)).toBe(true);
     const vein = { x: at.x + 3, y: at.y, layer: 0 };
     expect(sim.world.getTile(vein).object).toBe(core.TileObjectType.QuartzWall);
     expect(sim.tryBuild('miner', vein.x, vein.y)).toBe(false);
-    expect(sim.tryBuild('miner', vein.x - 1, vein.y)).toBe(true);
+    expect(sim.tryBuild('miner', vein.x - 1, vein.y)).toBe(false);
+    const count = () => sim.tileYields(core.TileObjectType.QuartzWall, sim.localPlayerId, vein)[0]!.count;
+    const normal = count();
+    expect(sim.manageOutpost(at.x, at.y, 'mine')).toBe(true);
+    expect(count()).toBeGreaterThan(normal);
     run(sim, 20);
-    expect(sim.outposts[0]!.store[core.ItemId.Quartz]).toBeGreaterThan(0);
+    expect(sim.outposts[0]!.store[core.ItemId.Quartz]).toBeUndefined();
     expect(sim.stock.get(core.ItemId.Quartz) ?? 0).toBe(0);
-    expect(sim.manageOutpost(at.x, at.y, 'link')).toBe(true);
-    expect(sim.stock.get(core.ItemId.Quartz)).toBeGreaterThan(0);
+    expect(sim.manageOutpost(at.x, at.y, 'link')).toBe(false);
     expect(sim.travelOutpost(null)).toBe(true);
     expect(Math.hypot(sim.player.x - sim.coreCoord!.x, sim.player.y - sim.coreCoord!.y)).toBeLessThan(3);
     expect(sim.travelOutpost(0)).toBe(true);
     const back = core.deserializeSimulation(core.serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' }));
-    expect(back.outposts[0]!.link).toBe(true);
+    expect(back.outposts[0]!.kind).toBe('mine');
   });
 
   it('refuses a spot near the core and turns a destroyed outpost into a nest', () => {

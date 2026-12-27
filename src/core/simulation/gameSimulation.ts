@@ -185,7 +185,6 @@ export class GameSimulation extends SimEnemies {
 
     this.world.tickRegrowth(safeDt);
     this.tickPlanters(safeDt, isNight);
-    this.tickMiners(safeDt);
     this.tickWorkshops(safeDt);
     this.tickCave(safeDt);
     for (const p of this.getConnectedPlayers()) this.tickFood(p, safeDt, inputs.get(p.id));

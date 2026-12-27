@@ -74,7 +74,7 @@ export interface IGameTransport {
   requestRide(): void;
   /** 코어 강화(건설 30). */
   requestFortifyCore(): void;
-  requestSetAmmo(ammo: 'pierce' | 'flame' | 'frost'): void;
+  requestDepositAmmo(x: number, y: number): void;
   requestVoteCard(index: number): void;
   requestRerollCards(): void;
   requestInstallCoreModule(moduleId: CoreModuleId): void;
@@ -278,8 +278,8 @@ export class LocalTransport implements IGameTransport {
     this.sim.upgradeBuilding(x, y);
   }
 
-  public requestSetAmmo(ammo: 'pierce' | 'flame' | 'frost'): void {
-    this.sim.setAmmo(ammo);
+  public requestDepositAmmo(x: number, y: number): void {
+    this.sim.depositAmmo(x, y);
   }
 
   public requestPickResearch(id: ResearchId | null): void {

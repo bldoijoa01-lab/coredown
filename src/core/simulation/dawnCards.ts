@@ -25,7 +25,7 @@ export const CARDS: Record<CardId, CardInfo> = {
   lastblast: { name: '폭발 최후', group: '화력', rarity: 'common', effect: '적이 부순 포탑이 터지며 둘레 3칸의 적에게 피해 60을 줘요.' },
   chain: { name: '연쇄 번개', group: '화력', rarity: 'legend', effect: '포탑에 맞은 적에서 가까운 적 2마리로 번개가 튀어 절반 피해를 줘요.' },
   execute: { name: '처형', group: '화력', rarity: 'rare', effect: '체력이 15% 아래로 떨어진 적은 바로 쓰러져요. 대장은 빼고요.' },
-  recycle: { name: '탄약 재활용', group: '화력', rarity: 'common', effect: '포탑과 활이 30% 확률로 포탄·화살을 쓰지 않아요.' },
+  recycle: { name: '탄약 재활용', group: '화력', rarity: 'common', effect: '포탑과 활이 30% 확률로 탄약고의 탄약이나 가방의 화살을 아껴요.' },
   firstshot: { name: '첫 발', group: '화력', rarity: 'common', effect: '아직 다치지 않은 적을 때리면 피해가 2배예요.' },
   fire: { name: '화염탄', group: '화력', rarity: 'rare', effect: '포탑과 총에 맞은 적이 3초 동안 불타며 피해 12를 더 받아요.' },
   frost: { name: '냉기탄', group: '화력', rarity: 'rare', effect: '포탑과 총에 맞은 적이 1.5초 동안 30% 느려져요.' },
