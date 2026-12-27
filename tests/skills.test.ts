@@ -31,14 +31,14 @@ describe('스탯과 직업', () => {
     expect([sim.statLevel('gather'), sim.statLevel('combat')]).toEqual([2, 1]);
     expect(toasts.filter((t) => t.includes('채집 2!'))).toHaveLength(1);
     expect(reload(sim).statXp('gather')).toBe(20);
-    sim['train'](sim.player, 'gather', 1e9);
+    sim['train'](sim.player, 'gather', 1e9, 'gather');
     expect(sim.statLevel('gather')).toBe(STAT_TOP);
   });
 
   it('이름이 특별해도 다른 물건을 더럽히지 않는다', () => {
     const sim = world();
     sim.player.name = '__proto__';
-    sim['train'](sim.player, 'combat', 5);
+    sim['train'](sim.player, 'combat', 5, 'melee');
     expect(sim.tryChooseJob('build')).toBe(true);
     expect([sim.statXp('combat'), sim.jobOf()]).toEqual([5, 'build']);
     expect(({} as Record<string, unknown>).combat).toBeUndefined();

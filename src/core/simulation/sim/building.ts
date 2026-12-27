@@ -451,12 +451,12 @@ export abstract class SimBuilding extends SimPlacing {
         const lv = o.lv ?? 1, left = isStockItem(spec.item) ? spec.count - this.addStock(spec.item, spec.count, lv) : spec.count;
         if (owner && left > 0) this.giveStack(owner, withLevel(spec.item, left, lv));
         if (owner && findProcess(o.id.slice(5))?.skill === 'cook') this.learnCook(owner);
-        else if (owner) this.train(owner, 'craft', STAT_XP.PROCESS * (o.n ?? 1));
+        else if (owner) this.train(owner, 'craft', STAT_XP.PROCESS * (o.n ?? 1), 'process');
         this.emitToast(`${getItemDefinition(spec.item).displayName} ${spec.count}개를 다 손질했어요.${isStockItem(spec.item) ? ' (팀 창고)' : ''}`, o.owner);
         continue;
       }
       if (owner) this.giveStack(owner, { id: spec.item, count: spec.count, ...(o.forge ? { forge: this.masterwork(owner, o.forge) } : {}) });
-      if (owner && !findBuilding(o.id)) this.train(owner, 'craft', STAT_XP.GEAR);
+      if (owner && !findBuilding(o.id)) this.train(owner, 'craft', STAT_XP.GEAR, findCrafted(o.id.slice(4))?.kind === 'wear' ? 'tailor' : 'smith');
       // 같은 것을 여러 개 예약했으면 마지막 것이 끝날 때 한 번만 알린다.
       if (!n.orders.some((left) => left.id === o.id && left.owner === o.owner)) {
         this.emitToast(`${spec.name} 제작이 끝나 가방에 들어왔어요.${findBuilding(o.id) ? ' 들고 땅을 눌러 놓으세요.' : ''}`, o.owner);

@@ -45,7 +45,7 @@ export abstract class SimCrafting extends SimBuilding {
     } else {
       p.inventory.addItem(recipe.outputId, recipe.outputCount);
       if (getItemDefinition(recipe.outputId).category === ItemCategory.Food) this.learnCook(p);
-      else this.train(p, 'craft', getItemDefinition(recipe.outputId).maxStack > 1 ? STAT_XP.SMALL : STAT_XP.BASIC);
+      else this.train(p, 'craft', getItemDefinition(recipe.outputId).maxStack > 1 ? STAT_XP.SMALL : STAT_XP.BASIC, 'smith');
     }
     return CraftResult.Success;
   }
@@ -83,7 +83,7 @@ export abstract class SimCrafting extends SimBuilding {
     } else {
       p.inventory.addStack({ ...made, forge: this.masterwork(p, forge) });
       if (spec.kind === 'food') this.learnCook(p);
-      else this.train(p, 'craft', spec.kind === 'arrow' ? STAT_XP.SMALL : STAT_XP.BASIC);
+      else this.train(p, 'craft', spec.kind === 'arrow' ? STAT_XP.SMALL : STAT_XP.BASIC, spec.kind === 'wear' ? 'tailor' : 'smith');
     }
     if (spec.id === 'spear' && p.layer <= 0) this.guideFlags.add('craft:wood_spear');
     if (spec.id === 'pickaxe') this.guideFlags.add('craft:stone_pickaxe');
@@ -154,7 +154,7 @@ export abstract class SimCrafting extends SimBuilding {
     this.spend(p, cost);
     p.inventory.setSlot(slot, { ...stack, forge: { ...stack.forge, mod: { id: mod.id, lv } } });
     this.wearDown(p, tool, p.inventory.getSlot(tool), '개조하던 도구가 다 닳았어요. C의 ‘골라 만들기’에서 고치세요.');
-    this.train(p, 'craft', STAT_XP.SMALL);
+    this.train(p, 'craft', STAT_XP.SMALL, mod.on === 'weapon' ? 'smith' : 'tailor');
     this.emitToast(`🔧 ${mod.name} 완성! ${modText(mod, lv)}`, p.id);
     this.threat.addActivity(0.2);
     return true;

@@ -250,6 +250,7 @@ export abstract class SimCombat extends SimExpeditions {
             if (p.burn) hurt.burnSeconds = Math.max(hurt.burnSeconds ?? 0, p.burn);
             if (p.chill) hurt.chillSeconds = Math.max(hurt.chillSeconds ?? 0, p.chill);
           }
+          this.shooting = p.source === 'player';
           if (p.source === 'player') for (const other of near) other.lastBy = p.ownerPlayerId;
           for (const other of near) this.damageEnemy(other, Math.round(p.damage * flying(other)), 0, 0, false, undefined, p.source === 'player');
           if (p.source === 'player') { e.lastBy = p.ownerPlayerId; e.how = p.burst ? 'blast' : 'shot'; }
@@ -258,6 +259,7 @@ export abstract class SimCombat extends SimExpeditions {
           if (p.onHit) this.applyOnHit(owner, e, p.onHit);
           if (p.chain) this.chainLightning([e], p.chain);
           if (p.burst) this.burstAt(p.x, p.y, p.layer, p.burst, e.id);
+          this.shooting = false;
           if (this.hasCard('fire')) e.burnSeconds = Math.max(e.burnSeconds ?? 0, CARD_FX.BURN_SECONDS);
           if (this.hasCard('frost')) e.chillSeconds = Math.max(e.chillSeconds ?? 0, CARD_FX.FROST_SECONDS);
           if (p.source === 'turret' && this.hasCard('chain')) this.chainLightning([e], { ...CARD_FX.CHAIN, damage: Math.round(p.damage * CARD_FX.CHAIN.share) });
@@ -447,7 +449,7 @@ export abstract class SimCombat extends SimExpeditions {
       ? Math.max(1, Math.round(rawDamage * (blocked ? (stone ? BOSS.COLOSSUS_FRONT : BALANCE.TANK_FRONT_DAMAGE_MULT) : 1) * (enemy.modifiers?.includes('armored') ? BALANCE.NEST_MOD_ARMORED_DAMAGE_MULT : 1)))
       : rawDamage;
     const fighter = hunter && enemy.lastBy ? this.players.get(enemy.lastBy) : undefined;
-    if (fighter) this.train(fighter, 'combat', Math.min(damage, Math.max(0, enemy.hp)) * STAT_XP.DAMAGE);
+    if (fighter) this.train(fighter, 'combat', Math.min(damage, Math.max(0, enemy.hp)) * STAT_XP.DAMAGE, this.shooting ? 'ranged' : 'melee');
     enemy.hp -= damage;
     if (!enemy.leader && !enemy.den && !enemy.hive && !enemy.warden && enemy.hp > 0 && enemy.hp < enemy.maxHp * CARD_FX.EXECUTE_BELOW && this.hasCard('execute')) enemy.hp = 0;
     enemy.hurtFlashTimer = 0.16;
@@ -463,7 +465,7 @@ export abstract class SimCombat extends SimExpeditions {
         const killer = !enemy.wild && enemy.hunted && enemy.lastBy ? this.players.get(enemy.lastBy)?.name : undefined;
         if (killer && this.nights) (this.nights.tally ??= {})[killer] = (this.nights.tally[killer] ?? 0) + 1;
         this.learnFight(enemy, fighter);
-        if (fighter) this.train(fighter, 'combat', enemy.boss || enemy.den || enemy.hive || enemy.warden || enemy.leader ? STAT_XP.KILL_BIG : enemy.wild ? STAT_XP.KILL_WILD : STAT_XP.KILL);
+        if (fighter) this.train(fighter, 'combat', enemy.boss || enemy.den || enemy.hive || enemy.warden || enemy.leader ? STAT_XP.KILL_BIG : enemy.wild ? STAT_XP.KILL_WILD : STAT_XP.KILL, this.shooting ? 'ranged' : 'melee');
         killed = true;
         // 둥지 여왕은 심장이 바로 창고로 간다. 모체의 전용 재료는 나오지 않는다.
         if (!enemy.hive && (enemy.hunted || enemy.boss || enemy.den)) this.leaveCarcass(enemy);

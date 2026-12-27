@@ -1,3 +1,4 @@
+import { CAT_XP } from '../skillCats';
 import { FAST_FORWARD_STEPS, ARMOR } from '../build';
 import { FARM, POT_DAMAGE_MULT } from '../farming';
 import { guardMultiplier, trimSlots, wornSlot, wornTotal } from '../../combat/forge';
@@ -297,7 +298,7 @@ export abstract class SimPlayers extends SimMovement {
   public damagePlayer(amount: number, playerId = this.localPlayerId, bypassInvuln = false): void {
     const p = this.players.get(playerId);
     if (p && !bypassInvuln && p.invulnTimer > 0 && amount > 0) this.dodged(p);
-    else if (p?.isAlive && !bypassInvuln && p.parryTimer > 0 && amount > 0) { this.parried(p); return; }
+    else if (p?.isAlive && !bypassInvuln && p.parryTimer > 0 && amount > 0) { this.trainCat(p, 'defense', CAT_XP.PARRY); this.parried(p); return; }
     if (!p || !p.isAlive || (!bypassInvuln && p.invulnTimer > 0) || amount <= 0) {
       return;
     }
@@ -319,6 +320,8 @@ export abstract class SimPlayers extends SimMovement {
         if (slot >= 0) this.wearDown(p, slot, slots[slot]!, `${withParticle(getItemDefinition(slots[slot]!.id).displayName, '이', '가')} 다 해졌어요. 힘이 절반이에요. 제작소에서 고치세요.`);
       }
     }
+    // 독처럼 조금씩 다치는 것으로는 방어가 오르지 않는다.
+    if (!bypassInvuln) this.trainCat(p, 'defense', Math.min(amount, p.hp) * CAT_XP.HURT);
     p.calmSeconds = 0;
     if (p.riding && !bypassInvuln) { p.riding = false; this.emitToast('맞아서 내렸어요!', p.id); }
     // 핵 갑옷: 하룻밤(하루)에 한 번은 쓰러지지 않는다.
