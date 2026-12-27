@@ -1,6 +1,6 @@
 import { OUTPOST, REGIONS, isMine, outpostTargets, regionOf, type Outpost } from '../outposts';
 import { CORE_LOSS, buildingFor } from '../build';
-import { ItemId, getItemDefinition } from '../../items/itemTypes';
+import { getItemDefinition } from '../../items/itemTypes';
 import { tileKey, type TileCoord } from '../../world/coords';
 import { GroundType } from '../../world/types';
 import { BUILD_FX, STAT_XP } from '../skills';
@@ -66,7 +66,7 @@ export abstract class SimOutposts extends SimWildlife {
       this.world.setTile(spot, createTileWithObject(tile.ground, tile.biome, region.vein));
       made += 1;
     }
-    this.emitToast(`${region.name} 전초기지를 세웠어요! 드러난 광맥에 채굴기를 놓으세요.`);
+    this.emitToast(`${region.name} 전초기지를 세웠어요! 주변 광맥에서 좋은 광물을 직접 캐 보세요.`);
   }
 
   protected dropOutpost(at: TileCoord): Outpost | undefined {
@@ -118,23 +118,8 @@ export abstract class SimOutposts extends SimWildlife {
     const p = this.players.get(playerId);
     const post = this.outposts.find((o) => o.x === x && o.y === y);
     if (!p?.isAlive || !post || !this.playersNear(p, post)) return false;
-    if (op === 'collect') {
-      for (const [id, count] of Object.entries(post.store) as [string, number][]) {
-        const item = Number(id) as ItemId;
-        post.store[item] = p.inventory.addItem(item, count);
-      }
-      this.emitToast(Object.values(post.store).some((v) => v) ? '가방이 가득 차 일부는 남겨 뒀어요.' : '쌓인 광물을 가방에 담았어요.', playerId);
-    } else if (op === 'link') {
-      const short = OUTPOST.LINK_COST.find((c) => this.teamCount(c.id, playerId) < c.count);
-      if (post.link || short) {
-        if (short) this.emitToast(`재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`, playerId);
-        return false;
-      }
-      this.spend(p, OUTPOST.LINK_COST);
-      post.link = true;
-      for (const [id, count] of Object.entries(post.store) as [string, number][]) post.store[Number(id) as ItemId] = count - this.addStock(Number(id) as ItemId, count);
-      this.emitToast('장거리 전송을 달았어요. 캔 광물이 바로 창고로 가요.');
-    } else if (op === 'upgrade') {
+    if (op === 'link' || op === 'collect') return false;
+    if (op === 'upgrade') {
       if (post.strong || !post.kind || !this.hasUnlock('build', BUILD_FX.OUTPOST, playerId)) return false;
       const short = OUTPOST.STRONG_COST.find((c) => this.teamCount(c.id, playerId) < c.count);
       if (short) { this.emitToast(`재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`, playerId); return false; }

@@ -1,6 +1,6 @@
 import { RESEARCH_EFFECT } from '../research';
 import { OUTPOST, isFort } from '../outposts';
-import { TURRET_SPECIALS, AMMO, TURRET_STATS, levelScale, type TurretKind, DEFENSE, buildingFor } from '../build';
+import { TURRET_SPECIALS, AMMO, ROUND_KINDS, TURRET_STATS, levelScale, type TurretKind, DEFENSE, buildingFor } from '../build';
 import { CROPS } from '../farming';
 import { BALANCE } from '../../config/balance';
 import { ItemId } from '../../items/itemTypes';
@@ -115,9 +115,10 @@ export abstract class SimTurrets extends SimNests {
   }
 
   protected tickTurrets(dt: number): void {
-
+    if (!this.turrets.size) return;
     const hubs = this.connectorHubs();
     const full = this.overloadedTurrets(hubs);
+    let depots: Map<string, { at: TileCoord; hubs?: ReturnType<SimTurrets['ammoHubs']> }> | undefined;
     for (const t of this.turrets.values()) {
       if (!this.isLinked(t.coord, hubs) || full.has(tileKey(t.coord))) { t.targetEnemyId = null; continue; }
 
@@ -183,15 +184,19 @@ export abstract class SimTurrets extends SimNests {
         }
         if (t.fireTimer <= 0) {
           t.fireTimer = wait;
-          const ammo = this.nights?.ammo;
-          // 레이저는 총알을 먹지 않는다.
-          const shot = kind !== 'laser' && kind !== 'steam' && ammo && ammo.charges > 0 ? ammo.type : null;
+          const usesAmmo = !!this.nights && kind !== 'laser' && kind !== 'steam';
+          if (usesAmmo) depots ??= new Map(this.ammoDepots().map((at) => [this.ammoArea(at), { at }]));
+          const depot = usesAmmo ? depots?.get(this.ammoArea(t.coord)) : undefined;
+          const network = depot && (depot.hubs ??= this.ammoHubs(depot.at));
+          const rounds = depot && depot.at.layer === t.coord.layer && network?.length && this.isLinked(depot.at, network) && this.isLinked(t.coord, network)
+            ? this.buildingMod(depot.at)?.rounds : undefined;
+          const shot = rounds && ROUND_KINDS.find((type) => (rounds[type] ?? 0) > 0);
           if (kind === 'laser') {
             t.ramp = t.rampTarget === target.id ? (t.ramp ?? 0) + 1 : 0;
             t.rampTarget = target.id;
           }
           const ramp = kind === 'laser' ? Math.min(DEFENSE.LASER_MAX, 1 + (t.ramp ?? 0) * DEFENSE.LASER_RAMP) : 1;
-          if (shot) ammo!.charges -= 1;
+          if (shot && !this.savesAmmo()) rounds![shot]!--;
           this.spawnProjectile(
             'turret',
             tx,
@@ -199,7 +204,7 @@ export abstract class SimTurrets extends SimNests {
             t.coord.layer,
             t.aimAngleRad,
             BALANCE.TURRET_PROJECTILE_SPEED * (kind === 'sniper' || kind === 'laser' ? 2 : 1),
-            Math.round(this.turretDamage(t.coord) * (stats.damage / TURRET_STATS.arrow.damage) * scale * (this.world.getTile(t.coord).tuned ? BUILD_FX.TURRET : 1) * (shot === 'pierce' ? AMMO.PIERCE_DAMAGE : 1) * (kind === 'cannon' && this.researched('cannon') ? RESEARCH_EFFECT.CANNON : 1) * ramp),
+            Math.round(this.turretDamage(t.coord) * (stats.damage / TURRET_STATS.arrow.damage) * scale * (this.world.getTile(t.coord).tuned ? BUILD_FX.TURRET : 1) * (shot === 'pierce' ? AMMO.PIERCE_DAMAGE : usesAmmo && !shot ? AMMO.DRY_DAMAGE : 1) * (kind === 'cannon' && this.researched('cannon') ? RESEARCH_EFFECT.CANNON : 1) * ramp),
             1.4,
             range + 1.5,
             stats.color,

@@ -1,5 +1,5 @@
-import { AMMO_COST, BUILD_FX, SPECIAL_COST, TURRET_SPECIALS, type TurretSpecial, AMMO_NAMES, ERA_CHIPS, ERA_NAMES, OUTPOST, RESEARCH, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
-  type AmmoKind, type GameSimulation, type IGameTransport } from '../../core';
+import { AMMO, ROUND_ITEMS, ROUND_KINDS, roundCount, BUILD_FX, SPECIAL_COST, TURRET_SPECIALS, type TurretSpecial, ERA_CHIPS, ERA_NAMES, OUTPOST, RESEARCH, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
+  type GameSimulation, type IGameTransport } from '../../core';
 
 /** 곁의 건물을 우클릭하면 뜨는 업그레이드 창. */
 export class BuildingPanel {
@@ -69,8 +69,7 @@ export class BuildingPanel {
     const post = sim.outposts.find((o) => o.x === x && o.y === y);
     if (!post) { this.close(); return; }
     const region = sim.outpostRegion(post);
-    const stored = Object.entries(post.store).filter(([, n]) => n).map(([id, n]) => `${getItemDefinition(Number(id)).displayName} ${n}`).join(' · ');
-    const sig = JSON.stringify(['outpost', x, y, post.kind, post.link, post.strong, sim.hasUnlock('build', BUILD_FX.OUTPOST), stored, Math.round(sim.outpostYield({ x, y, layer: 0 }) * 100)]);
+    const sig = JSON.stringify(['outpost', x, y, post.kind, post.strong, sim.hasUnlock('build', BUILD_FX.OUTPOST), Math.round(sim.outpostYield({ x, y, layer: 0 }) * 100)]);
     this.element.hidden = false;
     if (sig === this.sig) return;
     this.sig = sig;
@@ -78,11 +77,9 @@ export class BuildingPanel {
     const button = (text: string, onClick: () => void): HTMLElement => Object.assign(line('button', text), { type: 'button', className: 'btn', onclick: () => { onClick(); this.sig = ''; } });
     const rows = [
       line('strong', `${region?.name ?? ''} 전초기지${post.kind ? ` · ${post.strong ? '강화(채굴형+요새형)' : post.kind === 'mine' ? '채굴형' : '요새형'}` : ''}`),
-      line('p', `${region?.trouble ?? ''}. 채굴 속도 ${Math.round(sim.outpostYield({ x, y, layer: 0 }) * 100)}%`),
-      line('p', post.link ? '캔 광물이 바로 창고로 가요.' : `쌓인 광물: ${stored || '없음'}`),
+      line('p', `${region?.trouble ?? ''}. 손채굴 수확량 ${Math.round(sim.outpostYield({ x, y, layer: 0 }) * 100)}%`),
+      line('p', '주변 광맥에서 더 높은 레벨의 광물을 직접 캐요.'),
     ];
-    if (!post.link && stored) rows.push(button('가방에 담기', () => this.transport().requestManageOutpost(x, y, 'collect')));
-    if (!post.link) rows.push(button(`장거리 전송 (${OUTPOST.LINK_COST.map((c) => `${getItemDefinition(c.id).displayName} ${c.count}`).join(' · ')})`, () => this.transport().requestManageOutpost(x, y, 'link')));
     if (!post.kind) rows.push(
       button('채굴형: 50% 더 캠', () => this.transport().requestManageOutpost(x, y, 'mine')),
       button('요새형: 코어 체력 2배, 포탑 +25%', () => this.transport().requestManageOutpost(x, y, 'fort')));
@@ -131,10 +128,12 @@ export class BuildingPanel {
     const cost = upgradeCost(object, mod);
     const level = mod?.level ?? 1;
     const max = MAX_LEVEL[sim.coreState?.level ?? 1];
-    const ammo = sim.nights?.ammo;
+    const magazine = mod?.kind === 'magazine';
+    const ammo = magazine ? roundCount(mod) : 0;
+    const carried = magazine ? ROUND_KINDS.reduce((sum, kind) => sum + sim.player.inventory.countOf(ROUND_ITEMS[kind]), 0) : 0;
     const lab = object === TileObjectType.ResearchStation;
     const tuned = !!sim.world.getTile(coord).tuned, canTune = sim.canTune(coord);
-    const sig = JSON.stringify([coord, mod?.special, sim.hasUnlock('build', BUILD_FX.SPECIAL), SPECIAL_COST.map((c) => sim.teamCount(c.id)), tuned, canTune, object, level, max, cost?.map((c) => sim.teamCount(c.id)), mod?.kind === 'ammo' && [ammo, sim.researched('ammo'), sim.stock.get(AMMO_COST[ammo?.type ?? 'pierce'])], lab && [sim.nights?.tech, sim.era]]);
+    const sig = JSON.stringify([coord, mod?.special, sim.hasUnlock('build', BUILD_FX.SPECIAL), SPECIAL_COST.map((c) => sim.teamCount(c.id)), tuned, canTune, object, level, max, cost?.map((c) => sim.teamCount(c.id)), magazine && [mod?.rounds, carried], lab && [sim.nights?.tech, sim.era]]);
     if (sig === this.sig) return;
     this.sig = sig;
     this.element.hidden = false;
@@ -147,24 +146,14 @@ export class BuildingPanel {
     this.element.replaceChildren(title, desc);
     if (lab) this.renderResearch(sim);
 
-    if (mod?.kind === 'ammo') {
-      const row = document.createElement('div');
-      row.className = 'building-ammo';
-      for (const type of Object.keys(AMMO_NAMES) as AmmoKind[]) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = `btn${(ammo?.type ?? 'pierce') === type ? ' btn-active' : ''}`;
-        const locked = type !== 'pierce' && !sim.researched('ammo');
-        button.textContent = AMMO_NAMES[type];
-        button.disabled = locked;
-        if (locked) button.title = '연구소에서 특수탄을 연구하면 고를 수 있어요';
-        button.onclick = () => { this.transport().requestSetAmmo(type); this.sig = ''; };
-        row.appendChild(button);
-      }
+    if (magazine) {
       const left = document.createElement('p');
-      const material = AMMO_COST[ammo?.type ?? 'pierce'];
-      left.textContent = `남은 탄약 ${ammo?.charges ?? 0}발 · 재료: ${getItemDefinition(material).displayName} ${sim.stock.get(material) ?? 0}개`;
-      this.element.append(row, left);
+      left.textContent = `남은 탄약 ${ammo}/${AMMO.CAP}발 · 가방 ${carried}발`;
+      const types = document.createElement('p');
+      types.textContent = ROUND_KINDS.filter((kind) => mod?.rounds?.[kind]).map((kind) => `${getItemDefinition(ROUND_ITEMS[kind]).displayName} ${mod?.rounds?.[kind]}발`).join(' · ') || '탄약이 없으면 포탑은 기본 피해의 40%로 쏴요.';
+      const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-primary', textContent: '가방에서 탄약 넣기', disabled: !carried || ammo >= AMMO.CAP });
+      button.onclick = () => this.transport().requestDepositAmmo(coord.x, coord.y);
+      this.element.append(left, types, button);
     }
 
     if (cost && (wall || level < max)) {

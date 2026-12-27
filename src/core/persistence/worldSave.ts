@@ -592,6 +592,7 @@ export function deserializeSimulation(
   sim.threat.setScaling(sim.getConnectedPlayers().length, sim.difficulty);
   sim.adoptRemovedModules(snapshot);
   sim.adoptCrystalRules();
+  sim.adoptHandmadeAmmo(!snapshot.nights);
   sim.adoptBuildingSizes();
 
   return sim;

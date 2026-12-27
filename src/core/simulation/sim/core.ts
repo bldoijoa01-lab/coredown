@@ -1,5 +1,5 @@
 import { MAX_TIER } from '../research';
-import { CORE_LOSS, buildingFor } from '../build';
+import { AMMO, CORE_LOSS, buildingFor, roundCount } from '../build';
 import { MINER_WATTS } from '../industry';
 import { BALANCE, CORE_LEVELS } from '../../config/balance';
 import { Inventory } from '../../items/inventory';
@@ -203,10 +203,18 @@ export abstract class SimCore extends SimPlayers {
       .filter((m) => !this.isLinked(m.coord, hubs) || full.has(tileKey(m.coord))).length;
     const hurt = this.world.getModifiedTiles().filter(({ newTile }) => isPlayerBuiltStructure(newTile.object) && newTile.objectHp < newTile.objectMaxHp).length;
     const dry = [...this.players.values()].some((p) => (p.inventory.countOf(ItemId.Bow) || p.inventory.countOf(ItemId.BurstRifle)) && !p.inventory.countOf(ItemId.Arrow));
+    const supplied = new Map(this.ammoDepots().map((at) => [this.ammoArea(at), { at, hubs: this.ammoHubs(at), left: roundCount(this.buildingMod(at)) }]));
+    const low = new Set<string>();
+    for (const t of this.turrets.values()) {
+      if (['laser', 'steam'].includes(this.buildingMod(t.coord)?.kind ?? '')) continue;
+      const area = this.ammoArea(t.coord), depot = supplied.get(area);
+      if (!depot || depot.left < AMMO.SHOTS || !this.isLinked(t.coord, depot.hubs) || !this.isLinked(depot.at, depot.hubs)) low.add(area);
+    }
     const lines = [
       cut ? `멈춘 설비 ${cut}개(연결기)` : '',
       hurt ? `다친 건물 ${hurt}개(우클릭 꾹)` : '',
       dry ? '화살 없음(C에서 만들기)' : '',
+      this.turrets.size ? `탄약고 ${this.ammoRemaining}발${low.size ? ` · 보급 필요 ${low.size}곳` : ''}` : '',
     ].filter(Boolean);
     this.duskMemo = { stamp, lines };
     return lines;

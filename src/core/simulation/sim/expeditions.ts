@@ -1,7 +1,7 @@
 import { SURVIVAL_FX } from '../skills';
 import { findResearch } from '../research';
 import { BUG_SPEED, DAY_EVENTS, EVENT_MAX, ROBOT_SPEED, merchantOffers, type DayEvent, type DayEventKind } from '../dayEvents';
-import { buildingFor, isStockItem } from '../build';
+import { buildingFor, isStockItem, ROUND_ITEMS } from '../build';
 import { CAVE_ROOMS, caveRoomTiles } from '../underground';
 import { SIEGE_LEADER } from '../namedRaids';
 import { SURFACE_TOP } from '../../items/materialLevel';
@@ -915,7 +915,7 @@ export abstract class SimExpeditions extends SimRocket {
     if (!offer.repeat) offer.sold = true;
     if (gain.kind === 'chip') this.addChips(1);
     else if (gain.kind === 'item') this.gift(p, gain.id, gain.count);
-    else if (gain.kind === 'ammo') n.ammo = { type: gain.ammo, charges: (n.ammo?.type === gain.ammo ? n.ammo.charges : 0) + gain.shots };
+    else if (gain.kind === 'ammo') this.gift(p, ROUND_ITEMS[gain.ammo], gain.shots);
     else if (gain.kind === 'relic') {
       const relic = this.takeRelic('hold', Math.floor(e.x), Math.floor(e.y));
       this.gift(p, relic.id, relic.count);

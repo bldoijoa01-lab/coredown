@@ -177,7 +177,7 @@ describe('건설 해금', () => {
       for (let i = 0; i < 40 && !sim.projectiles.length; i++) sim['tickTurrets'](0.05);
       return sim.projectiles[0]!.damage;
     };
-    expect(shot(true) / shot(false)).toBeCloseTo(BUILD_FX.TURRET, 1);
+    expect(Math.abs(shot(true) - shot(false) * BUILD_FX.TURRET)).toBeLessThan(1);
   });
 
   it('30이면 코어를 한 번 강화하고, 등급이 바뀌고 저장해도 남는다', () => {

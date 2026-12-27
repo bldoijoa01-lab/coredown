@@ -105,7 +105,8 @@ export abstract class HudStatus extends HudSettings {
     this.renderSettings(sim, visualSig);
     this.buildingPanel.update(sim);
     const level = sim.playerLevel(), levelPct = level >= PLAYER_LEVEL.TOP ? 100 : Math.floor(100 * (sim.levelXp() - levelXpFor(level)) / (levelXpFor(level + 1) - levelXpFor(level)));
-    const sig = `${level}/${levelPct}|${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}|${Math.round(sim.player.satiety)}|${sim.player.eatTimer > 0 ? 1 : 0}|${sim.player.foodBuff ? Math.ceil(sim.player.foodBuffTimer / 60) : 0}|${sim.player.climate ?? ''}${Math.ceil(sim.player.exposure)}`;
+    const ammo = sim.player.layer === 0 && sim.turrets.size ? `탄약고 ${sim.ammoRemaining}발${sim.nights?.ammoReserve ? ` · 예비 ${sim.nights.ammoReserve}발` : ''}` : '';
+    const sig = `${level}/${levelPct}|${powerSig}|${showO2 ? `${o2}/${maxO2}/${hasTank ? 1 : 0}` : 'o2ok'}|${hp}/${maxHp}|${dashPct}|${teamSig}|${Math.round(sim.player.satiety)}|${sim.player.eatTimer > 0 ? 1 : 0}|${sim.player.foodBuff ? Math.ceil(sim.player.foodBuffTimer / 60) : 0}|${sim.player.climate ?? ''}${Math.ceil(sim.player.exposure)}|${ammo}`;
     if (sig === this.lastStatusSig) {
       return;
     }
@@ -146,6 +147,7 @@ export abstract class HudStatus extends HudSettings {
       this.statusEl.append(row);
     }
     this.statusEl.append(hpBar, dashBar);
+    if (ammo) this.statusEl.append(Object.assign(document.createElement('div'), { className: 'status-row', textContent: ammo }));
     const food = Math.round(sim.player.satiety);
     const foodState = food >= SATIETY.FULL_AT ? '든든' : food <= SATIETY.HUNGRY_AT ? '배고파' : '';
     const foodRow = document.createElement('div');

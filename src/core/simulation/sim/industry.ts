@@ -1,11 +1,9 @@
 import { NO_BOOK, bookKey, perkOf } from '../skillBook';
 import { CAT_XP } from '../skillCats';
 import { ABILITY_FX } from '../abilities';
-import { RESEARCH_EFFECT } from '../research';
 import { OUTPOST } from '../outposts';
-import { type Hub } from '../connectors';
-import { AMMO, AMMO_COST, levelScale, ASSEMBLY, PLATE_ASSEMBLY, SMELTING, STOCK_CAP } from '../build';
-import { COAL_FUEL_MULT, MINER_SECONDS, GATHER_REACH, GATHER_SOURCES, MINER_STORE_MAX, VEIN_ORES, type MinerState } from '../industry';
+import { levelScale, ASSEMBLY, PLATE_ASSEMBLY, SMELTING, STOCK_CAP } from '../build';
+import { COAL_FUEL_MULT, GATHER_REACH, GATHER_SOURCES, VEIN_ORES, type MinerState } from '../industry';
 import {
   BUFF_TOASTS,
   CROPS,
@@ -111,50 +109,6 @@ export abstract class SimIndustry extends SimTurrets {
       }
     }
     return out;
-  }
-
-  /** 자동은 양, 손은 질: 채굴기·채집기가 모은 것은 어디서든(전초기지 포함) 레벨 1이다. */
-  protected tickMiners(dt: number): void {
-    const hubs = this.connectorHubs();
-    for (const [key, miner] of this.miners) {
-      if (!this.isLinked(miner.coord, hubs)) continue;
-      // 채집기는 광맥이 없고, 곁에 있는 것(나무·바위)을 종류마다 하나씩 모은다.
-      const gathered = miner.vein === TileObjectType.None ? this.gatherSources(miner.coord) : [];
-      const ore = miner.vein === TileObjectType.None ? gathered[0] : VEIN_ORES[miner.vein];
-      if (ore === undefined || miner.stored >= MINER_STORE_MAX) continue;
-      // 곁의 광맥이 사라졌거나 창고가 가득 차면 멈춘다.
-      if (miner.vein !== TileObjectType.None && this.veinBeside(miner.coord, miner.vein) === undefined) continue;
-      if (this.minerFull(miner)) continue;
-      const power = this.power.satisfactionOf(key);
-      if (power <= 0) continue;
-      miner.progress += (dt * power * levelScale(this.buildingMod(miner.coord)?.level) * (this.researched('better_miner') ? RESEARCH_EFFECT.MINER : 1) * this.outpostYield(miner.coord)) / MINER_SECONDS;
-      if (miner.progress < 1) continue;
-      miner.progress = 0;
-      const post = this.outpostAt(miner.coord);
-      for (const extra of gathered.slice(1)) {
-        if (post && !post.link) post.store[extra] = Math.min(OUTPOST.STORE_MAX, (post.store[extra] ?? 0) + 1);
-        else this.addStock(extra, 1);
-      }
-      if (post && !post.link) {
-        miner.stored += 1;
-        const have = post.store[ore] ?? 0;
-        const put = Math.min(miner.stored, OUTPOST.STORE_MAX - have);
-        post.store[ore] = have + put;
-        miner.stored -= put;
-        continue;
-      }
-      miner.stored += 1;
-miner.stored -= this.addStock(ore, miner.stored);
-    }
-  }
-
-  /** 위·아래·양옆의 광맥. want를 주면 그 광맥만 찾는다. */
-  protected veinBeside(at: TileCoord, want?: TileObjectType): TileObjectType | undefined {
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      const object = this.world.getTile({ x: at.x + dx, y: at.y + dy, layer: at.layer }).object;
-      if (want === undefined ? VEIN_ORES[object] !== undefined : object === want) return object;
-    }
-    return undefined;
   }
 
   /** 넣을 곳이 가득 차 멈춘 채굴기·채집기. */
@@ -458,7 +412,7 @@ return;
     const count = (id: ItemId): number => this.stock.get(id) ?? 0;
     for (const [key, a] of this.assemblers) {
       const mod = this.buildingMod(a.coord);
-      if (mod?.kind === 'ammo') { this.tickAmmoFactory(key, a.coord, dt * levelScale(mod.level), hubs); continue; }
+      if (mod?.kind === 'ammo' || mod?.kind === 'magazine') continue;
       const outputs = [{ id: ItemId.MechanicalPart, parts: ASSEMBLY.PARTS as readonly { id: ItemId; count: number }[] },
         ...(this.era >= PLATE_ASSEMBLY.ERA ? [{ id: ItemId.AlloyPlate, parts: PLATE_ASSEMBLY.PARTS }] : [])];
       const next = outputs.filter((o) => count(o.id) < STOCK_CAP && o.parts.every((part) => count(part.id) >= part.count))
@@ -471,21 +425,6 @@ return;
       const lots = next.parts.flatMap((part) => this.stock.take(part.id, part.count));
       this.addStock(next.id, 1, Math.min(...lots.map((l) => l[1])));
     }
-  }
-
-  /** 탄약 공장: 재료 하나로 포탑 특수탄을 만든다. 가득 차면 쉰다. */
-  protected tickAmmoFactory(key: string, coord: TileCoord, dt: number, hubs: Hub[]): void {
-    const n = this.nights;
-    if (!n || !this.isLinked(coord, hubs)) { this.workSeconds.delete(key); return; }
-    const ammo = (n.ammo ??= { type: 'pierce', charges: 0 });
-    const material = AMMO_COST[ammo.type];
-    const count = (id: ItemId) => this.stock.get(id) ?? 0;
-    if (ammo.charges >= AMMO.CAP || count(material) <= 0) { this.workSeconds.delete(key); return; }
-    const time = (this.workSeconds.get(key) ?? 0) + dt;
-    if (time < AMMO.SECONDS) { this.workSeconds.set(key, time); return; }
-    this.workSeconds.set(key, 0);
-    this.stock.set(material, count(material) - 1);
-    ammo.charges = Math.min(AMMO.CAP, ammo.charges + AMMO.SHOTS);
   }
 
   protected tickFurnaces(dt: number): void {

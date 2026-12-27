@@ -38,7 +38,9 @@ describe('overhaul stage 5: day events', () => {
     const trader = visit(sim, 'merchant');
     const i = trader.offers!.findIndex((o) => o.gain.kind === 'ammo');
     expect(sim.trade(trader.id, i)).toBe(true);
-    expect(sim.nights!.ammo!.charges).toBe(60);
+    const gain = trader.offers![i]!.gain;
+    if (gain.kind !== 'ammo') throw new Error('탄약 거래가 없어요');
+    expect(sim.player.inventory.countOf(core.ROUND_ITEMS[gain.ammo])).toBe(60);
     expect(sim.trade(trader.id, i)).toBe(false);
     const back = core.deserializeSimulation(core.serializeSimulation(sim, { worldId: 'w', worldName: 'n', reason: 'manual' }));
     expect(back.dayEvents[0]!.offers![i]!.sold).toBe(true);

@@ -4,11 +4,10 @@ import {
   TURRET_SPECIALS,
   isSpecial,
   ARMORED_HP,
-  AMMO_NAMES,
+  AMMO, ROUND_ITEMS, ROUND_KINDS, roundCount,
   MAX_LEVEL,
   WALL_UPGRADES,
   upgradeCost,
-  type AmmoKind,
   type BuildingMod,
   BENCH_NAMES,
   HAND_REPAIR,
@@ -21,7 +20,6 @@ import {
 } from '../build';
 import { DEEP } from '../underground';
 import type { CraftStation } from '../../items/craftingSystem';
-import { GATHER_REACH } from '../industry';
 import { withLevel, type UsedLot } from '../../items/materialLevel';
 import { assembleCost, craftedItem, stationOf, findCrafted, findProcess } from '../../combat/crafted';
 import { BALANCE } from '../../config/balance';
@@ -66,7 +64,7 @@ export abstract class SimBuilding extends SimPlacing {
     if (target.layer < 0 && (objType === TileObjectType.SolarPanel || objType === TileObjectType.Core || objType === TileObjectType.RocketPad)) return false;
     // 검은 굴에는 연결기 신호가 닿지 않아 횃불만 놓는다.
     if (target.layer <= DEEP.LAYER && objType !== TileObjectType.Torch) return false;
-    if (objType === TileObjectType.AutoMiner && this.veinBeside(target) === undefined) return false;
+    if (objType === TileObjectType.AutoMiner || objType === TileObjectType.Gatherer) return false;
     if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
         !(existing.object === TileObjectType.GeothermalVent && objType === TileObjectType.GeothermalGenerator)) {
       return false;
@@ -262,9 +260,8 @@ export abstract class SimBuilding extends SimPlacing {
     const locked = stocked ? null : this.lockedBy(spec.id, playerId);
     if (locked) return spec.id === 'rocket' ? '다섯 번째 ‘우주’ 시대가 돼야 지을 수 있어요.' : this.unlockHint(locked, '지을');
     if (spec.id === 'rocket' && this.rocketState) return '탈출 로켓은 하나만 지을 수 있어요.';
+    if (spec.id === 'ammo' && (target.layer !== this.coreCoord.layer || this.ammoDepots().some((at) => this.ammoArea(at) === this.ammoArea(target)))) return '본진과 각 전초기지에 탄약고를 하나씩 둘 수 있어요.';
     if (short) return `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`;
-    if (spec.object === TileObjectType.AutoMiner && this.veinBeside(target) === undefined) return '채굴기는 광맥 바로 옆(위·아래·양옆)에 지어요.';
-    if (spec.object === TileObjectType.Gatherer && !this.gatherSources(target).length) return `채집기는 나무나 바위 ${GATHER_REACH}칸 안에 지어야 해요.`;
     if (spec.id !== 'outpost' && !this.isInBuildArea(target)) return '건설 범위 밖이에요. 연결기로 넓혀 주세요.';
     if (!this.canPlaceObjectAt(target, spec.object, playerId, spec.size)) {
       return spec.size && spec.size.w * spec.size.h > 1 ? `가로 ${spec.size.w}칸·세로 ${spec.size.h}칸의 빈 땅이 필요해요.` : '여기에는 지을 수 없어요.';
@@ -551,10 +548,29 @@ export abstract class SimBuilding extends SimPlacing {
     return true;
   }
 
-  public setAmmo(type: AmmoKind): boolean {
-    if (!this.nights || !(type in AMMO_NAMES) || (type !== 'pierce' && !this.researched('ammo'))) return false;
-    this.nights.ammo = { type, charges: this.nights.ammo?.charges ?? 0 };
-    return true;
+  public depositAmmo(x: number, y: number, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    if (!p?.isAlive || !Number.isInteger(x) || !Number.isInteger(y)) return false;
+    if (Math.hypot(x + .5 - p.x, y + .5 - p.y) > 7) return false;
+    const at = this.world.anchorOf({ x, y, layer: p.layer });
+    const mod = this.buildingMod(at);
+    if (this.world.getTile(at).object !== TileObjectType.Assembler || mod?.kind !== 'magazine' || this.distanceTo(at, playerId) > 5) return false;
+    const rounds = { ...mod.rounds };
+    let room = AMMO.CAP - roundCount(mod);
+    const before = room;
+    for (const kind of ROUND_KINDS) {
+      const id = ROUND_ITEMS[kind], count = Math.min(room, p.inventory.countOf(id));
+      if (count <= 0) continue;
+      p.inventory.removeItem(id, count);
+      rounds[kind] = (rounds[kind] ?? 0) + count;
+      room -= count;
+    }
+    if (room !== before) {
+      this.setBuildingMod(at, { ...mod, rounds });
+      this.guideFlags.add('ammo:loaded');
+    }
+    this.emitToast(room !== before ? `탄약 ${before - room}발을 넣었어요.` : room ? '가방에 포탑 탄약이 없어요.' : '탄약고가 가득 찼어요.', playerId);
+    return room !== before;
   }
 
   public tryBuild(buildingId: string, x: number, y: number, playerId = this.localPlayerId): boolean {
@@ -576,6 +592,12 @@ export abstract class SimBuilding extends SimPlacing {
       this.trainBuild(p, spec);
       this.guideFlags.add(`build:${spec.id}`);
       if (spec.kind) this.setBuildingMod(target, { kind: spec.kind });
+      if (spec.kind === 'magazine' && this.ammoArea(target) === 'core' && this.nights?.ammoReserve) {
+        const basic = Math.min(AMMO.CAP, this.nights.ammoReserve);
+        this.setBuildingMod(target, { kind: 'magazine', rounds: { basic } });
+        this.guideFlags.add('ammo:loaded');
+        this.nights.ammoReserve -= basic;
+      }
       if (spec.kind === 'armored') this.armorTile(target);
       this.finishBuilding(p, target);
       if (spec.id === 'outpost') this.foundOutpost(target);

@@ -1,4 +1,9 @@
-import { findBuilding } from '../build';
+import { VEIN_ORES } from '../industry';
+import { ROUND_ITEMS } from '../build';
+import { OUTPOST } from '../outposts';
+import { findResearch } from '../research';
+import { tileKey } from '../../world/coords';
+import { ROCKET_STAGE_SPECS } from '../../items/craftingSystem';
 import { craftedByItem } from '../../combat/crafted';
 import { ItemId, type ItemStack, type Forge } from '../../items/itemTypes';
 import { TileObjectType } from '../../world/types';
@@ -62,7 +67,7 @@ export abstract class SimOldSaves extends SimCrafting {
     }
   }
 
-  /** 옛 저장: 구리 주괴는 붉은 크리스탈로, 광맥 위 채굴기는 광맥을 남기고 값을 창고에 돌려준다. */
+  /** 옛 저장: 구리 주괴는 붉은 크리스탈로. */
   public adoptCrystalRules(): void {
     this.adoptDurangoArms();
     this.adoptPersonalStats();
@@ -77,17 +82,87 @@ export abstract class SimOldSaves extends SimCrafting {
       const slots = inventory.getSlotsSnapshot();
       if (slots.some((slot) => slot.id === ItemId.CopperIngot)) inventory.replaceAllSlots(slots.map((slot) => (slot.id === ItemId.CopperIngot ? { ...slot, id: ItemId.CopperOre } : { ...slot })));
     }
-    for (const [key, miner] of this.miners) {
-      if (miner.vein === TileObjectType.None || miner.face) continue;
-      const level = this.buildingMod(miner.coord)?.level ?? 1;
-      // 처음 값에 올린 단계의 값(처음 값 × 그때 단계)을 더해 돌려준다.
-      const times = 1 + (level * (level - 1)) / 2;
-      for (const cost of findBuilding('miner')!.cost) this.stock.set(cost.id, (this.stock.get(cost.id) ?? 0) + cost.count * times);
-      const tile = this.world.getTile(miner.coord);
-      this.world.setTile(miner.coord, createTileWithObject(tile.ground, tile.biome, miner.vein));
+  }
+
+  public adoptHandmadeAmmo(legacyWithoutNights = false): void {
+    const n = this.nights;
+    if (!n || (n.handmadeAmmo && !legacyWithoutNights)) return;
+    const retired = new Map([
+      ['miner', { item: ItemId.MinerItem, wood: 30, stone: 20 }],
+      ['gatherer', { item: ItemId.GathererItem, wood: 20, stone: 0 }],
+      ['ammo', { item: ItemId.AmmoFactoryItem, wood: 10, stone: 20 }],
+    ]);
+    const refund = (id: string, count: number, level = 1): void => {
+      const cost = retired.get(id);
+      if (!cost) return;
+      const times = count * (1 + level * (level - 1) / 2);
+      // 이전에 지불한 값은 창고 한도를 넘겨도 보존한다.
+      this.stock.put(ItemId.Wood, cost.wood * times, 1);
+      this.stock.put(ItemId.Stone, cost.stone * times, 1);
+    };
+    for (const { coord, newTile } of this.world.getModifiedTiles()) {
+      const mod = this.buildingMod(coord), key = tileKey(coord);
+      const id = newTile.object === TileObjectType.AutoMiner ? 'miner' : newTile.object === TileObjectType.Gatherer ? 'gatherer'
+        : newTile.object === TileObjectType.Assembler && mod?.kind === 'ammo' ? 'ammo' : undefined;
+      if (!id) continue;
+      refund(id, 1, mod?.level);
+      const miner = this.miners.get(key);
+      const ore = miner ? VEIN_ORES[miner.vein] : undefined;
+      if (ore !== undefined && miner?.stored) this.stock.put(ore, miner.stored, 1);
+      const remains = miner && !miner.face ? miner.vein : TileObjectType.None;
+      this.world.setTile(coord, createTileWithObject(newTile.ground, newTile.biome, remains));
       this.miners.delete(key);
+      this.assemblers.delete(key);
       this.power.removeNode(key);
-      delete this.nights?.mods?.[key];
+      if (n.mods) delete n.mods[key];
     }
+    for (const inv of [...[...this.players.values()].map((p) => p.inventory), ...this.chests.values()]) {
+      for (const [id, { item }] of retired) {
+        const count = inv.countOf(item);
+        if (count > 0) { refund(id, count); inv.removeItem(item, count); }
+      }
+    }
+    for (const bag of this.dropBags) bag.items = bag.items.filter((stack) => {
+      const id = [...retired].find(([, cost]) => cost.item === stack.id)?.[0];
+      if (!id) return true;
+      refund(id, stack.count);
+      return false;
+    });
+    for (const kits of Object.values(n.kits ?? {})) for (const id of retired.keys()) {
+      if (kits[id]) { refund(id, kits[id]!); delete kits[id]; }
+    }
+    n.orders = n.orders?.filter((order) => {
+      if (!retired.has(order.id)) return true;
+      if (order.used) for (const [id, lv, count] of order.used) this.stock.put(id, count, lv);
+      else refund(order.id, 1);
+      return false;
+    });
+    for (const post of this.outposts) {
+      if (post.link) for (const { id, count } of OUTPOST.LINK_COST) this.stock.put(id, count, 1);
+      for (const [id, count] of Object.entries(post.store)) if (count) this.stock.put(Number(id) as ItemId, count, 1);
+      post.store = {};
+      delete post.link;
+    }
+    const tech = n.tech;
+    if (tech) {
+      if (tech.current === 'better_miner') tech.current = null;
+      for (const [key, paid] of Object.entries(tech.paid)) {
+        const costs = findResearch(key)?.cost ?? [];
+        for (const [item, amount] of Object.entries(paid)) {
+          const id = Number(item) as ItemId, keep = costs.find((c) => c.id === id)?.count ?? 0;
+          if (amount > keep) { this.stock.put(id, amount - keep, 1); paid[id] = keep; }
+        }
+      }
+      delete tech.paid.better_miner;
+    }
+    const rocket = this.rocketState;
+    if (rocket?.paid) for (const [item, amount] of Object.entries(rocket.paid)) {
+      const id = Number(item) as ItemId, keep = ROCKET_STAGE_SPECS[rocket.stage]?.ingredients.find((c) => c.id === id)?.count ?? 0;
+      if (amount > keep) { this.stock.put(id, amount - keep, 1); rocket.paid[id] = keep; }
+    }
+    n.ammoReserve = 200;
+    if (n.ammo?.charges) this.giveStack(this.player, { id: ROUND_ITEMS[n.ammo.type], count: n.ammo.charges });
+    delete n.ammo;
+    n.handmadeAmmo = true;
   }
 }

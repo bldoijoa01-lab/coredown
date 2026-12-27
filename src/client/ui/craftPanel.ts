@@ -13,7 +13,7 @@ const objectParticle = (word: string): string => {
 /** 제작 창: 왼쪽 칸에서 물건을 고르면 오른쪽에 재료 칸과 만드는 과정이 보인다. */
 export type CraftTab = 'all' | 'building' | 'gear' | 'food' | 'forge' | 'mod' | 'prep' | 'me';
 type Group = 'building' | 'gear' | 'food';
-const GROUP_NAMES: Record<Group, string> = { building: '건물', gear: '탐험 도구', food: '요리' };
+const GROUP_NAMES: Record<Group, string> = { building: '건물', gear: '장비·탄약', food: '요리' };
 
 export interface CraftEntry {
   readonly key: string;
@@ -99,7 +99,7 @@ export function renderCraftPanel(sim: GameSimulation, state: { tab: CraftTab; se
   const special = (tab: CraftTab): tab is 'forge' | 'mod' | 'prep' | 'me' => tab === 'forge' || tab === 'mod' || tab === 'prep' || tab === 'me';
   const tab = special(state.tab) && !bench ? 'all' : state.tab;
   const tabs = el('div', 'craft-tabs');
-  for (const [id, label] of [['forge', '골라 만들기'], ['mod', '개조'], ['all', '전체'], ['building', '건물'], ['gear', '탐험 도구'], ['food', '요리'], ['prep', '손질'], ['me', '캐릭터']] as const) {
+  for (const [id, label] of [['forge', '골라 만들기'], ['mod', '개조'], ['all', '전체'], ['building', '건물'], ['gear', '장비·탄약'], ['food', '요리'], ['prep', '손질'], ['me', '캐릭터']] as const) {
     if (special(id) ? !bench : id !== 'all' && !entries.some((e) => e.group === id)) continue;
     const button = el('button', id === tab ? 'on' : '', label);
     button.type = 'button';

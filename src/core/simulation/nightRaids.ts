@@ -144,6 +144,8 @@ export interface NightState {
   tech?: TechState;
   /** 팀이 고른 특수탄과 남은 발. */
   ammo?: { type: AmmoKind; charges: number };
+  handmadeAmmo?: boolean;
+  ammoReserve?: number;
   /** 만들어 둔 건물(사람마다, 건물 id별). */
   kits?: Record<string, Record<string, number>>;
   /** 제작소 예약. 앞에서부터 제작소 수만큼 동시에 만든다. */
@@ -219,6 +221,7 @@ export interface WorkOrder {
 }
 
 export const createNights = (): NightState => ({
+  handmadeAmmo: true,
   night: 1, planned: false, started: false, attacks: [], waves: 0, sent: 0, noise: 0, remaining: 0, hold: 0,
   damaged: false, raided: false, lost: false, killsAt: 0, cards: [], dawn: null, jobs: {}, lessons: {}, books: {}, levels: {},
 });
@@ -226,7 +229,7 @@ export const createNights = (): NightState => ({
 export const cloneNights = (n: NightState): NightState => ({
   ...n, mastery: n.mastery && { ...n.mastery }, skills: n.skills && { ...n.skills }, stats: n.stats && { ...n.stats }, levels: n.levels && { ...n.levels }, disciplines: n.disciplines && { ...n.disciplines }, pets: n.pets && { ...n.pets }, jobs: n.jobs && { ...n.jobs }, lessons: n.lessons && { ...n.lessons }, party: n.party && { ...n.party, ids: [...n.party.ids] }, books: n.books && Object.fromEntries(Object.entries(n.books).map(([k, b]) => [k, cloneBook(b)])), abilities: n.abilities && Object.fromEntries(Object.entries(n.abilities).map(([k, a]) => [k, cloneAbility(a)])), razed: n.razed && { ...n.razed }, cheap: n.cheap && { ...n.cheap }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
     kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o, ...(o.forge ? { forge: { ...o.forge, mats: [...o.forge.mats], ...(o.forge.part ? { part: { ...o.forge.part } } : {}) } } : {}) })), workshops: n.workshops && [...n.workshops],
-  mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
+  mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v, ...(v.rounds ? { rounds: { ...v.rounds } } : {}) }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
     outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events), sites: n.sites?.map((s) => ({ ...s })), dodam: n.dodam && { ...n.dodam, ...(n.dodam.body ? { body: { ...n.dodam.body } } : {}) },
   attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],
   dawn: n.dawn ? { ...n.dawn, options: [...n.dawn.options], votes: { ...n.dawn.votes } } : null,

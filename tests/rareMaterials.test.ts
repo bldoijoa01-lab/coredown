@@ -23,18 +23,17 @@ const run = (sim: core.GameSimulation, seconds: number) => { for (let i = 0; i <
 const stock = (sim: core.GameSimulation, id: core.ItemId) => sim.stock.get(id) ?? 0;
 
 describe('three kinds of resources', () => {
-  it('a gatherer collects wood and stone from neighbours without using them up', () => {
+  it('does not allow the retired gatherer or collect resources automatically', () => {
     const { sim, at } = world();
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) put(sim, at.x + dx, at.y + dy, core.TileObjectType.None);
     sim.player.x = at.x - 3;
     expect(sim.tryBuild('gatherer', at.x, at.y)).toBe(false);
     put(sim, at.x + 1, at.y, core.TileObjectType.AlienTree);
     put(sim, at.x, at.y + 2, core.TileObjectType.StoneWall);
-    expect(sim.tryBuild('gatherer', at.x, at.y)).toBe(true);
+    expect(sim.tryBuild('gatherer', at.x, at.y)).toBe(false);
     const before = [stock(sim, core.ItemId.Wood), stock(sim, core.ItemId.Stone)];
     run(sim, 11);
-    expect(stock(sim, core.ItemId.Wood) - before[0]!).toBe(2);
-    expect(stock(sim, core.ItemId.Stone) - before[1]!).toBe(2);
+    expect([stock(sim, core.ItemId.Wood), stock(sim, core.ItemId.Stone)]).toEqual(before);
     expect(sim.world.getTile({ x: at.x + 1, y: at.y, layer: 0 }).object).toBe(core.TileObjectType.AlienTree);
     expect(sim.minerLinked).toBe(false);
   });
