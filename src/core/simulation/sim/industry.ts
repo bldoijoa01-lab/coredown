@@ -1,3 +1,4 @@
+import { ABILITY_FX } from '../abilities';
 import { RESEARCH_EFFECT } from '../research';
 import { OUTPOST } from '../outposts';
 import { type Hub } from '../connectors';
@@ -226,7 +227,7 @@ return;
     p.calmSeconds += dt;
     p.heartCooldown = Math.max(0, p.heartCooldown - dt);
     p.recallCooldown = Math.max(0, p.recallCooldown - dt);
-    if (p.calmSeconds >= REST_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + (REST_REGEN_PER_SECOND + this.wornStats(p).rest) * (this.nightMeal('mushroom') ? FARM.REST : 1) * dt);
+    if (p.calmSeconds >= REST_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + (REST_REGEN_PER_SECOND + this.wornStats(p).rest) * (this.nightMeal('mushroom') ? FARM.REST : 1) * (1 + ABILITY_FX.STA_REST * this.ability('sta', p.id)) * dt);
     if (p.foodBuff === 'soup' && p.calmSeconds >= SOUP_CALM_SECONDS) p.hp = Math.min(p.maxHp, p.hp + SOUP_REGEN_PER_SECOND * dt);
     if (p.foodBuffTimer > 0) {
       p.foodBuffTimer = Math.max(0, p.foodBuffTimer - dt);

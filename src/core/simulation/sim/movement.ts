@@ -1,3 +1,4 @@
+import { ABILITY_FX } from '../abilities';
 import { LUNCH_DASH_MULT, SATIETY, satietyMultiplier } from '../farming';
 import { CLAIM_BLOCKED_SECONDS, CLAIM_BUDGET } from '../../net/movementPrediction';
 import { weaponFor } from '../../combat/forge';
@@ -46,7 +47,7 @@ export abstract class SimMovement extends SimBosses {
       p.dashDirX = Math.cos(p.aimAngleRad);
       p.dashDirY = Math.sin(p.aimAngleRad);
       p.rushTimer = SKILLS.rush.seconds;
-      p.rushCooldown = SKILLS.rush.cooldown * this.moveWait(p.id);
+      p.rushCooldown = SKILLS.rush.cooldown * this.moveWait(p.id) * (1 - ABILITY_FX.AGI_DASH * this.ability('agi', p.id));
       p.rush = { left: SKILLS.rush.seconds + (p.claimAge === null ? 0 : CLAIM_LAG), x: p.x, y: p.y, layer: p.layer, hits: new Set(), weapon: null };
       p.invulnTimer = Math.max(p.invulnTimer, SKILLS.rush.seconds);
     }
@@ -79,7 +80,7 @@ export abstract class SimMovement extends SimBosses {
       p.dashTimer = Math.max(0, p.dashTimer - dt);
       p.isMoving = true;
     } else {
-      const speedMult = (p.oxygen <= 0 ? BALANCE.OXYGEN_ZERO_SPEED_MULT : 1) * satietyMultiplier(p.satiety, SATIETY.FULL_MOVE_MULT) * (p.tools.includes(ItemId.RocketBoots) ? TOOL_GEAR_FX.BOOTS_SPEED : 1) * this.wornStats(p).move * (p.riding ? PET.RIDE_SPEED : 1);
+      const speedMult = (p.oxygen <= 0 ? BALANCE.OXYGEN_ZERO_SPEED_MULT : 1) * satietyMultiplier(p.satiety, SATIETY.FULL_MOVE_MULT) * (p.tools.includes(ItemId.RocketBoots) ? TOOL_GEAR_FX.BOOTS_SPEED : 1) * this.wornStats(p).move * (p.riding ? PET.RIDE_SPEED : 1) * (1 + ABILITY_FX.AGI_SPEED * this.ability('agi', p.id));
       vx = mx * p.moveSpeed * speedMult;
       vy = my * p.moveSpeed * speedMult;
     }

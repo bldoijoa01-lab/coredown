@@ -528,6 +528,9 @@ export function applyClientAction(
     case 'tree':
       sim.tryTree(action.act, action.node, playerId);
       break;
+    case 'ability':
+      sim.tryAbility(action.act, action.id, playerId);
+      break;
     case 'choose_job':
       sim.tryChooseJob(action.job, playerId);
       break;

@@ -89,7 +89,7 @@ export abstract class HudStatus extends HudSettings {
     // 찍을 수 있는 스탯 칸이 있으면 가방 버튼에 점을 띄운다.
     if (performance.now() > this.treeCheckAt) {
       this.treeCheckAt = performance.now() + 1000;
-      this.bagButton.classList.toggle('has-points', sim.treeReady());
+      this.bagButton.classList.toggle('has-points', sim.treeReady() || sim.abilityPoints() > 0);
     }
     // 시각과 날씨는 옆의 시계가 보여 준다. 미니맵 글자는 시작 이야기에서만 쓴다.
     const sky = sim.player.layer > 0 ? (sim.inCabin() ? '구조선' : '추락') : '';

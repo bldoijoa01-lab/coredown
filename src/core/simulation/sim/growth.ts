@@ -30,6 +30,7 @@ import {
   type PickBlock,
   type TreeState,
 } from '../statTree';
+import { ABILITY, ABILITY_FX, abilityAt, abilityKey, abilityLeft, abilityWait, isAbilityId, type AbilityId, type AbilityState } from '../abilities';
 import { LESSON, LESSON_FOE, lessonKey, lessonStep, type LessonStep } from '../lessons';
 import {
   COOK,
@@ -85,12 +86,38 @@ export abstract class SimGrowth extends SimSpawning {
 
   protected boostOf(id: StatId, slot: number, playerId: string): number { return boostFor(this.treeOf(playerId), id, slot); }
 
+  /** 그 사람의 능력치. 읽기만 한다. */
+  public abilitiesOf(playerId = this.localPlayerId): AbilityState | undefined {
+    return this.nights?.abilities?.[abilityKey(this.players.get(playerId)?.name ?? '')];
+  }
+  public ability(id: AbilityId, playerId = this.localPlayerId): number { return abilityAt(this.abilitiesOf(playerId), id); }
+  /** 아직 안 쓴 능력치 점수. */
+  public abilityPoints(playerId = this.localPlayerId): number { return this.nights ? abilityLeft(this.abilitiesOf(playerId), this.playerLevel(playerId)) : 0; }
+
+  /** 능력치에 점수를 하나 넣거나(add), 모두 돌려받는다(reset, 하루 한 번). */
+  public tryAbility(act: unknown, id?: unknown, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    if (!p || !this.nights) return false;
+    const all = (this.nights.abilities ??= {}), key = abilityKey(p.name), mine = all[key] ?? { points: {} }, now = this.wallNow();
+    if (act === 'add') {
+      if (!isAbilityId(id) || !this.abilityPoints(playerId) || abilityAt(mine, id) >= ABILITY.TOP) return false;
+      mine.points[id] = abilityAt(mine, id) + 1;
+    } else if (act === 'reset') {
+      if (abilityWait(mine, now) || !Object.values(mine.points).some(Boolean)) return false;
+      mine.points = {};
+      mine.reset = now;
+    } else return false;
+    all[key] = mine;
+    this.fitHealth(p);
+    return true;
+  }
+
   /** 구르기와 기술의 대기가 줄어드는 비율. */
   protected moveWait(playerId: string): number { return 1 - TREE_FX.WAIT * stepsOf(this.treeOf(playerId), 'combat', 2); }
 
   /** 장비·손질이나 건물을 만드는 시간의 비율. */
   public workPace(kind: 'craft' | 'build', playerId = this.localPlayerId): number {
-    return 1 - (kind === 'craft' ? TREE_FX.CRAFT_TIME : TREE_FX.BUILD_TIME) * stepsOf(this.treeOf(playerId), kind, 2);
+    return (1 - (kind === 'craft' ? TREE_FX.CRAFT_TIME : TREE_FX.BUILD_TIME) * stepsOf(this.treeOf(playerId), kind, 2)) * (1 - ABILITY_FX.DEX_WORK * this.ability('dex', playerId));
   }
 
   protected timed(seconds: number, kind: 'craft' | 'build', playerId: string): { left: number; pace?: number } {
@@ -159,7 +186,7 @@ export abstract class SimGrowth extends SimSpawning {
 
   /** 최대 체력을 트리와 레벨에 맞춘다. 늘어난 만큼은 채워 준다. */
   protected fitHealth(p: PlayerState): void {
-    const max = BALANCE.PLAYER_MAX_HP + TREE_FX.HP * stepsOf(this.treeOf(p.id), 'combat', 1) + PLAYER_LEVEL.HP * (this.playerLevel(p.id) - 1);
+    const max = BALANCE.PLAYER_MAX_HP + TREE_FX.HP * stepsOf(this.treeOf(p.id), 'combat', 1) + PLAYER_LEVEL.HP * (this.playerLevel(p.id) - 1) + ABILITY_FX.VIT_HP * this.ability('vit', p.id);
     if (p.maxHp === max) return;
     if (p.isAlive) p.hp = Math.min(max, p.hp + Math.max(0, max - p.maxHp));
     p.maxHp = max;
@@ -197,7 +224,7 @@ export abstract class SimGrowth extends SimSpawning {
     if (now === before) return;
     this.fitHealth(p);
     if (p.isAlive) p.hp = p.maxHp;
-    this.emitToast(`⭐ 레벨 ${now}! 최대 체력이 ${p.maxHp}이 되고 체력이 가득 찼어요.`, p.id);
+    this.emitToast(`⭐ 레벨 ${now}! 최대 체력이 ${p.maxHp}이 되고 체력이 가득 찼어요. 능력치 점수 +${ABILITY.PER_LEVEL * (now - before)}`, p.id);
   }
 
   /** 레벨 전의 저장: 그때까지 쌓은 스탯 경험만큼 레벨을 준다. 직업으로 받은 몫은 뺀다. */
@@ -408,6 +435,6 @@ export abstract class SimGrowth extends SimSpawning {
 
   /** 채집 스탯만큼 캐는 간격이 줄어든다. */
   protected gatherPace(p: PlayerState): number {
-    return (this.petOf(p.id)?.kind === 'grazer' ? 1 - PET.GATHER : 1) * (1 - gatherCut(this.boostOf('gather', 0, p.id))) * (1 - this.wornStats(p).gather);
+    return (this.petOf(p.id)?.kind === 'grazer' ? 1 - PET.GATHER : 1) * (1 - gatherCut(this.boostOf('gather', 0, p.id))) * (1 - this.wornStats(p).gather) * (1 - ABILITY_FX.DEX_GATHER * this.ability('dex', p.id));
   }
 }

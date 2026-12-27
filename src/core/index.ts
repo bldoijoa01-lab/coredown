@@ -23,6 +23,7 @@ export * from './simulation/gathering';
 export * from './simulation/skills';
 export * from './simulation/lessons';
 export * from './simulation/statTree';
+export * from './simulation/abilities';
 export * from './simulation/bosses';
 export * from './simulation/wildlife';
 export * from './simulation/pets';
