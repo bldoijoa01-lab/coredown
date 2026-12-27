@@ -57,7 +57,7 @@ export class MusicPlayer {
     const old = this.current;
     const urgent = mood === 'combat' || mood === 'boss' || mood === 'rocket';
     if (old) {
-      if (old.mood === 'day' || old.mood === 'night') this.paused.set(old.mood, { song: old.song, part: old.part });
+      if (old.mood === 'day') this.paused.set(old.mood, { song: old.song, part: old.part });
       old.band.fadeOut(urgent ? 0.4 : 1.1);
     }
     this.current = null;
@@ -152,21 +152,18 @@ export class MusicPlayer {
       // 양쪽을 오가며, 사람이 뜯듯 세기와 때가 조금씩 다르다.
       const side = plucked % 2 ? 0.38 : -0.38;
       if (has('arp')) band.pluck(hz(midi), time + this.random() * 0.012, s * 4, 0.045 * (0.78 + this.random() * 0.34), side);
-      // 태엽이 늘어진 오르골처럼 음이 조금씩 처지고 가끔 빠진다.
-      if (has('box') && this.random() > 0.12) band.musicBox(hz(midi + 12), time + this.random() * 0.03, 0.085, this.random() < 0.15 ? -45 : -8 - this.random() * 14, side);
     }
     if (has('bell') && at === (bar % 2 ? 8 : 0) && this.random() < 0.6) band.bell(hz(this.pick(tones) + 12), time, 0.028, this.random() - 0.5);
     if (has('bass') || has('grind')) for (const [on, interval, length] of take.bass) if (on === at) {
       if (has('grind')) band.grind(hz(chord[0]! + interval), time, s * length, 0.085 + hard * 0.02);
       else band.bass(hz(chord[0]! + interval), time, s * length);
     }
-    if (has('lead') || has('box')) {
-      const written = has('lead') ? section.melody?.[bar % section.melody.length] : undefined;
+    if (has('lead')) {
+      const written = section.melody?.[bar % section.melody.length];
       const phrase = take.phrase[bar % 4]!;
       for (const [on, pitch, length] of written ?? phrase) if (on === at) {
         const midi = written ? pitch : melodyNote(song.scale, chord, song.register, pitch);
-        if (has('box')) band.musicBox(hz(midi), time, 0.11, this.random() < 0.12 ? -60 : -10);
-        else band.lead(hz(midi), time, s * length, fight ? 0.055 : 0.065, fight);
+        band.lead(hz(midi), time, s * length, fight ? 0.055 : 0.065, fight);
       }
     }
     if (has('heart') && (at === 0 || at === 3)) band.heart(time, at ? 0.2 : 0.3);
@@ -188,10 +185,8 @@ export class MusicPlayer {
     switch (this.pick(p.song.scares!.kinds)) {
       case 'bell': band.bell(hz(chord[0]! + (this.random() < 0.5 ? 13 : 18)), time, 0.06, this.random() * 1.4 - 0.7); break;
       case 'screech': band.screech(time, 1.6 + this.random() * 2, 0.02, this.random); break;
-      case 'whisper': band.whisper(time, 1.4 + this.random() * 1.6, 0.05, this.random); break;
       case 'swell': band.swell(time, 2.5, 0.05); break;
       case 'drop': band.drop(time, 0.22); break;
-      case 'knock': for (let i = 0; i < 3; i++) band.knock(time + i * 0.34, 0.1); break;
     }
   }
 }

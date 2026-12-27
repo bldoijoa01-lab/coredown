@@ -11,7 +11,7 @@ import { SoundGate, placeSound, type Spot } from './space';
 import type { Footing, Material } from './material';
 import type { TurretKind } from '../../core/simulation/build';
 
-/** hush는 음악만 멎고 둘레의 소리는 남는다. */
+/** hush는 음악만 멎고 둘레의 소리는 남는다. 해가 기운 뒤 아침까지가 그렇다. */
 export type BgmMode = 'silent' | 'hush' | Mood;
 
 /** 잔향은 효과음의 증폭을 거치지 않으므로 여기서 맞춘다. */

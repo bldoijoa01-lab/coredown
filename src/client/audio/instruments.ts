@@ -145,13 +145,6 @@ export class Instruments {
     this.osc('triangle', frequency, time, time + length * 2 + 0.5).connect(this.filter('lowpass', 2600, 0.7, out));
   }
 
-  public musicBox(frequency: number, time: number, peak: number, detune: number, pan = 0): void {
-    const out = this.envelope(time, 0.004, 0.05, peak, 1.8, 0.9, pan);
-    this.osc('sine', frequency, time, time + 2.4, detune).connect(out);
-    this.osc('sine', frequency * 3.01, time, time + 0.8, detune).connect(this.gain(0.25, out));
-    this.osc('sine', frequency * 5.8, time, time + 0.2, detune).connect(this.gain(0.12, out));
-  }
-
   /** 배음이 어긋난 쇠종. */
   public bell(frequency: number, time: number, peak: number, pan = 0): void {
     const out = this.envelope(time, 0.005, 0.2, peak, 4.5, 1, pan);
@@ -227,23 +220,6 @@ export class Instruments {
     osc.connect(this.filter('bandpass', base * 2, 6, out));
   }
 
-  /** 알아들을 수 없는 속삭임. */
-  public whisper(time: number, length: number, peak: number, random: () => number): void {
-    const place = this.mixer.ctx.createStereoPanner();
-    place.pan.value = random() * 1.6 - 0.8;
-    place.connect(this.out);
-    place.connect(this.gain(0.8, this.send));
-    const mouth = this.gain(0, place);
-    mouth.gain.setValueAtTime(0.0001, time);
-    const shape = this.filter('bandpass', 1600, 5, mouth);
-    for (let t = 0; t < length; t += 0.09 + random() * 0.13) {
-      mouth.gain.setTargetAtTime(random() < 0.25 ? 0.0001 : peak * (0.4 + random() * 0.6), time + t, 0.025);
-      shape.frequency.setTargetAtTime(900 + random() * 2600, time + t, 0.03);
-    }
-    mouth.gain.setTargetAtTime(0.0001, time + length, 0.08);
-    this.noise(time, time + length + 0.6, shape);
-  }
-
   /** 거꾸로 감기듯 부풀다 뚝 끊긴다. */
   public swell(time: number, length: number, peak: number): void {
     const out = this.gain(0, this.out);
@@ -262,10 +238,5 @@ export class Instruments {
     const osc = this.osc('sine', 95, time, time + 3.2);
     osc.frequency.exponentialRampToValueAtTime(27, time + 2.2);
     osc.connect(this.envelope(time, 0.02, 0.9, peak, 2, 0.5));
-  }
-
-  public knock(time: number, peak: number): void {
-    this.osc('sine', 168, time, time + 0.3).connect(this.envelope(time, 0.002, 0.03, peak, 0.12, 0.9));
-    this.hit(time, 700, 0.03, peak * 0.5, 'bandpass');
   }
 }
