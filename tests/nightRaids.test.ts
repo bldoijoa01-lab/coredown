@@ -107,14 +107,14 @@ describe('밤마다 오는 습격', () => {
     sim.timeOfDay = 0.75;
     run(sim, 1);
     expect(sim.threat.isWarningActive).toBe(true);
-    run(sim, 29);
+    run(sim, 50);
     expect(raiders(sim)).toHaveLength(0);
-    run(sim, 12);
+    run(sim, 13);
     expect(raiders(sim)).toHaveLength(2);
     sweep(sim);
     run(sim, 1);
     expect(sim.stats.wavesCleared).toBe(0);
-    run(sim, 98);
+    run(sim, 87);
     expect(raiders(sim)).toHaveLength(2);
     sweep(sim);
     run(sim, 1);
@@ -134,7 +134,7 @@ describe('밤마다 오는 습격', () => {
       const sim = base(seed);
       toDusk(sim);
       let near = Infinity;
-      run(sim, 45, () => { for (const e of raiders(sim)) near = Math.min(near, Math.hypot(e.x - sim.coreCoord!.x, e.y - sim.coreCoord!.y)); });
+      run(sim, 70, () => { for (const e of raiders(sim)) near = Math.min(near, Math.hypot(e.x - sim.coreCoord!.x, e.y - sim.coreCoord!.y)); });
       expect(near).toBeLessThan(6);
       expect(sim.coreState!.hp).toBeGreaterThan(0);
     }
@@ -209,7 +209,7 @@ describe('밤마다 오는 습격', () => {
   it('starts old saves on night 1 and resends the wave being fought', () => {
     const sim = base();
     toDusk(sim);
-    run(sim, 12);
+    run(sim, 34);
     const { nights, ...old } = save(sim);
     expect(nights!.remaining).toBeGreaterThan(0);
     expect(deserializeSimulation(old as ReturnType<typeof save>).nights).toMatchObject({ night: 1, cards: [] });
@@ -225,7 +225,7 @@ describe('밤마다 오는 습격', () => {
     expect(resumed.coreCoord).not.toBeNull();
     toDusk(resumed);
     let most = 0;
-    run(resumed, 30, () => { most = Math.max(most, raiders(resumed).length); });
+    run(resumed, 52, () => { most = Math.max(most, raiders(resumed).length); });
     expect(most).toBeGreaterThan(0);
     const loaded = deserializeSimulation(JSON.parse(JSON.stringify(save(sim))));
     expect(raiders(loaded)).toHaveLength(0);

@@ -79,6 +79,10 @@ async function bootstrap(): Promise<void> {
   const renderer = new PixiRenderer();
   const sfx = new SoundFx();
   const moods = new MoodPicker();
+  renderer.nightWatch.onSound = (kind, at) => {
+    if (kind === 'heart') sfx.playHeart(); else if (kind === 'rustle') sfx.playRustle(at); else if (kind === 'call') sfx.playCall(at);
+    else { sfx.playCharge(at); renderer.jolt(5); }
+  };
   renderer.onShipTransform = (stage) => sfx.playShipTransform(stage);
   renderer.onLootArrived = (step) => sfx.playCollect(step);
   await renderer.init(gameRoot, transport.getSimulation());
@@ -1091,12 +1095,17 @@ async function bootstrap(): Promise<void> {
     // 멀리서 혼자 떠도는 놈이나 둥지 지킴이는 곁에 왔을 때만 싸움으로 친다.
     const near = (e: (typeof sim.enemies)[number]) => e.layer === sim.player.layer && Math.hypot(e.x - sim.player.x, e.y - sim.player.y) < 11;
     const foes = inSession ? sim.enemies.filter((e) => !e.wild && (!training || near(e)) && ((!e.isNestGuard && !e.nightRoamer) || near(e))) : [];
+    // 첫 밤에는 놈들이 코앞에 올 때까지 음악이 없다.
+    const act = inSession ? renderer.nightWatch.act : null, hush = act !== null && act !== 'fight' && act !== 'calm';
+    hudRoot.classList.toggle('hushed', hush);
+    hudRoot.style.setProperty('--gloom', (inSession ? renderer.nightWatch.gloom : 0).toFixed(2));
     const bgmMode = moods.pick({
+      hush,
       inSession,
       silent: sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory || cinematic,
       rocket: sim.rocketState?.status === 'charging' || sim.rocketState?.status === 'launching',
       warning: sim.threat.isWarningActive && sim.threat.timeUntilNextWave <= 25,
-      foes: foes.length,
+      foes: act === 'still' ? 0 : foes.length,
       boss: foes.length > 0 && (!!sim.nights?.great && sim.nights.started || foes.some((e) => e.leader)),
       night: sim.isNight(),
       timeOfDay: sim.timeOfDay,
@@ -1126,7 +1135,7 @@ async function bootstrap(): Promise<void> {
     // 강까지의 거리(타일). 안쪽이면 양수다.
     const shore = inSession && player.layer === 0 ? landscape()?.flow(player.x, player.y) ?? -99 : -99;
     sfx.updateBgm(bgmMode, inSession ? {
-      night, dusk: sim.timeOfDay >= 0.68 && !night, weather: sim.weather, habitat: habitatOf(under.biome, player.layer),
+      night, dusk: sim.timeOfDay >= 0.68 && !night, weather: sim.weather, habitat: habitatOf(under.biome, player.layer), hush: hush ? act === 'still' ? 1 : 0.8 : 0,
       water: Math.max(0, Math.min(1, 1 + shore / 9)) ** 1.6,
       ...nearby,
     } : null, Math.min(1, 0.25 + foes.length / 16));

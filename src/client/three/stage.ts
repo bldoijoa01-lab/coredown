@@ -23,7 +23,7 @@ export interface View {
   readonly width: number; readonly height: number;
   readonly shakeX: number; readonly shakeY: number;
 }
-export interface Sky { readonly time: number; readonly night: number; readonly golden: number; readonly gray: number; readonly dark: boolean; /** 구조선 객실 안의 밝기. 해와 구름이 없다. */ readonly cabin?: number }
+export interface Sky { readonly time: number; readonly night: number; readonly golden: number; readonly gray: number; readonly dark: boolean; /** 0~1. 불빛 밖을 얼마나 더 어둡게 할지. */ readonly gloom?: number; /** 구조선 객실 안의 밝기. 해와 구름이 없다. */ readonly cabin?: number }
 export type Detail = 'low' | 'medium' | 'high';
 
 interface Piece { readonly x: number; readonly y: number; ground: GroundPiece; planted: Planted; /** 칸마다 마지막으로 본 물건과 땅. */ readonly was: Uint8Array }
@@ -200,6 +200,7 @@ export class Stage {
     sun.position.copy(from).multiplyScalar(62).add(sun.target.position);
     mix(sun.color, DAY.sun, NIGHT.sun).lerp(DUSK, sky.golden * 0.45); mix(this.sky.color, DAY.sky, NIGHT.sky); mix(this.sky.groundColor, DAY.low, NIGHT.low); mix(scene.background as THREE.Color, DAY.back, NIGHT.back);
     sun.intensity = sky.dark ? 0 : (4.7 - night * 3.3) * dim * dim; this.sky.intensity = sky.dark ? 0.5 : (1.5 - night * 0.4) * (1 - sky.gray * 0.2);
+    if (sky.gloom && !sky.dark) { const deep = sky.gloom * (0.35 + night * 0.65); sun.intensity *= 1 - deep * 0.82; this.sky.intensity *= 1 - deep * 0.66; }
     if (sky.dark) (scene.background as THREE.Color).set('#04060b');
     shared.uLampPower.value = sky.dark ? 2.3 : 0.25 + night * 1.9;
     if (sky.cabin !== undefined) { sun.intensity = 0; this.sky.intensity = 0.5 + sky.cabin * 0.75; shared.uLampPower.value = 1.5; shared.uCloud.value = 0; }

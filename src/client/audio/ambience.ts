@@ -8,6 +8,8 @@ export interface Surroundings extends Partial<Nearby> {
   readonly dusk: boolean;
   readonly weather: 'clear' | 'rain' | 'fog';
   readonly habitat: Habitat;
+  /** 0~1. 첫 밤에 벌레와 바람이 얼마나 죽었는지. */
+  readonly hush?: number;
   /** 강물이 얼마나 가까운지(0~1). */
   readonly water: number;
 }
@@ -88,11 +90,11 @@ export class Ambience {
     const cave = around?.habitat === 'cave', hot = around?.habitat === 'volcano';
     const raining = around?.weather === 'rain' && !cave;
     const set = (loop: GainNode, level: number, speed: number) => loop.gain.setTargetAtTime(level, now, speed);
-    set(this.wind, !around || cave ? 0 : (around.night ? 0.05 : 0.035) * (around.weather === 'fog' ? 0.5 : around.habitat === 'rocks' ? 1.35 : 1), 1);
+    set(this.wind, !around || cave ? 0 : (around.night ? 0.05 : 0.035) * (around.weather === 'fog' ? 0.5 : around.habitat === 'rocks' ? 1.35 : 1) * (1 - (around.hush ?? 0) * 0.75), 1);
     set(this.rain, raining ? 0.06 : 0, 1.5);
     set(this.river, around && !cave ? 0.05 * around.water : 0, 0.4);
     set(this.rumble, hot ? 0.2 : cave ? 0.12 : 0, 1.5);
-    set(this.leaves, around && !cave ? 0.022 * (around.trees ?? 0) * (around.weather === 'fog' ? 0.5 : 1) : 0, 0.8);
+    set(this.leaves, around && !cave ? 0.022 * (around.trees ?? 0) * (around.weather === 'fog' ? 0.5 : 1) * (1 - (around.hush ?? 0) * 0.8) : 0, 0.8);
     set(this.hum, 0.008 * (around?.machines ?? 0), 0.6);
     if (!around) return;
 
@@ -108,7 +110,7 @@ export class Ambience {
       this.nextThunder = now + 18 + Math.random() * 45;
     }
     if (this.nextHowl < now) {
-      if (this.nextHowl > 0 && around.night && !cave) this.howl(now + 0.1);
+      if (this.nextHowl > 0 && around.night && !cave && !around.hush) this.howl(now + 0.1);
       this.nextHowl = now + 28 + Math.random() * 50;
     }
     // 가까이 떨어지는 빗방울, 동굴 천장의 물방울, 화산의 거품.
@@ -120,7 +122,8 @@ export class Ambience {
       else if (hot) this.bubble(time);
       this.nextDrop += raining ? 0.04 + Math.random() * 0.16 : cave ? 1.2 + Math.random() * 4.5 : 0.4 + Math.random() * 1.8;
     }
-    if (raining || cave || hot) return;
+    // 벌레는 하나둘 그치다가 뚝 끊긴다.
+    if (raining || cave || hot || (around.hush ?? 0) > 0.5) return;
     if (this.next < now) this.next = now + 1 + Math.random() * 3;
     while (this.next < until) {
       const insects = around.night || (around.dusk && Math.random() < 0.6);

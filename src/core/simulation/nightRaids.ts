@@ -29,6 +29,8 @@ export const NIGHT = {
   /** 해가 진 뒤 각 차수가 출발하는 초. */
   WAVES_TWO: [10, 110],
   WAVES_THREE: [10, 80, 150],
+  /** 첫 밤은 어둠이 깔리고 눈이 켜질 시간을 준 뒤에 온다. */
+  WAVES_FIRST: [32, 120],
   /** 해가 떠도 남은 적은 이만큼 더 싸우다 물러난다. */
   RETREAT_SECONDS: 60,
   /** 처음 며칠은 일부러 약하다. */
@@ -217,7 +219,7 @@ export function resumeNights(saved: NightState): NightState {
 }
 
 export const isBossNight = (night: number): boolean => night % 5 === 0;
-export const waveTimes = (waves: number): readonly number[] => (waves >= 3 ? NIGHT.WAVES_THREE : NIGHT.WAVES_TWO);
+export const waveTimes = (waves: number, night = 0): readonly number[] => (night === 1 && waves < 3 ? NIGHT.WAVES_FIRST : waves >= 3 ? NIGHT.WAVES_THREE : NIGHT.WAVES_TWO);
 export const bossStrength = (night: number): number => 1 + (night / 5 - 1) * 0.6;
 
 const SIZE_BY_RAID: Record<RaidTypeId, number> = { rush: 1.6, tunnel: 0.7, blackout: 1, siege: 0.8, swoop: 1.2, breach: 0.7, miasma: 0.8 };
