@@ -1414,11 +1414,16 @@ body {
 .intro-cut.inside:is([data-beat=impact], .dark:not([data-beat=wake], [data-beat=goal])) .intro-fx { background: #020305; }
 .intro-cut.inside[data-beat=impact]:not(.steady) .intro-fx { animation: hit-flash .5s ease-out; }
 .intro-cut.inside[data-beat=wake] .intro-fx { animation: eye-focus 3s ease-out both; }
-/* 배가 부서지는 장면에서는 부딪히는 순간 번쩍하고 바로 떨어진 자리가 보인다. */
-.intro-cut.inside.cut[data-beat=impact] .intro-fx { background: none; animation: cut-in 1.6s ease-out both; }
-.intro-cut.inside.cut[data-beat=wake] .intro-fx { animation: none; }
-.intro-cut.inside.cut[data-beat=wake] .intro-fx::before, .intro-cut.inside.cut[data-beat=wake] .intro-fx::after { opacity: 0; animation: none; }
-@keyframes cut-in { 0%, 38% { background: #fff6e0; backdrop-filter: blur(10px); } 75% { background: #fff6e000; backdrop-filter: blur(5px) brightness(.8); } 100% { background: #fff6e000; backdrop-filter: none; } }
+/* 배가 부서지는 장면에서는 부딪히는 순간 번쩍하고 정신을 잃었다가, 몇 번 깜빡인 뒤 눈을 뜬다. */
+.intro-cut.inside.cut:not(.steady)[data-beat=impact] .intro-fx { animation: hit-flash 1.3s ease-out; }
+.intro-cut.inside.cut[data-beat=wake] .intro-fx { animation: none; backdrop-filter: blur(9px) brightness(.62) saturate(.6); }
+.intro-cut.inside.cut[data-beat=rise] .intro-fx { animation: daze-off 6s ease-out both; }
+.intro-cut.inside.cut[data-beat=wake] .intro-fx::before, .intro-cut.inside.cut[data-beat=wake] .intro-fx::after { opacity: 1; animation: eye-heavy 4.4s ease-in-out both; }
+.intro-cut.inside.cut[data-beat=rise] .intro-fx::before, .intro-cut.inside.cut[data-beat=rise] .intro-fx::after { opacity: 1; animation: eye-wide 3.2s ease-in-out both; }
+.intro-cut.inside.cut.steady[data-beat=wake] .intro-fx { background: #020305; }
+@keyframes eye-heavy { 0%, 40% { height: 56%; } 52% { height: 39%; } 62%, 72% { height: 56%; } 86% { height: 31%; } 100% { height: 56%; } }
+@keyframes eye-wide { 0% { height: 56%; } 34% { height: 24%; } 46% { height: 40%; } 100% { height: 0; opacity: 0; } }
+@keyframes daze-off { 0%, 45% { box-shadow: inset 0 0 24vh 8vh #120805d0; } 100% { box-shadow: inset 0 0 24vh 8vh #12080500; } 0% { backdrop-filter: blur(9px) brightness(.62) saturate(.6); } 40% { backdrop-filter: blur(5px) brightness(.8) saturate(.7); } 100% { backdrop-filter: blur(0) brightness(1) saturate(1); } }
 /* 쌓는 도트로 찍은 장면. 회상은 빛이 바래고 가장자리가 흐릿하다. */
 .intro-film { position: absolute; inset: 0; overflow: hidden; background: #04060a; opacity: 0; pointer-events: none; }
 .intro-cut[data-shot]:not([data-shot='']) .intro-film { opacity: 1; }

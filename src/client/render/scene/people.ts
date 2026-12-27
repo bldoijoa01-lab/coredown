@@ -113,6 +113,8 @@ export abstract class ScenePeople extends SceneAim {
     standPerson(this.playerSprite, sim.player, this.heldEquipment, this.playerMotion, this.animTime, this.walkAnimTime, sim.player.x - this.playerSprite.x / TILE_PX, sim.player.y + 0.15 - this.playerSprite.zIndex / 100, dt, this.workers.get(sim.player.id)?.angle);
     // 떨어지는 객실에서는 바닥에 납작 엎드려 버틴다.
     if (sim.inCabin() && (this.flight.phase === 'fall' || this.flight.phase === 'break')) personOf(this.playerSprite, sim.player).down = 0.5;
+    // 떨어진 뒤에는 쓰러져 있다가 천천히 일어난다.
+    else if (sim.player.layer === 0 && this.aftermath.down > 0) personOf(this.playerSprite, sim.player).down = this.aftermath.down;
     this.playerSprite.x = sim.player.x * TILE_PX;
     this.playerSprite.y = (sim.player.y + 0.15) * TILE_PX;
     this.playerSprite.zIndex = (sim.player.y + 0.15) * 100;
@@ -200,6 +202,7 @@ export abstract class ScenePeople extends SceneAim {
       vis.label.visible = visible;
       // 함께 탄 일행도 떨어질 때 납작 엎드리고, 뜯겨 나가는 객실을 따라 흔들린다.
       if (sim.inCabin(p.id) && (this.flight.phase === 'fall' || this.flight.phase === 'break')) personOf(vis.sprite, p).down = 0.5;
+      else if (this.aftermath.with(sim, p.id)) personOf(vis.sprite, p).down = this.aftermath.down;
       const off = this.flight.tear !== undefined && sim.inCabin(p.id) ? this.stage.swept(vis.x, vis.y) : null, at = { x: vis.x + (off?.x ?? 0), y: vis.y + (off?.y ?? 0) };
       vis.sprite.x = at.x * TILE_PX;
       vis.sprite.y = (at.y + 0.15) * TILE_PX;

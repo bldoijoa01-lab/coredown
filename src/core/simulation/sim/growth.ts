@@ -294,6 +294,8 @@ export abstract class SimGrowth extends SimSpawning {
     if (p?.isAlive && this.cabinFalling(playerId)) {
       if (this.lessonProgress(playerId) < LESSON.SPEAR) this.setLesson(p, LESSON.SPEAR);
       this.leaveTraining(p);
+      // 정신을 차리는 장면이 나오는 동안은 다치지 않는다.
+      p.invulnTimer = Math.max(p.invulnTimer, 24);
       return true;
     }
     if (!p?.connected || !p.isAlive || !this.needsTraining(playerId)) return false;

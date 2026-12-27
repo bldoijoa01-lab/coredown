@@ -56,6 +56,9 @@ export class StoryLine {
   /** 장면이 시키는 말 하나. 때를 따지지 않고 바로 한다. */
   public tell(cue: string): void { if (this.told.has(cue)) return; this.told.add(cue); this.speak(STORY[cue]!); }
 
+  /** 장면에서 이미 들려준 말은 다시 하지 않는다. */
+  public skip(cue: string): void { this.told.add(cue); }
+
   /** 하던 말을 접는다. */
   public hush(): void { this.until = 0; if (this.cue) this.told.add(this.cue); }
 
