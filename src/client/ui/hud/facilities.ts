@@ -52,7 +52,7 @@ export abstract class HudFacilities extends HudBagPanel {
     } else if (coreOpen && sim.coreState) {
       const c = sim.coreState;
       const pw = sim.getCorePowerStats();
-      sig += `${this.coreTab}|${c.level}|${Math.round(c.hp)}/${c.maxHp}|${Math.round(c.barrierHp)}/${c.barrierMaxHp}|${Math.ceil(c.emergencyShieldCooldown)}|${Math.ceil(c.emergencyShieldActiveTimer)}|${c.modules.join(',')}|${pw ? Math.round(pw.satisfaction * 100) : 0}|`;
+      sig += `${c.level}|${Math.round(c.hp)}/${c.maxHp}|${Math.round(c.barrierHp)}/${c.barrierMaxHp}|${Math.ceil(c.emergencyShieldCooldown)}|${Math.ceil(c.emergencyShieldActiveTimer)}|${c.modules.join(',')}|${pw ? Math.round(pw.satisfaction * 100) : 0}|`;
       for (const reqId of [
         ItemId.CopperIngot,
         ItemId.IronIngot,

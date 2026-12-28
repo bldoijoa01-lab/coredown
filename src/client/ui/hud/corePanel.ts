@@ -18,13 +18,8 @@ import { HudStatus } from './status';
 
 /** 코어 창: 업그레이드·강화·쓴 기록·대습격. */
 export abstract class HudCorePanel extends HudStatus {
-  /** 코어 창: 위에는 코어의 상태와 방어막, 아래에는 갈래 하나만 보여 작게 둔다. */
+  /** 코어 창: 화면 가운데에 크게 띄워 창고·성장·대습격을 한눈에 본다. */
   protected renderCoreConsole(sim: GameSimulation, core: CoreState): void {
-    const upgradable = core.level < 3 && CORE_UPGRADE_COSTS[(core.level + 1) as 2 | 3].every(({ id, count }) => sim.teamCount(id) >= count);
-    const grow = upgradable || sim.focusLeft > 0;
-    const tabs = ([['stock', '창고'], ['grow', '성장'], ['raid', '대습격'], ['travel', '이동']] as const).filter(([id]) => id !== 'travel' || sim.outposts.length > 0);
-    if (!this.coreTab || !tabs.some(([id]) => id === this.coreTab)) this.coreTab = grow ? 'grow' : 'stock';
-
     const panel = this.createPanel('panel core-console');
     const header = this.createPanel('panel-header');
     header.innerHTML = `<span>기지 코어 <b class="core-level">Lv.${core.level}</b></span>`;
@@ -46,22 +41,22 @@ export abstract class HudCorePanel extends HudStatus {
     shield.insertAdjacentHTML('afterbegin', `<img src="${getHudIconUrl('shield')}" alt="" />`);
     vitals.append(shield);
 
-    const bar = this.createPanel('core-tabs');
-    bar.setAttribute('role', 'tablist');
-    for (const [id, name] of tabs) {
-      const tab = this.coreButton(name, id === this.coreTab ? 'on' : '', () => { this.coreTab = id; });
-      tab.setAttribute('role', 'tab');
-      tab.setAttribute('aria-selected', String(id === this.coreTab));
-      if (id === 'grow' && grow) tab.classList.add('dot');
-      bar.append(tab);
-    }
-
-    const body = this.createPanel('core-body');
-    if (this.coreTab === 'stock') { this.renderStock(sim, body); this.renderLedger(sim, body); }
-    else if (this.coreTab === 'grow') this.renderCoreUpgrade(sim, body, core.level);
-    else if (this.coreTab === 'raid') this.renderGreatRaid(sim, body);
-    else this.renderTravel(sim, body);
-    panel.append(header, vitals, bar, body);
+    const columns = this.createPanel('core-columns');
+    const column = (title: string): HTMLElement => {
+      const box = this.createPanel('core-column'), head = document.createElement('h3');
+      head.textContent = title;
+      box.append(head);
+      columns.append(box);
+      return box;
+    };
+    const stock = column('팀 창고');
+    this.renderStock(sim, stock);
+    this.renderLedger(sim, stock);
+    this.renderCoreUpgrade(sim, column('성장'), core.level);
+    const raid = column('대습격');
+    this.renderGreatRaid(sim, raid);
+    this.renderTravel(sim, raid);
+    panel.append(header, vitals, columns);
     this.sideModalEl.append(panel);
   }
 

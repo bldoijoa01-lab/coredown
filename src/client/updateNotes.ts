@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 194, date: '2026-12-28', title: '코어 창을 크게', items: [
+    '코어 창이 화면 가운데에 크게 떠요. 창고·성장·대습격이 한 번에 보여요.',
+  ] },
   { id: 193, date: '2026-12-28', title: '새 코어 창', items: [
     '코어 창이 작아지고 맵의 코어를 닮은 모양이 됐어요.',
     '창고·성장·대습격을 눌러 하나씩 봐요. 올릴 수 있을 때는 ‘성장’에 노란 점이 떠요.',
