@@ -156,7 +156,7 @@ const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.Spore]: [['야생 발광 버섯을 거둘 때']],
   [ItemId.Grain]: [[goto('farm', '텃밭'), '에서 재배']],
   [ItemId.Mushroom]: [[goto('farm', '텃밭'), '에서 재배']],
-  [ItemId.CoreKit]: [['예전 배치의 월드에서만 시작할 때 받아요. 새 월드는 함선이 그대로 기지가 돼요']],
+  [ItemId.CoreKit]: [['예전 배치의 월드에서만 시작할 때 받아요. 새 월드에서는 추락한 함선을 우클릭해 꺼낼 수 있어요']],
   [ItemId.ScannerModuleItem]: [['유적 단말기를 처음 조사하면 하나 받아요']],
 };
 
@@ -660,7 +660,7 @@ const topics: Entry[] = [
   topic('설비', 'core', '기지 코어', {
     icon: ItemId.CoreKit,
     what: [['기지의 중심이에요. 우클릭하면 팀 창고에 넣고 꺼내요.'], ['코어가 깨져도 아침에 다시 켜져요. 처음은 부서진 것까지 돌아오고, 두 번째부터는 창고와 건물을 많이 잃어요. 하드코어는 거기서 끝나요.']],
-    from: [['새 월드에서는 추락한 함선을 우클릭하면 코어가 돼요.']],
+    from: [['추락한 함선을 우클릭하면 그 자리에 켜거나 코어를 들고 갈 수 있어요. 코어를 손에 들고 빈 땅을 누르면 그곳이 기지예요. 한 번 세우면 옮길 수 없어요.']],
     uses: [['코어를 우클릭해 자원으로 올려요. Lv2는 ', ...cost(CORE_UPGRADE_COSTS[2]), `(${openedByCore(2).join('·')}), Lv3은 `, ...cost(CORE_UPGRADE_COSTS[3]), `(${openedByCore(3).join('·')})이에요.`], ['낮에 대습격을 불러 이기면 다음 시대가 가까워져요.']],
     legend: ['core', '코어가 뛰는 한 함선은 죽지 않은 것이라고 한다.'],
   }),

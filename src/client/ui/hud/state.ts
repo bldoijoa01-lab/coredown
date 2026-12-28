@@ -11,6 +11,7 @@ import { TipCard } from '../tipCard';
 import { RelicCard } from '../relicCard';
 import { DawnPanel } from '../dawnPanel';
 import { CabinTalk } from '../cabinTalk';
+import { BasePanel } from '../basePanel';
 import { JobPanel } from '../jobPanel';
 import { SkillPanel } from '../skillPanel';
 import { type Prompt } from '../interactPrompt';
@@ -103,6 +104,7 @@ export abstract class HudState {
   protected readonly relicCard: RelicCard;
   protected readonly dawnPanel: DawnPanel;
   protected readonly jobPanel: JobPanel;
+  protected readonly basePanel: BasePanel;
   protected readonly cabinTalk: CabinTalk;
   protected readonly skillPanel: SkillPanel;
   /** 아직 안 열린 제작법까지 펼쳐 볼지. */
@@ -356,6 +358,10 @@ export abstract class HudState {
     });
     this.jobPanel = new JobPanel(this.root, {
       choose: (job) => { this.transport.requestChooseJob(job); this.update(0, true); },
+      beforeOpen: () => this.closePanels(),
+    });
+    this.basePanel = new BasePanel(this.root, {
+      choose: (choice) => { this.transport.requestShipBase(choice); this.update(0, true); },
       beforeOpen: () => this.closePanels(),
     });
     this.cabinTalk = new CabinTalk(this.root, { char: (char) => this.actions.onRadioChar?.(char), open: (id) => this.actions.onCabin?.(id), line: (text, who) => this.actions.onCabinLine?.(text, who) });

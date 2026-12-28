@@ -235,6 +235,8 @@ export abstract class SimNests extends SimNights {
     const sizes: NestSizeTier[] = ['small', 'small', 'small', 'medium', 'medium', 'large'];
     const dists = [33, 39, 56, 70, 82, 98];
     const baseAngle = this.nestRand(this.coreCoord.x, this.coreCoord.y) * Math.PI * 2;
+    // 첫 두 둥지는 착륙 평원에 둔다. 코어를 멀리 들고 가 세웠으면 그 기지 둘레에 둔다.
+    const landing = Math.hypot(this.coreCoord.x, this.coreCoord.y) < 25;
 
     for (let i = 0; i < BALANCE.NEST_INITIAL_COUNT; i++) {
       const size = sizes[i % sizes.length];
@@ -243,11 +245,11 @@ export abstract class SimNests extends SimNights {
         const ang = baseAngle + (i * Math.PI * 2) / BALANCE.NEST_INITIAL_COUNT + attempt * 0.25;
         const dist = dists[i % dists.length] + (i < 2 ? attempt % 3 : attempt * 2);
         const cand: TileCoord = {
-          x: Math.round((i < 2 ? 0 : this.coreCoord.x) + Math.cos(ang) * dist),
-          y: Math.round((i < 2 ? 0 : this.coreCoord.y) + Math.sin(ang) * dist),
+          x: Math.round((i < 2 && landing ? 0 : this.coreCoord.x) + Math.cos(ang) * dist),
+          y: Math.round((i < 2 && landing ? 0 : this.coreCoord.y) + Math.sin(ang) * dist),
           layer: this.coreCoord.layer,
         };
-        if (this.isValidNestCoord(cand, 14) && (i >= 2 || this.world.getTile(cand).biome === BiomeType.LandingPlains)) {
+        if (this.isValidNestCoord(cand, 14) && (i >= 2 || !landing || this.world.getTile(cand).biome === BiomeType.LandingPlains)) {
           placedCoord = cand;
           break;
         }
