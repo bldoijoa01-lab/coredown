@@ -1,7 +1,7 @@
 import { tileTools, toolLabel } from '../../core/simulation/gathering';
 import { BAG } from '../../core/items/bag';
 import {
-  FOCUSES, FOCUS_CHANGE_COST, FOCUS_KINDS, ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, DEEP, LAKE, LORD_LOOT, HEART, KEEPER_LOOT, GATHER_FX, PET, PET_HELP, petFoodName, ANIMALS, type WildKind, SKILLS, WARDEN_LOOT, BALANCE, CraftingSystem, 
+  FOCUSES, FOCUS_CHANGE_COST, RICH, FOCUS_KINDS, ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, DEEP, LAKE, LORD_LOOT, HEART, KEEPER_LOOT, GATHER_FX, PET, PET_HELP, petFoodName, ANIMALS, type WildKind, SKILLS, WARDEN_LOOT, BALANCE, CraftingSystem, 
   ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, MODS, modText } from '../../core';
 import { FARM } from '../../core/simulation/farming';
@@ -578,6 +578,12 @@ const topics: Entry[] = [
       [`물건 하나가 한 칸이에요. 목재·돌·광석처럼 많이 캐는 것은 ${BAG.BUNDLE}개가 한 칸이에요. 레벨이 다르면 칸도 달라요.`],
       ['가득 차면 캔 것이 발밑에 떨어져요. 코어 창고나 상자에 비우고 다시 와서 주워요.']],
     tips: [['가방 화면의 ‘정리’는 숫자 키 칸을 그대로 두고 나머지를 종류별로 모아요.']],
+  }),
+  topic('살아남기', 'rich-veins', '풍부한 광맥', {
+    what: [[`기지에서 ${RICH.FAR}칸 넘게 떨어진 곳에 드물게 있는 큰 광맥이에요. 크리스탈·철·티타늄이 있고, 보통 광맥처럼 마르지 않아요.`],
+      [`캐는 양이 ${RICH.YIELD}배예요. 채굴기를 곁에 놓아도 똑같이 ${RICH.YIELD}배고, 손으로 캐면 광물의 레벨도 하나 높아요. 티타늄은 손으로만 캐요.`],
+      ['멀리 나가면 함선 AI가 방향을 알려 주고, 지도(M)에 노란 표시가 생겨요.']],
+    tips: [['가까이 가면 지키던 적이 깨어나요. 한 번 쓰러뜨리면 다시 오지 않아요.'], ['멀어서 기지의 연결기로는 닿기 어려워요. 곁에 전초기지를 세우면 채굴기를 이을 수 있어요.']],
   }),
   topic('살아남기', 'levels', '재료 레벨', {
     what: [[`모든 재료에는 Lv1부터 Lv${TOP_LEVEL}까지 있어요. 레벨이 높은 재료로 만들면 더 세고 오래가요.`],

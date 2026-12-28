@@ -61,6 +61,18 @@ const OBJECT_DEFINITIONS: Record<TileObjectType, TileObjectDefinition> = {
   [TileObjectType.CabinProp]: facility(TileObjectType.CabinProp, '구조선 살림', 0),
   [TileObjectType.CabinWreck]: facility(TileObjectType.CabinWreck, '부서진 객실', 0),
   [TileObjectType.DeepShaft]: facility(TileObjectType.DeepShaft, '깊은 갱도', 1),
+  [TileObjectType.RichCrystalWall]: {
+    type: TileObjectType.RichCrystalWall, displayName: '풍부한 크리스탈 광맥', maxHp: 90, requiredToolTier: ToolTier.Stone, primaryDrop: ItemId.CopperOre, primaryDropCount: 2,
+    secondaryDrop: ItemId.Stone, secondaryDropCount: 1, isPlayerBuilt: false, refundItem: ItemId.None, regrowSeconds: 0,
+  },
+  [TileObjectType.RichIronWall]: {
+    type: TileObjectType.RichIronWall, displayName: '풍부한 철 광맥', maxHp: 110, requiredToolTier: ToolTier.Stone, primaryDrop: ItemId.IronOre, primaryDropCount: 2,
+    secondaryDrop: ItemId.Stone, secondaryDropCount: 1, isPlayerBuilt: false, refundItem: ItemId.None, regrowSeconds: 0,
+  },
+  [TileObjectType.RichTitaniumWall]: {
+    type: TileObjectType.RichTitaniumWall, displayName: '풍부한 티타늄 광맥', maxHp: 150, requiredToolTier: ToolTier.Iron, primaryDrop: ItemId.RareOre, primaryDropCount: 2,
+    secondaryDrop: ItemId.Stone, secondaryDropCount: 1, isPlayerBuilt: false, refundItem: ItemId.None, regrowSeconds: 0,
+  },
   [TileObjectType.BlackIronWall]: {
     type: TileObjectType.BlackIronWall, displayName: '흑철 광맥', maxHp: 170, requiredToolTier: ToolTier.Iron, primaryDrop: ItemId.BlackIron, primaryDropCount: 3,
     secondaryDrop: ItemId.None, secondaryDropCount: 0, isPlayerBuilt: false, refundItem: ItemId.None, regrowSeconds: 3600,

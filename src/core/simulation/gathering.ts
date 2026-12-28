@@ -89,7 +89,8 @@ export const FINE_OF: Partial<Record<ItemId, ItemId>> = {
 const NODES: ReadonlySet<TileObjectType> = new Set([
   TileObjectType.AlienTree, TileObjectType.GlowTree, TileObjectType.CrystalTree, TileObjectType.AlienGrass,
   TileObjectType.StoneWall, TileObjectType.CoalWall, TileObjectType.TinWall, TileObjectType.QuartzWall,
-  TileObjectType.CopperOreWall, TileObjectType.IronOreWall, TileObjectType.RareOreWall, TileObjectType.BlackIronWall, TileObjectType.FrostIronWall, TileObjectType.HeartStoneWall, ...DIGGABLE,
+  TileObjectType.CopperOreWall, TileObjectType.IronOreWall, TileObjectType.RareOreWall, TileObjectType.BlackIronWall, TileObjectType.FrostIronWall, TileObjectType.HeartStoneWall,
+  TileObjectType.RichCrystalWall, TileObjectType.RichIronWall, TileObjectType.RichTitaniumWall, ...DIGGABLE,
 ]);
 export const isGatherable = (object: TileObjectType): boolean => NODES.has(object) || isWildPlant(object);
 

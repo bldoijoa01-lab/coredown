@@ -1,3 +1,4 @@
+import { isRich } from '../riches';
 import { type BuildingSpec } from '../build';
 import { HEART, LAKE, DEEP } from '../underground';
 import { SURFACE_TOP, TOP_LEVEL } from '../../items/materialLevel';
@@ -218,7 +219,7 @@ export const TOOL_SPENT = '도구가 다 닳았어요. 힘이 절반이고 Lv1 �
 export function digPower(object: TileObjectType, basePower: number, toolKind: ToolKind): number {
   const wood = object === TileObjectType.AlienTree || object === TileObjectType.GlowTree || object === TileObjectType.CrystalTree
     || object === TileObjectType.AlienGrass || object === TileObjectType.WoodWall;
-  const stone = DIGGABLE.has(object) || object === TileObjectType.CopperOreWall || object === TileObjectType.IronOreWall || object === TileObjectType.RareOreWall
+  const stone = DIGGABLE.has(object) || isRich(object) || object === TileObjectType.CopperOreWall || object === TileObjectType.IronOreWall || object === TileObjectType.RareOreWall
     || object === TileObjectType.QuartzWall || object === TileObjectType.GlassWall || object === TileObjectType.StoneWallBuilt || object === TileObjectType.ReinforcedWall || object === TileObjectType.SteelWall || object === TileObjectType.BlackIronWall || object === TileObjectType.FrostIronWall || object === TileObjectType.HeartStoneWall || object === TileObjectType.GreatWall;
   if (toolKind === ToolKind.Axe) return wood ? Math.round(basePower * 1.5) : Math.max(8, Math.round(basePower * 0.5));
   if (toolKind === ToolKind.Pickaxe) return stone ? basePower : Math.max(10, Math.round(basePower * 0.5));

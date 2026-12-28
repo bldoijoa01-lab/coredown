@@ -1,3 +1,4 @@
+import type { RichSite } from './riches';
 import { FOCUS_KINDS, type FocusKind } from './focus';
 import { cloneAbility, type AbilityState } from './abilities';
 import type { PetRecord } from './pets';
@@ -125,6 +126,8 @@ export interface NightState {
   eventDay?: number;
   /** 반복 원정지. */
   sites?: ExpeditionSite[];
+  /** 찾은 풍부한 광맥. */
+  riches?: RichSite[];
   /** 사라진 도담을 찾는 이야기의 진도. */
   dodam?: DodamState;
   /** 둥지 씨앗을 부순 방향. 그 밤은 약하다. */
@@ -235,7 +238,7 @@ export const cloneNights = (n: NightState): NightState => ({
   ...n, mastery: n.mastery && { ...n.mastery }, skills: n.skills && { ...n.skills }, stats: n.stats && { ...n.stats }, levels: n.levels && { ...n.levels }, disciplines: n.disciplines && { ...n.disciplines }, pets: n.pets && { ...n.pets }, jobs: n.jobs && { ...n.jobs }, lessons: n.lessons && { ...n.lessons }, party: n.party && { ...n.party, ids: [...n.party.ids] }, books: n.books && Object.fromEntries(Object.entries(n.books).map(([k, b]) => [k, cloneBook(b)])), abilities: n.abilities && Object.fromEntries(Object.entries(n.abilities).map(([k, a]) => [k, cloneAbility(a)])), razed: n.razed && { ...n.razed }, cheap: n.cheap && { ...n.cheap }, ledger: n.ledger?.map((l) => ({ ...l })), tally: n.tally && { ...n.tally }, meal: n.meal && { ...n.meal }, shield: n.shield && { ...n.shield }, greatVotes: [...(n.greatVotes ?? [])], armorUsed: n.armorUsed && { ...n.armorUsed },
     kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o, ...(o.forge ? { forge: { ...o.forge, mats: [...o.forge.mats], ...(o.forge.part ? { part: { ...o.forge.part } } : {}) } } : {}) })), workshops: n.workshops && [...n.workshops],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v, ...(v.rounds ? { rounds: { ...v.rounds } } : {}) }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
-    outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events), sites: n.sites?.map((s) => ({ ...s })), dodam: n.dodam && { ...n.dodam, ...(n.dodam.body ? { body: { ...n.dodam.body } } : {}) },
+    outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events), sites: n.sites?.map((s) => ({ ...s })), riches: n.riches?.map((r) => ({ ...r })), dodam: n.dodam && { ...n.dodam, ...(n.dodam.body ? { body: { ...n.dodam.body } } : {}) },
   attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], focus: n.focus && n.focus.filter((k) => FOCUS_KINDS.includes(k)), braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],
   dawn: n.dawn ? { ...n.dawn, options: [...n.dawn.options], votes: { ...n.dawn.votes } } : null,
 });
