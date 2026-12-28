@@ -1,3 +1,4 @@
+import { hasRich, RICH, RICH_NAMES, richKind, richSpot } from '../riches';
 import { FOCUS_FX } from '../focus';
 import { SURVIVAL_FX } from '../skills';
 import { findResearch } from '../research';
@@ -33,7 +34,7 @@ import {
   TRAP,
   trapSpots,
 } from '../expeditions';
-import { createTileWithObject, getFieldCargoCrates, getFieldCargoSite } from '../../world/worldGenerator';
+import { hash01, createTileWithObject, getFieldCargoCrates, getFieldCargoSite } from '../../world/worldGenerator';
 import type { EnemyKind } from '../entities';
 import { PlayerState } from '../playerState';
 import { directionLabel } from '../threatSystem';
@@ -121,8 +122,61 @@ export abstract class SimExpeditions extends SimRocket {
     this.tickCrystalCave(n);
     this.tickHive(n);
     this.tickSiteExtras(n);
+    this.tickRiches(n);
     this.tickCaveRooms();
     this.tickDodam(n);
+  }
+
+  /** 다가가면 풍부한 광맥이 자리를 잡고 신호가 잡힌다. 지키는 적은 더 가까이 가면 깨어난다. */
+  protected tickRiches(n: NightState): void {
+    const { CELL, SENSE } = RICH, players = this.getConnectedPlayers().filter((p) => p.isAlive && p.layer === 0);
+    for (const p of players) for (const dx of [-SENSE, 0, SENSE]) for (const dy of [-SENSE, 0, SENSE]) this.foundRich(n, Math.floor((p.x + dx) / CELL), Math.floor((p.y + dy) / CELL), players);
+    for (const rich of n.riches ?? []) {
+      if (rich.quiet) continue;
+      const key = `rich:${rich.cell}`;
+      if (this.enemies.some((e) => e.guardAt?.key === key)) continue;
+      if (this.wokenSites.has(key)) {
+        rich.quiet = true;
+        this.emitToast(`${RICH_NAMES[rich.object]} 광맥을 차지했어요! 직접 캐거나, 곁에 채굴기를 놓고 이어요.`);
+      } else if (players.some((p) => Math.hypot(p.x - rich.x, p.y - rich.y) <= RICH.WAKE)) {
+        this.spawnGuards({ x: rich.x + 0.5, y: rich.y + 1.5, key }, RICH.GUARDS + Math.max(0, players.length - 1), 2.5);
+        this.wokenSites.add(key);
+        this.emitToast(`⚠ ${RICH_NAMES[rich.object]} 광맥을 지키던 놈들이 깨어났어요!`);
+      }
+    }
+  }
+
+  protected foundRich(n: NightState, cx: number, cy: number, players: readonly { x: number; y: number }[]): void {
+    const cell = `${cx},${cy}`, seed = this.world.seed, core = this.coreCoord!;
+    if (this.barrenCells.has(cell) || n.riches?.some((r) => r.cell === cell)) return;
+    if (!hasRich(cx, cy, seed)) { this.barrenCells.add(cell); return; }
+    const taken = [...this.expeditions, ...this.landmarkSites, ...this.nests, ...this.outposts, ...(n.dodam ? [n.dodam] : [])];
+    for (let i = 0; i < RICH.TRIES; i++) {
+      const { x, y } = richSpot(cx, cy, seed, i), far = (p: { x: number; y: number }): number => Math.hypot(p.x - x, p.y - y);
+      if (Math.hypot(x, y) < RICH.FAR || far(core) < RICH.FAR || taken.some((o) => far(o) < 18)) continue;
+      const near = Math.min(...players.map(far));
+      // 아직 멀거나 화면에 보일 만큼 가까우면 다음에 다시 본다.
+      if (near > RICH.SENSE || near < RICH.HIDE) return;
+      if (this.solidShare(x, y, 6, 6) > 0.4 || !this.softGround(x, y, RICH.CLEAR)) continue;
+      const biome = this.world.getTile({ x, y, layer: 0 }).biome, object = richKind(biome, hash01(cx, cy, 0, seed + 8147));
+      for (let dy = -RICH.CLEAR; dy <= RICH.CLEAR; dy++) for (let dx = -RICH.CLEAR; dx <= RICH.CLEAR; dx++) {
+        const at = { x: x + dx, y: y + dy, layer: 0 }, tile = this.world.getTile(at), vein = RICH.VEINS.some(([vx, vy]) => vx === dx && vy === dy);
+        if (vein || (tile.object !== TileObjectType.None && Math.hypot(dx, dy) <= RICH.CLEAR)) this.world.setTile(at, createTileWithObject(vein ? GroundType.RockFloor : tile.ground, tile.biome, vein ? object : TileObjectType.None));
+      }
+      (n.riches ??= []).push({ x, y, object, cell });
+      this.emitToast(`함선 AI · ${this.sideOf({ x, y, layer: 0 })}에서 강한 광물 반응이 잡혔습니다. ${RICH_NAMES[object]} 광맥입니다. 지도(M)를 보세요.`);
+      return;
+    }
+    this.barrenCells.add(cell);
+  }
+
+  /** 지은 것도, 마르지 않는 광맥도, 용암도 없는 땅인가. */
+  protected softGround(x: number, y: number, reach: number): boolean {
+    for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
+      const at = { x: x + dx, y: y + dy, layer: 0 }, { object, ground } = this.world.getTile(at);
+      if (ground === GroundType.Lava || (this.world.isSolid(at) && !DEN_SOFT.has(object))) return false;
+    }
+    return true;
   }
 
   /** 가는 길의 짐과 그것을 지키는 놈들, 다시 생긴 원정지의 함정. */

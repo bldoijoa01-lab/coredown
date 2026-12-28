@@ -11,6 +11,7 @@ export const DIGGABLE: ReadonlySet<TileObjectType> = new Set([
 /** 숨은 방을 둘러싸는 자연 바위(마르지 않는 광맥까지). */
 export const NATURAL_ROCK: ReadonlySet<TileObjectType> = new Set([
   ...DIGGABLE, TileObjectType.CopperOreWall, TileObjectType.IronOreWall, TileObjectType.RareOreWall, TileObjectType.QuartzWall,
+  TileObjectType.RichCrystalWall, TileObjectType.RichIronWall, TileObjectType.RichTitaniumWall,
 ]);
 
 const LUMP_NOISE = 0.77;

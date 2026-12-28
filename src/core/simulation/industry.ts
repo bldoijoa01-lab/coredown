@@ -10,8 +10,11 @@ export const VEIN_ORES: Partial<Record<TileObjectType, ItemId>> = {
   [TileObjectType.CoalWall]: ItemId.Coal,
   [TileObjectType.TinWall]: ItemId.TinOre,
   [TileObjectType.QuartzWall]: ItemId.Quartz,
+  [TileObjectType.RichCrystalWall]: ItemId.CopperOre,
+  [TileObjectType.RichIronWall]: ItemId.IronOre,
+  [TileObjectType.RichTitaniumWall]: ItemId.RareOre,
 };
-export const automaticOre = (object: TileObjectType): ItemId | undefined => object === TileObjectType.RareOreWall ? undefined : VEIN_ORES[object];
+export const automaticOre = (object: TileObjectType): ItemId | undefined => VEIN_ORES[object] === ItemId.RareOre ? undefined : VEIN_ORES[object];
 export const MINER_SECONDS = 5;
 /** 채집기가 손이 닿는 칸 수와 거기서 모으는 것. 나무와 바위는 닳지 않는다. */
 export const GATHER_REACH = 2;

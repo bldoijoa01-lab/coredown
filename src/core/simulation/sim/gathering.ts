@@ -2,6 +2,7 @@ import { ABILITY_FX } from '../abilities';
 import { buildingFor, isStockItem, DRAG_BUILDINGS, buildingForItem, ROUND_KINDS, ROUND_ITEMS } from '../build';
 import { HEART, LAKE, DEEP } from '../underground';
 import { VEIN_ORES } from '../industry';
+import { isRich, RICH } from '../riches';
 import { CROPS, PIE_MINING_MULT, SATIETY, satietyMultiplier, MEAL_FX, isPlot } from '../farming';
 import { foodFor, toolFor, toolLevel, weaponFor } from '../../combat/forge';
 import { sameKind, SURFACE_TOP, TOP_LEVEL, ringLevel, withLevel } from '../../items/materialLevel';
@@ -401,14 +402,15 @@ export abstract class SimGathering extends SimCore {
 
   /** 땅에서 캔 재료의 from+1번째부터 to번째까지를 가방에 넣고 실제로 넣은 수를 돌려준다. 덤과 도구가 닳는 것은 마지막 하나에서 셈한다. */
   protected giveDrop(p: PlayerState, target: TileCoord, id: ItemId, from: number, to: number, total: number, primary: boolean, slot = -1, spill = false, level?: number): number {
-    let amount = to - from;
+    // 풍부한 광맥은 한 번에 둘씩 나온다.
+    let amount = (to - from) * (primary && isRich(this.world.getTile(target).object) ? RICH.YIELD : 1);
     if (primary) {
       const far = !!this.coreCoord && (target.layer !== this.coreCoord.layer || Math.hypot(target.x - this.coreCoord.x, target.y - this.coreCoord.y) > TOOL_GEAR_FX.FAR);
       const grown = (n: number): number => {
         const base = Math.round(n * (ORES.has(id) && this.hasCard('greed') ? CARD_FX.GREED_ORE : 1));
         return far ? this.withBackpack(p, base) : base;
       };
-      amount = grown(to) - grown(from);
+      amount *= (grown(to) - grown(from)) / (to - from);
       this.train(p, 'gather', (STAT_XP.GATHER * (to - from)) / total);
     }
     if (primary && to >= total) {
@@ -456,7 +458,7 @@ export abstract class SimGathering extends SimCore {
     }
     const core = this.coreCoord;
     const at = { x: Math.floor(x), y: Math.floor(y), layer };
-    const rich = !!this.outpostAt(at) && VEIN_ORES[this.world.getTile(at).object] !== undefined;
+    const object = this.world.getTile(at).object, rich = isRich(object) || (!!this.outpostAt(at) && VEIN_ORES[object] !== undefined);
     return Math.min(SURFACE_TOP, ringLevel(Math.hypot(x - (core?.x ?? 0), y - (core?.y ?? 0))) + (layer !== 0 || rich ? 1 : 0));
   }
 

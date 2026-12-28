@@ -25,6 +25,8 @@ const SIGNS: Partial<Record<TileObjectType, MapSign>> = {
   [T.CopperOreWall]: ore('#ff4f6d', '크리스탈'), [T.CrystalLump]: ore('#ff4f6d', '크리스탈'), [T.IronOreWall]: ore('#f0b084', '철'), [T.IronLump]: ore('#f0b084', '철'),
   [T.RareOreWall]: ore('#9dbdff', '티타늄'), [T.TitaniumLump]: ore('#9dbdff', '티타늄'), [T.CoalWall]: ore('#4a4750', '석탄'), [T.TinWall]: ore('#aeb4bd', '주석'),
   [T.QuartzWall]: ore('#d3b8e8', '석영'), [T.BlackIronWall]: ore('#4f6fe0', '흑철'), [T.FrostIronWall]: ore('#c8f6ff', '서리철'), [T.HeartStoneWall]: ore('#ff7a45', '심장석'),
+  // 이름은 지도의 노란 표시가 적는다.
+  [T.RichCrystalWall]: { shape: 'ore', color: '#ff2f5c', size: 2.2, keep: true }, [T.RichIronWall]: { shape: 'ore', color: '#ffbe72', size: 2.2, keep: true }, [T.RichTitaniumWall]: { shape: 'ore', color: '#7fa8ff', size: 2.2, keep: true },
   [T.GlitterRock]: ore('#ffe28a', '반짝이는 바위'),
   [T.CargoCrate]: { shape: 'chest', color: '#f08a3c', size: 1.7, label: '화물 상자', keep: true }, [T.Chest]: { shape: 'chest', color: '#c9924f', size: 1.5, label: '상자', keep: true },
   [T.Torch]: { shape: 'torch', color: '#ffc45a', size: 1.1 },

@@ -27,8 +27,8 @@ export function surveySite(world: WorldMap, at: { readonly x: number; readonly y
     const { object } = world.getTile({ x: x + dx, y: y + dy, layer: 0 });
     if (TREES.has(object)) found.trees += 1;
     else if (object === TileObjectType.StoneWall) found.rocks += 1;
-    else if (object === TileObjectType.CopperOreWall) found.crystal = Math.min(found.crystal, far);
-    else if (object === TileObjectType.IronOreWall) found.iron = Math.min(found.iron, far);
+    else if (object === TileObjectType.CopperOreWall || object === TileObjectType.RichCrystalWall) found.crystal = Math.min(found.crystal, far);
+    else if (object === TileObjectType.IronOreWall || object === TileObjectType.RichIronWall) found.iron = Math.min(found.iron, far);
   }
   const near = (far: number): number | null => (Number.isFinite(far) ? Math.round(far) : null);
   return { biome: world.getTile({ x, y, layer: 0 }).biome, trees: found.trees, rocks: found.rocks, crystal: near(found.crystal), iron: near(found.iron) };

@@ -140,6 +140,8 @@ export abstract class SimState {
   protected sporeDamageTimer = 0;
   /** 파수꾼이 이미 깨어난 원정지. 모두 쓰러지면 guideFlags에 남는다. */
   protected readonly wokenSites = new Set<string>();
+  /** 풍부한 광맥이 없는 땅 칸. 다시 살펴보지 않으려고 적어 둔다. */
+  protected readonly barrenCells = new Set<string>();
   /** 도담이 길이 막힌 초와 다음에 고칠 때까지의 초. */
   protected dodamStuck = 0;
   protected dodamRepair = 0;

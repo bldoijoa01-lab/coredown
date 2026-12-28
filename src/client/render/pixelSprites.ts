@@ -1,5 +1,5 @@
 import { Texture } from 'pixi.js';
-import { TileObjectType } from '../../core';
+import { TileObjectType, isRich } from '../../core';
 import { fineBerryBush, fineCrystalTree, fineRock } from './fineNature';
 import { WAVE_FRAMES, birch, crag, fir, frond, glowCap, glowOak, glowWillow, oak, spruce, type Colour, type Glow } from './forest';
 import { landscape, type Grove } from './landscape';
@@ -121,7 +121,7 @@ const ROCK_LUMPS: Partial<Record<TileObjectType, readonly [string, string, strin
 
 export function isRockWall(obj: TileObjectType): boolean {
   return obj === TileObjectType.StoneWall || obj === TileObjectType.CopperOreWall || obj === TileObjectType.IronOreWall ||
-    obj === TileObjectType.RareOreWall || obj === TileObjectType.BlackIronWall || obj === TileObjectType.FrostIronWall || obj === TileObjectType.HeartStoneWall || obj === TileObjectType.CoalWall || obj === TileObjectType.TinWall ||
+    obj === TileObjectType.RareOreWall || isRich(obj) || obj === TileObjectType.BlackIronWall || obj === TileObjectType.FrostIronWall || obj === TileObjectType.HeartStoneWall || obj === TileObjectType.CoalWall || obj === TileObjectType.TinWall ||
     obj === TileObjectType.QuartzWall || obj === TileObjectType.Bedrock || ROCK_LUMPS[obj] !== undefined;
 }
 
@@ -140,6 +140,9 @@ const ROCK_ORES: Partial<Record<TileObjectType, readonly [string, string]>> = {
   [TileObjectType.CopperOreWall]: ['#ff3d63', '#ffb3c2'],
   [TileObjectType.IronOreWall]: ['#b8cde8', '#ffffff'],
   [TileObjectType.RareOreWall]: ['#b06cff', '#f0c4ff'],
+  [TileObjectType.RichCrystalWall]: ['#ff1f4f', '#ffe3ea'],
+  [TileObjectType.RichIronWall]: ['#ffb26a', '#fff4e0'],
+  [TileObjectType.RichTitaniumWall]: ['#7f8cff', '#f4f0ff'],
   [TileObjectType.BlackIronWall]: ['#26335f', '#8fb4ff'],
   [TileObjectType.FrostIronWall]: ['#43b9e6', '#f0fdff'],
   [TileObjectType.HeartStoneWall]: ['#ff4f2a', '#ffe0a0'],
@@ -1034,6 +1037,7 @@ export class PixelSpriteAtlas {
         return this.crystalTreeTexture;
       case TileObjectType.StoneWall: case TileObjectType.CopperOreWall: case TileObjectType.IronOreWall: case TileObjectType.RareOreWall: case TileObjectType.BlackIronWall: case TileObjectType.FrostIronWall: case TileObjectType.HeartStoneWall:
       case TileObjectType.CoalWall: case TileObjectType.TinWall: case TileObjectType.QuartzWall:
+      case TileObjectType.RichCrystalWall: case TileObjectType.RichIronWall: case TileObjectType.RichTitaniumWall:
       case TileObjectType.CrystalLump: case TileObjectType.IronLump: case TileObjectType.TitaniumLump: case TileObjectType.GlitterRock:
         return this.getRockTexture(obj, wx, wy, 0);
       case TileObjectType.ElevatorBroken: case TileObjectType.Elevator: case TileObjectType.Bedrock: case TileObjectType.DeepShaft: {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Spot } from './contact';
-import { GroundType, TileObjectType as O, type WorldMap } from '../../core';
+import { GroundType, isRich, TileObjectType as O, type WorldMap } from '../../core';
 import { hash, smoothNoise } from '../render/pixelRefine';
 import type { Lamp } from './lamps';
 import type { PlantKind } from './foliage';
@@ -19,9 +19,12 @@ export const isTree = (o: O): boolean => o === O.AlienTree || o === O.GlowTree |
 
 const LEAVES = { green: ['#7da53a', '#5f9440', '#93b23c'], lemon: ['#e6bd32', '#d3a42a', '#f0cf55'], amber: ['#e08a2c', '#cf6a26', '#eba544'], plum: ['#a85aa8', '#8b469c', '#c474b4'], teal: ['#3c9a82', '#2f8478', '#56ab86'] } as const;
 const GLOWS = ['#35d8b8', '#8f7bff', '#3fa8ff'], STONES = { stone: ['#c08a62', '#ad7755', '#cf9d72'], deep: ['#8d84a0', '#786f8c', '#a097b0'], basalt: ['#6a5250', '#584442', '#7d625c'] } as const;
-const ORES: Partial<Record<O, string>> = { [O.CopperOreWall]: '#ff4a5e', [O.IronOreWall]: '#ffb27a', [O.RareOreWall]: '#9fd8ff', [O.CoalWall]: '#3a3440', [O.TinWall]: '#dfe9f0', [O.QuartzWall]: '#ffe9ff', [O.CrystalLump]: '#ff4a5e', [O.IronLump]: '#ffb27a', [O.TitaniumLump]: '#9fd8ff', [O.GlitterRock]: '#ffe36a', [O.BlackIronWall]: '#6f8cff', [O.FrostIronWall]: '#b8f2ff', [O.HeartStoneWall]: '#ff7a3a' };
+const ORES: Partial<Record<O, string>> = { [O.CopperOreWall]: '#ff4a5e', [O.IronOreWall]: '#ffb27a', [O.RareOreWall]: '#9fd8ff', [O.CoalWall]: '#3a3440', [O.TinWall]: '#dfe9f0', [O.QuartzWall]: '#ffe9ff', [O.CrystalLump]: '#ff4a5e', [O.IronLump]: '#ffb27a', [O.TitaniumLump]: '#9fd8ff', [O.GlitterRock]: '#ffe36a', [O.BlackIronWall]: '#6f8cff', [O.FrostIronWall]: '#b8f2ff', [O.HeartStoneWall]: '#ff7a3a', [O.RichCrystalWall]: '#dc3a54', [O.RichIronWall]: '#ffc27a', [O.RichTitaniumWall]: '#8fc4ff' };
+/** 광맥에 솟은 결정: 자리(가로, 세로)와 크기. 풍부한 광맥은 크고 많다. */
+const CROWN = [[0, 0.36, 1], [-0.42, 0.1, 0.8], [0.4, 0.05, 0.75]] as const;
+const RICH_CROWN = [[0.05, 0.1, 2], [-0.4, 0.3, 1.45], [0.42, 0.34, 1.3], [-0.12, 0.52, 1.1], [0.3, -0.25, 1.5], [-0.42, -0.22, 1.2]] as const;
 /** 스스로 빛나는 광맥. */
-const GLOWING: Partial<Record<O, readonly [string, number, number]>> = { [O.GlitterRock]: ['#ffd76a', 3.4, 0.7], [O.BlackIronWall]: ['#7fa2ff', 2.6, 0.55], [O.FrostIronWall]: ['#b8f2ff', 3, 0.6], [O.HeartStoneWall]: ['#ff8a4a', 3.4, 0.7], [O.RareOreWall]: ['#9fb8ff', 2.6, 0.4] };
+const GLOWING: Partial<Record<O, readonly [string, number, number]>> = { [O.GlitterRock]: ['#ffd76a', 3.4, 0.7], [O.BlackIronWall]: ['#7fa2ff', 2.6, 0.55], [O.FrostIronWall]: ['#b8f2ff', 3, 0.6], [O.HeartStoneWall]: ['#ff8a4a', 3.4, 0.7], [O.RareOreWall]: ['#9fb8ff', 2.6, 0.4], [O.RichCrystalWall]: ['#ff6a80', 3.4, 0.5], [O.RichIronWall]: ['#ffc07a', 3.6, 0.7], [O.RichTitaniumWall]: ['#9fc4ff', 3.6, 0.75] };
 /** 바위산으로 이어 그리는 칸. */
 export const isCrag = (object: O): boolean => object === O.StoneWall || object in ORES || object === O.Bedrock;
 
@@ -81,7 +84,7 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
       const ore = ORES[what];
       const shine = GLOWING[what];
       if (shine) lamp(...shine);
-      if (ore) for (const [i, j, k] of [[0, 0.36, 1], [-0.42, 0.1, 0.8], [0.4, 0.05, 0.75]] as const) put('crystal', mx + i, my + j, 0.62 * k, 0.66 * k, r(15) * 6 + i * 9, ore, 0.9, high * 0.74);
+      if (ore) for (const [i, j, k] of isRich(what) ? RICH_CROWN : CROWN) put('crystal', mx + i, my + j, 0.62 * k, 0.66 * k, r(15) * 6 + i * 9, ore, 0.9, high * 0.74);
       for (let k = 0; k < 2; k++) {
         const [i, j] = [[0, 1], [1, 0], [-1, 0], [0, -1]][Math.floor(r(16 + k) * 4)]!;
         if (object(x + i!, y + j!) === O.None && r(18 + k) < 0.7) pebble(mx + i! * 0.68 + (r(20 + k) - 0.5) * 0.5, my + j! * 0.68 + (r(22 + k) - 0.5) * 0.5, 24 + k * 4);

@@ -351,6 +351,11 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 - 창고 상한은 `STOCK_CAP` 대신 `sim.stockCap`으로, 귀환할 수 있는지는 `sim.canRecall()`로 읽는다. `workJobs()`는 제작소 하나에 둘을 줄 수 있다.
 - 창은 `focusPanel.ts`(기지 자리 창과 같은 모양), 코어에 붙는 모양은 `models.ts`의 `gear`다.
 
+풍부한 광맥(2026-12-28 사용자 결정, `riches.ts`). 값은 초안이다.
+
+- 보통 광맥은 무제한 그대로다. 풍부한 광맥은 `RichCrystalWall`·`RichIronWall`·`RichTitaniumWall`이고 `isRich`로 묻는다. 양은 `RICH.YIELD`(손은 `giveDrop`, 채굴기는 `tickMiners`), 손으로 캔 레벨은 `levelAt`이 하나 올린다.
+- 땅 생성은 그대로다. 사람이 다가가면 `foundRich`가 화면 밖에 심고 `nights.riches`에 적으므로 예전 월드에도 생긴다.
+
 손으로 만들기와 채집 시간(2026-12-28 사용자 요청 — '듀랑고처럼 못 움직이고 만들기만', '캐는 시간 기본 2초'). 값은 초안이다. **위의 '손으로 만드는 것은 바로 되고'·'그 제작대는 하던 건물을 멈추고 장비부터'·'끝까지 캤을 때의 시간을 나눈다'는 지금 게임에 없다.**
 
 - 캐릭터 물건과 손질은 만드는 사람이 붙어서 만든다. 예약은 전처럼 `nights.orders`에 있고 건물이 아니면 손일이다(`byHand`). 지금 만드는 것은 `sim.making(id)`, 이어서 만들 것은 `handOrders(id)`다. 건물은 그대로 제작소가 만든다. 제작대가 필요 없는 것은 `HAND_SECONDS`(3초) 걸리고, 밤이 없는 시험 월드에서는 바로 된다. 테스트에서는 `tests/helpers/craft.ts`의 `finishMaking`을 쓴다.

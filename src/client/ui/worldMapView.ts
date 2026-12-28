@@ -2,7 +2,7 @@
  * 미니맵과 큰 지도의 그림. 땅은 타일 하나를 도트 하나로 구워 두고(32×32칸씩) 확대해 붙인다.
  * 화면이 넓어도 다시 읽는 칸이 적어 폰에서도 가볍다. 규칙은 없고 보여 주기만 한다.
  */
-import { BALANCE, BiomeType, GroundType, ItemId, TileObjectType, getObjectDefinition, type GameSimulation, type TileCoord, type TileData } from '../../core';
+import { BALANCE, BiomeType, GroundType, ItemId, RICH_NAMES, TileObjectType, getObjectDefinition, type GameSimulation, type TileCoord, type TileData } from '../../core';
 import { DAY_EVENTS } from '../../core/simulation/dayEvents';
 import { dodamPhase } from '../../core/simulation/dodam';
 import { SITE_COLORS, SITE_NAMES } from '../../core/simulation/expeditions';
@@ -30,6 +30,7 @@ const GROVE = { green: 0x3f6b2c, lemon: 0x9a9a34, amber: 0xb8712a, plum: 0x8d559
 const OBJECT: Partial<Record<TileObjectType, number>> = {
   [T.GlowTree]: 0x3cc2b4, [T.CrystalTree]: 0x9fd4ff, [T.WildBerry]: 0xa04a8c, [T.WildGrain]: 0xd9b44a, [T.WildMushroom]: 0x5fe0c8,
   [T.CopperOreWall]: 0xe04a64, [T.CrystalLump]: 0xe04a64, [T.IronOreWall]: 0xd8a27a, [T.IronLump]: 0xd8a27a, [T.RareOreWall]: 0xa9c8ff, [T.TitaniumLump]: 0xa9c8ff,
+  [T.RichCrystalWall]: 0xff2f5c, [T.RichIronWall]: 0xffbe72, [T.RichTitaniumWall]: 0x7fa8ff,
   [T.CoalWall]: 0x232126, [T.BlackIronWall]: 0x5d7fe0, [T.FrostIronWall]: 0xc8f6ff, [T.HeartStoneWall]: 0xff6a3d, [T.DeepShaft]: 0x7cf2ff, [T.TinWall]: 0x6f7076, [T.QuartzWall]: 0x85798a, [T.GlitterRock]: 0xffe28a,
   [T.Core]: 0x7ff3ff, [T.WreckHull]: 0xb4c0bd, [T.ShipWreck]: 0xb4c0bd, [T.CargoCrate]: 0xe0793a, [T.CargoBulkhead]: 0x8f9a9c,
   [T.WoodWall]: 0xc79a5c, [T.StoneWallBuilt]: 0xcfc9ba, [T.ReinforcedWall]: 0xe6ecee, [T.SteelWall]: 0xa9c4ea, [T.GreatWall]: 0x8fa3c4, [T.Gate]: 0xf0c878, [T.Torch]: 0xffc45a,
@@ -388,6 +389,7 @@ export class WorldMapView {
       }
       for (const e of sim.dayEvents) place('event', DAY_EVENTS[e.kind].name, e.kind === 'merchant' ? '#6fe08f' : '#ffe14a', e.x, e.y);
       for (const site of sim.expeditions) if (site.cleared === undefined) place('site', SITE_NAMES[site.kind], SITE_COLORS[site.kind], site.x + 0.5, site.y + 0.5);
+      for (const rich of sim.nights?.riches ?? []) place('place', RICH_NAMES[rich.object]!, '#ffd76a', rich.x + 0.5, rich.y + 0.5, false);
       const dodam = sim.nights?.dodam, signal = dodam && dodamPhase(dodam);
       if (dodam?.body) place('site', '도담', '#ffb27a', dodam.body.x, dodam.body.y);
       else if (dodam) place('site', signal === 'trace' ? '약한 신호' : '관제실', '#7fe8ff', dodam.x + 0.5, dodam.y + 0.5);

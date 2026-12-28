@@ -5,6 +5,7 @@ import { RESEARCH_EFFECT } from '../research';
 import { OUTPOST, type Outpost } from '../outposts';
 import { AMMO, AMMO_FACTORY, roundCount, levelScale, ASSEMBLY, PLATE_ASSEMBLY, SMELTING } from '../build';
 import { FOCUS_FX } from '../focus';
+import { isRich, RICH } from '../riches';
 import { automaticOre, COAL_FUEL_MULT, GATHER_REACH, GATHER_SOURCES, MINER_SECONDS, VEIN_ORES, type MinerState } from '../industry';
 import {
   BUFF_TOASTS,
@@ -123,10 +124,14 @@ export abstract class SimIndustry extends SimTurrets {
   }
 
   protected veinBeside(at: TileCoord, want?: TileObjectType): TileObjectType | undefined {
+    let found: TileObjectType | undefined;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const object = this.world.getTile({ x: at.x + dx, y: at.y + dy, layer: at.layer }).object;
-      if (automaticOre(object) !== undefined && (want === undefined || object === want)) return object;
+      if (automaticOre(object) === undefined || (want !== undefined && object !== want)) continue;
+      // 보통 광맥과 함께 닿으면 풍부한 쪽에 붙는다.
+      if (found === undefined || isRich(object)) found = object;
     }
+    return found;
   }
 
   protected tickMiners(dt: number): void {
@@ -153,7 +158,7 @@ export abstract class SimIndustry extends SimTurrets {
       const ores = miner.vein === TileObjectType.None ? this.gatherSources(miner.coord)
         : ore !== undefined && this.veinBeside(miner.coord, miner.vein) !== undefined ? [ore] : [];
       if (!ores.some((id) => post && !post.link ? (post.store[id] ?? 0) < OUTPOST.STORE_MAX : (this.stock.get(id) ?? 0) < this.stockCap)) continue;
-      miner.progress += dt * levelScale(this.buildingMod(miner.coord)?.level) * (this.researched('better_miner') ? RESEARCH_EFFECT.MINER : 1) * (this.focusRank('industry') ? FOCUS_FX.MINER : 1) * this.outpostYield(miner.coord) / MINER_SECONDS;
+      miner.progress += dt * (isRich(miner.vein) ? RICH.YIELD : 1) * levelScale(this.buildingMod(miner.coord)?.level) * (this.researched('better_miner') ? RESEARCH_EFFECT.MINER : 1) * (this.focusRank('industry') ? FOCUS_FX.MINER : 1) * this.outpostYield(miner.coord) / MINER_SECONDS;
       if (miner.progress < 1) continue;
       miner.progress -= 1;
       for (const id of ores) put(id, 1, post);
@@ -180,7 +185,7 @@ export abstract class SimIndustry extends SimTurrets {
     const name = getItemDefinition(ore).displayName;
     const post = this.outpostAt(coord);
     const stored = post && !post.link ? post.store[ore] : this.stock.get(ore);
-    this.emitToast(!this.isLinked(coord) ? '연결기가 닿지 않아 멈춰 있어요.' : automaticOre(miner.vein) === undefined ? '이 광물은 직접 캐야 해요.' : `${name} 채굴기 · ${post && !post.link ? '전초기지' : '팀 창고'}에 ${stored ?? 0}개`, p.id);
+    this.emitToast(!this.isLinked(coord) ? '연결기가 닿지 않아 멈춰 있어요.' : automaticOre(miner.vein) === undefined ? '이 광물은 직접 캐야 해요.' : `${isRich(miner.vein) ? '풍부한 ' : ''}${name} 채굴기 · ${post && !post.link ? '전초기지' : '팀 창고'}에 ${stored ?? 0}개`, p.id);
 return;
   }
 

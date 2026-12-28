@@ -132,6 +132,10 @@ export enum TileObjectType {
   CabinDoor = 105,
   CabinThing = 106,
   CabinProp = 107,
+  /** 먼 곳의 풍부한 광맥(`riches.ts`). 마르지 않고 두 배로 나온다. */
+  RichCrystalWall = 108,
+  RichIronWall = 109,
+  RichTitaniumWall = 110,
   /** 큰 건물이 차지하는 나머지 칸. 진짜 건물은 `part`가 가리키는 기준 칸에 있다. */
   BuildingPart = 70,
   /** 방어 건물. 문은 우리만 지나가고, 가시·늪은 밟고 지나갈 수 있다. */
