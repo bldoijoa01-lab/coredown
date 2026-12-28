@@ -1,3 +1,4 @@
+import { FOCUS_FX } from '../focus';
 import { SURVIVAL_FX } from '../skills';
 import { findResearch } from '../research';
 import { BUG_SPEED, DAY_EVENTS, EVENT_MAX, ROBOT_SPEED, merchantOffers, type DayEvent, type DayEventKind } from '../dayEvents';
@@ -207,12 +208,17 @@ export abstract class SimExpeditions extends SimRocket {
     });
   }
 
+  /** 원정지가 다시 생기기까지의 날. 탐험 특화 3단계면 하루 이르다. */
+  protected siteDays(days: number): number { return Math.max(1, days - (this.focusRank('explore') > 2 ? FOCUS_FX.SITE_DAYS : 0)); }
+  /** 원정지에서 더 얻는 희귀 재료(탐험 특화 4단계). */
+  protected get siteMore(): number { return this.focusRank('explore') > 3 ? FOCUS_FX.SITE_MORE : 0; }
+
   protected tickDen(n: NightState): void {
     if (this.day < DEN.DAY) return;
     const site = n.sites?.find((s) => s.kind === 'den');
     if (!site) { this.foundSite('den'); return; }
     if (site.cleared !== undefined) {
-      if (this.day < site.cleared + DEN.RESPAWN_DAYS) return;
+      if (this.day < site.cleared + this.siteDays(DEN.RESPAWN_DAYS)) return;
       this.reopenSite(site, '괴수 굴에 새 주인이 들었');
       return;
     }
@@ -225,7 +231,7 @@ export abstract class SimExpeditions extends SimRocket {
     const site = n.sites?.find((s) => s.kind === 'wreck');
     if (!site) { this.foundSite('wreck'); return; }
     if (site.cleared !== undefined) {
-      if (this.day < site.cleared + WRECK.RESPAWN_DAYS) return;
+      if (this.day < site.cleared + this.siteDays(WRECK.RESPAWN_DAYS)) return;
       this.reopenSite(site, '새 추락선이 떨어졌');
       return;
     }
@@ -245,7 +251,7 @@ export abstract class SimExpeditions extends SimRocket {
     if (this.era < CAVE.ERA) return;
     const site = n.sites?.find((s) => s.kind === 'cave');
     if (!site) { this.foundSite('cave'); return; }
-    if (site.cleared !== undefined && this.day >= site.cleared + CAVE.RESPAWN_DAYS) this.reopenSite(site, '결정 동굴에 결정이 다시 자랐');
+    if (site.cleared !== undefined && this.day >= site.cleared + this.siteDays(CAVE.RESPAWN_DAYS)) this.reopenSite(site, '결정 동굴에 결정이 다시 자랐');
   }
 
   protected tickHive(n: NightState): void {
@@ -253,7 +259,7 @@ export abstract class SimExpeditions extends SimRocket {
     const site = n.sites?.find((s) => s.kind === 'hive');
     if (!site) { this.foundSite('hive'); return; }
     if (site.cleared !== undefined) {
-      if (this.day >= site.cleared + HIVE.RESPAWN_DAYS) this.reopenSite(site, '거대 둥지에 새 여왕이 들었');
+      if (this.day >= site.cleared + this.siteDays(HIVE.RESPAWN_DAYS)) this.reopenSite(site, '거대 둥지에 새 여왕이 들었');
       return;
     }
     if (!this.enemies.some((e) => e.hive) && this.someoneNear(site, HIVE.WAKE)) this.wakeHive(site);
@@ -284,10 +290,10 @@ export abstract class SimExpeditions extends SimRocket {
     const site = this.nights?.sites?.find((s) => s.kind === 'hive');
     const core = this.coreCoord;
     if (!site || !core || site.cleared !== undefined) return;
-    const hearts = hiveReward(Math.hypot(site.x - core.x, site.y - core.y), hiveStage(site, this.day));
+    const hearts = hiveReward(Math.hypot(site.x - core.x, site.y - core.y), hiveStage(site, this.day)) + this.siteMore;
     this.addStock(ItemId.BossHeart, hearts, this.levelAt(site.x, site.y));
     site.cleared = this.day;
-    this.emitToast(`${HIVE_NAME}을 쓰러뜨렸어요! 보스의 심장 ${hearts}개가 창고로 갔어요. ${HIVE.RESPAWN_DAYS}일 뒤 새 여왕이 들어와요.`);
+    this.emitToast(`${HIVE_NAME}을 쓰러뜨렸어요! 보스의 심장 ${hearts}개가 창고로 갔어요. ${this.siteDays(HIVE.RESPAWN_DAYS)}일 뒤 새 여왕이 들어와요.`);
     this.news(`거대 둥지에서 보스의 심장 ${hearts}개를 얻었어`);
   }
 
@@ -309,12 +315,12 @@ export abstract class SimExpeditions extends SimRocket {
     this.wakeSwarm(site, mark.index * CAVE.HITS + mined[mark.index]!);
     if (mined[mark.index]! < CAVE.HITS) return;
     const done = mined.filter((hits) => hits >= CAVE.HITS).length;
-    const bonus = done === CAVE.VEINS && Math.hypot(site.x - core.x, site.y - core.y) >= CAVE.FAR_BONUS_AT ? 1 : 0;
+    const bonus = done === CAVE.VEINS ? (Math.hypot(site.x - core.x, site.y - core.y) >= CAVE.FAR_BONUS_AT ? 1 : 0) + this.siteMore : 0;
     this.addStock(ItemId.Crystal, 1 + bonus, this.levelAt(site.x, site.y));
     this.emitToast(`결정 ${1 + bonus}개가 창고로 갔어요.`);
     if (done === CAVE.VEINS) {
       site.cleared = this.day;
-      this.emitToast(`동굴의 결정을 다 캤어요. ${CAVE.RESPAWN_DAYS}일 뒤 다시 자라요.`);
+      this.emitToast(`동굴의 결정을 다 캤어요. ${this.siteDays(CAVE.RESPAWN_DAYS)}일 뒤 다시 자라요.`);
       this.news('결정 동굴을 다 캤어');
     }
   }
@@ -463,11 +469,11 @@ export abstract class SimExpeditions extends SimRocket {
       this.emitToast('상자에서 철 주괴 8개와 기계 부품 4개를 챙겼어요.');
     } else {
       const far = Math.hypot(site.x - core.x, site.y - core.y) >= WRECK.FAR_BONUS_AT;
-      this.addChips(mark.index === 2 && far ? 2 : 1);
+      this.addChips(1 + (mark.index === 2 ? (far ? 1 : 0) + this.siteMore : 0));
     }
     if (site.taken === (1 << WRECK.ROOMS) - 1) {
       site.cleared = this.day;
-      this.emitToast(`추락선을 다 뒤졌어요. ${WRECK.RESPAWN_DAYS}일 뒤 새 배가 떨어져요.`);
+      this.emitToast(`추락선을 다 뒤졌어요. ${this.siteDays(WRECK.RESPAWN_DAYS)}일 뒤 새 배가 떨어져요.`);
       this.news('추락선을 다 뒤졌어');
     }
   }
@@ -545,10 +551,10 @@ export abstract class SimExpeditions extends SimRocket {
     const site = this.nights?.sites?.find((s) => s.kind === 'den');
     const core = this.coreCoord;
     if (!site || !core || site.cleared !== undefined) return;
-    const cores = denReward(site, this.day, Math.hypot(site.x - core.x, site.y - core.y));
+    const cores = denReward(site, this.day, Math.hypot(site.x - core.x, site.y - core.y)) + this.siteMore;
     site.cleared = this.day;
     this.addStock(ItemId.NestCrystal, cores, this.levelAt(site.x, site.y));
-    this.emitToast(`괴수 굴을 비웠어요! 괴수 핵 ${cores}개가 창고로 갔어요. ${DEN.RESPAWN_DAYS}일 뒤 다시 생겨요.`);
+    this.emitToast(`괴수 굴을 비웠어요! 괴수 핵 ${cores}개가 창고로 갔어요. ${this.siteDays(DEN.RESPAWN_DAYS)}일 뒤 다시 생겨요.`);
     this.news('괴수 굴을 비웠어');
   }
 
