@@ -238,6 +238,8 @@ export abstract class SimCore extends SimPlayers {
       // 직접 가져온 희귀 재료는 남는다.
       for (const [id, count] of this.stock) if (!RARE_MATERIALS.has(id)) this.stock.set(id, Math.floor(count * (1 - CORE_LOSS.STOCK)));
       this.setCoreLevel(Math.max(1, core.level - 1) as 1 | 2 | 3);
+      // 잃은 등급의 특화는 다시 올리면 새로 고른다.
+      if (n.focus) n.focus = [...this.focusPicks];
       const buildings = this.world.getModifiedTiles().filter(({ coord, newTile }) => newTile.object !== TileObjectType.Chest && newTile.object !== TileObjectType.OutpostCore && newTile.object !== TileObjectType.RocketPad && !this.outpostAt(coord) && buildingFor(newTile.object, this.buildingMod(coord)?.kind));
       for (const { coord } of buildings) this.destroyTileObject(coord, null);
     }
@@ -268,12 +270,12 @@ export abstract class SimCore extends SimPlayers {
   }
 
   /** 그 밤에 부서진 건물을 되세우고 다친 건물을 모두 고친다. */
-  protected restoreLosses(): void {
-    for (const { coord, object, vein, mod, size, maxHp, tuned } of this.nightLosses) {
+  protected restoreLosses(losses = this.nightLosses, share = 1): void {
+    for (const { coord, object, vein, mod, size, maxHp, tuned } of losses) {
       const tile = this.world.getTile(coord);
       if (tile.object !== TileObjectType.None || (object === TileObjectType.AutoMiner && vein === undefined)) continue;
       const key = tileKey(coord);
-      this.world.setTile(coord, { ...createTileWithObject(tile.ground, tile.biome, object), size: this.sizeThatFits(coord, size, []), objectHp: maxHp, objectMaxHp: maxHp, ...(tuned ? { tuned } : {}) });
+      this.world.setTile(coord, { ...createTileWithObject(tile.ground, tile.biome, object), size: this.sizeThatFits(coord, size, []), objectHp: Math.ceil(maxHp * share), objectMaxHp: maxHp, ...(tuned ? { tuned } : {}) });
       if (mod) this.setBuildingMod(coord, { ...mod });
       if (object === TileObjectType.Chest) this.chests.set(key, new Inventory(CHEST_INVENTORY_SLOTS));
       else if (object === TileObjectType.Assembler) this.assemblers.set(key, { coord: { ...coord }, recipeId: null, progress: 0, craftSeconds: 0, outputId: ItemId.None, outputCount: 0, outputMaxStack: BALANCE.ASSEMBLER_OUTPUT_MAX, status: 'idle' });
@@ -291,6 +293,7 @@ export abstract class SimCore extends SimPlayers {
         this.addPowerNodeFor(coord, 'consumer', MINER_WATTS);
       }
     }
+    if (share < 1) return;
     for (const { coord, newTile } of this.world.getModifiedTiles()) {
       if (!isPlayerBuiltStructure(newTile.object) || newTile.objectHp >= newTile.objectMaxHp) continue;
       const tile = this.world.getTile(coord);

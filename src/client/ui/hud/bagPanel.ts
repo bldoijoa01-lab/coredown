@@ -81,11 +81,11 @@ export abstract class HudBagPanel extends HudDock {
         }, sim, worn[i] === ItemId.Backpack ? { id: ItemId.Backpack, count: 1, forge: sim.player.packForge } : undefined));
       }
       invPanel.append(gearLabel, gearGrid);
-      if (worn.includes(ItemId.SignalBeacon)) {
+      if (sim.canRecall()) {
         const recall = document.createElement('button');
         recall.className = 'btn btn-primary';
         const wait = Math.ceil(sim.player.recallCooldown);
-        recall.textContent = wait > 0 ? `신호기 충전 중 ${wait}초` : deviceWording('기지로 귀환 (H)');
+        recall.textContent = wait > 0 ? `귀환 신호 충전 중 ${wait}초` : deviceWording('기지로 귀환 (H)');
         recall.addEventListener('click', () => { this.transport.requestRecall(); this.forceRefresh(); });
         invPanel.appendChild(recall);
       }

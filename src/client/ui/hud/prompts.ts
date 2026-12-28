@@ -73,7 +73,7 @@ export abstract class HudPrompts extends HudFacilities {
   /** 구조선에서 말풍선이 떠 있는지. */
   public get isCabinTalking(): boolean { return this.cabinTalk.isOpen; }
   /** 직업을 고르는 동안 화면이 다가가 비출 곳. */
-  public jobView(sim: GameSimulation): { x: number; y: number } | null { return this.jobPanel.view(sim) ?? this.basePanel.view(sim); }
+  public jobView(sim: GameSimulation): { x: number; y: number } | null { return this.jobPanel.view(sim) ?? this.basePanel.view(sim) ?? this.focusPanel.view(sim); }
 
   /** 구조선에서 누른 것을 연다: 장비함이면 직업 창, 사람이나 물건이면 말풍선. 머리나 바로 앞을 눌러도 그것을 고른다. 사람이거나 건네받을 것이 있으면 그 자리를 돌려준다. */
   public pressCabin(sim: GameSimulation, x: number, y: number): { x: number; y: number } | null {

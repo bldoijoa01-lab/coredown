@@ -47,6 +47,8 @@ import type {
 import { PLAYER_COLORS, PlayerState } from '../playerState';
 import { ThreatSystem, directionLabel } from '../threatSystem';
 import { CARD_FX, type CardId } from '../dawnCards';
+import { FOCUS_FX, focusSlots, type FocusKind } from '../focus';
+import { STOCK_CAP } from '../build';
 import { carryGrowth, hasGrowth, createNights, type NightState } from '../nightRaids';
 import { SEEN_TRACKING } from '../../items/recipeReveal';
 import {
@@ -230,6 +232,17 @@ export abstract class SimState {
   public abstract revealFogAround(worldX: number, worldY: number, layer: number, radiusTiles: number): void;
   public abstract get hasShipBase(): boolean;
   public abstract hasCard(id: CardId): boolean;
+  /** 코어가 스스로 쏘기까지 남은 시간(방어 특화). */
+  protected coreGunTimer = 0;
+
+  /** 지금 듣는 기지 특화. 코어 등급이 내려가면 그만큼 듣지 않는다. */
+  public get focusPicks(): readonly FocusKind[] { return (this.nights?.focus ?? []).slice(0, focusSlots(this.coreState?.level ?? 1)); }
+  /** 아직 고르지 않은 기지 특화의 수. */
+  public get focusLeft(): number { return this.nights && this.coreState ? focusSlots(this.coreState.level) - this.focusPicks.length : 0; }
+  /** 그 갈래를 몇 번 골랐는지(0~2). */
+  public focusRank(kind: FocusKind): number { return this.focusPicks.filter((k) => k === kind).length; }
+  /** 팀 창고의 자원 한 종류당 상한. */
+  public get stockCap(): number { return this.focusRank('industry') ? FOCUS_FX.STOCK : STOCK_CAP; }
 
 
   public onSurveyedTerminalUsed(listener: (coord: TileCoord, playerId: string) => void): () => void {

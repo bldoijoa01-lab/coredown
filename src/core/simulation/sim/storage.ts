@@ -1,4 +1,5 @@
-import { isStockItem, STOCK_CAP } from '../build';
+import { isStockItem } from '../build';
+import { FOCUS_FX } from '../focus';
 import type { MoveAmount } from '../../items/inventory';
 import type { SlotRef } from '../playerState';
 import { packFor } from '../../combat/forge';
@@ -116,12 +117,18 @@ export abstract class SimStorage extends SimState {
     return true;
   }
 
-  /** 신호기: 어디서든 기지로. */
+  /** 신호기를 찼거나 탐험 특화가 깊은 팀은 어디서든 기지로 돌아올 수 있다. */
+  public canRecall(playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    return !!p && p.layer <= 0 && (p.tools.includes(ItemId.SignalBeacon) || this.focusRank('explore') > 1);
+  }
+
+  /** 어디서든 기지로. */
   public recallBase(playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId), core = this.coreCoord;
-    if (!p?.isAlive || !core || p.layer > 0 || !p.tools.includes(ItemId.SignalBeacon)) return false;
+    if (!p?.isAlive || !core || !this.canRecall(playerId)) return false;
     if (p.recallCooldown > 0) {
-      this.emitToast(`신호기가 충전 중이에요. ${Math.ceil(p.recallCooldown)}초`, playerId);
+      this.emitToast(`귀환 신호가 충전 중이에요. ${Math.ceil(p.recallCooldown)}초`, playerId);
       return false;
     }
     this.closeModals(playerId);
@@ -129,7 +136,7 @@ export abstract class SimStorage extends SimState {
     p.x = core.x + 0.5;
     p.y = core.y + 1.5;
     p.moveEpoch++;
-    p.recallCooldown = TOOL_GEAR_FX.RECALL_COOLDOWN;
+    p.recallCooldown = p.tools.includes(ItemId.SignalBeacon) ? TOOL_GEAR_FX.RECALL_COOLDOWN : FOCUS_FX.RECALL_SECONDS;
     this.emitToast('기지로 돌아왔어요.', playerId);
     return true;
   }
@@ -182,7 +189,7 @@ export abstract class SimStorage extends SimState {
 
   /** 창고에 넣는다. 가득 찼으면 더 낮은 레벨을 밀어내고 들어간다. */
   protected addStock(id: ItemId, count: number, lv = 1): number {
-    const added = Math.max(0, Math.min(count, STOCK_CAP - (this.stock.get(id) ?? 0)));
+    const added = Math.max(0, Math.min(count, this.stockCap - (this.stock.get(id) ?? 0)));
     this.stock.put(id, added, lv);
     let left = count - added;
     for (let low = 1; low < lv && left > 0; low++) {

@@ -795,6 +795,12 @@ export abstract class SimExpeditions extends SimRocket {
         if (this.dayEvents.length >= EVENT_MAX || this.nestRand(i + 1201, this.day) >= DAY_EVENTS[kind].chance) return;
         if (this.spawnDayEvent(kind, i)) this.emitToast(kind === 'merchant' ? '상인의 우주선이 기지 근처에 추락했어요. 해가 지기 전까지 거래할 수 있어요.' : `${DAY_EVENTS[kind].name} 발견! 지도(M)에서 확인하세요.`);
       });
+      // 탐험 특화: 아직 없는 사건 하나가 꼭 더 온다.
+      if (this.focusRank('explore')) {
+        const kinds = (Object.keys(DAY_EVENTS) as DayEventKind[]).filter((kind) => !this.dayEvents.some((e) => e.kind === kind));
+        const kind = kinds[Math.floor(this.nestRand(1301, this.day) * kinds.length)];
+        if (kind && this.spawnDayEvent(kind, 7)) this.emitToast(`탐험 특화: ${DAY_EVENTS[kind].name}의 신호를 잡았어요! 지도(M)에서 위치를 확인하세요.`);
+      }
       return;
     }
     const alive = this.getConnectedPlayers().filter((p) => p.isAlive && p.layer === 0);

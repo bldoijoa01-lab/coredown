@@ -9,10 +9,14 @@ interface Work { key: string; x: number; y: number; top: number; order: WorkOrde
 
 /** 제작소가 만드는 건물과, 동료가 손으로 만드는 물건. 내가 만드는 것은 MakingPanel이 보여 준다. */
 function* jobsOf(sim: GameSimulation): Iterable<Work> {
+  // 생산 특화를 두 번 고르면 제작소 하나가 두 개를 만든다. 둘째 것은 옆에 띄운다.
+  const busy = new Set<string>();
   for (const { at, order, helpers } of sim.workJobs()) {
     if (at.layer !== sim.player.layer) continue;
     const { x, y } = sim.buildingCenter(at);
-    yield { key: tileKey(at), x, y, top: y - (sim.world.getTile(at).size?.h ?? 1) / 2 - 0.9, order, helped: helpers.length > 0 };
+    const key = tileKey(at), second = busy.has(key);
+    busy.add(key);
+    yield { key: second ? `${key}+` : key, x: second ? x + 1.1 : x, y, top: y - (sim.world.getTile(at).size?.h ?? 1) / 2 - 0.9, order, helped: helpers.length > 0 };
   }
   for (const p of sim.getConnectedPlayers()) {
     const order = p.id !== sim.localPlayerId && p.layer === sim.player.layer ? sim.making(p.id) : null;

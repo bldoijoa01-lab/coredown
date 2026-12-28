@@ -2346,6 +2346,14 @@ button.dawn-card:active { transform:translateY(-4px); }
 @media (max-width: 860px) { .job-list.two { grid-template-columns:repeat(2, minmax(0, 250px)); } .job-list.three { grid-template-columns:repeat(3, minmax(0, 1fr)); } .job-list.all { grid-template-columns:repeat(6, minmax(0, 1fr)); } }
 @media (max-height: 520px) { .job-panel { padding-bottom:10px; } .job-pick p { margin:3px 0 8px; } .job-pick .job-note, .job-pick footer { margin-top:7px; } .job-card { padding:7px 8px 8px; } .job-card i { font-size:17px; } .job-box p { margin:4px 0 8px; } .job-box footer { margin-top:8px; } }
 
+/* 기지 특화 */
+.job-card.now { opacity:.5; cursor:default; }
+.focus-row { display:flex; align-items:center; gap:10px; margin-bottom:6px; padding:9px 10px; background:#0c0704a0; box-shadow:inset 3px 0 #ffdb75; }
+.focus-row span { flex:1; } .focus-row b { display:block; font-size:13px; font-weight:400; color:#ffdb75; }
+.focus-row small { display:block; margin-top:3px; font-size:11px; line-height:1.5; color:#e6cfa6; word-break:keep-all; }
+.focus-row .btn { flex:none; }
+.focus-go { width:100%; margin-bottom:6px; }
+
 /* 포탑 특화 고르기와 걸작 표시 */
 .special-row { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
 .special-row .btn { display:block; padding:8px 4px; line-height:1.3; white-space:nowrap; }

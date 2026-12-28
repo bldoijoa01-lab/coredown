@@ -1,3 +1,4 @@
+import { FOCUS_FX } from '../focus';
 import {
   type BuildingSpec,
   SPECIAL_COST,
@@ -439,7 +440,8 @@ export abstract class SimBuilding extends SimPlacing {
     const waiting = (this.nights?.orders ?? []).filter((o) => !byHand(o));
     if (!waiting.length) return [];
     const benches = this.nights?.workshops ?? [];
-    return benches.flatMap((key) => {
+    const each = this.focusRank('industry') > 1 ? FOCUS_FX.BENCH_JOBS : 1;
+    return benches.flatMap((key) => Array<string>(each).fill(key)).flatMap((key) => {
       const order = waiting.shift();
       if (!order) return [];
       const [x, y, layer] = key.split(',').map(Number) as [number, number, number];

@@ -3,7 +3,8 @@ import { CAT_XP } from '../skillCats';
 import { ABILITY_FX } from '../abilities';
 import { RESEARCH_EFFECT } from '../research';
 import { OUTPOST, type Outpost } from '../outposts';
-import { AMMO, AMMO_FACTORY, roundCount, levelScale, ASSEMBLY, PLATE_ASSEMBLY, SMELTING, STOCK_CAP } from '../build';
+import { AMMO, AMMO_FACTORY, roundCount, levelScale, ASSEMBLY, PLATE_ASSEMBLY, SMELTING } from '../build';
+import { FOCUS_FX } from '../focus';
 import { automaticOre, COAL_FUEL_MULT, GATHER_REACH, GATHER_SOURCES, MINER_SECONDS, VEIN_ORES, type MinerState } from '../industry';
 import {
   BUFF_TOASTS,
@@ -117,7 +118,7 @@ export abstract class SimIndustry extends SimTurrets {
     const ore = automaticOre(miner.vein);
     const ores = miner.vein === TileObjectType.None ? this.gatherSources(miner.coord) : ore === undefined ? [] : [ore];
     const post = this.outpostAt(miner.coord);
-    const full = (id: ItemId) => (post && !post.link ? (post.store[id] ?? 0) >= OUTPOST.STORE_MAX : (this.stock.get(id) ?? 0) >= STOCK_CAP);
+    const full = (id: ItemId) => (post && !post.link ? (post.store[id] ?? 0) >= OUTPOST.STORE_MAX : (this.stock.get(id) ?? 0) >= this.stockCap);
     return ores.length > 0 && ores.every(full);
   }
 
@@ -151,8 +152,8 @@ export abstract class SimIndustry extends SimTurrets {
       if (ore !== undefined && miner.stored > 0) miner.stored -= put(ore, miner.stored, post);
       const ores = miner.vein === TileObjectType.None ? this.gatherSources(miner.coord)
         : ore !== undefined && this.veinBeside(miner.coord, miner.vein) !== undefined ? [ore] : [];
-      if (!ores.some((id) => post && !post.link ? (post.store[id] ?? 0) < OUTPOST.STORE_MAX : (this.stock.get(id) ?? 0) < STOCK_CAP)) continue;
-      miner.progress += dt * levelScale(this.buildingMod(miner.coord)?.level) * (this.researched('better_miner') ? RESEARCH_EFFECT.MINER : 1) * this.outpostYield(miner.coord) / MINER_SECONDS;
+      if (!ores.some((id) => post && !post.link ? (post.store[id] ?? 0) < OUTPOST.STORE_MAX : (this.stock.get(id) ?? 0) < this.stockCap)) continue;
+      miner.progress += dt * levelScale(this.buildingMod(miner.coord)?.level) * (this.researched('better_miner') ? RESEARCH_EFFECT.MINER : 1) * (this.focusRank('industry') ? FOCUS_FX.MINER : 1) * this.outpostYield(miner.coord) / MINER_SECONDS;
       if (miner.progress < 1) continue;
       miner.progress -= 1;
       for (const id of ores) put(id, 1, post);
@@ -439,7 +440,7 @@ return;
     const hubs = this.connectorHubs();
     const count = (id: ItemId): number => this.stock.get(id) ?? 0;
     for (const [key, f] of this.furnaces) {
-      const next = SMELTING.RECIPES.filter(([ore, made]) => count(ore) > 0 && count(made) < STOCK_CAP).sort((a, b) => count(a[1]) - count(b[1]))[0];
+      const next = SMELTING.RECIPES.filter(([ore, made]) => count(ore) > 0 && count(made) < this.stockCap).sort((a, b) => count(a[1]) - count(b[1]))[0];
       if (!next || !this.isLinked(f.coord, hubs)) { this.workSeconds.delete(key); continue; }
       const time = (this.workSeconds.get(key) ?? 0) + dt * levelScale(this.buildingMod(f.coord)?.level);
       if (time < SMELTING.SECONDS) { this.workSeconds.set(key, time); continue; }
@@ -475,7 +476,7 @@ return;
       }
       const outputs = [{ id: ItemId.MechanicalPart, parts: ASSEMBLY.PARTS as readonly { id: ItemId; count: number }[] },
         ...(this.era >= PLATE_ASSEMBLY.ERA ? [{ id: ItemId.AlloyPlate, parts: PLATE_ASSEMBLY.PARTS }] : [])];
-      const next = outputs.filter((o) => count(o.id) < STOCK_CAP && o.parts.every((part) => count(part.id) >= part.count))
+      const next = outputs.filter((o) => count(o.id) < this.stockCap && o.parts.every((part) => count(part.id) >= part.count))
         .sort((x, y) => count(x.id) - count(y.id))[0];
       if (!next || !this.isLinked(a.coord, hubs)) { this.workSeconds.delete(key); continue; }
       const time = (this.workSeconds.get(key) ?? 0) + dt * levelScale(mod?.level);

@@ -1,3 +1,4 @@
+import { FOCUS_FX } from '../focus';
 import { MAX_TIER } from '../research';
 import { OUTPOST } from '../outposts';
 import { DEFENSE, CORE_LOSS, GREAT_BOSS_MULT } from '../build';
@@ -37,6 +38,7 @@ import { SimUnderground } from './underground';
 /** 밤마다 오는 습격과 새벽 보상 카드. */
 export abstract class SimNights extends SimUnderground {
   // 뒤 묶음이 채우는 것
+  protected abstract restoreLosses(losses?: typeof this.nightLosses, share?: number): void;
   protected abstract winGreatRaid(n: NightState): void;
   public abstract get dangerLevel(): number;
   protected abstract sideOf(coord: TileCoord): string;
@@ -351,6 +353,7 @@ export abstract class SimNights extends SimUnderground {
       this.emitToast('전초기지 자리의 둥지가 커졌어요.');
     }
     if (n.cards.includes('mend')) this.mendWalls(lost);
+    if (this.focusRank('defense') > 1) this.rebuildBase(lost);
     this.giveDawnGifts();
     if (raided || won) for (const p of this.surfaceCrew()) this.gainLevelXp(p, PLAYER_LEVEL.NIGHT);
     if (!raided && !won) return;
@@ -380,6 +383,18 @@ export abstract class SimNights extends SimUnderground {
       this.emitToast(`${night}번째 밤을 버텼어요! 카드를 모두 모아서 티타늄 주괴 2개를 코어 앞에 뒀어요.`);
     }
     for (const listener of this.milestoneListeners) listener();
+  }
+
+  /** 방어 특화 2단계: 밤에 부서진 본진 건물을 절반의 체력으로 다시 세운다. 무너진 전초기지는 되살리지 않는다. */
+  protected rebuildBase(lost: typeof this.nightLosses): void {
+    const core = this.coreCoord;
+    if (!core) return;
+    const mine = lost.filter(({ coord, object }) => object !== TileObjectType.RocketPad && object !== TileObjectType.OutpostCore && coord.layer === core.layer && !this.outpostAt(coord)
+      && Math.hypot(coord.x - core.x, coord.y - core.y) <= FOCUS_FX.REBUILD_RADIUS && this.world.getTile(coord).object === TileObjectType.None
+      && ![...this.players.values()].some((p) => p.connected && tileEquals(p.currentTileCoord, coord)));
+    if (!mine.length) return;
+    this.restoreLosses(mine, FOCUS_FX.REBUILD_HP);
+    this.emitToast(`방어 특화: 밤에 부서진 건물 ${mine.length}개를 다시 세웠어요. 체력은 절반이에요.`);
   }
 
   /** 새벽의 자가 수리: 벽을 다 채우고, 그 밤에 부서진 벽을 빈자리에 다시 세운다. */

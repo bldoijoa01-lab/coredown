@@ -66,7 +66,7 @@ export abstract class HudFacilities extends HudBagPanel {
         sig += `${sim.teamCount(reqId)},`;
       }
     }
-    if (coreOpen) sig += `|${sim.coreState?.level}|${sim.nights?.fortified}|${sim.hasUnlock('build', BUILD_FX.FORTIFY)}|${sim.player.inventory.countOf(ItemId.Wood)}|${sim.player.inventory.countOf(ItemId.Stone)}|${sim.practicing}|${sim.nights?.great}|${sim.nights?.greatVotes?.join()}|${sim.nights?.tier}|${sim.nights?.greatDue}|${sim.isNight()}|${sim.getConnectedPlayers().length}|${packStock(sim.stock).join()}`;
+    if (coreOpen) sig += `|${sim.coreState?.level}|${sim.focusPicks.join()}|${sim.nights?.fortified}|${sim.hasUnlock('build', BUILD_FX.FORTIFY)}|${sim.player.inventory.countOf(ItemId.Wood)}|${sim.player.inventory.countOf(ItemId.Stone)}|${sim.practicing}|${sim.nights?.great}|${sim.nights?.greatVotes?.join()}|${sim.nights?.tier}|${sim.nights?.greatDue}|${sim.isNight()}|${sim.getConnectedPlayers().length}|${packStock(sim.stock).join()}`;
     if (sig === this.lastSideSig) return;
     this.lastSideSig = sig;
     const opening = !this.sideModalEl.childElementCount;
