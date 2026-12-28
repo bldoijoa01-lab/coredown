@@ -7,7 +7,7 @@ import {
   ItemId,
   getItemDefinition,
   FOCUSES,
-  RANK_NAMES,
+  FOCUS_KINDS,
   type GameSimulation,
   MAX_TIER,
 } from '../../../core';
@@ -36,23 +36,25 @@ export abstract class HudCorePanel extends HudStatus {
     this.renderFortify(sim, panel);
   }
 
-  /** 고른 기지 특화와, 아직 고르지 않은 칸. */
+  /** 고른 코어 특화와, 아직 고르지 않은 칸. */
   protected renderFocus(sim: GameSimulation, panel: HTMLElement): void {
     const picks = sim.focusPicks;
-    picks.forEach((kind, slot) => {
+    for (const kind of FOCUS_KINDS) {
+      const rank = sim.focusRank(kind), { name, icon, ranks } = FOCUSES[kind];
+      if (!rank) continue;
       const row = this.createEl('div', 'focus-row'), words = document.createElement('span'), change = document.createElement('button');
-      const rank = picks.slice(0, slot).includes(kind) ? 1 : 0, { name, icon, ranks } = FOCUSES[kind];
-      words.append(Object.assign(document.createElement('b'), { textContent: `${icon} ${name} ${RANK_NAMES[rank]}` }), Object.assign(document.createElement('small'), { textContent: ranks[rank] }));
+      words.append(Object.assign(document.createElement('b'), { textContent: `${icon} ${name} ${rank}단계` }), ...ranks.slice(0, rank).map((line) => Object.assign(document.createElement('small'), { textContent: line })));
       change.className = 'btn';
       change.textContent = '바꾸기';
-      change.onclick = () => this.focusPanel.open(sim, slot);
+      change.title = `${name} ${rank}단계를 다른 갈래로 바꿔요`;
+      change.onclick = () => this.focusPanel.open(sim, picks.lastIndexOf(kind));
       row.append(words, change);
       panel.append(row);
-    });
+    }
     if (!sim.focusLeft) return;
     const button = document.createElement('button');
     button.className = 'btn btn-primary focus-go';
-    button.textContent = `기지 특화 고르기${sim.focusLeft > 1 ? ` (${sim.focusLeft}개)` : ''}`;
+    button.textContent = `코어 특화 고르기${sim.focusLeft > 1 ? ` (${sim.focusLeft}개)` : ''}`;
     button.onclick = () => this.focusPanel.open(sim, picks.length);
     panel.append(button);
   }
@@ -99,7 +101,7 @@ export abstract class HudCorePanel extends HudStatus {
     label.textContent = `대습격 · ${n.tier ?? 0}/${MAX_TIER} 승`;
     const done = sim.greatRaidDone;
     const guide = this.createEl('p', 'core-upgrade-guide');
-    guide.textContent = '훨씬 센 습격을 그날 밤에 불러요. 막아 내면 다음 시대가 가까워지고 보스의 심장을 얻어요. 지면 코어가 깨질 수 있어요.';
+    guide.textContent = '훨씬 센 습격을 그날 밤에 불러요. 막아 내면 코어 특화를 하나 더 고르고, 다음 시대가 가까워지고, 보스의 심장을 얻어요. 지면 코어가 깨질 수 있어요.';
     const players = sim.getConnectedPlayers().length;
     const votes = n.greatVotes?.length ?? 0;
     const mine = n.greatVotes?.includes(sim.player.id);

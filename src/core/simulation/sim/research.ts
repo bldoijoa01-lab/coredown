@@ -9,6 +9,7 @@ import {
   type ResearchId,
 } from '../research';
 import { connectorNetwork, overloadedKeys, type Hub } from '../connectors';
+import { FOCUS_FX } from '../focus';
 import { LINE_CAPACITY, type BuildingMod, findBuilding, CONNECT_RADIUS, CORE_LEVEL_LOCKS, ERA_LOCKS, openedByEra, roundCount } from '../build';
 import type { CraftStation } from '../../items/craftingSystem';
 import { offsetTile, tileDistanceSq, tileKey, type TileCoord } from '../../world/coords';
@@ -80,7 +81,7 @@ export abstract class SimResearch extends SimGrowth {
     const hubs = this.connectorHubs();
     const labs = [...this.researchStations.values()].filter((at) => this.isLinked(at, hubs)).length;
     if (!labs) return;
-    const time = (this.workSeconds.get('research') ?? 0) + dt;
+    const time = (this.workSeconds.get('research') ?? 0) + dt * (this.focusRank('industry') > 3 ? FOCUS_FX.RESEARCH : 1);
     if (time < 1) { this.workSeconds.set('research', time); return; }
     this.workSeconds.set('research', time - 1);
     const paid = (tech.paid[spec.id] ??= {});
@@ -147,7 +148,7 @@ export abstract class SimResearch extends SimGrowth {
       .map(([key, t]) => ({ key, x: t.coord.x + 0.5, y: t.coord.y + 0.5 }))
       // 코어와 마찬가지로 전초기지 코어에 바로 닿는 포탑은 세지 않는다.
       .filter((u) => !this.outposts.some((o) => Math.hypot(o.x + 0.5 - u.x, o.y + 0.5 - u.y) <= this.connectRadius));
-    return overloadedKeys(hubs, users, this.connectRadius, LINE_CAPACITY);
+    return overloadedKeys(hubs, users, this.connectRadius, LINE_CAPACITY + (this.focusRank('defense') > 2 ? FOCUS_FX.LINE_MORE : 0));
   }
 
   /** 이 연결기가 끊기면 멈추는 건물. */

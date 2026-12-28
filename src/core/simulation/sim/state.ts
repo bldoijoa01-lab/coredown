@@ -235,11 +235,13 @@ export abstract class SimState {
   /** 코어가 스스로 쏘기까지 남은 시간(방어 특화). */
   protected coreGunTimer = 0;
 
-  /** 지금 듣는 기지 특화. 코어 등급이 내려가면 그만큼 듣지 않는다. */
-  public get focusPicks(): readonly FocusKind[] { return (this.nights?.focus ?? []).slice(0, focusSlots(this.coreState?.level ?? 1)); }
-  /** 아직 고르지 않은 기지 특화의 수. */
-  public get focusLeft(): number { return this.nights && this.coreState ? focusSlots(this.coreState.level) - this.focusPicks.length : 0; }
-  /** 그 갈래를 몇 번 골랐는지(0~2). */
+  /** 지금 듣는 코어 특화. 코어 등급이 내려가면 마지막 것부터 듣지 않는다. */
+  public get focusPicks(): readonly FocusKind[] { return (this.nights?.focus ?? []).slice(0, this.focusSlots); }
+  /** 고를 수 있는 코어 특화의 수. */
+  public get focusSlots(): number { return focusSlots(this.coreState?.level ?? 1, this.nights?.tier ?? 0); }
+  /** 아직 고르지 않은 코어 특화의 수. */
+  public get focusLeft(): number { return this.nights && this.coreState ? this.focusSlots - this.focusPicks.length : 0; }
+  /** 그 갈래를 몇 번 골랐는지(0~4). */
   public focusRank(kind: FocusKind): number { return this.focusPicks.filter((k) => k === kind).length; }
   /** 팀 창고의 자원 한 종류당 상한. */
   public get stockCap(): number { return this.focusRank('industry') ? FOCUS_FX.STOCK : STOCK_CAP; }
