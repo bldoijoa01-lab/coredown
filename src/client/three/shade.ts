@@ -57,9 +57,10 @@ export function lamplit(shader: Program, sides = true): void {
       vec2 lampWay = vec2(dot(lampAt(vLampAt + vec2(.8, 0.)), vec3(1.)), dot(lampAt(vLampAt + vec2(0., .8)), vec3(1.))) - lampSum;
       vec3 lampFace = inverseTransformDirection(normal, viewMatrix);
       lampHere *= max(.3, 1. + dot(lampFace.xz, lampWay / (length(lampWay) + .02)) * .7);` : ''}
-      // 불빛이 여럿 겹쳐도 도트의 결이 하얗게 날아가지 않게 부드럽게 누른다.
-      float lampTop = max(max(lampHere.r, lampHere.g), max(lampHere.b, .001)), lampOver = max(0., lampTop - .8); lampHere *= (lampTop - lampOver + lampOver / (1. + lampOver * 1.6)) / lampTop;
-      totalEmissiveRadiance += lampSkin * lampHere.rgb * uLampPower;`);
+      // 불빛이 여럿 겹쳐도 하얗게 날아가지 않게, 세기까지 곱한 밝기를 1.5 아래로 부드럽게 누른다.
+      vec3 lampLit = lampHere.rgb * uLampPower;
+      float lampTop = max(max(lampLit.r, lampLit.g), max(lampLit.b, .001)), lampOver = max(0., lampTop - 1.); lampLit *= (lampTop - lampOver + lampOver / (1. + lampOver * 2.)) / lampTop;
+      totalEmissiveRadiance += lampSkin * lampLit;`);
 }
 
 /** 물건과 몸이 닿은 자리의 땅과 풀을 어둡게 한다. */
@@ -71,14 +72,16 @@ export function earthy(shader: Program): void { lamplit(shader, false); shaded(s
 
 /** 나와 가까운 사람·적을 가리면 도트를 성기게 비운다. 나무의 잎(`crown`)은 더 넓게 걷는다. */
 export function peek(shader: Program, crown = false): void {
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHero, uOthers[8], uStand; uniform int uMany;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uHero, uOthers[8], uStand; uniform int uMany;
+    float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2. + a.y * a.y * .75); }
+    float bayer(vec2 a) { return bayer2(a * .5) * .25 + bayer2(a); }`).replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 ${crown ? `if (uHero.z > 0. && vLampAt.y > uStand.y - .9) {
-          float bare = length((gl_FragCoord.xy - uHero.xy - vec2(0., uStand.z * .2)) * vec2(1., 1.2)) / uStand.z; vec2 cell = mod(floor(gl_FragCoord.xy), 2.);
-          if (bare < 2.4 ? cell.x + cell.y > .5 : bare < 3.1 && mod(cell.x + cell.y, 2.) < .5) discard;
+          float bare = length((gl_FragCoord.xy - uHero.xy - vec2(0., uStand.z * .2)) * vec2(1., 1.2)) / uStand.z;
+          if (bayer(gl_FragCoord.xy) >= smoothstep(1.8, 3.1, bare)) discard;
         }` : ''}
         float peek = length((gl_FragCoord.xy - uHero.xy) * vec2(1., .8));
-        if (gl_FragCoord.z < uHero.z - .004 && peek < 34. && (peek < 24. || mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.)) discard;
-        if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < 1.) for (int i = 0; i < 8; i++) { if (i >= uMany) break; if (gl_FragCoord.z < uOthers[i].z - .004 && length((gl_FragCoord.xy - uOthers[i].xy) * vec2(1., .8)) < 22.) discard; }`);
+        if (gl_FragCoord.z < uHero.z - .004 && bayer(gl_FragCoord.xy) >= smoothstep(22., 38., peek)) discard;
+        for (int i = 0; i < 8; i++) { if (i >= uMany) break; if (gl_FragCoord.z < uOthers[i].z - .004 && bayer(gl_FragCoord.xy) >= .45 + .55 * smoothstep(14., 26., length((gl_FragCoord.xy - uOthers[i].xy) * vec2(1., .8)))) discard; }`);
 }
 
 /** 해와 그림자를 받는 기본 재질에 불빛·비침을 더한다. */
@@ -95,7 +98,7 @@ export function solid({ see = true, glow = 0, flat, dim, skin, blocks }: Options
     let fragment = shader.fragmentShader;
     if (skin) { shader.uniforms.uSkins = { value: skinSheet() }; fragment = fragment.replace('#include <common>', SKIN_FRAGMENT).replace('#include <color_fragment>', skinPaint).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (vSkin > 14.5) totalEmissiveRadiance += diffuseColor.rgb;'); }
     if (blocks) fragment = fragment.replace('#include <map_fragment>', '#include <map_fragment>\n float ember = 1. - step(.5, texture2D(map, vMapUv).a);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ember;');
-    if (glow) fragment = fragment.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ${glow.toFixed(2)};`).replace('.rgb * uLampPower;', '.rgb * uLampPower * .2;');
+    if (glow) fragment = fragment.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * ${glow.toFixed(2)};`).replace('lampSkin * lampLit;', 'lampSkin * lampLit * .2;');
     shader.fragmentShader = fragment;
     if (see) peek(shader);
   };

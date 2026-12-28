@@ -97,7 +97,7 @@ export function* plant(world: WorldMap, ground: Ground, cx: number, cy: number):
     else if (what === O.AlienGrass) { for (let k = 0; k < 4; k++) put('grass', x + r(k + 1), y + r(k + 11), 0.9, 0.85 + r(k + 21) * 0.55, r(k + 31) * 6, land.gold(mx, my) > 0.5 ? '#d8bf4a' : '#86b24a', 0.85 + r(k + 41) * 0.3); }
 
     if (layer < 0 && what === O.None && r(300) < 0.12 && tile.ground === GroundType.RockFloor) pebble(mx + r(301) - 0.5, my + r(302) - 0.5, 303);
-    if (layer < 0 || (what !== O.None && what !== O.AlienGrass && what !== O.AlienTree) || tile.ground === GroundType.Lava || ground.indoors(x, y)) continue;
+    if (layer < 0 || (what !== O.None && what !== O.AlienGrass && what !== O.AlienTree) || tile.ground === GroundType.Lava || ground.indoors(x, y) || ground.paved(mx, my) > 0.35) continue;
     // 꾸밈: 강기슭의 돌과 풀, 턱을 두른 돌, 들판의 풀과 꽃.
     const lawn = tile.ground === GroundType.Grass, gold = land.gold(mx, my) > 0.5, green = gold ? ['#cdb543', '#dcc65a', '#b9a83c'] : ['#6f9f3e', '#87b047', '#4f8a48'];
     // 챙기거나 쓰는 것이 곁에 있으면 자갈 말고는 두지 않아 묻히지 않게 한다.

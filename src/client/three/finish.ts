@@ -17,7 +17,7 @@ export class Finish {
   private readonly eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
   private readonly stage = new THREE.Scene().add(this.sheet);
-  private readonly common = { uScene: { value: this.scene.texture }, uSoft: { value: this.soft.texture }, uDepth: { value: this.scene.depthTexture }, uSize: { value: new THREE.Vector2() }, uRange: { value: 1 }, uShift: { value: new THREE.Vector2() }, uPane: { value: new THREE.Vector2() }, uTexel: { value: 1 }, uBlur: { value: 1 }, uNight: { value: 0 } };
+  private readonly common = { uScene: { value: this.scene.texture }, uSoft: { value: this.soft.texture }, uDepth: { value: this.scene.depthTexture }, uSize: { value: new THREE.Vector2() }, uRange: { value: 1 }, uShift: { value: new THREE.Vector2() }, uPane: { value: new THREE.Vector2() }, uTexel: { value: 1 }, uBlur: { value: 1 }, uNight: { value: 0 }, uHero: { value: new THREE.Vector3(-999, -999, 0) } };
   private readonly spread = quad(`
     uniform sampler2D uScene; uniform vec2 uSize; uniform float uBlur; varying vec2 vUv;
     void main() {
@@ -31,7 +31,7 @@ export class Finish {
       gl_FragColor = vec4(sum / all, 1.);
     }`, this.common);
   private readonly last = quad(`
-    uniform sampler2D uScene, uSoft, uDepth; uniform vec2 uSize, uShift, uPane; uniform float uTexel; uniform float uRange, uBlur, uNight; varying vec2 vUv;
+    uniform sampler2D uScene, uSoft, uDepth; uniform vec2 uSize, uShift, uPane; uniform float uTexel; uniform float uRange, uBlur, uNight; uniform vec3 uHero; varying vec2 vUv;
     float deep(vec2 at) { return texture2D(uDepth, at).r * uRange; }
     void main() {
       vec2 uv = (gl_FragCoord.xy - uPane * .5) / uTexel / uSize + .5 + uShift / uSize, at = (floor(uv * uSize) + .5) / uSize, px = 1. / uSize;
@@ -41,9 +41,13 @@ export class Finish {
       float bend = max(l + r - 2. * d, u + b - 2. * d), gap = max(max(l, r), max(u, b)) - d, hide = d - min(min(l, r), min(u, b));
       color *= 1. + .34 * smoothstep(.11, .2, bend) * (1. - smoothstep(.25, .6, gap));
       color *= 1. - .28 * smoothstep(.45, 1.1, hide);
+      // 뒤와 뚝 떨어진 위·옆 가장자리에만 빛을 걸어, 어두워도 물건과 몸의 모양이 읽히게 한다. 층의 턱은 걸리지 않는다.
+      float edge = smoothstep(.3, .7, max(max(l, r), u) - d);
+      color += edge * uNight * (color * .35 + vec3(.035, .06, .11));
+      color += edge * (1. - smoothstep(16., 26., length((at * uSize - uHero.xy) * vec2(1., .7)))) * step(abs(d - uRange * uHero.z), 1.6) * (color * .3 + vec3(.14, .12, .08));
       vec3 soft = texture2D(uSoft, uv).rgb;
       color = mix(color, soft, smoothstep(.27, .38, abs(vUv.y - .48)) * uBlur);
-      color += max(soft - .62, 0.) * (.35 + uNight * .7);
+      color += max(soft - .68, 0.) * (.3 + uNight * .35);
       color = mix(vec3(dot(color, vec3(.3, .59, .11))), color, 1.08);
       color = color / (1. + max(color - .8, 0.) * .55);
       vec2 mid = vUv - .5; color *= 1. - dot(mid, mid) * .55;
@@ -63,9 +67,9 @@ export class Finish {
     this.common.uSize.value.set(this.width, this.height); this.common.uTexel.value = this.texel; this.renderer.getDrawingBufferSize(this.common.uPane.value);
   }
 
-  public render(scene: THREE.Scene, camera: THREE.OrthographicCamera, shift: THREE.Vector2, night: number): void {
+  public render(scene: THREE.Scene, camera: THREE.OrthographicCamera, shift: THREE.Vector2, night: number, hero: THREE.Vector3): void {
     const { common, renderer } = this;
-    common.uRange.value = camera.far - camera.near; common.uShift.value.copy(shift); common.uBlur.value = this.blur ? 1 : 0; common.uNight.value = night;
+    common.uRange.value = camera.far - camera.near; common.uShift.value.copy(shift); common.uBlur.value = this.blur ? 1 : 0; common.uNight.value = night; common.uHero.value.copy(hero);
     renderer.setRenderTarget(this.scene); renderer.render(scene, camera);
     this.sheet.material = this.spread; renderer.setRenderTarget(this.soft); renderer.render(this.stage, this.eye);
     this.sheet.material = this.last; renderer.setRenderTarget(null); renderer.render(this.stage, this.eye);

@@ -111,7 +111,7 @@ export class Stage {
     useLandscape(sim.world);
     this.enter(sim.player.layer);
     this.stopWatching = sim.world.onTileChanged(({ coord: at, newTile }) => {
-      this.layPad();
+      this.layPad(); this.layYard();
       const piece = at.layer === this.layer && this.pieces.get(this.keyOf(at.x, at.y));
       if (!piece) return;
       const slot = ((at.y - piece.y * CHUNK) * CHUNK + at.x - piece.x * CHUNK) * 2, old = piece.was[slot] as O, soil = piece.was[slot + 1], now = newTile.object;
@@ -128,6 +128,15 @@ export class Stage {
     });
   }
   /** 관제실이 나타나면 그 둘레의 땅을 평평하게 다시 만든다. */
+  /** 코어가 켜지거나 사라지면 마당이 덮는 조각을 다시 만든다. */
+  private layYard(): void {
+    const core = this.layer === 0 ? this.sim.coreCoord : null, was = this.ground.yard;
+    if (core?.x === was?.x && core?.y === was?.y) return;
+    this.ground.yard = core && { x: core.x, y: core.y };
+    this.quit();
+    for (const at of [was, core]) if (at) for (const j of [-7, 0, 7]) for (const i of [-7, 0, 7]) { const key = this.keyOf(at.x + i, at.y + j); if (this.pieces.has(key)) this.stale.set(key, true); }
+  }
+
   private layPad(): void {
     const d = this.layer === 0 ? this.sim.nights?.dodam : undefined, was = this.ground.pad, now = d && d.step >= DODAM.TRACES ? d : null;
     if (now?.x === was?.x && now?.y === was?.y) return;
@@ -148,6 +157,8 @@ export class Stage {
     this.ground = new Ground(this.sim.world, landscape(), layer);
     const d = layer === 0 ? this.sim.nights?.dodam : undefined;
     if (d && d.step >= DODAM.TRACES) this.ground.pad = { x: d.x, y: d.y };
+    const core = layer === 0 ? this.sim.coreCoord : null;
+    if (core) this.ground.yard = { x: core.x, y: core.y };
     if (this.cabin) this.scene.remove(this.cabin.group);
     this.cabin = null;
     if (this.torn) { this.scene.remove(this.torn.group); this.torn.dispose(); this.torn = null; }
@@ -297,7 +308,7 @@ export class Stage {
 
   /** 한 장을 그린다. `actors`는 화면 코드가 자세를 정해 둔 그림들이다. */
   public render(dt: number, view: View, sky: Sky, actors: Container, extra: readonly Lamp[], detail: Detail): void {
-    this.layPad();
+    this.layPad(); this.layYard();
     const { player } = this.sim;
     if (player.layer !== this.layer) this.enter(player.layer);
     this.focus = { x: view.x, y: view.y };
@@ -344,7 +355,7 @@ export class Stage {
     const far = (o: { x: number; y: number }): number => Math.hypot(o.x - view.x, o.y - view.y);
     const others = [...this.sim.getConnectedPlayers().filter((o) => o.id !== player.id), ...this.sim.enemies].filter((o) => o.layer === this.layer && far(o) < 16).sort((a, b) => far(a) - far(b)).slice(0, 8);
     others.forEach((o, k) => spot(shared.uOthers.value[k]!, o.x, o.y)); shared.uMany.value = others.length;
-    this.finish.render(this.scene, this.camera, shift, sky.dark ? 0.6 : sky.night);
+    this.finish.render(this.scene, this.camera, shift, sky.dark ? 0.6 : sky.night, shared.uHero.value);
   }
 
   /** 땅의 이 자리가 화면 한가운데의 땅보다 얼마나 위에 보이는지(땅의 칸 수). */
