@@ -69,13 +69,13 @@ function planks(base: string, light: string, grain: string, seam: string): strin
 }
 
 /** 못으로 이은 함선 철판. */
-function hull(): string {
+function hull([base, light, dark, rivet, scratch] = ['#465c60', '#597275', '#2b3c41', '#8ba5a3', '#3c5054']): string {
   return draw(36, 24, (dot) => {
-    dot(0, 0, 36, 24, '#465c60');
-    dot(0, 0, 36, 1, '#597275'); dot(0, 0, 1, 24, '#597275');
-    dot(0, 23, 36, 1, '#2b3c41'); dot(35, 0, 1, 24, '#2b3c41');
-    for (const x of [2, 32]) for (const y of [2, 20]) { dot(x, y, 1, 1, '#8ba5a3'); dot(x, y + 1, 1, 1, '#2b3c41'); }
-    dot(9, 12, 8, 1, '#3c5054'); dot(22, 7, 5, 1, '#3c5054');
+    dot(0, 0, 36, 24, base);
+    dot(0, 0, 36, 1, light); dot(0, 0, 1, 24, light);
+    dot(0, 23, 36, 1, dark); dot(35, 0, 1, 24, dark);
+    for (const x of [2, 32]) for (const y of [2, 20]) { dot(x, y, 1, 1, rivet); dot(x, y + 1, 1, 1, dark); }
+    dot(9, 12, 8, 1, scratch); dot(22, 7, 5, 1, scratch);
   });
 }
 
@@ -111,6 +111,12 @@ export function storageThemeVars(): Record<string, string> {
     '--store-chest': frame({ line: '#21160d', light: '#f0be67', body: '#c78932', dark: '#8f5822', cap: ['#fff6bd', '#ffd954', '#b58428'] }),
     '--store-ship': frame({ line: '#141f24', light: '#bccbc0', body: '#829a9d', dark: '#4b5d64', cap: ['#ffb27a', '#e0793a', '#96481f'] }),
     '--store-bag': frame({ line: '#1f140c', light: '#b98350', body: '#8c5b33', dark: '#5b391b', stitch: '#efcf98' }),
+    // 코어: 흰 돌 둘레에 푸른 결정과 주황 통이 놓인 맵의 코어 색.
+    '--store-core': frame({ line: '#101a22', light: '#e4ecea', body: '#9fb0b4', dark: '#5d6e76', cap: ['#d8ffff', '#4fe3ee', '#1c8fa6'] }),
+    '--fill-core': hull(['#213a43', '#254049', '#1c3139', '#2c4a54', '#1f363f']),
+    '--hole-core': hole('#132831', '#08151b', '#5f8790'),
+    '--plate-core': plate('#2f6f7a', '#58b7bf', '#1d4650'),
+    '--plate-danger': plate('#9a4332', '#d9775a', '#63291f'),
     '--fill-crate': planks('#7a4d30', '#8c5c3a', '#6b4229', '#452a19'),
     '--fill-chest': planks('#8a571d', '#a06a28', '#7a4b18', '#4d2f10'),
     '--fill-ship': hull(),

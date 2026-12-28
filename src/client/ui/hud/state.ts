@@ -110,6 +110,8 @@ export abstract class HudState {
   protected readonly focusPanel: FocusPanel;
   /** 내가 방금 기지를 올렸다. 등급이 오르면 특화 창을 연다. */
   protected askFocus = 0;
+  /** 코어 창에서 고른 갈래. 처음 열 때는 할 일이 있는 쪽이다. */
+  protected coreTab: 'stock' | 'grow' | 'raid' | 'travel' | null = null;
   protected readonly cabinTalk: CabinTalk;
   protected readonly skillPanel: SkillPanel;
   /** 아직 안 열린 제작법까지 펼쳐 볼지. */
