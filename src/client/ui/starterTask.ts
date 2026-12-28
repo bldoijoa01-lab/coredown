@@ -1,4 +1,4 @@
-import { CORE_OUT, CORE_UPGRADE_COSTS, ItemId, LESSON, type LessonStep, findBuilding, getItemDefinition, nextPrologueWave, PROLOGUE_START, prologueWaveFlag, type FirstNightAct } from '../../core';
+import { CORE_OUT, ItemId, LESSON, type LessonStep, findBuilding, getItemDefinition, nextPrologueWave, PROLOGUE_START, prologueWaveFlag, type FirstNightAct } from '../../core';
 
 /** 불시착한 개척자에게 관제사가 무전으로 지금 할 일 하나만 알려 준다. */
 export const RADIO_CALLER = '관제사 도담';
@@ -235,7 +235,7 @@ function teamTask(s: StarterState): StarterTask | null {
   if (got.some((t) => !t.have)) {
     return { step: 5, total, title: '첫 도구 셋 갖추기', how: '곡괭이는 돌, 벌목 도끼는 목재, 칼은 가죽. C를 눌러 ‘골라 만들기’에서 만들어. 재료는 상자랑 창고에 있어.', materials: got, craft: true };
   }
-  return taskOf(s, 5, total, '해 지기 전에 재료 모으기', '기지 가까이의 붉은 크리스탈을 캐 둬. 내일 이걸로 기지를 올리면 대포가 열려. 첫 밤은 약하니까 창으로 막을 수 있어.', CORE_UPGRADE_COSTS[2]);
+  return taskOf(s, 5, total, '해 지기 전에 재료 모으기', '기지 가까이의 붉은 크리스탈을 캐 둬. 포탑에도 탄약에도 들어가. 여유가 있으면 제작소부터 세워 봐. 첫 밤은 약하니까 창으로도 막을 수 있어.', [{ id: ItemId.CopperOre, count: 20 }, { id: ItemId.Wood, count: 50 }, { id: ItemId.Stone, count: 50 }]);
 }
 
 export interface GrowthState {
@@ -243,7 +243,6 @@ export interface GrowthState {
   readonly turrets: number;
   readonly labs: number;
   readonly flags: ReadonlySet<string>;
-  readonly ammoBuilt: boolean;
   readonly ammoLoaded: boolean;
   /** 지금 시대(1~5)와 로켓을 놓았는지. */
   readonly era: number;
@@ -253,10 +252,10 @@ export interface GrowthState {
   count(id: ItemId): number;
 }
 
-/** 첫 밤 뒤로는 도담이 없다. 교신기에 미리 남겨 둔 메모로 읽힌다: 기지를 올려 하나가 열릴 때마다 그것을 짓게 하고, 연구소까지 지으면 맡긴다. */
+/** 첫 밤 뒤로는 도담이 없다. 교신기에 미리 남겨 둔 메모로 읽힌다: 제작소 다음에는 할 만한 것을 늘어놓고 고르게 한다. */
 /** 연구소 뒤로는 시키지 않고, 시대가 바뀔 때 새로 열린 것과 다음 시대 조건만 알려 준다. */
 const ERA_WORDS: readonly (readonly [string, string])[] = [
-  ['이제부턴 네 마음대로', `급할 것 없이 키워 봐. 제작소 곁에서 C의 ‘골라 만들기’를 열면 네가 고른 재료로 무기·도구·옷을 만들 수 있어. 연구소의 연구를 다 마치고, 낮에 코어에서 대습격을 불러 이기면 2시대가 열려. 막히면 안내서(B)의 ‘열리는 순서’를 봐.`],
+  ['이제부턴 네 마음대로', `급할 것 없이 키워 봐. 제작소 곁에서 C의 ‘골라 만들기’를 열면 네가 고른 재료로 무기·도구·옷을 만들 수 있어. 연구소에서 1시대 연구를 다 마치고, 낮에 코어에서 대습격을 불러 이기면 2시대가 열려. 막히면 안내서(B)의 ‘열리는 순서’를 봐.`],
   ['2시대가 열렸어', '이제 ‘고급 제작대’를 만들 수 있어. 강화 벽이랑 감시탑이 거기서 나와. ‘전초기지’를 연구하면 먼 곳에 두 번째 기지도 세울 수 있어. 다음 시대 조건은 연구소에 적혀 있어.'],
   ['3시대가 열렸어', '박격포와 방전 코일이 열렸어. 이제 먼 곳에 거대 둥지도 생겨. 여왕이 품은 보스의 심장은 3단계 장비와 로켓에 들어가. 다음 시대로 가려면 고대 칩도 모아 둬.'],
   ['4시대가 열렸어', '고대 칩 하나로 ‘첨단 제작대’를 만들어. 레이저 포탑과 보호막이 거기서 나와. 이제 조립기가 합금판도 만들어.'],
@@ -265,19 +264,15 @@ const ERA_WORDS: readonly (readonly [string, string])[] = [
 export function growthTask(s: GrowthState): StarterTask {
   const say = (title: string, how: string, needs?: readonly { id: ItemId; count: number }[]): StarterTask => taskOf(s, 0, 0, title, how, needs);
   const built = (...ids: string[]): boolean => ids.some((id) => s.flags.has(`build:${id}`));
-  if (s.coreLevel <= 1) return say('기지 올리기', `${s.dodamHome ? '' : '이 메모를 읽고 있다면 첫 밤은 넘긴 거네. 역시! '}다음 밤부턴 창만으론 벅차. 재료를 모아 코어를 우클릭하고 ‘올리기’를 눌러. 그러면 대포가 열려.`, CORE_UPGRADE_COSTS[2]);
-  if (s.turrets === 0) {
-    if (!built('workshop')) return say('제작소 짓기', '대포가 열렸어! 만들려면 제작소가 있어야 해. C를 눌러 ‘제작소’를 만들고, 손에 들고 기지 곁 땅을 눌러 놓아.', costs('workshop'));
-    return say('첫 대포 세우기', '제작소 곁에서 C를 눌러 ‘대포’를 만들어. 기지 가까이에 놓으면 알아서 쏴.', costs('cannon'));
+  if (s.turrets === 0 && !built('workshop')) return say('제작소 짓기', `${s.dodamHome ? '' : '이 메모를 읽고 있다면 첫 밤은 넘긴 거네. 역시! '}다음 밤부턴 창만으론 벅차. C를 눌러 ‘제작소’를 만들고, 손에 들고 기지 곁 땅을 눌러 놓아. 그거 하나면 대포든 벽이든 연구소든 다 만들 수 있어.`, costs('workshop'));
+  // 순서를 시키지 않는다. 다섯 가운데 넷을 하면 맡긴다.
+  const goals = [['포탑', s.turrets > 0], ['탄약고에 탄약 넣기', s.ammoLoaded], ['벽', built('wood_wall', 'stone_wall', 'reinforced_wall')], ['기지 올리기', s.coreLevel > 1], ['연구소', s.labs > 0]] as const;
+  if (s.era <= 1 && !s.rocketBuilt && goals.filter(([, done]) => done).length < 4) {
+    const how = s.turrets === 0 ? '이제 네가 골라. 대포는 떼로 오는 놈한테, 화살 포탑은 날아오는 놈한테 세. 벽부터 둘러도 되고, 연구소부터 지어도 돼.'
+      : !s.ammoLoaded ? '포탑은 탄약이 없으면 힘이 반도 안 나. 탄약고를 같은 연결기 그물에 두고, 제작소 곁에서 크리스탈 2개와 돌 1개로 기본탄 20발을 만들어 넣어. 나머지는 하고 싶은 것부터.'
+        : '이제 밤은 버틸 만해. 연구소에선 새 건물이 열리고, 코어를 우클릭해 올리면 지금 건물을 더 키울 수 있어. 하고 싶은 것부터 해.';
+    return { step: 0, total: 0, title: '무엇부터 할지는 네 마음', how, materials: goals.map(([name, done]) => ({ name, have: done ? 1 : 0, need: 1 })), craft: true };
   }
-  if (s.coreLevel === 2) {
-    if (!s.ammoBuilt) return say('탄약고 세우기', '제작소에서 탄약고를 만들어 대포와 같은 연결기 그물이 닿는 곳에 둬. 포탑마다 넣을 필요는 없어.', costs('ammo'));
-    if (!s.ammoLoaded) return say('포탑 탄약 넣기', '급하면 제작소 곁에서 크리스탈 2개와 돌 1개로 기본탄 20발을 만들어 탄약고에 넣어. 탄약 공장을 이어 두면 기본탄을 천천히 채워 줘.');
-    if (!built('wood_wall', 'stone_wall', 'reinforced_wall')) return say('벽으로 막아 주기', '대포가 쏘는 동안 놈들을 붙잡아 둘 벽이 필요해. 제작소에서 ‘나무 벽’의 ‘×10’을 눌러 만들고, 손에 들고 대포 앞을 끌어서 둘러.', costs('wood_wall'));
-    return say('기지 한 번 더 올리기', '코어를 한 번 더 올리면 비행형에 강한 화살 포탑이 열려. 철은 회색 암석 지대에 있어. 일반 광맥 옆 채굴기를 연결기로 이으면 기지 자원을 천천히 모아 줘.', CORE_UPGRADE_COSTS[3]);
-  }
-  if (!built('turret') && s.turrets < 2) return say('화살 포탑 세우기', '화살 포탑이 열렸어! 날아오는 놈은 이게 잡아. 제작소에서 만들어 기지 곁에 세워.', costs('turret'));
-  if (!s.labs) return say('연구소 짓기', '더 센 건 연구해야 열려. 제작소에서 ‘연구소’를 만들어 기지 곁에 놓고, 우클릭해서 연구를 골라.', costs('lab'));
   if (s.rocketBuilt) return say('탈출 로켓 완성하기', '로켓은 우클릭해서 부품 조립을 시작해. 부품마다 정해진 지역의 전초기지가 있어야 해.');
   const [title, how] = ERA_WORDS[Math.min(ERA_WORDS.length, Math.max(1, s.era)) - 1]!;
   return say(title, s.dodamHome ? how.replace('여기까지 올 줄 알고 적어 둬. ', '') : how);

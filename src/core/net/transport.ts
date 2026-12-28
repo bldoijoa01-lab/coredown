@@ -25,7 +25,7 @@ export interface IGameTransport {
   requestChooseJob(job: string): void;
   /** 함선에 기지를 켜거나 코어를 꺼낸다. */
   requestShipBase(choice: 'here' | 'carry'): void;
-  requestBook(act: 'learn' | 'cancel' | 'forget', id: string): void;
+  requestBook(act: 'learn' | 'forget', id: string): void;
   requestAbility(act: 'add' | 'reset', id?: AbilityId): void;
   requestSkipLesson(): void;
   /** 처음 온 사람이 구조선에 탄다. */
@@ -132,7 +132,7 @@ export class LocalTransport implements IGameTransport {
     this.sim.tryAbility(act, id);
   }
 
-  public requestBook(act: 'learn' | 'cancel' | 'forget', id: string): void {
+  public requestBook(act: 'learn' | 'forget', id: string): void {
     this.sim.tryBook(act, id);
   }
   public requestShipBase(choice: 'here' | 'carry'): void {

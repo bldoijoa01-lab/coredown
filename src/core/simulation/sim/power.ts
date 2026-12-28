@@ -1,4 +1,4 @@
-import { openedByCore } from '../build';
+import { coreGains } from '../build';
 import { COAL_FUEL_MULT, MINER_WATTS } from '../industry';
 import { TRAY_WATTS } from '../farming';
 import { weatherAt, type Weather } from '../weather';
@@ -175,7 +175,7 @@ export abstract class SimPower extends SimStorage {
     }
     this.spend(p, cost);
     this.setCoreLevel(level);
-    this.emitToast(level === 2 ? `코어가 Lv.2가 됐어요! 새로 만들 수 있는 것: ${openedByCore(2).join('·')}` : `코어가 Lv.3이 됐어요! 새로 만들 수 있는 것: ${openedByCore(3).join('·')}`);
+    this.emitToast(`코어가 Lv.${level}이(가) 됐어요! ${coreGains(level).join(' · ')}`);
     for (const listener of this.milestoneListeners) listener();
     return { ok: true };
   }

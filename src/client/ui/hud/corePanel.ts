@@ -1,6 +1,5 @@
 import {
-  openedByCore,
-  CORE_LEVELS,
+  coreGains,
   CORE_UPGRADE_COSTS,
   CORE_FORTIFY_COST,
   BUILD_FX,
@@ -20,7 +19,7 @@ export abstract class HudCorePanel extends HudStatus {
     const next = (level + 1) as 2 | 3;
     const cost = CORE_UPGRADE_COSTS[next];
     const guide = this.createEl('p', 'core-upgrade-guide');
-    guide.textContent = `새로 열려요: ${openedByCore(next).join('·')}. 건설 반경이 ${CORE_LEVELS[next].buildRadius}타일이 돼요. ${cost.map(({ id, count }) => `${getItemDefinition(id).displayName} ${Math.min(count, sim.teamCount(id))}/${count}`).join(' · ')}`;
+    guide.textContent = `${coreGains(next).join(' · ')}. 드는 것: ${cost.map(({ id, count }) => `${getItemDefinition(id).displayName} ${Math.min(count, sim.teamCount(id))}/${count}`).join(' · ')}`;
     const button = document.createElement('button');
     const ready = cost.every(({ id, count }) => sim.teamCount(id) >= count);
     button.className = `btn ${ready ? 'btn-primary' : 'btn-disabled'}`;

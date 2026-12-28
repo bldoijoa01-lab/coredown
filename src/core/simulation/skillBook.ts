@@ -1,23 +1,20 @@
 /**
  * 배우는 것(docs/GAME_DESIGN.md '스킬 12분류와 듀랑고식 스킬 창'). 스킬 포인트는 플레이어 레벨에서만 나오고
- * 분류 레벨은 배울 자격이다. 고른 것은 연구 시간이 실제 시각으로 지나면 열린다. 이름마다 `nights.books`에 남는다. 수치는 초안이다.
+ * 분류 레벨은 배울 자격이다. 고른 것은 바로 열린다(2026-12-28 사용자 결정). 이름마다 `nights.books`에 남는다. 수치는 초안이다.
  */
 import { MASTERWORK, type ProcessSpec } from '../combat/crafted';
 import { modsFor } from '../combat/mods';
 import { CAT_IDS, CATS, catXpFor, type CatId } from './skillCats';
 import { PLOT } from './farming';
-import { ARROW_FX, GUARD_FX, SURVIVAL_FX, BUILD_FX, CRAFT_FX, COMBAT_FX, SKILLS, cookLevelOf, playerLevelOf, type SkillId, type StatId } from './skills';
+import { ARROW_FX, GUARD_FX, SURVIVAL_FX, BUILD_FX, CRAFT_FX, COMBAT_FX, SKILLS, cookLevelOf, type SkillId, type StatId } from './skills';
 
-export const BOOK = { POINTS: 5, QUEUE: 5, FORGET: 5, DAY_MS: 24 * 3600_000 } as const;
+export const BOOK = { POINTS: 5, FORGET: 5, DAY_MS: 24 * 3600_000 } as const;
 /** 강화를 한 단계씩 찍는 값. */
 const STEP_COST = [1, 1, 2, 2, 3] as const;
 export const ENH_STEPS = STEP_COST.length;
-/** 분류 레벨(5, 10 … 60)마다의 연구 시간(분): 해금과 강화. 전의 큰 칸·작은 칸의 값 그대로다. */
-const BIG_TIME = [0, 10, 30, 120, 360, 720, 960, 1200, 1440, 1680, 1920, 2160] as const;
-const SMALL_TIME = [0, 0, 5, 15, 30, 60, 90, 120, 150, 180, 210, 240] as const;
 /** 해금 값. */
 export const unlockCost = (level: number): number => (level <= 1 ? 0 : level <= 10 ? 2 : level <= 20 ? 3 : level <= 30 ? 4 : level <= 40 ? 5 : level <= 50 ? 6 : 8);
-export const ROWS: readonly number[] = BIG_TIME.map((_, i) => (i + 1) * 5);
+export const ROWS: readonly number[] = Array.from({ length: 12 }, (_, i) => (i + 1) * 5);
 
 const pct = (n: number): number => Math.round(n * 100);
 
@@ -69,7 +66,7 @@ export interface EnhSpec { readonly name: string; readonly each: number; readonl
 
 export interface SkillNode {
   readonly id: string; readonly cat: CatId; readonly kind: 'unlock' | 'a' | 'b'; /** 필요한 분류 레벨이자 창의 줄. */ readonly level: number;
-  readonly step: number; readonly cost: number; readonly minutes: number; readonly name: string; readonly desc: string; readonly key?: string; /** 먼저 배워야 하는 칸. */ readonly prev?: string;
+  readonly step: number; readonly cost: number; readonly name: string; readonly desc: string; readonly key?: string; /** 먼저 배워야 하는 칸. */ readonly prev?: string;
 }
 /** 강화가 놓이는 줄: 첫째는 5·15 …, 둘째는 10·20 …. */
 const ENH_ROWS = { a: [5, 15, 25, 35, 45], b: [10, 20, 30, 40, 50] } as const;
@@ -77,13 +74,13 @@ const ENH_ROWS = { a: [5, 15, 25, 35, 45], b: [10, 20, 30, 40, 50] } as const;
 export const NODES: readonly SkillNode[] = CAT_IDS.flatMap((cat) => {
   let prev: string | undefined;
   const unlocks = TABLE[cat].map((plain): SkillNode => {
-    const x = withMods(cat, plain), id = `${cat}:${x.level}`, row = x.level / 5 - 1;
-    const made: SkillNode = { id, cat, kind: 'unlock', level: x.level, step: 0, cost: unlockCost(x.level), minutes: x.level > 1 ? BIG_TIME[row]! : 0, name: x.name, desc: x.desc, ...(x.key ? { key: x.key } : {}), ...(prev && x.level > 1 ? { prev } : {}) };
+    const x = withMods(cat, plain), id = `${cat}:${x.level}`;
+    const made: SkillNode = { id, cat, kind: 'unlock', level: x.level, step: 0, cost: unlockCost(x.level), name: x.name, desc: x.desc, ...(x.key ? { key: x.key } : {}), ...(prev && x.level > 1 ? { prev } : {}) };
     if (x.level > 1) prev = id;
     return made;
   });
   const enh = (['a', 'b'] as const).flatMap((kind, side) => ENH_ROWS[kind].map((level, i): SkillNode => ({
-    id: `${cat}:${kind}${i + 1}`, cat, kind, level, step: i + 1, cost: STEP_COST[i]!, minutes: SMALL_TIME[level / 5 - 1]!, name: `${ENH[cat][side]!.name} ${i + 1}`, desc: ENH[cat][side]!.text(i + 1), ...(i ? { prev: `${cat}:${kind}${i}` } : {}),
+    id: `${cat}:${kind}${i + 1}`, cat, kind, level, step: i + 1, cost: STEP_COST[i]!, name: `${ENH[cat][side]!.name} ${i + 1}`, desc: ENH[cat][side]!.text(i + 1), ...(i ? { prev: `${cat}:${kind}${i}` } : {}),
   })));
   return [...unlocks, ...enh];
 });
@@ -99,21 +96,16 @@ export const processNeed = (p: ProcessSpec): string => `스킬 창에서 ‘${un
 
 export interface BookState {
   learned: string[];
-  /** 연구 줄: [칸, 끝나는 실제 시각(ms)]. */
-  queue: [string, number][];
-  /** 연구 시간 없이 바로 열리는 포인트(옛 저장이 돌려받은 것). */
-  gift?: number;
   /** 최근에 지운 시각들. */
   forgot?: number[];
 }
-export const newBook = (): BookState => ({ learned: [], queue: [] });
+export const newBook = (): BookState => ({ learned: [] });
 /** 아무것도 안 배운 책. 고치지 않는다. */
 export const NO_BOOK: BookState = newBook();
-export const cloneBook = (b: BookState): BookState => ({ ...b, learned: [...b.learned], queue: b.queue.map(([n, end]) => [n, end]), ...(b.forgot ? { forgot: [...b.forgot] } : {}) });
+export const cloneBook = (b: BookState): BookState => ({ ...b, learned: [...b.learned], ...(b.forgot ? { forgot: [...b.forgot] } : {}) });
 export const bookKey = (name: string): string => `book:${name}`;
 
 export const isLearned = (b: BookState, id: string): boolean => b.learned.includes(id);
-export const isQueued = (b: BookState, id: string): boolean => b.queue.some(([q]) => q === id);
 /** 그 해금을 쓸 수 있는가. 레벨 1은 누구나. */
 export const knows = (b: BookState, cat: CatId, level: number): boolean => level <= 1 || isLearned(b, `${cat}:${level}`);
 export function enhSteps(b: BookState, cat: CatId, side: 0 | 1): number {
@@ -123,64 +115,37 @@ export function enhSteps(b: BookState, cat: CatId, side: 0 | 1): number {
 }
 export const perkOf = (b: BookState, cat: CatId, side: 0 | 1): number => Math.round(ENH[cat][side]!.each * enhSteps(b, cat, side) * 1000) / 1000;
 
-export const spentOf = (b: BookState): number => [...b.learned, ...b.queue.map(([n]) => n)].reduce((sum, id) => sum + (BY_ID.get(id)?.cost ?? 0), 0);
+export const spentOf = (b: BookState): number => b.learned.reduce((sum, id) => sum + (BY_ID.get(id)?.cost ?? 0), 0);
 export const pointsLeft = (b: BookState, playerLevel: number): number => Math.max(0, BOOK.POINTS * playerLevel - spentOf(b));
 
-export type LearnBlock = 'done' | 'level' | 'order' | 'points' | 'full';
-const atOnce = (b: BookState, x: SkillNode): boolean => (!x.minutes || (b.gift ?? 0) >= x.cost) && (!x.prev || isLearned(b, x.prev));
+export type LearnBlock = 'done' | 'level' | 'order' | 'points';
 export function learnBlock(b: BookState, catLevel: number, playerLevel: number, id: string): LearnBlock | null {
   const x = skillNode(id);
-  if (!x || !x.cost || isLearned(b, id) || isQueued(b, id)) return 'done';
+  if (!x || !x.cost || isLearned(b, id)) return 'done';
   if (catLevel < x.level) return 'level';
-  if (x.prev && !isLearned(b, x.prev) && !isQueued(b, x.prev)) return 'order';
-  if (x.cost > pointsLeft(b, playerLevel)) return 'points';
-  return b.queue.length >= BOOK.QUEUE && !atOnce(b, x) ? 'full' : null;
+  if (x.prev && !isLearned(b, x.prev)) return 'order';
+  return x.cost > pointsLeft(b, playerLevel) ? 'points' : null;
 }
 
-const span = (id: string): number => BY_ID.get(id)!.minutes * 60_000;
-/** from번째부터 끝나는 시각을 다시 잇는다. */
-function retime(b: BookState, now: number, from: number): void {
-  for (let i = from; i < b.queue.length; i++) b.queue[i]![1] = (i ? b.queue[i - 1]![1] : now) + span(b.queue[i]![0]);
-}
-/** 배운다. 바로 열렸으면 'open', 연구에 들어갔으면 'queue'. */
-export function learn(b: BookState, catLevel: number, playerLevel: number, id: string, now: number): 'open' | 'queue' | null {
-  if (learnBlock(b, catLevel, playerLevel, id)) return null;
-  const x = BY_ID.get(id)!;
-  if (atOnce(b, x)) {
-    if (b.gift) b.gift = Math.max(0, b.gift - x.cost);
-    b.learned.push(id);
-    return 'open';
-  }
-  b.queue.push([id, 0]);
-  retime(b, now, b.queue.length - 1);
-  return 'queue';
-}
-/** 연구를 물린다. 그 칸에 기대는 뒤의 연구도 함께 물러난다. */
-export function cancelLearn(b: BookState, id: string, now: number): boolean {
-  const at = b.queue.findIndex(([q]) => q === id);
-  if (at < 0) return false;
-  const kept = b.queue.slice(0, at);
-  for (const q of b.queue.slice(at + 1)) {
-    const prev = BY_ID.get(q[0])!.prev;
-    if (!prev || isLearned(b, prev) || kept.some(([k]) => k === prev)) kept.push(q);
-  }
-  b.queue = kept;
-  retime(b, now, at);
+/** 배운다. 바로 열린다. */
+export function learn(b: BookState, catLevel: number, playerLevel: number, id: string): boolean {
+  if (learnBlock(b, catLevel, playerLevel, id)) return false;
+  b.learned.push(id);
   return true;
 }
-/** 시각이 지난 연구를 열고 연 칸을 돌려준다. */
-export function settleBook(b: BookState, now: number): string[] {
-  const done: string[] = [];
-  // 기기 시계를 뒤로 돌려 남은 시간이 늘어났으면 처음부터 다시 잰다.
-  if (b.queue[0] && b.queue[0][1] - now > span(b.queue[0][0])) retime(b, now, 0);
-  while (b.queue[0] && b.queue[0][1] <= now) { const [id] = b.queue.shift()!; b.learned.push(id); done.push(id); }
-  return done;
+/** 연구 시간이 있던 저장: 기다리던 것을 줄 세운 차례대로 모두 연다. */
+export function openWaiting(books: Record<string, BookState>): void {
+  for (const book of Object.values(books)) {
+    const old = book as BookState & { queue?: [string, number][]; gift?: number };
+    for (const [id] of old.queue ?? []) if (skillNode(id) && !isLearned(old, id)) old.learned.push(id);
+    delete old.queue; delete old.gift;
+  }
 }
 const recent = (b: BookState, now: number): number[] => (b.forgot ?? []).filter((t) => now - t >= 0 && now - t < BOOK.DAY_MS);
 /** 오늘 더 지울 수 있는 수. */
 export const forgetLeft = (b: BookState, now: number): number => Math.max(0, BOOK.FORGET - recent(b, now).length);
 /** 뒤 칸이 기대고 있으면 그 칸부터 지워야 한다. */
-export const leans = (b: BookState, id: string): boolean => [...b.learned, ...b.queue.map(([n]) => n)].some((n) => BY_ID.get(n)?.prev === id);
+export const leans = (b: BookState, id: string): boolean => b.learned.some((n) => BY_ID.get(n)?.prev === id);
 export function forget(b: BookState, id: string, now: number): boolean {
   if (!isLearned(b, id) || leans(b, id) || !forgetLeft(b, now)) return false;
   b.learned = b.learned.filter((n) => n !== id);
@@ -198,7 +163,7 @@ export interface OldBook {
   stats?: Record<string, number>; skills?: Record<string, number>; jobs?: Record<string, CatId | StatId>; levels?: Record<string, number>;
   trees?: Record<string, unknown>; disciplines?: Record<string, number>; books?: Record<string, BookState>; mastery?: Record<string, number>;
 }
-/** 한 번만 옮긴다. 찍은 것은 모두 돌려주고, 그만큼은 연구 시간 없이 다시 배운다. 옮겼으면 true. */
+/** 한 번만 옮긴다. 찍은 것은 모두 돌려준다. 옮겼으면 true. */
 export function adoptBooks(n: OldBook): boolean {
   if (n.books) return false;
   const xp: Record<string, number> = { ...n.disciplines }, names = new Set<string>();
@@ -221,7 +186,7 @@ export function adoptBooks(n: OldBook): boolean {
   }
   n.disciplines = xp;
   n.books = {};
-  for (const name of names) n.books[bookKey(name)] = { ...newBook(), gift: BOOK.POINTS * playerLevelOf(n.levels?.[`level:${name}`] ?? 0) };
+  for (const name of names) n.books[bookKey(name)] = newBook();
   delete n.stats; delete n.trees; delete n.skills; delete n.mastery;
   return true;
 }

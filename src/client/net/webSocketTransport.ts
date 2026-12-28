@@ -405,7 +405,7 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'ability', act, ...(id === undefined ? {} : { id }) });
   }
 
-  public requestBook(act: 'learn' | 'cancel' | 'forget', id: string): void {
+  public requestBook(act: 'learn' | 'forget', id: string): void {
     this.sendAction({ type: 'book', act, id });
   }
   public requestShipBase(choice: 'here' | 'carry'): void {
