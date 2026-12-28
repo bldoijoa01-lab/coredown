@@ -1,21 +1,14 @@
 import { isGatherable } from '../../../core/simulation/gathering';
-import { standsOut } from '../../input/gatherWalk';
 import { ItemCategory, getItemDefinition, getWeaponByItemId, type GameSimulation, type TileCoord } from '../../../core';
 import { TILE_PX } from '../pixelSprites';
-import { GATHER_GLOW } from './shared';
 import { SceneCreatures } from './creatures';
 
 /** 겨눈 칸과 채집물 테두리, 놓기 미리보기. */
 export abstract class SceneAim extends SceneCreatures {
-  /** 곁의 채집물에는 옅게, 가리킨 것과 걸어가는 것에는 또렷하게 테두리를 두른다. */
+  /** 가리킨 채집물과 걸어가는 것에만 테두리를 두른다. */
   protected markGatherables(sim: GameSimulation, aimX: number, aimY: number): void {
     const p = sim.player, marks = new Map<string, { x: number; y: number; alpha: number }>();
     if (p.lifeState === 'alive' && !p.gather && this.showGatherables) {
-      const glow = 0.4 + Math.sin(performance.now() / 420) * 0.08, r = Math.ceil(GATHER_GLOW);
-      for (let y = Math.floor(p.y) - r; y <= Math.floor(p.y) + r; y++) for (let x = Math.floor(p.x) - r; x <= Math.floor(p.x) + r; x++) {
-        const d = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y);
-        if (d < GATHER_GLOW && standsOut(sim, x, y, p.layer)) marks.set(`${x},${y}`, { x, y, alpha: glow * Math.min(1, (GATHER_GLOW - d) / 1.5) });
-      }
       const aimed = { x: Math.floor(aimX), y: Math.floor(aimY), layer: p.layer };
       const pointed = sim.world.isInBounds(aimed) && isGatherable(sim.world.getTile(aimed).object) ? aimed : this.gatherableAt(aimX, aimY);
       for (const at of [pointed, this.gatherGoal]) if (at) marks.set(`${at.x},${at.y}`, { x: at.x, y: at.y, alpha: 0.95 });

@@ -53,7 +53,7 @@ const pad = (m: Sculpt, w: number, d: number, tone: string): Sculpt => m.box(0, 
 
 const TURRETS: Record<string, (w: number, d: number) => Omit<Model, 'high'>> = {
   arrow: () => ({
-    body: legs(s().tube(0, 0, 0, 0.44, 0.38, 0.2, '#7b8698', 8), 0.4, 0.4, 0.62, PLANK, 0.1).box(0, 0.56, 0, 0.6, 0.1, 0.6, DARK).done(), headAt: 0.66,
+    body: legs(s().tube(0, 0, 0, 0.5, 0.44, 0.22, '#c2b8a4', 8), 0.4, 0.4, 0.62, '#c08a50', 0.12).box(0, 0.56, 0, 0.66, 0.12, 0.66, PLANK).box(0, 0.24, 0.27, 0.3, 0.34, 0.05, '#d84a3a').box(0, 0.36, 0.3, 0.1, 0.1, 0.03, GOLD).done(), headAt: 0.68,
     head: s().box(0, 0, 0, 0.62, 0.16, 0.16, '#a9703f').box(0.16, 0.08, 0.26, 0.1, 0.1, 0.5, '#c9a45c', 0, 0.4).box(0.16, 0.08, -0.26, 0.1, 0.1, 0.5, '#c9a45c', 0, -0.4).box(0.36, 0.16, 0, 0.7, 0.05, 0.05, '#eaf2f8').box(-0.2, 0.1, 0, 0.24, 0.2, 0.3, '#7b8698', 0.04).done(),
   }),
   cannon: () => ({
@@ -195,7 +195,7 @@ function design(object: O, kind: string | undefined, w: number, d: number, frame
     case O.Torch: return { body: s().tube(0, 0, 0, 0.09, 0.06, 0.8, '#7a4a30', 5).tube(0, 0.74, 0, 0.09, 0.15, 0.14, '#4a3a38', 6).done(), lit: s().tube(0, 0.86, 0, 0.08, 0.02, 0.2, '#ffb648', 5).done(), lamp: { color: '#ff9a3c', radius: 5.4, power: 0.95 }, fires: [{ at: [0, 0.88, 0], size: 1 }] };
     case O.ElectricLamp: return { body: s().tube(0, 0, 0, 0.16, 0.06, 1.3, IRON, 6).box(0, 1.5, 0, 0.4, 0.08, 0.4, STEEL).done(), lit: s().box(0, 1.28, 0, 0.26, 0.24, 0.26, '#f4fbff').done(), lamp: { color: '#eef8ff', radius: 10, power: 1 } };
     case O.Chest: return { body: s().box(0, 0, 0, 0.8, 0.42, 0.58, '#b0703c', 0.02).box(0, 0.42, 0, 0.84, 0.2, 0.62, '#c88848', 0.09).box(0, 0.3, 0.3, 0.14, 0.2, 0.06, GOLD).box(-0.3, 0, 0, 0.08, 0.6, 0.64, DARK, 0.02).box(0.3, 0, 0, 0.08, 0.6, 0.64, DARK, 0.02).done() };
-    case O.CargoCrate: return { body: s().box(0, 0, 0, 0.82, 0.62, 0.66, '#5f7f94', 0.02).box(0, 0.58, 0, 0.86, 0.1, 0.7, '#7fa3b8', 0.03).box(0, 0.24, 0.34, 0.5, 0.18, 0.04, '#e08347').box(-0.36, 0, 0, 0.1, 0.64, 0.7, '#3f5a6c').box(0.36, 0, 0, 0.1, 0.64, 0.7, '#3f5a6c').done() };
+    case O.CargoCrate: return { body: s().box(0, 0, 0, 0.82, 0.62, 0.66, '#d88a3a', 0.02).box(0, 0.58, 0, 0.86, 0.12, 0.7, '#b06a30', 0.03).box(0, 0.22, 0.34, 0.5, 0.2, 0.04, '#e8d4a8').box(-0.36, 0, 0, 0.1, 0.66, 0.7, '#4a5a6e').box(0.36, 0, 0, 0.1, 0.66, 0.7, '#4a5a6e').done(), lit: s().box(0, 0.28, 0.37, 0.14, 0.08, 0.03, '#8dffb0').done() };
     case O.Relay: {
       const m = s().tube(0, 0, 0, 0.3, 0.2, 0.2, '#6d7a8a', 6).tube(0, 0.2, 0, 0.09, 0.07, 1.15, '#a9b6c4', 5).box(0, 1.1, 0, 0.62, 0.08, 0.08, '#6d7a8a');
       if (kind === 'armored') bricks(m, 0.82, ['#8f98a8', '#7e8798', '#a0a9b8']);

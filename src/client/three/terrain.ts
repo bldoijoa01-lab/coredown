@@ -27,6 +27,15 @@ export class Ground {
 
   /** 도담의 관제실이 앉은 자리. 강이나 언덕 위에 놓여도 이 둘레만 물이 비켜 가고 평평하다. */
   public pad: { readonly x: number; readonly y: number } | null = null;
+  /** 켜진 코어의 칸. 그 둘레는 판석을 깔아 건물이 땅에 묻히지 않는다. */
+  public yard: { readonly x: number; readonly y: number } | null = null;
+  /** 마당 안이면 1에 가깝고 가장자리에서 0으로 풀린다. */
+  public paved(x: number, y: number): number {
+    if (!this.yard || this.level) return 0;
+    const far = Math.hypot(x - this.yard.x - 0.5, y - this.yard.y - 0.5);
+    return far > YARD + 1 ? 0 : 1 - ease(YARD - 1.6, YARD, far + (smoothNoise(x * 1.3, y * 1.3, 91) - 0.5) * 1.6);
+  }
+
   private onPad(x: number, y: number): number {
     if (!this.pad || Math.abs(x - this.pad.x) > 9 || Math.abs(y - this.pad.y) > 9) return 0;
     return 1 - ease(0.3, 2, Math.max(Math.abs(x - this.pad.x - 0.5) - DODAM.HALF_W - 0.5, Math.abs(y - this.pad.y - 1) - DODAM.HALF_H - 1, 0));
@@ -120,6 +129,8 @@ export const water = new THREE.ShaderMaterial({
 
 const SAND = [[222, 178, 92], [201, 152, 74], [168, 121, 63]] as const, FACE = { stone: [[150, 104, 66], [116, 78, 56]], deep: [[112, 102, 128], [88, 80, 104]], basalt: [[84, 62, 56], [62, 46, 44]] } as const;
 const GROUND_EDGE = 0.9;
+/** 기지 코어 둘레에 돌을 깐 마당의 반지름(칸). */
+export const YARD = 5.5;
 
 /** 객실 아래로 내려다보이는 행성. */
 const PLANET = { x: 9, y: -69, r: 9.5 };
@@ -199,6 +210,17 @@ function* paint(world: WorldMap, ground: Ground, cx: number, cy: number): Genera
       if (!wet && !face) continue;
       const [r, g, b] = wet ? SAND[flow > 0.3 ? 2 : rough < 0.25 ? 1 : 0]! : FACE[ground.land.rock(x - 0.5, y - 0.5)][rough < 0.25 ? 1 : 0]!;
       ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(tx * DOTS + i * 2, ty * DOTS + j * 2, 2, 2);
+    }
+    // 판석: 한 장은 가로 한 칸 남짓이고 줄마다 어긋난다. 가장자리로 갈수록 이 빠진 듯 드문드문해진다.
+    if (ground.paved(wx + 0.5, wy + 0.5) > 0 || ground.paved(wx, wy) > 0 || ground.paved(wx + 1, wy + 1) > 0) for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+      const x = wx + (i + 0.5) / 8, y = wy + (j + 0.5) / 8, inside = ground.paved(x, y);
+      if (inside <= 0 || own === GroundType.Lava || ground.flow(x, y) > -0.45) continue;
+      const bent = y * 1.25 + (smoothNoise(x * 1.1, y * 1.1, 96) - 0.5) * 0.45, row = Math.floor(bent), u = x * 0.95 + hash(row, 0, 92) + (smoothNoise(x * 1.7, y * 1.7, 97) - 0.5) * 0.35, stone = Math.floor(u);
+      if (hash(stone, row, 93) > inside * 1.25) continue;
+      const seam = u - stone < 0.1 || bent - row < 0.13, tone = hash(stone, row, 94), grit = hash(x * 8, y * 8, 95);
+      const [r, g, b] = seam ? [126, 112, 82] : tone < 0.33 ? [160, 148, 116] : tone < 0.66 ? [151, 141, 112] : [168, 153, 118];
+      ctx.fillStyle = `rgb(${r - (grit < 0.18 ? 12 : 0)},${g - (grit < 0.18 ? 12 : 0)},${b - (grit < 0.18 ? 12 : 0)})`;
       ctx.fillRect(tx * DOTS + i * 2, ty * DOTS + j * 2, 2, 2);
     }
   }

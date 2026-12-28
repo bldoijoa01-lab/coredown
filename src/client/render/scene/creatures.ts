@@ -8,6 +8,7 @@ import type { Stance } from '../../three/cast';
 import { GAIT, HIT_SEC, LUNGE_SEC, easeOutCubic, popScale, turnToward, type EnemyMotion } from '../motion';
 import { beastOf } from './bodies';
 import { TILE_PX } from '../pixelSprites';
+import { MARKS, pixelMark, pixelZone } from './pixelMarks';
 import { type EnemyVisual, HITSTOP_SEC, UPRIGHT, type PetVisual } from './shared';
 import { SceneFightEvents } from './fightEvents';
 
@@ -26,23 +27,20 @@ export abstract class SceneCreatures extends SceneFightEvents {
       // 큰 놈은 때리기 직전에 발밑이 붉어진다.
       if (!e.boss && (e.leader || e.den || e.kind === 'tank' || (e.kind === 'rockback' && e.angrySeconds)) && e.attackTimer > 0 && e.attackTimer < 0.45) {
         const r = (e.radius + 0.7) * TILE_PX;
-        g.circle(e.x * TILE_PX, e.y * TILE_PX, r).fill({ color: 0xff3b30, alpha: pulse * 0.7 }).stroke({ width: 2, color: 0xfff2c2, alpha: 0.95 });
-        g.circle(e.x * TILE_PX, e.y * TILE_PX, r * (e.attackTimer / 0.45)).stroke({ width: 1.5, color: 0xff3b30, alpha: 1 });
+        pixelZone(g, e.x * TILE_PX, e.y * TILE_PX, r, pulse * 0.6, 1 - e.attackTimer / 0.45);
       }
       const act = wildAct(e);
       if (act === 'pound' && e.prowl === 'aim') {
         // 굴곰이 내려찍을 자리. 원이 다 차면 찍는다.
         const r = WILD.POUND_RANGE * (e.warden ? 1.35 : 1) * TILE_PX, full = 1 - Math.max(0, Math.min(1, (e.prowlLeft ?? 0) / WILD.REAR_SECONDS));
-        g.circle(e.x * TILE_PX, e.y * TILE_PX, r).fill({ color: 0xff3b30, alpha: pulse * 0.45 }).stroke({ width: 2, color: 0xfff2c2, alpha: 0.9 });
-        g.circle(e.x * TILE_PX, e.y * TILE_PX, r * full).fill({ color: 0xff3b30, alpha: 0.28 });
+        pixelZone(g, e.x * TILE_PX, e.y * TILE_PX, r, pulse * 0.6, full);
       } else if (act === 'burst') {
         // 불기둥이 솟을 자리. 원이 다 차면 터진다.
         const aim = e.prowl === 'aim', left = Math.max(0, e.prowlLeft ?? 0), full = 1 - Math.min(1, left / WILD.BURST_AIM), fade = aim ? 0 : Math.max(0, 1 - (WILD.BURST_REST * (e.warden && e.hp < e.maxHp / 2 ? WILD.KEEPER_HURRY : 1) - left) / 0.45), r = WILD.BURST_RADIUS * TILE_PX;
         if (e.prowl === 'aim' || (e.prowl === 'rest' && fade > 0)) for (const s of e.spots ?? []) {
           const x = s.x * TILE_PX, y = s.y * TILE_PX;
           if (aim) {
-            g.circle(x, y, r).fill({ color: 0xff3b30, alpha: pulse * 0.5 }).stroke({ width: 1.5, color: 0xfff2c2, alpha: 0.9 });
-            g.circle(x, y, r * full).fill({ color: 0xff7a2a, alpha: 0.4 });
+            pixelZone(g, x, y, r, pulse * 0.65, full, 0xff7a2a);
           } else {
             g.circle(x, y, r).fill({ color: 0xff5a1e, alpha: 0.4 * fade });
             for (const [dx, w, h] of [[-9, 6, 25], [6, 7, 33], [-3, 9, 47]] as const) {
@@ -73,15 +71,13 @@ export abstract class SceneCreatures extends SceneFightEvents {
       const x = e.x * TILE_PX, y = e.y * TILE_PX;
       if (e.bossPhase === 'aim' && (e.bossPattern === 'storm' || e.bossPattern === 'colossus')) {
         const radius = (e.bossPattern === 'storm' ? BOSS.GUST_RADIUS : BOSS.SLAM_RADIUS) * TILE_PX;
-        g.circle(x, y, radius).fill({ color: 0xff3b30, alpha: pulse }).stroke({ width: 4, color: 0xff3b30, alpha: 1 });
-        g.circle(x, y, radius - 3).stroke({ width: 1.5, color: 0xfff2c2, alpha: 0.95 });
+        pixelZone(g, x, y, radius, pulse);
       } else if (e.bossPhase === 'aim') {
         const length = BOSS.CHARGE_DISTANCE * TILE_PX;
         g.moveTo(x, y).lineTo(x + (e.bossX ?? 0) * length, y + (e.bossY ?? 0) * length)
           .stroke({ width: BOSS.CHARGE_HIT * 1.6 * TILE_PX, color: 0xff3b30, alpha: pulse });
       } else if (e.bossPhase === 'dig') {
-        g.circle((e.bossX ?? e.x) * TILE_PX, (e.bossY ?? e.y) * TILE_PX, BOSS.QUEEN_HIT * TILE_PX)
-          .fill({ color: 0xff3b30, alpha: pulse }).stroke({ width: 4, color: 0xfff2c2, alpha: 0.95 });
+        pixelZone(g, (e.bossX ?? e.x) * TILE_PX, (e.bossY ?? e.y) * TILE_PX, BOSS.QUEEN_HIT * TILE_PX, pulse);
       }
     }
   }
@@ -102,11 +98,10 @@ export abstract class SceneCreatures extends SceneFightEvents {
     }
     if (e.boss || e.wild) return;
     const x = e.x * TILE_PX, y = e.y * TILE_PX - this.rise(e.x, e.y) - 17 * UPRIGHT * (e.leader || e.den ? 1.6 : 1);
-    const outline = { width: 1.2, color: 0x10131a, alpha: 0.95 };
-    if (e.kind === 'burrower') g.poly([x - 3.5, y - 3, x + 3.5, y - 3, x, y + 3.5]).fill({ color: 0xd9984a }).stroke(outline);
-    else if (e.kind === 'attracted') g.poly([x, y - 4.5, x + 3.5, y, x, y + 4.5, x - 3.5, y]).fill({ color: 0xffe14d }).stroke(outline);
-    else if (e.kind === 'spore') g.circle(x, y, 3.4).fill({ color: 0x74e05a }).stroke(outline);
-    else if (e.kind === 'tank') g.rect(x - 3.5, y - 3.5, 7, 7).fill({ color: 0xd7dee8 }).stroke(outline);
+    if (e.kind === 'burrower') pixelMark(g, x, y, MARKS.dig, 0xd9984a);
+    else if (e.kind === 'attracted') pixelMark(g, x, y, MARKS.lure, 0xffe14d);
+    else if (e.kind === 'spore') pixelMark(g, x, y, MARKS.spore, 0x74e05a);
+    else if (e.kind === 'tank') pixelMark(g, x, y, MARKS.shield, 0xd7dee8);
   }
 
   protected syncEnemies(sim: GameSimulation, dt: number): void {

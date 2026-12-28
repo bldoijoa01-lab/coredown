@@ -65,7 +65,6 @@ export const SLOW_LIMIT_SEC = 4;
 export const UPRIGHT = 1 / TILT;
 
 /** 채집물의 테두리가 보이기 시작하는 거리(칸). */
-export const GATHER_GLOW = 5;
 
 /** 맞은 적이 멈춰 있는 시간. */
 export const HITSTOP_SEC = 0.07;
