@@ -150,6 +150,7 @@ export abstract class SimNights extends SimUnderground {
           n.wiped = false;
           n.killsAt = this.stats.enemiesKilled;
           n.tally = {};
+          n.waved = false;
           this.nightLosses = [];
           this.raidOutposts(n);
           this.serveNightMeal(n);

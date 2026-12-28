@@ -250,7 +250,7 @@ export interface GrowthState {
   readonly rocketBuilt: boolean;
   /** 도담이 기지에 돌아왔다. 메모가 아니라 곁에서 하는 말이다. */
   readonly dodamHome?: boolean;
-  /** 아직 고르지 않은 기지 특화의 수. */
+  /** 아직 고르지 않은 코어 특화의 수. */
   readonly focusLeft?: number;
   count(id: ItemId): number;
 }
@@ -268,7 +268,7 @@ export function growthTask(s: GrowthState): StarterTask {
   const say = (title: string, how: string, needs?: readonly { id: ItemId; count: number }[]): StarterTask => taskOf(s, 0, 0, title, how, needs);
   const built = (...ids: string[]): boolean => ids.some((id) => s.flags.has(`build:${id}`));
   if (s.coreLevel <= 1) return say('기지 올리기', `${s.dodamHome ? '' : '이 메모를 읽고 있다면 첫 밤은 넘긴 거네. 역시! '}다음 밤부턴 창만으론 벅차. 재료를 모아 코어를 우클릭하고 ‘올리기’를 눌러. 그러면 대포가 열려.`, CORE_UPGRADE_COSTS[2]);
-  if (s.focusLeft) return say('기지 특화 고르기', '기지를 올렸으니 이제 색깔을 정할 차례야. 코어를 우클릭해서 방어·생산·탐험 가운데 하나를 골라. 같은 걸 두 번 고르면 더 깊어져.');
+  if (s.focusLeft) return say('코어 특화 고르기', '코어를 키웠으니 이제 색깔을 정할 차례야. 코어를 우클릭해서 방어·생산·탐험 가운데 하나를 골라. 같은 걸 고를수록 깊어져.');
   if (s.turrets === 0) {
     if (!built('workshop')) return say('제작소 짓기', '대포가 열렸어! 만들려면 제작소가 있어야 해. C를 눌러 ‘제작소’를 만들고, 손에 들고 기지 곁 땅을 눌러 놓아.', costs('workshop'));
     return say('첫 대포 세우기', '제작소 곁에서 C를 눌러 ‘대포’를 만들어. 기지 가까이에 놓으면 알아서 쏴.', costs('cannon'));

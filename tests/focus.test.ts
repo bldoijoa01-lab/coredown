@@ -101,4 +101,35 @@ describe('기지 특화', () => {
     expect(sim.recallBase()).toBe(false);
     sim.tick(0.05, createEmptyInput());
   });
+
+  it('대습격을 이길 때마다 하나 더 고르고, 한 갈래는 네 번까지다', () => {
+    const sim = world(3), n = sim.nights!;
+    sim.tryFocus('explore', 0); sim.tryFocus('explore', 1);
+    expect(sim.focusLeft).toBe(0);
+    for (let i = 0; i < 5; i++) sim['winGreatRaid'](n);
+    expect(sim.focusLeft).toBe(5);
+    expect([sim['siteDays'](3), sim['siteMore']]).toEqual([3, 0]);
+    sim.tryFocus('explore', 2); sim.tryFocus('explore', 3);
+    expect([sim['siteDays'](3), sim['siteDays'](1), sim['siteMore']]).toEqual([2, 1, 1]);
+    expect(sim.tryFocus('explore', 4)).toBe(false);
+    for (let i = 4; i < 7; i++) expect(sim.tryFocus('industry', i)).toBe(true);
+    expect([sim.focusLeft, sim['factoryPace'], sim.tryFocus('defense', 7)]).toEqual([0, 2, false]);
+    // 등급을 잃으면 마지막에 고른 것부터 사라진다.
+    sim['setCoreLevel'](2);
+    expect(sim.focusRank('industry')).toBe(2);
+  });
+
+  it('방어 4단계: 밤마다 한 번, 적이 몰리면 충격파가 터진다', () => {
+    const sim = world(3), core = sim.coreCoord!, n = sim.nights!;
+    n.tier = 2; n.focus = ['defense', 'defense', 'defense', 'defense'];
+    const crowd = (count: number) => { sim.enemies.length = 0; for (let i = 0; i < count; i++) sim['spawnEnemy']('tank', core.x + 3, core.y + i * 0.5, 0); return sim.enemies.map((e) => e.hp); };
+    n.started = true; n.waved = false;
+    const few = crowd(2); sim['coreWave']();
+    expect(sim.enemies.map((e) => e.hp)).toEqual(few);
+    const many = crowd(6); sim['coreWave']();
+    expect(n.waved).toBe(true);
+    expect(sim.enemies.every((e, i) => e.hp < many[i]!)).toBe(true);
+    const again = crowd(6); sim['coreWave']();
+    expect(sim.enemies.map((e) => e.hp)).toEqual(again);
+  });
 });

@@ -238,7 +238,7 @@ export abstract class SimCore extends SimPlayers {
       // 직접 가져온 희귀 재료는 남는다.
       for (const [id, count] of this.stock) if (!RARE_MATERIALS.has(id)) this.stock.set(id, Math.floor(count * (1 - CORE_LOSS.STOCK)));
       this.setCoreLevel(Math.max(1, core.level - 1) as 1 | 2 | 3);
-      // 잃은 등급의 특화는 다시 올리면 새로 고른다.
+      // 마지막에 고른 특화를 잃는다. 다시 올리면 새로 고른다.
       if (n.focus) n.focus = [...this.focusPicks];
       const buildings = this.world.getModifiedTiles().filter(({ coord, newTile }) => newTile.object !== TileObjectType.Chest && newTile.object !== TileObjectType.OutpostCore && newTile.object !== TileObjectType.RocketPad && !this.outpostAt(coord) && buildingFor(newTile.object, this.buildingMod(coord)?.kind));
       for (const { coord } of buildings) this.destroyTileObject(coord, null);
@@ -367,6 +367,7 @@ export abstract class SimCore extends SimPlayers {
     this.addStock(ItemId.NestCrystal, 3, this.dangerLevel);
     this.emitToast('대습격 대장에게서 보스의 심장 1개와 괴수 핵 3개를 얻었어요.');
     this.emitToast('대습격을 막아 냈어요! 밤이 더 거세지고, 다음 시대가 가까워졌어요.');
+    if (this.focusLeft) this.emitToast('코어 특화를 하나 더 고를 수 있어요. 코어를 우클릭하세요.');
   }
 
   protected setCoreLevel(level: 1 | 2 | 3): void {
