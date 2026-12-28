@@ -109,7 +109,7 @@ export abstract class HudPrompts extends HudFacilities {
   private dodamTalk = '';
 
   protected renderPrompt(sim: GameSimulation): void {
-    this.prompt = this.hasBlockingPanel() || this.cabinTalk.isOpen || !this.buildingPanel.element.hidden || sim.player.gather ? null : interactPrompt(sim, this.lastAim);
+    this.prompt = this.hasBlockingPanel() || this.cabinTalk.isOpen || !this.buildingPanel.element.hidden || sim.player.gather || sim.making() ? null : interactPrompt(sim, this.lastAim);
     // 만드는 중인 제작소에는 과정 말풍선이 대신 뜬다.
     const under = this.prompt && sim.world.anchorOf({ x: Math.floor(this.prompt.x), y: Math.floor(this.prompt.y), layer: sim.player.layer });
     if (under && sim.workJobs().some((job) => tileEquals(job.at, under))) this.prompt = null;

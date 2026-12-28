@@ -12,11 +12,10 @@ import { DIGGABLE } from './mountain';
 import { GATHER_FX } from './skills';
 
 export const GATHER = {
-  CARCASS_SECONDS: 2.5,
-  MIN_SECONDS: 1.5,
-  MAX_SECONDS: 6,
+  /** 하나를 캐는 기본 시간. 처음 도구나 맨손일 때이고, 좋은 도구와 스킬이 줄인다. */
+  UNIT_SECONDS: 2,
   /** 하나를 캐는 가장 짧은 시간. */
-  UNIT_MIN: 0.6,
+  UNIT_MIN: 1,
   /** 나무·바위 하나에서 맨손으로 줍는 나뭇가지·잔돌. */
   SCRAP: 3,
   /** 부스러기를 다 주웠을 때의 채집 경험 배율. */
@@ -136,8 +135,10 @@ export const unitCount = (items: readonly Yield[]): number => sureOf(items).redu
 export const leftOf = (y: Yield, got: GotCount): number => Math.max(0, y.count - (got[y.id] ?? 0));
 /** 나뭇가지·잔돌을 빼고 다 캤는가. */
 export const emptied = (items: readonly Yield[], got: GotCount): boolean => !sureOf(items).some((y) => !y.scrap && leftOf(y, got) > 0);
-/** 하나를 캐는 시간. 전부 캐는 시간을 수대로 나눈다. */
-export const unitSeconds = (items: readonly Yield[], base: number): number => Math.max(GATHER.UNIT_MIN, Math.round((base / Math.max(1, unitCount(items))) * 100) / 100);
+/** 도구가 하나를 캐는 시간에 곱하는 값. 처음 도구의 힘이 1이다. */
+export const toolHaste = (starter: number, power: number, pace: number): number => Math.max(0.5, Math.min(1.5, (starter / Math.max(1, power)) * pace));
+/** 하나를 캐는 시간. */
+export const unitSeconds = (base: number): number => Math.max(GATHER.UNIT_MIN, Math.round(base * 100) / 100);
 /** 하나를 캘 때마다의 확률. 끝까지 캐면 한 번이라도 나올 확률이 `chance`가 된다. */
 export const unitChance = (chance: number, units: number): number => 1 - (1 - Math.min(1, chance)) ** (1 / Math.max(1, units));
 

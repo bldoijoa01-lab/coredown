@@ -1,6 +1,7 @@
 import { SkyClock } from '../skyClock';
 import { newBenchState } from '../assembleBench';
 import { type CraftTab } from '../craftPanel';
+import { MakingPanel } from '../makingPanel';
 import { WorkBubbles } from '../workBubbles';
 import { BuildingPanel } from '../buildingPanel';
 import { SkillBar } from '../skillBar';
@@ -147,6 +148,7 @@ export abstract class HudState {
   protected craftTab: CraftTab | null = null;
   protected craftPick = '';
   protected readonly workBubbles: WorkBubbles;
+  protected readonly making: MakingPanel;
 
   protected toastTimer = 0;
   protected lastUiSync = 0;
@@ -376,6 +378,8 @@ export abstract class HudState {
     this.promptEl.hidden = true;
     this.root.append(this.promptEl);
     this.workBubbles = new WorkBubbles(this.root, () => this.actions.onWorkDone?.());
+    this.making = new MakingPanel((id) => this.transport.requestCancelOrder(id), () => this.actions.onWorkDone?.());
+    this.root.append(this.making.el);
     this.gatherEl.className = 'gather-hexes';
     this.gatherEl.hidden = true;
     this.root.append(this.gatherEl);

@@ -134,6 +134,14 @@ export abstract class ScenePeople extends SceneAim {
 
   protected findWorkers(sim: GameSimulation): void {
     this.workers.clear();
+    // 손으로 만드는 사람은 제작대를 보고, 제작대가 없으면 보던 쪽 앞에서 두드린다.
+    for (const p of sim.getConnectedPlayers()) {
+      const order = sim.making(p.id);
+      if (!order) continue;
+      const [x, y] = order.at?.split(',').map(Number) ?? [], bench = x !== undefined && y !== undefined ? sim.buildingCenter({ x, y, layer: p.layer }) : null;
+      const angle = bench && Math.hypot(bench.x - p.x, bench.y - p.y) < 5 ? Math.atan2(bench.y - p.y, bench.x - p.x) : p.aimAngleRad;
+      this.workers.set(p.id, { angle, x: p.x + Math.cos(angle) * 1.4, y: p.y + Math.sin(angle) * 1.4 });
+    }
     for (const job of sim.workJobs()) {
       const { x, y } = sim.buildingCenter(job.at);
       for (const p of job.helpers) {

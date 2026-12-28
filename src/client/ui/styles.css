@@ -2134,6 +2134,14 @@ button.dawn-card:active { transform:translateY(-4px); }
 .growing-plan { filter:brightness(0) invert(.75) sepia(.5); opacity:.35; }
 /* 아이콘의 위아래 빈 테두리를 빼고 차오르게 한다. */
 .growing-real { clip-path:inset(calc(88% - var(--done) * 88%) 0 0 0); }
+.making { --done:0; position:absolute; left:50%; top:calc(50% + 46px); z-index:6; translate:-50% 0; isolation:isolate; display:flex; align-items:center; gap:12px; padding:10px 12px; color:#f3ddb4; background:#2a1a10e0; box-shadow:0 0 0 3px #1d120c, 0 0 0 5px #a66a3c; pointer-events:auto; }
+.making[hidden] { display:none; }
+.making-art .growing { width:40px; height:40px; }
+.making-text { width:116px; display:grid; gap:6px; font-size:11px; }
+.making-text b { font-size:13px; font-weight:400; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.making-text i { height:6px; background:linear-gradient(#ffe89a, #f0a93c) 0 0 / calc(var(--done) * 100%) 100% no-repeat #1d120c; }
+.making button { min-height:36px; padding:0 11px; border:0; color:#f3ddb4; background:#6e4429; font-size:12px; white-space:nowrap; }
+.making button:hover { background:#a66a3c; }
 .work-bubble { --done:0; position:absolute; left:0; top:0; z-index:3; width:72px; padding:6px 6px 5px; display:grid; justify-items:center; gap:4px; pointer-events:none; background:#2a1a10e0; box-shadow:0 0 0 3px #1d120c, 0 0 0 5px #a66a3c; font-size:11px; color:#f3ddb4; text-shadow:0 1px #1d120c; }
 .work-bubble[hidden] { display:none; }
 .work-bubble .growing { width:32px; height:32px; }
