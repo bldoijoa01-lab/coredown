@@ -130,7 +130,7 @@ describe('만드는 과정', () => {
     expect(find('cannon')).toMatchObject({ affordable: false });
   });
 
-  it('장비는 주문한 제작대에서 하던 건물보다 먼저 만들고, 건물은 멈춘 데서 이어 간다', () => {
+  it('장비는 사람이 붙어 만들고, 그동안 제작소는 하던 건물을 이어 간다', () => {
     const sim = world(), n = sim['nights']!;
     build(sim); stock(sim); sim['setCoreLevel'](2);
     for (const id of [ItemId.Fiber, ItemId.Stone, ItemId.Wood]) sim.stock.set(id, 300);
@@ -139,11 +139,11 @@ describe('만드는 과정', () => {
     const left = n.orders![0]!.left;
     expect(sim.tryAssemble('club', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], [])).toBe(true);
     expect(n.orders![1]!.at).toBe(n.workshops![0]);
-    expect(sim.workJobs().map((j) => j.order.id)).toEqual(['arm:club']);
+    expect([sim.making()?.id, ...sim.workJobs().map((j) => j.order.id)]).toEqual(['arm:club', 'cannon']);
     // 저장했다가 이어도 재료와 내구도를 기억한다.
     expect(core.cloneNights(JSON.parse(JSON.stringify(n))).orders![1]!.forge).toEqual(n.orders![1]!.forge);
     sim['tickWorkshops'](core.GEAR_SECONDS.workshop!);
     expect(sim.player.inventory.countOf(ItemId.Club)).toBe(1);
-    expect(sim.workJobs().map((j) => [j.order.id, j.order.left])).toEqual([['cannon', left]]);
+    expect(sim.workJobs()[0]!.order.left).toBeCloseTo(left - core.GEAR_SECONDS.workshop! * sim.helpSpeed);
   });
 });

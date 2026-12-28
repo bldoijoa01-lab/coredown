@@ -34,6 +34,8 @@ export interface CraftingRecipe {
 export type CraftStation = 'cook' | 'alloy' | 'furnace' | 'workshop' | 'advanced' | 'elite';
 
 /** 제작대에서 장비 하나를 만드는 데 걸리는 초(초안). 여기 없는 것은 손으로 바로 만든다. */
+/** 제작대 없이 손으로 만드는 것(창·돌 도구·화살·요리)에 걸리는 초. */
+export const HAND_SECONDS = 3;
 export const GEAR_SECONDS: Partial<Record<CraftStation, number>> = { workshop: 5, advanced: 8, elite: 10 };
 
 export enum CraftResult {

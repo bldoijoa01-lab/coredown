@@ -53,6 +53,10 @@ export interface PlayerInputState {
   claimEpoch?: number;
 }
 
+/** 만드는 동안의 입력: 둘러보기만 하고 움직이거나 싸우지 못한다. */
+export const stillInput = (input: PlayerInputState): PlayerInputState =>
+  ({ ...createEmptyInput(input.selectedHotbarSlot), aimWorldX: input.aimWorldX, aimWorldY: input.aimWorldY, ...(input.claimX === undefined ? {} : { claimX: input.claimX, claimY: input.claimY, claimEpoch: input.claimEpoch }), ...(input.suitColor ? { suitColor: input.suitColor } : {}), ...(input.visorColor ? { visorColor: input.visorColor } : {}) });
+
 export function createEmptyInput(selectedHotbarSlot = 0): PlayerInputState {
   return {
     moveX: 0,

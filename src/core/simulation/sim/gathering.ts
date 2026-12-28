@@ -43,6 +43,7 @@ import {
   unitChance,
   unitCount,
   unitSeconds,
+  toolHaste,
   type Carcass,
   type GatherState,
   type GotCount,
@@ -57,6 +58,9 @@ import { GLOVES_COOLDOWN_MULT } from '../relics';
 import { TOOL_GEAR_FX, isToolGear } from '../tools';
 import { CHEST_INVENTORY_SLOTS, isPlayerBuiltStructure, ORES, razeKey, layerTop, TOOL_SPENT, digPower } from './shared';
 import { SimCore } from './core';
+
+/** 처음 만드는 도구. 하나를 캐는 시간은 이 도구를 기준으로 삼는다. */
+const STARTER_TOOLS: Partial<Record<ToolKind, ItemId>> = { [ToolKind.Axe]: ItemId.StoneAxe, [ToolKind.Pickaxe]: ItemId.StonePickaxe, [ToolKind.Shovel]: ItemId.StoneShovel };
 
 /** 채집 덤의 레벨이 어느 분류의 해금인지. */
 const PERK_CAT: Partial<Record<number, CatId>> = { [GATHER_FX.HIDE_AT]: 'butcher', [GATHER_FX.ORE_AT]: 'gather', [GATHER_FX.CLAW_AT]: 'butcher', [GATHER_FX.RARE_AT]: 'butcher', [GATHER_FX.BOSS_AT]: 'butcher', [GATHER_FX.DOUBLE_AT]: 'gather', [GATHER_FX.BIG_AT]: 'butcher' };
@@ -198,12 +202,12 @@ export abstract class SimGathering extends SimCore {
     this.guideFlags.add('gathered');
     const g = this.getPlayer(playerId)?.gather;
     const items = g && this.gatherInfo(g, playerId)?.items, y = items && sureOf(items).find((o) => o.id === id && leftOf(o, g.got) > 0);
-    if (!g || !items || !y || g.pick === id) return false;
+    if (!g || !items || !y || g.pick === id || this.making(playerId)) return false;
     const lock = this.gatherLock(y, playerId);
     if (lock?.endsWith('칸')) { this.emitToast(`${getItemDefinition(id).displayName}: 스킬 창에서 ${lock.slice(0, -2)}을(를) 배워야 캘 수 있어요.`, playerId); return false; }
     if (lock) { this.emitToast(`${getItemDefinition(id).displayName}: ${lock}${/[삽칼]$/.test(lock) ? '이' : '가'} 있어야 캘 수 있어요. C의 ‘골라 만들기’에서 만들어요.`, playerId); return false; }
     g.pick = id;
-    g.left = g.total = unitSeconds(items, g.base);
+    g.left = g.total = unitSeconds(g.base);
     return true;
   }
 
@@ -223,8 +227,8 @@ export abstract class SimGathering extends SimCore {
     if (p.gather?.carcass === body.id) this.pickNext(p);
     else {
       const slot = this.toolSlotFor(p, { tool: ToolKind.Knife }), knife = slot < 0 ? null : toolFor(p.inventory.getSlot(slot));
-      const cut = knife ? Math.max(0.5, Math.min(1.5, (getItemDefinition(ItemId.StoneKnife).miningPower / Math.max(1, knife.power)) * knife.pace)) : 1;
-      this.beginGather(p, body.id, null, TileObjectType.None, GATHER.CARCASS_SECONDS * cut * this.gatherPace(p) * (1 - this.perk('butcher', 0, p.id)));
+      const haste = knife ? toolHaste(getItemDefinition(ItemId.StoneKnife).miningPower, knife.power, knife.pace) : 1;
+      this.beginGather(p, body.id, null, TileObjectType.None, GATHER.UNIT_SECONDS * haste * this.gatherPace(p) * (1 - this.perk('butcher', 0, p.id)));
     }
     return true;
   }
@@ -236,9 +240,9 @@ export abstract class SimGathering extends SimCore {
     const current = p.gather?.tile;
     if (current && current.x === target.x && current.y === target.y && current.layer === target.layer) { this.pickNext(p); return true; }
     const slot = this.toolSlotFor(p, { tool: toolOf(object), tier: getObjectDefinition(object).requiredToolTier }), tool = slot < 0 ? null : toolFor(p.inventory.getSlot(slot));
-    const hits = Math.ceil(tile.objectHp / Math.max(10, (tool ? digPower(object, tool.power, tool.kind) : 10) * (p.foodBuff === 'pie' ? PIE_MINING_MULT : 1)));
-    const seconds = Math.min(GATHER.MAX_SECONDS, Math.max(GATHER.MIN_SECONDS, hits * p.swingInterval * (tool?.pace ?? 1)));
-    this.beginGather(p, null, { ...target }, object, seconds * this.gatherPace(p) * (1 - this.perk('gather', 0, p.id)) * (p.inventory.countOf(ItemId.SwiftGloves) > 0 ? GLOVES_COOLDOWN_MULT : 1));
+    const starter = tool && STARTER_TOOLS[tool.kind];
+    const haste = (tool && starter ? toolHaste(getItemDefinition(starter).miningPower, tool.power, tool.pace) : 1) / (p.foodBuff === 'pie' ? PIE_MINING_MULT : 1);
+    this.beginGather(p, null, { ...target }, object, GATHER.UNIT_SECONDS * haste * this.gatherPace(p) * (1 - this.perk('gather', 0, p.id)) * (p.inventory.countOf(ItemId.SwiftGloves) > 0 ? GLOVES_COOLDOWN_MULT : 1));
     return true;
   }
 
@@ -286,7 +290,7 @@ export abstract class SimGathering extends SimCore {
     if (!picked || leftOf(picked, g.got) <= 0 || this.gatherLock(picked, p.id)) { g.pick = null; return; }
     g.left -= dt;
     if (g.left > 0) return;
-    g.left = g.total = unitSeconds(items, g.base);
+    g.left = g.total = unitSeconds(g.base);
     if (body) this.takeFromBody(p, body, picked, items);
     else {
       const at = g.tile!, slot = this.toolSlotFor(p, picked);

@@ -169,6 +169,8 @@ export class Stage1Hud extends HudRaidReport {
     this.renderPrompt(sim);
     this.renderGather(sim);
     this.workBubbles.update(sim, this.showFullMap);
+    // 만들기 시작하면 창을 닫아 만드는 모습을 보여 준다. 다시 열어 이어서 맡길 수는 있다.
+    if (this.making.update(sim, this.hasBlockingPanel()) && this.showMenu) this.closePanels();
     this.renderStatus(sim);
     this.renderThreatBanner(sim);
     this.renderSignalInspector(sim, signalTarget);

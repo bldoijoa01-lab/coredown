@@ -10,7 +10,7 @@ import { TileObjectType, TRUNK, isTrunk } from '../../world/types';
 import { PET } from '../pets';
 import { withParticle } from '../bosses';
 import { COMBAT_FX, SKILLS, SKILL_IDS, type SkillId } from '../skills';
-import { PlayerState, type PlayerInputState } from '../playerState';
+import { PlayerState, type PlayerInputState, stillInput } from '../playerState';
 import { DASH_BOOTS_MULT } from '../relics';
 import { TOOL_GEAR_FX } from '../tools';
 import { type MeleeSwingEvent, angleDiff, CLAIM_LAG, WALLS } from './shared';
@@ -19,6 +19,7 @@ import { SimBosses } from './bosses';
 /** 이동·구르기와 전투 기술. */
 export abstract class SimMovement extends SimBosses {
   protected updateMovementAndDashFor(p: PlayerState, dt: number, input: PlayerInputState): void {
+    if (this.making(p.id)) input = stillInput(input);
     if (p.dashCooldownTimer > 0) {
       p.dashCooldownTimer = Math.max(0, p.dashCooldownTimer - dt);
     }

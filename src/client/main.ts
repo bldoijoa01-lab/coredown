@@ -15,6 +15,7 @@ import './ui/styles.css';
 import {
   BALANCE,
   createEmptyInput,
+  stillInput,
   GamePhase,
   MILESTONE_MESSAGES,
   PlaytestRecorder,
@@ -1108,7 +1109,7 @@ async function bootstrap(): Promise<void> {
     lastTime = now;
 
     const sim = transport.getSimulation();
-    const { input: polled, hotkeys, touchInteract } = input.poll(
+    const { input: raw, hotkeys, touchInteract } = input.poll(
       dt,
       (cx, cy) => renderer.screenToWorld(cx, cy),
       sim.player.x + 1,
@@ -1116,6 +1117,9 @@ async function bootstrap(): Promise<void> {
       (facing, kind) => keyboardAim(sim, facing, kind),
     );
 
+    // 손으로 만드는 동안에는 둘러보기만 한다.
+    const busy = inSession && !!sim.making(), polled = busy ? stillInput(raw) : raw;
+    if (busy) walk.cancel();
     // 렌치는 상호작용이 철거라서, 자동으로 가까운 설비를 고르지 않는다.
     const autoAim = touchInteract && getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind !== ToolKind.Wrench
       ? nearestInteractable(sim) ?? nearestGatherable(sim, KEY_GATHER_RANGE) : null;

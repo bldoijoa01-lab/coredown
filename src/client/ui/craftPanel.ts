@@ -1,4 +1,4 @@
-import { BENCH_NAMES, BUILDINGS, BUILD_SECONDS, DIRECT_BUILDINGS, DRAG_BUILDINGS, ItemCategory, getItemDefinition, type GameSimulation, type ItemId } from '../../core';
+import { BENCH_NAMES, BUILDINGS, BUILD_SECONDS, DIRECT_BUILDINGS, DRAG_BUILDINGS, ItemCategory, findBuilding, getItemDefinition, type GameSimulation, type ItemId } from '../../core';
 import { isRecipeRevealed, nextMaterial } from '../../core/items/recipeReveal';
 import { findEntry, itemEntryId } from './handbookData';
 import { getItemIconUrl } from './pixelUiSprites';
@@ -160,7 +160,7 @@ function detail(sim: GameSimulation, e: CraftEntry, on: CraftActions): HTMLEleme
   help.setAttribute('aria-label', `${e.name} 안내서에서 보기`);
   help.onclick = () => on.help(e.item);
   title.append(help);
-  const facts = el('div', 'craft-facts', [e.seconds ? `${time(e.seconds)} 걸려요` : '바로 만들어요', e.note].filter(Boolean).join(' · '));
+  const facts = el('div', 'craft-facts', [e.seconds ? `${time(e.seconds)} 걸려요${e.group === 'building' ? '' : ' · 만드는 동안 못 움직여요'}` : '바로 만들어요', e.note].filter(Boolean).join(' · '));
   box.append(stand, title, facts);
 
   if (orders.length) {
@@ -205,7 +205,8 @@ export function updateCraftProgress(root: HTMLElement, sim: GameSimulation): voi
   const stand = root.querySelector<HTMLElement>('.craft-stand[data-order]');
   if (!stand) return;
   const id = stand.dataset.order!, orders = sim.nights?.orders ?? [];
-  const jobs = sim.workJobs();
+  const hand = sim.handOrders().some((o) => o.id === id);
+  const own = sim.making(), jobs = hand ? own ? [{ order: own, helpers: [] }] : [] : sim.workJobs();
   const job = jobs.find((j) => j.order.id === id && j.order.owner === sim.player.id);
   const mine = orders.filter((o) => o.id === id && o.owner === sim.player.id).length;
   const done = job ? orderDone(sim, job.order) : 0;
@@ -218,10 +219,10 @@ export function updateCraftProgress(root: HTMLElement, sim: GameSimulation): voi
   });
   const wait = root.querySelector('.craft-wait');
   if (!wait) return;
-  const waiting = orders.filter((o) => !jobs.some((j) => j.order === o));
+  const waiting = (hand ? sim.handOrders() : orders.filter((o) => findBuilding(o.id))).filter((o) => !jobs.some((j) => j.order === o));
   const ahead = jobs.length + waiting.findIndex((o) => o.id === id && o.owner === sim.player.id);
   const speed = job?.helpers.length ? sim.helpSpeed : 1;
   const text = !job ? (jobs.length ? `앞에 ${Math.max(1, ahead)}개 기다려요` : '제작소가 없어 멈췄어요')
-    : `${time(Math.max(0, job.order.left / speed))} 남음${job.helpers.length ? ' · 거드는 중' : ' · 곁에 있으면 빨라요'}${mine > 1 ? ` · ${mine}개` : ''}`;
+    : `${time(Math.max(0, job.order.left / speed))} 남음${job.helpers.length ? ' · 거드는 중' : hand ? '' : ' · 곁에 있으면 빨라요'}${mine > 1 ? ` · ${mine}개` : ''}`;
   if (wait.textContent !== text) wait.textContent = text;
 }

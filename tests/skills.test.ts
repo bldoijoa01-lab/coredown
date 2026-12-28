@@ -1,3 +1,4 @@
+import { finishMaking } from './helpers/craft';
 import { setLevel } from './statHelper';
 import { describe, expect, it } from 'vitest';
 import { GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, createEmptyInput, createTileWithObject, CAT_IDS, CAT_TOP, adoptSoloSave, bookKey, catXpFor, cookLevelOf, deserializeSimulation, findBuilding, movedXp, serializeSimulation, statLevelOf, statXpFor, levelXpFor } from '../src/core';
@@ -232,6 +233,7 @@ describe('요리', () => {
       sim.stock.clear(); sim['addStock'](ItemId.Mushroom, 50); sim.player.inventory.addItem(ItemId.Mushroom, 20);
       const before = sim.catXp('cook');
       expect(sim.tryAssemble('stew', [ItemId.Mushroom, ItemId.Mushroom])).toBe(true);
+      finishMaking(sim);
       expect(sim.catXp('cook')).toBeGreaterThanOrEqual(before);
       return sim.player.inventory.getSlotsSnapshot().find((s) => s.id === ItemId.Stew)!;
     };

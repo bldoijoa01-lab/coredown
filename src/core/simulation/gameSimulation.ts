@@ -10,7 +10,7 @@ import { isFirstDay } from './firstDay';
 import { nextPrologueWave } from './prologue';
 import { createTileWithObject } from '../world/worldGenerator';
 import { NEST_MODIFIERS } from './nestCatalog';
-import { HOTBAR_SLOT_COUNT, PlayerState, createEmptyInput, type PlayerInputState } from './playerState';
+import { HOTBAR_SLOT_COUNT, PlayerState, createEmptyInput, stillInput, type PlayerInputState } from './playerState';
 import { GLOVES_COOLDOWN_MULT } from './relics';
 import { GamePhase, type WaveWarningEvent, isStorageObject, isPlayerBuiltStructure, TRAPS } from './sim/shared';
 import { SimEnemies } from './sim/enemies';
@@ -99,7 +99,7 @@ export class GameSimulation extends SimEnemies {
     }
 
     for (const p of connected) {
-      const inp = inputs.get(p.id) ?? createEmptyInput(p.selectedHotbarIndex);
+      const raw = inputs.get(p.id) ?? createEmptyInput(p.selectedHotbarIndex), inp = this.making(p.id) ? stillInput(raw) : raw;
       if (inp.moveX || inp.moveY) this.guideFlags.add('move');
       if (inp.dashPressed && p.dashCooldownTimer <= 0 && p.isAlive) {
         this.guideFlags.add('dash');

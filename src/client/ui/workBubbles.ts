@@ -1,9 +1,24 @@
-import { tileKey, type GameSimulation } from '../../core';
+import { tileKey, type GameSimulation, type WorkOrder } from '../../core';
 import { growingItem } from './craftPanel';
 import { play } from './play';
 import { orderDone, workStage, WORK_STAGES } from './workStages';
 
 interface Bubble { el: HTMLElement; x: number; y: number; id: string; owner: string; left: number; gone: number }
+
+interface Work { key: string; x: number; y: number; top: number; order: WorkOrder; helped: boolean }
+
+/** 제작소가 만드는 건물과, 동료가 손으로 만드는 물건. 내가 만드는 것은 MakingPanel이 보여 준다. */
+function* jobsOf(sim: GameSimulation): Iterable<Work> {
+  for (const { at, order, helpers } of sim.workJobs()) {
+    if (at.layer !== sim.player.layer) continue;
+    const { x, y } = sim.buildingCenter(at);
+    yield { key: tileKey(at), x, y, top: y - (sim.world.getTile(at).size?.h ?? 1) / 2 - 0.9, order, helped: helpers.length > 0 };
+  }
+  for (const p of sim.getConnectedPlayers()) {
+    const order = p.id !== sim.localPlayerId && p.layer === sim.player.layer ? sim.making(p.id) : null;
+    if (order) yield { key: `hand:${p.id}`, x: p.x, y: p.y, top: p.y - 1.9, order, helped: true };
+  }
+}
 
 /** 일하는 제작소 위에 만들어지는 물건이 차오르는 모습을 띄운다. */
 export class WorkBubbles {
@@ -12,12 +27,12 @@ export class WorkBubbles {
 
   public update(sim: GameSimulation, hidden: boolean): void {
     const now = performance.now(), live = new Set<string>();
-    for (const job of hidden ? [] : sim.workJobs()) {
-      const { x, y } = sim.buildingCenter(job.at);
-      if (job.at.layer !== sim.player.layer || Math.hypot(x - sim.player.x, y - sim.player.y) > 14) continue;
-      const item = sim.orderSpec(job.order.id)?.item;
+    for (const work of hidden ? [] : jobsOf(sim)) {
+      const { x, y, order } = work;
+      if (Math.hypot(x - sim.player.x, y - sim.player.y) > 14) continue;
+      const item = sim.orderSpec(order.id, order)?.item;
       if (item === undefined) continue;
-      const key = tileKey(job.at), { id, owner, left } = job.order;
+      const { id, owner, left } = order, key = work.key;
       live.add(key);
       let b = this.shown.get(key);
       // 다음 예약으로 넘어갔으면 앞의 것은 완성된 것이다.
@@ -35,10 +50,10 @@ export class WorkBubbles {
         b = { el, x, y, id, owner, left, gone: 0 };
         this.shown.set(key, b);
       }
-      b.left = left; b.x = x; b.y = y - (sim.world.getTile(job.at).size?.h ?? 1) / 2 - 0.9;
-      const done = orderDone(sim, job.order);
+      b.left = left; b.x = x; b.y = work.top;
+      const done = orderDone(sim, order);
       b.el.style.setProperty('--done', done.toFixed(3));
-      b.el.classList.toggle('helped', job.helpers.length > 0);
+      b.el.classList.toggle('helped', work.helped);
       const text = WORK_STAGES[workStage(done)], label = b.el.querySelector('span:last-child')!;
       if (label.textContent !== text) label.textContent = text;
     }

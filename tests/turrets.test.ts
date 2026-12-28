@@ -1,3 +1,4 @@
+import { finishMaking } from './helpers/craft';
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/core';
 import { giveKits } from './helpers/kits';
@@ -198,6 +199,7 @@ describe('overhaul stage 4: turrets', () => {
     expect(seconds).toBeLessThanOrEqual((core.BALANCE.DAY_CYCLE_SECONDS - core.NIGHT.SECONDS) / 3);
     sim['nearStations'] = () => new Set(['workshop']);
     for (let i = 0; i < 4; i++) expect(sim.tryCraft('turret_rounds')).toBe(core.CraftResult.Success);
+    finishMaking(sim);
     expect(sim.player.inventory.countOf(core.ItemId.TurretRounds)).toBe(80);
   });
 });
