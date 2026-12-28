@@ -2378,7 +2378,8 @@ button.dawn-card:active { transform:translateY(-4px); }
 .me-cat.mine { box-shadow:inset 3px 0 #ffdb75; }
 
 /* 코어 창: 맵의 코어와 같은 색의 얇은 틀(그림은 storageArt.ts). 위에 상태, 아래에 갈래 하나. */
-.side-modal > .core-console { width:276px; min-width:0; padding:3px 9px 9px; display:flex; flex-direction:column; gap:9px; color:#eafcfc;
+.side-modal:has(.core-console) { left:50%; top:50%; right:auto; bottom:auto; transform:translate(-50%,-50%); z-index:24; }
+.side-modal > .core-console { width:min(760px, calc(100vw - 16px)); max-height:min(520px, calc(100dvh - 16px)); box-sizing:border-box; overflow:hidden; min-width:0; padding:6px 12px 12px; display:flex; flex-direction:column; gap:9px; color:#eafcfc;
   border:12px solid transparent; border-image:var(--store-core) 12 / 12px round; background:var(--fill-core) padding-box; image-rendering:pixelated; filter:drop-shadow(0 4px 0 #050b0e80); scrollbar-width:thin; scrollbar-color:#5f8790 transparent; }
 .core-console > * { flex:none; }
 .core-console button { font:inherit; color:#eafcfc; cursor:pointer; touch-action:manipulation; border:0; }
@@ -2387,21 +2388,23 @@ button.dawn-card:active { transform:translateY(-4px); }
 .core-console .panel-header > span::before { content:''; display:inline-block; width:6px; height:9px; margin:0 10px 0 3px; background:#4fe3ee; box-shadow:0 0 0 3px #101a22; }
 .core-level { font-weight:400; color:#8ff5fa; margin-left:4px; }
 .core-console .panel-header button { width:27px; height:27px; padding:0; font-size:13px; background:var(--hole-core) 0 0 / 100% 100%; }
-.core-vitals { display:grid; grid-template-columns:1fr auto; gap:3px 9px; align-items:center; }
-.core-meter { grid-column:1; position:relative; height:18px; background:#08151b; box-shadow:0 0 0 2px #101a22; font-size:11px; line-height:18px; text-align:center; font-variant-numeric:tabular-nums; text-shadow:0 1px #08151b; }
+.core-vitals { display:flex; gap:9px; align-items:center; }
+.core-meter { flex:1; position:relative; height:21px; background:#08151b; box-shadow:0 0 0 2px #101a22; font-size:12px; line-height:21px; text-align:center; font-variant-numeric:tabular-nums; text-shadow:0 1px #08151b; }
 .core-meter i { position:absolute; inset:0 auto 0 0; background:#b8583f; box-shadow:inset 0 3px #ffffff30; }
 .core-meter.barrier i { background:#2f7fa6; }
 .core-meter span { position:relative; }
-.core-vitals small { grid-column:1; font-size:11px; color:#a9cdd0; }
-.core-console .core-shield { grid-column:2; grid-row:1 / span 3; width:66px; min-height:54px; display:grid; justify-items:center; align-content:center; gap:3px; padding:3px; font-size:11px; background:var(--hole-core) 0 0 / 100% 100%; }
+.core-vitals small { font-size:12px; color:#a9cdd0; white-space:nowrap; }
+.core-console .core-shield { min-height:33px; display:flex; align-items:center; gap:6px; padding:3px 12px; font-size:12px; white-space:nowrap; background:var(--hole-core) 0 0 / 100% 100%; }
 .core-shield img { width:21px; height:21px; image-rendering:pixelated; }
 .core-shield:disabled { color:#7fa0a5; } .core-shield:disabled img { opacity:.4; }
 .core-console .core-shield.on { color:#8ff5fa; box-shadow:inset 0 0 0 3px #4fe3ee; }
-.core-tabs { display:flex; gap:3px; box-shadow:0 3px #101a22; }
-.core-console .core-tabs button { position:relative; flex:1; min-height:30px; padding:3px 0 6px; font-size:12px; color:#a9cdd0; background:#08151b80; }
-.core-console .core-tabs button.on { color:#eafcfc; background:#08151be6; box-shadow:inset 0 -3px #4fe3ee; }
-.core-tabs button.dot::after { content:''; position:absolute; right:6px; top:6px; width:6px; height:6px; background:#ffdb75; }
-.core-body { display:flex; flex-direction:column; gap:9px; }
+.core-console > .core-columns { flex:1 1 auto; min-height:0; display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); grid-template-rows:minmax(0,1fr); gap:9px; }
+.core-column { min-height:0; display:flex; flex-direction:column; gap:9px; padding:9px; background:#08151b66; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#5f8790 transparent; }
+.core-column > * { flex:none; }
+.core-column h3 { margin:0; padding-bottom:6px; font-size:13px; font-weight:400; color:#eafcfc; box-shadow:inset 0 -3px #4fe3ee66; }
+@media (max-width: 640px) { .core-console > .core-columns { display:flex; flex-direction:column; overflow-y:auto; } .core-column { flex:none; overflow:visible; } }
+/* 창이 가운데를 쓰는 동안 단축바와 키 안내는 숨긴다. */
+#hud-root:has(.core-console) :is(.bottom-dock, .key-guide) { visibility:hidden; }
 .stock-grid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:3px; }
 .core-console .stock-item { position:relative; height:60px; min-width:0; padding:4px 2px 3px; display:grid; justify-items:center; align-content:space-between; isolation:isolate; background:none; }
 .stock-item::before { content:''; position:absolute; inset:0; z-index:-1; border:6px solid transparent; border-image:var(--hole-core) 6 fill / 6px stretch; }
@@ -2434,4 +2437,4 @@ button.dawn-card:active { transform:translateY(-4px); }
 .focus-row small { display:block; margin-top:3px; font-size:11px; line-height:1.5; color:#b9d6d6; word-break:keep-all; }
 .focus-row .btn { flex:none; }
 .core-console .focus-row .btn, .core-console .focus-go { padding:6px 9px; font-size:12px; border-image:none; background:#2f6f7a; box-shadow:inset 0 -3px #1d4650; }
-@media (pointer: coarse) { .side-modal > .core-console .panel-header button { width:39px; height:39px; margin:-6px 0; } .core-console .core-tabs button { min-height:42px; } .core-console .core-go { min-height:45px; } }
+@media (pointer: coarse) { .side-modal > .core-console .panel-header button { width:39px; height:39px; margin:-6px 0; } .core-console .core-go { min-height:45px; } }
