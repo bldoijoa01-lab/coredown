@@ -148,6 +148,8 @@ async function bootstrap(): Promise<void> {
     if (!profile.voice) narrator.stop();
   };
   /** 컷신의 대사를 읽는다. 말하는 이가 없으면 나레이션이다. */
+  /** 배 안의 무전기에서 마지막 교신이 흐르는 중. */
+  let tapeOn = false;
   const tellLine = (text: string, who: string): void => narrator.say(text, castOf(who), true);
   applySettings();
   const session = document.createElement('dialog');
@@ -676,11 +678,13 @@ async function bootstrap(): Promise<void> {
       onRadioLost: () => sfx.playRadioLost(),
       onStory: (cue) => story.tell(cue),
       isStoryTelling: () => story.telling || (!training && transport.getSimulation().player.layer > 0),
-      onCabinLine: (text, who) => { if (text) narrator.say(text, who, true); else narrator.stop(); },
+      onCabinLine: (text, who) => { if (text) narrator.say(text, who, true); else { narrator.stop(); if (tapeOn) sfx.stopIntro(); tapeOn = false; } },
       onCabin: (id) => {
+        if (tapeOn) sfx.stopIntro();
+        tapeOn = id === 'radio';
         if (id === 'helm') { renderer.flight.nudge(); sfx.playCabin('groan'); }
         else if (id === 'kettle') sfx.playCabin('sip');
-        else if (id === 'radio') sfx.playRadio();
+        else if (id === 'radio') sfx.playIntroBeat('tape');
         else if (id === 'supply') sfx.playCabin('rummage');
       },
     },
@@ -834,6 +838,7 @@ async function bootstrap(): Promise<void> {
   /** 구조선에서 처음 눈을 뜬다. */
   const playBoarding = () => {
     cinematic = true;
+    let seen = '';
     sfx.unlock();
     playIntroCutscene(hudRoot, !profile.shake, {
       onLine: tellLine,
@@ -841,8 +846,9 @@ async function bootstrap(): Promise<void> {
       onBeat: (id, more, shot) => {
         if (shot === 'pad' || shot === 'depart') { sfx.stopIntro(); sfx.playIntroBeat('launch'); }
         else if (shot === 'space' || shot === 'crew') { sfx.stopIntro(); sfx.playIntroBeat('cruise'); }
-        else if (shot === 'tape') sfx.stopIntro();
+        else if (shot === 'tape') { if (seen !== shot) { sfx.stopIntro(); sfx.playIntroBeat('tape'); } }
         else if (!shot && !more) sfx.playIntroBeat('cruise');
+        seen = shot ?? '';
         if (id === 'wake') arrive();
       },
       onFinish: () => { cinematic = false; narrator.stop(); sfx.stopIntro(); hud.replayRadio(); },
