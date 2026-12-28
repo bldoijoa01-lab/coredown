@@ -2258,6 +2258,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 .job-box h2 { margin:0; font-size:17px; font-weight:400; }
 .job-box p { margin:6px 0 14px; font-size:12px; line-height:1.6; color:#e6cfa6; word-break:keep-all; }
 .job-list { display:grid; justify-content:center; gap:10px; }
+.job-list.two { grid-template-columns:repeat(2, 250px); }
 .job-list.three { grid-template-columns:repeat(3, 176px); }
 .job-list.all { grid-template-columns:repeat(6, 124px); gap:6px; }
 .job-card { display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 10px 13px; font:inherit; color:inherit; text-shadow:inherit; border:0; border-bottom:3px solid #6d5a3c; background:linear-gradient(#0a0c10b0, #1b150eb8); cursor:pointer; touch-action:manipulation; transition:transform .15s, background .15s; }
@@ -2337,7 +2338,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 @media (pointer: coarse) { .bag-stat { min-height:40px; } }
 @media (max-width: 860px), (max-height: 600px) { .skill-panel { padding:3px; } .skill-panel .job-box { height:calc(100dvh - 6px); max-height:calc(100dvh - 6px); padding:0 6px; border-width:8px; } .skill-panel header { margin-bottom:4px; } .skill-panel .job-box footer { margin-top:4px; } .able-row { padding:3px 8px; gap:8px; } }
 @media (pointer: coarse) { :is(.job-box, .job-pick) footer button, .me-job.pick { min-height:44px; } }
-@media (max-width: 860px) { .job-list.three { grid-template-columns:repeat(3, minmax(0, 1fr)); } .job-list.all { grid-template-columns:repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .job-list.two { grid-template-columns:repeat(2, minmax(0, 250px)); } .job-list.three { grid-template-columns:repeat(3, minmax(0, 1fr)); } .job-list.all { grid-template-columns:repeat(6, minmax(0, 1fr)); } }
 @media (max-height: 520px) { .job-panel { padding-bottom:10px; } .job-pick p { margin:3px 0 8px; } .job-pick .job-note, .job-pick footer { margin-top:7px; } .job-card { padding:7px 8px 8px; } .job-card i { font-size:17px; } .job-box p { margin:4px 0 8px; } .job-box footer { margin-top:8px; } }
 
 /* 포탑 특화 고르기와 걸작 표시 */

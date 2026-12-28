@@ -408,6 +408,9 @@ export class WebSocketTransport implements IGameTransport {
   public requestBook(act: 'learn' | 'cancel' | 'forget', id: string): void {
     this.sendAction({ type: 'book', act, id });
   }
+  public requestShipBase(choice: 'here' | 'carry'): void {
+    this.sendAction({ type: 'ship_base', choice });
+  }
   public requestChooseJob(job: string): void {
     this.sendAction({ type: 'choose_job', job });
   }

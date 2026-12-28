@@ -66,7 +66,7 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
   const at = { x: coord.x + 0.5, y: coord.y, title: locker !== null ? `🧰 ${LOCKERS[locker]!.name}` : buildingFor(object, sim.buildingMod(coord)?.kind)?.name ?? def.displayName, items: [] as Prompt['items'] };
   const shipIdle = sim.hasShipBase && !sim.coreCoord;
   const isShip = object === TileObjectType.ShipWreck || object === TileObjectType.WreckHull || object === TileObjectType.SurveyedWreck;
-  let action = shipIdle && isShip ? '비상 기지 가동' : ACTIONS[object];
+  let action = shipIdle && isShip ? '기지 자리 고르기' : ACTIONS[object];
   // 다친 건물은 우클릭을 누르고 있으면 고쳐진다. 코어는 누르는 순간 창도 열린다.
   const tile = sim.world.getTile(coord);
   const [hp, maxHp] = object === TileObjectType.Core && sim.coreState ? [sim.coreState.hp, sim.coreState.maxHp] : [tile.objectHp, tile.objectMaxHp];

@@ -25,6 +25,7 @@ export * from './simulation/lessons';
 export * from './simulation/skillBook';
 export * from './simulation/skillCats';
 export * from './simulation/abilities';
+export * from './simulation/baseSite';
 export * from './simulation/bosses';
 export * from './simulation/wildlife';
 export * from './simulation/pets';

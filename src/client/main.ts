@@ -1120,6 +1120,7 @@ async function bootstrap(): Promise<void> {
       frameInput = { ...frameInput, interactPressed: !!gift, primaryPressed: false, primaryHeld: false, ...(gift ? { aimWorldX: gift.x, aimWorldY: gift.y } : {}) };
     }
     if (inSession && frameInput.interactPressed && !cinematic) hud.pressDodam(sim, frameInput.aimWorldX, frameInput.aimWorldY);
+    if (inSession && frameInput.interactPressed && !cinematic && hud.pressShip(sim, frameInput.aimWorldX, frameInput.aimWorldY)) frameInput = { ...frameInput, interactPressed: false };
     if (inSession && !sim.inCabin()) frameInput = clickToGather(sim, frameInput);
     // 건물을 들고 있으면 놓을 자리를 미리 보여 준다.
     const holding = inSession ? buildingForItem(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id) : undefined;

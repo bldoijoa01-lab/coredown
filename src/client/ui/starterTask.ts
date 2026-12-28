@@ -1,4 +1,4 @@
-import { CORE_UPGRADE_COSTS, ItemId, LESSON, type LessonStep, findBuilding, getItemDefinition, nextPrologueWave, PROLOGUE_START, prologueWaveFlag, type FirstNightAct } from '../../core';
+import { CORE_OUT, CORE_UPGRADE_COSTS, ItemId, LESSON, type LessonStep, findBuilding, getItemDefinition, nextPrologueWave, PROLOGUE_START, prologueWaveFlag, type FirstNightAct } from '../../core';
 
 /** 불시착한 개척자에게 관제사가 무전으로 지금 할 일 하나만 알려 준다. */
 export const RADIO_CALLER = '관제사 도담';
@@ -138,6 +138,11 @@ function landingTask(s: StarterState, total: number): StarterTask {
   const fall = '찾았다! 여기가 네 구조선 본체야. 신호를 맞고도 코어는 살아 있어.';
   const radio = (order: number, title: string, how: string): StarterTask => ({ step: order, total, title, how, materials: [], craft: false });
   const crates = s.crates ?? 0;
+  if (s.flags.has(CORE_OUT)) {
+    return radio(3, '기지 자리 고르기', s.count(ItemId.CoreKit) > 0
+      ? '코어를 뽑아 들었네! 이제 네가 고르는 거야. 나무랑 바위가 가깝고 놈들이 한쪽으로만 올 만한 곳이면 더 좋아. 마음에 들면 코어를 손에 들고 빈 땅을 눌러. 급할 건 없어. 세우기 전엔 해가 안 져.'
+      : '동료가 코어를 들고 나갔어. 같이 다니면서 기지 자리를 골라 봐. 마음이 바뀌면 함선을 우클릭해서 여기에 켜도 돼.');
+  }
   if (!s.moved) return radio(1, '몸부터 움직여 보기', `${fall} WASD로 움직여 봐.`);
   if (crates > 0) {
     return {
@@ -145,7 +150,7 @@ function landingTask(s: StarterState, total: number): StarterTask {
       materials: [{ name: '화물 상자', have: CRATE_COUNT - crates, need: CRATE_COUNT }],
     };
   }
-  return radio(3, '함선을 기지로 바꾸기', `이 함선은 다시 못 날아. 그래도 코어를 켜면 그 둘레에선 신호가 막혀서 기계가 돌아가. 함선을 가리키고 우클릭을 눌러. 그대로 비상 기지로 접힐 거야.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
+  return radio(3, '함선을 기지로 바꾸기', `이 함선은 다시 못 날아. 그래도 코어를 켜면 그 둘레에선 신호가 막혀서 기계가 돌아가. 함선을 가리키고 우클릭을 눌러. 여기서 바로 켜도 되고, 코어만 들고 가서 마음에 드는 데 세워도 돼.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
 }
 
 /** 도담이 말하는 사이에 다 주웠을 때 먼저 하는 말. */
@@ -230,7 +235,7 @@ function teamTask(s: StarterState): StarterTask | null {
   if (got.some((t) => !t.have)) {
     return { step: 5, total, title: '첫 도구 셋 갖추기', how: '곡괭이는 돌, 벌목 도끼는 목재, 칼은 가죽. C를 눌러 ‘골라 만들기’에서 만들어. 재료는 상자랑 창고에 있어.', materials: got, craft: true };
   }
-  return taskOf(s, 5, total, '해 지기 전에 재료 모으기', '함선 옆 붉은 크리스탈을 캐 둬. 내일 이걸로 기지를 올리면 대포가 열려. 첫 밤은 약하니까 창으로 막을 수 있어.', CORE_UPGRADE_COSTS[2]);
+  return taskOf(s, 5, total, '해 지기 전에 재료 모으기', '기지 가까이의 붉은 크리스탈을 캐 둬. 내일 이걸로 기지를 올리면 대포가 열려. 첫 밤은 약하니까 창으로 막을 수 있어.', CORE_UPGRADE_COSTS[2]);
 }
 
 export interface GrowthState {

@@ -376,6 +376,10 @@ export class GameSimulation extends SimEnemies {
         this.closeModals(p.id);
         this.activateShipBase(p); return;
       }
+      if (this.hasShipBase && (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.WreckHull)) {
+        this.closeModals(p.id);
+        this.emitToast('함선 AI · 코어를 옮겨 간 빈 함선이에요. 이제 아무것도 남아 있지 않아요.', p.id); return;
+      }
       if (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.AncientTerminal || aimedObj === TileObjectType.SurveyedWreck || aimedObj === TileObjectType.SurveyedTerminal) {
         this.closeModals(p.id);
         this.interactLandmark(p, aimed, aimedObj); return;

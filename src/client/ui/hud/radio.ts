@@ -78,7 +78,7 @@ export abstract class HudRadio extends HudState {
     const task = lesson ?? (sim.player.layer > 0 ? null : (lost ? word(cut ? '신호 없음' : '도담의 교신', cut ? '치직…… 치지직……' : LOST_WORDS[lost.at]!) : null) ?? (heard ? word(heard.title, heard.line) : null) ?? alarm ?? (hush ? word(...hush) : null) ?? early ?? handover);
     this.radioLater = !early && !lesson && !lost && !heard;
     this.radioStory = !!lesson || !!hush || !!lost || !!heard;
-    this.starterCard.hidden = !task || this.jobPanel.isOpen || this.skillPanel.isOpen || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
+    this.starterCard.hidden = !task || this.jobPanel.isOpen || this.basePanel.isOpen || this.skillPanel.isOpen || this.dawnPanel.isOpen || this.showMenu || this.showFullMap || this.hasOpenFacility();
     const now = performance.now(), kind = !task ? '' : lesson ? 'lesson' : lost ? 'lost' : heard ? 'heard' : task === early ? 'early' : '', was = this.radioTask, cabin = sim.inCabin();
     if (now < this.radioDoneUntil) return;
     // 도담이 아직 말하는 중인지. 소리를 끈 사람에게는 읽을 틈을 준다.

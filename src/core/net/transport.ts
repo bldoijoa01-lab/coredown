@@ -23,6 +23,8 @@ export interface IGameTransport {
   requestCraft(recipeId: string): CraftResult;
   requestAssemble(type: string, mats: readonly ItemId[], lvs: readonly number[], name?: string, extra?: Forge['extra']): void;
   requestChooseJob(job: string): void;
+  /** 함선에 기지를 켜거나 코어를 꺼낸다. */
+  requestShipBase(choice: 'here' | 'carry'): void;
   requestBook(act: 'learn' | 'cancel' | 'forget', id: string): void;
   requestAbility(act: 'add' | 'reset', id?: AbilityId): void;
   requestSkipLesson(): void;
@@ -132,6 +134,9 @@ export class LocalTransport implements IGameTransport {
 
   public requestBook(act: 'learn' | 'cancel' | 'forget', id: string): void {
     this.sim.tryBook(act, id);
+  }
+  public requestShipBase(choice: 'here' | 'carry'): void {
+    this.sim.tryShipBase(choice);
   }
   public requestChooseJob(job: string): void {
     this.sim.tryChooseJob(job);
