@@ -1,3 +1,4 @@
+import { finishMaking } from './helpers/craft';
 import { describe, expect, it } from 'vitest';
 import { setLevel } from './statHelper';
 import {
@@ -80,7 +81,7 @@ describe('재료 레벨', () => {
     const loaded = reload(sim);
     expect(loaded.stock.countAt(ItemId.Wood, 4)).toBe(5);
     expect(loaded.player.inventory.countOf(ItemId.Stone, 3)).toBe(6);
-    loaded['tickWorkshops'](30);
+    finishMaking(loaded);
     expect(loaded.stock.countAt(ItemId.Plank, 4)).toBe(2);
   });
 });
@@ -91,7 +92,7 @@ describe('손질', () => {
     sim['addStock'](ItemId.Meat, 3, 2);
     expect(sim.tryProcess('roast', ItemId.Meat, 2, 3)).toBe(true);
     expect(sim.stock.get(ItemId.Meat) ?? 0).toBe(0);
-    sim['tickWorkshops'](30);
+    finishMaking(sim);
     expect(isStockItem(ItemId.RoastMeat) ? sim.stock.countAt(ItemId.RoastMeat, 2) : sim.player.inventory.countOf(ItemId.RoastMeat, 2)).toBe(3);
   });
 
@@ -165,20 +166,22 @@ describe('골라 만든 도구·옷·화살·요리', () => {
     expect(bagItem(sim, ItemId.HideArmor).forge!.part!.dur).toBe(worn.forge!.part!.dur - 1);
   });
 
-  it('화살과 요리는 제작소 없이 바로 만들고, 재료가 결과를 바꾼다', () => {
+  it('화살과 요리는 제작소 없이 만들고, 재료가 결과를 바꾼다', () => {
     const sim = smithy();
     sim['nearStations'] = () => new Set();
     for (const id of [ItemId.VenomSac, ItemId.Mushroom, ItemId.Grain, ItemId.DriedMeat]) sim.player.inventory.addItem(id, 6);
     expect(sim.tryAssemble('arrow', [ItemId.IronOre, ItemId.Wood, ItemId.Fiber])).toBe(true);
     expect(sim.tryAssemble('arrow', [ItemId.IronOre, ItemId.Wood, ItemId.Fiber])).toBe(true);
+    finishMaking(sim);
     const arrows = bagItem(sim, ItemId.Arrow), bow = weaponFor({ id: ItemId.Bow, count: 1 })!;
     expect(arrows.count).toBe(20);
     expect(withArrow(bow, arrows).damage).toBeGreaterThan(bow.damage);
     expect(sim.tryAssemble('stew', [ItemId.Mushroom, ItemId.DriedMeat])).toBe(true);
+    finishMaking(sim);
     expect(foodFor(bagItem(sim, ItemId.Stew))!.seconds).toBeGreaterThan(foodFor({ id: ItemId.Stew, count: 1 })!.seconds);
   });
 
-  it('멀리서 캐도 광물은 자동으로 창고에 쌓이지 않는다', () => {
+  it('멀리서 채굴기로 캐도 광물은 Lv1으로만 창고에 쌓인다', () => {
     const sim = smithy(), c = sim.coreCoord!;
     sim['addStock'](ItemId.CopperOre, 5, 4);
     const had = sim.stock.countAt(ItemId.CopperOre, 1);
@@ -189,7 +192,7 @@ describe('골라 만든 도구·옷·화살·요리', () => {
     sim.power.satisfactionOf = () => 1;
     expect(sim.levelAt(at.x, at.y)).toBe(5);
     for (let i = 0; i < 50; i++) sim.tick(.1, createEmptyInput());
-    expect(sim.stock.countAt(ItemId.CopperOre, 1)).toBe(had);
+    expect(sim.stock.countAt(ItemId.CopperOre, 1)).toBe(had + 1);
     expect([sim.stock.countAt(ItemId.CopperOre, 4), sim.stock.countAt(ItemId.CopperOre, 5)]).toEqual([5, 0]);
   });
 });

@@ -1,4 +1,4 @@
-import { AMMO, ROUND_ITEMS, ROUND_KINDS, roundCount, BUILD_FX, SPECIAL_COST, TURRET_SPECIALS, type TurretSpecial, ERA_CHIPS, ERA_NAMES, OUTPOST, RESEARCH, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
+import { AMMO, AMMO_FACTORY, ROUND_ITEMS, ROUND_KINDS, roundCount, BUILD_FX, SPECIAL_COST, TURRET_SPECIALS, type TurretSpecial, ERA_CHIPS, ERA_NAMES, OUTPOST, RESEARCH, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
   type GameSimulation, type IGameTransport } from '../../core';
 
 /** 곁의 건물을 우클릭하면 뜨는 업그레이드 창. */
@@ -69,7 +69,8 @@ export class BuildingPanel {
     const post = sim.outposts.find((o) => o.x === x && o.y === y);
     if (!post) { this.close(); return; }
     const region = sim.outpostRegion(post);
-    const sig = JSON.stringify(['outpost', x, y, post.kind, post.strong, sim.hasUnlock('build', BUILD_FX.OUTPOST), Math.round(sim.outpostYield({ x, y, layer: 0 }) * 100)]);
+    const stored = Object.entries(post.store).filter(([, n]) => n > 0).map(([id, n]) => `${getItemDefinition(Number(id)).displayName} ${n}`).join(' · ');
+    const sig = JSON.stringify(['outpost', x, y, post.kind, post.strong, post.link, stored, sim.hasUnlock('build', BUILD_FX.OUTPOST), Math.round(sim.outpostYield({ x, y, layer: 0 }) * 100)]);
     this.element.hidden = false;
     if (sig === this.sig) return;
     this.sig = sig;
@@ -77,11 +78,15 @@ export class BuildingPanel {
     const button = (text: string, onClick: () => void): HTMLElement => Object.assign(line('button', text), { type: 'button', className: 'btn', onclick: () => { onClick(); this.sig = ''; } });
     const rows = [
       line('strong', `${region?.name ?? ''} 전초기지${post.kind ? ` · ${post.strong ? '강화(채굴형+요새형)' : post.kind === 'mine' ? '채굴형' : '요새형'}` : ''}`),
-      line('p', `${region?.trouble ?? ''}. 손채굴 수확량 ${Math.round(sim.outpostYield({ x, y, layer: 0 }) * 100)}%`),
+      line('p', `${region?.trouble ?? ''}. 자동 생산 속도 ${Math.round(sim.outpostYield({ x, y, layer: 0 }) * 100)}%`),
       line('p', '주변 광맥에서 더 높은 레벨의 광물을 직접 캐요.'),
+      line('p', post.link ? '자동 생산분은 본진 창고로 보내요.' : `보관 중: ${stored || '없음'}`),
     ];
+    if (post.link && stored) rows.push(line('p', `본진 창고에 자리가 나면 보낼 자원: ${stored}`));
+    if (!post.link && stored) rows.push(button('가방에 담기', () => this.transport().requestManageOutpost(x, y, 'collect')));
+    if (!post.link) rows.push(button(`장거리 전송 (${OUTPOST.LINK_COST.map((c) => `${getItemDefinition(c.id).displayName} ${c.count}`).join(' · ')})`, () => this.transport().requestManageOutpost(x, y, 'link')));
     if (!post.kind) rows.push(
-      button('채굴형: 50% 더 캠', () => this.transport().requestManageOutpost(x, y, 'mine')),
+      button('채굴형: 자동 생산 속도 +50%', () => this.transport().requestManageOutpost(x, y, 'mine')),
       button('요새형: 코어 체력 2배, 포탑 +25%', () => this.transport().requestManageOutpost(x, y, 'fort')));
     if (post.kind && !post.strong && sim.hasUnlock('build', BUILD_FX.OUTPOST)) rows.push(button(`강화: 채굴형과 요새형을 함께 (${OUTPOST.STRONG_COST.map((c) => `${getItemDefinition(c.id).displayName} ${c.count}`).join(' · ')})`, () => this.transport().requestManageOutpost(x, y, 'upgrade')));
     rows.push(button('본진으로 순간이동', () => { this.transport().requestTravelOutpost(null); this.close(); }), button('닫기', () => this.close()));
@@ -106,7 +111,7 @@ export class BuildingPanel {
       list.appendChild(button);
     }
     const next = document.createElement('p');
-    const left = RESEARCH.filter((x) => x.era === era && !tech?.done.includes(x.id)).length;
+    const left = RESEARCH.filter((x) => x.era === era && !x.optional && !tech?.done.includes(x.id)).length;
     const wins = Math.max(0, era - (sim.nights?.tier ?? 0));
     next.textContent = era >= ERA_NAMES.length ? '우주 시대예요. 첨단 제작대에서 탈출 로켓을 만들 수 있어요.'
       : `다음 시대: ${[left ? `연구 ${left}개` : '', wins ? `대습격 ${wins}승` : '', (sim.nights?.data ?? 0) < ERA_CHIPS[era]! ? `고대 칩 ${sim.nights?.data ?? 0}/${ERA_CHIPS[era]}` : ''].filter(Boolean).join(' + ')}`;
@@ -133,7 +138,7 @@ export class BuildingPanel {
     const carried = magazine ? ROUND_KINDS.reduce((sum, kind) => sum + sim.player.inventory.countOf(ROUND_ITEMS[kind]), 0) : 0;
     const lab = object === TileObjectType.ResearchStation;
     const tuned = !!sim.world.getTile(coord).tuned, canTune = sim.canTune(coord);
-    const sig = JSON.stringify([coord, mod?.special, sim.hasUnlock('build', BUILD_FX.SPECIAL), SPECIAL_COST.map((c) => sim.teamCount(c.id)), tuned, canTune, object, level, max, cost?.map((c) => sim.teamCount(c.id)), magazine && [mod?.rounds, carried], lab && [sim.nights?.tech, sim.era]]);
+    const sig = JSON.stringify([coord, mod?.kind, mod?.special, sim.hasUnlock('build', BUILD_FX.SPECIAL), SPECIAL_COST.map((c) => sim.teamCount(c.id)), tuned, canTune, object, level, max, cost?.map((c) => sim.teamCount(c.id)), magazine && [mod?.rounds, carried], lab && [sim.nights?.tech, sim.era]]);
     if (sig === this.sig) return;
     this.sig = sig;
     this.element.hidden = false;
@@ -145,6 +150,12 @@ export class BuildingPanel {
     desc.textContent = spec.desc;
     this.element.replaceChildren(title, desc);
     if (lab) this.renderResearch(sim);
+
+    if (mod?.kind === 'ammo') {
+      const rate = document.createElement('p');
+      rate.textContent = `약 ${Math.ceil(AMMO_FACTORY.SECONDS / levelScale(level))}초마다 크리스탈 1개로 기본탄 ${AMMO_FACTORY.SHOTS}발을 만들어요. 탄약고가 꽉 차면 멈춰요.`;
+      this.element.append(rate);
+    }
 
     if (magazine) {
       const left = document.createElement('p');
@@ -168,7 +179,7 @@ export class BuildingPanel {
       this.element.append(price, button);
     } else if (cost) {
       const capped = document.createElement('p');
-      capped.textContent = max < MAX_LEVEL[3] ? '대습격을 이기면 더 올릴 수 있어요.' : '최고 단계예요.';
+      capped.textContent = max < MAX_LEVEL[3] ? '코어를 올리면 더 올릴 수 있어요.' : '최고 단계예요.';
       this.element.appendChild(capped);
     }
     if (object === TileObjectType.Turret && (tuned || canTune)) {

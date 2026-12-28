@@ -1414,11 +1414,16 @@ body {
 .intro-cut.inside:is([data-beat=impact], .dark:not([data-beat=wake], [data-beat=goal])) .intro-fx { background: #020305; }
 .intro-cut.inside[data-beat=impact]:not(.steady) .intro-fx { animation: hit-flash .5s ease-out; }
 .intro-cut.inside[data-beat=wake] .intro-fx { animation: eye-focus 3s ease-out both; }
-/* 배가 부서지는 장면에서는 부딪히는 순간 번쩍하고 바로 떨어진 자리가 보인다. */
-.intro-cut.inside.cut[data-beat=impact] .intro-fx { background: none; animation: cut-in 1.6s ease-out both; }
-.intro-cut.inside.cut[data-beat=wake] .intro-fx { animation: none; }
-.intro-cut.inside.cut[data-beat=wake] .intro-fx::before, .intro-cut.inside.cut[data-beat=wake] .intro-fx::after { opacity: 0; animation: none; }
-@keyframes cut-in { 0%, 38% { background: #fff6e0; backdrop-filter: blur(10px); } 75% { background: #fff6e000; backdrop-filter: blur(5px) brightness(.8); } 100% { background: #fff6e000; backdrop-filter: none; } }
+/* 배가 부서지는 장면에서는 부딪히는 순간 번쩍하고 정신을 잃었다가, 몇 번 깜빡인 뒤 눈을 뜬다. */
+.intro-cut.inside.cut:not(.steady)[data-beat=impact] .intro-fx { animation: hit-flash 1.3s ease-out; }
+.intro-cut.inside.cut[data-beat=wake] .intro-fx { animation: none; backdrop-filter: blur(9px) brightness(.62) saturate(.6); }
+.intro-cut.inside.cut[data-beat=rise] .intro-fx { animation: daze-off 6s ease-out both; }
+.intro-cut.inside.cut[data-beat=wake] .intro-fx::before, .intro-cut.inside.cut[data-beat=wake] .intro-fx::after { opacity: 1; animation: eye-heavy 4.4s ease-in-out both; }
+.intro-cut.inside.cut[data-beat=rise] .intro-fx::before, .intro-cut.inside.cut[data-beat=rise] .intro-fx::after { opacity: 1; animation: eye-wide 3.2s ease-in-out both; }
+.intro-cut.inside.cut.steady[data-beat=wake] .intro-fx { background: #020305; }
+@keyframes eye-heavy { 0%, 40% { height: 56%; } 52% { height: 39%; } 62%, 72% { height: 56%; } 86% { height: 31%; } 100% { height: 56%; } }
+@keyframes eye-wide { 0% { height: 56%; } 34% { height: 24%; } 46% { height: 40%; } 100% { height: 0; opacity: 0; } }
+@keyframes daze-off { 0%, 45% { box-shadow: inset 0 0 24vh 8vh #120805d0; } 100% { box-shadow: inset 0 0 24vh 8vh #12080500; } 0% { backdrop-filter: blur(9px) brightness(.62) saturate(.6); } 40% { backdrop-filter: blur(5px) brightness(.8) saturate(.7); } 100% { backdrop-filter: blur(0) brightness(1) saturate(1); } }
 /* 쌓는 도트로 찍은 장면. 회상은 빛이 바래고 가장자리가 흐릿하다. */
 .intro-film { position: absolute; inset: 0; overflow: hidden; background: #04060a; opacity: 0; pointer-events: none; }
 .intro-cut[data-shot]:not([data-shot='']) .intro-film { opacity: 1; }
@@ -2129,6 +2134,14 @@ button.dawn-card:active { transform:translateY(-4px); }
 .growing-plan { filter:brightness(0) invert(.75) sepia(.5); opacity:.35; }
 /* 아이콘의 위아래 빈 테두리를 빼고 차오르게 한다. */
 .growing-real { clip-path:inset(calc(88% - var(--done) * 88%) 0 0 0); }
+.making { --done:0; position:absolute; left:50%; top:calc(50% + 46px); z-index:6; translate:-50% 0; isolation:isolate; display:flex; align-items:center; gap:12px; padding:10px 12px; color:#f3ddb4; background:#2a1a10e0; box-shadow:0 0 0 3px #1d120c, 0 0 0 5px #a66a3c; pointer-events:auto; }
+.making[hidden] { display:none; }
+.making-art .growing { width:40px; height:40px; }
+.making-text { width:116px; display:grid; gap:6px; font-size:11px; }
+.making-text b { font-size:13px; font-weight:400; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.making-text i { height:6px; background:linear-gradient(#ffe89a, #f0a93c) 0 0 / calc(var(--done) * 100%) 100% no-repeat #1d120c; }
+.making button { min-height:36px; padding:0 11px; border:0; color:#f3ddb4; background:#6e4429; font-size:12px; white-space:nowrap; }
+.making button:hover { background:#a66a3c; }
 .work-bubble { --done:0; position:absolute; left:0; top:0; z-index:3; width:72px; padding:6px 6px 5px; display:grid; justify-items:center; gap:4px; pointer-events:none; background:#2a1a10e0; box-shadow:0 0 0 3px #1d120c, 0 0 0 5px #a66a3c; font-size:11px; color:#f3ddb4; text-shadow:0 1px #1d120c; }
 .work-bubble[hidden] { display:none; }
 .work-bubble .growing { width:32px; height:32px; }
@@ -2253,6 +2266,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 .job-box h2 { margin:0; font-size:17px; font-weight:400; }
 .job-box p { margin:6px 0 14px; font-size:12px; line-height:1.6; color:#e6cfa6; word-break:keep-all; }
 .job-list { display:grid; justify-content:center; gap:10px; }
+.job-list.two { grid-template-columns:repeat(2, 250px); }
 .job-list.three { grid-template-columns:repeat(3, 176px); }
 .job-list.all { grid-template-columns:repeat(6, 124px); gap:6px; }
 .job-card { display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 10px 13px; font:inherit; color:inherit; text-shadow:inherit; border:0; border-bottom:3px solid #6d5a3c; background:linear-gradient(#0a0c10b0, #1b150eb8); cursor:pointer; touch-action:manipulation; transition:transform .15s, background .15s; }
@@ -2273,8 +2287,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 /* 스킬 창: 왼쪽 분류 목록, 오른쪽 레벨별 칸, 아래 설명과 배우기. */
 .skill-panel .job-box { display:flex; flex-direction:column; width:660px; height:560px; padding:10px 14px; }
 .skill-panel header { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
-.skill-points { font-weight:400; font-size:13px; color:#ffdb75; }
-.skill-panel header small { flex:1; min-width:0; text-align:right; font-size:11px; color:#b8e2ff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.skill-points { flex:1; font-weight:400; font-size:13px; color:#ffdb75; }
 .skill-panel i[data-end] { font-style:normal; }
 .skill-close { flex:none; width:44px; height:44px; margin:-6px -6px -6px 0; font:inherit; font-size:18px; color:#fff0cf; border:0; background:#1d120ca0; cursor:pointer; touch-action:manipulation; }
 .skill-main { flex:1; min-height:0; display:flex; gap:10px; }
@@ -2304,9 +2317,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 .skill-cell.open { --edge:#b9e08c; --fill:#3c5a28; color:#eefad8; }
 .skill-cell.can { --edge:#ffdb75; --fill:#4a381a; color:#fff3cf; }
 .skill-cell.can small { color:#ffdb75; }
-.skill-cell.now, .skill-cell.wait { --edge:#86bfe2; --fill:#243d4e; color:#e0f1ff; }
-.skill-cell.now { --fill:linear-gradient(to right, #386685 var(--done, 0%), #243d4e var(--done, 0%)); }
-.skill-cell:is(.open, .can, .now) img { filter:none; }
+.skill-cell:is(.open, .can) img { filter:none; }
 .skill-cell.on { --edge:#fff; }
 .skill-panel .job-box footer { display:block; margin-top:8px; }
 .skill-line { display:flex; align-items:center; gap:10px; min-height:52px; }
@@ -2332,8 +2343,16 @@ button.dawn-card:active { transform:translateY(-4px); }
 @media (pointer: coarse) { .bag-stat { min-height:40px; } }
 @media (max-width: 860px), (max-height: 600px) { .skill-panel { padding:3px; } .skill-panel .job-box { height:calc(100dvh - 6px); max-height:calc(100dvh - 6px); padding:0 6px; border-width:8px; } .skill-panel header { margin-bottom:4px; } .skill-panel .job-box footer { margin-top:4px; } .able-row { padding:3px 8px; gap:8px; } }
 @media (pointer: coarse) { :is(.job-box, .job-pick) footer button, .me-job.pick { min-height:44px; } }
-@media (max-width: 860px) { .job-list.three { grid-template-columns:repeat(3, minmax(0, 1fr)); } .job-list.all { grid-template-columns:repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .job-list.two { grid-template-columns:repeat(2, minmax(0, 250px)); } .job-list.three { grid-template-columns:repeat(3, minmax(0, 1fr)); } .job-list.all { grid-template-columns:repeat(6, minmax(0, 1fr)); } }
 @media (max-height: 520px) { .job-panel { padding-bottom:10px; } .job-pick p { margin:3px 0 8px; } .job-pick .job-note, .job-pick footer { margin-top:7px; } .job-card { padding:7px 8px 8px; } .job-card i { font-size:17px; } .job-box p { margin:4px 0 8px; } .job-box footer { margin-top:8px; } }
+
+/* 기지 특화 */
+.job-card.now { opacity:.5; cursor:default; }
+.focus-row { display:flex; align-items:center; gap:10px; margin-bottom:6px; padding:9px 10px; background:#0c0704a0; box-shadow:inset 3px 0 #ffdb75; }
+.focus-row span { flex:1; } .focus-row b { display:block; font-size:13px; font-weight:400; color:#ffdb75; }
+.focus-row small { display:block; margin-top:3px; font-size:11px; line-height:1.5; color:#e6cfa6; word-break:keep-all; }
+.focus-row .btn { flex:none; }
+.focus-go { width:100%; margin-bottom:6px; }
 
 /* 포탑 특화 고르기와 걸작 표시 */
 .special-row { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }

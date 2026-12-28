@@ -15,6 +15,7 @@ import './ui/styles.css';
 import {
   BALANCE,
   createEmptyInput,
+  stillInput,
   GamePhase,
   MILESTONE_MESSAGES,
   PlaytestRecorder,
@@ -148,6 +149,8 @@ async function bootstrap(): Promise<void> {
     if (!profile.voice) narrator.stop();
   };
   /** 컷신의 대사를 읽는다. 말하는 이가 없으면 나레이션이다. */
+  /** 배 안의 무전기에서 마지막 교신이 흐르는 중. */
+  let tapeOn = false;
   const tellLine = (text: string, who: string): void => narrator.say(text, castOf(who), true);
   applySettings();
   const session = document.createElement('dialog');
@@ -410,7 +413,7 @@ async function bootstrap(): Promise<void> {
     currentWorldId = worldId;
     currentWorldName = worldName;
     training = false;
-    story.reset(); narrator.stop();
+    story.reset(); narrator.stop(); renderer.aftermath.reset();
     hudRoot.classList.remove('in-cabin');
     autosaveTimer = 0;
 
@@ -676,11 +679,13 @@ async function bootstrap(): Promise<void> {
       onRadioLost: () => sfx.playRadioLost(),
       onStory: (cue) => story.tell(cue),
       isStoryTelling: () => story.telling || (!training && transport.getSimulation().player.layer > 0),
-      onCabinLine: (text, who) => { if (text) narrator.say(text, who, true); else narrator.stop(); },
+      onCabinLine: (text, who) => { if (text) narrator.say(text, who, true); else { narrator.stop(); if (tapeOn) sfx.stopIntro(); tapeOn = false; } },
       onCabin: (id) => {
+        if (tapeOn) sfx.stopIntro();
+        tapeOn = id === 'radio';
         if (id === 'helm') { renderer.flight.nudge(); sfx.playCabin('groan'); }
         else if (id === 'kettle') sfx.playCabin('sip');
-        else if (id === 'radio') sfx.playRadio();
+        else if (id === 'radio') sfx.playIntroBeat('tape');
         else if (id === 'supply') sfx.playCabin('rummage');
       },
     },
@@ -834,6 +839,7 @@ async function bootstrap(): Promise<void> {
   /** 구조선에서 처음 눈을 뜬다. */
   const playBoarding = () => {
     cinematic = true;
+    let seen = '';
     sfx.unlock();
     playIntroCutscene(hudRoot, !profile.shake, {
       onLine: tellLine,
@@ -841,8 +847,9 @@ async function bootstrap(): Promise<void> {
       onBeat: (id, more, shot) => {
         if (shot === 'pad' || shot === 'depart') { sfx.stopIntro(); sfx.playIntroBeat('launch'); }
         else if (shot === 'space' || shot === 'crew') { sfx.stopIntro(); sfx.playIntroBeat('cruise'); }
-        else if (shot === 'tape') sfx.stopIntro();
+        else if (shot === 'tape') { if (seen !== shot) { sfx.stopIntro(); sfx.playIntroBeat('tape'); } }
         else if (!shot && !more) sfx.playIntroBeat('cruise');
+        seen = shot ?? '';
         if (id === 'wake') arrive();
       },
       onFinish: () => { cinematic = false; narrator.stop(); sfx.stopIntro(); hud.replayRadio(); },
@@ -852,7 +859,7 @@ async function bootstrap(): Promise<void> {
   const playCabinFall = () => {
     cinematic = true;
     let moved = false;
-    const move = () => { if (moved) return; moved = true; askTraining(); };
+    const move = () => { if (moved) return; moved = true; renderer.aftermath.begin(); askTraining(); };
     sfx.unlock();
     playIntroCutscene(hudRoot, !profile.shake, {
       onLine: tellLine,
@@ -862,10 +869,11 @@ async function bootstrap(): Promise<void> {
         if (id === 'break') { sfx.stopIntro(); sfx.playIntroBeat('break'); renderer.flight.set('break'); return; }
         sfx.playIntroBeat(id);
         if (id === 'cruise' || id === 'alarm' || id === 'fall') renderer.flight.set(id);
-        // 온 화면이 하얀 동안 땅으로 옮기고, 그대로 눈앞이 열린다.
-        else if (id === 'impact') { window.setTimeout(move, 90); arrive(); }
+        // 정신을 잃은 어둠 속에서 땅으로 옮기고, 쓰러진 자리에서 눈을 뜬다.
+        else if (id === 'impact') { window.setTimeout(move, 90); sfx.playIntroBeat('daze'); }
+        else if (id === 'rise') { story.skip('fell'); renderer.aftermath.rise(); }
       },
-      onFinish: () => { move(); cinematic = false; narrator.stop(); renderer.flight.set('over'); sfx.stopIntro(); dayBanner.show(transport.getSimulation()); },
+      onFinish: () => { move(); renderer.aftermath.rise(true); cinematic = false; narrator.stop(); renderer.flight.set('over'); sfx.stopIntro(); dayBanner.show(transport.getSimulation()); },
     }, 'cabin');
   };
   const playLanding = () => {
@@ -1101,7 +1109,7 @@ async function bootstrap(): Promise<void> {
     lastTime = now;
 
     const sim = transport.getSimulation();
-    const { input: polled, hotkeys, touchInteract } = input.poll(
+    const { input: raw, hotkeys, touchInteract } = input.poll(
       dt,
       (cx, cy) => renderer.screenToWorld(cx, cy),
       sim.player.x + 1,
@@ -1109,6 +1117,9 @@ async function bootstrap(): Promise<void> {
       (facing, kind) => keyboardAim(sim, facing, kind),
     );
 
+    // 손으로 만드는 동안에는 둘러보기만 한다.
+    const busy = inSession && !!sim.making(), polled = busy ? stillInput(raw) : raw;
+    if (busy) walk.cancel();
     // 렌치는 상호작용이 철거라서, 자동으로 가까운 설비를 고르지 않는다.
     const autoAim = touchInteract && getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind !== ToolKind.Wrench
       ? nearestInteractable(sim) ?? nearestGatherable(sim, KEY_GATHER_RANGE) : null;
@@ -1119,6 +1130,7 @@ async function bootstrap(): Promise<void> {
       frameInput = { ...frameInput, interactPressed: !!gift, primaryPressed: false, primaryHeld: false, ...(gift ? { aimWorldX: gift.x, aimWorldY: gift.y } : {}) };
     }
     if (inSession && frameInput.interactPressed && !cinematic) hud.pressDodam(sim, frameInput.aimWorldX, frameInput.aimWorldY);
+    if (inSession && frameInput.interactPressed && !cinematic && hud.pressShip(sim, frameInput.aimWorldX, frameInput.aimWorldY)) frameInput = { ...frameInput, interactPressed: false };
     if (inSession && !sim.inCabin()) frameInput = clickToGather(sim, frameInput);
     // 건물을 들고 있으면 놓을 자리를 미리 보여 준다.
     const holding = inSession ? buildingForItem(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id) : undefined;

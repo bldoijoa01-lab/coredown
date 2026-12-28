@@ -1,3 +1,4 @@
+import { finishMaking } from './helpers/craft';
 import { describe, expect, it } from 'vitest';
 import {
   CABIN_THINGS, GameSimulation, isGatherable, ItemId, LESSON, lessonKey, NEW_WORLD_LAYOUT, PLAYER_LEVEL, TRAINING, TileObjectType, createEmptyInput, createTileWithObject, deserializeSimulation, levelKey, levelXpFor, statXpFor, playerLevelOf, serializeSimulation, type PlayerInputState,
@@ -46,6 +47,7 @@ describe('시작 이야기의 땅', () => {
     expect(sim['overlapsSolid'](p.x, p.y, p.radius, 0)).toBe(false);
     for (const [id, n] of [[ItemId.Twig, 4], [ItemId.Pebble, 4], [ItemId.Fiber, 4]] as const) p.inventory.addItem(id, n);
     for (const type of ['spear', 'hatchet'] as const) expect(sim.tryAssemble(type, [ItemId.Pebble, ItemId.Twig, ItemId.Fiber], [])).toBe(true);
+    finishMaking(sim);
     run(sim, 2.5);
     const foe = sim.enemies.find((e) => e.lesson === p.id)!;
     expect(foe.layer).toBe(0);
@@ -222,10 +224,11 @@ describe('하나씩 채집', () => {
 });
 
 describe('처음부터 골라 만드는 도구', () => {
-  it('기지가 없어도 돌로 바로 만들고, 쇠붙이 날은 제작소가 있어야 한다', () => {
+  it('기지가 없어도 돌로 만들고, 쇠붙이 날은 제작소가 있어야 한다', () => {
     const sim = fresh(), p = sim.player;
     for (const [id, n] of [[ItemId.Wood, 20], [ItemId.Stone, 20], [ItemId.IronOre, 20], [ItemId.Fiber, 20]] as const) p.inventory.addItem(id, n);
     expect(sim.tryAssemble('pickaxe', [ItemId.Stone, ItemId.Wood, ItemId.Fiber], [])).toBe(true);
+    finishMaking(sim);
     expect(p.inventory.countOf(ItemId.StonePickaxe)).toBe(1);
     const spec = findCrafted('pickaxe')!;
     expect([stationOf(spec, [ItemId.Stone]), stationOf(spec, [ItemId.IronOre])]).toEqual([undefined, 'workshop']);

@@ -116,10 +116,10 @@ describe('overhaul stage 2', () => {
     clear(sim, at);
     clear(sim, { ...at, x: at.x + 1 }, core.TileObjectType.CopperOreWall);
     sim.stock.set(core.ItemId.Wood, 60);
-    expect(sim.tryBuild('miner', at.x, at.y)).toBe(false);
-    const beforeMining = sim.stock.get(core.ItemId.CopperOre);
+    expect(sim.tryBuild('miner', at.x, at.y)).toBe(true);
+    const beforeMining = sim.stock.get(core.ItemId.CopperOre)!;
     for (let i = 0; i < 30; i++) sim.tick(.5, core.createEmptyInput());
-    expect(sim.stock.get(core.ItemId.CopperOre)).toBe(beforeMining);
+    expect(sim.stock.get(core.ItemId.CopperOre)).toBeGreaterThan(beforeMining);
 
     const vein = { x: base.x - 4, y: base.y + 4, layer: 0 };
     clear(sim, vein, core.TileObjectType.CopperOreWall);

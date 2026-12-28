@@ -234,14 +234,14 @@ export class Cinema {
 
   private space(t: number): void { this.planet(this.heavens(['#04070f', '#070d1a', '#0a1322'], 110, t * 0.004), 96, 62, 34); this.look(0, 0, 10, 0, 0, 0); }
 
-  /** 첫 개척단이 마지막으로 찍은 영상: 손전등 하나로 밤 숲을 비추며 뒷걸음친다. 어둠 속의 눈이 셋, 하나, 셋 켜지고 갑자기 다가온다. */
+  /** 첫 개척단이 마지막으로 찍은 영상: 손전등 하나로 밤 숲을 비추며 뒷걸음친다. 어둠 속의 눈이 셋, 하나, 셋 켜지면 달아나다가, 뒤돌아본 순간 덮친다. */
   private tape(t: number, steady: boolean): void {
     this.heavens(['#010302', '#030806', '#050c09'], 0);
     this.land.visible = true; this.land.position.set(0, 0, 0); (this.land.material as THREE.MeshLambertMaterial).color.set('#5c6a58');
     for (let k = 0; k < 34; k++) { const side = k % 2 ? 1 : -1, fir = this.thing(k % 3 ? 'firA' : 'firB', k), z = -2 - (k >> 1) * 0.95; fir.position.set(side * (2.7 + hash(k, 1, 321) * 4.8), 0, z); fir.rotation.y = k; fir.scale.setScalar(1.1 + hash(k, 2, 321) * 0.7); }
-    const rush = ease((t - 3.9) / 0.9), jar = steady ? 0 : 0.03 + rush * 0.12, pan = Math.sin(t * 0.9 - 0.4) * 1.5 * (1 - rush), x = Math.sin(t * 5.2) * jar, y = 1.25 + Math.abs(Math.sin(t * 4.4)) * jar * 1.6;
-    // 눈 한 쌍씩. 뒤쪽부터 셋, 하나, 셋.
-    for (const [k, [ex, ey, ez, at]] of ([[-1.5, 0.7, -5.4, 1.1], [-0.95, 1.35, -7, 1.25], [-2, 1.5, -6.4, 1.4], [0.1, 1.1, -8, 2.1], [1.5, 0.75, -5.6, 2.9], [2.1, 1.45, -6.6, 3.02], [1, 1.6, -7.4, 3.14]] as const).entries()) {
+    const rush = ease((t - 5.1) / 0.95), flee = ease((t - 2.2) / 0.5), jar = steady ? 0 : 0.03 + flee * 0.07 + rush * 0.12, pan = Math.sin(t * (steady ? 0.5 : 0.9) - 0.4) * 1.5 * (1 - rush), x = Math.sin(t * 13) * jar, y = 1.25 + Math.abs(Math.sin(t * 13)) * jar * 1.6;
+    // 눈 한 쌍씩. 두드리는 소리(`CrashSounds.tape`)에 맞춰 셋, 하나, 셋.
+    for (const [k, [ex, ey, ez, at]] of ([[-1.5, 0.7, -5.4, 3.3], [-0.95, 1.35, -7, 3.48], [-2, 1.5, -6.4, 3.66], [0.1, 1.1, -8, 4.1], [1.5, 0.75, -5.6, 4.54], [2.1, 1.45, -6.6, 4.72], [1, 1.6, -7.4, 4.9]] as const).entries()) {
       if (t < at || (!steady && (t * 1.3 + k * 0.37) % 2.1 < 0.09)) continue;
       const near = k === 3 ? rush : rush * 0.62, px = ex * (1 - near * 0.8), py = ey + (1.2 - ey) * near, pz = ez + (-1.1 - ez) * near, wide = 0.13 + (k === 3 ? rush * 0.08 : 0);
       for (const side of [-1, 1]) this.cube('glow', px + side * wide, py, pz, 0.1 + (k === 3 ? rush * 0.03 : 0), '#f4fff0');

@@ -8,8 +8,10 @@ import type { Stance } from '../../three/cast';
 import { GAIT, HIT_SEC, LUNGE_SEC, easeOutCubic, popScale, turnToward, type EnemyMotion } from '../motion';
 import { beastOf } from './bodies';
 import { TILE_PX } from '../pixelSprites';
-import { type EnemyVisual, HITSTOP_SEC, LEVEL_TAG_RANGE, LEVEL_COLORS, UPRIGHT, type PetVisual } from './shared';
+import { type EnemyVisual, HITSTOP_SEC, UPRIGHT, type PetVisual } from './shared';
 import { SceneFightEvents } from './fightEvents';
+
+const TAG_NEAR = 3.5, TAG_FAR = 7;
 
 /** 적과 야생 동물, 길들인 동물, 둥지. */
 export abstract class SceneCreatures extends SceneFightEvents {
@@ -165,8 +167,7 @@ export abstract class SceneCreatures extends SceneFightEvents {
       vis.sprite.scale.set(facing * size * (pop.x + dent), size * (pop.y - dent));
       if (e.lv && isAnimal(e.kind) && !vis.tag) { vis.tag = this.animalTag(e.warden ? wardenName(e.kind) : `${e.rare ? '빛나는 ' : ''}${ANIMALS[e.kind].name}`, e.lv); this.crispWorld.addChild(vis.tag); }
       if (vis.tag) {
-        vis.tag.visible = Math.hypot(e.x - sim.player.x, e.y - sim.player.y) <= LEVEL_TAG_RANGE;
-        vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX - this.rise(vis.x, vis.y) + (e.kind === 'rockback' ? 11 : 6) + (e.rare ? 2 : 0));
+        this.placeAnimalTag(vis.tag, sim, vis.x, vis.y, (e.kind === 'rockback' ? 11 : 6) + (e.rare ? 2 : 0));
       }
       vis.sprite.zIndex = py * 100;
       vis.sprite.tint = frozen ? 0xff6a6a : e.hurtFlashTimer > 0 ? 0xffb3b3 : e.burnSeconds ? 0xffb070 : e.chillSeconds ? 0x9fd8ff : e.bossPhase === 'stun' || e.bossPhase === 'land' ? 0xfff08a : e.boss === 'queen' ? 0xc99bff : e.boss === 'storm' ? 0x8fd8ff : e.boss === 'colossus' ? 0xb8c4d0 : e.boss === 'mother' ? 0xff6ad5 : e.boss ? 0xff7a5c : e.leader ? 0xff9d7a : e.rare ? 0xffe27a : 0xffffff;
@@ -226,8 +227,8 @@ export abstract class SceneCreatures extends SceneFightEvents {
       vis.sprite.position.set(vis.x * TILE_PX, (vis.y + (ridden ? 0.14 : 0.18)) * TILE_PX);
       vis.sprite.scale.set(facing * size, size);
       vis.sprite.zIndex = (vis.y + (ridden ? 0.14 : 0.18)) * 100;
-      vis.tag.visible = !ridden;
-      vis.tag.position.set(vis.x * TILE_PX, vis.y * TILE_PX - this.rise(vis.x, vis.y) + 6);
+      if (ridden) vis.tag.visible = false;
+      else this.placeAnimalTag(vis.tag, sim, vis.x, vis.y, pet.kind === 'rockback' ? 11 : 6);
     }
     for (const [id, vis] of this.petVisuals) if (!sim.pets.some((o) => o.id === id && o.layer === sim.player.layer)) this.dropPet(id, vis);
   }
@@ -238,21 +239,32 @@ export abstract class SceneCreatures extends SceneFightEvents {
     this.petVisuals.delete(id);
   }
 
-  /** 야생 동물 발아래의 이름과 레벨. */
+  /** 발밑에 작은 글자만 남기고 멀어지면 지형에 묻히듯 사라진다. */
+  private placeAnimalTag(tag: Container, sim: GameSimulation, x: number, y: number, offset: number): void {
+    const distance = Math.hypot(x - sim.player.x, y - sim.player.y);
+    tag.visible = distance < TAG_FAR;
+    if (!tag.visible) return;
+    tag.alpha = .94 * Math.min(1, (TAG_FAR - distance) / (TAG_FAR - TAG_NEAR));
+    // 확대해도 이름표가 화면에서 동물만큼 커지지 않는다.
+    const zoom = this.crispWorld.scale.x;
+    const scale = Math.max(2.85, Math.min(3.25, zoom)) / zoom;
+    tag.scale.set(scale, scale * UPRIGHT);
+    tag.position.set(x * TILE_PX, y * TILE_PX - this.rise(x, y) + offset);
+  }
+
   protected animalTag(name: string, lv: number): Container {
     const tag = new Container();
     const word = (text: string, fill: string): Text => new Text({
       text,
-      style: { fontFamily: '"Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif', fontSize: 5, fontWeight: 'bold', fill, stroke: { color: 0x0b1018, width: 1.6, join: 'round' } },
-      resolution: this.app.renderer.resolution * Math.max(1, this.zoom, this.targetZoom),
+      style: { fontFamily: '"Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif', fontSize: 3.25, fontWeight: '600', fill, stroke: { color: 0x171914, width: 0.65, join: 'round' } },
+      resolution: this.app.renderer.resolution * 4,
       roundPixels: true,
     });
-    const label = word(name, '#f4f1e6'), level = word(`Lv${lv}`, LEVEL_COLORS[lv - 1]!), gap = 1;
+    const label = word(name, '#eee8d7'), level = word(`Lv${lv}`, '#d1ba8a'), gap = 1.1;
     const left = -(label.width + gap + level.width) / 2;
     label.position.x = left;
     level.position.x = left + label.width + gap;
     tag.addChild(label, level);
-    tag.scale.y = UPRIGHT;
     return tag;
   }
 

@@ -1,3 +1,4 @@
+import { FOCUS_KINDS, type FocusKind } from './focus';
 import { cloneAbility, type AbilityState } from './abilities';
 import type { PetRecord } from './pets';
 import type { UsedLot } from '../items/materialLevel';
@@ -184,6 +185,8 @@ export interface NightState {
   cheap?: Record<string, number>;
   /** 건설 스탯으로 코어를 강화했다. */
   fortified?: true;
+  /** 기지 특화. 코어 Lv.2, Lv.3에서 고른 차례대로다. */
+  focus?: FocusKind[];
   /** 이번 밤에 모두 쓰러진 적이 있다. 새벽 카드가 없다. */
   wiped?: boolean;
   /** 외다리 방어가 키우는 쪽(라디안). */
@@ -231,7 +234,7 @@ export const cloneNights = (n: NightState): NightState => ({
     kits: n.kits && Object.fromEntries(Object.entries(n.kits).map(([k, v]) => [k, { ...v }])), orders: n.orders?.map((o) => ({ ...o, ...(o.forge ? { forge: { ...o.forge, mats: [...o.forge.mats], ...(o.forge.part ? { part: { ...o.forge.part } } : {}) } } : {}) })), workshops: n.workshops && [...n.workshops],
   mods: Object.fromEntries(Object.entries(n.mods ?? {}).map(([k, v]) => [k, { ...v, ...(v.rounds ? { rounds: { ...v.rounds } } : {}) }])), ammo: n.ammo && { ...n.ammo }, tech: n.tech && cloneTech(n.tech),
     outposts: n.outposts && cloneOutposts(n.outposts), raidOn: n.raidOn && [...n.raidOn], events: n.events && cloneEvents(n.events), sites: n.sites?.map((s) => ({ ...s })), dodam: n.dodam && { ...n.dodam, ...(n.dodam.body ? { body: { ...n.dodam.body } } : {}) },
-  attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],
+  attacks: n.attacks.map((a) => ({ ...a })), cards: [...n.cards], focus: n.focus && n.focus.filter((k) => FOCUS_KINDS.includes(k)), braced: [...(n.braced ?? [])], phoenix: [...(n.phoenix ?? [])],
   dawn: n.dawn ? { ...n.dawn, options: [...n.dawn.options], votes: { ...n.dawn.votes } } : null,
 });
 

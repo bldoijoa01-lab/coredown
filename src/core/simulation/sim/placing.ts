@@ -1,4 +1,5 @@
 import { STARTING_STOCK } from '../build';
+import { GATHER_REACH, MINER_WATTS } from '../industry';
 import { TRAY_WATTS } from '../farming';
 import { BALANCE, CORE_LEVELS } from '../../config/balance';
 import { Inventory } from '../../items/inventory';
@@ -8,8 +9,12 @@ import { GroundType, TileObjectType, type TileSize } from '../../world/types';
 import { FIRST_DAY_START } from '../firstDay';
 import { isCrashLayout, createTileWithObject } from '../../world/worldGenerator';
 import { PlayerState } from '../playerState';
-import { CHEST_INVENTORY_SLOTS, GamePhase, RIDGE } from './shared';
+import { CORE_OUT, surveySite, type SiteView } from '../baseSite';
+import { CHEST_INVENTORY_SLOTS, GamePhase, NATURE, RIDGE } from './shared';
 import { SimIndustry } from './industry';
+
+/** 함선에서 이만큼 안에 있어야 코어를 켜거나 꺼낸다(칸). 선체가 7칸이라 넉넉히 둔다. */
+const SHIP_REACH = 7;
 
 /** 물건 놓기와 기지 세우기. */
 export abstract class SimPlacing extends SimIndustry {
@@ -32,7 +37,15 @@ export abstract class SimPlacing extends SimIndustry {
       this.emitToast('지하에는 설치할 수 없어요.', p.id);
       return false;
     }
-    if (objType === TileObjectType.AutoMiner || objType === TileObjectType.Gatherer) return false;
+    const vein = objType === TileObjectType.AutoMiner ? this.veinBeside(target) : undefined;
+    if (objType === TileObjectType.AutoMiner && vein === undefined) {
+      this.emitToast('채굴기는 일반 광맥 바로 옆에 지어요. 티타늄은 직접 캐야 해요.', p.id);
+      return false;
+    }
+    if (objType === TileObjectType.Gatherer && !this.gatherSources(target).length) {
+      this.emitToast(`채집기는 나무나 바위 ${GATHER_REACH}칸 안에 지어요.`, p.id);
+      return false;
+    }
     if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
         !(existing.object === TileObjectType.GeothermalVent && objType === TileObjectType.GeothermalGenerator)) {
       this.emitToast('빈 타일에만 설치할 수 있습니다.', p.id);
@@ -58,7 +71,7 @@ export abstract class SimPlacing extends SimIndustry {
     }
 
     // Co-op consensus rule (v0.5 §4-1): with 2+ connected players, placing Core proposes a candidate
-    if (objType === TileObjectType.Core && this.getConnectedPlayers().length >= 2) {
+    if (objType === TileObjectType.Core && !this.hasShipBase && this.getConnectedPlayers().length >= 2) {
       this.coreProposal = {
         coord: { ...target },
         proposerId: p.id,
@@ -74,6 +87,11 @@ export abstract class SimPlacing extends SimIndustry {
     if (objType === TileObjectType.Core) {
       p.inventory.removeAt(p.selectedHotbarSlot, 1);
       this.commitCorePlacement(target);
+      if (this.hasShipBase) {
+        this.ensureCrystal(target);
+        this.openBase(target);
+        this.emitToast(`함선 AI · ${p.name}님이 고른 자리에 비상 기지를 세웠어요. 이제 이 둘레에서는 기계가 돌아가요.`);
+      }
       return true;
     }
 
@@ -201,6 +219,12 @@ export abstract class SimPlacing extends SimIndustry {
       this.power.autoLink(tileKey(target));
       this.threat.addActivity(2.0);
       this.emitToast('연구소를 지었어요. 연결기로 잇고 우클릭해 연구를 골라 주세요.', p.id);
+    } else if (objType === TileObjectType.Gatherer || objType === TileObjectType.AutoMiner) {
+      this.miners.set(tileKey(target), { coord: { ...target }, vein: vein ?? TileObjectType.None, progress: 0, stored: 0, ...(vein === undefined ? {} : { face: true }) });
+      this.addPowerNodeFor(target, 'consumer', MINER_WATTS);
+      this.power.autoLink(tileKey(target));
+      if (vein !== undefined) this.threat.addActivity(2.0);
+      this.emitToast(this.isLinked(target) ? '설치했어요. 기본 자원을 모으기 시작해요.' : '설치했어요. 연결기로 기지까지 이어 주세요.', p.id);
     } else if (objType === TileObjectType.GrowTray) {
       this.addPowerNodeFor(target, 'consumer', TRAY_WATTS);
       const linked = this.power.autoLink(tileKey(target)) !== null;
@@ -263,13 +287,8 @@ export abstract class SimPlacing extends SimIndustry {
     this.world.setTile(target, placed);
     this.stats.structuresBuilt += 1;
 
-    // Remove CoreKit from whichever player still holds it (in case consensus committed it)
-    for (const pl of this.players.values()) {
-      if (pl.inventory.countOf(ItemId.CoreKit) > 0) {
-        pl.inventory.removeItem(ItemId.CoreKit, 1);
-        break;
-      }
-    }
+    // 코어는 하나뿐이다. 접속을 끊은 사람의 가방에 남은 것까지 치운다.
+    this.dropCoreKits();
 
     this.coreCoord = { ...target };
     for (const [id, count] of STARTING_STOCK) this.addStock(id, count);
@@ -343,7 +362,7 @@ export abstract class SimPlacing extends SimIndustry {
     this.emitToast(`${p?.name ?? '팀원'}님이 다른 위치를 보자고 제안했습니다. 후보 초기화`);
   }
 
-  /** 새 월드에서는 기지 위치가 추락한 함선으로 정해져 있다. */
+  /** 추락한 함선에 코어가 있는 월드. 그 자리에 켜거나, 코어를 들고 가 다른 곳에 세운다. */
   public get hasShipBase(): boolean {
     return isCrashLayout(this.world.generator.layout);
   }
@@ -365,13 +384,67 @@ export abstract class SimPlacing extends SimIndustry {
       const tile = this.world.getTile(coord);
       if (tile.object === TileObjectType.WreckHull) this.world.setTile(coord, createTileWithObject(tile.ground, tile.biome, TileObjectType.None));
     }
+    this.salvageShip(p);
+    this.commitCorePlacement({ x, y, layer: 0 });
+    this.openBase({ x, y, layer: 0 });
+    this.emitToast('함선 AI · 철컥, 철컥. 함선을 비상 기지로 전환했어요. 쓸 만한 부품도 회수했어요.');
+  }
+
+  /** 함선의 부품은 코어를 처음 꺼내거나 켤 때 한 번만 준다. */
+  private salvageShip(p: PlayerState): void {
+    if (this.guideFlags.has(CORE_OUT)) return;
     this.guideFlags.add('found:wreck');
     this.grantRewards(p, this.wreckRewards());
-    this.commitCorePlacement({ x, y, layer: 0 });
-    this.raiseRidges({ x, y, layer: 0 });
+  }
+
+  private openBase(at: TileCoord): void {
+    this.raiseRidges(at);
     this.guideFlags.add(FIRST_DAY_START);
-    this.emitToast('함선 AI · 철컥, 철컥. 함선을 비상 기지로 전환했어요. 쓸 만한 부품도 회수했어요.');
     for (const listener of this.milestoneListeners) listener();
+  }
+
+  private dropCoreKits(): void {
+    for (const p of this.players.values()) {
+      const held = p.inventory.countOf(ItemId.CoreKit);
+      if (held) p.inventory.removeItem(ItemId.CoreKit, held);
+    }
+  }
+
+  /** 함선 곁에서 고른다: 여기에 기지를 켜거나(here), 코어를 꺼내 들고 간다(carry). */
+  public tryShipBase(choice: unknown, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId);
+    if (!p?.isAlive || p.layer !== 0 || !this.hasShipBase || this.coreCoord || (choice !== 'here' && choice !== 'carry')) return false;
+    const [x, y] = this.world.generator.scoutRoute.wreck;
+    if (Math.hypot(p.x - x - 0.5, p.y - y - 0.5) > SHIP_REACH) { this.emitToast('함선 곁에서 고를 수 있어요.', playerId); return false; }
+    if (choice === 'here') { this.activateShipBase(p); return true; }
+    const holder = [...this.players.values()].find((o) => o.connected && o.inventory.countOf(ItemId.CoreKit) > 0);
+    if (holder) { this.emitToast(holder === p ? '코어는 이미 가방에 있어요. 손에 들고 빈 땅을 눌러 세워요.' : `코어는 ${holder.name}님이 들고 있어요.`, playerId); return false; }
+    // 들고 나간 사람이 접속을 끊었으면 그 코어는 함선으로 돌아온 것으로 본다.
+    this.dropCoreKits();
+    if (p.inventory.addItem(ItemId.CoreKit, 1) > 0) { this.emitToast('가방이 가득 찼어요. 한 칸을 비우고 다시 꺼내요.', playerId); return false; }
+    // 꺼내자마자 손에 들려 있게 한다.
+    const at = Array.from({ length: p.inventory.slotCount }, (_, i) => i).find((i) => p.inventory.getSlot(i).id === ItemId.CoreKit)!, hand = p.selectedHotbarSlot;
+    if (at !== hand) p.inventory.swapSlots(at, hand);
+    this.salvageShip(p);
+    this.guideFlags.add(CORE_OUT);
+    this.emitToast(`함선 AI · ${p.name}님이 코어를 꺼냈어요. 손에 들고 마음에 드는 빈 땅을 누르면 그곳이 기지가 돼요.`);
+    return true;
+  }
+
+  /** 이 자리에 기지를 세우면 둘레에 무엇이 있는지. */
+  public baseSite(at: { x: number; y: number }): SiteView { return surveySite(this.world, at); }
+
+  /** 기지를 올리려면 크리스탈이 있어야 한다. 가까이에 광맥이 없는 자리에는 하나가 드러난다. */
+  private ensureCrystal(core: TileCoord): void {
+    if (this.baseSite(core).crystal !== null) return;
+    for (let r = 5; r <= 9; r++) for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + this.nestRand(core.x, core.y) * 6;
+      const at = { x: core.x + Math.round(Math.cos(a) * r), y: core.y + Math.round(Math.sin(a) * r), layer: core.layer }, tile = this.world.getTile(at);
+      if (tile.ground === GroundType.Lava || (tile.object !== TileObjectType.None && tile.object !== TileObjectType.AlienGrass && !NATURE.has(tile.object))) continue;
+      if ([...this.players.values()].some((p) => p.layer === at.layer && Math.hypot(p.x - at.x - 0.5, p.y - at.y - 0.5) < 1.5)) continue;
+      this.world.setTile(at, createTileWithObject(tile.ground, tile.biome, TileObjectType.CopperOreWall));
+      return;
+    }
   }
 
   /**

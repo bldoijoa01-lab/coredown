@@ -91,6 +91,7 @@ export class Structures {
     if (object === O.ShipWreck || object === O.SurveyedWreck || object === O.RestoredWreck) return { kind: undefined, frame: this.object(coord.x - 1, coord.y) === O.WreckHull ? 1 : 0 };
     if (object === O.CabinWall || object === O.CabinDoor || object === O.CabinThing || object === O.CabinProp) return { kind: cabinLook(coord.x, coord.y - TRAINING.CABIN.y), frame: 0 };
     if (object === O.CabinLocker) return { kind: LOCKER_LOOKS[this.sim.lockerAt(coord.x, coord.y, coord.layer) ?? -1], frame: 0 };
+    if (object === O.Core) return { kind: this.sim.focusPicks.join() || undefined, frame: this.workings.frame(coord, object) };
     return { kind: this.sim.buildingMod(coord)?.kind, frame: this.workings.frame(coord, object) };
   }
   private object(x: number, y: number): O { const at = { x, y, layer: this.ground.layer }; return this.sim.world.isInBounds(at) ? this.sim.world.getTile(at).object : O.None; }
@@ -157,7 +158,7 @@ export class Structures {
       let mark = this.marks.get(key);
       if (!mark) {
         const model = markModel(m.kind), node = parts(model, PLAIN, LIT).set;
-        this.marks.set(key, mark = { node, model, ...(model.lamp ? { lamp: { x: m.x, z: m.y, ...model.lamp, seed: this.marks.size * 7 + 1 } } : {}) }); this.group.add(node);
+        this.marks.set(key, mark = { node, model, ...(model.lamp ? { lamp: { x: m.x, z: m.y, ...model.lamp, seed: this.marks.size * 7 + 1, fire: !!model.fires?.some((f) => f.kind !== 'mote') } } : {}) }); this.group.add(node);
       }
       mark.node.position.set(m.x, this.ground.height(m.x, m.y), m.y);
     }
@@ -219,7 +220,10 @@ export class Structures {
       burn(model, b.lamp, b.mid.x, set.position.y, b.mid.y);
       if (model.smoke) this.chimneys.push(new THREE.Vector3(b.mid.x + model.smoke[0], set.position.y + model.smoke[1], b.mid.y + model.smoke[2]));
     }
-    for (const mark of this.marks.values()) burn(mark.model, mark.lamp, mark.node.position.x, mark.node.position.y, mark.node.position.z);
+    for (const { model, lamp, node: { position: at } } of this.marks.values()) {
+      burn(model, lamp, at.x, at.y, at.z);
+      if (model.smoke) this.chimneys.push(new THREE.Vector3(at.x + model.smoke[0], at.y + model.smoke[1], at.z + model.smoke[2]));
+    }
     for (let k = this.falling.length - 1; k >= 0; k--) {
       const f = this.falling[k]!, t = (f.age += dt) / f.life;
       if (t >= 1) { this.group.remove(f.node); this.falling.splice(k, 1); continue; }

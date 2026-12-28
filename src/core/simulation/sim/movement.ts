@@ -1,3 +1,4 @@
+import { FOCUS_FX } from '../focus';
 import { CLIMATE } from '../climate';
 import { ABILITY_FX } from '../abilities';
 import { LUNCH_DASH_MULT, SATIETY, satietyMultiplier, MEAL_FX } from '../farming';
@@ -10,7 +11,7 @@ import { TileObjectType, TRUNK, isTrunk } from '../../world/types';
 import { PET } from '../pets';
 import { withParticle } from '../bosses';
 import { COMBAT_FX, SKILLS, SKILL_IDS, type SkillId } from '../skills';
-import { PlayerState, type PlayerInputState } from '../playerState';
+import { PlayerState, type PlayerInputState, stillInput } from '../playerState';
 import { DASH_BOOTS_MULT } from '../relics';
 import { TOOL_GEAR_FX } from '../tools';
 import { type MeleeSwingEvent, angleDiff, CLAIM_LAG, WALLS } from './shared';
@@ -19,6 +20,7 @@ import { SimBosses } from './bosses';
 /** 이동·구르기와 전투 기술. */
 export abstract class SimMovement extends SimBosses {
   protected updateMovementAndDashFor(p: PlayerState, dt: number, input: PlayerInputState): void {
+    if (this.making(p.id)) input = stillInput(input);
     if (p.dashCooldownTimer > 0) {
       p.dashCooldownTimer = Math.max(0, p.dashCooldownTimer - dt);
     }
@@ -81,7 +83,7 @@ export abstract class SimMovement extends SimBosses {
       p.dashTimer = Math.max(0, p.dashTimer - dt);
       p.isMoving = true;
     } else {
-      const speedMult = (p.oxygen <= 0 ? BALANCE.OXYGEN_ZERO_SPEED_MULT : 1) * satietyMultiplier(p.satiety, SATIETY.FULL_MOVE_MULT) * (p.tools.includes(ItemId.RocketBoots) ? TOOL_GEAR_FX.BOOTS_SPEED : 1) * this.wornStats(p).move * (p.riding ? PET.RIDE_SPEED : 1) * (p.foodBuff === 'travel' ? MEAL_FX.TRAVEL_SPEED : 1) * (1 + ABILITY_FX.AGI_SPEED * this.ability('agi', p.id)) * (this.isAwayFromBase(p) ? 1 + this.perk('survival', 0, p.id) : 1);
+      const speedMult = (p.oxygen <= 0 ? BALANCE.OXYGEN_ZERO_SPEED_MULT : 1) * satietyMultiplier(p.satiety, SATIETY.FULL_MOVE_MULT) * (p.tools.includes(ItemId.RocketBoots) ? TOOL_GEAR_FX.BOOTS_SPEED : 1) * this.wornStats(p).move * (p.riding ? PET.RIDE_SPEED : 1) * (p.foodBuff === 'travel' ? MEAL_FX.TRAVEL_SPEED : 1) * (1 + ABILITY_FX.AGI_SPEED * this.ability('agi', p.id)) * (this.isAwayFromBase(p) ? 1 + this.perk('survival', 0, p.id) + (this.focusRank('explore') ? FOCUS_FX.AWAY_SPEED : 0) : 1);
       vx = mx * p.moveSpeed * speedMult;
       vy = my * p.moveSpeed * speedMult;
     }

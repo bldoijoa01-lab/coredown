@@ -10,7 +10,7 @@ import { isFirstDay } from './firstDay';
 import { nextPrologueWave } from './prologue';
 import { createTileWithObject } from '../world/worldGenerator';
 import { NEST_MODIFIERS } from './nestCatalog';
-import { HOTBAR_SLOT_COUNT, PlayerState, createEmptyInput, type PlayerInputState } from './playerState';
+import { HOTBAR_SLOT_COUNT, PlayerState, createEmptyInput, stillInput, type PlayerInputState } from './playerState';
 import { GLOVES_COOLDOWN_MULT } from './relics';
 import { GamePhase, type WaveWarningEvent, isStorageObject, isPlayerBuiltStructure, TRAPS } from './sim/shared';
 import { SimEnemies } from './sim/enemies';
@@ -99,7 +99,7 @@ export class GameSimulation extends SimEnemies {
     }
 
     for (const p of connected) {
-      const inp = inputs.get(p.id) ?? createEmptyInput(p.selectedHotbarIndex);
+      const raw = inputs.get(p.id) ?? createEmptyInput(p.selectedHotbarIndex), inp = this.making(p.id) ? stillInput(raw) : raw;
       if (inp.moveX || inp.moveY) this.guideFlags.add('move');
       if (inp.dashPressed && p.dashCooldownTimer <= 0 && p.isAlive) {
         this.guideFlags.add('dash');
@@ -185,6 +185,7 @@ export class GameSimulation extends SimEnemies {
 
     this.world.tickRegrowth(safeDt);
     this.tickPlanters(safeDt, isNight);
+    this.tickMiners(safeDt);
     this.tickWorkshops(safeDt);
     this.tickCave(safeDt);
     for (const p of this.getConnectedPlayers()) this.tickFood(p, safeDt, inputs.get(p.id));
@@ -216,6 +217,7 @@ export class GameSimulation extends SimEnemies {
       }
     }
     this.tickTurrets(safeDt);
+    this.tickCoreGun(safeDt);
     this.tickCore(safeDt);
     this.tickRocket(safeDt);
     if ((this.phase as GamePhase) === GamePhase.Victory) {
@@ -374,6 +376,10 @@ export class GameSimulation extends SimEnemies {
       if (this.hasShipBase && !this.coreCoord && (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.WreckHull)) {
         this.closeModals(p.id);
         this.activateShipBase(p); return;
+      }
+      if (this.hasShipBase && (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.WreckHull)) {
+        this.closeModals(p.id);
+        this.emitToast('함선 AI · 코어를 옮겨 간 빈 함선이에요. 이제 아무것도 남아 있지 않아요.', p.id); return;
       }
       if (aimedObj === TileObjectType.ShipWreck || aimedObj === TileObjectType.AncientTerminal || aimedObj === TileObjectType.SurveyedWreck || aimedObj === TileObjectType.SurveyedTerminal) {
         this.closeModals(p.id);

@@ -1,4 +1,4 @@
-import { CORE_UPGRADE_COSTS, ItemId, LESSON, type LessonStep, findBuilding, getItemDefinition, nextPrologueWave, PROLOGUE_START, prologueWaveFlag, type FirstNightAct } from '../../core';
+import { CORE_OUT, CORE_UPGRADE_COSTS, ItemId, LESSON, type LessonStep, findBuilding, getItemDefinition, nextPrologueWave, PROLOGUE_START, prologueWaveFlag, type FirstNightAct } from '../../core';
 
 /** 불시착한 개척자에게 관제사가 무전으로 지금 할 일 하나만 알려 준다. */
 export const RADIO_CALLER = '관제사 도담';
@@ -138,6 +138,11 @@ function landingTask(s: StarterState, total: number): StarterTask {
   const fall = '찾았다! 여기가 네 구조선 본체야. 신호를 맞고도 코어는 살아 있어.';
   const radio = (order: number, title: string, how: string): StarterTask => ({ step: order, total, title, how, materials: [], craft: false });
   const crates = s.crates ?? 0;
+  if (s.flags.has(CORE_OUT)) {
+    return radio(3, '기지 자리 고르기', s.count(ItemId.CoreKit) > 0
+      ? '코어를 뽑아 들었네! 이제 네가 고르는 거야. 나무랑 바위가 가깝고 놈들이 한쪽으로만 올 만한 곳이면 더 좋아. 마음에 들면 코어를 손에 들고 빈 땅을 눌러. 급할 건 없어. 세우기 전엔 해가 안 져.'
+      : '동료가 코어를 들고 나갔어. 같이 다니면서 기지 자리를 골라 봐. 마음이 바뀌면 함선을 우클릭해서 여기에 켜도 돼.');
+  }
   if (!s.moved) return radio(1, '몸부터 움직여 보기', `${fall} WASD로 움직여 봐.`);
   if (crates > 0) {
     return {
@@ -145,7 +150,7 @@ function landingTask(s: StarterState, total: number): StarterTask {
       materials: [{ name: '화물 상자', have: CRATE_COUNT - crates, need: CRATE_COUNT }],
     };
   }
-  return radio(3, '함선을 기지로 바꾸기', `이 함선은 다시 못 날아. 그래도 코어를 켜면 그 둘레에선 신호가 막혀서 기계가 돌아가. 함선을 가리키고 우클릭을 눌러. 그대로 비상 기지로 접힐 거야.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
+  return radio(3, '함선을 기지로 바꾸기', `이 함선은 다시 못 날아. 그래도 코어를 켜면 그 둘레에선 신호가 막혀서 기계가 돌아가. 함선을 가리키고 우클릭을 눌러. 여기서 바로 켜도 되고, 코어만 들고 가서 마음에 드는 데 세워도 돼.${s.players > 1 ? ' 한 명만 누르면 돼.' : ''}`);
 }
 
 /** 도담이 말하는 사이에 다 주웠을 때 먼저 하는 말. */
@@ -171,10 +176,10 @@ export function lessonTask(s: { readonly step: LessonStep; readonly progress: nu
     }
     // 막 떨어졌을 때는 일을 시키기 전에 살아 있는지부터 묻는다.
     const how = !s.moved ? `살아 있구나, 다행이다! ${s.base ? '저 불빛 보여? 먼저 온 동료들 기지야. 이제 혼자가 아니야.' : '배가 칸칸이 쪼개져서 네가 있던 데만 여기 떨어졌어. 다른 사람들은 내가 찾아볼게.'} WASD로 천천히 움직여 봐.`
-      : ready ? '재료는 다 모였네. C를 눌러 ‘골라 만들기’에서 ‘창’을 골라. 날엔 잔돌, 자루엔 나뭇가지, 끈엔 섬유를 넣고 ‘만들기’를 누르면 돼.' : s.crates ? '이제 창을 만들자. 모자란 건 함선 옆 화물 상자에 있어. 상자를 우클릭해 열고 Shift+클릭으로 가방에 담아.' : '“밤마다 온다”던 교신, 기억하지? 그래서 창부터 만들 거야. 가지는 나무에서, 잔돌은 바위에서, 섬유는 풀에서 나와. 하나씩 눌러 봐. 육각형 칸이 뜨면 주울 것을 고르면 돼.';
+      : ready ? '재료는 다 모였네. C를 눌러 ‘골라 만들기’에서 ‘창’을 골라. 날엔 잔돌, 자루엔 나뭇가지, 끈엔 섬유를 넣고 ‘만들기’를 누르면 돼.' : s.crates ? '이제 창을 만들자. 모자란 건 함선 옆 화물 상자에 있어. 상자를 우클릭해 열고 Shift+클릭으로 가방에 담아.' : '창부터 만들 거야. 가지는 나무에서, 잔돌은 바위에서, 섬유는 풀에서 나와. 하나씩 눌러 봐. 육각형 칸이 뜨면 주울 것을 고르면 돼.';
     return taskOf(s, 4, total, '창 만들기', how, needs, true);
   }
-  return say(5, '작은 적 하나 잡기', s.night ? '놈들이 와 있어! 창을 들고 하나만 향해 클릭해서 찔러.' : '쉿, 뭔가 와! 밤마다 온다던 게 바로 이런 놈인가 봐. 무리에서 떨어진 작은 놈이야. 창을 고르고 놈을 향해 클릭해서 찔러. 겁먹지 마.');
+  return say(5, '작은 적 하나 잡기', s.night ? '놈들이 와 있어! 창을 들고 하나만 향해 클릭해서 찔러.' : '쉿, 뭔가 와! 무리에서 떨어진 작은 놈이야. 창을 고르고 놈을 향해 클릭해서 찔러. 겁먹지 마.');
 }
 
 /** 함께 탄 사람들이 직업을 다 고르기를 기다리는 동안. */
@@ -230,7 +235,7 @@ function teamTask(s: StarterState): StarterTask | null {
   if (got.some((t) => !t.have)) {
     return { step: 5, total, title: '첫 도구 셋 갖추기', how: '곡괭이는 돌, 벌목 도끼는 목재, 칼은 가죽. C를 눌러 ‘골라 만들기’에서 만들어. 재료는 상자랑 창고에 있어.', materials: got, craft: true };
   }
-  return taskOf(s, 5, total, '해 지기 전에 재료 모으기', '함선 옆 붉은 크리스탈을 캐 둬. 내일 이걸로 기지를 올리면 대포가 열려. 첫 밤은 약하니까 창으로 막을 수 있어.', CORE_UPGRADE_COSTS[2]);
+  return taskOf(s, 5, total, '해 지기 전에 재료 모으기', '기지 가까이의 붉은 크리스탈을 캐 둬. 내일 이걸로 기지를 올리면 대포가 열려. 첫 밤은 약하니까 창으로 막을 수 있어.', CORE_UPGRADE_COSTS[2]);
 }
 
 export interface GrowthState {
@@ -245,6 +250,8 @@ export interface GrowthState {
   readonly rocketBuilt: boolean;
   /** 도담이 기지에 돌아왔다. 메모가 아니라 곁에서 하는 말이다. */
   readonly dodamHome?: boolean;
+  /** 아직 고르지 않은 기지 특화의 수. */
+  readonly focusLeft?: number;
   count(id: ItemId): number;
 }
 
@@ -261,15 +268,16 @@ export function growthTask(s: GrowthState): StarterTask {
   const say = (title: string, how: string, needs?: readonly { id: ItemId; count: number }[]): StarterTask => taskOf(s, 0, 0, title, how, needs);
   const built = (...ids: string[]): boolean => ids.some((id) => s.flags.has(`build:${id}`));
   if (s.coreLevel <= 1) return say('기지 올리기', `${s.dodamHome ? '' : '이 메모를 읽고 있다면 첫 밤은 넘긴 거네. 역시! '}다음 밤부턴 창만으론 벅차. 재료를 모아 코어를 우클릭하고 ‘올리기’를 눌러. 그러면 대포가 열려.`, CORE_UPGRADE_COSTS[2]);
+  if (s.focusLeft) return say('기지 특화 고르기', '기지를 올렸으니 이제 색깔을 정할 차례야. 코어를 우클릭해서 방어·생산·탐험 가운데 하나를 골라. 같은 걸 두 번 고르면 더 깊어져.');
   if (s.turrets === 0) {
     if (!built('workshop')) return say('제작소 짓기', '대포가 열렸어! 만들려면 제작소가 있어야 해. C를 눌러 ‘제작소’를 만들고, 손에 들고 기지 곁 땅을 눌러 놓아.', costs('workshop'));
     return say('첫 대포 세우기', '제작소 곁에서 C를 눌러 ‘대포’를 만들어. 기지 가까이에 놓으면 알아서 쏴.', costs('cannon'));
   }
   if (s.coreLevel === 2) {
     if (!s.ammoBuilt) return say('탄약고 세우기', '제작소에서 탄약고를 만들어 대포와 같은 연결기 그물이 닿는 곳에 둬. 포탑마다 넣을 필요는 없어.', costs('ammo'));
-    if (!s.ammoLoaded) return say('포탑 탄약 넣기', '크리스탈 2개와 돌 1개로 제작소 곁에서 포탑 기본탄 20발을 만들어. 그다음 탄약고를 열고 가방에서 탄약을 넣어. 다 쓰면 포탑이 약하게 쏴.');
+    if (!s.ammoLoaded) return say('포탑 탄약 넣기', '급하면 제작소 곁에서 크리스탈 2개와 돌 1개로 기본탄 20발을 만들어 탄약고에 넣어. 탄약 공장을 이어 두면 기본탄을 천천히 채워 줘.');
     if (!built('wood_wall', 'stone_wall', 'reinforced_wall')) return say('벽으로 막아 주기', '대포가 쏘는 동안 놈들을 붙잡아 둘 벽이 필요해. 제작소에서 ‘나무 벽’의 ‘×10’을 눌러 만들고, 손에 들고 대포 앞을 끌어서 둘러.', costs('wood_wall'));
-    return say('기지 한 번 더 올리기', '이제부턴 날아오는 놈도 와. 대포는 그런 놈한테 약해. 코어를 한 번 더 올리면 화살 포탑이 열려. 철은 회색 암석 지대에 있어.', CORE_UPGRADE_COSTS[3]);
+    return say('기지 한 번 더 올리기', '코어를 한 번 더 올리면 비행형에 강한 화살 포탑이 열려. 철은 회색 암석 지대에 있어. 일반 광맥 옆 채굴기를 연결기로 이으면 기지 자원을 천천히 모아 줘.', CORE_UPGRADE_COSTS[3]);
   }
   if (!built('turret') && s.turrets < 2) return say('화살 포탑 세우기', '화살 포탑이 열렸어! 날아오는 놈은 이게 잡아. 제작소에서 만들어 기지 곁에 세워.', costs('turret'));
   if (!s.labs) return say('연구소 짓기', '더 센 건 연구해야 열려. 제작소에서 ‘연구소’를 만들어 기지 곁에 놓고, 우클릭해서 연구를 골라.', costs('lab'));

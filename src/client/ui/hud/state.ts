@@ -1,6 +1,7 @@
 import { SkyClock } from '../skyClock';
 import { newBenchState } from '../assembleBench';
 import { type CraftTab } from '../craftPanel';
+import { MakingPanel } from '../makingPanel';
 import { WorkBubbles } from '../workBubbles';
 import { BuildingPanel } from '../buildingPanel';
 import { SkillBar } from '../skillBar';
@@ -11,6 +12,8 @@ import { TipCard } from '../tipCard';
 import { RelicCard } from '../relicCard';
 import { DawnPanel } from '../dawnPanel';
 import { CabinTalk } from '../cabinTalk';
+import { BasePanel } from '../basePanel';
+import { FocusPanel } from '../focusPanel';
 import { JobPanel } from '../jobPanel';
 import { SkillPanel } from '../skillPanel';
 import { type Prompt } from '../interactPrompt';
@@ -103,6 +106,10 @@ export abstract class HudState {
   protected readonly relicCard: RelicCard;
   protected readonly dawnPanel: DawnPanel;
   protected readonly jobPanel: JobPanel;
+  protected readonly basePanel: BasePanel;
+  protected readonly focusPanel: FocusPanel;
+  /** 내가 방금 기지를 올렸다. 등급이 오르면 특화 창을 연다. */
+  protected askFocus = 0;
   protected readonly cabinTalk: CabinTalk;
   protected readonly skillPanel: SkillPanel;
   /** 아직 안 열린 제작법까지 펼쳐 볼지. */
@@ -145,6 +152,7 @@ export abstract class HudState {
   protected craftTab: CraftTab | null = null;
   protected craftPick = '';
   protected readonly workBubbles: WorkBubbles;
+  protected readonly making: MakingPanel;
 
   protected toastTimer = 0;
   protected lastUiSync = 0;
@@ -358,6 +366,14 @@ export abstract class HudState {
       choose: (job) => { this.transport.requestChooseJob(job); this.update(0, true); },
       beforeOpen: () => this.closePanels(),
     });
+    this.basePanel = new BasePanel(this.root, {
+      choose: (choice) => { this.transport.requestShipBase(choice); this.update(0, true); },
+      beforeOpen: () => this.closePanels(),
+    });
+    this.focusPanel = new FocusPanel(this.root, {
+      choose: (kind, slot) => { this.transport.requestFocus(kind, slot); this.update(0, true); },
+      beforeOpen: () => this.closePanels(),
+    });
     this.cabinTalk = new CabinTalk(this.root, { char: (char) => this.actions.onRadioChar?.(char), open: (id) => this.actions.onCabin?.(id), line: (text, who) => this.actions.onCabinLine?.(text, who) });
     topRight.append(this.dawnPanel.button);
     this.relicCard = new RelicCard(this.root, () => this.actions.onRelicFound?.());
@@ -370,6 +386,8 @@ export abstract class HudState {
     this.promptEl.hidden = true;
     this.root.append(this.promptEl);
     this.workBubbles = new WorkBubbles(this.root, () => this.actions.onWorkDone?.());
+    this.making = new MakingPanel((id) => this.transport.requestCancelOrder(id), () => this.actions.onWorkDone?.());
+    this.root.append(this.making.el);
     this.gatherEl.className = 'gather-hexes';
     this.gatherEl.hidden = true;
     this.root.append(this.gatherEl);

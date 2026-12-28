@@ -67,7 +67,7 @@ export abstract class SimExpeditions extends SimRocket {
     for (const site of this.landmarkSites) {
       if (this.guideFlags.has(`found:${site.kind}`)) continue;
       const near = this.getConnectedPlayers().some((p) => p.isAlive && p.layer === 0 && Math.hypot(p.x - site.x - .5, p.y - site.y - .5) <= 5);
-      if (near) this.guideOnce(`found:${site.kind}`, `${site.label} 발견. ${site.kind === 'wreck' && this.hasShipBase ? '함선을 우클릭하면 비상 기지가 돼요.' : site.kind === 'cargo' ? '안으로 들어가 상자를 우클릭해 보세요.' : site.kind === 'wreck' || site.kind === 'ruins' ? '가까이에서 우클릭해 조사하세요.' : '지도에 위치를 기록했어요.'}`);
+      if (near) this.guideOnce(`found:${site.kind}`, `${site.label} 발견. ${site.kind === 'wreck' && this.hasShipBase ? '함선을 우클릭해 기지 자리를 골라요.' : site.kind === 'cargo' ? '안으로 들어가 상자를 우클릭해 보세요.' : site.kind === 'wreck' || site.kind === 'ruins' ? '가까이에서 우클릭해 조사하세요.' : '지도에 위치를 기록했어요.'}`);
     }
     if (!this.guideFlags.has('nest-signal') && this.nests.some((n) => (n.agitation ?? 0) > 0)) {
       this.guideOnce('nest-signal', '둥지가 활동 신호에 반응해요. F4에서 신호 반경을 확인하세요.');
@@ -795,6 +795,12 @@ export abstract class SimExpeditions extends SimRocket {
         if (this.dayEvents.length >= EVENT_MAX || this.nestRand(i + 1201, this.day) >= DAY_EVENTS[kind].chance) return;
         if (this.spawnDayEvent(kind, i)) this.emitToast(kind === 'merchant' ? '상인의 우주선이 기지 근처에 추락했어요. 해가 지기 전까지 거래할 수 있어요.' : `${DAY_EVENTS[kind].name} 발견! 지도(M)에서 확인하세요.`);
       });
+      // 탐험 특화: 아직 없는 사건 하나가 꼭 더 온다.
+      if (this.focusRank('explore')) {
+        const kinds = (Object.keys(DAY_EVENTS) as DayEventKind[]).filter((kind) => !this.dayEvents.some((e) => e.kind === kind));
+        const kind = kinds[Math.floor(this.nestRand(1301, this.day) * kinds.length)];
+        if (kind && this.spawnDayEvent(kind, 7)) this.emitToast(`탐험 특화: ${DAY_EVENTS[kind].name}의 신호를 잡았어요! 지도(M)에서 위치를 확인하세요.`);
+      }
       return;
     }
     const alive = this.getConnectedPlayers().filter((p) => p.isAlive && p.layer === 0);

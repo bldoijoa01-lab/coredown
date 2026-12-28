@@ -1,3 +1,4 @@
+import type { WorkOrder } from '../nightRaids';
 import { isStockItem } from '../build';
 import {
   FLOORS,
@@ -34,6 +35,7 @@ import { SimOutposts } from './outposts';
 export abstract class SimUnderground extends SimOutposts {
   // 뒤 묶음이 채우는 것
   protected abstract applyOnHit(p: PlayerState | undefined, e: EnemyEntity, onHit: OnHit): void;
+  public abstract making(playerId?: string): WorkOrder | null;
 
   /** 대습격을 두 번 이기면 기지 근처에 고장 난 승강기가 나타난다. 자리가 막히면 빌 때까지 기다린다. */
   protected ensureElevator(): void {
@@ -277,7 +279,7 @@ export abstract class SimUnderground extends SimOutposts {
   /** 길들인 동물에 타거나 내린다. 맞거나 공격하거나 구르면 저절로 내린다. */
   public tryRide(playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
-    if (!p?.isAlive) return false;
+    if (!p?.isAlive || this.making(p.id)) return false;
     if (p.riding) { p.riding = false; return true; }
     if (!this.canRide(p)) {
       if (!this.petOf(p.id)) this.emitToast('길들인 동물이 있어야 탈 수 있어요.', p.id);

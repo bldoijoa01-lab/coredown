@@ -1,11 +1,13 @@
+import { TAPE_CUT } from '../audio/crashSounds';
 import { keyLabel } from '../input/touchControls';
 import { BREAK_SEC } from '../three/cabinTear';
 import { CABIN_THINGS } from '../../core/world/cabin';
 import { Cinema, isOld, type Shot } from '../three/cinema';
 import { personShot } from '../three/portrait';
+import { STORY } from './story';
 import { createPlanet, drawIntroScene, SCENE_WIDTH } from './introScene';
 
-export type IntroBeatId = 'cruise' | 'alarm' | 'fall' | 'break' | 'impact' | 'wake' | 'goal';
+export type IntroBeatId = 'cruise' | 'alarm' | 'fall' | 'break' | 'impact' | 'wake' | 'rise' | 'goal';
 
 export interface IntroBeat {
   id: IntroBeatId;
@@ -49,16 +51,20 @@ export function buildBoarding(): IntroBeat[] {
     { id: 'cruise', start: 4000, end: 10000, line: '속보입니다. 첫 개척단 다섯 명이, 방금 새로운 별로 떠났습니다.', who: ANCHOR, shot: 'pad', news: '첫 개척단 다섯 명, 새로운 별로 출발' },
     { id: 'cruise', more: true, start: 10000, end: 13800, line: '모두가 손을 흔들었다. 나도 그랬다.', who: '', shot: 'climb', news: '발사 성공 · 모든 장치 정상' },
     { id: 'alarm', start: 13800, end: 20000, line: '개척단과의 교신이 끊겼습니다. 마지막으로 잡힌, 목소리입니다.', who: ANCHOR, shot: 'space', news: '첫 개척단 다섯 명 전원 교신 두절' },
-    { id: 'alarm', more: true, start: 20000, end: 26000, line: '치직…… 밤마다…… 온다……', who: LAST_RADIO, shot: 'tape' },
-    { id: 'goal', start: 26000, end: 33000, line: '실종 백 일째인 오늘. 첫 개척단을 찾아 나설 구조선이, 같은 별로 떠납니다.', who: ANCHOR, shot: 'depart', news: '구조선 출발 · 첫 개척단을 찾으러 간다' },
-    { id: 'goal', more: true, start: 33000, end: 39200, line: '구조대는, 다섯 명을 모두 데리고 돌아오겠다고 말했습니다.', who: ANCHOR, shot: 'crew', news: '구조대 “다섯 명 모두, 함께 돌아오겠다”' },
-    { id: 'goal', more: true, start: 39200, end: 43200, line: '그 배에, 나도 타고 있었다.', who: '', shot: 'rescue' },
-    { id: 'wake', start: 43200, end: 45800, line: '' },
+    { id: 'alarm', more: true, start: 20000, end: 23600, line: '치직…… 여기는 첫 개척단……', who: LAST_RADIO, shot: 'tape' },
+    // 말은 여기까지다. 숨소리와 발소리, 비명이 잡음에 섞이다 뚝 끊긴다(`CrashSounds.tape`).
+    { id: 'alarm', more: true, start: 23600, end: 28000, line: '', shot: 'tape' },
+    { id: 'goal', start: 28000, end: 35000, line: '실종 백 일째인 오늘. 첫 개척단을 찾아 나설 구조선이, 같은 별로 떠납니다.', who: ANCHOR, shot: 'depart', news: '구조선 출발 · 첫 개척단을 찾으러 간다' },
+    { id: 'goal', more: true, start: 35000, end: 41200, line: '구조대는, 다섯 명을 모두 데리고 돌아오겠다고 말했습니다.', who: ANCHOR, shot: 'crew', news: '구조대 “다섯 명 모두, 함께 돌아오겠다”' },
+    { id: 'goal', more: true, start: 41200, end: 45200, line: '그 배에, 나도 타고 있었다.', who: '', shot: 'rescue' },
+    { id: 'wake', start: 45200, end: 47800, line: '' },
   ];
 }
 
-/** 직업을 고른 뒤 구조선 안에서 겪는 추락(약 28초). 타고 있는 객실이 느린 화면으로 뜯겨 나가다가, 부딪히면 바로 게임 화면이다. */
+/** 직업을 고른 뒤 구조선 안에서 겪는 추락(약 45초). 타고 있는 객실이 느린 화면으로 뜯겨 나가고, 부딪히면 정신을 잃는다.
+ * 어둠 속에서 도담의 교신을 듣고 눈을 떠 보면 불타는 조각 사이에 쓰러져 있고, 일어서면 게임이다. */
 export function buildCabinFall(): IntroBeat[] {
+  const hit = 16800 + BREAK_SEC * 1000, open = hit + 7800;
   return [
     { id: 'cruise', start: 0, end: 4400, line: '좋아, 그게 네 일이야. 이제 내려간다. 꽉 잡아.', who: '관제사 도담' },
     { id: 'alarm', start: 4400, end: 8200, line: '……잠깐, 지상에서 신호가 올라와. 전원이 왜 꺼져?!', who: '관제사 도담' },
@@ -66,9 +72,10 @@ export function buildCabinFall(): IntroBeat[] {
     { id: 'fall', start: 11000, end: 14400, line: '첫 개척단도 이렇게……! 배가 쪼개진다, 엎드려!', who: '관제사 도담' },
     { id: 'fall', more: true, start: 14400, end: 16800, line: '내 손 잡아! 놓지 마!', who: '옆자리 하린' },
     { id: 'break', start: 16800, end: 18300, line: '' },
-    { id: 'break', more: true, start: 18300, end: 16800 + BREAK_SEC * 1000, line: '그리고, 아무 소리도 들리지 않았다.', who: '' },
-    { id: 'impact', start: 16800 + BREAK_SEC * 1000, end: 24600, line: '' },
-    { id: 'wake', start: 24600, end: 27800, line: '치직…… 들려? 제발, 대답해.', who: '관제사 도담' },
+    { id: 'break', more: true, start: 18300, end: hit, line: '그리고, 아무 소리도 들리지 않았다.', who: '' },
+    { id: 'impact', start: hit, end: hit + 3400, line: '' },
+    { id: 'wake', start: hit + 3400, end: open, line: '치직…… 들려? 제발, 대답해.', who: '관제사 도담' },
+    { id: 'rise', start: open, end: open + 9000, line: STORY.fell!, who: '' },
   ];
 }
 
@@ -118,8 +125,8 @@ function tapeFrame(clock: HTMLElement): HTMLElement {
   frame.append(rec, el('span', 'cam', '첫 개척단 · 5번 카메라'), clock, el('span', 'end', '신호 없음'));
   return frame;
 }
-/** 영상이 끊기는 때(초). */
-const TAPE_CUT = 4.85;
+/** 쫓기는 동안 화면이 찢어지는 정도. 끊길 때가 가까울수록 잦고 세다. */
+const tear = (t: number): number => t > 2.6 && Math.sin(t * 9.1) + Math.sin(t * 5.7) > 1.5 - t * 0.16 ? 0.24 + t * 0.06 : 0;
 /** 지직거리는 화면. 가끔 굵은 줄이 훑고 지나간다. */
 function drawSnow(canvas: HTMLCanvasElement): void {
   const g = canvas.getContext('2d')!, image = g.createImageData(canvas.width, canvas.height), band = (performance.now() / 9) % (canvas.height * 1.6);
@@ -201,7 +208,7 @@ export function playIntroCutscene(
     screen.classList.toggle('cut', cut);
     if (tape) clock.textContent = `03:13:${String(26 + Math.floor(Math.min(t, TAPE_CUT))).padStart(2, '0')}`;
     // 낡은 화면에는 늘 잡음이 끼고, 영상이 잡히거나 끊기는 순간에는 화면을 덮는다.
-    const burst = steady ? 0 : tape ? Math.max(1 - t / 0.5, t > TAPE_CUT - 0.35 ? 1 - Math.max(0, t - TAPE_CUT) / 0.45 : 0) : shot === 'depart' || shot === 'pad' ? 1 - t / 0.45 : 0;
+    const burst = steady ? 0 : tape ? Math.max(1 - t / 0.5, tear(t), t > TAPE_CUT - 0.35 ? 1 - Math.max(0, t - TAPE_CUT) / 0.45 : 0) : shot === 'depart' || shot === 'pad' ? 1 - t / 0.45 : 0;
     const noise = Math.max(burst, isOld(shot) ? 0.2 : tape ? 0.14 : 0);
     snow.style.opacity = noise.toFixed(2);
     if (noise > 0) drawSnow(snow);

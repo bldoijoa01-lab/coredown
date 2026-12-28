@@ -8,7 +8,7 @@ import { offsetTile, tileKey, type TileCoord } from '../../world/coords';
 import { FIRST_DAY } from '../firstDay';
 import { PET, type PetRecord } from '../pets';
 import {
-  NODES, NO_BOOK, adoptBooks, bookKey, cancelLearn, forget, knows, learn, learnBlock, newBook, nodesOf, perkOf, pointsLeft, settleBook, skillNode,
+  NODES, NO_BOOK, adoptBooks, bookKey, forget, knows, learn, learnBlock, newBook, nodesOf, openWaiting, perkOf, pointsLeft, skillNode,
   type BookState, type LearnBlock,
 } from '../skillBook';
 import { MASTERY } from '../../combat/crafted';
@@ -118,46 +118,26 @@ export abstract class SimGrowth extends SimSpawning {
     });
   }
 
-  /** 스킬 창에서 하는 일: 배우기, 연구 물리기, 지우기. */
+  /** 스킬 창에서 하는 일: 배우기, 지우기. */
   public tryBook(act: unknown, id?: unknown, playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId), x = skillNode(id);
     if (!p || !this.nights || !x) return false;
-    const all = (this.nights.books ??= {}), key = bookKey(p.name), book = all[key] ?? newBook(), now = this.wallNow();
-    let done = false;
-    if (act === 'learn') {
-      const how = learn(book, this.catLevel(x.cat, playerId), this.playerLevel(playerId), x.id, now);
-      done = how !== null;
-      if (how === 'open') this.emitToast(`🔓 ${this.nodeText(x.id)}`, playerId);
-    } else if (act === 'cancel') done = cancelLearn(book, x.id, now);
-    else if (act === 'forget') done = forget(book, x.id, now);
+    const all = (this.nights.books ??= {}), key = bookKey(p.name), book = all[key] ?? newBook();
+    const done = act === 'learn' ? learn(book, this.catLevel(x.cat, playerId), this.playerLevel(playerId), x.id) : act === 'forget' && forget(book, x.id, this.wallNow());
     if (!done) return false;
+    if (act === 'learn') this.emitToast(`🔓 ${CATS[x.cat].name} ‘${x.name}’ 배움! ${x.desc}`, playerId);
     all[key] = book;
     this.fitHealth(p);
     return true;
   }
 
-  protected nodeText(id: string): string {
-    const x = skillNode(id)!;
-    return `${CATS[x.cat].name} ‘${x.name}’ 배움! ${x.desc}`;
-  }
-
-  /** 끝난 연구를 연다. 접속하지 않은 사람 것은 다시 들어왔을 때 열고 알린다. */
+  /** 접속한 사람의 최대 체력을 배운 것과 레벨에 맞춰 둔다. */
   protected tickBooks(dt: number): void {
     if (!this.nights?.books) return;
     this.treeTimer -= dt;
     if (this.treeTimer > 0) return;
     this.treeTimer = 1;
-    const now = this.wallNow();
-    for (const p of this.getConnectedPlayers()) {
-      const book = this.nights.books[bookKey(p.name)];
-      if (book?.gift && !book.learned.length && !book.queue.length && !this.treeTold.has(p.id)) {
-        this.treeTold.add(p.id);
-        this.emitToast('스킬이 12분류로 바뀌었어요! 가방의 ‘스킬’에서 배우면 돼요. 돌려받은 점수는 기다리지 않아요.', p.id);
-      }
-      const done = book ? settleBook(book, now) : [];
-      if (done.length) this.emitToast(done.length > 1 ? `🔓 연구 ${done.length}개가 끝났어요: ${done.map((n) => skillNode(n)!.name).join(', ')}` : `🔓 연구 끝! ${this.nodeText(done[0]!)}`, p.id);
-      this.fitHealth(p);
-    }
+    for (const p of this.getConnectedPlayers()) this.fitHealth(p);
   }
 
   /** 최대 체력을 트리와 레벨에 맞춘다. 늘어난 만큼은 채워 준다. */
@@ -170,7 +150,10 @@ export abstract class SimGrowth extends SimSpawning {
 
   /** 네 스탯의 저장: 분류로 옮기고 점수를 돌려준다. 갖고 있던 무기는 배우지 않아도 쓴다. */
   protected adoptSkillBooks(): void {
-    if (!this.nights || !adoptBooks(this.nights)) return;
+    if (!this.nights) return;
+    const moved = adoptBooks(this.nights);
+    openWaiting(this.nights.books ?? {});
+    if (!moved) return;
     this.keepOldArms();
     for (const p of this.players.values()) this.fitHealth(p);
   }
@@ -294,6 +277,8 @@ export abstract class SimGrowth extends SimSpawning {
     if (p?.isAlive && this.cabinFalling(playerId)) {
       if (this.lessonProgress(playerId) < LESSON.SPEAR) this.setLesson(p, LESSON.SPEAR);
       this.leaveTraining(p);
+      // 정신을 차리는 장면이 나오는 동안은 다치지 않는다.
+      p.invulnTimer = Math.max(p.invulnTimer, 24);
       return true;
     }
     if (!p?.connected || !p.isAlive || !this.needsTraining(playerId)) return false;

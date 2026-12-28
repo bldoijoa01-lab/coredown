@@ -1,7 +1,7 @@
 import { tileTools, toolLabel } from '../../core/simulation/gathering';
 import { BAG } from '../../core/items/bag';
 import {
-  ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, DEEP, LAKE, LORD_LOOT, HEART, KEEPER_LOOT, GATHER_FX, PET, PET_HELP, petFoodName, ANIMALS, type WildKind, SKILLS, WARDEN_LOOT, BALANCE, CraftingSystem, 
+  FOCUSES, FOCUS_CHANGE_COST, FOCUS_KINDS, ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, DEEP, LAKE, LORD_LOOT, HEART, KEEPER_LOOT, GATHER_FX, PET, PET_HELP, petFoodName, ANIMALS, type WildKind, SKILLS, WARDEN_LOOT, BALANCE, CraftingSystem, 
   ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, MODS, modText } from '../../core';
 import { FARM } from '../../core/simulation/farming';
@@ -156,7 +156,7 @@ const EXTRA_SOURCES: Partial<Record<ItemId, readonly Line[]>> = {
   [ItemId.Spore]: [['야생 발광 버섯을 거둘 때']],
   [ItemId.Grain]: [[goto('farm', '텃밭'), '에서 재배']],
   [ItemId.Mushroom]: [[goto('farm', '텃밭'), '에서 재배']],
-  [ItemId.CoreKit]: [['예전 배치의 월드에서만 시작할 때 받아요. 새 월드는 함선이 그대로 기지가 돼요']],
+  [ItemId.CoreKit]: [['예전 배치의 월드에서만 시작할 때 받아요. 새 월드에서는 추락한 함선을 우클릭해 꺼낼 수 있어요']],
   [ItemId.ScannerModuleItem]: [['유적 단말기를 처음 조사하면 하나 받아요']],
 };
 
@@ -228,7 +228,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.FrostTurretItem]: '적을 느리게 하는 포탑이에요. 들고 땅을 눌러 놓아요.',
   [ItemId.FlameTurretItem]: '짧은 거리에서 떼를 태우는 포탑이에요. 들고 땅을 눌러 놓아요.',
   [ItemId.SniperTurretItem]: '멀리서 대장과 중장갑을 뚫는 포탑이에요. 들고 땅을 눌러 놓아요.',
-  [ItemId.AmmoFactoryItem]: '총알과 특수탄을 만드는 공장이에요. 들고 땅을 눌러 놓아요.',
+  [ItemId.AmmoFactoryItem]: '크리스탈로 기본탄만 천천히 만들어요. 같은 기지의 탄약고와 공장 모두 연결기가 닿아야 해요. 급한 기본탄과 특수탄은 제작소에서 만들어요.',
   [ItemId.AmmoDepot]: '본진과 각 전초기지에 하나씩 세워요. 연결된 포탑이 탄약을 공유해요. 최대 500발, 탄약이 없으면 기본 피해의 40%로 쏴요.',
   [ItemId.TurretRounds]: '제작소 곁에서 크리스탈 2개와 돌 1개로 20발을 만들어요. 탄약고를 열어 넣으세요.',
   [ItemId.PierceRounds]: '특수탄 연구 뒤 제작소에서 만들어요. 탄약고에 넣으면 포탑의 피해를 높여요.',
@@ -340,7 +340,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.SteelPlate]: '철 주괴를 석탄으로 단련한 판이에요. 날과 갑옷 판에 넣으면 철보다 강해요.',
   [ItemId.Glass]: '석영을 구워 만든 유리예요.',
   [ItemId.AlloyFurnaceItem]: '곁에서 청동 합금과 강철판을 만드는 설비예요.',
-  [ItemId.MinerItem]: '광맥 바로 옆에 지으면 5초마다 1개씩 팀 창고로 들어와요. 연결기로 코어까지 이어야 해요. 광맥은 마르지 않아요.',
+  [ItemId.MinerItem]: '일반 광맥 바로 옆에 놓고 기지에 이으면 기본 5초마다 Lv1 광석을 1개 캐요. 티타늄은 직접 캐고, 전초기지에서 캔 광석은 그곳에 먼저 쌓여요.',
   [ItemId.PipeItem]: '자동 채굴기에서 상자까지 광물을 옮겨요.',
   [ItemId.GlassWallItem]: '창이 달린 벽이에요.',
   [ItemId.BronzePickaxe]: '청동으로 만든 곡괭이예요.',
@@ -489,7 +489,7 @@ const topics: Entry[] = [
   }),
   topic('살아남기', 'controls', '조작', {
     what: [['PC: WASD 이동 · Shift 구르기 · 좌클릭 채집·공격·설치 · 우클릭 채집·사용 · E 가방 · C 제작 · Q 작업·전투 전환'],
-      ['나무·바위·풀·광맥·사체를 누르면 육각형 칸이 펼쳐져요. 재료를 고르면 하나씩 캐고, 다 떨어지면 다음 재료로 넘어가요. 캐다 보면 가끔 좋은 재료가 나와요. 도구는 가방에만 있어도 알아서 꺼내 써요.'],
+      ['나무·바위·풀·광맥·사체를 누르면 육각형 칸이 펼쳐져요. 재료를 고르면 하나씩 캐고(기본 2초, 좋은 도구일수록 빨라요), 다 떨어지면 다음 재료로 넘어가요. 캐다 보면 가끔 좋은 재료가 나와요. 도구는 가방에만 있어도 알아서 꺼내 써요.'],
       ['도구마다 캐는 것이 달라요. 벌목 도끼는 목재, 곡괭이는 돌과 광석, 칼은 사체의 가죽·발톱·껍질이에요. 맨손으로는 나뭇가지·잔돌·풀·열매·고기만 챙겨요. 목재나 돌을 다 캐면 남은 가지와 잔돌은 함께 사라져요.'],
       ['야생 동물 발아래에 이름과 레벨이 보여요. 레벨은 기지에서 먼 곳일수록 높아요. 셀수록 사체의 재료 레벨도 높아요. 앞에서 안 되겠으면 달아나세요.'],
       ['먼 지역에는 험한 날씨가 있어요. 화산은 더위, 깊은 암석 지대는 추위, 발광 숲은 독기예요. 맞는 옷이 없으면 30초쯤 뒤부터 체력이 천천히 줄고, 벗어나면 멈춰요. 기지와 전초기지 둘레는 괜찮아요.'],
@@ -537,8 +537,9 @@ const topics: Entry[] = [
       ['날은 피해, 자루는 속도와 길이, 끈은 내구도를 정해요. 옷은 판과 옷감이 막아 주는 정도를 정하고, 요리는 재료가 회복량과 효과 시간을 정해요.'],
       ['재료마다 특성이 있어요. 같은 특성이 겹치거나 짝이 맞으면 더 세져요.'],
       ['무기·도구·옷을 만들수록 ', goto('skills', '무기·도구와 옷 분류'), ' 레벨이 올라요. 강화를 배우면 내구와 옷 효과가 커져요.'],
+      ['무기·도구·옷·화살·요리와 손질은 직접 손으로 만들어요. 만드는 동안에는 움직이거나 싸울 수 없고, 맞거나 ‘그만두기’를 누르면 재료를 돌려받아요. 건물은 제작소가 알아서 만들어요.'],
       ['무기·도구·옷은 쓸 때마다 닳아요. 다 닳으면 힘이 절반이 돼요. 제작소 곁에서 ‘내 물건 고치기’로 고쳐요.']],
-    tips: [['창과 도구는 처음부터 재료를 골라 어디서든 바로 만들어요. 날에 쇠붙이를 넣을 때만 제작소 곁이어야 해요.'], ['만든 무기를 들고 동료를 우클릭하면 선물해요. 만든 사람 이름이 남아요.']],
+    tips: [['창과 도구는 처음부터 재료를 골라 어디서든 만들어요. 날에 쇠붙이를 넣을 때만 제작소 곁이어야 해요.'], ['만든 무기를 들고 동료를 우클릭하면 선물해요. 만든 사람 이름이 남아요.']],
   }),
   topic('살아남기', 'modify', '개조', {
     what: [['다 만든 근접 무기와 옷, 배낭을 제작소 곁에서 고쳐 더 좋게 만들어요. C를 눌러 ‘개조’에서 물건과 개조를 골라요.'],
@@ -547,7 +548,7 @@ const topics: Entry[] = [
       ['가방에 칼이나 벌목 도끼가 있어야 하고 한 번에 1씩 닳아요. 활과 석궁은 개조하지 못해요. 멘 배낭은 벗어서 가방에 두고 개조해요.']],
   }),
   topic('살아남기', 'prepare', '재료 손질', {
-    what: [['제작소 곁에서 C를 눌러 ‘손질’에서 재료를 다듬어요. 여러 개를 맡겨 두고 다른 일을 해도 돼요.'],
+    what: [['제작소 곁에서 C를 눌러 ‘손질’에서 재료를 다듬어요. 여러 개를 고르면 하나씩 이어서 다듬고, 중간에 그만둬도 다 한 것은 남아요.'],
       ...PROCESSES.map((p): Line => [`${p.name}: `, link(p.to), ` — ${p.effect}${p.level > 1 ? ` (${processNeed(p)})` : ''}`]),
       ['손질해도 재료의 레벨은 그대로예요. 다 되면 팀 창고로, 먹을 것은 가방으로 와요.']],
   }),
@@ -556,7 +557,7 @@ const topics: Entry[] = [
       [`이름 옆의 ‘Lv.’은 플레이어 레벨이에요. 무엇을 해도, 밤을 버텨도 올라요. ${PLAYER_LEVEL.TOP}까지이고 오를 때마다 최대 체력이 ${PLAYER_LEVEL.HP} 늘고 체력이 가득 차요.`],
       [`스킬 포인트는 플레이어 레벨마다 ${BOOK.POINTS}점이에요. 분류 레벨은 배울 자격이고, 배우는 데는 포인트가 들어요. 모든 것을 다 배울 수는 없으니 골라요.`],
       [`가방의 ‘스킬’에서 배워요. 왼쪽에서 분류를 고르고, 네모는 새로 할 수 있게 되는 것, 동그라미는 다섯 단계 강화예요. 해금은 같은 분류의 앞 해금을 먼저 배워야 해요.`],
-      [`배운 것은 연구 시간이 지나야 열려요. 한 번에 하나씩, ${BOOK.QUEUE}개까지 줄 세워요. 게임을 꺼 둬도 시간이 흘러요.`],
+      [`배우면 기다리지 않고 바로 열려요.`],
       [`배운 것은 하루에 ${BOOK.FORGET}개까지 지우고 포인트를 돌려받아요. 뒤의 칸이 기대고 있으면 뒤부터 지워요.`],
       ['처음 들어오면 구조선에서 함께 탄 사람 두 명과 인사하고, 장비칸의 장비함을 열어 직업을 골라요. 배가 떨어진 뒤에는 도담이 창과 벌목 도끼 만들기, 작은 적 잡기를 차례로 알려 줘요. 배우기는 건너뛸 수 있어요.'],
       [`직업은 ${CAT_IDS.map((id) => `${CATS[id].job}(${CATS[id].name})`).join('·')} ${CAT_IDS.length}가지예요. 하나만 고르고 바꿀 수 없어요. 그 분류가 ${JOB_LEVEL}에서 시작해요. 값이나 속도의 혜택은 없어요.`],
@@ -583,7 +584,7 @@ const topics: Entry[] = [
       [`기지에서 멀수록 높아요. ${LEVEL_RINGS.map((far, i) => `${far}칸 밖은 Lv${i + 2}`).join(', ')}예요. 지하 1층은 하나 더 높고, 여기까지는 Lv${SURFACE_TOP}가 끝이에요. 그 위는 `, goto('site-deep', '지하 2층'), '부터 나와요.'],
       ['도구의 레벨보다 한 단계 높은 재료까지만 제 레벨로 나와요. Lv1 도구로는 Lv2까지예요. 캔 재료로 더 높은 레벨의 도구를 만들어 가요. 맨손이나 다 닳은 도구로는 레벨이 낮게 나와요.'],
       ['밤이 갈수록 적에게서 나오는 재료의 레벨도 올라요.'],
-      ['전초기지 둘레 광맥에서는 더 높은 레벨의 광물을 직접 캐요. 채굴형으로 바꾸면 수확량이 늘어요.'],
+      ['전초기지 둘레 광맥에서는 더 높은 레벨의 광물을 직접 캐요. 자동으로 모은 자원은 언제나 Lv1이고, 채굴형 전초기지는 자동 생산이 더 빨라요.'],
       ['창고에도 레벨마다 따로 쌓여요. 건물을 만들 때는 낮은 레벨부터 써요. 창고가 가득 차면 높은 레벨이 들어올 때 낮은 레벨을 밀어내요.']],
   }),
   topic('살아남기', 'day-night', '낮과 밤·날씨', {
@@ -660,8 +661,9 @@ const topics: Entry[] = [
   topic('설비', 'core', '기지 코어', {
     icon: ItemId.CoreKit,
     what: [['기지의 중심이에요. 우클릭하면 팀 창고에 넣고 꺼내요.'], ['코어가 깨져도 아침에 다시 켜져요. 처음은 부서진 것까지 돌아오고, 두 번째부터는 창고와 건물을 많이 잃어요. 하드코어는 거기서 끝나요.']],
-    from: [['새 월드에서는 추락한 함선을 우클릭하면 코어가 돼요.']],
-    uses: [['코어를 우클릭해 자원으로 올려요. Lv2는 ', ...cost(CORE_UPGRADE_COSTS[2]), `(${openedByCore(2).join('·')}), Lv3은 `, ...cost(CORE_UPGRADE_COSTS[3]), `(${openedByCore(3).join('·')})이에요.`], ['낮에 대습격을 불러 이기면 다음 시대가 가까워져요.']],
+    from: [['추락한 함선을 우클릭하면 그 자리에 켜거나 코어를 들고 갈 수 있어요. 코어를 손에 들고 빈 땅을 누르면 그곳이 기지예요. 한 번 세우면 옮길 수 없어요.']],
+    uses: [['코어를 우클릭해 자원으로 올려요. Lv2는 ', ...cost(CORE_UPGRADE_COSTS[2]), `(${openedByCore(2).join('·')}), Lv3은 `, ...cost(CORE_UPGRADE_COSTS[3]), `(${openedByCore(3).join('·')})이에요.`], [`코어가 Lv2, Lv3이 될 때마다 기지 특화를 하나 골라요. 같은 것을 두 번 고르면 둘째 효과까지 열려요. ${FOCUS_KINDS.map((k) => `${FOCUSES[k].name}: ${FOCUSES[k].ranks.join(' / ')}`).join('. ')}.`],
+      ['고른 특화를 바꾸려면 ', ...cost(FOCUS_CHANGE_COST), '이 들어요.'], ['낮에 대습격을 불러 이기면 다음 시대가 가까워져요.']],
     legend: ['core', '코어가 뛰는 한 함선은 죽지 않은 것이라고 한다.'],
   }),
   topic('설비', 'power', '전선과 전력', {

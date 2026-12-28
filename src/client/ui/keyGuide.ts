@@ -47,7 +47,7 @@ export function keyGuide(s: KeyGuideState): KeyHint[] {
   const wrench = s.tool === ToolKind.Wrench && s.removable;
   if (s.canRevive) hints.push(hint('우클릭 꾹', '팀원 구조'));
   if (s.shipIdle && (s.target === TileObjectType.WreckHull || s.target === TileObjectType.ShipWreck || s.target === TileObjectType.SurveyedWreck)) {
-    hints.push(hint('우클릭', '함선 기지 가동'));
+    hints.push(hint('우클릭', '기지 자리 고르기'));
   } else if (wrench) hints.push(hint('우클릭', '회수'));
   else if (OPEN.includes(s.target)) hints.push(hint('우클릭', '상자 열기'));
   else if (USE.includes(s.target)) hints.push(hint('우클릭', '사용'));

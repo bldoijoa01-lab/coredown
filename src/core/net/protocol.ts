@@ -1,3 +1,4 @@
+import type { FocusKind } from '../simulation/focus';
 import type { PetEntity } from '../simulation/pets';
 import type { Climate } from '../simulation/climate';
 import type { Outfit } from '../combat/outfit';
@@ -80,6 +81,8 @@ export type PlayerAction =
   | { type: 'repair_weapon'; slot: number }
   | { type: 'modify'; slot: number; mod: string; lv: number }
   | { type: 'choose_job'; job: string }
+  | { type: 'ship_base'; choice: 'here' | 'carry' }
+  | { type: 'focus'; kind: FocusKind; slot: number }
   | { type: 'book'; act: string; id: string }
   | { type: 'ability'; act: string; id?: string }
   | { type: 'skip_lesson' }

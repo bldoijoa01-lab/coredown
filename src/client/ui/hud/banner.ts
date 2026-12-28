@@ -1,7 +1,8 @@
 import { BOSS_HINTS } from '../../../core/simulation/bosses';
 import { nextPrologueWave } from '../../../core/simulation/prologue';
 import { isKeyboardMode } from '../../input/keyboardAim';
-import { BALANCE, GamePhase, type GameSimulation, timeLabel as timeLabelFor } from '../../../core';
+import { siteWords } from '../basePanel';
+import { BALANCE, CORE_OUT, GamePhase, ItemId, type GameSimulation, timeLabel as timeLabelFor } from '../../../core';
 import { getHudIconUrl } from '../pixelUiSprites';
 import { deviceWording, tonightBoss, nightAttackText, escapeText } from './shared';
 import { HudMap } from './map';
@@ -117,13 +118,15 @@ export abstract class HudBanner extends HudMap {
 
     if (sim.phase === GamePhase.BaseSelection) {
       const playerCount = sim.getConnectedPlayers().length;
-      const sig = `base|${timeLabel}|${playerCount}|${sim.player.selectedHotbarIndex}|${sim.player.activeHotbarSet}|${isKeyboardMode() ? 1 : 0}`;
+      const carrying = sim.hasShipBase && sim.player.inventory.countOf(ItemId.CoreKit) > 0;
+      const site = carrying && sim.player.layer === 0 ? siteWords(sim.baseSite(sim.player)).join(' · ') : '';
+      const sig = `base|${site}|${sim.guideFlags.has(CORE_OUT)}|${timeLabel}|${playerCount}|${sim.player.selectedHotbarIndex}|${sim.player.activeHotbarSet}|${isKeyboardMode() ? 1 : 0}`;
       if (sig === this.lastBannerSig) return;
       this.lastBannerSig = sig;
       this.bannerEl.className = 'panel threat-banner safe starter';
       const subText =
         sim.hasShipBase
-          ? '추락한 함선을 우클릭 · 기지 가동'
+          ? carrying ? `코어를 들고 빈 땅 클릭 · 기지 세우기<br>${site}` : sim.guideFlags.has(CORE_OUT) ? '동료가 코어를 들고 기지 자리를 찾는 중' : '추락한 함선을 우클릭 · 기지 자리 고르기'
           : playerCount >= 2
           ? `<b>1</b>번 코어 키트로 빈 땅을 클릭해요. 후보 ${BALANCE.CORE_PROPOSAL_OK_RADIUS}타일 안에서 모두 동의하면 설치돼요.`
           : sim.player.selectedHotbarIndex === 0 && sim.player.activeHotbarSet === 0

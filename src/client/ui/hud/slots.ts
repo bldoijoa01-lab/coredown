@@ -102,7 +102,7 @@ export abstract class HudSlots extends HudCorePanel {
       case ItemId.RocketPadItem:
         return `${BALANCE.ROCKET_MAX_STAGE}단계 탈출 로켓`;
       case ItemId.CoreKit:
-        return '기지 코어 설치';
+        return '빈 땅을 눌러 기지 세우기';
       case ItemId.FuseItem:
         return '전선에 우클릭으로 장착 (0.5초 차단)';
       case ItemId.OxygenTank:

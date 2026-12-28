@@ -1,3 +1,4 @@
+import { finishMaking } from './helpers/craft';
 import { describe, expect, it } from 'vitest';
 import {
   ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, CraftResult, FIELD_CARGO_LOOT, GameSimulation, ItemId, TileObjectType, advancementFlag, evaluateAdvancements, getItemDefinition, isParkedItem, openedByCore, openedByEra, seenFlag,
@@ -36,6 +37,7 @@ describe('지금 규칙', () => {
     expect(sim.tryCraft('heal_soup')).not.toBe(CraftResult.Success);
     sim.player.inventory.addItem(ItemId.Mushroom, 1);
     expect(sim.tryAssemble('soup', [ItemId.Mushroom, ItemId.Mushroom])).toBe(true);
+    finishMaking(sim);
     expect(sim.player.inventory.countOf(ItemId.HealSoup)).toBe(1);
   });
 

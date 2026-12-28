@@ -1,3 +1,4 @@
+import type { FocusKind } from '../../core';
 import type { AbilityId } from '../../core';
 import type { ResearchId } from '../../core';
 import type { Forge } from '../../core';
@@ -405,8 +406,14 @@ export class WebSocketTransport implements IGameTransport {
     this.sendAction({ type: 'ability', act, ...(id === undefined ? {} : { id }) });
   }
 
-  public requestBook(act: 'learn' | 'cancel' | 'forget', id: string): void {
+  public requestBook(act: 'learn' | 'forget', id: string): void {
     this.sendAction({ type: 'book', act, id });
+  }
+  public requestFocus(kind: FocusKind, slot: number): void {
+    this.sendAction({ type: 'focus', kind, slot });
+  }
+  public requestShipBase(choice: 'here' | 'carry'): void {
+    this.sendAction({ type: 'ship_base', choice });
   }
   public requestChooseJob(job: string): void {
     this.sendAction({ type: 'choose_job', job });

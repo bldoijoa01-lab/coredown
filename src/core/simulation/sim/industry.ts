@@ -1,9 +1,11 @@
 import { NO_BOOK, bookKey, perkOf } from '../skillBook';
 import { CAT_XP } from '../skillCats';
 import { ABILITY_FX } from '../abilities';
-import { OUTPOST } from '../outposts';
-import { levelScale, ASSEMBLY, PLATE_ASSEMBLY, SMELTING, STOCK_CAP } from '../build';
-import { COAL_FUEL_MULT, GATHER_REACH, GATHER_SOURCES, VEIN_ORES, type MinerState } from '../industry';
+import { RESEARCH_EFFECT } from '../research';
+import { OUTPOST, type Outpost } from '../outposts';
+import { AMMO, AMMO_FACTORY, roundCount, levelScale, ASSEMBLY, PLATE_ASSEMBLY, SMELTING } from '../build';
+import { FOCUS_FX } from '../focus';
+import { automaticOre, COAL_FUEL_MULT, GATHER_REACH, GATHER_SOURCES, MINER_SECONDS, VEIN_ORES, type MinerState } from '../industry';
 import {
   BUFF_TOASTS,
   CROPS,
@@ -113,10 +115,49 @@ export abstract class SimIndustry extends SimTurrets {
 
   /** 넣을 곳이 가득 차 멈춘 채굴기·채집기. */
   public minerFull(miner: MinerState): boolean {
-    const ores = miner.vein === TileObjectType.None ? this.gatherSources(miner.coord) : [VEIN_ORES[miner.vein]!];
+    const ore = automaticOre(miner.vein);
+    const ores = miner.vein === TileObjectType.None ? this.gatherSources(miner.coord) : ore === undefined ? [] : [ore];
     const post = this.outpostAt(miner.coord);
-    const full = (id: ItemId) => (post && !post.link ? (post.store[id] ?? 0) >= OUTPOST.STORE_MAX : (this.stock.get(id) ?? 0) >= STOCK_CAP);
+    const full = (id: ItemId) => (post && !post.link ? (post.store[id] ?? 0) >= OUTPOST.STORE_MAX : (this.stock.get(id) ?? 0) >= this.stockCap);
     return ores.length > 0 && ores.every(full);
+  }
+
+  protected veinBeside(at: TileCoord, want?: TileObjectType): TileObjectType | undefined {
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const object = this.world.getTile({ x: at.x + dx, y: at.y + dy, layer: at.layer }).object;
+      if (automaticOre(object) !== undefined && (want === undefined || object === want)) return object;
+    }
+  }
+
+  protected tickMiners(dt: number): void {
+    if (!this.coreCoord) return;
+    // 본진 창고가 가득 차 전송하지 못한 것은 빈자리가 생기면 마저 보낸다.
+    for (const post of this.outposts) if (post.link) for (const [key, count] of Object.entries(post.store)) {
+      const id = Number(key) as ItemId;
+      if (count) post.store[id] = count - this.addStock(id, count);
+    }
+    if (!this.miners.size) return;
+    const hubs = this.connectorHubs();
+    const put = (id: ItemId, count: number, post?: Outpost): number => {
+      if (!post || post.link) return this.addStock(id, count, 1);
+      const have = post.store[id] ?? 0;
+      const added = Math.max(0, Math.min(count, OUTPOST.STORE_MAX - have));
+      post.store[id] = have + added;
+      return added;
+    };
+    for (const miner of this.miners.values()) {
+      if (!this.isLinked(miner.coord, hubs)) continue;
+      const post = this.outpostAt(miner.coord);
+      const ore = automaticOre(miner.vein);
+      if (ore !== undefined && miner.stored > 0) miner.stored -= put(ore, miner.stored, post);
+      const ores = miner.vein === TileObjectType.None ? this.gatherSources(miner.coord)
+        : ore !== undefined && this.veinBeside(miner.coord, miner.vein) !== undefined ? [ore] : [];
+      if (!ores.some((id) => post && !post.link ? (post.store[id] ?? 0) < OUTPOST.STORE_MAX : (this.stock.get(id) ?? 0) < this.stockCap)) continue;
+      miner.progress += dt * levelScale(this.buildingMod(miner.coord)?.level) * (this.researched('better_miner') ? RESEARCH_EFFECT.MINER : 1) * (this.focusRank('industry') ? FOCUS_FX.MINER : 1) * this.outpostYield(miner.coord) / MINER_SECONDS;
+      if (miner.progress < 1) continue;
+      miner.progress -= 1;
+      for (const id of ores) put(id, 1, post);
+    }
   }
 
   /** 채집기가 닿는 곳에서 모을 수 있는 것. */
@@ -137,7 +178,9 @@ export abstract class SimIndustry extends SimTurrets {
     }
     if (!miner || ore === undefined) return;
     const name = getItemDefinition(ore).displayName;
-    this.emitToast(!this.isLinked(coord) ? '연결기가 닿지 않아 멈춰 있어요.' : `${name} 채굴기 · 창고에 ${this.stock.get(ore) ?? 0}개`, p.id);
+    const post = this.outpostAt(coord);
+    const stored = post && !post.link ? post.store[ore] : this.stock.get(ore);
+    this.emitToast(!this.isLinked(coord) ? '연결기가 닿지 않아 멈춰 있어요.' : automaticOre(miner.vein) === undefined ? '이 광물은 직접 캐야 해요.' : `${name} 채굴기 · ${post && !post.link ? '전초기지' : '팀 창고'}에 ${stored ?? 0}개`, p.id);
 return;
   }
 
@@ -397,7 +440,7 @@ return;
     const hubs = this.connectorHubs();
     const count = (id: ItemId): number => this.stock.get(id) ?? 0;
     for (const [key, f] of this.furnaces) {
-      const next = SMELTING.RECIPES.filter(([ore, made]) => count(ore) > 0 && count(made) < STOCK_CAP).sort((a, b) => count(a[1]) - count(b[1]))[0];
+      const next = SMELTING.RECIPES.filter(([ore, made]) => count(ore) > 0 && count(made) < this.stockCap).sort((a, b) => count(a[1]) - count(b[1]))[0];
       if (!next || !this.isLinked(f.coord, hubs)) { this.workSeconds.delete(key); continue; }
       const time = (this.workSeconds.get(key) ?? 0) + dt * levelScale(this.buildingMod(f.coord)?.level);
       if (time < SMELTING.SECONDS) { this.workSeconds.set(key, time); continue; }
@@ -410,12 +453,30 @@ return;
   protected tickAutoAssemblers(dt: number): void {
     const hubs = this.connectorHubs();
     const count = (id: ItemId): number => this.stock.get(id) ?? 0;
+    let supply: Map<string, { at: TileCoord; hubs: ReturnType<SimIndustry['ammoHubs']> }> | undefined;
     for (const [key, a] of this.assemblers) {
       const mod = this.buildingMod(a.coord);
-      if (mod?.kind === 'ammo' || mod?.kind === 'magazine') continue;
+      if (mod?.kind === 'magazine') continue;
+      if (mod?.kind === 'ammo') {
+        supply ??= new Map(this.ammoDepots().map((at) => [this.ammoArea(at), { at, hubs: this.ammoHubs(at) }]));
+        const depot = supply.get(this.ammoArea(a.coord));
+        const magazine = depot && this.buildingMod(depot.at);
+        const room = AMMO.CAP - roundCount(magazine);
+        if (!depot || !magazine || a.coord.layer !== depot.at.layer || !depot.hubs.length || !this.isLinked(a.coord, depot.hubs)
+          || !this.isLinked(depot.at, depot.hubs) || room <= 0 || count(AMMO_FACTORY.MATERIAL) < 1) {
+          this.workSeconds.delete(key);
+          continue;
+        }
+        const time = (this.workSeconds.get(key) ?? 0) + dt * levelScale(mod.level);
+        if (time < AMMO_FACTORY.SECONDS) { this.workSeconds.set(key, time); continue; }
+        this.workSeconds.set(key, time - AMMO_FACTORY.SECONDS);
+        this.stock.take(AMMO_FACTORY.MATERIAL, 1);
+        (magazine.rounds ??= {}).basic = (magazine.rounds.basic ?? 0) + Math.min(room, AMMO_FACTORY.SHOTS);
+        continue;
+      }
       const outputs = [{ id: ItemId.MechanicalPart, parts: ASSEMBLY.PARTS as readonly { id: ItemId; count: number }[] },
         ...(this.era >= PLATE_ASSEMBLY.ERA ? [{ id: ItemId.AlloyPlate, parts: PLATE_ASSEMBLY.PARTS }] : [])];
-      const next = outputs.filter((o) => count(o.id) < STOCK_CAP && o.parts.every((part) => count(part.id) >= part.count))
+      const next = outputs.filter((o) => count(o.id) < this.stockCap && o.parts.every((part) => count(part.id) >= part.count))
         .sort((x, y) => count(x.id) - count(y.id))[0];
       if (!next || !this.isLinked(a.coord, hubs)) { this.workSeconds.delete(key); continue; }
       const time = (this.workSeconds.get(key) ?? 0) + dt * levelScale(mod?.level);

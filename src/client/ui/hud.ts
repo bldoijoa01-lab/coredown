@@ -22,6 +22,8 @@ export class Stage1Hud extends HudRaidReport {
   public toggleMenu(): void {
     this.hideRaidReport();
     this.jobPanel.close();
+    this.basePanel.close();
+    this.focusPanel.close();
     this.skillPanel.close();
     this.dawnPanel.close();
     if (this.showFullMap) this.toggleFullMap();
@@ -36,6 +38,8 @@ export class Stage1Hud extends HudRaidReport {
     this.showFullMap = !this.showFullMap;
     this.hideRaidReport();
     this.jobPanel.close();
+    this.basePanel.close();
+    this.focusPanel.close();
     this.skillPanel.close();
     this.dawnPanel.close();
     this.mapFocus = null;
@@ -77,6 +81,8 @@ export class Stage1Hud extends HudRaidReport {
     else if (this.buildingPanel.close()) return true;
     else if (this.skillPanel.isOpen) this.skillPanel.close();
     else if (this.jobPanel.isOpen) this.jobPanel.close();
+    else if (this.basePanel.isOpen) this.basePanel.close();
+    else if (this.focusPanel.isOpen) this.focusPanel.close();
     else if (this.dawnPanel.isOpen) this.dawnPanel.close();
     else if (this.advancements.isOpen) this.advancements.close();
     else if (this.showFullMap) this.toggleFullMap();
@@ -88,7 +94,7 @@ export class Stage1Hud extends HudRaidReport {
 
   /** 가방·설비·지도 창이 열려 있으면 터치 조작을 감춘다. */
   public hasBlockingPanel(): boolean {
-    return this.dawnPanel.isOpen || this.jobPanel.isOpen || this.skillPanel.isOpen || this.showMenu || this.showFullMap || this.advancements.isOpen || this.handbook.isOpen || this.hasOpenFacility();
+    return this.dawnPanel.isOpen || this.jobPanel.isOpen || this.basePanel.isOpen || this.focusPanel.isOpen || this.skillPanel.isOpen || this.showMenu || this.showFullMap || this.advancements.isOpen || this.handbook.isOpen || this.hasOpenFacility();
   }
 
   public toggleAdvancements(): void {
@@ -120,6 +126,8 @@ export class Stage1Hud extends HudRaidReport {
   public closePanels(): void {
     this.handbook.close();
     this.jobPanel.close();
+    this.basePanel.close();
+    this.focusPanel.close();
     this.skillPanel.close();
     this.dawnPanel.close();
     this.advancements.close();
@@ -165,6 +173,8 @@ export class Stage1Hud extends HudRaidReport {
     this.renderPrompt(sim);
     this.renderGather(sim);
     this.workBubbles.update(sim, this.showFullMap);
+    // 만들기 시작하면 창을 닫아 만드는 모습을 보여 준다. 다시 열어 이어서 맡길 수는 있다.
+    if (this.making.update(sim, this.hasBlockingPanel()) && this.showMenu) this.closePanels();
     this.renderStatus(sim);
     this.renderThreatBanner(sim);
     this.renderSignalInspector(sim, signalTarget);
@@ -172,6 +182,10 @@ export class Stage1Hud extends HudRaidReport {
     this.dawnPanel.update(sim, sim.phase !== GamePhase.ActiveDefense || sim.player.layer > 0 || !this.reportPanel.hidden || (this.hasBlockingPanel() && !this.dawnPanel.isOpen) ||
       sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer));
     this.skillPanel.update(sim);
+    this.basePanel.update(sim);
+    this.focusPanel.update(sim);
+    // 협동에서는 등급이 오른 소식이 조금 늦게 온다.
+    if (this.askFocus && (sim.coreState?.level ?? 1) >= this.askFocus) { this.askFocus = 0; if (sim.focusLeft) this.focusPanel.open(sim, sim.focusPicks.length); }
     this.jobPanel.update(sim, sim.phase === GamePhase.GameOver || sim.phase === GamePhase.Victory || !!document.querySelector('.intro-cut:not(.out)') || !this.reportPanel.hidden || this.hasBlockingPanel() || (sim.player.layer <= 0 && (!!sim.nights?.dawn || sim.enemies.some((e) => !e.isNestGuard && !e.nightRoamer))));
     this.advancements.update(sim.world, sim.guideFlags);
     this.root.classList.toggle('show-dock', this.showMenu || sim.player.hp < sim.player.maxHp || !!(sim.coreState && sim.coreState.hp < sim.coreState.maxHp));

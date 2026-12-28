@@ -31,7 +31,7 @@ describe('도구마다 캐는 것이 다르다', () => {
       expect(sim.pickGather(main)).toBe(false);
       p.inventory.addItem(tool, 1);
       expect(sim.pickGather(main)).toBe(true);
-      step(12);
+      step(30);
       expect(p.inventory.countOf(main)).toBeGreaterThan(0);
       expect(sim.world.getTile(at).object).toBe(TileObjectType.None);
     }
@@ -42,7 +42,7 @@ describe('도구마다 캐는 것이 다르다', () => {
     p.inventory.addItem(ItemId.StoneAxe, 1);
     step(0.1, true);
     sim.pickGather(ItemId.Wood);
-    step(12);
+    step(30);
     expect(sim.world.getTile(at).object).toBe(TileObjectType.None);
     expect(p.inventory.countOf(ItemId.Twig)).toBe(0);
   });

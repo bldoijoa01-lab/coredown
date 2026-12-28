@@ -1,3 +1,4 @@
+import { FOCUS_FX } from '../focus';
 import {
   type BuildingSpec,
   SPECIAL_COST,
@@ -19,12 +20,14 @@ import {
   ORDER_CAP,
 } from '../build';
 import { DEEP } from '../underground';
+import { GATHER_REACH } from '../industry';
 import type { CraftStation } from '../../items/craftingSystem';
 import { withLevel, type UsedLot } from '../../items/materialLevel';
 import { assembleCost, craftedItem, stationOf, findCrafted, findProcess } from '../../combat/crafted';
+import { forgeText } from '../../combat/forge';
 import { BALANCE } from '../../config/balance';
-import { CORE_FORTIFY_COST, GEAR_SECONDS } from '../../items/craftingSystem';
-import { ItemId, getItemDefinition, type Forge } from '../../items/itemTypes';
+import { CORE_FORTIFY_COST, GEAR_SECONDS, HAND_SECONDS } from '../../items/craftingSystem';
+import { ItemCategory, ItemId, getItemDefinition, type Forge } from '../../items/itemTypes';
 import { offsetTile, tileKey, type TileCoord } from '../../world/coords';
 import { GroundType, TileObjectType, footprint, isObjectSolid, type TileSize } from '../../world/types';
 import { ENH, ENH_STEPS } from '../skillBook';
@@ -38,10 +41,16 @@ import { type WorkOrder } from '../nightRaids';
 import { isPlayerBuiltStructure, NATURE, SIZED_FLAG, HELP, TRAPS, WALLS } from './shared';
 import { SimPlacing } from './placing';
 
+/** 건물이 아닌 것은 만드는 사람이 손으로 만든다. */
+export const byHand = (order: Pick<WorkOrder, 'id'>): boolean => !findBuilding(order.id);
+/** 한 사람이 이어서 만들 수 있는 수. */
+export const HAND_CAP = 40;
+
 /** 건물 주문·제작·업그레이드와 고치기. */
 export abstract class SimBuilding extends SimPlacing {
   // 뒤 묶음이 채우는 것
   protected abstract masterwork(p: PlayerState, forge: Forge): Forge;
+  protected abstract learnMade(p: PlayerState, order: WorkOrder): void;
 
   public canPlaceObjectAt(target: TileCoord, objType: TileObjectType, playerId = this.localPlayerId, size?: TileSize): boolean {
     if (size) {
@@ -64,7 +73,8 @@ export abstract class SimBuilding extends SimPlacing {
     if (target.layer < 0 && (objType === TileObjectType.SolarPanel || objType === TileObjectType.Core || objType === TileObjectType.RocketPad)) return false;
     // 검은 굴에는 연결기 신호가 닿지 않아 횃불만 놓는다.
     if (target.layer <= DEEP.LAYER && objType !== TileObjectType.Torch) return false;
-    if (objType === TileObjectType.AutoMiner || objType === TileObjectType.Gatherer) return false;
+    if (objType === TileObjectType.AutoMiner && this.veinBeside(target) === undefined) return false;
+    if (objType === TileObjectType.Gatherer && !this.gatherSources(target).length) return false;
     if (existing.object !== TileObjectType.None && existing.object !== TileObjectType.AlienGrass &&
         !(existing.object === TileObjectType.GeothermalVent && objType === TileObjectType.GeothermalGenerator)) {
       return false;
@@ -262,6 +272,8 @@ export abstract class SimBuilding extends SimPlacing {
     if (spec.id === 'rocket' && this.rocketState) return '탈출 로켓은 하나만 지을 수 있어요.';
     if (spec.id === 'ammo' && (target.layer !== this.coreCoord.layer || this.ammoDepots().some((at) => this.ammoArea(at) === this.ammoArea(target)))) return '본진과 각 전초기지에 탄약고를 하나씩 둘 수 있어요.';
     if (short) return `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`;
+    if (spec.object === TileObjectType.AutoMiner && this.veinBeside(target) === undefined) return '채굴기는 일반 광맥 바로 옆에 지어요. 티타늄은 직접 캐야 해요.';
+    if (spec.object === TileObjectType.Gatherer && !this.gatherSources(target).length) return `채집기는 나무나 바위 ${GATHER_REACH}칸 안에 지어요.`;
     if (spec.id !== 'outpost' && !this.isInBuildArea(target)) return '건설 범위 밖이에요. 연결기로 넓혀 주세요.';
     if (!this.canPlaceObjectAt(target, spec.object, playerId, spec.size)) {
       return spec.size && spec.size.w * spec.size.h > 1 ? `가로 ${spec.size.w}칸·세로 ${spec.size.h}칸의 빈 땅이 필요해요.` : '여기에는 지을 수 없어요.';
@@ -290,7 +302,7 @@ export abstract class SimBuilding extends SimPlacing {
     const locked = this.lockedBy(buildingId, playerId);
     if (locked) return this.unlockHint(locked, '만들');
     if (buildingId === 'rocket' && this.rocketState) return '탈출 로켓은 하나만 지을 수 있어요.';
-    if ((this.nights.orders?.length ?? 0) >= ORDER_CAP) return `예약은 ${ORDER_CAP}개까지예요.`;
+    if ((this.nights.orders ?? []).filter((o) => !byHand(o)).length >= ORDER_CAP) return `예약은 ${ORDER_CAP}개까지예요.`;
     if ((spec.chips ?? 0) > this.chips) return `고대 칩 ${spec.chips}개가 필요해요. 원정 상자나 추락 화물에서 찾아요.`;
     const short = this.buildCost(spec, playerId).find((cost) => this.teamCount(cost.id, playerId) < cost.count);
     return short ? `재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요` : null;
@@ -344,6 +356,13 @@ export abstract class SimBuilding extends SimPlacing {
 
   /** 내가 예약한 그 건물 가운데 마지막 하나를 물리고 재료를 창고에 돌려준다. */
   public cancelOrder(buildingId: string, playerId = this.localPlayerId): boolean {
+    if (!this.dropOrder(buildingId, playerId)) return false;
+    // 손질은 하나씩 나뉘어 있으므로 남은 것을 모두 물린다.
+    if (buildingId.startsWith('prep:')) while (this.dropOrder(buildingId, playerId)) { /* 모두 */ }
+    return true;
+  }
+
+  private dropOrder(buildingId: string, playerId: string): boolean {
     const orders = this.nights?.orders;
     const index = orders?.map((o) => o.id === buildingId && o.owner === playerId).lastIndexOf(true) ?? -1;
     const player = this.players.get(playerId);
@@ -376,9 +395,30 @@ export abstract class SimBuilding extends SimPlacing {
     return r ? { item: r.outputId, count: r.outputCount, name: r.displayName, cost: r.ingredients, chips: r.chips ?? 0, seconds: this.gearSeconds(r) * pace } : null;
   }
 
-  /** 장비를 만드는 데 걸리는 초. 0이면 손으로 바로 만든다. */
+  /** 그 사람이 손으로 만드는 것들. 앞에서부터 하나씩 만든다. */
+  public handOrders(playerId = this.localPlayerId): WorkOrder[] { return (this.nights?.orders ?? []).filter((o) => o.owner === playerId && byHand(o)); }
+
+  /** 지금 손으로 만드는 중인 것. 만드는 동안에는 움직이거나 싸우지 못한다. */
+  public making(playerId = this.localPlayerId): WorkOrder | null {
+    return this.nights?.orders?.length && this.players.get(playerId)?.isAlive ? this.nights.orders.find((o) => o.owner === playerId && byHand(o)) ?? null : null;
+  }
+
+  /** 손으로 만들던 것을 모두 그만두고 재료를 돌려받는다. */
+  public stopMaking(playerId = this.localPlayerId): boolean {
+    let any = false;
+    for (const o of this.handOrders(playerId)) any = this.dropOrder(o.id, playerId) || any;
+    return any;
+  }
+
+  /** 손으로 만들기 시작한다. */
+  protected startMaking(p: PlayerState, ...orders: WorkOrder[]): void {
+    (this.nights!.orders ??= []).push(...orders);
+    p.gather = null; p.riding = false; p.eatTimer = 0;
+  }
+
+  /** 장비를 만드는 데 걸리는 초. 밤이 없는 시험 월드에서는 0이고 바로 만든다. */
   public gearSeconds(recipe: { station?: CraftStation; seconds?: number }): number {
-    return this.nights && recipe.station ? recipe.seconds ?? GEAR_SECONDS[recipe.station] ?? 0 : 0;
+    return this.nights ? (recipe.seconds ?? (recipe.station && GEAR_SECONDS[recipe.station])) || HAND_SECONDS : 0;
   }
 
   /** 곁에서 그 단계의 일을 하는 가장 가까운 제작대. */
@@ -397,17 +437,12 @@ export abstract class SimBuilding extends SimPlacing {
 
   /** 제작소마다 지금 만드는 것과, 곁에서 거드는 사람. */
   public workJobs(): { order: WorkOrder; at: TileCoord; helpers: PlayerState[] }[] {
-    const waiting = [...(this.nights?.orders ?? [])];
+    const waiting = (this.nights?.orders ?? []).filter((o) => !byHand(o));
     if (!waiting.length) return [];
     const benches = this.nights?.workshops ?? [];
-    // 장비는 주문한 제작대가 하던 일을 잠깐 멈추고 먼저 만든다. 나머지는 빈 제작대가 앞에서부터 맡는다.
-    const own = new Map<string, WorkOrder>();
-    for (const key of benches) {
-      const i = waiting.findIndex((o) => o.at === key);
-      if (i >= 0) own.set(key, waiting.splice(i, 1)[0]!);
-    }
-    return benches.flatMap((key) => {
-      const order = own.get(key) ?? waiting.shift();
+    const each = this.focusRank('industry') > 1 ? FOCUS_FX.BENCH_JOBS : 1;
+    return benches.flatMap((key) => Array<string>(each).fill(key)).flatMap((key) => {
+      const order = waiting.shift();
       if (!order) return [];
       const [x, y, layer] = key.split(',').map(Number) as [number, number, number];
       return [{ order, at: { x, y, layer },
@@ -437,6 +472,12 @@ export abstract class SimBuilding extends SimPlacing {
       order.left -= dt * (helpers.length ? HELP.SPEED : 1);
       if (order.left <= 0) done.add(order);
     });
+    // 캐릭터 물건은 만드는 사람이 그 자리에 붙어 하나씩 만든다.
+    for (const p of this.players.values()) {
+      if (!p.isAlive) { this.stopMaking(p.id); continue; }
+      const mine = p.connected ? this.making(p.id) : null;
+      if (mine && (mine.left -= dt) <= 0) done.add(mine);
+    }
     if (!done.size) return;
     const finished = n.orders.filter((o) => done.has(o));
     n.orders = n.orders.filter((o) => !done.has(o));
@@ -449,14 +490,14 @@ export abstract class SimBuilding extends SimPlacing {
         if (owner && left > 0) this.giveStack(owner, withLevel(spec.item, left, lv));
         if (owner && findProcess(o.id.slice(5))?.skill === 'cook') this.learnCook(owner);
         else if (owner) this.train(owner, 'process', STAT_XP.PROCESS * (o.n ?? 1));
-        this.emitToast(`${getItemDefinition(spec.item).displayName} ${spec.count}개를 다 손질했어요.${isStockItem(spec.item) ? ' (팀 창고)' : ''}`, o.owner);
+        if (!n.orders.some((left) => left.id === o.id && left.owner === o.owner)) this.emitToast(`${getItemDefinition(spec.item).displayName} 손질을 마쳤어요.${isStockItem(spec.item) ? ' (팀 창고)' : ''}`, o.owner);
         continue;
       }
       if (owner) this.giveStack(owner, { id: spec.item, count: spec.count, ...(o.forge ? { forge: this.masterwork(owner, o.forge) } : {}) });
-      if (owner && !findBuilding(o.id)) this.train(owner, findCrafted(o.id.slice(4))?.kind === 'wear' ? 'tailor' : 'smith', STAT_XP.GEAR);
+      if (owner && byHand(o)) this.learnMade(owner, o);
       // 같은 것을 여러 개 예약했으면 마지막 것이 끝날 때 한 번만 알린다.
       if (!n.orders.some((left) => left.id === o.id && left.owner === o.owner)) {
-        this.emitToast(`${spec.name} 제작이 끝나 가방에 들어왔어요.${findBuilding(o.id) ? ' 들고 땅을 눌러 놓으세요.' : ''}`, o.owner);
+        this.emitToast(byHand(o) ? `${spec.name} 완성!${o.forge && getItemDefinition(spec.item).category !== ItemCategory.Food ? ` ${forgeText(o.forge)}` : ''}` : `${spec.name} 제작이 끝나 가방에 들어왔어요. 들고 땅을 눌러 놓으세요.`, o.owner);
       }
     }
   }
@@ -575,7 +616,7 @@ export abstract class SimBuilding extends SimPlacing {
 
   public tryBuild(buildingId: string, x: number, y: number, playerId = this.localPlayerId): boolean {
     const p = this.players.get(playerId);
-    if (!p || !p.isAlive || !Number.isInteger(x) || !Number.isInteger(y)) return false;
+    if (!p || !p.isAlive || this.making(p.id) || !Number.isInteger(x) || !Number.isInteger(y)) return false;
     const target = { x, y, layer: p.layer };
     const problem = this.buildProblem(buildingId, target, playerId);
     if (problem) {

@@ -33,7 +33,7 @@ const ART: Record<CatId, readonly (ItemId | HudIconKind)[]> = {
 };
 
 type Tab = CatId | 'able';
-export interface SkillActions { act(act: 'learn' | 'cancel' | 'forget', node: string): void; ability(act: 'add' | 'reset', id?: AbilityId): void; chooseJob(): void; beforeOpen(): void }
+export interface SkillActions { act(act: 'learn' | 'forget', node: string): void; ability(act: 'add' | 'reset', id?: AbilityId): void; chooseJob(): void; beforeOpen(): void }
 
 export class SkillPanel {
   private readonly root = document.createElement('section');
@@ -72,8 +72,6 @@ export class SkillPanel {
       const text = spanText(Number(t.dataset.end) - now);
       if (t.textContent !== text) t.textContent = text;
     }
-    const first = book.queue[0], full = first ? skillNode(first[0])!.minutes * 60_000 : 1;
-    this.root.querySelector<HTMLElement>('.skill-cell.now')?.style.setProperty('--done', `${first ? Math.round(Math.max(0, 1 - (first[1] - now) / full) * 100) : 0}%`);
   }
 
   private go(tab: Tab): void {
@@ -81,19 +79,13 @@ export class SkillPanel {
   }
 
   private draw(sim: GameSimulation, now: number): void {
-    const book = sim.bookOf(), job = sim.jobOf(), tab = (this.tab ??= job ?? 'melee');
+    const job = sim.jobOf(), tab = (this.tab ??= job ?? 'melee');
     const same = this.root.querySelector<HTMLElement>('.skill-view')?.dataset.tab === tab;
     const scroll = same ? this.root.querySelector('.skill-view')!.scrollTop : 0, side = this.root.querySelector('.skill-tabs')?.scrollTop ?? 0;
     const focus = this.root.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
-    const box = el('div', 'job-box'), top = el('header'), close = button('skill-close', '×', () => this.close()), queue = el('small');
+    const box = el('div', 'job-box'), top = el('header'), close = button('skill-close', '×', () => this.close());
     close.setAttribute('aria-label', '닫기');
-    const first = book.queue[0];
-    if (first) {
-      const left = el('i');
-      left.dataset.end = String(first[1]);
-      queue.append(`연구 중: ${skillNode(first[0])!.name} `, left, book.queue.length > 1 ? ` · 다음 ${book.queue.length - 1}개` : '');
-    }
-    top.append(el('h2', '', '스킬'), el('b', 'skill-points', `남은 스킬 포인트 ${sim.skillPoints()}`), queue, close);
+    top.append(el('h2', '', '스킬'), el('b', 'skill-points', `남은 스킬 포인트 ${sim.skillPoints()}`), close);
     const main = el('div', 'skill-main'), tabs = el('nav', 'skill-tabs'), view = el('div', 'skill-view');
     view.dataset.tab = tab;
     for (const id of CAT_IDS) {
@@ -138,8 +130,8 @@ export class SkillPanel {
   }
 
   private cell(sim: GameSimulation, x: SkillNode, art?: ItemId | HudIconKind): HTMLElement {
-    const book = sim.bookOf(), open = x.cost === 0 || isLearned(book, x.id), queued = book.queue.findIndex(([n]) => n === x.id);
-    const state = open ? 'open' : queued === 0 ? 'now' : queued > 0 ? 'wait' : sim.bookBlock(x.id) ? '' : 'can';
+    const book = sim.bookOf(), open = x.cost === 0 || isLearned(book, x.id);
+    const state = open ? 'open' : sim.bookBlock(x.id) ? '' : 'can';
     const cell = button(`skill-cell ${x.kind === 'unlock' ? '' : 'step'} ${state}${this.at === x.id ? ' on' : ''}`, '', () => { this.at = x.id; this.asking = false; this.update(sim); });
     const icon = el('i'), text = el('span'), under = el('small');
     if (art === undefined) icon.textContent = `${x.step}`;
@@ -151,8 +143,7 @@ export class SkillPanel {
       icon.append(img);
     }
     text.append(x.kind === 'unlock' ? x.name : x.name.replace(/ \d+$/, ''));
-    if (queued === 0) { const left = el('i'); left.dataset.end = String(book.queue[0]![1]); under.append(left); }
-    else under.textContent = open ? (x.cost ? '배움' : '누구나') : queued > 0 ? `${queued + 1}번째` : `${x.cost}점`;
+    under.textContent = open ? (x.cost ? '배움' : '누구나') : `${x.cost}점`;
     text.append(under);
     cell.append(icon, text);
     cell.dataset.key = x.id;
@@ -172,13 +163,12 @@ export class SkillPanel {
       line.append(text);
       if (!sim.jobOf()) line.append(button('go', '직업 고르기', () => { this.close(); this.on.chooseJob(); }));
     } else {
-      const book = sim.bookOf(), queued = book.queue.find(([n]) => n === x.id), open = x.cost === 0 || isLearned(book, x.id), block = sim.bookBlock(x.id);
+      const book = sim.bookOf(), open = x.cost === 0 || isLearned(book, x.id), block = sim.bookBlock(x.id);
       const title = el('b', '', x.name);
-      if (!open && !queued) title.append(el('small', '', `${CATS[x.cat].name} ${x.level} · ${x.cost}점 · ${(book.gift ?? 0) >= x.cost || !x.minutes ? '바로 열려요' : `연구 ${spanText(x.minutes * 60_000)}`}`));
+      if (!open) title.append(el('small', '', `${CATS[x.cat].name} ${x.level} · ${x.cost}점 · 바로 열려요`));
       text.append(title, el('span', '', word(x.desc)));
       line.append(text);
-      if (queued) line.append(button('', '연구 취소', () => this.on.act('cancel', x.id)));
-      else if (open && x.cost) {
+      if (open && x.cost) {
         const left = forgetLeft(book, now), held = leans(book, x.id);
         const drop = button(this.asking ? 'sure' : '', this.asking ? '정말 지우기' : `지우기 (오늘 ${left}번)`, () => {
           if (this.asking) this.on.act('forget', x.id);
@@ -194,7 +184,7 @@ export class SkillPanel {
         const prev = skillNode(x.prev);
         const why: Record<LearnBlock, string> = {
           done: '', level: `${CATS[x.cat].name} 레벨 ${x.level}이 필요해요 (지금 ${sim.catLevel(x.cat)})`, order: `앞의 ‘${prev?.name ?? ''}’을(를) 먼저 배워요`,
-          points: `스킬 포인트 ${x.cost}점이 필요해요 (남은 ${sim.skillPoints()})`, full: `연구는 ${BOOK.QUEUE}개까지 줄 세워요`,
+          points: `스킬 포인트 ${x.cost}점이 필요해요 (남은 ${sim.skillPoints()})`,
         };
         if (block) text.append(el('span', 'why', why[block]));
         const learn = button('go', '배우기', () => this.on.act('learn', x.id));

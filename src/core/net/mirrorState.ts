@@ -531,6 +531,12 @@ export function applyClientAction(
     case 'ability':
       sim.tryAbility(action.act, action.id, playerId);
       break;
+    case 'focus':
+      sim.tryFocus(action.kind, action.slot, playerId);
+      break;
+    case 'ship_base':
+      sim.tryShipBase(action.choice, playerId);
+      break;
     case 'choose_job':
       sim.tryChooseJob(action.job, playerId);
       break;

@@ -1,3 +1,4 @@
+import { finishMaking } from './helpers/craft';
 import { setLevel } from './statHelper';
 import { describe, expect, it } from 'vitest';
 import { GameSimulation, ItemId, NEW_WORLD_LAYOUT, TileObjectType, createEmptyInput, createTileWithObject, CAT_IDS, CAT_TOP, adoptSoloSave, bookKey, catXpFor, cookLevelOf, deserializeSimulation, findBuilding, movedXp, serializeSimulation, statLevelOf, statXpFor, levelXpFor } from '../src/core';
@@ -195,12 +196,23 @@ describe('옛 저장 옮기기', () => {
     expect([cookLevelOf(9), old.jobOf(), old.skillPoints(), old.bookOf().learned]).toEqual([3, 'smith', 60, []]);
     // 갖고 있던 무기는 배우지 않아도 쓴다.
     expect(old.useNeed(old.player.inventory.getSlot(0))).toBeNull();
-    // 돌려받은 점수만큼은 연구 없이 바로 열린다.
     expect(old.tryBook('learn', 'build:5')).toBe(true);
-    expect([old.hasUnlock('build', 5), old.bookOf().queue]).toEqual([true, []]);
+    expect([old.hasUnlock('build', 5), old.bookOf().learned]).toEqual([true, ['build:5']]);
     const again = reload(old);
     expect([again.catXp('smith'), again.jobOf(), again.bookOf().learned, again.nights!.stats, again.nights!.trees]).toEqual([old.catXp('smith'), 'smith', ['build:5'], undefined, undefined]);
     expect(Object.keys(again.nights!.books!)).toEqual([bookKey(name)]);
+  });
+
+  it('배우면 바로 열리고, 연구 시간이 있던 저장에서 기다리던 것도 열린다', () => {
+    const sim = world(), name = sim.player.name;
+    sim.tryChooseJob('build');
+    expect([sim.hasUnlock('build', 5), sim.tryBook('learn', 'build:5'), sim.hasUnlock('build', 5)]).toEqual([false, true, true]);
+    expect([sim.tryBook('learn', 'build:5'), sim.tryBook('cancel', 'build:5')]).toEqual([false, false]);
+    const old = reload(sim, (save) => {
+      const book = (save.nights as unknown as { books: Record<string, Record<string, unknown>> }).books[bookKey(name)]!;
+      book.queue = [['build:10', 9e15], ['build:15', 9e15], ['none', 1]]; book.gift = 5;
+    });
+    expect(old.bookOf()).toEqual({ learned: ['build:5', 'build:10', 'build:15'] });
   });
 
   it('솔로 저장을 다른 이름으로 이어받아도 분류와 직업, 배운 것이 따라온다', () => {
@@ -221,6 +233,7 @@ describe('요리', () => {
       sim.stock.clear(); sim['addStock'](ItemId.Mushroom, 50); sim.player.inventory.addItem(ItemId.Mushroom, 20);
       const before = sim.catXp('cook');
       expect(sim.tryAssemble('stew', [ItemId.Mushroom, ItemId.Mushroom])).toBe(true);
+      finishMaking(sim);
       expect(sim.catXp('cook')).toBeGreaterThanOrEqual(before);
       return sim.player.inventory.getSlotsSnapshot().find((s) => s.id === ItemId.Stew)!;
     };

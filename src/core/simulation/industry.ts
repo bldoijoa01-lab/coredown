@@ -2,7 +2,7 @@ import { ItemId } from '../items/itemTypes';
 import type { TileCoord } from '../world/coords';
 import { TileObjectType } from '../world/types';
 
-/** 채굴기를 올릴 수 있는 광맥과 거기서 나오는 광석. */
+/** 광맥과 거기서 나오는 광석. 티타늄은 손으로만 캔다. */
 export const VEIN_ORES: Partial<Record<TileObjectType, ItemId>> = {
   [TileObjectType.CopperOreWall]: ItemId.CopperOre,
   [TileObjectType.IronOreWall]: ItemId.IronOre,
@@ -11,6 +11,7 @@ export const VEIN_ORES: Partial<Record<TileObjectType, ItemId>> = {
   [TileObjectType.TinWall]: ItemId.TinOre,
   [TileObjectType.QuartzWall]: ItemId.Quartz,
 };
+export const automaticOre = (object: TileObjectType): ItemId | undefined => object === TileObjectType.RareOreWall ? undefined : VEIN_ORES[object];
 export const MINER_SECONDS = 5;
 /** 채집기가 손이 닿는 칸 수와 거기서 모으는 것. 나무와 바위는 닳지 않는다. */
 export const GATHER_REACH = 2;

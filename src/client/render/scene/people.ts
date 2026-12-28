@@ -113,6 +113,8 @@ export abstract class ScenePeople extends SceneAim {
     standPerson(this.playerSprite, sim.player, this.heldEquipment, this.playerMotion, this.animTime, this.walkAnimTime, sim.player.x - this.playerSprite.x / TILE_PX, sim.player.y + 0.15 - this.playerSprite.zIndex / 100, dt, this.workers.get(sim.player.id)?.angle);
     // 떨어지는 객실에서는 바닥에 납작 엎드려 버틴다.
     if (sim.inCabin() && (this.flight.phase === 'fall' || this.flight.phase === 'break')) personOf(this.playerSprite, sim.player).down = 0.5;
+    // 떨어진 뒤에는 쓰러져 있다가 천천히 일어난다.
+    else if (sim.player.layer === 0 && this.aftermath.down > 0) personOf(this.playerSprite, sim.player).down = this.aftermath.down;
     this.playerSprite.x = sim.player.x * TILE_PX;
     this.playerSprite.y = (sim.player.y + 0.15) * TILE_PX;
     this.playerSprite.zIndex = (sim.player.y + 0.15) * 100;
@@ -132,6 +134,14 @@ export abstract class ScenePeople extends SceneAim {
 
   protected findWorkers(sim: GameSimulation): void {
     this.workers.clear();
+    // 손으로 만드는 사람은 제작대를 보고, 제작대가 없으면 보던 쪽 앞에서 두드린다.
+    for (const p of sim.getConnectedPlayers()) {
+      const order = sim.making(p.id);
+      if (!order) continue;
+      const [x, y] = order.at?.split(',').map(Number) ?? [], bench = x !== undefined && y !== undefined ? sim.buildingCenter({ x, y, layer: p.layer }) : null;
+      const angle = bench && Math.hypot(bench.x - p.x, bench.y - p.y) < 5 ? Math.atan2(bench.y - p.y, bench.x - p.x) : p.aimAngleRad;
+      this.workers.set(p.id, { angle, x: p.x + Math.cos(angle) * 1.4, y: p.y + Math.sin(angle) * 1.4 });
+    }
     for (const job of sim.workJobs()) {
       const { x, y } = sim.buildingCenter(job.at);
       for (const p of job.helpers) {
@@ -200,6 +210,7 @@ export abstract class ScenePeople extends SceneAim {
       vis.label.visible = visible;
       // 함께 탄 일행도 떨어질 때 납작 엎드리고, 뜯겨 나가는 객실을 따라 흔들린다.
       if (sim.inCabin(p.id) && (this.flight.phase === 'fall' || this.flight.phase === 'break')) personOf(vis.sprite, p).down = 0.5;
+      else if (this.aftermath.with(sim, p.id)) personOf(vis.sprite, p).down = this.aftermath.down;
       const off = this.flight.tear !== undefined && sim.inCabin(p.id) ? this.stage.swept(vis.x, vis.y) : null, at = { x: vis.x + (off?.x ?? 0), y: vis.y + (off?.y ?? 0) };
       vis.sprite.x = at.x * TILE_PX;
       vis.sprite.y = (at.y + 0.15) * TILE_PX;

@@ -337,6 +337,7 @@ export abstract class SimPlayers extends SimMovement {
     // 독처럼 조금씩 다치는 것으로는 방어가 오르지 않는다.
     if (!bypassInvuln) this.train(p, 'defense', Math.min(amount, p.hp) * CAT_XP.HURT);
     p.calmSeconds = 0;
+    if (!bypassInvuln && this.stopMaking(p.id)) this.emitToast('맞아서 만들던 것을 멈췄어요. 재료는 돌려받았어요.', p.id);
     if (p.riding && !bypassInvuln) { p.riding = false; this.emitToast('맞아서 내렸어요!', p.id); }
     // 핵 갑옷: 하룻밤(하루)에 한 번은 쓰러지지 않는다.
     if (amount >= p.hp && coreArmor && this.nights && this.nights.armorUsed?.[p.id] !== this.nights.night) {
