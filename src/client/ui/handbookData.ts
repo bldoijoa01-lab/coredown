@@ -1,7 +1,7 @@
 import { tileTools, toolLabel } from '../../core/simulation/gathering';
 import { BAG } from '../../core/items/bag';
 import {
-  ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, DEEP, LAKE, LORD_LOOT, HEART, KEEPER_LOOT, GATHER_FX, PET, PET_HELP, petFoodName, ANIMALS, type WildKind, SKILLS, WARDEN_LOOT, BALANCE, CraftingSystem, 
+  FOCUSES, FOCUS_CHANGE_COST, FOCUS_KINDS, ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, DEEP, LAKE, LORD_LOOT, HEART, KEEPER_LOOT, GATHER_FX, PET, PET_HELP, petFoodName, ANIMALS, type WildKind, SKILLS, WARDEN_LOOT, BALANCE, CraftingSystem, 
   ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, MODS, modText } from '../../core';
 import { FARM } from '../../core/simulation/farming';
@@ -662,7 +662,8 @@ const topics: Entry[] = [
     icon: ItemId.CoreKit,
     what: [['기지의 중심이에요. 우클릭하면 팀 창고에 넣고 꺼내요.'], ['코어가 깨져도 아침에 다시 켜져요. 처음은 부서진 것까지 돌아오고, 두 번째부터는 창고와 건물을 많이 잃어요. 하드코어는 거기서 끝나요.']],
     from: [['추락한 함선을 우클릭하면 그 자리에 켜거나 코어를 들고 갈 수 있어요. 코어를 손에 들고 빈 땅을 누르면 그곳이 기지예요. 한 번 세우면 옮길 수 없어요.']],
-    uses: [['코어를 우클릭해 자원으로 올려요. Lv2는 ', ...cost(CORE_UPGRADE_COSTS[2]), `(${openedByCore(2).join('·')}), Lv3은 `, ...cost(CORE_UPGRADE_COSTS[3]), `(${openedByCore(3).join('·')})이에요.`], ['낮에 대습격을 불러 이기면 다음 시대가 가까워져요.']],
+    uses: [['코어를 우클릭해 자원으로 올려요. Lv2는 ', ...cost(CORE_UPGRADE_COSTS[2]), `(${openedByCore(2).join('·')}), Lv3은 `, ...cost(CORE_UPGRADE_COSTS[3]), `(${openedByCore(3).join('·')})이에요.`], [`코어가 Lv2, Lv3이 될 때마다 기지 특화를 하나 골라요. 같은 것을 두 번 고르면 둘째 효과까지 열려요. ${FOCUS_KINDS.map((k) => `${FOCUSES[k].name}: ${FOCUSES[k].ranks.join(' / ')}`).join('. ')}.`],
+      ['고른 특화를 바꾸려면 ', ...cost(FOCUS_CHANGE_COST), '이 들어요.'], ['낮에 대습격을 불러 이기면 다음 시대가 가까워져요.']],
     legend: ['core', '코어가 뛰는 한 함선은 죽지 않은 것이라고 한다.'],
   }),
   topic('설비', 'power', '전선과 전력', {

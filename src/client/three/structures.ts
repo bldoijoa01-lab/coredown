@@ -91,6 +91,7 @@ export class Structures {
     if (object === O.ShipWreck || object === O.SurveyedWreck || object === O.RestoredWreck) return { kind: undefined, frame: this.object(coord.x - 1, coord.y) === O.WreckHull ? 1 : 0 };
     if (object === O.CabinWall || object === O.CabinDoor || object === O.CabinThing || object === O.CabinProp) return { kind: cabinLook(coord.x, coord.y - TRAINING.CABIN.y), frame: 0 };
     if (object === O.CabinLocker) return { kind: LOCKER_LOOKS[this.sim.lockerAt(coord.x, coord.y, coord.layer) ?? -1], frame: 0 };
+    if (object === O.Core) return { kind: this.sim.focusPicks.join() || undefined, frame: this.workings.frame(coord, object) };
     return { kind: this.sim.buildingMod(coord)?.kind, frame: this.workings.frame(coord, object) };
   }
   private object(x: number, y: number): O { const at = { x, y, layer: this.ground.layer }; return this.sim.world.isInBounds(at) ? this.sim.world.getTile(at).object : O.None; }

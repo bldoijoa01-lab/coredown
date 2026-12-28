@@ -1,3 +1,4 @@
+import type { FocusKind } from '../simulation/focus';
 import type { AbilityId } from '../simulation/abilities';
 import type { ResearchId } from '../simulation/research';
 import type { MoveAmount } from '../items/inventory';
@@ -25,6 +26,8 @@ export interface IGameTransport {
   requestChooseJob(job: string): void;
   /** 함선에 기지를 켜거나 코어를 꺼낸다. */
   requestShipBase(choice: 'here' | 'carry'): void;
+  /** 기지 특화를 고르거나(빈 칸) 바꾼다. */
+  requestFocus(kind: FocusKind, slot: number): void;
   requestBook(act: 'learn' | 'forget', id: string): void;
   requestAbility(act: 'add' | 'reset', id?: AbilityId): void;
   requestSkipLesson(): void;
@@ -134,6 +137,9 @@ export class LocalTransport implements IGameTransport {
 
   public requestBook(act: 'learn' | 'forget', id: string): void {
     this.sim.tryBook(act, id);
+  }
+  public requestFocus(kind: FocusKind, slot: number): void {
+    this.sim.tryFocus(kind, slot);
   }
   public requestShipBase(choice: 'here' | 'carry'): void {
     this.sim.tryShipBase(choice);

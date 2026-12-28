@@ -6,6 +6,8 @@ import {
   BUILD_FX,
   ItemId,
   getItemDefinition,
+  FOCUSES,
+  RANK_NAMES,
   type GameSimulation,
   MAX_TIER,
 } from '../../../core';
@@ -16,7 +18,7 @@ export abstract class HudCorePanel extends HudStatus {
   protected renderCoreUpgrade(sim: GameSimulation, panel: HTMLElement, level: number): void {
     const label = this.createEl('div', 'inv-section-label');
     label.textContent = `기지 업그레이드 · 코어 Lv.${level}`;
-    if (level >= 3) { panel.append(label); this.renderFortify(sim, panel); return; }
+    if (level >= 3) { panel.append(label); this.renderFocus(sim, panel); this.renderFortify(sim, panel); return; }
     const next = (level + 1) as 2 | 3;
     const cost = CORE_UPGRADE_COSTS[next];
     const guide = this.createEl('p', 'core-upgrade-guide');
@@ -27,9 +29,32 @@ export abstract class HudCorePanel extends HudStatus {
     button.style.width = '100%';
     button.disabled = !ready;
     button.textContent = ready ? `코어 Lv.${next}로 올리기` : '재료가 더 필요해요';
-    button.onclick = () => { this.transport.requestUpgradeCore(); this.forceRefresh(); };
-    panel.append(label, guide, button);
+    button.onclick = () => { this.askFocus = next; this.transport.requestUpgradeCore(); this.forceRefresh(); };
+    panel.append(label);
+    this.renderFocus(sim, panel);
+    panel.append(guide, button);
     this.renderFortify(sim, panel);
+  }
+
+  /** 고른 기지 특화와, 아직 고르지 않은 칸. */
+  protected renderFocus(sim: GameSimulation, panel: HTMLElement): void {
+    const picks = sim.focusPicks;
+    picks.forEach((kind, slot) => {
+      const row = this.createEl('div', 'focus-row'), words = document.createElement('span'), change = document.createElement('button');
+      const rank = picks.slice(0, slot).includes(kind) ? 1 : 0, { name, icon, ranks } = FOCUSES[kind];
+      words.append(Object.assign(document.createElement('b'), { textContent: `${icon} ${name} ${RANK_NAMES[rank]}` }), Object.assign(document.createElement('small'), { textContent: ranks[rank] }));
+      change.className = 'btn';
+      change.textContent = '바꾸기';
+      change.onclick = () => this.focusPanel.open(sim, slot);
+      row.append(words, change);
+      panel.append(row);
+    });
+    if (!sim.focusLeft) return;
+    const button = document.createElement('button');
+    button.className = 'btn btn-primary focus-go';
+    button.textContent = `기지 특화 고르기${sim.focusLeft > 1 ? ` (${sim.focusLeft}개)` : ''}`;
+    button.onclick = () => this.focusPanel.open(sim, picks.length);
+    panel.append(button);
   }
 
   /** 건설 30: 코어 강화. 할 수 있는 사람에게만 보인다. */

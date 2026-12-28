@@ -3,6 +3,7 @@ import { COAL_FUEL_MULT, MINER_WATTS } from '../industry';
 import { TRAY_WATTS } from '../farming';
 import { weatherAt, type Weather } from '../weather';
 import { BALANCE, CORE_LEVELS, getSolarEfficiency } from '../../config/balance';
+import { FOCUSES, FOCUS_CHANGE_COST, FOCUS_KINDS, RANK_NAMES, focusSlots, rankAt, type FocusKind } from '../focus';
 import { CORE_MODULE_ITEMS, CORE_UPGRADE_COSTS } from '../../items/craftingSystem';
 import { ItemId, getItemDefinition } from '../../items/itemTypes';
 import { tileKey, type TileCoord } from '../../world/coords';
@@ -176,8 +177,32 @@ export abstract class SimPower extends SimStorage {
     this.spend(p, cost);
     this.setCoreLevel(level);
     this.emitToast(level === 2 ? `코어가 Lv.2가 됐어요! 새로 만들 수 있는 것: ${openedByCore(2).join('·')}` : `코어가 Lv.3이 됐어요! 새로 만들 수 있는 것: ${openedByCore(3).join('·')}`);
+    if (this.focusLeft) this.emitToast('기지 특화를 하나 고를 수 있어요. 코어를 우클릭하세요.');
     for (const listener of this.milestoneListeners) listener();
     return { ok: true };
+  }
+
+  /** 기지 특화를 고른다. 빈 칸이면 그냥 고르고, 이미 고른 칸이면 값을 내고 바꾼다. */
+  public tryFocus(kind: FocusKind, slot: number, playerId = this.localPlayerId): boolean {
+    const p = this.players.get(playerId), n = this.nights, core = this.coreCoord, picks = this.focusPicks;
+    if (!p?.isAlive || !n || !core || !this.coreState || !FOCUS_KINDS.includes(kind) || !Number.isInteger(slot) || slot < 0) return false;
+    // 둘이 거의 함께 눌렀으면 먼저 고른 것이 남는다.
+    if (slot > picks.length || slot >= focusSlots(this.coreState.level) || picks[slot] === kind) return false;
+    if (p.layer !== core.layer || Math.hypot(core.x + 0.5 - p.x, core.y + 0.5 - p.y) > BALANCE.ROCKET_BOARD_RADIUS) {
+      this.emitToast('코어 곁에서 고를 수 있어요.', playerId);
+      return false;
+    }
+    const swap = slot < picks.length, short = swap && FOCUS_CHANGE_COST.find(({ id, count }) => this.teamCount(id, playerId) < count);
+    if (short) {
+      this.emitToast(`재료 부족: ${getItemDefinition(short.id).displayName} ${short.count}개 필요`, playerId);
+      return false;
+    }
+    if (swap) this.spend(p, FOCUS_CHANGE_COST);
+    const rank = rankAt(picks, slot, kind), next = [...picks];
+    next[slot] = kind;
+    n.focus = next;
+    this.emitToast(`${p.name}님이 기지 특화를 ${swap ? '바꿨어요' : '골랐어요'}: ${FOCUSES[kind].name} ${RANK_NAMES[rank]} · ${FOCUSES[kind].ranks[rank]}`);
+    return true;
   }
 
   public tryInstallCoreModule(

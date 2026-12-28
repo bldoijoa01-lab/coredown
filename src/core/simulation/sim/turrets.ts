@@ -1,3 +1,4 @@
+import { FOCUS_FX } from '../focus';
 import { RESEARCH_EFFECT } from '../research';
 import { OUTPOST, isFort } from '../outposts';
 import { TURRET_SPECIALS, AMMO, ROUND_KINDS, TURRET_STATS, levelScale, type TurretKind, DEFENSE, buildingFor } from '../build';
@@ -112,6 +113,22 @@ export abstract class SimTurrets extends SimNests {
     const mod = this.buildingMod(coord), kind = mod?.kind;
     return this.turretRange * (mod?.special ? TURRET_SPECIALS[mod.special].range ?? 1 : 1) * (kind && kind in TURRET_STATS ? TURRET_STATS[kind as TurretKind].range / TURRET_STATS.arrow.range : 1)
       + (this.watchedBy(coord) ? DEFENSE.WATCH_RANGE : 0);
+  }
+
+  /** 방어 특화 1단계: 코어가 가장 가까운 적을 스스로 쏜다. 탄약도 연결기도 쓰지 않는다. */
+  protected tickCoreGun(dt: number): void {
+    this.coreGunTimer = Math.max(0, this.coreGunTimer - dt);
+    const core = this.coreCoord;
+    if (!core || this.coreGunTimer > 0 || !this.focusRank('defense')) return;
+    const x = core.x + 0.5, y = core.y + 0.5;
+    let near: number = FOCUS_FX.GUN_RANGE, target: { x: number; y: number } | null = null;
+    for (const e of this.enemies) {
+      const far = Math.hypot(e.x - x, e.y - y);
+      if (e.layer === core.layer && !e.burrowed && !e.wild && far <= near) { near = far; target = e; }
+    }
+    if (!target) return;
+    this.coreGunTimer = FOCUS_FX.GUN_SECONDS;
+    this.spawnProjectile('turret', x, y, core.layer, Math.atan2(target.y - y, target.x - x), BALANCE.TURRET_PROJECTILE_SPEED, Math.round(this.turretDamage(core) * FOCUS_FX.GUN_DAMAGE), 1.4, FOCUS_FX.GUN_RANGE + 1.5, '#7fe8ff', core);
   }
 
   protected tickTurrets(dt: number): void {

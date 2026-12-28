@@ -217,6 +217,7 @@ export class GameSimulation extends SimEnemies {
       }
     }
     this.tickTurrets(safeDt);
+    this.tickCoreGun(safeDt);
     this.tickCore(safeDt);
     this.tickRocket(safeDt);
     if ((this.phase as GamePhase) === GamePhase.Victory) {

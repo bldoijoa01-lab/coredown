@@ -132,10 +132,21 @@ function ship(): Omit<Model, 'high'> {
   };
 }
 
+/** 코어에 다는 기지 특화의 살림: 방어는 포신과 깃발, 생산은 굴뚝과 화물, 탐험은 안테나. 먼저 고른 것이 왼쪽이다. */
+function gear(m: Sculpt, kind = ''): Sculpt {
+  kind.split(',').forEach((pick, i) => {
+    const x = i ? 0.74 : -0.74, out = i ? 1 : -1;
+    if (pick === 'defense') m.box(x, 0, -0.3, 0.34, 0.62, 0.34, '#5c6b80', 0.04).box(x, 0.62, -0.28, 0.4, 0.26, 0.42, '#e8eef4', 0.05).box(x - 0.09, 0.7, 0.1, 0.09, 0.09, 0.5, COAL).box(x + 0.09, 0.7, 0.1, 0.09, 0.09, 0.5, COAL).box(x, 0.88, -0.4, 0.05, 0.8, 0.05, IRON).box(x + out * 0.2, 1.36, -0.4, 0.36, 0.26, 0.05, '#d8443a');
+    else if (pick === 'industry') m.tube(x, 0, -0.34, 0.2, 0.15, 1.35, '#8a5a44', 8).tube(x, 1.3, -0.34, 0.19, 0.19, 0.14, COAL, 8).box(x, 0, 0.12, 0.36, 0.3, 0.32, '#a8743e', 0.03).box(x, 0.12, 0.12, 0.38, 0.06, 0.34, GOLD).box(x, 0.3, 0.1, 0.24, 0.14, 0.2, '#e8534a', 0.03);
+    else if (pick === 'explore') m.box(x, 0, -0.32, 0.3, 0.26, 0.3, '#5c6b80', 0.04).box(x, 0.26, -0.32, 0.08, 1.25, 0.08, PALE).box(x, 0.8, -0.32, 0.44, 0.05, 0.05, IRON).tube(x, 1.46, -0.3, 0.1, 0.3, 0.16, '#e8eef4', 9).tube(x, 1.6, -0.3, 0.05, 0.05, 0.2, '#3a86c8', 6);
+  });
+  return m;
+}
+
 function design(object: O, kind: string | undefined, w: number, d: number, frame: number): Omit<Model, 'high'> {
   switch (object) {
     case O.Core: return {
-      body: s().tube(0, 0, 0, 0.72, 0.62, 0.3, '#b9c4d0', 8).tube(0, 0.3, 0, 0.5, 0.46, 0.35, '#e8eef4', 8).box(0.55, 0, 0.4, 0.3, 0.5, 0.3, '#e07028', 0.03).box(-0.55, 0, 0.4, 0.3, 0.4, 0.3, '#5c6b80', 0.03).done(),
+      body: gear(s(), kind).tube(0, 0, 0, 0.72, 0.62, 0.3, '#b9c4d0', 8).tube(0, 0.3, 0, 0.5, 0.46, 0.35, '#e8eef4', 8).box(0.55, 0, 0.4, 0.3, 0.5, 0.3, '#e07028', 0.03).box(-0.55, 0, 0.4, 0.3, 0.4, 0.3, '#5c6b80', 0.03).done(),
       lit: s().tube(0, 0.62, 0, 0.36, 0.3, 0.5, '#4fe6ff', 8).tube(0, 1.12, 0, 0.3, 0.05, 0.24, '#c8fbff', 8).done(), lamp: { color: '#4bd0ff', radius: 7.4, power: 0.8 }, fires: [{ at: [0, 0.7, 0], size: 1, kind: 'mote', color: '#7fe8ff' }],
     };
     case O.Workbench: {
