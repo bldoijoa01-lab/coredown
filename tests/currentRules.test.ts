@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, CraftResult, FIELD_CARGO_LOOT, GameSimulation, ItemId, TileObjectType, advancementFlag, evaluateAdvancements, getItemDefinition, isParkedItem, openedByEra, seenFlag,
+  ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, CraftResult, FIELD_CARGO_LOOT, GameSimulation, ItemId, TileObjectType, advancementFlag, evaluateAdvancements, getItemDefinition, isParkedItem, openedByCore, openedByEra, seenFlag,
 } from '../src/core';
 import { CRAFTED } from '../src/core/combat/crafted';
 import { ENTRIES, findEntry, itemEntryId } from '../src/client/ui/handbookData';
@@ -68,6 +68,8 @@ describe('지금 규칙', () => {
       expect(from, b.name).toContain(b.id === 'workshop' ? '가방 화면' : BENCH_NAMES[b.bench ?? 1]);
       expect(getItemDefinition(b.item).displayName, b.id).toBe(b.name);
     }
+    expect(openedByCore(2)).toEqual(expect.arrayContaining(['대포', '연구소']));
+    expect(openedByCore(3)).toEqual(expect.arrayContaining(['화살 포탑', '끈끈이 늪']));
     for (const crate of FIELD_CARGO_LOOT) for (const { id } of crate) expect(isParkedItem(id), ItemId[id]).toBe(false);
     for (let seed = 1; seed < 20; seed++) expect(isParkedItem(new GameSimulation(seed, 256, { worldLayout: 'crash_site' }).world.generator.scoutRoute.bonus.id)).toBe(false);
     expect(openedByEra(5)).toEqual(['탈출 로켓']);

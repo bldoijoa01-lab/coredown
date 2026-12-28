@@ -1,7 +1,6 @@
 import { ItemCategory, ItemId, getItemDefinition } from '../items/itemTypes';
 import { TileObjectType, type TileSize } from '../world/types';
 import { findRelic } from './relics';
-import { CORE_LEVELS } from '../config/balance';
 import { isToolGear } from './tools';
 
 /** 개편 2단계: 아래 목록에서 골라 땅을 누르면 바로 짓는다. 재료는 팀 창고에서 먼저 빠진다. */
@@ -42,10 +41,14 @@ export const BUILD_SECONDS: Record<string, number> = { mortar: 60, discharge_coi
 /** 팀이 한 번에 예약해 둘 수 있는 수. */
 export const ORDER_CAP = 100;
 
+/** 코어 등급이 올라야 열리는 것(기획서 전체 구조도). */
+export const CORE_LEVEL_LOCKS: Record<string, number> = { cannon: 2, stone_wall: 2, ammo: 2, ammo_factory: 2, lab: 2, turret: 3, bog: 3 };
 /** 연구 없이 시대만 되면 열리는 건물. */
 export const ERA_LOCKS: Record<string, number> = { reinforced_wall: 2, watchtower: 2, electric_fence: 2, mortar: 3, discharge_coil: 3, laser: 4, shield: 4, workshop_adv: 2, workshop_elite: 4 };
 
-/** 그 시대에 새로 만들 수 있게 되는 것의 이름. 알림과 안내가 함께 읽는다. */
+/** 그 등급·시대에 새로 만들 수 있게 되는 것의 이름. 알림과 안내가 함께 읽는다. */
+export const openedByCore = (level: number): string[] =>
+  [...BUILDINGS.filter((b) => CORE_LEVEL_LOCKS[b.id] === level).map((b) => b.name), ];
 export const openedByEra = (era: number): string[] =>
   BUILDINGS.filter((b) => ERA_LOCKS[b.id] === era || (b.id === 'rocket' && era === 5)).map((b) => b.name);
 
@@ -192,10 +195,6 @@ export const TURRET_STATS: Record<'arrow' | TurretKind, TurretStats> = {
 
 /** 코어 등급마다 올릴 수 있는 최고 단계. */
 export const MAX_LEVEL: Record<1 | 2 | 3, number> = { 1: 2, 2: 3, 3: 5 };
-/** 코어를 그 등급으로 올리면 좋아지는 것. 새 건물을 열지는 않는다(2026-12-28 사용자 결정). */
-export const coreGains = (level: 2 | 3): string[] => [
-  `건물 업그레이드 ${MAX_LEVEL[level]}단계까지`, `코어 체력 ${CORE_LEVELS[level].maxHp}`, `건설 반경 ${CORE_LEVELS[level].buildRadius}칸`, ...(level === 3 ? ['탈출 로켓을 놓을 자격'] : []),
-];
 /** 한 단계마다 포탑 피해·설비 속도가 이만큼 는다. */
 export const LEVEL_BONUS = 0.25;
 export const levelScale = (level = 1): number => 1 + LEVEL_BONUS * (level - 1);

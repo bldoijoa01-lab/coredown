@@ -65,7 +65,7 @@ describe('방어 건물', () => {
     const sim = new core.GameSimulation(42, 256, { worldLayout: core.NEW_WORLD_LAYOUT });
     sim['activateShipBase'](sim.player);
     expect(['gate', 'spikes', 'bog', 'repair_tower', 'watchtower', 'electric_fence'].map((id) => !sim.lockedBy(id)))
-      .toEqual([true, true, true, false, false, false]);
+      .toEqual([true, true, false, false, false, false]);
   });
 
   it('keeps the era of an older team that already finished the first research', () => {
