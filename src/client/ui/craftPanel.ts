@@ -1,6 +1,6 @@
 import { BENCH_NAMES, BUILDINGS, BUILD_SECONDS, DIRECT_BUILDINGS, DRAG_BUILDINGS, ItemCategory, findBuilding, getItemDefinition, type GameSimulation, type ItemId } from '../../core';
 import { isRecipeRevealed, nextMaterial } from '../../core/items/recipeReveal';
-import { findEntry, itemEntryId } from './handbookData';
+import { buildingNeeds, buildingStats, lackHints, whatIs, whereFrom } from './craftHints';
 import { getItemIconUrl } from './pixelUiSprites';
 import { orderDone, workStage, WORK_STAGES } from './workStages';
 
@@ -85,8 +85,6 @@ export function growingItem(id: ItemId): HTMLElement {
   return box;
 }
 
-const whatIs = (item: ItemId): string => (findEntry(itemEntryId(item))?.what ?? []).flat().map((s) => typeof s === 'string' ? s : s.text).join('').split(/(?<=[.!?])\s/)[0] ?? '';
-
 export function renderCraftPanel(sim: GameSimulation, state: { tab: CraftTab; selected: string; showAll: boolean }, bench: { readonly forge: () => HTMLElement; readonly mod: () => HTMLElement; readonly prep: () => HTMLElement; readonly me: () => HTMLElement } | null, on: CraftActions): HTMLElement {
   const panel = el('div', 'panel craft-col store-crate');
   const head = el('div', 'panel-header');
@@ -162,19 +160,25 @@ function detail(sim: GameSimulation, e: CraftEntry, on: CraftActions): HTMLEleme
   title.append(help);
   const facts = el('div', 'craft-facts', [e.seconds ? `${time(e.seconds)} 걸려요${e.group === 'building' ? '' : ' · 만드는 동안 못 움직여요'}` : '바로 만들어요', e.note].filter(Boolean).join(' · '));
   box.append(stand, title, facts);
+  const spec = e.group === 'building' ? findBuilding(e.id) : undefined, stats = spec && buildingStats(spec);
+  if (stats) box.append(el('div', 'craft-stats', stats));
 
   if (orders.length) {
     const steps = el('ol', 'craft-steps');
     steps.append(...WORK_STAGES.map((name) => el('li', '', name)));
     box.append(steps, el('div', 'craft-wait'));
-  } else box.append(el('p', 'craft-what', whatIs(e.item)));
+  } else {
+    box.append(el('p', 'craft-what', spec ? spec.desc : whatIs(e.item)));
+    const needs = spec && buildingNeeds(spec);
+    if (needs) box.append(el('p', 'craft-needs', needs));
+  }
 
   const mats = el('div', 'craft-mats');
   for (const c of e.cost) {
     const owned = sim.teamCount(c.id), name = getItemDefinition(c.id).displayName;
     const cell = el('div', `craft-mat${owned >= c.count ? '' : ' lack'}`);
     cell.dataset.item = String(c.id);
-    cell.title = `${name} ${owned}/${c.count}`;
+    cell.title = `${name} ${owned}/${c.count} — ${whereFrom(c.id)}`;
     cell.append(image(c.id, ''), el('b', '', `${owned > 999 ? '999+' : owned}/${c.count}`), el('span', '', name));
     mats.append(cell);
   }
@@ -196,7 +200,10 @@ function detail(sim: GameSimulation, e: CraftEntry, on: CraftActions): HTMLEleme
   add(e.away ? `${e.away} 곁에서` : !e.affordable ? '재료 부족' : orders.length ? '하나 더' : '만들기', can, () => on.craft(e, 1, box), 'go');
   if (e.group === 'building' && DRAG_BUILDINGS.has(e.id) && !e.away) add('×10', can, () => on.craft(e, 10, box));
   if (orders.length) add('취소', true, () => on.cancel(e.id));
-  box.append(mats, buttons);
+  box.append(mats);
+  const lack = lackHints(e.cost.filter((c) => sim.teamCount(c.id) < c.count).map((c) => c.id));
+  if (lack) box.append(lack);
+  box.append(buttons);
   return box;
 }
 

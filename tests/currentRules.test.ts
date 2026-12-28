@@ -55,7 +55,7 @@ describe('지금 규칙', () => {
     const all = JSON.stringify(ENTRIES.filter((e) => !e.id.startsWith('page-')).map((e) => [e.what, e.from, e.uses, e.tips]));
     for (const old of ['작업대', '조리대', '전선', '발전기', '산소', '포만감', '게임이 끝나요', '코어 Lv3']) expect(all, old).not.toContain(old);
     expect(text(itemEntryId(ItemId.FurnaceItem))).toContain('연구 필요');
-    expect(text(itemEntryId(ItemId.TurretItem))).toContain('탄약은 필요 없어요');
+    expect(text(itemEntryId(ItemId.TurretItem))).toContain('없으면 피해가 40%로 줄어요');
     const known = new Set(ENTRIES.map((e) => e.id));
     for (const e of ENTRIES) for (const line of [...e.what, ...e.from, ...e.uses, ...e.tips]) for (const s of line) if (typeof s !== 'string') expect(known.has(s.to), `${e.id} → ${s.to}`).toBe(true);
     for (const id of TIP_MATERIALS) expect(materialUse(id)).not.toMatch(/발전기|태양광|코어 Lv/);

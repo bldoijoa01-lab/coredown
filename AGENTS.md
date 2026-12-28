@@ -364,6 +364,11 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 - 화면은 내 것은 `makingPanel.ts`(발밑의 판), 동료의 것은 `workBubbles.ts`, 망치질은 `findWorkers`다.
 - 하나를 캐는 시간은 `GATHER.UNIT_SECONDS`(2초)에 `toolHaste`(처음 도구가 1)와 스킬·요리·장갑의 덤을 곱하고 1초 아래로는 내려가지 않는다. 사체도 같다.
 
+제작 화면의 설명과 책상 모양 제작대(2026-12-28 사용자 요청).
+
+- 설명은 `craftHints.ts`에 모은다: 건물 능력치(`buildingStats`), 이어야 하는지(`buildingNeeds`), 재료 칸이 정하는 것(`partRole`), 재료를 얻는 법(`whereFrom`). 연결기가 없어도 되는 새 건물은 `FREE`에, 얻는 길이 여럿인 새 재료는 `EASY`에 한 줄 넣는다.
+- 제작대 셋은 지붕 없는 책상이다(`models.ts`의 `workDesk`·`forgeDesk`·`eliteDesk`, 상판 높이 `DESK`). 상판 위는 여기서 채우고 `trims.ts`에는 책상 밑의 살림만 둔다.
+
 함선 모듈 제거(2026-12-23 사용자 결정). **아래 설명의 드론 격납고·통신 안테나·온실·안테나 원정지·폐광은 지금 게임에 없다.**
 
 - 옛 저장에 넣은 모듈 재료와 드론이 모은 것은 창고로 돌려주고 자리를 비운다(`adoptRemovedModules`). `TileObjectType`의 번호는 남겨 둔다.

@@ -262,7 +262,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.GreatWallItem]: `체력 ${BALANCE.GREAT_WALL_MAX_HP}의 2×2 방벽이에요. 네 칸이 한 덩어리라 한꺼번에 무너지거나 한꺼번에 버텨요.`,
   [ItemId.Halberd]: '긴 자루에 도끼날을 단 무기예요. 가장 멀리, 가장 넓게 휩쓸어요. 근접전 ‘미늘창’을 배워야 써요.',
   [ItemId.Coat]: '안감도 겉감처럼 날씨를 온전히 막아요. 불가죽과 서리 가죽을 함께 쓰면 더위와 추위를 모두 막아요.',
-  [ItemId.SteamTurretItem]: '가까운 앞쪽에 뜨거운 김을 뿜어 한꺼번에 밀쳐요. 중장갑도 뚫고 총알을 안 먹어요.',
+  [ItemId.SteamTurretItem]: '가까운 앞쪽에 뜨거운 김을 뿜어 한꺼번에 밀쳐요. 중장갑도 뚫고 탄약을 안 먹어요.',
   [ItemId.TwinBlades]: '양손의 짧은 검이에요. 가장 빠르지만 가까이 붙어야 해요. 근접전 ‘쌍검’을 배워야 써요.',
   [ItemId.Hat]: '옷 위에 쓰는 모자예요. 가방에 있으면 덜 다치고 날씨도 조금 막아요.',
   [ItemId.Gloves]: '가방에 있으면 더 빨리 캐요. 옷과 함께 껴요.',
@@ -463,7 +463,7 @@ Object.assign(ITEM_TEXT, {
   [ItemId.Spore]: '야생 버섯의 포자예요. 텃밭은 포자 없이도 길러요.',
   [ItemId.ResearchStationItem]: '이어 두고 우클릭해 연구를 골라요. 창고 자원이 들어가며 새 건물이 열려요.',
   [ItemId.AssemblerItem]: '이어 두면 창고의 재료로 기계 부품을, 4시대부터는 합금판도 만들어요.',
-  [ItemId.TurretItem]: '코어 곁이나 연결기가 닿는 곳에 놓으면 가까운 적을 스스로 쏴요. 탄약은 필요 없어요.',
+  [ItemId.TurretItem]: '코어 곁이나 연결기가 닿는 곳에 놓으면 가까운 적을 스스로 쏴요. 탄약고에 탄약이 있으면 제 힘을 내고, 없으면 피해가 40%로 줄어요.',
 });
 
 const items: Entry[] = (Object.keys(ITEM_TEXT).map(Number) as ItemId[]).filter((id) => itemEntryId(id).startsWith('item:')).filter((id) => !isParkedItem(id) || BUILDINGS.some((b) => b.item === id)).map((id) => {

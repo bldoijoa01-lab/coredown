@@ -43,11 +43,11 @@ export interface CraftedSpec {
 const part = (name: string, prop: Prop, size = 1): PartSpec => ({ name, prop, size });
 const cord = part('끈', 'string');
 export const CRAFTED: readonly CraftedSpec[] = [
-  { id: 'spear', kind: 'weapon', item: ItemId.WoodSpear, name: '창', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '길게 찔러요' },
-  { id: 'axe', kind: 'weapon', item: ItemId.BattleAxe, name: '전투 도끼', parts: [part('도끼날', 'hard', 2), part('자루', 'long'), cord], station: 'workshop', need: ['melee', 5], desc: '세게 내려찍어요' },
-  { id: 'club', kind: 'weapon', item: ItemId.Club, name: '둔기', parts: [part('머리', 'hard', 2), part('자루', 'long'), cord], station: 'workshop', desc: '적을 멀리 밀쳐요' },
-  { id: 'bow', kind: 'weapon', item: ItemId.Bow, name: '활', parts: [part('장식', 'hard'), part('활대', 'long', 2), part('시위', 'string')], station: 'workshop', desc: '멀리서 화살을 쏴요' },
-  { id: 'sword', kind: 'weapon', item: ItemId.IronSword, name: '검', parts: [part('검날', 'hard', 2), part('손잡이', 'long'), cord], station: 'workshop', seconds: 8, need: ['melee', 15], extra: [{ id: ItemId.NestCrystal, count: 1 }], desc: '넓게 베어요' },
+  { id: 'spear', kind: 'weapon', item: ItemId.WoodSpear, name: '창', parts: [part('날', 'hard'), part('자루', 'long'), cord], desc: '앞으로 길게 찔러요. 재빨라서 처음 쓰기 좋아요' },
+  { id: 'axe', kind: 'weapon', item: ItemId.BattleAxe, name: '전투 도끼', parts: [part('도끼날', 'hard', 2), part('자루', 'long'), cord], station: 'workshop', need: ['melee', 5], desc: '앞을 세게 내려찍어요. 창보다 느린 대신 한 방이 아파요' },
+  { id: 'club', kind: 'weapon', item: ItemId.Club, name: '둔기', parts: [part('머리', 'hard', 2), part('자루', 'long'), cord], station: 'workshop', desc: '맞은 적을 멀리 밀쳐요. 둘러싸였을 때 틈을 벌려요' },
+  { id: 'bow', kind: 'weapon', item: ItemId.Bow, name: '활', parts: [part('장식', 'hard'), part('활대', 'long', 2), part('시위', 'string')], station: 'workshop', desc: '멀리서 화살을 쏴요. 가방에 화살이 있어야 해요' },
+  { id: 'sword', kind: 'weapon', item: ItemId.IronSword, name: '검', parts: [part('검날', 'hard', 2), part('손잡이', 'long'), cord], station: 'workshop', seconds: 8, need: ['melee', 15], extra: [{ id: ItemId.NestCrystal, count: 1 }], desc: '앞의 적 여럿을 넓게 베어요' },
   { id: 'greatsword', kind: 'weapon', item: ItemId.GreatSword, name: '대검', parts: [part('검날', 'hard', 3), part('손잡이', 'long', 2), cord], station: 'workshop', seconds: 10, need: ['melee', 25], extra: [{ id: ItemId.BossHeart, count: 1 }], desc: '가장 무겁고 세요' },
   { id: 'twin_blades', kind: 'weapon', item: ItemId.TwinBlades, name: '쌍검', parts: [part('검날', 'hard', 2), part('손잡이', 'long'), cord], station: 'workshop', seconds: 10, need: ['melee', 35], extra: [{ id: ItemId.DarkHide, count: 2 }, { id: ItemId.NestCrystal, count: 1 }], desc: '짧지만 가장 빠르게 베어요' },
   { id: 'halberd', kind: 'weapon', item: ItemId.Halberd, name: '미늘창', parts: [part('도끼날', 'hard', 3), part('자루', 'long', 3), cord], station: 'workshop', seconds: 10, need: ['melee', 45], extra: [{ id: ItemId.DarkHide, count: 2 }, { id: ItemId.NestCrystal, count: 2 }], desc: '가장 길고 넓게 휩쓸어요' },
