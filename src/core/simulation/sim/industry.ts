@@ -435,6 +435,9 @@ return;
     return taken;
   }
 
+  /** 생산 특화 3단계: 용광로와 조립기의 빠르기. */
+  protected get factoryPace(): number { return this.focusRank('industry') > 2 ? FOCUS_FX.FACTORY : 1; }
+
   /** 산물이 가장 적게 쌓인 것부터 굽는다. */
   protected tickAutoFurnaces(dt: number): void {
     const hubs = this.connectorHubs();
@@ -442,7 +445,7 @@ return;
     for (const [key, f] of this.furnaces) {
       const next = SMELTING.RECIPES.filter(([ore, made]) => count(ore) > 0 && count(made) < this.stockCap).sort((a, b) => count(a[1]) - count(b[1]))[0];
       if (!next || !this.isLinked(f.coord, hubs)) { this.workSeconds.delete(key); continue; }
-      const time = (this.workSeconds.get(key) ?? 0) + dt * levelScale(this.buildingMod(f.coord)?.level);
+      const time = (this.workSeconds.get(key) ?? 0) + dt * levelScale(this.buildingMod(f.coord)?.level) * this.factoryPace;
       if (time < SMELTING.SECONDS) { this.workSeconds.set(key, time); continue; }
       this.workSeconds.set(key, 0);
       const [lot] = this.stock.take(next[0], 1);
@@ -479,7 +482,7 @@ return;
       const next = outputs.filter((o) => count(o.id) < this.stockCap && o.parts.every((part) => count(part.id) >= part.count))
         .sort((x, y) => count(x.id) - count(y.id))[0];
       if (!next || !this.isLinked(a.coord, hubs)) { this.workSeconds.delete(key); continue; }
-      const time = (this.workSeconds.get(key) ?? 0) + dt * levelScale(mod?.level);
+      const time = (this.workSeconds.get(key) ?? 0) + dt * levelScale(mod?.level) * this.factoryPace;
       if (time < ASSEMBLY.SECONDS) { this.workSeconds.set(key, time); continue; }
       this.workSeconds.set(key, 0);
       // 넣은 재료 가운데 가장 낮은 레벨을 따른다.

@@ -26,7 +26,7 @@ export interface IGameTransport {
   requestChooseJob(job: string): void;
   /** 함선에 기지를 켜거나 코어를 꺼낸다. */
   requestShipBase(choice: 'here' | 'carry'): void;
-  /** 기지 특화를 고르거나(빈 칸) 바꾼다. */
+  /** 코어 특화를 고르거나(빈 칸) 바꾼다. */
   requestFocus(kind: FocusKind, slot: number): void;
   requestBook(act: 'learn' | 'forget', id: string): void;
   requestAbility(act: 'add' | 'reset', id?: AbilityId): void;

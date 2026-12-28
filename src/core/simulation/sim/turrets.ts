@@ -115,8 +115,22 @@ export abstract class SimTurrets extends SimNests {
       + (this.watchedBy(coord) ? DEFENSE.WATCH_RANGE : 0);
   }
 
+  /** 방어 특화 4단계: 밤마다 한 번, 적이 몰리거나 코어가 많이 다치면 둘레를 밀쳐 낸다. */
+  protected coreWave(): void {
+    const n = this.nights, core = this.coreCoord, { WAVE } = FOCUS_FX;
+    if (!n?.started || n.waved || !core || !this.coreState || this.focusRank('defense') < 4) return;
+    const x = core.x + 0.5, y = core.y + 0.5;
+    const near = this.enemies.map((e) => ({ e, far: Math.hypot(e.x - x, e.y - y) })).filter(({ e, far }) => e.layer === core.layer && !e.burrowed && !e.wild && far <= WAVE.RADIUS);
+    if (!near.length || (near.filter(({ far }) => far <= WAVE.NEAR).length < WAVE.ENEMIES && this.coreState.hp >= this.coreState.maxHp * WAVE.HP)) return;
+    n.waved = true;
+    for (const { e, far } of near) this.damageEnemy(e, WAVE.DAMAGE, ((e.x - x) / Math.max(0.01, far)) * WAVE.PUSH, ((e.y - y) / Math.max(0.01, far)) * WAVE.PUSH, true, undefined, true);
+    for (const l of this.explosionListeners) l({ x, y, radius: WAVE.RADIUS });
+    this.emitToast('코어가 충격파로 적을 밀쳐 냈어요! 오늘 밤은 다시 쓸 수 없어요.');
+  }
+
   /** 방어 특화 1단계: 코어가 가장 가까운 적을 스스로 쏜다. 탄약도 연결기도 쓰지 않는다. */
   protected tickCoreGun(dt: number): void {
+    this.coreWave();
     this.coreGunTimer = Math.max(0, this.coreGunTimer - dt);
     const core = this.coreCoord;
     if (!core || this.coreGunTimer > 0 || !this.focusRank('defense')) return;

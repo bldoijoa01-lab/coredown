@@ -185,8 +185,10 @@ export interface NightState {
   cheap?: Record<string, number>;
   /** 건설 스탯으로 코어를 강화했다. */
   fortified?: true;
-  /** 기지 특화. 코어 Lv.2, Lv.3에서 고른 차례대로다. */
+  /** 코어 특화. 코어를 올리거나 대습격을 이겨 고른 차례대로다. */
   focus?: FocusKind[];
+  /** 이번 밤에 코어의 충격파가 이미 터졌다. */
+  waved?: boolean;
   /** 이번 밤에 모두 쓰러진 적이 있다. 새벽 카드가 없다. */
   wiped?: boolean;
   /** 외다리 방어가 키우는 쪽(라디안). */
