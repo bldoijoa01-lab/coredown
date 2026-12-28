@@ -192,8 +192,8 @@ export abstract class SimCrafting extends SimBuilding {
   }
 
   /** 코어 등급이 모자라 잠긴 제작법인가. */
-  public coreLockedRecipe(recipe: { requiredEra?: number; specialRounds?: boolean }): boolean {
-    return !!this.nights && ((recipe.requiredEra ?? 1) > this.era || (!!recipe.specialRounds && !this.researched('ammo')));
+  public coreLockedRecipe(recipe: { requiredCoreLevel?: number; requiredEra?: number; specialRounds?: boolean }): boolean {
+    return !!this.nights && ((recipe.requiredCoreLevel ?? 1) > (this.coreState?.level ?? 1) || (recipe.requiredEra ?? 1) > this.era || (!!recipe.specialRounds && !this.researched('ammo')));
   }
 
   public tryCraft(recipeId: string, playerId = this.localPlayerId): CraftResult {
@@ -208,6 +208,8 @@ export abstract class SimCrafting extends SimBuilding {
       this.threat.addActivity(0.5);
     } else if (result === CraftResult.TechLocked && recipe?.specialRounds && !this.researched('ammo')) {
       this.emitToast('연구소에서 특수탄을 연구해 주세요.', playerId);
+    } else if (result === CraftResult.TechLocked && recipe?.requiredCoreLevel) {
+      this.emitToast(`코어를 Lv.${recipe.requiredCoreLevel}로 올리면 만들 수 있어요.`, playerId);
     } else if (result === CraftResult.TechLocked && recipe?.requiredEra) {
       this.emitToast(`‘${ERA_NAMES[recipe.requiredEra - 1]}’ 시대가 되면 만들 수 있어요.`, playerId);
     } else if (result === CraftResult.TechLocked && recipe?.requiredTech) {

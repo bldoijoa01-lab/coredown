@@ -1,7 +1,7 @@
 import { tileTools, toolLabel } from '../../core/simulation/gathering';
 import { BAG } from '../../core/items/bag';
 import {
-  ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, coreGains, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, DEEP, LAKE, LORD_LOOT, HEART, KEEPER_LOOT, GATHER_FX, PET, PET_HELP, petFoodName, ANIMALS, type WildKind, SKILLS, WARDEN_LOOT, BALANCE, CraftingSystem, 
+  ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, DEEP, LAKE, LORD_LOOT, HEART, KEEPER_LOOT, GATHER_FX, PET, PET_HELP, petFoodName, ANIMALS, type WildKind, SKILLS, WARDEN_LOOT, BALANCE, CraftingSystem, 
   ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, MODS, modText } from '../../core';
 import { FARM } from '../../core/simulation/farming';
@@ -60,7 +60,7 @@ function sourcesOf(id: ItemId): Line[] {
   }
   const spec = BUILDINGS.find((b) => b.item === id);
   if (spec) {
-    const need = [spec.need ? `${unlockText('build', spec.need)}` : '', ERA_LOCKS[spec.id] ? `${ERA_LOCKS[spec.id]}시대` : '',
+    const need = [spec.need ? `${unlockText('build', spec.need)}` : '', CORE_LEVEL_LOCKS[spec.id] ? `코어 Lv.${CORE_LEVEL_LOCKS[spec.id]}` : '', ERA_LOCKS[spec.id] ? `${ERA_LOCKS[spec.id]}시대` : '',
       spec.id === 'rocket' ? '5시대' : '', researchFor(spec.id) ? `${researchFor(spec.id)!.name} 연구` : ''].filter(Boolean).join('·');
     lines.push([`${DIRECT_BUILDINGS.has(spec.id) ? '가방 화면(C)' : BENCH_NAMES[spec.bench ?? 1]}에서 만들기${need ? ` (${need} 필요)` : ''}: `,
       ...cost(spec.cost), ...(spec.chips ? [` · 고대 칩 ${spec.chips}`] : [])]);
@@ -73,7 +73,7 @@ function sourcesOf(id: ItemId): Line[] {
   }
   for (const r of recipes.filter((r) => r.outputId === id)) {
     const place = r.station === 'elite' ? BENCH_NAMES[3] : r.station === 'advanced' ? BENCH_NAMES[2] : r.station ? BENCH_NAMES[1] : '가방 화면(C)';
-    const need = r.requiredEra ? ` (${r.requiredEra}시대 필요)` : '';
+    const need = r.requiredEra ? ` (${r.requiredEra}시대 필요)` : r.requiredCoreLevel ? ` (코어 Lv.${r.requiredCoreLevel} 필요)` : '';
     lines.push([`${place}에서 ${r.outputCount}개${need}: `, ...cost(r.ingredients), ...(r.chips ? [` · 고대 칩 ${r.chips}`] : [])]);
   }
   const made = craftedByItem(id);
@@ -483,7 +483,7 @@ const topics: Entry[] = [
       ['왼쪽에서 항목을 고르거나 위에서 검색해요. 밑줄 친 낱말을 누르면 그 항목으로 가요.']],
   }),
   topic('살아남기', 'first-day', '첫날', {
-    what: [['첫 밤은 창으로 막아요. 제작소를 지으면 대포·화살 포탑·벽·탄약고·연구소를 바로 만들 수 있어요. 순서는 마음대로예요. 낮에 캔 돌과 크리스탈로 탄약을 만들어 탄약고에 넣어요. 다친 건물은 우클릭을 꾹 눌러 고쳐요.']],
+    what: [['첫 밤은 창으로 막아요. 그 뒤에는 기지 Lv2 → 제작소 → 대포와 탄약고 → 벽 → 화살 포탑(Lv3) → 연구소 순서로 키워요. 낮에 캔 돌과 크리스탈로 탄약을 만들어 탄약고에 넣어요. 다친 건물은 우클릭을 꾹 눌러 고쳐요.']],
     tips: [['첫 붉은 크리스탈 광맥은 함선 바로 옆에 있어요.'], ['큰 바위산을 파면 숨은 광석 덩어리와 반짝이는 바위, 상자가 있는 방이 나와요.'], ['제작소에서 만들기: ', link(ItemId.CannonItem), ' → ', link(ItemId.WoodWallItem), ' → ', link(ItemId.RelayItem), ' → ', link(ItemId.MinerItem)]],
     legend: ['first-day', '첫 개척단은 첫날 밤 불을 끄지 않아 살았다고도, 그래서 들켰다고도 한다.'],
   }),
@@ -644,7 +644,9 @@ const topics: Entry[] = [
     icon: ItemId.ResearchStationItem,
     what: [['만들기 화면에는 지금 만들 수 있는 것만 보여요. 나머지는 아래 순서로 열려요.']],
     uses: [
-      ['처음: ', unlockList((b) => !b.need && !ERA_LOCKS[b.id] && !researchFor(b.id) && b.id !== 'rocket'), ', 창'],
+      ['처음: ', unlockList((b) => !b.need && !CORE_LEVEL_LOCKS[b.id] && !ERA_LOCKS[b.id] && !researchFor(b.id) && b.id !== 'rocket'), ', 창'],
+      ['코어 Lv.2: ', unlockList((b) => CORE_LEVEL_LOCKS[b.id] === 2)],
+      ['코어 Lv.3: ', unlockList((b) => CORE_LEVEL_LOCKS[b.id] === 3)],
       ...RESEARCH.filter((r) => r.unlocks.length).map((r) => [`${r.era}시대 연구 ‘${r.name}’: `, unlockList((b) => r.unlocks.includes(b.id))]),
       ['2시대: ', unlockList((b) => ERA_LOCKS[b.id] === 2), ', 검, 갑옷, 원정 배낭, 탐지기'],
       ['4시대: ', unlockList((b) => ERA_LOCKS[b.id] === 4), ', 대검, 핵 갑옷, 합금판, 귀환 신호기, 제트 부츠'],
@@ -659,7 +661,7 @@ const topics: Entry[] = [
     icon: ItemId.CoreKit,
     what: [['기지의 중심이에요. 우클릭하면 팀 창고에 넣고 꺼내요.'], ['코어가 깨져도 아침에 다시 켜져요. 처음은 부서진 것까지 돌아오고, 두 번째부터는 창고와 건물을 많이 잃어요. 하드코어는 거기서 끝나요.']],
     from: [['추락한 함선을 우클릭하면 그 자리에 켜거나 코어를 들고 갈 수 있어요. 코어를 손에 들고 빈 땅을 누르면 그곳이 기지예요. 한 번 세우면 옮길 수 없어요.']],
-    uses: [['코어를 우클릭해 자원으로 올려요. Lv2는 ', ...cost(CORE_UPGRADE_COSTS[2]), `(${coreGains(2).join(', ')}), Lv3은 `, ...cost(CORE_UPGRADE_COSTS[3]), `(${coreGains(3).join(', ')})이에요.`], ['낮에 대습격을 불러 이기면 다음 시대가 가까워져요.']],
+    uses: [['코어를 우클릭해 자원으로 올려요. Lv2는 ', ...cost(CORE_UPGRADE_COSTS[2]), `(${openedByCore(2).join('·')}), Lv3은 `, ...cost(CORE_UPGRADE_COSTS[3]), `(${openedByCore(3).join('·')})이에요.`], ['낮에 대습격을 불러 이기면 다음 시대가 가까워져요.']],
     legend: ['core', '코어가 뛰는 한 함선은 죽지 않은 것이라고 한다.'],
   }),
   topic('설비', 'power', '전선과 전력', {

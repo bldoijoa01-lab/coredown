@@ -21,6 +21,7 @@ export interface CraftingRecipe {
   readonly station?: CraftStation;
   readonly requiredTech?: TechId;
   /** 밤 규칙에서 이 코어 등급부터 만든다. */
+  readonly requiredCoreLevel?: number;
   /** 이 시대가 되어야 만들 수 있다. */
   readonly requiredEra?: number;
   readonly specialRounds?: boolean;
@@ -49,7 +50,7 @@ export enum CraftResult {
 const ROUND_RECIPES = [ItemId.TurretRounds, ItemId.PierceRounds, ItemId.FlameRounds, ItemId.FrostRounds].map((outputId, i): CraftingRecipe => ({
   id: ['turret_rounds', 'pierce_rounds', 'flame_rounds', 'frost_rounds'][i]!,
   displayName: getItemDefinition(outputId).displayName, outputId, outputCount: 20, requiresWorkbench: false,
-  station: 'workshop', specialRounds: i > 0, seconds: 0,
+  station: 'workshop', requiredCoreLevel: 2, specialRounds: i > 0, seconds: 0,
   ingredients: [{ id: ItemId.CopperOre, count: 2 }, { id: ItemId.Stone, count: 1 }, ...(!i ? [] : [{ id: i === 1 ? ItemId.IronOre : ItemId.IronIngot, count: 1 }])],
 }));
 

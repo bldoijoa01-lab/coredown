@@ -2,7 +2,7 @@ import { isTouchDevice } from '../../input/touchControls';
 import { isKeyboardMode } from '../../input/keyboardAim';
 import { TIP_MATERIALS } from '../materialHints';
 import { RADIO_CALLER, hasStarterGear, growthTask, starterTask, partyTask, lessonTask, NIGHT_WORDS, LOST_WORDS, DODAM_WORDS, type StarterTask } from '../starterTask';
-import { DODAM, dodamPhase, firstNightAct, openedByEra, ItemId, type GameSimulation, ADVANCEMENTS, advancementFlag } from '../../../core';
+import { DODAM, dodamPhase, firstNightAct, openedByCore, openedByEra, ItemId, type GameSimulation, ADVANCEMENTS, advancementFlag } from '../../../core';
 import { deviceWording, RADIO_INCOMING_SEC, RADIO_TUCK_SEC, RADIO_CHARS_PER_SEC } from './shared';
 import { HudState } from './state';
 
@@ -56,10 +56,10 @@ export abstract class HudRadio extends HudState {
         ? '예비 전력으로 건물을 모두 되살렸습니다. 적이 온 쪽에 벽과 포탑을 늘리세요. 다친 건물은 우클릭을 꾹 눌러 고칩니다. 다음부터는 창고와 건물을 잃습니다.'
         : '창고와 건물을 잃었습니다. 며칠은 적이 약합니다. 포탑과 탄약고부터 다시 지으세요.')
       : nights?.great && !nights.started ? word('대습격 준비', `${nights.forced ? '너무 오래 미뤘습니다. 적이 먼저 몰려옵니다. ' : ''}오늘 밤 세 방향에서 대장이 함께 옵니다. 지도에서 방향을 보고 벽과 포탑을 채우세요. 다친 건물은 우클릭을 꾹 눌러 고칩니다.`) : null;
-    // 첫 밤 뒤에는 제작소만 짓게 하고, 그다음은 할 만한 것을 늘어놓고 맡긴다.
-    const handover = !nights || !sim.coreCoord || nights.night <= 1 ? null : growthTask({
+    // 첫 밤 뒤에는 기지를 올려 열리는 것을 하나씩 알려 주고, 연구소부터는 맡긴다.
+    const handover = !nights || !sim.coreCoord || (nights.night <= 1 && level <= 1) ? null : growthTask({
       coreLevel: level, turrets: sim.turrets.size, labs: sim.researchStations.size, flags: sim.guideFlags,
-      ammoLoaded: sim.guideFlags.has('ammo:loaded') || sim.ammoRemaining > 0, count: (id) => sim.teamCount(id),
+      ammoBuilt: sim.ammoDepots().length > 0, ammoLoaded: sim.guideFlags.has('ammo:loaded') || sim.ammoRemaining > 0, count: (id) => sim.teamCount(id),
       era: sim.era, rocketBuilt: !!sim.rocketState, dodamHome: nights.dodam?.home !== undefined,
     });
     const step = sim.inCabin() && sim.jobOf() ? null : sim.lessonOf(), night = sim.isNight() && sim.player.layer <= 0;
@@ -135,8 +135,11 @@ export abstract class HudRadio extends HudState {
     speech.append(typed, rest, make('span', how, 'radio-full'));
     const bubble = make('div', '', 'radio-bubble');
     bubble.append(make('span', memo ? '읽는 중' : '수신 중', 'radio-incoming'), speech, ...(materials.length ? [list] : []));
-    const eraNext = openedByEra(sim.era + 1);
-    if (task === handover && eraNext.length) bubble.append(make('small', `다음에 열리는 것 · ${sim.era + 1}시대: ${eraNext.join(', ')}`, 'radio-next'));
+    const coreNext = level < 3 ? openedByCore(level + 1) : [];
+    const eraNext = coreNext.length ? [] : openedByEra(sim.era + 1);
+    if (task === handover && (coreNext.length || eraNext.length)) {
+      bubble.append(make('small', `다음에 열리는 것 · ${coreNext.length ? `코어 Lv.${level + 1}` : `${sim.era + 1}시대`}: ${(coreNext.length ? coreNext : eraNext).join(', ')}`, 'radio-next'));
+    }
     if (quest) bubble.append(make('small', quest, 'radio-next'));
     if (task.craft) {
       const open = make('button', isTouchDevice() ? '제작 창 열기' : '제작 창 열기 (C)', 'hud-control') as HTMLButtonElement;
