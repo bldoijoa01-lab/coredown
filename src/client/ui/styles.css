@@ -2094,7 +2094,16 @@ button.dawn-card:active { transform:translateY(-4px); }
 .craft-name { margin-top:9px; font-size:15px; display:flex; gap:6px; align-items:center; }
 .craft-facts, .craft-wait { font-size:11px; color:#f3ddb4; line-height:1.7; }
 .craft-wait { color:#ffe08a; }
-.craft-what { margin:5px 0 0; font-size:11px; line-height:1.5; text-align:center; word-break:keep-all; color:#e6cfa6; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.craft-what { margin:5px 0 0; font-size:11px; line-height:1.5; text-align:center; word-break:keep-all; color:#e6cfa6; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+.craft-stats { margin-top:3px; white-space:pre-line; line-height:1.5; font-size:11px; color:#ffdb75; text-align:center; word-break:keep-all; }
+.craft-needs { margin:6px 0 0; font-size:10px; line-height:1.5; text-align:center; word-break:keep-all; color:#8fd8f0; }
+.craft-role { flex:none; margin:5px 0 0; font-size:10px; line-height:1.5; text-align:center; word-break:keep-all; color:#e6cfa6; }
+.craft-list > .craft-role { margin:0 0 7px; text-align:left; }
+.bench .craft-what { flex:none; margin-top:7px; text-align:left; }
+.craft-lack { flex:none; align-self:stretch; margin:7px 0 0; padding:0; list-style:none; }
+.craft-lack li { display:flex; gap:6px; padding:4px 0; font-size:10px; line-height:1.45; word-break:keep-all; color:#e6cfa6; }
+.craft-lack img { flex:none; width:16px; height:16px; image-rendering:pixelated; }
+.craft-lack b { display:block; font-weight:400; color:#ff9e80; }
 .craft-mats { flex:none; margin-top:auto; padding-top:9px; display:flex; flex-wrap:wrap; justify-content:center; gap:3px 9px; }
 .craft-mat { width:52px; display:grid; justify-items:center; font-size:11px; color:#c9e59a; }
 .craft-mat img { width:32px; height:32px; image-rendering:pixelated; }

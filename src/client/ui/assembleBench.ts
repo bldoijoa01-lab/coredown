@@ -11,6 +11,7 @@ import type { Forge } from '../../core/items/itemTypes';
 import { CLIMATES, SHELTER, shelterText, type Climate } from '../../core/simulation/climate';
 import { TOP_LEVEL } from '../../core/items/materialLevel';
 import { BUFF_NAMES } from '../../core/simulation/farming';
+import { lackHints, partRole } from './craftHints';
 import { growingItem } from './craftPanel';
 import { getItemIconUrl } from './pixelUiSprites';
 import { WORK_STAGES } from './workStages';
@@ -142,7 +143,7 @@ function typeList(left: HTMLElement, sim: GameSimulation, open: readonly Crafted
 
 function materialList(left: HTMLElement, sim: GameSimulation, spec: CraftedSpec, slot: number, picks: Lot[], state: BenchState, on: BenchActions): void {
   const p = spec.parts[slot]!;
-  left.append(button('craft-more', '← 다른 물건 고르기', () => { state.slot = null; on.repaint(); }), el('div', 'craft-group', `${p.name}: ${PROP_NAMES[p.prop]}`));
+  left.append(button('craft-more', '← 다른 물건 고르기', () => { state.slot = null; on.repaint(); }), el('div', 'craft-group', `${p.name}: ${PROP_NAMES[p.prop]}`), el('p', 'craft-role', partRole(spec, p.prop)));
   const lots = fitting(p.prop).flatMap((id) => lotsOf(sim, id)).sort((a, b) => Number(b.have > 0) - Number(a.have > 0) || b.lv - a.lv);
   for (const lot of lots) left.append(lotRow(lot, partCost(p, lot.id), partHint(spec.kind, p.prop, lot.id, spec.kind === 'wear' && spec.id !== 'backpack'), picks[slot]!.id === lot.id && picks[slot]!.lv === lot.lv, () => {
     state.picks[spec.id] = picks.map((old, i) => (i === slot ? { id: lot.id, lv: lot.lv } : old));
@@ -213,7 +214,7 @@ function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], ro
   const title = el('div', 'craft-name', spec.metal === item ? `철 ${spec.name}` : spec.name);
   title.append(levelTag(Math.round(forgeLevel(forge))));
   box.append(head(stand(item, busy ? orderId : null), title, results(spec, forge)));
-  if (busy) box.append(steps());
+  box.append(busy ? steps() : el('p', 'craft-what', spec.desc));
   // 옷과 배낭은 입은 모습을 미리 보여 준다. 재료를 바꾸면 색도 바뀐다.
   if (spec.kind === 'wear') {
     const pack = spec.id === 'backpack', now = sim.player.outfit, tryOn = el('div', 'try-on');
@@ -241,7 +242,10 @@ function assembleDetail(sim: GameSimulation, spec: CraftedSpec, picks: Lot[], ro
     cell.append(el('small', '', '특성'), ...(extra ? [icon(extra.id), levelTag(extra.lv), el('b', '', `${have > 999 ? '999+' : have}/${need}`), el('span', '', itemName(extra.id))] : [el('em', '', '+'), el('span', '', '빈칸')]));
     slots.append(cell);
   }
-  box.append(slots);
+  const lack = lackHints([...spec.parts.flatMap((p, i) => (sim.teamCount(mats[i]!) < partCost(p, mats[i]!) ? [mats[i]!] : [])), ...(spec.extra ?? []).filter((c) => sim.teamCount(c.id) < c.count).map((c) => c.id)]);
+  // 고른 칸이 무엇을 바꾸는지 알린다. 고르기 전에는 모자란 재료를 얻는 법이 먼저다.
+  const part = state.slot === null ? undefined : spec.parts[state.slot];
+  box.append(slots, state.slot === null && lack ? lack : el('p', 'craft-role', part ? `${part.name} — ${partRole(spec, part.prop)}` : state.slot === null ? '칸을 누르면 재료를 바꿔요. 재료 레벨이 높을수록 좋아져요' : '특성 — 비워 둬도 돼요'));
 
   if (spec.kind !== 'food') {
     const traits = el('ul', 'part-traits'), edge = bossEdge({ id: spec.item, forge });
@@ -327,7 +331,7 @@ export function renderProcessBench(sim: GameSimulation, state: BenchState, on: B
   const also = (spec.also ?? []).map((a) => ({ ...a, have: sim.teamCount(a.id) }));
   const most = Math.min(PROCESS_MAX, Math.floor(from.have / spec.cost), ...also.map((a) => Math.floor(a.have / a.count))), times = Math.max(1, Math.min(state.times, most));
   box.append(head(stand(spec.to, busy ? orderId : null), el('div', 'craft-name', itemName(spec.to)), [`${Math.round(spec.seconds * times * sim.workPace('process') * 10) / 10}초`, `재료 ${also.reduce((sum, a) => sum + a.count * times, sim.processCost(spec, times))}개`]));
-  if (busy) box.append(steps());
+  box.append(busy ? steps() : el('p', 'craft-what', spec.effect));
   const list = el('div', 'process-from');
   for (const lot of lots) list.append(lotRow(lot, spec.cost * times, `→ ${itemName(spec.to)}`, lot === from, () => { state.from = { id: lot.id, lv: lot.lv }; on.repaint(); }));
   box.append(list);
@@ -351,7 +355,8 @@ export function renderProcessBench(sim: GameSimulation, state: BenchState, on: B
   go.classList.toggle('off', away || locked || short);
   buttons.append(go);
   if (busy) buttons.append(button('', '취소', () => on.cancel(orderId)));
-  box.append(count, buttons, mastery(sim, spec.skill === 'cook' ? 'cook' : 'process'));
+  const lack = short ? lackHints([...(from.have < spec.cost ? [from.id] : []), ...also.filter((a) => a.have < a.count).map((a) => a.id)]) : null;
+  box.append(...(lack ? [lack] : []), count, buttons, mastery(sim, spec.skill === 'cook' ? 'cook' : 'process'));
   body.append(left, box);
   return body;
 }
