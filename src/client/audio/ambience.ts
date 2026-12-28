@@ -5,10 +5,15 @@ import type { Habitat } from './material';
 import type { Nearby } from './nearby';
 import { NOISE_SECONDS, type Mixer } from './mixer';
 
+/** 음악이 없는 저녁과 밤에 둘레의 소리를 얼마나 더 키울지. */
+const EVENING_LIFT = 0.8;
+
 export interface Surroundings extends Partial<Nearby> {
   readonly night: boolean;
   /** 해가 기울어 새와 벌레가 함께 우는 때. */
   readonly dusk: boolean;
+  /** 저녁이 얼마나 깊었는지(0~1). 음악이 없는 때라 밤소리가 그만큼 앞으로 나온다. */
+  readonly evening?: number;
   readonly weather: 'clear' | 'rain' | 'fog';
   readonly habitat: Habitat;
   /** 0~1. 첫 밤에 벌레와 바람이 얼마나 죽었는지. */
@@ -26,27 +31,22 @@ export class Ambience {
   private readonly leaves: GainNode;
   private readonly hum: GainNode;
   /** 녹음한 비·강물·모닥불·밤 숲. 받은 뒤에 켜진다. */
-  private readonly beds = new Map<ClipName, { readonly gain: GainNode; readonly place: StereoPannerNode }>();
+  private readonly beds = new Map<ClipName, { readonly gain: GainNode; readonly places: readonly StereoPannerNode[] }>();
+  /** 밤 숲이 천천히 가까워졌다 멀어진다. */
+  private readonly breath: GainNode;
   private next = 0;
   private nextCrackle = 0;
   private nextThunder = 0;
   private nextDrop = 0;
   private nextHowl = 0;
+  private nextGust = 0;
+  private nextRustle = 0;
 
   constructor(private readonly mixer: Mixer, private readonly clips: Clips) {
     const { ctx, ambient } = mixer;
     // 바람이 일었다 잦아든다.
-    const swell = ctx.createGain();
-    swell.connect(ambient);
-    for (const [speed, depth] of [[0.09, 0.32], [0.037, 0.24]] as const) {
-      const gust = ctx.createOscillator();
-      gust.frequency.value = speed;
-      const amount = ctx.createGain();
-      amount.gain.value = depth;
-      gust.connect(amount);
-      amount.connect(swell.gain);
-      gust.start();
-    }
+    const swell = this.sway([[0.09, 0.32], [0.037, 0.24]]);
+    this.breath = this.sway([[0.053, 0.16], [0.021, 0.14]]);
     this.wind = this.loop('lowpass', 380, swell);
     this.rain = this.loop('bandpass', 3200, ambient);
     this.river = this.loop('bandpass', 760, ambient);
@@ -64,6 +64,20 @@ export class Ambience {
       part.connect(this.hum);
       osc.start();
     }
+  }
+
+  /** 느린 물결(빠르기, 깊이)을 따라 커졌다 작아지는 통로. */
+  private sway(waves: readonly (readonly [number, number])[]): GainNode {
+    const { ctx, ambient } = this.mixer, out = ctx.createGain();
+    out.connect(ambient);
+    for (const [speed, depth] of waves) {
+      const wave = ctx.createOscillator(), amount = ctx.createGain();
+      wave.frequency.value = speed;
+      amount.gain.value = depth;
+      wave.connect(amount).connect(out.gain);
+      wave.start();
+    }
+    return out;
   }
 
   /** 양쪽 귀에 다른 자리의 잡음을 들려줘 넓게 퍼지게 한다. */
@@ -90,23 +104,33 @@ export class Ambience {
     return gain;
   }
 
-  /** 녹음한 소리를 `level`(0~1)로 깐다. 아직 받지 못했으면 false다. */
-  private bed(name: ClipName, level: number, speed: number, pan = 0): boolean {
+  /**
+   * 녹음한 소리를 `level`로 깐다. 아직 받지 못했으면 false다.
+   * 넓게 퍼진 소리는 같은 녹음을 양쪽에서 조금 다른 빠르기로 틀어, 짧은 녹음이 도는 티가 나지 않게 한다.
+   */
+  private bed(name: ClipName, level: number, speed: number, pan: number | null = null): boolean {
     const { ctx, ambient } = this.mixer;
     let bed = this.beds.get(name);
     if (!bed) {
       const buffer = this.clips.pick(name);
       if (!buffer) return false;
-      const source = ctx.createBufferSource(), gain = ctx.createGain(), place = ctx.createStereoPanner();
-      source.buffer = buffer;
-      source.loop = true;
+      const gain = ctx.createGain(), from = Math.random() * buffer.duration;
       gain.gain.value = 0;
-      source.connect(gain).connect(place).connect(ambient);
-      source.start(0, Math.random() * buffer.duration);
-      this.beds.set(name, bed = { gain, place });
+      gain.connect(name === 'night-loop' ? this.breath : ambient);
+      const places = (pan === null ? [[-0.65, 1], [0.65, 0.93]] as const : [[pan, 1]] as const).map(([side, rate], i) => {
+        const source = ctx.createBufferSource(), place = ctx.createStereoPanner();
+        source.buffer = buffer;
+        source.loop = true;
+        source.playbackRate.value = rate;
+        place.pan.value = side;
+        source.connect(place).connect(gain);
+        source.start(0, (from + i * buffer.duration / 2) % buffer.duration);
+        return place;
+      });
+      this.beds.set(name, bed = { gain, places });
     }
-    bed.gain.gain.setTargetAtTime(level * CLIP[name], ctx.currentTime, speed);
-    bed.place.pan.setTargetAtTime(pan, ctx.currentTime, 0.3);
+    bed.gain.gain.setTargetAtTime(level * CLIP[name] * (pan === null ? 0.75 : 1), ctx.currentTime, speed);
+    if (pan !== null) bed.places[0]!.pan.setTargetAtTime(pan, ctx.currentTime, 0.3);
     return true;
   }
 
@@ -131,14 +155,15 @@ export class Ambience {
     const cave = around?.habitat === 'cave', hot = around?.habitat === 'volcano';
     const raining = around?.weather === 'rain' && !cave;
     const set = (loop: GainNode, level: number, speed: number) => loop.gain.setTargetAtTime(level, now, speed);
-    set(this.wind, !around || cave ? 0 : (around.night ? 0.05 : 0.035) * (around.weather === 'fog' ? 0.5 : around.habitat === 'rocks' ? 1.35 : 1) * (1 - (around.hush ?? 0) * 0.75), 1);
+    const evening = around?.evening ?? (around?.night ? 1 : 0), lift = 1 + EVENING_LIFT * evening;
+    set(this.wind, !around || cave ? 0 : (0.035 + 0.015 * evening) * lift * (around.weather === 'fog' ? 0.5 : around.habitat === 'rocks' ? 1.35 : 1) * (1 - (around.hush ?? 0) * 0.75), 1);
     const hush = around?.hush ?? 0, water = around && !cave ? around.water : 0;
     set(this.rain, !this.bed('rain-loop', raining ? 1 : 0, 1.5) && raining ? 0.06 : 0, 1.5);
     set(this.river, this.bed('river-loop', water, 0.4) ? 0 : 0.05 * water, 0.4);
-    const woods = around?.night && !cave && !hot && !raining ? (around.habitat === 'rocks' ? 0.4 : 1) * (1 - Math.min(1, hush * 2)) : 0;
+    const woods = around && !cave && !hot && !raining ? evening * lift * (around.habitat === 'rocks' ? 0.4 : 1) * (1 - Math.min(1, hush * 2)) : 0;
     const nightly = this.bed('night-loop', woods, 1.2), burning = this.bed('fire-loop', around?.fire ?? 0, 0.3, around?.firePan ?? 0);
     set(this.rumble, hot ? 0.2 : cave ? 0.12 : 0, 1.5);
-    set(this.leaves, around && !cave ? 0.022 * (around.trees ?? 0) * (around.weather === 'fog' ? 0.5 : 1) * (1 - (around.hush ?? 0) * 0.8) : 0, 0.8);
+    set(this.leaves, around && !cave ? 0.022 * lift * (around.trees ?? 0) * (around.weather === 'fog' ? 0.5 : 1) * (1 - (around.hush ?? 0) * 0.8) : 0, 0.8);
     set(this.hum, 0.008 * (around?.machines ?? 0), 0.6);
     if (!around) return;
 
@@ -154,8 +179,17 @@ export class Ambience {
       this.nextThunder = now + 18 + Math.random() * 45;
     }
     if (this.nextHowl < now) {
-      if (this.nextHowl > 0 && around.night && !cave && !around.hush) this.howl(now + 0.1);
+      if (this.nextHowl > 0 && around.night && !cave && !around.hush) this.howl(now + 0.1, lift);
       this.nextHowl = now + 28 + Math.random() * 50;
+    }
+    // 해가 기울면 이따금 바람이 한 번 크게 훑고 지나가고, 숲 어딘가가 바스락거린다.
+    if (this.nextGust < now) {
+      if (this.nextGust > 0 && evening > 0.3 && !cave && hush < 0.3) this.gust(now + 0.1, evening);
+      this.nextGust = now + 16 + Math.random() * 26;
+    }
+    if (this.nextRustle < now) {
+      if (this.nextRustle > 0 && evening > 0.5 && (around.trees ?? 0) > 0.15 && !cave && !raining && hush < 0.3) this.once('rustle', now + 0.1, 0.5);
+      this.nextRustle = now + 14 + Math.random() * 30;
     }
     // 가까이 떨어지는 빗방울, 동굴 천장의 물방울, 화산의 거품.
     if (this.nextDrop < now) this.nextDrop = now;
@@ -170,8 +204,8 @@ export class Ambience {
     if (raining || cave || hot || hush > 0.5) return;
     if (this.next < now) this.next = now + 1 + Math.random() * 3;
     while (this.next < until) {
-      const insects = around.night || (around.dusk && Math.random() < 0.6);
-      if (insects && nightly && around.night) { if (Math.random() < 0.09) this.once('owl', this.next); }
+      const insects = around.night || (around.dusk && Math.random() < 0.25 + evening * 0.75);
+      if (insects && nightly && evening > 0.6) { if (Math.random() < 0.1) this.once('owl', this.next, lift); }
       else if (insects) this.crickets(this.next); else if (around.habitat === 'glow') this.glowbug(this.next); else this.bird(this.next);
       const quiet = around.weather === 'fog' || around.habitat === 'rocks' ? 2 : 1;
       this.next += (insects ? 1.2 + Math.random() * 2.5 : 3 + Math.random() * 7) * quiet;
@@ -247,6 +281,13 @@ export class Ambience {
     source.stop(time + length + 0.05);
   }
 
+  /** 나뭇가지를 흔들며 한쪽에서 다른 쪽으로 지나가는 바람. */
+  private gust(time: number, level: number): void {
+    const side = Math.random() < 0.5 ? -1 : 1, length = 4 + Math.random() * 3;
+    this.burst(time, 'bandpass', 260, 520, length * 0.4, length, 0.07 * level, side * 0.6, 0.3);
+    this.burst(time + length * 0.25, 'bandpass', 2600, 3600, length * 0.35, length, 0.028 * level, side * -0.4, 0.3);
+  }
+
   /** 장작이 타닥 튄다. */
   private crackle(time: number, level: number, pan: number): void {
     const pop = 900 + Math.random() * 2600;
@@ -272,8 +313,8 @@ export class Ambience {
   }
 
   /** 안개 너머 어딘가에서 길게 우는 소리. */
-  private howl(time: number): void {
-    if (this.once('howl', time)) return;
+  private howl(time: number, level: number): void {
+    if (this.once('howl', time, level)) return;
     const { ctx, ambient, reverb } = this.mixer;
     const length = 2.2 + Math.random() * 1.6;
     const base = 150 + Math.random() * 110;

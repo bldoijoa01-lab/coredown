@@ -1,9 +1,9 @@
 /** Coredown 오리지널 곡. 음높이는 MIDI 번호, 위치는 16분음표(한 마디 = 16칸)다. */
-export type Mood = 'title' | 'day' | 'dusk' | 'night' | 'dread' | 'combat' | 'boss' | 'rocket';
+export type Mood = 'title' | 'day' | 'dread' | 'combat' | 'boss' | 'rocket';
 /** [마디 안 위치, 음높이(또는 음계 칸), 길이] */
 export type Note = readonly [number, number, number];
-export type Layer = 'pad' | 'choir' | 'tremolo' | 'arp' | 'box' | 'lead' | 'bell' | 'bass' | 'grind' | 'drone' | 'heart' | 'drums' | 'toms' | 'tick';
-export type Scare = 'bell' | 'screech' | 'whisper' | 'swell' | 'drop' | 'knock';
+export type Layer = 'pad' | 'choir' | 'tremolo' | 'arp' | 'lead' | 'bell' | 'bass' | 'grind' | 'drone' | 'heart' | 'drums' | 'toms' | 'tick';
+export type Scare = 'bell' | 'screech' | 'swell' | 'drop';
 
 export interface Section {
   /** 마디마다 하나씩 돌아가는 화음. 첫 음이 베이스의 근음이다. */
@@ -106,54 +106,6 @@ const HORIZON: Song = {
     glow: { bars: 8, layers: ['pad', 'bass', 'lead', 'arp'], chords: [[41, 57, 60, 64], [43, 59, 62, 67], [45, 60, 64, 67], [43, 59, 62, 65]] },
   },
   form: ['sky', 'glow', 'far', 'sky', 'glow', 'far'],
-};
-
-// ── 해 질 녘: 시계가 째깍거리고 화음이 반음씩 내려앉는다.
-const DUSK: Song = {
-  bpm: 66, level: 1, tone: 520, scale: [49, PHRYGIAN], motifs: EERIE_MOTIFS, register: 73,
-  arps: [[0, 8], [3, 11]], basses: [[[0, 0, 14]]], drums: NONE, scares: { kinds: ['bell', 'swell'], chance: 0.12 },
-  sections: {
-    fall: { bars: 8, layers: ['pad', 'tick', 'bass', 'bell'], chords: [[37, 56, 61, 64], [36, 55, 60, 64], [35, 54, 59, 62], [38, 57, 62, 66]] },
-    lower: { bars: 8, layers: ['pad', 'choir', 'tick', 'drone'], chords: [[37, 56, 61, 64], [38, 57, 62, 65], [37, 55, 61, 64], [36, 54, 60, 63]] },
-    last: { bars: 8, layers: ['tremolo', 'tick', 'drone', 'heart'], chords: [[37, 56, 61, 62], [37, 55, 61, 64]] },
-  },
-  form: ['fall', 'lower', 'last', 'lower', 'last'],
-};
-
-// ── 밤: 화음보다 어둠. 반음으로 부딪히는 음, 고장 난 오르골, 멀리서 들리는 숨소리.
-const HOLLOW: Song = {
-  bpm: 50, level: 1.15, tone: 420, scale: [47, LOCRIAN], motifs: EERIE_MOTIFS, register: 71,
-  arps: [[3], [9]], basses: [[[0, 0, 15]]], drums: NONE, scares: { kinds: ['bell', 'screech', 'whisper', 'drop', 'swell', 'knock'], chance: 0.3 },
-  sections: {
-    void: { bars: 6, layers: ['drone'], chords: [[35, 54, 59, 60]] },
-    cluster: { bars: 8, layers: ['drone', 'pad', 'bell'], chords: [[35, 53, 54, 59], [36, 54, 55, 60], [35, 53, 57, 59], [34, 52, 53, 58]] },
-    voices: { bars: 8, layers: ['drone', 'choir'], chords: [[35, 54, 59, 62], [36, 55, 58, 63], [35, 53, 59, 62], [41, 53, 56, 59]] },
-    near: { bars: 8, layers: ['drone', 'tremolo', 'heart'], chords: [[35, 59, 60, 65], [35, 58, 59, 64]] },
-  },
-  form: ['void', 'cluster', 'voices', 'void', 'near', 'cluster', 'void', 'voices', 'near'],
-};
-const MUSIC_BOX: Song = {
-  bpm: 84, level: 1.05, tone: 480, scale: [57, HARMONIC], motifs: CALM_MOTIFS, register: 81,
-  arps: [[0, 4, 8, 12], [0, 6, 12], [0, 4, 10]], basses: [[[0, 0, 15]]], drums: NONE, scares: { kinds: ['whisper', 'knock', 'screech', 'swell'], chance: 0.14 },
-  sections: {
-    lullaby: { bars: 8, layers: ['box'], chords: [[45, 57, 60, 64], [44, 56, 59, 64], [41, 57, 60, 65], [40, 56, 59, 62]] },
-    wrong: { bars: 8, layers: ['box', 'drone'], chords: [[45, 57, 60, 63], [44, 56, 59, 65], [41, 56, 60, 65], [40, 56, 58, 64]] },
-    empty: { bars: 6, layers: ['drone', 'tick'], chords: [[33, 57, 58, 64]] },
-    under: { bars: 8, layers: ['box', 'pad', 'choir', 'drone'], chords: [[45, 57, 60, 64], [46, 58, 62, 65], [41, 57, 60, 65], [40, 56, 59, 65]] },
-    pulse: { bars: 8, layers: ['tremolo', 'heart', 'drone'], chords: [[33, 57, 60, 63], [34, 58, 61, 64]] },
-  },
-  form: ['lullaby', 'empty', 'wrong', 'under', 'empty', 'pulse', 'wrong', 'lullaby', 'pulse'],
-};
-const BREATH: Song = {
-  bpm: 58, level: 1.1, tone: 460, scale: [52, PHRYGIAN], motifs: EERIE_MOTIFS, register: 76,
-  arps: [[2, 11], [6]], basses: [[[0, 0, 14]], [[0, 0, 6], [10, 1, 5]]], drums: NONE, scares: { kinds: ['whisper', 'bell', 'drop', 'screech', 'knock'], chance: 0.24 },
-  sections: {
-    still: { bars: 6, layers: ['drone', 'tick'], chords: [[40, 52, 59, 65]] },
-    chant: { bars: 8, layers: ['choir', 'bass', 'drone'], chords: [[40, 52, 59, 64], [41, 53, 60, 65], [40, 52, 58, 64], [38, 53, 57, 62]] },
-    lament: { bars: 8, layers: ['pad', 'lead', 'bass'], chords: [[40, 55, 59, 64], [41, 57, 60, 65], [43, 55, 58, 62], [41, 53, 57, 64]] },
-    chase: { bars: 8, layers: ['heart', 'tremolo', 'bass', 'bell'], chords: [[40, 55, 59, 65], [41, 56, 60, 65], [40, 55, 58, 64], [46, 58, 62, 64]] },
-  },
-  form: ['still', 'chant', 'lament', 'still', 'chase', 'chant', 'still', 'lament', 'chase'],
 };
 
 // ── 습격 예고: 심장 소리와 조여 오는 현.
@@ -263,11 +215,11 @@ const ROCKET: Song = {
 };
 
 export const PLAYLISTS: Readonly<Record<Mood, readonly Song[]>> = {
-  title: [TITLE], day: [DAYBREAK, WANDER, HORIZON], dusk: [DUSK], night: [HOLLOW, MUSIC_BOX, BREATH],
+  title: [TITLE], day: [DAYBREAK, WANDER, HORIZON],
   dread: [DREAD], combat: [ONSLAUGHT, SWARM, IRON], boss: [COLOSSUS, DEVOURER], rocket: [ROCKET],
 };
 
 /** 곡이 끝난 뒤 자연의 소리만 남기는 시간(초). 쉬는 틈이 있어야 덜 질린다. */
-export const PAUSES: Readonly<Partial<Record<Mood, readonly [number, number]>>> = { title: [3, 6], day: [18, 40], night: [6, 14] };
+export const PAUSES: Readonly<Partial<Record<Mood, readonly [number, number]>>> = { title: [3, 6], day: [18, 40] };
 
 export const songSeconds = (song: Song): number => song.form.reduce((sum, name) => sum + song.sections[name]!.bars, 0) * 240 / song.bpm;

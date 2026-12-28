@@ -45,10 +45,10 @@ describe('첫 밤의 장면', () => {
     expect(core.waveTimes(2, 1)[0]).toBeGreaterThan(core.waveTimes(2, 2)[0]!);
   });
 
-  it('stops the music until they are close, and has words for every quiet act', () => {
+  it('keeps the first night free of music, and has words for every quiet act', () => {
     const moods = new MoodPicker(), scene = { inSession: true, silent: false, rocket: false, warning: true, foes: 0, boss: false, night: true, timeOfDay: 0.82 };
-    expect(moods.pick({ ...scene, hush: true }, 0.1)).toBe('hush');
-    expect(moods.pick({ ...scene, foes: 2 }, 0.1)).toBe('combat');
+    expect(moods.pick(scene, 0.1)).toBe('hush');
+    expect(moods.pick({ ...scene, foes: 2 }, 0.1)).toBe('hush');
     for (const act of ['hush', 'eyes', 'still', 'lull', 'calm'] as const) expect(NIGHT_WORDS[act]).toBeDefined();
   });
 });
