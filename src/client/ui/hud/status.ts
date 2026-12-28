@@ -202,11 +202,11 @@ export abstract class HudStatus extends HudSettings {
 
   protected renderTravel(sim: GameSimulation, panel: HTMLElement): void {
     if (!sim.outposts.length || !sim.coreCoord) return;
-    const label = this.createEl('div', 'inv-section-label');
+    const label = this.createEl('div', 'core-title');
     label.textContent = '전초기지로 순간이동';
     panel.appendChild(label);
     sim.outposts.forEach((o, i) => {
-      const button = this.createEl('button', 'btn') as HTMLButtonElement;
+      const button = this.createEl('button', 'core-go') as HTMLButtonElement;
       button.type = 'button';
       const far = Math.round(Math.hypot(o.x - sim.coreCoord!.x, o.y - sim.coreCoord!.y));
       const hit = sim.nights?.raidOn?.includes(`${o.x},${o.y},0`);

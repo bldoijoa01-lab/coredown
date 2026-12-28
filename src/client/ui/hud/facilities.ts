@@ -1,4 +1,3 @@
-import { levelTag } from '../assembleBench';
 import { packStock } from '../../../core/items/materialLevel';
 import { isTouchDevice } from '../../input/touchControls';
 import {
@@ -11,7 +10,7 @@ import {
   TileObjectType,
   tileKey,
 } from '../../../core';
-import { getHudIconUrl, getItemIconUrl } from '../pixelUiSprites';
+import { getHudIconUrl } from '../pixelUiSprites';
 import { shownSlots } from './shared';
 import { HudBagPanel } from './bagPanel';
 
@@ -53,7 +52,7 @@ export abstract class HudFacilities extends HudBagPanel {
     } else if (coreOpen && sim.coreState) {
       const c = sim.coreState;
       const pw = sim.getCorePowerStats();
-      sig += `${c.level}|${Math.round(c.hp)}/${c.maxHp}|${Math.round(c.barrierHp)}/${c.barrierMaxHp}|${Math.ceil(c.emergencyShieldCooldown)}|${Math.ceil(c.emergencyShieldActiveTimer)}|${c.modules.join(',')}|${pw ? Math.round(pw.satisfaction * 100) : 0}|`;
+      sig += `${this.coreTab}|${c.level}|${Math.round(c.hp)}/${c.maxHp}|${Math.round(c.barrierHp)}/${c.barrierMaxHp}|${Math.ceil(c.emergencyShieldCooldown)}|${Math.ceil(c.emergencyShieldActiveTimer)}|${c.modules.join(',')}|${pw ? Math.round(pw.satisfaction * 100) : 0}|`;
       for (const reqId of [
         ItemId.CopperIngot,
         ItemId.IronIngot,
@@ -200,91 +199,8 @@ export abstract class HudFacilities extends HudBagPanel {
     }
 
     if (coreOpen && sim.coreState) {
-      const core = sim.coreState;
-      const panel = document.createElement('div');
-      panel.className = 'panel core-console';
-
-      const header = document.createElement('div');
-      header.className = 'panel-header';
-      header.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px"><img class="hud-px-icon-sm" src="${getHudIconUrl('core')}" alt="" />기지 코어 콘솔 (Lv.${core.level})</span>`;
-      const closeBtn = document.createElement('button');
-      closeBtn.className = 'btn';
-      closeBtn.textContent = 'X';
-      closeBtn.setAttribute('aria-label', '코어 콘솔 닫기');
-      closeBtn.addEventListener('click', () => {
-        this.transport.requestCloseModals();
-        this.forceRefresh();
-      });
-      header.appendChild(closeBtn);
-      panel.appendChild(header);
-
-      const statsDiv = document.createElement('div');
-      statsDiv.style.marginBottom = '6px';
-      statsDiv.innerHTML =
-        `<div class="status-row"><span>코어 체력</span><strong>${Math.round(core.hp)} / ${core.maxHp}</strong></div>` +
-        `<div class="status-row"><span>건설 반경</span><strong>${sim.coreBuildRadius}타일</strong></div>`;
-      if (core.barrierMaxHp > 0) {
-        const bpct = Math.min(100, (core.barrierHp / core.barrierMaxHp) * 100);
-        statsDiv.innerHTML +=
-          `<div class="bar-wrap" style="margin:4px 0"><span class="bar-label" style="color:#68d0ff">방벽</span><div class="bar-track"><div class="bar-fill-dash" style="width:${bpct}%"></div></div><span style="width:62px;text-align:right">${Math.round(core.barrierHp)}/${core.barrierMaxHp}</span></div>`;
-      }
-      panel.appendChild(statsDiv);
-      {
-        const box = document.createElement('div');
-        box.className = 'stock-box';
-        const items = Array.from(sim.stock).filter(([, count]) => count > 0);
-        box.innerHTML = `<div class="status-row"><strong>팀 창고</strong><span class="muted">${items.length ? '누르면 10개씩 가방으로' : '비어 있어요'}</span></div>`;
-        const grid = this.createEl('div', 'stock-grid');
-        for (const { id, lv, count } of items.flatMap(([id]) => sim.stock.levels(id).map((count, i) => ({ id, lv: i + 1, count })).filter((lot) => lot.count > 0))) {
-          const { displayName } = getItemDefinition(id);
-          const take = this.createEl('button', 'btn stock-item');
-          take.title = `${displayName} 꺼내기 (Shift+클릭: 50개)`;
-          take.innerHTML = `<img src="${getItemIconUrl(id)}" alt="" /><span>${displayName}</span><b>${count}</b>`;
-          if (lv > 1) take.querySelector('span')!.append(levelTag(lv));
-          take.onclick = (e) => { this.transport.requestWithdrawStock(id, e.shiftKey ? 50 : 10, lv); this.forceRefresh(); };
-          grid.append(take);
-        }
-        box.append(grid);
-        const deposit = document.createElement('button');
-        deposit.className = 'btn btn-primary';
-        deposit.style.width = '100%';
-        deposit.style.marginBottom = '6px';
-        deposit.textContent = '가방 재료 창고에 넣기';
-        deposit.onclick = () => { this.transport.requestDepositStock(); this.forceRefresh(); };
-        panel.append(box, deposit);
-      }
-
-      // Emergency Shield button
-      const shieldBtn = document.createElement('button');
-      if (core.emergencyShieldActiveTimer > 0) {
-        shieldBtn.className = 'btn btn-active';
-        shieldBtn.disabled = true;
-        shieldBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('shield')}" alt="" />무적 가동 중 ${Math.ceil(core.emergencyShieldActiveTimer)}초`;
-      } else if (core.emergencyShieldCooldown > 0) {
-        const cd = Math.ceil(core.emergencyShieldCooldown);
-        const mm = String(Math.floor(cd / 60)).padStart(2, '0');
-        const ss = String(cd % 60).padStart(2, '0');
-        shieldBtn.className = 'btn btn-disabled';
-        shieldBtn.disabled = true;
-        shieldBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('shield')}" alt="" />비상 방어막 충전 ${mm}:${ss}`;
-      } else {
-        shieldBtn.className = 'btn btn-primary';
-        shieldBtn.innerHTML = `<img class="hud-px-icon-sm" src="${getHudIconUrl('shield')}" alt="" />비상 방어막 발동 (10초 무적)`;
-        shieldBtn.addEventListener('click', () => {
-          this.transport.requestActivateEmergencyShield();
-          this.forceRefresh();
-        });
-      }
-      shieldBtn.style.width = '100%';
-      shieldBtn.style.marginBottom = '6px';
-      panel.appendChild(shieldBtn);
-
-      this.renderGreatRaid(sim, panel);
-      this.renderLedger(sim, panel);
-
-      // 모듈 아이템은 지금 만들 수 없다.
-      this.sideModalEl.appendChild(panel);
-return;
+      this.renderCoreConsole(sim, sim.coreState);
+      return;
     }
 
 
