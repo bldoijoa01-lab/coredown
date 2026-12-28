@@ -2,7 +2,7 @@ import { Ambience, type Surroundings } from './ambience';
 import { NOISE_SECONDS, createMixer, type Mixer } from './mixer';
 import { MusicPlayer } from './music';
 import type { Mood } from './songs';
-import { CrashSounds } from './crashSounds';
+import { CrashSounds, TAPE_CUT, oldRadio } from './crashSounds';
 import { syllable, vowelOf } from './voice';
 import { Clips } from './clips';
 import type { ClipName } from './clipScript';
@@ -525,7 +525,7 @@ export class SoundFx {
     this.wet = 0.16;
   }
 
-  public playIntroBeat(beat: 'cruise' | 'alarm' | 'fall' | 'launch' | 'break' | 'impact' | 'daze' | 'rise' | 'wake' | 'goal'): void {
+  public playIntroBeat(beat: 'cruise' | 'alarm' | 'fall' | 'launch' | 'tape' | 'break' | 'impact' | 'daze' | 'rise' | 'wake' | 'goal'): void {
     if (!this.ctx || !this.mixer || this.effectLevel <= 0) return;
     if (beat === 'goal') {
       this.playRadio();
@@ -540,7 +540,7 @@ export class SoundFx {
       this.intro.connect(this.mixer.story);
     }
     this.intro.gain.value = this.effectLevel;
-    const bus = this.intro;
+    const bus = beat === 'tape' ? oldRadio(this.ctx, this.intro, this.ctx.currentTime + 0.02 + TAPE_CUT) : this.intro;
     new CrashSounds(this.mixer, bus, (name, level = 1, delay = 0) => {
       const buffer = this.clips?.pick(name);
       return !!buffer && this.playBuffer(buffer, bus, CLIP[name] * level, 1, delay);
