@@ -179,7 +179,7 @@ export class BuildingPanel {
       this.element.append(price, button);
     } else if (cost) {
       const capped = document.createElement('p');
-      capped.textContent = max < MAX_LEVEL[3] ? '대습격을 이기면 더 올릴 수 있어요.' : '최고 단계예요.';
+      capped.textContent = max < MAX_LEVEL[3] ? '코어를 올리면 더 올릴 수 있어요.' : '최고 단계예요.';
       this.element.appendChild(capped);
     }
     if (object === TileObjectType.Turret && (tuned || canTune)) {

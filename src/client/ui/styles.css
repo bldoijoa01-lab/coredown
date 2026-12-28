@@ -2279,8 +2279,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 /* 스킬 창: 왼쪽 분류 목록, 오른쪽 레벨별 칸, 아래 설명과 배우기. */
 .skill-panel .job-box { display:flex; flex-direction:column; width:660px; height:560px; padding:10px 14px; }
 .skill-panel header { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
-.skill-points { font-weight:400; font-size:13px; color:#ffdb75; }
-.skill-panel header small { flex:1; min-width:0; text-align:right; font-size:11px; color:#b8e2ff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.skill-points { flex:1; font-weight:400; font-size:13px; color:#ffdb75; }
 .skill-panel i[data-end] { font-style:normal; }
 .skill-close { flex:none; width:44px; height:44px; margin:-6px -6px -6px 0; font:inherit; font-size:18px; color:#fff0cf; border:0; background:#1d120ca0; cursor:pointer; touch-action:manipulation; }
 .skill-main { flex:1; min-height:0; display:flex; gap:10px; }
@@ -2310,9 +2309,7 @@ button.dawn-card:active { transform:translateY(-4px); }
 .skill-cell.open { --edge:#b9e08c; --fill:#3c5a28; color:#eefad8; }
 .skill-cell.can { --edge:#ffdb75; --fill:#4a381a; color:#fff3cf; }
 .skill-cell.can small { color:#ffdb75; }
-.skill-cell.now, .skill-cell.wait { --edge:#86bfe2; --fill:#243d4e; color:#e0f1ff; }
-.skill-cell.now { --fill:linear-gradient(to right, #386685 var(--done, 0%), #243d4e var(--done, 0%)); }
-.skill-cell:is(.open, .can, .now) img { filter:none; }
+.skill-cell:is(.open, .can) img { filter:none; }
 .skill-cell.on { --edge:#fff; }
 .skill-panel .job-box footer { display:block; margin-top:8px; }
 .skill-line { display:flex; align-items:center; gap:10px; min-height:52px; }

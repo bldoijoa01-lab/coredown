@@ -9,7 +9,7 @@ import {
   type ResearchId,
 } from '../research';
 import { connectorNetwork, overloadedKeys, type Hub } from '../connectors';
-import { LINE_CAPACITY, type BuildingMod, findBuilding, CONNECT_RADIUS, CORE_LEVEL_LOCKS, ERA_LOCKS, openedByEra, roundCount } from '../build';
+import { LINE_CAPACITY, type BuildingMod, findBuilding, CONNECT_RADIUS, ERA_LOCKS, openedByEra, roundCount } from '../build';
 import type { CraftStation } from '../../items/craftingSystem';
 import { offsetTile, tileDistanceSq, tileKey, type TileCoord } from '../../world/coords';
 import { TileObjectType } from '../../world/types';
@@ -42,9 +42,6 @@ export abstract class SimResearch extends SimGrowth {
     const farm = this.nights ? findBuilding(buildingId)?.farm : undefined;
     if (farm && !this.hasUnlock('farm', farm, playerId)) return `농사 ‘${unlockName('farm', farm)}’ 칸`;
     const need = this.nights ? researchFor(buildingId) : undefined;
-    // 구조도: 대포·돌 벽·탄약 공장·연구소는 첫 업그레이드, 화살 포탑은 두 번째 업그레이드 뒤에 열린다.
-    const core = this.nights ? CORE_LEVEL_LOCKS[buildingId] : undefined;
-    if (core && (this.coreState?.level ?? 1) < core) return `코어 Lv.${core}`;
     if (buildingId === 'rocket') return this.nights && this.era < ERA_NAMES.length ? '우주 시대' : null;
     const era = this.nights ? ERA_LOCKS[buildingId] : undefined;
     if (era && this.era < era) return `${ERA_NAMES[era - 1]} 시대`;
@@ -54,7 +51,6 @@ export abstract class SimResearch extends SimGrowth {
   /** 잠긴 까닭을 할 일로 풀어 쓴다. */
   protected unlockHint(locked: string, verb: string): string {
     if (locked.endsWith('칸')) return `스킬 창에서 ${locked.slice(0, -2)}을(를) 배우면 ${verb} 수 있어요.`;
-    if (locked.startsWith('코어')) return `코어를 우클릭해 ${locked.slice(3)}로 올리면 ${verb} 수 있어요.`;
     if (locked.endsWith(' 시대')) return `‘${locked}’가 되면 ${verb} 수 있어요. 다음 시대 조건은 연구소에서 볼 수 있어요.`;
     return `연구소에서 '${locked}'을(를) 먼저 연구해 주세요.`;
   }

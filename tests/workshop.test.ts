@@ -122,9 +122,9 @@ describe('만드는 과정', () => {
   it('제작 창은 잠긴 것을 빼고, 자리와 재료가 모자라면 구분한다', () => {
     const sim = world();
     const find = (id: string) => craftEntries(sim, false).find((e) => e.id === id);
-    expect(find('cannon')).toBeUndefined();
+    expect(find('reinforced_wall')).toBeUndefined();
     expect(find('wood_wall')).toMatchObject({ away: core.BENCH_NAMES[1] });
-    build(sim); stock(sim); sim['setCoreLevel'](2);
+    build(sim); stock(sim);
     expect(find('cannon')).toMatchObject({ away: null, affordable: true, seconds: core.BUILD_SECONDS.cannon });
     sim.stock.set(ItemId.Stone, 0);
     expect(find('cannon')).toMatchObject({ affordable: false });

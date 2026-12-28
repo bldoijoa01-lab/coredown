@@ -98,8 +98,7 @@ export abstract class SimState {
   /** 배우는 사람이 구조선에서 마지막으로 인사한 사람. */
   protected readonly greeted = new Map<string, string>();
   protected treeTimer = 0;
-  protected readonly treeTold = new Set<string>();
-  /** 연구 시간은 월드 시간이 아니라 이 시계로 잰다. */
+  /** 하루에 몇 번으로 막는 것은 월드 시간이 아니라 이 시계로 잰다. */
   public clock: () => number = Date.now;
   public clockSkew = 0;
   protected wildRolls = 0;

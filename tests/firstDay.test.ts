@@ -36,7 +36,7 @@ const step = (sim: core.GameSimulation) => starterTask({
 } satisfies StarterState);
 const grow = (sim: core.GameSimulation) => growthTask({
   coreLevel: sim.coreState!.level, turrets: sim.turrets.size, labs: sim.researchStations.size, flags: sim.guideFlags,
-  ammoBuilt: sim.ammoDepots().length > 0, ammoLoaded: sim.ammoRemaining > 0, count: (id) => sim.teamCount(id),
+  ammoLoaded: sim.ammoRemaining > 0, count: (id) => sim.teamCount(id),
   era: sim.era, rocketBuilt: !!sim.rocketState,
 }).title;
 
@@ -81,34 +81,21 @@ describe('천천히 배우는 첫날', () => {
     }
   });
 
-  it('then opens one thing at a time: core → cannon → shared ammo → walls → arrow turret → lab', () => {
-    const sim = world(7919);
-    const base = sim.coreCoord!;
-    const near = around({ x: base.x, y: base.y + 5 }, 6);
-    const raise = () => { sim.player.x = base.x + 1.5; sim.player.y = base.y + .5; expect(sim.tryUpgradeCore().ok).toBe(true); };
-    for (const id of [ItemId.CopperOre, ItemId.Wood, ItemId.Stone, ItemId.IronOre]) sim.stock.set(id, 500);
-    expect(sim.lockedBy('cannon')).toBe('코어 Lv.2');
-    expect(grow(sim)).toBe('기지 올리기');
-    raise();
-    expect(grow(sim)).toBe('제작소 짓기');
-    build(sim, 'workshop', around({ x: base.x - 3, y: base.y + 3 }, 3));
-    expect(grow(sim)).toBe('첫 대포 세우기');
-    build(sim, 'cannon', near);
-    expect(grow(sim)).toBe('탄약고 세우기');
-    build(sim, 'ammo', near);
-    expect(grow(sim)).toBe('포탑 탄약 넣기');
-    sim.player.inventory.addItem(ItemId.TurretRounds, 20);
-    const depot = sim.ammoDepots()[0]!;
-    expect(sim.depositAmmo(depot.x, depot.y)).toBe(true);
-    expect(grow(sim)).toBe('벽으로 막아 주기');
-    build(sim, 'wood_wall', near);
-    expect(grow(sim)).toBe('기지 한 번 더 올리기');
-    raise();
-    expect(grow(sim)).toBe('화살 포탑 세우기');
-    build(sim, 'turret', near);
-    expect(grow(sim)).toBe('연구소 짓기');
-    build(sim, 'lab', near);
-    expect(grow(sim)).toBe('이제부턴 네 마음대로');
+  it('then leaves the order to the player: after the workshop everything early can be built at core Lv1', () => {
+    for (const first of ['turret', 'lab', 'cannon']) {
+      const sim = world(7919), base = sim.coreCoord!, near = around({ x: base.x, y: base.y + 5 }, 6);
+      for (const id of [ItemId.CopperOre, ItemId.Wood, ItemId.Stone, ItemId.IronOre]) sim.stock.set(id, 500);
+      expect(['cannon', 'turret', 'stone_wall', 'ammo', 'ammo_factory', 'lab', 'bog'].map((id) => sim.lockedBy(id))).toEqual(Array(7).fill(null));
+      expect(grow(sim)).toBe('제작소 짓기');
+      build(sim, 'workshop', around({ x: base.x - 3, y: base.y + 3 }, 3));
+      expect(grow(sim)).toBe('무엇부터 할지는 네 마음');
+      for (const id of new Set([first, 'lab', 'cannon'])) build(sim, id, near);
+      expect(grow(sim)).toBe('무엇부터 할지는 네 마음');
+      build(sim, 'wood_wall', near);
+      sim.player.x = base.x + 1.5; sim.player.y = base.y + .5;
+      expect(sim.tryUpgradeCore().ok).toBe(true);
+      expect(grow(sim)).toBe('이제부턴 네 마음대로');
+    }
     expect(touchWording('제작소 곁에서 C를 눌러')).toContain('가방을 열어');
   });
 
@@ -122,15 +109,12 @@ describe('천천히 배우는 첫날', () => {
 
   it('keeps flame and frost shots behind research', () => {
     const sim = world(7);
-    sim['setCoreLevel'](2);
     expect(sim.coreLockedRecipe(sim.crafting.getRecipe('flame_rounds')!)).toBe(true);
     expect(sim.coreLockedRecipe(sim.crafting.getRecipe('turret_rounds')!)).toBe(false);
-    sim['setCoreLevel'](1);
-    expect([sim.lockedBy('cannon'), sim.lockedBy('turret'), sim.lockedBy('miner')]).toEqual(['코어 Lv.2', '코어 Lv.3', null]);
-    expect([sim.lockedBy('stone_wall'), sim.lockedBy('ammo'), sim.lockedBy('lab'), sim.lockedBy('reinforced_wall')]).toEqual(['코어 Lv.2', '코어 Lv.2', '코어 Lv.2', '제련 시대']);
+    expect(sim.lockedBy('reinforced_wall')).toBe('제련 시대');
   });
 
-  it('raises the core with resources beside it, opening cannon then arrow turret', () => {
+  it('raises the core with resources beside it', () => {
     const sim = world(7);
     const base = sim.coreCoord!;
     sim.player.x = base.x + 1.5; sim.player.y = base.y + .5;
@@ -138,14 +122,13 @@ describe('천천히 배우는 첫날', () => {
     for (const id of [ItemId.CopperOre, ItemId.Wood, ItemId.Stone, ItemId.IronOre]) sim.stock.set(id, 200);
     expect(sim.tryUpgradeCore().ok).toBe(true);
     expect([sim.coreState!.level, sim.stock.get(ItemId.CopperOre), sim.stock.get(ItemId.Wood)]).toEqual([2, 170, 150]);
-    expect([sim.lockedBy('cannon'), sim.lockedBy('turret')]).toEqual([null, '코어 Lv.3']);
     expect(sim.tryUpgradeCore().ok).toBe(true);
-    expect([sim.coreState!.level, sim.stock.get(ItemId.IronOre), sim.lockedBy('turret')]).toEqual([3, 160, null]);
+    expect([sim.coreState!.level, sim.stock.get(ItemId.IronOre)]).toEqual([3, 160]);
     expect(sim.tryUpgradeCore().reason).toBe('max_level');
   });
 
   it('연구소 뒤에는 시대마다 새로 열린 것을, 늦게 온 사람에게는 자기 장비를 알려 준다', () => {
-    const say = (era: number, rocketBuilt = false) => growthTask({ coreLevel: 3, turrets: 3, labs: 1, flags: new Set(['build:turret']), ammoBuilt: true, ammoLoaded: true, count: () => 0, era, rocketBuilt });
+    const say = (era: number, rocketBuilt = false) => growthTask({ coreLevel: 3, turrets: 3, labs: 1, flags: new Set(['build:turret']), ammoLoaded: true, count: () => 0, era, rocketBuilt });
     expect(say(2).how).toContain('고급 제작대');
     expect(say(3).how).toContain('박격포');
     expect(say(4).how).toContain('첨단 제작대');
