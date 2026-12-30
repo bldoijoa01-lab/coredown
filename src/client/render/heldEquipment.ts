@@ -123,6 +123,8 @@ const art: ReadonlyMap<ItemId, Art> = new Map<ItemId, Art>([
   [ItemId.IronShovel, { rows: SHOVEL, tint: IRON, motion: 'tool' }],
   [ItemId.StoneKnife, { rows: KNIFE, tint: STONE, motion: 'tool' }],
   [ItemId.IronKnife, { rows: KNIFE, tint: IRON, motion: 'tool' }],
+  [ItemId.StoneHammer, { rows: HAMMER, tint: STONE, motion: 'tool' }],
+  [ItemId.IronHammer, { rows: HAMMER, tint: IRON, motion: 'tool' }],
   [ItemId.StoneWrench, { rows: WRENCH, tint: STONE, motion: 'tool' }],
   [ItemId.CopperWrench, { rows: WRENCH, tint: COPPER, motion: 'tool' }],
   [ItemId.IronWrench, { rows: WRENCH, tint: IRON, motion: 'tool' }],

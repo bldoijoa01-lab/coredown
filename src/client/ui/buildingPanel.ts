@@ -1,3 +1,4 @@
+import { benchCap, buildingLevel } from '../../core/simulation/build';
 import { AMMO, AMMO_FACTORY, ROUND_ITEMS, ROUND_KINDS, roundCount, BUILD_FX, SPECIAL_COST, TURRET_SPECIALS, type TurretSpecial, ERA_CHIPS, ERA_NAMES, OUTPOST, RESEARCH, MAX_LEVEL, TileObjectType, WALL_UPGRADES, buildingFor, getItemDefinition, levelScale, upgradeCost,
   type GameSimulation, type IGameTransport } from '../../core';
 
@@ -131,7 +132,7 @@ export class BuildingPanel {
     const spec = buildingFor(object, mod?.kind);
     if (!spec || !sim.player.isAlive || sim.distanceTo(coord) > 5) { this.close(); return; }
     const cost = upgradeCost(object, mod);
-    const level = mod?.level ?? 1;
+    const level = buildingLevel(object, mod), bench = object === TileObjectType.Workbench;
     const max = MAX_LEVEL[sim.coreState?.level ?? 1];
     const magazine = mod?.kind === 'magazine';
     const ammo = magazine ? roundCount(mod) : 0;
@@ -145,11 +146,12 @@ export class BuildingPanel {
 
     const wall = WALL_UPGRADES[object] !== undefined;
     const title = document.createElement('strong');
-    title.textContent = wall || !cost ? spec.name : `${spec.name} ${level}단계`;
+    title.textContent = wall || !cost ? spec.name : bench ? `${spec.name} Lv${level}` : `${spec.name} ${level}단계`;
     const desc = document.createElement('p');
     desc.textContent = spec.desc;
     this.element.replaceChildren(title, desc);
     if (lab) this.renderResearch(sim);
+    if (bench) this.element.append(Object.assign(document.createElement('p'), { textContent: `재료 Lv${benchCap(level)}까지 넣어 만들어요. 무기와 도구는 작업 망치의 레벨도 봐요.` }));
 
     if (mod?.kind === 'ammo') {
       const rate = document.createElement('p');
@@ -174,7 +176,7 @@ export class BuildingPanel {
       button.type = 'button';
       button.className = `btn ${cost.every((c) => sim.teamCount(c.id) >= c.count) ? 'btn-primary' : 'btn-disabled'}`;
       button.textContent = wall ? `${buildingFor(WALL_UPGRADES[object]!)!.name}(으)로 바꾸기`
-        : `${level + 1}단계로 (${object === TileObjectType.Turret ? '피해' : '속도'} +${Math.round((levelScale(level + 1) - 1) * 100)}%)`;
+        : bench ? `Lv${level + 1}로 올리기 (재료 Lv${benchCap(level + 1)}까지)` : `${level + 1}단계로 (${object === TileObjectType.Turret ? '피해' : '속도'} +${Math.round((levelScale(level + 1) - 1) * 100)}%)`;
       button.onclick = () => { this.transport().requestUpgradeBuilding(coord.x, coord.y); this.sig = ''; };
       this.element.append(price, button);
     } else if (cost) {

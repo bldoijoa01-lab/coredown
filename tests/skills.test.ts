@@ -114,6 +114,7 @@ describe('분류와 직업', () => {
     }
     const sim = world();
     sim['nearStations'] = () => new Set(['workshop'] as const);
+    sim.benchReach = () => 10;
     sim['addStock'](ItemId.Stone, 300); sim['addStock'](ItemId.Wood, 300); sim['addStock'](ItemId.Fiber, 100);
     expect(sim.tryAssemble('axe', [ItemId.Stone, ItemId.Wood, ItemId.Fiber])).toBe(false);
     setLevel(sim, 'melee', 5);

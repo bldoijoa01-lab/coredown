@@ -336,7 +336,7 @@ export abstract class SimStorage extends SimState {
     const p = this.players.get(playerId);
     const chest = this.getOpenChestInventory(playerId);
     if (!p || !chest) return 0;
-    return p.inventory.transferSlotTo(playerSlotIndex, chest);
+    return p.inventory.transferKindTo(playerSlotIndex, chest);
   }
 
   public tryTransferChestToPlayer(chestSlotIndex: number, playerId = this.localPlayerId): number {

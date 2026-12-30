@@ -3,6 +3,7 @@
  * 화면이 넓어도 다시 읽는 칸이 적어 폰에서도 가볍다. 규칙은 없고 보여 주기만 한다.
  */
 import { BALANCE, BiomeType, GroundType, ItemId, RICH_NAMES, TileObjectType, getObjectDefinition, type GameSimulation, type TileCoord, type TileData } from '../../core';
+import { LEVEL_RINGS } from '../../core/items/materialLevel';
 import { DAY_EVENTS } from '../../core/simulation/dayEvents';
 import { dodamPhase } from '../../core/simulation/dodam';
 import { SITE_COLORS, SITE_NAMES } from '../../core/simulation/expeditions';
@@ -362,6 +363,16 @@ export class WorldMapView {
       write(`${name} ${Math.round(Math.hypot(wx - center.x, wy - center.y))}칸`, color, ex, ey);
     };
 
+    // 멀수록 좋은 재료가 나온다. 기지에서의 거리마다 고리로 레벨을 보인다.
+    if (full && layer === 0) for (const [i, r] of LEVEL_RINGS.entries()) {
+      const { x, y } = sim.coreCoord ?? { x: 0, y: 0 }, text = `재료 Lv${i + 2}`;
+      ctx.setLineDash([5, 7]); ring(x, y, r, '#f4e3b566'); ctx.setLineDash([]);
+      ctx.font = '600 12px Pretendard, "Malgun Gothic", system-ui, sans-serif';
+      const w = ctx.measureText(text).width;
+      if (!inside(sx(x), sy(y - r)) || (r - (LEVEL_RINGS[i - 1] ?? 0)) * px < 16) continue;
+      ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.strokeText(text, sx(x) - w / 2, sy(y - r) + 4);
+      ctx.fillStyle = '#f4e3b5'; ctx.fillText(text, sx(x) - w / 2, sy(y - r) + 4);
+    }
     for (const c of sim.threat.signalCircles) if (c.layer === layer) ring(c.x, c.y, c.radius, '#ffcd8199');
     if (sim.coreProposal && sim.coreProposal.coord.layer === layer) ring(sim.coreProposal.coord.x, sim.coreProposal.coord.y, sim.coreProposal.okRadius, '#ffe066');
 

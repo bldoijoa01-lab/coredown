@@ -178,7 +178,7 @@ export abstract class SceneEffects extends SceneState {
       const itemDef = getItemDefinition(drop.id);
       // 빨려 오는 연출은 곁에서 캔 사람에게만 보인다.
       if (mine) this.miningFx.drop(drop.id, drop.count, cx, cy);
-      this.spawnFloatingText(cx, cy - 8 - idx * 9, `+${drop.count} ${itemDef.displayName}`, itemDef.color, 1.1);
+      this.spawnFloatingText(cx, cy - 8 - idx * 9, `+${drop.count} ${itemDef.displayName}${drop.lv ? ` Lv${drop.lv}` : ''}`, itemDef.color, 1.1);
     });
   }
 

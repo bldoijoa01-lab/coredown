@@ -2173,6 +2173,8 @@ button.dawn-card:active { transform:translateY(-4px); }
 /* 골라 만들기·손질: 재료 줄과 넣는 칸. 제작 창과 같은 나무 바탕을 쓴다. */
 .lv { display:inline-block; margin-left:5px; padding:0 4px; font:400 10px/14px inherit; font-size:10px; line-height:14px; text-decoration:none; text-shadow:none; color:#1d120c; background:#b9ad95; }
 .lv2 { background:#a5cf62; } .lv3 { background:#7ec8e8; } .lv4 { background:#c9a2ef; } .lv5 { background:#ffdb75; } .lv6 { background:#ff9d6b; } .lv7 { background:#ff8fa9; } .lv8 { background:#6ff0e0; } .lv9 { background:#f3f7ff; } .lv10 { background:#ff7355; }
+.craft-detail .craft-limit { margin:4px 0 6px; font-size:11px; line-height:1.5; text-align:center; word-break:keep-all; color:#ffdb75; }
+.craft-detail .craft-limit.over { color:#ffb28a; }
 .slot-btn .lv { position:absolute; z-index:1; top:4px; right:4px; margin:0; font-size:9px; line-height:12px; padding:0 3px; pointer-events:none; }
 .lot-row { position:relative; isolation:isolate; display:flex; align-items:center; gap:8px; width:189px; min-height:45px; margin-bottom:3px; padding:5px 8px; border:0; background:none; text-align:left; }
 .lot-row::before, .part-slot::before { content:''; position:absolute; inset:0; z-index:-1; border:6px solid transparent; border-image:var(--hole) 6 fill / 6px stretch; }

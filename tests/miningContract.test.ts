@@ -61,7 +61,7 @@ describe('shared storage migration', () => {
     await peer.join(reloaded, roomCode);
     const after = peer.latest('welcome').snapshot;
     expect(after.chests[0]?.slots[0]?.count).toBe(0);
-    expect(after.players.find(p => p.id === 'peer')?.inventorySlots).toContainEqual({ id: ItemId.IronOre, count: 9 });
+    expect(after.players.find(p => p.id === 'peer')?.inventorySlots.filter(s => s.id === ItemId.IronOre && s.count === 1)).toHaveLength(9);
     await reloaded.shutdown();
   });
 });
@@ -117,9 +117,8 @@ describe('mining contract', () => {
     expect(saved.roomBoard.mining).toEqual({ quantity: 6, claimed: true });
     expect(saved.latest.players.find((p: { id: string }) => p.id === 'host').inventorySlots
       .reduce((n: number, s: { id: number; count: number }) => n + (s.id === ItemId.IronOre ? s.count : 0), 0)).toBe(18);
-    expect(saved.latest.players.find((p: { id: string }) => p.id === 'peer').inventorySlots).toEqual(expect.arrayContaining([
-      { id: ItemId.IronOre, count: 2 }, { id: ItemId.MechanicalPart, count: 1 },
-    ]));
+    const peerSlots: { id: number; count: number }[] = saved.latest.players.find((p: { id: string }) => p.id === 'peer').inventorySlots;
+    expect([ItemId.IronOre, ItemId.MechanicalPart].map(id => peerSlots.filter(s => s.id === id).reduce((n, s) => n + s.count, 0))).toEqual([2, 1]);
     const again = new RoomHub({ store });
     await host.join(again, roomCode);
     expect(host.latest('welcome').board?.mining?.stage).toBe('claimed');

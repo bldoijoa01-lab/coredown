@@ -1,5 +1,6 @@
 import { VEIN_ORES } from '../industry';
-import { findBuilding, ROUND_ITEMS } from '../build';
+import { findBuilding, isStockItem, ROUND_ITEMS } from '../build';
+import { HAND_SLOTS } from '../../items/bag';
 import { craftedByItem } from '../../combat/crafted';
 import { ItemId, type ItemStack, type Forge } from '../../items/itemTypes';
 import { TileObjectType } from '../../world/types';
@@ -69,6 +70,8 @@ export abstract class SimOldSaves extends SimCrafting {
     this.adoptPersonalStats();
     this.adoptLevels();
     this.adoptSkillBooks();
+    // 예전의 열 개 묶음을 한 칸에 하나씩 펼친다.
+    for (const { inventory } of this.players.values()) if (inventory.getSlotsSnapshot().some((s, i) => i >= HAND_SLOTS && isStockItem(s.id) && s.count > inventory.stackSize(s.id))) inventory.sortBag();
     const ingots = this.stock.get(ItemId.CopperIngot) ?? 0;
     if (ingots) {
       this.stock.delete(ItemId.CopperIngot);

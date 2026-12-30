@@ -34,7 +34,7 @@ export interface TileBrokenEvent {
   readonly partial?: boolean;
   readonly coord: TileCoord;
   readonly objectType: TileObjectType;
-  readonly drops: ReadonlyArray<{ readonly id: ItemId; readonly count: number }>;
+  readonly drops: ReadonlyArray<{ readonly id: ItemId; readonly count: number; /** 재료 레벨. */ readonly lv?: number }>;
 }
 
 export interface TileDamagedEvent {

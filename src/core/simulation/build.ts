@@ -198,6 +198,22 @@ export const MAX_LEVEL: Record<1 | 2 | 3, number> = { 1: 2, 2: 3, 3: 5 };
 /** 한 단계마다 포탑 피해·설비 속도가 이만큼 는다. */
 export const LEVEL_BONUS = 0.25;
 export const levelScale = (level = 1): number => 1 + LEVEL_BONUS * (level - 1);
+/**
+ * 제작대의 레벨(2026-12-30 사용자 결정, 듀랑고처럼). 레벨 하나가 재료 레벨 둘을 맡는다. 값은 초안이다.
+ * 고급·첨단 제작대는 처음부터 높고, 다음 레벨의 값은 어느 제작대나 같다.
+ */
+export const BENCH = { PER_LEVEL: 2, FROM: { advanced: 3, elite: 4 } as Partial<Record<string, number>> } as const;
+const BENCH_COSTS: Record<number, BuildingSpec['cost']> = {
+  1: [c(ItemId.Wood, 40), c(ItemId.Stone, 40)],
+  2: [c(ItemId.Stone, 60), c(ItemId.IronOre, 20)],
+  3: [c(ItemId.IronIngot, 30), c(ItemId.MechanicalPart, 5)],
+  4: [c(ItemId.SteelPlate, 8), c(ItemId.MechanicalPart, 15)],
+};
+/** 건물의 지금 단계. 제작대는 종류마다 시작이 다르다. */
+export const buildingLevel = (object: TileObjectType, mod: BuildingMod = {}): number =>
+  Math.max(mod.level ?? 1, (object === TileObjectType.Workbench && BENCH.FROM[mod.kind ?? '']) || 1);
+/** 그 레벨의 제작대가 다룰 수 있는 가장 높은 재료 레벨. */
+export const benchCap = (level: number): number => level * BENCH.PER_LEVEL;
 /** 벽은 다음 벽으로 바뀐다. */
 export const WALL_UPGRADES: Partial<Record<TileObjectType, TileObjectType>> = {
   [TileObjectType.WoodWall]: TileObjectType.StoneWallBuilt,
@@ -210,7 +226,8 @@ export function upgradeCost(object: TileObjectType, mod: BuildingMod = {}): Buil
   const wall = WALL_UPGRADES[object];
   if (wall !== undefined) return buildingFor(wall)!.cost;
   const spec = buildingFor(object, mod.kind);
-  const level = mod.level ?? 1;
+  const level = buildingLevel(object, mod);
+  if (object === TileObjectType.Workbench) return BENCH_COSTS[level] ?? null;
   return spec && mod.kind !== 'magazine' && LEVELED.has(object) && level < MAX_LEVEL[3] ? spec.cost.map((x) => ({ id: x.id, count: x.count * level })) : null;
 }
 

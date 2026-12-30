@@ -71,7 +71,7 @@ export function buildStatePacket(
       openResearchCoord: p.openResearchCoord ? { ...p.openResearchCoord } : null,
     };
     if (p.id === recipientPlayerId) {
-      players.push({ ...base, inventorySlots: p.inventory.getSlotsSnapshot() });
+      players.push({ ...base, inventorySlots: p.inventory.getSlotsSnapshot().map((s) => (s.count > 0 ? s : null)) });
     } else {
       players.push({ ...base, heldItem: p.heldItemId, outfit: p.outfit, swingTimer: p.swingCooldownTimer, attackTimer: p.attackCooldownTimer });
     }

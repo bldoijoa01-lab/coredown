@@ -1,3 +1,4 @@
+import { buildingLevel } from '../../core/simulation/build';
 import { carcassName, isGatherable, sureOf } from '../../core/simulation/gathering';
 import { DAY_EVENTS, cabinThingAt } from '../../core';
 import { ANIMALS, isAnimal } from '../../core/simulation/wildlife';
@@ -151,7 +152,7 @@ function describeObject(sim: GameSimulation, coord: TileCoord, hovered: boolean)
     return { ...at, key: '', action: '연결기가 닿지 않아 멈췄어요' };
   }
   if (object === TileObjectType.Turret && !sim.isLinked(coord)) return { ...at, key: '', action: '연결기가 닿지 않아 멈췄어요' };
-  if (object === TileObjectType.Workbench) return { ...at, key: 'C', action: '건물·장비 만들기' };
+  if (object === TileObjectType.Workbench) return { ...at, title: `${at.title} Lv${buildingLevel(object, sim.buildingMod(coord))}`, key: 'C', action: '만들기 · 우클릭: 레벨 올리기' };
   if (object === TileObjectType.Turret) action = '업그레이드';
   if (action) {
     if (!inReach) return hovered ? { ...at, key: '', action: `가까이 가면 ${action}` } : null;
@@ -197,12 +198,12 @@ export function interactPrompt(sim: GameSimulation, aim: TileCoord | null): Prom
     return { x: beast.x, y: beast.y - 0.9, title: ANIMALS[beast.kind].name, key: weak && have >= PET.FOOD ? '우클릭' : '', action: !weak ? `체력 ${Math.round(PET.WEAK * 100)}% 아래면 길들일 수 있어요` : have >= PET.FOOD ? '먹이 주고 길들이기' : `${petFoodName(beast.kind)} ${PET.FOOD}개 필요`, items: [] };
   }
   const body = sim.carcassNear(p, aim ? aim.x + 0.5 : p.x, aim ? aim.y + 0.5 : p.y);
-  if (body) return { x: body.x, y: body.y - 0.5, title: carcassName(body), key: '우클릭', action: '채집', items: [] };
+  if (body) return { x: body.x, y: body.y - 0.5, title: `${carcassName(body)} · Lv${body.lv ?? 1}`, key: '우클릭', action: '채집', items: [] };
   const hovered = aim ? describe(sim, aim, true) : null;
   if (hovered) return hovered;
   if (aim && aim.layer === p.layer && Math.hypot(aim.x + 0.5 - p.x, aim.y + 0.5 - p.y) <= 2.5) {
     const object = sim.world.getTile(aim).object;
-    if (isGatherable(object)) return { x: aim.x + 0.5, y: aim.y, title: getObjectDefinition(object).displayName, key: '우클릭', action: '채집', items: [] };
+    if (isGatherable(object)) return { x: aim.x + 0.5, y: aim.y, title: `${getObjectDefinition(object).displayName} · Lv${sim.levelAt(aim.x, aim.y, aim.layer)}`, key: '우클릭', action: '채집', items: [] };
   }
   const center = p.currentTileCoord;
   let best: Prompt | null = null;

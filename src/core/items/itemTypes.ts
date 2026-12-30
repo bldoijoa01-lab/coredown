@@ -23,6 +23,8 @@ export enum ToolKind {
   Shovel = 3,
   Wrench = 4,
   Knife = 5,
+  /** 제작대에서 무기와 도구를 두드리는 작업 망치. */
+  Hammer = 6,
 }
 
 export enum ItemId {
@@ -233,6 +235,8 @@ export enum ItemId {
   PierceRounds = 189,
   FlameRounds = 190,
   FrostRounds = 191,
+  StoneHammer = 192,
+  IronHammer = 193,
 }
 
 export interface ItemDefinition {
@@ -294,6 +298,8 @@ export const ITEM_REGISTRY: Record<ItemId, ItemDefinition> = {
   [ItemId.Pebble]: { id: ItemId.Pebble, displayName: '잔돌', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#9aa3ad' },
   [ItemId.StoneKnife]: { id: ItemId.StoneKnife, displayName: '돌칼', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Stone, toolKind: ToolKind.Knife, miningPower: 20, placesObject: TileObjectType.None, color: '#a7b0b8' },
   [ItemId.IronKnife]: { id: ItemId.IronKnife, displayName: '철 칼', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Iron, toolKind: ToolKind.Knife, miningPower: 50, placesObject: TileObjectType.None, color: '#dfe9f5' },
+  [ItemId.StoneHammer]: { id: ItemId.StoneHammer, displayName: '작업 망치', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Stone, toolKind: ToolKind.Hammer, miningPower: 10, placesObject: TileObjectType.None, color: '#a7b0b8' },
+  [ItemId.IronHammer]: { id: ItemId.IronHammer, displayName: '철 작업 망치', category: ItemCategory.Tool, maxStack: 1, toolTier: ToolTier.Iron, toolKind: ToolKind.Hammer, miningPower: 10, placesObject: TileObjectType.None, color: '#dfe9f5' },
   [ItemId.Rope]: { id: ItemId.Rope, displayName: '꼰 끈', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#d8c07a' },
   [ItemId.Leather]: { id: ItemId.Leather, displayName: '무두질한 가죽', category: ItemCategory.Resource, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#9a5f34' },
   [ItemId.RoastMeat]: { id: ItemId.RoastMeat, displayName: '구운 고기', category: ItemCategory.Food, maxStack: 99, toolTier: ToolTier.Hand, toolKind: ToolKind.None, miningPower: 10, placesObject: TileObjectType.None, color: '#a8552f' },

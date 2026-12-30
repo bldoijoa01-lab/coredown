@@ -1,5 +1,7 @@
-import { forgeText, weaponFor } from '../../../core/combat/forge';
+import { TOP_LEVEL } from '../../../core/items/materialLevel';
+import { forgeText, toolLevel, weaponFor } from '../../../core/combat/forge';
 import { levelTag } from '../assembleBench';
+import { isStockItem } from '../../../core/simulation/build';
 import { forgeLevel } from '../../../core/combat/crafted';
 import type { ItemStack } from '../../../core/items/itemTypes';
 import { materialUse } from '../materialHints';
@@ -58,6 +60,7 @@ export abstract class HudSlots extends HudCorePanel {
     if (def.toolKind === ToolKind.Axe) return `벌목력 ${def.miningPower}`;
     if (def.toolKind === ToolKind.Shovel) return `굴착력 ${def.miningPower}`;
     if (def.toolKind === ToolKind.Knife) return `발라내는 힘 ${def.miningPower}`;
+    if (def.toolKind === ToolKind.Hammer) return stack ? `제작대에서 Lv${Math.min(TOP_LEVEL, toolLevel(stack) + 1)} 재료까지` : '제작대에서 쓰는 망치';
     if (def.toolKind === ToolKind.Wrench) return `수리 ${def.miningPower} · 철거`;
 
     const plain = this.facilityNote(itemId);
@@ -135,7 +138,7 @@ export abstract class HudSlots extends HudCorePanel {
     const picked = held?.box === ref.box && held.index === ref.index;
     const button = this.makeSlotButton(s.id, s.count, picked, '', () => {}, undefined, s);
     const empty = isStackEmpty(s);
-    button.setAttribute('aria-label', empty ? '빈 슬롯' : `${getItemDefinition(s.id).displayName} ${s.count}개`);
+    button.setAttribute('aria-label', empty ? '빈 슬롯' : `${getItemDefinition(s.id).displayName}${isStockItem(s.id) ? ` Lv${s.lv ?? 1}` : ''} ${s.count}개`);
     button.setAttribute('aria-pressed', String(picked));
     const act = (event: MouseEvent, secondary: boolean): void => {
       if (event.detail || secondary) this.pointer = { x: event.clientX, y: event.clientY };
@@ -162,6 +165,13 @@ export abstract class HudSlots extends HudCorePanel {
         const amount = secondary ? 1 : Math.min(take ?? available, available);
         const into = ref.box === 'chest' ? sim.getOpenChestInventory() : sim.player.inventory;
         const clash = !empty && s.id !== from.id;
+        // 한 칸에 하나씩 드는 재료를 빈칸에 놓으면 같은 것을 모두 옮긴다.
+        if (!secondary && take === null && empty && from.box !== ref.box && sim.player.inventory.stackSize(from.id) === 1 && getItemDefinition(from.id).maxStack > 1) {
+          if (box === 'bag') this.transport.requestTransferToChest(index); else this.transport.requestTransferToPlayer(index);
+          this.holdSlot(sim, null);
+          this.forceRefresh();
+          return;
+        }
         const space = (into?.stackSize(from.id) ?? 0) - (empty ? 0 : s.count);
         // 일부만 들고는 다른 아이템과 바꿀 수 없고, 가득 찬 칸에는 놓을 수 없다. 이때는 계속 들고 있는다.
         if (clash ? amount < available : space <= 0) return;
@@ -243,7 +253,8 @@ export abstract class HudSlots extends HudCorePanel {
       c.className = 'slot-count';
       c.textContent = count > 1 ? `${count}` : '';
       btn.append(icon, name, c);
-      if (lv > 1) { btn.append(levelTag(lv)); icon.alt = `${def.displayName} Lv${lv}`; btn.title = btn.title.replace(def.displayName, `${def.displayName} Lv${lv}`); }
+      // 레벨이 있는 것은 Lv1도 보인다. 감추면 레벨이 있는 줄 모른다.
+      if (lv > 1 || forge || isStockItem(id)) { btn.append(levelTag(lv)); icon.alt = `${def.displayName} Lv${lv}`; btn.title = btn.title.replace(def.displayName, `${def.displayName} Lv${lv}`); }
     } else {
       const empty = document.createElement('span');
       empty.className = 'muted';

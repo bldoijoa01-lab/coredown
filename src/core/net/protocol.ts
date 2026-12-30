@@ -214,7 +214,8 @@ export interface SerializedPlayerLiveState {
   readonly openRocketConsole?: boolean;
   readonly openAssemblerCoord?: TileCoord | null;
   readonly openResearchCoord?: TileCoord | null;
-  readonly inventorySlots?: readonly ItemStack[];
+  /** 빈칸은 null. 가방이 커서 빈칸까지 적으면 매번 보내는 양이 는다. */
+  readonly inventorySlots?: readonly (ItemStack | null)[];
   /** 팀원에게만: 손에 든 물건과 휘두르는 시간. */
   readonly heldItem?: ItemId;
   readonly outfit?: Outfit;

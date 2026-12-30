@@ -505,6 +505,14 @@ function drawKnife(ctx: CanvasRenderingContext2D, main: string, light: string, d
   p(ctx, 12, 2, 2, 2, light);
 }
 
+function drawHammer(ctx: CanvasRenderingContext2D, main: string, light: string, dark: string): void {
+  p(ctx, 2, 12, 2, 2, '#5c3718'); p(ctx, 3, 11, 2, 2, '#87562e'); p(ctx, 4, 10, 2, 2, '#a36b3c'); p(ctx, 5, 9, 2, 2, '#87562e'); p(ctx, 6, 8, 2, 2, '#a36b3c');
+  for (let i = 0; i < 7; i++) p(ctx, 5 + i, 2 + i, 3, 3, main);
+  for (let i = 0; i < 6; i++) p(ctx, 6 + i, 2 + i, 2, 1, light);
+  for (let i = 0; i < 7; i++) p(ctx, 5 + i, 4 + i, 1, 1, dark);
+  p(ctx, 11, 11, 3, 1, dark); p(ctx, 8, 5, 2, 2, '#d8bd7a');
+}
+
 function drawPickaxe(ctx: CanvasRenderingContext2D, head: string, hi: string, dark: string): void {
   p(ctx, 4, 11, 2, 2, '#694222');
   p(ctx, 6, 9, 2, 2, '#80532c');
@@ -782,6 +790,12 @@ function drawItemSprite(id: ItemId): HTMLCanvasElement {
       break;
     case ItemId.IronKnife:
       drawKnife(ctx, '#b0c0d1', '#edf5fc', '#667585');
+      break;
+    case ItemId.StoneHammer:
+      drawHammer(ctx, '#8c96a3', '#c8d1db', '#525b66');
+      break;
+    case ItemId.IronHammer:
+      drawHammer(ctx, '#b0c0d1', '#edf5fc', '#667585');
       break;
     case ItemId.SharpStone:
       p(ctx, 7, 2, 3, 2, '#e8f0f8'); p(ctx, 6, 4, 4, 3, '#c8d2de'); p(ctx, 5, 7, 5, 3, '#9ea9b5'); p(ctx, 4, 10, 6, 3, '#7b8591'); p(ctx, 9, 4, 1, 8, '#4f5761'); p(ctx, 6, 5, 1, 6, '#e8f0f8');
