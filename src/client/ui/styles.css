@@ -1769,6 +1769,14 @@ body {
 .hex-item > .hex-lock { position:absolute; top:19px; left:20px; width:12px; height:8px; background:linear-gradient(#0b1216,#0b1216) center/2px 4px no-repeat #ffb27a; }
 .hex-lock::before { content:''; position:absolute; left:2px; bottom:100%; width:8px; height:6px; box-sizing:border-box; border:2px solid #ffb27a; border-bottom:0; }
 .hex-title { position:absolute; top:50px; right:-28px; display:flex; gap:8px; padding:3px 12px; background:#101c22d9; clip-path:polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%); font-size:12px; white-space:nowrap; }
+.hex-item > .planned { right:16px; padding:0 4px; background:#ffd659; color:#2a2008; line-height:14px; }
+.hex-queue { position:absolute; top:80px; right:-28px; display:flex; gap:4px; }
+.hex-queue.left { right:auto; left:-28px; }
+.hex-queue.low { top:136px; }
+.hex-queue button { display:flex; align-items:center; gap:3px; padding:3px 7px; border:0; background:#101c22d9; color:#eef6f2; font:inherit; font-size:12px; font-weight:700; cursor:pointer; pointer-events:auto; clip-path:polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px); }
+.hex-queue button:first-child { background:#4a3d14f2; color:#ffd659; }
+.hex-queue button:hover { background:#7a2f2af2; color:#fff; }
+.hex-queue img { width:18px; height:18px; image-rendering:pixelated; }
 .hex-title-left { right:auto; left:-28px; }
 .hex-title span { color:#ffd659; font-weight:700; }
 .hex-title small { display:flex; align-items:center; gap:3px; color:#b9c7c4; font-size:11px; }

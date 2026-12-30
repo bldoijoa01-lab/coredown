@@ -5,6 +5,7 @@ import type { MoveAmount } from '../items/inventory';
 import type { SlotRef } from '../simulation/playerState';
 import { CraftResult } from '../items/craftingSystem';
 import type { Forge, ItemId } from '../items/itemTypes';
+import type { GatherPick } from '../simulation/gathering';
 import type { TechId } from '../items/researchCatalog';
 import { deserializeSimulation, type WorldSaveSnapshot } from '../persistence/worldSave';
 import { GameSimulation, type GameSimulationOptions } from '../simulation/gameSimulation';
@@ -59,7 +60,7 @@ export interface IGameTransport {
   requestUpgradeCore(): void;
   requestOrderBuilding(buildingId: string, count: number): void;
   requestCancelOrder(buildingId: string): void;
-  requestPickGather(itemId: ItemId): void;
+  requestPickGather(itemId: ItemId, how?: GatherPick): void;
   requestBuild(buildingId: string, x: number, y: number): void;
   requestDepositStock(): void;
   requestWithdrawStock(itemId: ItemId, count: number, lv?: number): void;
@@ -257,8 +258,8 @@ export class LocalTransport implements IGameTransport {
     this.sim.cancelOrder(buildingId);
   }
 
-  public requestPickGather(itemId: ItemId): void {
-    this.sim.pickGather(itemId);
+  public requestPickGather(itemId: ItemId, how?: GatherPick): void {
+    this.sim.pickGather(itemId, undefined, how);
   }
 
   public requestUpgradeCore(): void {

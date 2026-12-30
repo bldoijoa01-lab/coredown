@@ -51,7 +51,7 @@ describe('채집', () => {
     // 누르기 전에는 아무것도 캐지 않는다.
     step(sim, 30);
     expect(sim.player.inventory.countOf(ItemId.Wood)).toBe(wood);
-    expect(sim.pickGather(ItemId.Wood)).toBe(true);
+    expect(sim.pickGather(ItemId.Wood, undefined, 'all')).toBe(true);
     untilPicked(sim);
     // 목재만 챙겼으므로 나무는 남고, 같은 칸은 다시 못 누른다.
     expect(sim.player.inventory.countOf(ItemId.Wood)).toBeGreaterThan(wood);
@@ -65,11 +65,54 @@ describe('채집', () => {
     expect(sim.player.inventory.countOf(ItemId.Wood)).toBe(got);
   });
 
+  it('누른 만큼 예약되어 차례로 캐고, 다 캐면 쉰다', () => {
+    const sim = base(), p = sim.player;
+    put(sim, TileObjectType.AlienTree);
+    step(sim, 0.1, { interactPressed: true });
+    const count = (id: ItemId) => p.inventory.countOf(id), had = [count(ItemId.Wood), count(ItemId.Twig)];
+    for (const id of [ItemId.Wood, ItemId.Wood, ItemId.Twig, ItemId.Wood]) expect(sim.pickGather(id)).toBe(true);
+    expect([p.gather!.pick, p.gather!.queue]).toEqual([ItemId.Wood, [ItemId.Wood, ItemId.Twig, ItemId.Wood]]);
+    // 하나 빼면 뒤의 것부터 빠진다.
+    expect(sim.pickGather(ItemId.Wood, undefined, 'drop')).toBe(true);
+    expect(p.gather!.queue).toEqual([ItemId.Wood, ItemId.Twig]);
+    step(sim, 20);
+    expect([count(ItemId.Wood), count(ItemId.Twig)]).toEqual([had[0]! + 2, had[1]! + 1]);
+    expect([p.gather!.pick, p.gather!.queue]).toEqual([null, []]);
+  });
+
+  it('남은 것보다 많이 예약되지 않고, 예약한 나뭇가지까지 줍고 나무가 사라진다', () => {
+    const sim = base(), p = sim.player, tree = put(sim, TileObjectType.AlienTree);
+    step(sim, 0.1, { interactPressed: true });
+    const twigs = p.inventory.countOf(ItemId.Twig);
+    step(sim, 0.1, { interactPressed: true });
+    const all = p.gather!.queue.length;
+    step(sim, 0.1, { interactPressed: true });
+    expect(p.gather!.queue).toHaveLength(all);
+    expect(p.gather!.queue).not.toContain(ItemId.Twig);
+    expect(sim.pickGather(ItemId.Wood)).toBe(false);
+    expect(sim.pickGather(ItemId.Twig)).toBe(true);
+    step(sim, (all + 2) * 2.1);
+    expect(p.inventory.countOf(ItemId.Twig)).toBe(twigs + 1);
+    expect([p.gather, sim.world.getTile(tree).object]).toEqual([null, TileObjectType.None]);
+  });
+
+  it('마르지 않는 광맥은 있는 만큼보다 더 예약되고, 정해진 수에서 멈춘다', () => {
+    const sim = base(), p = sim.player;
+    put(sim, TileObjectType.CopperOreWall);
+    p.inventory.setSlot(9, { id: ItemId.IronPickaxe, count: 1 });
+    step(sim, 0.1, { interactPressed: true });
+    const ore = p.inventory.countOf(ItemId.CopperOre);
+    let n = 0; while (sim.pickGather(ItemId.CopperOre)) n++;
+    expect(n).toBe(GATHER.QUEUE_MAX);
+    step(sim, 20);
+    expect(p.inventory.countOf(ItemId.CopperOre)).toBeGreaterThanOrEqual(ore + 9);
+  });
+
   it('does not pay twice when a half-picked tree is chopped', () => {
     const sim = base();
     const tree = put(sim, TileObjectType.AlienTree);
     step(sim, 0.1, { interactPressed: true });
-    sim.pickGather(ItemId.Wood);
+    sim.pickGather(ItemId.Wood, undefined, 'all');
     untilPicked(sim);
     const wood = sim.player.inventory.countOf(ItemId.Wood), fiber = sim.player.inventory.countOf(ItemId.Fiber);
     sim['destroyTileObject'](tree, sim.player);

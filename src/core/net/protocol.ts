@@ -3,7 +3,7 @@ import type { PetEntity } from '../simulation/pets';
 import type { Climate } from '../simulation/climate';
 import type { Outfit } from '../combat/outfit';
 import { type PackedStock } from '../items/materialLevel';
-import type { Carcass, GatherState } from '../simulation/gathering';
+import type { Carcass, GatherPick, GatherState } from '../simulation/gathering';
 import type { ElevatorState } from '../simulation/underground';
 import type { MinerState } from '../simulation/industry';
 import type { RaidTypeId } from '../simulation/namedRaids';
@@ -110,7 +110,7 @@ export type PlayerAction =
   | { type: 'upgrade_core' }
   | { type: 'order_building'; buildingId: string; count: number }
   | { type: 'cancel_order'; buildingId: string }
-  | { type: 'pick_gather'; itemId: ItemId }
+  | { type: 'pick_gather'; itemId: ItemId; how?: GatherPick }
   | { type: 'build'; buildingId: string; x: number; y: number }
   | { type: 'deposit_stock' }
   | { type: 'withdraw_stock'; itemId: ItemId; count: number; lv?: number }

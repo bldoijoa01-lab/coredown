@@ -80,7 +80,7 @@ describe('분류와 직업', () => {
       sim['handlePrimaryActionFor'](p, { ...createEmptyInput(), aimWorldX: e.x, aimWorldY: e.y, primaryPressed: true, primaryHeld: true });
       const damage = 1000 - e.hp;
       sim['damageEnemy'](e, 99999, 0, 0, true, undefined, true);
-      const chance = sim.gatherInfo({ carcass: sim.carcasses.at(-1)!.id, tile: null, object: TileObjectType.None, pick: null, got: {}, base: 1, left: 1, total: 1, x: 0, y: 0, hp: 1 })!.items.find((y) => y.id === ItemId.Fang)!.chance;
+      const chance = sim.gatherInfo({ carcass: sim.carcasses.at(-1)!.id, tile: null, object: TileObjectType.None, pick: null, queue: [], got: {}, base: 1, left: 1, total: 1, x: 0, y: 0, hp: 1 })!.items.find((y) => y.id === ItemId.Fang)!.chance;
       return { damage, chance, gained: sim.catXp('melee') - before };
     };
     const first = hunt(1, 1), last = hunt(15, 15);

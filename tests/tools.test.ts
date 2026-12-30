@@ -31,7 +31,7 @@ describe('도구마다 캐는 것이 다르다', () => {
       expect(sim.pickGather(main)).toBe(false);
       p.inventory.addItem(tool, 1);
       expect(sim.pickGather(main)).toBe(true);
-      step(30);
+      step(30, true);
       expect(p.inventory.countOf(main)).toBeGreaterThan(0);
       expect(sim.world.getTile(at).object).toBe(TileObjectType.None);
     }
@@ -41,8 +41,7 @@ describe('도구마다 캐는 것이 다르다', () => {
     const { sim, p, at, step } = setup(TileObjectType.AlienTree);
     p.inventory.addItem(ItemId.StoneAxe, 1);
     step(0.1, true);
-    sim.pickGather(ItemId.Wood);
-    step(30);
+    step(30, true);
     expect(sim.world.getTile(at).object).toBe(TileObjectType.None);
     expect(p.inventory.countOf(ItemId.Twig)).toBe(0);
   });
@@ -66,7 +65,7 @@ describe('도구마다 캐는 것이 다르다', () => {
     sim['damageEnemy'](sim.spawnEnemy('grazer', p.x + 1, p.y, 0, { isNestGuard: true }), 9999, 0, 0, true, undefined, true);
     const c = sim.carcasses[0]!, step = (n: number, press = false) => { for (let i = 0; i < n * 20; i++) sim.tick(0.05, { ...createEmptyInput(9), aimWorldX: c.x, aimWorldY: c.y, interactPressed: press && i === 0 }); };
     step(0.1, true);
-    expect([sim.pickGather(ItemId.Hide), sim.pickGather(ItemId.Meat)]).toEqual([false, true]);
+    expect([sim.pickGather(ItemId.Hide), sim.pickGather(ItemId.Meat, undefined, 'all')]).toEqual([false, true]);
     step(6);
     expect([sim.stock.get(ItemId.Hide) ?? 0, sim.stock.get(ItemId.Meat), sim.carcasses.length]).toEqual([0, 2, 1]);
     p.inventory.setSlot(20, { id: ItemId.StoneKnife, count: 1, forge: forge(1) });
