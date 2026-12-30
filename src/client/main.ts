@@ -5,9 +5,10 @@ import { StoryLine } from './ui/story';
 import { DayBanner } from './ui/dayBanner';
 import { Presence } from './ui/presence';
 import { AccountSync } from './storage/accountSync';
-import { TouchControls, isInteractable, isTouchDevice, keyLabel, nearestInteractable } from './input/touchControls';
-import { KEY_GATHER_RANGE, keyboardAim } from './input/keyboardAim';
-import { GatherWalk, nearestGatherable } from './input/gatherWalk';
+import { TouchControls, isInteractable, isTouchDevice, keyLabel } from './input/touchControls';
+import { touchAim } from './input/touchAim';
+import { keyboardAim } from './input/keyboardAim';
+import { GatherWalk } from './input/gatherWalk';
 import { isGatherable } from '../core/simulation/gathering';
 import { buildingForItem, ToolKind, getItemDefinition, ROCKET_STAGE_SPECS } from '../core';
 import { ChatBox } from './ui/chat';
@@ -832,6 +833,8 @@ async function bootstrap(): Promise<void> {
   );
 
   const touchControls = isTouchDevice() ? new TouchControls(hudRoot, input) : null;
+  // 폰·태블릿은 화면을 짚어 고르지 않아도 걷는 쪽을 보고 알아서 겨눈다.
+  if (touchControls) input.touchAim = (facing, kind, moving) => touchAim(transport.getSimulation(), facing, kind, moving);
 
   wireSimEvents(transport.getSimulation());
 
@@ -1109,7 +1112,7 @@ async function bootstrap(): Promise<void> {
     lastTime = now;
 
     const sim = transport.getSimulation();
-    const { input: raw, hotkeys, touchInteract } = input.poll(
+    const { input: raw, hotkeys } = input.poll(
       dt,
       (cx, cy) => renderer.screenToWorld(cx, cy),
       sim.player.x + 1,
@@ -1120,10 +1123,7 @@ async function bootstrap(): Promise<void> {
     // 손으로 만드는 동안에는 둘러보기만 한다.
     const busy = inSession && !!sim.making(), polled = busy ? stillInput(raw) : raw;
     if (busy) walk.cancel();
-    // 렌치는 상호작용이 철거라서, 자동으로 가까운 설비를 고르지 않는다.
-    const autoAim = touchInteract && getItemDefinition(sim.player.inventory.getSlot(sim.player.selectedHotbarSlot).id).toolKind !== ToolKind.Wrench
-      ? nearestInteractable(sim) ?? nearestGatherable(sim, KEY_GATHER_RANGE) : null;
-    let frameInput = autoAim ? { ...polled, aimWorldX: autoAim.x, aimWorldY: autoAim.y } : polled;
+    let frameInput = polled;
     // 구조선에서 말을 걸고 살펴보고 장비함을 여는 것은 화면이 맡는다. 건네받는 물건과 인사만 규칙으로 보낸다.
     if (inSession && (frameInput.interactPressed || frameInput.primaryPressed) && sim.inCabin() && !cinematic) {
       const gift = hud.hasBlockingPanel() ? null : hud.pressCabin(sim, frameInput.aimWorldX, frameInput.aimWorldY);

@@ -1,6 +1,7 @@
 import { SKILLS, SKILL_IDS, TileObjectType, getObjectDefinition, type GameSimulation, type SkillId } from '../../core';
 import { shadeSkill, skillWaits } from '../ui/skillBar';
 import type { BrowserInput } from './browserInput';
+import { touchPlan } from './touchAim';
 
 const LANDMARKS = new Set([TileObjectType.ShipWreck, TileObjectType.SurveyedWreck, TileObjectType.RestoredWreck,
   TileObjectType.AncientTerminal, TileObjectType.SurveyedTerminal, TileObjectType.CargoCrate, TileObjectType.WreckHull,
@@ -8,33 +9,6 @@ const LANDMARKS = new Set([TileObjectType.ShipWreck, TileObjectType.SurveyedWrec
 
 export const isInteractable = (object: TileObjectType): boolean =>
   object !== TileObjectType.None && (LANDMARKS.has(object) || getObjectDefinition(object).isPlayerBuilt);
-
-/** 상호작용 버튼은 가리키는 곳이 없으므로, 손이 닿는 가장 가까운 설비나 지점을 고른다. */
-export function nearestInteractable(sim: GameSimulation): { x: number; y: number } | null {
-  const beast = sim.weakBeastNear();
-  if (beast) return { x: beast.x, y: beast.y };
-  const p = sim.player;
-  const reach = Math.ceil(p.reach);
-  let best: { x: number; y: number } | null = null;
-  let bestDistance = p.reach * p.reach;
-  for (const e of p.layer === 0 ? [...sim.dayEvents, ...sim.siteMarks] : []) {
-    const distance = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
-    if (distance <= Math.min(bestDistance, 9)) { best = { x: e.x, y: e.y }; bestDistance = distance; }
-  }
-  for (let y = Math.floor(p.y) - reach; y <= Math.floor(p.y) + reach; y++) {
-    for (let x = Math.floor(p.x) - reach; x <= Math.floor(p.x) + reach; x++) {
-      if (!sim.world.isInBounds({ x, y, layer: p.layer })) continue;
-      const object = sim.world.getTile({ x, y, layer: p.layer }).object;
-      const tile = sim.world.getTile({ x, y, layer: p.layer });
-      // 인사를 마치기 전에는 잠긴 장비함보다 곁의 사람을 고른다.
-      if (object === TileObjectType.CabinLocker && sim.lessonOf() === 'talk') continue;
-      if (!isInteractable(object) && !(tile.objectHp < tile.objectMaxHp && getObjectDefinition(object).isPlayerBuilt)) continue;
-      const distance = (x + .5 - p.x) ** 2 + (y + .5 - p.y) ** 2;
-      if (distance <= bestDistance) { best = { x: x + .5, y: y + .5 }; bestDistance = distance; }
-    }
-  }
-  return best;
-}
 
 export function isTouchDevice(): boolean {
   return window.matchMedia('(pointer: coarse)').matches;
@@ -55,6 +29,8 @@ export function touchWording(text: string): string {
     .replaceAll('우클릭 길게', '상호작용 버튼 길게')
     .replaceAll('우클릭 ·', '상호작용 ·')
     .replaceAll('우클릭', '상호작용 버튼')
+    .replaceAll('향해 클릭해서 찔러', '보고 공격 버튼을 눌러 찔러')
+    .replaceAll('좌클릭', '큰 버튼')
     .replaceAll('클릭', '터치')
     .replaceAll('C를 눌러', '가방을 열어')
     .replace(/(^|\s)[XZTYU] 키\. /g, '$1').replaceAll('(X 키)', '').replaceAll('(Z 키)', '')
@@ -83,11 +59,13 @@ export function keyboardWording(text: string): string {
     .replaceAll('땅을 클릭', '땅을 보고 F를 눌러');
 }
 
-/** 폰·태블릿용 이동 조이스틱과 상호작용·구르기 버튼. */
+/** 폰·태블릿용 이동 조이스틱과 큰 행동 버튼, 상호작용·구르기 버튼. 왼손은 걷고 오른손은 누르기만 한다. */
 export class TouchControls {
   private readonly root = document.createElement('div');
   private readonly knob = document.createElement('span');
   private stickPointer: number | null = null;
+  private act!: HTMLButtonElement;
+  private labelAt = 0;
   private ride!: HTMLButtonElement;
   private readonly skills = new Map<SkillId, HTMLButtonElement>();
 
@@ -119,15 +97,10 @@ export class TouchControls {
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
       stick.addEventListener(type, (event) => { if (event.pointerId === this.stickPointer) this.release(); });
     }
+    this.act = this.button('캐기', 'touch-act');
     const interact = this.button('상호작용', 'touch-interact');
-    interact.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
-      interact.setPointerCapture(event.pointerId);
-      this.input.setTouchInteract(true);
-    });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-      interact.addEventListener(type, () => this.input.setTouchInteract(false));
-    }
+    this.hold(this.act, (down) => this.input.setTouchPrimary(down));
+    this.hold(interact, (down) => this.input.setTouchInteract(down));
     const dash = this.button('구르기', 'touch-dash');
     dash.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchDash(); });
     for (const id of SKILL_IDS) {
@@ -143,7 +116,7 @@ export class TouchControls {
     here.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchPing(false); });
     const help = this.button('도와줘', 'touch-help');
     help.addEventListener('pointerdown', (event) => { event.preventDefault(); this.input.pressTouchPing(true); });
-    this.root.append(stick, interact, dash, ...this.skills.values(), this.ride, here, help);
+    this.root.append(stick, this.act, interact, dash, ...this.skills.values(), this.ride, here, help);
     this.root.addEventListener('contextmenu', (event) => event.preventDefault());
     parent.append(this.root);
   }
@@ -151,11 +124,17 @@ export class TouchControls {
   public setEnabled(enabled: boolean): void {
     if (this.root.hidden === !enabled) return;
     this.root.hidden = !enabled;
-    if (!enabled) { this.release(); this.input.setTouchInteract(false); }
+    if (!enabled) { this.release(); this.input.setTouchInteract(false); this.input.setTouchPrimary(false); }
   }
 
   /** 열린 기술만 보이고 남은 시간만큼 어둡다. */
   public updateSkills(sim: GameSimulation): void {
+    // 큰 버튼에는 지금 누르면 할 일을 적는다.
+    if (performance.now() - this.labelAt > 150) {
+      this.labelAt = performance.now();
+      const { act } = touchPlan(sim, this.input.heading);
+      if (this.act.textContent !== act) { this.act.textContent = act; this.act.classList.toggle('fight', act === '공격'); }
+    }
     const open = skillWaits(sim), riding = sim.player.riding, ride = riding ? '내리기' : '타기';
     this.ride.hidden = !riding && !sim.canRide();
     if (this.ride.textContent !== ride) this.ride.textContent = ride;
@@ -170,6 +149,12 @@ export class TouchControls {
     this.stickPointer = null;
     this.knob.style.transform = '';
     this.input.setTouchMove(0, 0);
+  }
+
+  /** 누르고 있는 동안 이어지는 버튼. */
+  private hold(button: HTMLButtonElement, set: (down: boolean) => void): void {
+    button.addEventListener('pointerdown', (event) => { event.preventDefault(); button.setPointerCapture(event.pointerId); set(true); });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) button.addEventListener(type, () => set(false));
   }
 
   private button(text: string, className: string): HTMLButtonElement {

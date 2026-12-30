@@ -116,7 +116,7 @@ export abstract class HudPrompts extends HudFacilities {
     const prompt = this.prompt;
     if (!prompt) return;
     const key = !isTouchDevice() ? deviceWording(prompt.key)
-      : prompt.key.startsWith('우클릭') ? prompt.key.replace('우클릭', '상호작용') : prompt.key.startsWith('좌클릭') ? '터치' : prompt.key ? '가방' : '';
+      : prompt.key.startsWith('우클릭') ? prompt.key.replace('우클릭', '상호작용') : prompt.key.startsWith('좌클릭') ? '큰 버튼' : prompt.key ? '가방' : '';
     const sig = JSON.stringify([prompt.title, key, prompt.action, prompt.items]);
     if (sig === this.promptSig) return;
     this.promptSig = sig;

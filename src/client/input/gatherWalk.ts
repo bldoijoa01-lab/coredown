@@ -98,7 +98,7 @@ export class GatherWalk {
 
 /** 상호작용 버튼·G 키처럼 가리키는 곳이 없을 때 고를 가장 가까운 채집물. 큰 바위산의 안쪽은 뺀다.
  *  가진 도구로 못 캐는 것은 다른 것이 없을 때만 고른다(착륙지 곁의 광맥이 늘 먼저 잡히지 않게). */
-export function nearestGatherable(sim: GameSimulation, range: number): Step | null {
+export function nearestGatherable(sim: GameSimulation, range: number, facing?: Step): Step | null {
   const p = sim.player, r = Math.ceil(range);
   const known = new Map<TileObjectType, boolean>();
   const can = (object: TileObjectType): boolean => { if (!known.has(object)) known.set(object, sim.canGather(object, p.id)); return known.get(object)!; };
@@ -106,7 +106,9 @@ export function nearestGatherable(sim: GameSimulation, range: number): Step | nu
   for (let y = Math.floor(p.y) - r; y <= Math.floor(p.y) + r; y++) for (let x = Math.floor(p.x) - r; x <= Math.floor(p.x) + r; x++) {
     const far = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y);
     if (far > range || far > gap || !standsOut(sim, x, y, p.layer)) continue;
-    const d = can(sim.world.getTile({ x, y, layer: p.layer }).object) ? far : far + range;
+    // 바라보는 쪽을 알면 등 뒤의 것은 멀게 친다.
+    const turn = facing && far ? (1 - ((x + 0.5 - p.x) * facing.x + (y + 0.5 - p.y) * facing.y) / far) * 1.2 : 0;
+    const d = can(sim.world.getTile({ x, y, layer: p.layer }).object) ? far + turn : far + turn + range;
     if (d > gap) continue;
     best = { x: x + 0.5, y: y + 0.5 }; gap = d;
   }

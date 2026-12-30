@@ -1614,7 +1614,11 @@ body {
 .touch-stick { left:max(14px, env(safe-area-inset-left)); bottom:14px; width:112px; height:112px; border-radius:50%; border:2px solid #9fc4bd88; background:#04101a88; display:flex; align-items:center; justify-content:center; }
 .touch-stick span { width:46px; height:46px; border-radius:50%; background:#9fc4bdcc; pointer-events:none; }
 .touch-controls button { right:max(14px, env(safe-area-inset-right)); border-radius:50%; border:2px solid #9fc4bd99; background:#04101aaa; color:#e6f4f0; font:700 12px system-ui; }
-.touch-interact { bottom:62px; width:74px; height:74px; }
+.touch-act { bottom:62px; width:84px; height:84px; }
+.touch-controls .touch-act { border-color:#ffdb75; background:#4a3d14cc; font-size:16px; }
+.touch-controls .touch-act.fight { border-color:#ff9a7a; background:#5a1f18cc; }
+.touch-controls button:active { filter:brightness(1.5); }
+.touch-controls .touch-interact { bottom:62px; right:calc(max(14px, env(safe-area-inset-right)) + 94px); width:74px; height:74px; }
 .touch-dash { bottom:146px; width:58px; height:58px; }
 .touch-controls .touch-skill { overflow:hidden; border-color:#ffdb75; word-break:keep-all; padding:0; line-height:1.15; }
 .touch-controls .touch-skill[hidden] { display:none; }
@@ -1626,14 +1630,16 @@ body {
 .touch-star { bottom:232px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 72px) !important; }
 .touch-ride { bottom:152px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 272px) !important; }
 .touch-ride[hidden] { display:none; }
-.touch-rush { bottom:72px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 192px) !important; }
+.touch-rush { bottom:72px; width:64px; height:64px; right:calc(max(14px, env(safe-area-inset-right)) + 302px) !important; }
 /* 폰은 index.html에서 화면을 넓게 잡아 PC 배치를 그대로 축소한다. 여기서는 손가락으로 누를 것만 키우고 비켜 놓는다. */
 @media (pointer: coarse) {
   .touch-stick { width:150px; height:150px; }
   .touch-stick span { width:62px; height:62px; }
   .touch-controls button { font-size:14px; }
-  .touch-interact { bottom:66px; width:96px; height:96px; }
-  .touch-dash { bottom:66px; right:calc(max(14px, env(safe-area-inset-right)) + 106px) !important; width:76px; height:76px; }
+  .touch-act { bottom:62px; width:112px; height:112px; }
+  .touch-controls .touch-act { font-size:19px; }
+  .touch-controls .touch-interact { bottom:64px; right:calc(max(14px, env(safe-area-inset-right)) + 122px); width:84px; height:84px; }
+  .touch-dash { bottom:66px; right:calc(max(14px, env(safe-area-inset-right)) + 216px) !important; width:76px; height:76px; }
   /* 16px보다 작으면 iOS가 입력할 때 화면을 확대한 채로 둔다. */
   #hud-root :is(input:not([type=checkbox],[type=range]),select,textarea) { font-size:16px; }
   #hud-root button { touch-action:manipulation; }

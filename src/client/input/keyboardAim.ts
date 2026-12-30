@@ -10,7 +10,7 @@ export const isKeyboardMode = (): boolean => keyboardMode;
 export const setKeyboardMode = (on: boolean): void => { keyboardMode = on; };
 
 export interface Point { readonly x: number; readonly y: number }
-export type KeyAimKind = 'primary' | 'interact' | 'idle';
+export type KeyAimKind = 'primary' | 'interact' | 'idle' | 'skill';
 
 const WEAPON_AIM_RANGE = 9;
 /** 가리키는 곳 없이 채집할 때 찾는 거리. */
