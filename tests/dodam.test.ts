@@ -4,7 +4,7 @@ import { DODAM, GameSimulation, NEW_WORLD_LAYOUT, TileObjectType, deserializeSim
 const start = (seed = 7) => {
   const sim = new GameSimulation(seed, 256, { worldLayout: NEW_WORLD_LAYOUT });
   sim['activateShipBase'](sim.player);
-  sim.day = DODAM.NIGHT; sim.nights!.night = DODAM.NIGHT; sim.timeOfDay = 0.4;
+  sim.day = DODAM.DAY; sim.nights!.night = DODAM.DAY; sim.timeOfDay = 0.4;
   sim['tickDodam'](sim.nights!);
   return sim;
 };
@@ -26,9 +26,9 @@ const toRoom = (sim: GameSimulation) => {
 };
 
 describe('도담 찾기', () => {
-  it('셋째 밤을 준비하는 낮에 신호가 잡히고, 그 전에는 없다', () => {
+  it('100일차 낮에 신호가 잡히고, 그 전에는 없다', () => {
     const sim = new GameSimulation(7, 256, { worldLayout: NEW_WORLD_LAYOUT });
-    sim['activateShipBase'](sim.player); sim.timeOfDay = 0.4; sim.nights!.night = 2;
+    sim['activateShipBase'](sim.player); sim.timeOfDay = 0.4; sim.day = DODAM.DAY - 1;
     sim['tickDodam'](sim.nights!);
     expect(sim.nights!.dodam).toBeUndefined();
     expect(dodamPhase(d(start()))).toBe('trace');

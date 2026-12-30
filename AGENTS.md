@@ -314,7 +314,7 @@ UI 원칙(2026-12-23 사용자 요청): 창은 작게 두어 맵을 덜 가리�
 - 구조선의 첫 배우기는 `talk`다: 서로 다른 사람 `LESSON.HELLO`명을 누르면(`learnTalk`) 장비함이 열린다. 배 안에 나무·풀·바위를 깔지 않는다(사용자 결정). 육각형 채집은 땅에서 `spear` 단계의 말로 알려 준다.
 - 직업의 이름은 `CATS`의 `job`, 고를 때의 말은 `does`다. 스킬의 이름은 `name`이므로 직업을 보일 때 `name`을 쓰지 않는다.
 - 직업 창은 화면을 덮지 않는다(사용자 요청). `jobPanel.view`가 준 곳으로 `renderer.lookAt`이 다가가고, 가장자리만 어두운 `.job-panel` 아래쪽에 카드가 뜬다.
-- 도담 찾기는 `nights.dodam`(`dodam.ts`)에 저장하고 규칙은 `sim/expeditions.ts`의 `tickDodam`이다. 단계는 `dodamPhase`로 묻는다: trace(흔적) → room(관제실) → siege(문을 두드린 뒤 셋·하나·셋) → meet → walk → home. 표식은 `siteMarks`의 `trace`·`door`·`dodam`이고, 도담은 적도 플레이어도 아니라 맞지 않는다. 말은 `starterTask.ts`의 `DODAM_WORDS`와 `cabinTalk.ts`의 `dodam-*`다.
+- 도담 찾기의 신호는 100일차(`DODAM.DAY`, 2026-12-30 사용자 요청)부터 잡힌다. 이미 시작한 월드는 하던 데서 이어진다. `nights.dodam`(`dodam.ts`)에 저장하고 규칙은 `sim/expeditions.ts`의 `tickDodam`이다. 단계는 `dodamPhase`로 묻는다: trace(흔적) → room(관제실) → siege(문을 두드린 뒤 셋·하나·셋) → meet → walk → home. 표식은 `siteMarks`의 `trace`·`door`·`dodam`이고, 도담은 적도 플레이어도 아니라 맞지 않는다. 말은 `starterTask.ts`의 `DODAM_WORDS`와 `cabinTalk.ts`의 `dodam-*`다.
 - 관제실 바닥은 강이나 언덕 위에도 서므로 `terrain.ts`의 `pad`가 그 자리를 평평하게 한다. 만들던 땅 조각을 그만둘 때는 `stage.ts`의 `quit`을 거쳐야 바뀐 땅이 다시 만들어진다.
 
 우주선에서 익히는 채집과 도담의 실종(2026-12-27 사용자 결정 — '떨어진 숲 없애고, 육각형 채집은 우주선에서', '도담이랑 관제를 나누다가 교신이 끊기게'). **위의 '떨어진 숲'·`TRAINING.EXIT`·`SPOTS`·본대까지 걷는 장면은 지금 게임에 없다.**

@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 199, date: '2026-12-30', title: '도담의 신호는 100일차에', items: [
+    '사라진 도담을 찾는 신호가 이제 100일차까지 살아남으면 잡혀요. 이미 찾기 시작한 월드는 하던 데서 이어져요.',
+  ] },
   { id: 198, date: '2026-12-28', title: '제작 화면 설명과 책상 같은 제작대', items: [
     '건물을 고르면 피해·사거리·체력과 연결기가 필요한지 바로 보여요.',
     '재료 칸을 누르면 그 칸이 무엇을 바꾸는지 알려 줘요.',
