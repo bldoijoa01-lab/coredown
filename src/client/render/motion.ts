@@ -38,7 +38,7 @@ export interface EnemyMotion {
 }
 
 /** 종류마다의 걸음 박자. */
-export const GAIT: Record<EnemyKind, number> = { charger: 13, attracted: 9, burrower: 11, flyer: 0, tank: 6, spore: 8, grazer: 9, beast: 12, rockback: 7, spitter: 12, cavebear: 7, frosthorn: 8, magmaw: 7, firemane: 13 };
+export const GAIT: Record<EnemyKind, number> = { charger: 9, attracted: 6, burrower: 9, flyer: 0, tank: 5, spore: 6, grazer: 9, beast: 12, rockback: 7, spitter: 12, cavebear: 7, frosthorn: 8, magmaw: 7, firemane: 13 };
 
 const ROLL_SEC = 0.32;
 

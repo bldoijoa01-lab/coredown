@@ -159,8 +159,30 @@ function drawers(m: Sculpt, x: number, z: number, w: number, d: number, tone: st
 }
 const stool = (m: Sculpt, x: number, z: number, seat: string, leg: string): Sculpt => { for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) m.box(x + i * 0.13, 0, z + j * 0.13, 0.07, 0.36, 0.07, leg); return m.tube(x, 0.35, z, 0.24, 0.24, 0.1, seat, 10); };
 
+/** 제작대의 레벨마다 붙는 살림(2026-12-30 사용자 요청): 쇠 테두리와 선반 → 등불 기둥 → 깃발 줄 → 금장과 빛나는 결정. `half`는 상판의 반 너비, `back`은 뒤 판의 z, `high`는 뒤 판의 꼭대기. */
+function fitted(m: Sculpt, lit: Sculpt, steps: number, half: number, back: number, high: number, front: number): void {
+  if (steps < 1) return;
+  const gilt = steps > 3, rim = gilt ? GOLD : STEEL, tall = high + 0.62;
+  m.as('metal').box(0, DESK - 0.15, front, half * 2, 0.1, 0.06, rim);
+  for (const x of [-half, half]) m.box(x, DESK - 0.17, front - 0.06, 0.12, 0.2, 0.2, rim).box(x, DESK - 0.17, back + 0.1, 0.12, 0.2, 0.2, rim);
+  for (const x of [-0.8, 0.8]) m.box(x * half, DESK, back + 0.02, 0.08, high - DESK, 0.08, rim);
+  m.as('wood').box(0, high, back + 0.1, half * 1.8, 0.07, 0.34, '#7a4d2e');
+  for (const [at, w, h, tone] of [[-0.72, 0.3, 0.26, '#d0a066'], [-0.36, 0.2, 0.18, '#5a8ab0'], [0.1, 0.36, 0.2, '#b0523a'], [0.5, 0.18, 0.3, '#7da07a'], [0.76, 0.22, 0.16, '#d8b04a']] as const) m.box(at * half, high + 0.07, back + 0.1, w, h, 0.22, tone, 0.02);
+  if (steps < 2) return;
+  for (const x of [-half - 0.04, half + 0.04]) {
+    m.as('metal').box(x, 0, back, 0.11, tall, 0.11, gilt ? '#8a6a30' : '#4a5362').box(x, tall - 0.06, back + 0.16, 0.07, 0.06, 0.36, rim).box(x, tall - 0.14, back + 0.3, 0.2, 0.05, 0.2, rim);
+    lit.box(x, tall - 0.36, back + 0.3, 0.15, 0.22, 0.15, '#ffd27a');
+  }
+  if (steps < 3) return;
+  m.as('wood').box(0, tall - 0.08, back, half * 2, 0.07, 0.07, '#7a4d2e').as('cloth');
+  for (let k = 0; k < 7; k++) m.box((k / 6 - 0.5) * half * 1.7, tall - 0.3 + (k % 2) * 0.05, back + 0.03, 0.2, 0.24 - (k % 2) * 0.05, 0.04, k % 2 ? '#e8d8a8' : '#c8543a', 0.02);
+  if (steps < 4) return;
+  m.as('metal').box(0, tall - 0.02, back, 0.5, 0.1, 0.24, GOLD, 0.02);
+  for (const x of [-half - 0.04, half + 0.04]) m.box(x, tall, back, 0.2, 0.12, 0.2, GOLD, 0.03);
+  lit.tube(0, tall + 0.08, back, 0.16, 0.02, 0.44, '#ff7a6a', 6).tube(-0.16, tall + 0.08, back, 0.09, 0.02, 0.24, '#ffa08a', 5).tube(0.16, tall + 0.08, back, 0.09, 0.02, 0.28, '#ffa08a', 5);
+}
 /** 제작소: 나무 작업 책상. 뒤 판에 연장이 걸리고 상판에 도면과 바이스가 있다. */
-function workDesk(): Omit<Model, 'high'> {
+function workDesk(steps: number): Omit<Model, 'high'> {
   const m = s().as('wood');
   desk(m, 0, 0, 2.7, 1.25, '#c98d52', '#7a4d2e', '#9a6238');
   drawers(m, 0.86, 0, 0.7, 0.95, '#93603a', '#b97d48', GOLD);
@@ -175,7 +197,8 @@ function workDesk(): Omit<Model, 'high'> {
     .box(-1.12, DESK, 0.42, 0.3, 0.12, 0.3, IRON).box(-1.12, DESK + 0.12, 0.33, 0.32, 0.17, 0.09, STEEL).box(-1.12, DESK + 0.12, 0.52, 0.32, 0.17, 0.09, STEEL).box(-1.12, DESK - 0.02, 0.68, 0.06, 0.06, 0.2, PALE);
   m.as('wood').box(0.8, DESK, -0.2, 0.7, 0.1, 0.2, '#e0b478').box(0.72, DESK + 0.1, -0.2, 0.6, 0.1, 0.18, '#d0a066');
   stool(m, -0.3, 0.82, '#b97d48', '#7a4d2e').as();
-  return { body: m.done(), lit: s().box(1.15, DESK + 0.08, 0.35, 0.14, 0.2, 0.14, '#ffd27a').done(), lamp: { color: '#ffb35c', radius: 3.6, power: 0.6 } };
+  const lit = s().box(1.15, DESK + 0.08, 0.35, 0.14, 0.2, 0.14, '#ffd27a'); fitted(m, lit, steps, 1.33, -0.6, DESK + 0.79, 0.62); m.as();
+  return { body: m.done(), lit: lit.done(), lamp: { color: '#ffb35c', radius: 3.6, power: 0.6 } };
 }
 /** 옛 저장에서 한 칸으로 남은 제작소. */
 function smallDesk(): Omit<Model, 'high'> {
@@ -184,7 +207,7 @@ function smallDesk(): Omit<Model, 'high'> {
   return { body: m.done(), lit: s().box(0.32, DESK + 0.05, 0.1, 0.12, 0.18, 0.12, '#ffd27a').done(), lamp: { color: '#ffb35c', radius: 3.6, power: 0.6 } };
 }
 /** 고급 제작대: ㄱ자 쇠 책상. 왼쪽 상판에 작은 화덕, 앞에 모루가 있다. */
-function forgeDesk(): Omit<Model, 'high'> {
+function forgeDesk(steps: number): Omit<Model, 'high'> {
   const m = s().as('metal');
   desk(m, 0, -0.75, 2.8, 1.15, '#8792a4', '#4a5362', IRON);
   desk(m, -0.88, 0.55, 1.04, 1.5, '#8792a4', '#4a5362', IRON);
@@ -198,10 +221,11 @@ function forgeDesk(): Omit<Model, 'high'> {
   m.box(0.05, DESK + 0.04, -0.6, 0.3, 0.1, 0.15, STEEL).box(0.05, DESK + 0.04, -0.4, 0.3, 0.1, 0.15, STEEL).box(0.05, DESK + 0.14, -0.5, 0.3, 0.1, 0.15, PALE).box(0.55, DESK + 0.04, -0.45, 0.5, 0.04, 0.05, COAL, 0, 0.3).box(0.55, DESK + 0.04, -0.4, 0.5, 0.04, 0.05, COAL, 0, 0.1);
   // 그루터기 위의 모루.
   m.as('wood').tube(0.6, 0, 0.65, 0.34, 0.32, 0.4, '#8a5a3a', 10).as('metal').box(0.6, 0.4, 0.65, 0.3, 0.12, 0.24, COAL).box(0.6, 0.52, 0.65, 0.62, 0.15, 0.28, STEEL).box(0.98, 0.56, 0.65, 0.2, 0.09, 0.14, STEEL).as();
-  return { body: m.done(), lit: s().box(-0.88, DESK + 0.24, 0.62, 0.62, 0.08, 0.56, '#ff8a3c').box(-0.88, DESK + 0.28, 0.62, 0.34, 0.08, 0.3, '#ffe08a').done(), lamp: { color: '#ffb35c', radius: 4.6, power: 0.7 }, fires: [{ at: [-0.88, DESK + 0.3, 0.62], size: 0.55 }], smoke: [-0.95, 1.6, 0.62] };
+  const lit = s().box(-0.88, DESK + 0.24, 0.62, 0.62, 0.08, 0.56, '#ff8a3c').box(-0.88, DESK + 0.28, 0.62, 0.34, 0.08, 0.3, '#ffe08a'); fitted(m, lit, steps, 1.38, -1.3, DESK + 0.77, -0.17); m.as();
+  return { body: m.done(), lit: lit.done(), lamp: { color: '#ffb35c', radius: 4.6, power: 0.7 }, fires: [{ at: [-0.88, DESK + 0.3, 0.62], size: 0.55 }], smoke: [-0.95, 1.6, 0.62] };
 }
 /** 첨단 제작대: 빛나는 판이 박힌 흰 책상. 화면과 조립 팔이 있다. */
-function eliteDesk(): Omit<Model, 'high'> {
+function eliteDesk(steps: number): Omit<Model, 'high'> {
   const m = s().as('metal'), navy = '#4c5568';
   desk(m, 0, -0.5, 3.7, 1.45, PALE, navy, '#5c7fb8');
   desk(m, -1.36, 0.8, 0.98, 1.1, PALE, navy, '#5c7fb8');
@@ -216,7 +240,8 @@ function eliteDesk(): Omit<Model, 'high'> {
   m.box(-1.36, DESK, 1.0, 0.5, 0.2, 0.36, '#d99a3a').box(-1.36, DESK + 0.14, 1.0, 0.38, 0.1, 0.26, STEEL).box(-1.36, DESK, 0.55, 0.55, 0.06, 0.3, '#7fa3b8').box(-1.32, DESK + 0.06, 0.55, 0.45, 0.06, 0.26, '#a9c4d6');
   // 바퀴 의자.
   m.tube(0.1, 0, 0.85, 0.28, 0.24, 0.07, navy, 8).tube(0.1, 0.07, 0.85, 0.06, 0.06, 0.32, STEEL, 6).tube(0.1, 0.38, 0.85, 0.28, 0.28, 0.12, '#5c7fb8', 10).as();
-  return { body: m.done(), lit: s().box(-0.35, DESK + 0.28, -0.92, 1.08, 0.56, 0.05, '#7fe8ff').box(0.72, DESK + 0.27, -0.92, 0.6, 0.4, 0.05, '#c9a2ff').box(-0.05, DESK + 0.03, -0.25, 1.34, 0.05, 0.58, '#7fe8ff').done(), lamp: { color: '#7fd8ff', radius: 5, power: 0.65 }, fires: [{ at: [0.66, DESK + 0.12, -0.3], size: 0.5, kind: 'ember' }] };
+  const lit = s().box(-0.35, DESK + 0.28, -0.92, 1.08, 0.56, 0.05, '#7fe8ff').box(0.72, DESK + 0.27, -0.92, 0.6, 0.4, 0.05, '#c9a2ff').box(-0.05, DESK + 0.03, -0.25, 1.34, 0.05, 0.58, '#7fe8ff'); fitted(m, lit, steps, 1.83, -1.16, DESK + 0.95, 0.22); m.as();
+  return { body: m.done(), lit: lit.done(), lamp: { color: '#7fd8ff', radius: 5, power: 0.65 }, fires: [{ at: [0.66, DESK + 0.12, -0.3], size: 0.5, kind: 'ember' }] };
 }
 
 function design(object: O, kind: string | undefined, w: number, d: number, frame: number): Omit<Model, 'high'> {
@@ -225,7 +250,7 @@ function design(object: O, kind: string | undefined, w: number, d: number, frame
       body: gear(s(), kind).tube(0, 0, 0, 0.72, 0.62, 0.3, '#b9c4d0', 8).tube(0, 0.3, 0, 0.5, 0.46, 0.35, '#e8eef4', 8).box(0.55, 0, 0.4, 0.3, 0.5, 0.3, '#e07028', 0.03).box(-0.55, 0, 0.4, 0.3, 0.4, 0.3, '#5c6b80', 0.03).done(),
       lit: s().tube(0, 0.62, 0, 0.36, 0.3, 0.5, '#4fe6ff', 8).tube(0, 1.12, 0, 0.3, 0.05, 0.24, '#c8fbff', 8).done(), lamp: { color: '#4bd0ff', radius: 7.4, power: 0.8 }, fires: [{ at: [0, 0.7, 0], size: 1, kind: 'mote', color: '#7fe8ff' }],
     };
-    case O.Workbench: return w === 4 ? eliteDesk() : d === 3 ? forgeDesk() : w === 3 ? workDesk() : smallDesk();
+    case O.Workbench: return w === 4 ? eliteDesk(frame - 4) : d === 3 ? forgeDesk(frame - 3) : w === 3 ? workDesk(frame - 1) : smallDesk();
     case O.Furnace: case O.AlloyFurnace: return {
       body: bricks(s(), 1.1, ['#9b7460', '#8a6454', '#ab8268'], Math.max(1, w), d * 0.85).box(0, 1.05, 0, w * 0.8, 0.25, d * 0.65, '#7a584a', 0.16).tube(w * 0.22, 1.2, -d * 0.15, 0.26, 0.2, 0.95, '#6b4c42', 6).box(0, 0.02, d * 0.41, w * 0.42, 0.62, 0.1, '#3a2a28').done(),
       lit: s().box(0, 0.12, d * 0.43, w * 0.32, 0.46, 0.1, '#ff8a2c', 0.02).box(0, 0.16, d * 0.45, w * 0.18, 0.24, 0.1, '#ffe08a').done(), lamp: { color: '#ff8a38', radius: 4.6, power: 0.85 }, fires: [{ at: [0, 0.1, d * 0.5], size: 0.8 }, { at: [w * 0.22, 2.1, -d * 0.15], size: 0.7, kind: 'ember' }], smoke: [w * 0.22, 2.2, -d * 0.15],

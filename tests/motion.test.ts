@@ -6,7 +6,7 @@ import { stance } from '../src/client/three/cast';
 import { personRig, posePerson } from '../src/client/three/people';
 import { Puppet } from '../src/client/three/rig';
 
-const BEASTS: BeastKey[] = ['charger', 'burrower', 'attracted', 'flyer', 'tank', 'spore', 'grazer', 'beast', 'rockback', 'spitter', 'firemane', 'cavebear', 'frosthorn', 'magmaw', 'mound', 'nest_small', 'nest_medium', 'nest_large', 'drone', 'bag'];
+const BEASTS: BeastKey[] = ['charger', 'charger2', 'charger3', 'burrower', 'attracted', 'flyer', 'tank', 'spore', 'grazer', 'beast', 'rockback', 'spitter', 'firemane', 'cavebear', 'frosthorn', 'magmaw', 'mound', 'nest_small', 'nest_medium', 'nest_large', 'drone', 'bag'];
 
 describe('움직임', () => {
   it('포신은 가까운 쪽으로 돈다', () => {

@@ -38,6 +38,8 @@ export const NIGHT = {
   WAVES_FIRST: [32, 120],
   /** 해가 떠도 남은 적은 이만큼 더 싸우다 물러난다. */
   RETREAT_SECONDS: 60,
+  /** 볕을 쬔 좀비가 쓰러지기까지의 시간. */
+  SUN_SECONDS: 12,
   /** 처음 며칠은 일부러 약하다. */
   GENTLE_NIGHTS: 3,
   NOISE_PER_TILE: 0.015,
@@ -61,7 +63,7 @@ export interface NightAttack {
   readonly nestId: number;
   readonly directionRad: number;
   readonly directionLabel: string;
-  /** 첫날 밤은 이름 없는 약한 돌격형이다. */
+  /** 첫날 밤은 이름 없는 약한 달리는 좀비다. */
   readonly raid: RaidTypeId | null;
   readonly firstTime: boolean;
   /** 소음을 더하기 전, 혼자·보통 난이도의 적 수. */

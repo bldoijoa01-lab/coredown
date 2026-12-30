@@ -7,6 +7,7 @@ import type { EnemyKind } from '../../../core/simulation/entities';
 import type { Stance } from '../../three/cast';
 import { GAIT, HIT_SEC, LUNGE_SEC, easeOutCubic, popScale, turnToward, type EnemyMotion } from '../motion';
 import { beastOf } from './bodies';
+import { zombieLook } from '../../three/zombies';
 import { TILE_PX } from '../pixelSprites';
 import { MARKS, pixelMark, pixelZone } from './pixelMarks';
 import { type EnemyVisual, HITSTOP_SEC, UPRIGHT, type PetVisual } from './shared';
@@ -82,7 +83,7 @@ export abstract class SceneCreatures extends SceneFightEvents {
     }
   }
 
-  /** 멀리서 모양이 헷갈리는 적은 머리 위 표식으로 가른다. 돌격형·비행형은 모양으로 알 수 있어 없다. */
+  /** 멀리서 모양이 헷갈리는 적은 머리 위 표식으로 가른다. 달리는 좀비·좀비 새는 모양으로 알 수 있어 없다. */
   protected drawEnemyMark(g: Graphics, e: EnemyEntity): void {
     if (e.rare) {
       // 빛나는 개체는 머리 위에서 별이 깜빡인다.
@@ -97,7 +98,7 @@ export abstract class SceneCreatures extends SceneFightEvents {
       return;
     }
     if (e.boss || e.wild) return;
-    const x = e.x * TILE_PX, y = e.y * TILE_PX - this.rise(e.x, e.y) - 17 * UPRIGHT * (e.leader || e.den ? 1.6 : 1);
+    const x = e.x * TILE_PX, y = e.y * TILE_PX - this.rise(e.x, e.y) - (e.kind === 'flyer' ? 17 : 25) * UPRIGHT * (e.leader || e.den ? 1.6 : 1);
     if (e.kind === 'burrower') pixelMark(g, x, y, MARKS.dig, 0xd9984a);
     else if (e.kind === 'attracted') pixelMark(g, x, y, MARKS.lure, 0xffe14d);
     else if (e.kind === 'spore') pixelMark(g, x, y, MARKS.spore, 0x74e05a);
@@ -146,18 +147,18 @@ export abstract class SceneCreatures extends SceneFightEvents {
       }
       vis.wasBurrowed = Boolean(e.burrowed);
 
-      const facing = e.facingX >= 0 ? 1 : -1, stance = beastOf(vis.sprite, e.burrowed ? 'mound' : e.kind, e.id, !!(e.boss || e.leader || e.den || e.warden) && !e.burrowed);
+      const facing = e.facingX >= 0 ? 1 : -1, big = !!(e.boss || e.leader || e.den || e.warden) && !e.burrowed, stance = beastOf(vis.sprite, e.burrowed ? 'mound' : zombieLook(e.kind, e.id, big), e.id, big);
       this.moveBody(stance, m, vis.x - fromX, vis.y - fromY, frozen ? 0 : dt, e.kind);
       if (m.lunge > 0 || m.age <= dt || e.prowl === 'aim') stance.heading = e.heading ?? this.toward(sim, e, facing);
       stance.angry = !e.wild || !!e.angrySeconds; stance.ready = e.prowl === 'aim' ? Math.min(1, stance.ready + dt * 3) : Math.max(0, stance.ready - dt * 6);
       if (e.kind === 'tank' && e.heading !== undefined) stance.heading = e.heading;
       const push = (Math.sin(Math.PI * m.lunge / LUNGE_SEC) * 5 - m.hit / HIT_SEC * 2.6) / TILE_PX, px = vis.x + Math.cos(stance.heading) * push, py = vis.y + 0.18 + Math.sin(stance.heading) * push;
       vis.sprite.x = px * TILE_PX;
-      // 비행형은 땅에서 떠 있고 쪼을 때 내려온다.
+      // 좀비 새는 땅에서 떠 있고 쪼을 때 내려온다.
       const lift = e.kind === 'flyer' ? 9 + Math.sin(this.animTime * 4 + e.id) * 2 - Math.max(0, e.attackTimer - e.attackCooldown + 0.3) * 24 : 0;
       vis.sprite.y = py * TILE_PX - lift;
       // 공성 대장은 크고 붉게 보인다.
-      const size = e.hive ? 3.6 : e.den ? 2.2 : e.warden ? 1.7 : e.boss === 'mother' ? 3.2 : e.boss ? 2.4 : e.leader ? 1.7 : e.rare ? 1.35 : 1;
+      const bird = e.kind === 'flyer', size = e.hive ? 2.8 : e.den ? 1.9 : e.warden ? 1.7 : e.boss === 'mother' ? 2.6 : e.boss ? (bird ? 2.4 : 2) : e.leader ? (bird ? 1.7 : 1.45) : e.rare ? 1.35 : 1;
       const pop = popScale(m.age), dent = m.hit / HIT_SEC * 0.16;
       vis.sprite.scale.set(facing * size * (pop.x + dent), size * (pop.y - dent));
       if (e.lv && isAnimal(e.kind) && !vis.tag) { vis.tag = this.animalTag(e.warden ? wardenName(e.kind) : `${e.rare ? '빛나는 ' : ''}${ANIMALS[e.kind].name}`, e.lv); this.crispWorld.addChild(vis.tag); }
@@ -165,7 +166,7 @@ export abstract class SceneCreatures extends SceneFightEvents {
         this.placeAnimalTag(vis.tag, sim, vis.x, vis.y, (e.kind === 'rockback' ? 11 : 6) + (e.rare ? 2 : 0));
       }
       vis.sprite.zIndex = py * 100;
-      vis.sprite.tint = frozen ? 0xff6a6a : e.hurtFlashTimer > 0 ? 0xffb3b3 : e.burnSeconds ? 0xffb070 : e.chillSeconds ? 0x9fd8ff : e.bossPhase === 'stun' || e.bossPhase === 'land' ? 0xfff08a : e.boss === 'queen' ? 0xc99bff : e.boss === 'storm' ? 0x8fd8ff : e.boss === 'colossus' ? 0xb8c4d0 : e.boss === 'mother' ? 0xff6ad5 : e.boss ? 0xff7a5c : e.leader ? 0xff9d7a : e.rare ? 0xffe27a : 0xffffff;
+      vis.sprite.tint = frozen ? 0xff6a6a : e.hurtFlashTimer > 0 ? 0xffb3b3 : e.burnSeconds ? 0xffb070 : e.chillSeconds ? 0x9fd8ff : e.bossPhase === 'stun' || e.bossPhase === 'land' ? 0xfff08a : e.boss === 'queen' ? 0xc99bff : e.boss === 'storm' ? 0x8fd8ff : e.boss === 'colossus' ? 0xb8c4d0 : e.boss === 'mother' ? 0xff6ad5 : e.boss ? 0xffb09a : e.leader ? 0xffd8c4 : e.rare ? 0xffe27a : 0xffffff;
     }
 
     for (const [id, vis] of this.enemyVisuals) {

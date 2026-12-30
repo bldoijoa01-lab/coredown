@@ -31,7 +31,7 @@ describe('도트로 쌓은 몸', () => {
   });
 
   it('적과 동물은 다리와 턱까지 모든 마디에 도트가 있고 너무 무겁지 않다', () => {
-    const kinds: BeastKey[] = ['charger', 'burrower', 'attracted', 'flyer', 'tank', 'spore', 'grazer', 'beast', 'rockback', 'spitter', 'firemane', 'cavebear', 'frosthorn', 'magmaw', 'nest_large'];
+    const kinds: BeastKey[] = ['charger', 'charger2', 'charger3', 'burrower', 'attracted', 'flyer', 'tank', 'spore', 'grazer', 'beast', 'rockback', 'spitter', 'firemane', 'cavebear', 'frosthorn', 'magmaw', 'nest_large'];
     for (const key of kinds) for (const boss of [false, true]) {
       const r = beastRig(key, boss), g = r.geometry, bones = new Set(Array.from({ length: g.getAttribute('position').count }, (_, k) => g.getAttribute('skinIndex').getX(k)));
       expect(bones.size, key).toBe(r.joints.length);

@@ -8,7 +8,7 @@ import { SKIN } from './skins';
  * 벽을 수백 개 세워도 가볍고, 벽돌의 줄눈과 널의 이음매, 구석의 그늘을 도트마다 찍을 수 있다.
  */
 export const BLOCK = 0.05;
-const WIDE = 2048, TALL = 1024;
+const WIDE = 2048, TALL = 1280;
 const pixels = new Uint8Array(WIDE * TALL * 4);
 /** 높이가 비슷한 것끼리 앉는 줄. */
 const STEPS = [1, 2, 3, 4, 6, 8, 11, 16, 22, 32, 48, 72, 110, 160] as const, shelves = new Map<number, { x: number; y: number }>();

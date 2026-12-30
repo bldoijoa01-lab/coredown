@@ -9,7 +9,7 @@ export const ELEVATOR_COST = [
 /** 대습격을 이만큼 이기면 승강기가 나타난다. */
 export const ELEVATOR_TIER = 2;
 export const CAVE_RADIUS = 22;
-/** 채굴기 소음이 이만큼(대·초) 쌓이면 굴착형이 나온다. */
+/** 채굴기 소음이 이만큼(대·초) 쌓이면 땅굴 좀비가 나온다. */
 export const CAVE_NOISE_LIMIT = 180;
 export const CAVE_BURROWERS = 2;
 export const OLD_CHEST_OFFSET = { x: 12, y: -10 } as const;

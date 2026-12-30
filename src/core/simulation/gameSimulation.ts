@@ -244,7 +244,7 @@ export class GameSimulation extends SimEnemies {
         directionLabel: this.threat.upcomingDirectionLabel,
         enemyCount: this.threat.upcomingEnemyCount,
       };
-      const kindDesc = ev.waveNumber >= 3 ? '혼합 군단' : ev.waveNumber === 2 ? '돌격·굴착형' : '돌격형';
+      const kindDesc = ev.waveNumber >= 3 ? '혼합 군단' : ev.waveNumber === 2 ? '달리는 좀비·땅굴 좀비' : '달리는 좀비';
       const modText =
         this.hasPoweredModule('scanner') && this.threat.upcomingNestModifiers.length > 0
           ? ` [${this.threat.upcomingNestModifiers.map((m) => NEST_MODIFIERS[m].displayName).join('·')}]`
@@ -277,7 +277,7 @@ export class GameSimulation extends SimEnemies {
       }
       if (!this.activeWaveInProgress) this.raidEntries = [];
       this.activeWaveInProgress = true;
-      const kindDesc = triggeredWave >= 3 ? '혼합 군단' : triggeredWave === 2 ? '돌격·굴착형' : '돌격형';
+      const kindDesc = triggeredWave >= 3 ? '혼합 군단' : triggeredWave === 2 ? '달리는 좀비·땅굴 좀비' : '달리는 좀비';
       this.emitToast(`웨이브 ${triggeredWave} 습격 시작! (${label} ${raidType ? NAMED_RAIDS[raidType].name : kindDesc} ×${count})`);
       for (const listener of this.waveReachedListeners) {
         listener(triggeredWave);

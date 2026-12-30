@@ -181,7 +181,7 @@ export abstract class SimTurrets extends SimNests {
         const dSq = dx * dx + dy * dy;
         if (kind === 'mortar') {
           if (dSq > range * range || dSq < DEFENSE.MORTAR_MIN ** 2) continue;
-          // 가장 많이 뭉친 곳. 비행형은 덜 친다.
+          // 가장 많이 뭉친 곳. 좀비 새는 덜 친다.
           const crowd = this.enemies.reduce((sum, o) => sum + (o.layer === e.layer && !o.burrowed && Math.hypot(o.x - e.x, o.y - e.y) <= stats.splash! ? (o.kind === 'flyer' ? stats.flyerMult! : 1) : 0), 0);
           if (crowd > toughest) { toughest = crowd; target = e; }
         } else if (kind === 'sniper' || kind === 'laser') {

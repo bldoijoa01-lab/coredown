@@ -247,7 +247,7 @@ export abstract class SimPlacing extends SimIndustry {
       this.threat.addActivity(1.0);
       this.emitToast(
         linked
-          ? `진동 센서 설치 완료! (굴착형 감지 ${BALANCE.VIBRATION_SENSOR_RADIUS}타일 · ${BALANCE.POWER_VIBRATION_SENSOR_WATTS}W)`
+          ? `진동 센서 설치 완료! (땅굴 좀비 감지 ${BALANCE.VIBRATION_SENSOR_RADIUS}타일 · ${BALANCE.POWER_VIBRATION_SENSOR_WATTS}W)`
           : '진동 센서 설치 완료. 중계기/코어 16타일 안에 두어야 작동합니다.',
         p.id,
       );
@@ -258,7 +258,7 @@ export abstract class SimPlacing extends SimIndustry {
       this.threat.addActivity(1.5);
       this.emitToast(
         linked
-          ? `미끼 설비 설치 완료! (끌림형 유인 ${BALANCE.DECOY_BEACON_LURE_RADIUS}타일 · ${BALANCE.POWER_DECOY_BEACON_WATTS}W)`
+          ? `미끼 설비 설치 완료! (불빛 좀비 유인 ${BALANCE.DECOY_BEACON_LURE_RADIUS}타일 · ${BALANCE.POWER_DECOY_BEACON_WATTS}W)`
           : '미끼 설비 설치 완료. 중계기/코어 16타일 안에 두어야 작동합니다.',
         p.id,
       );
