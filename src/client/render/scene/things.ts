@@ -1,6 +1,7 @@
 import { SKILLS } from '../../../core/simulation/skills';
 import { Sprite } from 'pixi.js';
 import { BALANCE, type GameSimulation, type TileCoord } from '../../../core';
+import { zombieLook } from '../../three/zombies';
 import { TILE_PX } from '../pixelSprites';
 import { beastOf } from './bodies';
 import { ScenePeople } from './people';
@@ -107,7 +108,7 @@ export abstract class SceneThings extends ScenePeople {
       let sp = this.carcassSprites.get(c.id);
       if (!sp) {
         sp = new Sprite();
-        beastOf(sp, c.kind, c.id, false, true).heading = (c.id & 1 ? Math.PI : 0) + (c.id % 5 - 2) * 0.16;
+        beastOf(sp, zombieLook(c.kind, c.id), c.id, false, true).heading = (c.id & 1 ? Math.PI : 0) + (c.id % 5 - 2) * 0.16;
         sp.tint = 0xb4aeb0;
         if (c.leader) sp.scale.set(1.6);
         this.actors.addChild(sp);

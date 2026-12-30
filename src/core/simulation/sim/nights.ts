@@ -172,10 +172,10 @@ export abstract class SimNights extends SimUnderground {
       if (n.sent < n.waves && elapsed >= times[n.sent]! && n.hold <= 0) this.sendNightWave(n);
       n.remaining = raiders();
       if (elapsed >= NIGHT.SECONDS && n.sent >= n.waves) {
-        if (n.remaining && elapsed < NIGHT.SECONDS + NIGHT.RETREAT_SECONDS) return this.showNextWave(n, null);
+        if (n.remaining && elapsed < NIGHT.SECONDS + NIGHT.RETREAT_SECONDS) { this.sunburn(); return this.showNextWave(n, null); }
         if (n.remaining) {
           for (let i = this.enemies.length - 1; i >= 0; i--) if (!this.enemies[i]!.isNestGuard && !this.enemies[i]!.nightRoamer) this.enemies.splice(i, 1);
-          this.emitToast('해가 뜨자 남은 적이 물러갔어요.');
+          this.emitToast('해가 뜨자 남은 좀비가 물러갔어요.');
         }
         this.endNight(n);
         return this.showNextWave(n, null);
@@ -186,6 +186,18 @@ export abstract class SimNights extends SimUnderground {
     const seconds = n.started ? Math.max(n.hold, (times[n.sent]! - elapsed) / this.nightPace) : BALANCE.DAY_CYCLE_SECONDS - elapsed + times[0]!;
     const early = this.watching ? DEFENSE.WATCH_WARN : 0;
     this.showNextWave(n, seconds, n.started ? !n.remaining || seconds <= 10 + early : seconds <= NIGHT.WARN_SECONDS + times[0]! + early);
+  }
+
+  /** 해가 뜨면 남은 좀비는 볕에 타들어 간다. 대장과 보스는 버티다가 물러간다. */
+  protected sunburn(): void {
+    const weak = this.enemies.filter((e) => !e.isNestGuard && !e.nightRoamer && !e.leader && !e.boss && e.layer === 0);
+    if (weak.length && !weak.some((e) => e.sunlit)) this.emitToast('해가 떴어요! 남은 좀비가 볕에 타들어 가요.');
+    for (const e of weak) {
+      e.sunlit = true;
+      e.burnSeconds = Math.max(e.burnSeconds ?? 0, 1);
+      e.poisonSeconds = Math.max(e.poisonSeconds ?? 0, 1.5);
+      e.poisonDps = Math.max(e.poisonDps ?? 0, Math.ceil(e.maxHp / NIGHT.SUN_SECONDS));
+    }
   }
 
   /** 경고 배너·화살표·음악이 읽는 값을 다음 차수에 맞춘다. */
@@ -214,7 +226,7 @@ export abstract class SimNights extends SimUnderground {
   }
 
   protected describeAttacks(n: NightState): string {
-    return n.attacks.map((a) => `${a.directionLabel} ${a.raid ? NAMED_RAIDS[a.raid].name : '돌격형'}`).join(', ');
+    return n.attacks.map((a) => `${a.directionLabel} ${a.raid ? NAMED_RAIDS[a.raid].name : '좀비'}`).join(', ');
   }
 
   protected planNight(n: NightState): void {

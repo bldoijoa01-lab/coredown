@@ -5,6 +5,7 @@ import { TRAINING, cabinPart, carAt, cabinThingAt, TileObjectType as O, footprin
 import type { Lamp } from './lamps';
 import { isStacked, markModel, modelOf, type Model } from './models';
 import type { Fire, Halo } from './fires';
+import { buildingLevel } from '../../core/simulation/build';
 import { isPlanted } from './scatter';
 import { solid } from './shade';
 import type { Ground } from './terrain';
@@ -92,6 +93,8 @@ export class Structures {
     if (object === O.CabinWall || object === O.CabinDoor || object === O.CabinThing || object === O.CabinProp) return { kind: cabinLook(coord.x, coord.y - TRAINING.CABIN.y), frame: 0 };
     if (object === O.CabinLocker) return { kind: LOCKER_LOOKS[this.sim.lockerAt(coord.x, coord.y, coord.layer) ?? -1], frame: 0 };
     if (object === O.Core) return { kind: [...new Set(this.sim.focusPicks)].join() || undefined, frame: this.workings.frame(coord, object) };
+    // 제작대는 레벨이 오를 때마다 살림이 붙는다.
+    if (object === O.Workbench) { const mod = this.sim.buildingMod(coord); return { kind: mod?.kind, frame: buildingLevel(object, mod) }; }
     return { kind: this.sim.buildingMod(coord)?.kind, frame: this.workings.frame(coord, object) };
   }
   private object(x: number, y: number): O { const at = { x, y, layer: this.ground.layer }; return this.sim.world.isInBounds(at) ? this.sim.world.getTile(at).object : O.None; }

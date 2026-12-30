@@ -1,15 +1,13 @@
 import type * as THREE from 'three';
 import type { EnemyKind } from '../../core/simulation/entities';
-import type { Bones } from './rig';
-import { Rig } from './rig';
+import { CLAW, INK, LEGS, SIDES, crown, eyes, horn, rig, setGrain, spine } from './beastParts';
+import type { Bones, Rig } from './rig';
 import type { Skin } from './skins';
 import type { Stance } from './cast';
+import { ZOMBIES, ZOMBIE_POSES, type ZombieKey } from './zombies';
 
-export type BeastKey = EnemyKind | 'mound' | 'nest_small' | 'nest_medium' | 'nest_large' | 'drone' | 'bag';
+export type BeastKey = EnemyKind | ZombieKey | 'mound' | 'nest_small' | 'nest_medium' | 'nest_large' | 'drone' | 'bag';
 interface Beast { readonly build: (boss: boolean) => Rig; readonly pose: (b: Bones, s: Stance) => void }
-
-const SIDES = [-1, 1] as const, LEGS = [['FR', -1, 1], ['FL', 1, 1], ['BR', -1, -1], ['BL', 1, -1]] as const;
-const CLAW = '#f0dcc0', INK = '#241824';
 
 interface Legs { readonly wide: number; readonly long: number; readonly high: number; readonly thick: number; readonly coat: string; readonly foot: string; readonly skin: Skin; readonly claws?: number; readonly back?: number; readonly drop?: number }
 /** 무릎이 있는 네 다리. 몸통 마디(`body`) 아래에 단다. */
@@ -22,105 +20,24 @@ function legs(r: Rig, { wide, long, high, thick, coat, foot, skin, claws = 0, ba
     for (let k = 0; k < claws; k++) r.as('plain').limbTo([(k - (claws - 1) / 2) * t * 0.75, -(high - up) + 0.035, t * 1.4 + (f < 0 ? 0.05 : 0)], [(k - (claws - 1) / 2) * t * 0.8, -(high - up) + 0.005, t * 1.4 + 0.075], 0.026, 0.004, CLAW, 4);
   }
 }
-/** 흰자에 또렷한 눈동자, 성난 눈꺼풀. 스스로 빛난다. */
-function eyes(r: Rig, x: number, y: number, z: number, size: number, tone: string, lid: string, pupil = INK): void {
-  for (const m of SIDES) {
-    r.as('lit').box(m * x, y, z, size, size, size * 0.5, tone, 0.004, -m * 0.35);
-    r.as('plain').box(m * x * 0.96, y + size * 0.14, z + size * 0.17, size * 0.4, size * 0.62, size * 0.34, pupil, 0, -m * 0.35).box(m * x, y + size * 0.82, z + size * 0.04, size * 1.35, size * 0.32, size * 0.72, lid, 0.005, -m * 0.35);
-  }
-}
-const horn = (r: Rig, m: number, points: readonly (readonly [number, number, number])[], thick: number, tone: string, skin: Skin = 'plain'): void => {
-  r.as(skin); for (let k = 0; k + 1 < points.length; k++) { const [a, b] = [points[k]!, points[k + 1]!], t = (n: number): number => thick * (1 - n / (points.length - 1) * 0.92); r.limbTo([a[0] * m, a[1], a[2]], [b[0] * m, b[1], b[2]], t(k), t(k + 1), tone, 5); }
-};
-/** 등줄기를 따라 난 가시. */
-const spine = (r: Rig, from: number, to: number, count: number, top: (t: number) => number, high: number, tone: string, skin: Skin = 'plain'): void => {
-  for (let k = 0; k < count; k++) { const t = k / (count - 1), z = from + (to - from) * t, y = top(t), h = high * (0.65 + 0.5 * Math.sin(t * Math.PI)); r.as(skin).limbTo([0, y - 0.05, z], [0, y + h, z - h * 0.5], h * 0.3, 0.005, tone, 4); }
-};
-/** 보스는 뿔 왕관과 어깨 가시를 두른다. */
-const crown = (r: Rig, y: number, z: number, wide: number): void => {
-  for (let k = 0; k < 5; k++) { const a = (k / 4 - 0.5) * 2.4; r.as('metal').limbTo([Math.sin(a) * wide, y, z + Math.cos(a) * wide * 0.4], [Math.sin(a) * wide * 1.45, y + 0.2 + (k % 2 ? 0 : 0.07), z + Math.cos(a) * wide * 0.4 - 0.08], 0.045, 0.006, '#ffcf5a', 4); }
-};
-
-/** 도트로 쌓는 몸. 가시와 발톱은 끝까지 한 도트로 이어진다. 덩치가 크면 도트도 조금 크다. */
-const rig = (dot = 0.04): Rig => { const r = new Rig(); r.dot = dot * grain; r.slim = r.dot * 0.85; return r; };
-/** 크게 그리는 보스는 도트를 잘게 쪼개 둘레와 굵기를 맞춘다. */
-let grain = 1;
-
 const RIGS: Record<BeastKey, Beast['build']> = {
-  // 돌격형: 가시 돋은 붉은 딱지와 여섯 다리, 집게턱.
-  charger: (boss) => {
-    const r = rig(); r.girth = 0.4; r.tall = 0.75;
-    r.bone('body', '', 0, 0.42, 0).as('scale').ball(0, 0.04, -0.06, 0.4, 0.31, 0.42, '#b02c5c', '#5a2140', 12, 8).as('scale').ball(0, 0.1, -0.12, 0.415, 0.27, 0.34, '#c93a68', '#8a2448', 12, 6).as('plain').box(0, 0.32, -0.12, 0.03, 0.05, 0.5, '#6a1c38');
-    for (const [x, z, h] of [[0.2, 0.04, 0.2], [0.24, -0.2, 0.22], [0.1, -0.36, 0.2]] as const) for (const m of SIDES) r.as('plain').limbTo([m * x, 0.26, z], [m * (x + 0.07), 0.3 + h, z - 0.08], 0.05, 0.005, CLAW, 5);
-    r.bone('head', 'body', 0, -0.04, 0.3).as('scale').ball(0, 0, 0.04, 0.25, 0.19, 0.2, '#8f2a50', '#4a1a34', 10, 6); eyes(r, 0.1, 0.0, 0.2, 0.095, '#ff5a4a', '#4a1a30');
-    for (const m of SIDES) { r.bone(`jaw${m}`, 'head', m * 0.1, -0.1, 0.17); horn(r, m, [[0, 0, 0], [0.06, -0.03, 0.12], [-0.03, -0.05, 0.22]], 0.045, '#f0c8a0'); }
-    if (boss) crown(r, 0.16, 0.02, 0.18);
-    for (const m of SIDES) for (let k = 0; k < 3; k++) {
-      const z = 0.16 - k * 0.2, spread = [0.5, 0, -0.5][k]!;
-      r.bone(`leg${k}${m}`, 'body', m * 0.3, -0.06, z).as('scale').limbTo([0, 0, 0], [m * 0.24, 0.13, spread * 0.24], 0.058, 0.05, '#6e2846', 6);
-      r.bone(`shin${k}${m}`, `leg${k}${m}`, m * 0.24, 0.13, spread * 0.24).as('scale').limbTo([0, 0, 0], [m * 0.13, -0.47, spread * 0.16], 0.052, 0.012, '#50203a', 5).as('plain').limbTo([m * 0.1, -0.36, spread * 0.12], [m * 0.14, -0.49, spread * 0.17], 0.03, 0.006, CLAW, 4);
-    }
-    return r;
-  },
-  // 굴착형: 겹친 등판과 파는 발톱, 긴 주둥이.
-  burrower: (boss) => {
-    const r = rig(); r.girth = 0.32; r.tall = 0.7;
-    r.bone('body', '', 0, 0.38, 0).as('hide').ball(0, 0, 0, 0.29, 0.25, 0.44, '#a86a3c', '#6a3c26', 11, 7);
-    for (const [z, k] of [[-0.3, 0.84], [-0.13, 1], [0.05, 1.02], [0.21, 0.9]] as const) r.as('scale').ball(0, 0.04, z, 0.31 * k, 0.26 * k, 0.13, '#c48448', '#7a4a2a', 11, 6);
-    spine(r, 0.24, -0.36, 5, (t) => 0.27 - (t - 0.4) ** 2 * 0.3, 0.17, CLAW);
-    r.bone('head', 'body', 0, 0.02, 0.4).as('hide').ball(0, 0, 0.05, 0.18, 0.16, 0.2, '#b87644', '#7a4a2a', 9, 6).limbTo([0, -0.03, 0.14], [0, -0.07, 0.4], 0.115, 0.05, '#e0b088', 7).as('plain').box(0, -0.06, 0.4, 0.07, 0.06, 0.04, '#5a2a2a'); eyes(r, 0.1, 0.03, 0.18, 0.075, '#ffd24a', '#6a3c26');
-    for (const m of SIDES) r.as('plain').limbTo([m * 0.07, -0.08, 0.28], [m * 0.09, -0.17, 0.35], 0.022, 0.004, '#fff2dc', 4);
-    if (boss) crown(r, 0.12, 0.02, 0.16);
-    legs(r, { wide: 0.2, long: 0.23, high: 0.34, thick: 0.075, coat: '#7a4a30', foot: '#5a3424', skin: 'hide', claws: 3, drop: 0.05 });
-    return r;
-  },
-  // 유인형: 떠다니는 외눈과 촉수.
-  attracted: () => {
-    const r = rig(); r.girth = 0.35; r.tall = 1;
-    r.bone('body', '', 0, 0.78, 0).as('hide').ball(0, 0, 0, 0.36, 0.33, 0.34, '#9a52e0', '#4a2a7a', 12, 8);
-    for (const [x, y, z] of [[0.2, 0.22, -0.12], [-0.22, 0.17, -0.1], [0.05, 0.3, -0.1], [-0.1, 0.26, 0.08]] as const) r.as('lit').ball(x, y, z, 0.06, 0.05, 0.06, '#7fe8ff', undefined, 6, 4);
-    r.bone('head', 'body', 0, 0.0, 0.2).as('plain').ball(0, 0, 0.06, 0.2, 0.2, 0.12, '#f2eaff', '#b8a4e0', 10, 6).as('lit').ball(0, 0, 0.13, 0.105, 0.13, 0.08, '#6af0ff', undefined, 8, 5).as('plain').box(0, -0.075, 0.2, 0.05, 0.15, 0.03, INK, 0.01).as('hide').limbTo([-0.2, 0.15, 0.08], [0.2, 0.15, 0.08], 0.05, 0.05, '#5a3490', 6);
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2 + 0.2, x = Math.cos(a), z = Math.sin(a);
-      r.bone(`arm${k}`, 'body', x * 0.24, -0.2, z * 0.22).as('hide').limbTo([0, 0.04, 0], [x * 0.06, -0.2, z * 0.06], 0.05, 0.036, '#4a3a86', 5);
-      r.bone(`tip${k}`, `arm${k}`, x * 0.06, -0.2, z * 0.06).as('hide').limbTo([0, 0, 0], [x * 0.03, -0.17, z * 0.03], 0.036, 0.016, '#2f5a8a', 5).as('lit').ball(x * 0.03, -0.18, z * 0.03, 0.03, 0.03, 0.03, '#5ff0e8', undefined, 5, 4);
-    }
-    return r;
-  },
-  // 비행형: 깃을 겹친 큰 날개의 올빼미.
+  ...ZOMBIES,
+  // 좀비 새: 깃이 빠지고 갈비뼈가 드러난 새. 등에 혹이 돋았다.
   flyer: (boss) => {
     const r = rig(); r.girth = 0.25; r.tall = 0.6;
-    r.bone('body', '', 0, 0.42, 0).as('fur').ball(0, 0, 0, 0.21, 0.25, 0.24, '#3f7fa8', '#c8b89a', 10, 7);
-    r.bone('head', 'body', 0, 0.22, 0.1).as('fur').ball(0, 0.04, 0, 0.18, 0.16, 0.16, '#4a8cb8', '#2f5f86', 9, 6); eyes(r, 0.085, 0.01, 0.13, 0.1, '#ffd23a', '#1f3f5c'); r.as('plain').limbTo([0, 0.03, 0.14], [0, -0.05, 0.24], 0.045, 0.006, '#f0a050', 4);
-    for (const m of SIDES) horn(r, m, [[0.09, 0.14, 0], [0.15, 0.3, -0.05]], 0.05, '#28506e', 'fur');
+    r.bone('body', '', 0, 0.42, 0).as('fur').ball(0, 0, 0, 0.21, 0.25, 0.24, '#5d6b5e', '#8a8468', 10, 7);
+    r.bone('head', 'body', 0, 0.22, 0.1).as('fur').ball(0, 0.04, 0, 0.18, 0.16, 0.16, '#66745f', '#4a5548', 9, 6); eyes(r, 0.085, 0.01, 0.13, 0.1, '#e6ff5a', '#2a2e28'); r.as('plain').limbTo([0, 0.03, 0.14], [0, -0.05, 0.24], 0.045, 0.006, '#f0a050', 4);
+    r.on('body').as('plain'); for (const y of [-0.1, -0.02, 0.06]) for (const m of SIDES) r.limbTo([m * 0.02, y, 0.235], [m * 0.15, y + 0.03, 0.16], 0.02, 0.012, '#e0d8b8', 4);
+    for (const [x, y, z, s] of [[0.08, 0.22, -0.1, 0.06], [-0.07, 0.18, -0.16, 0.07]] as const) r.as('lit').ball(x, y, z, s, s, s, '#ff5ac8', '#a02a84', 7, 5);
+    r.on('head');
+    for (const m of SIDES) horn(r, m, [[0.09, 0.14, 0], [0.15, 0.3, -0.05]], 0.05, '#3a4238', 'fur');
     if (boss) crown(r, 0.15, -0.02, 0.13);
     for (const m of SIDES) {
-      r.bone(`wing${m}`, 'body', m * 0.16, 0.1, 0).as('fur').box(m * 0.17, -0.02, 0, 0.36, 0.05, 0.26, '#3a76a0', 0.01); for (let k = 0; k < 3; k++) r.box(m * (0.08 + k * 0.11), -0.035, -0.22, 0.1, 0.035, 0.24, k % 2 ? '#2b5a80' : '#64aed0', 0.01);
-      r.bone(`tip${m}`, `wing${m}`, m * 0.34, 0, 0).as('fur').box(m * 0.14, -0.015, 0.01, 0.3, 0.04, 0.2, '#4a8cb8', 0.01); for (let k = 0; k < 4; k++) r.box(m * (0.03 + k * 0.09), -0.03, -0.2 + k * 0.035, 0.08, 0.03, 0.28 - k * 0.04, k % 2 ? '#64aed0' : '#24506f', 0.01, m * k * -0.12);
+      r.bone(`wing${m}`, 'body', m * 0.16, 0.1, 0).as('fur').box(m * 0.17, -0.02, 0, 0.36, 0.05, 0.26, '#525e50', 0.01); for (let k = 0; k < 3; k++) r.box(m * (0.08 + k * 0.11), -0.035, -0.22, 0.1, 0.035, 0.24, k % 2 ? '#3a4238' : '#7c8468', 0.01);
+      r.bone(`tip${m}`, `wing${m}`, m * 0.34, 0, 0).as('fur').box(m * 0.14, -0.015, 0.01, 0.3, 0.04, 0.2, '#66745f', 0.01); for (let k = 0; k < 4; k++) r.box(m * (0.03 + k * 0.09), -0.03, -0.2 + k * 0.035, 0.08, 0.03, 0.28 - k * 0.04, k % 2 ? '#7c8468' : '#333a32', 0.01, m * k * -0.12);
       r.bone(`foot${m}`, 'body', m * 0.08, -0.2, 0.02).as('plain').limbTo([0, 0, 0], [0, -0.12, 0.02], 0.026, 0.02, '#d8a050', 5); for (const x of [-0.04, 0, 0.04]) r.limbTo([0, -0.12, 0.02], [x, -0.15, 0.09], 0.016, 0.005, INK, 4);
     }
-    r.bone('tail', 'body', 0, -0.05, -0.2).as('fur'); for (const x of [-0.08, 0, 0.08]) r.box(x, -0.02, -0.12, 0.08, 0.03, 0.26, x ? '#2b5a80' : '#64aed0', 0.01, x * 2);
-    return r;
-  },
-  // 중장갑: 얼굴부터 등까지 겹친 철판, 뒤에는 물컹한 약점.
-  tank: (boss) => {
-    const r = rig(0.047); r.girth = 0.5; r.tall = 1.1;
-    r.bone('body', '', 0, 0.62, 0).as('hide').ball(0, 0, -0.32, 0.38, 0.36, 0.4, '#d0566e', '#8a3048', 11, 7); for (const [x, y, z] of [[0.2, 0.24, -0.5], [-0.15, 0.28, -0.45], [0.02, 0.12, -0.7], [-0.28, 0.02, -0.52], [0.3, 0.0, -0.45]] as const) r.as('plain').ball(x, y, z, 0.07, 0.07, 0.07, '#ffa0a8', undefined, 6, 4);
-    for (const [z, k] of [[-0.12, 0.98], [0.08, 1.06], [0.28, 1]] as const) r.as('metal').ball(0, 0.02, z, 0.5 * k, 0.46 * k, 0.19, '#8d98a6', '#586272', 12, 8);
-    for (const m of SIDES) for (const z of [-0.12, 0.1, 0.3]) r.as('metal').limbTo([m * 0.4, 0.2, z], [m * 0.56, 0.34, z - 0.04], 0.06, 0.01, '#c8d0da', 5);
-    r.bone('head', 'body', 0, -0.04, 0.44).as('metal').ball(0, 0, 0.05, 0.31, 0.34, 0.2, '#a4b0be', '#66707f', 10, 7).box(0, -0.32, 0.18, 0.2, 0.52, 0.12, '#b8c4d0', 0.03).box(0, 0.12, 0.2, 0.44, 0.09, 0.12, '#7a8492', 0.02).as('hide').limbTo([0, -0.2, 0.22], [0, -0.42, 0.3], 0.08, 0.05, '#6a7484', 7); eyes(r, 0.17, 0.0, 0.21, 0.095, '#ff4a3a', '#4a5260');
-    for (const m of SIDES) horn(r, m, [[0.2, -0.14, 0.16], [0.28, -0.2, 0.36], [0.24, -0.06, 0.54]], 0.06, '#fff0d4');
-    if (boss) crown(r, 0.3, 0, 0.22);
-    legs(r, { wide: 0.3, long: 0.27, high: 0.5, thick: 0.13, coat: '#5c6676', foot: '#48505e', skin: 'hide', claws: 3, drop: 0.12 });
-    return r;
-  },
-  // 포자형: 걸어 다니는 버섯.
-  spore: () => {
-    const r = rig(); r.girth = 0.42; r.tall = 1.05;
-    r.bone('body', '', 0, 0.2, 0).as('hide').tube(0, -0.04, 0, 0.25, 0.2, 0.5, '#c0b070', 9).as('lit').box(-0.09, 0.2, 0.2, 0.08, 0.12, 0.04, '#ffe04a').box(0.09, 0.2, 0.2, 0.08, 0.12, 0.04, '#ffe04a').as('plain').box(-0.085, 0.21, 0.215, 0.035, 0.09, 0.03, INK).box(0.085, 0.21, 0.215, 0.035, 0.09, 0.03, INK).box(0, 0.09, 0.215, 0.18, 0.06, 0.03, '#3a3020'); for (const x of [-0.05, 0.02, 0.07]) r.box(x, 0.11, 0.225, 0.03, 0.04, 0.03, '#fffbe8');
-    r.bone('head', 'body', 0, 0.42, 0).as('hide').ball(0, 0.02, 0, 0.47, 0.34, 0.47, '#8fc42e', '#e8e0a0', 13, 8).as('plain').tube(0, -0.07, 0, 0.3, 0.38, 0.07, '#d8d098', 12);
-    for (const [x, z, s] of [[0.2, 0.22, 0.09], [-0.24, 0.14, 0.1], [0.02, -0.02, 0.1], [0.3, -0.12, 0.08], [-0.16, -0.26, 0.09], [-0.03, 0.36, 0.07]] as const) r.as('lit').ball(x, 0.02 + 0.34 * Math.sqrt(Math.max(0, 1 - (x * x + z * z) / 0.22)), z, s, s * 0.45, s, '#e8ff8a', undefined, 7, 4);
-    for (const m of SIDES) { r.bone(`leg${m}`, 'body', m * 0.12, 0, 0).as('hide').limbTo([0, 0.04, 0], [0, -0.14, 0.01], 0.085, 0.075, '#9a8a54', 7).box(0, -0.2, 0.04, 0.17, 0.08, 0.22, '#7a6c40', 0.02); r.bone(`arm${m}`, 'body', m * 0.22, 0.24, 0.04).as('hide').limbTo([0, 0, 0], [m * 0.13, -0.14, 0.05], 0.05, 0.035, '#a89a60', 6); }
+    r.bone('tail', 'body', 0, -0.05, -0.2).as('fur'); for (const x of [-0.08, 0, 0.08]) r.box(x, -0.02, -0.12, 0.08, 0.03, 0.26, x ? '#3a4238' : '#7c8468', 0.01, x * 2);
     return r;
   },
   // 풀뜯이: 큰 귀와 흰 배, 순한 눈.
@@ -267,22 +184,10 @@ function trot(b: Bones, s: Stance): void {
 }
 
 const POSES: Partial<Record<BeastKey, Beast['pose']>> = {
-  charger: (b, s) => {
-    const m = s.moving, breath = Math.sin(s.time * 3 + s.seed);
-    b.body!.position.y += breath * 0.012 + Math.abs(Math.sin(s.walk)) * 0.04 * m; b.body!.rotation.set(Math.sin(s.walk * 2) * 0.04 * m - s.lunge * 0.35 + s.hit * 0.25, 0, Math.sin(s.walk) * 0.06 * m); b.head!.rotation.x = s.lunge * 0.4;
-    for (const n of SIDES) { b[`jaw${n}`]!.rotation.y = n * (0.12 + Math.sin(s.time * 6 + s.seed) * 0.1 + s.lunge * 0.55); for (let k = 0; k < 3; k++) { const p = s.walk + (k % 2 ? 0 : Math.PI) + (n > 0 ? Math.PI : 0); b[`leg${k}${n}`]!.rotation.set(0, Math.sin(p) * 0.4 * m * -n, Math.max(0, Math.cos(p)) * 0.4 * m * n); b[`shin${k}${n}`]!.rotation.z = Math.max(0, Math.cos(p)) * -0.25 * m * n; } }
-  },
-  attracted: (b, s) => {
-    b.body!.position.y += Math.sin(s.time * 2 + s.seed) * 0.06; b.body!.rotation.x = 0.18 * s.moving - s.lunge * 0.3; b.head!.rotation.set(Math.sin(s.time * 0.9 + s.seed) * 0.12, Math.sin(s.time * 0.7 + s.seed) * 0.2, 0); b.head!.scale.setScalar(1 + s.lunge * 0.25);
-    for (let k = 0; k < 8; k++) { const w = Math.sin(s.time * 3.4 + k * 1.3 + s.seed) * 0.28, a = (k / 8) * Math.PI * 2 + 0.2; b[`arm${k}`]!.rotation.set(w * Math.cos(a) + 0.4 * s.moving - s.lunge * 0.8, 0, -w * Math.sin(a)); b[`tip${k}`]!.rotation.set(w * 1.4 + 0.3 * s.moving, 0, w); }
-  },
+  ...ZOMBIE_POSES,
   flyer: (b, s) => {
     const beat = Math.sin(s.time * 11 + s.seed); b.body!.position.y -= beat * 0.04; b.body!.rotation.x = 0.25 * s.moving + s.lunge * 0.6; b.head!.rotation.x = -0.25 * s.moving; b.tail!.rotation.x = 0.1 + beat * 0.1;
     for (const m of SIDES) { b[`wing${m}`]!.rotation.z = m * (beat * 0.6 + 0.12 + s.lunge * 0.5); b[`tip${m}`]!.rotation.z = m * (Math.sin(s.time * 11 + s.seed - 0.9) * 0.55); b[`foot${m}`]!.rotation.x = 0.5 - s.lunge * 1.4; }
-  },
-  spore: (b, s) => {
-    const m = s.moving, w = Math.sin(s.walk); b.body!.rotation.set(-s.lunge * 0.3, 0, w * 0.1 * m); b.body!.position.y += Math.abs(w) * 0.04 * m; b.head!.scale.set(1 + Math.sin(s.time * 2 + s.seed) * 0.025 + s.lunge * 0.12, 1 - Math.sin(s.time * 2 + s.seed) * 0.03 - s.lunge * 0.2, 1 + Math.sin(s.time * 2 + s.seed) * 0.025 + s.lunge * 0.12); b.head!.rotation.z = -w * 0.06 * m;
-    for (const n of SIDES) { b[`leg${n}`]!.rotation.x = w * n * 0.7 * m; b[`arm${n}`]!.rotation.x = -w * n * 0.6 * m - s.lunge * 1.2; }
   },
   spitter: (b, s) => {
     trot(b, s); const sway = Math.sin(s.time * 1.8 + s.seed); b.tail!.rotation.set(-s.ready * 0.3 + s.lunge * 0.5, 0, sway * 0.1); b.tail2!.rotation.set(s.lunge * 0.5 - s.ready * 0.25, 0, sway * 0.14); b.tail3!.rotation.x = s.lunge * 0.5 + sway * 0.06; b.sac!.scale.setScalar(1 + Math.sin(s.time * 3) * 0.05 + s.ready * 0.35);
@@ -303,12 +208,12 @@ const made = new Map<string, Rig>();
 /** 한 종류의 몸은 한 번만 만들어 함께 쓴다. */
 export function beastRig(key: BeastKey, boss = false): Rig {
   const name = `${key}${boss}`; let r = made.get(name);
-  if (!r) { grain = boss ? 0.72 : 1; made.set(name, r = RIGS[key](boss)); grain = 1; }
+  if (!r) { setGrain(boss ? 0.72 : 1); made.set(name, r = RIGS[key](boss)); setGrain(1); }
   return r;
 }
 /** 처음 만나는 순간 끊기지 않게 한가할 때 하나씩 미리 만든다. */
 export function warmBeasts(): void {
-  const kinds = Object.keys(RIGS) as BeastKey[], todo = [...kinds.map((key) => [key, false] as const), ...kinds.filter((key) => !key.startsWith('nest') && !['mound', 'drone', 'bag', 'grazer'].includes(key)).map((key) => [key, true] as const)];
+  const kinds = Object.keys(RIGS) as BeastKey[], todo = [...kinds.map((key) => [key, false] as const), ...kinds.filter((key) => !key.startsWith('nest') && !['mound', 'drone', 'bag', 'grazer', 'charger2', 'charger3'].includes(key)).map((key) => [key, true] as const)];
   const next = (): void => { const one = todo.shift(); if (one) { void beastRig(one[0], one[1]).geometry; setTimeout(next, 400); } };
   setTimeout(next, 3000);
 }

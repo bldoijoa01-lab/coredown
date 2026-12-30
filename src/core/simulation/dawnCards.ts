@@ -38,7 +38,7 @@ export const CARDS: Record<CardId, CardInfo> = {
   door: { name: '자동문', group: '기지', rarity: 'rare', effect: '우리 팀은 직접 지은 벽을 그냥 지나다녀요. 적은 못 지나가요.' },
   backup: { name: '비상 발전', group: '기지', rarity: 'common', effect: '밤에 전기가 모자라면 기지가 80W를 더 내요. 하룻밤에 90초까지예요.' },
   rearm: { name: '함정 재장전', group: '기지', rarity: 'common', effect: '지뢰가 터진 뒤 그 자리에서 한 번 더 터져요.' },
-  decoy: { name: '미끼 인형', group: '기지', rarity: 'common', effect: '새벽마다 한 사람에 미끼 설비를 1개씩 받아요. 돌격형도 꾀어요.' },
+  decoy: { name: '미끼 인형', group: '기지', rarity: 'common', effect: '새벽마다 한 사람에 미끼 설비를 1개씩 받아요. 달리는 좀비도 꾀어요.' },
   mechanic: { name: '전투 수리공', group: '개척자', rarity: 'common', effect: '렌치 수리량이 2배예요.' },
   marksman: { name: '명사수', group: '개척자', rarity: 'common', effect: '활이 대장에게 주는 피해가 2.5배예요.' },
   phoenix: { name: '불사조', group: '개척자', rarity: 'legend', effect: '사람마다 하루에 한 번, 쓰러질 피해를 받아도 체력 40%로 일어서요.' },

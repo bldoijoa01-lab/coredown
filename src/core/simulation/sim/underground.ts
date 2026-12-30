@@ -340,7 +340,7 @@ export abstract class SimUnderground extends SimOutposts {
     }
   }
 
-  /** 채굴기 소음이 쌓이면 굴착형이 나오고, 옛 광부의 상자를 찾으면 설계도를 얻는다. */
+  /** 채굴기 소음이 쌓이면 땅굴 좀비가 나오고, 옛 광부의 상자를 찾으면 설계도를 얻는다. */
   protected tickCave(dt: number): void {
     const elevator = this.elevator;
     if (!elevator?.open) return;

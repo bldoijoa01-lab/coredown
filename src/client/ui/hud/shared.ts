@@ -88,7 +88,7 @@ export const MINIMAP_TILES = 72;
 /** 지도에 그릴 습격 방향. 밤 습격은 낮부터 오늘 밤의 방향을 모두 보여 준다. */
 export function raidDirections(sim: GameSimulation): { angle: number; name: string }[] {
   const n = sim.nights;
-  if (n?.planned) return n.sent < n.waves ? n.attacks.map((a) => ({ angle: a.directionRad, name: a.raid ? NAMED_RAIDS[a.raid].name : '돌격형' })) : [];
+  if (n?.planned) return n.sent < n.waves ? n.attacks.map((a) => ({ angle: a.directionRad, name: a.raid ? NAMED_RAIDS[a.raid].name : '좀비' })) : [];
   return sim.threat.isWarningActive ? [{ angle: sim.threat.upcomingDirectionRad, name: '' }] : [];
 }
 
@@ -96,7 +96,7 @@ export function raidDirections(sim: GameSimulation): { angle: number; name: stri
 export const tonightBoss = (sim: GameSimulation) => (sim.nights && !sim.nights.great ? bossForNight(sim.nights.night) : null);
 export const nightAttackText = (sim: GameSimulation): string => {
   const boss = tonightBoss(sim);
-  const attacks = (sim.nights?.attacks ?? []).map((a) => `${a.directionLabel} ${a.raid ? NAMED_RAIDS[a.raid].name : '돌격형'}`).join(' + ');
+  const attacks = (sim.nights?.attacks ?? []).map((a) => `${a.directionLabel} ${a.raid ? NAMED_RAIDS[a.raid].name : '좀비'}`).join(' + ');
   return boss ? `보스 ${BOSS_NAMES[boss]} · ${attacks}` : attacks;
 };
 

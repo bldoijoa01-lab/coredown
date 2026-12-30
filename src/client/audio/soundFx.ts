@@ -360,8 +360,8 @@ export class SoundFx {
 
   public playKill(at: Spot | null = null): void {
     this.sound('kill', at, 0.05, () => {
-      if (this.clip('kill')) return;
-      // 껍질이 으스러지고 숨이 빠진다.
+      // 털썩 쓰러지며 앓는 소리가 빠진다.
+      if (this.clip('kill', 0.9, 0.72)) { this.clip('growl', 0.45, 0.5, 0.05); return; }
       this.noiseBurst(0.09, 1500, 0.1, 'bandpass', 0, 500);
       this.noiseBurst(0.2, 700, 0.08, 'lowpass', 0.03, 180);
       this.tone(230, 62, 0.22, 'sawtooth', 0.07, 0.01);
@@ -466,9 +466,9 @@ export class SoundFx {
     });
   }
 
-  /** 곁에 온 놈의 목소리. 벌레 같은 괴물은 쉭쉭거리고 짐승은 으르렁댄다. */
-  public playSnarl(beast: boolean, at: Spot | null = null): void {
-    this.sound('snarl', at, 0.5, () => { this.clip(beast ? 'growl' : 'snarl'); });
+  /** 곁에 온 놈의 목소리. 좀비는 낮게 앓고, 짐승은 으르렁대고, 좀비 새는 쉭쉭거린다. */
+  public playSnarl(voice: 'zombie' | 'beast' | 'bird', at: Spot | null = null): void {
+    this.sound('snarl', at, 0.5, () => { this.clip(voice === 'bird' ? 'snarl' : 'growl', 1, voice === 'zombie' ? 0.54 + Math.random() * 0.16 : 1); });
   }
 
   /** 곁의 풀숲이 바스락 갈라진다. */

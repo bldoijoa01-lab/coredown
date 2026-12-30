@@ -64,6 +64,8 @@ export interface EnemyEntity {
   markSeconds?: number;
   raidTarget?: TileCoord;
   nightRoamer?: boolean;
+  /** 아침 볕에 타는 중. */
+  sunlit?: boolean;
   /** 연습 습격 개체. */
   practice?: boolean;
   readonly id: number;
@@ -144,7 +146,7 @@ export interface EnemyEntity {
   guardAt?: { readonly x: number; readonly y: number; readonly key: string };
 }
 
-/** 포자형이 던진 포자. 땅에 닿으면(fly 0) 독구름이 된다. */
+/** 버섯 좀비가 던진 포자. 땅에 닿으면(fly 0) 독구름이 된다. */
 export interface SporeCloud {
   readonly id: number;
   readonly x: number;

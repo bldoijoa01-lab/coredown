@@ -226,7 +226,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.BarrierModuleItem]: '코어에 달면 방벽이 피해를 대신 받아요.',
   [ItemId.RepairDroneModuleItem]: '코어에 달면 드론이 설비를 스스로 고쳐요.',
   [ItemId.ArmoredConnectorItem]: '벽 속에 숨겨 잘 부서지지 않는 연결기예요. 들고 땅을 눌러 놓아요.',
-  [ItemId.CannonItem]: '범위 공격 포탑이에요. 들고 땅을 눌러 놓아요. 돌진 떼에 강해요.',
+  [ItemId.CannonItem]: '범위 공격 포탑이에요. 들고 땅을 눌러 놓아요. 좀비 떼에 강해요.',
   [ItemId.FrostTurretItem]: '적을 느리게 하는 포탑이에요. 들고 땅을 눌러 놓아요.',
   [ItemId.FlameTurretItem]: '짧은 거리에서 떼를 태우는 포탑이에요. 들고 땅을 눌러 놓아요.',
   [ItemId.SniperTurretItem]: '멀리서 대장과 중장갑을 뚫는 포탑이에요. 들고 땅을 눌러 놓아요.',
@@ -239,7 +239,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.AdvancedBenchItem]: '2단계 제작대예요. 들고 땅을 눌러 놓아요.',
   [ItemId.EliteBenchItem]: '3단계 제작대예요. 들고 땅을 눌러 놓아요.',
   [ItemId.AlloyPlate]: '첨단 시대의 조립기가 만드는 판이에요. 마지막 단계 건물과 장비에 써요.',
-  [ItemId.MortarItem]: '멀리 뭉친 적을 폭격해요. 가까운 적과 비행형에는 약해요.',
+  [ItemId.MortarItem]: '멀리 뭉친 적을 폭격해요. 가까운 적과 좀비 새에는 약해요.',
   [ItemId.LaserItem]: '한 놈을 오래 지질수록 세져요. 보스에 강해요.',
   [ItemId.ShieldTowerItem]: '코어 둘레가 맞으면 잠깐 보호막을 쳐요. 연결기가 닿아야 해요.',
   [ItemId.Backpack]: '착용하면 가방이 20칸 늘고, 코어에서 30칸 넘게 나가 캔 것과 낮 사건 보상이 늘어요. 좋은 옷감일수록 많이 늘어요. 손에 들고 좌클릭해 착용해요.',
@@ -247,7 +247,7 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.SignalBeacon]: '착용하면 H 키나 가방 화면에서 기지로 돌아와요. 2분마다 한 번이에요.',
   [ItemId.RocketBoots]: '착용하면 25% 빨리 걷고 구르기가 1.4배 멀리 가요.',
   [ItemId.GateItem]: '우리만 지나가는 문이에요. 벽 사이에 놓아요.',
-  [ItemId.SpikeTrapItem]: '밟은 적이 다치는 함정이에요. 비행형은 안 밟아요.',
+  [ItemId.SpikeTrapItem]: '밟은 적이 다치는 함정이에요. 좀비 새는 안 밟아요.',
   [ItemId.StickyBogItem]: '밟은 적이 느려지는 늪이에요.',
   [ItemId.StoneThrowerItem]: '가까운 떼에 돌을 던지는 함정이에요. 연결기가 없어도 되고, 적은 밟고 지나가요.',
   [ItemId.SteelWallItem]: `체력 ${BALANCE.STEEL_WALL_MAX_HP}의 벽이에요. 강화 벽을 우클릭해 바꿀 수도 있어요.`,
@@ -291,9 +291,9 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.StormFeather]: '폭풍 날개에게서 채집해요. 무기에 아주 강한 ‘가벼움’ 특성을 줘요.',
   [ItemId.ColossusPlate]: '철갑 거신에게서 채집해요. 무기에 강한 ‘방어’ 특성을 줘요.',
   [ItemId.MotherCore]: '모체에게서 채집해요. 무기에 강한 ‘흡혈’ 특성을 줘요.',
-  [ItemId.Carapace]: '사람이 잡은 벌레나 바위등에게서 채집해요. 옷에 넣으면 독기를 막고, 무기에는 ‘방어’ 특성을 줘요.',
-  [ItemId.VenomSac]: '벌레에게서 가끔, 포자 괴수와 독꼬리에게서 늘 나와요. 옷감으로 넣으면 독기를 막고, 무기에는 ‘독’ 특성을 줘요.',
-  [ItemId.BigBone]: '중장갑 괴수와 공성 대장에게서 채집해요. 무기에 ‘묵직함’ 특성을 줘요.',
+  [ItemId.Carapace]: '사람이 잡은 좀비나 바위등에게서 채집해요. 좀비 몸에 돋은 딱지예요. 옷에 넣으면 독기를 막고, 무기에는 ‘방어’ 특성을 줘요.',
+  [ItemId.VenomSac]: '좀비에게서 가끔, 버섯 좀비와 독꼬리에게서 늘 나와요. 옷감으로 넣으면 독기를 막고, 무기에는 ‘독’ 특성을 줘요.',
+  [ItemId.BigBone]: '중장갑 좀비와 공성 대장에게서 채집해요. 무기에 ‘묵직함’ 특성을 줘요.',
   [ItemId.FineWood]: '나무를 채집하다 보면 가끔 나와요. 더 강한 ‘가벼움’ 특성이에요.',
   [ItemId.FineStone]: '바위를 채집하다 보면 가끔 나와요. 더 강한 ‘묵직함’ 특성이에요.',
   [ItemId.FineCrystal]: '크리스탈을 채집하다 보면 가끔 나와요. 더 강한 ‘뜨거움’ 특성이에요.',
@@ -306,8 +306,8 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.ResearchStationItem]: '재료를 써서 새 기술을 해금해요.',
   [ItemId.ReinforcedWallItem]: `체력 ${BALANCE.REINFORCED_WALL_MAX_HP}의 튼튼한 벽이에요.`,
   [ItemId.ElectricLampItem]: '전력으로 넓게 밝히는 조명이에요.',
-  [ItemId.VibrationSensorItem]: '땅속으로 오는 굴착형을 느리게 하고 끌어내요.',
-  [ItemId.DecoyBeaconItem]: '끌림형 적을 대신 끌어들여요.',
+  [ItemId.VibrationSensorItem]: '땅속으로 오는 땅굴 좀비를 느리게 하고 끌어내요.',
+  [ItemId.DecoyBeaconItem]: '불빛 좀비를 대신 끌어들여요.',
   [ItemId.Shotgun]: '예전 총이에요. 지금은 활이 됐어요.',
   [ItemId.ShotgunAmmo]: '예전 탄약이에요. 지금은 화살이 됐어요.',
   [ItemId.ShockMine]: '예전 지뢰예요. 지금은 없어요.',
@@ -693,31 +693,31 @@ const topics: Entry[] = [
     tips: [['요리에도 같은 작물을 써요. 밤참을 먹고 남은 것으로 만들어요.']],
   }),
   topic('적과 습격', 'nest', '외계 둥지', {
-    what: [['밤이 되면 여기서 습격대가 출발해요. 부수면 괴수 핵을 주고 그 방향의 습격이 없어져요. 다시 생기지 않아요.'], ['큰 둥지일수록 튼튼하고 보상이 많아요.']],
+    what: [['밤이 되면 여기서 좀비가 나와요. 부수면 괴수 핵을 주고 그 방향의 습격이 없어져요. 다시 생기지 않아요.'], ['큰 둥지일수록 튼튼하고 보상이 많아요.']],
   }),
-  topic('적과 습격', 'charger', '돌격형', {
-    what: [['가까운 목표로 곧장 달려와요.']], tips: [['벽으로 막고 ', link(ItemId.CannonItem), '로 쏴요.']],
-    legend: ['charger', '원래는 순한 짐승이었다는 기록이 있다.'],
+  topic('적과 습격', 'charger', '달리는 좀비', {
+    what: [['가까운 목표로 곧장 달려와요. 해가 뜨면 볕에 타서 쓰러져요.']], tips: [['벽으로 막고 ', link(ItemId.CannonItem), '로 쏴요.']],
+    legend: ['charger', '바랜 옷에 이름표가 남아 있다. 읽을 수 있는 것은 하나도 없다.'],
   }),
-  topic('적과 습격', 'burrower', '굴착형', {
+  topic('적과 습격', 'burrower', '땅굴 좀비', {
     what: [['땅속으로 벽 밑을 지나와요.']], tips: [['코어 곁에도 ', link(ItemId.TurretItem), '을 둬요. 냉각 포탑이 붙잡기 좋아요.']],
     legend: ['burrower', '바닥이 조용할 때가 가장 가깝다고 한다.'],
   }),
-  topic('적과 습격', 'attracted', '끌림형', {
+  topic('적과 습격', 'attracted', '불빛 좀비', {
     what: [['설비에 끌려와 달라붙어요.']], tips: [['바깥쪽에 ', link(ItemId.TurretItem), '을 둬서 먼저 맞게 해요.']],
     legend: ['attracted', '빛을 먹으러 오는 것이 아니라 그리워서 온다는 말이 있다.'],
   }),
-  topic('적과 습격', 'flyer', '비행형', {
+  topic('적과 습격', 'flyer', '좀비 새', {
     what: [[`벽과 울타리를 넘어와 포탑을 쪼고 물러나요.`], ['전기 울타리는 닿지 않아요.']],
     tips: [[link(ItemId.TurretItem), '을 서로 가까이 두고 ', link(ItemId.Bow), '로 떨어뜨려요.']],
-    legend: ['flyer', '이 행성의 새는 땅에 내려앉은 적이 없다고 한다.'],
+    legend: ['flyer', '둥지 곁에서 잠든 새는 다시 날 때 울지 않는다고 한다.'],
   }),
-  topic('적과 습격', 'tank', '중장갑', {
+  topic('적과 습격', 'tank', '중장갑 좀비', {
     what: [['앞에서 맞으면 피해가 4분의 1만 들어가고, 벽을 아주 빨리 부숴요.'], ['몸을 천천히 돌려서 뒤로 돌아갈 틈이 있어요.']],
     tips: [['한 명이 앞에서 끌고 다른 사람이 뒤를 쳐요.'], ['티타늄 날 무기와 저격 포탑은 앞판도 뚫어요.']],
-    legend: ['tank', '등에 난 틈은 태어날 때부터 있던 것이 아니라고 한다.'],
+    legend: ['tank', '두른 철판에 배의 등록 번호가 있다. 어느 명단에도 없는 번호다.'],
   }),
-  topic('적과 습격', 'spore', '포자형', {
+  topic('적과 습격', 'spore', '버섯 좀비', {
     what: [['멀리서 독 포자를 던져요. 떨어질 자리가 먼저 보여요.'], [`독구름 안에서는 조금씩 다쳐요. 죽은 자리에도 구름이 남아요.`]],
     tips: [['폭발로 흩을 수 있어요.']],
     legend: ['spore', '구름이 걷힌 자리에는 이듬해 꽃이 핀다고 한다.'],
@@ -749,7 +749,7 @@ const topics: Entry[] = [
     from: [['고장 난 승강기를 한 번 고치면 팀이 계속 써요: ', ...cost(ELEVATOR_COST)]],
     uses: [['티타늄 광맥, 발광 버섯, 옛 광부의 상자']],
     tips: [...([[link(ItemId.TorchItem), '을 챙겨요.']]),
-      ['채굴기 소음이 쌓이면 ', goto('burrower', '굴착형'), '이 나오고, 지하를 비워 두면 지상으로 올라와요.']],
+      ['채굴기 소음이 쌓이면 ', goto('burrower', '땅굴 좀비'), '가 나오고, 지하를 비워 두면 지상으로 올라와요.']],
   }),
   topic('원정지', 'site-deep', '지하 2층 검은 굴', {
     what: [['지하 1층 승강기의 남동쪽에 깊은 갱도가 있어요. 그 아래예요.'], ['넓고 캄캄하고, 재료와 동물이 모두 Lv6부터예요. 갱도에서 멀면 Lv7이에요. 짓는 것은 횃불만 돼요.']],

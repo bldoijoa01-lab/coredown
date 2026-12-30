@@ -212,7 +212,7 @@ function baseYields(kind: EnemyKind, leader: boolean, boss?: BossKind): Yield[] 
 }
 
 export const CARCASS_NAMES: Record<EnemyKind, string> = {
-  charger: '돌격 벌레', burrower: '땅굴 벌레', attracted: '배회 벌레', flyer: '비행 벌레', tank: '중장갑 괴수', spore: '포자 괴수', grazer: ANIMALS.grazer.name, beast: ANIMALS.beast.name, rockback: ANIMALS.rockback.name, spitter: ANIMALS.spitter.name, firemane: ANIMALS.firemane.name, cavebear: ANIMALS.cavebear.name, frosthorn: ANIMALS.frosthorn.name, magmaw: ANIMALS.magmaw.name,
+  charger: '달리는 좀비', burrower: '땅굴 좀비', attracted: '불빛 좀비', flyer: '좀비 새', tank: '중장갑 좀비', spore: '버섯 좀비', grazer: ANIMALS.grazer.name, beast: ANIMALS.beast.name, rockback: ANIMALS.rockback.name, spitter: ANIMALS.spitter.name, firemane: ANIMALS.firemane.name, cavebear: ANIMALS.cavebear.name, frosthorn: ANIMALS.frosthorn.name, magmaw: ANIMALS.magmaw.name,
 };
 
 export const carcassName = (c: Pick<Carcass, 'kind' | 'leader' | 'boss' | 'how' | 'rare'>): string =>

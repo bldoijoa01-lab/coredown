@@ -91,7 +91,7 @@ export abstract class SimSpawning extends SimPower {
     return enemy;
   }
 
-  /** 둥지·웨이브 수에 영향을 주지 않는 약한 돌격형 2마리. 시작하지 못하면 false. */
+  /** 둥지·웨이브 수에 영향을 주지 않는 약한 달리는 좀비 2마리. 시작하지 못하면 false. */
   public startPracticeRaid(playerId?: string): boolean {
     const core = this.coreCoord;
     if (!core || this.phase !== GamePhase.ActiveDefense) {
@@ -113,7 +113,7 @@ export abstract class SimSpawning extends SimPower {
       enemy.practice = true;
       enemy.hp = Math.ceil(enemy.hp / 2);
     }
-    this.emitToast('연습 습격 시작! 약한 돌격형 2마리가 옵니다.');
+    this.emitToast('연습 습격 시작! 약한 달리는 좀비 2마리가 옵니다.');
     return true;
   }
 

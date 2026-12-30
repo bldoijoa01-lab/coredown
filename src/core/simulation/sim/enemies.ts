@@ -214,11 +214,11 @@ export abstract class SimEnemies extends SimClimate {
 
       if (e.kind === 'burrower') {
         const infraCoord = (e.raid === 'tunnel' ? this.findNearestSupplyChest(e.x, e.y, e.layer) : null) ?? this.findNearestInfraTarget(e.x, e.y, e.layer);
-        // 지하의 굴착형은 설비가 없으면 승강기로 가고, 닿으면 지상으로 올라온다.
+        // 지하의 땅굴 좀비는 설비가 없으면 승강기로 가고, 닿으면 지상으로 올라온다.
         const shaft = e.layer < 0 ? this.elevator : null;
         if (shaft && Math.hypot(shaft.x + 0.5 - e.x, shaft.y + 1.5 - e.y) < 1.6 && !alivePlayers.some((pl) => pl.layer < 0)) {
           e.layer = 0;
-          this.emitToast('⚠ 굴착형이 승강기를 타고 지상으로 올라왔어요!');
+          this.emitToast('⚠ 땅굴 좀비가 승강기를 타고 지상으로 올라왔어요!');
         }
         const unwatched = shaft !== null && !alivePlayers.some((pl) => pl.layer === e.layer);
         const fallback = shaft && e.layer < 0 ? { x: shaft.x, y: shaft.y + 1 } : this.coreCoord;
@@ -428,7 +428,7 @@ export abstract class SimEnemies extends SimClimate {
     }
   }
 
-  /** 비행형·중장갑·포자형. 습격·둥지·배회·원정지 어디서든 같은 규칙으로 움직인다. */
+  /** 좀비 새·중장갑·버섯 좀비. 습격·둥지·배회·원정지 어디서든 같은 규칙으로 움직인다. */
   protected tickSpecialEnemy(e: EnemyEntity, dt: number, speed: number, damage: number, alive: readonly PlayerState[]): void {
     const home = e.guardAt ?? (e.isNestGuard ? this.nests.find((n) => n.id === e.homeNestId) : undefined);
     const outside = (p: PlayerState): boolean => this.world.getTile(p.currentTileCoord).biome !== BiomeType.LandingPlains;
@@ -527,7 +527,7 @@ export abstract class SimEnemies extends SimClimate {
     else if (free(e.x + dy * side, e.y - dx * side)) { e.x += dy * side; e.y -= dx * side; }
   }
 
-  /** 비행형이 노리는 포탑과 발전 설비 중 가장 가까운 것. */
+  /** 좀비 새가 노리는 포탑과 발전 설비 중 가장 가까운 것. */
   protected findNearestPerch(e: EnemyEntity): TileCoord | null {
     let best: TileCoord | null = null;
     let bestDist = Infinity;

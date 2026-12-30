@@ -117,7 +117,7 @@ export class NightWatch {
     const open = Math.min(1, e.age / 0.5) * (e.gone ? 1 - e.gone / 0.25 : 1) * blink;
     if (open <= 0.02) return;
     // 도트 하나(px)에 맞춰 천천히 좌우로 흔들린다.
-    const u = 2.1 * e.size, x = Math.round((e.x * TILE_PX + Math.sin(e.age * 0.7 + e.seed) * 2.5) / 0.6) * 0.6, y = e.y * TILE_PX - up - 7 * UPRIGHT * e.size, tone = e.seed % 4 ? 0xff5a4a : 0xffc23a;
+    const u = 2.1 * e.size, x = Math.round((e.x * TILE_PX + Math.sin(e.age * 0.7 + e.seed) * 2.5) / 0.6) * 0.6, y = e.y * TILE_PX - up - 12 * UPRIGHT * e.size, tone = e.seed % 4 ? 0xff5a4a : 0xffc23a;
     g.ellipse(x, y, u * 5, u * 2.6).fill({ color: tone, alpha: 0.12 * open });
     for (const m of [-1, 1]) {
       const w = u * 1.9, h = u * 1.6 * open, cx = x + m * u * 1.75;

@@ -1,3 +1,4 @@
+import { isAnimal } from '../../../core/simulation/wildlife';
 import { SURVIVAL_FX } from '../../../core/simulation/skills';
 import {
   BALANCE,
@@ -286,7 +287,7 @@ export abstract class SceneOverlays extends SceneThings {
       if (e.layer === sim.player.layer && e.hp < e.maxHp) {
         const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp));
         const bx = e.x * TILE_PX - 7;
-        const by = e.y * TILE_PX - this.rise(e.x, e.y) - 14 * UPRIGHT * (e.boss || e.den || e.hive ? 2 : e.leader || e.warden ? 1.6 : 1);
+        const by = e.y * TILE_PX - this.rise(e.x, e.y) - (e.kind === 'flyer' || isAnimal(e.kind) ? 14 : 21) * UPRIGHT * (e.boss || e.den || e.hive ? 2 : e.leader || e.warden ? 1.6 : 1);
         this.hpBarGraphics.rect(bx, by, 14, 2.5).fill({ color: 0x000000, alpha: 0.78 });
         this.hpBarGraphics.rect(bx + 0.5, by + 0.5, 13 * ratio, 1.5).fill({ color: 0xff5252, alpha: 1 });
       }

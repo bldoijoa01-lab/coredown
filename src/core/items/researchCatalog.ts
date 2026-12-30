@@ -30,7 +30,7 @@ export const RESEARCH_CATALOG: readonly TechDefinition[] = [
   {
     id: 'fortified_defense',
     displayName: '강화 방벽·대응 센서',
-    summary: '고내구 강화 벽, 굴착형 감지 진동 센서, 끌림형 유인 미끼 설비를 해금합니다.',
+    summary: '고내구 강화 벽, 땅굴 좀비 감지 진동 센서, 불빛 좀비 유인 미끼 설비를 해금합니다.',
     cost: [
       { id: ItemId.IronIngot, count: 8 },
       { id: ItemId.MechanicalPart, count: 4 },
