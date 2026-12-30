@@ -7,6 +7,9 @@ export interface UpdateNote {
 }
 
 export const UPDATE_NOTES: readonly UpdateNote[] = [
+  { id: 200, date: '2026-12-30', title: '도담의 신호는 100일차에', items: [
+    '사라진 도담을 찾는 신호가 이제 100일차까지 살아남으면 잡혀요. 이미 찾기 시작한 월드는 하던 데서 이어져요.',
+  ] },
   { id: 199, date: '2026-12-30', title: '여러 번 눌러 채집 예약하기', items: [
     '채집 칸을 누른 만큼 예약돼요. 목재를 세 번 누르면 목재 셋을 차례로 캐요.',
     '서로 다른 재료도 누른 순서대로 이어서 캐요.',

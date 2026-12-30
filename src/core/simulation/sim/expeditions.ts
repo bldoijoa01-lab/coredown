@@ -616,7 +616,7 @@ export abstract class SimExpeditions extends SimRocket {
   protected tickDodam(n: NightState): void {
     const d = n.dodam;
     if (!d) {
-      if (n.night >= DODAM.NIGHT && !this.isNight() && this.nextDodam(n, 0)) this.emitToast('함선 AI · 규칙적인 신호를 잡았습니다. 셋, 하나, 셋. 지도(M)에 표시합니다.');
+      if (this.day >= DODAM.DAY && !this.isNight() && this.nextDodam(n, 0)) this.emitToast('함선 AI · 규칙적인 신호를 잡았습니다. 셋, 하나, 셋. 지도(M)에 표시합니다.');
       return;
     }
     const phase = dodamPhase(d);
