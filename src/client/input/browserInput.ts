@@ -42,6 +42,11 @@ export class BrowserInput {
   private touchInteractHeld = false;
   private touchInteractQueued = false;
   private touchMove = { x: 0, y: 0 };
+  private touchPrimaryHeld = false;
+  /** 화면을 짚은 자리는 짚고 있는 동안만 겨눈다. 떼면 다시 걷는 쪽을 본다(폰·태블릿). */
+  private tapQueued = false;
+  public touchAim: ((facing: { x: number; y: number }, kind: KeyAimKind, moving: boolean) => { x: number; y: number }) | null = null;
+  public get heading(): { x: number; y: number } { return this.facing; }
   private selectedSlot = 0;
 
   private pointerClientX = 0;
@@ -100,6 +105,10 @@ export class BrowserInput {
   public pressTouchDash(): void { this.dashQueued = true; }
   public pressTouchRide(): void { this.hotkeys.ridePressed = true; }
   public pressTouchSkill(id: SkillId): void { this.skillQueued = id; this.skillByTouch = true; }
+  public setTouchPrimary(down: boolean): void {
+    if (down && !this.touchPrimaryHeld) this.primaryPressedQueued = true;
+    this.touchPrimaryHeld = down;
+  }
   public setTouchInteract(down: boolean): void {
     if (down && !this.touchInteractHeld) this.touchInteractQueued = true;
     this.touchInteractHeld = down;
@@ -209,6 +218,7 @@ export class BrowserInput {
       this.keyPrimaryHeld = false;
       this.keyInteractHeld = false;
       this.touchInteractHeld = false;
+      this.touchPrimaryHeld = false;
       this.touchMove = { x: 0, y: 0 };
     };
 
@@ -234,6 +244,7 @@ export class BrowserInput {
         this.primaryHeld = true;
         this.primaryPressedQueued = true;
         this.primaryPointer = e.pointerId;
+        this.tapQueued = true;
       } else if (e.button === 1) {
         e.preventDefault();
         this.hotkeys.pingPressed = true;
@@ -295,7 +306,7 @@ export class BrowserInput {
     fallbackAimX: number,
     fallbackAimY: number,
     keyAim?: (facing: { x: number; y: number }, kind: KeyAimKind) => { x: number; y: number },
-  ): { input: PlayerInputState; hotkeys: HudHotkeys; touchInteract: boolean } {
+  ): { input: PlayerInputState; hotkeys: HudHotkeys } {
     let moveX = 0;
     let moveY = 0;
     if (this.keysDown.has('KeyA') || this.keysDown.has('ArrowLeft')) moveX -= 1;
@@ -313,10 +324,14 @@ export class BrowserInput {
     if (this.touchMove.x || this.touchMove.y) { moveX = this.touchMove.x; moveY = this.touchMove.y; }
 
     if (moveX || moveY) this.facing = { x: moveX, y: moveY };
-    const kind: KeyAimKind = this.keyInteractQueued || this.keyInteractHeld ? 'interact'
-      : this.keyPrimaryHeld || this.primaryPressedQueued || this.skillQueued ? 'primary' : 'idle';
+    const kind: KeyAimKind = this.keyInteractQueued || this.keyInteractHeld || this.touchInteractQueued || this.touchInteractHeld ? 'interact'
+      : this.skillQueued && this.skillByTouch ? 'skill' : this.keyPrimaryHeld || this.touchPrimaryHeld || this.primaryPressedQueued || this.skillQueued ? 'primary' : 'idle';
 
-    const aim = keyAim && (isKeyboardMode() || (this.skillQueued && this.skillByTouch)) ? keyAim(this.facing, kind) : this.hasPointer
+    // 버튼을 누르면 화면을 짚은 자리보다 버튼이 먼저다.
+    const byButton = this.touchPrimaryHeld || this.touchInteractQueued || this.touchInteractHeld || this.skillByTouch && !!this.skillQueued;
+    const tapping = !byButton && (this.primaryPointer !== null || this.tapQueued);
+    this.tapQueued = false;
+    const aim = this.touchAim && !tapping && !isKeyboardMode() ? this.touchAim(this.facing, kind, !!(moveX || moveY)) : keyAim && isKeyboardMode() ? keyAim(this.facing, kind) : this.hasPointer
       ? screenToWorld(this.pointerClientX, this.pointerClientY)
       : { x: fallbackAimX, y: fallbackAimY };
 
@@ -327,7 +342,7 @@ export class BrowserInput {
       aimWorldY: aim.y,
       dashPressed: this.dashQueued,
       ...(this.skillQueued ? { skillPressed: this.skillQueued } : {}),
-      primaryHeld: this.primaryHeld || this.keyPrimaryHeld,
+      primaryHeld: this.primaryHeld || this.keyPrimaryHeld || this.touchPrimaryHeld,
       primaryPressed: this.primaryPressedQueued,
       interactPressed: this.interactQueued || this.keyInteractQueued || this.touchInteractQueued,
       interactHeld: this.rightHeld || this.keyInteractHeld || this.touchInteractHeld,
@@ -339,7 +354,6 @@ export class BrowserInput {
     this.dashQueued = false;
     this.skillQueued = null;
     this.primaryPressedQueued = false;
-    const touchInteract = this.touchInteractQueued;
     this.touchInteractQueued = false;
     this.interactQueued = false;
     this.keyInteractQueued = false;
@@ -363,7 +377,7 @@ export class BrowserInput {
     this.hotkeys.ridePressed = false;
     this.hotkeys.escape = false;
 
-    return { input, hotkeys, touchInteract };
+    return { input, hotkeys };
   }
 
   public dispose(): void {
