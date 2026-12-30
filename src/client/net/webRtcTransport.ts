@@ -1,4 +1,4 @@
-import type { FocusKind } from '../../core';
+import type { FocusKind, GatherPick } from '../../core';
 import type { AbilityId } from '../../core';
 import type { ResearchId } from '../../core';
 import type { Forge } from '../../core';
@@ -617,8 +617,8 @@ export class WebRtcHostTransport implements IGameTransport {
     this.sim.cancelOrder(buildingId);
   }
 
-  public requestPickGather(itemId: ItemId): void {
-    this.sim.pickGather(itemId);
+  public requestPickGather(itemId: ItemId, how?: GatherPick): void {
+    this.sim.pickGather(itemId, undefined, how);
   }
 
   public requestUpgradeCore(): void {
@@ -1111,8 +1111,8 @@ export class WebRtcClientTransport implements IGameTransport {
     this.sendAction({ type: 'cancel_order', buildingId });
   }
 
-  public requestPickGather(itemId: ItemId): void {
-    this.sendAction({ type: 'pick_gather', itemId });
+  public requestPickGather(itemId: ItemId, how?: GatherPick): void {
+    this.sendAction({ type: 'pick_gather', itemId, how });
   }
 
   public requestUpgradeCore(): void {

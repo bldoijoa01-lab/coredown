@@ -49,6 +49,8 @@ import {
   type GatherState,
   type GotCount,
   type Yield,
+  plannedOf,
+  type GatherPick,
 } from '../gathering';
 import { DIGGABLE, NATURAL_ROCK, glitterLoot, hiddenIn, roomCenters, roomLoot } from '../mountain';
 import { createTileWithObject, getObjectDefinition } from '../../world/worldGenerator';
@@ -188,7 +190,7 @@ export abstract class SimGathering extends SimCore {
 
   protected beginGather(p: PlayerState, carcass: number | null, tile: TileCoord | null, object: TileObjectType, seconds: number): void {
     this.closeModals(p.id);
-    p.gather = { carcass, tile, object, pick: null, got: this.gotOf(carcass, tile, object), base: seconds, left: seconds, total: seconds, x: p.x, y: p.y, hp: p.hp };
+    p.gather = { carcass, tile, object, pick: null, queue: [], got: this.gotOf(carcass, tile, object), base: seconds, left: seconds, total: seconds, x: p.x, y: p.y, hp: p.hp };
   }
 
   /** 이미 챙긴 수. */
@@ -198,34 +200,59 @@ export abstract class SimGathering extends SimCore {
     return known?.object === object ? { ...known.got } : {};
   }
 
-  /** 채집 창에서 누른 칸의 재료를 캐기 시작한다. */
-  public pickGather(id: ItemId, playerId = this.localPlayerId): boolean {
+  /** 채집 창에서 누른 칸의 재료를 예약한다. 누를 때마다 하나씩 쌓이고, 쉬고 있었으면 바로 캐기 시작한다. */
+  public pickGather(id: ItemId, playerId = this.localPlayerId, how: GatherPick = 'one'): boolean {
     this.guideFlags.add('gathered');
-    const g = this.getPlayer(playerId)?.gather;
-    const items = g && this.gatherInfo(g, playerId)?.items, y = items && sureOf(items).find((o) => o.id === id && leftOf(o, g.got) > 0);
-    if (!g || !items || !y || g.pick === id || this.making(playerId)) return false;
+    const p = this.getPlayer(playerId), g = p?.gather;
+    if (!p || !g || this.making(playerId)) return false;
+    if (how === 'drop') {
+      const at = g.queue.lastIndexOf(id);
+      if (at >= 0) g.queue = g.queue.filter((_, i) => i !== at);
+      else if (g.pick === id) this.nextQueued(p);
+      else return false;
+      return true;
+    }
+    const y = sureOf(this.gatherInfo(g, playerId)?.items ?? []).find((o) => o.id === id), planned = plannedOf(g, id);
+    if (!y) return false;
+    // 마르지 않는 광맥은 있는 만큼보다 더 예약할 수 있다.
+    const room = Math.min(GATHER.QUEUE_MAX - g.queue.length - Number(g.pick !== null), g.tile && this.isEndless(g.object) ? Infinity : leftOf(y, g.got) - planned);
+    if (room <= 0) return false;
     const lock = this.gatherLock(y, playerId);
     if (lock?.endsWith('칸')) { this.emitToast(`${getItemDefinition(id).displayName}: 스킬 창에서 ${lock.slice(0, -2)}을(를) 배워야 캘 수 있어요.`, playerId); return false; }
     if (lock) { this.emitToast(`${getItemDefinition(id).displayName}: ${lock}${/[삽칼]$/.test(lock) ? '이' : '가'} 있어야 캘 수 있어요. C의 ‘골라 만들기’에서 만들어요.`, playerId); return false; }
-    g.pick = id;
-    g.left = g.total = unitSeconds(g.base);
+    g.queue = [...g.queue, ...Array<ItemId>(how === 'one' ? 1 : Math.min(room, y.count)).fill(id)];
+    if (g.pick === null) this.nextQueued(p);
     return true;
   }
 
-  /** 창이 열린 채 다시 우클릭하면 앞의 칸부터 차례로 캔다. */
-  protected pickNext(p: PlayerState): void {
+  /** 예약한 것 가운데 다음 것을 캐기 시작한다. 그사이 팀원이 챙겼거나 도구가 없어진 것은 건너뛴다. */
+  protected nextQueued(p: PlayerState): void {
     const g = p.gather;
-    if (!g || g.pick !== null) return;
+    if (!g) return;
+    const items = sureOf(this.gatherInfo(g, p.id)?.items ?? []);
+    const at = g.queue.findIndex((id) => items.some((y) => y.id === id && leftOf(y, g.got) > 0 && !this.gatherLock(y, p.id)));
+    g.pick = at < 0 ? null : g.queue[at]!;
+    g.queue = at < 0 ? [] : g.queue.slice(at + 1);
+    g.left = g.total = unitSeconds(g.base);
+  }
+
+  /** 창이 열린 채 물건을 다시 누르면 남은 것을 모두 예약한다. */
+  protected pickRest(p: PlayerState): void {
+    const g = p.gather;
+    if (!g) return;
     const left = sureOf(this.gatherInfo(g, p.id)?.items ?? []).filter((y) => leftOf(y, g.got) > 0);
-    // 맨손이면 잠긴 칸을 건너뛰고, 잠긴 것만 남았으면 무엇이 필요한지 알린다.
-    const next = left.find((y) => !this.gatherLock(y, p.id)) ?? left[0];
-    if (next) this.pickGather(next.id, p.id);
+    const open = left.filter((y) => !this.gatherLock(y, p.id));
+    // 잠긴 것만 남았으면 무엇이 필요한지 알린다.
+    if (!open.length) { if (left[0]) this.pickGather(left[0].id, p.id); return; }
+    // 마르지 않는 광맥은 맨 앞의 것만 한 차례씩. 부스러기는 나머지를 다 캐면 함께 사라지므로, 물건이 남을 때만 줍는다.
+    const vein = !!g.tile && this.isEndless(g.object), stays = left.some((y) => !y.scrap && this.gatherLock(y, p.id)) || open.every((y) => y.scrap);
+    for (const y of vein ? open.slice(0, 1) : open.filter((o) => stays || !o.scrap)) this.pickGather(y.id, p.id, 'all');
   }
 
   protected startCarcassGather(p: PlayerState, aimX: number, aimY: number): boolean {
     const body = this.carcassNear(p, aimX, aimY);
     if (!body) return false;
-    if (p.gather?.carcass === body.id) this.pickNext(p);
+    if (p.gather?.carcass === body.id) this.pickRest(p);
     else {
       const slot = this.toolSlotFor(p, { tool: ToolKind.Knife }), knife = slot < 0 ? null : toolFor(p.inventory.getSlot(slot));
       const haste = knife ? toolHaste(getItemDefinition(ItemId.StoneKnife).miningPower, knife.power, knife.pace) : 1;
@@ -239,7 +266,7 @@ export abstract class SimGathering extends SimCore {
     const object = tile.object;
     if (!isGatherable(object) || !this.isWithinReach(target, p.id)) return false;
     const current = p.gather?.tile;
-    if (current && current.x === target.x && current.y === target.y && current.layer === target.layer) { this.pickNext(p); return true; }
+    if (current && current.x === target.x && current.y === target.y && current.layer === target.layer) { this.pickRest(p); return true; }
     const slot = this.toolSlotFor(p, { tool: toolOf(object), tier: getObjectDefinition(object).requiredToolTier }), tool = slot < 0 ? null : toolFor(p.inventory.getSlot(slot));
     const starter = tool && STARTER_TOOLS[tool.kind];
     const haste = (tool && starter ? toolHaste(getItemDefinition(starter).miningPower, tool.power, tool.pace) : 1) / (p.foodBuff === 'pie' ? PIE_MINING_MULT : 1);
@@ -287,8 +314,8 @@ export abstract class SimGathering extends SimCore {
     if (gone || p.hp < g.hp || Math.hypot(p.x - g.x, p.y - g.y) > GATHER.MOVE_CANCEL) { p.gather = null; return; }
     g.got = this.gotOf(g.carcass, g.tile, g.object);
     const items = this.gatherInfo(g, p.id)!.items, picked = items.find((y) => y.id === g.pick);
-    // 팀원이 먼저 챙겼으면 다시 고른다.
-    if (!picked || leftOf(picked, g.got) <= 0 || this.gatherLock(picked, p.id)) { g.pick = null; return; }
+    // 팀원이 먼저 챙겼으면 다음 예약으로 넘어간다.
+    if (!picked || leftOf(picked, g.got) <= 0 || this.gatherLock(picked, p.id)) { if (g.pick !== null) this.nextQueued(p); return; }
     g.left -= dt;
     if (g.left > 0) return;
     g.left = g.total = unitSeconds(g.base);
@@ -305,12 +332,9 @@ export abstract class SimGathering extends SimCore {
     }
     if (!p.gather) return;
     g.got = this.gotOf(g.carcass, g.tile, g.object);
-    if (leftOf(picked, g.got) > 0) return;
-    // 그 재료가 떨어지면 다음 재료로 넘어가고, 마르지 않는 광맥은 다시 누를 때까지 쉰다.
-    const vein = !!g.tile && this.isEndless(g.object);
-    if (vein) this.gatherGot.delete(tileKey(g.tile!));
-    g.pick = null;
-    if (vein) g.got = {}; else this.pickNext(p);
+    // 마르지 않는 광맥은 다 캐면 처음부터 다시 센다.
+    if (leftOf(picked, g.got) <= 0 && g.tile && this.isEndless(g.object)) { this.gatherGot.delete(tileKey(g.tile)); g.got = {}; }
+    this.nextQueued(p);
   }
 
   protected isEndless(object: TileObjectType): boolean { return VEIN_ORES[object] !== undefined && !DIGGABLE.has(object); }
@@ -346,7 +370,9 @@ export abstract class SimGathering extends SimCore {
       this.addSignalNoise(at, 1.3);
       if (!mine) this.gatherGot.delete(tileKey(at));
     }
-    const last = !endless && !picked.scrap && emptied(items, got);
+    // 예약해 둔 부스러기가 있으면 그것까지 줍고 나서 없앤다.
+    const more = mine && items.some((y) => y.scrap && leftOf(y, got) > 0 && p.gather!.queue.includes(y.id));
+    const last = !endless && !more && emptied(items, got);
     for (const listener of this.tileBrokenListeners) listener({ coord: at, objectType: object, partial: true, drops: count > 0 ? [{ id: picked.id, count }] : [] });
     if (!last) return;
     if (mine) p.gather = null;

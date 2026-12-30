@@ -1,5 +1,5 @@
 /**
- * 채집과 사냥: 우클릭하면 얻는 재료가 육각형 칸으로 펼쳐지고, 누른 칸의 재료를 한 번에 하나씩 캔다.
+ * 채집과 사냥: 우클릭하면 얻는 재료가 육각형 칸으로 펼쳐지고, 누른 만큼 예약되어 하나씩 캔다.
  * 좋은 재료는 따로 누르지 않고, 하나 캘 때마다 확률로 나온다. 값은 초안이다.
  */
 import { ItemId, ToolKind, ToolTier } from '../items/itemTypes';
@@ -24,6 +24,8 @@ export const GATHER = {
   FINE_CHANCE: 0.2,
   CARCASS_LIFE: 180,
   CARCASS_MAX: 40,
+  /** 한 번에 예약해 둘 수 있는 수. */
+  QUEUE_MAX: 30,
   /** 이만큼 움직이면 그만둔다. */
   MOVE_CANCEL: 0.6,
   REACH: 2.6,
@@ -57,6 +59,8 @@ export interface GatherState {
   object: TileObjectType;
   /** 누른 칸의 재료. null이면 고르기를 기다린다. */
   pick: ItemId | null;
+  /** 이어서 캘 것. 하나에 한 칸이고 앞에서부터 캔다(지금 캐는 `pick`은 빠져 있다). */
+  queue: readonly ItemId[];
   got: GotCount;
   /** 전부 캐는 데 걸리는 시간. */
   base: number;
@@ -132,6 +136,10 @@ export const bodyTools = (items: readonly Yield[]): Yield[] => items.map((y) => 
 /** 캐서 나오는 것과, 캐다가 가끔 나오는 것. */
 export const sureOf = (items: readonly Yield[]): Yield[] => items.filter((y) => y.chance === undefined);
 export const findsOf = (items: readonly Yield[]): Yield[] => items.filter((y) => y.chance !== undefined);
+/** 채집 창에서 고르기: 하나 더, 그 재료를 있는 만큼, 하나 빼기. */
+export type GatherPick = 'one' | 'all' | 'drop';
+/** 그 재료를 몇 개 캐기로 했는가. 지금 캐는 것도 센다. */
+export const plannedOf = (g: Pick<GatherState, 'pick' | 'queue'>, id: ItemId): number => Number(g.pick === id) + g.queue.filter((o) => o === id).length;
 export const unitCount = (items: readonly Yield[]): number => sureOf(items).reduce((sum, y) => sum + (y.scrap ? 0 : y.count), 0);
 export const leftOf = (y: Yield, got: GotCount): number => Math.max(0, y.count - (got[y.id] ?? 0));
 /** 나뭇가지·잔돌을 빼고 다 캤는가. */

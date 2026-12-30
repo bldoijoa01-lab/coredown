@@ -60,12 +60,12 @@ export abstract class HudPrompts extends HudFacilities {
     this.gatherAt = gather.tile ? { x: gather.tile.x + 0.5, y: gather.tile.y + 0.5 } : body ? { x: body.x, y: body.y } : { x: gather.x, y: gather.y };
     const side = this.gatherAt.x < gather.x - 0.2 ? -1 : 1;
     const raw = sim.gatherLevel(gather), tools = new Map(info.items.map((y) => [y.id, { lock: sim.gatherLock(y), lv: sim.gatheredLevel(sim.player, y, raw) }]));
-    const sig = JSON.stringify([info, side, gather.pick, gather.got, gather.base, raw, [...tools]]);
+    const sig = JSON.stringify([info, side, gather.pick, gather.queue, gather.got, gather.base, raw, [...tools]]);
     if (sig !== this.gatherSig) {
       this.gatherSig = sig;
       // 같은 창에서 고르기만 바뀌면 칸이 다시 튀어나오지 않는다.
       this.gatherEl.classList.toggle('settled', gather.pick !== null || Object.keys(gather.got).length > 0);
-      this.gatherEl.replaceChildren(...gatherHexes(`${info.title} · Lv${raw}`, info.items, gather, side, raw, tools, (id) => this.transport.requestPickGather(id)));
+      this.gatherEl.replaceChildren(...gatherHexes(`${info.title} · Lv${raw}`, info.items, gather, side, raw, tools, (id, how) => this.transport.requestPickGather(id, how)));
     }
     setGatherProgress(this.gatherEl, gather.pick === null ? null : (1 - gather.left / gather.total) * 100);
   }

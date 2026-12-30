@@ -227,7 +227,7 @@ describe('Coredown Core', () => {
 
     // 우클릭으로 창을 열고 한 번 더 눌러 캔다. 도구는 가방에만 있어도 된다.
     const gather = (x: number, y: number) => {
-      for (let i = 0; i < 160; i++) sim.tick(0.1, { ...createEmptyInput(1), aimWorldX: x + 0.5, aimWorldY: y + 0.5, interactPressed: i < 2 });
+      for (let i = 0; i < 160; i++) sim.tick(0.1, { ...createEmptyInput(1), aimWorldX: x + 0.5, aimWorldY: y + 0.5, interactPressed: i < 2 && !sim.player.gather?.pick });
     };
     // 좌클릭으로 때려서는 캐지지 않는다.
     for (let i = 0; i < 20; i++) sim.tick(0.35, { ...createEmptyInput(1), aimWorldX: 2.5, aimWorldY: 1.5, primaryPressed: true, primaryHeld: true });
