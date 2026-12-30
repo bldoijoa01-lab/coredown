@@ -188,7 +188,7 @@ describe('하나씩 채집', () => {
     sim.tick(0.05, { ...createEmptyInput(), ...aim, interactPressed: true });
     const wood = sureOf(sim.gatherInfo(p.gather!)!.items).find((y) => y.id === ItemId.Wood)!;
     expect(wood.count).toBeGreaterThan(3);
-    sim.pickGather(ItemId.Wood);
+    sim.pickGather(ItemId.Wood, undefined, 'all');
     const seen = [0];
     for (let i = 0; i < 400 && seen.length < 4; i++) { sim.tick(0.05, { ...createEmptyInput(), ...aim }); const n = p.inventory.countOf(ItemId.Wood); if (n !== seen.at(-1)) seen.push(n); }
     expect(seen).toEqual([0, 1, 2, 3]);
@@ -208,7 +208,7 @@ describe('하나씩 채집', () => {
       const items = sim.gatherInfo(p.gather!)!.items;
       expect(findsOf(items).length).toBeGreaterThan(0);
       expect(sim.pickGather(findsOf(items)[0]!.id)).toBe(false);
-      sim.pickGather(ItemId.Wood);
+      sim.pickGather(ItemId.Wood, undefined, 'all');
       for (let i = 0; i < 300 && p.gather?.pick; i++) sim.tick(0.05, { ...createEmptyInput(), ...aim });
       found += sim.stock.get(ItemId.FineWood) ?? 0;
     }
