@@ -1,7 +1,7 @@
 import { tileTools, toolLabel } from '../../core/simulation/gathering';
 import { BAG } from '../../core/items/bag';
 import {
-  FOCUSES, FOCUS_CHANGE_COST, RICH, FOCUS_KINDS, ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, DEEP, LAKE, LORD_LOOT, HEART, KEEPER_LOOT, GATHER_FX, PET, PET_HELP, petFoodName, ANIMALS, type WildKind, SKILLS, WARDEN_LOOT, BALANCE, CraftingSystem, 
+  BENCH, MAX_LEVEL, FOCUSES, FOCUS_CHANGE_COST, RICH, FOCUS_KINDS, ADVANCEMENTS, BENCH_NAMES, BUILDINGS, CORE_UPGRADE_COSTS, openedByCore, CORE_LEVEL_LOCKS, DIRECT_BUILDINGS, ERA_LOCKS, RESEARCH, isParkedCard, isParkedItem, researchFor, ELEVATOR_COST, DEEP, LAKE, LORD_LOOT, HEART, KEEPER_LOOT, GATHER_FX, PET, PET_HELP, petFoodName, ANIMALS, type WildKind, SKILLS, WARDEN_LOOT, BALANCE, CraftingSystem, 
   ITEM_REGISTRY, ItemCategory, ItemId, CARD_IDS, CARDS, NAMED_RAIDS, ROCKET_STAGE_SPECS,
   RELICS, findRelic, SATIETY, FOODS, TileObjectType, WEAPON_CATALOG, getObjectDefinition, MODS, modText } from '../../core';
 import { FARM } from '../../core/simulation/farming';
@@ -179,6 +179,8 @@ const ITEM_TEXT: Record<Exclude<ItemId, ItemId.None>, string> = {
   [ItemId.Pebble]: '바위에서 맨손으로 줍는 돌이에요. 첫 도구의 날로 써요.',
   [ItemId.StoneKnife]: '사체에서 가죽·발톱·껍질·뼈를 발라내는 칼이에요. 가방에 있으면 돼요.',
   [ItemId.IronKnife]: '날에 쇠붙이를 넣은 칼이에요. 사체를 더 빨리 발라내요.',
+  [ItemId.StoneHammer]: '제작대에서 무기와 도구를 두드리는 망치예요. 가방에 있으면 되고, 망치보다 한 단계 높은 재료까지 다뤄요.',
+  [ItemId.IronHammer]: '머리에 쇠붙이를 넣은 작업 망치예요. 레벨은 넣은 재료를 따라요.',
   [ItemId.StonePickaxe]: '바위와 광석을 캐는 첫 도구예요. 가방에 있으면 돼요.',
   [ItemId.CopperPickaxe]: '철 광맥까지 캘 수 있는 곡괭이예요.',
   [ItemId.IronPickaxe]: '티타늄 광맥까지 캘 수 있는 곡괭이예요. 날에 쇠붙이를 넣어 만들어요.',
@@ -575,7 +577,7 @@ const topics: Entry[] = [
   }),
   topic('살아남기', 'bag', '가방', {
     what: [[`가방은 ${BAG.SLOTS}칸이고, `, link(ItemId.Backpack), `을 메면 ${BAG.PACK}칸이 늘어요.`],
-      [`물건 하나가 한 칸이에요. 목재·돌·광석처럼 많이 캐는 것은 ${BAG.BUNDLE}개가 한 칸이에요. 레벨이 다르면 칸도 달라요.`],
+      [`재료는 하나가 한 칸이고 칸마다 레벨이 보여요. 씨앗은 ${BAG.BUNDLE}개, 건물과 화살은 여러 개가 한 칸이에요. 상자로 옮기면 같은 것이 모두 함께 가요.`],
       ['가득 차면 캔 것이 발밑에 떨어져요. 코어 창고나 상자에 비우고 다시 와서 주워요.']],
     tips: [['가방 화면의 ‘정리’는 숫자 키 칸을 그대로 두고 나머지를 종류별로 모아요.']],
   }),
@@ -589,6 +591,7 @@ const topics: Entry[] = [
     what: [[`모든 재료에는 Lv1부터 Lv${TOP_LEVEL}까지 있어요. 레벨이 높은 재료로 만들면 더 세고 오래가요.`],
       [`기지에서 멀수록 높아요. ${LEVEL_RINGS.map((far, i) => `${far}칸 밖은 Lv${i + 2}`).join(', ')}예요. 지하 1층은 하나 더 높고, 여기까지는 Lv${SURFACE_TOP}가 끝이에요. 그 위는 `, goto('site-deep', '지하 2층'), '부터 나와요.'],
       ['도구의 레벨보다 한 단계 높은 재료까지만 제 레벨로 나와요. Lv1 도구로는 Lv2까지예요. 캔 재료로 더 높은 레벨의 도구를 만들어 가요. 맨손이나 다 닳은 도구로는 레벨이 낮게 나와요.'],
+      ['미니맵 아래에 지금 있는 곳의 재료 레벨이 보이고, 큰 지도(M)에는 레벨마다 고리가 있어요.'],
       ['밤이 갈수록 적에게서 나오는 재료의 레벨도 올라요.'],
       ['전초기지 둘레 광맥에서는 더 높은 레벨의 광물을 직접 캐요. 자동으로 모은 자원은 언제나 Lv1이고, 채굴형 전초기지는 자동 생산이 더 빨라요.'],
       ['창고에도 레벨마다 따로 쌓여요. 건물을 만들 때는 낮은 레벨부터 써요. 창고가 가득 차면 높은 레벨이 들어올 때 낮은 레벨을 밀어내요.']],
@@ -644,7 +647,9 @@ const topics: Entry[] = [
     icon: ItemId.WorkbenchItem,
     what: [['건물을 만드는 곳이에요. 곁에서 C를 눌러 ‘제작’으로 예약해요. 시간이 걸리고, 다 되면 가방에 들어와요. 손에 들고 땅을 눌러 놓아요.'], ['무기·도구·옷은 ', goto('forge', '골라 만들기'), '에서 만들고, 재료는 ', goto('prepare', '손질'), '할 수 있어요. 건물보다 먼저 만들어요.']],
     from: [...sourcesOf(ItemId.WorkbenchItem), ['만든 것을 손에 들고 땅을 눌러 놓아요.']],
-    uses: [['제작소를 더 지으면 그만큼 동시에 만들어요. 예약을 물리면 재료가 돌아와요.'], ['갑옷은 가방에 있으면 입은 거예요. 장비는 코어가 깨져도 남아요.']],
+    uses: [[`제작대에도 레벨이 있어요. 우클릭해 올리면 Lv1마다 재료 레벨이 ${BENCH.PER_LEVEL}씩 더 열려요. Lv${MAX_LEVEL[2]}부터는 코어 Lv.3이 있어야 더 올려요. 고급 제작대는 Lv${BENCH.FROM.advanced}, 첨단 제작대는 Lv${BENCH.FROM.elite}에서 시작해요.`],
+      ['무기와 도구를 만들 때는 ', link(ItemId.StoneHammer), '도 봐요. 망치보다 한 단계 높은 재료까지 넣고, 하나 만들 때마다 1 닳아요. 옷은 망치가 필요 없어요.'],
+      ['제작소를 더 지으면 그만큼 동시에 만들어요. 예약을 물리면 재료가 돌아와요.'], ['갑옷은 가방에 있으면 입은 거예요. 장비는 코어가 깨져도 남아요.']],
     legend: ['workshop', '제작소의 망치 소리가 나면 누군가 밖에서 살아 돌아온 것이라고 한다.'],
   }),
   topic('설비', 'unlocks', '열리는 순서', {

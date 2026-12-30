@@ -158,6 +158,7 @@ describe('제작 해금', () => {
     const sim = world(1, ItemId.None);
     setLevel(sim, 'craft', level);
     sim['nearStations'] = () => new Set(['workshop'] as const);
+    sim.benchReach = () => 10;
     for (const id of [ItemId.Wood, ItemId.Stone, ItemId.Fiber, ItemId.CopperOre]) sim['addStock'](id, 100);
     return sim;
   };

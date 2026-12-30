@@ -360,7 +360,8 @@ export abstract class SimGathering extends SimCore {
     const got = this.gotOf(null, at, object), from = got[picked.id] ?? 0, mine = !!p.gather?.tile && tileEquals(p.gather.tile, at);
     got[picked.id] = from + 1;
     this.gatherGot.set(tileKey(at), { object, got });
-    const count = this.giveDrop(p, at, picked.id, from, from + 1, picked.count, picked.id === getObjectDefinition(object).primaryDrop, slot, false, this.gatheredLevel(p, picked, this.levelAt(at.x, at.y, at.layer)));
+    const lv = this.gatheredLevel(p, picked, this.levelAt(at.x, at.y, at.layer));
+    const count = this.giveDrop(p, at, picked.id, from, from + 1, picked.count, picked.id === getObjectDefinition(object).primaryDrop, slot, false, lv);
     if (picked.scrap) this.train(p, 'gather', (STAT_XP.GATHER * GATHER.SCRAP_XP) / picked.count);
     else this.rollFinds(p, items, got, 1, this.levelAt(at.x, at.y, at.layer));
     this.guideFlags.add('gather');
@@ -373,7 +374,7 @@ export abstract class SimGathering extends SimCore {
     // 예약해 둔 부스러기가 있으면 그것까지 줍고 나서 없앤다.
     const more = mine && items.some((y) => y.scrap && leftOf(y, got) > 0 && p.gather!.queue.includes(y.id));
     const last = !endless && !more && emptied(items, got);
-    for (const listener of this.tileBrokenListeners) listener({ coord: at, objectType: object, partial: true, drops: count > 0 ? [{ id: picked.id, count }] : [] });
+    for (const listener of this.tileBrokenListeners) listener({ coord: at, objectType: object, partial: true, drops: count > 0 ? [{ id: picked.id, count, ...(isStockItem(picked.id) ? { lv } : {}) }] : [] });
     if (!last) return;
     if (mine) p.gather = null;
     this.destroyTileObject(at, p);

@@ -9,6 +9,12 @@ import { foodFor, toolFor, wearFor, withArrow } from '../src/core/combat/forge';
 import { Stock, packStock, ringLevel, unpackStock } from '../src/core/items/materialLevel';
 import { isStockItem } from '../src/core/simulation/build';
 
+/** 레벨이 가장 높은 제작대와 망치. */
+const fullBench = (sim: GameSimulation) => {
+  const { x, y } = sim.player;
+  sim.nights!.mods = { ...sim.nights!.mods, [`${Math.floor(x) + 1},${Math.floor(y)},0`]: { level: 5 } };
+  sim.player.inventory.addStack({ id: ItemId.StoneHammer, count: 1, forge: { mats: [ItemId.Stone, ItemId.Wood, ItemId.Fiber], lvs: [9, 9, 9], by: 'a', part: { prep: 0, dur: 9, max: 9, level: 1 } } });
+};
 const smithy = () => {
   const sim = new GameSimulation(7, 256, { worldLayout: NEW_WORLD_LAYOUT });
   sim['activateShipBase'](sim.player);
@@ -54,6 +60,7 @@ describe('재료 레벨', () => {
     sim.player.inventory.replaceAllSlots([]);
     expect(make(sim, 'spear', mats, [5, 5, 5])).toBe(false);
     for (const id of mats) sim['addStock'](id, 20, 5);
+    fullBench(sim);
     expect(sim.tryAssemble('club', mats, [5, 5, 5])).toBe(true);
     expect(sim.stock.countAt(ItemId.Stone, 5)).toBe(12);
     sim.cancelOrder('arm:club');
@@ -159,6 +166,7 @@ describe('골라 만든 도구·옷·화살·요리', () => {
   it('가죽옷은 가방에 있으면 덜 다치고, 맞을 때 닳는다', () => {
     const sim = smithy();
     sim['addStock'](ItemId.Hide, 10, 3);
+    fullBench(sim);
     make(sim, 'hide_armor', [ItemId.Hide, ItemId.Hide], [3, 3]);
     const worn = bagItem(sim, ItemId.HideArmor), before = sim.player.hp;
     sim.damagePlayer(20);

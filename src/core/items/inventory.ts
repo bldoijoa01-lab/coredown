@@ -39,7 +39,7 @@ export class Inventory {
     return this.bagLimit && bagMaterial(id) ? [...all.slice(HAND_SLOTS), ...all.slice(0, HAND_SLOTS)] : all;
   }
 
-  /** 숫자 키 칸은 두고 나머지를 종류별로 모은다. */
+  /** 숫자 키 칸은 두고 나머지를 종류별로 모은다. 예전의 큰 묶음은 빈칸이 있는 만큼 한 칸에 하나씩 펼친다. */
   public sortBag(): void {
     const items = this.slots.slice(HAND_SLOTS).filter((s) => !isStackEmpty(s)).sort(bagOrder);
     const packed: ItemStack[] = [];
@@ -49,7 +49,14 @@ export class Inventory {
       if (add) last!.count += add;
       if (s.count > add) packed.push({ ...s, count: s.count - add });
     }
-    for (let i = HAND_SLOTS; i < this.slots.length; i++) this.slots[i] = packed[i - HAND_SLOTS] ?? emptyStack();
+    let room = this.usableSlots - HAND_SLOTS - packed.length;
+    const spread = packed.flatMap((s) => {
+      const size = this.stackSize(s.id), out: ItemStack[] = [];
+      let left = s.count;
+      for (; left > size && room > 0; room--, left -= size) out.push({ ...s, count: size });
+      return [...out, { ...s, count: left }];
+    });
+    for (let i = HAND_SLOTS; i < this.slots.length; i++) this.slots[i] = spread[i - HAND_SLOTS] ?? emptyStack();
     this.notifyChanged();
   }
 
@@ -89,7 +96,7 @@ export class Inventory {
     this.notifyChanged();
   }
 
-  public replaceAllSlots(nextSlots: readonly ItemStack[]): void {
+  public replaceAllSlots(nextSlots: readonly (ItemStack | null)[]): void {
     for (let i = 0; i < this.slots.length; i++) {
       const s = nextSlots[i];
       this.slots[i] =
@@ -169,6 +176,20 @@ export class Inventory {
     }
     this.takeItem(id, count);
     return true;
+  }
+
+  /** 한 칸에 하나씩 드는 것은 같은 것을 모두, 나머지는 그 칸만 옮긴다. */
+  public transferKindTo(slotIndex: number, destination: Inventory): number {
+    const stack = this.getSlot(slotIndex);
+    let moved = this.transferSlotTo(slotIndex, destination);
+    if (!moved || !this.bagLimit || stack.count > 1 || this.stackSize(stack.id) > 1 || destination.stackSize(stack.id) <= 1 || stack.forge) return moved;
+    for (const [i, s] of this.slots.entries()) {
+      if (isStackEmpty(s) || !sameKind(s, stack)) continue;
+      const n = this.transferSlotTo(i, destination);
+      if (!n) break;
+      moved += n;
+    }
+    return moved;
   }
 
   /** 낮은 레벨부터(또는 그 레벨만), 뒤 칸부터 꺼내고 무엇을 꺼냈는지 돌려준다. */

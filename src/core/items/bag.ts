@@ -1,16 +1,13 @@
-/** 사람의 가방(2026-12-24 사용자 결정, 듀랑고처럼 물건 하나에 한 칸). 상자와 창고는 예전처럼 겹친다. 값은 초안이다. */
+/** 사람의 가방(2026-12-24 사용자 결정, 듀랑고처럼 물건 하나에 한 칸. 12-30부터 캐는 재료도 묶지 않는다). 상자와 창고는 예전처럼 겹친다. 값은 초안이다. */
 import { ItemCategory, ItemId, getItemDefinition, type ItemStack } from './itemTypes';
 import { levelOf } from './materialLevel';
 
 /** 앞의 20칸은 숫자 키로 꺼내는 작업·전투 칸이다. */
 export const HAND_SLOTS = 20;
-export const BAG = { SLOTS: 60, PACK: 20, BUNDLE: 10 } as const;
+export const BAG = { SLOTS: 100, PACK: 40, BUNDLE: 10 } as const;
 
-/** 한 번에 수십 개씩 캐는 것은 열 개를 한 묶음으로 친다. */
-const BUNDLES: ReadonlySet<ItemId> = new Set([
-  ItemId.Twig, ItemId.Pebble, ItemId.Wood, ItemId.GlowWood, ItemId.CrystalWood, ItemId.Fiber, ItemId.Stone, ItemId.CopperOre, ItemId.IronOre, ItemId.RareOre,
-  ItemId.Coal, ItemId.TinOre, ItemId.Quartz, ItemId.Grain, ItemId.Mushroom, ItemId.Berry, ItemId.GrainSeed, ItemId.Spore,
-]);
+/** 심는 것은 재료가 아니라 들고 쓰는 것이라 묶어 둔다. */
+const BUNDLES: ReadonlySet<ItemId> = new Set([ItemId.GrainSeed, ItemId.Spore]);
 
 /** 분류는 재료지만 손에 들고 쓰는 것. 숫자 키 칸에 먼저 담는다. */
 const HELD: ReadonlySet<ItemId> = new Set([ItemId.GrainSeed, ItemId.Spore, ItemId.Backpack, ItemId.Detector, ItemId.SignalBeacon, ItemId.RocketBoots, ItemId.CoreKit]);

@@ -8,6 +8,8 @@ import {
   AMMO, ROUND_ITEMS, ROUND_KINDS, roundCount,
   MAX_LEVEL,
   WALL_UPGRADES,
+  buildingLevel,
+  benchCap,
   upgradeCost,
   type BuildingMod,
   BENCH_NAMES,
@@ -435,6 +437,18 @@ export abstract class SimBuilding extends SimPlacing {
     return best;
   }
 
+  /** 곁의 제작대가 다룰 수 있는 가장 높은 재료 레벨. 제작대가 없으면 0. */
+  public benchReach(playerId = this.localPlayerId, station: CraftStation = 'workshop'): number {
+    const p = this.players.get(playerId), need = station === 'elite' ? 3 : station === 'advanced' ? 2 : 1;
+    if (!p) return 0;
+    let top = 0;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const at = this.world.anchorOf({ x: Math.floor(p.x) + dx, y: Math.floor(p.y) + dy, layer: p.layer }), { object } = this.world.getTile(at);
+      if (object === TileObjectType.Workbench && this.benchTierAt(at) >= need) top = Math.max(top, benchCap(buildingLevel(object, this.buildingMod(at))));
+    }
+    return top;
+  }
+
   /** 제작소마다 지금 만드는 것과, 곁에서 거드는 사람. */
   public workJobs(): { order: WorkOrder; at: TileCoord; helpers: PlayerState[] }[] {
     const waiting = (this.nights?.orders ?? []).filter((o) => !byHand(o));
@@ -551,7 +565,7 @@ export abstract class SimBuilding extends SimPlacing {
     const cost = upgradeCost(tile.object, mod);
     if (!cost) return false;
     const wall = WALL_UPGRADES[tile.object];
-    const level = mod.level ?? 1;
+    const level = buildingLevel(tile.object, mod);
     const need = wall === undefined ? null : buildingFor(wall)!.need && this.lockedBy(buildingFor(wall)!.id, playerId);
     if (need) { this.emitToast(this.unlockHint(need, '바꿀'), playerId); return false; }
     if (wall === undefined && level >= MAX_LEVEL[this.coreState.level]) {

@@ -1,8 +1,8 @@
 import { ERA_NAMES } from '../research';
 import { BENCH_NAMES } from '../build';
 import { type WorkOrder } from '../nightRaids';
-import { extraCost, fitsExtra, forgeText, wornTotal, type WearStats } from '../../combat/forge';
-import { clampLevel } from '../../items/materialLevel';
+import { extraCost, fitsExtra, forgeText, toolLevel, wornTotal, type WearStats } from '../../combat/forge';
+import { TOP_LEVEL, clampLevel } from '../../items/materialLevel';
 import {
   MASTERWORK,
   PROCESS_MAX,
@@ -12,8 +12,10 @@ import {
   durabilityOf,
   stationOf,
   findCrafted,
+  type CraftedSpec,
   findProcess,
   fitsPart,
+  needsHammer,
   repairCost,
   wearsOut,
 } from '../../combat/crafted';
@@ -66,6 +68,8 @@ export abstract class SimCrafting extends SimBuilding {
     if ((spec.chips ?? 0) > this.chips) return fail(`고대 칩 ${spec.chips}개가 필요해요. 원정 상자나 추락 화물에서 찾아요.`);
     const extra = rawExtra && typeof rawExtra === 'object' ? { id: rawExtra.id, lv: clampLevel(rawExtra.lv) } : null;
     if (extra && (!this.hasUnlock('smith', CRAFT_FX.SLOT_AT, p.id) || !fitsExtra(spec, extra.id))) return false;
+    const limit = this.craftLimit(spec, mats, p.id), top = Math.max(...lvs, extra?.lv ?? 1);
+    if (top > limit.lv) return fail(limit.text);
     const cost = assembleCost(spec, mats, lvs, extra && { ...extra, count: extraCost(extra.id) });
     const short = this.shortOf(cost, p.id);
     if (short) return fail(`재료 부족: ${getItemDefinition(short.id).displayName}${short.lv && short.lv > 1 ? ` Lv${short.lv}` : ''} ${short.count}개 필요`);
@@ -93,6 +97,24 @@ export abstract class SimCrafting extends SimBuilding {
     return true;
   }
 
+  /**
+   * 지금 이 자리에서 넣을 수 있는 가장 높은 재료 레벨과, 더 높이는 법. 제작대가 필요 없는 것은 끝까지 넣는다.
+   * 무기와 도구는 작업 망치보다 한 단계 높은 재료까지다(캐는 도구와 같은 규칙). 망치가 없으면 Lv1뿐이다.
+   */
+  public craftLimit(spec: CraftedSpec, mats: readonly ItemId[], playerId = this.localPlayerId): { lv: number; by: 'bench' | 'hammer' | null; text: string } {
+    const p = this.players.get(playerId), station = stationOf(spec, mats);
+    if (!p || !station) return { lv: TOP_LEVEL, by: null, text: '' };
+    const bench = this.benchReach(p.id, station), hit = needsHammer(spec, mats) ? this.hammerReach(p) : TOP_LEVEL;
+    if (Math.min(bench, hit) >= TOP_LEVEL) return { lv: TOP_LEVEL, by: null, text: '' };
+    if (hit < bench) return { lv: hit, by: 'hammer', text: hit > 1 ? `작업 망치 Lv${hit - 1}로는 재료 Lv${hit}까지예요.` : '작업 망치가 없어 재료는 Lv1까지예요.' };
+    return { lv: bench, by: 'bench', text: `재료 Lv${bench}까지예요. 제작대를 우클릭해 올리세요.` };
+  }
+
+  protected hammerReach(p: PlayerState): number {
+    const slot = this.toolSlotFor(p, { tool: ToolKind.Hammer });
+    return slot < 0 ? 1 : Math.min(TOP_LEVEL, toolLevel(p.inventory.getSlot(slot)) + 1);
+  }
+
   /** 첫날의 안내가 보는 것: 창과 곡괭이를 만들어 봤는가. */
   private noteMade(p: PlayerState, id: string): void {
     if (id === 'arm:spear' && p.layer <= 0) this.guideFlags.add('craft:wood_spear');
@@ -106,6 +128,10 @@ export abstract class SimCrafting extends SimBuilding {
     const item = getItemDefinition(arm?.item ?? recipe!.outputId);
     if (item.category === ItemCategory.Food) { this.learnCook(p); return; }
     const bench = arm ? stationOf(arm, order.forge?.mats ?? []) : recipe!.station;
+    if (arm && needsHammer(arm, order.forge?.mats ?? [])) {
+      const slot = this.toolSlotFor(p, { tool: ToolKind.Hammer });
+      if (slot >= 0) this.wearDown(p, slot, p.inventory.getSlot(slot), '작업 망치가 다 닳았어요. C의 ‘골라 만들기’에서 고치세요.');
+    }
     this.train(p, arm?.kind === 'wear' ? 'tailor' : 'smith', item.maxStack > 1 ? STAT_XP.SMALL : bench ? STAT_XP.GEAR : STAT_XP.BASIC);
   }
 

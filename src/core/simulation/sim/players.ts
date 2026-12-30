@@ -1,3 +1,4 @@
+import { sameKind } from '../../items/materialLevel';
 import { GUARD_FX } from '../skills';
 import { CAT_XP } from '../skillCats';
 import { FAST_FORWARD_STEPS, ARMOR } from '../build';
@@ -212,16 +213,23 @@ export abstract class SimPlayers extends SimMovement {
   }
 
   protected dropPartialInventoryFor(p: PlayerState): void {
-    const dropped: ItemStack[] = [];
+    const dropped: ItemStack[] = [], owed: { stack: ItemStack; part: number }[] = [];
     for (let i = 0; i < p.inventory.slotCount; i++) {
       const s = p.inventory.getSlot(i);
       if (isStackEmpty(s) || isPreservedOnDeath(s.id)) {
         continue;
       }
-      const dropCount = Math.floor(s.count * BALANCE.DEATH_RESOURCE_DROP_RATIO);
+      // 한 칸에 하나씩 들어 있으므로 같은 것끼리 모아서 센다.
+      let kind = owed.find((o) => sameKind(o.stack, s));
+      if (!kind) owed.push(kind = { stack: s, part: 0 });
+      kind.part += s.count * BALANCE.DEATH_RESOURCE_DROP_RATIO;
+      const dropCount = Math.min(s.count, Math.floor(kind.part));
+      kind.part -= dropCount;
       if (dropCount > 0) {
         p.inventory.removeAt(i, dropCount);
-        dropped.push({ ...s, count: dropCount });
+        const same = dropped.find((o) => sameKind(o, s));
+        if (same) same.count += dropCount;
+        else dropped.push({ ...s, count: dropCount });
       }
     }
     if (dropped.length > 0) {

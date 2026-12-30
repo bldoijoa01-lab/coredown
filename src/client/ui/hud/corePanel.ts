@@ -83,10 +83,10 @@ export abstract class HudCorePanel extends HudStatus {
     for (const { id, lv, count } of lots) {
       const { displayName } = getItemDefinition(id);
       const take = this.coreButton('', 'stock-item', () => {});
-      take.title = `${displayName}${lv > 1 ? ` Lv.${lv}` : ''} 꺼내기 (Shift+클릭: 50개)`;
-      take.setAttribute('aria-label', `${displayName} ${count}개 꺼내기`);
+      take.title = `${displayName} Lv${lv} 꺼내기 (Shift+클릭: 50개)`;
+      take.setAttribute('aria-label', `${displayName} Lv${lv} ${count}개 꺼내기`);
       take.innerHTML = `<img src="${getItemIconUrl(id)}" alt="" /><b>${count}</b><span>${displayName}</span>`;
-      if (lv > 1) take.append(levelTag(lv));
+      take.append(levelTag(lv));
       take.onclick = (e) => { this.transport.requestWithdrawStock(id, e.shiftKey ? 50 : 10, lv); this.forceRefresh(); };
       grid.append(take);
     }

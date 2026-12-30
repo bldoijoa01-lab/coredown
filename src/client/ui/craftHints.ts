@@ -40,7 +40,7 @@ export function partRole(spec: CraftedSpec, prop: Prop): string {
   if (spec.kind === 'arrow') return prop === 'hard' ? '피해와 적에게 옮는 특성을 정해요' : prop === 'long' ? '사거리를 정해요' : '재료 레벨만 보태요';
   if (prop === 'string') return '내구를 정해요. 높을수록 오래 써요';
   if (spec.kind === 'wear') return prop === 'plate' ? '좋을수록 옷의 효과가 커져요' : '좋을수록 효과가 커지고, 날씨를 막는 재료도 있어요';
-  if (prop === 'hard') return spec.kind === 'weapon' ? '피해를 정해요' : spec.id === 'wrench' ? '고치는 힘을 정해요' : '캐는 힘을 정해요';
+  if (prop === 'hard') return spec.kind === 'weapon' ? '피해를 정해요' : spec.id === 'wrench' ? '고치는 힘을 정해요' : spec.id === 'hammer' ? '레벨이 높을수록 더 좋은 재료를 두드려요' : '캐는 힘을 정해요';
   return spec.kind === 'weapon' ? '빠르기와 닿는 거리를 정해요' : '일하는 빠르기를 정해요';
 }
 
